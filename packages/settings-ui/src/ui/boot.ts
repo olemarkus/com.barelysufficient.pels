@@ -119,8 +119,7 @@ import {
   loadRecommendationData,
   refreshRecommendationSurfaces,
 } from './recommendations.ts';
-import { loadDeferredObjectiveSettings, primeDeferredObjectiveRoster } from './deferredObjectiveSettings.ts';
-import { fetchSmartTaskBootstrap, withLatestSmartTaskReport } from './deferredObjectiveActivePlans.ts';
+import { loadDeferredObjectiveSettings, readSmartTaskReport } from './deferredObjectiveSettings.ts';
 import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
 import {
   initAdvancedDeviceCleanupHandlers,
@@ -398,8 +397,7 @@ const initAdvancedHandlers = () => {
 
 const loadBootstrapData = async (): Promise<SettingsUiBootstrap | null> => {
   try {
-    const response = await fetchSmartTaskBootstrap(true);
-    const bootstrap = response && withLatestSmartTaskReport(response);
+    const bootstrap = await readSmartTaskReport();
     if (!bootstrap || typeof bootstrap !== 'object') {
       return null;
     }
@@ -414,7 +412,6 @@ const loadBootstrapData = async (): Promise<SettingsUiBootstrap | null> => {
     // on PR #884; chatgpt-codex finding).
     updateBudgetPower(liveStatusOrNull(bootstrap.power?.status));
     primeApiCache(SETTINGS_UI_PRICES_PATH, bootstrap.prices);
-    primeDeferredObjectiveRoster(bootstrap.deferredObjectives);
     return bootstrap;
   } catch {
     return null;
@@ -440,7 +437,8 @@ const loadInitialData = async (bootstrap: SettingsUiBootstrap | null) => {
     loadEvCarAssociations(),
     loadEvCarCurrentLimits(),
     loadEvChargerCurrentLimits(),
-    state.deferredObjectiveActivePlans?.liveUpdate ?? loadDeferredObjectiveSettings().catch((error) => (
+    // The recorder can still be starting during the first bootstrap read.
+    state.smartTaskReport ?? loadDeferredObjectiveSettings().catch((error) => (
       logSettingsError('Failed to load the Smart task roster', error, 'boot')
     )),
     loadAdvancedSettings(),

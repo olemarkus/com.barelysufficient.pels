@@ -1267,6 +1267,14 @@
   // harmless — the UI reads only the resolved fields. `progressSource` mirrors
   // `resolveActivePlanProgressSource`: an energy task reads the energy delivered
   // so far (0 for a run the tracker has not opened), every other task the device.
+  const observedTaskValue = (plan) => {
+    if ('observedValue' in plan) return plan.observedValue;
+    const device = settings.target_devices_snapshot?.find((entry) => entry.id === plan.deviceId);
+    if (plan.objectiveKind === 'temperature') return device?.temperature?.currentTemperature ?? null;
+    const level = device?.stateOfCharge?.level;
+    return level?.kind === 'known' ? level.percent : null;
+  };
+
   const toResolvedActivePlan = (plan) => ({
     ...plan,
     latest: plan.latest && !usesChargingContinuity(plan.deviceId)
@@ -1276,6 +1284,10 @@
         return copy;
       }) }
       : plan.latest,
+    original: plan.original ?? null,
+    ...(plan.objectiveKind === 'energy'
+      ? { deliveredKWh: plan.deliveredKWh ?? 0 }
+      : { observedValue: observedTaskValue(plan) }),
     progressDirection: plan.latest === null
       ? 'unknown'
       : plan.latest.progressDirection ?? 'increasing',
@@ -1312,6 +1324,20 @@
       ?? initialOverrides.deferredObjectiveActivePlans;
     if (scenarioPlans !== undefined) return resolveActivePlans(scenarioPlans);
     return resolveActivePlans(buildSampleActivePlans());
+  };
+
+  let publishedPlans;
+  let liveReportSequence = 0;
+  let previousLiveReport;
+  const readSmartTaskReport = () => {
+    const plans = publishedPlans ?? resolveActivePlansPayload();
+    const roster = buildDeferredObjectiveRoster();
+    const current = JSON.stringify([plans, roster]);
+    if (current !== previousLiveReport) {
+      previousLiveReport = current;
+      liveReportSequence += 1;
+    }
+    return { ...plans, liveUpdate: { sessionId: 'browser-fixture', sequence: liveReportSequence, roster } };
   };
 
   // Mirror the real API producer (`setup/appSmartTaskPayloads.ts buildPlanHistoryUiPayload` →
@@ -1423,10 +1449,11 @@
     ),
   });
 
+  const samplePlanStartedAtMs = Date.now();
   const buildSampleActivePlans = () => {
     const objective = settings['deferred_objective.dev_connected300'];
     if (!objective?.enabled) return { version: 2, plansByDeviceId: {} };
-    const nowMs = Date.now();
+    const nowMs = samplePlanStartedAtMs;
     const startsAtMs = startOfUtcHourMs(new Date(nowMs));
     const deadlineAtMs = typeof objective.deadlineAtMs === 'number'
       ? objective.deadlineAtMs
@@ -2111,7 +2138,7 @@
       settings: buildBootstrapSettings(),
       dailyBudget: resolveDailyBudgetRead(),
       deferredObjectives: buildDeferredObjectiveRoster(),
-      deferredObjectiveActivePlans: resolveActivePlansPayload(),
+      deferredObjectiveActivePlans: readSmartTaskReport(),
       devices: settings.target_devices_snapshot,
       plan: buildPlanPayload(),
       power: buildPowerPayload(),
@@ -2722,6 +2749,10 @@
       },
       emitHomeyEvent: (event, ...args) => {
         emit(event, ...args);
+      },
+      publishSmartTaskPlans: (plansByDeviceId) => {
+        publishedPlans = resolveActivePlans({ version: 2, plansByDeviceId });
+        emit('deferred_objective_active_plans_updated', readSmartTaskReport());
       },
       setSetting: (key, value) => {
         settings[key] = value;

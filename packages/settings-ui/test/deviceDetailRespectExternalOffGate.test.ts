@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 // The per-device "Leave off until turned on again" control is offered only for
 // devices PELS can actually switch — i.e. ones with a binary control capability,
 // which is exactly what the runtime detection requires (`isBinaryPlanDevice`).
@@ -203,7 +204,7 @@ const openPanel = async (params: OpenPanelParams) => {
   state.devicesLoaded = true;
   state.surplusPoolReachable = params.surplusPoolReachable ?? true;
   if (params.activeSmartTask) {
-    state.deferredObjectiveSettings = {
+    state.smartTaskReport = smartTaskReportFixture({
       objectivesByDeviceId: {
         [deviceId]: {
           enabled: true,
@@ -213,7 +214,7 @@ const openPanel = async (params: OpenPanelParams) => {
           deadlineAtMs: Date.now() + 60 * 60_000,
         },
       },
-    } as typeof state.deferredObjectiveSettings;
+    } as typeof state.deferredObjectiveSettings);
   }
 
   // The real meter-area read, through the mock's default `/ui_homes` (one home):
@@ -630,7 +631,7 @@ describe('device detail "Disable temperature control"', () => {
     const { state } = await openPanel({ device: buildTemperatureBinaryDevice() });
     expect(temperatureControlToggle()?.disabled).toBe(false);
 
-    state.deferredObjectiveSettings = {
+    state.smartTaskReport = smartTaskReportFixture({
       objectivesByDeviceId: {
         'heater-1': {
           enabled: true,
@@ -640,11 +641,11 @@ describe('device detail "Disable temperature control"', () => {
           deadlineAtMs: Date.now() + 60 * 60_000,
         },
       },
-    } as typeof state.deferredObjectiveSettings;
+    } as typeof state.deferredObjectiveSettings);
     document.dispatchEvent(new CustomEvent('deferred-objectives-updated'));
     expect(temperatureControlToggle()?.querySelector('[value="external"]')?.hasAttribute('disabled')).toBe(true);
 
-    state.deferredObjectiveSettings = { objectivesByDeviceId: {} };
+    state.smartTaskReport = smartTaskReportFixture({ objectivesByDeviceId: {} });
     document.dispatchEvent(new CustomEvent('deferred-objectives-updated'));
     expect(temperatureControlToggle()?.disabled).toBe(false);
   });

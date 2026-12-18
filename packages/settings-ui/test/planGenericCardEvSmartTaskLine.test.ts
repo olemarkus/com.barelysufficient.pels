@@ -1,10 +1,9 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import { h, render } from 'preact';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PlanGenericCard } from '../src/ui/views/PlanDeviceCards.tsx';
 import { resolveEvCardStateLines } from '../src/ui/evCardStateLine.ts';
 import { state } from '../src/ui/state.ts';
-import { createEmptyDeferredObjectiveRoster } from '../../shared-domain/src/settings/deferredObjectiveSettings.ts';
-import type { OverviewDeferredObjectiveActivePlans } from '../../contracts/src/deferredObjectiveActivePlans.ts';
 import { PLAN_REASON_CODES } from '../../shared-domain/src/planReasonSemantics.ts';
 import { uiDeviceFixture } from './helpers/deviceStatusFixture.ts';
 
@@ -16,21 +15,33 @@ const seedEvTask = (
   hours: number[],
   options: { simulation?: boolean; pause?: 'invalid_session' | 'price_feature_disabled'; enabled?: boolean; plannedKWh?: (startsAtMs: number) => number } = {},
 ): void => {
-  state.deferredObjectiveSettings = {
+  state.smartTaskReport = smartTaskReportFixture({
     objectivesByDeviceId: {
       [CHARGER_ID]: { enabled: options.enabled ?? true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80,
         deadlineAtMs: NOW_MS + 6 * HOUR_MS },
     },
-  };
-  state.deferredObjectiveActivePlans = {
-    version: 2,
-    plansByDeviceId: {
-      [CHARGER_ID]: {
-        latest: { hours: hours.map((startsAtMs) => ({ startsAtMs, endsAtMs: (startsAtMs) + 3_600_000, plannedKWh: options.plannedKWh?.(startsAtMs) ?? 1 })) },
-        report: { simulation: options.simulation ?? false, status: 'on_track', pause: options.pause ?? null, cause: null, carChargeLimit: null },
+  }, {
+    [CHARGER_ID]: {
+      deviceId: CHARGER_ID,
+      deviceName: 'Zaptec Go',
+      objectiveKind: 'ev_soc',
+      observedValue: null,
+      progressDirection: 'increasing',
+      targetValue: 80,
+      deadlineAtMs: NOW_MS + 6 * HOUR_MS,
+      startedAtMs: NOW_MS - HOUR_MS,
+      pending: false,
+      objectiveSignature: 'fixture',
+      original: null,
+      latest: {
+        revision: 1, revisedAtMs: NOW_MS, computedFromPricesUpTo: null,
+        reason: 'flow_card', energyNeededKWh: 3, planStatus: 'on_track',
+        hours: hours.map((startsAtMs) => ({ startsAtMs, endsAtMs: startsAtMs + HOUR_MS, plannedKWh: options.plannedKWh?.(startsAtMs) ?? 1 })),
       },
+      liveCompletion: { kind: 'unavailable' },
+      report: { simulation: options.simulation ?? false, status: 'on_track', pause: options.pause ?? null, cause: null, carChargeLimit: null },
     },
-  } as unknown as OverviewDeferredObjectiveActivePlans;
+  });
 };
 
 const formatTime = (ms: number): string => (
@@ -38,8 +49,7 @@ const formatTime = (ms: number): string => (
 );
 
 afterEach(() => {
-  state.deferredObjectiveSettings = createEmptyDeferredObjectiveRoster();
-  state.deferredObjectiveActivePlans = null;
+  state.smartTaskReport = undefined;
 });
 
 describe('resolveEvCardStateLines', () => {

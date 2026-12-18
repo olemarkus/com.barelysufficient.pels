@@ -1,7 +1,13 @@
 import { createSettingsResync } from '../src/remote/remoteSettingsResync.ts';
 import type { RemoteRequest } from '../src/remote/remoteHomeyClient.ts';
 import { SETTINGS_UI_BOOTSTRAP_PATH } from '../../contracts/src/settingsUi/paths.ts';
-import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT } from '../../shared-domain/src/settings/settingsKeys.ts';
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
+import { state } from '../src/ui/state.ts';
+
+beforeEach(() => {
+  state.smartTaskReport = undefined;
+  state.smartTaskRosterFallback = null;
+});
 
 // Homey only sends settings events while the socket is up; after a drop the
 // web app compares settings and announces what it missed.
@@ -146,21 +152,22 @@ describe('settings resync after a dropped socket', () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it('replays the active plans from the bootstrap after a reconnect, not on the first connection', async () => {
+  it('accepts a sequenced bootstrap after reconnect', async () => {
     const { resync, dispatch, store, planActive } = setup(Promise.resolve({ settings: {} }));
-    const plans = { version: 1, plansByDeviceId: {} };
+    const plans = smartTaskReportFixture();
     planActive(plans);
     store({});
     resync.onStatus('live');
     await flush();
-    expect(dispatch).not.toHaveBeenCalledWith(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, expect.anything());
+    expect(state.smartTaskReport).toBeUndefined();
     await reconnect(resync);
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, plans);
+    expect(state.smartTaskReport).toEqual(plans);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('announces the page\'s own writes on the offline timer while the socket is down', async () => {
     const { resync, dispatch, store, planActive } = setup(Promise.resolve({ settings: { managed_devices: {} } }));
-    const plans = { version: 1, plansByDeviceId: {} };
+    const plans = smartTaskReportFixture();
     planActive(plans);
     store({ managed_devices: {} });
     // The socket never came up: the first tick takes the copy.
@@ -174,15 +181,18 @@ describe('settings resync after a dropped socket', () => {
     expect(dispatch.mock.calls).toEqual([
       ['settings.set', 'managed_devices'],
       ['settings.set', 'deferred_objective.charger'],
-      [DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, plans],
       ['devices_updated', undefined],
     ]);
 
-    // Nothing changed since: the plans are replayed, the device list is not re-read.
+    expect(state.smartTaskReport).toEqual(plans);
+
+    // Re-reading the same report leaves the accepted snapshot in place.
+    const accepted = state.smartTaskReport;
     dispatch.mockClear();
     resync.onOfflineTick();
     await flush();
-    expect(dispatch.mock.calls).toEqual([[DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, plans]]);
+    expect(state.smartTaskReport).toBe(accepted);
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('leaves catching up to Homey\'s events while the socket is live', async () => {

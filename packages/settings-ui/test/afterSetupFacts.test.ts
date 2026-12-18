@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import type {
   NorwayPriceSetup,
   PriceLevelSummaryRead,
@@ -156,7 +157,7 @@ describe('Belgian battery-only setup', () => {
     const { resolveAfterSetupRecommendations } = await import('../src/ui/afterSetupRecommendations.ts');
     const { state } = await import('../src/ui/state.ts');
     state.devicesLoaded = true;
-    state.deferredObjectiveSettingsReadState = 'ready';
+    state.smartTaskReport = smartTaskReportFixture();
     state.latestDevices = [{
       id: 'battery', deviceClass: 'battery', batteryControl: 'drivable', powerCapable: true,
     }] as typeof state.latestDevices;

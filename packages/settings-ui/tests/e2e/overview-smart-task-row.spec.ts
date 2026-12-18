@@ -33,22 +33,23 @@ test('cannot-finish replaces the scheduled status with an actionable status', as
     // Push the active plans as the runtime does on a save (the Overview
     // applies the `deferred_objective_active_plans_updated` payload directly)
     // with the fixture task flipped to a cannot-finish verdict.
-    stub.emitHomeyEvent('deferred_objective_active_plans_updated', {
-      version: 2,
-      plansByDeviceId: {
-        dev_connected300: {
-          pending: false,
-          deviceName: 'Connected 300',
-          // The producer always writes the deadline (the row's Due time).
-          deadlineAtMs: Date.now() + 6 * 3_600_000,
-          report: {
-            simulation: stub.getSetting('capacity_dry_run') !== false,
-            status: 'cannot_meet', pause: null, cause: null, carChargeLimit: null,
-          } satisfies SmartTaskAssessment,
-          latest: {
-            planStatus: 'cannot_meet',
-            hours: [{ startsAtMs: Date.now() + 3_600_000, endsAtMs: (Date.now() + 3_600_000) + 3_600_000, plannedKWh: 2 }],
-          },
+    stub.publishSmartTaskPlans({
+      dev_connected300: {
+        deviceId: 'dev_connected300',
+        objectiveKind: 'temperature',
+        targetValue: 65,
+        startedAtMs: Date.now(),
+        pending: false,
+        deviceName: 'Connected 300',
+        // The producer always writes the deadline (the row's Due time).
+        deadlineAtMs: Date.now() + 6 * 3_600_000,
+        report: {
+          simulation: stub.getSetting('capacity_dry_run') !== false,
+          status: 'cannot_meet', pause: null, cause: null, carChargeLimit: null,
+        } satisfies SmartTaskAssessment,
+        latest: {
+          planStatus: 'cannot_meet',
+          hours: [{ startsAtMs: Date.now() + 3_600_000, endsAtMs: (Date.now() + 3_600_000) + 3_600_000, plannedKWh: 2 }],
         },
       },
     });
@@ -105,17 +106,18 @@ test('miss-streak rollup renders for the failing-recovering visitor and taps thr
   // Current failures and recent misses convey different facts; keep both.
   await page.evaluate(() => {
     const stub = (window as unknown as StubWindow).Homey.__stub;
-    stub.emitHomeyEvent('deferred_objective_active_plans_updated', {
-      version: 2,
-      plansByDeviceId: {
-        dev_connected300: {
-          pending: false, deviceName: 'Connected 300', deadlineAtMs: Date.now() + 6 * 3_600_000,
-          report: {
-            simulation: stub.getSetting('capacity_dry_run') !== false,
-            status: 'cannot_meet', pause: null, cause: null, carChargeLimit: null,
-          } satisfies SmartTaskAssessment,
-          latest: { planStatus: 'cannot_meet', hours: [] },
-        },
+    stub.publishSmartTaskPlans({
+      dev_connected300: {
+        deviceId: 'dev_connected300',
+        objectiveKind: 'temperature',
+        targetValue: 65,
+        startedAtMs: Date.now(),
+        pending: false, deviceName: 'Connected 300', deadlineAtMs: Date.now() + 6 * 3_600_000,
+        report: {
+          simulation: stub.getSetting('capacity_dry_run') !== false,
+          status: 'cannot_meet', pause: null, cause: null, carChargeLimit: null,
+        } satisfies SmartTaskAssessment,
+        latest: { planStatus: 'cannot_meet', hours: [] },
       },
     });
   });

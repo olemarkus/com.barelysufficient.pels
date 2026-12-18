@@ -9,7 +9,6 @@ import { notifyDeviceOverrideSettingChanged } from './deviceOverrideStore.ts';
 import { syncSettingsHubChips } from './settingsHubChips.ts';
 import { refreshAreaPowerReadingsBanner } from './powerReadingsBanner.ts';
 import {
-  SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH,
   SETTINGS_UI_DEVICES_PATH,
   SETTINGS_UI_PLAN_PATH,
   SETTINGS_UI_POWER_PATH,
@@ -440,19 +439,14 @@ const refreshAreaPowerTracker = (homeId: string, context: string) => {
   refreshOverviewPlanIfVisible(context);
 };
 
-// A per-device objective change (`deferred_objective.<id>`) changes the roster
-// the runtime assembles from those keys (primed by the bootstrap). The exact
-// changed key is invalidated by the caller, but the roster read model must be
-// dropped + reloaded too, or the deadline list + PlanDeviceCards chips keep
-// showing the pre-change state for the rest of the WebView session. Fires for
-// BOTH `settings.set` (create/change) and `settings.unset` (clear).
+// An objective change can arrive while a history view is open.
 const reloadObjectiveRoster = (context: string): void => {
   invalidateDeferredObjectiveHistoryRead();
-  invalidateApiCache(SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH);
-  runLoggedTask(loadDeferredObjectiveSettings(), 'Failed to reload deferred objectives', context);
   // Each page refreshes on activation when hidden.
   if (isPanelVisible('#deadlines-panel')) {
     runLoggedTask(refreshDeadlinesList(), 'Failed to refresh deadlines list', context);
+  } else {
+    runLoggedTask(loadDeferredObjectiveSettings(), 'Failed to reload deferred objectives', context);
   }
   if (isPanelVisible('#deadlines-history-panel')) {
     runLoggedTask(refreshDeadlinesHistory(), 'Failed to load past tasks', context);

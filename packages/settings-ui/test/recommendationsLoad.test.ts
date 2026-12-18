@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import { withDescriptorIdentity } from './helpers/deviceSnapshotFixture.ts';
 import type { SettingsUiDeviceDetailItem } from '../src/ui/deviceUtils.ts';
 import { buildOverviewDeviceRows } from '../src/ui/overviewDeviceRows.ts';
@@ -535,14 +536,14 @@ describe('recommendation loading', () => {
       const recommendations = await loadSubject([device({ binaryControllable: true, powerCapable: true })]);
       const { state } = await import('../src/ui/state.ts');
       state.managedMap = { 'device-1': true };
-      state.deferredObjectiveSettings.objectivesByDeviceId['device-1'] = {
+      state.smartTaskReport = smartTaskReportFixture({ objectivesByDeviceId: { 'device-1': {
         enabled: true, deadlineAtMs: Date.now() + 60_000,
         ...(kind === 'ev_soc'
           ? { kind, enforcement: 'soft', targetPercent: 80 }
           : kind === 'temperature'
             ? { kind, enforcement: 'soft', targetTemperatureC: 60 }
             : { kind, enforcement: 'soft', targetEnergyKWh: 5 }),
-      };
+      } } });
       getSetting.mockResolvedValue({});
       callApi.mockResolvedValue(resolvedCars());
       await recommendations.loadRecommendationData();

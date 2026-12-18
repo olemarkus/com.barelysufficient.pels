@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,7 +12,7 @@ import { withDescriptorIdentity } from './helpers/deviceSnapshotFixture.ts';
 import { styleRule } from './helpers/primitiveStyles.ts';
 
 afterEach(() => {
-  state.deferredObjectiveSettings = createEmptyDeferredObjectiveRoster();
+  state.smartTaskReport = smartTaskReportFixture(createEmptyDeferredObjectiveRoster());
 });
 
 describe('chip primitive', () => {
@@ -37,7 +38,7 @@ describe('chip primitive', () => {
 
   it('uses the informational link chip for a smart task', () => {
     const nowMs = Date.UTC(2026, 4, 24, 12);
-    state.deferredObjectiveSettings = {
+    state.smartTaskReport = smartTaskReportFixture({
       objectivesByDeviceId: {
         'connected-300': {
           enabled: true,
@@ -47,7 +48,7 @@ describe('chip primitive', () => {
           deadlineAtMs: nowMs + 6 * 3_600_000,
         },
       },
-    };
+    });
     const mount = document.createElement('div');
     render(h(DeadlineChip, { deviceId: 'connected-300', nowMs }), mount);
     const link = mount.querySelector('a.plan-chip.plan-chip--info.plan-chip--link');

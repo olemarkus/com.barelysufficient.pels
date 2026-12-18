@@ -45,6 +45,7 @@ export const pushOverviewTasks = async (page: Page, tasks: OverviewTaskFixture[]
         objectiveKind: 'temperature',
         progressDirection: 'increasing',
         targetValue: 65,
+        startedAtMs: nowMs,
         deadlineAtMs: nowMs + 6 * 3_600_000,
         pending: awaitingPrices,
         report: {
@@ -55,9 +56,7 @@ export const pushOverviewTasks = async (page: Page, tasks: OverviewTaskFixture[]
         latest: awaitingPrices ? null : latest,
       }];
     }));
-    stub.emitHomeyEvent('deferred_objective_active_plans_updated', {
-      version: 2, plansByDeviceId,
-    });
+    stub.publishSmartTaskPlans(plansByDeviceId);
   }, tasks);
 };
 

@@ -47,7 +47,7 @@ const formatContinuityCaption = (result: DeferredObjectiveChargingContinuity): s
 };
 
 export const resolveActualDeviceKwh = (
-  bootstrap: SettingsUiBootstrap,
+  bootstrap: Pick<SettingsUiBootstrap, 'power'>,
   deviceId: string,
   startsAtMs: number,
 ): number | null => {

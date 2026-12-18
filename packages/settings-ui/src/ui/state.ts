@@ -34,7 +34,12 @@ import {
   isSmartTaskOpen,
 } from '../../../shared-domain/src/settings/deferredObjectiveSettings.ts';
 import type { DeferredObjectiveRoster } from '../../../contracts/src/deferredObjectiveSettings.ts';
-import type { OverviewDeferredObjectiveActivePlans } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
+import type {
+  DeferredObjectiveLiveUpdate,
+  OverviewDeferredObjectiveActivePlans,
+  ResolvedDeferredObjectiveActivePlansV2,
+} from '../../../contracts/src/deferredObjectiveActivePlans.ts';
+
 import type {
   ChargerPhasePresets,
   SettingsUiBatteryState,
@@ -43,6 +48,9 @@ import { DEFAULT_MODE_NAME } from '../../../shared-domain/src/modeLabels.ts';
 import type { ConfiguredShedBehavior } from '../../../shared-domain/src/settings/shedBehaviors.ts';
 import { DEFAULT_PRICE_OPTIMIZATION_CONFIG } from './priceOptimizationConfig.ts';
 import type { PriceOptimizationConfig } from '../../../contracts/src/priceOptimizationSettings.ts';
+
+export type SmartTaskReport = ResolvedDeferredObjectiveActivePlansV2 & { liveUpdate: DeferredObjectiveLiveUpdate };
+const emptySmartTaskRoster = createEmptyDeferredObjectiveRoster();
 
 export type { PriceOptimizationConfig } from '../../../contracts/src/priceOptimizationSettings.ts';
 
@@ -142,10 +150,12 @@ export type UiState = {
   evCarCurrentLimitsLoaded: boolean;
   evChargerCurrentLimits: EvChargerCurrentLimits;
   evChargerCurrentLimitsLoaded: boolean;
-  // Last resolved roster. Keep existing task protections during a read outage.
-  deferredObjectiveSettings: DeferredObjectiveRoster;
-  deferredObjectiveSettingsReadState: 'loading' | 'ready' | 'unavailable';
-  deferredObjectiveActivePlans: OverviewDeferredObjectiveActivePlans | null;
+  smartTaskReport: SmartTaskReport | null | undefined;
+  // Retain existing task protections when the runtime reports an unavailable roster.
+  smartTaskRosterFallback: DeferredObjectiveRoster | null;
+  readonly deferredObjectiveSettings: DeferredObjectiveRoster;
+  readonly deferredObjectiveSettingsReadState: 'loading' | 'ready' | 'unavailable';
+  readonly deferredObjectiveActivePlans: OverviewDeferredObjectiveActivePlans | null;
   priceOptimizationSettings: Record<string, PriceOptimizationConfig>;
   // Whether `priceOptimizationSettings` holds a read: it starts empty, which
   // reads like no device opted into price or solar surplus.
@@ -250,9 +260,18 @@ export const state: UiState = {
   evCarCurrentLimitsLoaded: false,
   evChargerCurrentLimits: {},
   evChargerCurrentLimitsLoaded: false,
-  deferredObjectiveSettings: createEmptyDeferredObjectiveRoster(),
-  deferredObjectiveSettingsReadState: 'loading',
-  deferredObjectiveActivePlans: null,
+  smartTaskReport: undefined,
+  smartTaskRosterFallback: null,
+  get deferredObjectiveSettings() {
+    return currentSmartTaskRoster() ?? state.smartTaskRosterFallback ?? emptySmartTaskRoster;
+  },
+  get deferredObjectiveSettingsReadState() {
+    if (state.smartTaskReport === undefined) return 'loading';
+    return currentSmartTaskRoster() ? 'ready' : 'unavailable';
+  },
+  get deferredObjectiveActivePlans() {
+    return state.smartTaskReport ?? null;
+  },
   priceOptimizationSettings: {},
   priceOptimizationSettingsLoaded: false,
   hasManagedSolarDevice: false,
@@ -294,10 +313,9 @@ export const resolveBatteryPowerLimitOn = (deviceId: string): boolean => (
   resolveManagedState(deviceId) && isBatteryPowerLimitEnabled(state.controllableMap, deviceId)
 );
 
-export const currentSmartTaskRoster = (): DeferredObjectiveRoster | null => {
-  const update = state.deferredObjectiveActivePlans?.liveUpdate;
-  return update ? update.roster : state.deferredObjectiveSettings;
-};
+export const currentSmartTaskRoster = (): DeferredObjectiveRoster | null => (
+  state.smartTaskReport?.liveUpdate.roster ?? null
+);
 
 // One resolver for "does this device carry a standing smart task right now" —
 // previously five hand-copies (Overview card chip, hero, and three Setup-row

@@ -1,3 +1,5 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
+
 const setupDom = () => {
   document.body.innerHTML = [
     '<md-filled-select id="advanced-device-select"></md-filled-select>',
@@ -39,8 +41,6 @@ vi.mock('../src/ui/homey.ts', () => ({
   // The purge edits each stored map read fresh; `seedState` serves the seeded maps.
   getSettingFresh: vi.fn().mockResolvedValue(undefined),
   setSetting: vi.fn(),
-  // The purge loads the smart-task map before cancelling; no tasks.
-  getApiReadModel: vi.fn().mockResolvedValue({ objectivesByDeviceId: {} }),
 }));
 
 vi.mock('../src/ui/devices.ts', () => ({
@@ -238,6 +238,7 @@ describe('advanced device cleanup', () => {
 
   const seedState = async () => {
     const { state } = await import('../src/ui/state.ts');
+    state.smartTaskReport = smartTaskReportFixture();
     state.latestDevices = [
       { id: 'dev-1', name: 'Device One' } as typeof state.latestDevices[number],
     ];

@@ -5,37 +5,18 @@ import { readDeferredObjectiveLiveCompletion } from '../../../shared-domain/src/
 import type {
   DeferredObjectiveActivePlanStatusV1,
   DeferredObjectiveLiveUpdate,
-  ResolvedDeferredObjectiveActivePlansV2,
   ResolvedDeferredObjectiveActivePlanV1,
-  OverviewDeferredObjectiveActivePlan,
-  OverviewDeferredObjectiveActivePlans,
   SmartTaskPause,
 } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
-import {
-  normalizeDeferredObjectiveActivePlansShape,
-} from '../../../shared-domain/src/deferredObjectiveActivePlanShape.ts';
 import { refreshPlanSurface } from './planSurfaceRefresh.ts';
-import { state } from './state.ts';
+import { state, type SmartTaskReport } from './state.ts';
 import { readCompleteSmartTaskRoster } from './deferredObjectiveRoster.ts';
 import { SETTINGS_UI_BOOTSTRAP_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import type { SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import { callApi } from './homey.ts';
 
-// Narrow per-device predicate for the Overview view. The settings UI has no
-// access to the runtime's deep `isActivePlan` validator (the `settings-ui ↛ lib`
-// architecture boundary forbids importing it), so here a plan is "valid enough"
-// when it is a non-null object with a finite `deadlineAtMs` (the smart-task
-// row's ETA) whose `latest` is null (not yet planned) or a revision with a known
-// `planStatus` (the smart-task row's verdict) and `hours` — what the Overview
-// EV-state line and the first-start time walk — as an array of hours with a
-// finite start and a finite `plannedKWh` (a booking may promise 0 kWh). Optional
-// chaining does not guard a non-array `hours`, so the shape is checked here, at
-// the persisted boundary, rather than by the resolver. This drops a non-object
-// entry (e.g. a tampered `plansByDeviceId['ev-1'] = 7`) and a plan with a
-// malformed deadline, a missing `latest`, a revision with no known verdict, or
-// malformed hours.
-const isOverviewHour = (hour: unknown): boolean => (
+const isPlanHour = (hour: unknown): boolean => (
   isUnknownRecord(hour)
   && isFiniteNumber(hour.startsAtMs)
   && isFiniteNumber(hour.endsAtMs)
@@ -55,16 +36,16 @@ const isPlanStatus = (value: unknown): boolean => (
   typeof value === 'string' && Object.prototype.hasOwnProperty.call(PLAN_STATUSES, value)
 );
 
-const isOverviewLatest = (latest: unknown): boolean => {
+const isPlanRevision = (latest: unknown): boolean => {
   if (latest === null) return true;
   if (!isUnknownRecord(latest)) return false;
   const { hours, partialPriceSchedule, planStatus } = latest;
   const validFallback = partialPriceSchedule === undefined || (isUnknownRecord(partialPriceSchedule)
     && Array.isArray(partialPriceSchedule.fallbackWindows)
-    && partialPriceSchedule.fallbackWindows.every(isOverviewHour)
+    && partialPriceSchedule.fallbackWindows.every(isPlanHour)
     && (partialPriceSchedule.fallbackStartsAtMs === undefined
       || isFiniteNumber(partialPriceSchedule.fallbackStartsAtMs)));
-  return isPlanStatus(planStatus) && Array.isArray(hours) && hours.every(isOverviewHour) && validFallback;
+  return isPlanStatus(planStatus) && Array.isArray(hours) && hours.every(isPlanHour) && validFallback;
 };
 
 const PAUSES: Record<SmartTaskPause, true> = {
@@ -83,58 +64,14 @@ const isAssessment = (value: unknown): boolean => {
       && isFiniteNumber(carChargeLimit.targetValue) && typeof carChargeLimit.reached === 'boolean'));
 };
 
-const isOverviewPlanShaped = (plan: unknown): plan is OverviewDeferredObjectiveActivePlan => (
-  isUnknownRecord(plan)
-  && isAssessment(plan.report)
-  && Number.isFinite(plan.deadlineAtMs)
-  && isOverviewLatest(plan.latest)
-);
-
-// Browser-safe coercion of the active-plans view the bootstrap and the
-// `deferred_objective_active_plans_updated` realtime push carry.
-// The authoritative deep normaliser lives in `lib/objectives/**` (runtime
-// backend) and the settings UI must not import across that architecture
-// boundary, so it delegates the shared top-level shape/version guard
-// (`normalizeDeferredObjectiveActivePlansShape` in shared-domain) and supplies
-// the narrow Overview per-device predicate above. The shared guard enforces the
-// version check and per-device filtering the UI previously skipped, and the
-// Overview consumers (the `PlanDeviceCards` EV-state line and the smart-task row's
-// `resolveSmartTaskListStatus`) read only the fields of the narrow
-// `OverviewDeferredObjectiveActivePlans` view — value columns are deliberately
-// unreachable here. Anything that is not a `{ version, plansByDeviceId: object }`
-// blob (absent, malformed, version-mismatched, or a transient empty SDK read)
-// coerces to `null` (the UI's empty fallback). The runtime recorder rejects the
-// same shapes via the shared guard but degrades to an empty envelope rather than
-// `null` — both refuse the blob; only the per-surface empty value differs.
-export const coerceDeferredObjectiveActivePlans = (
-  raw: unknown,
-): OverviewDeferredObjectiveActivePlans | null => {
-  const normalized = normalizeDeferredObjectiveActivePlansShape(raw, {
-    isValidPlan: isOverviewPlanShaped,
-    empty: () => null,
-  });
-  if (normalized === null) return null;
-  return { ...normalized, plansByDeviceId: Object.fromEntries(
-    Object.entries(normalized.plansByDeviceId).map(([deviceId, plan]) => [deviceId, {
-      ...plan, liveCompletion: readDeferredObjectiveLiveCompletion(plan.liveCompletion),
-    }]),
-  ) };
-};
-
 export const SMART_TASK_RUN_ENDED = 'smart-task-run-ended';
 export const SMART_TASK_LIVE_REPORT_UPDATED = 'smart-task-live-report-updated';
 
-type OrderedSmartTaskPlans = ResolvedDeferredObjectiveActivePlansV2 & { liveUpdate: DeferredObjectiveLiveUpdate };
-
-let accepted: OrderedSmartTaskPlans | undefined;
-let unconfirmed: OrderedSmartTaskPlans | undefined;
-let sessionGeneration = 0;
-let resync: Promise<unknown> | undefined;
-let reconfirm = false;
+let pending: SmartTaskReport | undefined;
+let confirming = false;
 const confirmationRetry = new SmartTaskReadRetry();
 
-export const captureSmartTaskSession = (): number => sessionGeneration;
-export const hasOrderedSmartTaskReport = (): boolean => accepted !== undefined;
+export const captureSmartTaskSession = (): string | undefined => state.smartTaskReport?.liveUpdate.sessionId;
 
 function parseLiveUpdate(raw: unknown): DeferredObjectiveLiveUpdate | undefined {
   if (!isUnknownRecord(raw)) return undefined;
@@ -144,68 +81,6 @@ function parseLiveUpdate(raw: unknown): DeferredObjectiveLiveUpdate | undefined 
   if (roster === null) return { sessionId, sequence, roster };
   const normalized = readCompleteSmartTaskRoster(roster);
   return normalized ? { sessionId, sequence, roster: normalized } : undefined;
-}
-
-function confirmPushedSession(): void {
-  if (resync || confirmationRetry.pending || !unconfirmed) return;
-  const requested = unconfirmed;
-  resync = fetchSmartTaskBootstrap().then(() => {
-    confirmationRetry.reset();
-    if (!reconfirm && unconfirmed === requested) unconfirmed = undefined;
-  }, () => {
-    if (unconfirmed) confirmationRetry.afterFailure(confirmPushedSession);
-  }).finally(() => {
-    resync = undefined;
-    reconfirm = false;
-    confirmPushedSession();
-  });
-}
-
-function acceptOrderedReport(next: OrderedSmartTaskPlans, requestSession?: number): boolean {
-  const update = next.liveUpdate;
-  const current = accepted?.liveUpdate;
-  if (current?.sessionId === update.sessionId) {
-    if (update.sequence <= current.sequence) return false;
-  } else {
-    if (requestSession === undefined) {
-      // The socket may deliver events left over from an earlier runtime.
-      // Only a new request can establish which session is serving now.
-      if (unconfirmed?.liveUpdate.sessionId !== update.sessionId
-        || unconfirmed.liveUpdate.sequence < update.sequence) unconfirmed = next;
-      confirmPushedSession();
-      return false;
-    }
-    if (requestSession !== sessionGeneration) {
-      // Concurrent reads crossed a restart. Confirm again after the winning
-      // request, even if the losing read was itself a confirmation.
-      unconfirmed ??= next;
-      reconfirm = resync !== undefined;
-      confirmPushedSession();
-      return false;
-    }
-    sessionGeneration += 1;
-  }
-  let latest = next;
-  if (unconfirmed?.liveUpdate.sessionId === update.sessionId) {
-    if (unconfirmed.liveUpdate.sequence > update.sequence) latest = unconfirmed;
-    unconfirmed = undefined;
-    confirmationRetry.reset();
-  }
-  accepted = latest;
-  displayOrderedReport(latest);
-  return true;
-}
-
-function displayOrderedReport(latest: OrderedSmartTaskPlans): void {
-  const { roster } = latest.liveUpdate;
-  const readState = roster ? 'ready' : 'unavailable';
-  const changed = state.deferredObjectiveSettingsReadState !== readState
-    || (roster && JSON.stringify(roster) !== JSON.stringify(state.deferredObjectiveSettings));
-  if (roster) state.deferredObjectiveSettings = roster;
-  state.deferredObjectiveSettingsReadState = readState;
-  displayPlans(latest);
-  if (changed) document.dispatchEvent(new CustomEvent('deferred-objectives-updated'));
-  document.dispatchEvent(new Event(SMART_TASK_LIVE_REPORT_UPDATED));
 }
 
 function isProgressSeries(samples: unknown): boolean {
@@ -226,67 +101,107 @@ function isPublishedPlan(value: unknown): value is ResolvedDeferredObjectiveActi
   return isPublishedReading(value) && typeof value.deviceName === 'string' && typeof value.deviceId === 'string'
     && isFiniteNumber(value.startedAtMs) && isFiniteNumber(value.targetValue)
     && (direction === 'increasing' || direction === 'decreasing' || direction === 'unknown')
-    && typeof value.pending === 'boolean' && isOverviewLatest(value.original)
-    && isProgressSeries(value.progressSamples) && isOverviewPlanShaped(value);
+    && typeof value.pending === 'boolean' && isPlanRevision(value.original)
+    && isProgressSeries(value.progressSamples) && isAssessment(value.report)
+    && isFiniteNumber(value.deadlineAtMs) && isPlanRevision(value.latest);
 }
 
-export function hasFinishedSmartTask(
-  previous: OverviewDeferredObjectiveActivePlans | null, next: OverviewDeferredObjectiveActivePlans | null,
-): boolean {
-  if (!previous) return false;
-  if (!next) return true;
-  return Object.entries(previous.plansByDeviceId).some(
-    ([id, plan]) => !next.plansByDeviceId[id] || next.plansByDeviceId[id]?.startedAtMs !== plan.startedAtMs,
-  );
-}
-
-function displayPlans(next: OverviewDeferredObjectiveActivePlans | null): void {
-  const previous = state.deferredObjectiveActivePlans;
-  state.deferredObjectiveActivePlans = next;
-  if (hasFinishedSmartTask(previous, next)) document.dispatchEvent(new Event(SMART_TASK_RUN_ENDED));
-  refreshPlanSurface();
-}
-
-function applyLiveReport(raw: unknown, requestSession?: number): boolean {
-  if (!isUnknownRecord(raw) || !Object.prototype.hasOwnProperty.call(raw, 'liveUpdate')) {
-    if (accepted) return false;
-    displayPlans(coerceDeferredObjectiveActivePlans(raw));
-    return true;
-  }
-  const update = parseLiveUpdate(raw.liveUpdate);
-  if (!update) return false;
-  if (raw.version !== 2 || !isUnknownRecord(raw.plansByDeviceId)) return false;
-  const plansByDeviceId: ResolvedDeferredObjectiveActivePlansV2['plansByDeviceId'] = {};
+function readLiveReport(raw: unknown): SmartTaskReport | undefined {
+  if (!isUnknownRecord(raw) || raw.version !== 2 || !isUnknownRecord(raw.plansByDeviceId)) return undefined;
+  const liveUpdate = parseLiveUpdate(raw.liveUpdate);
+  if (!liveUpdate) return undefined;
+  const entries: [string, ResolvedDeferredObjectiveActivePlanV1][] = [];
   for (const [id, plan] of Object.entries(raw.plansByDeviceId)) {
-    if (!isPublishedPlan(plan) || plan.deviceId !== id) return false;
-    plansByDeviceId[id] = { ...plan, liveCompletion: readDeferredObjectiveLiveCompletion(plan.liveCompletion) };
+    if (!isPublishedPlan(plan) || plan.deviceId !== id) return undefined;
+    entries.push([id, { ...plan, liveCompletion: readDeferredObjectiveLiveCompletion(plan.liveCompletion) }]);
   }
-  return acceptOrderedReport({ version: 2, plansByDeviceId, liveUpdate: update }, requestSession);
+  return { version: 2, plansByDeviceId: Object.fromEntries(entries), liveUpdate };
 }
 
-export const applyDeferredObjectiveActivePlansPush = (payload: unknown): boolean => applyLiveReport(payload);
+function commitReport(next: SmartTaskReport): boolean {
+  const previous = state.smartTaskReport;
+  if (previous?.liveUpdate.sessionId === next.liveUpdate.sessionId
+    && previous.liveUpdate.sequence >= next.liveUpdate.sequence) return false;
 
-export const applySmartTaskBootstrap = (payload: unknown, requestSession: number): void => {
-  applyLiveReport(payload, requestSession);
-};
-
-export function withLatestSmartTaskReport(bootstrap: SettingsUiBootstrap): SettingsUiBootstrap {
-  if (!accepted) return bootstrap;
-  return {
-    ...bootstrap,
-    deferredObjectiveActivePlans: accepted,
-    deferredObjectives: accepted.liveUpdate.roster,
-  };
+  const roster = next.liveUpdate.roster;
+  const previousRoster = previous?.liveUpdate.roster;
+  state.smartTaskRosterFallback = roster ? null : previousRoster ?? state.smartTaskRosterFallback;
+  state.smartTaskReport = next;
+  if (previous && Object.entries(previous.plansByDeviceId).some(
+    ([id, plan]) => next.plansByDeviceId[id]?.startedAtMs !== plan.startedAtMs,
+  )) document.dispatchEvent(new Event(SMART_TASK_RUN_ENDED));
+  refreshPlanSurface();
+  if (JSON.stringify(previousRoster) !== JSON.stringify(roster)) {
+    document.dispatchEvent(new Event('deferred-objectives-updated'));
+  }
+  document.dispatchEvent(new Event(SMART_TASK_LIVE_REPORT_UPDATED));
+  return true;
 }
 
-export async function fetchSmartTaskBootstrap(acceptLegacy = false): Promise<SettingsUiBootstrap> {
+function requestConfirmation(next: SmartTaskReport): void {
+  if (pending?.liveUpdate.sessionId !== next.liveUpdate.sessionId
+    || pending.liveUpdate.sequence < next.liveUpdate.sequence) pending = next;
+  if (confirming || confirmationRetry.pending) return;
+
+  // A socket event may have been queued by an earlier runtime. Use a fresh
+  // bootstrap read to establish which session is currently serving.
+  const requested = pending;
   const session = captureSmartTaskSession();
-  const bootstrap = await callApi<SettingsUiBootstrap>('GET', SETTINGS_UI_BOOTSTRAP_PATH);
-  if (isUnknownRecord(bootstrap)) {
-    const plans = bootstrap.deferredObjectiveActivePlans;
-    if (acceptLegacy || (isUnknownRecord(plans) && Object.prototype.hasOwnProperty.call(plans, 'liveUpdate'))) {
-      applySmartTaskBootstrap(plans, session);
+  confirming = true;
+  void callApi<unknown>('GET', SETTINGS_UI_BOOTSTRAP_PATH).then((bootstrap) => {
+    const result = applySmartTaskBootstrap(bootstrap, session);
+    if (result === 'invalid') throw new TypeError('Invalid Smart Task report.');
+    if (result === 'current' && pending === requested) pending = undefined;
+    confirmationRetry.reset();
+  }).catch(() => {
+    confirmationRetry.afterFailure(() => {
+      if (pending) requestConfirmation(pending);
+    });
+  }).finally(() => {
+    confirming = false;
+    if (pending) requestConfirmation(pending);
+  });
+}
+
+export function applyDeferredObjectiveActivePlansPush(payload: unknown): boolean {
+  const next = readLiveReport(payload);
+  if (!next) return false;
+  if (next.liveUpdate.sessionId !== captureSmartTaskSession()) {
+    requestConfirmation(next);
+    return false;
+  }
+  return commitReport(next);
+}
+
+export function applySmartTaskBootstrap(bootstrap: unknown, requestSession: string | undefined) {
+  const next = isUnknownRecord(bootstrap) && readLiveReport(bootstrap.deferredObjectiveActivePlans);
+  if (!next) return 'invalid';
+  const session = captureSmartTaskSession();
+  if (next.liveUpdate.sessionId !== session && requestSession !== session) {
+    requestConfirmation(pending ?? next);
+    return 'crossed';
+  }
+  if (pending?.liveUpdate.sessionId === next.liveUpdate.sessionId) {
+    const latest = pending.liveUpdate.sequence > next.liveUpdate.sequence ? pending : next;
+    pending = undefined;
+    confirmationRetry.reset();
+    commitReport(latest);
+  } else {
+    commitReport(next);
+  }
+  return 'current';
+}
+
+export async function fetchSmartTaskBootstrap(): Promise<SettingsUiBootstrap> {
+  const session = captureSmartTaskSession();
+  try {
+    const bootstrap = await callApi<SettingsUiBootstrap>('GET', SETTINGS_UI_BOOTSTRAP_PATH);
+    applySmartTaskBootstrap(bootstrap, session);
+    return bootstrap;
+  } finally {
+    if (state.smartTaskReport === undefined) {
+      state.smartTaskReport = null;
+      document.dispatchEvent(new Event('deferred-objectives-updated'));
     }
   }
-  return bootstrap;
 }

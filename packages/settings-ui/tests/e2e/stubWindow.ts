@@ -12,6 +12,7 @@ export type StubWindow = Window & {
       getSetting: (key: string) => unknown;
       setSetting: (key: string, value: unknown) => void;
       emitSettingsSet: (key: string) => void;
+      publishSmartTaskPlans: (plansByDeviceId: Record<string, unknown>) => void;
       emitHomeyEvent: (event: string, ...args: unknown[]) => void;
     };
   };
