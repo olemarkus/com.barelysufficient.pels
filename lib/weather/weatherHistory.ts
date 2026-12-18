@@ -39,8 +39,6 @@ export function isPlausibleOutdoorTemperature(value: unknown): value is number {
     && value <= MAX_PLAUSIBLE_C;
 }
 
-const HOUR_KEY_PATTERN = /^([01]\d|2[0-3])$/;
-
 const byDateKeyAscending = (a: { dateKey: string }, b: { dateKey: string }): number => (
   a.dateKey < b.dateKey ? -1 : 1
 );
@@ -490,9 +488,6 @@ export function normalizeWeatherHistoryState(raw: unknown, currentDateKey?: stri
   const accumulators = isUnknownRecord(raw.accumulators)
     ? normalizeAccumulators(raw.accumulators)
     : {};
-  const forecastHourly = isUnknownRecord(raw.forecastHourly)
-    ? normalizeForecastHourly(raw.forecastHourly)
-    : {};
   const lastAutoApply = normalizeLastAutoApply(raw.lastAutoApply);
   const metForecast = normalizeMetForecast(raw.metForecast);
   return {
@@ -501,8 +496,6 @@ export function normalizeWeatherHistoryState(raw: unknown, currentDateKey?: stri
     // malformed extra never costs the record its irreplaceable temperature.
     records: raw.records.filter(isPlausibleRecord).map(sanitizeRecordOptionalFields).sort(byDateKeyAscending),
     ...(Object.keys(accumulators).length > 0 ? { accumulators } : {}),
-    // Legacy +24h-device profile, no longer written; read for BC only (PR 2 drops it).
-    ...(Object.keys(forecastHourly).length > 0 ? { forecastHourly } : {}),
     ...(metForecast ? { metForecast } : {}),
     ...normalizeBackfillMarkers(raw, currentDateKey),
     ...normalizeStoredAdvice(raw),
@@ -534,30 +527,6 @@ function normalizeAccumulators(raw: Record<string, unknown>): Record<string, Wea
     Object.entries(raw).filter(
       (entry): entry is [string, WeatherDayAccumulator] => (
         isCalendarDateKey(entry[0]) && isPlausibleAccumulator(entry[1])
-      ),
-    ),
-  );
-}
-
-function normalizeForecastHourly(raw: Record<string, unknown>): Record<string, Record<string, number>> {
-  return Object.fromEntries(
-    Object.entries(raw)
-      .map(([dateKey, hours]) => (
-        isCalendarDateKey(dateKey) && isUnknownRecord(hours)
-          ? ([dateKey, normalizeForecastHours(hours)] as const)
-          : undefined
-      ))
-      .filter((entry): entry is readonly [string, Record<string, number>] => (
-        entry !== undefined && Object.keys(entry[1]).length > 0
-      )),
-  );
-}
-
-function normalizeForecastHours(raw: Record<string, unknown>): Record<string, number> {
-  return Object.fromEntries(
-    Object.entries(raw).filter(
-      (entry): entry is [string, number] => (
-        HOUR_KEY_PATTERN.test(entry[0]) && isPlausibleOutdoorTemperature(entry[1])
       ),
     ),
   );

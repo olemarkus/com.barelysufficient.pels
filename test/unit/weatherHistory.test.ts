@@ -646,7 +646,6 @@ describe('normalizeWeatherHistoryState', () => {
     const valid: WeatherHistoryState = {
       records: [liveRecord('2026-01-09'), liveRecord('2026-01-08')],
       accumulators: { '2026-01-10': { sumC: 3, count: 2, minC: 1, maxC: 2, lastHourKey: '09' } },
-      forecastHourly: { '2026-01-11': { '14': -2 } },
       backfilledDeviceId: 'dev-1',
       backfillVersion: 2,
       meterKwhBackfillDone: true,
@@ -657,10 +656,10 @@ describe('normalizeWeatherHistoryState', () => {
     const withJunk = {
       ...valid,
       controlledBackfillVersion: 2, // Obsolete marker from managed-device history reconstruction.
+      forecastHourly: { '2026-01-11': { '14': -2 } }, // Obsolete +24h forecast profile.
       // A well-shaped but impossible date is junk too: the fit reads its season.
       records: [...valid.records, { dateKey: 'bad' }, 42, liveRecord('2026-13-01')],
       accumulators: { ...valid.accumulators, 'not-a-date': { sumC: 1, count: 1, minC: 1, maxC: 1 } },
-      forecastHourly: { ...valid.forecastHourly, '2026-01-12': { '99': 5, '07': 200 } },
     };
     const normalized = normalizeWeatherHistoryState(JSON.parse(JSON.stringify(withJunk)));
     expect(normalized).toEqual({

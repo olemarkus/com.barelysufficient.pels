@@ -392,9 +392,6 @@ const readHome = (s: Statements, clearRows: (homeId: HomeId) => void, homeId: Ho
 
 export const createTrackerStore = (db: UserdataDatabase): TrackerStore => {
   db.exec(SCHEMA);
-  // Test builds of 3.28 kept heating observations among these rows; they have
-  // their own store now (`lib/diagnostics/heatingShadowStore.ts`).
-  db.exec("DELETE FROM power_tracker_scalars WHERE key = 'heatingShadow' OR key LIKE 'heatingShadow/%'");
   const s = prepareStatements(db);
   /** What the store holds per home — the diff base of the next save. */
   const lastKnown = new Map<HomeId, PowerTrackerState>();

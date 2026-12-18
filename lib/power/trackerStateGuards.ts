@@ -304,9 +304,8 @@ const isStampWithin = (value: unknown, fromMs: number, toMs: number): boolean =>
   isFiniteNumber(value) && value >= fromMs && value <= toMs
 );
 
-// Absent on a row stored before it was kept (`withHeldReadingAfterRestart`).
-const isOptionalReplacedSince = (replacedSinceMs: unknown, sinceMs: number): boolean => (
-  replacedSinceMs === undefined || replacedSinceMs === null || isStampWithin(replacedSinceMs, 0, sinceMs)
+const isReplacedSince = (replacedSinceMs: unknown, sinceMs: number): boolean => (
+  replacedSinceMs === null || isStampWithin(replacedSinceMs, 0, sinceMs)
 );
 
 /**
@@ -322,7 +321,7 @@ const isHeldReadingOnLatch = (value: unknown, lastPowerW: unknown, lastTimestamp
     && isPlainObjectRecord(baseline) && isFiniteNumber(baseline.totalW) && isFiniteNumber(baseline.loadKey)
     && (value.contradictedAtMs === null || isStampWithin(value.contradictedAtMs, sinceMs, atMs))
     && (value.longHoldEndedAtMs === null || isStampWithin(value.longHoldEndedAtMs, 0, atMs))
-    && isOptionalReplacedSince(value.replacedSinceMs, sinceMs);
+    && isReplacedSince(value.replacedSinceMs, sinceMs);
 };
 
 const isImportCounterAnchor = (value: unknown): boolean => (
