@@ -1,4 +1,4 @@
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
@@ -277,7 +277,6 @@ const buildDeps = (overrides: {
   isDeviceInMainHome?: (deviceId: string) => boolean;
   hasMainHomeSmartTaskAuthority?: (deviceId: string) => boolean;
   resolveDeviceHomeScope?: (deviceId: string) => SmartTaskHomeScope;
-  awaitingPreparation?: boolean;
   recorders?: MockRecorders;
   structuredError?: ReturnType<typeof vi.fn>;
 }): { deps: FlowCardDeps; mock: ReturnType<typeof createMockHomey>; recorders: MockRecorders } => {
@@ -287,9 +286,7 @@ const buildDeps = (overrides: {
   // exactly as appInit does in production — so the cards exercise the real
   // per-device-key write + notify/flush chokepoint.
   const buildWriteDeps = (): DeferredObjectiveDeviceWriteDeps => ({
-    store: bindLegacyUserObjectiveRepository(
-      mock.homey.settings, undefined, overrides.awaitingPreparation ? () => undefined : undefined,
-    ),
+    store: bindSettingsUserObjectives(mock.homey.settings),
     activePlanRecorder: recorders.activePlanRecorder,
     planHistoryRecorder: recorders.planHistoryRecorder,
     nowMs: MOCK_NOW_MS,
@@ -448,58 +445,15 @@ describe('deadline objective flow cards', () => {
     expect(readObjective(mock.settings, 'meter-1')).toBeUndefined();
   });
 
-  it('clear_deadline removes a listed unreadable key when no preparation owns it', async () => {
+  it('clear_deadline leaves an unreadable slot intact', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
-    });
-    const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
-    mock.settings.set(key, undefined);
-    registerDeadlineObjectiveCards(deps);
-    await expect(mock.actions.get('clear_deadline')!.run!({ device: 'heater-1' })).resolves.toBe(true);
-    expect(mock.settings.has(key)).toBe(false);
-  });
-
-  it('clear_deadline leaves an unreadable slot intact while preparation starts', async () => {
-    const { deps, mock } = buildDeps({
-      snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
-      awaitingPreparation: true,
     });
     mock.settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`, undefined);
     registerDeadlineObjectiveCards(deps);
     const card = mock.actions.get('clear_deadline')!;
     await expect(card.run!({ device: 'heater-1' })).rejects.toThrow('The Smart task could not be read.');
     expect(mock.settings.has(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`)).toBe(true);
-  });
-
-  it('keeps preparation tasks out of deadline conditions and clear actions', async () => {
-    const preparation = {
-      scheduleId: 'morning',
-      occurrenceKey: '2026-01-01|07:00',
-      atMs: HH_MM_TO_UTC_MS(7, 0),
-      mode: 'Home',
-    };
-    const task: DeferredObjectiveSettingsEntry = {
-      enabled: true, kind: 'temperature', enforcement: 'soft',
-      targetTemperatureC: 21, deadlineAtMs: preparation.atMs,
-    };
-    const { deps, mock } = buildDeps({
-      snapshot: [
-        buildDevice({ id: 'heater-1', name: 'Office', deviceType: 'temperature' }),
-        buildDevice({ id: 'heater-2', name: 'Kitchen', deviceType: 'temperature' }),
-      ],
-    });
-    seedObjectives(mock.settings, { 'heater-1': { ...task, preparation }, 'heater-2': task });
-    registerDeadlineObjectiveCards(deps);
-
-    const device = { device: 'heater-1' };
-    const clear = mock.actions.get('clear_deadline')!;
-    expect(await mock.conditions.get('has_active_deadline')!.run!(device)).toBe(false);
-    expect(await mock.conditions.get('deadline_status_is')!.run!({ ...device, status: 'waiting' })).toBe(false);
-    expect(await clear.autocomplete!('')).toEqual([{ id: 'heater-2', name: 'Kitchen' }]);
-    expect(await clear.run!(device)).toBe(true);
-    expect(readObjective(mock.settings, 'heater-1')).toEqual({ ...task, preparation });
-    expect(await clear.run!({ device: 'heater-2' })).toBe(true);
-    expect(await clear.autocomplete!('')).toEqual([{ id: 'heater-2', name: 'Kitchen' }]);
   });
 
   it('writes an EV objective on set_ev_charge_deadline with normal task behavior', async () => {

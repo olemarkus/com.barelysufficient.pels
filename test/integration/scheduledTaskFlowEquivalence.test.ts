@@ -1,4 +1,4 @@
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerDeadlineObjectiveCards } from '../../flowCards/deadlineObjectiveCards';
@@ -105,7 +105,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
   const finalizeForUserChange = vi.fn();
   const finalizeElapsedDeadline = vi.fn();
   const writeDeps: DeferredObjectiveDeviceWriteDeps = {
-    store: bindLegacyUserObjectiveRepository(settings),
+    store: bindSettingsUserObjectives(settings),
     nowMs: OCCURRENCE_MS + 10_000,
     hoursRemaining: { forgetDevice: vi.fn() },
     activePlanRecorder: partialDouble<DeferredObjectiveDeviceWriteDeps['activePlanRecorder']>({ markPending, clearForDevice: vi.fn(), flushIfDirty: vi.fn() }),

@@ -1,6 +1,7 @@
 import {
-  bindLegacyUserObjectiveRepository, UNAVAILABLE_USER_OBJECTIVES,
+  UNAVAILABLE_USER_OBJECTIVES,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import type { DeviceTransport } from '../../lib/device/deviceTransport';
 import { partialDouble } from '../helpers/partialDouble';
 import { ModePriorityCatalog } from '../../packages/shared-domain/src/settings/modePriorities';
@@ -247,7 +248,7 @@ describe('settingsUiApi', () => {
       getUiPickerDevices: () => [],
     });
     const capacitySettings = options.capacitySettings ?? { limitKw: 12, marginKw: 0.5, periodMinutes: 60 as const };
-    const userObjectives = bindLegacyUserObjectiveRepository({
+    const userObjectives = bindSettingsUserObjectives({
       get: (key) => store.get(key),
       getKeys: () => [...store.keys()],
       set: (key, value) => { store.set(key, value); },

@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  */
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { pelsHostDouble } from '../helpers/pelsHostDouble';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockSettings } from '../mocks/homey';
@@ -84,7 +84,7 @@ const buildContext = (app: Record<string, unknown>, withTask = true): HandlerCon
     homey: {
       app: pelsHostDouble({
         resolveSmartTaskHomeScope: () => 'main',
-        readUserObjectiveStore: () => bindLegacyUserObjectiveRepository(settings),
+        readUserObjectiveStore: () => bindSettingsUserObjectives(settings),
         ...app,
       }),
       clock: { getTimezone: () => TIME_ZONE },
@@ -455,7 +455,7 @@ describe('updateSettingsUiSmartTask', () => {
     const settings = new MockSettings();
     vi.spyOn(settings, 'getKeys').mockImplementation(() => { throw new Error('settings unavailable'); });
     const homey = {
-      app: { createDeferredObjective, readUserObjectiveStore: () => bindLegacyUserObjectiveRepository(settings) },
+      app: { createDeferredObjective, readUserObjectiveStore: () => bindSettingsUserObjectives(settings) },
       clock: { getTimezone: () => TIME_ZONE },
       settings,
     } as never;

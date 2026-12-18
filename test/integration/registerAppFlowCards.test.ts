@@ -6,7 +6,8 @@ vi.mock('../../flowCards/registerFlowCards', () => ({
   registerFlowCards: registerFlowCards,
 }));
 
-import { bindLegacyUserObjectiveRepository, UNAVAILABLE_USER_OBJECTIVES } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { UNAVAILABLE_USER_OBJECTIVES } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { registerAppFlowCards } from '../../setup/appInit';
 import type { AppContext, PowerSampleAdmission } from '../../lib/app/appContext';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
@@ -80,7 +81,7 @@ describe('registerAppFlowCards', () => {
       get powerTracker() { return params.powerTracker ?? {}; },
       set powerTracker(_value) {},
     } as unknown as AppContext;
-    const objectiveStore = bindLegacyUserObjectiveRepository(context.homey.settings);
+    const objectiveStore = bindSettingsUserObjectives(context.homey.settings);
     return Object.assign(context, { readUserObjectiveStore: () => objectiveStore });
   };
 

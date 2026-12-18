@@ -1,5 +1,5 @@
 import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
@@ -117,7 +117,7 @@ const buildDeviceDeps = (
     flushIfDirty: vi.fn(),
   } as unknown as DeferredObjectivePlanHistoryRecorder;
   const deps: DeferredObjectiveDeviceWriteDeps = {
-    store: bindLegacyUserObjectiveRepository(store),
+    store: bindSettingsUserObjectives(store),
     activePlanRecorder,
     planHistoryRecorder,
     nowMs: NOW_MS,
@@ -332,7 +332,7 @@ describe('settings-UI smart-task edit lane: sub-home rejection', () => {
     const homey = {
       app: {
         createDeferredObjective,
-        readUserObjectiveStore: () => bindLegacyUserObjectiveRepository(settings),
+        readUserObjectiveStore: () => bindSettingsUserObjectives(settings),
         resolveSmartTaskHomeScope: (deviceId: string) => (
           deviceId === 'heater-sub' ? 'sub_home' : 'main'
         ),
@@ -366,7 +366,7 @@ describe('settings-UI smart-task edit lane: sub-home rejection', () => {
     const homey = {
       app: {
         createDeferredObjective,
-        readUserObjectiveStore: () => bindLegacyUserObjectiveRepository(settings),
+        readUserObjectiveStore: () => bindSettingsUserObjectives(settings),
         resolveSmartTaskHomeScope: (deviceId: string) => resolveSmartTaskHomeScope(ctx, deviceId),
       },
       clock: { getTimezone: () => 'UTC' },

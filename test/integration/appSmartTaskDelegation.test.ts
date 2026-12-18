@@ -1,5 +1,5 @@
 import { readUserPlanView } from '../../setup/appInit/deferredRecorders';
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import type MyApp from '../../app.ts';
@@ -76,7 +76,7 @@ const buildAppWithRecorders = (options: {
   history?: DeferredObjectivePlanHistoryV7;
 } = {}) => {
   const app = createApp();
-  vi.spyOn(app, 'readUserObjectiveStore').mockReturnValue(bindLegacyUserObjectiveRepository(app.homey.settings));
+  vi.spyOn(app, 'readUserObjectiveStore').mockReturnValue(bindSettingsUserObjectives(app.homey.settings));
   app.deviceManager = partialDouble<MyApp['deviceManager']>({
     getSnapshot: () => [],
     getSnapshotByDeviceId: () => undefined,
