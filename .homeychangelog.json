@@ -1042,5 +1042,8 @@
   },
   "3.60.0": {
     "en": "New Flow cards for mode preparation: a trigger when PELS starts getting ready for a mode, a trigger when the switch to that mode is done, and a condition for whether PELS is getting ready for a mode. A new action reports the connected car's charge limit for a charger, and a charging Smart task then plans to that limit when it is lower than the target. The Flow card for temperature changes made outside PELS can now also keep a change until the next price level or mode change.\n\nBudget no longer shows an older budget when you open it while PELS is starting. The store page now describes what PELS does in each country."
+  },
+  "3.60.1": {
+    "en": "Smart tasks are now stored in PELS's own database, and a device can have more than one Smart task at a time, such as a temperature task alongside a mode preparation. PELS plans them together. A temperature you keep with \"Keep until the next change\" now takes precedence over a Smart task on that device instead of being cleared by it. A charger now keeps charging past its standing target while a Smart task waits for a new plan.\n\nWhen a Homey Flow action fails, PELS now says which one. PELS uses less memory when it saves its daily database copy, and problem reports now include PELS's own CPU use and the \"Avoid charging breaks\" choice."
   }
 }
