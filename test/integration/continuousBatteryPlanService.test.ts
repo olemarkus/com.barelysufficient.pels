@@ -13,7 +13,7 @@ import {
   parseContinuousBatteryPlanConfigs,
 } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
 import { perBatterySource, type PerBatterySourceInput } from '../helpers/batteryPlanSource';
-import { captureDebugTopic, captureLogger } from '../utils/loggerCapture';
+import { captureLogger } from '../utils/loggerCapture';
 
 const NOW = Date.parse('2026-10-27T00:00:00Z');
 const config: ContinuousBatteryPlanConfig = {
@@ -69,32 +69,7 @@ describe('continuous battery plan owner', () => {
     expect(readHorizons).toHaveBeenCalledWith(NOW, expect.any(Array));
   });
 
-  it('skips excessive diagnostic work without evaluating an export candidate', () => {
-    const capture = captureDebugTopic('plan');
-    const first = { ...horizon.periods[0], durationMs: 900_000, maxChargeKW: 12 };
-    const stress: ContinuousBatteryEnergyHorizon = {
-      battery: { ...horizon.battery, capacityKWh: 2, storedEnergyKWh: 1, minimumEnergyKWh: 0.4,
-        maxChargeKW: 12, maxDischargeKW: 12 },
-      periods: [first, ...Array.from({ length: 191 }, (_, index) => ({
-        ...first, startsAtMs: NOW + (index + 1) * 900_000,
-      }))],
-    };
-    const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
-    const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource({
-      getNowMs: () => NOW,
-      readHorizon: () => ({ kind: 'ready', horizon: stress, priceUnit: 'EUR/kWh', exportPricing: 'complete' }),
-    }));
-    const result = owner.read('battery');
-    if (result.status !== 'planned') throw new Error('Expected household plan');
-    expect(result.plan.periods.every(period => period.gridExportKWh === 0)).toBe(true);
-    expect(capture.findEvents('battery_export_shadow_skipped')[0]).toMatchObject({
-      reason: 'evaluation_budget_exceeded', mode: 'shadow', maxTransitions: 2_000_000,
-    });
-    expect(capture.findEvents('battery_export_shadow_evaluated')).toEqual([]);
-  });
-
-  it('logs export economics without changing the returned household plan or settings', () => {
-    const capture = captureDebugTopic('plan');
+  it('keeps a household-only plan from selling when export would pay, without touching settings', () => {
     const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
     const tradingHorizon: ContinuousBatteryEnergyHorizon = {
       ...horizon,
@@ -111,81 +86,23 @@ describe('continuous battery plan owner', () => {
     const result = owner.read('battery');
     if (result.status !== 'planned') throw new Error('Expected household plan');
     expect(result.plan.periods.every(period => period.gridExportKWh === 0 && period.batteryPowerKW >= 0)).toBe(true);
-    expect(result).not.toHaveProperty('estimatedSavings');
+    expect(result).not.toHaveProperty('exportDecision');
     expect(store.values.get(CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY)).toEqual({ battery: config });
-    const [event] = capture.findEvents('battery_export_shadow_evaluated');
-    expect(event).toMatchObject({ mode: 'shadow', actuation: 'household_only', selection: 'export_candidate',
-      ceilingSource: 'battery_delivery_limit', assumedNetExportCeilingKW: 2.5, priceUnit: 'EUR/kWh' });
-    expect(event?.estimatedSavings).toBeGreaterThan(0);
-    expect(event?.terminalEnergyKWh).toBe(result.plan.terminalEnergyKWh);
     expect(owner.read('battery')).toBe(result);
-    expect(capture.findEvents('battery_export_shadow_evaluated')).toHaveLength(1);
   });
 
-  it('does not produce shadow diagnostics with the plan topic off', () => {
-    const capture = captureDebugTopic('plan', { enabled: false });
-    const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
-    expect(new ContinuousBatteryPlanService(store.settings, perBatterySource(source)).read('battery').status).toBe('planned');
-    expect(capture.events()).toEqual([]);
-  });
-
-  it('bounds shadow sampling separately from the live plan memo and samples again after a clock rollback', () => {
-    const capture = captureDebugTopic('plan');
-    const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
-    let nowMs = NOW;
-    let storedEnergyKWh = horizon.battery.storedEnergyKWh;
-    const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource({
-      getNowMs: () => nowMs,
-      readHorizon: () => ({
-        kind: 'ready', exportPricing: 'complete', priceUnit: 'EUR/kWh',
-        horizon: { ...horizon, battery: { ...horizon.battery, storedEnergyKWh } },
-      }),
-    }));
-    const first = owner.read('battery');
-    nowMs += 31_000;
-    // Stored energy away from the plan's trajectory, by more than 2 % of capacity.
-    storedEnergyKWh += 0.5;
-    expect(owner.read('battery')).not.toBe(first);
-    expect(capture.findEvents('battery_export_shadow_evaluated')).toHaveLength(1);
-    nowMs = NOW + 300_000;
-    storedEnergyKWh += 0.5;
-    owner.read('battery');
-    expect(capture.findEvents('battery_export_shadow_evaluated')).toHaveLength(2);
-    nowMs = NOW - 1;
-    owner.read('battery');
-    expect(capture.findEvents('battery_export_shadow_evaluated')).toHaveLength(3);
-  });
-
-  it('keeps household planning for missing export quotes and distinguishes them from an actual zero quote', () => {
-    const capture = captureDebugTopic('plan');
+  it('keeps household planning for missing export quotes and replans once they are complete', () => {
     const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
     let exportPricing: 'complete' | 'incomplete' = 'incomplete';
-    let nowMs = NOW;
-    let storedEnergyKWh = horizon.battery.storedEnergyKWh;
     const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource({
-      getNowMs: () => nowMs,
-      readHorizon: () => ({
-        kind: 'ready', priceUnit: 'EUR/kWh', exportPricing,
-        horizon: { ...horizon, battery: { ...horizon.battery, storedEnergyKWh } },
-      }),
+      getNowMs: () => NOW,
+      readHorizon: () => ({ kind: 'ready', priceUnit: 'EUR/kWh', exportPricing, horizon }),
     }));
     const first = owner.read('battery');
     expect(first.status).toBe('planned');
-    expect(capture.findEvents('battery_export_shadow_skipped')[0]).toMatchObject({ reason: 'export_prices_incomplete' });
-    expect(capture.findEvents('battery_export_shadow_evaluated')).toHaveLength(0);
     exportPricing = 'complete';
     // Quote completeness participates in the memo even when all numeric prices are still zero.
     expect(owner.read('battery')).not.toBe(first);
-    nowMs += 300_000;
-    storedEnergyKWh += 0.5;
-    owner.read('battery');
-    expect(capture.findEvents('battery_export_shadow_evaluated')[0]).toMatchObject({ selection: 'household', estimatedSavings: 0 });
-    exportPricing = 'incomplete';
-    nowMs += 300_000;
-    storedEnergyKWh += 0.5;
-    owner.read('battery');
-    expect(capture.findEvents('battery_export_shadow_skipped')).toHaveLength(2);
-    expect(capture.findEvents('battery_export_shadow_evaluated')).toHaveLength(1);
   });
 
   it('reports whether accepted settings enable any plan as settings change', () => {
@@ -620,7 +537,6 @@ describe('selling stored energy', () => {
     const { owner } = ownerFor(selling, ready(tradingHorizon));
     owner.read('battery');
     owner.read('battery');
-    expect(capture.findEvents('battery_export_shadow_evaluated')).toEqual([]);
     const logs = capture.findEvents('battery_export_decision_changed');
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({ decision: 'selling', exportPeriodCount: 1, firstExportStartsAtMs: NOW + 3_600_000 });
