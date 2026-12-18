@@ -7,23 +7,20 @@ export type GoalWindow = { start: number; end: number; reserveStart: number; nee
 const FLOAT_EPSILON = 1e-10;
 
 type GraphEdge = EnergyConstraint & { headroom: number };
-type ShortestPaths = { distances: number[]; predecessor: (number | undefined)[] };
 
-function shortestPaths(nodes: number, edges: readonly GraphEdge[], source: number): ShortestPaths | undefined {
+function shortestPaths(nodes: number, edges: readonly GraphEdge[], source: number): number[] | undefined {
   const distances = Array<number>(nodes).fill(Number.POSITIVE_INFINITY);
-  const predecessor = Array<number | undefined>(nodes).fill(undefined);
   distances[source] = 0;
   for (let pass = 0; pass < nodes; pass += 1) {
     let changed = false;
-    for (const [index, { from, to, limit, headroom }] of edges.entries()) {
+    for (const { from, to, limit, headroom } of edges) {
       if (headroom <= FLOAT_EPSILON) continue;
       const distance = distances[from]! + limit;
       if (distance + FLOAT_EPSILON >= distances[to]!) continue;
       distances[to] = distance;
-      predecessor[to] = index;
       changed = true;
     }
-    if (!changed) return { distances, predecessor };
+    if (!changed) return distances;
   }
   return undefined;
 }
@@ -40,7 +37,7 @@ function fixBestProgress(
 ): boolean {
   const paths = shortestPaths(nodes, edges, goal.start);
   if (!paths) return false;
-  const achievable = Math.max(0, Math.min(goal.needKWh, paths.distances[end]!));
+  const achievable = Math.max(0, Math.min(goal.needKWh, paths[end]!));
   edges.push({ from: end, to: goal.start, limit: -achievable, headroom: Number.POSITIVE_INFINITY });
   return true;
 }
@@ -73,7 +70,7 @@ function flowGraph(edges: GraphEdge[], source: number, sink: number): FlowGraph 
   if (!paths) return undefined;
   const outgoing = Array.from({ length: sink + 1 }, (): number[] => []);
   for (const [id, edge] of edges.entries()) outgoing[edge.from]!.push(id);
-  return { edges, outgoing, potentials: paths.distances };
+  return { edges, outgoing, potentials: paths };
 }
 
 type QueueEntry = { node: number; distance: number };
@@ -94,7 +91,13 @@ class DistanceQueue {
     heap[index] = entry;
   }
 
-  pop(): QueueEntry | undefined {
+  popNearest(distances: readonly number[]): QueueEntry | undefined {
+    let entry = this.pop();
+    while (entry && entry.distance > distances[entry.node]! + FLOAT_EPSILON) entry = this.pop();
+    return entry;
+  }
+
+  private pop(): QueueEntry | undefined {
     const { heap } = this;
     const first = heap[0];
     const last = heap.pop();
@@ -111,10 +114,14 @@ class DistanceQueue {
   }
 }
 
-function updatePotentials(potentials: number[], distances: readonly number[]): void {
-  for (const [i, distance] of distances.entries()) {
+// Cap all distances at the settled sink distance to preserve feasible potentials.
+// Subtracting the same cap everywhere leaves all reduced costs unchanged,
+// so only nodes strictly nearer than the sink need a potential adjustment.
+function updatePotentials(potentials: number[], distances: readonly number[], cap: number): void {
+  for (let i = 0; i < distances.length; i += 1) {
+    const distance = distances[i]!;
     // eslint-disable-next-line no-param-reassign -- The residual graph owns this array for the duration of the solve.
-    if (Number.isFinite(distance)) potentials[i]! += distance;
+    if (distance < cap) potentials[i]! += distance - cap;
   }
 }
 
@@ -125,9 +132,12 @@ function shortestFlowRoute(graph: FlowGraph, source: number, sink: number): Flow
   const predecessor = Array<number | undefined>(sink + 1).fill(undefined);
   distances[source] = 0;
   queue.push({ node: source, distance: 0 });
-  for (let entry = queue.pop(); entry !== undefined; entry = queue.pop()) {
+  for (let entry = queue.popNearest(distances); entry; entry = queue.popNearest(distances)) {
     const { node: from } = entry;
-    if (entry.distance > distances[from]! + FLOAT_EPSILON) continue;
+    if (from === sink) {
+      updatePotentials(potentials, distances, entry.distance);
+      return findFlowRoute(edges, predecessor, source, sink);
+    }
     for (const id of outgoing[from]!) {
       const edge = edges[id]!;
       if (edge.headroom <= FLOAT_EPSILON) continue;
@@ -140,8 +150,7 @@ function shortestFlowRoute(graph: FlowGraph, source: number, sink: number): Flow
       queue.push({ node: edge.to, distance });
     }
   }
-  updatePotentials(potentials, distances);
-  return findFlowRoute(edges, predecessor, source, sink);
+  return undefined;
 }
 
 function addFlowEdge(edges: GraphEdge[], edge: GraphEdge): void {
@@ -197,6 +206,16 @@ function minCostFace(
   return true;
 }
 
+// Once the all-ones cost has fixed total energy, strictly increasing costs
+// prefer every earlier prefix to be as large as possible. The final distances
+// already give those simultaneous maxima, so this tie-break needs no flow runs.
+function costsRequiringFlow(ordered: readonly (readonly number[])[]): readonly (readonly number[])[] {
+  const last = ordered.at(-1);
+  if (!last?.every((cost, i) => i === 0 || cost > last[i - 1]!)) return ordered;
+  const earlier = ordered.slice(0, -1);
+  return earlier.some((costs) => costs.every((cost) => cost === 1)) ? earlier : ordered;
+}
+
 /**
  * Slices cap physical work. Ranked lower bounds lock goal attainment, then its
  * pre-reserve attainment. Each cost vector narrows the feasible set to an
@@ -218,8 +237,8 @@ export function optimizeGoalWindows(
   }
   for (const goal of goals) if (!fixBestProgress(nodes, constraints, goal, goal.end)) return undefined;
   for (const goal of goals) if (!fixBestProgress(nodes, constraints, goal, goal.reserveStart)) return undefined;
-  for (const costs of orderedCosts) if (!minCostFace(nodes, constraints, costs)) return undefined;
-  const result = shortestPaths(nodes, constraints, 0)?.distances;
+  for (const costs of costsRequiringFlow(orderedCosts)) if (!minCostFace(nodes, constraints, costs)) return undefined;
+  const result = shortestPaths(nodes, constraints, 0);
   // Verify the exact domains of all locked inequalities after floating-point
   // flow arithmetic. An invalid numerical result must confer no reservation.
   return result && constraints.every(({ from, to, limit }) => result[to]! - result[from]! <= limit + FLOAT_EPSILON)

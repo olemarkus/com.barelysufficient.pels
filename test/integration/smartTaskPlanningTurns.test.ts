@@ -18,6 +18,7 @@ import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferr
 import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
+import * as goalWindowOptimization from '../../lib/objectives/deferredObjectives/goalWindowOptimization';
 import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission, buildDeferredReleaseIntents } from '../../lib/objectives/deferredObjectives/admission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS } from '../../lib/objectives/bands';
@@ -201,6 +202,42 @@ describe('bounded smart-task planning turns', () => {
     expect(prefix.reservations.filter((claim) => !claim.admissionOnly)).toMatchObject([
       { plannedKWh: 6, exemptFromBudget: true }, { plannedKWh: 1, exemptFromBudget: false },
     ]);
+  });
+
+  it('proves a 36-hour thermal plan with one user grant and four preparation deadlines in one solve', () => {
+    const home = createHeatingHarness();
+    const { id } = home;
+    const now = Date.UTC(2026, 0, 14, 18);
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 12, expectedPowerKw: 6 };
+    const user = {
+      ...home.objective, targetTemperatureC: 21, deadlineAtMs: now + 36 * HOUR_MS,
+      rescue: { exemptFromBudget: 'always' as const },
+      goalIdentity: { version: 1 as const, id: 'user', revision: 1, startsAtMs: now },
+    };
+    home.settings.objectivesByDeviceId[id] = user;
+    home.preparationGoals.set(id, [25, 24, 23, 22].map((targetTemperatureC, i): StampedPreparationGoal => {
+      const deadlineAtMs = now + (i + 1) * HOUR_MS;
+      return {
+        ...home.objective, targetTemperatureC, deadlineAtMs,
+        preparation: { scheduleId: `s-${i}`, occurrenceKey: new Date(deadlineAtMs).toISOString(),
+          atMs: deadlineAtMs, mode: `Mode ${i}` },
+        goalIdentity: { version: 1, id: `p-${i}`, revision: 1, startsAtMs: now },
+      };
+    }));
+    for (let h = 0; h < 36; h += 1) home.budgetOverlays.push({
+      startMs: now + h * HOUR_MS, grossBackgroundKWh: 0, backgroundKWh: 0, controlledShareKWh: 0.75,
+    });
+    const nativePrices = Array.from({ length: 144 }, (_unused, i) => {
+      const price = 1 + (i * 7) % 29 + (i >= 24 ? 30 : 0);
+      return { startMs: now + i * HOUR_MS / 4, endMs: now + (i + 1) * HOUR_MS / 4, price, moneyPrice: price };
+    });
+    home.setPriceRead(() => nativePrices);
+    const solve = vi.spyOn(goalWindowOptimization, 'optimizeGoalWindows');
+    const [report] = home.tick(now);
+    expect(solve).toHaveBeenCalledTimes(1);
+    expect(report?.grouped?.allocation?.optimality).toBe('exact');
+    expect(report?.grouped?.allocation?.actions.some(({ sponsor }) => sponsor !== undefined)).toBe(true);
+    expect(report?.grouped?.goals).toHaveLength(5);
   });
 
   it('lets the user goal learn while an unprofiled heater has compatible preparation', () => {
