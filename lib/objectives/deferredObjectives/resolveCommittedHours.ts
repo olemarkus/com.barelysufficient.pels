@@ -1,4 +1,5 @@
 import type {
+  DeferredObjectiveDepartureTail,
   DeferredObjectivePlanInterval,
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlansV2,
@@ -9,11 +10,10 @@ import type { ObjectiveProgressDirectionRead } from '../../objectives/types';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { matchesTaskCapacityContext } from './taskCapacityContext';
 
-export type ResolvedActiveCommittedPlan = {
+export type TaskAllocationPreference = {
   /** An empty list is still a commitment. Only an absent plan is uncommitted. */
   commitmentHours: DeferredObjectivePlanInterval[];
   latest: DeferredObjectiveActivePlanRevisionV1;
-  departureTail?: import('../../../packages/contracts/src/deferredObjectiveActivePlans').DeferredObjectiveDepartureTail;
 };
 
 /**
@@ -25,12 +25,12 @@ export const resolveDepartureTailForTask = (
   objective: DeferredObjectiveSettingsEntry,
   progressDirection: ObjectiveProgressDirectionRead,
   activePlans: DeferredObjectiveActivePlansV2,
-  powerLimits?: ScheduledPowerLimits,
-): ResolvedActiveCommittedPlan['departureTail'] => {
+  powerLimits: ScheduledPowerLimits,
+): DeferredObjectiveDepartureTail | undefined => {
   const plan = activePlans.plansByDeviceId[deviceId];
   if (objective.kind !== 'ev_soc' || objective.departureMode !== 'preheat'
     || !plan?.departureTail) return undefined;
-  if (powerLimits && !matchesTaskCapacityContext(plan.latest?.allocationContext, powerLimits)) {
+  if (!matchesTaskCapacityContext(plan.latest?.allocationContext, powerLimits)) {
     return undefined;
   }
   const diff = compareObjectiveSignatures(plan.objectiveSignature,
@@ -38,22 +38,16 @@ export const resolveDepartureTailForTask = (
   return !diff.changed || diff.rescueOnly ? plan.departureTail : undefined;
 };
 
-// Returns the coherent active-plan view runtime consumers are allowed to use for
-// committed smart-task control. Raw persisted plans are deliberately loose for
-// legacy/pending compatibility; this accessor keeps that defensive handling in
-// one place so callers never mix `commitment` and `latest` independently.
-export const resolveActiveCommittedPlan = (
+/** A matching booking can guide a fresh solve or preserve missing-device grace.
+ * Only resolveDeviceCommitment validates capacity and grants control authority. */
+export const readMatchingBooking = (
   deviceId: string,
   objective: DeferredObjectiveSettingsEntry,
   progressDirection: ObjectiveProgressDirectionRead,
   activePlans: DeferredObjectiveActivePlansV2,
-  powerLimits?: ScheduledPowerLimits,
-): ResolvedActiveCommittedPlan | undefined => {
+): TaskAllocationPreference | undefined => {
   const plan = activePlans.plansByDeviceId[deviceId];
   if (!plan || plan.pending || !plan.commitment || plan.latest == null) return undefined;
-  if (powerLimits && !matchesTaskCapacityContext(plan.latest.allocationContext, powerLimits)) {
-    return undefined;
-  }
   if (plan.deadlineAtMs !== objective.deadlineAtMs) return undefined;
   if (plan.objectiveKind !== objective.kind) return undefined;
   if (compareObjectiveSignatures(
@@ -63,6 +57,5 @@ export const resolveActiveCommittedPlan = (
   return {
     commitmentHours: plan.commitment.hours,
     latest: plan.latest,
-    ...(plan.departureTail ? { departureTail: plan.departureTail } : {}),
   };
 };

@@ -1864,7 +1864,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
   });
 
   it('runs the allocator at bootstrap when no commitment covers the active hour', () => {
-    // No activePlans ⇒ resolveActiveCommittedPlan undefined ⇒ fresh allocation even mid-hour.
+    // No activePlans ⇒ readMatchingBooking undefined ⇒ fresh allocation even mid-hour.
     const [diagnostic] = buildDeferredObjectiveDiagnostics({
       settings: objectiveRosterFor(buildSettings({ deadlineLocalTime: '20:00', targetPercent: 50 })),
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),

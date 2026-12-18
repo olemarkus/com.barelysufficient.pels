@@ -37,7 +37,7 @@ import {
   selectMinimumStepForEnergy,
 } from './stepSelection';
 import type { DeferredObjectiveStep } from './types';
-import { resolveActiveCommittedPlan } from './resolveCommittedHours';
+import { readMatchingBooking } from './resolveCommittedHours';
 import type { PlanningCeilingSchedule } from '../../ports/planningCeilingSchedule';
 import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { isTaskSatisfied } from './taskCompletion';
@@ -187,7 +187,7 @@ export const orderDeferredObjectives = (
     const device = deviceById.get(deviceId);
     const reservationEligible = device !== undefined || allocationRoster.shouldReserveMissingDevice(
       deviceId,
-      resolveActiveCommittedPlan(deviceId, objective, resolveObjectiveProgressDirectionRead({
+      readMatchingBooking(deviceId, objective, resolveObjectiveProgressDirectionRead({
         objectiveKind: objective.kind, thermalDirection: 'unknown',
       }), activePlans) !== undefined,
     );
@@ -396,13 +396,14 @@ export const narrowPriorityReservations = (
   );
 };
 
+type BookingTask = Pick<OrderedDeferredObjective, 'deviceId' | 'device' | 'objective'>;
+type ReservationTask = BookingTask & Pick<ContextualDeferredObjective, 'commitment'>;
+
 /** Original committed coverage and energy, before projecting physical draw windows. */
 export const committedPriorityReservations = (
-  deviceId: string,
+  { deviceId, device, objective }: BookingTask,
   latest: DeferredObjectiveActivePlanRevisionV1,
-  device: ObjectiveDeviceInput | undefined,
   powerLimits: ScheduledPowerLimits,
-  deadlineAtMs: number,
   exemptFromBudget: boolean,
 ): DeferredObjectivePriorityReservation[] => {
   if (latest.reservationSegments !== undefined) {
@@ -424,7 +425,7 @@ export const committedPriorityReservations = (
   };
   return latest.hours.flatMap((hour) => {
     const startMs = bookingStartMs(hour);
-    const endMs = Math.min(hour.endsAtMs, deadlineAtMs);
+    const endMs = Math.min(hour.endsAtMs, objective.deadlineAtMs);
     if (endMs <= startMs || hour.plannedKWh <= 0) return [];
     return [{
       deviceId,
@@ -438,18 +439,24 @@ export const committedPriorityReservations = (
   });
 };
 
-type ReservationTask = Pick<ContextualDeferredObjective, 'deviceId' | 'device' | 'objective' | 'commitment'>;
+export function readCommittedTaskReservations(
+  task: BookingTask, latest: DeferredObjectiveActivePlanRevisionV1,
+  powerLimits: ScheduledPowerLimits, nowMs: number, exemptFromBudget: boolean,
+) {
+  const bookings = committedPriorityReservations(task, latest, powerLimits, exemptFromBudget);
+  const { device, objective } = task;
+  return { bookings, admission: narrowPriorityReservations(
+    bookings, device, nowMs, bookedHeatingPowerKw(device, objective.kind, latest),
+  ) };
+}
 
 /** Ordinary priority and idle reopening both reserve the already accepted revision. */
 export function reserveCommittedTask(
   task: ReservationTask, powerLimits: ScheduledPowerLimits, nowMs: number, exemptFromBudget: boolean,
 ): DeferredObjectivePriorityReservation[] {
-  const { deviceId, device, objective, commitment } = task;
+  const { commitment } = task;
   if (commitment.kind !== 'accepted') return [];
-  const { latest } = commitment;
-  return narrowPriorityReservations(committedPriorityReservations(
-    deviceId, latest, device, powerLimits, objective.deadlineAtMs, exemptFromBudget,
-  ), device, nowMs, bookedHeatingPowerKw(device, objective.kind, latest));
+  return readCommittedTaskReservations(task, commitment.latest, powerLimits, nowMs, exemptFromBudget).admission;
 }
 
 export function buildPriorityReservations(

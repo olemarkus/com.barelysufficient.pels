@@ -124,8 +124,7 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
   /**
    * Active-plan commitment RECORD. Settles replan revisions on the clock — the
    * recorder gates them to once per hour at the `:58` mark (a first revision is
-   * immediate). The planner READS the committed plan every power cycle (via
-   * `resolveActiveCommittedPlan`) for its decoration; only the WRITE rides the clock,
+   * immediate). The planner reads the commitment on each power cycle. The clock drives the write,
    * so it can never be starved by power-reading timing. See
    * `notes/state-management/deferred-objective-lifecycle-carveout.md`.
    */
@@ -204,7 +203,7 @@ export class DeferredObjectiveLifecycleEmitter {
 
     // Active-plan commitment WRITE, on the clock. The recorder gates replan
     // revisions to once per hour at the :58 mark (a first revision is immediate).
-    // The planner only READS the committed plan (resolveActiveCommittedPlan) every
+    // The planner reads the coordinated commitment every
     // power cycle for its decoration, so the write need not be synchronous with
     // planning — driving it off the reliable 30 s clock means it can never be
     // starved by power-reading timing. Written after the plan-history observe

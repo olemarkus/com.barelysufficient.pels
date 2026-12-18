@@ -457,22 +457,17 @@ const isChargingContinuity = (value: unknown): value is DeferredObjectiveChargin
     && isFiniteNumber(value.extraCost) && typeof value.priceUnit === 'string'
 );
 
-const normalizeChargingRevision = (
-  { chargingContinuity, ...revision }: DeferredObjectiveActivePlanRevisionV1,
-): DeferredObjectiveActivePlanRevisionV1 => ({
-  ...revision,
-  hours: normalizeChargingIntervals(revision.hours),
-  ...(isChargingContinuity(chargingContinuity) ? { chargingContinuity } : {}),
-});
-
-function normalizeLatestRevision(
-  revision: DeferredObjectiveActivePlanRevisionV1,
-): DeferredObjectiveActivePlanRevisionV1 {
-  const { allocationContext: rawContext, allocationContextSignature, ...rest } = revision;
+function normalizeRevision(stored: DeferredObjectiveActivePlanRevisionV1): DeferredObjectiveActivePlanRevisionV1 {
+  const { chargingContinuity, allocationContext: rawContext, allocationContextSignature, ...revision } = stored;
   const allocationContext = readStoredTaskAllocationContext(
     rawContext === undefined ? allocationContextSignature : rawContext,
   );
-  return normalizeChargingRevision({ ...rest, ...(allocationContext ? { allocationContext } : {}) });
+  return {
+    ...revision,
+    hours: normalizeChargingIntervals(revision.hours),
+    ...(isChargingContinuity(chargingContinuity) ? { chargingContinuity } : {}),
+    ...(allocationContext ? { allocationContext } : {}),
+  };
 }
 
 function resolveLoadedDepartureTail(
@@ -504,13 +499,13 @@ const toLoadedPlan = (plan: StoredActivePlan): DeferredObjectiveActivePlanV1 | u
       ? { kind: 'unmet', status: 'at_risk' }
       : plan.liveCompletion ?? { kind: 'unavailable' },
     targetValue,
-    original: plan.original === null ? null : normalizeChargingRevision(plan.original),
-    latest: plan.latest === null ? null : normalizeLatestRevision(stripRetiredRevisionFields(plan.latest)),
+    original: plan.original === null ? null : normalizeRevision(plan.original),
+    latest: plan.latest === null ? null : normalizeRevision(stripRetiredRevisionFields(plan.latest)),
     ...(plan.commitment ? { commitment: {
       ...plan.commitment, hours: normalizeChargingIntervals(plan.commitment.hours),
     } } : {}),
     ...(plan.history ? { history: plan.history.map((revision) => (
-      normalizeChargingRevision(stripRetiredRevisionFields(revision))
+      normalizeRevision(stripRetiredRevisionFields(revision))
     )) } : {}),
   };
 };
