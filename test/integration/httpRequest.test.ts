@@ -1,10 +1,15 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
+type HttpRequestModule = typeof import('../../lib/utils/httpRequest');
+
 // `test/setup.ts` stubs the helper for every other spec; this one exercises it.
-const { httpRequest, HttpResponseTooLargeError } = await vi.importActual<
-  typeof import('../../lib/utils/httpRequest')
->('../../lib/utils/httpRequest');
+let httpRequest: HttpRequestModule['httpRequest'];
+let HttpResponseTooLargeError: HttpRequestModule['HttpResponseTooLargeError'];
+
+beforeAll(async () => {
+  ({ httpRequest, HttpResponseTooLargeError } = await vi.importActual<HttpRequestModule>('../../lib/utils/httpRequest'));
+});
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse) => void;
 
