@@ -6,6 +6,7 @@ import type { UncontrolledReservePlanDiagnostics } from './dailyBudgetPlanCaps';
 import type { PlanBounds } from './dailyBudgetPlanCore';
 import type { PriceData } from './dailyBudgetPrices';
 import type {
+  DailyBudgetProfile,
   DailyBudgetSettings,
   DailyBudgetState,
   DailyBudgetStatePersistReason,
@@ -78,7 +79,7 @@ export type PlanResult = {
   uncontrolledReserveDiagnostics?: UncontrolledReservePlanDiagnostics;
 };
 
-const isValidProfile = (profile?: DailyBudgetState['profile']): boolean => {
+const isValidProfile = (profile?: DailyBudgetProfile): boolean => {
   if (!profile) return true;
   if (
     !Array.isArray(profile.weights)
@@ -143,8 +144,7 @@ export const isDailyBudgetState = (value: unknown): value is DailyBudgetState =>
   if (!value || typeof value !== 'object') return false;
   const state = value as DailyBudgetState;
   const checks = [
-    isValidProfile(state.profile)
-    , isValidProfile(state.profileUncontrolled)
+    isValidProfile(state.profileUncontrolled)
     , isValidProfile(state.profileControlled)
     , isNumberOrUndefined(state.profileControlledShare)
     , isNonNegativeNumberOrUndefined(state.profileSampleCount)

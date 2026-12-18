@@ -28,7 +28,7 @@ describe('daily budget manager state guard', () => {
 
   it('rejects profile weights containing non-finite values', () => {
     const state = {
-      profile: {
+      profileUncontrolled: {
         weights: [Number.NaN, ...Array.from({ length: 23 }, () => 0)],
         sampleCount: 1,
       },
@@ -38,7 +38,7 @@ describe('daily budget manager state guard', () => {
 
   it('rejects non-finite profile sample counts', () => {
     const state = {
-      profile: {
+      profileUncontrolled: {
         weights: Array.from({ length: 24 }, () => 0),
         sampleCount: Number.NaN,
       },
