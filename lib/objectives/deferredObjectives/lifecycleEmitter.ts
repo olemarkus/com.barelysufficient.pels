@@ -4,7 +4,7 @@ import { samePreparationOrigin } from './activePlanSignature';
 import type { TaskDeviceConstraint, TaskDeliveryControl } from '../../../packages/contracts/src/taskDelivery';
 import { reportTaskDeliveryStatus, resolveTaskDeliveryFacts } from './deliveryEvidence';
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
-import type { DeferredObjectiveActivePlansV2 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import type { RecordedDevicePlans } from './deviceCommitment';
 import type { ObjectiveDeviceSource } from '../types';
 import { getDebugEmitter, isDebugTopicEnabled } from '../../logging/logger';
 import type { EnergyTaskDeliveryTracker } from './energyDelivery';
@@ -118,7 +118,7 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
   observeDeferredObjectivePlanHistory: (
     diagnostics: DeferredObjectiveDiagnostic[],
     nowMs: number,
-    activePlans: DeferredObjectiveActivePlansV2,
+    activePlans: RecordedDevicePlans,
     intervals: DeviceDeliveryIntervals,
   ) => void;
   /**
