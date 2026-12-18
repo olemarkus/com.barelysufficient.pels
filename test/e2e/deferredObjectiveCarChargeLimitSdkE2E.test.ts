@@ -14,7 +14,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../../api';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
-import { cleanupApps, createApp, getLatestTargetSnapshotForTests } from '../utils/appTestUtils';
+import {
+  cleanupApps, createApp, getLatestTargetSnapshotForTests, seedStoredEvCarLinkForTests,
+} from '../utils/appTestUtils';
 import { createActivePlanStore } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import {
   CAPACITY_DRY_RUN,
@@ -22,7 +24,6 @@ import {
   CAPACITY_MARGIN_KW,
   CONTROLLABLE_DEVICES,
   EV_CAR_ASSOCIATIONS,
-  EV_CAR_LINK_STATE,
   MANAGED_DEVICES,
   OPERATING_MODE_SETTING,
 } from '../../lib/utils/settingsKeys';
@@ -105,9 +106,8 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     settings.set(CONTROLLABLE_DEVICES, { [CHARGER_ID]: true });
     settings.set('capacity_priorities', { Home: { [CHARGER_ID]: 1 } });
     settings.set(EV_CAR_ASSOCIATIONS, { [CHARGER_ID]: { carIds: [CAR_ID] } });
-    // Two earlier sessions where the car stopped on its own at 75 %, in the
-    // settings blob an upgrading install carries: boot imports it into the store.
-    settings.set(EV_CAR_LINK_STATE, {
+    // Two earlier sessions where the car stopped on its own at 75 %.
+    seedStoredEvCarLinkForTests({
       version: 2,
       pairs: {},
       cars: { [CAR_ID]: { stopSocPct: [75, 75], lastObservedAtMs: BOOT_MS - 60_000 } },
@@ -125,7 +125,6 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
 
     const app = createApp();
     await app.onInit();
-    expect(settings.get(EV_CAR_LINK_STATE)).toBeNull();
     await pumpMinutes(2);
 
     // Plug in: both sides move together, so the probe links the pair.

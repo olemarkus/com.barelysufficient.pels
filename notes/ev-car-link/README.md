@@ -89,9 +89,9 @@ is both layering-correct and what keeps vendor knowledge in the one adapter that
 | `lib/device/evCarLinkSnapshot.ts` | Persisted shape: normalise, vote, sample, prune, summarise |
 | `lib/device/evCarLinkProducer.ts` | The producer: ingests cars, diffs chargers, emits events |
 | `lib/device/evCarLinkWiring.ts` | Charger-view narrowing + producer construction |
-| `lib/device/evCarLinkStore.ts` | Userdata-store persistence, written through; one-shot legacy settings import |
+| `lib/device/evCarLinkStore.ts` | Userdata-store persistence, written through |
 | `lib/device/observationProducers.ts` | Builds this alongside the battery and solar producers |
-| `setup/appInit/evCarLinkAccess.ts` | Builds the store on the userdata database and runs the import |
+| `setup/appInit/evCarLinkAccess.ts` | Builds the store on the userdata database |
 
 ## Association and eligibility
 
@@ -118,13 +118,7 @@ car is ticked, so the persisted `pairs` already record which charger each car ha
 vote time per matched charger), and the UI uses it to show a match before the owner ticks the
 car and gives up a working Flow-reported level. It carries no count: a session usually casts
 one vote on plug-in and another on unplug. The history covers the prune window (90 days). It
-is read per candidate from the probe's snapshot. While part of it may still be in the legacy
-settings key, the history is `unavailable` rather than empty, and the UI gives no match-based
-advice: an empty snapshot standing in for an unread one must not read as "never matched". That
-holds for the run of a boot whose suspect read left the key for the next boot's import, and of
-a boot whose settings key list could not be read, unless the store is marked as holding the
-blob. The mark is written with the import, or once on a boot whose key list was read without
-the key, so an install that never had the blob reads its history as resolved even then.
+is read per candidate from the probe's snapshot.
 
 **The charge reading is served with its timestamp and is not gated on the session start.**
 Cars publish `measure_battery` on change, so a session normally opens with the last pre-plug
@@ -451,9 +445,7 @@ earlier in the same session, disproves it: its samples are dropped
 (`ev_car_observed_limit_disproven`) and the limit is learned again. A car that merely arrives
 above its limit (fast-charged on a trip) proves nothing.
 
-The persisted shape is version 2. A version-1 settings blob still imports with its pairs and
-sessions, but its stop samples are dropped: they were banked under the rule above that
-production showed to be unsound.
+The persisted shape is version 2.
 
 ## Location evidence
 

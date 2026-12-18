@@ -1,7 +1,6 @@
 /**
  * The smart-task active plans' rows in the userdata database, behind the
- * load/save seam the active-plan recorder persists through, and the one-shot
- * import of the legacy `deferred_objective_active_plans` settings key.
+ * load/save seam the active-plan recorder persists through.
  *
  * An active plan is re-plannable state, not configuration, so it lives in the
  * userdata store by ruling (`notes/settings-key-ownership.md` § "Which store a
@@ -18,17 +17,9 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../../logging/logger';
-import type { SettingsPort } from '../../ports/homeyRuntime';
-import {
-  hasLegacyImportMark,
-  importListedLegacySettingsKey,
-  type MarkedLegacyImport,
-  writeLegacyImportMark,
-} from '../../store/legacySettingsImport';
 import { createJsonRowTable } from '../../store/jsonRowTable';
 import type { UserdataDatabase } from '../../store/userdataDatabase';
 import { normalizeError } from '../../utils/errorUtils';
-import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING } from '../../utils/settingsKeys';
 import { readDeviceAuthority } from './activePlanAuthority';
 import { publicDevicePlan, type DevicePlanAuthority, type RecordedDevicePlans,
   type RecordedDevicePlan } from './deviceCommitment';
@@ -46,9 +37,6 @@ export type ActivePlanStore = {
   /** Make the store hold exactly `plans`, touching only the devices whose plan differs. */
   write(plans: RecordedDevicePlans): void;
 };
-
-/** The store as this module builds it: the recorder's port, and the legacy import's. */
-export type ActivePlanRepository = ActivePlanStore & MarkedLegacyImport<RecordedDevicePlans>;
 
 type StoredActivePlan = {
   version: typeof DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION;
@@ -79,7 +67,7 @@ const acceptRow = (value: unknown, deviceId: string): StoredActivePlan | undefin
   return { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION, plan, ...(authority ? { authority } : {}) };
 };
 
-export const createActivePlanStore = (db: UserdataDatabase): ActivePlanRepository => {
+export const createActivePlanStore = (db: UserdataDatabase): ActivePlanStore => {
   const table = createJsonRowTable(db, 'deferred_objective_active_plans', ['device_id', 'plan_json'], acceptRow);
   const write = (plans: RecordedDevicePlans): void => {
     table.write(new Map(Object.entries(plans.plansByDeviceId).map(([deviceId, plan]): [string, StoredActivePlan] => (
@@ -97,72 +85,7 @@ export const createActivePlanStore = (db: UserdataDatabase): ActivePlanRepositor
       ));
     }),
     write: (plans) => db.transaction(() => write(plans)),
-    hasImportedLegacy: () => hasLegacyImportMark(db, DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING),
-    writeLegacyImport: (plans) => db.transaction(() => {
-      write(plans);
-      writeLegacyImportMark(db, DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING);
-    }),
   };
-};
-
-/**
- * The legacy blob, through the recorder's normaliser; `null` when it is not a
- * plans envelope at all (an unknown version included), so a blob that vouches
- * for nothing keeps its key instead of being taken as "no plans".
- */
-const parseLegacyActivePlans = (raw: unknown): RecordedDevicePlans | null => {
-  if (!isUnknownRecord(raw)
-    || (raw.version !== 1 && raw.version !== DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION)) return null;
-  if (!isUnknownRecord(raw.plansByDeviceId)) return null;
-  return normalizeDeferredObjectiveActivePlans(raw);
-};
-
-/**
- * The one-shot import of the legacy settings key into the store, run at boot
- * before the recorder loads. Rules and their reasons:
- * `lib/store/legacySettingsImport.ts`. Only the import mark says the blob was
- * taken: a key found beside it (an unset that threw after the import) is
- * retired unread. A suspect read leaves the key for the next boot, and until
- * then the recorder re-plans from scratch. When a later boot takes the blob,
- * the plans the recorder wrote meanwhile are newer for their devices, so the
- * blob adds only the devices they do not hold.
- *
- * Delete this once no install older than the release that introduced the
- * store can still be upgraded.
- */
-export const importLegacyActivePlans = (settings: SettingsPort, store: ActivePlanRepository): void => {
-  const key = DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING;
-  const result = importListedLegacySettingsKey(settings, key, {
-    // Only the mark: the store fills from an empty boot on the first plan
-    // cycle, so its rows never prove the blob was taken.
-    holds: () => store.hasImportedLegacy(),
-    adopt: (raw) => {
-      const legacy = parseLegacyActivePlans(raw);
-      if (legacy === null) return false;
-      // Plans the recorder wrote since a deferred import are newer for their
-      // device; the blob adds only devices they do not hold. Expired ones
-      // leave through the recorder's own expiry and abandon grace.
-      const stored = store.read()?.plansByDeviceId ?? {};
-      store.writeLegacyImport({
-        version: legacy.version,
-        plansByDeviceId: { ...legacy.plansByDeviceId, ...stored },
-      });
-      return true;
-    },
-  });
-  if (result.outcome === 'not_listed') return;
-  if (result.outcome === 'imported') {
-    storeLogger.info({ event: 'legacy_active_plans_imported', key });
-  } else if (result.outcome === 'retired') {
-    storeLogger.info({ event: 'legacy_active_plans_key_retired', key, reason: result.reason });
-  } else {
-    storeLogger.warn({
-      event: 'legacy_active_plans_import_deferred',
-      key,
-      reason: result.reason,
-      ...('error' in result && result.error !== undefined ? { err: normalizeError(result.error) } : {}),
-    });
-  }
 };
 
 /**

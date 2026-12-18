@@ -5,7 +5,6 @@ import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
-  DEVICE_LAST_CONTROLLED_MS,
   MAIN_HOME_ID,
 } from '../../lib/utils/settingsKeys';
 import { PriceLevel } from '../../lib/price/priceLevels';
@@ -65,7 +64,7 @@ describe('buildMainHomeScope', () => {
 
     expect(scope.homeId).toBe(MAIN_HOME_ID);
     expect(createLastControlledRepository(ctx.getUserdataDatabase()).read(MAIN_HOME_ID)).toEqual({ 'device-1': 123 });
-    expect(setSpy).not.toHaveBeenCalledWith(DEVICE_LAST_CONTROLLED_MS, expect.anything());
+    expect(setSpy).not.toHaveBeenCalledWith('device_last_controlled_ms', expect.anything());
     expect(ctx.planStatuses.read(MAIN_HOME_ID)).toEqual({ state: 'resolved', status: minimalStatus });
     expect(setSpy).not.toHaveBeenCalledWith('pels_status', expect.anything());
   });

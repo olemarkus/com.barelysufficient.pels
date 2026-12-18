@@ -14,13 +14,11 @@ import type { SettingsPort } from '../lib/ports/homeyRuntime';
 import { MAIN_HOME_ID } from '../lib/utils/settingsKeys';
 import {
   createPowerCalibrationRepository,
-  importLegacyPowerCalibration,
   PowerCalibrationStore,
 } from '../lib/device/devicePowerCalibrationStore';
 import {
-  createImportingLearnedPowerPeakStore,
   createLearnedPowerPeakRepository,
-  type LearnedPowerPeakStore,
+  type LearnedPowerPeakRepository,
 } from '../lib/device/learnedPowerPeakStore';
 import { emitSettingsUiPowerUpdatedForApp } from './settingsUiAppRuntime';
 import { addPerfDuration } from '../lib/utils/perfCounters';
@@ -47,24 +45,19 @@ export const createTrackerStoreForApp = (ctx: AppContext): TrackerStore => (
 );
 
 /**
- * The per-device power calibration on the app's userdata database, with the
- * one-shot import of the legacy `power_calibration` blob run before the store
- * reads it. Built beside the tracker's repository, for the same reasons.
+ * The per-device power calibration on the app's userdata database. Built
+ * beside the tracker's repository, for the same reasons.
  */
-export const createPowerCalibrationStoreForApp = (ctx: AppContext): PowerCalibrationStore => {
-  const repository = createPowerCalibrationRepository(ctx.getUserdataDatabase());
-  importLegacyPowerCalibration(ctx.homey.settings, repository);
-  return new PowerCalibrationStore(repository);
-};
+export const createPowerCalibrationStoreForApp = (ctx: AppContext): PowerCalibrationStore => (
+  new PowerCalibrationStore(createPowerCalibrationRepository(ctx.getUserdataDatabase()))
+);
 
 /**
- * The learned measured peaks on the app's userdata database, with the one-shot
- * import of the legacy `device_power_peaks` blob, settled before the boot read
- * and retried while it is still owed. Built beside the calibration store: both
- * are what the device layer learns from measured power.
+ * The learned measured peaks on the app's userdata database. Built beside the
+ * calibration store: both are what the device layer learns from measured power.
  */
-export const createLearnedPowerPeakStoreForApp = (ctx: AppContext): LearnedPowerPeakStore => (
-  createImportingLearnedPowerPeakStore(ctx.homey.settings, createLearnedPowerPeakRepository(ctx.getUserdataDatabase()))
+export const createLearnedPowerPeakStoreForApp = (ctx: AppContext): LearnedPowerPeakRepository => (
+  createLearnedPowerPeakRepository(ctx.getUserdataDatabase())
 );
 
 /**

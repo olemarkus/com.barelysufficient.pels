@@ -15,7 +15,6 @@ import {
   resolveEvCarChargeLimit,
   resolveEvCarChargerMatches,
   summarizeEvCarObservedLimit,
-  withLegacyEvCarLinkUnder,
 } from '../../lib/device/evCarLinkSnapshot';
 import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
 
@@ -160,19 +159,6 @@ describe('resolveEvCarChargeLimit', () => {
 });
 
 describe('normalizeEvCarLinkSnapshot', () => {
-  it('loads a version-1 blob without the stop samples it banked under the unsound rule', () => {
-    const legacy = normalized({
-      version: 1,
-      pairs: { [buildEvCarLinkPairKey('car', 'charger')]: { votes: 43, lastVotedAtMs: 1_000 } },
-      cars: { car: { stopSocPct: [42, 29, 16], lastObservedAtMs: 1_000 } },
-      sessions: { charger: { carId: 'car', sinceMs: 500 } },
-    });
-    expect(legacy.version).toBe(EV_CAR_LINK_VERSION);
-    expect(getEvCarLinkVotes(legacy, 'car', 'charger')).toBe(43);
-    expect(legacy.sessions).toEqual({ charger: { carId: 'car', sinceMs: 500 } });
-    expect(legacy.cars).toEqual({});
-  });
-
   it('answers null for a value that is not a snapshot rather than throwing', () => {
     expect(normalizeEvCarLinkSnapshot(undefined, 0)).toBeNull();
     expect(normalizeEvCarLinkSnapshot('nonsense', 0)).toBeNull();
@@ -182,6 +168,7 @@ describe('normalizeEvCarLinkSnapshot', () => {
 
   it('rejects a foreign version', () => {
     expect(normalizeEvCarLinkSnapshot({ version: 99, pairs: {}, cars: {} }, 0)).toBeNull();
+    expect(normalizeEvCarLinkSnapshot({ version: 1, pairs: {}, cars: {} }, 0)).toBeNull();
   });
 
   it('drops partial records but keeps valid siblings', () => {
@@ -247,55 +234,6 @@ describe('future timestamps', () => {
       cars: {},
     }, 5_000);
     expect(snapshot.pairs['car|charger'].lastVotedAtMs).toBe(1_000);
-  });
-});
-
-describe('withLegacyEvCarLinkUnder', () => {
-  const affinity = (votes: number, lastVotedAtMs: number) => ({ votes, lastVotedAtMs });
-  const stops = (pct: number, lastObservedAtMs: number) => ({ stopSocPct: [pct], lastObservedAtMs });
-
-  it('stored entries win per key; the legacy value fills pairs and cars, never sessions', () => {
-    const merged = withLegacyEvCarLinkUnder(
-      {
-        version: EV_CAR_LINK_VERSION,
-        pairs: { 'car|charger': affinity(1, 2_000) },
-        cars: { car: stops(78, 2_000) },
-        sessions: { charger: { carId: 'car', sinceMs: 1_900 } },
-      },
-      {
-        version: EV_CAR_LINK_VERSION,
-        pairs: { 'car|charger': affinity(9, 1_000), 'other|charger2': affinity(4, 900) },
-        cars: { car: stops(80, 1_000), other: stops(90, 900) },
-        sessions: { charger2: { carId: 'other', sinceMs: 800 } },
-      },
-    );
-    // Collisions: the record observed since the upgrade reflects current reality.
-    expect(merged.pairs['car|charger'].votes).toBe(1);
-    expect(merged.cars.car.stopSocPct).toEqual([78]);
-    // Fills: multi-session evidence only the legacy value holds.
-    expect(merged.pairs['other|charger2'].votes).toBe(4);
-    expect(merged.cars.other.stopSocPct).toEqual([90]);
-    // Sessions come from the store ONLY: its absence cannot distinguish
-    // "never seen" from "cleared by an observed session end since the
-    // upgrade", and re-injecting a cleared session re-arms the documented
-    // wrong-resume risk.
-    expect(merged.sessions).toEqual({ charger: { carId: 'car', sinceMs: 1_900 } });
-  });
-
-  it('keeps the merged car set bounded, dropping legacy entries first', () => {
-    const storedCars = Object.fromEntries(
-      Array.from({ length: 3 }, (_, i) => [`mem-${i}`, stops(70 + i, 2_000)]),
-    );
-    const legacyCars = Object.fromEntries(
-      Array.from({ length: EV_CAR_LINK_MAX_TRACKED_CARS }, (_, i) => [`old-${i}`, stops(60 + i, 1_000)]),
-    );
-    const merged = withLegacyEvCarLinkUnder(
-      { version: EV_CAR_LINK_VERSION, pairs: {}, cars: storedCars, sessions: {} },
-      { version: EV_CAR_LINK_VERSION, pairs: {}, cars: legacyCars, sessions: {} },
-    );
-    expect(Object.keys(merged.cars)).toHaveLength(EV_CAR_LINK_MAX_TRACKED_CARS);
-    // Every stored record survives; the legacy fill takes the remainder.
-    expect(Object.keys(merged.cars).filter((id) => id.startsWith('mem-'))).toHaveLength(3);
   });
 });
 

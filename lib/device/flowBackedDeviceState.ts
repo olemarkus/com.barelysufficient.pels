@@ -3,7 +3,7 @@ import { createPowerFigureChecks, type PowerFigureChecks } from './powerFigureCh
 import { createMeterResponseTimings, type MeterResponseTimings } from './meterResponseTimings';
 import type { UserdataDatabase } from '../store/userdataDatabase';
 import type { LearnedPeaksByDeviceId } from './devicePowerPeak';
-import type { LearnedPowerPeakStore } from './learnedPowerPeakStore';
+import type { LearnedPowerPeakRepository } from './learnedPowerPeakStore';
 import {
   createLearnedPowerPeakState,
   type LearnedPowerPeakState,
@@ -108,7 +108,7 @@ export type FlowBackedDeviceStateDeps = {
     | 'devicePowerSources' | 'hasSavedPowerSource' | 'managedDevices' | 'controllableDevices' | 'lastResortDevices'
     | 'grantLastResortDevices'>;
   /** The learned peaks' store; reached once the userdata database is open. */
-  getLearnedPowerPeakStore: () => LearnedPowerPeakStore;
+  getLearnedPowerPeakStore: () => LearnedPowerPeakRepository;
   /** The app's userdata database, where the power-figure check keeps the home meter's falls; reached once open. */
   getUserdataDatabase: () => UserdataDatabase;
   /** Owns the learned peaks' legacy-import retry registered by `learnedPowerPeakState`. */

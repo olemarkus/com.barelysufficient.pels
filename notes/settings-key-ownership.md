@@ -445,9 +445,11 @@ plausible; the key is then unset and nothing reads it again. A suspect read
 leaves the key for the next boot — one transient must never cost a user's
 history (`lib/store/legacySettingsImport.ts` holds the rules; each family's
 import beside its store hands in what "holds" and "adopt" mean). The learned
-solar forecast, the learned power peaks and the last-controlled map also
-retry a transient miss during the run while their key is owed, so one missed
-read on the upgrade boot does not leave that whole run without the history.
+solar forecast also retries a transient miss during the run while its key is
+owed, so one missed read on the upgrade boot does not leave that whole run
+without the history. The smart-task active plans, last-controlled map,
+calibration, learned peaks and EV car links no longer import their old keys:
+an install upgrading from before 3.25.1 starts them afresh.
 The settings UI reaches history through `api.js` endpoints and the store's own
 realtime push, never through a settings key. The power tracker, device
 diagnostics, weather history and smart-task plan history no longer import

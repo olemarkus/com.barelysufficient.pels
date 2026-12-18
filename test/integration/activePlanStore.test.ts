@@ -4,15 +4,12 @@ import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferr
 import {
   createActivePlanPersistence,
   createActivePlanStore,
-  importLegacyActivePlans,
 } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
-import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING } from '../../lib/utils/settingsKeys';
 import type {
   DeferredObjectiveActivePlansV2,
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
-import { MockSettings } from '../mocks/homey';
 
 const HOUR_MS = 3_600_000;
 
@@ -206,89 +203,5 @@ describe('activePlanStore', () => {
     expect(recorder.flushIfDirty()).toBe(true);
     expect(recorder.getActivePlan('heater')).toBeDefined();
     expect(store.read()).toBeNull();
-  });
-});
-
-describe('importLegacyActivePlans', () => {
-  const rig = () => {
-    const settings = new MockSettings();
-    settings.set('boot_migrations_v2_unusable_stepped_config_repaired', true);
-    return { settings, ...open() };
-  };
-
-  it('imports the legacy key once into an empty store and unsets it', () => {
-    const { settings, db, store } = rig();
-    const legacy = plansFor('a', 'b');
-    settings.set(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING, legacy);
-    importLegacyActivePlans(settings, store);
-    expect(createActivePlanStore(db).read()).toEqual(legacy);
-    expect(store.hasImportedLegacy()).toBe(true);
-    expect(settings.getKeys()).not.toContain(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING);
-  });
-
-  it('imports a genuine v1 settings envelope as explicit hourly intervals', () => {
-    const { settings, store } = rig();
-    settings.set(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING, legacyHourlyPlans());
-    importLegacyActivePlans(settings, store);
-    expect(store.read()?.version).toBe(2);
-    expect(store.read()?.plansByDeviceId.heater?.latest?.hours[0]?.endsAtMs).toBe(HOUR_MS * 2);
-    expect(store.hasImportedLegacy()).toBe(true);
-    expect(settings.getKeys()).not.toContain(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING);
-  });
-
-  it('takes a deferred blob under the plans the recorder wrote since, which win for their device', () => {
-    const { settings, store } = rig();
-    const legacy = plansFor('a', 'b');
-    const newerA = { ...legacy.plansByDeviceId.a, deadlineAtMs: legacy.plansByDeviceId.a.deadlineAtMs + HOUR_MS };
-    store.write({ version: legacy.version, plansByDeviceId: { a: newerA } });
-    settings.set(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING, legacy);
-    importLegacyActivePlans(settings, store);
-    expect(store.read()?.plansByDeviceId).toEqual({ a: newerA, b: legacy.plansByDeviceId.b });
-    expect(store.hasImportedLegacy()).toBe(true);
-    expect(settings.get(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING)).toBeNull();
-  });
-
-  it('leaves the key for the next boot on an unreadable read or a value that is not a plans envelope', () => {
-    const { settings, store } = rig();
-    const legacy = plansFor('a');
-    settings.set(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING, legacy);
-    const originalGet = settings.get.bind(settings);
-    const get = vi.spyOn(settings, 'get').mockImplementation((key) => {
-      if (key === DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING) throw new Error('sdk unavailable');
-      return originalGet(key);
-    });
-    importLegacyActivePlans(settings, store);
-    get.mockImplementation((key) => (key === DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING ? undefined : originalGet(key)));
-    importLegacyActivePlans(settings, store);
-    get.mockRestore();
-    expect(store.read()).toBeNull();
-    expect(settings.get(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING)).toEqual(legacy);
-
-    const keys = vi.spyOn(settings, 'getKeys').mockReturnValue([]);
-    importLegacyActivePlans(settings, store);
-    keys.mockRestore();
-    expect(settings.get(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING)).toEqual(legacy);
-
-    settings.set(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING, { version: 999, plansByDeviceId: {} });
-    importLegacyActivePlans(settings, store);
-    expect(settings.get(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING)).toEqual({ version: 999, plansByDeviceId: {} });
-
-    settings.set(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING, legacy);
-    importLegacyActivePlans(settings, store);
-    expect(store.read()).toEqual(legacy);
-    expect(settings.get(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING)).toBeNull();
-  });
-
-  it('retires the key of an import whose unset threw without importing it again', () => {
-    const { settings, store } = rig();
-    settings.set(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING, plansFor('a'));
-    const unset = vi.spyOn(settings, 'unset').mockImplementationOnce(() => { throw new Error('sdk unavailable'); });
-    importLegacyActivePlans(settings, store);
-    unset.mockRestore();
-    // The recorder dropped the task since; the blob must not bring it back.
-    store.write({ version: 2, plansByDeviceId: {} });
-    importLegacyActivePlans(settings, store);
-    expect(store.read()).toBeNull();
-    expect(settings.get(DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING)).toBeNull();
   });
 });

@@ -292,9 +292,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
   const trackerStore = createTrackerStore(userdataDatabase);
   const powerCalibrationStore = new PowerCalibrationStore(createPowerCalibrationRepository(userdataDatabase));
   const chargingFlowWritesStore = createChargingFlowWritesStore(userdataDatabase);
-  const lastControlledStore = createLastControlledStore(
-    homey.settings, createLastControlledRepository(userdataDatabase), timers,
-  );
+  const lastControlledStore = createLastControlledStore(createLastControlledRepository(userdataDatabase));
   // The real component over the mock settings, observing this helper's tracker
   // the way the Main tracker component observes every state it adopts.
   const surplusPoolReachability = new SurplusPoolReachability(

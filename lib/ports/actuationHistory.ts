@@ -17,7 +17,7 @@ export type ActuationHistoryRead = {
   hasInFlight(): boolean;
 };
 
-/** The persistence owner can hydrate clocks, including a late legacy import. */
+/** The persistence owner hydrates the stored clocks. */
 export type ActuationHydration = Pick<ActuationHistoryRead, 'lastDeviceControlledMs'> & {
   loadLastControlled(stored: Readonly<Record<string, number>>): void;
 };

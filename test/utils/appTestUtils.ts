@@ -18,6 +18,8 @@ import type { PvForecastServiceState } from '../../lib/solar/pvForecastService';
 import { createPriceCacheStore, type PriceCacheKey } from '../../lib/price/priceCacheStore';
 import { createDailyBudgetStateStore } from '../../lib/dailyBudget/dailyBudgetStateStore';
 import type { DailyBudgetState } from '../../lib/dailyBudget/dailyBudgetTypes';
+import { createEvCarLinkRepository } from '../../lib/device/evCarLinkStore';
+import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
 
 let appInstances: MyApp[] = [];
 
@@ -208,6 +210,19 @@ export function seedStoredDailyBudgetStateForTests(state: DailyBudgetState): voi
   const database = openUserdataDatabase(testUserdataDatabase());
   try {
     createDailyBudgetStateStore(database).write(state);
+  } finally {
+    database.close();
+  }
+}
+
+/**
+ * Seed the EV car-link history the app under test will read at boot: the
+ * store's rows in the database `createApp` opens, written before `onInit`.
+ */
+export function seedStoredEvCarLinkForTests(snapshot: EvCarLinkSnapshot): void {
+  const database = openUserdataDatabase(testUserdataDatabase());
+  try {
+    createEvCarLinkRepository(database).write(snapshot);
   } finally {
     database.close();
   }

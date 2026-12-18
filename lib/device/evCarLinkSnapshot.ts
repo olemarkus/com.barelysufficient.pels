@@ -7,8 +7,7 @@
  * matcher. The store that persists it lives in `evCarLinkStore.ts`.
  *
  * Everything here is pure. Partial persisted records are dropped rather than
- * thrown on — the same defensive contract as
- * `normalizePersistedPowerCalibration`.
+ * thrown on.
  */
 import type {
     EvCarChargerMatch,
@@ -26,17 +25,6 @@ import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
  * `packages/contracts/src/**`, which is deploy-excluded.
  */
 export const EV_CAR_LINK_VERSION: EvCarLinkVersion = 2;
-
-/**
- * The version before stop samples had to be the car's own. Version 1 banked a
- * sample whenever the car reported not-charging against a charger that read
- * "on", and on an Easee that includes PELS's own resume during its hold-off: the
- * only sample production ever banked (2026-09-15, 42 %) came two minutes after
- * PELS switched the charger on. A v1 blob still loads — its pairs and sessions
- * are sound evidence and are kept — but its stop samples are dropped, so no
- * limit is ever qualified from them.
- */
-const EV_CAR_LINK_VERSION_WITH_UNSOUND_STOPS = 1;
 
 /** Retained self-stop samples per car — enough to see a cluster, bounded for RSS. */
 export const EV_CAR_LINK_MAX_STOP_SAMPLES = 20;
@@ -74,10 +62,6 @@ const isFinitePositive = (value: unknown): value is number => (
     typeof value === 'number' && Number.isFinite(value) && value > 0
 );
 
-const isKnownEvCarLinkVersion = (value: unknown): boolean => (
-    value === EV_CAR_LINK_VERSION || value === EV_CAR_LINK_VERSION_WITH_UNSOUND_STOPS
-);
-
 const isValidSocPct = (value: unknown): value is number => (
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
 );
@@ -110,9 +94,9 @@ const normalizeObservedStops = (value: unknown): EvCarObservedStops | null => {
  */
 export const normalizeEvCarLinkSnapshot = (value: unknown, nowMs: number): EvCarLinkSnapshot | null => {
     if (!isUnknownRecord(value)) return null;
-    if (!isKnownEvCarLinkVersion(value.version)) return null;
+    if (value.version !== EV_CAR_LINK_VERSION) return null;
     const pairsRaw = value.pairs;
-    const carsRaw = value.version === EV_CAR_LINK_VERSION_WITH_UNSOUND_STOPS ? {} : value.cars;
+    const carsRaw = value.cars;
     if (!isUnknownRecord(pairsRaw) || !isUnknownRecord(carsRaw)) return null;
 
     // Clamp any timestamp that sits in the future to the load-time clock. A
@@ -156,25 +140,6 @@ export const normalizeEvCarLinkSnapshot = (value: unknown, nowMs: number): EvCar
         sessions: Object.fromEntries(sessions.slice(0, EV_CAR_LINK_MAX_TRACKED_CARS)),
     };
 };
-
-/**
- * A legacy settings value as its import reads it: {@link normalizeEvCarLinkSnapshot},
- * and `null` as well when the value carried entries none of which hold. That
- * is a malformed read rather than an empty snapshot, so the import leaves the
- * key (`lib/store/legacySettingsImport.ts`). A version-1 value's stop samples
- * are dropped by rule, not as malformed, so they do not count: such a value
- * carrying only stops is empty, and adopts.
- */
-export const normalizeLegacyEvCarLinkSnapshot = (value: unknown, nowMs: number): EvCarLinkSnapshot | null => {
-    const snapshot = normalizeEvCarLinkSnapshot(value, nowMs);
-    if (snapshot === null || !isUnknownRecord(value)) return null;
-    const carried = entryCount(value.pairs) + entryCount(value.sessions)
-        + (value.version === EV_CAR_LINK_VERSION_WITH_UNSOUND_STOPS ? 0 : entryCount(value.cars));
-    const held = entryCount(snapshot.pairs) + entryCount(snapshot.cars) + entryCount(snapshot.sessions);
-    return carried > 0 && held === 0 ? null : snapshot;
-};
-
-const entryCount = (value: unknown): number => (isUnknownRecord(value) ? Object.keys(value).length : 0);
 
 /** Records the session a charger is in, so a restart can offer to resume it. */
 export const recordEvCarLinkSession = (
@@ -375,53 +340,3 @@ export const pruneEvCarLinkSnapshot = (
     };
 };
 
-/**
- * A legacy settings value under what the store already holds. The store fills
- * from an empty boot (a deferred import still lets the probe vote), and
- * writing the legacy value alone would overwrite the multi-session evidence
- * gathered since. A completed import is marked and never merges again
- * (`evCarLinkStore.ts`), so this runs after a deferred import, or after one
- * that completed before imports were marked and whose unset failed.
- *
- * Stored entries win per key (pair and car records observed since the upgrade
- * reflect current reality); the legacy value fills everything else, with cars
- * bounded by `EV_CAR_LINK_MAX_TRACKED_CARS` (legacy entries dropped first). A
- * colliding pair record is taken from the store WHOLESALE — no per-field
- * sub-merge like calibration's per-(device, step) overlay — because vote
- * counts cannot be combined without double-counting: a plug edge spanning the
- * upgrade can be counted on both sides, so summing would inflate exactly the
- * affinity evidence the votes exist to accumulate, while calibration's step
- * EMAs are independent keyed observations with no such overlap.
- *
- * A car the store holds a pair for is the store's to answer for, stops or
- * none: the probe has voted on it since. A charge past a limit its stops
- * qualified clears them (`clearEvCarObservedStops`), and that takes a link,
- * which the probe only makes for a car it votes on (a coincidence, or a prior
- * from its votes). So every car a disproval cleared holds a pair, and absence
- * there cannot tell a cleared limit from "never stopped": refilling it would
- * qualify the disproven limit again. A car with no stored pair was never
- * linked, so it can neither have banked a stop nor lost one, and takes the
- * legacy stops.
- *
- * Sessions are deliberately NOT filled from the legacy side: the store's
- * absence cannot distinguish "never seen" from "cleared by an observed session
- * end since the upgrade", and re-injecting a cleared session re-arms the
- * wrong-resume risk `evCarLinkSessionResume.ts` documents (a car connected
- * elsewhere reports connected exactly like one connected here). Sessions are
- * lifecycle state, not the evidence this merge exists to preserve.
- */
-export const withLegacyEvCarLinkUnder = (
-    stored: EvCarLinkSnapshot,
-    legacy: EvCarLinkSnapshot,
-): EvCarLinkSnapshot => {
-    const votedCarIds = new Set(Object.keys(stored.pairs).map((key) => parseEvCarLinkPairKey(key)?.carId));
-    return {
-        version: EV_CAR_LINK_VERSION,
-        pairs: { ...legacy.pairs, ...stored.pairs },
-        cars: Object.fromEntries([
-            ...Object.entries(stored.cars),
-            ...Object.entries(legacy.cars).filter(([carId]) => !(carId in stored.cars) && !votedCarIds.has(carId)),
-        ].slice(0, EV_CAR_LINK_MAX_TRACKED_CARS)),
-        sessions: { ...stored.sessions },
-    };
-};

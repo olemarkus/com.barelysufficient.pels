@@ -38,7 +38,6 @@ import {
   DAILY_BUDGET_KWH,
   DEBUG_LOGGING_TOPICS,
   DEVICE_CONTROL_PROFILES,
-  DEVICE_LAST_CONTROLLED_MS,
   EV_BOOST_SETTINGS,
   FLOW_REPORTED_DEVICE_CAPABILITIES,
   MANAGED_DEVICES,
@@ -245,23 +244,6 @@ describe('MyApp initialization', () => {
     expect(snapshot[0]).toMatchObject({
       name: 'Heater',
     });
-  });
-
-  it('imports the legacy power-calibration blob at boot and retires the key', async () => {
-    const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
-    setMockDrivers({ driverA: new MockDriver('driverA', [heater]) });
-    const learned = { observedKw: 2.9, nameplateAtSampleKw: 3, samples: 50, sustainedSeconds: 900, lastSampleMs: 1 };
-    mockHomeyInstance.settings.set('power_calibration', {
-      version: 1,
-      stepFloorApplied: true,
-      devices: { 'dev-1': { steps: { max: learned }, lastTouchedMs: Date.now() } },
-    });
-
-    const app = createApp();
-    await initApp(app);
-
-    expect(app.getPowerCalibrationSnapshot().devices['dev-1'].steps.max).toEqual(learned);
-    expect(mockHomeyInstance.settings.get('power_calibration')).toBeNull();
   });
 
   it('applies the observed-state projection before syncLivePlanState reads it', async () => {
@@ -1336,28 +1318,6 @@ describe('MyApp initialization', () => {
     await app['powerSamplePipeline'].recordPowerSample(2100, baseTs + 1000);
     expect(clearSpy).toHaveBeenCalledTimes(1);
     expect(clearSpy).toHaveBeenCalledWith(baseTs + 1000);
-  });
-
-  it('imports the legacy last-controlled key and hydrates it before the startup-gated plan rebuild', async () => {
-    const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
-    await heater.setCapabilityValue('onoff', true);
-    await heater.setCapabilityValue('measure_power', 1000);
-    heater.setActualCapabilityValue('onoff', false, {
-      emitCapabilityEvent: false,
-      emitDeviceUpdate: false,
-    });
-    setMockDrivers({
-      driverA: new MockDriver('driverA', [heater]),
-    });
-
-    const controlledAt = new Date('2026-03-03T10:10:00.000Z').getTime();
-    mockHomeyInstance.settings.set(DEVICE_LAST_CONTROLLED_MS, { 'dev-1': controlledAt });
-
-    const app = createApp({ preserveStartupRestoreStabilization: true });
-    await initApp(app);
-    await waitForSnapshot();
-
-    expect(getTestExecutionFacts(app.planEngine.state).actuation.lastDeviceControlledMs).toEqual({ 'dev-1': controlledAt });
   });
 
   it('coalesces multiple power sample triggers into a single rerun', async () => {

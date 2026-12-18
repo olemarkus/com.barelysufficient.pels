@@ -69,7 +69,6 @@ export {
   DEVICE_POWER_CONTROL_MODES,
   DEVICE_EXPECTED_POWER_OVERRIDES,
   PER_DEVICE_OBJECTIVE_KEY_PREFIX,
-  DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING,
   OVERSHOOT_BEHAVIORS,
   PRICE_OPTIMIZATION_SETTINGS,
   PRICE_OPTIMIZATION_ENABLED,
@@ -171,18 +170,12 @@ export const LAST_RESORT_EXTERNAL_OFF_MIGRATED = 'last_resort_external_off_migra
 // to. Owned by `lib/battery/batteryClaimStore.ts`, which says why it is a
 // settings key and not a `/userdata` row.
 export const PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX = 'battery_control_claim.';
-/**
- * Legacy: the learned measured peaks, `{ kw, observedAtMs }` per device. Read only
- * by the one-shot import into the userdata store (`lib/device/learnedPowerPeakStore.ts`).
- */
-export const DEVICE_POWER_PEAKS = 'device_power_peaks';
 // Runtime-owned week of hard-cap incidents (`lib/power/hardCapShortfallLog.ts`), Main home only.
 export const HARD_CAP_SHORTFALLS = 'hard_cap_shortfalls';
 export const DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK = 'deferred_objective_observation_watermark';
 export const DEFERRED_OBJECTIVE_HOURS_REMAINING_LATCH = 'deferred_objective_hours_remaining_latch';
 /** Runtime-owned per-device EV target-power reachability; never written by the settings UI. */
 export const DEVICE_TARGET_POWER_REACHABILITY = 'device_target_power_reachability';
-export const DEVICE_LAST_CONTROLLED_MS = 'device_last_controlled_ms';
 // Legacy: the daily budget's plan and learned profiles live in the userdata
 // store (lib/dailyBudget/dailyBudgetStateStore.ts). As a settings key it is only
 // read by the legacy import.
@@ -246,13 +239,6 @@ export const MODE_TARGET_OWNERSHIP_STATE_INITIALIZED = 'mode_target_ownership_st
 // key per device. Read only, until its entries have ended
 // (`lib/overrides/deviceOverrides.ts`).
 export const TEMPORARY_TEMPERATURE_TARGETS = 'temporary_temperature_targets';
-/**
- * The LEGACY power-calibration key, from before the learned per-step power
- * moved to the userdata store. Read once, at boot, by the import that carries
- * an upgraded install's calibration into the store and then unsets the key
- * (`lib/device/devicePowerCalibrationStore.ts`).
- */
-export const POWER_CALIBRATION = 'power_calibration';
 // Legacy: the learned PV-generation forecast (generation history + concurrent
 // irradiance) lives in the userdata store (lib/solar/pvForecastStateStore.ts). As
 // a settings key it is only read by the one-shot import there, then unset.
@@ -266,10 +252,3 @@ export const CURTAILMENT_HOLD_STATE = 'curtailment_hold_state';
 // export half of solar-surplus reachability, kept apart from the resettable
 // accounting history. Owned by `lib/power/signedExportLatch.ts`.
 export const SIGNED_EXPORT_OBSERVED = 'signed_export_observed';
-/**
- * The LEGACY EV car-link probe key, from before the probe's votes and stop
- * samples moved to the userdata store. Read once, at boot, by the import that
- * carries them into the store and then unsets the key
- * (`lib/device/evCarLinkStore.ts`).
- */
-export const EV_CAR_LINK_STATE = 'ev_car_link_state';
