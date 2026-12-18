@@ -8,7 +8,8 @@ import {
   EXPORT_CEILING_MAX_KW, EXPORT_CEILING_MIN_KW, UNITLESS_PRICE_UNIT, isBatteryPlanUnitSettled,
   parseContinuousBatteryPlanConfig,
 } from '../../../../shared-domain/src/settings/continuousBatteryPlan.ts';
-import { formatDayFirstInTimeZone, formatTimeInTimeZone, getDateKeyInTimeZone, shiftDateKey } from '../../../../shared-domain/src/utils/dateUtils.ts';
+import { getDateKeyInTimeZone, shiftDateKey } from '../../../../shared-domain/src/utils/dateUtils.ts';
+import { formatDayFirstInTimeZone, formatTimeInTimeZone } from '../zonedDateFormat.ts';
 import { MdDecimalField, MdFilledButton, MdFilledTextField, MdOutlinedButton, MdSwitch, MdTextButton, readSwitchSelected } from './materialWebJSX.tsx';
 
 export type ContinuousBatteryPlanProps = {

@@ -88,7 +88,7 @@ import {
 } from '../../../shared-domain/src/deferredPlanHistoryReceiptStrings.ts';
 import { pickScheduledHours, type ScheduledHistoryHour } from '../../../shared-domain/src/deferredPlanHistoryShared.ts';
 import { priceRateLabelToAmountUnit } from '../../../shared-domain/src/price/priceUnitLabel.ts';
-import { formatTimeInTimeZone } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatTimeInTimeZone } from './zonedDateFormat.ts';
 
 const MINUTE_MS = 60 * 1000;
 

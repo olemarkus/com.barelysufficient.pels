@@ -1,6 +1,5 @@
 import {
   buildLocalDayBuckets,
-  formatDayFirstInTimeZone,
   getDateKeyInTimeZone,
   getDateKeyStartMs,
   getMonthStartInTimeZone,
@@ -9,6 +8,7 @@ import {
   getWeekStartInTimeZone,
   getZonedParts,
 } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatDayFirstInTimeZone } from './zonedDateFormat.ts';
 
 export type HourlyPatternPoint = { hour: number; avg: number };
 export type DailyHistoryPoint = { date: string; kWh: number };

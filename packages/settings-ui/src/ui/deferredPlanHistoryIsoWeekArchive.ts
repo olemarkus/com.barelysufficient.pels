@@ -32,11 +32,11 @@ import {
 } from '../../../shared-domain/src/deferredPlanHistoryReceiptStrings.ts';
 import { priceRateLabelToAmountUnit } from '../../../shared-domain/src/price/priceUnitLabel.ts';
 import {
-  formatDateInTimeZone,
   getPreviousLocalDayStartUtcMs,
   getWeekStartInTimeZone,
   getZonedParts,
 } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatDateInTimeZone } from './zonedDateFormat.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 

@@ -34,7 +34,7 @@ import {
   RECEIPT_NBSP,
 } from '../../../shared-domain/src/deferredPlanHistoryReceiptStrings.ts';
 import { priceRateLabelToAmountUnit } from '../../../shared-domain/src/price/priceUnitLabel.ts';
-import { formatTimeInTimeZone } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatTimeInTimeZone } from './zonedDateFormat.ts';
 import type { DeferredObjectiveUnit } from '../../../contracts/src/deferredObjectiveSettings.ts';
 
 // `h23` keeps midnight as "00:00" (a bare `hour12: false` can pick `h24` →

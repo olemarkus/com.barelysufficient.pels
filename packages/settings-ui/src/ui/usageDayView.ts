@@ -19,12 +19,12 @@ import { buildUsageDayReadout, type ChartReadoutContent } from './chartTooltipFo
 import { renderUsageDayChartEcharts, type UsageDaySplit } from './usageDayChartEcharts.ts';
 import {
   buildLocalDayBuckets,
-  formatDayFirstInTimeZone,
   getDateKeyInTimeZone,
   getDateKeyStartMs,
   getNextLocalDayStartUtcMs,
   getStartOfDayInTimeZone,
 } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatDayFirstInTimeZone } from './zonedDateFormat.ts';
 
 type UsageDayView = 'today' | 'yesterday';
 

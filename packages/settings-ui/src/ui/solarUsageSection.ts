@@ -24,11 +24,8 @@ import {
   resolveSolarCardVisible,
   type SolarDayRow,
 } from './solarStats.ts';
-import {
-  formatDayFirstInTimeZone,
-  getDateKeyInTimeZone,
-  getDateKeyStartMs,
-} from '../../../shared-domain/src/utils/dateUtils.ts';
+import { getDateKeyInTimeZone, getDateKeyStartMs } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatDayFirstInTimeZone } from './zonedDateFormat.ts';
 import {
   renderSolarUsageCard,
   type SolarHistoryRow,

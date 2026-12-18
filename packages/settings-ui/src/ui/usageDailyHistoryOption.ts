@@ -23,7 +23,8 @@ import {
   type ChartReadoutContent,
 } from './chartTooltipFormat.ts';
 import { prefersCoarsePointer } from './chartReadout.ts';
-import { formatDayFirstInTimeZone, getDateKeyStartMs } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { getDateKeyStartMs } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatDayFirstInTimeZone } from './zonedDateFormat.ts';
 import type { DailyHistoryPoint } from './powerStats.ts';
 import type { UsageStatsPalette } from './usageStatsChartsEcharts.ts';
 

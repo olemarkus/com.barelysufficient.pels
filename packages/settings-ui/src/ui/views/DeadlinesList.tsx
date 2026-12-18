@@ -28,7 +28,7 @@ import {
 } from '../../../../shared-domain/src/smartTaskCopy/permissionsCopy.ts';
 import { formatSmartTaskListDateTime } from '../../../../shared-domain/src/deferredPlanHistory.ts';
 import { HOME_SCOPE_SMART_TASKS_MAIN_ONLY_NOTICE } from '../homeScopeCopy.ts';
-import { formatTimeInTimeZone } from '../../../../shared-domain/src/utils/dateUtils.ts';
+import { formatTimeInTimeZone } from '../zonedDateFormat.ts';
 import {
   DEADLINES_LIST_BASELINE_EYEBROW,
   DEADLINES_LIST_BASELINE_HEADLINE_BY_STATE,

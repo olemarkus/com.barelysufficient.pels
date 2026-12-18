@@ -106,8 +106,9 @@ const ONE_HOUR_MS = 60 * ONE_MINUTE_MS;
 // Browser-side relative-time text for the most recent accepted sample. Stays
 // in shared-domain so runtime breadcrumbs and the UI render the same phrasing
 // (per `feedback_ui_text_shared_with_logs.md`). The caller supplies
-// `formatAcceptedAt` only for the stale branch — runtime callers pass a
-// timezone-aware Intl formatter; the UI passes a `toLocaleString` wrapper.
+// `formatAcceptedAt` only for the stale branch. The UI passes a
+// `toLocaleString` wrapper; an app-process caller must build the text from
+// `getZonedParts` and `utils/dateLabels.ts`, not `Intl`.
 //
 // Returns `{ text, tone }` where `tone` is `'warn'` when the latest accepted
 // sample is older than the 24 h freshness window and `null` otherwise. The
@@ -170,8 +171,8 @@ export const resolveChipConfidence = (
 
 // Resolve display rows for the kWhPerUnit provenance snapshot. The caller
 // supplies `formatAcceptedAt` because shared-domain stays free of locale and
-// timezone helpers — the UI passes a browser-side formatter, while runtime
-// callers can pass a timezone-aware `Intl.DateTimeFormat` formatter.
+// timezone helpers. The UI passes a browser-side formatter; an app-process
+// caller must build the text from `getZonedParts` and `utils/dateLabels.ts`.
 //
 // Producer-side resolution: the UI just renders these rows; it never branches
 // on `source`, raw kWh values, or null fields.
