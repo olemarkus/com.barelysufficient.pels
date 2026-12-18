@@ -111,10 +111,11 @@ describe('BatteryClaimStore', () => {
       .toEqual({ 'battery-1': { kind: 'app_actions', target, claimedAtMs: 7 } });
   });
 
-  it('distinguishes legacy claims from malformed recorded targets', () => {
-    const legacy = new BatteryClaimStore(settingsStore({ [key]: { handBack: 'app_actions', claimedAtMs: 7 } })).readAll();
-    expect(legacy.status === 'resolved' ? Object.fromEntries(legacy.records) : legacy)
-      .toEqual({ 'battery-1': { kind: 'legacy_app_actions', claimedAtMs: 7 } });
+  it('removes a claim without its target at read, and reports a malformed recorded target as unreadable', () => {
+    const settings = settingsStore({ [key]: { handBack: 'app_actions', claimedAtMs: 7, releasePending: true } });
+    expect(new BatteryClaimStore(settings).readAll())
+      .toEqual({ status: 'resolved', records: new Map(), unreadableDeviceIds: [] });
+    expect(settings.getKeys()).toEqual([]);
     for (const target of [null, {}, { appUri: 'x', deviceId: 'plant' }, {
       appUri: 'homey:app:com.sigenergy', deviceId: '',
     }]) {
