@@ -1045,5 +1045,8 @@
   },
   "3.60.1": {
     "en": "Smart tasks are now stored in PELS's own database, and a device can have more than one Smart task at a time, such as a temperature task alongside a mode preparation. PELS plans them together. A temperature you keep with \"Keep until the next change\" now takes precedence over a Smart task on that device instead of being cleared by it. A charger now keeps charging past its standing target while a Smart task waits for a new plan.\n\nWhen a Homey Flow action fails, PELS now says which one. PELS uses less memory when it saves its daily database copy, and problem reports now include PELS's own CPU use and the \"Avoid charging breaks\" choice."
+  },
+  "3.60.2": {
+    "en": "A Smart task's card now shows a live pause and its measured progress separately from the saved schedule, including while a temperature you keep holds the device. Smart task history now updates when the settings page reconnects, and an edit always applies to the Smart task you opened.\n\nPELS uses less memory and plans faster in homes with many devices."
   }
 }
