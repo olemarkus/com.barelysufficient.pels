@@ -19,7 +19,7 @@ export const captureTaskInputs = (
   settings: DeferredObjectiveRoster,
   dailyBudgetSnapshot: DailyBudgetUiPayload | null,
   operating = source.getOperatingMode(),
-): CapturedTaskInputs => {
+): CapturedTaskInputs & { envelopes: ReturnType<TaskCaptureSource['getChargingPhaseEnvelopes']> } => {
   if (operating === null) throw new Error('Main control mode is unavailable');
   const priceOnly = operating.mode === 'price_only';
   const limits = source.getCapacitySettings(nowMs);
@@ -41,6 +41,7 @@ export const captureTaskInputs = (
   const { objectiveProfiles, carObjectiveProfiles } = source.getPowerTracker();
   const preparation = source.readPreparationGoals(nowMs);
   return {
+    envelopes,
     priceBasis: priceOnly ? 'import' : 'planning',
     operatingGeneration: operating.generation,
     nativePriceRevision: priceOnly ? source.getNativeTaskPriceRevision() : undefined,

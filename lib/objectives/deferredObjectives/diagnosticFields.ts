@@ -29,7 +29,7 @@ import type {
 
 // Energy resolution for an already-satisfied objective (`remainingUnits <= 0`):
 // no energy needed, no rate consulted.
-export const ZERO_ENERGY_RESOLUTION: DeferredObjectiveEnergyResolution = {
+export const ZERO_ENERGY_RESOLUTION: Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }> = {
   energyNeededKWh: 0,
   energyExpectedKWh: 0,
   kWhPerUnit: null,

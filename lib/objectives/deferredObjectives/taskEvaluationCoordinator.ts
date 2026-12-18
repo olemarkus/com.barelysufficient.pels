@@ -20,9 +20,6 @@ import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeliveredEnergyReader } from './energyDelivery';
 import { resolveHighestObjectiveAdmissionPowerKw } from './objectiveSteps';
-import {
-  isObjectiveProgressSatisfied,
-} from './diagnosticProgress';
 import type { DeferredObjectivePriorityReservation, TariffBackgroundForecast } from './policyHorizon';
 import type {
   DeferredObjectiveSettingsEntry,
@@ -51,7 +48,7 @@ import {
   buildDiagnosticBase, buildWaitingForPlanDiagnostic,
   withUnavailableTrajectory,
 } from './diagnosticFields';
-import { buildDiagnosticWithPolicyHorizon } from './allocationDiagnostic';
+import { buildDiagnosticWithPolicyHorizon, buildSatisfiedDiagnostic } from './allocationDiagnostic';
 import { singletonAllocation, type RecordedDevicePlans } from './deviceCommitment';
 import {
   collectDeviceGoals, evaluateGroupedTask, type GroupedDeviceReport, type StampedPreparationGoal,
@@ -66,7 +63,7 @@ import {
 } from './freshDiagnostic';
 import {
   isFreshTaskEvaluation, taskReplanRequested,
-  resolveTaskAllocationMode, resolveTaskPlanningFallback,
+  resolveTaskPlanningFallback,
   type TaskAllocationMode, type TaskPlanningTurns,
 } from './taskPlanningTurns';
 import { buildTaskPolicyHorizonInputs, hasNewTaskPrices, resolveTaskPricePlanning } from './taskPricePlanning';
@@ -120,7 +117,6 @@ export type TaskEvaluationSnapshot = {
 // The readers an evaluation consults, supplied once by the lane that owns them.
 export type TaskEvaluationReaders = {
   currentPeriodNeedChecks: CurrentPeriodNeedChecks;
-  evSmartTaskSettings: (deviceId: string) => EvSmartTaskSettings | undefined;
   prefersContinuousCharging: (deviceId: string) => ChargingContinuityPreference;
   getPlanPriceCostDisplay: () => ChargingContinuityAllowance['costDisplay'];
   // Price-layer source for the allocation horizon (price + grid). The snapshot's
@@ -153,6 +149,7 @@ export type TaskEvaluationReaders = {
 // create-task preview all evaluate through it, so they differ only in the
 // per-cycle inputs they hand `captureTaskInputs`.
 export type TaskEvaluationSource = TaskEvaluationReaders & {
+  evSmartTaskSettings: (deviceId: string) => EvSmartTaskSettings | undefined;
   readPreparationGoals: (nowMs: number) => TaskEvaluationSnapshot['preparationGoals'] | 'legacy';
   isCurrentPreparation: (
     origin: import('../../../packages/contracts/src/deferredObjectiveSettings').DeferredObjectivePreparationOrigin,
@@ -246,7 +243,7 @@ const accountHigherPriorityTask = (
   serveLiveRelease: boolean,
 ): { reservations: DeferredObjectivePriorityReservation[]; hasTimedBookings: boolean; loadAccountedFor: boolean } => {
   const { objective, device } = task;
-  const { nowMs, activePlans, powerLimits } = snapshot;
+  const { nowMs, powerLimits } = snapshot;
   const suppressed = suppressesReservations(evaluation, task, readers);
   const holdsBookings = holdsItsBookings(task, evaluation.completion, suppressed);
   const governs = holdsBookings && governsItsDevice(task, evaluation, nowMs);
@@ -254,7 +251,7 @@ const accountHigherPriorityTask = (
     && evaluation.planning.kind !== 'awaiting_plan' && reservesItsBookings(holdsBookings, governs, device);
   const bookings = keepBookings
     ? buildPriorityReservations(
-      evaluatedBeforeCompletion.evaluation, objective, device, activePlans, powerLimits, nowMs,
+      evaluatedBeforeCompletion.evaluation, task, powerLimits, nowMs,
       evaluatedBeforeCompletion.learnedHeatingDeliveryKw ?? null,
     ) : [];
   const ordinaryPreparationKw = resolvePreparationOrdinaryPower(task, governs, bookings);
@@ -323,7 +320,7 @@ function walkTasks(
   const knownLoadHigherDeviceIds = new Set<string>();
   const higherLoad = new HigherRankedLoad(deviceById);
   const evaluateGroup = (task: CoordinatedDeferredObjective, isCandidate: boolean): TaskEvaluationReport => {
-    const turn = selected.has(task.deviceId) ? 'fresh' : 'serve';
+    const turn = liveAllocationMode(selected.has(task.deviceId));
     const preview = isCandidate || higherTaskBootstrapped
       || taskReplanRequested('ordinary', task.commitment.kind === 'accepted', nowMs);
     const quote = preview ? 'preview' : 'preview_frozen';
@@ -348,12 +345,9 @@ function walkTasks(
       : buildTaskAllocationContextSignature({ rosterSignature, higherPriorityReservations: reservations });
     const latestSignature = activePlans.plansByDeviceId[deviceId]?.latest?.allocationContextSignature;
     const allocationContextChanged = task.commitment.kind === 'waiting';
-    const forceFreshAllocation = shouldForceFreshAllocation(
-      higherTaskBootstrapped,
-      latestSignature === undefined && reservations.length > 0,
-      isCandidate,
-    );
-    const allocation = resolveTaskAllocationMode(bounded, hasTurn, allocationContextChanged, forceFreshAllocation);
+    const allocation = bounded
+      ? liveAllocationMode(hasTurn)
+      : previewAllocationMode(isCandidate, higherTaskBootstrapped, latestSignature === undefined, reservations);
     const progress = captureTaskProgress(task, readers);
     const planned = resolveTaskAllocationDiagnostic(
       task,
@@ -446,9 +440,14 @@ const buildExcludedObjectiveDiagnostics = (
 );
 /* eslint-enable functional/immutable-data */
 
-const shouldForceFreshAllocation = (
-  higherTaskBootstrapped: boolean, legacyCommitmentNeedsMigration: boolean, previewForced: boolean,
-): boolean => [higherTaskBootstrapped, legacyCommitmentNeedsMigration, previewForced].includes(true);
+const liveAllocationMode = (selected: boolean) => selected ? 'fresh' : 'serve';
+
+const previewAllocationMode = (
+  candidate: boolean, higherTaskBootstrapped: boolean, lacksContext: boolean,
+  reservations: readonly DeferredObjectivePriorityReservation[],
+): TaskAllocationMode => (
+  candidate || higherTaskBootstrapped || (lacksContext && reservations.length > 0)
+) ? 'fresh' : 'ordinary';
 
 // A task whose device is in this cycle's roster.
 type PresentDeferredObjective = CoordinatedDeferredObjective & { device: ObjectiveDeviceInput };
@@ -495,17 +494,8 @@ const buildDeferredObjectiveDiagnostic = (
   const horizonInputs = buildTaskPolicyHorizonInputs(
     snapshot, readers, task, higherPriorityReservations, allocation, frozenFallback,
   );
-  const continuity = isEvDevice(task.device) && readers.prefersContinuousCharging(deviceId);
-  const scheduledTask = withChargingContinuity(task, continuity, readers.getPlanPriceCostDisplay);
-  const planningTask = isTaskSatisfied(progress.completion)
-    ? { ...scheduledTask, rescuePermissions: NO_TASK_PERMISSIONS } : scheduledTask;
-  if (isObjectiveProgressSatisfied(progress)) {
-    const satisfied = buildDiagnosticWithPolicyHorizon(
-      snapshot, planningTask, progress, horizonInputs, null, true,
-    );
-    // A satisfied task governs its device until the deadline, but the task is
-    // price-dependent: with price optimization off it governs nothing, exactly as
-    // an unmet task goes inactive below. It still reports its satisfaction.
+  if (progress.reasonCode === null && progress.remainingUnits <= 0) {
+    const satisfied = buildSatisfiedDiagnostic(snapshot, task, progress, horizonInputs.priceHorizon);
     return applySatisfiedTaskControl(satisfied, objective, snapshot.priceOptimizationEnabled, nowMs);
   }
 
@@ -537,6 +527,10 @@ const buildDeferredObjectiveDiagnostic = (
     ), horizonInputs.priceHorizon, nowMs);
   }
 
+  const continuity = isEvDevice(task.device) && readers.prefersContinuousCharging(deviceId);
+  const scheduledTask = withChargingContinuity(task, continuity, readers.getPlanPriceCostDisplay);
+  const planningTask = isTaskSatisfied(progress.completion)
+    ? { ...scheduledTask, rescuePermissions: NO_TASK_PERMISSIONS } : scheduledTask;
   // Serve frozen unless we are re-planning; `replan` already required the horizon
   // to be available, so the fresh path can build a usable policy horizon.
   // `frozenFallback` also covers a live step-ladder gap: when the fresh path cannot

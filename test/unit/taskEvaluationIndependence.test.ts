@@ -1,4 +1,4 @@
-import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
+import { reservationTask } from '../helpers/reservationTask';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
@@ -41,11 +41,8 @@ it('keeps admission, reservations and requested completion independent of report
       admission: [...applyDeferredObjectiveAdmission([operational])],
       reservations: buildPriorityReservations(
         operational,
-        objective,
-        undefined,
-        createEmptyActivePlans(),
-        capacityOnlyPowerLimits(10),
-        0,
+        reservationTask(operational.deviceId, objective, undefined),
+        capacityOnlyPowerLimits(10), 0,
       ),
       completion: resolveTaskCompletion({
         currentValue: operational.progress.value, requestedTarget: operational.requestedTarget,
@@ -85,14 +82,11 @@ it('caps a higher task booking at the current device maximum step', () => {
   });
   const reservations = buildPriorityReservations(
     evaluation,
-    {
+    reservationTask(evaluation.deviceId, {
       enabled: true, kind: 'temperature', enforcement: 'soft',
       targetTemperatureC: 60, deadlineAtMs: 3_600_000,
-    },
-    device,
-    createEmptyActivePlans(),
-    capacityOnlyPowerLimits(9.5),
-    0,
+    }, device),
+    capacityOnlyPowerLimits(9.5), 0,
   );
   expect(reservations).toMatchObject([{ admissionPowerKw: 3 }]);
   expect(reservations[0]?.energySegments[0]?.endMs).toBe(1_200_000);

@@ -118,7 +118,6 @@ const snapshot = (
 const readers = (night: number, gap: number): TaskEvaluationReaders => ({
   ...taskReaderDefaults,
   currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
-  evSmartTaskSettings: () => undefined,
   prefersContinuousCharging: () => false,
   buildPriceHorizon: () => [
     { startMs: atHour(2), endMs: atHour(6), price: night, moneyPrice: night },
@@ -516,6 +515,7 @@ describe('price-aware mode preparation', () => {
     const revision = vi.fn((basis?: TaskEvaluationSnapshot['priceBasis']) => nativeTaskPriceRevision(periods, basis));
     const source: TaskEvaluationSource = {
       ...readers(100, 10),
+      evSmartTaskSettings: () => undefined,
       ...taskSourceDefaults,
       getNativeTaskPriceRevision: revision,
       buildPriceHorizon: (startMs, endMs, basis) => buildPriceHorizonFromPeriods(periods, startMs, endMs, basis),

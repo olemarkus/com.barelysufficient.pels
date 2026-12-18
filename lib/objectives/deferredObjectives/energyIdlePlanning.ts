@@ -8,10 +8,9 @@ import { reportHigherPriorityContention } from './contentionReporting';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectivePriorityReservation } from './policyHorizon';
 import {
-  committedPriorityReservations, narrowPriorityReservations, type CoordinatedDeferredObjective,
+  reserveCommittedTask, type CoordinatedDeferredObjective,
   type ContextualDeferredObjective,
 } from './priorityAllocation';
-import { bookedHeatingPowerKw } from './objectiveStepPower';
 import { isTaskSatisfied } from './taskCompletion';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
@@ -140,19 +139,6 @@ export const resolveTaskAllocationDiagnostic = (
 };
 
 /** A reopening task seeks only room left by already settled promises. */
-const reserveExistingTaskBookings = (
-  snapshot: TaskEvaluationSnapshot,
-  task: ContextualDeferredObjective,
-): DeferredObjectivePriorityReservation[] => {
-  const { deviceId, objective, device } = task;
-  const current = task.commitment;
-  if (current.kind !== 'accepted') return [];
-  return narrowPriorityReservations(committedPriorityReservations(
-    deviceId, current.latest, device, snapshot.powerLimits, objective.deadlineAtMs,
-    objective.rescue?.exemptFromBudget === 'always',
-  ), device, snapshot.nowMs, bookedHeatingPowerKw(device, objective.kind, current.latest));
-};
-
 export const preserveOtherTaskBookings = (
   snapshot: TaskEvaluationSnapshot, tasks: readonly ContextualDeferredObjective[],
   isSuppressed: TaskReservationReader, read: EnergyTaskIdleReader,
@@ -162,4 +148,6 @@ export const preserveOtherTaskBookings = (
       task.deviceId, task.objective.deadlineAtMs, task.objective.preparation, task.objective.goalIdentity,
     )
     && resolveEnergyIdlePlanning(task, snapshot, read, false) !== 'available_power')
-  .flatMap((task) => reserveExistingTaskBookings(snapshot, task));
+  .flatMap((task) => reserveCommittedTask(
+    task, snapshot.powerLimits, snapshot.nowMs, task.objective.rescue?.exemptFromBudget === 'always',
+  ));

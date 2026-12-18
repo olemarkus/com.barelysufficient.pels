@@ -1,3 +1,4 @@
+import { reservationTask } from '../helpers/reservationTask';
 import {
   planningGoalKey, singletonAllocation, type RecordedDevicePlans,
 } from '../../lib/objectives/deferredObjectives/deviceCommitment';
@@ -814,14 +815,11 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
           ...diagnostic.evaluation,
           planning: { kind: 'allocated', plan: activePlans === noPlans ? diagnostic.horizonPlan! : frozen },
         },
-        {
+        reservationTask('dev', {
           enabled: true, kind: 'temperature', enforcement: 'soft',
           targetTemperatureC: 65, deadlineAtMs: 6 * HOUR_MS,
-        },
-        undefined,
-        activePlans,
-        capacityOnlyPowerLimits(10),
-        0,
+        }, undefined, activePlans.plansByDeviceId['dev']?.latest),
+        capacityOnlyPowerLimits(10), 0,
       );
       expect(reservations[0]).toMatchObject({ plannedKWh: bookedKWh, admissionPowerKw: 1.25 });
     }
@@ -912,20 +910,14 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     };
     const freshReservations = buildPriorityReservations(
       diagnostic.evaluation,
-      objective,
-      undefined,
-      createEmptyActivePlans(),
-      capacityOnlyPowerLimits(10),
-      0,
+      reservationTask('dev', objective, undefined),
+      capacityOnlyPowerLimits(10), 0,
     );
     expect(freshReservations.map((reservation) => reservation.admissionPowerKw)).toEqual([1, 2]);
     const reservations = buildPriorityReservations(
       inactiveTaskEvaluation('dev', 6 * HOUR_MS, 65),
-      objective,
-      undefined,
-      normalized,
-      capacityOnlyPowerLimits(10),
-      0,
+      reservationTask('dev', objective, undefined, normalized.plansByDeviceId['dev']?.latest),
+      capacityOnlyPowerLimits(10), 0,
     );
     expect(reservations.flatMap((reservation) => reservation.energySegments)).toEqual([
       { startMs: firstStartMs, endMs: splitMs, plannedKWh: 0.4 },
@@ -949,7 +941,9 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       permissions: { budgetExempt: true, limitLowerPriority: false, pauseLowerPriority: false },
     };
     const reserveFor = (reservedEvaluation: typeof evaluation | TaskEvaluation) => buildPriorityReservations(
-      reservedEvaluation, objective, undefined, createEmptyActivePlans(), capacityOnlyPowerLimits(10), 0,
+      reservedEvaluation,
+      reservationTask('dev', objective, undefined),
+      capacityOnlyPowerLimits(10), 0,
     );
     expect(reserveFor(evaluation)).toMatchObject([{ plannedKWh: 1, exemptFromBudget: true }]);
     for (const completion of [{ kind: 'target_reached' } as const, acceptedThermalCompletion]) {
@@ -1017,11 +1011,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(normalized.plansByDeviceId.dev).toBeDefined();
     const restartReservations = buildPriorityReservations(
       inactiveTaskEvaluation('dev', 6 * HOUR_MS, 65),
-      objective,
-      undefined,
-      normalized,
-      capacityOnlyPowerLimits(10),
-      0,
+      reservationTask('dev', objective, undefined, normalized.plansByDeviceId['dev']?.latest),
+      capacityOnlyPowerLimits(10), 0,
     );
     expect(restartReservations).toMatchObject([{ admissionPowerKw: 2 }]);
   });
