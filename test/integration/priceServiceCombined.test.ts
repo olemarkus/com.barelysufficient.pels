@@ -301,21 +301,9 @@ describe('combinedPayloadHasActionablePriceEntries', () => {
     expect(combinedPayloadHasActionablePriceEntries(v2WithDays({}), NOW, TZ)).toBe(false);
   });
 
-  test('V1: true when a price entry falls on today/tomorrow', () => {
+  test('a V1 payload is not actionable, even with an entry on today', () => {
     const payload = {
       prices: [hour('2026-05-11T05:00:00.000Z')],
-      avgPrice: 0.5,
-      lowThreshold: 0.3,
-      highThreshold: 0.7,
-      priceScheme: 'flow' as const,
-      priceUnit: 'øre/kWh',
-    };
-    expect(combinedPayloadHasActionablePriceEntries(payload, NOW, TZ)).toBe(true);
-  });
-
-  test('V1: false when all price entries are out-of-window', () => {
-    const payload = {
-      prices: [hour('2026-05-10T05:00:00.000Z')],
       avgPrice: 0.5,
       lowThreshold: 0.3,
       highThreshold: 0.7,
