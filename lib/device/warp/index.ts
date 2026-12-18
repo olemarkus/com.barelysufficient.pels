@@ -23,14 +23,14 @@ import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerCon
 import type { CapabilityValue, HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import {
-  cardOnlyCurrentBinding, readChargerCurrentA, withInstallationCurrentReport, type ChargerCurrentCard,
+  cardOnlyCurrentBinding, readChargerCurrentA, withInstallationCurrentReading, withInstallationCurrentReport,
+  type ChargerCurrentCard,
 } from '../switchedChargerReadings';
 
 const DRIVER_IDS = new Set(['homey:app:com.glumpf.warp:wallbox', 'com.glumpf.warp:wallbox']);
 const STATE_CAPABILITY = 'evcharger_charging_state';
 /** The external current limit, in amps: as a number, or as the picker's string. */
 const LIMIT_CAPABILITIES = ['warp_current_limit', 'warp_current_limit_pick'] as const;
-const INSTALLATION_CURRENT = 'available_installation_current';
 const ALARM_CAPABILITY = 'alarm_generic';
 const CURRENT_CARD: ChargerCurrentCard = {
   appUri: 'homey:app:com.glumpf.warp',
@@ -88,7 +88,7 @@ function withWarpObservation(values: DeviceCapabilityMap): DeviceCapabilityMap {
   const state = values[STATE_CAPABILITY];
   const charging = values.evcharger_charging;
   const limit = readLimit(values);
-  return {
+  return withInstallationCurrentReading({
     ...values,
     ...(charging !== undefined && typeof state?.value === 'string' ? {
       evcharger_charging: {
@@ -97,10 +97,7 @@ function withWarpObservation(values: DeviceCapabilityMap): DeviceCapabilityMap {
         lastUpdated: newestLastUpdated(state, values[ALARM_CAPABILITY]),
       },
     } : {}),
-    ...(limit ? {
-      [INSTALLATION_CURRENT]: { value: limit.currentA, setable: false, lastUpdated: limit.lastUpdated },
-    } : {}),
-  };
+  }, limit);
 }
 
 function warpOverlay(device: HomeyDeviceLike, capabilities: string[], values: DeviceCapabilityMap): DeviceEvOverlay {

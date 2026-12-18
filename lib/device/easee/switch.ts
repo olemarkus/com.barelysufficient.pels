@@ -22,6 +22,7 @@ import {
 } from './current';
 import { isNativeSteppedLoadControlEnabled } from '../deviceAdapter';
 import type { CapabilityWrite } from '../deviceAdapter';
+import { readCurrentA } from '../currentSwitchCharger';
 import { easeeMemberCurrentCeiling } from './circuit';
 import { buildEvTargetPowerCandidateProfile, isEvTargetPowerConfig } from '../targetPowerReachability';
 
@@ -268,10 +269,6 @@ export function resolveEaseeRealtimeUpdates(
 
 function switchEvent(charging: boolean): { capabilityId: string; value: unknown } {
   return { capabilityId: 'evcharger_charging', value: charging };
-}
-
-function readCurrentA(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 function latestOf(first: CapabilityValue<unknown>, second: CapabilityValue<unknown>): CapabilityValue<unknown> {

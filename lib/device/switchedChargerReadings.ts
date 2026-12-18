@@ -50,14 +50,21 @@ export function withSwitchedChargerObservation(
   current: { currentA: number; lastUpdated?: ReadingDate } | undefined,
 ): DeviceCapabilityMap {
   const enabled = values[switchCapabilityId];
-  return {
+  return withInstallationCurrentReading({
     ...values,
     ...(typeof enabled?.value === 'boolean' ? { evcharger_charging: { ...enabled } } : {}),
     ...(plugState ? { evcharger_charging_state: plugState } : {}),
-    ...(current ? {
-      [INSTALLATION_CURRENT]: { value: current.currentA, setable: false, lastUpdated: current.lastUpdated },
-    } : {}),
-  };
+  }, current);
+}
+
+/** The device read with the current the charger runs at as its installation current. */
+export function withInstallationCurrentReading(
+  values: DeviceCapabilityMap, current: { currentA: number; lastUpdated?: ReadingDate } | undefined,
+): DeviceCapabilityMap {
+  return current ? {
+    ...values,
+    [INSTALLATION_CURRENT]: { value: current.currentA, setable: false, lastUpdated: current.lastUpdated },
+  } : values;
 }
 
 /** A switch or plug report, with the switch as `evcharger_charging` and the plug state it leaves. */

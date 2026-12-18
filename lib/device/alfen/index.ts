@@ -19,6 +19,7 @@ import type { HomeyDeviceLike } from '../../utils/types';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { TargetPowerConfigWithReachability } from '../targetPowerReachability';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import { wholeAmpTargetPower, wholeAmpTargetPowerRange } from '../wholeAmpTargetPower';
 import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
 import { getSteppedLoadLowestActiveStep } from '../../../packages/shared-domain/src/deviceControlProfiles';
 
@@ -143,9 +144,7 @@ function configureTargetPower(
 ): TargetPowerConfigWithReachability {
   if (config.enabled === false || resolveTargetPowerPresetPhaseCount(config.preset)) return config;
   const gridW = deviceWattsPerAmp(device);
-  const max = Math.min(config.max ?? MAX_CURRENT_A * gridW, MAX_CURRENT_A * gridW);
-  const minimumA = Math.max(MIN_CURRENT_A, Math.ceil((config.excludeMax ?? 0) / gridW));
-  return { ...config, min: 0, max, step: gridW, excludeMin: 0, excludeMax: minimumA * gridW };
+  return wholeAmpTargetPowerRange(config, gridW, Math.min(config.max ?? MAX_CURRENT_A * gridW, MAX_CURRENT_A * gridW));
 }
 
 export const alfenAdapter: DeviceAdapter = {
@@ -157,12 +156,7 @@ export const alfenAdapter: DeviceAdapter = {
   // Later preset projection rewrites that value into the car's planning watts.
   observation: (device) => withLimitSwitch(standardDeviceAdapter.observation(device)),
   configureTargetPower,
-  targetPowerReading: (device, config, value) => {
-    const phases = resolveTargetPowerPresetPhaseCount(config.preset);
-    return phases ? Math.round((value / deviceWattsPerAmp(device)) * PHASE_VOLTAGE * phases) : value;
-  },
-  stepCommand: (device, step, command) => command.capabilityId === 'target_power' && step.planningCurrentA !== undefined
-    ? { ...command, value: currentToNativeWatts(step.planningCurrentA, deviceWattsPerAmp(device)) } : command,
+  ...wholeAmpTargetPower(deviceWattsPerAmp),
   normalize: whileBuiltInControlEnabled((snapshot, capabilityId, value) => {
     // The app's switch says "charging now", not whether PELS lets it charge.
     if (capabilityId === 'evcharger_charging') return [];

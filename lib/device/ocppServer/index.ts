@@ -25,6 +25,7 @@ import type { DeviceCapabilityMap } from '../managerControl';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { TargetPowerConfigWithReachability } from '../targetPowerReachability';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import { wholeAmpTargetPower, wholeAmpTargetPowerRange } from '../wholeAmpTargetPower';
 import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
 
 const DRIVER_IDS = new Set(['homey:app:com.dnetlabs.ocpp:charger', 'com.dnetlabs.ocpp:charger']);
@@ -101,8 +102,7 @@ function configureTargetPower(
   const declaredMax = typeof declared === 'number' && Number.isFinite(declared) && declared > 0
     ? Math.floor(declared / gridW) * gridW : undefined;
   const max = declaredMax === undefined ? config.max : Math.min(config.max ?? declaredMax, declaredMax);
-  const minimumA = Math.max(MIN_CURRENT_A, Math.ceil((config.excludeMax ?? 0) / gridW));
-  return { ...config, min: 0, max, step: gridW, excludeMin: 0, excludeMax: minimumA * gridW };
+  return wholeAmpTargetPowerRange(config, gridW, max);
 }
 
 export const ocppServerAdapter: DeviceAdapter = {
@@ -115,16 +115,7 @@ export const ocppServerAdapter: DeviceAdapter = {
   overlay: chargerOverlay,
   configureTargetPower,
   // An EV preset plans in the car's phase watts; the app converts on the charger's own phases.
-  targetPowerReading: (device, config, value) => {
-    const phases = resolveTargetPowerPresetPhaseCount(config.preset);
-    const gridW = wattsPerAmp(device);
-    return phases && gridW !== undefined ? Math.round((value / gridW) * PHASE_VOLTAGE * phases) : value;
-  },
-  stepCommand: (device, step, command) => {
-    const gridW = wattsPerAmp(device);
-    return command.capabilityId === 'target_power' && step.planningCurrentA !== undefined && gridW !== undefined
-      ? { ...command, value: Math.round(step.planningCurrentA * gridW) } : command;
-  },
+  ...wholeAmpTargetPower(wattsPerAmp),
   createSession: (home) => ({
     ...standardDeviceAdapter.createSession(home),
     withheldCapabilities: (device) => (
