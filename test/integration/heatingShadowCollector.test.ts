@@ -9,7 +9,6 @@ import {
   createDeferredHeatingShadowStore, createHeatingShadowStore, type HeatingShadowStore,
 } from '../../lib/diagnostics/heatingShadowStore';
 import type { HeatingShadowDevice } from '../../lib/diagnostics/heatingShadowTypes';
-import { createTrackerStore } from '../../lib/power/trackerStore';
 import { DAILY_DIAGNOSTICS_REPORT } from '../../lib/utils/settingsKeys';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
@@ -137,20 +136,6 @@ describe('Main heating observations in their own store', () => {
       db.prepare("UPDATE heating_shadow_rows SET key = key || '/mismatch' WHERE key LIKE '%/interval/%'").run();
     }
     expect(createHeatingShadowStore(db).load()).toBeNull();
-    db.close();
-  });
-
-  it('deletes the observations Test builds kept among the power tracker rows', () => {
-    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
-    const buckets = { '2026-11-02T00:00:00.000Z': 1.25 };
-    createTrackerStore(db).save('main', { buckets });
-    const insert = db.prepare('INSERT INTO power_tracker_scalars (home_id, key, value_json) VALUES (?, ?, ?)');
-    insert.run('main', 'heatingShadow', '{"layoutVersion":1}');
-    insert.run('main', 'heatingShadow/2026-11-02/outdoor/1', '{}');
-    insert.run('cabin', 'heatingShadow/2026-11-02/outdoor/1', '{}');
-    expect(createTrackerStore(db).load('main')).toEqual({ buckets });
-    expect(rowCount(db, "SELECT COUNT(*) AS count FROM power_tracker_scalars WHERE key LIKE 'heatingShadow%'"))
-      .toBe(0);
     db.close();
   });
 

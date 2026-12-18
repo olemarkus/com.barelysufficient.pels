@@ -202,13 +202,6 @@ export type WeatherHistoryState = {
    * coming-day temperature; refreshed by the collector honoring `Expires`.
    */
   metForecast?: WeatherMetForecastCache;
-  /**
-   * Forecast target dateKey → local hour ("00".."23") → °C. Legacy +24h-device
-   * profile; no longer written or consumed (MET replaced it). Kept readable for
-   * BC so a state persisted by an older version still normalizes (the value is
-   * dropped after the next rollup). @deprecated never read; do not reintroduce.
-   */
-  forecastHourly?: Record<string, Record<string, number>>;
   /** Device id the one-shot Insights backfill last completed for. */
   backfilledDeviceId?: string;
   /** Stitch-set version the temperature backfill last completed with; bumping it re-runs the backfill. */

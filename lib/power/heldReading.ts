@@ -236,14 +236,8 @@ function resolveSuspectStretchStartMs(held: HeldReading): number | null {
  * towards the run could freeze a reading on the first sample after boot.
  */
 export function withHeldReadingAfterRestart(state: PowerTrackerState): PowerTrackerState {
-  const stored = state.heldReading;
-  if (stored === undefined) return state;
-  // A row stored before `replacedSinceMs` was kept lacks it; it says nothing yet.
-  const legacy: Partial<Pick<HeldReading, 'replacedSinceMs'>> = stored;
-  const held = legacy.replacedSinceMs === undefined ? { ...stored, replacedSinceMs: null } : stored;
-  if (held.contradictedAtMs === null || resolveVerdict(held) === 'frozen') {
-    return held === stored ? state : { ...state, heldReading: held };
-  }
+  const held = state.heldReading;
+  if (held === undefined || held.contradictedAtMs === null || resolveVerdict(held) === 'frozen') return state;
   return { ...state, heldReading: { ...held, contradictedAtMs: null } };
 }
 

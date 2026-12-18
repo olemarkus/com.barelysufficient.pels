@@ -265,18 +265,17 @@ describe('the time a whole-home value was measured after', () => {
     expect(resolveReadingMeasuredAfterMs(afterGap)).toBeNull();
   });
 
-  it('keeps a row stored before the bound was kept, which then says nothing', () => {
+  it('stores a held reading only with a bound that is unknown or before the reading', () => {
     const stored = {
       lastPowerW: 1000, lastTimestamp: T0,
       heldReading: {
         powerW: 1000, sinceMs: T0 - 60_000, atMs: T0, baseline: { totalW: 0, loadKey: LOADS },
-        contradictedAtMs: null, longHoldEndedAtMs: null,
+        contradictedAtMs: null, longHoldEndedAtMs: null, replacedSinceMs: null,
       },
     };
     expect(isPlausiblePowerTrackerState(stored)).toBe(true);
-    const restored = withHeldReadingAfterRestart(stored as PowerTrackerState);
-    expect(restored.heldReading?.replacedSinceMs).toBeNull();
-    expect(resolveReadingMeasuredAfterMs(restored)).toBeNull();
+    const { replacedSinceMs: _replacedSinceMs, ...withoutBound } = stored.heldReading;
+    expect(isPlausiblePowerTrackerState({ ...stored, heldReading: withoutBound })).toBe(false);
     expect(isPlausiblePowerTrackerState({ ...stored, heldReading: { ...stored.heldReading, replacedSinceMs: T0 } }))
       .toBe(false);
   });

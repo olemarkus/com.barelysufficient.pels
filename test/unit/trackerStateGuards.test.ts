@@ -208,6 +208,7 @@ describe('isPlausiblePowerTrackerState — persisted core shape', () => {
       baseline: { totalW: 2000, loadKey: 7 },
       contradictedAtMs: atMs - 5 * 60 * 1000,
       longHoldEndedAtMs: null,
+      replacedSinceMs: null,
     };
     expect(isPlausiblePowerTrackerState({ lastPowerW: 1100, lastTimestamp: atMs, heldReading: held })).toBe(true);
     // A build that sampled without writing the hold moved the latch on: the
