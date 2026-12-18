@@ -217,7 +217,7 @@ const readPowerForPlanRefresh = async (): Promise<PlanPowerRead> => {
 // container tries to ADOPT the existing nodes as its own tree, which used to
 // strand the static `#plan-cards` + placeholder as ghost cards below the real
 // device list. The clear happens on the FIRST render, whatever triggers it —
-// which can be a pre-payload render (`bumpPlanSurface` / `updatePlanPower`
+// which can be a pre-payload render (`refreshPlanSurface` / `updatePlanPower`
 // run `doRender` before the first plan fetch resolves). That is safe: with
 // `plan === null` PlanHero renders the same skeleton markup as the static
 // one, and the "No plan available yet" empty state is gated on
@@ -445,10 +445,6 @@ export const resetPlanSurfaceIfScopeChanged = (): void => {
   const renderedHomeId = overviewScope.kind === 'main' ? MAIN_HOME_ID : overviewScope.homeId;
   if (renderedHomeId === getHomeScope().selectedHomeId) return;
   resetPlanSurfaceForScopeChange();
-};
-
-export const bumpPlanSurface = (): void => {
-  doRender();
 };
 
 // Expose the render to controllers via the leaf refresh module, so they can

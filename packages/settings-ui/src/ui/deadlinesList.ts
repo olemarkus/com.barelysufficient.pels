@@ -1,3 +1,4 @@
+import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
 import { temperatureHoldExplanation } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
 import { state } from './state.ts';
@@ -268,9 +269,14 @@ const ensureDeviceFilterInitialized = (): void => {
 let refreshGeneration = 0;
 let historyRefreshGeneration = 0;
 let repaintLiveReports: (() => void) | undefined;
+const listReadRetry = new SmartTaskReadRetry();
+
+const isActiveListVisible = (): boolean => (
+  document.querySelector('#deadlines-panel:not(.hidden)') !== null && getSurface()?.hidden === false
+);
 
 document.addEventListener(SMART_TASK_LIVE_REPORT_UPDATED, () => {
-  if (document.querySelector('#deadlines-panel:not(.hidden)')) repaintLiveReports?.();
+  if (isActiveListVisible()) repaintLiveReports?.();
 });
 
 const renderHistorySurface = (
@@ -328,6 +334,7 @@ export const refreshDeadlinesList = async (): Promise<void> => {
   mountDeyeDischargeHold();
   void refreshModePreparation();
   const generation = ++refreshGeneration;
+  listReadRetry.cancel();
   repaintLiveReports = undefined;
   renderDeadlinesList(surface, { status: 'loading' }, listActions);
 
@@ -395,6 +402,7 @@ export const refreshDeadlinesList = async (): Promise<void> => {
     }
     renderFromReport(bootstrap, devicesPayload);
     repaintLiveReports = () => renderFromReport(bootstrap, devicesPayload);
+    listReadRetry.reset();
   } catch (error) {
     await logSettingsError('Failed to load deadlines list', error, 'refreshDeadlinesList');
     if (generation !== refreshGeneration) return;
@@ -402,6 +410,10 @@ export const refreshDeadlinesList = async (): Promise<void> => {
       status: 'error',
       message: SMART_TASK_LIST_LOAD_ERROR_COPY,
     }, listActions);
+    repaintLiveReports = () => listReadRetry.afterFailure(() => {
+      if (generation === refreshGeneration && isActiveListVisible()) void refreshDeadlinesList();
+    });
+    if (isActiveListVisible()) repaintLiveReports();
   }
 };
 

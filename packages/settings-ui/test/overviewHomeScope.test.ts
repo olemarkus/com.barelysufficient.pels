@@ -321,7 +321,8 @@ describe('Overview device ownership without plan decisions', () => {
     const { state } = await import('../src/ui/state.ts');
     state.latestDevices = [unavailableDevice('main', 'Main heater'), unavailableDevice('rental', 'Rental heater')];
     state.devicesLoaded = true;
-    const { renderPlan, bumpPlanSurface } = await import('../src/ui/planRedesign.ts');
+    const { renderPlan } = await import('../src/ui/planRedesign.ts');
+    const { refreshPlanSurface } = await import('../src/ui/planSurfaceRefresh.ts');
 
     renderPlan({ meta: buildPlanMeta({ totalKw: 2, softLimitKw: 5 }), devices: [], rescuableDeviceIds: [] });
 
@@ -337,7 +338,7 @@ describe('Overview device ownership without plan decisions', () => {
     // A failed membership refresh carries the owner's last-good assignment.
     api['/ui_homes'] = null;
     await refreshHomeScope();
-    bumpPlanSurface();
+    refreshPlanSurface();
 
     expect(document.querySelectorAll('#plan-cards .plan-card')).toHaveLength(1);
     expect(document.querySelector('#plan-cards')?.textContent).not.toContain('Rental heater');
@@ -350,7 +351,8 @@ describe('Overview device ownership without plan decisions', () => {
     const { state } = await import('../src/ui/state.ts');
     state.latestDevices = [unavailableDevice('main', 'Main heater'), unavailableDevice('rental', 'Rental heater')];
     state.devicesLoaded = true;
-    const { renderPlan, bumpPlanSurface } = await import('../src/ui/planRedesign.ts');
+    const { renderPlan } = await import('../src/ui/planRedesign.ts');
+    const { refreshPlanSurface } = await import('../src/ui/planSurfaceRefresh.ts');
     const { refreshHomeScope } = await import('../src/ui/homeScope.ts');
     const plan = { meta: buildPlanMeta({ totalKw: 2, softLimitKw: 5 }), devices: [], rescuableDeviceIds: [] };
     renderPlan(plan);
@@ -369,7 +371,7 @@ describe('Overview device ownership without plan decisions', () => {
 
     api['/ui_homes'] = { ...ROSTER_PAYLOAD, membershipByDeviceId: RENTAL_MEMBERSHIP };
     await refreshHomeScope();
-    bumpPlanSurface();
+    refreshPlanSurface();
 
     expect(document.querySelector('#plan-devices-unavailable')).toBeNull();
     expect(document.querySelectorAll('#plan-cards .plan-card')).toHaveLength(1);

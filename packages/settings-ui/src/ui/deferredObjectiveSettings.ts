@@ -4,6 +4,7 @@ import { SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH } from '../../../contracts
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import { getApiReadModel, primeApiCache } from './homey.ts';
 import { refreshPlanSurface } from './planSurfaceRefresh.ts';
+import { fetchSmartTaskBootstrap } from './deferredObjectiveActivePlans.ts';
 import { state } from './state.ts';
 
 // `state.deferredObjectiveSettings` starts as an empty map, which reads exactly
@@ -34,6 +35,12 @@ export const waitForDeferredObjectiveSettings = async (): Promise<void> => {
 };
 
 const readDeferredObjectiveSettings = async (generation: number): Promise<void> => {
+  // Once the live report owns the roster, refresh both through the same
+  // ordering check. An independent roster read has no sequence.
+  if (state.deferredObjectiveActivePlans?.liveUpdate) {
+    await fetchSmartTaskBootstrap();
+    return;
+  }
   // The bootstrap primes the accepted roster. A runtime change invalidates
   // it (`settingsChangeRouter.ts`) and the next load fetches.
   let raw: unknown;
@@ -43,13 +50,14 @@ const readDeferredObjectiveSettings = async (generation: number): Promise<void> 
       throw new TypeError('Invalid Smart Task roster.');
     }
   } catch (error) {
-    if (generation === loadGeneration && state.deferredObjectiveSettingsReadState !== 'unavailable') {
+    if (generation !== loadGeneration || state.deferredObjectiveActivePlans?.liveUpdate) return;
+    if (state.deferredObjectiveSettingsReadState !== 'unavailable') {
       state.deferredObjectiveSettingsReadState = 'unavailable';
       document.dispatchEvent(new CustomEvent('deferred-objectives-updated'));
     }
     throw error;
   }
-  if (generation !== loadGeneration) return;
+  if (generation !== loadGeneration || state.deferredObjectiveActivePlans?.liveUpdate) return;
   state.deferredObjectiveSettings = normalizeDeferredObjectiveRoster(raw);
   state.deferredObjectiveSettingsReadState = 'ready';
   document.dispatchEvent(new CustomEvent('deferred-objectives-updated'));

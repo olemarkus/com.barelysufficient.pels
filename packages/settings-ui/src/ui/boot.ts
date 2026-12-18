@@ -440,7 +440,7 @@ const loadInitialData = async (bootstrap: SettingsUiBootstrap | null) => {
     loadEvCarAssociations(),
     loadEvCarCurrentLimits(),
     loadEvChargerCurrentLimits(),
-    loadDeferredObjectiveSettings().catch((error) => (
+    state.deferredObjectiveActivePlans?.liveUpdate ?? loadDeferredObjectiveSettings().catch((error) => (
       logSettingsError('Failed to load the Smart task roster', error, 'boot')
     )),
     loadAdvancedSettings(),

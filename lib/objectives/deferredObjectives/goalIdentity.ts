@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
@@ -14,6 +15,11 @@ export type GoalIdentity = Readonly<{
 
 /** Older rows can lack a recorded start and identity. */
 export type StoredObjectiveEntry = DeferredObjectiveSettingsEntry & { goalIdentity?: GoalIdentity };
+
+/** Bind an edit to the stored goal without exposing its private identity. */
+export const smartTaskEditRevision = (entry: StoredObjectiveEntry): string => (
+  createHash('sha256').update(JSON.stringify(entry.goalIdentity ?? entry)).digest('hex')
+);
 
 const isGoalStart = (startsAtMs: unknown, deadlineAtMs: number): startsAtMs is number => (
   isFiniteNumber(startsAtMs) && startsAtMs >= 0

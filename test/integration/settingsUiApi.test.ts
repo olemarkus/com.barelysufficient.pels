@@ -558,7 +558,10 @@ describe('settingsUiApi', () => {
     });
 
     const context = { homey: homey as never };
-    const roster = { objectivesByDeviceId: { 'heater-1': objective } };
+    const roster = {
+      objectivesByDeviceId: { 'heater-1': objective },
+      goalRevisionsByDeviceId: { 'heater-1': expect.stringMatching(/^[a-f0-9]{64}$/) },
+    };
     expect((await buildSettingsUiBootstrap(context)).deferredObjectives).toEqual(roster);
     expect(getSettingsUiDeferredObjectiveSettingsPayload(context)).toEqual(roster);
   });

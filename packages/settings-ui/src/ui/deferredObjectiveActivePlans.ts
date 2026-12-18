@@ -1,3 +1,4 @@
+import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
 import { isSmartTaskLiveCause } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards';
 import { readDeferredObjectiveLiveCompletion } from '../../../shared-domain/src/deferredObjectiveLiveCompletion';
@@ -14,9 +15,9 @@ import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import {
   normalizeDeferredObjectiveActivePlansShape,
 } from '../../../shared-domain/src/deferredObjectiveActivePlanShape.ts';
-import { bumpPlanSurface } from './planRedesign.ts';
+import { refreshPlanSurface } from './planSurfaceRefresh.ts';
 import { state } from './state.ts';
-import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
+import { readCompleteSmartTaskRoster } from './deferredObjectiveRoster.ts';
 import { SETTINGS_UI_BOOTSTRAP_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import type { SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import { callApi } from './homey.ts';
@@ -130,6 +131,7 @@ let unconfirmed: OrderedSmartTaskPlans | undefined;
 let sessionGeneration = 0;
 let resync: Promise<unknown> | undefined;
 let reconfirm = false;
+const confirmationRetry = new SmartTaskReadRetry();
 
 export const captureSmartTaskSession = (): number => sessionGeneration;
 export const hasOrderedSmartTaskReport = (): boolean => accepted !== undefined;
@@ -140,20 +142,20 @@ function parseLiveUpdate(raw: unknown): DeferredObjectiveLiveUpdate | undefined 
   if (typeof sessionId !== 'string' || sessionId.length === 0
     || typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 1) return undefined;
   if (roster === null) return { sessionId, sequence, roster };
-  if (!isUnknownRecord(roster) || !isUnknownRecord(roster.objectivesByDeviceId)) return undefined;
-  const normalized = normalizeDeferredObjectiveRoster(roster);
-  if (Object.keys(normalized.objectivesByDeviceId).length !== Object.keys(roster.objectivesByDeviceId).length) {
-    return undefined;
-  }
-  return { sessionId, sequence, roster: normalized };
+  const normalized = readCompleteSmartTaskRoster(roster);
+  return normalized ? { sessionId, sequence, roster: normalized } : undefined;
 }
 
 function confirmPushedSession(): void {
-  if (resync || !unconfirmed) return;
+  if (resync || confirmationRetry.pending || !unconfirmed) return;
   const requested = unconfirmed;
-  resync = fetchSmartTaskBootstrap().catch(() => undefined).finally(() => {
-    resync = undefined;
+  resync = fetchSmartTaskBootstrap().then(() => {
+    confirmationRetry.reset();
     if (!reconfirm && unconfirmed === requested) unconfirmed = undefined;
+  }, () => {
+    if (unconfirmed) confirmationRetry.afterFailure(confirmPushedSession);
+  }).finally(() => {
+    resync = undefined;
     reconfirm = false;
     confirmPushedSession();
   });
@@ -187,11 +189,23 @@ function acceptOrderedReport(next: OrderedSmartTaskPlans, requestSession?: numbe
   if (unconfirmed?.liveUpdate.sessionId === update.sessionId) {
     if (unconfirmed.liveUpdate.sequence > update.sequence) latest = unconfirmed;
     unconfirmed = undefined;
+    confirmationRetry.reset();
   }
   accepted = latest;
-  displayPlans(latest);
-  document.dispatchEvent(new Event(SMART_TASK_LIVE_REPORT_UPDATED));
+  displayOrderedReport(latest);
   return true;
+}
+
+function displayOrderedReport(latest: OrderedSmartTaskPlans): void {
+  const { roster } = latest.liveUpdate;
+  const readState = roster ? 'ready' : 'unavailable';
+  const changed = state.deferredObjectiveSettingsReadState !== readState
+    || (roster && JSON.stringify(roster) !== JSON.stringify(state.deferredObjectiveSettings));
+  if (roster) state.deferredObjectiveSettings = roster;
+  state.deferredObjectiveSettingsReadState = readState;
+  displayPlans(latest);
+  if (changed) document.dispatchEvent(new CustomEvent('deferred-objectives-updated'));
+  document.dispatchEvent(new Event(SMART_TASK_LIVE_REPORT_UPDATED));
 }
 
 function isProgressSeries(samples: unknown): boolean {
@@ -230,7 +244,7 @@ function displayPlans(next: OverviewDeferredObjectiveActivePlans | null): void {
   const previous = state.deferredObjectiveActivePlans;
   state.deferredObjectiveActivePlans = next;
   if (hasFinishedSmartTask(previous, next)) document.dispatchEvent(new Event(SMART_TASK_RUN_ENDED));
-  bumpPlanSurface();
+  refreshPlanSurface();
 }
 
 function applyLiveReport(raw: unknown, requestSession?: number): boolean {

@@ -68,6 +68,8 @@ export type SmartTaskEditContext = {
   // refreshes can never overwrite what the user is typing.
   baselineReadyBy: string;
   baselineTarget: number;
+  // The token belongs to the same report as the displayed baselines.
+  baselineGoalRevision?: string;
   departure?: { baselineMode: EvDepartureMode; supportsPreheat: boolean };
   // The task's current absolute deadline. Echoed on a save whose ready-by is
   // UNCHANGED, so a quick target-only save keeps the exact same deadline
@@ -284,7 +286,7 @@ const openController = (context: SmartTaskEditContext, clearOnly: boolean): void
     valid: true,
     busy: 'idle',
     preview: null,
-    goalRevision: null,
+    goalRevision: context.baselineGoalRevision ?? null,
     errorLine: null,
     clearArmed: false,
     clearOnly,

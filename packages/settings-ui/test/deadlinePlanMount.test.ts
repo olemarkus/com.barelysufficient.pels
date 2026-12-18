@@ -29,9 +29,12 @@ vi.mock('../src/ui/logging.ts', async () => {
 
 import {
   mountDeadlinePlan,
+  unmountDeadlinePlan,
   setDeadlinePlanCloseHandler,
   type DeadlinePlanCloseOptions,
 } from '../src/ui/deadlinePlanMount.ts';
+
+afterEach(unmountDeadlinePlan);
 
 const setLocation = (search: string) => {
   Object.defineProperty(window, 'location', {
@@ -78,6 +81,39 @@ describe('mountDeadlinePlan boot failure', () => {
       cause,
       'mountDeadlinePlan',
     );
+  });
+
+  it('retries a failed device read even after the initial bootstrap accepted a report', async () => {
+    vi.useFakeTimers();
+    try {
+      const roster = { objectivesByDeviceId: {} };
+      const readDevices = vi.fn()
+        .mockRejectedValueOnce(new Error('device inventory unavailable'))
+        .mockResolvedValue({ devices: [] });
+      callApiMock.mockImplementation(async (_method: string, path: string) => {
+        if (path === '/ui_devices') return readDevices();
+        if (path === '/ui_bootstrap') return {
+          deferredObjectives: roster,
+          deferredObjectiveActivePlans: {
+            version: 2, plansByDeviceId: {}, liveUpdate: { sessionId: 'live', sequence: 1, roster },
+          },
+        };
+        return { entriesByDeviceId: {} };
+      });
+
+      await mountDeadlinePlan();
+      const surface = document.getElementById('deadline-plan-root');
+      expect(surface?.textContent).toContain('device inventory unavailable');
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(readDevices).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(readDevices).toHaveBeenCalledTimes(2);
+      expect(surface?.textContent).not.toContain('device inventory unavailable');
+      expect(callApiMock).toHaveBeenCalledWith('GET', '/ui_deferred_objective_history');
+    } finally {
+      unmountDeadlinePlan();
+      vi.useRealTimers();
+    }
   });
 
   it('history-detail route surfaces the underlying error and logs it too', async () => {

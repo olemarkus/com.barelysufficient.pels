@@ -124,9 +124,7 @@ export function createDeferredObjectiveActivePlanRecorder(
     onRevisionWritten: (event) => ctx.deferredObjectivePlanRevisionBus.publish(event),
   }, {
     project: (plans) => readUserPlanView(ctx, plans),
-    publish: (view) => emitDeferredObjectiveActivePlansUpdatedForApp(
-      ctx.homey, view, ctx.error.bind(ctx),
-    ),
+    publish: (view) => emitDeferredObjectiveActivePlansUpdatedForApp(ctx.homey, view),
   });
   ctx.observedTemperatureModeUpdates.onTemperatureHoldChanged(
     () => recorder.liveReports?.request(),

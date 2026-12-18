@@ -23,11 +23,49 @@ describe('ActivePlanLiveReports', () => {
     }
   });
 
+  it('retries the same report after a missing transport or rejected send', async () => {
+    const view = { version: 2 as const, plansByDeviceId: {} };
+    const publish = vi.fn().mockReturnValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('offline')).mockResolvedValue(undefined);
+    const reports = new ActivePlanLiveReports(() => view, {
+      project: () => ({ view, roster: { objectivesByDeviceId: {} } }), publish,
+    });
+    const first = reports.read();
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      reports.request();
+      await Promise.resolve();
+    }
+    expect(publish.mock.calls).toEqual([[first], [first], [first]]);
+  });
+
+  it('deduplicates in-flight sends and keeps the newest success when an older one settles late', async () => {
+    const view = { version: 2 as const, plansByDeviceId: {} };
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const publish = vi.fn().mockReturnValueOnce(pending).mockResolvedValue(undefined);
+    let unavailable = false;
+    const reports = new ActivePlanLiveReports(() => view, {
+      project: () => unavailable ? null : { view, roster: { objectivesByDeviceId: {} } }, publish,
+    });
+    reports.request();
+    await Promise.resolve();
+    reports.request();
+    await Promise.resolve();
+    expect(publish).toHaveBeenCalledOnce();
+    unavailable = true;
+    reports.request();
+    await Promise.resolve();
+    finish();
+    reports.request();
+    await Promise.resolve();
+    expect(publish).toHaveBeenCalledTimes(2);
+  });
+
   it('orders live changes without a new saved plan and pushes the same bootstrap projection', async () => {
     const snapshot = { version: 2 as const, plansByDeviceId: {} };
     const roster = { objectivesByDeviceId: {} };
     const project = vi.fn(() => ({ view: snapshot, roster }));
-    const publish = vi.fn();
+    const publish = vi.fn().mockResolvedValue(undefined);
     const reports = new ActivePlanLiveReports(() => snapshot, { project, publish });
     const first = reports.read();
 

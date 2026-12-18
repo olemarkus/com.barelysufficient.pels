@@ -56,6 +56,15 @@ const hardCapDetail = (facts: Awaited<ReturnType<typeof load>>['facts']): string
 };
 
 describe('setup path facts', () => {
+  it('distinguishes no Smart tasks from an unavailable roster in the home counts', async () => {
+    const { state } = await load();
+    const { countMainHomeJobs } = await import('../src/ui/mainHomeDevices.ts');
+    state.devicesLoaded = true;
+    expect(countMainHomeJobs(1000)).toMatchObject({ state: 'counted', smartTaskDeviceCount: 0 });
+    state.deferredObjectiveSettingsReadState = 'unavailable';
+    expect(countMainHomeJobs(1000)).toEqual({ state: 'uncounted' });
+  });
+
   it('keeps the Belgian period recommendation when both constraints are enabled', async () => {
     const { facts } = await load();
     facts.publishSetupMarket({ state: 'resolved', country: 'BE' });

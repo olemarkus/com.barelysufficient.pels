@@ -47,6 +47,7 @@ export const isSmartTaskCapable = (device: SettingsUiDeviceListItem): boolean =>
 );
 
 export const countMainHomeJobs = (nowMs: number): MainHomeJobs => {
+  if (state.deferredObjectiveSettingsReadState === 'unavailable') return { state: 'uncounted' };
   const managed = readMainHomeManagedDevices();
   if (managed.state !== 'ready' || readSetupRespondsToPrices() === null) return { state: 'uncounted' };
   return {
