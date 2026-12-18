@@ -74,6 +74,7 @@ import type { HomeModeCatalog, HomeModeCatalogSnapshot } from '../../lib/home/ho
 import type { HomeModePriorityDevices } from '../../lib/home/homeModeCatalogTypes';
 import { buildMainHomeScope } from '../../setup/homeRuntime/homeScope';
 import { buildTaskEvaluationSource } from '../../setup/appInit/taskEvaluationSource';
+import { bindTemporaryTemperatureRead } from '../../setup/appInit/temperatureSetpointsSeam';
 import { resolveMainMeterRead } from '../../lib/home/homeMeters';
 import { testLogger } from '../utils/testLogger';
 import { meterSilenceLimitReads } from './meterSilenceLimitReads';
@@ -333,7 +334,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     surplusPool: surplusPoolReachability,
     observedTemperatureModeUpdates: new ObservedTemperatureModeUpdates(
       homey.settings, () => ({ state: 'unavailable' }), () => false, vi.fn(), () => [], (_id, value) => value,
-      () => false, () => [], () => null, () => null,
+      () => false, () => [], (id) => bindTemporaryTemperatureRead(context)(id), () => null,
       () => null,
     ),
     startupBootstrap: undefined,
