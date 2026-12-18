@@ -27,12 +27,6 @@ export type ModePreparationLeg = {
   atRisk?: boolean;
 };
 
-export type ModePreparationDevicePlan = {
-  deviceId: string;
-  deviceName: string;
-  legs: readonly ModePreparationLeg[];
-};
-
 export type ModePreparationReadinessTarget = { deviceId: string; targetC: number };
 
 export type ModePreparationPreviewParticipant = ModePreparationReadinessTarget & {

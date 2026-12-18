@@ -101,7 +101,7 @@ export const startPostStartupBackgroundTasks = (
   backgroundTasks.startDeferredObjectiveLifecycleClock(
     createDeferredObjectiveLifecycleEmitter(
       ctx, taskEvaluationSource,
-      (nowMs) => handles.modePreparationGoals?.tick(nowMs) ?? handles.modePreparationLifecycle?.tick(nowMs) ?? false,
+      (nowMs) => handles.modePreparationGoals?.tick(nowMs) ?? false,
     ),
   );
   ctx.builtInControlFlowConflicts.runBackgroundScan();

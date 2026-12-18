@@ -1,5 +1,4 @@
 import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { describe, expect, it } from 'vitest';
 import {
   createTrustedDeferredObjectiveSettingsReader,
@@ -96,19 +95,6 @@ describe('objectiveStore round-trips', () => {
     expect(() => readAllObjectives(store)).toThrow('Current Smart tasks are unavailable');
   });
 
-  it('requires the same accepted slot before a legacy repository changes it', () => {
-    const store = new FakeStore();
-    const repository = bindLegacyUserObjectiveRepository(store);
-    writeLegacyObjective(store, 'heater', tempEntry);
-    const expected = repository.readGoal('heater');
-    if (expected.state !== 'present') throw Error('Expected the verified legacy fixture');
-    const changed = { ...tempEntry, targetTemperatureC: 25 };
-    writeLegacyObjective(store, 'heater', changed);
-    expect(repository.writeGoal('heater', expected, tempEntry)).toBe(false);
-    expect(repository.removeGoal('heater', expected)).toBe(false);
-    expect(repository.readGoal('heater')).toEqual({ state: 'present', entry: changed });
-  });
-
   it('PER-KEY ISOLATION: writing device A leaves device B\'s key untouched', () => {
     const store = new FakeStore();
     writeLegacyObjective(store, 'a', evEntry);
@@ -124,7 +110,7 @@ describe('readDeferredObjectiveRoster', () => {
   it('resolves a legacy objective stored under a whitespace-padded device id', () => {
     const store = new FakeStore();
     writeLegacyObjective(store, ' ev-1 ', evEntry);
-    expect(bindLegacyUserObjectiveRepository(store).readRoster()).toEqual({
+    expect(readDeferredObjectiveRoster(store)).toEqual({
       status: 'resolved', settings: roster({ 'ev-1': evEntry }),
     });
   });

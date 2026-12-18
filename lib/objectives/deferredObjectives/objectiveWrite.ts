@@ -10,22 +10,16 @@ import type { DeferredObjectiveActivePlanRecorder } from './activePlanRecorder';
 import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 import {
   isUserObjective,
-  normalizeStoredObjectiveEntry,
   readObjectiveForDeviceState,
-  type ObjectiveForDeviceRead,
   type UserObjectiveRepository,
   resolveUserTaskState,
 } from './objectiveStore';
 import type {
   DeferredObjectiveRescueMode, DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import {
-  isSmartTaskOpen,
-} from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import { getDebugEmitter } from '../../logging/logger';
 import type { SmartTaskHomeScope } from '../../../packages/contracts/src/smartTaskHomeScope';
 import type { CurrentTaskEvaluationReader } from './currentTaskEvaluation';
-import { sameJson } from '../../store/jsonRowTable';
 
 export type ObjectiveWriteOutcome =
   | { persisted: true }
@@ -231,29 +225,14 @@ export function expireUserObjective(
 
 type UserObjectiveClearResult = 'cleared' | 'not_found' | 'unavailable';
 
-function clearHiddenGoal(
-  deps: DeferredObjectiveDeviceWriteDeps, device: GoalDevice, slot: ObjectiveForDeviceRead,
-): UserObjectiveClearResult {
-  const result = deps.store.clearHiddenGoal(device.deviceId, slot);
-  if (result === 'cleared') deps.hoursRemaining.forgetDevice(device.deviceId);
-  if (result === 'none') return 'not_found';
-  if (result !== 'damaged_key_removed') return result;
-  finishGoalChange(deps, { ...device, prevEntry: undefined, nextEntry: undefined, nowMs: deps.nowMs });
-  return 'cleared';
-}
-
-/** Only a Flow clear may reach a displaced goal. Both commands can remove a
- * confirmed damaged key when legacy preparation rules out ownership. */
 function clearUserObjective(
   deps: DeferredObjectiveDeviceWriteDeps, device: GoalDevice, intent: 'cancel' | 'clear',
 ): UserObjectiveClearResult {
   const { deviceId } = device;
   const slot = deps.store.readGoal(deviceId);
   if (slot.state === 'none') return 'not_found';
-  if (slot.state === 'unavailable') return clearHiddenGoal(deps, device, slot);
-  if (!isUserObjective(slot.entry)) {
-    return intent === 'cancel' ? 'not_found' : clearHiddenGoal(deps, device, slot);
-  }
+  if (slot.state === 'unavailable') return 'unavailable';
+  if (!isUserObjective(slot.entry)) return intent === 'cancel' ? 'not_found' : 'unavailable';
   const edit = deps.store.editGoal(deviceId, slot, deps.nowMs);
   if (edit === 'unavailable') return 'unavailable';
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, slot.entry);
@@ -274,42 +253,3 @@ export const cancelUserObjectiveForDevice = (
   deps: DeferredObjectiveDeviceWriteDeps, device: GoalDevice,
 ): UserObjectiveClearResult => clearUserObjective(deps, device, 'cancel');
 
-/** A planned transition is conditional on the same trusted slot it was computed from. */
-type PreparationObjectiveChange = {
-  deviceId: string;
-  deviceName: string | null;
-  expected: Exclude<ObjectiveForDeviceRead, { state: 'unavailable' }>;
-  nextEntry: DeferredObjectiveSettingsEntry | undefined;
-};
-
-const allowsPreparationTransition = (
-  deps: DeferredObjectiveDeviceWriteDeps,
-  deviceId: string,
-  previous: DeferredObjectiveSettingsEntry | undefined,
-  next: DeferredObjectiveSettingsEntry | undefined,
-): boolean => {
-  if (next?.preparation === undefined) return previous?.preparation !== undefined && next?.enabled !== true;
-  if (isUserObjective(previous) && isSmartTaskOpen(previous, deps.nowMs)) return false;
-  return refuseForHomeScope(deps, deviceId) === null;
-};
-
-export const reconcilePreparationObjective = (
-  deps: DeferredObjectiveDeviceWriteDeps,
-  { deviceId, deviceName, expected, nextEntry }: PreparationObjectiveChange,
-): 'written' | 'unchanged' | 'refused' => {
-  const current = readObjectiveForDeviceState(deps.store, deviceId);
-  if (current.state === 'unavailable' || !sameJson(current, expected)) return 'refused';
-  const prevEntry = current.state === 'present' ? current.entry : undefined;
-  const normalized = normalizeStoredObjectiveEntry(nextEntry);
-  if (nextEntry !== undefined && normalized === undefined) return 'refused';
-  if (sameJson(prevEntry, normalized)) return 'unchanged';
-  if (!allowsPreparationTransition(deps, deviceId, prevEntry, normalized)) return 'refused';
-  const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
-  const written = normalized === undefined ? deps.store.removeGoal(deviceId, current)
-    : deps.store.writeGoal(deviceId, current, normalized);
-  if (!written) return 'refused';
-  notifyAndFlush(deps, {
-    deviceId, deviceName, prevEntry, nextEntry: normalized, nowMs: deps.nowMs, previousEvaluation,
-  });
-  return 'written';
-};

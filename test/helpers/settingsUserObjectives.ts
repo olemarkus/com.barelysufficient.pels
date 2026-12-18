@@ -26,7 +26,6 @@ export function bindSettingsUserObjectives(
       replace: (next: StoredObjectiveEntry) => repository.writeGoal(deviceId, slot, next),
       clear: () => repository.removeGoal(deviceId, slot),
     }),
-    clearHiddenGoal: () => 'unavailable',
     writeGoal: (deviceId, expected, entry) => {
       if (!sameJson(readGoal(deviceId), expected)) return false;
       settings.set(goalKey(deviceId), entry);

@@ -8,6 +8,7 @@ import { createUserGoalStore } from '../../lib/objectives/deferredObjectives/use
 import type { ModePreparationChainLink } from '../../lib/ports/modePreparation';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
+import { writeEarlierPreparationChain } from '../helpers/modePreparationChainRows';
 
 const NOW = Date.UTC(2026, 0, 1, 5);
 const HOUR_MS = 60 * 60 * 1000;
@@ -47,7 +48,7 @@ function fixture() {
     readMark: () => db.prepare('SELECT value FROM meta WHERE key = ?').get(AUTHORITY_MARK),
     // Rows a previous version wrote while settings still owned user goals.
     unmark: () => db.prepare('DELETE FROM meta WHERE key = ?').run(AUTHORITY_MARK),
-    holdDisplaced: (entry = displaced) => preparation.save({
+    holdDisplaced: (entry = displaced) => writeEarlierPreparationChain(db, {
       anchor: link, links: [link], endsAtMs: link.atMs,
       participants: [{ deviceId: 'heater', deviceName: 'Heater', leg: { link, targetC: 22, milestoneTargetC: 21 },
         displacedUser: entry }],

@@ -125,9 +125,7 @@ export type AppServiceWiringDeps = {
   getHomeOperatingMode: () => string;
   getPrioritiesForDevices: (ids: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder;
   getModeDeviceTargets: () => Record<string, Record<string, number>>;
-  getPreparedModeTargets: Parameters<typeof bindTemperatureSetpoints>[2];
   reportActivePreparation: NonNullable<Parameters<typeof bindTemperatureSetpoints>[3]>;
-  readPreparedTemperatureC: Parameters<typeof createObservedTemperatureModeUpdates>[4];
   resolveOperatingModeForDevice: Parameters<typeof createObservedTemperatureModeUpdates>[1];
   createHomeRuntimeRegistry: (
     membership: Pick<HomeMembershipService, 'isSubHomeExecutionReady'>,
@@ -239,9 +237,7 @@ export class AppServiceWiring {
     await runStartupStep('initPriceCoordinator', () => this.initPriceCoordinator(), logStartupStepFailure);
     await runStartupStep(
       'runStartupSettingsMigrations',
-      () => { this.deps.handles.userObjectives = readUserGoalAuthorityAfterMigrations(
-        ctx, () => this.deps.handles.modePreparationLifecycle,
-      ); },
+      () => { this.deps.handles.userObjectives = readUserGoalAuthorityAfterMigrations(ctx); },
       logStartupStepFailure,
     );
     await runStartupStep('markSetupMessagePending', () => markSetupMessagePending(installAtBoot, ctx.homey.settings));

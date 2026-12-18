@@ -1,4 +1,3 @@
-import { ModePreparationResolver, type ModePreparationReads } from '../../lib/thermostat/modePreparation';
 import {
   createTemperatureSetpointResolver, type TemperatureIntentReads,
 } from '../../lib/thermostat/temperatureSetpoints';
@@ -6,8 +5,6 @@ import { readActiveTemperatureOverride } from '../../lib/overrides/deviceOverrid
 import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperatureSetpoints';
 import type { AppContext } from '../../lib/app/appContext';
 import type { HomeScope } from '../homeRuntime/homeScope';
-import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
-import { toPlanDevice } from './toPlanDevice';
 
 /**
  * Bind `lib/thermostat`'s setpoint resolver to one home's reads, for that home's
@@ -48,28 +45,3 @@ export const bindTemperatureSetpoints = (
     reportActivePreparation,
   })
 );
-
-export const bindModePreparationResolver = (
-  ctx: AppContext,
-  modes: Pick<ModePreparationReads, 'currentMode' | 'modeTargets'>,
-  occurrence: ModePreparationReads['occurrence'],
-  runtimeDevice: (deviceId: string) => PlanInputSnapshotDevice | undefined,
-  runtimeDevices: () => readonly PlanInputSnapshotDevice[],
-  objectives: Pick<ModePreparationReads, 'smartTaskState' | 'leadMs' | 'usesFixedStart' | 'readChain'>,
-): ModePreparationResolver => new ModePreparationResolver({
-  ...modes,
-  ...objectives,
-  occurrence,
-  readDevice: (deviceId) => {
-    const device = runtimeDevice(deviceId);
-    return device && toPlanDevice(ctx, device);
-  },
-  readPreviewDevices: () => runtimeDevices()
-    .filter((device) => device.temperature !== undefined)
-    .map((device) => toPlanDevice(ctx, device)),
-  nowMs: () => ctx.getNow().getTime(),
-  thermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),
-  canSetTemperature: (deviceId) => ctx.observedTemperatureModeUpdates.allowsLimiting(deviceId),
-  temporaryTemperatureC: bindTemporaryTemperatureRead(ctx),
-  hasManualTemperatureHold: (deviceId) => ctx.observedTemperatureModeUpdates.hasManualTemperatureHold(deviceId),
-});

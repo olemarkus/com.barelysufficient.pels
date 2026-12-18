@@ -74,8 +74,7 @@ const readTariffBackground = (source: TaskCaptureSource, limits: ScheduledPowerL
 export const readTaskEvaluationSnapshot = (
   roster: Pick<TaskAllocationRoster, 'read'>, inputs: CapturedTaskInputs,
 ): TaskEvaluationSnapshot => {
-  const { preparation, envelopes: _envelopes, ...facts } = inputs;
-  const preparationGoals = preparation === 'legacy' ? undefined : preparation;
+  const { preparation: preparationGoals, envelopes: _envelopes, ...facts } = inputs;
   return { ...facts, preparationGoals, allocationRoster: roster.read(inputs.nowMs) };
 };
 
@@ -86,9 +85,8 @@ export const observeTaskEvaluationSnapshot = (
   const { state: { allocationRoster }, resolveDeviceExclusion } = source;
   const excluded = buildObjectiveDeviceExclusionPredicate(resolveDeviceExclusion);
   allocationRoster.observe(inputs.devices, inputs.nowMs, excluded);
-  const goals = inputs.preparation === 'legacy' ? undefined : inputs.preparation;
   allocationRoster.retainObjectiveDeviceIds(new Set([
-    ...Object.keys(inputs.settings.objectivesByDeviceId), ...(goals?.keys() ?? []),
+    ...Object.keys(inputs.settings.objectivesByDeviceId), ...(inputs.preparation?.keys() ?? []),
   ]));
   return readTaskEvaluationSnapshot(allocationRoster, inputs);
 };

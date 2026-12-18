@@ -39,13 +39,15 @@ type ModePreparationStoredChain =
   | { kind: 'accepted'; chain: ModePreparationChainState }
   | { kind: 'damaged'; recoverableParticipants: readonly ModePreparationRecoveredTask[] };
 
+/**
+ * The preparation chain and user takeovers the earlier preparation runtime
+ * stored. Nothing writes them now: the user goal import reads the chain for
+ * the user goals it displaced, and the preparation goal producer adopts the
+ * chain and its takeovers once.
+ */
 export type ModePreparationLifecycleStore = {
   read(): ModePreparationStoredChain;
-  save(chain: ModePreparationChainState): void;
-  clear(): void;
   readTakeovers(anchor: ModePreparationChainLink): ReadonlySet<string>;
-  recordTakeover(anchor: ModePreparationChainLink, deviceId: string, endsAtMs: number): void;
-  pruneTakeovers(nowMs: number): number | undefined;
 };
 
 export const readModePreparationChainLink = (raw: unknown): ModePreparationChainLink | undefined => {
@@ -129,14 +131,7 @@ export const createModePreparationLifecycleStore = (db: UserdataDatabase): ModeP
     ) WITHOUT ROWID;
   `);
   const read = db.prepare('SELECT state FROM mode_preparation_chain WHERE id = 1');
-  const save = db.prepare('INSERT INTO mode_preparation_chain (id, state) VALUES (1, ?) '
-    + 'ON CONFLICT (id) DO UPDATE SET state = excluded.state');
-  const clear = db.prepare('DELETE FROM mode_preparation_chain WHERE id = 1');
   const takeovers = db.prepare('SELECT device_id FROM mode_preparation_takeovers WHERE anchor = ?');
-  const mark = db.prepare('INSERT OR IGNORE INTO mode_preparation_takeovers (anchor, device_id, expires_at_ms) '
-    + 'VALUES (?, ?, ?)');
-  const prune = db.prepare('DELETE FROM mode_preparation_takeovers WHERE expires_at_ms <= ?');
-  const nextExpiry = db.prepare('SELECT MIN(expires_at_ms) AS expires_at_ms FROM mode_preparation_takeovers');
   return {
     read: () => {
       const row = read.get();
@@ -147,16 +142,8 @@ export const createModePreparationLifecycleStore = (db: UserdataDatabase): ModeP
         ? { kind: 'accepted', chain }
         : { kind: 'damaged', recoverableParticipants: recoverParticipants(raw) };
     },
-    save: (chain) => { save.run(JSON.stringify(chain)); },
-    clear: () => { clear.run(); },
     readTakeovers: (anchor) => new Set(takeovers.all(anchorKey(anchor)).flatMap(({ device_id: id }) => (
       typeof id === 'string' ? [id] : []
     ))),
-    recordTakeover: (anchor, deviceId, endsAtMs) => { mark.run(anchorKey(anchor), deviceId, endsAtMs); },
-    pruneTakeovers: (nowMs) => {
-      prune.run(nowMs);
-      const expiresAtMs = nextExpiry.get()?.expires_at_ms;
-      return isFiniteNumber(expiresAtMs) ? expiresAtMs : undefined;
-    },
   };
 };

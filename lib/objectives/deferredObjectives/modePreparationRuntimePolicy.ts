@@ -1,29 +1,14 @@
-import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type { HomeOperatingModeState } from '../../../packages/contracts/src/homeOperatingMode';
-import type { ModePreparationPlanDevice } from '../../../packages/contracts/src/schedules';
 import type { TargetCapabilitySnapshot } from '../../../packages/contracts/src/types';
-import type {
-  ModePreparationChainLink, ModePreparationChainRead, ModePreparationLeg, ModePreparationOccurrence,
-} from '../../ports/modePreparation';
 import { resolveObjectiveProfileSubject } from '../profileLadder';
 import { isMeteredObjectiveDevice, type ObjectiveDeviceSource } from '../types';
-import {
-  ModePreparationDevicePlanner, type ModePreparationModeReads, type ModePreparationPlanningInput,
-} from './modePreparationDevices';
-import type { UserObjectiveReader } from './objectiveStore';
+import type { ModePreparationModeReads } from './modePreparationMilestones';
 import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
-import { captureTaskInputs, readTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 import type { PreparationGoalCandidate, PreparationGoalProducerDeps } from './modePreparationGoalProducer';
 import {
   MODE_PREPARATION_FALLBACK_LEAD_MS, readModePreparationHeatingRate, resolveModePreparationLeadMs,
 } from './modePreparationLead';
 import { resolvePreparationMilestones, supportsPreparation } from './modePreparationMilestones';
-
-type TemperaturePolicyReads = {
-  getOperatingMode(): HomeOperatingModeState | null | undefined;
-  getPriceOptimizationEnabled(): boolean | undefined;
-  getPriceSettings(deviceId: string): { enabled: boolean } | undefined;
-};
 
 const usesSmartPreparation = (
   priceOptimizationEnabled: boolean | undefined, device: ObjectiveDeviceSource,
@@ -31,73 +16,13 @@ const usesSmartPreparation = (
   priceOptimizationEnabled === true && isMeteredObjectiveDevice(device) && device.currentTemperature !== undefined
 );
 
-export const bindFixedStartPreparation = (reads: TemperaturePolicyReads) => (
-  device: ObjectiveDeviceSource,
-): boolean => (
-  allowsOrdinaryTemperature(reads.getOperatingMode(), reads.getPriceSettings(device.id))
-  && !usesSmartPreparation(reads.getPriceOptimizationEnabled(), device)
-);
-
 const allowsOrdinaryTemperature = (
   operating: HomeOperatingModeState | null | undefined, priceSetting: { enabled: boolean } | undefined,
 ): boolean => operating !== null && (operating?.mode !== 'price_only' || priceSetting?.enabled === true);
 
-type PreparationPlanningReads = ModePreparationModeReads & {
-  settings: UserObjectiveReader;
-  readDevices(): readonly (ObjectiveDeviceSource & { targets: TargetCapabilitySnapshot[] })[];
-  readChain(): ModePreparationChainRead;
-  readBudget(): DailyBudgetUiPayload | null;
-  getPriceSettings: TemperaturePolicyReads['getPriceSettings'];
+type PreparationGoalPlanningReads = ModePreparationModeReads & {
   allowsLimiting(deviceId: string): boolean;
-};
-
-export const bindModePreparationPlanning = (source: TaskEvaluationSource, reads: PreparationPlanningReads) => {
-  const planner = new ModePreparationDevicePlanner(source);
-  const readInputs = (
-    links: readonly ModePreparationChainLink[], nowMs: number,
-  ): ModePreparationPlanningInput | null => {
-    const roster = reads.settings.readRoster();
-    const operating = source.getOperatingMode();
-    if (roster.status === 'unavailable' || operating === null) return null;
-    const devices = reads.readDevices();
-    const budget = operating.mode === 'price_only' ? null : reads.readBudget();
-    const inputs = captureTaskInputs(source, nowMs, devices, roster.settings, budget, operating);
-    const snapshot = readTaskEvaluationSnapshot(source.state.allocationRoster, inputs);
-    return {
-      snapshot, devices, links, mode: reads.currentMode(), targets: reads.modeTargets(),
-      canSetTemperature: (id) => (
-        reads.allowsLimiting(id) && allowsOrdinaryTemperature(operating, reads.getPriceSettings(id))
-      ),
-    };
-  };
-  return {
-    plan: (
-      links: readonly ModePreparationChainLink[], nowMs: number, acceptedLegs?: ReadonlyMap<string, ModePreparationLeg>,
-    ) => {
-      const inputs = readInputs(links, nowMs);
-      if (!inputs) return 'unavailable' as const;
-      const revision = source.getNativeTaskPriceRevision(inputs.snapshot.priceBasis);
-      return planner.plan(inputs, revision, acceptedLegs);
-    },
-    preview: (
-      occurrence: ModePreparationOccurrence,
-      nowMs: number,
-      blocked: ReadonlySet<string> | 'unavailable',
-      accepted: readonly ModePreparationPlanDevice[],
-    ) => {
-      if (blocked === 'unavailable') return [];
-      const links = reads.readChain();
-      if (links === 'unavailable') return [];
-      const inputs = readInputs(links, nowMs);
-      const hidden = new Set([...blocked, ...accepted.map(({ deviceId }) => deviceId)]);
-      return inputs ? planner.preview(inputs, occurrence, hidden) : [];
-    },
-  };
-};
-
-type PreparationGoalPlanningReads = Pick<
-  PreparationPlanningReads, 'currentMode' | 'modeTargets' | 'allowsLimiting' | 'getPriceSettings'
-> & {
+  getPriceSettings(deviceId: string): { enabled: boolean } | undefined;
   readDevices(): readonly (ObjectiveDeviceSource & {
     targets: TargetCapabilitySnapshot[];
     externalOffHoldActive?: boolean;
@@ -147,4 +72,17 @@ export const bindPreparationTemperatureRead = (read: (id: string) => Temperature
 ): number | undefined => {
   const observed = read(id);
   return observed.kind === 'observed' ? observed.value.currentTemperature : undefined;
+};
+
+type PreparationHoldReads = {
+  temporaryTemperatureC(deviceId: string): number | null;
+  hasManualTemperatureHold(deviceId: string): boolean;
+};
+
+/** A temperature override, then an accepted manual hold, keeps the device off its preparation target. */
+export const bindPreparationTemperatureHold = (reads: PreparationHoldReads) => (
+  deviceId: string,
+): 'override' | 'manual_temperature_hold' | undefined => {
+  if (reads.temporaryTemperatureC(deviceId) !== null) return 'override';
+  return reads.hasManualTemperatureHold(deviceId) ? 'manual_temperature_hold' : undefined;
 };
