@@ -122,7 +122,7 @@ export const resolveOverviewSmartTaskRow = (params: {
   // (single task) or claim "on track" over a task that is not (mixed cohort).
   // `paused_prices_off` is absent: the Overview's Smart task status section
   // names that pause for each task, with its way out.
-  const paused = pickSoonest(statuses, ['paused_unplugged', 'paused_unmanaged']);
+  const paused = pickSoonest(statuses, ['paused_unplugged', 'paused_unmanaged', 'paused_temperature_hold']);
   if (paused !== null) {
     return {
       tone: 'warn',

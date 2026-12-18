@@ -145,6 +145,7 @@ const buildPayloads = (
     ),
     getDeviceSurfaces: () => devices as never,
     deviceControlSettings: deviceControlSettingsFixture(),
+    observedTemperatureModeUpdates: { hasTemperatureHold: () => false },
   };
   return new AppSmartTaskPayloads(ctx);
 };

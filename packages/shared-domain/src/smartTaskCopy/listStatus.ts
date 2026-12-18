@@ -2,6 +2,7 @@
 // the resolvers every surface reads its status through.
 import type {
   DeferredObjectiveActivePlanDiagnosticReason,
+  ResolvedDeferredObjectiveActivePlanV1,
   DeferredObjectiveLiveCompletion,
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanStatusV1,
@@ -28,6 +29,7 @@ export type DeadlineLiveState =
   | 'unavailable'
   | 'paused_unplugged'
   | 'paused_unmanaged'
+  | 'paused_temperature_hold'
   | 'paused_prices_off'
   | 'ok';
 
@@ -38,6 +40,7 @@ export type SmartTaskListStatusId =
   | 'unavailable'     // device moved to a separately-metered home
   | 'paused_unplugged' // EV: car unplugged / session ended
   | 'paused_unmanaged' // "Managed by PELS" turned off for the device
+  | 'paused_temperature_hold'
   | 'paused_prices_off' // "Respond to prices" turned off for the home
   | 'on_track'
   | 'at_risk'
@@ -59,6 +62,7 @@ export const SMART_TASK_LIST_STATUS_LABELS: Record<SmartTaskListStatusId, string
   unavailable: 'Unavailable',
   paused_unplugged: 'Paused — unplugged',
   paused_unmanaged: 'Paused — not managed',
+  paused_temperature_hold: 'Paused',
   paused_prices_off: 'Paused — prices off',
   on_track: 'On track',
   at_risk: 'At risk',
@@ -79,6 +83,7 @@ export const SMART_TASK_WIDGET_STATUS_LABELS: Record<SmartTaskListStatusId, stri
   ...SMART_TASK_LIST_STATUS_LABELS,
   paused_unplugged: 'Unplugged',
   paused_unmanaged: 'Not managed',
+  paused_temperature_hold: 'Temperature hold',
   paused_prices_off: 'Prices off',
 };
 
@@ -127,6 +132,7 @@ export const SMART_TASK_LIST_STATUS_CHIP_VARIANT: Record<SmartTaskListStatusId, 
   unavailable: 'warn',
   paused_unplugged: resolvePausedUnpluggedChipTone(),
   paused_unmanaged: resolvePausedUnmanagedChipTone(),
+  paused_temperature_hold: 'warn',
   paused_prices_off: resolvePausedPricesOffChipTone(),
   on_track: 'ok',
   at_risk: 'warn',
@@ -168,6 +174,7 @@ const SMART_TASK_LIST_READY_BY_TONE: Record<SmartTaskListStatusId, SmartTaskList
   unavailable: 'warn',
   paused_unplugged: 'warn',
   paused_unmanaged: 'warn',
+  paused_temperature_hold: 'warn',
   paused_prices_off: 'warn',
   on_track: 'neutral',
   at_risk: 'warn',
@@ -210,6 +217,7 @@ const SMART_TASK_LIST_READY_BY_STATUS_WORD: Record<SmartTaskListStatusId, string
   // Compressed widget label ('Not managed') for the same double-em-dash reason
   // as paused_unplugged — the full chip label carries its own em-dash.
   paused_unmanaged: SMART_TASK_WIDGET_STATUS_LABELS.paused_unmanaged,
+  paused_temperature_hold: null,
   paused_prices_off: SMART_TASK_WIDGET_STATUS_LABELS.paused_prices_off,
   on_track: null,
   at_risk: SMART_TASK_LIST_STATUS_LABELS.at_risk,
@@ -398,7 +406,7 @@ const resolveCurrentCauseListStatus = (plan: SmartTaskListStatusPlan): SmartTask
 type SmartTaskListStatusPlan = Pick<
   DeferredObjectiveActivePlanV1,
   'pending' | 'pendingReason' | 'diagnosticReasonCode' | 'liveCompletion' | 'carChargeLimit' | 'targetValue'
-> & {
+> & Pick<ResolvedDeferredObjectiveActivePlanV1, 'controlPause'> & {
   latest: Pick<DeferredObjectiveActivePlanRevisionV1, 'planStatus' | 'hours' | 'partialPriceSchedule'> | null;
 };
 
@@ -408,6 +416,7 @@ export const resolveSmartTaskListStatus = (
 ): SmartTaskListStatusId => {
   const { pendingReason, diagnosticReasonCode, latest } = plan;
 
+  if (plan.controlPause === 'temperature_hold') return 'paused_temperature_hold';
   const current = resolveCurrentCauseListStatus(plan);
   if (current !== null) return current;
 
@@ -429,9 +438,7 @@ export const resolveSmartTaskListStatus = (
   // because its first hour hasn't started yet. (Pre-sweep this ordering only
   // mislabelled those as a muted "Scheduled"; with the shared `On track`
   // label it would actively assert health.)
-  if (reported === 'satisfied' || reported === 'device_idle') return reported;
-  if (reported === 'cannot_meet') return 'cannot_meet';
-  if (reported === 'at_risk') return 'at_risk';
+  if (reported !== 'on_track' && reported !== 'invalid') return reported;
 
   // Plan is ready and healthy — a future first action keeps the `queued` id
   // (label and tone identical to `on_track`; the distinction stays internal

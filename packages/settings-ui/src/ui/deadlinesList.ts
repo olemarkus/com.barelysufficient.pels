@@ -1,3 +1,4 @@
+import { SMART_TASK_TEMPERATURE_HOLD_WHY } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
 import { state } from './state.ts';
 import { callApi } from './homey.ts';
@@ -77,7 +78,7 @@ import {
 import { renderModePreparationPanel } from './views/ModePreparationPanel.tsx';
 import { mountDeyeDischargeHold } from './deyeDischargeHold.tsx';
 
-// The card's line beside the target. A live cause the widget and the detail
+// The card's line below the target. A live cause the widget and the detail
 // hero name (stopped taking power, the car stopped at an unknown limit or
 // delays charging), in its short form, only on a card whose status that cause
 // explains: at risk or cannot finish. Otherwise the car's known charge limit
@@ -87,6 +88,7 @@ const resolveListCauseLine = (
   plan: ResolvedDeferredObjectiveActivePlanV1,
   carChargeLimit: SmartTaskCarChargeLimit | null,
 ): string | null => {
+  if (statusId === 'paused_temperature_hold') return SMART_TASK_TEMPERATURE_HOLD_WHY;
   if (statusId === 'device_idle') return DEVICE_IDLE_LIST_LINE;
   const liveCause = statusId === 'at_risk' || statusId === 'cannot_meet'
     ? resolveSmartTaskLiveCause(plan.diagnosticReasonCode) : null;

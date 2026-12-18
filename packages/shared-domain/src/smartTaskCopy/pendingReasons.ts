@@ -12,27 +12,10 @@ export type DeadlinePlanUnavailableReason =
   | 'direction_unavailable'
   | 'already_satisfied';
 
-export type DeadlinePlanPendingReason =
-  // Just created or just edited — the allocator has not run yet, so there is no
-  // blocker to name. Also the resolved default for a record with no reason, so
-  // absence can never be rendered as a specific cause.
-  | 'not_yet_planned'
-  | 'awaiting_horizon_plan'
-  | 'price_feature_disabled'
-  | 'device_data_missing'
-  | 'waiting_for_car'
-  // EV plugged-out / discharging session — runtime diagnostics emit
-  // `objective_invalid_session`; UI surfaces it as a paused state so the user
-  // knows the plan resumes once they plug back in.
-  | 'invalid_session'
-  // Thermal devices have no shipped bootstrap kWh/°C, so a new device sits
-  // pending until the energy profile is learned from power readings.
-  | 'missing_capacity'
-  // The device belongs to a separately-metered home, outside smart-task scope.
-  | 'device_in_sub_home'
-  // "Managed by PELS" is off for the device, so PELS plans nothing for it. The
-  // task is paused, not ended: it resumes when the device is managed again.
-  | 'device_unmanaged';
+// A live pause can displace a saved schedule without changing its pending reason.
+export type DeadlinePlanPendingReason = DeferredObjectiveActivePlanPendingReason | 'temperature_hold';
+
+export const SMART_TASK_TEMPERATURE_HOLD_WHY = 'A temperature hold takes priority over this task.';
 
 // One-line user-facing copy for the cold-start `missing_capacity` pending
 // reason. Thermal smart tasks have no shipped bootstrap kWh/°C, so a new
@@ -108,7 +91,7 @@ export const resolveSmartTaskPendingReason = (
  */
 export const resolveExclusionPendingReason = (
   diagnosticReasonCode: DeferredObjectiveActivePlanDiagnosticReason | undefined,
-): DeadlinePlanPendingReason | null => {
+): DeferredObjectiveActivePlanPendingReason | null => {
   if (diagnosticReasonCode === 'objective_device_in_sub_home') return 'device_in_sub_home';
   if (diagnosticReasonCode === 'objective_device_unmanaged') return 'device_unmanaged';
   return null;
@@ -117,7 +100,7 @@ export const resolveExclusionPendingReason = (
 /** A live policy blocker invalidates even a previously committed schedule. */
 export const resolveCurrentSmartTaskPendingReason = (
   diagnosticReasonCode: DeferredObjectiveActivePlanDiagnosticReason | undefined,
-): DeadlinePlanPendingReason | null => (
+): DeferredObjectiveActivePlanPendingReason | null => (
   resolveExclusionPendingReason(diagnosticReasonCode)
     ?? (diagnosticReasonCode === 'objective_price_feature_disabled' ? 'price_feature_disabled' : null)
 );

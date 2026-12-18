@@ -7,6 +7,7 @@ import {
   RESPOND_TO_PRICES_SETTINGS_PATH,
   SMART_TASK_DEVICE_UNMANAGED_RECOURSE,
   SMART_TASK_DEVICE_UNMANAGED_WHY,
+  SMART_TASK_TEMPERATURE_HOLD_WHY,
   WAITING_FOR_CAR_ASSOCIATION,
 } from './pendingReasons';
 
@@ -119,6 +120,13 @@ export const overviewDeviceRecourse = (deviceId: string): DeadlineCannotMeetReco
 export const separateMeterUnavailableResolver: DeadlinePendingCopyResolver = () => ({
   headline: SMART_TASK_BANNER_UNAVAILABLE_TITLE,
   body: SMART_TASK_SUB_HOME_UNAVAILABLE,
+  headlineReason: null,
+  recourse: null,
+});
+
+export const temperatureHoldResolver: DeadlinePendingCopyResolver = () => ({
+  headline: 'Smart task paused',
+  body: SMART_TASK_TEMPERATURE_HOLD_WHY,
   headlineReason: null,
   recourse: null,
 });

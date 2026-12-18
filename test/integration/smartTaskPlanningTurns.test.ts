@@ -381,7 +381,8 @@ describe('bounded smart-task planning turns', () => {
     const view = (goal = user) => userPlanReports(snapshot, {
       status: 'resolved', settings: { objectivesByDeviceId: { [id]: goal } },
     }, () => false);
-    const plans = assembleActivePlansUiView(view(), undefined, () => 0);
+    const plans = assembleActivePlansUiView(view(), undefined, () => 0, () => true);
+    expect(plans.plansByDeviceId[id]?.controlPause).toBe('temperature_hold');
     const visible = plans.plansByDeviceId[id]!;
     expect(visible).toMatchObject({
       targetValue: 22, deadlineAtMs, creditedKWh: 4, shortfallKWh: 2,
@@ -439,7 +440,7 @@ describe('bounded smart-task planning turns', () => {
       .toBe('waiting');
     const publicView = assembleActivePlansUiView(userPlanReports(recorder.getPlanningSnapshot(), {
       status: 'resolved', settings: home.settings,
-    }, () => false), undefined, () => 0);
+    }, () => false), undefined, () => 0, () => false);
     expect(publicView.plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlansSnapshot().plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlan(id)).not.toHaveProperty('authority');

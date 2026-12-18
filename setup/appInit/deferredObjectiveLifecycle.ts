@@ -17,7 +17,6 @@ import {
   requireDeferredObjectiveEnergyDelivery,
 } from './deferredRecorders';
 import { resolveLifecycleFallbackRequest } from '../lifecycleFallbackRequest';
-import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
 import { projectLifecycleFallbackCommandState } from '../../lib/planInput/lifecycleFallbackDeviceProjection';
 import { taskHasStandingControl } from '../../lib/objectives/deferredObjectives/taskOperatingMode';
 import {
@@ -64,8 +63,7 @@ export const bindDeadlineLifecycle = (
   // An empty managed map carries no decision during startup. The
   // fallback's fresh observer and writable-axis gate still applies.
   isManaged: (deviceId) => resolveSmartTaskDeviceExclusion(ctx, deviceId) !== 'unmanaged',
-  hasManualControl: (deviceId) => bindTemporaryTemperatureRead(ctx)(deviceId) !== null
-    || ctx.observedTemperatureModeUpdates.hasManualTemperatureHold(deviceId),
+  hasManualControl: (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
   hasStandingControl: (deviceId) => taskHasStandingControl(
     getMainDecisionMode(ctx), deviceId,
     id => requirePriceCoordinator(ctx).getPriceOptimizationSettings()[id]?.enabled === true,

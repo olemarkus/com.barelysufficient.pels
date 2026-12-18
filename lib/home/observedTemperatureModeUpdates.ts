@@ -78,6 +78,29 @@ export class ObservedTemperatureModeUpdates {
     private readonly readCommittedHomeId: (deviceId: string) => string | null,
   ) {}
 
+  // Only for notifying live views. Control always reads the override in force now.
+  private readonly timedHolds = new Set<string>();
+
+  private holdChanged?: (deviceId: string) => void;
+
+  onTemperatureHoldChanged(listener: (deviceId: string) => void): void {
+    this.holdChanged = listener;
+  }
+
+  private setManualTemperature(deviceId: string, next: ManualTemperatureState | undefined): void {
+    const held = this.manualTemperatures.get(deviceId)?.kind === 'held';
+    if (next) this.manualTemperatures.set(deviceId, next);
+    else this.manualTemperatures.delete(deviceId);
+    if (held !== (next?.kind === 'held') && !this.timedHolds.has(deviceId)) this.holdChanged?.(deviceId);
+  }
+
+  private observeTimedHold(deviceId: string, active: boolean): void {
+    if (active === this.timedHolds.has(deviceId)) return;
+    if (active) this.timedHolds.add(deviceId);
+    else this.timedHolds.delete(deviceId);
+    this.holdChanged?.(deviceId);
+  }
+
   /** Policy reads retain the last good value across transient SDK gaps. */
   allowsAutomaticAdjustments(deviceId: string): boolean {
     const read = this.readControlModes();
@@ -144,6 +167,7 @@ export class ObservedTemperatureModeUpdates {
     const read = this.readControlModes();
     this.pruneManualTemperaturePlans(read);
     return (deviceId, priceLevel, timedOverrideActive) => {
+      this.observeTimedHold(deviceId, timedOverrideActive);
       if (read.state !== 'resolved' || read.modes[deviceId] !== 'hold_until_change') return undefined;
       return this.resolveManualTemperatureHold(deviceId, { homeId, mode, priceLevel }, timedOverrideActive);
     };
@@ -155,10 +179,10 @@ export class ObservedTemperatureModeUpdates {
     const previous = this.manualTemperatures.get(deviceId);
     const plan = { ...current, priceLevel: resolvePriceBaseline(current, previous?.plan) };
     if (previous?.kind !== 'held' || this.manualHoldEnded(deviceId, previous.plan, plan, timedOverrideActive)) {
-      this.manualTemperatures.set(deviceId, { kind: 'planned', plan });
+      this.setManualTemperature(deviceId, { kind: 'planned', plan });
       return undefined;
     }
-    this.manualTemperatures.set(deviceId, { ...previous, plan });
+    this.setManualTemperature(deviceId, { ...previous, plan });
     return {
       targetC: previous.targetC,
       releasesOnPriceLevelChange: current.priceLevel !== 'not_applied',
@@ -244,8 +268,11 @@ export class ObservedTemperatureModeUpdates {
 
   /** End holds at the accepted Managed settings edge, even when no thermostat remains in a plan. */
   pruneUnmanagedManualTemperaturePlans(): void {
+    for (const deviceId of this.timedHolds) {
+      if (!this.isManaged(deviceId)) this.observeTimedHold(deviceId, false);
+    }
     for (const deviceId of this.manualTemperatures.keys()) {
-      if (!this.isManaged(deviceId)) this.manualTemperatures.delete(deviceId);
+      if (!this.isManaged(deviceId)) this.setManualTemperature(deviceId, undefined);
     }
   }
 
@@ -253,7 +280,7 @@ export class ObservedTemperatureModeUpdates {
     if (read.state !== 'resolved') return;
     for (const [deviceId, { plan }] of this.manualTemperatures) {
       if (read.modes[deviceId] !== 'hold_until_change' || !this.isManualPlanCurrent(deviceId, plan)) {
-        this.manualTemperatures.delete(deviceId);
+        this.setManualTemperature(deviceId, undefined);
       }
     }
   }
@@ -302,7 +329,7 @@ export class ObservedTemperatureModeUpdates {
     const previous = this.manualTemperatures.get(deviceId)?.plan;
     const plan: ManualTemperaturePlan = previous?.homeId === active.homeId
       ? previous : { homeId: active.homeId, mode: active.mode, priceLevel: 'unknown' };
-    this.manualTemperatures.set(deviceId, {
+    this.setManualTemperature(deviceId, {
       kind: 'held', targetC: this.normalizeTarget(deviceId, temperature), plan,
     });
   }

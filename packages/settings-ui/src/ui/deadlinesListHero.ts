@@ -176,6 +176,7 @@ const STATUS_BUCKET = {
   unavailable: 'unavailable',
   paused_unplugged: 'paused',
   paused_unmanaged: 'paused',
+  paused_temperature_hold: 'paused',
   paused_prices_off: 'paused',
   at_risk: 'at_risk',
   cannot_meet: 'at_risk',
@@ -275,6 +276,7 @@ type PausedStatusId = {
 const PAUSED_SUBLINE_REASON: Record<PausedStatusId, string> = {
   paused_unplugged: 'car unplugged',
   paused_unmanaged: 'not managed by PELS',
+  paused_temperature_hold: 'temperature hold',
   paused_prices_off: 'Respond to prices is off',
 };
 

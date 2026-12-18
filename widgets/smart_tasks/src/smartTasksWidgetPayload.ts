@@ -98,6 +98,7 @@ const STATUS_TIER: Record<SmartTaskListStatusId, number> = {
   unavailable: 2,
   paused_unplugged: 2,
   paused_unmanaged: 2,
+  paused_temperature_hold: 2,
   paused_prices_off: 2,
   building_plan: 2,
   queued: 3,
@@ -112,6 +113,7 @@ const STATUS_TONE: Record<SmartTaskListStatusId, SmartTasksWidgetTone> = {
   unavailable: 'warn',
   paused_unplugged: 'muted',
   paused_unmanaged: 'muted',
+  paused_temperature_hold: 'muted',
   paused_prices_off: 'muted',
   building_plan: 'muted',
   queued: 'ok',
@@ -372,7 +374,7 @@ const buildCandidate = (
   return {
     row,
     tier: STATUS_TIER[facts.statusId],
-    etaMs: facts.statusId === 'device_idle' ? null : resolvePlannerEtaMs(plan),
+    etaMs: smartTaskScheduleNoLongerGoverns(facts.statusId) ? null : resolvePlannerEtaMs(plan),
     deadlineMs: plan.deadlineAtMs,
   };
 };
@@ -540,7 +542,7 @@ export const buildSmartTaskDeviceView = (
     ? {
       row: buildRow(deviceId, plan, device, facts, input.nowMs, timeZone),
       statusId: facts.statusId,
-      run: facts.statusId === 'device_idle'
+      run: smartTaskScheduleNoLongerGoverns(facts.statusId)
         ? { kind: 'none_ahead' } : resolveRunTiming(plan, input.nowMs),
     }
     : null;
