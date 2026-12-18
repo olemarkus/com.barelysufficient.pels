@@ -14,9 +14,8 @@ import { describe, expect, it } from 'vitest';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { resolveDeferredObjectiveDeadline } from '../../lib/objectives/deferredObjectives';
 import {
-  buildFixtureDiagnostics, type TaskEvaluationFixture,
+  buildFixtureDiagnostics, SERVING_LANE, type TaskEvaluationFixture,
 } from '../helpers/taskEvaluationFixture';
-import { SERVING_LANE } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';

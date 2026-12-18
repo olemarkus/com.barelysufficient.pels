@@ -8,8 +8,11 @@ import { collectBudgetOverlays } from './taskBudgetOverlay';
 import type { TaskAllocationRoster } from './taskAllocationRoster';
 import type { TaskEvaluationSnapshot, TaskEvaluationSource } from './taskEvaluationCoordinator';
 
-type TaskCaptureSource = Omit<TaskEvaluationSource, 'allocationRoster' | 'currentPeriodNeedChecks'>;
-type CapturedTaskInputs = Omit<TaskEvaluationSnapshot, 'allocationRoster'>;
+type TaskCaptureSource = Omit<TaskEvaluationSource, 'state'>;
+type CapturedTaskInputs = Omit<TaskEvaluationSnapshot, 'allocationRoster' | 'preparationGoals'> & {
+  preparation: ReturnType<TaskCaptureSource['readPreparationGoals']>;
+  envelopes: ReturnType<TaskCaptureSource['getChargingPhaseEnvelopes']>;
+};
 
 /** Capture admits objective devices first. A preview never changes presence or starts a grace period. */
 export const captureTaskInputs = (
@@ -19,7 +22,7 @@ export const captureTaskInputs = (
   settings: DeferredObjectiveRoster,
   dailyBudgetSnapshot: DailyBudgetUiPayload | null,
   operating = source.getOperatingMode(),
-): CapturedTaskInputs & { envelopes: ReturnType<TaskCaptureSource['getChargingPhaseEnvelopes']> } => {
+): CapturedTaskInputs => {
   if (operating === null) throw new Error('Main control mode is unavailable');
   const priceOnly = operating.mode === 'price_only';
   const limits = source.getCapacitySettings(nowMs);
@@ -39,7 +42,6 @@ export const captureTaskInputs = (
     };
   });
   const { objectiveProfiles, carObjectiveProfiles } = source.getPowerTracker();
-  const preparation = source.readPreparationGoals(nowMs);
   return {
     envelopes,
     priceBasis: priceOnly ? 'import' : 'planning',
@@ -52,7 +54,7 @@ export const captureTaskInputs = (
       Object.entries(settings.objectivesByDeviceId).map(([id, { rescue: _rescue, ...objective }]) => [id, objective]),
     ) } : settings,
     profiles: { objectiveProfiles, carObjectiveProfiles },
-    preparationGoals: preparation === 'legacy' ? undefined : preparation,
+    preparation: source.readPreparationGoals(nowMs),
     budgetOverlays: priceOnly ? [] : collectBudgetOverlays(dailyBudgetSnapshot),
     tariffBackground: readTariffBackground(source, powerLimits, timeZone),
     priceOptimizationEnabled: source.getPriceOptimizationEnabled(),
@@ -71,17 +73,22 @@ const readTariffBackground = (source: TaskCaptureSource, limits: ScheduledPowerL
 
 export const readTaskEvaluationSnapshot = (
   roster: Pick<TaskAllocationRoster, 'read'>, inputs: CapturedTaskInputs,
-): TaskEvaluationSnapshot => ({ ...inputs, allocationRoster: roster.read(inputs.nowMs) });
+): TaskEvaluationSnapshot => {
+  const { preparation, envelopes: _envelopes, ...facts } = inputs;
+  const preparationGoals = preparation === 'legacy' ? undefined : preparation;
+  return { ...facts, preparationGoals, allocationRoster: roster.read(inputs.nowMs) };
+};
 
 /** Only the lifecycle and live decoration update the household roster. */
 export const observeTaskEvaluationSnapshot = (
-  source: Pick<TaskEvaluationSource, 'allocationRoster' | 'resolveDeviceExclusion'>, inputs: CapturedTaskInputs,
+  source: Pick<TaskEvaluationSource, 'state' | 'resolveDeviceExclusion'>, inputs: CapturedTaskInputs,
 ): TaskEvaluationSnapshot => {
-  const { allocationRoster, resolveDeviceExclusion } = source;
+  const { state: { allocationRoster }, resolveDeviceExclusion } = source;
   const excluded = buildObjectiveDeviceExclusionPredicate(resolveDeviceExclusion);
   allocationRoster.observe(inputs.devices, inputs.nowMs, excluded);
+  const goals = inputs.preparation === 'legacy' ? undefined : inputs.preparation;
   allocationRoster.retainObjectiveDeviceIds(new Set([
-    ...Object.keys(inputs.settings.objectivesByDeviceId), ...(inputs.preparationGoals?.keys() ?? []),
+    ...Object.keys(inputs.settings.objectivesByDeviceId), ...(goals?.keys() ?? []),
   ]));
   return readTaskEvaluationSnapshot(allocationRoster, inputs);
 };

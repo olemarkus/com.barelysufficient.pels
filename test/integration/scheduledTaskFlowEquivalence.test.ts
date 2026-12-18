@@ -1,3 +1,4 @@
+import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -105,6 +106,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
   const finalizeForUserChange = vi.fn();
   const finalizeElapsedDeadline = vi.fn();
   const writeDeps: DeferredObjectiveDeviceWriteDeps = {
+    ...noPreparationObjectiveWrites,
     store: bindLegacyUserObjectiveRepository(settings),
     nowMs: OCCURRENCE_MS + 10_000,
     hoursRemaining: { forgetDevice: vi.fn() },

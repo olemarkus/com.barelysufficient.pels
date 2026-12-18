@@ -78,7 +78,10 @@ type LifecycleFixture = Partial<Omit<DeferredObjectiveLifecycleEmitterDeps, 'sou
 
 const buildDeps = (overrides: LifecycleFixture = {}): DeferredObjectiveLifecycleEmitterDeps => {
   const {
-    allocationRoster = new TaskAllocationRoster(() => new Date(NOW_MS)),
+    state = {
+      allocationRoster: new TaskAllocationRoster(() => new Date(NOW_MS)),
+      currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+    },
     hasSolarProduction = () => false,
     getTimeZone = () => 'UTC',
     getThermalDirection = () => 'heating',
@@ -104,8 +107,7 @@ const buildDeps = (overrides: LifecycleFixture = {}): DeferredObjectiveLifecycle
       prefersContinuousCharging: () => false,
       ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster,
-      currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+      state,
       hasSolarProduction,
       getTimeZone,
       getThermalDirection,

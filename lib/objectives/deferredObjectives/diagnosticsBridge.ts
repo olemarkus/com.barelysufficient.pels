@@ -1,15 +1,14 @@
 import {
   buildDeferredObjectiveTaskResults,
-  type TaskEvaluationLane,
+  type TaskEvaluationTurn,
   type TaskEvaluationReaders,
   type TaskEvaluationSnapshot,
 } from './taskEvaluationCoordinator';
 
 export {
   buildDeferredObjectiveTaskResults,
-  SERVING_LANE,
   type TaskEvaluationReport,
-  type TaskEvaluationLane,
+  type TaskEvaluationTurn,
   type TaskEvaluationReaders,
   type TaskEvaluationSnapshot,
   type TaskEvaluationSource,
@@ -26,6 +25,6 @@ export { emitDeferredObjectiveDiagnostics, type DeferredObjectiveAnnounce } from
 export const buildDeferredObjectiveDiagnostics = (
   snapshot: TaskEvaluationSnapshot,
   readers: TaskEvaluationReaders,
-  lane: TaskEvaluationLane,
+  lane: TaskEvaluationTurn,
 ): DeferredObjectiveDiagnostic[] => buildDeferredObjectiveTaskResults(snapshot, readers, lane)
   .map((result) => result.diagnostic);

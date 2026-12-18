@@ -1,3 +1,4 @@
+import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -57,6 +58,7 @@ const fixture = (deviceIds = ['heater']) => {
     getKeys: () => [...settings.keys()],
   };
   const writes = (nowMs: number): DeferredObjectiveDeviceWriteDeps => ({
+    ...noPreparationObjectiveWrites,
     store: bindLegacyUserObjectiveRepository(store), nowMs, activePlanRecorder: activePlans, planHistoryRecorder: history,
     hoursRemaining: { forgetDevice: vi.fn() },
     resolveDeviceHomeScope: () => 'main',

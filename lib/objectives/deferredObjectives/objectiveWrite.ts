@@ -73,15 +73,15 @@ export type PreparedObjectiveTakeover = {
 };
 
 export type PreparationObjectiveWrites = {
-  preparePreparationTakeover?: (
+  preparePreparationTakeover: (
     deviceId: string, nowMs: number, previousEntry: DeferredObjectiveSettingsEntry | undefined,
   ) => PreparedObjectiveTakeover | undefined;
-  clearPreparationDisplacedUser?: (
+  clearPreparationDisplacedUser: (
     deviceId: string, slot: ObjectiveForDeviceRead,
   ) => 'cleared' | 'none' | 'unavailable';
 };
 
-export type DeferredObjectiveDeviceWriteDeps = PreparationObjectiveWrites & {
+export type DeferredObjectiveSlotWriteDeps = {
   store: UserObjectiveRepository;
   planHistoryRecorder: DeferredObjectivePlanHistoryRecorder;
   activePlanRecorder: DeferredObjectiveActivePlanRecorder;
@@ -100,9 +100,11 @@ export type DeferredObjectiveDeviceWriteDeps = PreparationObjectiveWrites & {
   resolveDeviceHomeScope: (deviceId: string) => SmartTaskHomeScope;
 };
 
+export type DeferredObjectiveDeviceWriteDeps = DeferredObjectiveSlotWriteDeps & PreparationObjectiveWrites;
+
 /** Capture against the old settings before a write can replace its obligation. */
 const readPreviousEvaluation = (
-  deps: DeferredObjectiveDeviceWriteDeps,
+  deps: DeferredObjectiveSlotWriteDeps,
   deviceId: string,
   objective: DeferredObjectiveSettingsEntry | undefined,
 ): TaskEvaluation | undefined => {
@@ -117,7 +119,7 @@ const preparePreparationTakeover = (
   deps: DeferredObjectiveDeviceWriteDeps, deviceId: string, previousEntry: DeferredObjectiveSettingsEntry | undefined,
 ): PreparedObjectiveTakeover | undefined => {
   try {
-    return deps.preparePreparationTakeover?.(deviceId, deps.nowMs, previousEntry);
+    return deps.preparePreparationTakeover(deviceId, deps.nowMs, previousEntry);
   } catch (error) {
     logger.error({ event: 'mode_preparation_takeover_read_failed', deviceId, err: normalizeError(error) });
     return undefined;
@@ -226,7 +228,7 @@ export const createObjectiveForDevice = (
 ): CreateObjectiveWriteOutcome => writeObjective(deps, deviceId, deviceName, entry, rescue, 'refuse', 'replace');
 
 const refuseForHomeScope = (
-  deps: DeferredObjectiveDeviceWriteDeps,
+  deps: DeferredObjectiveSlotWriteDeps,
   deviceId: string,
 ): ObjectiveWriteOutcome | null => {
   const homeScope = deps.resolveDeviceHomeScope(deviceId);
@@ -416,7 +418,7 @@ const clearUserObjective = (
     return clearCurrentObjective(deps, params, slot) ? 'cleared' : 'unavailable';
   }
   if (slot.state === 'present' && policy === 'visible_only') return 'not_found';
-  const result = deps.clearPreparationDisplacedUser?.(params.deviceId, slot) ?? 'none';
+  const result = deps.clearPreparationDisplacedUser(params.deviceId, slot);
   if (result === 'cleared') deps.hoursRemaining.forgetDevice(params.deviceId);
   if (result !== 'none') return result;
   if (slot.state === 'present') return 'not_found';
@@ -446,7 +448,7 @@ type PreparationObjectiveChange = {
 };
 
 const allowsPreparationTransition = (
-  deps: DeferredObjectiveDeviceWriteDeps,
+  deps: DeferredObjectiveSlotWriteDeps,
   deviceId: string,
   previous: DeferredObjectiveSettingsEntry | undefined,
   next: DeferredObjectiveSettingsEntry | undefined,
@@ -457,7 +459,7 @@ const allowsPreparationTransition = (
 };
 
 export const reconcilePreparationObjective = (
-  deps: DeferredObjectiveDeviceWriteDeps,
+  deps: DeferredObjectiveSlotWriteDeps,
   { deviceId, deviceName, expected, nextEntry }: PreparationObjectiveChange,
 ): 'written' | 'unchanged' | 'refused' => {
   const current = readObjectiveForDeviceState(deps.store, deviceId);

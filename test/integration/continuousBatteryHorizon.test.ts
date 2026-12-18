@@ -61,9 +61,9 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
     getDeferredObjectiveActivePlans: () => overrides.getActiveTasks?.() ?? { version: 2, plansByDeviceId: {} },
     getCapacitySettings: () => taskPowerLimits,
     getThermalDirection: () => 'heating',
-    allocationRoster: new TaskAllocationRoster(() => new Date(NOW)), resolveDeviceExclusion: noDeviceExclusion,
+    resolveDeviceExclusion: noDeviceExclusion,
     getPrioritiesForDevices: (deviceIds) => ({ getPriority: (deviceId) => deviceIds.indexOf(deviceId) + 1 }),
-  }, () => ({
+  }, new TaskAllocationRoster(() => new Date(NOW)), () => ({
     objectivesByDeviceId: Object.fromEntries(Object.entries(overrides.getActiveTasks?.().plansByDeviceId ?? {})
       .map(([deviceId, plan]) => [deviceId, taskObjective(plan.deadlineAtMs)])),
   }), () => [], (device: ObjectiveDeviceSource) => device),

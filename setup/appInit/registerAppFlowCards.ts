@@ -31,7 +31,7 @@ export function registerAppFlowCards(
   getCurrentOperatingMode: () => string,
   listDeviceTargetModes: FlowCardDeps['listDeviceTargetModes'],
   setDeviceModeTarget: FlowCardDeps['setDeviceModeTarget'],
-  preparationWrites?: Parameters<typeof createSmartTaskCommandPort>[1],
+  preparationWrites: Parameters<typeof createSmartTaskCommandPort>[1],
 ): void {
   registerFlowCards({
     homey: requireFlowHomey(ctx),

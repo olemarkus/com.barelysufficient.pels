@@ -4,7 +4,6 @@ import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskP
 import { taskReaderDefaults } from './taskEvaluationDefaults';
 import {
   buildDeferredObjectiveDiagnostics,
-  type TaskEvaluationLane,
   type TaskEvaluationSnapshot,
   type TaskEvaluationReaders,
 } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
@@ -13,12 +12,16 @@ import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/ta
 import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput, type ObjectiveDeviceSource } from '../../lib/objectives/types';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 
+import type { TaskEvaluationLane } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+
+export const SERVING_LANE = { kind: 'serving' } as const;
+
 // The flat shape specs build a cycle from: its snapshot and readers together,
 // with a shared roster owner for multi-cycle scenarios. Runtime keeps
 // the snapshot, readers and lane apart; a fixture is easier to read and override in one literal.
 export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot,
   'allocationRoster' | 'devices' | 'priceBasis' | 'budgetOverlays' | 'profiles'>
-& Omit<TaskEvaluationReaders, 'currentPeriodNeedChecks' | 'prefersContinuousCharging'
+& Omit<TaskEvaluationReaders, 'prefersContinuousCharging'
   | 'getPlanPriceCostDisplay' | 'getEnergyIdleState'> & {
   getEnergyIdleState?: TaskEvaluationReaders['getEnergyIdleState'];
   powerTracker: PowerTrackerState;
@@ -71,7 +74,6 @@ export const buildFixtureDiagnostics = (
     },
     {
       ...taskReaderDefaults,
-      currentPeriodNeedChecks,
       prefersContinuousCharging,
       buildPriceHorizon,
       getPrioritiesForDevices,
@@ -82,6 +84,6 @@ export const buildFixtureDiagnostics = (
       isReservationSuppressed,
       getEnergyIdleState,
     },
-    lane,
+    lane.kind === 'preview' ? lane : { ...lane, needChecks: currentPeriodNeedChecks },
   );
 };

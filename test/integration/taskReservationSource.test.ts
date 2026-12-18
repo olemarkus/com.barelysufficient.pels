@@ -1,5 +1,4 @@
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
-import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   DeferredObjectiveActivePlansV2, DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlanRevisionV1,
@@ -74,14 +73,17 @@ const reservationReaders = (tasks: DeferredObjectiveActivePlansV2, devices: Obje
   ...taskSourceDefaults,
   getChargingPhaseEnvelopes: () => new Map(), getDeferredObjectiveActivePlans: () => tasks,
   getCapacitySettings: () => limits, getThermalDirection: () => 'heating' as const,
-  allocationRoster: new TaskAllocationRoster(() => new Date(NOW)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(), resolveDeviceExclusion: noDeviceExclusion,
+  resolveDeviceExclusion: noDeviceExclusion,
   getPrioritiesForDevices: createFixturePriorityQuery(devices.map(({ id }, index) => ({ id, priority: index + 1 }))),
 });
+const reservationRoster = () => new TaskAllocationRoster(() => new Date(NOW));
 const source = (
   tasks = active(),
   settings: DeferredObjectiveRoster | undefined = roster(),
   devices: ReservationDevice[] = [device],
-) => new ObjectiveTaskReservationSource(reservationReaders(tasks, devices), () => settings, () => devices, (input) => input);
+) => new ObjectiveTaskReservationSource(
+  reservationReaders(tasks, devices), reservationRoster(), () => settings, () => devices, (input) => input,
+);
 const ids = new Set(['heater']);
 
 const withPlanningContexts = (
@@ -89,7 +91,7 @@ const withPlanningContexts = (
 ): DeferredObjectiveActivePlansV2 => {
   const readers = reservationReaders(tasks, devices);
   const ordered = orderDeferredObjectives(settings, new Map(devices.map((entry) => [entry.id, entry])),
-    () => false, readers.allocationRoster.read(NOW), tasks, readers.getPrioritiesForDevices);
+    () => false, reservationRoster().read(NOW), tasks, readers.getPrioritiesForDevices);
   return { ...tasks, plansByDeviceId: Object.fromEntries(ordered.map((entry, index) => {
     const record = tasks.plansByDeviceId[entry.deviceId];
     if (!record?.latest) throw new Error('Expected a committed fixture');
@@ -108,7 +110,7 @@ describe('objective-owned battery task reservations', () => {
       id, name: id, available: true, expectedPowerKw: 3, expectedPowerSource: 'default', targets: [],
       binaryControl: { on: false }, measuredPowerKw: 0,
     }));
-    const input = new ObjectiveTaskReservationSource(reservationReaders(active()),
+    const input = new ObjectiveTaskReservationSource(reservationReaders(active()), reservationRoster(),
       () => roster(), () => [snapshot('battery'), snapshot('heater')], entry => toPlanDevice(ctx, entry));
     expect(input.read(NOW, ids).kind).toBe('ready');
     expect(readBattery).not.toHaveBeenCalled();
@@ -180,7 +182,7 @@ describe('objective-owned battery task reservations', () => {
     }));
     const reader = new ObjectiveTaskReservationSource({
       ...reservationReaders(active(task), devices), getCapacitySettings,
-    }, () => roster(), () => devices, (input) => input);
+    }, reservationRoster(), () => roster(), () => devices, (input) => input);
 
     const read = reader.read(NOW, ids);
     expect(getCapacitySettings).toHaveBeenCalledWith(NOW);
@@ -246,7 +248,7 @@ describe('objective-owned battery task reservations', () => {
     let current = selected;
     const read = new ObjectiveTaskReservationSource({
       ...reservationReaders(plans), getCapacitySettings: () => current,
-    }, () => roster(), () => [device], (input) => input);
+    }, reservationRoster(), () => roster(), () => [device], (input) => input);
     expect(read.read(NOW, ids).kind).toBe('ready');
 
     current = { ...selected, tariffSchedule: { fingerprint: 'changed-static', at: () => 3, transitions: () => [] } };
@@ -269,7 +271,7 @@ describe('objective-owned battery task reservations', () => {
       }),
       getOperatingMode: () => ({ mode: 'price_only', generation: 2 }),
       getNativeTaskPriceRevision: () => 'price-only-revision',
-    }, () => roster(), () => [device], (input) => input);
+    }, reservationRoster(), () => roster(), () => [device], (input) => input);
     expect(read.read(NOW, ids).kind).toBe('ready');
   });
 
@@ -340,7 +342,9 @@ describe('objective-owned battery task reservations', () => {
 
   it('waits for unavailable settings and excludes paused, cleared, out-of-scope and satisfied tasks', () => {
     const readers = reservationReaders(active());
-    expect(new ObjectiveTaskReservationSource(readers, () => undefined, () => [device], input => input).read(NOW, ids))
+    expect(new ObjectiveTaskReservationSource(
+      readers, reservationRoster(), () => undefined, () => [device], input => input,
+    ).read(NOW, ids))
       .toEqual({ kind: 'waiting' });
     const empty = { kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] };
     expect(source(active(), roster({ ...objective, enabled: false })).read(NOW, ids)).toEqual(empty);

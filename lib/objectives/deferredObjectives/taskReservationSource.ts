@@ -1,3 +1,4 @@
+import type { TaskAllocationRoster } from './taskAllocationRoster';
 import type {
   DeferredObjectiveRoster,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -23,7 +24,7 @@ import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
 type ReservationReaders = Pick<TaskEvaluationSource,
   'getDeferredObjectiveActivePlans' | 'getCapacitySettings' | 'getThermalDirection' | 'getChargingPhaseEnvelopes'
   | 'getOperatingMode' | 'getNativeTaskPriceRevision' | 'getPrioritiesForDevices'
-  | 'allocationRoster' | 'resolveDeviceExclusion'>;
+  | 'resolveDeviceExclusion'>;
 
 /** Original economic coverage is independent of the projected admission window. */
 const energyReservations = (
@@ -89,6 +90,7 @@ function readTaskReservations(
 export class ObjectiveTaskReservationSource<Device extends { id: string }> implements TaskReservationSource {
   constructor(
     private readonly readers: ReservationReaders,
+    private readonly allocationRoster: Pick<TaskAllocationRoster, 'read'>,
     private readonly readRoster: () => DeferredObjectiveRoster | undefined,
     private readonly getDevices: () => readonly Device[],
     private readonly projectDevice: (device: Device) => ObjectiveDeviceSource,
@@ -119,7 +121,7 @@ export class ObjectiveTaskReservationSource<Device extends { id: string }> imple
     const ordered = withTaskAllocationContexts(orderDeferredObjectives(
       { objectivesByDeviceId: Object.fromEntries(tasks) }, devicesById,
       buildObjectiveDeviceExclusionPredicate(this.readers.resolveDeviceExclusion),
-      this.readers.allocationRoster.read(nowMs), activePlans, this.readers.getPrioritiesForDevices,
+      this.allocationRoster.read(nowMs), activePlans, this.readers.getPrioritiesForDevices,
     ), activePlans, operating.generation,
     operating.mode === 'price_only' ? this.readers.getNativeTaskPriceRevision() : undefined,
     powerLimits);

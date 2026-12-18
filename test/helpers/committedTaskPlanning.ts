@@ -28,7 +28,7 @@ export const createCommittedTaskPlanning = (original: TaskEvaluationSource) => {
     settle(
       input: Pick<DeferredDecorationInput, 'devices' | 'dailyBudgetSnapshot' | 'nowTs'>, settings: DeferredObjectiveRoster,
     ): void {
-      const lane = { kind: 'scheduled' as const, turns };
+      const lane = { kind: 'scheduled' as const, turns, needChecks: source.state.currentPeriodNeedChecks };
       for (let turn = 0; turn < Object.keys(settings.objectivesByDeviceId).length; turn += 1) {
         const captured = captureTaskInputs(source, input.nowTs, input.devices, settings, input.dailyBudgetSnapshot);
         const snapshot = observeTaskEvaluationSnapshot(source, captured);

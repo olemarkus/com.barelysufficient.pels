@@ -28,31 +28,6 @@ const POWER_EPSILON_KW = 0.001;
 type HeldCheck = { interval: number; taskSignature: string; coveredLater: boolean };
 type CurrentPeriodObligation = { objective: StoredObjectiveEntry; revisionKey: string };
 
-/**
- * One home's answers to "does this task need the current period?".
- *
- * An answer stands for the rest of its quarter hour. Asking every cycle would let
- * a device that idles in a skipped period (a tank cools, a battery level is
- * rounded) cross the threshold back and forth. Both live lanes share one
- * instance, so they cannot answer differently.
- */
-export class CurrentPeriodNeedChecks {
-  private readonly heldByDeviceId = new Map<string, HeldCheck>();
-
-  /** An unavailable check keeps the period for this revision and segment. */
-  isCoveredLater(
-    deviceId: string, obligation: CurrentPeriodObligation, nowMs: number, check: () => boolean | null,
-  ): boolean {
-    const interval = Math.floor(nowMs / CHECK_INTERVAL_MS);
-    const taskSignature = JSON.stringify([planningGoalKey(obligation.objective), obligation.revisionKey]);
-    const held = this.heldByDeviceId.get(deviceId);
-    if (held?.interval === interval && held.taskSignature === taskSignature) return held.coveredLater;
-    const coveredLater = check() ?? false;
-    this.heldByDeviceId.set(deviceId, { interval, taskSignature, coveredLater });
-    return coveredLater;
-  }
-}
-
 /** Use the saved action's actual span, including edges inside a native price period. */
 const currentPeriodRevisionKey = (
   task: CoordinatedDeferredObjective, plan: DeferredObjectiveHorizonPlan, nowMs: number,
@@ -160,43 +135,69 @@ const mayYieldToCheaperPeriods = (plan: DeferredObjectiveHorizonPlan): boolean =
 );
 
 /**
- * The single rule by which a task gives up a period it claims: what is left fits
- * in later, meaningfully cheaper booked periods. The same rule serves every
- * device and task kind, on a fresh plan and on a saved one.
+ * One home's answers to "does this task need the current period?".
  *
- * What giving it up means is the device's: a stepped charger with energy booked
- * here drops to its lowest step, which avoids a charging break; any other
- * device takes its normal released state. A joined charging run is never
- * interrupted: without a lower step it yields only when the periods after the run
- * cover the need. The booking itself stays, as a fallback.
+ * An answer stands for the rest of its quarter hour. Asking every cycle would let
+ * a device that idles in a skipped period (a tank cools, a battery level is
+ * rounded) cross the threshold back and forth. Both live lanes share one
+ * instance, so they cannot answer differently.
  */
-export const withCurrentPeriodNeed = (
-  diagnostic: DeferredObjectiveDiagnostic,
-  task: CoordinatedDeferredObjective,
-  snapshot: TaskEvaluationSnapshot,
-  readers: TaskEvaluationReaders,
-  reservations: readonly DeferredObjectivePriorityReservation[],
-): DeferredObjectiveDiagnostic => {
-  const { evaluation } = diagnostic;
-  const { device } = task;
-  if (device === undefined || evaluation.planning.kind !== 'allocated' || evaluation.usesAvailablePower) {
-    return diagnostic;
+export class CurrentPeriodNeedChecks {
+  private readonly heldByDeviceId = new Map<string, HeldCheck>();
+
+  /** An unavailable check keeps the period for this revision and segment. */
+  isCoveredLater(
+    deviceId: string, obligation: CurrentPeriodObligation, nowMs: number, check: () => boolean | null,
+  ): boolean {
+    const interval = Math.floor(nowMs / CHECK_INTERVAL_MS);
+    const taskSignature = JSON.stringify([planningGoalKey(obligation.objective), obligation.revisionKey]);
+    const held = this.heldByDeviceId.get(deviceId);
+    if (held?.interval === interval && held.taskSignature === taskSignature) return held.coveredLater;
+    const coveredLater = check() ?? false;
+    this.heldByDeviceId.set(deviceId, { interval, taskSignature, coveredLater });
+    return coveredLater;
   }
-  const { plan } = evaluation.planning;
-  if (!mayYieldToCheaperPeriods(plan)) return diagnostic;
-  const booking = resolveCurrentHourBooking(plan.currentBucket);
-  const lowestStepId = booking === 'booked_with_energy' || booking === 'booked_continuous'
-    ? resolveLowestChargingStepId(device) : null;
-  const fromMs = booking === 'booked_continuous' && lowestStepId === null
-    ? resolveRunEndMs(plan) : snapshot.nowMs;
-  const coveredLater = readers.currentPeriodNeedChecks.isCoveredLater(
-    task.deviceId, { objective: task.objective, revisionKey: currentPeriodRevisionKey(task, plan, snapshot.nowMs) },
-    snapshot.nowMs,
-    () => fitsInCheaperBookedPeriods({ ...task, device }, plan, snapshot, readers, reservations, fromMs),
-  );
-  if (!coveredLater) return diagnostic;
-  const yielded = adjustCurrentClaim(plan, { kind: 'cheaper_periods', lowestStepId });
-  return {
-    ...diagnostic, evaluation: { ...evaluation, planning: { kind: 'allocated', plan: yielded } }, horizonPlan: yielded,
-  };
-};
+
+  /**
+   * The single rule by which a task gives up a period it claims: what is left fits
+   * in later, meaningfully cheaper booked periods. The same rule serves every
+   * device and task kind, on a fresh plan and on a saved one.
+   *
+   * What giving it up means is the device's: a stepped charger with energy booked
+   * here drops to its lowest step, which avoids a charging break; any other
+   * device takes its normal released state. A joined charging run is never
+   * interrupted: without a lower step it yields only when the periods after the run
+   * cover the need. The booking itself stays, as a fallback.
+   */
+  apply(
+    diagnostic: DeferredObjectiveDiagnostic,
+    task: CoordinatedDeferredObjective,
+    snapshot: TaskEvaluationSnapshot,
+    readers: TaskEvaluationReaders,
+    reservations: readonly DeferredObjectivePriorityReservation[],
+  ): DeferredObjectiveDiagnostic {
+    const { evaluation } = diagnostic;
+    const { device } = task;
+    if (device === undefined || evaluation.planning.kind !== 'allocated' || evaluation.usesAvailablePower) {
+      return diagnostic;
+    }
+    const { plan } = evaluation.planning;
+    if (!mayYieldToCheaperPeriods(plan)) return diagnostic;
+    const booking = resolveCurrentHourBooking(plan.currentBucket);
+    const lowestStepId = booking === 'booked_with_energy' || booking === 'booked_continuous'
+      ? resolveLowestChargingStepId(device) : null;
+    const fromMs = booking === 'booked_continuous' && lowestStepId === null
+      ? resolveRunEndMs(plan) : snapshot.nowMs;
+    const coveredLater = this.isCoveredLater(
+      task.deviceId, { objective: task.objective, revisionKey: currentPeriodRevisionKey(task, plan, snapshot.nowMs) },
+      snapshot.nowMs,
+      () => fitsInCheaperBookedPeriods({ ...task, device }, plan, snapshot, readers, reservations, fromMs),
+    );
+    if (!coveredLater) return diagnostic;
+    const yielded = adjustCurrentClaim(plan, { kind: 'cheaper_periods', lowestStepId });
+    return {
+      ...diagnostic,
+      evaluation: { ...evaluation, planning: { kind: 'allocated', plan: yielded } }, horizonPlan: yielded,
+    };
+  }
+}

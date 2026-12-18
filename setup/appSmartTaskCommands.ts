@@ -8,7 +8,7 @@ import type { SmartTaskCandidateDevice } from '../packages/contracts/src/smartTa
 
 /** Bind the live store and hardened per-device write; commands stay with objectives. */
 export const createSmartTaskCommandPort = (
-  ctx: SmartTaskAppContext, preparationWrites?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
+  ctx: SmartTaskAppContext, preparationWrites: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
 ): SmartTaskCommandPort => ({
   getDeferredObjectiveSettings: () => readAllObjectives(ctx.readUserObjectiveStore()),
   updateUserObjectivePermission: (deviceId, key, mode) => updateUserObjectivePermission(
@@ -23,7 +23,7 @@ export const createSmartTaskCommandPort = (
 
 export const createScheduledSmartTaskHost = (
   ctx: SmartTaskAppContext, listTaskDevices: () => SmartTaskCandidateDevice[],
-  preparationWrites?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
+  preparationWrites: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
 ) => ({
   ...createSmartTaskCommandPort(ctx, preparationWrites),
   listTaskDevices,

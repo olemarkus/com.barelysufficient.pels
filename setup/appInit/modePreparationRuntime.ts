@@ -26,7 +26,7 @@ import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceR
 import type { ModePreparationOccurrence, ModePreparationReadiness } from '../../lib/ports/modePreparation';
 import type { ScheduleService } from '../../lib/schedules/scheduleService';
 import { getMainDecisionMode, readAcceptedFixedPreparation, requirePlanService } from './contextGuards';
-import { buildDeferredObjectiveDeviceWriteDeps, requireDeferredObjectiveActivePlanRecorder } from './deferredRecorders';
+import { buildDeferredObjectiveSlotWriteDeps, requireDeferredObjectiveActivePlanRecorder } from './deferredRecorders';
 import { bindModePreparationResolver } from './temperatureSetpointsSeam';
 import { createAppSchedules } from '../appSchedules';
 import type { AppRuntimeHandles } from '../appRuntimeHandles';
@@ -114,7 +114,7 @@ export const createAppModePreparationSchedules = (
     readChain: () => schedules.readModePreparationChain(),
     readOccurrence: (link) => schedules.readModePreparationOccurrence(link),
     plan: planning.plan,
-    objectiveWrites: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs),
+    objectiveWrites: (nowMs) => buildDeferredObjectiveSlotWriteDeps(ctx, nowMs),
   }) : undefined;
   const goals = authority === 'canonical' && legacy ? bindAppPreparationGoalProducer(ctx, {
     currentMode: catalog.getOperatingMode, modeTargets: catalog.getModeDeviceTargets,
@@ -149,6 +149,8 @@ export const bindPreparationObjectiveWrites = (
   readHandles: () => AppRuntimeHandles,
 ): PreparationObjectiveWrites => ({
   preparePreparationTakeover: (...args) => readHandles().modePreparationLifecycle?.prepareUserTakeover(...args),
+  // Only legacy preparation can displace a user goal. Until its owner can
+  // check the unreadable slot, the caller cannot confirm a displaced goal.
   clearPreparationDisplacedUser: (...args) => (
     readHandles().modePreparationLifecycle?.clearDisplacedUser(...args) ?? 'unavailable'
   ),

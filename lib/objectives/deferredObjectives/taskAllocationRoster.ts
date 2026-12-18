@@ -14,8 +14,6 @@ export class TaskAllocationRoster {
   private readonly restartGraceEndsAtMs: number;
   private readonly lastSeenAtMsByDeviceId = new Map<string, number>();
 
-  private readonly missingReservationSinceByDeviceId = new Map<string, number>();
-
   constructor(getNow: () => Date) {
     // One conservative restart allowance for persisted commitments, independent
     // of when or how often a preview is opened.
@@ -33,33 +31,11 @@ export class TaskAllocationRoster {
      */
     isDeviceExcluded: (deviceId: string) => boolean,
   ): void {
-    for (const deviceId of this.missingReservationSinceByDeviceId.keys()) {
-      if (isDeviceExcluded(deviceId)) this.missingReservationSinceByDeviceId.delete(deviceId);
+    for (const deviceId of this.lastSeenAtMsByDeviceId.keys()) {
+      if (isDeviceExcluded(deviceId)) this.lastSeenAtMsByDeviceId.delete(deviceId);
     }
-    const observedDeviceIds = new Set<string>();
-    for (const device of devices) {
-      if (isDeviceExcluded(device.id)) {
-        this.lastSeenAtMsByDeviceId.delete(device.id);
-        this.missingReservationSinceByDeviceId.delete(device.id);
-        continue;
-      }
-      observedDeviceIds.add(device.id);
-      this.lastSeenAtMsByDeviceId.set(device.id, nowMs);
-      this.missingReservationSinceByDeviceId.delete(device.id);
-    }
-    for (const [deviceId, lastSeenAtMs] of this.lastSeenAtMsByDeviceId) {
-      if (isDeviceExcluded(deviceId)) {
-        this.lastSeenAtMsByDeviceId.delete(deviceId);
-        this.missingReservationSinceByDeviceId.delete(deviceId);
-        continue;
-      }
-      if (observedDeviceIds.has(deviceId)) continue;
-      if (!this.missingReservationSinceByDeviceId.has(deviceId)) {
-        this.missingReservationSinceByDeviceId.set(deviceId, lastSeenAtMs);
-      }
-      if (nowMs - lastSeenAtMs >= ELIGIBILITY_ABANDON_GRACE_MS) {
-        this.lastSeenAtMsByDeviceId.delete(deviceId);
-      }
+    for (const { id } of devices) {
+      if (!isDeviceExcluded(id)) this.lastSeenAtMsByDeviceId.set(id, nowMs);
     }
   }
 
@@ -67,25 +43,19 @@ export class TaskAllocationRoster {
     for (const deviceId of this.lastSeenAtMsByDeviceId.keys()) {
       if (!deviceIds.has(deviceId)) this.lastSeenAtMsByDeviceId.delete(deviceId);
     }
-    for (const deviceId of this.missingReservationSinceByDeviceId.keys()) {
-      if (!deviceIds.has(deviceId)) this.missingReservationSinceByDeviceId.delete(deviceId);
-    }
   }
 
   public read(nowMs: number): TaskAllocationRosterSnapshot {
     // A preview can see a disappearance before the next live update. The last
     // accepted presence is already its grace baseline; reading never starts one.
-    const missingSinceById = new Map([
-      ...this.lastSeenAtMsByDeviceId,
-      ...this.missingReservationSinceByDeviceId,
-    ]);
+    const lastSeenById = new Map(this.lastSeenAtMsByDeviceId);
     const inRestartGrace = nowMs < this.restartGraceEndsAtMs;
     return {
       shouldReserveMissingDevice: (deviceId, hasPersistedCommitment) => {
-        const missingSinceMs = missingSinceById.get(deviceId);
-        return missingSinceMs === undefined
+        const lastSeenAtMs = lastSeenById.get(deviceId);
+        return lastSeenAtMs === undefined
           ? hasPersistedCommitment && inRestartGrace
-          : nowMs - missingSinceMs < ELIGIBILITY_ABANDON_GRACE_MS;
+          : nowMs - lastSeenAtMs < ELIGIBILITY_ABANDON_GRACE_MS;
       },
     };
   }

@@ -1,3 +1,5 @@
+import type { DeferredObjectiveSlotWriteDeps, PreparationObjectiveWrites }
+  from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
@@ -142,12 +144,11 @@ export function requireDeferredObjectiveActivePlanRecorder(
   return ctx.deferredObjectiveActivePlanRecorder;
 }
 
-/** Bind Smart task commands to the device-scoped repository selected at boot. */
-export const buildDeferredObjectiveDeviceWriteDeps = (
+/** Bind writes to the device-scoped repository selected at boot. */
+export const buildDeferredObjectiveSlotWriteDeps = (
   ctx: SmartTaskAppContext,
   nowMs: number,
-  preparationWrites?: import('../../lib/objectives/deferredObjectives/objectiveWrite').PreparationObjectiveWrites,
-): DeferredObjectiveDeviceWriteDeps => {
+): DeferredObjectiveSlotWriteDeps => {
   const activePlanRecorder = requireDeferredObjectiveActivePlanRecorder(ctx);
   const planHistoryRecorder = requireDeferredObjectivePlanHistoryRecorder(ctx);
   return {
@@ -156,7 +157,6 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
     planHistoryRecorder,
     hoursRemaining: ctx.deferredObjectiveHoursRemainingTracker,
     nowMs,
-    ...preparationWrites,
     readCurrentTaskEvaluation: createCurrentTaskEvaluationReader({
       getDevices: () => requirePlanService(ctx).getPlanDevices(),
       getThermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),
@@ -177,3 +177,12 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
     }, () => getMainDecisionMode(ctx)),
   };
 };
+
+export const buildDeferredObjectiveDeviceWriteDeps = (
+  ctx: SmartTaskAppContext,
+  nowMs: number,
+  preparationWrites: PreparationObjectiveWrites,
+): DeferredObjectiveDeviceWriteDeps => ({
+  ...buildDeferredObjectiveSlotWriteDeps(ctx, nowMs),
+  ...preparationWrites,
+});

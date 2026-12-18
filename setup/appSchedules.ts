@@ -18,7 +18,7 @@ export const createAppSchedules = (
   modes: ScheduledModeCatalog,
   previewPreparation: ScheduleRuntimePort['previewPreparation'],
   preparationResult: ScheduleRuntimePort['preparationResult'],
-  preparationWrites?: Parameters<typeof createScheduledSmartTaskHost>[2],
+  preparationWrites: Parameters<typeof createScheduledSmartTaskHost>[2],
 ): ScheduleService => {
   const listTaskDevices = () => requireScheduledTaskCandidates(ctx.getCreateSmartTaskCandidateDevices());
   const executor = new ScheduleActionExecutor(

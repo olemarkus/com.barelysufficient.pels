@@ -215,7 +215,10 @@ const buildBuilder = (
     prefersContinuousCharging: () => false,
     ...taskSourceDefaults,
     getChargingPhaseEnvelopes: () => new Map(),
-    allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+    state: {
+      allocationRoster: new TaskAllocationRoster(() => new Date()),
+      currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+    },
     hasSolarProduction: () => false,
     getThermalDirection: () => 'heating',
     getPrioritiesForDevices: (deviceIds) => new ModePriorityCatalog(overrides.priorityByModeRef?.current)
@@ -369,7 +372,10 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       prefersContinuousCharging: () => false,
       ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+      state: {
+        allocationRoster: new TaskAllocationRoster(() => new Date()),
+        currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+      },
       hasSolarProduction: () => false,
       getThermalDirection: () => 'heating',
       getPrioritiesForDevices: createFixturePriorityQuery(),
@@ -629,7 +635,10 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       prefersContinuousCharging: () => false,
       ...taskSourceDefaults,
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+      state: {
+        allocationRoster: new TaskAllocationRoster(() => new Date()),
+        currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+      },
       hasSolarProduction: () => false,
       getThermalDirection: () => 'heating',
       getPrioritiesForDevices: createFixturePriorityQuery(),
