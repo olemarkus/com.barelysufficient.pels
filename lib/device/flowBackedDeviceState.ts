@@ -1,6 +1,5 @@
 import { findMeteringSocket, meteringSocketState } from '../../packages/shared-domain/src/meteringSocketSetup';
 import { createPowerFigureChecks, type PowerFigureChecks } from './powerFigureCheck';
-import { createMeterResponseTimings, type MeterResponseTimings } from './meterResponseTimings';
 import type { UserdataDatabase } from '../store/userdataDatabase';
 import type { LearnedPeaksByDeviceId } from './devicePowerPeak';
 import type { LearnedPowerPeakRepository } from './learnedPowerPeakStore';
@@ -166,13 +165,6 @@ export class FlowBackedDeviceState {
     },
   };
 
-  /**
-   * How long each device's lone switch-ons and switch-offs take to show on the
-   * home meter: every device write and Main's readings are reported here, and
-   * the diagnostics report reads it (`meterResponseTimings.ts`). Capture only.
-   */
-  readonly meterResponseTimings: MeterResponseTimings;
-
   constructor(private readonly deps: FlowBackedDeviceStateDeps) {
     this.learnedPowerPeakState = createLearnedPowerPeakState({
       getStore: () => deps.getLearnedPowerPeakStore(),
@@ -189,7 +181,6 @@ export class FlowBackedDeviceState {
       }),
       (deviceId) => deps.getDeviceManager()?.getSnapshotByDeviceId(deviceId)?.externalPowerSocket?.id,
     );
-    this.meterResponseTimings = createMeterResponseTimings(() => deps.getUserdataDatabase());
   }
 
   /** The capability values Flow cards reported for one device. */
