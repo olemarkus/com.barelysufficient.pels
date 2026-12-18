@@ -35,9 +35,10 @@
  * A battery driven through its app's actions has no claim capability and no
  * value to restore: its record names the app and exact controlled device,
  * and when PELS took control. Boot recovery uses that durable identity, never
- * a newly paired companion. An older record lacking that identity still
- * reads (`legacy_app_actions`), but names nothing to write through: PELS
- * only drops it, writing nothing (`lib/battery/batteryStop.ts`).
+ * a newly paired companion. An older record lacking that identity
+ * (`legacy_app_actions`) names nothing to write through, so the read removes
+ * it and answers as if the battery had no record: nothing is owed, and
+ * nothing about the battery (offline, unread, unresolved) can keep it.
  */
 import { getLogger } from '../logging/logger';
 import { describeHandBack, toClaimRecord, type ClaimToRecord } from './batteryClaimStanding';
@@ -92,7 +93,8 @@ const toStoredRecord = (record: BatteryClaimRecord): Record<string, unknown> => 
  * did not answer: PELS cannot tell which batteries it owes a hand-back, so the
  * caller retries rather than concluding there are none. A listed record that
  * does not parse affects only its own battery: it is reported in
- * `unreadableDeviceIds`, never read as an absent record.
+ * `unreadableDeviceIds`, never read as an absent record. A record without its
+ * app-action target is removed by the read and never listed.
  */
 export type BatteryClaimRecordsRead =
   | {
@@ -257,9 +259,19 @@ export class BatteryClaimStore {
         record = null;
       }
       if (record === null) unreadableDeviceIds.push(deviceId);
+      else if (record.kind === 'legacy_app_actions') this.dropLegacyRecord(deviceId);
       else records.set(deviceId, record);
     }
     return { status: 'resolved', records, unreadableDeviceIds };
+  }
+
+  /**
+   * A record without its app-action target owes nothing: it is absent from
+   * the read either way. A failed unset leaves the key for the next read.
+   */
+  private dropLegacyRecord(deviceId: string): void {
+    const recordRemoved = this.remove(deviceId);
+    logger.info({ event: 'battery_control_legacy_claim_dropped', deviceId, recordRemoved });
   }
 
   /** Persist the first claim before its writer receives authority; no record is admitted on failure. */

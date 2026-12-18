@@ -641,6 +641,32 @@ describe('home battery app actions', () => {
     expect(runs()).toEqual([]);
   });
 
+  // Nothing about an unreachable battery can keep a record that owes nothing:
+  // the read itself removes it, before any hand-back would wait for the battery.
+  it('removes a legacy claim of an offline battery at boot, and claims the battery once it reports', async () => {
+    const { transport, runs } = await setup([buildMarstekConnectorBatteryDevice({ id: 'venus' })], MARSTEK_CARDS);
+    const offline = vi.spyOn(TransportSnapshotStore.prototype, 'getTrackedRawDevice').mockReturnValue(undefined);
+    expect(transport.readBatteryControl('venus')).toEqual({ kind: 'unobserved', cause: 'unknown' });
+    const key = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}venus`;
+    mockHomeyInstance.settings.set(key, { handBack: 'app_actions', claimedAtMs: 1, releasePending: true });
+    const { owner, actuator } = claimOwner(transport);
+    owner.onSnapshotCommitted({ entries: [] });
+
+    expect(mockHomeyInstance.settings.get(key)).toBeNull();
+    expect(owner.readStorageClaimHeld('venus')).toBe(false);
+    const removeKey = vi.fn();
+    await expect(owner.stopBeforeHomeyApiKeyRemoval(removeKey)).resolves.toBe('removed');
+    expect(removeKey).toHaveBeenCalledOnce();
+    expect(runs()).toEqual([]);
+
+    offline.mockRestore();
+    await expect(owner.dispatchSetpoint('venus', async (control) => {
+      const result = await actuator.apply({ kind: 'storage_power', deviceId: 'venus', setpointW: -500, control });
+      return result.requested && result.kind === 'storage_power' ? result.requestedSetpointW : 'skipped';
+    })).resolves.toMatchObject({ status: 'dispatched' });
+    expect(mockHomeyInstance.settings.get(key)).toMatchObject({ handBack: 'app_actions', target: MARSTEK_CONTROL.target });
+  });
+
   it('stops a sequence at the step that failed', async () => {
     const { battery, plant } = buildSigenergyDevices({ batteryId: 'sigen', plantId: 'plant' });
     const { transport, runs } = await setup([battery, plant], SIGENERGY_CARDS);

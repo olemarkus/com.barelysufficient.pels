@@ -95,7 +95,8 @@ import { PriceTradeLedger } from './priceTradeLedger';
  *   stopped as terminal until a key is saved. Removing the key first stops
  *   PELS driving each such battery, writing nothing
  *   (`stopBeforeHomeyApiKeyRemoval`). An older record without its target
- *   (`legacy_app_actions`) names nothing to write through: it is only dropped.
+ *   (`legacy_app_actions`) names nothing to write through: the claim store
+ *   removes it when it reads the records, so it never reaches the owner.
  *
  * A leaf domain: it imports only `lib/ports`, `lib/utils`, `lib/logging` and
  * the shared packages.

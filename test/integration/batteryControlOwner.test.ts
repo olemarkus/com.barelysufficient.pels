@@ -962,11 +962,12 @@ describe('HomeBatteryControlOwner claim-less battery (app actions)', () => {
     expect(settings.get(CLAIM_KEY)).toBeNull();
   });
 
-  it('drops a legacy record without a write even for a price-only hand-back', async () => {
+  it('removes a legacy record at read, so a price-only hand-back finds no claim and writes nothing', async () => {
     const settings = settingsStore({ [CLAIM_KEY]: { handBack: 'app_actions', claimedAtMs: T0 - 60_000 } });
     const { owner, commands } = buildOwner({ settings, batteries: { [BATTERY]: appActions() } });
 
-    await expect(owner.releaseClaim(BATTERY, 'idle')).resolves.toBe('released');
+    expect(owner.readControl(BATTERY)).toMatchObject({ claimHeld: false, admissible: true });
+    await expect(owner.releaseClaim(BATTERY, 'idle')).resolves.toBe('not_released');
     expect(commands).toEqual([]);
     expect(settings.get(CLAIM_KEY)).toBeNull();
   });
