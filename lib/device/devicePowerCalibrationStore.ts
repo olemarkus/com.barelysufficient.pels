@@ -31,6 +31,7 @@ import type {
 import { isSteppedLoadSnapshot } from '../../packages/shared-domain/src/steppedLoadObservedState';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { getDebugEmitter, getLogger } from '../logging/logger';
+import { LogThrottle } from '../logging/logDedupe';
 import { normalizeError } from '../utils/errorUtils';
 
 const moduleLogger = getLogger('device/power-calibration-store');
@@ -245,18 +246,7 @@ export function createCalibrationSnapshotMutationHook(
   nowMs: number,
 ) => void {
   const lastIngestMsByDeviceStep = new Map<string, number>();
-  const lastSkipLogMsByDeviceStepReason = new Map<string, number>();
-  // Whether this skip line may be written now, claiming the slot when it may.
-  // Unkeyed calls (no reported step) are never capped, as the ingest debounce
-  // does not cap them either.
-  const claimSkipLogSlot = (debounceKey: string | null, reason: string, nowMs: number): boolean => {
-    if (debounceKey === null) return true;
-    const skipKey = `${debounceKey}::${reason}`;
-    const previous = lastSkipLogMsByDeviceStepReason.get(skipKey);
-    if (previous !== undefined && nowMs - previous < HOOK_CADENCE_MIN_INTERVAL_MS) return false;
-    lastSkipLogMsByDeviceStepReason.set(skipKey, nowMs);
-    return true;
-  };
+  const skipLogThrottle = new LogThrottle(HOOK_CADENCE_MIN_INTERVAL_MS);
   return (snapshot, nowMs) => {
     const stepId = snapshot.reportedStepId;
     const debounceKey = typeof stepId === 'string' && stepId.length > 0
@@ -301,7 +291,9 @@ export function createCalibrationSnapshotMutationHook(
       });
       return;
     }
-    if (!claimSkipLogSlot(debounceKey, outcome.reason, nowMs)) return;
+    // Unkeyed calls (no reported step) are never capped, as the ingest debounce
+    // does not cap them either.
+    if (debounceKey !== null && !skipLogThrottle.claim(`${debounceKey}::${outcome.reason}`, nowMs)) return;
     emitCalibrationDebug({
       event: 'power_calibration_sample_skipped',
       deviceId: snapshot.id,

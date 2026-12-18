@@ -173,11 +173,9 @@ export class DailyBudgetService {
    *
    * The price reader can answer with no prices while it asks the price
    * coordinator to rebuild the cache (`createCombinedPricesReader`): a malformed
-   * cache is dropped and read as `null`, and a legacy V1 cache whose entries all
-   * fall outside the three-day window, or that holds none, migrates to an empty
-   * store. The coordinator rebuilds synchronously, but this update keeps its
-   * empty read, so today's, tomorrow's and yesterday's price series go unpriced
-   * until the next update. That one reads the rebuilt prices; its price
+   * or pre-V2 cache is dropped and read as `null`. The coordinator rebuilds
+   * synchronously, but this update keeps its empty read, so today's, tomorrow's
+   * and yesterday's price series go unpriced until the next update. That one reads the rebuilt prices; its price
    * signature differs, so the adjacent days, and today's plan unless it is
    * frozen, are rebuilt on them.
    */

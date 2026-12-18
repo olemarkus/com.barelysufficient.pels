@@ -655,17 +655,17 @@ describe('linking a car to a charger', () => {
   it('ends the session on a car-side disconnect even when the charger view is stale', () => {
     // Regression: only a charger-side disconnect cleared the link. If the
     // charger's update was missed the link survived, and every later charge
-    // reading was still shadowed against a charger the car had left.
+    // reading was still offered against a charger the car had left.
     seedDisconnected(h, 0);
     plugIn(h, 10_000);
     const linkedAt = 10_000 + SETTLE_MS;
-    const shadowsWhileLinked = h.of('ev_car_link_soc_shadow').length;
+    const offeredWhileLinked = h.adopted.length;
 
     // Car unplugs; the charger view stays stale at plugged_in_charging.
     h.car(carDevice({ state: 'plugged_out', socPct: 41 }), linkedAt + 10_000);
     h.car(carDevice({ state: 'plugged_out', socPct: 42 }), linkedAt + 20_000);
 
-    expect(h.of('ev_car_link_soc_shadow')).toHaveLength(shadowsWhileLinked);
+    expect(h.adopted).toHaveLength(offeredWhileLinked);
     // The affinity the session earned is history, not session state.
     expect(getEvCarLinkVotes(h.snapshot, 'car-1', 'charger-1')).toBe(1);
   });
@@ -748,7 +748,7 @@ describe('linking a car to a charger', () => {
   it('recovers a session from the prior when the charger is already connected at boot', () => {
     // Restart mid-session: the charger's FIRST observation is already connected,
     // so it never produces a connect edge and the edge-driven paths never see it.
-    // Without a prior pass the whole session loses its shadow and self-stop.
+    // Without a prior pass the whole session loses its charge offers and self-stop.
     h.snapshot = {
       version: h.snapshot.version,
       pairs: { 'car-1|charger-1': { votes: EV_CAR_LINK_MIN_PRIOR_VOTES, lastVotedAtMs: 1 } },
@@ -799,8 +799,9 @@ describe('linking a car to a charger', () => {
     h.tick(30_000 + SETTLE_MS);
 
     // A charge reading now must not be attributed to any charger.
+    const offeredBefore = h.adopted.length;
     h.car(carDevice({ state: 'plugged_out', socPct: 42 }), 30_000 + SETTLE_MS + 10_000);
-    expect(h.of('ev_car_link_soc_shadow')).toHaveLength(0);
+    expect(h.adopted).toHaveLength(offeredBefore);
   });
 
   it('detects charging elsewhere from rising charge against an idle charger', () => {
@@ -880,22 +881,6 @@ describe('linking a car to a charger', () => {
     h.car(carDevice({ state: 'plugged_in_charging', socPct: 45 }), idleAt + 360_000);
 
     expect(h.of('ev_car_session_elsewhere')).toHaveLength(1);
-  });
-
-  it('logs a car\'s charge once per whole percent, not with every tenth', () => {
-    // Field report (v3.35.0): a Tesla reporting tenths logged a shadow line
-    // per reading and overflowed the problem report's hourly log room.
-    seedDisconnected(h, 0);
-    plugIn(h, 10_000);
-    const linkedAt = 10_000 + SETTLE_MS;
-    const before = h.of('ev_car_link_soc_shadow').length;
-    [42.1, 42.4, 42.8, 43.2, 43.6].forEach((socPct, index) => {
-      h.car(carDevice({ state: 'plugged_in_charging', socPct }), linkedAt + (index + 1) * 60_000);
-    });
-
-    expect(h.of('ev_car_link_soc_shadow').slice(before).map((event) => (
-      event.event === 'ev_car_link_soc_shadow' ? event.carSocPct : null
-    ))).toEqual([42.1, 43.2]);
   });
 
   it('reports charging elsewhere once per session, not with every reading', () => {
@@ -1289,22 +1274,13 @@ describe('self-stop evidence is the car\'s own', () => {
   });
 });
 
-describe('state-of-charge shadow', () => {
-  it('reports the car reading against the flow-card value and offers it for adoption', () => {
+describe('state-of-charge offer', () => {
+  it('offers the car reading for adoption', () => {
     seedDisconnected(h, 0);
-    h.setCharger({ reportedSocPct: 71 });
     plugIn(h, 10_000);
     const readingAt = 10_000 + SETTLE_MS + 5_000;
     h.car(carDevice({ state: 'plugged_in_charging', socPct: 74 }), readingAt);
 
-    const shadow = h.of('ev_car_link_soc_shadow');
-    expect(shadow).toHaveLength(1);
-    expect(shadow[0]).toMatchObject({
-      carSocPct: 74, reportedSocPct: 71, deltaPct: 3, wouldAdopt: true,
-    });
-    // The producer offers the reading; it never mutates its charger views, which
-    // are read-only inputs built fresh from the committed snapshot.
-    expect(h.chargers[0].reportedSocPct).toBe(71);
     // Offered repeatedly and idempotently, not once on change: the level is a
     // value the probe holds, so an associated charger can always ask for it.
     // The consumer writes only when it actually moves.
@@ -1362,7 +1338,7 @@ describe('state-of-charge shadow', () => {
   it('says nothing while no link is established', () => {
     seedDisconnected(h, 0);
     h.car(carDevice({ state: 'plugged_out', socPct: 62 }), 10_000);
-    expect(h.of('ev_car_link_soc_shadow')).toHaveLength(0);
+    expect(h.adopted).toHaveLength(0);
   });
 });
 
@@ -1439,14 +1415,14 @@ describe('observation ordering and membership', () => {
     h.car(carDevice({
       state: 'plugged_in_charging', socPct: 55, observedAtMs: 10_000, socObservedAtMs: linkedAt,
     }), linkedAt);
-    const afterFresh = h.of('ev_car_link_soc_shadow').length;
+    const afterFresh = h.adopted.length;
 
     // Stale fetch: same (unchanged) plug timestamp, older battery reading.
     h.producer.observe(([carDevice({
       state: 'plugged_in_charging', socPct: 40, observedAtMs: 10_000, socObservedAtMs: 10_000,
     })]), { fullRefresh: false, nowMs: linkedAt + 5_000 });
 
-    expect(h.of('ev_car_link_soc_shadow')).toHaveLength(afterFresh);
+    expect(h.adopted.slice(afterFresh).every((offer) => offer.socPct === 55)).toBe(true);
     expect(h.of('ev_car_session_elsewhere')).toHaveLength(0);
   });
 
@@ -1468,13 +1444,13 @@ describe('observation ordering and membership', () => {
     h.tick(t + 3_000);
     h.tick(t + 3_000 + SETTLE_MS);
 
-    const shadowsBefore = h.of('ev_car_link_soc_shadow');
+    const offeredBefore = h.adopted.length;
     h.car(carDevice({ state: 'plugged_in_charging', socPct: 42 }), t + 3_000 + SETTLE_MS + 5_000);
-    const added = h.of('ev_car_link_soc_shadow').slice(shadowsBefore.length);
-    // EXACTLY one — `<= 1` would also pass if the link were lost entirely, which
-    // is a different bug wearing the same number.
-    expect(added).toHaveLength(1);
-    expect(added[0]).toMatchObject({ chargerId: 'charger-2', carSocPct: 42 });
+    const added = h.adopted.slice(offeredBefore);
+    // Offered to the new charger only: a lost link offers nothing, a double
+    // link offers it to both.
+    expect(added).toContainEqual(expect.objectContaining({ chargerId: 'charger-2', socPct: 42 }));
+    expect(added.every((offer) => offer.chargerId === 'charger-2')).toBe(true);
   });
 
   it('drops a car Homey no longer reports on a full refresh', () => {
@@ -1549,11 +1525,11 @@ describe('session lifecycle', () => {
     h.setCharger({ evChargingState: 'plugged_out', measuredPowerW: 0, controlOn: false });
     h.car(carDevice({ state: 'plugged_out', socPct: 80 }), linkedAt + 10_000);
 
-    // Votes survive the session; a later charge reading no longer shadows.
+    // Votes survive the session; a later charge reading is no longer offered.
     expect(getEvCarLinkVotes(h.snapshot, 'car-1', 'charger-1')).toBeGreaterThanOrEqual(1);
-    const before = h.of('ev_car_link_soc_shadow').length;
+    const before = h.adopted.length;
     h.car(carDevice({ state: 'plugged_out', socPct: 81 }), linkedAt + 20_000);
-    expect(h.of('ev_car_link_soc_shadow')).toHaveLength(before);
+    expect(h.adopted).toHaveLength(before);
   });
 
   it('reports no association for a charger that has never linked', () => {
@@ -1620,12 +1596,12 @@ describe('session lifecycle', () => {
     h.setCharger({ measuredPowerW: 0 });
     h.car(carDevice({ state: 'plugged_in_charging', socPct: 55, available: false }), SETTLE_MS + 200_000);
 
-    const shadows = h.of('ev_car_link_soc_shadow').length;
+    const offered = h.adopted.length;
     h.cap('car-1', 'measure_battery', 80, SETTLE_MS + 210_000);
     h.cap('car-1', 'ev_charging_state', 'plugged_in', SETTLE_MS + 220_000);
     h.tick(SETTLE_MS + 220_000 + EV_CAR_LINK_SELF_STOP_MIN_MS);
 
-    expect(h.of('ev_car_link_soc_shadow')).toHaveLength(shadows);
+    expect(h.adopted).toHaveLength(offered);
     expect(h.of('ev_car_self_stopped')).toHaveLength(0);
     expect(h.producer.getAssociatedCarForCharger('charger-1')).toBeUndefined();
   });
@@ -1673,7 +1649,7 @@ describe('realtime capability events', () => {
     const resolved = h.of('ev_car_link_resolved');
     expect(resolved).toHaveLength(1);
     expect(resolved[0]).toMatchObject({ carId: 'car-1', chargerId: 'charger-1', source: 'coincidence' });
-    expect(h.of('ev_car_link_soc_shadow').length).toBeGreaterThan(0);
+    expect(h.adopted.length).toBeGreaterThan(0);
   });
 
   it('ignores capability events for devices it does not track', () => {
@@ -1736,9 +1712,9 @@ describe('round-five ordering holes', () => {
     const linkedAt = 10_000 + SETTLE_MS;
 
     h.car(carDevice({ state: 'plugged_out', socPct: 55 }), linkedAt + 5_000);
-    const before = h.of('ev_car_link_soc_shadow').length;
+    const before = h.adopted.length;
     h.car(carDevice({ state: 'plugged_out', socPct: 56 }), linkedAt + 10_000);
-    expect(h.of('ev_car_link_soc_shadow')).toHaveLength(before);
+    expect(h.adopted).toHaveLength(before);
   });
 });
 
@@ -1922,21 +1898,6 @@ describe('round-eight currency gates', () => {
     h.tick(linkedAt + 20_000);
     h.tick(linkedAt + 20_000 + EV_CAR_LINK_SELF_STOP_MIN_MS);
     expect(h.of('ev_car_self_stopped')).toHaveLength(1);
-  });
-
-  it('omits a stale charger percentage from the shadow delta', () => {
-    // Comparing the car against a percentage the observation layer already
-    // marked stale corrupts the accuracy signal the shadow exists to report.
-    seedDisconnected(h, 0);
-    h.setCharger({ reportedSocPct: undefined });
-    plugIn(h, 10_000);
-    h.car(carDevice({ state: 'plugged_in_charging', socPct: 74 }), 10_000 + SETTLE_MS + 5_000);
-
-    const shadow = h.of('ev_car_link_soc_shadow');
-    expect(shadow.length).toBeGreaterThan(0);
-    expect(shadow[shadow.length - 1]).toMatchObject({ carSocPct: 74 });
-    expect((shadow[shadow.length - 1] as { reportedSocPct?: number }).reportedSocPct).toBeUndefined();
-    expect((shadow[shadow.length - 1] as { deltaPct?: number }).deltaPct).toBeUndefined();
   });
 });
 

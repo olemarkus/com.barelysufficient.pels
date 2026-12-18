@@ -2,6 +2,7 @@ import type { Logger as PinoLogger } from 'pino';
 import type { RebuildIntent } from './scheduler';
 import { normalizeError } from '../../utils/errorUtils';
 import { getDebugEmitter, isDebugTopicEnabled } from '../../logging/logger';
+import { LogThrottle } from '../../logging/logDedupe';
 import type { HomeId } from '../../utils/settingsKeys';
 
 const emitPlanDebug = getDebugEmitter('plan', 'plan');
@@ -37,7 +38,7 @@ export type SchedulerTelemetryObserverDeps = {
  * scheduler constructor without re-binding.
  */
 export class SchedulerTelemetryObserver {
-  private readonly lastEmittedAtMsByKey = new Map<string, number>();
+  private readonly debugThrottle = new LogThrottle(PLAN_REBUILD_SCHEDULER_DEBUG_RATE_LIMIT_MS);
 
   constructor(private readonly deps: SchedulerTelemetryObserverDeps) {}
 
@@ -85,20 +86,7 @@ export class SchedulerTelemetryObserver {
   private emit(key: string, payload: Record<string, unknown>): void {
     // Topic gate first: the disabled path has no use for the rate limit below.
     if (!isDebugTopicEnabled('plan')) return;
-    const nowMs = this.deps.getNowMs();
-    for (const [storedKey, lastEmittedAtMs] of this.lastEmittedAtMsByKey) {
-      if (nowMs - lastEmittedAtMs >= PLAN_REBUILD_SCHEDULER_DEBUG_RATE_LIMIT_MS) {
-        this.lastEmittedAtMsByKey.delete(storedKey);
-      }
-    }
-    const lastEmittedAtMs = this.lastEmittedAtMsByKey.get(key);
-    if (
-      typeof lastEmittedAtMs === 'number'
-      && nowMs - lastEmittedAtMs < PLAN_REBUILD_SCHEDULER_DEBUG_RATE_LIMIT_MS
-    ) {
-      return;
-    }
-    this.lastEmittedAtMsByKey.set(key, nowMs);
+    if (!this.debugThrottle.claim(key, this.deps.getNowMs())) return;
     emitPlanDebug(payload);
   }
 }

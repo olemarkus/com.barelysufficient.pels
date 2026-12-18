@@ -319,51 +319,6 @@ describe('PriceCoordinator midnight rotation scheduler', () => {
     coordinator.stop();
   });
 
-  it('does not bypass the V1→V2 migration for a legacy V1 payload (and does not drop it)', () => {
-    // A prior-day legacy V1 payload would, under the old behaviour, be rebuilt into a
-    // fresh V2 here — bypassing `readStore`'s V1→V2 migration. The catch-up must
-    // leave the V1 payload intact so the next `readStore` caller migrates it.
-    vi.useFakeTimers().setSystemTime(new Date('2026-05-11T06:00:00.000Z'));
-    // Seed today's flow prices so a rebuild (if it wrongly happened) would be non-empty.
-    const pricesByHour = Object.fromEntries(
-      Array.from({ length: 24 }, (_, hour) => [String(hour), 0.10 + hour * 0.01]),
-    );
-    priceCache.write(FLOW_PRICES_TODAY, {
-      dateKey: '2026-05-11',
-      pricesByHour,
-      updatedAt: '2026-05-11T05:00:00.000Z',
-    });
-    const legacyV1 = {
-      // No `version` field, has a `prices` array -> detected as V1.
-      prices: [
-        {
-          startsAt: '2026-05-10T22:00:00.000Z',
-          total: 0.5,
-          isCheap: false,
-          isExpensive: true,
-        },
-      ],
-      avgPrice: 0.5,
-      lowThreshold: 0.3,
-      highThreshold: 0.7,
-      priceScheme: 'flow' as const,
-      priceUnit: 'øre/kWh',
-      lastFetched: PRIOR_DAY_LAST_FETCHED,
-    };
-    priceCache.write(COMBINED_PRICES, legacyV1);
-
-    const coordinator = createCoordinator();
-    coordinator.startPriceRefresh();
-
-    // The V1 payload is left exactly as persisted (not rebuilt into V2, not dropped).
-    const stored = priceCache.read(COMBINED_PRICES) as Record<string, unknown>;
-    expect(stored).toEqual(legacyV1);
-    expect(stored.version).toBeUndefined();
-    expect(stored.prices).toBeDefined();
-
-    coordinator.stop();
-  });
-
   it('does not clobber today/tomorrow prices when the boot catch-up reads empty flow slots', () => {
     // Realistic boot scenario: the cache was last fetched yesterday (so the boot catch-up is
     // eligible) but already holds TODAY's prices. The raw flow slots are missing/transiently

@@ -51,9 +51,6 @@ type LinkEvent = {
   source?: string;
   subReason?: string;
   stoppedAtSocPct?: number | null;
-  carSocPct?: number;
-  reportedSocPct?: number | null;
-  deltaPct?: number | null;
 };
 
 const driveHomeEnergy = (netW: number | (() => number)): void => {

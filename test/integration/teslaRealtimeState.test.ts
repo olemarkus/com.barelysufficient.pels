@@ -2,13 +2,15 @@ import type Homey from 'homey';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { getLogger } from '../../lib/logging/logger';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
-import { findDeviceReadContractViolation } from '../../lib/device/transport/deviceReadContract';
+import { withholdInvalidModelCapabilities } from '../../lib/device/transport/deviceReadContract';
 import {
   createTestDeviceTransport, initWithLiveFeed, seedTransportDevices, onObservedState,
 } from '../helpers/deviceTransportHarness';
 import { emitCapability } from '../helpers/liveFeedSocketHarness';
 import { mockHomeyInstance, setMockGeolocation } from '../mocks/homey';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+
+const firstReadViolation = (device: HomeyDeviceLike) => withholdInvalidModelCapabilities(device).violations[0] ?? null;
 
 const cap = <T>(value: T) => ({ value, lastUpdated: new Date().toISOString() });
 
@@ -56,7 +58,7 @@ test.each(['not-a-vendor-state', '', null, 12])(
     const observed = vi.fn();
     onObservedState(transport, observed);
 
-    expect(findDeviceReadContractViolation({ ...initial[0]!, capabilitiesObj: {
+    expect(firstReadViolation({ ...initial[0]!, capabilitiesObj: {
       ...initial[0]!.capabilitiesObj, charging_state: cap(value),
     } })).toMatchObject({ reason: 'unexpected_value', capabilityId: 'charging_state' });
     await emitCapability('battery', 'charging_state', value);
@@ -74,7 +76,7 @@ test.each(['Unknown', 'NoPower', 'Calibrating'])(
     const initial = devices();
     await seedTransportDevices(transport, initial);
     expect(transport.getSnapshotByDeviceId('battery')).toMatchObject({ available: true, measuredPowerKw: 4 });
-    expect(findDeviceReadContractViolation({ ...initial[0]!, capabilitiesObj: {
+    expect(firstReadViolation({ ...initial[0]!, capabilitiesObj: {
       ...initial[0]!.capabilitiesObj, charging_state: cap(value),
     } })).toBeNull();
 

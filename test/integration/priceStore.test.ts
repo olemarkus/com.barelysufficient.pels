@@ -89,64 +89,22 @@ describe('readStore', () => {
     expect(requestRefetch).toHaveBeenCalledTimes(1);
   });
 
-  test('migrates legacy V1 payload to V2 in place and returns the V2 store', () => {
+  test('drops a pre-V2 payload and requests a refetch, like a malformed one', () => {
     const legacy = {
-      prices: [
-        { startsAt: '2026-05-08T22:00:00.000Z', total: 1, isCheap: true, isExpensive: false },
-        { startsAt: '2026-05-09T22:00:00.000Z', total: 2, isCheap: false, isExpensive: false },
-        { startsAt: '2026-05-10T22:00:00.000Z', total: 3, isCheap: false, isExpensive: true },
-      ],
+      prices: [{ startsAt: '2026-05-09T22:00:00.000Z', total: 2, isCheap: false, isExpensive: false }],
       avgPrice: 2,
       lowThreshold: 1,
       highThreshold: 3,
       priceScheme: 'norway',
       priceUnit: 'NOK/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      lastFetched: '2026-05-10T00:00:00.000Z',
     };
     const settings = buildSettings(legacy);
     const requestRefetch = vi.fn();
     const result = readStore(settings, requestRefetch, new Date('2026-05-10T12:00:00.000Z'), TZ);
 
-    expect(result).not.toBeNull();
-    expect(result!.version).toBe(2);
-    expect(Object.keys(result!.days).sort()).toEqual(['2026-05-09', '2026-05-10', '2026-05-11']);
-    expect(result!.priceScheme).toBe('norway');
-    expect(result!.priceUnit).toBe('NOK/kWh');
-    expect(result!.lastFetched).toBe('2026-05-10T00:00:00.000Z');
-    // The migration must persist V2 to settings so subsequent direct reads
-    // (settingsUiApi, widget) see V2 too.
-    expect(settings.writeCombined).toHaveBeenCalledTimes(1);
-    const written = settings.writeCombined.mock.calls[0][0] as { version: number };
-    expect(written.version).toBe(2);
-    // No refetch needed: V1 has all the entries already, the migration is
-    // self-contained.
-    expect(requestRefetch).not.toHaveBeenCalled();
-  });
-
-  test('migration of empty V1 payload produces a V2 store and requests refetch', () => {
-    // V1 with empty prices (or all entries outside the 3-day window) migrates
-    // to an empty V2 store. Without a refetch, price_level would stay UNKNOWN
-    // until an external refresh, since the periodic refresher can skip the
-    // combined-prices rebuild for non-Norway schemes.
-    const legacy = {
-      prices: [],
-      avgPrice: 0,
-      lowThreshold: 0,
-      highThreshold: 0,
-      priceScheme: 'flow',
-      priceUnit: 'price units',
-    };
-    const settings = buildSettings(legacy);
-    const requestRefetch = vi.fn();
-    const result = readStore(settings, requestRefetch, new Date('2026-05-10T12:00:00.000Z'), TZ);
-
-    expect(result).not.toBeNull();
-    expect(result!.version).toBe(2);
-    expect(result!.days).toEqual({});
-    expect(result!.priceScheme).toBe('flow');
-    expect(settings.writeCombined).toHaveBeenCalledTimes(1);
+    expect(result).toBeNull();
+    expect(settings.writeCombined).not.toHaveBeenCalled();
+    expect(settings.clearCombined).toHaveBeenCalledTimes(1);
     expect(requestRefetch).toHaveBeenCalledTimes(1);
   });
 

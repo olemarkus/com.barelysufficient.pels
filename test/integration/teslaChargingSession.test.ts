@@ -2,7 +2,7 @@ import { saveChargingCurrent } from '../helpers/saveChargingCurrent';
 import { PassThrough } from 'node:stream';
 import type Homey from 'homey';
 import { getDeviceAdapter } from '../../lib/device/deviceAdapterRegistry';
-import { findDeviceReadContractViolation } from '../../lib/device/transport/deviceReadContract';
+import { withholdInvalidModelCapabilities } from '../../lib/device/transport/deviceReadContract';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import { isEvObserved } from '../../packages/shared-domain/src/evObservedState';
 import { createTestDeviceTransport, initWithLiveFeed, seedTransportDevices, onObservedState, onObservedStateRefresh } from '../helpers/deviceTransportHarness';
@@ -21,6 +21,8 @@ import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { HOMEY_FLOW_API_KEY } from '../../lib/device/transport/homeyActionAccess';
 import { stubHttpRequest } from '../helpers/httpRequestStub';
+
+const firstReadViolation = (device: HomeyDeviceLike) => withholdInvalidModelCapabilities(device).violations[0] ?? null;
 
 const now = Date.parse('2026-10-13T10:00:00Z');
 const cap = <T>(value: T, time = Date.now()) => ({ value, lastUpdated: new Date(time).toISOString() });
@@ -68,7 +70,7 @@ test.each(identityShapes)('normalizes the %s charging sensor into EV capabilitie
 
 test.each(identityShapes)('validates %s Tesla vendor observations before admission', (shape) => {
   const battery = devicesWithIdentity(shape)[0]!;
-  expect(findDeviceReadContractViolation({ ...battery, capabilitiesObj: {
+  expect(firstReadViolation({ ...battery, capabilitiesObj: {
     ...battery.capabilitiesObj, charging_state: cap('invalid'),
   } })).toEqual({ reason: 'unexpected_value', capabilityId: 'charging_state', valueKind: 'string' });
 });

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { withEaseeChargingState } from '../../lib/device/easee/chargingState';
-import { findDeviceReadContractViolation } from '../../lib/device/transport/deviceReadContract';
+import { withholdInvalidModelCapabilities } from '../../lib/device/transport/deviceReadContract';
 import type { DeviceCapabilityMap } from '../../lib/device/managerControl';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+
+const firstReadViolation = (device: HomeyDeviceLike) => withholdInvalidModelCapabilities(device).violations[0] ?? null;
 
 const at = '2026-10-01T12:00:00Z';
 const device = (status: unknown): HomeyDeviceLike => ({ ...HOMEY_DEVICE_FIELDS,
@@ -39,13 +41,13 @@ describe('Easee physical connection state', () => {
   it('does not read a leftover status entry once the capability is no longer declared', () => {
     const read = device(null);
     read.capabilities = read.capabilities?.filter(id => id !== 'charger_status');
-    expect(findDeviceReadContractViolation(read)).toBeNull();
+    expect(firstReadViolation(read)).toBeNull();
   });
 
   it.each([
     [null, 'null'], [4, 'number'],
   ] as const)('rejects a complete read with malformed declared status %s', (status, valueKind) => {
-    expect(findDeviceReadContractViolation(device(status))).toEqual({
+    expect(firstReadViolation(device(status))).toEqual({
       reason: 'unexpected_value', capabilityId: 'charger_status', valueKind,
     });
   });
@@ -53,7 +55,7 @@ describe('Easee physical connection state', () => {
   it('accepts a mode the adapter does not know and keeps the app\'s own plug state', () => {
     // The Easee app names a mode it does not know `UNKNOWN (n)`.
     const read = device('UNKNOWN (9)');
-    expect(findDeviceReadContractViolation(read)).toBeNull();
+    expect(firstReadViolation(read)).toBeNull();
     const values = read.capabilitiesObj as DeviceCapabilityMap;
     expect(withEaseeChargingState(read.capabilities ?? [], values)).toBe(values);
   });
@@ -61,6 +63,6 @@ describe('Easee physical connection state', () => {
   it('rejects an undated status even when the app dated its lossy standard state', () => {
     const read = device('Completed');
     delete read.capabilitiesObj!.charger_status!.lastUpdated;
-    expect(findDeviceReadContractViolation(read)).toEqual({ reason: 'missing_stamp', capabilityId: 'charger_status' });
+    expect(firstReadViolation(read)).toEqual({ reason: 'missing_stamp', capabilityId: 'charger_status' });
   });
 });

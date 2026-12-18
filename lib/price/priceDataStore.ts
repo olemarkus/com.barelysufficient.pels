@@ -197,9 +197,9 @@ const readCurrency = (
  *
  * It also owns the COMBINED_PRICES producer read-back/write that PriceService
  * uses when rebuilding the cache. `readCombinedRaw` returns the persisted
- * COMBINED_PRICES value verbatim — un-migrated and un-pruned — because
+ * COMBINED_PRICES value verbatim and un-pruned, because
  * PriceService fingerprints it and runs the transient-read data-safety guard
- * against the raw bytes (migration/pruning is the separate combined-prices
+ * against the raw bytes (pruning is the separate combined-prices
  * reader's job for consumers). `writeCombined` persists the freshly-built V2
  * payload.
  */

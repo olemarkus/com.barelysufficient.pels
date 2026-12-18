@@ -46,7 +46,7 @@ import { readPriceSetup } from './priceSetupRead';
 import { readExportPriceSetup, type ExportPriceSetupRead } from './exportPriceSetupRead';
 import type { PriceSourceSwitch } from './priceSchemeResolution';
 import type { BudgetPriceInputs } from './budgetPrice';
-import { type CombinedHourlyPrice, isCombinedPricesV1 } from './priceTypes';
+import type { CombinedHourlyPrice } from './priceTypes';
 import type { MeteredPricePeriod, PriceHorizonEntry } from '../../packages/planner-types/src/priceHorizon';
 import { shouldCatchUpCombinedPricesRotation } from './priceServiceCombined';
 import type {
@@ -478,22 +478,10 @@ export class PriceCoordinator {
    * reads no transient source, and `updateCombinedPrices` keeps persisted
    * prices over an empty rebuild. The Norwegian scheme's periodic refresher
    * rebuilds on its own.
-   *
-   * Legacy V1 payloads are skipped: rebuilding here would write a fresh V2 and
-   * bypass the combined-prices reader's V1→V2 migration (which carries the V1's
-   * own resolved tiers forward). Leaving the V1 payload in place lets the next
-   * combined-prices read migrate it, and the scheduled midnight rotation
-   * picks up the local-day rollover afterwards.
    */
   catchUpCombinedPricesRotation(): void {
     if (this.priceService.getPriceScheme() === 'norway') return;
     const existingPayload = this.deps.priceDataStore.readCombinedRaw();
-    // A persisted V1 shape must run through the combined-prices reader's
-    // migration first; rebuilding it here would clobber that path. Leave it.
-    if (isCombinedPricesV1(existingPayload)) {
-      emitPriceDebug({ event: 'combined_prices_catchup_deferred', reason: 'legacy_v1_payload' });
-      return;
-    }
     const timeZone = this.deps.getTimeZone();
     if (!shouldCatchUpCombinedPricesRotation(existingPayload, new Date(), timeZone)) return;
     emitPriceDebug({ event: 'combined_prices_catchup_rotating', reason: 'payload_predates_today' });

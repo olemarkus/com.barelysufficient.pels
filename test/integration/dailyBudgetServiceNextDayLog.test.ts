@@ -10,7 +10,6 @@ import { createCombinedPricesReader, type CombinedPricesReader } from '../../lib
 import { createPriceDataStore } from '../../lib/price/priceDataStore';
 import {
   COMBINED_PRICES_VERSION,
-  type CombinedPricesV1,
   type CombinedPricesV2,
 } from '../../lib/price/priceTypes';
 import {
@@ -70,16 +69,6 @@ const buildPriceStore = (withTomorrow: boolean): CombinedPricesV2 => ({
   priceScheme: 'norway',
   priceUnit: 'kr/kWh',
 });
-
-// A legacy V1 cache whose hours all lie weeks before the three-day window.
-const LEGACY_OUT_OF_WINDOW: CombinedPricesV1 = {
-  prices: buildHours(Date.UTC(2025, 1, 1, 0, 0, 0), [1, 1]),
-  avgPrice: 1,
-  lowThreshold: 0.8,
-  highThreshold: 1.2,
-  priceScheme: 'norway',
-  priceUnit: 'kr/kWh',
-};
 
 const buildHarness = (combinedPricesReader?: CombinedPricesReader) => {
   const settings: Record<string, unknown> = {
@@ -206,12 +195,9 @@ describe('DailyBudgetService next-day plan log', () => {
   // The price reader answers a cache it has to rebuild with no prices and a
   // rebuild request, which the coordinator serves synchronously. The update keeps
   // its one empty read; the next update plans tomorrow on the rebuilt prices.
-  it.each([
-    ['a malformed cache', { unexpected: 'shape' }],
-    ['a legacy cache with no hour in the window', LEGACY_OUT_OF_WINDOW],
-  ])('restores tomorrow\'s prices on the update after the reader recovers from %s', (_label, cached) => {
+  it('restores tomorrow\'s prices on the update after the reader recovers from a malformed cache', () => {
     const priceCache = createInMemoryPriceCache();
-    priceCache.write(COMBINED_PRICES, cached);
+    priceCache.write(COMBINED_PRICES, { unexpected: 'shape' });
     const settingsPort: SettingsPort = {
       get: () => null, set: () => undefined, unset: () => undefined, getKeys: () => [],
     };
