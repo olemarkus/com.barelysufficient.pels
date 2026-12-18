@@ -7,17 +7,20 @@ import {
   type SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../../../contracts/src/deferredObjectivePlanHistory.ts';
 import { type SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
+import {
+  fetchSmartTaskBootstrap,
+  SMART_TASK_LIVE_REPORT_UPDATED,
+  withLatestSmartTaskReport,
+} from './deferredObjectiveActivePlans.ts';
 import { type SettingsUiDevicesPayload } from '../../../contracts/src/settingsUi/devices.ts';
 import { MODE_PREPARATION_QUERY_PARAM } from '../../../shared-domain/src/settings/schedules.ts';
 import {
-  SETTINGS_UI_BOOTSTRAP_PATH,
   SETTINGS_UI_DEVICES_PATH,
 } from '../../../contracts/src/settingsUi/paths.ts';
 import { readDeferredObjectiveHistory } from './deferredObjectiveHistoryRead.ts';
 import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
 import type { DeferredObjectiveRoster } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import type {
-  OverviewDeferredObjectiveActivePlans,
   ResolvedDeferredObjectiveActivePlansV2,
   ResolvedDeferredObjectiveActivePlanV1,
 } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
@@ -264,25 +267,11 @@ const ensureDeviceFilterInitialized = (): void => {
 // Each page ignores reads superseded by a newer refresh of that page.
 let refreshGeneration = 0;
 let historyRefreshGeneration = 0;
+let repaintLiveReports: (() => void) | undefined;
 
-// The list loads independently of Overview. Compare pushes with what the list
-// actually loaded so a failed refresh can be retried on the next push.
-let listedTemperatureHolds: ReadonlySet<string> | null = null;
-
-const heldDeviceIds = (plans: OverviewDeferredObjectiveActivePlans | null): Set<string> => new Set(
-  Object.entries(plans?.plansByDeviceId ?? {}).flatMap(([id, plan]) => (
-    plan.report.pause === 'temperature_hold' ? [id] : []
-  )),
-);
-
-export const deadlinesListHoldChanged = (): boolean => {
-  const plans = state.deferredObjectiveActivePlans;
-  if (!plans) return false;
-  const listed = listedTemperatureHolds;
-  if (!listed) return true;
-  const current = heldDeviceIds(plans);
-  return current.size !== listed.size || [...current].some((id) => !listed.has(id));
-};
+document.addEventListener(SMART_TASK_LIVE_REPORT_UPDATED, () => {
+  if (document.querySelector('#deadlines-panel:not(.hidden)')) repaintLiveReports?.();
+});
 
 const renderHistorySurface = (
   surface: HTMLElement,
@@ -339,8 +328,7 @@ export const refreshDeadlinesList = async (): Promise<void> => {
   mountDeyeDischargeHold();
   void refreshModePreparation();
   const generation = ++refreshGeneration;
-  // Coalesce identical pushes while this load is in flight.
-  listedTemperatureHolds = heldDeviceIds(state.deferredObjectiveActivePlans);
+  repaintLiveReports = undefined;
   renderDeadlinesList(surface, { status: 'loading' }, listActions);
 
   // Coordinate the active list's empty state with the (independently fetched)
@@ -371,6 +359,22 @@ export const refreshDeadlinesList = async (): Promise<void> => {
     renderDeadlinesList(surface, state, listActions);
   };
 
+  const renderFromReport = (bootstrap: SettingsUiBootstrap, devicesPayload: SettingsUiDevicesPayload): void => {
+    const report = withLatestSmartTaskReport(bootstrap);
+    if (report.deferredObjectives === null) {
+      latestCards = null;
+      renderDeadlinesList(surface, { status: 'error', message: SMART_TASK_LIST_LOAD_ERROR_COPY }, listActions);
+      return;
+    }
+    latestCards = resolveDeadlinesListCards(
+      report.deferredObjectiveActivePlans,
+      normalizeDeferredObjectiveRoster(report.deferredObjectives),
+      devicesPayload.devices,
+      Date.now(),
+    );
+    renderActiveReady();
+  };
+
   // History only informs the landing page's empty-state copy and never gates
   // the active list. The archive renders on its own page.
   void readDeferredObjectiveHistory('deadlines').then((payload) => {
@@ -380,29 +384,20 @@ export const refreshDeadlinesList = async (): Promise<void> => {
 
   try {
     const [bootstrap, devicesPayload] = await Promise.all([
-      callApi<SettingsUiBootstrap>('GET', SETTINGS_UI_BOOTSTRAP_PATH),
+      fetchSmartTaskBootstrap(),
       callApi<SettingsUiDevicesPayload>('GET', SETTINGS_UI_DEVICES_PATH),
     ]);
     if (generation !== refreshGeneration) return;
-    if (bootstrap.deferredObjectives === null) throw new Error('Current Smart tasks are unavailable. Try again.');
-    const objectiveSettings = normalizeDeferredObjectiveRoster(bootstrap.deferredObjectives);
     // An unavailable schedules read keeps the last count: it is not a home with no such schedule.
     if (devicesPayload.schedules?.ok === true) {
       schedulesNotRunning = devicesPayload.schedules.data.entries
         .filter((entry) => entry.schedule.action.type === 'task' && entry.state === 'invalid').length;
     }
-    latestCards = resolveDeadlinesListCards(
-      bootstrap.deferredObjectiveActivePlans,
-      objectiveSettings,
-      devicesPayload.devices,
-      Date.now(),
-    );
-    renderActiveReady();
-    listedTemperatureHolds = heldDeviceIds(bootstrap.deferredObjectiveActivePlans);
+    renderFromReport(bootstrap, devicesPayload);
+    repaintLiveReports = () => renderFromReport(bootstrap, devicesPayload);
   } catch (error) {
     await logSettingsError('Failed to load deadlines list', error, 'refreshDeadlinesList');
     if (generation !== refreshGeneration) return;
-    listedTemperatureHolds = null;
     renderDeadlinesList(surface, {
       status: 'error',
       message: SMART_TASK_LIST_LOAD_ERROR_COPY,

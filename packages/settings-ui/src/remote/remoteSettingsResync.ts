@@ -1,3 +1,4 @@
+import { applySmartTaskBootstrap, captureSmartTaskSession } from '../ui/deferredObjectiveActivePlans.ts';
 import { SETTINGS_PATH, type RemoteRequest } from './remoteHomeyClient.ts';
 import type { RealtimeStatus } from './remoteRealtime.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
@@ -81,10 +82,15 @@ export const createSettingsResync = (
   };
 
   const catchUpTaskViews = async (generation: number) => {
+    const session = captureSmartTaskSession();
     const bootstrap = await request('GET', `/api/app/${PELS_APP_ID}${SETTINGS_UI_BOOTSTRAP_PATH}`).catch(() => null);
     if (generation !== connectionGeneration || !isUnknownRecord(bootstrap)) return;
-    // The UI validates the payload as it validates the push itself.
-    dispatch(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, bootstrap.deferredObjectiveActivePlans);
+    const plans = bootstrap.deferredObjectiveActivePlans;
+    if (isUnknownRecord(plans) && Object.prototype.hasOwnProperty.call(plans, 'liveUpdate')) {
+      applySmartTaskBootstrap(plans, session);
+    } else {
+      dispatch(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, plans);
+    }
     if (isUnknownRecord(bootstrap.deferredObjectives)) {
       dispatch(DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT, bootstrap.deferredObjectives);
     }

@@ -17,6 +17,7 @@ import type {
   DeferredObjectiveActivePlanRecorder,
   DeferredObjectivePlanHistoryRecorder,
 } from '../../lib/objectives/deferredObjectives';
+import { readUserPlanView } from '../../setup/appInit/deferredRecorders';
 import {
   AppSmartTaskPayloads,
   type SmartTaskPayloadsContext,
@@ -119,7 +120,7 @@ const buildPayloads = (
   devices: ReadonlyArray<HistoryDevice> = DEFAULT_HISTORY_DEVICES,
 ): AppSmartTaskPayloads => {
   const activePlanRecorder = {
-    getPlanningSnapshot: () => options.activePlans ?? null,
+    getLiveReport: () => options.activePlans && readUserPlanView(ctx, options.activePlans)?.view,
   } as unknown as DeferredObjectiveActivePlanRecorder;
   const historyRecorder = {
     getUserHistoryEntries: () => options.history?.entries,
@@ -138,7 +139,7 @@ const buildPayloads = (
   const userObjectives = bindLegacyUserObjectiveRepository({
     getKeys: () => [...goals.keys()], get: (key) => goals.get(key), set: () => undefined, unset: () => undefined,
   });
-  const ctx: SmartTaskPayloadsContext = {
+  const ctx: SmartTaskPayloadsContext & Parameters<typeof readUserPlanView>[0] = {
     capacityDryRun: false,
     readUserObjectiveStore: () => options.rosterUnavailable ? UNAVAILABLE_USER_OBJECTIVES : userObjectives,
     deferredObjectiveActivePlanRecorder: activePlanRecorder,
@@ -169,7 +170,7 @@ describe('AppSmartTaskPayloads.getDeferredObjectiveActivePlansUiPayload', () => 
       },
     }).getDeferredObjectiveActivePlansUiPayload();
     const plan = payload?.plansByDeviceId['dev-1'];
-    expect(plan?.startProgressValue).toBe(42);
+    expect(plan).toMatchObject({ observedValue: 50, startProgressValue: 42 });
     expect(plan?.progressSamples).toEqual([{ atMs: 2_000, value: 50 }]);
   });
 

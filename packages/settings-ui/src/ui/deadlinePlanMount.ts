@@ -1,9 +1,14 @@
 import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { callApi, getHomeyClient } from './homey.ts';
+import {
+  fetchSmartTaskBootstrap,
+  hasOrderedSmartTaskReport,
+  SMART_TASK_LIVE_REPORT_UPDATED,
+  withLatestSmartTaskReport,
+} from './deferredObjectiveActivePlans.ts';
 import { type SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import { type SettingsUiDevicesPayload } from '../../../contracts/src/settingsUi/devices.ts';
 import {
-  SETTINGS_UI_BOOTSTRAP_PATH,
   SETTINGS_UI_DEVICES_PATH,
   SETTINGS_UI_PRICES_PATH,
 } from '../../../contracts/src/settingsUi/paths.ts';
@@ -210,11 +215,10 @@ const fetchPricesOrNull = (): Promise<SettingsUiPricesPayload | null> => (
 
 const fetchDeadlinePlanBoot = async (): Promise<DeadlinePlanBoot> => {
   const [bootstrap, devicesPayload, prices] = await Promise.all([
-    callApi<SettingsUiBootstrap>('GET', SETTINGS_UI_BOOTSTRAP_PATH),
+    fetchSmartTaskBootstrap(),
     callApi<SettingsUiDevicesPayload>('GET', SETTINGS_UI_DEVICES_PATH),
     fetchPricesOrNull(),
   ]);
-  if (bootstrap.deferredObjectives === null) throw new Error('Current Smart tasks are unavailable. Try again.');
   return { bootstrap, devicesPayload, prices: prices ?? bootstrap.prices };
 };
 
@@ -278,7 +282,6 @@ type ActiveMount = {
   deviceId: string | null;
   historyId: string | null;
   timeZone: string;
-  generation: number;
   lastBoot: DeadlinePlanBoot | null;
   lastHistory: DeadlinePlanHistoryView | undefined;
 };
@@ -297,7 +300,8 @@ let runtimeRefreshBound = false;
 const buildSmartTaskEditContext = (m: ActiveMount): SmartTaskEditContext | undefined => {
   const { deviceId, lastBoot } = m;
   if (deviceId === null || !lastBoot) return undefined;
-  const entry = normalizeDeferredObjectiveRoster(lastBoot.bootstrap.deferredObjectives).objectivesByDeviceId[deviceId];
+  const roster = withLatestSmartTaskReport(lastBoot.bootstrap).deferredObjectives;
+  const entry = normalizeDeferredObjectiveRoster(roster).objectivesByDeviceId[deviceId];
   if (!entry || !entry.enabled) return undefined;
   // No device in the payload (deleted, or a transient read gap) → no editor:
   // the goal bounds would be generic fallbacks and a save would only bounce
@@ -370,7 +374,7 @@ const buildSmartTaskEditProps = (
   if (!context) return undefined;
   const snapshot = getSmartTaskEditSnapshot();
   const source = m.deviceId !== null && m.lastBoot
-    ? normalizeDeferredObjectiveRoster(m.lastBoot.bootstrap.deferredObjectives)
+    ? normalizeDeferredObjectiveRoster(withLatestSmartTaskReport(m.lastBoot.bootstrap).deferredObjectives)
       .objectivesByDeviceId[m.deviceId]?.scheduleSource
     : undefined;
   return {
@@ -408,8 +412,17 @@ const buildSmartTaskAfterTaskProps = (m: ActiveMount): SmartTaskAfterTaskProps |
 const renderActiveMount = (): void => {
   const m = activeMount;
   if (!m || !m.lastBoot) return;
+  const bootstrap = withLatestSmartTaskReport(m.lastBoot.bootstrap);
+  if (bootstrap.deferredObjectives === null) {
+    renderDeadlinePlan(m.surface, {
+      status: 'error',
+      message: buildBootErrorMessage(new Error('Current Smart tasks are unavailable. Try again.')),
+      onRetry: () => { void mountDeadlinePlan(); },
+    }, m.deviceId);
+    return;
+  }
   const renderInput = resolveRenderInput({
-    bootstrap: m.lastBoot.bootstrap,
+    bootstrap,
     deviceId: m.deviceId,
     devices: m.lastBoot.devicesPayload.devices,
     prices: m.lastBoot.prices,
@@ -486,11 +499,11 @@ export const mountDeadlinePlan = async (): Promise<void> => {
   const deviceId = params.get('deviceId');
   const historyId = params.get('historyId');
   const timeZone = resolveBrowserTimeZone();
-  const generation = (activeMount?.generation ?? 0) + 1;
-  activeMount = {
-    surface, deviceId, historyId, timeZone, generation, lastBoot: null, lastHistory: undefined,
+  const mount: ActiveMount = {
+    surface, deviceId, historyId, timeZone, lastBoot: null, lastHistory: undefined,
   };
-  const isStale = (): boolean => activeMount?.generation !== generation;
+  activeMount = mount;
+  const isStale = (): boolean => activeMount !== mount;
 
   initDeadlinePlanChrome();
   // Bind runtime refresh once per SPA session, *before* any awaitable work,
@@ -510,7 +523,7 @@ export const mountDeadlinePlan = async (): Promise<void> => {
   try {
     const boot = await fetchDeadlinePlanBoot();
     if (isStale()) return;
-    activeMount.lastBoot = boot;
+    mount.lastBoot = boot;
   } catch (error) {
     if (isStale()) return;
     await logSettingsError(
@@ -530,7 +543,7 @@ export const mountDeadlinePlan = async (): Promise<void> => {
 
   void fetchDeadlinePlanHistory(deviceId, timeZone).then((history) => {
     if (isStale()) return;
-    activeMount!.lastHistory = history;
+    mount.lastHistory = history;
     renderActiveMount();
   });
 };
@@ -561,12 +574,13 @@ const subscribeToRuntimeRefresh = (): boolean => {
       refreshQueued = true;
       return;
     }
-    if (!activeMount || activeMount.historyId !== null) return;
+    const mount = activeMount;
+    if (!mount || mount.historyId !== null) return;
     refreshing = true;
     try {
       const next = await fetchDeadlinePlanBoot();
-      if (!activeMount || activeMount.historyId !== null) return;
-      activeMount.lastBoot = next;
+      if (activeMount !== mount) return;
+      mount.lastBoot = next;
       renderActiveMount();
     } catch (error) {
       await logSettingsError(
@@ -596,7 +610,10 @@ const subscribeToRuntimeRefresh = (): boolean => {
       void refresh();
     }, DEADLINE_PLAN_REFRESH_DEBOUNCE_MS);
   };
-  homey.on(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, scheduleRefresh);
+  document.addEventListener(SMART_TASK_LIVE_REPORT_UPDATED, renderActiveMount);
+  homey.on(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, () => {
+    if (!hasOrderedSmartTaskReport()) scheduleRefresh();
+  });
   homey.on('plan_updated', scheduleRefresh);
   homey.on('devices_updated', scheduleRefresh);
   homey.on('prices_updated', scheduleRefresh);

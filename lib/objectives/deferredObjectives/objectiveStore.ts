@@ -166,13 +166,18 @@ export const readAllObjectives = (store: ObjectiveGoalReadSource): DeferredObjec
   ) };
 };
 
-export function readUserObjectiveRoster(store: ObjectiveGoalReadSource): DeferredObjectiveRoster | null {
-  const read = readDeferredObjectiveRoster(store);
-  if (read.status === 'unavailable') return null;
+export function projectUserObjectiveRoster(
+  read: Extract<DeferredObjectiveRosterRead, { status: 'resolved' }>,
+): DeferredObjectiveRoster {
   const userEntries = Object.entries(read.settings.objectivesByDeviceId).filter(([, entry]) => isUserObjective(entry));
   return { objectivesByDeviceId: Object.fromEntries(
     userEntries.map(([id, { goalIdentity: _private, ...entry }]) => [id, entry]),
   ) };
+}
+
+export function readUserObjectiveRoster(store: ObjectiveGoalReadSource): DeferredObjectiveRoster | null {
+  const read = readDeferredObjectiveRoster(store);
+  return read.status === 'resolved' ? projectUserObjectiveRoster(read) : null;
 }
 
 export function requireUserObjectiveRoster(store: ObjectiveGoalReadSource): DeferredObjectiveRoster {
@@ -246,7 +251,9 @@ function isListedUnreadableLegacyGoal(settings: LegacyObjectiveReader, deviceId:
 }
 
 /** Bind only while boot has verified pending first import and selected the legacy owner. */
-export function bindLegacyUserObjectiveRepository(settings: ObjectiveSettingsStore): UserObjectiveRepository {
+export function bindLegacyUserObjectiveRepository(
+  settings: ObjectiveSettingsStore, onChange?: () => void,
+): UserObjectiveRepository {
   const readGoal = (deviceId: string) => readObjectiveForDeviceState(settings, deviceId);
   return {
     readGoal,
@@ -254,6 +261,7 @@ export function bindLegacyUserObjectiveRepository(settings: ObjectiveSettingsSto
     writeGoal: (deviceId, expected, entry) => {
       if (!sameJson(readGoal(deviceId), expected)) return false;
       settings.set(perDeviceKey(deviceId), entry);
+      onChange?.();
       return true;
     },
     removeGoal: (deviceId, expected) => {
@@ -261,6 +269,7 @@ export function bindLegacyUserObjectiveRepository(settings: ObjectiveSettingsSto
         ? isListedUnreadableLegacyGoal(settings, deviceId) : sameJson(readGoal(deviceId), expected);
       if (!matches) return false;
       settings.unset(perDeviceKey(deviceId));
+      onChange?.();
       return true;
     },
   };

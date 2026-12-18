@@ -18,16 +18,19 @@ export type SmartTaskAppContext = AppContext & UserObjectiveSourceHost;
 type RuntimeUserObjectives = { kind: UserGoalAuthority['kind']; store: UserObjectiveRepository };
 
 export function bindRuntimeUserObjectives(
-  ctx: Pick<AppContext, 'homey' | 'getNow' | 'error'>, db: UserdataDatabase,
+  ctx: Pick<AppContext, 'homey' | 'getNow' | 'error' | 'deferredObjectiveActivePlanRecorder'>, db: UserdataDatabase,
 ): RuntimeUserObjectives {
   const preparation = createModePreparationLifecycleStore(db);
   const authority = resolveUserGoalAuthority(db, ctx.homey.settings, preparation, ctx.getNow().getTime());
   if (authority.kind === 'unavailable') return { kind: 'unavailable', store: UNAVAILABLE_USER_OBJECTIVES };
+  const publish = () => {
+    ctx.deferredObjectiveActivePlanRecorder?.liveReports?.request();
+    emitDeferredObjectiveRosterUpdatedForApp(ctx.homey, ctx.error.bind(ctx));
+  };
   if (authority.kind === 'legacy') {
-    return { kind: 'legacy', store: bindLegacyUserObjectiveRepository(ctx.homey.settings) };
+    return { kind: 'legacy', store: bindLegacyUserObjectiveRepository(ctx.homey.settings, publish) };
   }
   const { goals } = authority;
-  const publish = () => emitDeferredObjectiveRosterUpdatedForApp(ctx.homey, ctx.error.bind(ctx));
   publish();
   return { kind: 'canonical', store: {
     readGoal: (deviceId) => goals.readGoal(deviceId),

@@ -98,19 +98,17 @@ describe('activePlanStore', () => {
     expect(Object.keys(createActivePlanStore(db).read()?.plansByDeviceId ?? {})).toEqual(['b']);
   });
 
-  it('hands a restarted recorder the plans the previous run saved, and pushes every save', () => {
+  it('hands a restarted recorder the plans the previous run saved', () => {
     const { db, store } = open();
-    const pushed: DeferredObjectiveActivePlansV2[] = [];
-    const first = new DeferredObjectiveActivePlanRecorder(createActivePlanPersistence(store, (plans) => pushed.push(plans)));
+    const first = new DeferredObjectiveActivePlanRecorder(createActivePlanPersistence(store));
     first.markPending({
       deviceId: 'heater', deviceName: 'Heater', objectiveKind: 'temperature',
       targetValue: 65, deadlineAtMs: 6 * HOUR_MS, enforcement: 'soft',
     }, HOUR_MS);
     expect(first.flushIfDirty()).toBe(true);
-    expect(pushed.map((plans) => Object.keys(plans.plansByDeviceId))).toEqual([['heater']]);
 
     const restarted = new DeferredObjectiveActivePlanRecorder(
-      createActivePlanPersistence(createActivePlanStore(db), () => {}),
+      createActivePlanPersistence(createActivePlanStore(db)),
     );
     expect(restarted.getActivePlansSnapshot()).toEqual(first.getActivePlansSnapshot());
   });
@@ -158,15 +156,14 @@ describe('activePlanStore', () => {
       read: () => { throw new Error('disk gone'); },
       write: () => { throw new Error('disk gone'); },
     };
-    const onSaved = vi.fn();
-    const recorder = new DeferredObjectiveActivePlanRecorder(createActivePlanPersistence(failing, onSaved));
+    const recorder = new DeferredObjectiveActivePlanRecorder(createActivePlanPersistence(failing));
     expect(recorder.getActivePlansSnapshot().plansByDeviceId).toEqual({});
     recorder.markPending({
       deviceId: 'heater', deviceName: 'Heater', objectiveKind: 'temperature',
       targetValue: 65, deadlineAtMs: 6 * HOUR_MS, enforcement: 'soft',
     }, HOUR_MS);
     expect(recorder.flushIfDirty()).toBe(true);
-    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(recorder.getActivePlan('heater')).toBeDefined();
     expect(store.read()).toBeNull();
   });
 });

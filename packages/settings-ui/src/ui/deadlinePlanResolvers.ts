@@ -8,12 +8,10 @@ import type {
 } from '../../../contracts/src/objectiveProfileTypes.ts';
 import type {
   ObservedDeviceState,
-  ObservedStateOfCharge,
   ObservedStateOfChargeProbe,
   TemperatureObservedProbe,
 } from '../../../contracts/src/types.ts';
-import { hasObservedTemperature } from '../../../shared-domain/src/temperatureObservedState.ts';
-import { hasObservedStateOfCharge } from '../../../shared-domain/src/stateOfChargeObservedState.ts';
+import { resolveCurrentValue } from '../../../shared-domain/src/smartTaskRowFacts.ts';
 import type {
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanSpeedMode,
@@ -37,60 +35,19 @@ export type DeadlineProgress = {
   unit: DeferredObjectiveUnit;
 };
 
-/**
- * The percentage a present SoC bag stands behind, or `null` when it stands behind
- * none. The raw report never reaches here: `/ui_devices` serves the level alone,
- * so there is no carry-forward percentage to mistake for the device's charge.
- */
-const observedStateOfChargePercent = (
-  stateOfCharge: ObservedStateOfCharge,
-): number | null => (
-  stateOfCharge.level.kind === 'known' ? stateOfCharge.level.percent : null
-);
-
-// Progress comes from the device's live reading and nothing else, which is also
-// the only thing the runtime reads (`resolveObjectiveProgress`). With no reading
-// the runtime reports the task blocked (`objective_missing_temperature` /
-// `objective_progress_stale`), so the page shows `no_current_reading`. The learned
-// profile's last sample is not a stand-in: it is an older reading of the same
-// absent thing, and drawing a trajectory from it put the page on track for a task
-// the runtime had stopped.
-export const resolveProgress = (
-  // Probe-widened: the live reading (temperature or SoC) rides on the
-  // `/ui_devices` snapshot the base type omits; `hasObservedTemperature` /
-  // `hasObservedStateOfCharge` narrow it (present implies finite). Widened onto
-  // the observed base, not the decorated snapshot: no descriptor field is read
-  // here. SoC is the RESOLVED probe — the payload serves the level, so declaring
-  // the transport's bag would let a `report.percent` read compile and then find
-  // `undefined` at runtime.
-  device: ObservedDeviceState & TemperatureObservedProbe & ObservedStateOfChargeProbe,
-  // An energy task reads no device reading: `resolveEnergyProgress`.
+const resolveLevelProgress = (
+  value: number | null,
   objective: Exclude<DeferredObjectiveSettingsEntry, DeferredObjectiveEnergySettingsEntry>,
-  progressDirection: 'increasing' | 'decreasing' | 'unknown',
+  direction: 'increasing' | 'decreasing' | 'unknown',
 ): DeadlineProgress | null => {
+  if (!isFiniteNumber(value)) return null;
   if (objective.kind === 'temperature') {
-    if (!hasObservedTemperature(device) || progressDirection === 'unknown') return null;
-    return buildTemperatureProgress(
-      device.temperature.currentTemperature,
-      objective.targetTemperatureC,
-      progressDirection,
-    );
+    return direction === 'unknown' ? null : buildTemperatureProgress(value, objective.targetTemperatureC, direction);
   }
-
-  // `level`, never the raw report. `hasObservedStateOfCharge` proves only that the
-  // bag exists, so reading the raw percentage rendered a departed car's charge as
-  // "now" for a charger whose level had gone to `not_connected`.
-  //
-  // The trailing `isFiniteNumber` covers the `null` of a bag with no known level,
-  // and keeps a junk percentage off the page (see the regression lock in
-  // `deadlinePlan.test.ts`).
-  if (!hasObservedStateOfCharge(device)) return null;
-  const percent = observedStateOfChargePercent(device.stateOfCharge);
-  if (!isFiniteNumber(percent)) return null;
   return {
-    currentValue: Math.min(100, Math.max(0, percent)),
+    currentValue: Math.min(100, Math.max(0, value)),
     progressDirection: 'increasing',
-    remainingUnits: Math.max(0, objective.targetPercent - percent),
+    remainingUnits: Math.max(0, objective.targetPercent - value),
     targetValue: objective.targetPercent,
     unit: '%',
   };
@@ -129,7 +86,7 @@ export const resolveTaskProgress = (
 ): DeadlineProgress | null => (
   objective.kind === 'energy'
     ? resolveEnergyProgress(objective, activePlan)
-    : resolveProgress(device, objective, activePlan.progressDirection)
+    : resolveLevelProgress(resolveCurrentValue(device, activePlan), objective, activePlan.progressDirection)
 );
 
 function buildTemperatureProgress(

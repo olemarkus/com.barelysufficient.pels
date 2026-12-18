@@ -1,3 +1,4 @@
+import { ActivePlanLiveReports, type ActivePlanLiveReportPorts } from './activePlanLiveReports';
 import { allocatedTaskPlan } from './taskEvaluation';
 import { resolveLiveCompletion, sameLiveCompletion } from './activePlanDiagnosticReason';
 import {
@@ -157,7 +158,12 @@ export class DeferredObjectiveActivePlanRecorder {
 
   private dirty = false;
 
-  constructor(private readonly deps: ActivePlanPersistDeps) {
+  readonly liveReports: ActivePlanLiveReports | undefined;
+
+  constructor(private readonly deps: ActivePlanPersistDeps, liveReportPorts?: ActivePlanLiveReportPorts) {
+    this.liveReports = liveReportPorts && new ActivePlanLiveReports(
+      () => this.getPlanningSnapshot(), liveReportPorts,
+    );
     const loaded = deps.load();
     this.plans = loaded ? { ...loaded.plansByDeviceId } : {};
     const constructedAtMs = Date.now();
@@ -175,6 +181,7 @@ export class DeferredObjectiveActivePlanRecorder {
       if (existing.deviceName !== seed.deviceName) {
         this.plans[seed.deviceId] = { ...existing, deviceName: seed.deviceName };
         this.dirty = true;
+        this.liveReports?.request();
       }
       return;
     }
@@ -187,6 +194,7 @@ export class DeferredObjectiveActivePlanRecorder {
     // the replacement is not wrongly treated as "already settled this hour".
     this.lastScheduleSettledHourMs.delete(seed.deviceId);
     this.dirty = true;
+    this.liveReports?.request();
     if (!seed.preparation && previousPlanStatus !== null) {
       this.deps.onRevisionWritten?.({
         eventType: 'pending_written',
@@ -211,6 +219,7 @@ export class DeferredObjectiveActivePlanRecorder {
     this.lastSeenAtMs.delete(deviceId);
     this.lastScheduleSettledHourMs.delete(deviceId);
     this.dirty = true;
+    this.liveReports?.request();
   }
 
   // Per-cycle observation. Reads `horizonPlan` from each diagnostic and updates
@@ -224,6 +233,7 @@ export class DeferredObjectiveActivePlanRecorder {
       this.observeDiagnostic(diag, nowMs);
     }
     this.dropExpiredAndAbandoned(nowMs);
+    this.liveReports?.request();
   }
 
   private observeDiagnostic(diag: DeferredObjectiveDiagnostic, nowMs: number): void {
@@ -367,7 +377,7 @@ export class DeferredObjectiveActivePlanRecorder {
     const created = createPlanFromDiagnostic(diag, signature, nowMs);
     this.plans[diag.deviceId] = created;
     this.dirty = true;
-    this.emit({
+    emitDeferredDebug({
       event: 'active_plan_revision_pending',
       deviceId: diag.deviceId,
       reason: 'awaiting_horizon_plan',
@@ -433,7 +443,7 @@ export class DeferredObjectiveActivePlanRecorder {
       ...written, authority: bindDeviceAuthority(diag.deviceId, revision, diag.allocation),
     };
     this.dirty = true;
-    this.emit({
+    emitDeferredDebug({
       event: 'active_plan_revision_written',
       deviceId: diag.deviceId,
       revision: 1,
@@ -638,7 +648,7 @@ export class DeferredObjectiveActivePlanRecorder {
         : [latest, ...(current.history ?? [])].slice(0, MAX_HISTORY_REVISIONS),
     };
     this.dirty = true;
-    this.emit({
+    emitDeferredDebug({
       event: 'active_plan_revision_written',
       deviceId: diag.deviceId,
       revision: revision.revision,
@@ -698,15 +708,12 @@ export class DeferredObjectiveActivePlanRecorder {
     this.lastSeenAtMs.delete(deviceId);
     this.lastScheduleSettledHourMs.delete(deviceId);
     this.dirty = true;
-    this.emit({ event: 'active_plan_dropped', deviceId, reason });
+    emitDeferredDebug({ event: 'active_plan_dropped', deviceId, reason });
   }
 
   flushIfDirty(): boolean {
     if (!this.dirty) return false;
-    this.deps.save({
-      version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
-      plansByDeviceId: { ...this.plans },
-    });
+    this.deps.save(this.getPlanningSnapshot());
     this.dirty = false;
     return true;
   }
@@ -721,6 +728,14 @@ export class DeferredObjectiveActivePlanRecorder {
     return publicActivePlans(this.getPlanningSnapshot());
   }
 
+  getLiveReport() {
+    return this.liveReports?.read();
+  }
+
+  onLiveDeviceObservation(deviceId: string): void {
+    if (this.plans[deviceId]) this.liveReports?.requestForObservation();
+  }
+
   getPlanningSnapshot(): RecordedDevicePlans {
     return {
       version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
@@ -728,9 +743,6 @@ export class DeferredObjectiveActivePlanRecorder {
     };
   }
 
-  private emit(payload: Record<string, unknown>): void {
-    emitDeferredDebug(payload);
-  }
 }
 
 function allocationChangedSince(

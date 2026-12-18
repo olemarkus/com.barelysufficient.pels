@@ -9,6 +9,11 @@ import type { ResolvedDeferredObjectiveActivePlansV2 } from '../../contracts/src
 // WebView reloads.
 
 const bumpPlanSurfaceMock = vi.fn();
+const readBootstrap = vi.fn();
+vi.mock('../src/ui/homey.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/ui/homey.ts')>(),
+  callApi: () => readBootstrap(),
+}));
 
 vi.mock('../src/ui/planRedesign.ts', async () => {
   const actual = await vi.importActual<typeof import('../src/ui/planRedesign.ts')>(
@@ -23,8 +28,11 @@ vi.mock('../src/ui/planRedesign.ts', async () => {
 import {
   coerceDeferredObjectiveActivePlans,
   applyDeferredObjectiveActivePlansPush,
+  applySmartTaskBootstrap,
+  captureSmartTaskSession,
+  hasFinishedSmartTask,
 } from '../src/ui/deferredObjectiveActivePlans.ts';
-import { state } from '../src/ui/state.ts';
+import { currentSmartTaskRoster, hasActiveDeadlineObjective, state } from '../src/ui/state.ts';
 
 const planFor = (deviceId: string, revision: number): ResolvedDeferredObjectiveActivePlansV2 => ({
   version: 2,
@@ -36,6 +44,7 @@ const planFor = (deviceId: string, revision: number): ResolvedDeferredObjectiveA
       deviceId,
       deviceName: 'Test EV',
       objectiveKind: 'ev_soc',
+      observedValue: 37,
       targetValue: 80,
       deadlineAtMs: 0,
       startedAtMs: 0,
@@ -176,4 +185,57 @@ describe('applyDeferredObjectiveActivePlansPush', () => {
     expect(state.deferredObjectiveActivePlans).toBeNull();
     expect(bumpPlanSurfaceMock).toHaveBeenCalledTimes(1);
   });
+});
+
+it('keeps the accepted plans and roster together across out-of-order reads and pushes', () => {
+  const opening = captureSmartTaskSession();
+  const oldRoster = { objectivesByDeviceId: { 'ev-1': {
+    kind: 'ev_soc', enabled: true, deadlineAtMs: 2000, enforcement: 'soft', targetPercent: 80,
+  } } };
+  const old = {
+    ...planFor('ev-1', 1),
+    liveUpdate: { sessionId: 'original', sequence: 1, roster: oldRoster },
+  };
+  const emptyRoster = { objectivesByDeviceId: {} };
+  applySmartTaskBootstrap(old, opening);
+  const oldRequest = captureSmartTaskSession();
+  state.deferredObjectiveSettings = currentSmartTaskRoster()!;
+  expect(hasActiveDeadlineObjective('ev-1', 1000)).toBe(true);
+  const ended = {
+    version: 2, plansByDeviceId: {},
+    liveUpdate: { sessionId: 'original', sequence: 2, roster: emptyRoster },
+  };
+  const current = state.deferredObjectiveActivePlans;
+  expect(hasFinishedSmartTask(current, current)).toBe(false);
+  expect(applyDeferredObjectiveActivePlansPush(ended)).toBe(true);
+  expect(hasFinishedSmartTask(current, state.deferredObjectiveActivePlans)).toBe(true);
+  applySmartTaskBootstrap(old, oldRequest);
+  expect(currentSmartTaskRoster()).toEqual(emptyRoster);
+  expect(hasActiveDeadlineObjective('ev-1', 1000)).toBe(false);
+  expect(state.deferredObjectiveActivePlans?.plansByDeviceId).toEqual({});
+
+  applySmartTaskBootstrap({
+    ...ended, liveUpdate: { sessionId: 'restarted', sequence: 1, roster: null },
+  }, oldRequest);
+  applySmartTaskBootstrap(old, oldRequest);
+  expect(currentSmartTaskRoster()).toBeNull();
+  expect(state.deferredObjectiveActivePlans?.plansByDeviceId).toEqual({});
+});
+
+it('reconfirms a restart when the initial read races a pushed session', async () => {
+  vi.resetModules();
+  const reports = await import('../src/ui/deferredObjectiveActivePlans.ts');
+  const { state: fresh } = await import('../src/ui/state.ts');
+  const roster = { objectivesByDeviceId: {} };
+  const make = (sessionId: string, sequence: number) => ({
+    version: 2, plansByDeviceId: {}, liveUpdate: { sessionId, sequence, roster },
+  });
+  const session = reports.captureSmartTaskSession();
+  readBootstrap.mockReset().mockResolvedValue({ deferredObjectiveActivePlans: make('new', 1) });
+  expect(reports.applyDeferredObjectiveActivePlansPush(make('new', 2))).toBe(false);
+  reports.applySmartTaskBootstrap(make('old', 11), session);
+  await vi.waitFor(() => {
+    expect(fresh.deferredObjectiveActivePlans?.liveUpdate).toMatchObject({ sessionId: 'new', sequence: 2 });
+  });
+  expect(readBootstrap).toHaveBeenCalledTimes(2);
 });

@@ -14,7 +14,7 @@
  * own damage and is deleted as read (`lib/store/jsonRowTable.ts`).
  */
 import type {
-  DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlansV2,
+  DeferredObjectiveActivePlanV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../../logging/logger';
@@ -30,7 +30,7 @@ import type { UserdataDatabase } from '../../store/userdataDatabase';
 import { normalizeError } from '../../utils/errorUtils';
 import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING } from '../../utils/settingsKeys';
 import { readDeviceAuthority } from './activePlanAuthority';
-import { publicActivePlans, publicDevicePlan, type DevicePlanAuthority, type RecordedDevicePlans,
+import { publicDevicePlan, type DevicePlanAuthority, type RecordedDevicePlans,
   type RecordedDevicePlan } from './deviceCommitment';
 import type { ActivePlanPersistDeps } from './activePlanRevisionBuild';
 import {
@@ -169,12 +169,9 @@ export const importLegacyActivePlans = (settings: SettingsPort, store: ActivePla
  * The recorder's load/save through `store`. A load that cannot read the store
  * seeds zero plans (the next plan cycle re-derives the live ones from
  * diagnostics); a save that cannot write is said and the recorder carries on.
- * `onSaved` hears every save attempt with the plans the recorder now holds,
- * which is what the settings UI is pushed.
  */
 export const createActivePlanPersistence = (
   store: ActivePlanStore,
-  onSaved: (plans: DeferredObjectiveActivePlansV2) => void,
 ): Pick<ActivePlanPersistDeps, 'load' | 'save'> => ({
   load: () => {
     try {
@@ -189,11 +186,6 @@ export const createActivePlanPersistence = (
       store.write(plans);
     } catch (error) {
       storeLogger.error({ event: 'deferred_objective_active_plans_persist_failed', err: normalizeError(error) });
-    }
-    try {
-      onSaved(publicActivePlans(plans));
-    } catch (error) {
-      storeLogger.error({ event: 'deferred_objective_active_plans_push_failed', err: normalizeError(error) });
     }
   },
 });

@@ -147,6 +147,7 @@ export function observeOwningHomeDeviceEvidence(
 ): void {
   const owner = router?.getOwningHomeRouteForDevice(deviceId)?.hooks ?? requirePlanService(ctx);
   owner.observeDeviceEvidence(deviceId);
+  ctx.deferredObjectiveActivePlanRecorder?.onLiveDeviceObservation(deviceId);
 }
 
 export { ExternalOffHoldDetection } from '../lib/observer/externalOffHoldDetection';

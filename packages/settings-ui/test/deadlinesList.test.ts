@@ -699,34 +699,42 @@ const importFreshDeadlinesList = async (): Promise<typeof import('../src/ui/dead
   return import('../src/ui/deadlinesList.ts');
 };
 
-it('retries a failed list refresh on an identical hold push and detects a removed plan', async () => {
-  const { deadlinesListHoldChanged, refreshDeadlinesList } = await importFreshDeadlinesList();
-  const { state } = await import('../src/ui/state.ts');
+it('uses the next live report after an unavailable roster without restarting an in-flight load', async () => {
+  const { refreshDeadlinesList } = await importFreshDeadlinesList();
+  const { applyDeferredObjectiveActivePlansPush } = await import('../src/ui/deferredObjectiveActivePlans.ts');
   const held = buildActivePlans([buildPlan({})]);
-  held.plansByDeviceId.dev_a!.report.pause = 'temperature_hold';
-  document.body.innerHTML = '<div id="deadlines-list-root"></div>';
-  let available = false;
+  const plan = held.plansByDeviceId.dev_a!;
+  plan.report.pause = 'temperature_hold';
+  if (plan.objectiveKind !== 'energy') plan.observedValue = 19;
+  document.body.innerHTML = '<div id="deadlines-panel"><div id="deadlines-list-root"></div></div>';
+  const unavailable = {
+    ...buildActivePlans([]), liveUpdate: { sessionId: 'live', sequence: 1, roster: null },
+  };
+  let reads = 0;
   callApiMock.mockImplementation(async (_method: string, path: string) => {
-    if (path === SETTINGS_UI_DEVICES_PATH) return { devices: [] };
-    if (path === SETTINGS_UI_BOOTSTRAP_PATH) return {
-      deferredObjectives: available ? buildObjectiveSettings({ dev_a: enabledTemperatureEntry }) : null,
-      deferredObjectiveActivePlans: held,
-    };
+    if (path === SETTINGS_UI_DEVICES_PATH) return { devices };
+    if (path === SETTINGS_UI_BOOTSTRAP_PATH) {
+      reads += 1;
+      return { deferredObjectives: null, deferredObjectiveActivePlans: unavailable };
+    }
     return null;
   });
+  vi.useFakeTimers({ now: T0 });
   try {
-    state.deferredObjectiveActivePlans = held;
-    const loading = refreshDeadlinesList();
-    expect(deadlinesListHoldChanged()).toBe(false);
-    await loading;
-    expect(deadlinesListHoldChanged()).toBe(true);
-    available = true;
     await refreshDeadlinesList();
-    expect(deadlinesListHoldChanged()).toBe(false);
-    state.deferredObjectiveActivePlans = buildActivePlans([]);
-    expect(deadlinesListHoldChanged()).toBe(true);
+    const roster = buildObjectiveSettings({ dev_a: enabledTemperatureEntry });
+    expect(applyDeferredObjectiveActivePlansPush({
+      ...held, liveUpdate: { sessionId: 'live', sequence: 2, roster },
+    })).toBe(true);
+    expect(document.body.textContent).toContain('temperature hold');
+    expect(document.body.textContent).toContain('19');
+    expect(applyDeferredObjectiveActivePlansPush({
+      ...buildActivePlans([]), liveUpdate: { sessionId: 'live', sequence: 3, roster: buildObjectiveSettings({}) },
+    })).toBe(true);
+    expect(document.body.textContent).not.toContain('temperature hold');
+    expect(reads).toBe(1);
   } finally {
-    state.deferredObjectiveActivePlans = null;
+    vi.useRealTimers();
     callApiMock.mockReset();
     document.body.replaceChildren();
   }

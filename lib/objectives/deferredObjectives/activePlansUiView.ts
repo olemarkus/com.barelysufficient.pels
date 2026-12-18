@@ -1,3 +1,5 @@
+import type { DeviceSurfaces } from '../../../packages/contracts/src/deviceSurfaces';
+import { resolveCurrentValue } from '../../../packages/shared-domain/src/smartTaskRowFacts';
 import type {
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanV1,
@@ -92,15 +94,18 @@ export function assembleActivePlansUiView(
   history: Pick<DeferredObjectivePlanHistoryRecorder, 'getInProgressTrajectory'> | undefined,
   readDeliveredEnergy: DeliveredEnergyReader,
   hasTemperatureHold: (deviceId: string) => boolean,
-  simulation = false,
+  snapshot: { simulation: boolean; devices: readonly DeviceSurfaces[] } = { simulation: false, devices: [] },
 ): ResolvedDeferredObjectiveActivePlansV2 {
+  const devices = new Map(snapshot.devices.map((device) => [device.id, device]));
   const plansByDeviceId = Object.fromEntries(reports.map(({ plan, run, identity, credit }) => {
     const trajectory = history?.getInProgressTrajectory(plan.deviceId, run) ?? null;
     const resolved = toResolvedActivePlan(
       plan, (id, deadline) => readDeliveredEnergy(id, deadline, identity), trajectory,
-      hasTemperatureHold(plan.deviceId), simulation,
+      hasTemperatureHold(plan.deviceId), snapshot.simulation,
     );
-    return [plan.deviceId, credit ? { ...resolved, ...credit } : resolved];
+    const reading = resolved.objectiveKind === 'energy'
+      ? {} : { observedValue: resolveCurrentValue(devices.get(plan.deviceId), resolved) };
+    return [plan.deviceId, { ...resolved, ...reading, ...credit }];
   }));
   return { version: 2, plansByDeviceId };
 }
