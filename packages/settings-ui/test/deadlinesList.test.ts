@@ -5,7 +5,9 @@ import { resolveDeadlinesHistoryEntries, resolveDeadlinesListCards } from '../sr
 import {
   type SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../../contracts/src/deferredObjectivePlanHistory.ts';
-import { SETTINGS_UI_DEFERRED_OBJECTIVE_HISTORY_PATH } from '../../contracts/src/settingsUi/paths.ts';
+import {
+  SETTINGS_UI_BOOTSTRAP_PATH, SETTINGS_UI_DEFERRED_OBJECTIVE_HISTORY_PATH, SETTINGS_UI_DEVICES_PATH,
+} from '../../contracts/src/settingsUi/paths.ts';
 import type {
   DeferredObjectiveActivePlanV1,
   ResolvedDeferredObjectiveActivePlansV2,
@@ -696,6 +698,39 @@ const importFreshDeadlinesList = async (): Promise<typeof import('../src/ui/dead
   vi.resetModules();
   return import('../src/ui/deadlinesList.ts');
 };
+
+it('retries a failed list refresh on an identical hold push and detects a removed plan', async () => {
+  const { deadlinesListHoldChanged, refreshDeadlinesList } = await importFreshDeadlinesList();
+  const { state } = await import('../src/ui/state.ts');
+  const held = buildActivePlans([buildPlan({})]);
+  held.plansByDeviceId.dev_a!.controlPause = 'temperature_hold';
+  document.body.innerHTML = '<div id="deadlines-list-root"></div>';
+  let available = false;
+  callApiMock.mockImplementation(async (_method: string, path: string) => {
+    if (path === SETTINGS_UI_DEVICES_PATH) return { devices: [] };
+    if (path === SETTINGS_UI_BOOTSTRAP_PATH) return {
+      deferredObjectives: available ? buildObjectiveSettings({ dev_a: enabledTemperatureEntry }) : null,
+      deferredObjectiveActivePlans: held,
+    };
+    return null;
+  });
+  try {
+    state.deferredObjectiveActivePlans = held;
+    const loading = refreshDeadlinesList();
+    expect(deadlinesListHoldChanged()).toBe(false);
+    await loading;
+    expect(deadlinesListHoldChanged()).toBe(true);
+    available = true;
+    await refreshDeadlinesList();
+    expect(deadlinesListHoldChanged()).toBe(false);
+    state.deferredObjectiveActivePlans = buildActivePlans([]);
+    expect(deadlinesListHoldChanged()).toBe(true);
+  } finally {
+    state.deferredObjectiveActivePlans = null;
+    callApiMock.mockReset();
+    document.body.replaceChildren();
+  }
+});
 
 const renderHistoryThroughRefresh = async (
   refreshDeadlinesHistory: () => Promise<void>,

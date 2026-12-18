@@ -119,7 +119,7 @@ import {
 import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
 import { reloadSetupIntentIfChanged } from './setupIntent.ts';
 import { reloadSetupMessageIfChanged } from './setupMessage.ts';
-import { refreshDeadlinesHistory, refreshDeadlinesList } from './deadlinesList.ts';
+import { deadlinesListHoldChanged, refreshDeadlinesHistory, refreshDeadlinesList } from './deadlinesList.ts';
 import { loadDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
 import { applyDeferredObjectiveActivePlansPush } from './deferredObjectiveActivePlans.ts';
 import { handleWeatherAdvisorSettingsChanged } from './weatherInsight.ts';
@@ -470,8 +470,8 @@ export const handleDeferredObjectiveRosterUpdated = (): void => reloadObjectiveR
  */
 export const handleDeferredObjectiveActivePlansUpdated = (payload: unknown): void => {
   invalidateDeferredObjectiveHistoryRead();
-  const holdChanged = applyDeferredObjectiveActivePlansPush(payload);
-  if (holdChanged && isPanelVisible('#deadlines-panel')) {
+  applyDeferredObjectiveActivePlansPush(payload);
+  if (isPanelVisible('#deadlines-panel') && deadlinesListHoldChanged()) {
     runLoggedTask(refreshDeadlinesList(), 'Failed to refresh deadlines list', 'smartTaskHoldChanged');
   }
   // A run that ended can extend or break a miss streak on the Overview row.

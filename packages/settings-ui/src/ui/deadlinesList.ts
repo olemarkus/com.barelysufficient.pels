@@ -17,6 +17,7 @@ import { readDeferredObjectiveHistory } from './deferredObjectiveHistoryRead.ts'
 import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
 import type { DeferredObjectiveRoster } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import type {
+  OverviewDeferredObjectiveActivePlans,
   ResolvedDeferredObjectiveActivePlansV2,
   ResolvedDeferredObjectiveActivePlanV1,
 } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
@@ -264,6 +265,25 @@ const ensureDeviceFilterInitialized = (): void => {
 let refreshGeneration = 0;
 let historyRefreshGeneration = 0;
 
+// The list loads independently of Overview. Compare pushes with what the list
+// actually loaded so a failed refresh can be retried on the next push.
+let listedTemperatureHolds: ReadonlySet<string> | null = null;
+
+const heldDeviceIds = (plans: OverviewDeferredObjectiveActivePlans | null): Set<string> => new Set(
+  Object.entries(plans?.plansByDeviceId ?? {}).flatMap(([id, plan]) => (
+    plan.controlPause === 'temperature_hold' ? [id] : []
+  )),
+);
+
+export const deadlinesListHoldChanged = (): boolean => {
+  const plans = state.deferredObjectiveActivePlans;
+  if (!plans) return false;
+  const listed = listedTemperatureHolds;
+  if (!listed) return true;
+  const current = heldDeviceIds(plans);
+  return current.size !== listed.size || [...current].some((id) => !listed.has(id));
+};
+
 const renderHistorySurface = (
   surface: HTMLElement,
   entries: ResolvedDeferredObjectivePlanHistoryEntry[],
@@ -319,6 +339,8 @@ export const refreshDeadlinesList = async (): Promise<void> => {
   mountDeyeDischargeHold();
   void refreshModePreparation();
   const generation = ++refreshGeneration;
+  // Coalesce identical pushes while this load is in flight.
+  listedTemperatureHolds = heldDeviceIds(state.deferredObjectiveActivePlans);
   renderDeadlinesList(surface, { status: 'loading' }, listActions);
 
   // Coordinate the active list's empty state with the (independently fetched)
@@ -376,9 +398,11 @@ export const refreshDeadlinesList = async (): Promise<void> => {
       Date.now(),
     );
     renderActiveReady();
+    listedTemperatureHolds = heldDeviceIds(bootstrap.deferredObjectiveActivePlans);
   } catch (error) {
     await logSettingsError('Failed to load deadlines list', error, 'refreshDeadlinesList');
     if (generation !== refreshGeneration) return;
+    listedTemperatureHolds = null;
     renderDeadlinesList(surface, {
       status: 'error',
       message: SMART_TASK_LIST_LOAD_ERROR_COPY,

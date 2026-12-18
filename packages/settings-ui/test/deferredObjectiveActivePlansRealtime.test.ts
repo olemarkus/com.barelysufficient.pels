@@ -143,17 +143,6 @@ describe('coerceDeferredObjectiveActivePlans', () => {
 });
 
 describe('applyDeferredObjectiveActivePlansPush', () => {
-  it('signals a list refresh only on entering and leaving a hold', () => {
-    const raw = planFor('heater', 1);
-    const held = { ...raw, plansByDeviceId: {
-      heater: { ...raw.plansByDeviceId.heater, controlPause: 'temperature_hold' },
-    } };
-    expect(applyDeferredObjectiveActivePlansPush(raw)).toBe(false);
-    expect(applyDeferredObjectiveActivePlansPush(held)).toBe(true);
-    expect(applyDeferredObjectiveActivePlansPush(held)).toBe(false);
-    expect(applyDeferredObjectiveActivePlansPush(raw)).toBe(true);
-  });
-
   it('applies the pushed plans to state and repaints the plan surface, without a read', () => {
     applyDeferredObjectiveActivePlansPush(planFor('ev-1', 3));
     expect(state.deferredObjectiveActivePlans?.plansByDeviceId['ev-1']?.latest?.revision).toBe(3);

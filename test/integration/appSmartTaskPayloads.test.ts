@@ -1,4 +1,6 @@
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import {
+  bindLegacyUserObjectiveRepository, UNAVAILABLE_USER_OBJECTIVES,
+} from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import { describe, expect, it } from 'vitest';
 import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
@@ -74,6 +76,7 @@ const buildHistoryEntry = (
 });
 
 type Recorders = {
+  rosterUnavailable?: boolean;
   activePlans?: DeferredObjectiveActivePlansV2 | null;
   history?: DeferredObjectivePlanHistoryV7;
   trajectoryByDeviceId?: Record<string, ReturnType<DeferredObjectivePlanHistoryRecorder['getInProgressTrajectory']>>;
@@ -136,7 +139,7 @@ const buildPayloads = (
     getKeys: () => [...goals.keys()], get: (key) => goals.get(key), set: () => undefined, unset: () => undefined,
   });
   const ctx: SmartTaskPayloadsContext = {
-    readUserObjectiveStore: () => userObjectives,
+    readUserObjectiveStore: () => options.rosterUnavailable ? UNAVAILABLE_USER_OBJECTIVES : userObjectives,
     deferredObjectiveActivePlanRecorder: activePlanRecorder,
     deferredObjectivePlanHistoryRecorder: options.wireHistoryRecorder === false ? undefined : historyRecorder,
     deferredObjectiveEnergyDelivery: new EnergyTaskDeliveryTracker(
@@ -151,6 +154,12 @@ const buildPayloads = (
 };
 
 describe('AppSmartTaskPayloads.getDeferredObjectiveActivePlansUiPayload', () => {
+  it('distinguishes an unavailable roster from an empty plan view', () => {
+    const activePlans: DeferredObjectiveActivePlansV2 = { version: 2, plansByDeviceId: {} };
+    expect(buildPayloads({ activePlans }).getDeferredObjectiveActivePlansUiPayload()).toEqual(activePlans);
+    expect(buildPayloads({ activePlans, rosterUnavailable: true }).getDeferredObjectiveActivePlansUiPayload()).toBeNull();
+  });
+
   it('stitches the live in-progress trajectory onto a running plan', () => {
     const payload = buildPayloads({
       activePlans: { version: 2, plansByDeviceId: { 'dev-1': buildActivePlan() } },

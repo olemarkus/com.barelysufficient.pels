@@ -103,12 +103,7 @@ export const coerceDeferredObjectiveActivePlans = (
 // without it the Overview device-card EV state line would show the
 // pre-revision schedule until the WebView reloads. A payload that is not an
 // active-plans view clears the state, as a malformed bootstrap value does.
-export const applyDeferredObjectiveActivePlansPush = (payload: unknown): boolean => {
-  const previous = state.deferredObjectiveActivePlans?.plansByDeviceId;
-  const plans = coerceDeferredObjectiveActivePlans(payload);
-  state.deferredObjectiveActivePlans = plans;
+export const applyDeferredObjectiveActivePlansPush = (payload: unknown): void => {
+  state.deferredObjectiveActivePlans = coerceDeferredObjectiveActivePlans(payload);
   bumpPlanSurface();
-  return Object.entries(plans?.plansByDeviceId ?? {}).some(([id, plan]) => (
-    plan.controlPause !== previous?.[id]?.controlPause
-  ));
 };

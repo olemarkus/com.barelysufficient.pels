@@ -74,10 +74,9 @@ function groupedUserReport(record: RecordedDevicePlan, entry: StoredObjectiveEnt
 
 /** Join the current user goal to its committed projection before reading progress. */
 export function userPlanReports(
-  snapshot: RecordedDevicePlans, roster: DeferredObjectiveRosterRead,
+  snapshot: RecordedDevicePlans, roster: Extract<DeferredObjectiveRosterRead, { status: 'resolved' }>,
   readPreference: (deviceId: string) => ChargingContinuityPreference,
 ): readonly UserPlanReport[] {
-  if (roster.status === 'unavailable') return [];
   return Object.entries(roster.settings.objectivesByDeviceId).flatMap(([deviceId, entry]) => {
     if (!entry.enabled || entry.preparation) return [];
     const record = snapshot.plansByDeviceId[deviceId];
