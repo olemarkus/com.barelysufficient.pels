@@ -98,7 +98,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       energyApi,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -135,7 +135,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       energyApi,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -161,7 +161,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       energyApi,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -195,7 +195,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       energyApi,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -232,7 +232,7 @@ describe('Homey price service', () => {
       sinks({ structuredLog: structuredLog as unknown as PriceServiceLoggingSinks['structuredLog'] }),
       () => timeZone,
       energyApi,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -260,7 +260,7 @@ describe('Homey price service', () => {
       sinks({ structuredLog: structuredLog as unknown as PriceServiceLoggingSinks['structuredLog'] }),
       () => timeZone,
       energyApi,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -290,7 +290,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       noHomeyEnergyPrices,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -327,7 +327,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       noHomeyEnergyPrices,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -378,7 +378,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       noHomeyEnergyPrices,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -411,7 +411,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       noHomeyEnergyPrices,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -445,7 +445,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       noHomeyEnergyPrices,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -496,7 +496,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       energyApi,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -551,7 +551,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       energyApi,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -598,7 +598,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       energyApi,
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
     );
@@ -673,7 +673,7 @@ describe('Homey price service', () => {
       sinks(overrides),
       () => timeZone,
       ({ fetchDynamicElectricityPrices: vi.fn().mockResolvedValue([]) }),
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       homeyWebApiGet,
     );
@@ -935,7 +935,7 @@ describe('Homey price service', () => {
       sinks(),
       () => timeZone,
       ({ fetchDynamicElectricityPrices: vi.fn().mockResolvedValue([]) }),
-      createPriceDataStore(mockHomeyInstance.settings, priceCache),
+      createPriceDataStore(priceCache),
       () => ({}),
       webApiGet,
     );

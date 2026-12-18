@@ -14,7 +14,9 @@ import {
   MockDriver,
   setAutoEnableMockDevices,
 } from '../mocks/homey';
-import { createApp, cleanupApps, getLatestTargetSnapshotForTests, reportPowerAgain } from '../utils/appTestUtils';
+import {
+  createApp, cleanupApps, getLatestTargetSnapshotForTests, reportPowerAgain, seedStoredPriceCacheForTests,
+} from '../utils/appTestUtils';
 import { fixtureDeviceReason, reasonText } from '../utils/deviceReasonTestUtils';
 import { buildPlanInputDevice, buildPlanMeta, buildPlanDevice } from '../utils/planTestUtils';
 import { capturePlanBuilderStructuredLog } from '../helpers/planBuilderLogCapture';
@@ -3017,7 +3019,7 @@ describe('Dry run mode', () => {
       const total = hour === 3 ? 20 : 50; // Hour 3 is cheap
       hourlyTotals.push({ startsAt: date.toISOString(), total });
     }
-    mockHomeyInstance.settings.set('combined_prices', {
+    seedStoredPriceCacheForTests('combined_prices', {
       prices: hourlyTotals.map((p) => ({
         startsAt: p.startsAt,
         total: p.total,
@@ -3106,11 +3108,11 @@ describe('Dry run mode', () => {
     const now = new Date();
     now.setMinutes(0, 0, 0);
     const nextHour = new Date(now.getTime() + 60 * 60 * 1000);
-    mockHomeyInstance.settings.set('electricity_prices', [
+    seedStoredPriceCacheForTests('spot_prices', [
       { startsAt: now.toISOString(), total: 10, currency: 'NOK' },
       { startsAt: nextHour.toISOString(), total: 100, currency: 'NOK' },
     ]);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('grid_tariff', []);
 
     const app = createApp();
     await app.onInit();
@@ -3197,11 +3199,11 @@ describe('Dry run mode', () => {
     const now = new Date();
     now.setMinutes(0, 0, 0);
     const nextHour = new Date(now.getTime() + 60 * 60 * 1000);
-    mockHomeyInstance.settings.set('electricity_prices', [
+    seedStoredPriceCacheForTests('spot_prices', [
       { startsAt: now.toISOString(), total: 10, currency: 'NOK' },
       { startsAt: nextHour.toISOString(), total: 100, currency: 'NOK' },
     ]);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('grid_tariff', []);
 
     const app = createApp();
     await app.onInit();

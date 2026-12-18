@@ -1,12 +1,6 @@
-import {
-  createDailyBudgetStateStore,
-  importLegacyDailyBudgetState,
-} from '../../lib/dailyBudget/dailyBudgetStateStore';
-import { resetDailyBudgetLearningState } from '../../lib/dailyBudget/dailyBudgetLearningReset';
+import { createDailyBudgetStateStore } from '../../lib/dailyBudget/dailyBudgetStateStore';
 import type { DailyBudgetState } from '../../lib/dailyBudget/dailyBudgetTypes';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
-import { DAILY_BUDGET_STATE } from '../../lib/utils/settingsKeys';
-import { MockSettings } from '../mocks/homey';
 
 const open = () => {
   const db = openUserdataDatabase(IN_MEMORY_DATABASE);
@@ -75,103 +69,5 @@ describe('dailyBudgetStateStore', () => {
 
     reopened.write(TODAY_PLAN);
     expect(createDailyBudgetStateStore(db).read()).toEqual(TODAY_PLAN);
-  });
-});
-
-describe('importLegacyDailyBudgetState', () => {
-  const rig = () => ({ settings: new MockSettings(), ...open() });
-
-  it('adopts the blob into an empty store and retires the key', () => {
-    const { settings, store } = rig();
-    const legacy = { ...TODAY_PLAN, ...learned(30, 1 / 24) };
-    settings.set(DAILY_BUDGET_STATE, legacy);
-    importLegacyDailyBudgetState(settings, store);
-    expect(store.read()).toEqual(legacy);
-    expect(settings.getKeys()).not.toContain(DAILY_BUDGET_STATE);
-  });
-
-  it('leaves a key that reads back undefined, and the store empty, for the next boot', () => {
-    const { settings, store } = rig();
-    settings.set(DAILY_BUDGET_STATE, { ...TODAY_PLAN, ...learned(30, 1 / 24) });
-    const originalGet = settings.get.bind(settings);
-    const get = vi.spyOn(settings, 'get').mockImplementation((key) => (key === DAILY_BUDGET_STATE ? undefined : originalGet(key)));
-    importLegacyDailyBudgetState(settings, store);
-    get.mockRestore();
-    expect(settings.getKeys()).toContain(DAILY_BUDGET_STATE);
-    expect(store.read()).toBeNull();
-  });
-
-  it('leaves a blob that is not a daily-budget state for the next boot', () => {
-    const { settings, store } = rig();
-    settings.set(DAILY_BUDGET_STATE, { profileUncontrolled: 'junk' });
-    importLegacyDailyBudgetState(settings, store);
-    expect(settings.getKeys()).toContain(DAILY_BUDGET_STATE);
-    expect(store.read()).toBeNull();
-  });
-
-  // The boot whose import deferred wrote a fresh, unlearned state since: the
-  // store's plan is today's, and the blob's weeks of profile must survive it.
-  it('keeps the store plan and takes the profile from the side that has learned more', () => {
-    const { settings, store } = rig();
-    const oldPlan: DailyBudgetState = { ...TODAY_PLAN, dateKey: '2026-09-27', plannedKWh: hourly(2), frozen: true };
-    settings.set(DAILY_BUDGET_STATE, { ...oldPlan, ...learned(30, 0.03) });
-    store.write({ ...TODAY_PLAN, ...learned(0, 1 / 24) });
-    importLegacyDailyBudgetState(settings, store);
-    expect(store.read()).toEqual({ ...TODAY_PLAN, ...learned(30, 0.03) });
-    expect(settings.getKeys()).not.toContain(DAILY_BUDGET_STATE);
-
-    const learnedMore = rig();
-    learnedMore.settings.set(DAILY_BUDGET_STATE, { ...oldPlan, ...learned(3, 0.03) });
-    learnedMore.store.write({ ...TODAY_PLAN, ...learned(31, 0.05) });
-    importLegacyDailyBudgetState(learnedMore.settings, learnedMore.store);
-    expect(learnedMore.store.read()).toEqual({ ...TODAY_PLAN, ...learned(31, 0.05) });
-    expect(learnedMore.settings.getKeys()).not.toContain(DAILY_BUDGET_STATE);
-  });
-
-  // The mark retires the key for good, so it must never land without the rows.
-  it('commits the import mark with the rows, or neither', () => {
-    const { settings, db, store } = rig();
-    const legacy = { ...TODAY_PLAN, ...learned(30, 1 / 24) };
-    settings.set(DAILY_BUDGET_STATE, legacy);
-    db.exec("CREATE TRIGGER refuse_mark BEFORE INSERT ON meta BEGIN SELECT RAISE(ABORT, 'disk full'); END");
-    importLegacyDailyBudgetState(settings, store);
-    expect(createDailyBudgetStateStore(db).read()).toBeNull();
-    expect(store.hasImportedLegacy()).toBe(false);
-    expect(settings.getKeys()).toContain(DAILY_BUDGET_STATE);
-
-    db.exec('DROP TRIGGER refuse_mark');
-    importLegacyDailyBudgetState(settings, store);
-    expect(createDailyBudgetStateStore(db).read()).toEqual(legacy);
-    expect(store.hasImportedLegacy()).toBe(true);
-    expect(settings.getKeys()).not.toContain(DAILY_BUDGET_STATE);
-  });
-
-  // The owner's reset leaves a profile with no days learned. Merging the blob
-  // again on the next boot would take the blob's profile back, since it has
-  // learned more; the import's mark retires the key instead.
-  it('retires the key of an import whose unset threw, so a learning reset since stays reset', () => {
-    const { settings, store } = rig();
-    settings.set(DAILY_BUDGET_STATE, { ...TODAY_PLAN, ...learned(30, 0.03) });
-    const unset = vi.spyOn(settings, 'unset').mockImplementationOnce(() => { throw new Error('sdk unavailable'); });
-    importLegacyDailyBudgetState(settings, store);
-    unset.mockRestore();
-    expect(settings.getKeys()).toContain(DAILY_BUDGET_STATE);
-    const imported = store.read();
-    if (imported === null) throw new Error('the import wrote nothing');
-    store.write(resetDailyBudgetLearningState(imported, hourly(1 / 24)));
-    const reset = store.read();
-    expect(reset?.profileSampleCount).toBe(0);
-
-    importLegacyDailyBudgetState(settings, store);
-    expect(settings.getKeys()).not.toContain(DAILY_BUDGET_STATE);
-    expect(store.read()).toEqual(reset);
-  });
-
-  it('does nothing once the key is gone', () => {
-    const { db, settings, store } = rig();
-    const changes = totalChanges(db);
-    importLegacyDailyBudgetState(settings, store);
-    expect(totalChanges(db)).toBe(changes);
-    expect(store.read()).toBeNull();
   });
 });

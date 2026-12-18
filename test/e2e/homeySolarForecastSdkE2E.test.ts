@@ -7,14 +7,13 @@
 // `pv_forecast_source_selected`), per test/AGENTS.md.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockHomeyInstance, resetMockHomey, setMockDrivers, MockDevice, MockDriver } from '../mocks/homey';
-import { createApp, cleanupApps } from '../utils/appTestUtils';
+import { createApp, cleanupApps, seedStoredPvForecastStateForTests } from '../utils/appTestUtils';
 import { drainPending, drainUntil } from '../utils/asyncDrain';
 import {
   CAPACITY_LIMIT_KW,
   OPERATING_MODE_SETTING,
   PRICE_SCHEME,
   PV_FORECAST_SOURCE,
-  PV_FORECAST_STATE,
 } from '../../lib/utils/settingsKeys';
 import type { HomeyEnergyApi } from '../../lib/utils/homeyEnergy';
 import { stubHttpRequest } from '../helpers/httpRequestStub';
@@ -55,7 +54,7 @@ const setEnergyPrices = (): void => {
 // (the auto-probe arm signal) without pretending a learned fit exists.
 const seedSolarActiveHome = (): void => {
   const hourKey = String(NOW_MS - 24 * HOUR_MS);
-  mockHomeyInstance.settings.set(PV_FORECAST_STATE, {
+  seedStoredPvForecastStateForTests({
     history: { lastSampleMs: NOW_MS - 23 * HOUR_MS, hourly: { [hourKey]: { kwh: 1, coveredMs: HOUR_MS } } },
     irradianceByHour: { [hourKey]: 500 },
   });

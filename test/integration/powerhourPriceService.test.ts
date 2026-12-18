@@ -51,7 +51,7 @@ const buildService = () => new PriceService(
   sinks(),
   () => 'Europe/Oslo',
   noHomeyEnergyPrices,
-  createPriceDataStore(mockHomeyInstance.settings, priceCache),
+  createPriceDataStore(priceCache),
   () => ({}),
   noHomeyWebApi,
 );
@@ -295,7 +295,7 @@ describe('Power by the Hour price service', () => {
   const buildCoordinator = () => new PriceCoordinator({
     homey: mockHomeyInstance as never,
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
-    priceDataStore: createPriceDataStore(mockHomeyInstance.settings, priceCache),
+    priceDataStore: createPriceDataStore(priceCache),
     readSwedishGridCharges: () => ({ kind: 'unavailable', reason: 'not_selected' }),
     getTimeZone: () => timeZone,
     usesHouseholdMeter: () => true,
@@ -450,7 +450,6 @@ describe('Power by the Hour price service', () => {
         days: { [todayKey]: { hours: expect.arrayContaining([expect.objectContaining({ total: 1 })]) } },
       });
 
-      mockHomeyInstance.settings.set(COMBINED_PRICES, oldCombined);
       mockHomeyInstance.settings.set(POWERHOUR_DEVICE_ID, 'no1-device');
       if (reply !== 'empty') {
         const payload = reply === 'today' ? dapPrices(todayKey, 14, () => 2) : dapPrices(tomorrowKey, 0, () => 2);
@@ -467,7 +466,7 @@ describe('Power by the Hour price service', () => {
         settingsRead.mockRestore();
       }
       expect(priceCache.read(POWERHOUR_PRICES_DEVICE)).toBe(reply === 'empty' ? null : 'no1-device');
-      expect(createPriceDataStore(mockHomeyInstance.settings, priceCache).readCombinedRaw()).toBeNull();
+      expect(createPriceDataStore(priceCache).readCombinedRaw()).toBeNull();
 
       await service.refreshSpotPrices();
       expect(priceCache.read(COMBINED_PRICES)).toBeNull();
@@ -544,178 +543,6 @@ describe('Power by the Hour price service', () => {
   // that writes anything is fatal: it puts this device's future-only answer in
   // the today slot, and the NEXT pass — seeing today as current — clears the
   // tomorrow copy that still held the elapsed hours. So the pass decides nothing.
-  // A boot whose import of a day came back empty leaves the day only in its old
-  // settings key. The next pass must pick it up from there rather than merge the
-  // app's future-only answer onto an empty day and lose this morning's hours.
-  it('picks a day still pending its import up from the old settings key before merging', async () => {
-    const wholeToday = {
-      dateKey: todayKey,
-      pricesByHour: Object.fromEntries(Array.from({ length: 24 }, (_, hour) => [String(hour), hour])),
-      updatedAt: fixedNow.toISOString(),
-    };
-    mockHomeyInstance.settings.set(POWERHOUR_PRICES_TODAY, wholeToday);
-    mockHomeyInstance.settings.set(POWERHOUR_PRICES_DEVICE, 'no2-device');
-    setMockApiApp(POWERHOUR_APP_ID, {
-      installed: true,
-      get: async () => dapPrices(todayKey, 14, (hour) => hour),
-    });
-
-    await buildService().refreshSpotPrices(true);
-
-    const today = priceCache.read(POWERHOUR_PRICES_TODAY) as { pricesByHour?: Record<string, number> };
-    expect(Object.keys(today?.pricesByHour ?? {})).toHaveLength(24);
-    expect(today?.pricesByHour?.['3']).toBe(3);
-    expect(mockHomeyInstance.settings.getKeys()).not.toContain(POWERHOUR_PRICES_TODAY);
-  });
-
-  it('writes nothing over a day whose pending old key does not come back', async () => {
-    const wholeToday = {
-      dateKey: todayKey,
-      pricesByHour: Object.fromEntries(Array.from({ length: 24 }, (_, hour) => [String(hour), hour])),
-      updatedAt: fixedNow.toISOString(),
-    };
-    mockHomeyInstance.settings.set(POWERHOUR_PRICES_TODAY, wholeToday);
-    priceCache.write(POWERHOUR_PRICES_DEVICE, 'no2-device');
-    setMockApiApp(POWERHOUR_APP_ID, {
-      installed: true,
-      get: async () => dapPrices(todayKey, 14, (hour) => hour),
-    });
-    const service = buildService();
-    const originalGet = mockHomeyInstance.settings.get.bind(mockHomeyInstance.settings);
-    const get = vi.spyOn(mockHomeyInstance.settings, 'get')
-      .mockImplementation((key: string) => (key === POWERHOUR_PRICES_TODAY ? undefined : originalGet(key)));
-
-    await service.refreshSpotPrices(true);
-    get.mockRestore();
-
-    expect(priceCache.read(POWERHOUR_PRICES_TODAY)).toBeNull();
-    expect(mockHomeyInstance.settings.getKeys()).toContain(POWERHOUR_PRICES_TODAY);
-
-    await service.refreshSpotPrices(true);
-    const today = priceCache.read(POWERHOUR_PRICES_TODAY) as { pricesByHour?: Record<string, number> };
-    expect(Object.keys(today?.pricesByHour ?? {})).toHaveLength(24);
-  });
-
-  // A key list that cannot be read makes the import skip the key unread, and
-  // the day it holds is not absent. Merged as absent, the app's future-only
-  // answer became the whole day, and the next import retired the key under
-  // that row with this morning's hours in it.
-  it('writes nothing over a pending day while the key list cannot be read', async () => {
-    const wholeToday = {
-      dateKey: todayKey,
-      pricesByHour: Object.fromEntries(Array.from({ length: 24 }, (_, hour) => [String(hour), hour])),
-      updatedAt: fixedNow.toISOString(),
-    };
-    mockHomeyInstance.settings.set(POWERHOUR_PRICES_TODAY, wholeToday);
-    priceCache.write(POWERHOUR_PRICES_DEVICE, 'no2-device');
-    setMockApiApp(POWERHOUR_APP_ID, {
-      installed: true,
-      get: async () => dapPrices(todayKey, 14, (hour) => hour),
-    });
-    const service = buildService();
-    const getKeys = vi.spyOn(mockHomeyInstance.settings, 'getKeys').mockImplementation(() => {
-      throw new Error('settings unavailable');
-    });
-
-    await service.refreshSpotPrices(true);
-    getKeys.mockRestore();
-
-    expect(priceCache.read(POWERHOUR_PRICES_TODAY)).toBeNull();
-    expect(mockHomeyInstance.settings.get(POWERHOUR_PRICES_TODAY)).toEqual(wholeToday);
-
-    await service.refreshSpotPrices(true);
-    const today = priceCache.read(POWERHOUR_PRICES_TODAY) as { pricesByHour?: Record<string, number> };
-    expect(Object.keys(today?.pricesByHour ?? {})).toHaveLength(24);
-    expect(today?.pricesByHour?.['3']).toBe(3);
-    expect(mockHomeyInstance.settings.getKeys()).not.toContain(POWERHOUR_PRICES_TODAY);
-  });
-
-  // Only the import's own read flakes; the reader's read right after it finds
-  // the whole day. That value is a day the import has yet to take, not
-  // absence: merged as absent, the app's future-only answer became the whole
-  // day, and the next import retired the key under that row.
-  it('writes nothing over a pending day when only the import’s read of it throws', async () => {
-    const wholeToday = {
-      dateKey: todayKey,
-      pricesByHour: Object.fromEntries(Array.from({ length: 24 }, (_, hour) => [String(hour), hour])),
-      updatedAt: fixedNow.toISOString(),
-    };
-    mockHomeyInstance.settings.set(POWERHOUR_PRICES_TODAY, wholeToday);
-    priceCache.write(POWERHOUR_PRICES_DEVICE, 'no2-device');
-    setMockApiApp(POWERHOUR_APP_ID, {
-      installed: true,
-      get: async () => dapPrices(todayKey, 14, (hour) => hour),
-    });
-    const service = buildService();
-    const originalGet = mockHomeyInstance.settings.get.bind(mockHomeyInstance.settings);
-    let flaked = false;
-    const get = vi.spyOn(mockHomeyInstance.settings, 'get').mockImplementation((key: string) => {
-      if (key !== POWERHOUR_PRICES_TODAY || flaked) return originalGet(key);
-      flaked = true;
-      throw new Error('settings read failed');
-    });
-
-    await service.refreshSpotPrices(true);
-    get.mockRestore();
-
-    expect(flaked).toBe(true);
-    expect(priceCache.read(POWERHOUR_PRICES_TODAY)).toBeNull();
-    expect(mockHomeyInstance.settings.get(POWERHOUR_PRICES_TODAY)).toEqual(wholeToday);
-
-    await service.refreshSpotPrices(true);
-    const today = priceCache.read(POWERHOUR_PRICES_TODAY) as { pricesByHour?: Record<string, number> };
-    expect(Object.keys(today?.pricesByHour ?? {})).toHaveLength(24);
-    expect(today?.pricesByHour?.['3']).toBe(3);
-    expect(mockHomeyInstance.settings.getKeys()).not.toContain(POWERHOUR_PRICES_TODAY);
-  });
-
-  // A listed key reading back malformed is a failed read. Here the import's
-  // read of the pending tomorrow key (today's whole day, not yet rotated)
-  // comes back as garbage once, and the reader's read right after it finds the
-  // day. Read as absent, the rotation cleared yesterday and promoted nothing,
-  // the merge wrote the app's future-only answer as today, and the next
-  // rotation cleared the imported tomorrow copy that held the elapsed hours.
-  it('keeps a pending day across the rotation when only the import read it malformed', async () => {
-    const fullDay = (dateKey: string) => ({
-      dateKey,
-      pricesByHour: Object.fromEntries(Array.from({ length: 24 }, (_, hour) => [String(hour), hour])),
-      updatedAt: fixedNow.toISOString(),
-    });
-    const nightKey = shiftDateKey(todayKey, -1);
-    priceCache.write(POWERHOUR_PRICES_TODAY, fullDay(nightKey));
-    priceCache.write(POWERHOUR_PRICES_DEVICE, 'no2-device');
-    mockHomeyInstance.settings.set(POWERHOUR_PRICES_TOMORROW, fullDay(todayKey));
-    setMockApiApp(POWERHOUR_APP_ID, {
-      installed: true,
-      get: async () => dapPrices(todayKey, 14, (hour) => hour),
-    });
-    const service = buildService();
-    const originalGet = mockHomeyInstance.settings.get.bind(mockHomeyInstance.settings);
-    let flaked = false;
-    const get = vi.spyOn(mockHomeyInstance.settings, 'get').mockImplementation((key: string) => {
-      if (key !== POWERHOUR_PRICES_TOMORROW || flaked) return originalGet(key);
-      flaked = true;
-      return 'garbage';
-    });
-
-    await service.refreshSpotPrices(true);
-    get.mockRestore();
-
-    expect(flaked).toBe(true);
-    expect((priceCache.read(POWERHOUR_PRICES_TODAY) as { dateKey?: string })?.dateKey).toBe(nightKey);
-    expect(mockHomeyInstance.settings.getKeys()).toContain(POWERHOUR_PRICES_TOMORROW);
-
-    await service.refreshSpotPrices(true);
-    await service.refreshSpotPrices(true);
-    const today = priceCache.read(POWERHOUR_PRICES_TODAY) as {
-      dateKey?: string; pricesByHour?: Record<string, number>;
-    };
-    expect(today?.dateKey).toBe(todayKey);
-    expect(Object.keys(today?.pricesByHour ?? {})).toHaveLength(24);
-    expect(today?.pricesByHour?.['3']).toBe(3);
-    expect(mockHomeyInstance.settings.getKeys()).not.toContain(POWERHOUR_PRICES_TOMORROW);
-  });
-
   it('keeps the elapsed hours when a stored day cannot be read', async () => {
     const nightKey = shiftDateKey(todayKey, -1);
     const fullDay = (dateKey: string) => ({

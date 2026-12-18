@@ -436,22 +436,15 @@ carries it, where the userdata store would need an API route of its own
   `plan_status_published` realtime push, and a previous run's status was never
   the right thing to serve.
 
-Owner ruling 2026-09-07. A key that moves is imported ONCE, at boot, on the
-first boot that finds the store empty for the home and the legacy value
-plausible; the key is then unset and nothing reads it again. A suspect read
-leaves the key for the next boot — one transient must never cost a user's
-history (`lib/store/legacySettingsImport.ts` holds the rules; each family's
-import beside its store hands in what "holds" and "adopt" mean). The learned
-solar forecast also retries a transient miss during the run while its key is
-owed, so one missed read on the upgrade boot does not leave that whole run
-without the history. The smart-task active plans, last-controlled map,
-calibration, learned peaks and EV car links no longer import their old keys:
-an install upgrading from before 3.25.1 starts them afresh.
-The settings UI reaches history through `api.js` endpoints and the store's own
-realtime push, never through a settings key. The power tracker, device
-diagnostics, weather history and smart-task plan history no longer import
-their old keys: an install upgrading from before 3.25.1 starts that history
+Owner ruling 2026-09-07. A key that moved was imported ONCE, at boot, on the
+first boot that found the store empty for the home and the legacy value
+plausible; the key was then unset and nothing read it again. A suspect read
+left the key for the next boot, so one transient never cost a user's history.
+Every family that moved has since dropped its import, along with the shared
+import rules: an install upgrading from before 3.25.1 starts that history
 afresh.
+The settings UI reaches history through `api.js` endpoints and the store's own
+realtime push, never through a settings key.
 
 ### SQLite snapshots
 

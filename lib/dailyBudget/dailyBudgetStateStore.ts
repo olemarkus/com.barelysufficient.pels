@@ -21,19 +21,8 @@
  * next persist replaces them, since the diff base is still the rows on disk.
  */
 import { getLogger } from '../logging/logger';
-import type { SettingsPort } from '../ports/homeyRuntime';
-import {
-  hasLegacyImportMark,
-  importLegacySettingsKey,
-  isLegacySettingsKeyListed,
-  type MarkedLegacyImport,
-  writeLegacyImportMark,
-} from '../store/legacySettingsImport';
 import { parseJsonRow } from '../store/jsonRowTable';
 import type { UserdataDatabase } from '../store/userdataDatabase';
-import { normalizeError } from '../utils/errorUtils';
-import { DAILY_BUDGET_STATE } from '../utils/settingsKeys';
-import { resolveProfileSampleCount } from './dailyBudgetLearning';
 import { isDailyBudgetState } from './dailyBudgetManagerTypes';
 import type { DailyBudgetState } from './dailyBudgetTypes';
 
@@ -78,10 +67,7 @@ const heldOf = (fields: object): Held => new Map(Object.entries(fields).flatMap(
   ),
 ));
 
-/** The store as this module builds it: the service's port, and the legacy import's. */
-export type DailyBudgetStateRepository = DailyBudgetStateStore & MarkedLegacyImport<DailyBudgetState>;
-
-export const createDailyBudgetStateStore = (db: UserdataDatabase): DailyBudgetStateRepository => {
+export const createDailyBudgetStateStore = (db: UserdataDatabase): DailyBudgetStateStore => {
   db.exec(SCHEMA);
   const s = prepareStatements(db);
   let held: Held | null = null;
@@ -132,75 +118,5 @@ export const createDailyBudgetStateStore = (db: UserdataDatabase): DailyBudgetSt
     write: (state) => {
       held = db.transaction(() => writeRows(state));
     },
-    hasImportedLegacy: () => hasLegacyImportMark(db, DAILY_BUDGET_STATE),
-    writeLegacyImport: (state) => {
-      held = db.transaction(() => {
-        const next = writeRows(state);
-        writeLegacyImportMark(db, DAILY_BUDGET_STATE);
-        return next;
-      });
-    },
   };
-};
-
-/**
- * What the budget has learned, as opposed to the day's plan: every learned
- * field of {@link DailyBudgetState} is named `profile…`. That is the profiles
- * and their sample counts, and the observed hourly statistics with the config
- * key they were computed under; the rest describe the day's plan.
- */
-const isLearnedField = (key: string): boolean => key.startsWith('profile');
-
-const fieldsWhere = (state: DailyBudgetState, learned: boolean): DailyBudgetState => (
-  Object.fromEntries(Object.entries(state).filter(([key]) => isLearnedField(key) === learned))
-);
-
-/**
- * The legacy blob UNDER what the store holds, each part taken whole so no
- * plan or profile is stitched from two sources. The store's plan is the newer
- * day and always wins. The learned fields come from whichever side has
- * learned more days: a boot whose import deferred lets the service write a
- * fresh, unlearned state within minutes, and that must not cost the weeks of
- * profile the blob holds. The one case this cannot tell apart is an owner
- * resetting the learning while the import is still pending (deferred, never
- * completed): the import brings the blob's profile back, and the reset has to
- * be made again.
- */
-const withLegacyUnder = (stored: DailyBudgetState, legacy: DailyBudgetState): DailyBudgetState => ({
-  ...fieldsWhere(stored, false),
-  ...fieldsWhere(resolveProfileSampleCount(legacy) > resolveProfileSampleCount(stored) ? legacy : stored, true),
-});
-
-/**
- * The one-shot import of the legacy `daily_budget_state` settings blob into
- * the store, run at boot before the service loads. Rules and their reasons:
- * `lib/store/legacySettingsImport.ts`. The store fills from an empty boot (the
- * service persists within minutes), so "the store holds rows" never retires
- * the key: the blob goes under whatever the store holds instead. Only the
- * import's own mark retires it: merging the blob again after an import whose
- * unset failed would undo a learning reset made since, because the blob's
- * profile has learned more days than the reset one.
- */
-export const importLegacyDailyBudgetState = (settings: SettingsPort, store: DailyBudgetStateRepository): void => {
-  if (isLegacySettingsKeyListed(settings, DAILY_BUDGET_STATE) !== true) return;
-  const result = importLegacySettingsKey(settings, DAILY_BUDGET_STATE, {
-    holds: () => store.hasImportedLegacy(),
-    adopt: (raw) => {
-      if (!isDailyBudgetState(raw)) return false;
-      const stored = store.read();
-      store.writeLegacyImport(stored === null ? raw : withLegacyUnder(stored, raw));
-      return true;
-    },
-  });
-  if (result.outcome === 'imported') {
-    storeLogger.info({ event: 'legacy_daily_budget_state_imported' });
-  } else if (result.outcome === 'retired') {
-    storeLogger.info({ event: 'legacy_daily_budget_state_key_retired', reason: result.reason });
-  } else {
-    storeLogger.warn({
-      event: 'legacy_daily_budget_state_import_deferred',
-      reason: result.reason,
-      ...(result.error === undefined ? {} : { err: normalizeError(result.error) }),
-    });
-  }
 };

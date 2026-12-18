@@ -5,7 +5,6 @@ import type { DailyBudgetDayPayload } from '../../lib/dailyBudget/dailyBudgetTyp
 import type { Logger } from '../../lib/logging/logger';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { resolvePlanningPowerCeiling } from '../../lib/power/capacityModel';
-import type { SettingsPort } from '../../lib/ports/homeyRuntime';
 import { createCombinedPricesReader, type CombinedPricesReader } from '../../lib/price/combinedPricesReader';
 import { createPriceDataStore } from '../../lib/price/priceDataStore';
 import {
@@ -198,11 +197,8 @@ describe('DailyBudgetService next-day plan log', () => {
   it('restores tomorrow\'s prices on the update after the reader recovers from a malformed cache', () => {
     const priceCache = createInMemoryPriceCache();
     priceCache.write(COMBINED_PRICES, { unexpected: 'shape' });
-    const settingsPort: SettingsPort = {
-      get: () => null, set: () => undefined, unset: () => undefined, getKeys: () => [],
-    };
     const requestRebuild = vi.fn(() => priceCache.write(COMBINED_PRICES, buildPriceStore(true)));
-    const reader = createCombinedPricesReader(createPriceDataStore(settingsPort, priceCache), requestRebuild);
+    const reader = createCombinedPricesReader(createPriceDataStore(priceCache), requestRebuild);
     const { service, dailyBudgetDebug } = buildHarness(reader);
 
     service.updateState({ nowMs: NOW_MS });

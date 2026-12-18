@@ -25,17 +25,18 @@ import {
   MockDevice,
   MockDriver,
 } from '../mocks/homey';
-import { createApp, cleanupApps } from '../utils/appTestUtils';
+import { createApp, cleanupApps, seedStoredPvForecastStateForTests } from '../utils/appTestUtils';
 import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
   OPERATING_MODE_SETTING,
-  PV_FORECAST_STATE,
 } from '../../lib/utils/settingsKeys';
 import { drainPending, drainUntilCalledWith } from '../utils/asyncDrain';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { stubHttpRequest } from '../helpers/httpRequestStub';
+import type { PvForecastServiceState } from '../../lib/solar/pvForecastService';
+import type { PvHourBucket } from '../../packages/shared-domain/src/solar/pvGenerationHistory';
 
 const cap = (deviceId: string, capability: string) =>
   `manager/devices/device/${deviceId}/capability/${capability}`;
@@ -72,8 +73,8 @@ const irradianceAt = (hourStartMs: number): number => {
 // forced-low confidence, i.e. the 0.8-discount lane a real zero-export home
 // runs. Without it, hours carry no net fields ('unknown') and the fit falls
 // back to the legacy unsegmented median (high confidence, 0.9 discount).
-const seedPvState = (options: { clampEvidence?: boolean } = {}): unknown => {
-  const hourly: Record<string, Record<string, number>> = {};
+const seedPvState = (options: { clampEvidence?: boolean } = {}): PvForecastServiceState => {
+  const hourly: Record<string, PvHourBucket> = {};
   const irradianceByHour: Record<string, number> = {};
   for (let h = 0; h < HISTORY_DAYS * 24; h += 1) {
     const hourStart = HISTORY_START_MS + h * HOUR_MS;
@@ -152,7 +153,7 @@ const seedSettings = (options: { clampEvidence?: boolean } = {}): void => {
       enabled: false, cheapDelta: 0, expensiveDelta: 0, surplusWilling: true, surplusDelta: SURPLUS_DELTA,
     },
   });
-  mockHomeyInstance.settings.set(PV_FORECAST_STATE, seedPvState(options));
+  seedStoredPvForecastStateForTests(seedPvState(options));
 };
 
 type Structured = Record<string, unknown> & { event?: string };

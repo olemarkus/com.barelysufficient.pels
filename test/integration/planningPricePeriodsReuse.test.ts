@@ -36,7 +36,7 @@ const createService = (): PriceService => new PriceService(
   { structuredLog: testLogger },
   () => TZ,
   noHomeyEnergyPrices,
-  createPriceDataStore(mockHomeyInstance.settings, priceCache),
+  createPriceDataStore(priceCache),
   () => powerTracker,
   noHomeyWebApi,
 );

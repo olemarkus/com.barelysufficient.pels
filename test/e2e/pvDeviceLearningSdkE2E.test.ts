@@ -1,7 +1,7 @@
 // SDK-boundary e2e: the app learns a PV device end-to-end, Open-Meteo mocked.
 //
 // Nothing internal is mocked. Recorded generation+irradiance history enters through
-// the real persisted-state seam (`pv_forecast_state` settings); the irradiance
+// the real persisted-state seam (the userdata store's rows); the irradiance
 // forecast enters through the real Open-Meteo fetch (global `fetch`, stubbed); and a
 // live generation sample is driven through the REAL power-sample pipeline. The whole
 // wired stack runs in the app, and it is observed ONLY through external seams — the
@@ -9,18 +9,19 @@
 // by reaching into app internals (per test/AGENTS.md).
 //
 // A learning run needs weeks of daylight hours, which can't be polled in real time,
-// so the history is seeded (the SDK persisted-state seam) and the app learns the
+// so the history is seeded (the persisted-state seam) and the app learns the
 // device's gain on boot. The live power-pipeline sample proves the recording path.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  mockHomeyInstance,
   resetMockHomey,
   setMockDrivers,
   setMockGeolocation,
   MockDriver,
 } from '../mocks/homey';
-import { createApp, cleanupApps, getStoredPvForecastStateForTests } from '../utils/appTestUtils';
-import { PV_FORECAST_STATE } from '../../lib/utils/settingsKeys';
+import {
+  createApp, cleanupApps, getStoredPvForecastStateForTests, seedStoredPvForecastStateForTests,
+} from '../utils/appTestUtils';
+import type { PvForecastServiceState } from '../../lib/solar/pvForecastService';
 import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const HOUR_MS = 3_600_000;
@@ -35,7 +36,7 @@ const irradianceAt = (hourStartMs: number): number => {
 
 // Persisted state with `days` of complete daylight hours recorded (generation =
 // trueGain × irradiance), so the wired app learns trueGain on boot.
-const seedState = (startMs: number, days: number): unknown => {
+const seedState = (startMs: number, days: number): PvForecastServiceState => {
   const hourly: Record<string, { kwh: number; coveredMs: number }> = {};
   const irradianceByHour: Record<string, number> = {};
   for (let h = 0; h < days * 24; h += 1) {
@@ -88,7 +89,7 @@ describe('Learning a PV device through the app (SDK-boundary e2e, Open-Meteo moc
   it('learns the device gain on boot (structured log) and records a live sample (persisted)', async () => {
     const startMs = Date.UTC(2026, 5, 1, 0);
     const days = 18;
-    mockHomeyInstance.settings.set(PV_FORECAST_STATE, seedState(startMs, days));
+    seedStoredPvForecastStateForTests(seedState(startMs, days));
     stubHttpRequest(vi.fn(async () => ({
       ok: true, json: async () => radiationResponse(startMs + days * 24 * HOUR_MS),
     })));
@@ -127,11 +128,9 @@ describe('Learning a PV device through the app (SDK-boundary e2e, Open-Meteo moc
     await app['powerSamplePipeline'].recordPowerSample(1500, liveNowMs, { generationW: 800 });
     await vi.advanceTimersByTimeAsync(5 * 60_000); // fire the persist timer
     await flush();
-    // Seeded through the legacy settings key, which the boot import moved into
-    // the userdata store; the persist writes there.
+    // The persist writes the userdata store the history was seeded into.
     const persisted = getStoredPvForecastStateForTests();
     expect(persisted?.history.lastSampleMs).toBe(liveNowMs);
     expect(persisted?.history.lastNetW).toBe(1500);
-    expect(mockHomeyInstance.settings.get(PV_FORECAST_STATE)).toBeNull();
   });
 });

@@ -1,15 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  createImportingPvForecastStore,
-  createPvForecastStateStore,
-  importLegacyPvForecastState,
-} from '../../lib/solar/pvForecastStateStore';
-import { PvForecastController } from '../../lib/solar/pvForecastController';
+import { describe, expect, it } from 'vitest';
+import { createPvForecastStateStore } from '../../lib/solar/pvForecastStateStore';
 import type { PvForecastServiceState } from '../../lib/solar/pvForecastService';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
-import { PV_FORECAST_STATE, PV_FORECAST_STATE_INITIALIZED } from '../../lib/utils/settingsKeys';
-import { MockSettings } from '../mocks/homey';
-import { stubHttpRequest } from '../helpers/httpRequestStub';
+import { classifyHourNetEvidence, type PvHourBucket } from '../../packages/shared-domain/src/solar/pvGenerationHistory';
 
 const HOUR_MS = 3_600_000;
 const BASE = Date.UTC(2026, 5, 21, 10, 0, 0);
@@ -71,100 +64,49 @@ describe('pvForecastStateStore', () => {
   });
 });
 
-describe('importLegacyPvForecastState', () => {
-  const rig = () => {
-    const settings = new MockSettings();
-    // A real install never has an empty key list here.
-    settings.set('boot_migrations_v2_unusable_stepped_config_repaired', true);
-    return { settings, ...open() };
+describe('pvForecastStateStore hour rows', () => {
+  /** The bucket a stored hour row reads back as, or `undefined` when the row is dropped. */
+  const readBack = (bucket: unknown): PvHourBucket | undefined => {
+    const { db } = open();
+    db.prepare('INSERT INTO pv_forecast_hours (hour_start, row_json) VALUES (?, ?)')
+      .run(hourKey(0), JSON.stringify({ bucket, irradianceWm2: 500 }));
+    const read = createPvForecastStateStore(db).read();
+    return read.kind === 'loaded' ? read.state.history.hourly[hourKey(0)] : undefined;
   };
 
-  it('imports the blob, retires it and its written-before marker; a second boot has nothing to do', () => {
-    const { settings, store } = rig();
-    settings.set(PV_FORECAST_STATE, recorded());
-    settings.set(PV_FORECAST_STATE_INITIALIZED, true);
-    importLegacyPvForecastState(settings, store);
-    expect(store.read()).toEqual({ kind: 'loaded', state: recorded() });
-    expect(settings.get(PV_FORECAST_STATE)).toBeNull();
-    expect(settings.get(PV_FORECAST_STATE_INITIALIZED)).toBeNull();
-
-    // A key that comes back (an unset that failed) never imports twice.
-    settings.set(PV_FORECAST_STATE, { history: { hourly: { [hourKey(9)]: { kwh: 1, coveredMs: HOUR_MS } } } });
-    importLegacyPvForecastState(settings, store);
-    expect(store.read()).toEqual({ kind: 'loaded', state: recorded() });
+  it('keeps valid evidence fields', () => {
+    const bucket = { kwh: 1.2, coveredMs: HOUR_MS, netMs: HOUR_MS, importMs: 0, exportMs: 600_000 };
+    expect(readBack(bucket)).toEqual(bucket);
   });
 
-  it('merges the blob under what the store recorded since a deferred import', () => {
-    const { settings, store } = rig();
-    const since: PvForecastServiceState = {
-      history: {
-        lastSampleMs: BASE + 5.5 * HOUR_MS,
-        hourly: { [hourKey(2)]: { kwh: 0.9, coveredMs: HOUR_MS }, [hourKey(5)]: { kwh: 0.2, coveredMs: 1_800_000 } },
-      },
-      irradianceByHour: { [hourKey(5)]: 300 },
-    };
-    store.write(since);
-    settings.set(PV_FORECAST_STATE, recorded());
-    importLegacyPvForecastState(settings, store);
-
-    const read = store.read();
-    if (read.kind !== 'loaded') throw new Error('expected a loaded store');
-    // The store's hours and cursor win; the blob fills the hours it lacks.
-    expect(read.state.history.hourly[hourKey(2)]).toEqual({ kwh: 0.9, coveredMs: HOUR_MS });
-    expect(read.state.history.hourly[hourKey(0)]).toEqual(recorded().history.hourly[hourKey(0)]);
-    expect(read.state.history.lastSampleMs).toBe(BASE + 5.5 * HOUR_MS);
-    expect(read.state.irradianceByHour).toEqual({ [hourKey(0)]: 520, [hourKey(1)]: 610, [hourKey(5)]: 300 });
+  it('omits each junk evidence field individually, keeping the hour itself', () => {
+    expect(readBack({
+      kwh: 1.2, coveredMs: HOUR_MS, netMs: Number.NaN, importMs: -5, exportMs: HOUR_MS + 1,
+    })).toEqual({ kwh: 1.2, coveredMs: HOUR_MS });
+    expect(readBack({ kwh: 1.2, coveredMs: HOUR_MS, netMs: HOUR_MS, importMs: 'junk', exportMs: 0 }))
+      .toEqual({ kwh: 1.2, coveredMs: HOUR_MS, netMs: HOUR_MS, exportMs: 0 });
   });
 
-  it('keeps a blob that vouches for no history, and imports nothing from it', () => {
-    const { settings, store } = rig();
-    settings.set(PV_FORECAST_STATE, { history: 'junk' });
-    settings.set(PV_FORECAST_STATE_INITIALIZED, true);
-    importLegacyPvForecastState(settings, store);
-    expect(store.read()).toEqual({ kind: 'absent' });
-    expect(settings.get(PV_FORECAST_STATE)).toEqual({ history: 'junk' });
-    expect(settings.get(PV_FORECAST_STATE_INITIALIZED)).toBe(true);
-  });
-});
-
-describe('createImportingPvForecastStore', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
+  it('bounds import/export sub-durations by netMs, so a corrupt row cannot classify unclamped', () => {
+    // Each field passes the coveredMs check alone; unbounded, importMs would
+    // classify the hour 'unclamped' (importMs >= 0.95 x netMs).
+    const bucket = readBack({ kwh: 1.2, coveredMs: HOUR_MS, netMs: 0.95 * HOUR_MS, importMs: HOUR_MS, exportMs: HOUR_MS });
+    expect(bucket).toEqual({ kwh: 1.2, coveredMs: HOUR_MS, netMs: 0.95 * HOUR_MS });
+    expect(classifyHourNetEvidence(bucket!)).toBe('suspect');
   });
 
-  // The upgrade boot: the blob is listed but its first read misses, so the
-  // import defers. The controller must not trust the empty store for the whole
-  // uptime; the next persist tick imports the blob and merges it in.
-  it('answers unreadable while the blob is still owed, and the controller recovers it on the next tick', async () => {
-    vi.useFakeTimers();
-    stubHttpRequest(vi.fn(async () => ({ ok: true, json: async () => ({ hourly: { time: [], shortwave_radiation: [] } }) })));
-    const settings = new MockSettings();
-    settings.set('boot_migrations_v2_unusable_stepped_config_repaired', true);
-    settings.set(PV_FORECAST_STATE, recorded());
-    const get = settings.get.bind(settings);
-    // The import at construction and the controller's boot read both miss.
-    let misses = 2;
-    vi.spyOn(settings, 'get').mockImplementation((key: string) => {
-      if (key === PV_FORECAST_STATE && misses > 0) {
-        misses -= 1;
-        return undefined;
-      }
-      return get(key);
-    });
-    const controller = new PvForecastController({
-      store: createImportingPvForecastStore(settings, createPvForecastStateStore(openUserdataDatabase(IN_MEMORY_DATABASE))),
-      userAgent: 'pels-test',
-      getNowMs: () => Date.now(),
-      readCoordinates: async () => ({ kind: 'unavailable', outcome: 'no_location' }),
-      logger: { info: vi.fn(), warn: vi.fn() },
-    });
-    expect(Object.keys(controller.service.getState().history.hourly)).toHaveLength(0);
+  it('collapses the sub-duration bound to zero when netMs itself is invalid', () => {
+    expect(readBack({ kwh: 1.2, coveredMs: HOUR_MS, netMs: -1, importMs: 600_000, exportMs: 0 }))
+      .toEqual({ kwh: 1.2, coveredMs: HOUR_MS, exportMs: 0 });
+  });
 
-    controller.start();
-    await vi.advanceTimersByTimeAsync(5 * 60 * 1000);
-    expect(Object.keys(controller.service.getState().history.hourly)).toEqual(Object.keys(recorded().history.hourly));
-    expect(settings.get(PV_FORECAST_STATE)).toBeNull();
-    controller.stop();
+  it('drops a bucket whose coveredMs is negative or exceeds a physical hour', () => {
+    expect(readBack({ kwh: 5, coveredMs: 10 * HOUR_MS, netMs: 10 * HOUR_MS, importMs: 10 * HOUR_MS })).toBeUndefined();
+    expect(readBack({ kwh: 1.2, coveredMs: -1, netMs: 0 })).toBeUndefined();
+  });
+
+  it('strips unknown bucket fields', () => {
+    expect(readBack({ kwh: 1.2, coveredMs: HOUR_MS, netMs: HOUR_MS, futureEvidenceMs: 123 }))
+      .toEqual({ kwh: 1.2, coveredMs: HOUR_MS, netMs: HOUR_MS });
   });
 });

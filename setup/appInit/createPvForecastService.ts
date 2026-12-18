@@ -1,6 +1,5 @@
 // Wiring for the learned PV-generation forecast: binds the Homey-shaped seams —
-// the userdata store, with its one-shot import of the legacy settings blob, and
-// the hub's coordinates — to the controller that owns the behaviour
+// the userdata store and the hub's coordinates — to the controller that owns the behaviour
 // (`lib/solar/pvForecastController.ts`), then starts it.
 //
 // The controller used to live here, holding its timers, its dormancy latch and
@@ -12,7 +11,7 @@ import {
   PvForecastController,
   PV_FORECAST_USER_AGENT,
 } from '../../lib/solar/pvForecastController';
-import { createImportingPvForecastStore, createPvForecastStateStore } from '../../lib/solar/pvForecastStateStore';
+import { createPvForecastStateStore } from '../../lib/solar/pvForecastStateStore';
 import { readHubCoordinates } from '../homeyLocationAdapter';
 import { getLogger } from '../../lib/logging/logger';
 import type { AppContext } from '../../lib/app/appContext';
@@ -27,7 +26,7 @@ export { PvForecastController, type PvForecastLogger } from '../../lib/solar/pvF
  */
 export function createPvForecastController(ctx: AppContext): PvForecastController {
   const controller = new PvForecastController({
-    store: createImportingPvForecastStore(ctx.homey.settings, createPvForecastStateStore(ctx.getUserdataDatabase())),
+    store: createPvForecastStateStore(ctx.getUserdataDatabase()),
     userAgent: PV_FORECAST_USER_AGENT,
     getNowMs: () => Date.now(),
     readCoordinates: readHubCoordinates,

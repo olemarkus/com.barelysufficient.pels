@@ -43,7 +43,7 @@ const createService = (): PriceService => new PriceService(
   { structuredLog: testLogger },
   () => mockHomeyInstance.clock.getTimezone(),
   noHomeyEnergyPrices,
-  createPriceDataStore(mockHomeyInstance.settings, priceCache),
+  createPriceDataStore(priceCache),
   // The live tracker, as these specs seed it: through the mock settings key.
   () => tariffPowerTracker(usesHouseholdMeter(mockHomeyInstance.settings),
     (mockHomeyInstance.settings.get('power_tracker_state') as PowerTrackerReadout | null) ?? {}),

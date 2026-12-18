@@ -156,7 +156,7 @@ describe('Price-level publication', () => {
     resetMockHomey();
     vi.useFakeTimers();
     mockHomeyInstance.settings.set(PRICE_SCHEME, 'flow');
-    priceStore = createPriceDataStore(mockHomeyInstance.settings, createInMemoryPriceCache());
+    priceStore = createPriceDataStore(createInMemoryPriceCache());
     tracker = {};
     coordinator = new PriceCoordinator({
       homey: mockHomeyInstance,

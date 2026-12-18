@@ -176,26 +176,12 @@ export const DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK = 'deferred_objective_obse
 export const DEFERRED_OBJECTIVE_HOURS_REMAINING_LATCH = 'deferred_objective_hours_remaining_latch';
 /** Runtime-owned per-device EV target-power reachability; never written by the settings UI. */
 export const DEVICE_TARGET_POWER_REACHABILITY = 'device_target_power_reachability';
-// Legacy: the daily budget's plan and learned profiles live in the userdata
-// store (lib/dailyBudget/dailyBudgetStateStore.ts). As a settings key it is only
-// read by the legacy import.
-export const DAILY_BUDGET_STATE = 'daily_budget_state';
-// Legacy: the combined prices live in the userdata price cache
-// (lib/price/priceCacheStore.ts), in a row of this name. As a settings key it is
-// only read by the legacy import.
+// The combined prices live in the userdata price cache
+// (lib/price/priceCacheStore.ts), in a row of this name.
 export const COMBINED_PRICES = 'combined_prices';
-// Legacy: the spot prices and the area they are for live in the userdata store
-// (lib/price/priceCacheStore.ts). The keys are only read by the one-shot boot import.
-export const ELECTRICITY_PRICES = 'electricity_prices';
-export const ELECTRICITY_PRICES_AREA = 'electricity_prices_area';
-// Legacy: the grid tariff cache lives in the userdata store
-// (lib/price/priceCacheStore.ts). The key is only read by the one-shot boot import.
-export const NETTLEIE_DATA = 'nettleie_data';
 // The payload-fed price sources' day payloads, currencies and device marker
 // (Flow, Homey Energy, Power by the Hour) live in the userdata price cache
-// (lib/price/priceCacheStore.ts), whose rows are named after these keys, so
-// lib/price uses these constants as row keys too. As settings keys they are
-// only read by the legacy import.
+// (lib/price/priceCacheStore.ts), in rows named after their old settings keys.
 export const FLOW_PRICES_TODAY = 'flow_prices_today';
 export const FLOW_PRICES_TOMORROW = 'flow_prices_tomorrow';
 export const FLOW_REPORTED_DEVICE_CAPABILITIES = 'flow_reported_device_capabilities';
@@ -231,12 +217,6 @@ export const MODE_TARGET_OWNERSHIP_STATE = 'mode_target_ownership_state';
 // key per device. Read only, until its entries have ended
 // (`lib/overrides/deviceOverrides.ts`).
 export const TEMPORARY_TEMPERATURE_TARGETS = 'temporary_temperature_targets';
-// Legacy: the learned PV-generation forecast (generation history + concurrent
-// irradiance) lives in the userdata store (lib/solar/pvForecastStateStore.ts). As
-// a settings key it is only read by the one-shot import there, then unset.
-export const PV_FORECAST_STATE = 'pv_forecast_state';
-// Legacy: the written-before marker for the blob above, unset once the blob is.
-export const PV_FORECAST_STATE_INITIALIZED = 'pv_forecast_state_initialized';
 // Curtailment-surplus refute ladder: {holdLevel, holdUntilMs, importLatchUntilMs},
 // written on verification transitions only (crash-loop resilience).
 export const CURTAILMENT_HOLD_STATE = 'curtailment_hold_state';

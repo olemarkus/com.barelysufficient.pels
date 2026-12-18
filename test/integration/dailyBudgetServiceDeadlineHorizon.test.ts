@@ -103,7 +103,7 @@ const buildService = (initialSettings: SettingsStore): {
     getPowerTracker: () => ({ buckets: {} }),
     getPriceOptimizationEnabled: () => true,
     getCapacitySettings: () => capacityOnlyPowerLimits(10, 2),
-    combinedPricesReader: createCombinedPricesReader(createPriceDataStore(homey.settings, priceCache), () => undefined),
+    combinedPricesReader: createCombinedPricesReader(createPriceDataStore(priceCache), () => undefined),
     dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey),
     dailyBudgetStateStore: createDailyBudgetStateStore(openUserdataDatabase(IN_MEMORY_DATABASE)),
   });

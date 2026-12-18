@@ -526,7 +526,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       // The reader every combined-prices consumer takes from the coordinator,
       // over an empty in-memory price cache.
       combinedPricesReader: createCombinedPricesReader(
-        createPriceDataStore(homey.settings, createPriceCacheStore(userdataDatabase)),
+        createPriceDataStore(createPriceCacheStore(userdataDatabase)),
         () => undefined,
       ),
       refreshSpotPrices: vi.fn(async () => undefined),
