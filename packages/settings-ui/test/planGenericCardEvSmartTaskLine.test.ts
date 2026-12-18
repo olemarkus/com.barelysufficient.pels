@@ -38,7 +38,6 @@ const seedEvTask = (
         reason: 'flow_card', energyNeededKWh: 3, planStatus: 'on_track',
         hours: hours.map((startsAtMs) => ({ startsAtMs, endsAtMs: startsAtMs + HOUR_MS, plannedKWh: options.plannedKWh?.(startsAtMs) ?? 1 })),
       },
-      liveCompletion: { kind: 'unavailable' },
       report: { simulation: options.simulation ?? false, status: 'on_track', pause: options.pause ?? null, cause: null, carChargeLimit: null },
     },
   });

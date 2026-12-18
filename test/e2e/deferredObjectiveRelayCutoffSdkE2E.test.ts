@@ -127,7 +127,10 @@ describe('relay energy cutoff through Homey SDK and the real control owner', () 
       await api.ui_refresh_devices({ homey: mockHomeyInstance as never });
       await pump(10);
       const reopened = await readRelayEnergyPlan();
-      expect(reopened.liveCompletion.kind).toBe('unmet');
+      const resumed = app.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot().plansByDeviceId[DEVICE_ID];
+      expect(resumed?.liveCompletion.kind).toBe('unmet');
+      expect(reopened).not.toHaveProperty('liveCompletion');
+      expect(['on_track', 'at_risk', 'cannot_meet']).toContain(reopened.report.status);
       expect(reopened.deliveredKWh).toBeGreaterThan(deliveredBefore);
       await pump(55);
       const rebooked = app.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot().plansByDeviceId[DEVICE_ID];

@@ -303,8 +303,8 @@ const DEADLINE_LABELS: Record<DeferredObjectiveSettingsKind, DeadlineLabels> = {
       },
       already_satisfied: {
         headline: 'Satisfied',
-        body: 'The current temperature already meets the smart task target. PELS will schedule it '
-          + 'again if the temperature drops below target.',
+        body: 'No more heating is needed. PELS will schedule the task again '
+          + 'if the temperature drops below the target range.',
       },
     },
     // Drops the raw progress-unit delta ("Short by about 41.9 °C") that users
@@ -522,8 +522,8 @@ export const deadlineLabels = (
       ...labels.unavailableByReason,
       already_satisfied: {
         headline: 'Satisfied',
-        body: 'The current temperature already meets the smart task target. PELS will schedule it '
-          + 'again if the temperature rises above target.',
+        body: 'No more cooling is needed. PELS will schedule the task again '
+          + 'if the temperature rises above the target range.',
       },
     },
     cannotMeetShortfall: () => (

@@ -1,6 +1,6 @@
 import { readStoredTaskAllocationContext } from './storedTaskAllocationContext';
-import { isDeferredObjectiveLiveCompletion } from '../../../packages/shared-domain/src/deferredObjectiveLiveCompletion';
 import type {
+  DeferredObjectiveLiveCompletion,
   DeferredObjectiveActivePlanCommitmentV1,
   DeferredObjectivePlanInterval,
   DeferredObjectiveActivePlanReservationSegmentV1,
@@ -76,6 +76,14 @@ const isOptionalRateMean = (value: unknown): boolean => (
 const isOptionalSpeedMode = (value: unknown): boolean => (
   value === undefined || value === 'auto' || value === 'learning'
 );
+
+const isDeferredObjectiveLiveCompletion = (raw: unknown): raw is DeferredObjectiveLiveCompletion => {
+  if (!raw || typeof raw !== 'object') return false;
+  const value = raw as Record<string, unknown>;
+  return value.kind === 'unavailable' || value.kind === 'satisfied' || value.kind === 'device_idle'
+    || (value.kind === 'unmet'
+      && (value.status === 'on_track' || value.status === 'at_risk' || value.status === 'cannot_meet'));
+};
 
 export const createEmptyActivePlans = (): DeferredObjectiveActivePlansV2 => ({
   version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,

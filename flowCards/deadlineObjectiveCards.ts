@@ -1,6 +1,7 @@
 import { resolveSmartTaskTemperatureBounds } from '../packages/shared-domain/src/smartTaskDeviceKind';
 import type { DeferredObjectivePlanRevisionEvent } from '../lib/objectives/deferredObjectives';
 import { isUserObjective } from '../lib/objectives/deferredObjectives/objectiveStore';
+import type { ResolvedDeferredObjectiveActivePlanV1 } from '../packages/contracts/src/deferredObjectiveActivePlans';
 import type { TargetDeviceSnapshot } from '../packages/contracts/src/types';
 import {
   flowTaskAssessment, type FlowTaskAssessment,
@@ -418,11 +419,11 @@ function registerDeadlineStatusIsCondition(deps: FlowCardDeps): void {
 }
 
 function readConditionFlowStatus(
-  plan: Parameters<typeof flowTaskAssessment>[0], nowMs: number,
+  plan: ResolvedDeferredObjectiveActivePlanV1 | undefined, nowMs: number,
 ): SmartTaskActiveFlowStatus | null {
-  const userPlan = plan?.preparation ? undefined : plan;
-  if (userPlan && userPlan.deadlineAtMs <= nowMs) return null;
-  const status = flowTaskAssessment(userPlan);
+  if (!plan || plan.preparation) return mapPlanStatusToFlowStatus('waiting');
+  if (plan.deadlineAtMs <= nowMs) return null;
+  const status = flowTaskAssessment(plan, plan.report);
   return status === null ? null : mapPlanStatusToFlowStatus(status);
 }
 

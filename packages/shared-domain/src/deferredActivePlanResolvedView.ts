@@ -7,9 +7,15 @@ import { resolveSmartTaskAssessment } from './smartTaskCopy/listStatus';
 import type {
   DeferredObjectiveActivePlanTrajectory,
   DeferredObjectiveActivePlanV1,
+  DeferredObjectiveActivePlanRevisionV1,
   DeliveredEnergyReader,
   ResolvedDeferredObjectiveActivePlanV1,
 } from '../../contracts/src/deferredObjectiveActivePlans';
+
+function publishRevision(revision: DeferredObjectiveActivePlanRevisionV1) {
+  const { allocationContext: _context, allocationContextSignature: _signature, ...published } = revision;
+  return published;
+}
 
 export const toResolvedActivePlan = (
   plan: DeferredObjectiveActivePlanV1,
@@ -18,12 +24,18 @@ export const toResolvedActivePlan = (
   held = false,
   simulation = false,
 ): ResolvedDeferredObjectiveActivePlanV1 => {
+  const {
+    pricePausePreviousStatus: _previous, liveCompletion: _completion, original, latest, history, ...publicPlan
+  } = plan;
   const base = {
-    ...plan,
+    ...publicPlan,
+    original: original && publishRevision(original),
+    latest: latest && publishRevision(latest),
+    ...(history && { history: history.map(publishRevision) }),
     report: resolveSmartTaskAssessment(plan, held, simulation),
-    progressDirection: plan.latest === null
+    progressDirection: latest === null
       ? 'unknown' as const
-      : plan.latest.progressDirection ?? 'increasing',
+      : latest.progressDirection ?? 'increasing',
     // A plan with no open run carries no trajectory.
     ...(trajectory === null ? {} : trajectory),
   };

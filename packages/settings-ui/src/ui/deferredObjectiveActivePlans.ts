@@ -1,7 +1,6 @@
 import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
 import { isSmartTaskLiveCause } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards';
-import { readDeferredObjectiveLiveCompletion } from '../../../shared-domain/src/deferredObjectiveLiveCompletion';
 import type {
   DeferredObjectiveActivePlanStatusV1,
   DeferredObjectiveLiveUpdate,
@@ -113,7 +112,7 @@ function readLiveReport(raw: unknown): SmartTaskReport | undefined {
   const entries: [string, ResolvedDeferredObjectiveActivePlanV1][] = [];
   for (const [id, plan] of Object.entries(raw.plansByDeviceId)) {
     if (!isPublishedPlan(plan) || plan.deviceId !== id) return undefined;
-    entries.push([id, { ...plan, liveCompletion: readDeferredObjectiveLiveCompletion(plan.liveCompletion) }]);
+    entries.push([id, plan]);
   }
   return { version: 2, plansByDeviceId: Object.fromEntries(entries), liveUpdate };
 }

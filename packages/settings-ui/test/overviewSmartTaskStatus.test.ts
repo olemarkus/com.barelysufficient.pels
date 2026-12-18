@@ -22,7 +22,7 @@ const plan = (patch: Partial<Source> = {}): Source => ({
   targetValue: 80,
   deviceName: 'Saved charger',
   deadlineAtMs,
-  liveCompletion: { kind: 'unavailable' },
+  progressDirection: 'increasing',
   latest: {
     revision: 1,
     revisedAtMs: nowMs,
@@ -35,7 +35,7 @@ const plan = (patch: Partial<Source> = {}): Source => ({
   ...patch,
 });
 const reported = (source: Source): OverviewDeferredObjectiveActivePlan => ({
-  ...source, report: resolveSmartTaskAssessment(source),
+  ...source, report: resolveSmartTaskAssessment({ ...source, liveCompletion: { kind: 'unavailable' } }),
 });
 const prices = (hasCurrentPrice: boolean, scheme = 'norway'): SettingsUiPricesPayload => (
   partialDouble<SettingsUiPricesPayload>({

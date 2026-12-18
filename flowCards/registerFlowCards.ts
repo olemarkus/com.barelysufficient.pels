@@ -8,7 +8,7 @@ import type {
   HomeBatteryControlCapability,
 } from '../packages/contracts/src/types';
 import type {
-  DeferredObjectiveActivePlanV1, SmartTaskAssessment,
+  ResolvedDeferredObjectiveActivePlansV2,
 } from '../packages/contracts/src/deferredObjectiveActivePlans';
 import type { FlowHomeyLike } from '../lib/utils/types';
 import type { ReportSteppedLoadActualStepResult } from '../lib/executor/steppedCommandState';
@@ -156,9 +156,7 @@ export type FlowCardDeps = SmartTaskCommandPort & {
   // unresolved authority read returns false so a new task is not offered
   // while its enforcing write would be refused.
   hasMainHomeSmartTaskAuthority: (deviceId: string) => boolean;
-  getDeferredObjectiveActivePlans: () => {
-    plansByDeviceId: Record<string, DeferredObjectiveActivePlanV1 & { report?: SmartTaskAssessment }>;
-  } | null;
+  getDeferredObjectiveActivePlans: () => ResolvedDeferredObjectiveActivePlansV2 | null;
   deferredObjectivePlanRevisionBus: DeferredObjectivePlanRevisionBus;
   deferredObjectiveEndedBus: DeferredObjectiveEndedBus;
   deferredObjectiveHoursRemainingBus: DeferredObjectiveHoursRemainingBus;
