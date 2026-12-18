@@ -442,7 +442,7 @@ plausible; the key was then unset and nothing read it again. A suspect read
 left the key for the next boot, so one transient never cost a user's history.
 Every family that moved has since dropped its import, along with the shared
 import rules: an install upgrading from before 3.25.1 starts that history
-afresh.
+afresh, and the old keys are unset at boot (`lib/store/retiredSettingsKeys.ts`).
 The settings UI reaches history through `api.js` endpoints and the store's own
 realtime push, never through a settings key.
 

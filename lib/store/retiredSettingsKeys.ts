@@ -54,10 +54,61 @@ const RETIRED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   'multi_home_enabled',
   'experimental_ev_support_enabled',
   'boot_migrations_v1_ev_setting_cleanup_done',
+  // Blobs that moved to the userdata store in 3.x and whose one-shot imports
+  // were deleted once no supported install still needed them (3.0.1 to
+  // 3.25.1): smart-task plan history and active plans, device diagnostics,
+  // weather history, power calibration, learned peaks, EV car links, the
+  // price caches, the daily budget state and the learned solar forecast. The
+  // price rows keep their old names in the store; as settings keys they are dead.
+  'deferred_objective_plan_history',
+  'deferred_objective_plan_history_v5',
+  'deferred_objective_plan_history_v5_initialized',
+  'deferred_objective_active_plans',
+  'device_diagnostics_v1',
+  'weather_history_state',
+  'power_calibration',
+  'device_power_peaks',
+  'ev_car_link_state',
+  'daily_budget_state',
+  'electricity_prices',
+  'electricity_prices_area',
+  'nettleie_data',
+  'combined_prices',
+  'flow_prices_today',
+  'flow_prices_tomorrow',
+  'homey_prices_today',
+  'homey_prices_tomorrow',
+  'homey_prices_currency',
+  'powerhour_prices_today',
+  'powerhour_prices_tomorrow',
+  'powerhour_prices_currency',
+  'powerhour_prices_device',
+  'pv_forecast_state',
+  'pv_forecast_state_initialized',
+  // The marker of the deleted boot migration that repaired unusable stepped
+  // configurations.
+  'boot_migrations_v2_unusable_stepped_config_repaired',
 ]);
 
+/**
+ * Retired keys written bare for Main and suffixed `:<homeId>` per meter area:
+ * the power tracker and last-controlled blobs that moved to the userdata
+ * store, and the live status and shortfall that are now held in memory.
+ */
+const RETIRED_HOME_SCOPED_SETTINGS_KEYS: readonly string[] = [
+  'power_tracker_state',
+  'device_last_controlled_ms',
+  'pels_status',
+  'capacity_in_shortfall',
+];
+
+const isRetiredSettingsKey = (key: string): boolean => (
+  RETIRED_SETTINGS_KEYS.has(key)
+  || RETIRED_HOME_SCOPED_SETTINGS_KEYS.some((base) => key === base || key.startsWith(`${base}:`))
+);
+
 export const unsetRetiredSettingsKeys = (settings: SettingsPort): void => {
-  const keys = listLegacySettingsKeys(settings, (key) => RETIRED_SETTINGS_KEYS.has(key));
+  const keys = listLegacySettingsKeys(settings, isRetiredSettingsKey);
   if (keys === null || keys.length === 0) return;
   try {
     for (const key of keys) settings.unset(key);
