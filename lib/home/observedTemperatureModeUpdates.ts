@@ -2,15 +2,14 @@ import type { ExternalTemperatureAdjustment } from '../../packages/contracts/src
 import {
   TEMPERATURE_CONTROL_MODES, MODE_DEVICE_TARGETS, homeScopedSettingsKey,
 } from '../utils/settingsKeys';
-import {
-  readTemperatureControlModes, type TemperatureControlModes,
-} from '../../packages/shared-domain/src/settings/temperatureControl';
 import { isWritableModeDeviceTargets } from '../../packages/shared-domain/src/settings/modeDeviceTargets';
 import type {
   ResolveManualTemperatureHold, TemperaturePlanPriceLevel,
 } from '../../packages/planner-types/src/temperatureSetpoints';
 import type { SettingsPort } from '../ports/homeyRuntime';
-import { readSettingsKeyList } from '../utils/settingsKeyList';
+import {
+  readTemperatureControlModesSetting, type TemperatureControlModesRead,
+} from '../utils/temperatureControlModesSetting';
 import { getLogger } from '../logging/logger';
 
 export type DeviceModeForTemperatureUpdate =
@@ -26,10 +25,6 @@ const logger = getLogger('home/temperature-mode');
  * one read resolves — a device's policy is unknown then, and every question
  * below answers "no" rather than assume the default policy.
  */
-type ControlModesRead =
-  | { state: 'unavailable' }
-  | { state: 'resolved'; modes: TemperatureControlModes };
-
 type ManualTemperaturePlan = {
   homeId: string;
   mode: string;
@@ -58,7 +53,7 @@ export class ObservedTemperatureModeUpdates {
 
   private readonly manualTemperatures = new Map<string, ManualTemperatureState>();
 
-  private controlModes: ControlModesRead = { state: 'unavailable' };
+  private controlModes: TemperatureControlModesRead = { state: 'unavailable' };
 
   // eslint-disable-next-line max-params -- Direct owner collaborators, not an argument bag.
   constructor(
@@ -224,25 +219,12 @@ export class ObservedTemperatureModeUpdates {
   }
 
   /** Existing policy can survive a transient read failure. Adopting a new target requires fresh authority. */
-  private readControlModes(freshness: 'allow_retained' | 'require_fresh' = 'allow_retained'): ControlModesRead {
-    const fresh = this.readFreshControlModes();
+  private readControlModes(
+    freshness: 'allow_retained' | 'require_fresh' = 'allow_retained',
+  ): TemperatureControlModesRead {
+    const fresh = readTemperatureControlModesSetting(this.settings);
     if (fresh.state === 'resolved') this.controlModes = fresh;
     return freshness === 'require_fresh' ? fresh : this.controlModes;
-  }
-
-  private readFreshControlModes(): ControlModesRead {
-    try {
-      const raw = this.settings.get(TEMPERATURE_CONTROL_MODES);
-      const modes = readTemperatureControlModes(raw);
-      if (modes) return { state: 'resolved', modes };
-      if (raw === null || raw === undefined) {
-        const keyList = readSettingsKeyList(this.settings);
-        if (keyList.status === 'resolved' && !keyList.keys.includes(TEMPERATURE_CONTROL_MODES)) {
-          return { state: 'resolved', modes: {} };
-        }
-      }
-    } catch { /* The SDK could not resolve the policy. */ }
-    return { state: 'unavailable' };
   }
 
   /** Consume our own notifications, including deferred/coalesced SDK delivery.
@@ -276,7 +258,7 @@ export class ObservedTemperatureModeUpdates {
     }
   }
 
-  private pruneManualTemperaturePlans(read: ControlModesRead): void {
+  private pruneManualTemperaturePlans(read: TemperatureControlModesRead): void {
     if (read.state !== 'resolved') return;
     for (const [deviceId, { plan }] of this.manualTemperatures) {
       if (read.modes[deviceId] !== 'hold_until_change' || !this.isManualPlanCurrent(deviceId, plan)) {
