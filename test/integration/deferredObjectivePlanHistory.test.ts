@@ -1,3 +1,10 @@
+import { resolveUserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
+import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
+import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
+import { MockSettings } from '../mocks/homey';
+import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
+import { createPlanHistoryStore } from '../../lib/objectives/deferredObjectives/planHistoryStore';
+import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { TaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import { goalRunFor } from '../../lib/objectives/deferredObjectives/goalRun';
 import { mergeRecoveredEntries } from '../../lib/objectives/deferredObjectives/planHistoryEntries';
@@ -59,7 +66,7 @@ class DeferredObjectivePlanHistoryRecorder extends PlanHistoryRecorder {
   }
 
   override observe(
-    diagnostics: Parameters<PlanHistoryRecorder['observe']>[0], nowMs: number,
+    diagnostics: readonly DeferredObjectiveDiagnostic[], nowMs: number,
     plans: Parameters<PlanHistoryRecorder['observe']>[2], suppliedIntervals?: Parameters<PlanHistoryRecorder['observe']>[3],
   ): void {
     const intervals = suppliedIntervals ?? this.delivery.observe(diagnostics.flatMap(({ deviceId, currentDrawKw }) => (
@@ -175,6 +182,7 @@ const buildPersistDeps = (
 } => {
   let saved: DeferredObjectivePlanHistoryV7 | null = null;
   let savedMeteredDelivery = initialMeteredDeliveryStates;
+  const inert = inertPlanHistoryDeps();
   return {
     deps: {
       load: () => ({
@@ -187,7 +195,9 @@ const buildPersistDeps = (
         savedMeteredDelivery = meteredDeliveryStates;
         return true;
       },
-      ...inertPlanHistoryDeps(),
+      ...inert,
+      // Tests without a configured user store resume runs through the first observation.
+      offlineRecovery: { ...inert.offlineRecovery, readFreshRoster: () => ({ status: 'unavailable' }) },
     },
     saved: () => saved,
     savedMeteredDelivery: () => savedMeteredDelivery,
@@ -205,6 +215,160 @@ describe('goal-scoped history', () => {
   const deviceId = 'dev';
   const diag = makeDiag({ deviceId, deadlineAtMs, run, currentValue: 65, currentDrawKw: 1 });
   const plans = createEmptyActivePlans();
+
+  it.each(['initial', 'delayed'])('retires an orphan without an ending even if the first save fails (%s)', (load) => {
+    const persisted = buildPersistDeps();
+    const first = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+    first.observe([makeDiag({ deviceId, deadlineAtMs, run, currentValue: 40 })], 0, plans);
+    first.flushIfDirty();
+    const ended = vi.fn();
+    persisted.deps.endedBus.onEnded(ended);
+    let readable = load === 'initial';
+    let writable = false;
+    const restarted = new DeferredObjectivePlanHistoryRecorder({
+      ...persisted.deps,
+      offlineRecovery: { ...inertPlanHistoryDeps().offlineRecovery, bootAtMs: 24 * HOUR_MS },
+      load: () => readable ? persisted.deps.load()
+        : { persistenceSafe: false, snapshot: { version: 7, entries: [] }, meteredDeliveryStates: [] },
+      save: (...args) => writable && persisted.deps.save(...args),
+    });
+    readable = true;
+    expect(restarted.flushIfDirty()).toBe(false);
+    expect(restarted.getInProgressTrajectory(deviceId, run)).toBeNull();
+    expect(persisted.savedMeteredDelivery()).toHaveLength(1);
+    writable = true;
+    expect(restarted.flushIfDirty()).toBe(true);
+    expect(persisted.savedMeteredDelivery()).toEqual([]);
+    expect(restarted.getHistorySnapshot().entries).toMatchObject([
+      { run, outcome: 'abandoned', finalizedAtMs: 0, finalProgressValue: 40 },
+    ]);
+    expect(ended).not.toHaveBeenCalled();
+  });
+
+  it('archives delivery before a canonical import once without firing a completion or resuming the old row', () => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    const settings = new MockSettings();
+    writeLegacyObjective(settings, deviceId, { ...goal, goalIdentity: undefined });
+    const first = buildPersistDeps();
+    const recorder = new DeferredObjectivePlanHistoryRecorder({ ...first.deps, getMeteredPricePeriods: hourlyTestPrices });
+    const legacy = { ...diag, run: undefined };
+    recorder.observe([legacy], 0, plans);
+    recorder.observe([legacy], HOUR_MS / 4, plans);
+    recorder.flushIfDirty();
+    const checkpoint = first.savedMeteredDelivery();
+    const authority = resolveUserGoalAuthority(db, settings, createModePreparationLifecycleStore(db), HOUR_MS);
+    if (authority.kind !== 'canonical') throw Error('Expected the user goal to migrate');
+    const imported = authority.goals.readGoal(deviceId);
+    if (imported.state !== 'present' || !imported.entry.goalIdentity) throw Error('Expected a stamped goal');
+    expect(authority.goals.compareWrite(deviceId, imported, {
+      ...imported.entry, rescue: { exemptFromBudget: 'always' },
+      goalIdentity: { ...imported.entry.goalIdentity, revision: 2 },
+    })).toBe('applied');
+    const offlineRecovery = { ...first.deps.offlineRecovery, readFreshRoster: authority.goals.readRoster, bootAtMs: HOUR_MS };
+    const ended = vi.fn();
+    first.deps.endedBus.onEnded(ended);
+    const restarted = new DeferredObjectivePlanHistoryRecorder({ ...first.deps, offlineRecovery });
+    restarted.flushIfDirty();
+    expect(first.savedMeteredDelivery()).toEqual([]);
+    expect(first.saved()?.entries).toMatchObject([{ finalizedAtMs: HOUR_MS / 4, totalCost: 0.25, deliveredKWh: 0.25 }]);
+    expect(ended).not.toHaveBeenCalled();
+
+    const interrupted = buildPersistDeps(first.saved()!, checkpoint);
+    const retry = new DeferredObjectivePlanHistoryRecorder({ ...interrupted.deps, offlineRecovery });
+    retry.flushIfDirty();
+    expect(interrupted.saved()?.entries).toEqual(first.saved()?.entries);
+    expect(interrupted.savedMeteredDelivery()).toEqual([]);
+  });
+
+  it('keeps an imported ending separate from its pre-import history on delayed recovery', () => {
+    const prior = buildPersistDeps();
+    const recorder = new DeferredObjectivePlanHistoryRecorder(prior.deps);
+    recorder.observe([{ ...diag, run: undefined }], 0, plans);
+    recorder.finalizeForUserChange(deviceId, HOUR_MS, 'abandoned');
+    recorder.flushIfDirty();
+
+    const next = buildPersistDeps(prior.saved()!);
+    const ended = vi.fn();
+    next.deps.endedBus.onEnded(ended);
+    let readable = false;
+    const delayed = new DeferredObjectivePlanHistoryRecorder({
+      ...next.deps,
+      load: () => readable ? next.deps.load()
+        : { persistenceSafe: false, snapshot: { version: 7, entries: [] }, meteredDeliveryStates: [] },
+    });
+    delayed.observe([diag], HOUR_MS, plans);
+    delayed.finalizeElapsedDeadline(deviceId, deadlineAtMs, goal);
+    expect(ended).not.toHaveBeenCalled();
+    readable = true;
+    delayed.flushIfDirty();
+    expect(next.saved()?.entries).toHaveLength(2);
+    expect(ended).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ historyRunId: run.historyRunId }));
+  });
+
+  it('removes orphaned SQL rows and retains the exact future run when the watermark needs no scan', () => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    const store = createPlanHistoryStore(db);
+    const deps = { ...inertPlanHistoryDeps(), ...createPlanHistoryPersistence(store, testLogger) };
+    const first = new DeferredObjectivePlanHistoryRecorder(deps);
+    const bootAtMs = deadlineAtMs + 24 * HOUR_MS;
+    const future = { ...goal, deadlineAtMs: bootAtMs + HOUR_MS };
+    first.observe([diag, makeDiag({ deviceId: 'live', deadlineAtMs: future.deadlineAtMs, run })], 0, plans);
+    first.flushIfDirty();
+    const [saved, matching] = store.readMeteredDelivery();
+    store.writeMeteredDelivery([saved!, matching!, {
+      ...saved!, deviceId: 'legacy', capture: undefined, completion: undefined, run: undefined,
+    }]);
+
+    const restarted = new DeferredObjectivePlanHistoryRecorder({
+      ...deps, offlineRecovery: {
+        bootAtMs, watermarkStore: { read: () => ({ kind: 'present', atMs: bootAtMs }), write: () => true },
+        readFreshRoster: () => ({ status: 'resolved', settings: { objectivesByDeviceId: { live: future } } }),
+      },
+    });
+    expect(restarted.getInProgressTrajectory(deviceId, run)).toBeNull();
+    expect(restarted.getInProgressTrajectory('live', run)?.startProgressValue).toBe(50);
+    expect(restarted.flushIfDirty()).toBe(true);
+    expect(createPlanHistoryStore(db).readMeteredDelivery()).toEqual([matching]);
+    expect(restarted.getHistorySnapshot().entries).toMatchObject([
+      { run, outcome: 'met', finalizedAtMs: 0 },
+    ]);
+  });
+
+  it('keeps an unreadable roster separate from replacement delivery and concurrent preparation', () => {
+    const persisted = buildPersistDeps();
+    const first = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+    const preparation = { scheduleId: 'schedule', occurrenceKey: '2026-01-01|02:00', mode: 'Home', atMs: deadlineAtMs };
+    const prepare = { ...diag, preparation, run: goalRunFor({ ...goal, goalIdentity: undefined, preparation }) };
+    first.observe([diag, prepare], 0, plans);
+    first.observe([diag, prepare], HOUR_MS / 4, plans);
+    first.flushIfDirty();
+
+    const next = { ...goal, goalIdentity: { ...goal.goalIdentity, id: 'next', startsAtMs: HOUR_MS / 2 } };
+    const replacement = { ...diag, run: goalRunFor(next) };
+    let readable = false;
+    const restarted = new DeferredObjectivePlanHistoryRecorder({
+      ...persisted.deps,
+      offlineRecovery: {
+        ...persisted.deps.offlineRecovery, bootAtMs: HOUR_MS / 2,
+        readFreshRoster: () => readable ? { status: 'resolved', settings: { objectivesByDeviceId: { dev: next } } }
+          : { status: 'unavailable' },
+      },
+    });
+    restarted.observe([replacement, prepare], HOUR_MS / 2, plans);
+    restarted.observe([replacement, prepare], HOUR_MS, plans);
+    restarted.flushIfDirty();
+    expect(persisted.savedMeteredDelivery()).toMatchObject([
+      { run, deliveredKWh: 0.25 }, { preparation, deliveredKWh: 0.75 }, { run: replacement.run, deliveredKWh: 0.5 },
+    ]);
+    readable = true;
+    restarted.flushIfDirty();
+    expect(persisted.savedMeteredDelivery()).toMatchObject([
+      { preparation, deliveredKWh: 0.75 }, { run: replacement.run, deliveredKWh: 0.5 },
+    ]);
+    expect(restarted.getHistorySnapshot().entries).toMatchObject([
+      { run, deliveredKWh: 0.25, finalizedAtMs: HOUR_MS / 4 },
+    ]);
+  });
 
   it('keeps same-deadline histories independent and closes only the addressed goal', () => {
     const { deps } = buildPersistDeps();

@@ -1,9 +1,5 @@
 import type { TaskDeliveryExplanation } from './taskDelivery.js';
-import type {
-  DeferredObjectiveActivePlanFloorShortfallCause,
-  DeferredObjectivePlanInterval,
-  DeferredObjectiveActivePlanStatusV1,
-} from './deferredObjectiveActivePlans.js';
+import type { DeferredObjectiveActivePlanRevisionV1 } from './deferredObjectiveActivePlans.js';
 import type { DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsKind } from './deferredObjectiveSettings.js';
 
 export type DeferredObjectivePlanOutcome =
@@ -54,67 +50,20 @@ export type DeferredObjectivePlanHistoryObservedInterval = {
   toMs: number;
 };
 
-// Snapshot of a plan revision persisted with a history entry so the detail
-// page can reconstruct the hourly chart after the run has finalized. Mirrors
-// the runtime `DeferredObjectiveActivePlanRevisionV1` minus fields that don't
-// matter retrospectively (`revision` index, `reason`, `kwhPerUnitSource`).
-export type DeferredObjectivePlanHistoryRevisionSnapshot = {
-  hours: DeferredObjectivePlanInterval[];
-  energyNeededKWh: number;
-  planStatus: DeferredObjectiveActivePlanStatusV1;
-  revisedAtMs: number;
-  // Direction for the temperature progress axis used by this revision. Older
-  // heating-only snapshots omit it and resolve to `increasing` at the consumer.
-  progressDirection?: 'increasing' | 'decreasing' | 'unknown';
-  // Effective kWh-per-unit the planner used when this revision was written.
-  // Captures `kwhPerUnitProvenance.kWhPerUnit` from the active plan at
-  // snapshot time so the history detail page can render the planned
-  // trajectory (`hours × kwhPerUnitMean` integrated from the start progress)
-  // without re-deriving from the live profile store. Optional: legacy v3
-  // entries (and revisions where the planner never resolved a profile)
-  // persist without the field — UI consumers must treat absence as
-  // "fall back to a straight line through hours". Added in schema v4.
+// A v7 archive keeps the schedule as booked, including the revision's remaining energy.
+// Historical charts use the recorded rate and direction even if the device profile changes.
+export type DeferredObjectivePlanHistoryRevisionSnapshot = Pick<DeferredObjectiveActivePlanRevisionV1,
+  'hours' | 'energyNeededKWh' | 'planStatus' | 'revisedAtMs'
+  | 'progressDirection' | 'floorShortfallCause' | 'energyExpectedKWh'
+> & {
+  // Captured from the plan's rate provenance. Legacy and unlearned plans may lack it.
   kwhPerUnitMean?: number;
-  // Plan-time count of buckets whose daily budget cap collapsed to zero.
-  // Retained as historical planning telemetry; this does not establish the
-  // cause of a finalized miss. Optional on legacy revisions. Added in v2.7.2.
-  dailyBudgetExhaustedBucketCount?: number;
-  // Producer-resolved plan-time reason the guaranteed floor fell short.
-  // Delivery attribution belongs to the entry's recorded deliveryExplanation;
-  // this snapshot cannot establish whether control denied delivery.
-  // Optional: absent when the run had no shortfall. Added in v2.9.1.
-  floorShortfallCause?: DeferredObjectiveActivePlanFloorShortfallCause;
-  // Plan-time learned-rate provenance, retained as factual planning telemetry.
-  // Optional for bootstrap plans and legacy revisions. Added in v2.7.4.
   rateConfidence?: 'low' | 'medium' | 'high';
   acceptedSamples?: number;
-  // The per-active-hour useful power (kW) the planner committed for this run —
-  // the lowest non-zero step, the only delivery guaranteed for a full hour
-  // (see `lib/objectives/deferredObjectives/planningSpeed.ts`). Mirrors the active
-  // plan's `initialPlanningSpeedKw`. Retained as planning telemetry rather than
-  // evidence of why delivery failed. Optional when planning speed never resolved
-  // and on legacy entries. Added in v2.7.4.
+  // Initial planning speed for the run, independent of later revisions.
   planningSpeedKw?: number;
-  // Mean-based energy this revision still needed to reach target, captured from
-  // THIS revision by `captureRevisionSnapshot` alongside `energyNeededKWh`.
-  //
-  // NOT a plan total, despite what earlier comments here said. It is
-  // `kWhPerUnit.mean × remainingUnits` measured at the revision's moment, so it
-  // SHRINKS as a run delivers. Read it from the ORIGINAL revision when you want
-  // "what this run needed in total"; comparing a run's cumulative delivery
-  // against the FINAL revision's figure compares two different quantities, and
-  // doing exactly that is what once reported "Target needed more energy than
-  // estimated" for a nine-hour run that was capacity-bound throughout.
-  //
-  // Optional — absent on entries persisted before this field shipped and on the
-  // `discoveredFrom: 'backfill'` path (synthesized from settings without a live
-  // plan). Absence on a REVISION additionally encodes equality with
-  // `energyNeededKWh` (see the active-plan contract); read both through
-  // `resolveRemainingEnergyKWh` in `packages/shared-domain/src/energyQuantities.ts`,
-  // which is the only place that resolution lives. Producer writes a finite
-  // positive number when present — a satisfied objective omits the field rather
-  // than writing the zero that `hasValidMissAttributionFields` would reject.
-  energyExpectedKWh?: number;
+  // Historical telemetry. The run's delivery explanation owns attribution.
+  dailyBudgetExhaustedBucketCount?: number;
 };
 
 // Price-tier classification for a single hour's delivery contribution. The

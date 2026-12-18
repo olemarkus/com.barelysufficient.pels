@@ -2,7 +2,6 @@ import type {
   ResolvedDeferredObjectivePlanHistoryProgressSample,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import type { TaskEvaluation } from './taskEvaluation';
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
 
 // Two hundred quarter-hours cover about 50 hours. Longer runs use a coarser grid.
 export const PROGRESS_SAMPLES_PER_ENTRY_CAP = 200;
@@ -23,11 +22,11 @@ const buildProgressSample = (
 );
 
 export const seedProgressSamples = (
-  diag: DeferredObjectiveDiagnostic,
+  evaluation: TaskEvaluation,
   nowMs: number,
 ): Map<number, ResolvedDeferredObjectivePlanHistoryProgressSample> => {
   const map = new Map<number, ResolvedDeferredObjectivePlanHistoryProgressSample>();
-  const sample = buildProgressSample(diag.evaluation, nowMs);
+  const sample = buildProgressSample(evaluation, nowMs);
   if (sample !== null) map.set(progressSampleBucketMs(nowMs), sample);
   return map;
 };

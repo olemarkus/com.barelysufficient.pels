@@ -62,7 +62,7 @@ import type { StoredObjectiveEntry } from './goalIdentity';
 import { publishSingletonOverlay, publishSingletonRevision, UserGoalObservations } from './groupedUserPlanEvents';
 import { getDebugEmitter } from '../../logging/logger';
 import { buildActivePlanLifecycleFields } from './activePlanLifecycleFields';
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
+import type { ActivePlanObservation } from './diagnosticTypes';
 import {
   buildHoursFromAllocatedPlan,
   resolveCoordinatedScheduleUpdate,
@@ -216,36 +216,38 @@ export class DeferredObjectiveActivePlanRecorder {
   // Per-cycle observation. Reads `horizonPlan` from each diagnostic and updates
   // the persisted plan iff a replan trigger fires.
   observe(
-    diagnostics: readonly DeferredObjectiveDiagnostic[], nowMs: number,
-    userDiagnostics: readonly DeferredObjectiveDiagnostic[] = [],
+    diagnostics: readonly ActivePlanObservation[], nowMs: number,
+    userDiagnostics: readonly ActivePlanObservation[] = [],
   ): void {
     const publishGroupedTransition = this.userObservations.observe(this.deps, userDiagnostics);
     for (const diag of diagnostics) {
+      const { deviceId } = diag.evaluation;
       // An ended-history subscriber may already have seeded the next plan.
       // Retire the plan by its own deadline in the sweep below.
       if (diag.evaluation.deadlineAtMs <= nowMs) continue;
-      this.lastSeenAtMs.set(diag.deviceId, nowMs);
-      const previous = this.plans[diag.deviceId];
+      this.lastSeenAtMs.set(deviceId, nowMs);
+      const previous = this.plans[deviceId];
       this.observeDiagnostic(diag, nowMs);
-      publishGroupedTransition(diag.deviceId, previous, this.plans[diag.deviceId]);
+      publishGroupedTransition(deviceId, previous, this.plans[deviceId]);
     }
     this.dropExpiredAndAbandoned(nowMs);
     this.liveReports?.request();
   }
 
   /** Latest lifecycle observation for this precise user goal revision. */
-  getUserGoalDiagnostic(deviceId: string, goal: StoredObjectiveEntry): DeferredObjectiveDiagnostic | undefined {
+  getUserGoalDiagnostic(deviceId: string, goal: StoredObjectiveEntry): ActivePlanObservation | undefined {
     return this.userObservations.read(deviceId, goal);
   }
 
-  private observeDiagnostic(diag: DeferredObjectiveDiagnostic, nowMs: number): void {
+  private observeDiagnostic(diag: ActivePlanObservation, nowMs: number): void {
+    const { deviceId } = diag.evaluation;
     const signature = buildSignatureFromDiagnostic(diag);
-    const existing = this.plans[diag.deviceId];
+    const existing = this.plans[deviceId];
     // A different occurrence or a user takeover starts a new run, even at the same deadline.
     if (existing && (existing.deadlineAtMs !== diag.evaluation.deadlineAtMs
       || !samePreparationOrigin(existing.preparation, diag.preparation))) {
-      delete this.plans[diag.deviceId];
-      this.lastScheduleSettledHourMs.delete(diag.deviceId);
+      delete this.plans[deviceId];
+      this.lastScheduleSettledHourMs.delete(deviceId);
     }
     const { planning } = diag.evaluation;
     if (planning.kind !== 'allocated') {
@@ -255,7 +257,7 @@ export class DeferredObjectiveActivePlanRecorder {
       this.ensurePendingRecord(diag, signature, nowMs);
       return;
     }
-    const current = this.plans[diag.deviceId];
+    const current = this.plans[deviceId];
     if (!current || current.pending || current.latest === null) {
       const reason = current?.pending && current.startedAtMs < nowMs ? 'prices_arrived' : 'flow_card';
       const hours = diag.allocation ? actionHours(diag.allocation) : buildHoursFromAllocatedPlan(planning.plan);
@@ -278,10 +280,10 @@ export class DeferredObjectiveActivePlanRecorder {
     // doesn't starve a real change later in the same `:58` window.
     if (this.isReplanDueThisCycle(diag, backfilled, sigDiff, nowMs)
       && this.maybeWriteReplanRevision(diag, signature, sigDiff, backfilled, nowMs, previousEffective)) {
-      this.markReplanSettled(diag.deviceId, nowMs);
+      this.markReplanSettled(deviceId, nowMs);
       return;
     }
-    publishSingletonOverlay(this.deps, this.plans[diag.deviceId] ?? backfilled, previousEffective, diag.run);
+    publishSingletonOverlay(this.deps, this.plans[deviceId] ?? backfilled, previousEffective, diag.run);
   }
 
   // Adopt the booked hours of pre-commitment plans (v2.7.3 and earlier)
@@ -311,16 +313,10 @@ export class DeferredObjectiveActivePlanRecorder {
     if (sigDiff.changed) return current;
     const latest = current.latest as DeferredObjectiveActivePlanRevisionV1;
     if (latest.hours.length === 0) return current;
-    const backfilled: DeferredObjectiveActivePlanV1 = {
+    return this.storeOverlay(current, {
       ...current,
-      commitment: {
-        committedAtMs: nowMs,
-        hours: latest.hours,
-      },
-    };
-    this.plans[current.deviceId] = backfilled;
-    this.dirty = true;
-    return backfilled;
+      commitment: { committedAtMs: nowMs, hours: latest.hours },
+    });
   }
 
   private storeOverlay(
@@ -334,11 +330,12 @@ export class DeferredObjectiveActivePlanRecorder {
   }
 
   private ensurePendingRecord(
-    diag: DeferredObjectiveDiagnostic,
+    diag: ActivePlanObservation,
     signature: string,
     nowMs: number,
   ): void {
-    const existing = this.plans[diag.deviceId];
+    const { deviceId } = diag.evaluation;
+    const existing = this.plans[deviceId];
     if (existing !== undefined) {
       // Settled records refresh live facts; pendingReason only applies before commitment.
       // A live fact can move the public status here too (an unplugged car no
@@ -360,7 +357,7 @@ export class DeferredObjectiveActivePlanRecorder {
         || !sameCarChargeLimit(existing.carChargeLimit, carChargeLimit)
         || !sameLiveCompletion(existing.liveCompletion, liveCompletion)
       ) {
-        this.plans[diag.deviceId] = withCarChargeLimit(
+        this.plans[deviceId] = withCarChargeLimit(
           withDiagnosticReasonCode({ ...existing, pendingReason, liveCompletion }, diagnosticReasonCode),
           carChargeLimit,
         );
@@ -369,26 +366,27 @@ export class DeferredObjectiveActivePlanRecorder {
       return;
     }
     const created = createPlanFromDiagnostic(diag, signature, nowMs);
-    this.plans[diag.deviceId] = created;
+    this.plans[deviceId] = created;
     this.dirty = true;
     emitDeferredDebug({
       event: 'active_plan_revision_pending',
-      deviceId: diag.deviceId,
+      deviceId,
       reason: 'awaiting_horizon_plan',
       ...buildActivePlanLifecycleFields(diag, created.startedAtMs),
     });
   }
 
   private writeFirstRevision(
-    diag: DeferredObjectiveDiagnostic,
+    diag: ActivePlanObservation,
     signature: string,
     hours: DeferredObjectivePlanInterval[],
     reason: DeferredObjectiveActivePlanRevisionReason,
     nowMs: number,
   ): void {
+    const { deviceId } = diag.evaluation;
     const revision = buildRevision(diag, hours, 1, reason, nowMs);
     const firstDiagnosticReasonCode = resolveDiagnosticReasonCode(diag);
-    const previous = this.plans[diag.deviceId];
+    const previous = this.plans[deviceId];
     const startedAtMs = previous?.startedAtMs ?? nowMs;
     const provenance = resolveProvenance(diag);
     const initialKwhPerUnit = resolveLearnedRateKwh(diag);
@@ -396,11 +394,11 @@ export class DeferredObjectiveActivePlanRecorder {
     // stable across revisions. See `resolvePlanLevelDurationSnapshot` for the
     // preservation/reset rules applied during subsequent revisions.
     const firstRecord: DeferredObjectiveActivePlanV1 = {
-      deviceId: diag.deviceId,
+      deviceId,
       deviceName: diag.deviceName ?? null,
       objectiveKind: diag.objectiveKind,
       ...(diag.preparation ? { preparation: diag.preparation } : {}),
-      targetValue: diag.targetValue,
+      targetValue: diag.evaluation.requestedTarget,
       deadlineAtMs: diag.evaluation.deadlineAtMs,
       startedAtMs,
       pending: false,
@@ -433,20 +431,20 @@ export class DeferredObjectiveActivePlanRecorder {
       withDiagnosticReasonCode(firstRecord, firstDiagnosticReasonCode),
       resolveCarChargeLimitOverlay(diag, firstRecord.carChargeLimit),
     );
-    this.plans[diag.deviceId] = {
-      ...written, authority: bindDeviceAuthority(diag.deviceId, revision, diag.allocation),
+    this.plans[deviceId] = {
+      ...written, authority: bindDeviceAuthority(deviceId, revision, diag.allocation),
     };
     this.dirty = true;
     emitDeferredDebug({
       event: 'active_plan_revision_written',
-      deviceId: diag.deviceId,
+      deviceId,
       revision: 1,
       reason,
       intervalCount: hoursWithPlannedEnergy(hours).length,
       ...buildActivePlanLifecycleFields(diag, startedAtMs),
     });
     const event = resolveFirstPublicRevisionEvent(diag, previous, written, revision);
-    publishSingletonRevision(this.deps, previous, this.plans[diag.deviceId], event);
+    publishSingletonRevision(this.deps, previous, this.plans[deviceId], event);
   }
 
   // The once-per-hour `:58` settle gate (see SCHEDULE_SETTLE_OFFSET_MS). True when
@@ -464,7 +462,7 @@ export class DeferredObjectiveActivePlanRecorder {
   // the persisted plan is otherwise frozen; the planner's per-cycle live
   // allocation still reacts (device stays controlled) — only the RECORD waits.
   private isReplanDueThisCycle(
-    diag: DeferredObjectiveDiagnostic,
+    diag: ActivePlanObservation,
     current: DeferredObjectiveActivePlanV1,
     sigDiff: ObjectiveSignatureDiff,
     nowMs: number,
@@ -473,7 +471,7 @@ export class DeferredObjectiveActivePlanRecorder {
     if (diag.scheduledReplan || hasImmediateRevisionTrigger(current, diag, sigDiff)) return true;
     const currentHourMs = Math.floor(nowMs / ONE_HOUR_MS) * ONE_HOUR_MS;
     const pastSettleMark = nowMs - currentHourMs >= SCHEDULE_SETTLE_OFFSET_MS;
-    return pastSettleMark && this.lastScheduleSettledHourMs.get(diag.deviceId) !== currentHourMs;
+    return pastSettleMark && this.lastScheduleSettledHourMs.get(diag.evaluation.deviceId) !== currentHourMs;
   }
 
   // Advance the settle marker after an actual `:58` write so the next cycle in the
@@ -488,13 +486,14 @@ export class DeferredObjectiveActivePlanRecorder {
   }
 
   private maybeWriteReplanRevision(
-    diag: DeferredObjectiveDiagnostic,
+    diag: ActivePlanObservation,
     signature: string,
     sigDiff: ObjectiveSignatureDiff,
     current: DeferredObjectiveActivePlanV1,
     nowMs: number,
     previousEffective: DeferredObjectiveReportedStatus | null,
   ): boolean {
+    const { deviceId } = diag.evaluation;
     // Caller (`observeDiagnostic`) already returns early when `current.latest`
     // is null, so we can dereference it directly here.
     const latest = current.latest as DeferredObjectiveActivePlanRevisionV1;
@@ -549,7 +548,7 @@ export class DeferredObjectiveActivePlanRecorder {
     const measuredDeviation = hasLearnedRateDeviated(current, diag, objectiveChanged);
     if (![
       objectiveChanged,
-      allocationChangedSince(this.plans[diag.deviceId], diag),
+      allocationChangedSince(this.plans[deviceId], diag),
       scheduleChanged,
       metadataDriftedWithinSchedule,
       hasPartialPriceHorizonAdvanced(latest, diag.evaluation),
@@ -600,12 +599,12 @@ export class DeferredObjectiveActivePlanRecorder {
       departureTail: _droppedDepartureTail,
       ...currentWithoutSnapshot
     } = current;
-    this.plans[diag.deviceId] = {
+    this.plans[deviceId] = {
       ...currentWithoutSnapshot,
-      authority: bindDeviceAuthority(diag.deviceId, revision, diag.allocation),
+      authority: bindDeviceAuthority(deviceId, revision, diag.allocation),
       deviceName: diag.deviceName ?? current.deviceName,
       objectiveKind: diag.objectiveKind,
-      targetValue: diag.targetValue,
+      targetValue: diag.evaluation.requestedTarget,
       objectiveSignature: signature,
       ...departureTailField(horizonPlan.departureTail),
       // Persist the merged `effectiveHours` as the commitment when the
@@ -644,7 +643,7 @@ export class DeferredObjectiveActivePlanRecorder {
     this.dirty = true;
     emitDeferredDebug({
       event: 'active_plan_revision_written',
-      deviceId: diag.deviceId,
+      deviceId,
       revision: revision.revision,
       reason,
       intervalCount: hoursWithPlannedEnergy(effectiveHours).length,
@@ -668,9 +667,9 @@ export class DeferredObjectiveActivePlanRecorder {
       // `current`: an objective edit changes `targetValue`, and the car-limit
       // overlay compares the car's limit against it, so the pre-edit plan would
       // publish a status the list, the hero and the Flow condition never show.
-      effectivePlanStatusOf(this.plans[diag.deviceId] ?? current),
+      effectivePlanStatusOf(this.plans[deviceId] ?? current),
     );
-    publishSingletonRevision(this.deps, current, this.plans[diag.deviceId], event);
+    publishSingletonRevision(this.deps, current, this.plans[deviceId], event);
     return true;
   }
 
@@ -739,7 +738,7 @@ export class DeferredObjectiveActivePlanRecorder {
 }
 
 function allocationChangedSince(
-  record: RecordedDevicePlan | undefined, diagnostic: DeferredObjectiveDiagnostic,
+  record: RecordedDevicePlan | undefined, diagnostic: ActivePlanObservation,
 ): boolean {
   return diagnostic.allocation !== undefined && !sameDeviceAllocation(record?.authority, diagnostic.allocation);
 }

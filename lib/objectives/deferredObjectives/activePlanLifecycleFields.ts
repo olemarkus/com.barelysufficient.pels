@@ -6,11 +6,11 @@
 // already on `DeferredObjectiveActivePlanV1` / the diagnostic; this is purely
 // additive logging. Lives beside `activePlanRecorder.ts` so that file stays
 // under the `max-lines` lint cap.
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
+import type { ActivePlanObservation } from './diagnosticTypes';
 import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
 
 export const buildActivePlanLifecycleFields = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   startedAtMs: number,
 ): {
   startedAtMs: number;
@@ -25,7 +25,7 @@ export const buildActivePlanLifecycleFields = (
   startedAtMs,
   deadlineAtMs: diag.evaluation.deadlineAtMs,
   objectiveKind: diag.objectiveKind,
-  targetTemperatureC: diag.objectiveKind === 'temperature' ? diag.targetValue : null,
-  targetPercent: diag.objectiveKind === 'ev_soc' ? diag.targetValue : null,
-  targetValue: diag.targetValue,
+  targetTemperatureC: diag.objectiveKind === 'temperature' ? diag.evaluation.requestedTarget : null,
+  targetPercent: diag.objectiveKind === 'ev_soc' ? diag.evaluation.requestedTarget : null,
+  targetValue: diag.evaluation.requestedTarget,
 });

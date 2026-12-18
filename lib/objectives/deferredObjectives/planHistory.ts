@@ -25,13 +25,13 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { getDebugEmitter } from '../../logging/logger';
 import { DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION } from './planHistorySettings';
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
+import type { TaskHistoryObservation } from './diagnosticTypes';
+import { readObservedPlan } from './committedUserRevision';
 import {
   buildEndedEventFromEntry, type DeferredObjectiveEndedBus, type DeferredObjectiveEndedEvent,
 } from './endedEventBus';
 import {
   finalizeRecord,
-  findPlanForRecord,
   type InProgressKey,
   type InProgressRecord,
   lastObservedAtMs,
@@ -137,13 +137,13 @@ type RecordedEnding = Readonly<{
   event: DeferredObjectiveEndedEvent | null;
 }>;
 
-// Some legacy rows need the matching goal's kind and target before they can be finalized.
+// A saved user row stays dormant until the roster or a matching observation identifies it.
 type OpenRun = InProgressRecord | PersistedMeteredDeliveryState;
 const isActiveRecord = (record: OpenRun): record is InProgressRecord => !('version' in record);
 
-const matchesDiagnostic = (record: OpenRun, diagnostic: DeferredObjectiveDiagnostic): boolean => (
+const matchesDiagnostic = (record: InProgressRecord, diagnostic: TaskHistoryObservation): boolean => (
   samePreparationOrigin(record.preparation, diagnostic.preparation)
-    && (!isActiveRecord(record) || record.run !== undefined || (
+    && (record.run !== undefined || (
       record.objectiveKind === diagnostic.objectiveKind && record.targetValue === diagnostic.evaluation.requestedTarget
     ))
 );
@@ -168,8 +168,40 @@ export class DeferredObjectivePlanHistoryRecorder {
   private readonly observation: PlanHistoryObservation;
 
   private restoreDeliveryState(state: PersistedMeteredDeliveryState): void {
-    const restored = restoreRecordedRun(state);
+    // Preparations have their own occurrence identity and expire without a user roster entry.
+    const restored = state.preparation && restoreRecordedRun(state);
     this.inProgress.set(historyKey(state), restored ?? state);
+  }
+
+  private reconcileSavedRuns(scan?: DeferredObjectiveRosterRead): void {
+    if (!this.persistenceSafe) return;
+    let roster = scan;
+    for (const [key, saved] of this.inProgress) {
+      if (isActiveRecord(saved) || saved.preparation) continue;
+      roster ??= this.deps.offlineRecovery.readFreshRoster();
+      if (roster.status === 'unavailable') return;
+      const goal = roster.settings.objectivesByDeviceId[saved.deviceId];
+      const record = goal?.enabled && this.restoreUserRun(saved, goal);
+      if (record) {
+        this.inProgress.set(key, record);
+      } else {
+        // A goal write may have survived a failed history save. Archive only
+        // the checkpoint's own observations, without announcing an ending.
+        const prior = restoreRecordedRun(saved);
+        if (prior) this.storeObservation(finalizeRecord(prior, lastObservedAtMs(prior), 'abandoned'));
+        this.inProgress.delete(key);
+        this.dirty = true;
+      }
+    }
+  }
+
+  private restoreUserRun(saved: PersistedMeteredDeliveryState, goal: StoredObjectiveEntry) {
+    if (goal.preparation || (!saved.run && goal.goalIdentity)
+      || saved.deadlineAtMs !== goal.deadlineAtMs || !matchesEndingGoal(saved, goal)) return null;
+    const targetValue = resolveObjectiveTargetValue(goal);
+    const record = restoreRecordedRun(saved, { objectiveKind: goal.kind, targetValue });
+    if (!record || record.objectiveKind !== goal.kind || record.targetValue !== targetValue) return null;
+    return record;
   }
 
   constructor(private readonly deps: PlanHistoryPersistDeps) {
@@ -184,8 +216,13 @@ export class DeferredObjectivePlanHistoryRecorder {
     this.trimEntries();
     const recovery = deps.offlineRecovery;
     this.observation = createPlanHistoryObservation(
-      this, recovery.watermarkStore, recovery.readFreshRoster, recovery.bootAtMs,
+      this, recovery.watermarkStore, () => {
+        const roster = recovery.readFreshRoster();
+        this.reconcileSavedRuns(roster);
+        return roster;
+      }, recovery.bootAtMs,
     );
+    this.reconcileSavedRuns();
   }
 
   observeTick(...args: Parameters<DeferredObjectivePlanHistoryRecorder['observe']>): void {
@@ -211,25 +248,29 @@ export class DeferredObjectivePlanHistoryRecorder {
   }
 
   observe(
-    diagnostics: readonly DeferredObjectiveDiagnostic[],
+    diagnostics: readonly TaskHistoryObservation[],
     nowMs: number,
     activePlans: RecordedDevicePlans,
     intervals: TaskDeliveryIntervals,
   ): void {
-    this.bookDelivery(intervals);
     const seenKeys = new Set<InProgressKey>();
-    for (const diag of diagnostics) {
-      const { deviceId, evaluation: { deadlineAtMs }, preparation, run } = diag;
+    for (const observation of diagnostics) {
+      const { evaluation, preparation, run } = observation;
+      const { deviceId, deadlineAtMs } = evaluation;
       const key = historyKey({ deviceId, deadlineAtMs, run });
       seenKeys.add(key);
-      this.observeDiagnostic(diag, key, nowMs, activePlans);
-      const record = this.inProgress.get(key);
-      if (record && isActiveRecord(record)) {
-        record.deliveryEvidence = this.deps.deliveryEvidence(deviceId, deadlineAtMs, preparation);
-        this.dirty = true;
-      }
+      const open = this.matchObservedRun(observation, key, nowMs, intervals);
+      if (!open && deadlineAtMs <= nowMs) continue;
+      const plan = readObservedPlan(activePlans.plansByDeviceId[deviceId], observation);
+      const record = open
+        ? this.mergeObservation(this.bookDelivery(open, intervals), observation, nowMs, plan)
+        : startRecord(observation, nowMs, plan);
+      record.deliveryEvidence = this.deps.deliveryEvidence(deviceId, deadlineAtMs, preparation);
+      const prices = this.deps.getMeteredPricePeriods(nowMs, nowMs + 1);
+      this.inProgress.set(key, captureHourStartBooking(record, plan, nowMs, prices));
+      this.dirty = true;
     }
-    this.finalizeStaleRecords(seenKeys, nowMs);
+    this.finalizeStaleRecords(seenKeys, nowMs, intervals);
   }
 
   private emitCompletionChange(
@@ -247,41 +288,23 @@ export class DeferredObjectivePlanHistoryRecorder {
     });
   }
 
-  private observeDiagnostic(
-    diag: DeferredObjectiveDiagnostic,
-    key: InProgressKey,
-    nowMs: number,
-    activePlans: RecordedDevicePlans,
-  ): void {
-    const open = this.matchObservedRun(diag, key, nowMs);
-    const plan = findPlanForRecord(activePlans, diag);
-    if (open && isActiveRecord(open)) {
-      this.storeWithHourStartBooking(key, this.mergeObservation(open, diag, nowMs, plan), plan, nowMs);
-      return;
-    }
-    if (diag.evaluation.deadlineAtMs <= nowMs && !open) return;
-    const started = startRecord(diag, nowMs, plan);
-    const next = open ? mergeSavedRun(started, open, diag.evaluation) : started;
-    // Capture after hydration to keep the checkpoint's booking for the current period.
-    this.storeWithHourStartBooking(key, next, plan, nowMs);
-  }
-
   private matchObservedRun(
-    diagnostic: DeferredObjectiveDiagnostic, key: InProgressKey, nowMs: number,
-  ): OpenRun | undefined {
+    observation: TaskHistoryObservation, key: InProgressKey, nowMs: number, intervals: TaskDeliveryIntervals,
+  ): InProgressRecord | undefined {
     const open = this.inProgress.get(key);
-    if (!open || matchesDiagnostic(open, diagnostic)) return open;
-    if (isActiveRecord(open)) {
-      this.finalizeInProgress(key, open, nowMs, open.deadlineAtMs <= nowMs ? 'deadline_passed' : 'replaced');
-    } else {
-      this.inProgress.delete(key);
-      this.finalizeReplacedSavedRun(open, nowMs);
-    }
+    if (!open) return undefined;
+    const record = isActiveRecord(open) ? open : restoreRecordedRun(open, {
+      objectiveKind: observation.objectiveKind, targetValue: observation.evaluation.requestedTarget,
+    });
+    if (!record || matchesDiagnostic(record, observation)) return record ?? undefined;
+    const outgoing = lastObservedAtMs(record) < this.deps.offlineRecovery.bootAtMs
+      ? record : this.bookDelivery(record, intervals);
+    this.finalizeInProgress(key, outgoing, nowMs, record.deadlineAtMs <= nowMs ? 'deadline_passed' : 'replaced');
     return undefined;
   }
 
   private mergeObservation(
-    existing: InProgressRecord, diagnostic: DeferredObjectiveDiagnostic, nowMs: number,
+    existing: InProgressRecord, diagnostic: TaskHistoryObservation, nowMs: number,
     plan: DeferredObjectiveActivePlanV1 | undefined,
   ): InProgressRecord {
     const current = mergeRecord(existing, diagnostic, nowMs, plan);
@@ -298,17 +321,6 @@ export class DeferredObjectivePlanHistoryRecorder {
       this.pushObservedEntry(finalizeRecord(completed, nowMs, reason));
     }
     this.dirty = true;
-  }
-
-  // Store a run's record after recording the current hour's booking. A newly
-  // recorded hour is in-progress state to save, so it marks the recorder dirty
-  // itself rather than relying on the delivery tick to.
-  private storeWithHourStartBooking(
-    key: InProgressKey, record: InProgressRecord, plan: DeferredObjectiveActivePlanV1 | undefined, nowMs: number,
-  ): void {
-    const captured = captureHourStartBooking(record, plan, nowMs, this.deps.getMeteredPricePeriods(nowMs, nowMs + 1));
-    if (captured !== record) this.dirty = true;
-    this.inProgress.set(key, captured);
   }
 
   /**
@@ -416,17 +428,11 @@ export class DeferredObjectivePlanHistoryRecorder {
     return final;
   }
 
-  private bookDelivery(intervals: TaskDeliveryIntervals): void {
-    for (const [key, record] of this.inProgress) {
-      if (!isActiveRecord(record)) continue;
-      const interval = intervals.get(record.deviceId);
-      const accepted = record.objectiveKind === 'energy'
-        ? interval?.credits?.get(deliveryCreditKey(record.deadlineAtMs, record.run?.goalId)) : interval;
-      const updated = this.withDelivery(record, accepted);
-      if (updated === record) continue;
-      this.inProgress.set(key, updated);
-      this.dirty = true;
-    }
+  private bookDelivery(record: InProgressRecord, intervals: TaskDeliveryIntervals): InProgressRecord {
+    const interval = intervals.get(record.deviceId);
+    const accepted = record.objectiveKind === 'energy'
+      ? interval?.credits?.get(deliveryCreditKey(record.deadlineAtMs, record.run?.goalId)) : interval;
+    return this.withDelivery(record, accepted);
   }
 
   private withDelivery(record: InProgressRecord, interval: DeviceDeliveryInterval | undefined): InProgressRecord {
@@ -437,24 +443,25 @@ export class DeferredObjectivePlanHistoryRecorder {
     return priceDelivery(record, clipped, prices);
   }
 
-  private finalizeStaleRecords(seenKeys: ReadonlySet<InProgressKey>, nowMs: number): void {
+  private finalizeStaleRecords(
+    seenKeys: ReadonlySet<InProgressKey>, nowMs: number, intervals: TaskDeliveryIntervals,
+  ): void {
     for (const [key, record] of this.inProgress) {
       if (!isActiveRecord(record)) continue;
-      const lastObserved = lastObservedAtMs(record);
       const expired = record.deadlineAtMs <= nowMs;
-      // Preparation diagnostics stop at their occurrence. Other restored runs
-      // wait for a fresh observation or explicit expiry.
-      if (lastObserved < this.deps.offlineRecovery.bootAtMs && (!expired || record.preparation === undefined)) continue;
-      if (expired) {
-        this.finalizeInProgress(key, record, nowMs, 'deadline_passed');
-        continue;
-      }
-      if (seenKeys.has(key)) continue;
-      // Diagnostic stopped appearing while deadline is still future. Wait for the grace
-      // window before declaring the run abandoned, in case the device briefly drops out and
-      // recovers.
-      if (nowMs - lastObserved >= ABANDON_GRACE_MS) {
-        this.finalizeInProgress(key, record, nowMs, 'abandoned');
+      const seen = seenKeys.has(key);
+      const lastObserved = lastObservedAtMs(record);
+      // Preparations stop reporting at their occurrence. Before the first matching
+      // observation no interval on this device can belong to the restored run.
+      const restored = lastObserved < this.deps.offlineRecovery.bootAtMs;
+      if (restored && (!expired || !record.preparation)) continue;
+      const current = seen || restored ? record : this.bookDelivery(record, intervals);
+      if (expired) this.finalizeInProgress(key, current, nowMs, 'deadline_passed');
+      else if (!seen && nowMs - lastObserved >= ABANDON_GRACE_MS) {
+        this.finalizeInProgress(key, current, nowMs, 'abandoned');
+      } else if (current !== record) {
+        this.inProgress.set(key, current);
+        this.dirty = true;
       }
     }
   }
@@ -472,15 +479,18 @@ export class DeferredObjectivePlanHistoryRecorder {
     this.pushObservedEntry(finalizeRecord(finalRecord, nowMs, reason));
   }
 
-  // A run the recorder observed finalizes as a full entry: it has an
-  // attribution to emit and an ending to announce.
-  private pushObservedEntry(entry: ResolvedDeferredObjectivePlanHistoryEntry & RunScope): void {
-    const existing = entry.run && this.entries.find((held) => held.run && sameHistoryRun(held, entry));
+  private storeObservation(entry: ResolvedDeferredObjectivePlanHistoryEntry & RunScope): boolean {
+    const existing = entry.run && this.entries.find((held) => sameHistoryRun(held, entry));
     const prior = existing?.discoveredFrom === 'observation' ? existing : undefined;
-    if (prior && !precedesResumption(prior, entry)) return;
+    if (prior && !precedesResumption(prior, entry)) return false;
     if (existing) this.entries = this.entries.filter((held) => held !== existing);
     const stored = toStoredPlanHistoryRecord(entry);
     this.pushRecord(prior ? joinResumedHistory(prior, stored) : stored);
+    return true;
+  }
+
+  private pushObservedEntry(entry: ResolvedDeferredObjectivePlanHistoryEntry & RunScope): void {
+    if (!this.storeObservation(entry)) return;
     const ending: RecordedEnding = { entry, event: buildEndedEventFromEntry(entry) };
     if (entry.run && !this.persistenceSafe) this.pendingEndings.push(ending);
     else this.announceEnding(ending);
@@ -518,6 +528,7 @@ export class DeferredObjectivePlanHistoryRecorder {
 
   flushIfDirty(): boolean {
     this.recoverHistoryIfAvailable();
+    this.reconcileSavedRuns();
     if (!this.dirty || !this.persistenceSafe) return false;
     const persisted = this.deps.save({
       version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,

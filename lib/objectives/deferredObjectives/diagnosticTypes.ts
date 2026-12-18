@@ -76,17 +76,93 @@ export type DeferredObjectiveDiagnosticReasonCode =
   | 'objective_stalled_near_target'
   | 'objective_stalled_device_capped';
 
-export type DeferredObjectiveDiagnostic = import('./goalRun').RunScope & {
-  goalRevision?: Readonly<{ key: string; startsAtMs: number }>;
-  preparation?: DeferredObjectivePreparationOrigin;
+export type TaskDeadlineObservation = {
   evaluation: TaskEvaluation;
-  deviceId: string;
+  preparation?: DeferredObjectivePreparationOrigin;
+};
+
+/** One observed obligation. History records the measured progress and original energy estimate. */
+export type TaskHistoryObservation = TaskDeadlineObservation & import('./goalRun').RunScope & {
+  goalRevision?: Readonly<{ key: string; startsAtMs: number }>;
+  objectiveKind: DeferredObjectiveSettingsEntry['kind'];
+  deviceName?: string;
+  energyNeededKWh: number | null;
+  // Mean-based estimate (no variance buffer). Pairs with the buffered
+  // `energyNeededKWh` so the UI can render an `expected…planned` range. Omitted
+  // on the unresolved paths; absent or equal to `energyNeededKWh` means there is
+  // no buffer to show (cold-start, bootstrap, steady device).
+  energyExpectedKWh?: number | null;
+};
+
+/** The device commitment also records the allocation and its live overlays. */
+export type ActivePlanObservation = TaskHistoryObservation & {
   // Whether progress toward this task moves up or down. Resolved at the
   // device/progress boundary, then carried through gates that compare units.
   progressDirection: ObjectiveProgressDirectionRead;
-  deviceName?: string;
-  objectiveId: string;
   enforcement: DeferredObjectiveSettingsEntry['enforcement'];
+  reasonCode: DeferredObjectiveDiagnosticReasonCode | DeferredObjectiveHorizonPlan['statusDetail'];
+  currentValue: number | null;
+  reachableTargetValue: number;
+  // Banded remaining-interval display average (kWh/unit), kind-agnostic. Shifts
+  // as a task crosses bands. Sourced from `profileEnergy.kWhPerUnit`.
+  kWhPerUnitBanded: number | null;
+  // Sample-driven global learned mean (kWh/unit), kind-agnostic. Distinct from
+  // `kWhPerUnitBanded`, which is the banded remaining-interval display average
+  // and so shifts as a task crosses bands.
+  // This only moves on genuine rate drift, so it is the stable statistic the
+  // active-plan recorder's `measured_deviation` detector compares. Null on
+  // bootstrap / unresolved. See `profileEnergyResolution.kWhPerUnitMean`.
+  kwhPerUnitLearnedMean: number | null;
+  rateConfidence: string | null;
+  // Band-aware aggregated confidence for the smart-task chip. Honest about
+  // whether the *model in use* (bands integrated for this resolution) is
+  // well-supported, instead of the raw per-sample CV which sits at "low" on
+  // thermal devices effectively forever. Null on bootstrap / unresolved.
+  displayConfidence: 'low' | 'medium' | 'high' | null;
+  kwhPerUnitSource: DeferredObjectiveKwhPerUnitSource | null;
+  // Number of accepted samples that produced the learned profile mean. Zero
+  // when `kwhPerUnitSource` is `bootstrap` or null. Surfaced so the UI can
+  // explain EV learning progress without re-reading the profile store.
+  kwhPerUnitAcceptedSamples: number;
+  // UTC ms of the last accepted sample. Null when no learned profile exists
+  // yet (bootstrap or unresolved).
+  kwhPerUnitLastAcceptedAtMs: number | null;
+  // The "useful" planning power in kW that the planner would commit per
+  // active hour. For stepped devices this is the lowest non-zero step's
+  // useful power; for binary devices (EV chargers) it is the single step's
+  // useful power. Null when no steps were resolvable. Surfaced as the
+  // "Y.Y kW" speed-mode reading in the hero meta line.
+  planningSpeedKw: number | null;
+  /** Learned sustainable power in kW when it constrains this fresh allocation. */
+  learnedHeatingDeliveryKw?: number;
+  // Planning-affecting rescue permissions participate in the active-plan signature
+  // so permission edits invalidate stale committed schedules.
+  rescue?: DeferredObjectiveRescuePermissions;
+  departureMode?: import('../../../packages/contracts/src/deferredObjectiveSettings').EvDepartureMode;
+  // Batch-allocation provenance. The recorder persists the context on fresh
+  // revisions and may replace (rather than floor-merge) a lower-priority
+  // commitment when higher-priority claims changed its future schedule.
+  allocationContext?: TaskAllocationContext;
+  /** Fresh physical actions from the selected lifecycle turn only. */
+  allocation?: import('./deviceCommitment').RecordedAllocation;
+  /** Position in the eligible device roster used for this fresh allocation. */
+  allocationRank?: number;
+  replaceCommitment?: true;
+  /** This fresh heating plan was sized against a materially different delivery rate. */
+  heatingDeliveryRateChanged?: true;
+  /** A lifecycle queue turn authorizes a fresh revision even after the settle window. */
+  scheduledReplan?: true;
+  /** This turn is removing positive future bookings while the task is idle. */
+  releasesIdleBookings?: true;
+  /** This reopened task's new bookings fit around all committed tasks. */
+  restoresIdleBookings?: true;
+};
+
+export type DeferredObjectiveDiagnostic = ActivePlanObservation & {
+  deviceId: string;
+  objectiveId: string;
+  targetValue: number;
+  deadlineLocalTime: string;
   /**
    * The trajectory verdict, or the reason there is none.
    *
@@ -106,65 +182,10 @@ export type DeferredObjectiveDiagnostic = import('./goalRun').RunScope & {
   trajectory:
     | { kind: 'resolved'; status: DeferredObjectiveHorizonPlan['status'] }
     | { kind: 'unavailable'; reasonCode: DeferredObjectiveDiagnosticReasonCode };
-  reasonCode: DeferredObjectiveDiagnosticReasonCode | DeferredObjectiveHorizonPlan['statusDetail'];
-  objectiveKind: DeferredObjectiveSettingsEntry['kind'];
-  // Both readings use the task's own unit (°C, % or kWh).
-  currentValue: number | null;
-  targetValue: number;
-  // Reporting-only device ceiling in the same unit, capped by a known car limit.
-  // Energy sizing, allocation and completion always use the requested targetValue.
-  reachableTargetValue: number;
-  deadlineLocalTime: string;
-  energyNeededKWh: number | null;
-  // Mean-based estimate (no variance buffer). Pairs with the buffered
-  // `energyNeededKWh` so the UI can render an `expected…planned` range. Omitted
-  // on the unresolved paths; absent or equal to `energyNeededKWh` means there is
-  // no buffer to show (cold-start, bootstrap, steady device).
-  energyExpectedKWh?: number | null;
-  // Banded remaining-interval display average (kWh/unit), kind-agnostic. Shifts
-  // as a task crosses bands. Sourced from `profileEnergy.kWhPerUnit`.
-  kWhPerUnitBanded: number | null;
-  // Sample-driven global learned mean (kWh/unit), kind-agnostic. Distinct from
-  // `kWhPerUnitBanded`, which is the banded remaining-interval display average
-  // and so shifts as a task crosses bands.
-  // This only moves on genuine rate drift, so it is the stable statistic the
-  // active-plan recorder's `measured_deviation` detector compares. Null on
-  // bootstrap / unresolved. See `profileEnergyResolution.kWhPerUnitMean`.
-  kwhPerUnitLearnedMean: number | null;
-  rateConfidence: string | null;
-  // Band-aware aggregated confidence for the smart-task chip. Honest about
-  // whether the *model in use* (bands integrated for this resolution) is
-  // well-supported, instead of the raw per-sample CV which sits at "low" on
-  // thermal devices effectively forever. Null on bootstrap / unresolved.
-  displayConfidence: 'low' | 'medium' | 'high' | null;
-  kwhPerUnitSource: DeferredObjectiveKwhPerUnitSource | null;
   // Which profile-ladder rung sized an EV battery task (`EvRateRung`); null for
   // other kinds and when no rate was resolved. Debug payload only.
   evRateRung: EvRateRung | null;
-  // Number of accepted samples that produced the learned profile mean. Zero
-  // when `kwhPerUnitSource` is `bootstrap` or null. Surfaced so the UI can
-  // explain EV learning progress without re-reading the profile store.
-  kwhPerUnitAcceptedSamples: number;
-  // UTC ms of the last accepted sample. Null when no learned profile exists
-  // yet (bootstrap or unresolved).
-  kwhPerUnitLastAcceptedAtMs: number | null;
-  // The "useful" planning power in kW that the planner would commit per
-  // active hour. For stepped devices this is the lowest non-zero step's
-  // useful power; for binary devices (EV chargers) it is the single step's
-  // useful power. Null when no steps were resolvable. Surfaced as the
-  // "Y.Y kW" speed-mode reading in the hero meta line.
-  planningSpeedKw: number | null;
-  /** Learned sustainable power in kW when it constrains this fresh allocation. */
-  learnedHeatingDeliveryKw?: number;
-  // The device's measured draw this tick, as the observer resolved it. A watt
-  // reading is a level that holds until the next report, so the plan-history
-  // recorder books it over its own tick clock. Null only when the device is
-  // missing from this tick's roster.
   currentDrawKw: number | null;
-  // Planning-affecting rescue permissions participate in the active-plan signature
-  // so permission edits invalidate stale committed schedules.
-  rescue?: DeferredObjectiveRescuePermissions;
-  departureMode?: import('../../../packages/contracts/src/deferredObjectiveSettings').EvDepartureMode;
   horizonBucketCount: number;
   // The live step ladder was unavailable this cycle and the diagnostic was served
   // from the frozen committed plan instead of degrading to `unknown` (a
@@ -173,27 +194,10 @@ export type DeferredObjectiveDiagnostic = import('./goalRun').RunScope & {
   // log-visibility flag: admission and every other consumer treat the diagnostic
   // identically; `expectedStepId` is null while it is set.
   liveStepsUnavailable?: true;
-  // Batch-allocation provenance. The recorder persists the context on fresh
-  // revisions and may replace (rather than floor-merge) a lower-priority
-  // commitment when higher-priority claims changed its future schedule.
-  allocationContext?: TaskAllocationContext;
-  /** Fresh physical actions from the selected lifecycle turn only. */
-  allocation?: import('./deviceCommitment').RecordedAllocation;
-  /** Position in the eligible device roster used for this fresh allocation. */
-  allocationRank?: number;
-  replaceCommitment?: true;
-  /** This fresh heating plan was sized against a materially different delivery rate. */
-  heatingDeliveryRateChanged?: true;
-  /** A lifecycle queue turn authorizes a fresh revision even after the settle window. */
-  scheduledReplan?: true;
   /** This non-EV binary energy task can safely retry using its expected draw. */
   energyIdleEligible?: true;
   /** An ordinary allocation after renewed draw now backs the task. */
   energyIdleBookingRestored?: true;
-  /** This turn is removing positive future bookings while the task is idle. */
-  releasesIdleBookings?: true;
-  /** This reopened task's new bookings fit around all committed tasks. */
-  restoresIdleBookings?: true;
 };
 
 /** Expired tasks remain observable for finalization, but no longer govern a device or publish live status. */
@@ -221,9 +225,8 @@ export const resolvedTrajectoryStatus = (
  * that arrived above both (fast-charged on a trip) reached the owner's target,
  * and is met the ordinary way.
  */
-export const isCarLimitBinding = (diagnostic: DeferredObjectiveDiagnostic): boolean => (
-  diagnostic.targetValue !== null
-  && diagnostic.currentValue !== null
-  && diagnostic.reachableTargetValue < diagnostic.targetValue
-  && diagnostic.currentValue < diagnostic.targetValue
+export const isCarLimitBinding = (diagnostic: ActivePlanObservation): boolean => (
+  diagnostic.currentValue !== null
+  && diagnostic.reachableTargetValue < diagnostic.evaluation.requestedTarget
+  && diagnostic.currentValue < diagnostic.evaluation.requestedTarget
 );

@@ -18,7 +18,7 @@ import {
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import { refreshActivePlanLiveFacts } from './activePlanDiagnosticReason';
 import { readCommittedUserRevision } from './committedUserRevision';
-import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
+import type { ActivePlanObservation } from './diagnosticTypes';
 
 type UserPlanReport = Readonly<{
   plan: DeferredObjectiveActivePlanV1;
@@ -30,7 +30,7 @@ type UserPlanReport = Readonly<{
 /** Read the latest observation recorded for this exact user goal revision. */
 type UserGoalDiagnosticReader = (
   deviceId: string, entry: StoredObjectiveEntry,
-) => DeferredObjectiveDiagnostic | undefined;
+) => ActivePlanObservation | undefined;
 
 function currentLabels(plan: DeferredObjectiveActivePlanV1, preference: ChargingContinuityPreference) {
   const { latest } = plan;

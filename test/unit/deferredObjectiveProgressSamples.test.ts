@@ -78,7 +78,7 @@ describe('progressSampleBucketMs', () => {
 
 describe('recordProgressSample (15-minute grid)', () => {
   it('keeps one sample per quarter-hour bucket, separating readings an hour grid would merge', () => {
-    let ring = seedProgressSamples(tempDiag(50), 0);
+    let ring = seedProgressSamples(tempDiag(50).evaluation, 0);
     ring = recordProgressSample(ring, tempDiag(51).evaluation, 20 * 60 * 1000);
     ring = recordProgressSample(ring, tempDiag(52).evaluation, 40 * 60 * 1000);
     ring = recordProgressSample(ring, tempDiag(53).evaluation, 50 * 60 * 1000);
@@ -88,7 +88,7 @@ describe('recordProgressSample (15-minute grid)', () => {
   });
 
   it('upserts within a bucket: latest reading wins and keeps its real timestamp', () => {
-    let ring = seedProgressSamples(tempDiag(50), 0);
+    let ring = seedProgressSamples(tempDiag(50).evaluation, 0);
     ring = recordProgressSample(ring, tempDiag(50.4).evaluation, 5 * 60 * 1000);
     ring = recordProgressSample(ring, tempDiag(50.9).evaluation, 14 * 60 * 1000);
     const drained = drainProgressSamples(ring);
@@ -104,14 +104,14 @@ describe('recordProgressSample (15-minute grid)', () => {
     const misleadingReport: DeferredObjectiveDiagnostic = {
       ...trusted, currentValue: 99, reasonCode: 'objective_progress_stale',
     };
-    const ring = recordProgressSample(seedProgressSamples(initial, 0), misleadingReport.evaluation, QUARTER_MS);
+    const ring = recordProgressSample(seedProgressSamples(initial.evaluation, 0), misleadingReport.evaluation, QUARTER_MS);
     expect(drainProgressSamples(ring).at(-1)?.value).toBe(55);
     const record = startRecord(initial, 0, undefined);
     expect(mergeRecord(record, misleadingReport, QUARTER_MS, undefined).finalProgressValue).toBe(55);
   });
 
   it('drops untrustworthy readings without touching the ring', () => {
-    const ring = seedProgressSamples(tempDiag(50), 0);
+    const ring = seedProgressSamples(tempDiag(50).evaluation, 0);
     const next = recordProgressSample(
       ring,
       makeDiag({

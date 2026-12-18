@@ -151,8 +151,10 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
       load: () => persistedActive, save: (value) => { persistedActive = value; return true; },
       onRevisionWritten: (event) => { revisionEvents.push(event); },
     });
+    const historyDeps = inertPlanHistoryDeps();
     history = new DeferredObjectivePlanHistoryRecorder({
-      ...inertPlanHistoryDeps(),
+      ...historyDeps,
+      offlineRecovery: { ...historyDeps.offlineRecovery, readFreshRoster: () => ({ status: 'resolved', settings }) },
       getLiveDrawAt: (deviceId) => devices.find((entry) => entry.id === deviceId)?.currentDrawKw ?? null,
       deliveryEvidence: energy.deliveryEvidence.getDeliveryEvidence,
       load: () => persistedHistory,

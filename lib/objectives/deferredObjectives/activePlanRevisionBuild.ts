@@ -32,7 +32,7 @@ import {
   resolveHorizonPriceWatermark,
   resolvePersistedPricesUpTo,
 } from './replanReason';
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
+import type { ActivePlanObservation } from './diagnosticTypes';
 import type {
   DeferredObjectivePlanRevisionEvent,
   DeferredObjectivePlanRevisionWrittenEvent,
@@ -56,7 +56,7 @@ import { isTaskSatisfied } from './taskCompletion';
 // Settled Flow status follows operational completion. A forecast below allocation
 // precision may need no booking while the requested obligation remains unmet.
 export const reportedPlanStatus = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   horizonPlan: DeferredObjectiveHorizonPlan,
 ): DeferredObjectiveActivePlanRevisionV1['planStatus'] => {
   if (isTaskSatisfied(diag.evaluation.completion)) return 'satisfied';
@@ -85,7 +85,7 @@ export type ActivePlanFlowCardSeed = {
 // The event a written revision publishes, or null when neither its allocation
 // nor the task's public status moved: an automation then hears nothing.
 export const resolvePublicRevisionWrittenEvent = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   current: DeferredObjectiveActivePlanV1,
   revision: DeferredObjectiveActivePlanRevisionV1,
   allocationChanged: boolean,
@@ -106,7 +106,7 @@ export const resolvePublicRevisionWrittenEvent = (
   return {
     eventType: 'revision_written',
     historyRunId: diag.run?.historyRunId,
-    deviceId: diag.deviceId,
+    deviceId: diag.evaluation.deviceId,
     deviceName: diag.deviceName ?? current.deviceName,
     objectiveKind: diag.objectiveKind,
     revision,
@@ -121,7 +121,7 @@ export const resolvePublicRevisionWrittenEvent = (
 };
 
 export const resolveFirstPublicRevisionEvent = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   previous: DeferredObjectiveActivePlanV1 | undefined,
   written: DeferredObjectiveActivePlanV1,
   revision: DeferredObjectiveActivePlanRevisionV1,
@@ -132,10 +132,10 @@ export const resolveFirstPublicRevisionEvent = (
   );
 };
 
-export const buildSignatureFromDiagnostic = (diag: DeferredObjectiveDiagnostic): string => (
+export const buildSignatureFromDiagnostic = (diag: ActivePlanObservation): string => (
   buildObjectiveSignature({
     objectiveKind: diag.objectiveKind,
-    targetValue: diag.targetValue,
+    targetValue: diag.evaluation.requestedTarget,
     deadlineAtMs: diag.evaluation.deadlineAtMs,
     enforcement: diag.enforcement,
     progressDirection: diag.progressDirection,
@@ -210,13 +210,13 @@ const THERMAL_LEARNING_CAPACITY_REASON_CODES: ReadonlySet<string> = new Set([
 // replan as due on such a cycle; genuine drift is recorded at the next FRESH
 // settle. The per-cycle `diagnosticReasonCode` refresh is unaffected, so
 // chip/overlay recovery stays immediate.
-export const isFrozenServedDiagnostic = (diag: DeferredObjectiveDiagnostic): boolean => (
+export const isFrozenServedDiagnostic = (diag: ActivePlanObservation): boolean => (
   diag.evaluation.planning.kind === 'allocated' && diag.evaluation.planning.plan.frozenRead === true
 );
 
 /** Keep already committed lower plans compatible with changes made around their reservations. */
 export const preserveLowerPriorityContext = (
-  diagnostic: DeferredObjectiveDiagnostic,
+  diagnostic: ActivePlanObservation,
   revision: DeferredObjectiveActivePlanRevisionV1,
   latest: DeferredObjectiveActivePlanRevisionV1,
 ): DeferredObjectiveActivePlanRevisionV1 => {
@@ -230,7 +230,7 @@ export const preserveLowerPriorityContext = (
 /** Refresh the public live facts while preserving the settled revision. */
 export const withDiagnosticOverlay = (
   current: DeferredObjectiveActivePlanV1,
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
 ): DeferredObjectiveActivePlanV1 => refreshActivePlanLiveFacts(current, diag);
 
 /** Fill a display field on a compatible plan without invalidating lower commitments. */
@@ -244,7 +244,7 @@ export const withBackfilledAllocationRank = (
 };
 
 export const resolvePendingReason = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
 ): DeferredObjectiveActivePlanPendingReason => {
   if (diag.reasonCode === 'objective_waiting_for_plan') return 'not_yet_planned';
   if (diag.reasonCode === 'objective_price_feature_disabled') return 'price_feature_disabled';
@@ -279,7 +279,7 @@ export const resolvePendingReason = (
 };
 
 export const createPlanFromDiagnostic = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   signature: string,
   nowMs: number,
 ): DeferredObjectiveActivePlanV1 => {
@@ -287,11 +287,11 @@ export const createPlanFromDiagnostic = (
   const carChargeLimit = resolveCarChargeLimitOverlay(diag, undefined);
   return {
     liveCompletion: resolveLiveCompletion(diag),
-    deviceId: diag.deviceId,
+    deviceId: diag.evaluation.deviceId,
     deviceName: diag.deviceName ?? null,
     objectiveKind: diag.objectiveKind,
     ...(diag.preparation ? { preparation: diag.preparation } : {}),
-    targetValue: diag.targetValue,
+    targetValue: diag.evaluation.requestedTarget,
     deadlineAtMs: diag.evaluation.deadlineAtMs,
     startedAtMs: nowMs,
     pending: true,
@@ -310,7 +310,7 @@ export const createPlanFromDiagnostic = (
 // UI displayed — the learned profile mean for `learned`, or the EV bootstrap
 // constant for `bootstrap` — on `kWhPerUnitBanded`. `null` when the resolver
 // short-circuited (no source) or the value isn't a usable positive number.
-const resolveRateMean = (diag: DeferredObjectiveDiagnostic): number | null => {
+const resolveRateMean = (diag: ActivePlanObservation): number | null => {
   // An exact rate (an energy task: one kWh of progress per kWh) has nothing
   // to show as "energy needed per unit", so the row stays hidden.
   if (diag.kwhPerUnitSource === null || diag.kwhPerUnitSource === 'exact') return null;
@@ -323,19 +323,19 @@ const resolveRateMean = (diag: DeferredObjectiveDiagnostic): number | null => {
 // settings UI keeps the enum->human-string map ("Auto" / "Learning…") per
 // `feedback_ui_text_shared_with_logs`; the recorder persists only the enum.
 const resolveSpeedMode = (
-  source: NonNullable<DeferredObjectiveDiagnostic['kwhPerUnitSource']>,
+  source: NonNullable<ActivePlanObservation['kwhPerUnitSource']>,
 ): 'auto' | 'learning' => (source === 'bootstrap' ? 'learning' : 'auto');
 
 export const hasImmediateRevisionTrigger = (
   current: DeferredObjectiveActivePlanV1,
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   sigDiff: ObjectiveSignatureDiff,
 ): boolean => sigDiff.changed
   || !sameTaskAllocationContext(current.latest?.allocationContext, diag.allocationContext)
   || hasPartialPriceHorizonAdvanced(current.latest, diag.evaluation);
 
 const revisionPriceFields = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   partialPriceSchedule: DeferredObjectivePartialPriceSchedule | undefined,
   previousPricesUpTo: number | null | undefined,
 ): Pick<DeferredObjectiveActivePlanRevisionV1, 'computedFromPricesUpTo' | 'partialPriceSchedule'> => {
@@ -396,7 +396,7 @@ const buildRevisionDurationFields = (
 };
 
 export const buildRevision = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   hours: DeferredObjectivePlanInterval[],
   revision: number,
   reason: DeferredObjectiveActivePlanRevisionReason,
@@ -472,7 +472,7 @@ export const buildRevision = (
 // resolved; otherwise the recorder carries the plan's previous provenance
 // forward, and a plan without one shows no confidence signal.
 export const resolveProvenance = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
 ): DeferredObjectiveActivePlanV1['kwhPerUnitProvenance'] | undefined => {
   const source = diag.kwhPerUnitSource;
   if (source === null) return undefined;
@@ -536,7 +536,7 @@ const hasFallbackTimingChanged = (
 export const hasMetadataDriftedWithinSchedule = (
   latest: DeferredObjectiveActivePlanRevisionV1,
   horizonPlan: DeferredObjectiveHorizonPlan,
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
 ): boolean => {
   const shortfall = revisionShortfall(horizonPlan);
   return diag.heatingDeliveryRateChanged === true
@@ -551,7 +551,7 @@ export const hasMetadataDriftedWithinSchedule = (
 
 export const resolveSourceTransition = (params: {
   latest: DeferredObjectiveActivePlanRevisionV1;
-  diag: DeferredObjectiveDiagnostic;
+  diag: ActivePlanObservation;
 }): { sourceChanged: boolean; sourceRefined: boolean } => {
   // Treat absence on `latest` as `learned` so legacy persisted revisions don't
   // appear to transition on the first observation after upgrade.
@@ -577,7 +577,7 @@ const MEASURED_DEVIATION_RELATIVE_THRESHOLD = 0.15;
 // learned rate is accumulated over progress, so an idle cycle contributes no
 // sample and the last learned rate stands — no false "delivery collapsed"
 // reading.
-export const resolveLearnedRateKwh = (diag: DeferredObjectiveDiagnostic): number | null => {
+export const resolveLearnedRateKwh = (diag: ActivePlanObservation): number | null => {
   if (diag.kwhPerUnitSource !== 'learned') return null;
   // Use the sample-driven global mean, NOT `kWhPerUnitBanded`:
   // those are the banded average over the remaining interval and shift as the
@@ -596,7 +596,7 @@ export const resolveLearnedRateKwh = (diag: DeferredObjectiveDiagnostic): number
 // invalidates the cross-objective comparison, so it suppresses this.
 export const hasLearnedRateDeviated = (
   current: DeferredObjectiveActivePlanV1,
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   objectiveChanged: boolean,
 ): boolean => {
   if (objectiveChanged) return false;
@@ -618,7 +618,7 @@ export const hasLearnedRateDeviated = (
 // debounce.
 export const resolveInitialKwhPerUnit = (
   current: DeferredObjectiveActivePlanV1,
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   objectiveChanged: boolean,
   measuredDeviation: boolean,
 ): number | undefined => {
@@ -672,7 +672,7 @@ export const resolveCommitment = (
 };
 
 export function withDepartureTailOverlay(
-  plan: DeferredObjectiveActivePlanV1, diag: DeferredObjectiveDiagnostic,
+  plan: DeferredObjectiveActivePlanV1, diag: ActivePlanObservation,
 ): DeferredObjectiveActivePlanV1 {
   const next = plannedTaskPlan(diag.evaluation)?.departureTail;
   if (!next || plan.departureTail?.kind === next.kind) return plan;
