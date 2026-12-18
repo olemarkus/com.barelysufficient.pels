@@ -225,10 +225,17 @@ const SETTINGS_UI_SNAPSHOT_FORBID_PATTERN = {
 };
 
 // Node's web HTTP globals, which load its bundled HTTP client on first touch.
-const WEB_HTTP_GLOBALS = ['fetch', 'Request', 'Response', 'Headers', 'FormData'].map((name) => ({
-  name,
-  message: 'Loads Node\'s bundled HTTP client into the app process. Use lib/utils/httpRequest.ts.',
-}));
+const WEB_HTTP_GLOBALS = [
+  ...['fetch', 'Request', 'Response', 'Headers', 'FormData'].map((name) => ({
+    name,
+    message: 'Loads Node\'s bundled HTTP client into the app process. Use lib/utils/httpRequest.ts.',
+  })),
+  {
+    name: 'WebSocket',
+    message: 'Node\'s WebSocket loads its bundled HTTP client into the app process. '
+      + 'The live feed\'s client is lib/device/webSocketClient.ts, installed by lib/device/socketIoWebSocket.ts.',
+  },
+];
 
 // The size and complexity limits apply to the settings views (.tsx) as to every
 // .ts module. These views already exceeded them when the limits reached .tsx,
