@@ -1,4 +1,5 @@
 import { expect, injectHomeyHostCss, test, type Locator, type Page } from './fixtures/test';
+import type { SmartTaskAssessment } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
 import type { DeferredObjectiveSettingsEntry } from '../../../contracts/src/deferredObjectiveSettings.ts';
 
 type DeadlinePlanStubWindow = Window & {
@@ -120,6 +121,10 @@ test.describe('Deadline plan', () => {
             deviceId, deviceName: 'Zaptec Go', objectiveKind: 'energy', targetValue: 6, deliveredKWh: 0, deadlineAtMs,
             startedAtMs, pending: false, objectiveSignature: 'ev-task', original: revision, latest: revision,
             liveCompletion: { kind: 'unmet', status: 'on_track' },
+            report: {
+              simulation: true, // The browser stub starts with capacity control in simulation.
+              status: 'on_track', pause: null, cause: null, carChargeLimit: null,
+            } satisfies SmartTaskAssessment,
           },
         } },
       };

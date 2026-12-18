@@ -6,7 +6,9 @@
  * `shared-domain/overviewSmartTaskRow.ts`.
  */
 import { expect } from '@playwright/test';
+import type { SmartTaskAssessment } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
 import { renderTest as test } from './fixtures/test';
+import type { StubWindow } from './stubWindow';
 
 const ROW = '#plan-smart-task-row';
 
@@ -27,17 +29,11 @@ test('cannot-finish replaces the scheduled status with an actionable status', as
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#plan-smart-task-status')).toContainText('Next scheduled period starts at');
   await page.evaluate(() => {
-    const homey = (window as unknown as {
-      Homey: {
-        __stub: {
-          emitHomeyEvent: (event: string, ...args: unknown[]) => void;
-        };
-      };
-    }).Homey;
+    const stub = (window as unknown as StubWindow).Homey.__stub;
     // Push the active plans as the runtime does on a save (the Overview
     // applies the `deferred_objective_active_plans_updated` payload directly)
     // with the fixture task flipped to a cannot-finish verdict.
-    homey.__stub.emitHomeyEvent('deferred_objective_active_plans_updated', {
+    stub.emitHomeyEvent('deferred_objective_active_plans_updated', {
       version: 2,
       plansByDeviceId: {
         dev_connected300: {
@@ -45,6 +41,10 @@ test('cannot-finish replaces the scheduled status with an actionable status', as
           deviceName: 'Connected 300',
           // The producer always writes the deadline (the row's Due time).
           deadlineAtMs: Date.now() + 6 * 3_600_000,
+          report: {
+            simulation: stub.getSetting('capacity_dry_run') !== false,
+            status: 'cannot_meet', pause: null, cause: null, carChargeLimit: null,
+          } satisfies SmartTaskAssessment,
           latest: {
             planStatus: 'cannot_meet',
             hours: [{ startsAtMs: Date.now() + 3_600_000, endsAtMs: (Date.now() + 3_600_000) + 3_600_000, plannedKWh: 2 }],
@@ -104,14 +104,16 @@ test('miss-streak rollup renders for the failing-recovering visitor and taps thr
 
   // Current failures and recent misses convey different facts; keep both.
   await page.evaluate(() => {
-    const homey = (window as unknown as {
-      Homey: { __stub: { emitHomeyEvent: (event: string, payload: unknown) => void } };
-    }).Homey;
-    homey.__stub.emitHomeyEvent('deferred_objective_active_plans_updated', {
+    const stub = (window as unknown as StubWindow).Homey.__stub;
+    stub.emitHomeyEvent('deferred_objective_active_plans_updated', {
       version: 2,
       plansByDeviceId: {
         dev_connected300: {
           pending: false, deviceName: 'Connected 300', deadlineAtMs: Date.now() + 6 * 3_600_000,
+          report: {
+            simulation: stub.getSetting('capacity_dry_run') !== false,
+            status: 'cannot_meet', pause: null, cause: null, carChargeLimit: null,
+          } satisfies SmartTaskAssessment,
           latest: { planStatus: 'cannot_meet', hours: [] },
         },
       },

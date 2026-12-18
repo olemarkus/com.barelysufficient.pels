@@ -9,6 +9,7 @@ export type StubWindow = Window & {
   Homey: {
     get: (key: string, cb: (error: Error | null, value?: unknown) => void) => void;
     __stub: {
+      getSetting: (key: string) => unknown;
       setSetting: (key: string, value: unknown) => void;
       emitSettingsSet: (key: string) => void;
       emitHomeyEvent: (event: string, ...args: unknown[]) => void;
