@@ -171,3 +171,7 @@ export type SmartTaskQuickTarget = {
 export type SmartTaskQuickTargetsRead =
   | { state: 'ready'; targets: SmartTaskQuickTarget[] }
   | { state: 'unavailable'; reason: DeferredObjectivePlanPreviewUnavailableReason };
+
+/** Device eligibility checks precede a preview of the accepted goal. */
+export type SmartTaskCandidatePreview = DeferredObjectivePlanPreviewEstimate
+  | { status: 'rejected'; reason: 'invalid_candidate' | 'device_not_eligible' | 'device_not_planned' };

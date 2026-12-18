@@ -20,16 +20,14 @@ import {
 import { readSmartTaskOpen } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import type { UserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
-import type { PreparationObjectiveWrites } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { resolveModePreparationLeadMs } from '../../lib/objectives/deferredObjectives/modePreparationLead';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import type { ModePreparationOccurrence, ModePreparationReadiness } from '../../lib/ports/modePreparation';
 import type { ScheduleService } from '../../lib/schedules/scheduleService';
 import { getMainDecisionMode, readAcceptedFixedPreparation, requirePlanService } from './contextGuards';
-import { buildDeferredObjectiveSlotWriteDeps, requireDeferredObjectiveActivePlanRecorder } from './deferredRecorders';
+import { buildDeferredObjectiveDeviceWriteDeps, requireDeferredObjectiveActivePlanRecorder } from './deferredRecorders';
 import { bindModePreparationResolver } from './temperatureSetpointsSeam';
 import { createAppSchedules } from '../appSchedules';
-import type { AppRuntimeHandles } from '../appRuntimeHandles';
 import { formatModePreparationReadiness } from '../../lib/schedules/scheduleDisplay';
 
 export const bindAppModePreparation = (
@@ -67,7 +65,6 @@ export const createAppModePreparationSchedules = (
   catalog: Parameters<typeof createAppSchedules>[1] & { getModeDeviceTargets: ModePreparationModeReads['modeTargets'] },
   fixedStart: ReturnType<typeof bindModePreparationResolver>,
   source: TaskEvaluationSource,
-  preparationWrites: PreparationObjectiveWrites,
   authority: UserGoalAuthority['kind'],
 ) => {
   const planning = bindModePreparationPlanning(source, {
@@ -106,7 +103,7 @@ export const createAppModePreparationSchedules = (
   const schedules = createAppSchedules(ctx, catalog, preview, (occurrence) => formatModePreparationReadiness(
     lifecycle ? fixedStart.readiness(requirePlanService(ctx).getPlanDevices(), occurrence) : { ready: 0, total: 0 },
     readSmartModePreparationReadiness(ctx, goals ?? lifecycle, occurrence),
-  ), preparationWrites);
+  ));
   const legacy = authority === 'unavailable' ? undefined
     : createModePreparationLifecycleStore(ctx.getUserdataDatabase());
   const lifecycle = authority === 'legacy' && legacy ? new ModePreparationLifecycle({
@@ -114,7 +111,7 @@ export const createAppModePreparationSchedules = (
     readChain: () => schedules.readModePreparationChain(),
     readOccurrence: (link) => schedules.readModePreparationOccurrence(link),
     plan: planning.plan,
-    objectiveWrites: (nowMs) => buildDeferredObjectiveSlotWriteDeps(ctx, nowMs),
+    objectiveWrites: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs),
   }) : undefined;
   const goals = authority === 'canonical' && legacy ? bindAppPreparationGoalProducer(ctx, {
     currentMode: catalog.getOperatingMode, modeTargets: catalog.getModeDeviceTargets,
@@ -143,17 +140,6 @@ export const bindAppPreparationGoalProducer = (
     allowsLimiting: (id) => ctx.observedTemperatureModeUpdates.allowsLimiting(id),
   }),
   readHold,
-});
-
-export const bindPreparationObjectiveWrites = (
-  readHandles: () => AppRuntimeHandles,
-): PreparationObjectiveWrites => ({
-  preparePreparationTakeover: (...args) => readHandles().modePreparationLifecycle?.prepareUserTakeover(...args),
-  // Only legacy preparation can displace a user goal. Until its owner can
-  // check the unreadable slot, the caller cannot confirm a displaced goal.
-  clearPreparationDisplacedUser: (...args) => (
-    readHandles().modePreparationLifecycle?.clearDisplacedUser(...args) ?? 'unavailable'
-  ),
 });
 
 export const bindPreparedTemperatureAuthorization = (

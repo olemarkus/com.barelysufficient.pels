@@ -16,9 +16,10 @@ import type {
 } from './modePreparationLifecycleStore';
 import {
   isUserObjective, readDeferredObjectiveRoster, readObjectiveForDeviceState, type ObjectiveForDeviceRead,
+  type PreparedObjectiveTakeover,
 } from './objectiveStore';
 import {
-  reconcilePreparationObjective, type DeferredObjectiveSlotWriteDeps, type PreparedObjectiveTakeover,
+  reconcilePreparationObjective, type DeferredObjectiveDeviceWriteDeps,
 } from './objectiveWrite';
 
 export type ModePreparationLifecycleDeps = {
@@ -28,7 +29,7 @@ export type ModePreparationLifecycleDeps = {
   plan: (
     links: readonly ModePreparationChainLink[], nowMs: number, acceptedLegs?: ReadonlyMap<string, ModePreparationLeg>,
   ) => readonly ModePreparationDevicePlan[] | 'unavailable';
-  objectiveWrites: (nowMs: number) => DeferredObjectiveSlotWriteDeps;
+  objectiveWrites: (nowMs: number) => DeferredObjectiveDeviceWriteDeps;
 };
 
 const logger = getLogger('deferred_objectives');
@@ -278,7 +279,7 @@ export class ModePreparationLifecycle {
   private updateParticipants(
     chain: ModePreparationChainState,
     previous: ModePreparationChainState | undefined,
-    writes: DeferredObjectiveSlotWriteDeps,
+    writes: DeferredObjectiveDeviceWriteDeps,
     objectives: Record<string, DeferredObjectiveSettingsEntry>,
     plans: readonly ModePreparationDevicePlan[],
   ): boolean {
@@ -328,7 +329,7 @@ export class ModePreparationLifecycle {
   }
 
   private writeLeg(
-    writes: DeferredObjectiveSlotWriteDeps,
+    writes: DeferredObjectiveDeviceWriteDeps,
     participant: ModePreparationParticipant,
     entry: DeferredObjectiveSettingsEntry | undefined,
   ): boolean {
@@ -341,7 +342,7 @@ export class ModePreparationLifecycle {
   }
 
   private retireObjectives(
-    writes: DeferredObjectiveSlotWriteDeps,
+    writes: DeferredObjectiveDeviceWriteDeps,
     objectives: Record<string, DeferredObjectiveSettingsEntry>,
     participants: readonly ArchivedParticipant[] = [],
     keep: ReadonlySet<string> = new Set(),
@@ -362,7 +363,7 @@ export class ModePreparationLifecycle {
 
   private retireChain(
     participants: readonly ArchivedParticipant[],
-    writes: DeferredObjectiveSlotWriteDeps,
+    writes: DeferredObjectiveDeviceWriteDeps,
     objectives: Record<string, DeferredObjectiveSettingsEntry>,
   ): boolean {
     const changed = this.retireObjectives(writes, objectives, participants);

@@ -3,7 +3,7 @@ import type {
   DeferredObjectivePlanPreviewCandidate,
 } from '../../../packages/contracts/src/deferredObjectivePlanPreview';
 import type { NewSmartTaskWriteResult } from '../../../packages/contracts/src/smartTaskEdit';
-import type { SmartTaskLanePorts } from './smartTaskLanePorts';
+import { readTaskTimeZone, type SmartTaskLanePorts } from './smartTaskLanePorts';
 import type {
   SettingsUiSmartTaskPreviewResponse,
   SettingsUiSmartTaskRejectReason,
@@ -86,12 +86,14 @@ export const previewNewSmartTask = (
   const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
   if (scopeReject !== null) return previewReject(scopeReject);
 
-  const timeZone = ports.clock.getTimezone();
+  const timeZone = readTaskTimeZone(ports.clock);
+  if (timeZone === null) return previewReject('unavailable');
   const deadlineAtMs = resolveSmartTaskRequestDeadline(request, timeZone, nowMs);
   if (deadlineAtMs === null) return previewReject('invalid_ready_by');
   const candidate = buildValidSmartTaskCandidate(request, deadlineAtMs);
   if (!candidate) return previewReject('invalid_candidate');
   const estimate = host.previewDeferredObjectivePlan(request.deviceId, candidate);
+  if (estimate.status === 'rejected') return previewReject(estimate.reason);
   return {
     ok: true,
     deadlineAtMs,
@@ -117,7 +119,7 @@ export const createNewSmartTask = (
   const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
   if (scopeReject !== null) return createReject(scopeReject);
 
-  const deadline = resolveSmartTaskWriteDeadline(request, ports.clock.getTimezone(), Date.now());
+  const deadline = resolveSmartTaskWriteDeadline(request, ports.clock, Date.now());
   if (!deadline.ok) return createReject(deadline.reason);
   const candidate = buildValidSmartTaskCandidate(request, deadline.deadlineAtMs);
   if (!candidate) return createReject('invalid_candidate');

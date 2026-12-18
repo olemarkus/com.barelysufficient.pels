@@ -53,7 +53,6 @@ import type { PriceTimelineRead } from '../packages/contracts/src/priceTimeline'
 import type { SettingsUiDeviceDiagnosticsPayload } from '../packages/contracts/src/deviceDiagnosticsTypes';
 import type { ResolvedDeferredObjectiveActivePlansV2 } from '../packages/contracts/src/deferredObjectiveActivePlans';
 import type {
-  DeferredObjectivePlanPreviewEstimate,
   SmartTaskQuickTargetsRead,
 } from '../packages/contracts/src/deferredObjectivePlanPreview';
 import type { StarvationNotListedDevice, StarvationRescueDevice } from '../packages/contracts/src/starvationRescue';
@@ -438,19 +437,18 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
   public previewSmartTaskQuickTargets(
     deviceId: string, kind: DeferredObjectiveSettingsKind,
   ): SmartTaskQuickTargetsRead {
-    return this.smartTaskApi.previewSmartTaskQuickTargets(deviceId, kind, this.getCreateSmartTaskCandidateDevices());
+    return this.smartTaskApi.previewSmartTaskQuickTargets(deviceId, kind);
   }
   public previewDeferredObjectivePlan(
     deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate,
-  ): DeferredObjectivePlanPreviewEstimate {
+  ) {
     return this.smartTaskApi.previewDeferredObjectivePlan(deviceId, candidate);
   }
   public createDeferredObjective(
     deviceId: string,
     candidate: DeferredObjectivePlanPreviewCandidate,
-    rescuePolicy: 'preserve' | 'replace' = 'preserve',
   ): SmartTaskWriteResult {
-    return this.smartTaskApi.createDeferredObjective(deviceId, candidate, rescuePolicy);
+    return this.smartTaskApi.createDeferredObjective(deviceId, candidate);
   }
   public createNewDeferredObjective(
     deviceId: string,

@@ -7,6 +7,7 @@ import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import { isSameGoalObligation, type StoredObjectiveEntry } from './goalIdentity';
 import {
   normalizeStoredObjectiveEntry, type DeferredObjectiveRosterRead, type ObjectiveForDeviceRead,
+  type UserObjectiveRepository,
 } from './objectiveStore';
 
 export type UserGoalImportReceipt =
@@ -209,4 +210,31 @@ export function createUserGoalStore(db: UserdataDatabase) {
     }),
   };
   return { read, readAll, writeImport: rows.upsert, remove: rows.remove, canonical };
+}
+
+/** The canonical repository has one independent user goal per device. */
+export function bindCanonicalUserObjectiveRepository(
+  goals: CanonicalUserGoals, publish: () => void,
+): UserObjectiveRepository {
+  const repository: UserObjectiveRepository = {
+    readGoal: (deviceId) => goals.readGoal(deviceId),
+    readRoster: () => goals.readRoster(),
+    editGoal: (deviceId, slot) => ({
+      standing: slot.state === 'present' ? slot.entry.rescue : undefined,
+      replace: (entry: StoredObjectiveEntry) => repository.writeGoal(deviceId, slot, entry),
+      clear: () => repository.removeGoal(deviceId, slot),
+    }),
+    clearHiddenGoal: () => 'unavailable',
+    writeGoal: (deviceId, expected, entry) => {
+      if (goals.compareWrite(deviceId, expected, entry) !== 'applied') return false;
+      publish();
+      return true;
+    },
+    removeGoal: (deviceId, expected) => {
+      if (expected.state === 'unavailable' || goals.compareRemove(deviceId, expected) !== 'applied') return false;
+      publish();
+      return true;
+    },
+  };
+  return repository;
 }

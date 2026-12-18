@@ -31,13 +31,12 @@ export {
   applyDeferredObjectiveChange,
 } from './objectiveChange';
 export {
-  upsertObjectiveForDevice,
+  writeObjective,
   clearUserObjectiveForDevice,
   type DeferredObjectiveDeviceWriteDeps,
   type ObjectiveWriteOutcome,
 } from './objectiveWrite';
 export {
-  hasOpenDeferredObjective,
   readAllObjectives,
   readObjectiveForDevice,
   readSmartTaskInProgress,
@@ -53,7 +52,6 @@ export {
   buildValidSmartTaskCandidate,
   mapSmartTaskAppReason,
   parseSmartTaskCandidateRequest,
-  parseSmartTaskQuickTargetsRequest,
 } from './smartTaskCandidateRequest';
 export { buildDeferredObjectivePolicyHorizon } from './policyHorizon';
 export {

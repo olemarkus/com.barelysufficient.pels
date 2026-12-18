@@ -61,7 +61,7 @@ describe('scheduled action integration', () => {
       kind: 'ev_soc', targetPercent: 80, deadlineAtMs: Date.parse('2026-10-29T06:00:00Z'),
       scheduleSource: { id: 'charging', name: 'Overnight charging' },
       rescue: { exemptFromBudget: 'always', pauseLowerPriorityDevices: 'always' },
-    }), 'merge', 'preserve');
+    }));
     expect(commands.getDeferredObjectiveSettings().objectivesByDeviceId.charger.rescue).toEqual({
       exemptFromBudget: 'always', pauseLowerPriorityDevices: 'always',
     });
@@ -137,7 +137,7 @@ describe('scheduled action integration', () => {
       .execute(fold, Date.parse('2026-10-25T00:45:00Z'));
     expect(commands.upsertDeferredObjectiveForDevice).toHaveBeenCalledWith('charger', 'Charger', expect.objectContaining({
       deadlineAtMs: Date.parse('2026-10-26T01:30:00Z'),
-    }), 'merge', 'preserve');
+    }));
   });
 
   it.each(['2026-10-28T20:01:00Z', '2026-10-28T20:01:30Z'])(
@@ -164,7 +164,7 @@ describe('scheduled action integration', () => {
       .execute(short, Date.parse('2026-10-28T20:00:00Z'));
     expect(commands.upsertDeferredObjectiveForDevice).toHaveBeenCalledWith('charger', 'Charger', expect.objectContaining({
       deadlineAtMs: Date.parse('2026-10-28T20:01:00Z'),
-    }), 'merge', 'preserve');
+    }));
   });
 
   it('refuses an invalid goal before attempting persistence', async () => {

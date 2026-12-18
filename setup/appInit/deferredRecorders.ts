@@ -1,5 +1,3 @@
-import type { DeferredObjectiveSlotWriteDeps, PreparationObjectiveWrites }
-  from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
@@ -149,10 +147,10 @@ export function requireDeferredObjectiveActivePlanRecorder(
 }
 
 /** Bind writes to the device-scoped repository selected at boot. */
-export const buildDeferredObjectiveSlotWriteDeps = (
+export const buildDeferredObjectiveDeviceWriteDeps = (
   ctx: SmartTaskAppContext,
   nowMs: number,
-): DeferredObjectiveSlotWriteDeps => {
+): DeferredObjectiveDeviceWriteDeps => {
   const activePlanRecorder = requireDeferredObjectiveActivePlanRecorder(ctx);
   const planHistoryRecorder = requireDeferredObjectivePlanHistoryRecorder(ctx);
   const delivery = requireDeferredObjectiveEnergyDelivery(ctx);
@@ -182,12 +180,3 @@ export const buildDeferredObjectiveSlotWriteDeps = (
     }, () => getMainDecisionMode(ctx)),
   };
 };
-
-export const buildDeferredObjectiveDeviceWriteDeps = (
-  ctx: SmartTaskAppContext,
-  nowMs: number,
-  preparationWrites: PreparationObjectiveWrites,
-): DeferredObjectiveDeviceWriteDeps => ({
-  ...buildDeferredObjectiveSlotWriteDeps(ctx, nowMs),
-  ...preparationWrites,
-});

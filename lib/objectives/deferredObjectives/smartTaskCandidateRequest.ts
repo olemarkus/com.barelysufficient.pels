@@ -1,3 +1,4 @@
+import { readTaskTimeZone, type TaskClock } from './smartTaskLanePorts';
 import { applyTaskPermissionChanges, TASK_PERMISSIONS } from './taskPermissions';
 import type {
   DeferredObjectivePlanPreviewCandidate,
@@ -138,31 +139,24 @@ export const resolveSmartTaskRequestDeadline = (
   return resolution.deadlineAtMs;
 };
 
-// Resolve the deadline a WRITE (create/update) will persist. When the client
-// echoes back the deadline the preview showed (`request.deadlineAtMs`), use
-// that exact value so the persisted task can never disagree with the previewed
-// window — but only after validating it is still strictly in the future and
-// within a sane horizon. A previewed time that slipped into the past while the
-// user lingered (the same-minute boundary case) is rejected with
-// `deadline_passed` rather than silently re-resolved to tomorrow. When no
-// client deadline is supplied (direct API callers with no preview step), fall
-// back to server-side re-resolution from `readyByLocalTime` (`invalid_ready_by`
-// when unresolvable).
-export const resolveSmartTaskWriteDeadline = (
-  request: SmartTaskCandidateRequest,
-  timeZone: string,
-  nowMs: number,
-): { ok: true; deadlineAtMs: number } | { ok: false; reason: SmartTaskWriteRejectReason } => {
-  if (request.deadlineAtMs !== undefined) {
-    if (request.deadlineAtMs <= nowMs || request.deadlineAtMs > nowMs + MAX_DEADLINE_HORIZON_MS) {
-      return { ok: false, reason: 'deadline_passed' };
-    }
-    return { ok: true, deadlineAtMs: request.deadlineAtMs };
-  }
-  const deadlineAtMs = resolveSmartTaskRequestDeadline(request, timeZone, nowMs);
-  if (deadlineAtMs === null) return { ok: false, reason: 'invalid_ready_by' };
-  return { ok: true, deadlineAtMs };
-};
+type WriteDeadline = { ok: true; deadlineAtMs: number } | { ok: false; reason: SmartTaskWriteRejectReason };
+
+/** An absolute deadline that has passed must never roll over to tomorrow. */
+export function checkTaskDeadline(deadlineAtMs: number, nowMs: number): WriteDeadline {
+  return deadlineAtMs > nowMs && deadlineAtMs <= nowMs + MAX_DEADLINE_HORIZON_MS
+    ? { ok: true, deadlineAtMs } : { ok: false, reason: 'deadline_passed' };
+}
+
+/** A previewed instant needs no clock-zone read. Direct local writes do. */
+export function resolveSmartTaskWriteDeadline(
+  request: SmartTaskCandidateRequest, clock: TaskClock | undefined, nowMs: number,
+): WriteDeadline {
+  if (request.deadlineAtMs !== undefined) return checkTaskDeadline(request.deadlineAtMs, nowMs);
+  const zone = readTaskTimeZone(clock);
+  if (!zone) return { ok: false, reason: 'unavailable' };
+  const deadlineAtMs = resolveSmartTaskRequestDeadline(request, zone, nowMs);
+  return deadlineAtMs === null ? { ok: false, reason: 'invalid_ready_by' } : { ok: true, deadlineAtMs };
+}
 
 const buildCandidateRescue = (
   request: SmartTaskCandidateRequest,

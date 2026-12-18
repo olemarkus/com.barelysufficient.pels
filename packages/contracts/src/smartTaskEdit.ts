@@ -147,7 +147,7 @@ export type SmartTaskWriteRejectReason =
 // ─── Settings-UI smart-task edit lane (detail-page edit + clear) ─────────────
 //
 // Editing is a full re-create through the same validated app method the widget
-// uses (`createDeferredObjective` → `upsertObjectiveForDevice`): the prior run
+// uses (`createDeferredObjective` → `writeObjective`): the prior run
 // is finalized to history as replaced and a fresh plan is seeded, while the
 // run's `startedAtMs` baseline and any standing rescue permission survive.
 // The edit lane additionally guards that a task EXISTS for the device, so an

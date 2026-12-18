@@ -1,4 +1,3 @@
-import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
 import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
@@ -44,8 +43,8 @@ import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import {
-  clearObjectiveForDevice,
-  upsertObjectiveForDevice,
+  clearUserObjectiveForDevice,
+  writeObjective,
   type DeferredObjectiveDeviceWriteDeps,
 } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import {
@@ -118,7 +117,6 @@ const buildDeviceDeps = (
     flushIfDirty: vi.fn(),
   } as unknown as DeferredObjectivePlanHistoryRecorder;
   const deps: DeferredObjectiveDeviceWriteDeps = {
-    ...noPreparationObjectiveWrites,
     store: bindLegacyUserObjectiveRepository(store),
     activePlanRecorder,
     planHistoryRecorder,
@@ -141,7 +139,7 @@ describe('device-scoped write op: sub-home gate', () => {
     const h = buildDeviceDeps(store, (deviceId) => (
       deviceId === 'heater-sub' ? 'sub_home' : 'main'
     ));
-    const outcome = upsertObjectiveForDevice(h.deps, 'heater-sub', 'Cabin heater', heaterEntry);
+    const outcome = writeObjective(h.deps, { intent: 'deadline', deviceId: 'heater-sub', deviceName: 'Cabin heater', entry: heaterEntry });
     expect(outcome).toEqual({ persisted: false, reason: 'device_in_sub_home' });
     expect(readObjectiveForDevice(store, 'heater-sub')).toBeUndefined();
     expect(h.activePlanRecorder.markPending).not.toHaveBeenCalled();
@@ -160,19 +158,19 @@ describe('device-scoped write op: sub-home gate', () => {
     };
     const gatedStore = buildStore();
     const gated = buildDeviceDeps(gatedStore, () => 'main');
-    expect(upsertObjectiveForDevice(gated.deps, 'heater-main', 'Hall heater', heaterEntry)).toEqual({ persisted: true });
+    expect(writeObjective(gated.deps, { intent: 'deadline', deviceId: 'heater-main', deviceName: 'Hall heater', entry: heaterEntry })).toEqual({ persisted: true });
     expect(readObjectiveForDevice(gatedStore, 'heater-main')).toEqual(persisted);
 
     const bareStore = buildStore();
     const bare = buildDeviceDeps(bareStore);
-    expect(upsertObjectiveForDevice(bare.deps, 'heater-main', 'Hall heater', heaterEntry)).toEqual({ persisted: true });
+    expect(writeObjective(bare.deps, { intent: 'deadline', deviceId: 'heater-main', deviceName: 'Hall heater', entry: heaterEntry })).toEqual({ persisted: true });
     expect(readObjectiveForDevice(bareStore, 'heater-main')).toEqual(persisted);
   });
 
   it('clear stays UNGATED: a task on a device relocated to a sub-home can still be removed', () => {
     const store = buildStore({ 'heater-sub': heaterEntry });
     const h = buildDeviceDeps(store, () => 'sub_home');
-    clearObjectiveForDevice(h.deps, { deviceId: 'heater-sub', deviceName: 'Cabin heater' });
+    clearUserObjectiveForDevice(h.deps, { deviceId: 'heater-sub', deviceName: 'Cabin heater' });
     expect(readObjectiveForDevice(store, 'heater-sub')).toBeUndefined();
   });
 
@@ -180,7 +178,7 @@ describe('device-scoped write op: sub-home gate', () => {
     const objectiveDebug = captureDebugTopic('deferred_objectives');
     const store = buildStore();
     const h = buildDeviceDeps(store, () => 'unavailable');
-    const outcome = upsertObjectiveForDevice(h.deps, 'heater-main', 'Hall heater', heaterEntry);
+    const outcome = writeObjective(h.deps, { intent: 'deadline', deviceId: 'heater-main', deviceName: 'Hall heater', entry: heaterEntry });
     expect(outcome).toEqual({ persisted: false, reason: 'ownership_unavailable' });
     expect(readObjectiveForDevice(store, 'heater-main')).toBeUndefined();
     expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
@@ -195,7 +193,7 @@ describe('device-scoped write op: sub-home gate', () => {
     const objectiveDebug = captureDebugTopic('deferred_objectives');
     const store = buildStore();
     const h = buildDeviceDeps(store, () => 'source_device');
-    const outcome = upsertObjectiveForDevice(h.deps, 'meter-main', 'Whole-home meter', heaterEntry);
+    const outcome = writeObjective(h.deps, { intent: 'deadline', deviceId: 'meter-main', deviceName: 'Whole-home meter', entry: heaterEntry });
     expect(outcome).toEqual({ persisted: false, reason: 'device_not_planned' });
     expect(readObjectiveForDevice(store, 'meter-main')).toBeUndefined();
     expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
@@ -409,6 +407,7 @@ describe('smart-task membership and authority predicates', () => {
     expect(hasMainHomeSmartTaskAuthority(ctxWithHomeId('main', true), 'd1')).toBe(false);
     expect(resolveSmartTaskHomeScope(ctxWithHomeId('main', true), 'd1')).toBe('unavailable');
     expect(isSmartTaskDeviceInMainHome(ctxWithHomeId(null), 'd1')).toBe(true);
+    expect(readCreateSmartTaskCandidateDevices(ctxWithHomeId(null), () => null)).toEqual({ state: 'unavailable' });
     expect(isSmartTaskDeviceInMainHome(createAppContextMock({}), 'd1')).toBe(true);
     expect(hasMainHomeSmartTaskAuthority(createAppContextMock({}), 'd1')).toBe(false);
     expect(resolveSmartTaskHomeScope(createAppContextMock({}), 'd1')).toBe('unavailable');
@@ -500,13 +499,13 @@ describe('smart-task membership and authority predicates', () => {
     )).toBe('source_device');
   });
 
-  it('keeps a Main held-back row visible while transient authority disables rescue', () => {
+  it.each(['authority', 'task'] as const)('keeps a Main held-back row visible with unavailable %s', (gap) => {
     const ctx = createAppContextMock({
       homeMembership: {
         getHomeIdForDevice: () => 'main',
         isOwnershipReady: () => true,
         hasPendingOwnershipGeneration: () => false,
-        isMainHomeActuationFenced: () => true,
+        isMainHomeActuationFenced: () => gap === 'authority',
         isDeviceZoneUnknown: () => false,
         getConfiguredMeterSources: () => ({ state: 'resolved', deviceIds: new Set() }),
       } as unknown as AppContext['homeMembership'],
@@ -527,6 +526,7 @@ describe('smart-task membership and authority predicates', () => {
       } as unknown as AppContext['deviceDiagnosticsService'],
     });
 
+    if (gap === 'task') vi.spyOn(ctx.readUserObjectiveStore(), 'readGoal').mockReturnValue({ state: 'unavailable' });
     expect(buildStarvedRescueDevices(ctx)).toEqual([
       expect.objectContaining({
         deviceId: 'd1',

@@ -1,3 +1,4 @@
+import type { HomeOperatingModeState } from '../../../packages/contracts/src/homeOperatingMode';
 import type {
   DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -30,29 +31,21 @@ export const validateSmartTaskWrite = (
   device: SmartTaskWriteDevice & MeasuredPowerObservedFields,
   candidate: DeferredObjectiveSettingsEntry,
   standing: DeferredObjectiveRescuePermissions | undefined,
+  operating: HomeOperatingModeState,
 ): ValidatedSmartTaskWrite => {
   if (!supportsSmartTaskKind(device, candidate.kind)) {
     return { ok: false, reason: 'device_not_eligible' };
   }
-  // Validate the target against the DEVICE's actual setpoint range, not just
-  // the generic normalizer's -50..100 °C / 1..100 % envelope. This mirrors the
-  // Flow-card `validateTargetTemperature` (which reads the device capability
-  // min/max) and the picker bounds the widget itself offered, so the write
-  // rejects an impossible target (e.g. 90 °C on a 30..75 °C heater) instead of
-  // persisting one the device can never reach.
   const bounds = resolveSmartTaskGoalBounds(device, candidate.kind);
   const targetValue = resolveObjectiveTargetValue(candidate);
   if (!Number.isFinite(targetValue) || targetValue < bounds.min || targetValue > bounds.max) {
     return { ok: false, reason: 'invalid_candidate' };
   }
-  // Gate opt-in extra permissions against the resolved device before the entry
-  // is normalised/persisted (drops an ineligible limit-lower-priority grant),
-  // so a tampered or stale client can never persist a permission this device
-  // can't honour. Matches the gate the preview applies.
-  const gatedCandidate = gateCandidateExtraPermissions(device, candidate, standing);
+  const rescue = operating.mode === 'price_only'
+    ? undefined : gateCandidateExtraPermissions(device, candidate, standing).rescue;
   // Keep the command's enabled state for permission-only changes to a paused task.
   const entry = normalizeDeferredObjectiveSettingsEntry(
-    { ...candidate, rescue: gatedCandidate.rescue },
+    { ...candidate, rescue },
   );
   if (!entry) return { ok: false, reason: 'invalid_candidate' };
   return { ok: true, entry };

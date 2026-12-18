@@ -11,7 +11,7 @@ import type {
 } from './types.js';
 import type {
   DeferredObjectivePlanPreviewCandidate,
-  DeferredObjectivePlanPreviewEstimate,
+  SmartTaskCandidatePreview,
   SmartTaskQuickTargetsRead,
 } from './deferredObjectivePlanPreview.js';
 import type { DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsKind } from './deferredObjectiveSettings.js';
@@ -79,12 +79,11 @@ export type CreateSmartTaskHostApi = {
   previewDeferredObjectivePlan(
     deviceId: string,
     candidate: DeferredObjectivePlanPreviewCandidate,
-  ): DeferredObjectivePlanPreviewEstimate;
+  ): SmartTaskCandidatePreview;
   previewSmartTaskQuickTargets(deviceId: string, kind: DeferredObjectiveSettingsKind): SmartTaskQuickTargetsRead;
   createDeferredObjective(
     deviceId: string,
     candidate: DeferredObjectivePlanPreviewCandidate,
-    rescuePolicy?: 'preserve' | 'replace',
   ): WidgetObjectiveWriteResult;
 };
 

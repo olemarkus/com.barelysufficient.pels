@@ -14,19 +14,12 @@ import type { SettingsPort } from '../ports/homeyRuntime';
 import { rejectForSmartTaskHomeScope } from '../objectives/deferredObjectives/smartTaskCreateLane';
 import {
   buildSmartTaskCandidateBase,
-  resolveSmartTaskWriteDeadline,
+  checkTaskDeadline,
 } from '../objectives/deferredObjectives/smartTaskCandidateRequest';
-import { setSmartTaskDeadline, type SmartTaskCommandPort } from '../objectives/deferredObjectives/smartTaskCommands';
+import type { SmartTaskCommandPort } from '../objectives/deferredObjectives/smartTaskCommands';
 import type {
-  DeparturePreferencePolicy, ObjectiveWriteOutcome,
+  ObjectiveWriteOutcome,
 } from '../objectives/deferredObjectives/objectiveWrite';
-import type { EvDepartureMode } from '../../packages/contracts/src/deferredObjectiveSettings';
-
-// Like a Flow card, a schedule saved without a charging preference keeps the task's own.
-const departurePolicy = (mode: EvDepartureMode | undefined): DeparturePreferencePolicy => (
-  mode === undefined ? 'preserve' : 'replace'
-);
-
 const requireTaskWrite = (outcome: ObjectiveWriteOutcome): void => {
   if (outcome.persisted) return;
   const { reason } = outcome;
@@ -84,7 +77,7 @@ export class ScheduleActionExecutor {
     if (deadlineAtMs === undefined) {
       throw new ScheduleSkip('Skipped because the ready-by time does not exist on this date.');
     }
-    const deadline = resolveSmartTaskWriteDeadline({ ...request, deadlineAtMs }, timeZone, this.host.getNowMs());
+    const deadline = checkTaskDeadline(deadlineAtMs, this.host.getNowMs());
     if (!deadline.ok) throw new ScheduleSkip('Skipped because the ready-by time had already passed.');
     const entry = normalizeDeferredObjectiveSettingsEntry({
       ...buildSmartTaskCandidateBase(request.kind, request.target, deadline.deadlineAtMs),
@@ -101,9 +94,9 @@ export class ScheduleActionExecutor {
     if (!entry) throw new Error('The task target is invalid.');
     const device = this.host.listTaskDevices().find((candidate) => candidate.deviceId === request.deviceId);
     if (!device) throw new Error('The device was not found.');
-    requireTaskWrite(setSmartTaskDeadline(
-      this.host, request.deviceId, device.deviceName, entry, departurePolicy(request.departureMode),
-    ));
+    // Normalization drops explicit 'ordinary'. It must still reset a prior departure preference.
+    const goal = entry.kind === 'ev_soc' ? { ...entry, departureMode: request.departureMode } : entry;
+    requireTaskWrite(this.host.upsertDeferredObjectiveForDevice(request.deviceId, device.deviceName, goal));
   }
 
   /**

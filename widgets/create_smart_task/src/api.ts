@@ -1,11 +1,8 @@
+import { formatDeadlineLocalTime } from '../../../lib/objectives/deferredObjectives';
 import { handleWidgetClientLog, type WidgetClientLogContext } from '../../_shared/widgetClientLogApi';
 import {
-  formatDeadlineLocalTime,
-  parseSmartTaskQuickTargetsRequest,
-} from '../../../lib/objectives/deferredObjectives';
-import { rejectForSmartTaskHomeScope } from '../../../lib/objectives/deferredObjectives/smartTaskCreateLane';
-import {
   createWidgetSmartTask,
+  readWidgetQuickTargets,
   previewWidgetSmartTask,
 } from '../../../lib/objectives/deferredObjectives/smartTaskWidgetCreateLane';
 import type {
@@ -39,16 +36,6 @@ type WidgetApiContext = {
 
 type WidgetApiBody = { body?: unknown };
 
-const readTimeZone = (homey: WidgetApiContext['homey']): string => {
-  const tz = homey.clock?.getTimezone?.();
-  return typeof tz === 'string' && tz.length > 0 ? tz : 'UTC';
-};
-
-// The lane's clock: the Homey timezone, resolved when the lane reads it.
-const laneClock = (homey: WidgetApiContext['homey']): { getTimezone(): string } => ({
-  getTimezone: () => readTimeZone(homey),
-});
-
 export const getCreateSmartTaskDevices = async (
   { homey }: WidgetApiContext,
 ): Promise<CreateSmartTaskDevicesPayload> => {
@@ -70,7 +57,7 @@ export const previewCreateSmartTask = async (
     && typeof homey.app.resolveSmartTaskHomeScope === 'function'
     ? homey.app
     : null;
-  return previewWidgetSmartTask({ host, clock: laneClock(homey) }, body);
+  return previewWidgetSmartTask({ host, clock: homey.clock }, body);
 };
 
 // The quick-target boxes for one device. The body is `{ deviceId, kind }`, the
@@ -79,18 +66,9 @@ export const previewCreateSmartTask = async (
 export const getCreateSmartTaskQuickTargets = async (
   { homey, body }: WidgetApiContext & WidgetApiBody,
 ): Promise<CreateSmartTaskQuickTargetsResponse> => {
-  const request = parseSmartTaskQuickTargetsRequest(body);
-  if (request === null) return { state: 'rejected', reason: 'invalid_request' };
-  const { deviceId } = request;
-  if (typeof homey.app?.previewSmartTaskQuickTargets !== 'function') {
-    return { state: 'rejected', reason: 'unavailable' };
-  }
-  if (typeof homey.app.resolveSmartTaskHomeScope !== 'function') return { state: 'rejected', reason: 'unavailable' };
-  const scopeReject = rejectForSmartTaskHomeScope(homey.app.resolveSmartTaskHomeScope(deviceId));
-  if (scopeReject !== null) return { state: 'rejected', reason: scopeReject };
-  const read = homey.app.previewSmartTaskQuickTargets(deviceId, request.kind);
-  if (read.state === 'unavailable') return read;
-  const timeZone = readTimeZone(homey);
+  const read = readWidgetQuickTargets({ host: homey.app ?? null, clock: homey.clock }, body);
+  if (read.state !== 'ready') return read;
+  const { timeZone } = read;
   const nowMs = Date.now();
   return {
     state: 'ready',
@@ -121,7 +99,7 @@ export const createCreateSmartTask = async (
     && typeof homey.app.resolveSmartTaskHomeScope === 'function'
     ? homey.app
     : null;
-  return createWidgetSmartTask({ host, clock: laneClock(homey) }, body);
+  return createWidgetSmartTask({ host, clock: homey.clock }, body);
 };
 
 export const logClientError = (context: WidgetClientLogContext): { ok: boolean } => (

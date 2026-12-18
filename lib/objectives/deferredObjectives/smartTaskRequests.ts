@@ -1,6 +1,6 @@
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type {
-  DeferredObjectivePlanPreviewCandidate, DeferredObjectivePlanPreviewEstimate, SmartTaskQuickTargetsRead,
+  DeferredObjectivePlanPreviewCandidate, SmartTaskCandidatePreview, SmartTaskQuickTargetsRead,
 } from '../../../packages/contracts/src/deferredObjectivePlanPreview';
 import type {
   DeferredObjectiveSettingsEntry, DeferredObjectiveSettingsKind,
@@ -15,10 +15,9 @@ import type {
 } from '../../../packages/contracts/src/widgetHostApi';
 import { asMeteredSnapshot } from '../../ports/meteredSnapshots';
 import type { ObjectiveDeviceSource } from '../types';
-import { gateCandidateExtraPermissions } from './limitGrantGate';
 import { hasOpenDeferredObjective, isUserObjective, type UserObjectiveReader } from './objectiveStore';
 import {
-  cancelUserObjectiveForDevice, createObjectiveForDevice, upsertObjectiveForDevice,
+  cancelUserObjectiveForDevice, writeObjective,
   type CreateObjectiveWriteOutcome, type DeferredObjectiveDeviceWriteDeps, type ObjectiveWriteOutcome,
 } from './objectiveWrite';
 import {
@@ -26,7 +25,7 @@ import {
 } from './planPreview';
 import { previewSmartTaskQuickTargetsForDevice, type SmartTaskQuickTargetPreview } from './smartTaskQuickTargets';
 import {
-  type SmartTaskWriteDevice,
+  type SmartTaskWriteDevice, validateSmartTaskWrite,
 } from './smartTaskWriteValidation';
 import {
   normalizeDeferredObjectiveSettingsEntry,
@@ -45,6 +44,8 @@ export type SmartTaskPreviewSource<Device extends SmartTaskWriteDevice> = {
 
 /** Persistence and runtime-device reads for every request lane. */
 export type SmartTaskRequestSource<Device extends SmartTaskWriteDevice> = {
+  readCandidates(): CreateSmartTaskCandidateDevicesRead;
+  isRuntimePlanned(device: Device & MeasuredPowerObservedFields): boolean;
   findPlanInputDevice(deviceId: string): Device | undefined;
   store: UserObjectiveReader;
   getNow(): Date;
@@ -56,20 +57,12 @@ export type SmartTaskRequestSource<Device extends SmartTaskWriteDevice> = {
 
 type PreviewSession<Device> = {
   state: 'ready';
-  device: Device | undefined;
+  device: (Device & MeasuredPowerObservedFields) | undefined;
   storedEntry: DeferredObjectiveSettingsEntry | undefined;
   preview: SmartTaskQuickTargetPreview;
 } | { state: 'unavailable' };
 
-function previewCandidate<Device extends SmartTaskWriteDevice>(
-  session: PreviewSession<Device>, candidate: DeferredObjectivePlanPreviewCandidate,
-): DeferredObjectivePlanPreviewEstimate {
-  if (session.state === 'unavailable') return buildUnavailableDeferredObjectivePlanEstimate('settings_unavailable');
-  const standing = isUserObjective(session.storedEntry) ? session.storedEntry.rescue : undefined;
-  return session.preview(gateCandidateExtraPermissions(session.device, candidate, standing));
-}
-
-type WriteMode = 'fresh' | 'rescue' | 'replace_existing';
+type WriteMode = 'fresh' | 'rescue' | 'submit';
 
 /** Durable scope failures remain specific; unreadable ownership or settings retry. */
 const mapWriteRefusal = (
@@ -111,7 +104,7 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
   ): StarvationRescuePlanPreview {
     const operating = this.evaluation.getOperatingMode();
     return {
-      estimate: previewCandidate(this.openPreviewSession(deviceId, operating), candidate),
+      estimate: this.previewDeferredObjectivePlan(deviceId, candidate, operating),
       deadlineAtMs: candidate.deadlineAtMs,
       hasExistingObjective: false,
       dailyBudgetEnabled: operating !== null && operating.mode !== 'price_only'
@@ -121,17 +114,30 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
 
   public previewDeferredObjectivePlan(
     deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate,
-  ): DeferredObjectivePlanPreviewEstimate {
-    return previewCandidate(this.openPreviewSession(deviceId), candidate);
+    operating = this.evaluation.getOperatingMode(),
+  ): SmartTaskCandidatePreview {
+    const session = this.openPreviewSession(deviceId, operating);
+    if (!operating || session.state === 'unavailable') {
+      return buildUnavailableDeferredObjectivePlanEstimate('settings_unavailable');
+    }
+    const { device, storedEntry } = session;
+    if (!device) return buildUnavailableDeferredObjectivePlanEstimate('missing_device');
+    if (!this.source.isRuntimePlanned(device)) return { status: 'rejected', reason: 'device_not_planned' };
+    const accepted = validateSmartTaskWrite(
+      device, { ...candidate, enabled: true }, isUserObjective(storedEntry) ? storedEntry.rescue : undefined, operating,
+    );
+    return accepted.ok ? session.preview(accepted.entry) : { status: 'rejected', reason: accepted.reason };
   }
 
   public previewSmartTaskQuickTargets(
-    deviceId: string, kind: DeferredObjectiveSettingsKind, candidates: CreateSmartTaskCandidateDevicesRead,
+    deviceId: string, kind: DeferredObjectiveSettingsKind,
   ): SmartTaskQuickTargetsRead {
     const session = this.openPreviewSession(deviceId);
     if (session.state === 'unavailable') return { state: 'unavailable', reason: 'settings_unavailable' };
+    // The candidate list supplies managed, metered devices. The probe builds
+    // bounded targets for their supported kind and never requests grants.
     return previewSmartTaskQuickTargetsForDevice(
-      candidates, deviceId, kind, session.preview, this.source.getNow().getTime(),
+      this.source.readCandidates(), deviceId, kind, session.preview, this.source.getNow().getTime(),
     );
   }
 
@@ -166,12 +172,10 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     const priceRateLabel = price.getPriceUnitLabel();
     const { lastPowerW } = this.evaluation.getPowerTracker();
     return {
-      state: 'ready', device, storedEntry: roster.settings.objectivesByDeviceId[deviceId],
+      state: 'ready', device: meteredDevice, storedEntry: roster.settings.objectivesByDeviceId[deviceId],
       preview: (candidate) => withMeasuredPowerLimit(
         previewDeferredObjectivePlan(
-          snapshot, this.evaluation, deviceId,
-          priceOnly ? { ...candidate, rescue: undefined } : candidate,
-          priceRateLabel,
+          snapshot, this.evaluation, deviceId, candidate, priceRateLabel,
         ),
         snapshot, lastPowerW,
       ),
@@ -179,29 +183,28 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
   }
 
   public createDeferredObjective(
-    deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate, rescuePolicy: 'preserve' | 'replace',
+    deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate,
   ): WidgetObjectiveWriteResult {
-    return this.writeObjective(deviceId, candidate, rescuePolicy, 'replace_existing');
+    return this.writeObjective(deviceId, candidate, 'submit');
   }
 
   public createNewDeferredObjective(
     deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate,
   ): NewSmartTaskWriteResult {
-    return this.writeObjective(deviceId, candidate, 'replace', 'fresh');
+    return this.writeObjective(deviceId, candidate, 'fresh');
   }
 
   private writeObjective(
     deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate,
-    rescuePolicy: 'preserve' | 'replace', mode: 'fresh',
+    mode: 'fresh',
   ): NewSmartTaskWriteResult;
   private writeObjective(
     deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate,
-    rescuePolicy: 'preserve' | 'replace', mode: 'rescue' | 'replace_existing',
+    mode: 'rescue' | 'submit',
   ): WidgetObjectiveWriteResult;
   private writeObjective(
     deviceId: string,
     candidate: DeferredObjectivePlanPreviewCandidate,
-    rescuePolicy: 'preserve' | 'replace',
     mode: WriteMode,
   ): NewSmartTaskWriteResult {
     if (!this.source.getPlanHistoryRecorder() || !this.source.getActivePlanRecorder()) {
@@ -215,10 +218,10 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     const entry = normalizeDeferredObjectiveSettingsEntry({ ...candidate, enabled: true });
     if (entry === null) return { ok: false, reason: 'invalid_candidate' };
     const write = this.source.openWrite(this.source.getNow().getTime());
-    const name = this.source.getDeviceConfiguration().get(deviceId)?.name ?? null;
-    const outcome = mode === 'replace_existing'
-      ? upsertObjectiveForDevice(write, deviceId, name, entry, rescuePolicy)
-      : createObjectiveForDevice(write, deviceId, name, entry, rescuePolicy);
+    const deviceName = this.source.getDeviceConfiguration().get(deviceId)?.name ?? null;
+    const outcome = writeObjective(write, {
+      deviceId, deviceName, entry, intent: mode === 'rescue' ? 'fresh' : mode,
+    });
     return taskWriteResult(outcome, mode);
   }
 
@@ -240,6 +243,6 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
     if (candidate.rescue?.exemptFromBudget !== 'always') return { ok: false, reason: 'invalid_candidate' };
     // The persistence operation checks the open task on its own read. A rescue
     // cannot replace a task created since the widget listed this device.
-    return this.writeObjective(deviceId, candidate, 'preserve', 'rescue');
+    return this.writeObjective(deviceId, candidate, 'rescue');
   }
 }

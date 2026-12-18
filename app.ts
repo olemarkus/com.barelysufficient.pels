@@ -634,7 +634,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // payload bodies. Declared after `serviceWiring`, which builds the main
   // home's evaluation source the preview shares with the live lanes.
   protected readonly smartTaskApi = createAppSmartTaskApi(
-    this.context, this.serviceWiring.taskEvaluationSource, this.serviceWiring.preparationObjectiveWrites,
+    this.context, this.serviceWiring.taskEvaluationSource,
   );
 
   private scheduleService?: ScheduleService;
@@ -652,7 +652,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   protected startSchedules(): void {
     const { schedules, lifecycle, goals } = createAppModePreparationSchedules(
       this.context, this.homeModeCatalog, this.modePreparation, this.serviceWiring.taskEvaluationSource,
-      this.serviceWiring.preparationObjectiveWrites, this.runtime.userObjectives?.kind ?? 'unavailable',
+      this.runtime.userObjectives?.kind ?? 'unavailable',
     );
     this.scheduleService = schedules;
     Object.assign(this.runtime, { modePreparationLifecycle: lifecycle, modePreparationGoals: goals });

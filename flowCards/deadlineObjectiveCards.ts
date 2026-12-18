@@ -1,3 +1,4 @@
+import { resolveSmartTaskTemperatureBounds } from '../packages/shared-domain/src/smartTaskDeviceKind';
 import type { DeferredObjectivePlanRevisionEvent } from '../lib/objectives/deferredObjectives';
 import { isUserObjective } from '../lib/objectives/deferredObjectives/objectiveStore';
 import type { TargetDeviceSnapshot } from '../packages/contracts/src/types';
@@ -188,9 +189,7 @@ function registerSetTemperatureDeadlineCard(deps: FlowCardDeps): void {
 }
 
 const validateTargetTemperature = (raw: unknown, device: TargetDeviceSnapshot): number => {
-  const target = device.targets[0];
-  const min = typeof target?.min === 'number' && Number.isFinite(target.min) ? target.min : -50;
-  const max = typeof target?.max === 'number' && Number.isFinite(target.max) ? target.max : 100;
+  const { min, max } = resolveSmartTaskTemperatureBounds(device.targets[0]);
   return validateNumberInRange(raw, 'Target temperature', min, max);
 };
 

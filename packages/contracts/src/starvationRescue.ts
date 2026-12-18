@@ -3,7 +3,9 @@
 // and the widget reuses the deferred-objective plan-preview + create contracts
 // for the bounded rescue. Type-only; imports nothing from `lib/`.
 
-import type { DeferredObjectivePlanPreviewEstimate } from './deferredObjectivePlanPreview.js';
+import type {
+  DeferredObjectivePlanPreviewEstimate, SmartTaskCandidatePreview,
+} from './deferredObjectivePlanPreview.js';
 import type {
   DeferredObjectiveEvSocGoal,
   DeferredObjectiveTemperatureGoal,
@@ -137,7 +139,7 @@ export type StarvationRescueRejectReason =
 // budget is on. The exemption itself always persists, because it is one of the
 // conditions under which the planner fully reserves the rescue's steps.
 export type StarvationRescuePlanPreview = {
-  estimate: DeferredObjectivePlanPreviewEstimate;
+  estimate: SmartTaskCandidatePreview;
   deadlineAtMs: number;
   hasExistingObjective: boolean;
   dailyBudgetEnabled: boolean;

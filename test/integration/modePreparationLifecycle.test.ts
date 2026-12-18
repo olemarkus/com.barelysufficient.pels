@@ -1,4 +1,3 @@
-import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +16,7 @@ import {
   readObjectiveForDevice, readObjectiveForDeviceState,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import {
-  cancelUserObjectiveForDevice, clearObjectiveForDevice, clearUserObjectiveForDevice, upsertObjectiveForDevice,
+  cancelUserObjectiveForDevice, clearUserObjectiveForDevice, writeObjective,
   type DeferredObjectiveDeviceWriteDeps,
 } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
@@ -57,9 +56,8 @@ const fixture = (deviceIds = ['heater']) => {
     unset: (key: string) => { settings.delete(key); },
     getKeys: () => [...settings.keys()],
   };
-  const writes = (nowMs: number): DeferredObjectiveDeviceWriteDeps => ({
-    ...noPreparationObjectiveWrites,
-    store: bindLegacyUserObjectiveRepository(store), nowMs, activePlanRecorder: activePlans, planHistoryRecorder: history,
+  const writes = (nowMs: number, owner?: ModePreparationLifecycle): DeferredObjectiveDeviceWriteDeps => ({
+    store: bindLegacyUserObjectiveRepository(store, undefined, owner && (() => owner)), nowMs, activePlanRecorder: activePlans, planHistoryRecorder: history,
     hoursRemaining: { forgetDevice: vi.fn() },
     resolveDeviceHomeScope: () => 'main',
     validateUserGoal: (_deviceId, entry) => ({ accepted: true, entry }),
@@ -109,10 +107,10 @@ describe('mode preparation lifecycle', () => {
     const lifecycle = h.create();
     lifecycle.tick(first.atMs - 2 * gap);
     const { preparation: _preparation, ...userTask } = h.active()!;
-    const writes = { ...h.writes(first.atMs - gap), preparePreparationTakeover: lifecycle.prepareUserTakeover };
-    expect(upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toEqual({ persisted: true });
+    const writes = h.writes(first.atMs - gap, lifecycle);
+    expect(writeObjective(writes, { intent: 'deadline', deviceId: 'heater', deviceName: 'Heater', entry: userTask })).toEqual({ persisted: true });
     expect(lifecycle.readPreviewParticipants(first)).toEqual([]);
-    clearObjectiveForDevice(writes, { deviceId: 'heater', deviceName: 'Heater' });
+    clearUserObjectiveForDevice(writes, { deviceId: 'heater', deviceName: 'Heater' });
     expect(h.active()).toBeUndefined();
     expect(lifecycle.readBlockedPreviewDevices(second, first.atMs - gap)).toEqual(new Set(['heater']));
 
@@ -135,9 +133,9 @@ describe('mode preparation lifecycle', () => {
     const lifecycle = h.create();
     lifecycle.tick(first.atMs - 2 * gap);
     const { preparation: _preparation, ...userTask } = h.active()!;
-    const writes = { ...h.writes(first.atMs - gap), preparePreparationTakeover: lifecycle.prepareUserTakeover };
+    const writes = h.writes(first.atMs - gap, lifecycle);
     vi.spyOn(h.store, 'set').mockImplementationOnce(() => { throw new Error('write failed'); });
-    expect(() => upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toThrow('write failed');
+    expect(() => writeObjective(writes, { intent: 'deadline', deviceId: 'heater', deviceName: 'Heater', entry: userTask })).toThrow('write failed');
     expect(h.active()?.preparation?.scheduleId).toBe(first.scheduleId);
     expect(lifecycle.readPreviewParticipants(first)).toHaveLength(1);
     expect(h.create().tick(first.atMs - 1)).toBe(false);
@@ -149,15 +147,15 @@ describe('mode preparation lifecycle', () => {
     const lifecycle = h.create();
     lifecycle.tick(first.atMs - 2 * gap);
     const { preparation: _preparation, ...userTask } = h.active()!;
-    const writes = { ...h.writes(first.atMs - gap), preparePreparationTakeover: lifecycle.prepareUserTakeover };
+    const writes = h.writes(first.atMs - gap, lifecycle);
     const set = h.store.set;
     vi.spyOn(h.store, 'set').mockImplementationOnce((key, value) => {
       set(key, value);
       throw new Error('listener failed');
     });
-    expect(() => upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toThrow('listener failed');
+    expect(() => writeObjective(writes, { intent: 'deadline', deviceId: 'heater', deviceName: 'Heater', entry: userTask })).toThrow('listener failed');
     expect(h.active()).toMatchObject(userTask);
-    clearObjectiveForDevice(h.writes(first.atMs - 1), { deviceId: 'heater', deviceName: 'Heater' });
+    clearUserObjectiveForDevice(h.writes(first.atMs - 1), { deviceId: 'heater', deviceName: 'Heater' });
     expect(h.create().tick(first.atMs - 1)).toBe(false);
     expect(h.active()).toBeUndefined();
   });
@@ -170,7 +168,7 @@ describe('mode preparation lifecycle', () => {
     });
     const lifecycle = h.create();
     lifecycle.tick(first.atMs - gap);
-    const writes = { ...h.writes(first.atMs - 1), clearPreparationDisplacedUser: lifecycle.clearDisplacedUser };
+    const writes = h.writes(first.atMs - 1, lifecycle);
     const heater = { deviceId: 'heater', deviceName: 'Heater' };
     expect(cancelUserObjectiveForDevice(writes, heater)).toBe('not_found');
     vi.spyOn(h.store, 'get').mockReturnValueOnce(undefined);
@@ -190,9 +188,9 @@ describe('mode preparation lifecycle', () => {
     expect(lifecycle.tick(initial)).toBe(true);
     expect(h.active('office-heater')).toMatchObject({ targetTemperatureC: 21 });
     const { preparation: _preparation, ...userTask } = h.active()!;
-    const writes = { ...h.writes(initial + gap), preparePreparationTakeover: lifecycle.prepareUserTakeover };
-    expect(upsertObjectiveForDevice(writes, 'heater', 'Heater', userTask)).toEqual({ persisted: true });
-    clearObjectiveForDevice(writes, { deviceId: 'heater', deviceName: 'Heater' });
+    const writes = h.writes(initial + gap, lifecycle);
+    expect(writeObjective(writes, { intent: 'deadline', deviceId: 'heater', deviceName: 'Heater', entry: userTask })).toEqual({ persisted: true });
+    clearUserObjectiveForDevice(writes, { deviceId: 'heater', deviceName: 'Heater' });
 
     h.setChain([first, second]);
     expect(lifecycle.tick(first.atMs - gap)).toBe(true);
@@ -206,6 +204,27 @@ describe('mode preparation lifecycle', () => {
     expect(lifecycle.tick(first.atMs + gap)).toBe(true);
     expect(h.active('office-heater')?.preparation?.scheduleId).toBe(second.scheduleId);
     expect(h.active()).toBeUndefined();
+  });
+
+  it.each(['deadline', 'submit'] as const)('checks grants for a %s over a legacy preparation', (intent) => {
+    const h = fixture();
+    const rescue = { limitLowerPriorityDevices: 'always' } as const;
+    writeLegacyObjective(h.store, 'heater', {
+      kind: 'temperature', enforcement: 'soft', enabled: false,
+      deadlineAtMs: first.atMs - 60_000, targetTemperatureC: 21, rescue,
+    });
+    const lifecycle = h.create();
+    lifecycle.tick(first.atMs - gap);
+    const writes = h.writes(first.atMs - 1, lifecycle);
+    const validateUserGoal = vi.fn(writes.validateUserGoal);
+    const command = {
+      intent, deviceId: 'heater', deviceName: 'Heater',
+      entry: { kind: 'temperature', enforcement: 'soft', enabled: true, deadlineAtMs: second.atMs, targetTemperatureC: 24 },
+    } as const;
+    expect(writeObjective({ ...writes, validateUserGoal }, command)).toEqual({ persisted: true });
+    const standing = intent === 'deadline' ? rescue : undefined;
+    expect(validateUserGoal).toHaveBeenCalledWith('heater', expect.anything(), standing);
+    expect(h.active()?.rescue).toEqual(standing);
   });
 
   it('restores a completed user task when an accepted preparation chain is cancelled', () => {
@@ -319,7 +338,7 @@ describe('mode preparation lifecycle', () => {
     mark.mockRestore();
     expect(restarted.tick(restartAtMs + gap)).toBe(false);
     expect(h.active()).toEqual(completed);
-    clearObjectiveForDevice(h.writes(restartAtMs + 2 * gap), { deviceId: 'heater', deviceName: 'Heater' });
+    clearUserObjectiveForDevice(h.writes(restartAtMs + 2 * gap), { deviceId: 'heater', deviceName: 'Heater' });
     expect(restarted.tick(restartAtMs + 3 * gap)).toBe(false);
     expect(h.active()).toBeUndefined();
   });
