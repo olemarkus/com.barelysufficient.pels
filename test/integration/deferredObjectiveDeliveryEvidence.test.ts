@@ -467,11 +467,11 @@ describe('task delivery evidence at the device boundary', () => {
       expect(['stopped', 'rechecking']).toContain(scenario.evidence().nonDelivery.kind);
       expect(scenario.reservationSuppressed()).toBe(false);
     }
-    const flips = () => scenario.revisionEvents().slice(eventsBefore).filter((event) => (
-      event.eventType === 'revision_written' && event.effectivePlanStatus !== undefined
-      && event.effectivePlanStatus !== event.previousPlanStatus
+    const flips = () => scenario.revisionEvents().slice(eventsBefore).flatMap((event) => (
+      event.eventType === 'revision_written' && event.effectivePlanStatus !== null
+        && event.effectivePlanStatus !== event.previousPlanStatus ? [event.effectivePlanStatus] : []
     ));
-    expect(flips().map((event) => event.effectivePlanStatus)).toEqual(['at_risk']);
+    expect(flips()).toEqual(['at_risk']);
 
     // A full permitted window re-confirms the stop and frees the room again,
     // with no second status event.
@@ -481,7 +481,7 @@ describe('task delivery evidence at the device boundary', () => {
       scenario.tick(atMs, observed(atMs, 0));
     }
     expect(scenario.evidence().nonDelivery.kind).toBe('confirmed');
-    expect(flips().map((event) => event.effectivePlanStatus)).toEqual(['at_risk']);
+    expect(flips()).toEqual(['at_risk']);
     expect(scenario.reservationSuppressed()).toBe(true);
 
     // Drawing again ends the stop on the same tick, and the Flow hears it.
@@ -492,7 +492,7 @@ describe('task delivery evidence at the device boundary', () => {
     expect(scenario.reservationSuppressed()).toBe(false);
     expect(scenario.activePlan().diagnosticReasonCode).toBeUndefined();
     expect(effectivePlanStatusOf(scenario.activePlan())).toBe('on_track');
-    expect(flips().map((event) => event.effectivePlanStatus)).toEqual(['at_risk', 'on_track']);
+    expect(flips()).toEqual(['at_risk', 'on_track']);
   });
 
   it('keeps a stop across a restart, in a form older builds can read, and re-tests before freeing the room', () => {
