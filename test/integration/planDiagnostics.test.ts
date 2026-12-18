@@ -151,8 +151,8 @@ const buildObservation = (params: {
     buildRestoreResult(params.restoreResult),
     params.budgetPressureEligible ?? false,
     params.smartTaskDriving
-      ? new Set([params.inputDevice.id ?? params.planDevice.id ?? ''])
-      : new Set<string>(),
+      ? new Map([[params.inputDevice.id ?? params.planDevice.id ?? '', { control: 'planned' }]])
+      : new Map(),
     params.budgetHeld
       ? new Set([params.inputDevice.id ?? params.planDevice.id ?? ''])
       : new Set<string>(),

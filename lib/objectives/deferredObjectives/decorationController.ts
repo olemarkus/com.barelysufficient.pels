@@ -1,3 +1,4 @@
+import type { DeferredObjectiveHorizonPlan } from './types';
 import { captureTaskInputs, observeTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
 import type { PreparedModeTarget, TemperatureHoldsByDevice }
   from '../../../packages/planner-types/src/temperatureSetpoints';
@@ -5,7 +6,7 @@ import type { DeferredObjectiveActivePlanV1 } from '../../../packages/contracts/
 import type {
   DeferredDecorationBundle,
   DeferredDecorationInput,
-  DeferredHoldCause,
+  DeferredDeviceDecision,
   ChargingPhaseTaskRequirement,
   EvTaskBooking,
   ResolveEvBatteryStrategy,
@@ -20,8 +21,6 @@ import {
   buildBatteryDischargePause,
   followsSurplusWhileWaiting,
   applyDeferredObjectiveAdmission,
-  buildDeferredDemandDeviceIds,
-  buildDeferredReleaseIntents,
   type DeferredAdmissionDecision,
 } from './admission';
 import {
@@ -199,28 +198,13 @@ export class DeferredObjectiveDecorationController {
     this.budgetExemptClaims = recordBudgetExemptClaims(reports, decisions, settings, nowTs, this.budgetExemptClaims);
     this.preparationClaims = this.recordPreparationClaims(preparation, decisions, settings, nowTs);
     const authorityValidUntilMs = resolveAuthorityEnd(reports, decisions, this.preparationClaims, nowTs);
+    recordBookingRequirements(
+      admission.decisionsByDeviceId, reports, decisions, envelopes,
+    );
     return {
-      ...(authorityValidUntilMs !== undefined ? { authorityValidUntilMs } : {}),
-      chargeTargetTaskHoldIds: new Set([...decisions].filter(([, decision]) => decision.kind === 'hold_charge_target')
-        .map(([id]) => id)),
-      bookedPowerKwByDeviceId: new Map(reports.flatMap(({ evaluation }) => {
-        if (!hasAdmittedBooking(decisions.get(evaluation.deviceId))
-          || evaluation.planning.kind !== 'allocated') return [];
-        const { plan } = evaluation.planning;
-        const bucket = plan.plannedBuckets.find(entry => entry.id === plan.currentBucket?.bucketId);
-        const kw = bucket?.plannedAdmissionPowerKw;
-        return kw !== undefined && kw > 0 ? [[evaluation.deviceId, kw] as const] : [];
-      })),
-      chargingPhaseRequirements: resolveChargingPhaseRequirements(reports, decisions, envelopes),
-      admittedDevices: admission.devices,
-      forceShedSet: admission.forceShedSet,
-      deferredHoldCauseByDeviceId: resolveDeferredHoldCauses(decisions),
-      deferredReleaseIntentByDeviceId: buildDeferredReleaseIntents(decisions),
-      admittedDeviceIds: resolveAdmittedDeviceIds(decisions, devices),
-      drivingDeviceIds: buildDeferredDemandDeviceIds(decisions),
+      ...admission,
       evTaskBooking,
-      lentAuthorityDeviceIds: admission.lentAuthorityDeviceIds,
-      externalOffHoldLiftedDeviceIds: admission.externalOffHoldLiftedDeviceIds,
+      ...(authorityValidUntilMs !== undefined ? { authorityValidUntilMs } : {}),
     };
   }
 
@@ -405,30 +389,53 @@ export class DeferredObjectiveDecorationController {
 }
 
 /** The horizon owns urgency: a manual boost is not a deadline power requirement. */
-function resolveChargingPhaseRequirements(
+function recordBookingRequirements(
+  projected: Map<string, DeferredDeviceDecision>,
   reports: readonly TaskEvaluationReport[],
   decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
   envelopes: ReadonlyMap<string, readonly ChargingPhaseEnvelope[]>,
-): ReadonlyMap<string, ChargingPhaseTaskRequirement> {
-  const requirements = new Map<string, ChargingPhaseTaskRequirement>();
+): void {
   for (const { evaluation } of reports) {
-    if (!hasAdmittedBooking(decisions.get(evaluation.deviceId)) || evaluation.planning.kind !== 'allocated') continue;
-    const { plan } = evaluation.planning;
-    if (!plan.currentBucket || plan.currentBucket.plannedUsefulEnergyKWh <= 0) continue;
-    const permitted = envelopes.get(evaluation.deviceId);
-    if (!permitted) continue;
-    const steps = permitted.flatMap((envelope) => envelope.profile.steps.map((step) => ({
-      id: `${envelope.phases}p:${step.id}`, admissionPowerKw: step.planningPowerW / 1000,
-    })));
-    const bucket = plan.plannedBuckets.find((entry) => entry.id === plan.currentBucket?.bucketId);
-    const admissionKw = bucket?.plannedAdmissionPowerKw
-      ?? steps.find((step) => step.id === plan.currentBucket?.expectedStepId)?.admissionPowerKw;
-    if (admissionKw === undefined || admissionKw <= 0) continue;
-    let permittedMaxKw = 0;
-    for (const step of steps) permittedMaxKw = Math.max(permittedMaxKw, step.admissionPowerKw);
-    requirements.set(evaluation.deviceId, { admissionKw, permittedMaxKw });
+    const { deviceId, planning } = evaluation;
+    if (!hasAdmittedBooking(decisions.get(deviceId)) || planning.kind !== 'allocated') continue;
+    const decision = projected.get(deviceId);
+    if (!decision) throw new Error('Missing admission for a booked task');
+    projected.set(deviceId, withBooking(decision, planning.plan, envelopes.get(deviceId)));
   }
-  return requirements;
+}
+
+function withBooking(
+  decision: DeferredDeviceDecision,
+  plan: DeferredObjectiveHorizonPlan,
+  permitted: readonly ChargingPhaseEnvelope[] | undefined,
+): DeferredDeviceDecision {
+  const current = plan.currentBucket;
+  if (!current) return decision;
+  const bucket = plan.plannedBuckets.find((entry) => entry.id === current.bucketId);
+  const bookedPowerKw = bucket?.plannedAdmissionPowerKw;
+  const phaseRequirement = permitted && current.plannedUsefulEnergyKWh > 0
+    ? resolveChargingPhaseRequirement(permitted, bookedPowerKw, current.expectedStepId)
+    : undefined;
+  return {
+    ...decision,
+    ...(bookedPowerKw !== undefined && bookedPowerKw > 0 ? { bookedPowerKw } : {}),
+    ...(phaseRequirement ? { chargingPhaseRequirement: phaseRequirement } : {}),
+  };
+}
+
+function resolveChargingPhaseRequirement(
+  envelopes: readonly ChargingPhaseEnvelope[], bookedPowerKw: number | undefined, expectedStepId: string | null,
+): ChargingPhaseTaskRequirement | undefined {
+  let admissionKw = bookedPowerKw;
+  let permittedMaxKw = 0;
+  for (const { phases, profile } of envelopes) {
+    for (const step of profile.steps) {
+      const powerKw = step.planningPowerW / 1000;
+      permittedMaxKw = Math.max(permittedMaxKw, powerKw);
+      if (admissionKw === undefined && `${phases}p:${step.id}` === expectedStepId) admissionKw = powerKw;
+    }
+  }
+  return admissionKw !== undefined && admissionKw > 0 ? { admissionKw, permittedMaxKw } : undefined;
 }
 
 const currentAuthorityEnd = ({ evaluation, grouped }: TaskEvaluationReport, nowMs: number): number | undefined => {
@@ -531,57 +538,4 @@ const recordCycles = (
     records.set(deviceId, buildSmartTaskCycleRecord(diagnostic, decision, nowTs));
   }
   return records;
-};
-
-// Devices whose deferred objective is currently GOVERNING them: a `planned` or
-// `idle` admission decision this cycle. Consumed by the planner as
-// `admittedDeviceIds` — the surplus dump-load hold
-// (`planBuilderSurplus` → `shedding/surplusHold`) exempts a governed device.
-//
-// `inactive` (a task with no plan this cycle) is excluded so a smart task that
-// cannot plan does not keep a device out of the hold. A satisfied task still
-// governs until its deadline, which ends it.
-//
-// An `idle` device on a solar-surplus posture is the exception
-// (`followsSurplusWhileWaiting`): in an hour its task skips, the posture governs
-// it, so the surplus allocator and the surplus hold must see it.
-//
-// A `planned` hour booked at 0 kWh is governed too: the task booked it on price (or
-// needs every hour because it cannot finish), so during an active task it decides
-// whether the device runs, also on grid import for a "Run on solar surplus" device
-// (owner ruling 2026-09-25: during an active smart task, the task decides).
-const resolveAdmittedDeviceIds = (
-  decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-  devices: readonly PlanInputDevice[],
-): ReadonlySet<string> => {
-  const surplusFollowers = new Set(devices.filter(followsSurplusWhileWaiting).map((device) => device.id));
-  const admitted = new Set<string>();
-  for (const [deviceId, decision] of decisions) {
-    if (decision.kind === 'planned' || (decision.kind === 'idle'
-      && (decision.holdCause === 'battery_discharging' || decision.holdCause === 'departure_interim'
-        || !surplusFollowers.has(deviceId)))) {
-      admitted.add(deviceId);
-    }
-  }
-  return admitted;
-};
-
-// Devices whose smart task is waiting out this hour: the admission decision is
-// `idle`, which is exactly when the task holds the device (`applyDeferredAdmissionToInput`).
-// Used downstream by `normalizeShedReasons` to render the task's reason for a device
-// that ends up held, since the task is what holds it: "Waiting for cheaper hours"
-// while it still has energy to deliver, the done line once it reached its target.
-//
-// It reads the decision, not the task's status: an `at_risk` task (the normal state of
-// a stepped water heater, `feasible_above_floor`) holds its device in a released hour
-// just as an `on_track` one does, so the same words apply. The task's own status is
-// shown on the task.
-export const resolveDeferredHoldCauses = (
-  decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-): Map<string, DeferredHoldCause> => {
-  const holdCauses = new Map<string, DeferredHoldCause>();
-  for (const [deviceId, decision] of decisions) {
-    if (decision.kind === 'idle') holdCauses.set(deviceId, decision.holdCause);
-  }
-  return holdCauses;
 };

@@ -15,7 +15,7 @@
  *
  * Shed-selection invariant (`lib/plan/shedding/AGENTS.md`): the shed set is
  * fixed once `buildSheddingPlan` returns, plus two post-shedding merges here
- * before materialization — the decoration seam's `forceShedSet` and the solar
+ * before materialization — the decoration seam's `forceShed` and the solar
  * dump-load hold (`resolveSurplusHold`, `lib/plan/shedding/surplusHold.ts`).
  * Every later stage — materialization,
  * restore, hold, reason normalization — only copies `shedSet` membership into
@@ -152,8 +152,12 @@ export class PlanBuilder {
     const decoration = trackPlanStage('plan_deferred_objective_observe_ms', () => (
       this.deps.decorateDeferredObjectives(input, measured)
     ));
-    this.state.chargingPhaseCycle.setRequirements(decoration.chargingPhaseRequirements);
-    this.state.externalOffHoldLiftedIds = decoration.externalOffHoldLiftedDeviceIds;
+    this.state.chargingPhaseCycle.setTaskDecisions(decoration.decisionsByDeviceId);
+    const lifted = new Set<string>();
+    for (const [id, decision] of decoration.decisionsByDeviceId) {
+      if (decision.liftsExternalOffHold) lifted.add(id);
+    }
+    this.state.externalOffHoldLiftedIds = lifted;
     return new ChargingInstallationPlan(decoration);
   }
 
@@ -373,7 +377,7 @@ export class PlanBuilder {
     const power = resolveMeasuredPower(reading, context, installations.usageDevices, this.deps.getMainFuse());
     // Smart-task precedence for the standing postures, shared by the
     // allocator and the hold so the two can never disagree.
-    const postureExcludeIds = resolvePostureExcludeIds(decoration, decoration.admittedDevices);
+    const postureExcludeIds = resolvePostureExcludeIds(decoration);
     const surplusOffers = this.allocateSurplus(
       context, power, postureExcludeIds, nowTs, input.storageDischargeObservations,
     );
@@ -411,12 +415,12 @@ export class PlanBuilder {
     const holdResult = this.stages.applyHoldPlan(restoreResult, sheddingPlan, heldContext.temperatureSetpoints);
     const reasoned = this.stages.normalizeReasons(
       heldContext, admissionPower, restoreResult, sheddingPlan, {
-        deferredHoldCauseByDeviceId: decoration.deferredHoldCauseByDeviceId,
+        decisionsByDeviceId: decoration.decisionsByDeviceId,
         postureHoldReasonById: postureHolds.reasonById,
       }, holdResult,
     );
     const planDevices = attachDeferredReleaseIntents(
-      reasoned.planDevices, decoration.deferredReleaseIntentByDeviceId, true, this.deps.getShedBehavior,
+      reasoned.planDevices, decoration.decisionsByDeviceId, true, this.deps.getShedBehavior,
       heldContext.temperatureSetpoints,
     );
     const decidedDevices = attachStorageDecisions(
@@ -446,7 +450,7 @@ export class PlanBuilder {
     this.stages.observeDiagnostics(
       heldContext, power, decidedDevices, restoreResult,
       isDailyBudgetBelowPlanningCeiling(input.dailyBudgetSnapshot, settings),
-      decoration.drivingDeviceIds,
+      decoration.decisionsByDeviceId,
       reasoned.budgetHeldDeviceIds,
     );
     return {

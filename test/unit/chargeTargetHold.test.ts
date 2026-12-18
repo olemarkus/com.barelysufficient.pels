@@ -171,7 +171,7 @@ describe('smart task lift (deferred admission)', () => {
   const idle: DeferredAdmissionDecision = { kind: 'idle', budgetExempt: false, holdCause: 'cheaper_hours' };
   const inactive: DeferredAdmissionDecision = { kind: 'inactive', budgetExempt: false };
   const admit = (hold: ChargeTargetHold, decision: DeferredAdmissionDecision) => (
-    applyDeferredAdmissionToInput([planInput(hold)], new Map([['charger', decision]])).devices[0]!
+    applyDeferredAdmissionToInput([planInput(hold)], new Map([['charger', decision]])).admittedDevices[0]!
   );
 
   it('a planned hour lifts the hold', () => {

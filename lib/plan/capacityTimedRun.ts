@@ -1,3 +1,4 @@
+import type { DeferredDeviceDecision } from '../../packages/planner-types/src/deferredDecoration';
 /**
  * Timed run of the hour's marginal on/off device (`notes/end-of-hour-mode.md`
  * § "Timed run of an on/off device").
@@ -80,8 +81,8 @@ export type CapacityTimedRunInput = {
   devices: readonly PlanInputDevice[];
   /** The devices the previous plan held off (`ShedDecisionHistory.lastPlannedShedIds`). */
   heldOffIds: ReadonlySet<string>;
-  /** Devices a smart task holds off this cycle (`DeferredDecorationBundle.forceShedSet`). */
-  forceShedIds: ReadonlySet<string>;
+  /** A device the task holds off cannot take a timed run. */
+  taskDecisions: ReadonlyMap<string, Pick<DeferredDeviceDecision, 'forceShed'>>;
   nowMs: number;
 };
 
@@ -180,7 +181,7 @@ function resolveStart(hour: TimedRunHour): CapacityTimedRun {
   // drawing, so such a relay would be started and switched off again.
   const heldOff = input.devices.filter((device) => (
     isCommandable(device) && !device.waitingForTaskPlan && device.usesAvailablePower !== true
-      && input.heldOffIds.has(device.id) && !input.forceShedIds.has(device.id)
+      && input.heldOffIds.has(device.id) && !input.taskDecisions.get(device.id)?.forceShed
   ));
   const device = pickHighestPriority(heldOff);
   if (device === null || !isTimedRunDevice(device) || device.currentState !== 'off') return { kind: 'none' };

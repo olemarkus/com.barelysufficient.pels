@@ -6,7 +6,7 @@ import type { DeviceReason } from '../../../packages/shared-domain/src/planReaso
  * hour, rather than capacity pressure?
  *
  * The hold is decided by the task (`deferredHold`, stamped by deferred
- * admission together with the device's `forceShedSet` membership). A fresh shed
+ * admission together with the device decision's `forceShed` flag). A fresh shed
  * decision (`shedReasons`) means capacity took the device down as well, and that
  * is real pressure: it keeps the owner's configured limiting floor and counts
  * toward the keep-invariant stepped clamp. A device shed with no fresh reason is

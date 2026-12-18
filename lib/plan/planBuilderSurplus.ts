@@ -44,26 +44,13 @@ import { isCarCurrentRangeHeldDevice, resolveCarCurrentRangeHold } from './shedd
 export type { PriceOptDeviceConfig };
 
 /**
- * Merge the post-shedding hold id-sets (decoration force-shed, solar dump-load)
- * into the plan's shed set. Nested `for` (no spread allocation inside a loop)
- * per the hot-path perf rule.
- */
-export function mergeHoldsIntoShedSet(shedSet: Set<string>, holds: ReadonlyArray<Iterable<string>>): void {
-  for (const hold of holds) {
-    for (const id of hold) shedSet.add(id);
-  }
-}
-
-/**
  * Devices a decision that outranks the standing postures governs this build, so
  * the surplus allocator must not reserve pool for them and the surplus hold must
  * not claim them. Computed once and shared by both, so the two stages can never
  * disagree.
  *
- * - The smart-task precedence set: a governed device is the task's to run. That
- *   is `admittedDeviceIds`, the `planned` and `idle` decisions; the force-shed
- *   set, the avoid set and the release intents are all drawn from those same
- *   decisions, so they add nothing to it.
+ * - A planned or idle task governs its device for the cycle unless its device
+ *   follows its solar-surplus posture in a released interval.
  * - "Leave off until turned on again": a held device runs for nobody until it is
  *   turned on, surplus included (owner ruling 2026-09-19). Without it a held dump
  *   load that is still opted into surplus would reserve pool it can never use
@@ -73,16 +60,17 @@ export function mergeHoldsIntoShedSet(shedSet: Set<string>, holds: ReadonlyArray
  *   surplus arrives, so it must not reserve pool another device could use. Its
  *   own hold claims it (`resolveChargeTargetHold`).
  */
-export function resolvePostureExcludeIds(
-  decoration: Pick<DeferredDecorationBundle, 'admittedDeviceIds'>,
-  admittedDevices: readonly PlanInputDevice[],
-): Set<string> {
-  return new Set([
-    ...decoration.admittedDeviceIds,
-    ...admittedDevices.filter((device) => device.externalOffHoldActive === true).map((device) => device.id),
-    ...admittedDevices.filter(isChargeTargetHeldDevice).map((device) => device.id),
-    ...admittedDevices.filter(isCarCurrentRangeHeldDevice).map((device) => device.id),
-  ]);
+export function resolvePostureExcludeIds(decoration: DeferredDecorationBundle): Set<string> {
+  const excluded = new Set<string>();
+  for (const [id, decision] of decoration.decisionsByDeviceId) {
+    if (decision.control === 'planned' || decision.control === 'idle') excluded.add(id);
+  }
+  for (const device of decoration.admittedDevices) {
+    if (device.externalOffHoldActive || isChargeTargetHeldDevice(device) || isCarCurrentRangeHeldDevice(device)) {
+      excluded.add(device.id);
+    }
+  }
+  return excluded;
 }
 
 /**
@@ -96,7 +84,7 @@ export function runStandingPostureHolds(
   state: PlanEngineState,
   /** Its shed set takes the holds; a solar stop clears its own decided rung. */
   sheddingPlan: SheddingPlan,
-  decoration: Pick<DeferredDecorationBundle, 'admittedDevices' | 'forceShedSet'>,
+  decoration: Pick<DeferredDecorationBundle, 'admittedDevices' | 'decisionsByDeviceId'>,
   // Smart-task precedence set (`resolvePostureExcludeIds`), applied at BOTH the
   // allocation stage (`resolveSurplusEligibility` — so a governed device never
   // reserves the pool) AND the hold stage (`resolveSurplusHold`). Resolved once
@@ -228,7 +216,7 @@ export function runSilentMeterSurplusHold(
 ): Map<string, DeviceReason> {
   const priceSettings = deps.getPriceOptimizationSettings();
   const { admittedDevices } = decoration;
-  const excludeIds = resolvePostureExcludeIds(decoration, admittedDevices);
+  const excludeIds = resolvePostureExcludeIds(decoration);
   withdrawSurplusEligibility(
     context.devices, state,
     (deviceId) => resolvePriceOptimizationConfig(priceSettings, deviceId), excludeIds, nowTs,
@@ -286,14 +274,17 @@ function clearShedStepTargets(
  */
 export function applyPostSheddingHolds(
   sheddingPlan: Pick<SheddingPlan, 'shedSet' | 'shedStepTargets'>,
-  decoration: Pick<DeferredDecorationBundle, 'admittedDevices' | 'forceShedSet'>,
+  decoration: Pick<DeferredDecorationBundle, 'admittedDevices' | 'decisionsByDeviceId'>,
   surplusHoldIds: Iterable<string>,
   shedDecisions: ShedDecisions,
   getConfig: (deviceId: string) => PriceOptDeviceConfig | undefined,
   leaveOffOnRelease: (deviceId: string) => ReleaseHoldOutcome,
   pendingBinaryCommands: PendingBinaryCommandStore,
 ): ReadonlySet<string> {
-  mergeHoldsIntoShedSet(sheddingPlan.shedSet, [decoration.forceShedSet, surplusHoldIds]);
+  for (const [id, decision] of decoration.decisionsByDeviceId) {
+    if (decision.forceShed) sheddingPlan.shedSet.add(id);
+  }
+  for (const id of surplusHoldIds) sheddingPlan.shedSet.add(id);
   clearShedStepTargets(sheddingPlan.shedStepTargets, surplusHoldIds);
   return releaseAbandonedSurplusPosture(
     shedDecisions, decoration.admittedDevices, getConfig, leaveOffOnRelease, pendingBinaryCommands,

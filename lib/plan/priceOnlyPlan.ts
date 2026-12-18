@@ -24,16 +24,22 @@ import { buildPriceOnlyStoragePlan } from './battery/priceOnlyStorage';
 type PriceOnlyPlanDeps = PlanDevicesDeps & Pick<PlanBuilderDeps, 'prepareTemperatureSetpoints' | 'inverterCurtailment'>;
 
 function taskHolds(decoration: DeferredDecorationBundle): SheddingPlan {
+  const { decisionsByDeviceId } = decoration;
   const shedReasons = new Map<string, DeviceReason>();
-  for (const [id, cause] of decoration.deferredHoldCauseByDeviceId) shedReasons.set(id, deferredHoldReason(cause));
-  const taskDevices = decoration.admittedDevices.filter(device => decoration.admittedDeviceIds.has(device.id)
-    || decoration.chargeTargetTaskHoldIds?.has(device.id));
+  const shedSet = new Set<string>();
+  for (const [id, decision] of decisionsByDeviceId) {
+    if (decision.holdCause) shedReasons.set(id, deferredHoldReason(decision.holdCause));
+    if (decision.forceShed) shedSet.add(id);
+  }
+  const taskDevices = decoration.admittedDevices.filter(device => decisionsByDeviceId.get(device.id)?.control);
   const chargeTarget = resolveChargeTargetHold(taskDevices);
   const carRange = resolveCarCurrentRangeHold(taskDevices);
   for (const [id, reason] of chargeTarget.reasonById) shedReasons.set(id, reason);
   for (const [id, reason] of carRange.reasonById) shedReasons.set(id, reason);
+  for (const id of chargeTarget.holdIds) shedSet.add(id);
+  for (const id of carRange.holdIds) shedSet.add(id);
   return {
-    shedSet: new Set([...decoration.forceShedSet, ...chargeTarget.holdIds, ...carRange.holdIds]), shedReasons,
+    shedSet, shedReasons,
     shedStepTargets: new Map(), storageSetpoints: new Map(),
     sheddingActive: false, guardInShortfall: false, outcome: NO_SHEDDING_OUTCOME,
     recoveredAtMs: null, unrelievedPhase: null, phaseExportExcessKw: 0, exportPhase: null,
@@ -77,19 +83,17 @@ function decidePricePlan(
   deps: PriceOnlyPlanDeps, state: PlanEngineState, decoration: DeferredDecorationBundle,
   temperatureSetpoints: TemperatureSetpointsByDevice, generation: number, nowTs: number,
 ): DevicePlan {
-  const devices = decoration.admittedDevices;
+  const { admittedDevices: devices, decisionsByDeviceId } = decoration;
   const selected = deps.getPriceOptimizationSettings();
-  const sharedCurrentWriters = new Set<string>();
-  const bookedPower = new Map(decoration.bookedPowerKwByDeviceId);
+  const sharedCurrentWriters = new Map<string, number | undefined>();
   for (const device of devices) {
     const installation = device.controlAdapter?.chargingInstallation;
-    if (installation && decoration.drivingDeviceIds.has(device.id)) {
-      sharedCurrentWriters.add(installation.mainId);
-      const kw = decoration.bookedPowerKwByDeviceId?.get(device.id);
-      if (kw !== undefined) {
-        bookedPower.set(installation.mainId, Math.max(kw, bookedPower.get(installation.mainId) ?? 0));
-      }
-    }
+    const decision = decisionsByDeviceId.get(device.id);
+    if (!installation || decision?.control !== 'planned') continue;
+    const { mainId } = installation;
+    const existing = sharedCurrentWriters.get(mainId) ?? decisionsByDeviceId.get(mainId)?.bookedPowerKw;
+    const kw = decision.bookedPowerKw;
+    sharedCurrentWriters.set(mainId, kw === undefined ? existing : Math.max(kw, existing ?? 0));
   }
   const rows = buildInitialPlanDevices(
     { devices, temperatureSetpoints, nowTs }, state, taskHolds(decoration), deps, false,
@@ -98,17 +102,18 @@ function decidePricePlan(
     // All deferred holds in a price-only plan come from the task. This also
     // tags its queued temperature writes for the manual-hold fence.
     if (row.plannedState === 'shed' && row.deferredHoldActive) return { ...row, nonCapacityHoldShed: true as const };
+    const task = decisionsByDeviceId.get(row.id);
     if (!isSteppedLoadDevice(row) || row.plannedState !== 'keep' || !row.commandableNow
-      || (!decoration.drivingDeviceIds.has(row.id) && !sharedCurrentWriters.has(row.id))) return row;
-    const desired = resolvePriceOnlyBookedStep(row, bookedPower.get(row.id));
+      || (task?.control !== 'planned' && !sharedCurrentWriters.has(row.id))) return row;
+    const desired = resolvePriceOnlyBookedStep(row, sharedCurrentWriters.get(row.id) ?? task?.bookedPowerKw);
     return { ...row, desiredStepId: desired?.id, stepDownToRetire: undefined };
   });
   const released = attachDeferredReleaseIntents(
-    stepped, decoration.deferredReleaseIntentByDeviceId, true, deps.getShedBehavior, temperatureSetpoints,
+    stepped, decisionsByDeviceId, true, deps.getShedBehavior, temperatureSetpoints,
   );
   const { planDevices } = finalizePlanDevices(released, temperatureSetpoints, new Set());
   const finalized = planDevices.map((row): DevicePlanDevice => {
-    if (decoration.admittedDeviceIds.has(row.id) || decoration.chargeTargetTaskHoldIds?.has(row.id)) {
+    if (decisionsByDeviceId.get(row.id)?.control) {
       return { ...row, priceOnlyControl: 'task' };
     }
     if (sharedCurrentWriters.has(row.id)) {

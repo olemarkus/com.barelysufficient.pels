@@ -28,7 +28,7 @@ const frame = (overrides: Partial<CapacityTimedRunInput>): CapacityTimedRunInput
   timedStartDraw: { kind: 'projected', outstandingRestoreKw: 0, setAsideRestoreKw: 0 },
   devices: [heater('small', 1, 0.5, true), heater('mid', 2, 0.8, false)],
   heldOffIds: new Set(['mid']),
-  forceShedIds: new Set(),
+  taskDecisions: new Map(),
   nowMs: NOW,
   ...overrides,
 });
@@ -223,7 +223,7 @@ describe('resolveCapacityTimedRun', () => {
     expect(resolveCapacityTimedRun(frame({ devices: [stepped] }))).toEqual({ kind: 'none' });
     const ev = buildPlanInputDevice({ id: 'mid', priority: 2, isEvCharger: true, binaryControl: { on: false }, expectedPowerKw: 1.4 });
     expect(resolveCapacityTimedRun(frame({ devices: [ev] }))).toEqual({ kind: 'none' });
-    expect(resolveCapacityTimedRun(frame({ forceShedIds: new Set(['mid']) }))).toEqual({ kind: 'none' });
+    expect(resolveCapacityTimedRun(frame({ taskDecisions: new Map([['mid', { forceShed: true }]]) }))).toEqual({ kind: 'none' });
     const replanning = { ...heater('mid', 2, 0.8, false), waitingForTaskPlan: true as const };
     expect(resolveCapacityTimedRun(frame({ devices: [replanning] }))).toEqual({ kind: 'none' });
     expect(resolveCapacityTimedRun(frame({ heldOffIds: new Set() }))).toEqual({ kind: 'none' });

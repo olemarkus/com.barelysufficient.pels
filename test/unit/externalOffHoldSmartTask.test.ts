@@ -39,8 +39,8 @@ describe('external-off hold — a booked smart-task hour ends it', () => {
 
   it('ends the hold and claims what the task needs in a booked hour', () => {
     const admission = admit(buildDevice({ externalOffHoldActive: true }), plannedRescue);
-    const device = admission.devices[0]!;
-    expect(admission.externalOffHoldLiftedDeviceIds).toEqual(new Set(['heater-1']));
+    const device = admission.admittedDevices[0]!;
+    expect(admission.decisionsByDeviceId.get(device.id)?.liftsExternalOffHold).toBe(true);
     expect(device.externalOffHoldActive).toBeUndefined();
     expect(device.reservesStartupPower).toBe(true);
     expect(device.forceBoostActive).toBe(true);
@@ -50,8 +50,8 @@ describe('external-off hold — a booked smart-task hour ends it', () => {
 
   it('claims the same for a device that was never held', () => {
     const admission = admit(buildDevice(), plannedRescue);
-    const device = admission.devices[0]!;
-    expect(admission.externalOffHoldLiftedDeviceIds.size).toBe(0);
+    const device = admission.admittedDevices[0]!;
+    expect(admission.decisionsByDeviceId.get(device.id)?.liftsExternalOffHold).toBe(false);
     expect(device.reservesStartupPower).toBe(true);
     expect(device.forceBoostActive).toBe(true);
     expect(device.budgetExempt).toBe(true);
@@ -60,12 +60,12 @@ describe('external-off hold — a booked smart-task hour ends it', () => {
 
   it('leaves the hold in place in an hour the task does not book', () => {
     const admission = admit(buildDevice({ externalOffHoldActive: true }), idle);
-    const device = admission.devices[0]!;
-    expect(admission.externalOffHoldLiftedDeviceIds.size).toBe(0);
+    const device = admission.admittedDevices[0]!;
+    expect(admission.decisionsByDeviceId.get(device.id)?.liftsExternalOffHold).toBe(false);
     expect(device.externalOffHoldActive).toBe(true);
     // Already off by its owner's hand: the task lends no authority to release it.
     expect(device.control.commandAuthority).toBe(false);
-    expect(admission.lentAuthorityDeviceIds.size).toBe(0);
+    expect(admission.decisionsByDeviceId.get(device.id)?.lentAuthority).toBe(false);
   });
 });
 

@@ -34,7 +34,7 @@ describe('attachDeferredReleaseIntents — the binary_restore seam', () => {
   it('attaches a binary_restore intent when the cycle has a measurement', () => {
     const result = attachDeferredReleaseIntents(
       [evDevice()],
-      { 'ev-1': 'binary_restore' },
+      new Map([['ev-1', { releaseIntent: 'binary_restore' }]]),
       true,
       () => ({ action: 'turn_off' }), new Map(),
     );
@@ -45,7 +45,7 @@ describe('attachDeferredReleaseIntents — the binary_restore seam', () => {
   it('withholds a binary_restore intent when the pass forbids it (the silent-meter pass)', () => {
     const result = attachDeferredReleaseIntents(
       [evDevice()],
-      { 'ev-1': 'binary_restore' },
+      new Map([['ev-1', { releaseIntent: 'binary_restore' }]]),
       false,
       () => ({ action: 'turn_off' }), new Map(),
     );
@@ -56,7 +56,7 @@ describe('attachDeferredReleaseIntents — the binary_restore seam', () => {
   it('still attaches the negative binary_release intent when binary_restore is forbidden', () => {
     const result = attachDeferredReleaseIntents(
       [evDevice()],
-      { 'ev-1': 'binary_release' },
+      new Map([['ev-1', { releaseIntent: 'binary_release' }]]),
       false,
       () => ({ action: 'turn_off' }), new Map(),
     );
@@ -70,7 +70,7 @@ describe('idle-task release posture', () => {
     const device = buildPlanDevice({ controllable: false, shedAction: 'turn_off' });
     const setpoints = new Map([[device.id, fixtureTemperatureSetpointsEntry({ shed: fixtureSetpointLimit(15, true) })]]);
     const [resolved] = attachDeferredReleaseIntents(
-      [device], { [device.id]: 'shed_release' }, true,
+      [device], new Map([[device.id, { releaseIntent: 'shed_release' }]]), true,
       () => ({ action: 'set_temperature', temperature: 20 }), setpoints,
     );
     expect(resolved.deferredReleaseIntent).toEqual({
@@ -81,7 +81,7 @@ describe('idle-task release posture', () => {
   it('resolves set_step to binary off when the device has a binary axis', () => {
     const device = buildPlanDevice();
     const [resolved] = attachDeferredReleaseIntents(
-      [device], { [device.id]: 'shed_release' }, true, () => ({ action: 'set_step' }), new Map(),
+      [device], new Map([[device.id, { releaseIntent: 'shed_release' }]]), true, () => ({ action: 'set_step' }), new Map(),
     );
     expect(resolved.deferredReleaseIntent).toEqual({ kind: 'shed_release', posture: { kind: 'binary_off' } });
   });
@@ -94,7 +94,7 @@ describe('idle-task release posture', () => {
       releaseShedStepId: 'low',
     });
     const [resolved] = attachDeferredReleaseIntents(
-      [device], { [device.id]: 'shed_release' }, measured, () => ({ action: 'set_step' }), new Map(),
+      [device], new Map([[device.id, { releaseIntent: 'shed_release' }]]), measured, () => ({ action: 'set_step' }), new Map(),
     );
     expect(resolved.deferredReleaseIntent).toEqual({ kind: 'shed_release', posture: { kind: 'step', stepId: 'low' } });
   });
@@ -107,7 +107,7 @@ describe('idle-task release posture', () => {
       releaseShedStepId: null,
     });
     const [resolved] = attachDeferredReleaseIntents(
-      [device], { [device.id]: 'shed_release' }, true, () => ({ action: 'set_step' }), new Map(),
+      [device], new Map([[device.id, { releaseIntent: 'shed_release' }]]), true, () => ({ action: 'set_step' }), new Map(),
     );
     expect(resolved.deferredReleaseIntent).toBeUndefined();
   });

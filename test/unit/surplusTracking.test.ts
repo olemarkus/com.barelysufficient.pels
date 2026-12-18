@@ -516,7 +516,7 @@ describe('a solar stop that lands on a device capacity already priced', () => {
 
     applyPostSheddingHolds(
       { shedSet, shedStepTargets },
-      { admittedDevices: [buildTracker()], forceShedSet: new Set() },
+      { admittedDevices: [buildTracker()], decisionsByDeviceId: new Map() },
       [CHARGER_ID],
       state.shedDecisions,
       () => undefined,
@@ -534,7 +534,7 @@ describe('a solar stop that lands on a device capacity already priced', () => {
 
     applyPostSheddingHolds(
       { shedSet: new Set<string>([CHARGER_ID]), shedStepTargets },
-      { admittedDevices: [buildTracker()], forceShedSet: new Set() },
+      { admittedDevices: [buildTracker()], decisionsByDeviceId: new Map() },
       [],
       state.shedDecisions,
       () => undefined,

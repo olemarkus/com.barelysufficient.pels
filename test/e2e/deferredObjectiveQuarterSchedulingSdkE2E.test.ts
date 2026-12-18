@@ -386,12 +386,12 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
     expect(initial.saved?.latest?.hours.map((hour) => hour.startsAtMs))
       .toEqual([START_MS + 6 * QUARTER_MS, START_MS + 7 * QUARTER_MS]);
     expect(initial.decision).toMatchObject({ kind: 'idle', holdCause: 'departure_wait', releaseIntent: 'binary_release' });
-    expect(initial.decorated.forceShedSet.has(DEVICE_ID)).toBe(true);
+    expect(initial.decorated.decisionsByDeviceId.get(DEVICE_ID)?.forceShed).toBe(true);
     scenario.setSurplusTracking(true);
     const solarWaiting = scenario.cycle(15);
     expect(solarWaiting.decision).toMatchObject({ kind: 'idle', holdCause: 'departure_wait' });
     expect(solarWaiting.decision).not.toHaveProperty('releaseIntent');
-    expect(solarWaiting.decorated.forceShedSet.has(DEVICE_ID)).toBe(false);
+    expect(solarWaiting.decorated.decisionsByDeviceId.get(DEVICE_ID)?.forceShed).toBe(false);
     scenario.setSurplusTracking(false);
     scenario.restart();
     expect(scenario.cycle(58).decision?.kind).toBe('idle');
@@ -416,14 +416,14 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
       expect(result.saved?.departureTail).toEqual(tail);
       expect(result.diagnostic?.evaluation.completion.kind).toBe('unmet');
       expect(result.decision).toMatchObject({ kind: 'idle', holdCause: 'departure_interim' });
-      expect(result.decorated.forceShedSet.has(DEVICE_ID)).toBe(true);
+      expect(result.decorated.decisionsByDeviceId.get(DEVICE_ID)?.forceShed).toBe(true);
     }
     scenario.restart();
     expect(scenario.cycle(134).decision).toMatchObject({ kind: 'idle', holdCause: 'departure_interim' });
     const final = scenario.cycle(135);
     expect(final.saved?.departureTail).toEqual(tail);
     expect(final.decision).toMatchObject({ kind: 'planned', maximumStepId: '6a' });
-    expect(final.decorated.devices[0]?.maximumStepId).toBe('6a');
+    expect(final.decorated.admittedDevices[0]?.maximumStepId).toBe('6a');
     scenario.setPercent(44);
     expect(scenario.cycle(140).decision).toMatchObject({
       kind: 'hold_charge_target', hold: { kind: 'target_reached', targetPercent: 44 },

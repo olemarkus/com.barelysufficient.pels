@@ -252,7 +252,7 @@ describe('class-resolved identity through the plan build', () => {
       planDevices,
       emptyRestoreResult,
       false,
-      new Set<string>(),
+      new Map(),
       new Set<string>(),
     );
 

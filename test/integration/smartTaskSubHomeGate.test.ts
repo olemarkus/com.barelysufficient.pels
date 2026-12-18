@@ -859,7 +859,7 @@ describe('decoration controller: resolveDeviceExclusion dep threading', () => {
       nowTs: NOW_MS,
     }, noBatteryEvStrategy);
     expect(resolveDeviceExclusion).toHaveBeenCalledWith('heater-sub');
-    expect(bundle.admittedDeviceIds.has('heater-sub')).toBe(false);
-    expect(bundle.forceShedSet.size).toBe(0);
+    expect(bundle.decisionsByDeviceId.get('heater-sub')?.control).toBeUndefined();
+    expect([...bundle.decisionsByDeviceId.values()].some(decision => decision.forceShed)).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { headroomFixture } from '../utils/planContextPowerFixture';
 import type { PlanLimitBinding } from '../../lib/plan/planContext';
 import { SwapLedger } from '../../lib/plan/swap';
 import { fixtureLimitedSetpoints, fixtureSetpointLimit, fixtureTemperatureSetpointsEntry } from '../helpers/temperatureSetpointsFixture';
-import { finalizePlanDevices, normalizeShedReasons } from '../../lib/plan/planReasons';
+import { finalizePlanDevices, normalizeShedReasons, type ReasonContext } from '../../lib/plan/planReasons';
 import {
   resolveBudgetHeldDeviceIds, resolveCeilingShortfall, resolveDrainHeldDeviceIds, type CeilingShortfallInputs,
 } from '../../lib/plan/planReasonShortfall';
@@ -285,7 +285,7 @@ describe('normalizeShedReasons', () => {
       inCooldown: false,
       activeOvershoot: false,
       shedCooldownRemainingSec: null,
-      deferredHoldCauseByDeviceId: new Map([['dev-smart-task', 'cheaper_hours']]),
+      decisionsByDeviceId: new Map([['dev-smart-task', { holdCause: 'cheaper_hours' }]]),
     }));
 
     expect(reasonText(device?.reason)).toBe('waiting for cheaper hours');
@@ -302,7 +302,7 @@ describe('normalizeShedReasons', () => {
       inCooldown: false,
       activeOvershoot: false,
       shedCooldownRemainingSec: null,
-      deferredHoldCauseByDeviceId: new Map([['dev-task-done', 'task_done']]),
+      decisionsByDeviceId: new Map([['dev-task-done', { holdCause: 'task_done' }]]),
     }));
 
     expect(device?.reason).toEqual({ code: PLAN_REASON_CODES.deferredObjectiveSatisfied });
@@ -321,7 +321,7 @@ describe('normalizeShedReasons', () => {
       activeOvershoot: false,
       shedCooldownRemainingSec: null,
       binding: { kind: 'bound', source: 'daily', kw: 0 },
-      deferredHoldCauseByDeviceId: new Map([['dev-smart-task-on-daily', 'cheaper_hours']]),
+      decisionsByDeviceId: new Map([['dev-smart-task-on-daily', { holdCause: 'cheaper_hours' }]]),
     }));
 
     expect(reasonText(device?.reason)).toBe('waiting for cheaper hours');
@@ -347,7 +347,7 @@ describe('normalizeShedReasons', () => {
       activeOvershoot: false,
       shedCooldownRemainingSec: null,
       ...timing,
-      deferredHoldCauseByDeviceId: new Map([['dev-task-done', 'task_done']]),
+      decisionsByDeviceId: new Map([['dev-task-done', { holdCause: 'task_done' }]]),
     }));
 
     expect(device?.reason).toEqual({ code: PLAN_REASON_CODES.deferredObjectiveSatisfied });
@@ -365,7 +365,7 @@ describe('normalizeShedReasons', () => {
       inCooldown: false,
       activeOvershoot: false,
       shedCooldownRemainingSec: null,
-      deferredHoldCauseByDeviceId: new Map([['dev-smart-task', 'cheaper_hours']]),
+      decisionsByDeviceId: new Map([['dev-smart-task', { holdCause: 'cheaper_hours' }]]),
     }));
 
     expect(reasonText(device?.reason)).toBe('waiting for cheaper hours');
@@ -382,7 +382,7 @@ describe('normalizeShedReasons', () => {
       inCooldown: false,
       activeOvershoot: false,
       shedCooldownRemainingSec: null,
-      deferredHoldCauseByDeviceId: new Map([['dev-smart-task', 'cheaper_hours']]),
+      decisionsByDeviceId: new Map([['dev-smart-task', { holdCause: 'cheaper_hours' }]]),
     }));
 
     expect(reasonText(device?.reason)).toBe('waiting for cheaper hours');
@@ -399,7 +399,7 @@ describe('normalizeShedReasons', () => {
       inCooldown: false,
       activeOvershoot: false,
       shedCooldownRemainingSec: null,
-      deferredHoldCauseByDeviceId: new Map([['dev-swap', 'cheaper_hours']]),
+      decisionsByDeviceId: new Map([['dev-swap', { holdCause: 'cheaper_hours' }]]),
     }));
 
     expect(reasonText(device?.reason)).toBe('swapped out for Water Heater');
@@ -504,7 +504,7 @@ describe('normalizeShedReasons — uniform ceiling shortfall', () => {
     guardInShortfall?: boolean;
     /** The capacity room the end-of-hour drain withheld this cycle (`resolveCapacityAdmissionCutKw`). */
     drainCutKw?: number;
-    deferredHoldCauseByDeviceId?: ReadonlyMap<string, 'task_done' | 'cheaper_hours'>;
+    decisionsByDeviceId?: ReasonContext['decisionsByDeviceId'];
   }) => {
     const admissionInputs = {
       ledger: buildRestoreHeadroomLedger({
@@ -538,7 +538,7 @@ describe('normalizeShedReasons — uniform ceiling shortfall', () => {
       ),
       admissionInputs,
       hourlyBudgetExhausted: params.hourlyBudgetExhausted ?? false,
-      deferredHoldCauseByDeviceId: params.deferredHoldCauseByDeviceId ?? new Map(),
+      decisionsByDeviceId: params.decisionsByDeviceId ?? new Map(),
     }));
   };
 
@@ -655,7 +655,7 @@ describe('normalizeShedReasons — uniform ceiling shortfall', () => {
       capacityAvailableKw: -0.5,
       guardInShortfall: true,
       hourlyBudgetExhausted: true,
-      deferredHoldCauseByDeviceId: new Map([['held-dev', 'task_done']]),
+      decisionsByDeviceId: new Map([['held-dev', { holdCause: 'task_done' }]]),
     });
     expect(device?.reason).toEqual({ code: PLAN_REASON_CODES.deferredObjectiveSatisfied });
   });

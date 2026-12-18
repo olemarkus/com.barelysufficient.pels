@@ -145,7 +145,16 @@ export class ChargingInstallationPlan {
 
   forCapacity(): DeferredDecorationBundle {
     if (this.members.size === 0) return this.decoration;
-    const { admittedDevices, forceShedSet, deferredReleaseIntentByDeviceId } = this.decoration;
+    const { admittedDevices, decisionsByDeviceId } = this.decoration;
+    const capacityDecisions = new Map(decisionsByDeviceId);
+    // A member's task may only pause that member's switch.
+    for (const id of this.members.keys()) {
+      const decision = decisionsByDeviceId.get(id);
+      if (decision?.forceShed || decision?.releaseIntent) {
+        const { forceShed: _shed, releaseIntent: _release, ...capacity } = decision;
+        capacityDecisions.set(id, capacity);
+      }
+    }
     return {
       ...this.decoration,
       admittedDevices: admittedDevices.map((device) => {
@@ -153,13 +162,9 @@ export class ChargingInstallationPlan {
         if (!installation) return device;
         if (installation.mainId !== device.id) return withoutDraw(device);
         const members = membersOf(installation.memberIds, this.members);
-        return planInstallationLoad(device, members, this.decoration.lentAuthorityDeviceIds.has(device.id));
+        return planInstallationLoad(device, members, decisionsByDeviceId.get(device.id)?.lentAuthority === true);
       }),
-      // A member's task may only pause that member's switch.
-      forceShedSet: new Set([...forceShedSet].filter((id) => !this.members.has(id))),
-      deferredReleaseIntentByDeviceId: Object.fromEntries(
-        Object.entries(deferredReleaseIntentByDeviceId).filter(([id]) => !this.members.has(id)),
-      ),
+      decisionsByDeviceId: capacityDecisions,
     };
   }
 
@@ -200,8 +205,8 @@ export class ChargingInstallationPlan {
   private planMemberSwitch(
     member: PlanInputDevice, groupSwitch: boolean | null, device: DevicePlanDevice,
   ): PlannedBinaryCommand | undefined {
-    const ownHold = memberHeld(member) || this.decoration.forceShedSet.has(member.id)
-      || this.decoration.deferredReleaseIntentByDeviceId[member.id] === 'binary_release';
+    const task = this.decoration.decisionsByDeviceId.get(member.id);
+    const ownHold = memberHeld(member) || task?.forceShed || task?.releaseIntent === 'binary_release';
     const mayStart = !member.waitingForTaskPlan && member.commandableNow
       && device.plannedState === 'keep' && !isRestoreAdmissionHoldReason(device.reason);
     if (!ownHold && (groupSwitch === null || (groupSwitch && !mayStart))) return undefined;

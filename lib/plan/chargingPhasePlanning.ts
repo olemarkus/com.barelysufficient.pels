@@ -3,7 +3,9 @@ import type {
   ChargingPhaseCandidate, ChargingPhaseDebit, ChargingPhaseEnvelope, ChargingPhasePoint,
   ChargingPhaseReservation,
 } from '../../packages/planner-types/src/chargingPhases';
-import type { ChargingPhaseTaskRequirement } from '../../packages/planner-types/src/deferredDecoration';
+import type {
+  ChargingPhaseTaskRequirement, DeferredDeviceDecision,
+} from '../../packages/planner-types/src/deferredDecoration';
 import type { ChargingPhasePlanningRead } from '../ports/chargingPhases';
 import type { ChargingPhaseDecision } from '../planContract/chargingPhaseDecision';
 import type { RestoreHeadroomAxes } from './restore/headroomLedger';
@@ -191,7 +193,7 @@ export class ChargingPhasePlanningCycle {
   private readonly selected = new Map<string, AdmittedChargingPhaseOperation>();
   private readonly solarOffers = new Map<string, number>();
   private readonly restoreOffers = new Map<string, RestoreHeadroomAxes>();
-  private requirements: ReadonlyMap<string, ChargingPhaseTaskRequirement> = new Map();
+  private taskDecisions: ReadonlyMap<string, DeferredDeviceDecision> = new Map();
 
   constructor(private readonly read: ChargingPhasePlanningRead) {
     this.byId = new Map(read.candidates.map((candidate) => [candidate.deviceId, candidate]));
@@ -199,8 +201,8 @@ export class ChargingPhasePlanningCycle {
     this.reservations = new Map(read.reservations.map((reservation) => [reservation.deviceId, reservation]));
   }
 
-  setRequirements(requirements: ReadonlyMap<string, ChargingPhaseTaskRequirement>): void {
-    this.requirements = requirements;
+  setTaskDecisions(decisions: ReadonlyMap<string, DeferredDeviceDecision>): void {
+    this.taskDecisions = decisions;
   }
   hasCandidate(deviceId: string): boolean { return this.byId.has(deviceId); }
   hasDecision(deviceId: string): boolean { return this.selected.has(deviceId); }
@@ -239,7 +241,7 @@ export class ChargingPhasePlanningCycle {
     const axes = this.restoreOffers.get(deviceId);
     const chosen = axes ? this.choose(deviceId, {
       axes, budgetExempt, maximumKw, solarKw: this.solarOffers.get(deviceId),
-      requirement: this.requirements.get(deviceId),
+      requirement: this.taskDecisions.get(deviceId)?.chargingPhaseRequirement,
       reserved: this.reservations.get(deviceId),
     }) : undefined;
     if (this.byId.has(deviceId)) debug({ event: 'charging_phase_admission', deviceId,

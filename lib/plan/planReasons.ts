@@ -1,4 +1,4 @@
-import type { DeferredHoldCause } from '../../packages/planner-types/src/deferredDecoration';
+import type { DeferredDeviceDecision, DeferredHoldCause } from '../../packages/planner-types/src/deferredDecoration';
 import type { DevicePlanDevice } from './planTypes';
 import type { PlanLimitBinding } from './planContext';
 import {
@@ -36,7 +36,7 @@ export { finalizePlanDevices } from './planReasonsValidation';
 // smart-task hold causes + the surplus dump-load hold reasons), bundled so the
 // builder can thread them as one value.
 export type ShedReasonHoldInputs = {
-  deferredHoldCauseByDeviceId: ReadonlyMap<string, DeferredHoldCause>;
+  decisionsByDeviceId: ReadonlyMap<string, Pick<DeferredDeviceDecision, 'holdCause'>>;
   postureHoldReasonById: ReadonlyMap<string, DeviceReason>;
 };
 
@@ -82,7 +82,7 @@ export type ReasonContext = {
    * holds them. When such a device ends up held this cycle, that framing wins over
    * capacity/dailyBudget because it reflects the owner's opt-in to the price-aware plan.
    */
-  readonly deferredHoldCauseByDeviceId: ReadonlyMap<string, DeferredHoldCause>;
+  readonly decisionsByDeviceId: ReadonlyMap<string, Pick<DeferredDeviceDecision, 'holdCause'>>;
   /**
    * Devices held OFF by the standing "Run on solar surplus" dump-load posture,
    * with the producer-built stable `awaitingSolarSurplus` reason. Adopted like
@@ -362,7 +362,7 @@ function attachShortfall(reason: DeviceReason, shortfallKw: number): DeviceReaso
 }
 
 function normalizeDeviceReason(ctx: ReasonContext, dev: DevicePlanDevice): DevicePlanDevice {
-  const { shedReasons, deferredHoldCauseByDeviceId } = ctx;
+  const { shedReasons, decisionsByDeviceId } = ctx;
 
   // A running stepped device denied a step-up stays `keep`. The end-of-hour
   // drain hold is the one fold that reaches it, so its card names the ending
@@ -385,7 +385,7 @@ function normalizeDeviceReason(ctx: ReasonContext, dev: DevicePlanDevice): Devic
   // capacity hold "Waiting to resume — 13.0 kW more needed" or "Waiting after
   // limiting a device (37s)" on a device neither more power nor the timer
   // releases. A swap keeps its line (`shouldAdoptDeferredAvoidFraming`).
-  const holdCause = deferredHoldCauseByDeviceId?.get(dev.id);
+  const holdCause = decisionsByDeviceId.get(dev.id)?.holdCause;
   if (holdCause !== undefined && shouldAdoptDeferredAvoidFraming(currentReason, baseReason)) {
     return { ...dev, reason: { code: DEFERRED_HOLD_REASON_CODE[holdCause] } };
   }
@@ -570,7 +570,7 @@ function resolvePostureHoldReasonAdoption(
   // queued replans on an already-running device can lift that hold.
   // A task cannot lift an incompatible car range, even while it is driving.
   if (reason.code === PLAN_REASON_CODES.carCurrentRangeUnavailable) return reason;
-  if (ctx.deferredHoldCauseByDeviceId?.has(dev.id)) return null;
+  if (ctx.decisionsByDeviceId.get(dev.id)?.holdCause) return null;
   return reason;
 }
 

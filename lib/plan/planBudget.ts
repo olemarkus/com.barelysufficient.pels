@@ -244,7 +244,7 @@ export function applyCapacityTimedRun(
     timedStartDraw: power.timedStartDraw,
     devices: decoration.admittedDevices,
     heldOffIds,
-    forceShedIds: decoration.forceShedSet,
+    taskDecisions: decoration.decisionsByDeviceId,
     nowMs,
   });
   return { limit: run.kind === 'none' ? capacity : { ...capacity, paceKw: run.allowedKw }, run };

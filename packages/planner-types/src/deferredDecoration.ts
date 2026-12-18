@@ -64,58 +64,28 @@ export type DeferredDecorationInput = {
   nowTs: number;
 };
 
-/**
- * The decorated planner input the smart-task controller returns. The planner
- * consumes this bundle and stays smart-task-agnostic:
- *
- * - `admittedDevices`: the device list with deferred-objective admission applied
- *   (devices PELS has no standing authority over gain `commandAuthority` for the
- *   cycle, budget exemptions,
- *   forced boost, deadline thermostat floors stamped on as flat fields).
- * - `forceShedSet`: device ids the shedding lane must seed into its shed-set
- *   (idle-hour holds).
- * - `deferredHoldCauseByDeviceId`: devices whose task's admission decision this
- *   cycle is `idle` (a released hour), with why the task holds them. The task
- *   holds these devices, so the planner renders the task's reason ("Waiting for
- *   cheaper hours", or the done line once the task reached its target) rather
- *   than blaming a capacity or daily-budget limit.
- * - `deferredReleaseIntentByDeviceId`: planned restores and idle-bucket release
- *   intents for the executor; terminal fallback stays off the plan path.
- * - `admittedDeviceIds`: flat set of devices whose deferred objective is
- *   currently governing them (a `planned` or `idle` admission decision this
- *   cycle — not `inactive`). The planner's surplus dump-load hold excludes
- *   these ids so a standing "Run on solar surplus" hold can never fight an
- *   active smart task (smart-task precedence, plan-side).
- * - `drivingDeviceIds`: devices whose task books this hour (`planned`), with or
- *   without energy promised for it. This is the task's demand signal
- *   for diagnostics, including binary loads such as EV chargers that have no
- *   thermostat-style standing-demand fact.
- * - `lentAuthorityDeviceIds`: devices PELS holds no authority over of its own,
- *   to which a task lends it this cycle (any decision but `inactive`, unless
- *   "Leave off until turned on again" holds the device in an hour the task does
- *   not book). A shed made under a lent authority is the task's: its lifecycle
- *   clock decides what happens when the task lets go, so the planner never
- *   records it as one PELS undoes.
- * - `externalOffHoldLiftedDeviceIds`: held devices whose task books this hour.
- *   A smart task wins over "Leave off until turned on again", so the planner
- *   records these on `PlanEngineState` and the executor's hold gate lets them run.
- */
+/** One Smart task's instructions for its own device this cycle. */
+export type DeferredDeviceDecision = Readonly<{
+  /**
+   * Planned tasks drive demand, including bookings with no energy promised.
+   * Idle tasks govern their device unless it follows its solar-surplus posture.
+   * A charge-target hold enrolls its device in price-only control.
+   */
+  control?: 'planned' | 'idle' | 'charge_target';
+  holdCause?: DeferredHoldCause;
+  forceShed?: boolean;
+  releaseIntent?: DeferredReleaseIntent;
+  lentAuthority?: boolean;
+  liftsExternalOffHold?: boolean;
+  bookedPowerKw?: number;
+  chargingPhaseRequirement?: ChargingPhaseTaskRequirement;
+}>;
+
 export type DeferredDecorationBundle = {
   /** Earliest expiry of temporary authority that affected this plan. */
   authorityValidUntilMs?: number;
-  /** Percentage tasks holding the charger while at its target or waiting for its level. */
-  chargeTargetTaskHoldIds?: ReadonlySet<string>;
-  /** Local admission power the task booked in the current native interval. */
-  bookedPowerKwByDeviceId?: ReadonlyMap<string, number>;
-  chargingPhaseRequirements: ReadonlyMap<string, ChargingPhaseTaskRequirement>;
   admittedDevices: PlanInputDevice[];
-  forceShedSet: Set<string>;
-  deferredHoldCauseByDeviceId: ReadonlyMap<string, DeferredHoldCause>;
-  deferredReleaseIntentByDeviceId: Record<string, DeferredReleaseIntent>;
-  admittedDeviceIds: ReadonlySet<string>;
-  drivingDeviceIds: ReadonlySet<string>;
-  /** Deye’s booking-only trigger, captured before the charger pause is applied. */
+  decisionsByDeviceId: ReadonlyMap<string, DeferredDeviceDecision>;
+  /** The booking signal for the battery strategy, captured before charger pauses. */
   evTaskBooking: EvTaskBooking;
-  lentAuthorityDeviceIds: ReadonlySet<string>;
-  externalOffHoldLiftedDeviceIds: ReadonlySet<string>;
 };

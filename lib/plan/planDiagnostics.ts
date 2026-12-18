@@ -1,3 +1,4 @@
+import type { DeferredDeviceDecision } from '../../packages/planner-types/src/deferredDecoration';
 import { isMeteredPlanDevice } from './planMeteredDevice';
 import type {
   DeviceDiagnosticsBlockCause,
@@ -41,7 +42,7 @@ export const buildDeviceDiagnosticsObservations = (
   planDevices: DevicePlanDevice[],
   restoreResult: RestorePlanResult,
   budgetPressureEligible: boolean,
-  smartTaskDrivingDeviceIds: ReadonlySet<string>,
+  taskDecisions: ReadonlyMap<string, Pick<DeferredDeviceDecision, 'control'>>,
   budgetHeldDeviceIds: ReadonlySet<string>,
 ): DeviceDiagnosticsPlanObservation[] => {
   const inputDeviceById = new Map(context.devices.map((device) => [device.id, device]));
@@ -54,7 +55,7 @@ export const buildDeviceDiagnosticsObservations = (
     budgetPressureEligible,
     device,
     inputDeviceById.get(device.id),
-    smartTaskDrivingDeviceIds.has(device.id),
+    taskDecisions.get(device.id)?.control === 'planned',
     resolveBudgetHoldStanding(budgetHeldDeviceIds.has(device.id), budgetPacesHouse),
   ));
 };

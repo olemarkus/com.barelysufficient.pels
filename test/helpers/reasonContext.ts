@@ -31,7 +31,7 @@ export const reasonContext = (
       shedCooldownStartedAtMs: shedCooldownStartedAtMs ?? null,
       shedCooldownTotalSec: shedCooldownTotalSec ?? null,
     }),
-    deferredHoldCauseByDeviceId: new Map(),
+    decisionsByDeviceId: new Map(),
     postureHoldReasonById: new Map<string, DeviceReason>(),
     binding: { kind: 'none' },
     physicalLimitBreached: false,

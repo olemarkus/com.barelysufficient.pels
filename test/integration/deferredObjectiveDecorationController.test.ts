@@ -81,12 +81,7 @@ describe('DeferredObjectiveDecorationController', () => {
 
     expect(settings.objectivesByDeviceId.dev.enabled).toBe(true);
     expect(bundle.admittedDevices[0]).toBe(device);
-    expect(bundle.forceShedSet.size).toBe(0);
-    expect(bundle.deferredHoldCauseByDeviceId.size).toBe(0);
-    expect(bundle.deferredReleaseIntentByDeviceId).toEqual({});
-    expect(bundle.admittedDeviceIds.size).toBe(0);
-    expect(bundle.drivingDeviceIds.size).toBe(0);
-    expect(bundle.lentAuthorityDeviceIds.size).toBe(0);
+    expect(bundle.decisionsByDeviceId.size).toBe(0);
   });
 
   it('reads deferred objective settings every decoration cycle so admission can run', () => {
@@ -203,9 +198,7 @@ describe('DeferredObjectiveDecorationController', () => {
     }, noBatteryEvStrategy);
 
     expect(bundle.admittedDevices).toHaveLength(1);
-    expect(bundle.forceShedSet.size).toBe(0);
-    expect(bundle.deferredHoldCauseByDeviceId.size).toBe(0);
-    expect(bundle.deferredReleaseIntentByDeviceId).toEqual({});
+    expect(bundle.decisionsByDeviceId.size).toBe(0);
   });
 });
 
@@ -345,19 +338,19 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       ]),
       devices: [device], dailyBudgetSnapshot: null, nowTs,
     }, noBatteryEvStrategy);
-    expect(at(startMs).drivingDeviceIds.has('dev')).toBe(true);
+    expect(at(startMs).decisionsByDeviceId.get('dev')?.control).toBe('planned');
 
     dischargeW = 600;
     const paused = at(startMs + 1);
     expect(paused.admittedDevices[0].deferredHold).toBe('battery_pause');
-    expect(paused.drivingDeviceIds.has('dev')).toBe(false);
+    expect(paused.decisionsByDeviceId.get('dev')?.control).not.toBe('planned');
     expect(paused.evTaskBooking).toBe('booked');
-    expect(paused.deferredReleaseIntentByDeviceId.dev).toBe('binary_release');
-    expect(paused.deferredHoldCauseByDeviceId.get('dev')).toBe('battery_discharging');
+    expect(paused.decisionsByDeviceId.get('dev')?.releaseIntent).toBe('binary_release');
+    expect(paused.decisionsByDeviceId.get('dev')?.holdCause).toBe('battery_discharging');
 
     dischargeW = 0;
-    expect(at(startMs + quarterMs - 1).drivingDeviceIds.has('dev')).toBe(false);
-    expect(at(startMs + quarterMs).drivingDeviceIds.has('dev')).toBe(true);
+    expect(at(startMs + quarterMs - 1).decisionsByDeviceId.get('dev')?.control).not.toBe('planned');
+    expect(at(startMs + quarterMs).decisionsByDeviceId.get('dev')?.control).toBe('planned');
   });
 
   it('ignores discharge from a battery that holds its scheduled discharge for the booked task', () => {
@@ -374,7 +367,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     };
 
     const held = decorate(true, startMs);
-    expect(held.drivingDeviceIds.has('dev')).toBe(true);
+    expect(held.decisionsByDeviceId.get('dev')?.control).toBe('planned');
     expect(held.admittedDevices[0].deferredHold).toBeUndefined();
     expect(held.admittedDevices[1]).toMatchObject({
       storage: { continuousPlan: { reason: 'hold_for_ev', setpointW: 0 } },
@@ -397,8 +390,8 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     expect(result.evTaskBooking).toBe('not_booked');
     expect(result.admittedDevices[1]).toBe(storage);
     expect(result.admittedDevices[0].deferredHold).toBeUndefined();
-    expect(result.admittedDeviceIds.has(device.id)).toBe(false);
-    expect(result.forceShedSet.has(device.id)).toBe(false);
+    expect(result.decisionsByDeviceId.get(device.id)?.control).toBeUndefined();
+    expect(result.decisionsByDeviceId.get(device.id)?.forceShed).toBe(false);
   });
 
   it.each(['final-hour recovery', 'partial-price fallback'] as const)(
@@ -424,12 +417,12 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       const running = decorate(true);
       expect(running.evTaskBooking).toBe('not_booked');
       expect(running.admittedDevices[1]).toBe(storage);
-      expect(running.drivingDeviceIds.has(device.id)).toBe(true);
-      expect(running.bookedPowerKwByDeviceId).toEqual(new Map());
+      expect(running.decisionsByDeviceId.get(device.id)?.control).toBe('planned');
+      expect(running.decisionsByDeviceId.get(device.id)?.bookedPowerKw).toBeUndefined();
 
       const paused = decorate(false);
       expect(paused.admittedDevices[0].deferredHold).toBe('battery_pause');
-      expect(paused.drivingDeviceIds.has(device.id)).toBe(false);
+      expect(paused.decisionsByDeviceId.get(device.id)?.control).not.toBe('planned');
     },
   );
 
@@ -541,9 +534,7 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     }, noBatteryEvStrategy);
 
     expect(result.admittedDevices[0]).toBe(device);
-    expect(result.admittedDeviceIds.size).toBe(0);
-    expect(result.forceShedSet.size).toBe(0);
-    expect(result.lentAuthorityDeviceIds.size).toBe(0);
+    expect(result.decisionsByDeviceId.size).toBe(0);
     expect(controller.readBudgetExemptions(startMs + 1)).toEqual(new Map());
     expect(settings.objectivesByDeviceId.dev.enabled).toBe(true);
   });

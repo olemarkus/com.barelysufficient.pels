@@ -16,25 +16,14 @@ import { getDebugEmitter } from '../logging/logger';
 import type {
   DeferredDecorationBundle,
   DeferredDecorationInput,
-  DeferredReleaseIntent,
+  DeferredDeviceDecision,
 } from '../../packages/planner-types/src/deferredDecoration';
 
 // No-smart-task fallback: pass the device list through untouched. Used when no
 // decoration controller is wired (e.g. unit tests), keeping the planner free of
 // any lib/objectives dependency.
 export function buildIdentityDecorationBundle(devices: PlanInputDevice[]): DeferredDecorationBundle {
-  return {
-    chargingPhaseRequirements: new Map(),
-    admittedDevices: devices,
-    forceShedSet: new Set<string>(),
-    deferredHoldCauseByDeviceId: new Map(),
-    deferredReleaseIntentByDeviceId: {},
-    admittedDeviceIds: new Set<string>(),
-    drivingDeviceIds: new Set<string>(),
-    evTaskBooking: 'not_booked',
-    lentAuthorityDeviceIds: new Set<string>(),
-    externalOffHoldLiftedDeviceIds: new Set<string>(),
-  };
+  return { admittedDevices: devices, decisionsByDeviceId: new Map(), evTaskBooking: 'not_booked' };
 }
 
 /**
@@ -62,14 +51,14 @@ const emitPlanDebug = getDebugEmitter('plan', 'plan');
  */
 export function attachDeferredReleaseIntents(
   planDevices: DevicePlanDevice[],
-  intentByDeviceId: Record<string, DeferredReleaseIntent>,
+  decisionsByDeviceId: ReadonlyMap<string, Pick<DeferredDeviceDecision, 'releaseIntent'>>,
   binaryRestoreAllowed: boolean,
   getShedBehavior: (deviceId: string) => ShedBehavior,
   setpoints: TemperatureSetpointsByDevice,
 ): DevicePlanDevice[] {
-  if (Object.keys(intentByDeviceId).length === 0) return planDevices;
+  if (decisionsByDeviceId.size === 0) return planDevices;
   return planDevices.map((device) => {
-    const deferredReleaseIntent = intentByDeviceId[device.id];
+    const deferredReleaseIntent = decisionsByDeviceId.get(device.id)?.releaseIntent;
     if (!deferredReleaseIntent) return device;
     if (deferredReleaseIntent === 'binary_restore' && !binaryRestoreAllowed) return device;
     if (deferredReleaseIntent !== 'shed_release') {

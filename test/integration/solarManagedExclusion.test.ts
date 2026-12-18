@@ -204,7 +204,7 @@ describe('solar device as managed observe-only — control-path exclusion lock',
       planDevices,
       emptyRestoreResult,
       false,
-      new Set<string>(),
+      new Map(),
       new Set<string>(),
     );
     const solarObservation = observations.find((o) => o.deviceId === SOLAR_ID);

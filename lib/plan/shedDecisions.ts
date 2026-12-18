@@ -111,7 +111,7 @@ export class ShedDecisions {
    *   the "never force a dump load on" rule; the release lane checks it before
    *   it writes anything.
    * - a shed PELS made under authority a smart task lent it
-   *   (`lentAuthorityDeviceIds`): the task's own lifecycle clock owns what
+   *   (`lentAuthority`): the task's own lifecycle clock owns what
    *   happens when it lets go. A device with authority of its own stays PELS's
    *   to undo, task or not.
    */
@@ -184,7 +184,7 @@ export class ShedDecisions {
     }
     this.standingShedIds = new Set(planDevices
       .filter((device) => !device.lastResort && !isSteppedLoadDevice(device)
-        && !postureById.has(device.id) && !decoration.lentAuthorityDeviceIds.has(device.id))
+        && !postureById.has(device.id) && !decoration.decisionsByDeviceId.get(device.id)?.lentAuthority)
       .filter((device) => (actuating && isShedSwitchingOff(device))
         || (this.standingShedIds.has(device.id)
           && (!isPlanDeviceObservedOn(device) || pendingBinaryCommands.hasActiveTurnOff(device.id))))
