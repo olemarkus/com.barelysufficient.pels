@@ -2739,13 +2739,13 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
   });
 
   it('publishes mid-hour live status drift without rewriting the settled revision', () => {
-    const events: Array<{ effectivePlanStatus: string | undefined; allocationChanged: boolean }> = [];
+    const events: Array<{ effectivePlanStatus: string | null; allocationChanged: boolean }> = [];
     const { deps } = buildPersistDeps();
     const recorder = new DeferredObjectiveActivePlanRecorder({
       ...deps,
       onRevisionWritten: (event) => {
         events.push({
-          effectivePlanStatus: event.effectivePlanStatus,
+          effectivePlanStatus: event.eventType === 'revision_written' ? event.effectivePlanStatus : 'pending',
           allocationChanged: event.allocationChanged,
         });
       },
@@ -5093,7 +5093,9 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       })], HOUR_MS + SETTLE_OFFSET_MS);
 
       expect(readBuckets).not.toHaveBeenCalled();
-      expect(onRevisionWritten.mock.calls.map(([event]) => event.effectivePlanStatus)).toEqual(['at_risk', 'on_track']);
+      expect(onRevisionWritten.mock.calls.map(([event]) => (
+        event.eventType === 'revision_written' ? event.effectivePlanStatus : 'pending'
+      ))).toEqual(['at_risk', 'on_track']);
       expect(planOf(recorder, 'dev')?.latest?.revision).toBe(1);
     });
 

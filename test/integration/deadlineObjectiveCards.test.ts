@@ -21,7 +21,7 @@ import {
   type DeferredObjectiveHoursRemainingBus,
   type DeferredObjectiveHoursRemainingTracker,
   type DeferredObjectivePlanHistoryRecorder,
-  type DeferredObjectivePlanRevisionEvent,
+  type DeferredObjectivePlanRevisionWrittenEvent,
   type DeferredObjectivePlanRevisionBus,
   type DeferredObjectiveRoster,
 } from '../../lib/objectives/deferredObjectives';
@@ -181,11 +181,11 @@ const buildActivePlans = (
 });
 
 const buildPlanRevisionEvent = (
-  overrides: Omit<Partial<DeferredObjectivePlanRevisionEvent>, 'revision'> & {
+  overrides: Omit<Partial<DeferredObjectivePlanRevisionWrittenEvent>, 'revision'> & {
     planStatus?: DeferredObjectiveActivePlanStatusV1;
     revision?: Partial<DeferredObjectiveActivePlanRevisionV1>;
   } = {},
-): DeferredObjectivePlanRevisionEvent => {
+): DeferredObjectivePlanRevisionWrittenEvent => {
   const {
     planStatus: eventPlanStatus,
     revision: revisionOverrides = {},
@@ -214,7 +214,7 @@ const buildPlanRevisionEvent = (
     projectedFinishAtMs: null,
     revision,
     ...eventOverrides,
-  } as DeferredObjectivePlanRevisionEvent;
+  } as DeferredObjectivePlanRevisionWrittenEvent;
 };
 
 const buildHoursRemainingDiagnostic = (
