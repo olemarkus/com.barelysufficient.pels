@@ -71,6 +71,8 @@ const roster = (entry = objective): DeferredObjectiveRoster => ({ objectivesByDe
 const active = (task = plan()): DeferredObjectiveActivePlansV2 => ({ version: 2, plansByDeviceId: { heater: task } });
 const reservationReaders = (tasks: DeferredObjectiveActivePlansV2, devices: ObjectiveDeviceInput[] = [device]) => ({
   ...taskSourceDefaults,
+  state: { allocationRoster: reservationRoster() },
+  readTrustedObjectiveSettings: () => roster(),
   getChargingPhaseEnvelopes: () => new Map(), getDeferredObjectiveActivePlans: () => tasks,
   getCapacitySettings: () => limits, getThermalDirection: () => 'heating' as const,
   resolveDeviceExclusion: noDeviceExclusion,
@@ -82,7 +84,8 @@ const source = (
   settings: DeferredObjectiveRoster | undefined = roster(),
   devices: ReservationDevice[] = [device],
 ) => new ObjectiveTaskReservationSource(
-  reservationReaders(tasks, devices), reservationRoster(), () => settings, () => devices, (input) => input,
+  { ...reservationReaders(tasks, devices), readTrustedObjectiveSettings: () => settings },
+  () => devices, (input) => input,
 );
 const ids = new Set(['heater']);
 
@@ -110,8 +113,8 @@ describe('objective-owned battery task reservations', () => {
       id, name: id, available: true, expectedPowerKw: 3, expectedPowerSource: 'default', targets: [],
       binaryControl: { on: false }, measuredPowerKw: 0,
     }));
-    const input = new ObjectiveTaskReservationSource(reservationReaders(active()), reservationRoster(),
-      () => roster(), () => [snapshot('battery'), snapshot('heater')], entry => toPlanDevice(ctx, entry));
+    const input = new ObjectiveTaskReservationSource(reservationReaders(active()),
+      () => [snapshot('battery'), snapshot('heater')], entry => toPlanDevice(ctx, entry));
     expect(input.read(NOW, ids).kind).toBe('ready');
     expect(readBattery).not.toHaveBeenCalled();
   });
@@ -162,7 +165,8 @@ describe('objective-owned battery task reservations', () => {
     });
     if (!latest) throw new Error('Expected a committed fixture');
     const uncapped = { ...limits, capacityEnabled: false };
-    expect(committedPriorityReservations(device.id, latest, undefined, uncapped, endMs, true)).toEqual([{
+    const task = { deviceId: device.id, objective: { ...objective, deadlineAtMs: endMs } };
+    expect(committedPriorityReservations(task, latest, uncapped, true)).toEqual([{
       deviceId: device.id,
       topologyKey: `legacy:${START}:${startMs}-${endMs}`,
       startsAtMs: START,
@@ -182,7 +186,7 @@ describe('objective-owned battery task reservations', () => {
     }));
     const reader = new ObjectiveTaskReservationSource({
       ...reservationReaders(active(task), devices), getCapacitySettings,
-    }, reservationRoster(), () => roster(), () => devices, (input) => input);
+    }, () => devices, (input) => input);
 
     const read = reader.read(NOW, ids);
     expect(getCapacitySettings).toHaveBeenCalledWith(NOW);
@@ -203,11 +207,12 @@ describe('objective-owned battery task reservations', () => {
         ],
       });
       if (!latest) throw new Error('Expected a committed fixture');
-      const reservations = committedPriorityReservations(device.id, latest, undefined, {
+      const task = { deviceId: device.id, objective: { ...objective, deadlineAtMs: deadline } };
+      const reservations = committedPriorityReservations(task, latest, {
         ...limits,
         marginKw: 0.2,
         monthlyCapacityChoice: { startsAtMs: Date.parse('2026-10-31T23:00:00Z'), endsAtMs: midnight, limitKw: 9.9 },
-      }, deadline, false);
+      }, false);
 
       expect(reservations.map(({ admissionPowerKw }) => admissionPowerKw))
         .toEqual([expect.closeTo(9.7), expect.closeTo(4.8), 3]);
@@ -248,7 +253,7 @@ describe('objective-owned battery task reservations', () => {
     let current = selected;
     const read = new ObjectiveTaskReservationSource({
       ...reservationReaders(plans), getCapacitySettings: () => current,
-    }, reservationRoster(), () => roster(), () => [device], (input) => input);
+    }, () => [device], (input) => input);
     expect(read.read(NOW, ids).kind).toBe('ready');
 
     current = { ...selected, tariffSchedule: { fingerprint: 'changed-static', at: () => 3, transitions: () => [] } };
@@ -271,7 +276,7 @@ describe('objective-owned battery task reservations', () => {
       }),
       getOperatingMode: () => ({ mode: 'price_only', generation: 2 }),
       getNativeTaskPriceRevision: () => 'price-only-revision',
-    }, reservationRoster(), () => roster(), () => [device], (input) => input);
+    }, () => [device], (input) => input);
     expect(read.read(NOW, ids).kind).toBe('ready');
   });
 
@@ -343,7 +348,7 @@ describe('objective-owned battery task reservations', () => {
   it('waits for unavailable settings and excludes paused, cleared, out-of-scope and satisfied tasks', () => {
     const readers = reservationReaders(active());
     expect(new ObjectiveTaskReservationSource(
-      readers, reservationRoster(), () => undefined, () => [device], input => input,
+      { ...readers, readTrustedObjectiveSettings: () => undefined }, () => [device], input => input,
     ).read(NOW, ids))
       .toEqual({ kind: 'waiting' });
     const empty = { kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] };

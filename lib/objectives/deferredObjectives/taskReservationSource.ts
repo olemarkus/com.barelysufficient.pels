@@ -4,47 +4,35 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeferredObjectiveActivePlansV2 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
-import type {
-  TaskAdmissionReservation, TaskEnergyReservation, TaskReservationSource, TaskReservationsRead,
-} from '../../ports/taskReservations';
+import type { TaskReservationSource, TaskReservationsRead } from '../../ports/taskReservations';
 import {
   resolveObjectiveDeviceInputs, withPermittedChargingEnvelopes,
   type ObjectiveDeviceSource,
 } from '../types';
 import type { DeferredObjectivePriorityReservation } from './policyHorizon';
 import {
-  withTaskAllocationContexts, committedPriorityReservations, narrowPriorityReservations,
+  withTaskAllocationContexts, readCommittedTaskReservations,
   orderDeferredObjectives, type ContextualDeferredObjective,
 } from './priorityAllocation';
 import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
 import { taskPlanningPowerLimits } from './taskCapacityContext';
-import { bookedHeatingPowerKw } from './objectiveStepPower';
 import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
 
 type ReservationReaders = Pick<TaskEvaluationSource,
   'getDeferredObjectiveActivePlans' | 'getCapacitySettings' | 'getThermalDirection' | 'getChargingPhaseEnvelopes'
   | 'getOperatingMode' | 'getNativeTaskPriceRevision' | 'getPrioritiesForDevices'
-  | 'resolveDeviceExclusion'>;
+  | 'resolveDeviceExclusion'> & {
+  readonly state: { readonly allocationRoster: Pick<TaskAllocationRoster, 'read'> };
+  readTrustedObjectiveSettings: () => DeferredObjectiveRoster | undefined;
+};
 
-/** Original economic coverage is independent of the projected admission window. */
-const energyReservations = (
-  reservations: readonly DeferredObjectivePriorityReservation[],
+const remainingEnergySegments = (
+  reservation: DeferredObjectivePriorityReservation,
   nowMs: number,
-): TaskEnergyReservation[] => reservations.flatMap((reservation) => (
+) => (
   reservation.admissionOnly ? [] : reservation.energySegments
     .filter((segment) => segment.plannedKWh > 0 && segment.endMs > nowMs)
-));
-
-const admissionReservations = (
-  reservations: readonly DeferredObjectivePriorityReservation[],
-  nowMs: number,
-): TaskAdmissionReservation[] => reservations.flatMap((reservation) => (
-  reservation.admissionOnly ? [] : reservation.energySegments
-    .filter((segment) => segment.plannedKWh > 0 && segment.endMs > nowMs)
-    .map((segment) => ({
-      startMs: segment.startMs, endMs: segment.endMs, admissionPowerKw: reservation.admissionPowerKw,
-    }))
-));
+);
 
 /** Resolve one configured obligation completely before including it in the household read. */
 function readTaskReservations(
@@ -53,8 +41,7 @@ function readTaskReservations(
   powerLimits: ScheduledPowerLimits,
   nowMs: number,
 ): TaskReservationsRead {
-  const { deviceId, objective, device } = task;
-  const committed = task.commitment;
+  const { deviceId, commitment } = task;
   const plan = activePlans.plansByDeviceId[deviceId];
   if (plan === undefined) return { kind: 'waiting' };
   // A charger with no creditable session (no car plugged in, or an EV state
@@ -64,19 +51,18 @@ function readTaskReservations(
   if (plan.diagnosticReasonCode === 'objective_invalid_session') {
     return { kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] };
   }
-  if (committed.kind !== 'accepted'
+  if (commitment.kind !== 'accepted'
     || plan.diagnosticReasonCode === 'objective_waiting_for_plan') return { kind: 'waiting' };
   if (plan.liveCompletion.kind === 'satisfied') {
     return { kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] };
   }
-  const reservations = committedPriorityReservations(
-    deviceId, committed.latest, device, powerLimits, objective.deadlineAtMs, false,
-  );
-  const heatingPowerKw = bookedHeatingPowerKw(device, objective.kind, committed.latest);
+  const { bookings, admission } = readCommittedTaskReservations(task, commitment.latest, powerLimits, nowMs, false);
   return {
     kind: 'ready', taskDeviceIds: new Set([deviceId]),
-    energy: energyReservations(reservations, nowMs),
-    admission: admissionReservations(narrowPriorityReservations(reservations, device, nowMs, heatingPowerKw), nowMs),
+    // Economic energy uses the original coverage. Admission uses the projected draw windows.
+    energy: bookings.flatMap((booking) => remainingEnergySegments(booking, nowMs)),
+    admission: admission.flatMap((reservation) => remainingEnergySegments(reservation, nowMs)
+      .map(({ startMs, endMs }) => ({ startMs, endMs, admissionPowerKw: reservation.admissionPowerKw }))),
   };
 }
 
@@ -90,14 +76,12 @@ function readTaskReservations(
 export class ObjectiveTaskReservationSource<Device extends { id: string }> implements TaskReservationSource {
   constructor(
     private readonly readers: ReservationReaders,
-    private readonly allocationRoster: Pick<TaskAllocationRoster, 'read'>,
-    private readonly readRoster: () => DeferredObjectiveRoster | undefined,
     private readonly getDevices: () => readonly Device[],
     private readonly projectDevice: (device: Device) => ObjectiveDeviceSource,
   ) {}
 
   read(nowMs: number, managedMainDeviceIds: ReadonlySet<string>): TaskReservationsRead {
-    const roster = this.readRoster();
+    const roster = this.readers.readTrustedObjectiveSettings();
     if (roster === undefined) return { kind: 'waiting' };
     const tasks = Object.entries(roster.objectivesByDeviceId).filter(([deviceId, objective]) => (
       managedMainDeviceIds.has(deviceId) && objective.enabled && objective.deadlineAtMs > nowMs
@@ -121,7 +105,7 @@ export class ObjectiveTaskReservationSource<Device extends { id: string }> imple
     const ordered = withTaskAllocationContexts(orderDeferredObjectives(
       { objectivesByDeviceId: Object.fromEntries(tasks) }, devicesById,
       buildObjectiveDeviceExclusionPredicate(this.readers.resolveDeviceExclusion),
-      this.allocationRoster.read(nowMs), activePlans, this.readers.getPrioritiesForDevices,
+      this.readers.state.allocationRoster.read(nowMs), activePlans, this.readers.getPrioritiesForDevices,
     ), activePlans, operating.generation,
     operating.mode === 'price_only' ? this.readers.getNativeTaskPriceRevision() : undefined,
     powerLimits);

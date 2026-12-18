@@ -249,11 +249,7 @@ export class DeferredObjectiveDecorationController {
       const resolved = resolveModePreparationAdmission(report.diagnostic, byId.get(deviceId), nowTs);
       if (resolved) preparation.set(deviceId, resolved);
     }
-    // The active-plan RECORD (revisions) is written on the lifecycle clock
-    // (`DeferredObjectiveLifecycleEmitter`), not here. This stage only READS the
-    // committed plan (via the diagnostics build above, which consults
-    // `resolveActiveCommittedPlan`) to decorate the device inputs — reading is free
-    // every cycle; only the write rides the clock. See the carve-out note.
+    // The lifecycle clock writes plan revisions. Admission consumes the current evaluation.
     const taskDecisions = applyDeferredObjectiveAdmission(evaluations, devices);
     for (const [id, { decision }] of preparation) taskDecisions.set(id, decision);
     return { taskDecisions, preparation };

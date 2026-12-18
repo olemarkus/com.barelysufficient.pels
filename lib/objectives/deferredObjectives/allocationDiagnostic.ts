@@ -10,7 +10,7 @@ import {
   bookedHeatingPowerKw, isMaterialHeatingPowerChange, isNonSteppedHeatingTask, resolveTaskHeatingPowerKw,
 } from './objectiveStepPower';
 import {
-  resolveActiveCommittedPlan, resolveDepartureTailForTask, type ResolvedActiveCommittedPlan,
+  readMatchingBooking, resolveDepartureTailForTask, type TaskAllocationPreference,
 } from './resolveCommittedHours';
 import {
   buildDiagnosticBase, buildKnownEnergyFields, buildWaitingForPlanDiagnostic,
@@ -30,7 +30,7 @@ import { resolvePlanningSpeedKw } from './planningSpeed';
 
 const withHeatingDeliveryRevision = (
   diagnostic: DeferredObjectiveDiagnostic,
-  commitment: ResolvedActiveCommittedPlan | undefined,
+  commitment: TaskAllocationPreference | undefined,
   task: ScheduledDeferredObjective,
   heatingPowerKw: number | null,
 ): DeferredObjectiveDiagnostic => {
@@ -169,12 +169,12 @@ function resolveAllocationPreference(
   task: ScheduledDeferredObjective,
   direction: DeferredObjectiveDiagnostic['progressDirection'],
   snapshot: TaskEvaluationSnapshot,
-): ResolvedActiveCommittedPlan | undefined {
+): TaskAllocationPreference | undefined {
   const { deviceId, objective, commitment } = task;
   if (commitment.kind === 'accepted') return { latest: commitment.latest, commitmentHours: commitment.latest.hours };
   const saved = snapshot.activePlans.plansByDeviceId[deviceId];
   if (!saved || 'authority' in saved && saved.authority) return undefined;
-  const legacy = resolveActiveCommittedPlan(deviceId, objective, direction, snapshot.activePlans);
+  const legacy = readMatchingBooking(deviceId, objective, direction, snapshot.activePlans);
   if (!legacy) return undefined;
   return {
     commitmentHours: legacy.commitmentHours.filter((hour) => hour.plannedKWh > 0),

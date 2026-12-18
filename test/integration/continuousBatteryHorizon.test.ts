@@ -63,10 +63,12 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
     getThermalDirection: () => 'heating',
     resolveDeviceExclusion: noDeviceExclusion,
     getPrioritiesForDevices: (deviceIds) => ({ getPriority: (deviceId) => deviceIds.indexOf(deviceId) + 1 }),
-  }, new TaskAllocationRoster(() => new Date(NOW)), () => ({
-    objectivesByDeviceId: Object.fromEntries(Object.entries(overrides.getActiveTasks?.().plansByDeviceId ?? {})
-      .map(([deviceId, plan]) => [deviceId, taskObjective(plan.deadlineAtMs)])),
-  }), () => [], (device: ObjectiveDeviceSource) => device),
+    state: { allocationRoster: new TaskAllocationRoster(() => new Date(NOW)) },
+    readTrustedObjectiveSettings: () => ({
+      objectivesByDeviceId: Object.fromEntries(Object.entries(overrides.getActiveTasks?.().plansByDeviceId ?? {})
+        .map(([deviceId, plan]) => [deviceId, taskObjective(plan.deadlineAtMs)])),
+    }),
+  }, () => [], (device: ObjectiveDeviceSource) => device),
   solarScope: { mainDevices: () => [], allDevices: () => [] },
   getSolarForecast: () => ({ forecast: () => [] }),
   getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),

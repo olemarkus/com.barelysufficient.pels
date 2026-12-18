@@ -12,7 +12,7 @@ import {
 } from './policyHorizon';
 import type { ScheduledDeferredObjective } from './priorityAllocation';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
-import type { ResolvedActiveCommittedPlan } from './resolveCommittedHours';
+import type { TaskAllocationPreference } from './resolveCommittedHours';
 import type { DeferredObjectiveHorizonPlan, DeferredObjectiveStep } from './types';
 import { smoothEvChargingPlan } from './evChargingSessionSmoothing';
 import { withPartialPriceSchedule } from './partialPriceSchedule';
@@ -66,7 +66,7 @@ export const resolveHorizonPlanWithRescue = (
   task: ScheduledDeferredObjective,
   profileEnergy: Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>,
   steps: DeferredObjectiveStep[],
-  activeCommitment: ResolvedActiveCommittedPlan | undefined,
+  activeCommitment: TaskAllocationPreference | undefined,
   policyHorizon: Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }>,
   horizonInputs: DeferredObjectivePolicyHorizonInputs,
 ): DeferredObjectiveHorizonPlan => {

@@ -151,7 +151,10 @@ describe('activePlanStore', () => {
     const hours = [{ startsAtMs: startMs, endsAtMs: endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 3 }];
     const reservationSegments = [{ startMs, endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 3, sourceBucketId: 'quarter' }];
     const latest = { ...recorded.latest!, allocationContextSignature: signature, hours, reservationSegments };
-    const plan = { ...recorded, latest, commitment: { committedAtMs: HOUR_MS, hours } };
+    const archived = { ...latest, revision: 1, allocationContext: { kind: 'revision' } };
+    const plan = {
+      ...recorded, latest, original: archived, history: [archived], commitment: { committedAtMs: HOUR_MS, hours },
+    };
     const authority = {
       version: 1, deviceId: 'heater', revision: latest.revision, revisedAtMs: latest.revisedAtMs,
       context: signature, goals: [goal], actions: [{ ...reservationSegments[0], stepId: 'high', sponsor: 0 }],
@@ -166,6 +169,11 @@ describe('activePlanStore', () => {
     expect(restored.latest).toMatchObject({ allocationContext: context, hours, reservationSegments });
     expect(restored.latest).not.toHaveProperty('allocationContextSignature');
     expect(restored.commitment?.hours).toEqual(hours);
+    for (const prior of [restored.original, restored.history?.[0]]) {
+      expect(prior).toMatchObject({ hours, reservationSegments });
+      expect(prior).not.toHaveProperty('allocationContext');
+      expect(prior).not.toHaveProperty('allocationContextSignature');
+    }
     store.write(loaded);
     expect(createActivePlanStore(db).read()?.plansByDeviceId.heater?.authority?.actions)
       .toEqual(authority.actions);
