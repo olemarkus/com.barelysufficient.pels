@@ -1,3 +1,4 @@
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 /**
  * A Fri Nettleie tariff file (https://github.com/kraftsystemet/fri-nettleie,
  * `tariffer/*.yml`, format in its `tariff.cue`) read into the dated energy-fee
@@ -185,7 +186,7 @@ export const readFriNettleieTariffs = (document: unknown, todayKey: string): Fri
     const periods = parsed
       .filter(({ tariff }) => Array.isArray(tariff.kundegrupper) && tariff.kundegrupper.includes(kundegruppe))
       .map(({ period }) => period as FriNettleieTariffPeriod)
-      .sort((a, b) => a.from.localeCompare(b.from));
+      .sort((a, b) => compareTextByCodeUnits(a.from, b.from));
     return periods.length > 0 ? [[group, periods] as const] : [];
   });
   return groups.length > 0 ? { kind: 'tariffs', tariffs: Object.fromEntries(groups) } : { kind: 'none' };

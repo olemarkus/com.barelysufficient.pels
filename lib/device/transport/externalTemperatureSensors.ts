@@ -16,6 +16,7 @@ import { toCapabilityTimestampMs } from '../managerControl';
 import { setRawCapabilityValue } from './managerHomeyApi';
 import type { DeviceTransportOptions } from './transportTypes';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
+import { compareTextForDisplay } from '../../../packages/shared-domain/src/textOrder';
 
 /** The relay turns on below the target by this much and off at the target. */
 export const VIRTUAL_THERMOSTAT_BAND_C = 0.5;
@@ -207,7 +208,7 @@ export class ExternalTemperatureSensors {
       if (homeSensors) homeSensors.push(sensor);
       else sensorsByHome.set(homeId, [sensor]);
     }
-    for (const sensors of sensorsByHome.values()) sensors.sort((a, b) => a.name.localeCompare(b.name));
+    for (const sensors of sensorsByHome.values()) sensors.sort((a, b) => compareTextForDisplay(a.name, b.name));
     return Object.fromEntries(sensorsByHome);
   }
 

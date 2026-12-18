@@ -42,6 +42,7 @@ import {
 import type {
   HomeModeCatalogConfiguration, HomeModeCatalogSnapshot, HomeModePriorityDevices, PersistedHomeModeCatalogRead,
 } from './homeModeCatalogTypes';
+import { compareTextForDisplay } from '../../packages/shared-domain/src/textOrder';
 export type { HomeModeCatalogSnapshot, PersistedHomeModeCatalogRead } from './homeModeCatalogTypes';
 
 /** Read and write surface for a home-owned mode catalog. */
@@ -149,7 +150,7 @@ const resolveActiveMode = (
   const resolved = resolveModeName(candidate, snapshot.aliases, modes);
   if (modes.has(resolved)) return resolved;
   if (modes.has(DEFAULT_MODE)) return DEFAULT_MODE;
-  return [...modes].sort((left, right) => left.localeCompare(right))[0] ?? DEFAULT_MODE;
+  return [...modes].sort(compareTextForDisplay)[0] ?? DEFAULT_MODE;
 };
 
 const readInitializationState = (

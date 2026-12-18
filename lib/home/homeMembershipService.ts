@@ -25,6 +25,7 @@ import {
 import { MainMeterAuthority } from './homeMainMeterAuthority';
 import type { SampledMeterIdentityPort } from '../ports/sampledMeterIdentity';
 import type { ConfiguredPowerSourceRead } from '../ports/configuredPowerSource';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 const debugMembership = getDebugEmitter('homes', 'devices');
 
@@ -575,7 +576,7 @@ export class HomeMembershipService implements HomeMembershipPort {
           ? `${deviceId}=held_out:${entry.zoneId}`
           : `${deviceId}=${entry.homeId}:${entry.source}`
       ))
-      .sort((a, b) => a.localeCompare(b))
+      .sort(compareTextByCodeUnits)
       .join(',');
     if (fingerprint === this.lastRecomputeFingerprint) return;
     this.lastRecomputeFingerprint = fingerprint;
@@ -601,7 +602,7 @@ export class HomeMembershipService implements HomeMembershipPort {
         if (entry.state === 'held_out') return [`${deviceId}=held_out`];
         return entry.homeId === MAIN_HOME_ID ? [] : [`${deviceId}=${entry.homeId}`];
       })
-      .sort((a, b) => a.localeCompare(b))
+      .sort(compareTextByCodeUnits)
       .join(',');
     if (fingerprint === this.lastPlanRelevantFingerprint) return;
     const isFirstResolution = this.lastPlanRelevantFingerprint === null;

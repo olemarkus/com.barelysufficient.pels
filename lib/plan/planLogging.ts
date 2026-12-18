@@ -33,6 +33,7 @@ import {
   resolveRemainingSheddableLoadKw,
   toPlanRemainingSheddableDevice,
 } from './planRemainingSheddableLoad';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 export type { PlanCapacityStateSummary } from '../power/capacityStateSummary';
 
@@ -473,7 +474,7 @@ function buildPlanReasonGroups(devices: DevicePlanDevice[]): PlanReasonGroup[] {
         ? { reasonCode: reasonCode ?? '', count }
         : { reasonCode: reasonCode ?? '', detail, count };
     })
-    .sort((a, b) => b.count - a.count || a.reasonCode.localeCompare(b.reasonCode));
+    .sort((a, b) => b.count - a.count || compareTextByCodeUnits(a.reasonCode, b.reasonCode));
 }
 
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */

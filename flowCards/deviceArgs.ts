@@ -1,5 +1,6 @@
 import type { TargetDeviceSnapshot } from '../packages/contracts/src/types';
 import type { FlowAutocompleteResult } from '../lib/utils/types';
+import { compareTextForDisplay } from '../packages/shared-domain/src/textOrder';
 
 export type RawFlowDeviceArg = string | { id?: string; name?: string; data?: { id?: string } };
 
@@ -27,5 +28,5 @@ export function buildDeviceAutocompleteOptions(
       id: device.id,
       name: (nameCounts.get(device.name) ?? 0) > 1 ? `${device.name} (${device.id})` : device.name,
     }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => compareTextForDisplay(a.name, b.name));
 }

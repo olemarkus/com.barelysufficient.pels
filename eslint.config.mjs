@@ -549,6 +549,23 @@ export default tseslint.config(
       }],
     },
   },
+  // The app process must not load the runtime's collation and locale data: the
+  // first locale-aware string call keeps it resident for the life of the app.
+  // The settings UI runs in the browser, where that cost does not apply.
+  {
+    files: [
+      'app.ts', 'api.ts', 'lib/**/*.ts', 'setup/**/*.ts', 'flowCards/**/*.ts', 'drivers/**/*.ts',
+      'packages/shared-domain/src/**/*.ts', 'packages/contracts/src/**/*.ts', 'widgets/*/src/**/*.ts',
+    ],
+    ignores: ['**/*.test.ts', 'widgets/*/src/public/**/*.ts'],
+    rules: {
+      'no-restricted-properties': ['error', ...['localeCompare', 'toLocaleLowerCase', 'toLocaleUpperCase'].map((property) => ({
+        property,
+        message: 'Loads locale data into the app process. Use the comparators in '
+          + 'packages/shared-domain/src/textOrder.ts, or toLowerCase()/toUpperCase().',
+      }))],
+    },
+  },
   // The two files that legitimately hold the transport CLASS: the composition
   // root, which builds the reads from it, and the wiring that `new`s it. They
   // keep the contracts seal; they drop the class ban. Declared after the block

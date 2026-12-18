@@ -1,4 +1,5 @@
 import type { DeferredObjectiveStep } from './types';
+import { compareTextByCodeUnits } from '../../../packages/shared-domain/src/textOrder';
 
 // Sanitise a rung's grid draw. Not a resolution — `DeferredObjectiveStep` requires
 // the field and both producers set it — but this is a normalizer, and it already
@@ -28,7 +29,7 @@ export const normalizeObjectiveSteps = (
       usefulPowerKw: step.usefulPowerKw,
       admissionPowerKw: sanitizeStepAdmissionPowerKw(step),
     }))
-    .sort((left, right) => left.usefulPowerKw - right.usefulPowerKw || left.id.localeCompare(right.id))
+    .sort((left, right) => left.usefulPowerKw - right.usefulPowerKw || compareTextByCodeUnits(left.id, right.id))
 );
 
 /**

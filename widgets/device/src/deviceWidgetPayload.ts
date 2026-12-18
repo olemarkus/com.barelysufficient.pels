@@ -11,6 +11,7 @@ import type { TargetCapabilitySnapshot } from '../../../packages/contracts/src/t
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import type { OverrideTemperatureRange } from '../../../packages/shared-domain/src/settings/deviceOverrideDraft';
 import { getTemperatureTargetCapability } from '../../../packages/shared-domain/src/targetCapabilities';
+import { compareTextForDisplay } from '../../../packages/shared-domain/src/textOrder';
 import type { PelsHost } from '../../../lib/app/pelsHost';
 import {
   buildSmartTaskDeviceView,
@@ -138,5 +139,5 @@ export const buildDeviceWidgetChoices = (
   return (host.getLatestPlanSnapshotForUi()?.devices ?? [])
     .filter((device) => needle === '' || device.name.toLowerCase().includes(needle))
     .map((device) => ({ id: device.id, name: device.name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => compareTextForDisplay(a.name, b.name));
 };

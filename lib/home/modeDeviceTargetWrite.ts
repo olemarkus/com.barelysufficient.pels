@@ -5,6 +5,7 @@ import { resolveModeName } from '../utils/capacityHelpers';
 import { readModeDeviceTargets } from './modeDeviceTargetsRead';
 import type { DeviceModeCatalogOutcome } from './homeModeDeviceRead';
 import type { HomeModeCatalogSnapshot } from './homeModeCatalog';
+import { compareTextForDisplay } from '../../packages/shared-domain/src/textOrder';
 
 /**
  * An owner's explicit edit to one device's temperature in one mode, as a Flow
@@ -35,7 +36,7 @@ export type DeviceModeTargetEdit =
  * saved there would create a mode the owner never made.
  */
 export const listTargetModes = (catalog: Pick<HomeModeCatalogSnapshot, 'targets'>): string[] => (
-  Object.keys(catalog.targets).sort((left, right) => left.localeCompare(right))
+  Object.keys(catalog.targets).sort(compareTextForDisplay)
 );
 
 /**

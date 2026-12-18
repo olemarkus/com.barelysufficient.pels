@@ -15,6 +15,7 @@
 
 import { HOMES_MAIN_HOME_NAME } from './homeNames';
 import { findHomeAreaNameRejection } from './homeAreaConfigRules';
+import { compareTextForDisplay } from './textOrder';
 
 /** One Homey zone as the `ui_homes` payload serves it. */
 export type HomesZoneNode = {
@@ -373,10 +374,10 @@ export const flattenZoneTreeForPicker = (zones: HomesZoneTree): ZonePickerOption
     visited.add(zone.id);
     options.push({ id: zone.id, name: zone.name, depth });
     const children = [...(childrenByParent.get(zone.id) ?? [])]
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => compareTextForDisplay(a.name, b.name));
     for (const child of children) visit(child, depth + 1);
   };
-  const roots = [...(childrenByParent.get(null) ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  const roots = [...(childrenByParent.get(null) ?? [])].sort((a, b) => compareTextForDisplay(a.name, b.name));
   for (const root of roots) visit(root, 0);
   return options;
 };

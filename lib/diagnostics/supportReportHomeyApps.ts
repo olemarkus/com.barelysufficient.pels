@@ -2,6 +2,7 @@ import type { SupportReportSection } from '../../packages/contracts/src/supportR
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import type { AppMemorySnapshot } from './appMemoryFootprint';
 import { requestHomeyAppsList, type HomeyAppManagerRuntime } from './homeyAppManagerRequest';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 export const INSTALLED_APP_VERSIONS_TITLE = 'Installed Homey app versions';
 
@@ -33,7 +34,7 @@ export const readInstalledAppVersions = async (homey: HomeyAppManagerRuntime): P
  */
 export const reportInstalledAppVersions = (versions: InstalledAppVersions): SupportReportSection => {
   const apps = [...versions]
-    .sort(([left], [right]) => left.localeCompare(right))
+    .sort(([left], [right]) => compareTextByCodeUnits(left, right))
     .map(([ownerUri, version]) => ({ ownerUri, version }));
   return { title: INSTALLED_APP_VERSIONS_TITLE, values: { apps } };
 };

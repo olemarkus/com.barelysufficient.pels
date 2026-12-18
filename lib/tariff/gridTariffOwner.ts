@@ -18,6 +18,7 @@ import {
   type GridCompany, type GridTariffDirectory, type GridTariffFetchJson,
 } from './gridTariffDirectory';
 import { readEnergyRate, type GridTariffEnergyRate } from './gridTariffEnergyRates';
+import { compareTextForDisplay } from '../../packages/shared-domain/src/textOrder';
 
 const TIMER_KEY = 'peakHoursTariffRefresh';
 const SELECTION_RETRY_KEY = 'gridTariffSelectionRetry';
@@ -324,7 +325,7 @@ export class GridTariffOwner {
     return {
       kind: 'directory', companies: [...directory.companies.values()].map(({ companyOrgNo: id, companyName }) => (
         { companyOrgNo: id, companyName }
-      )).sort((a, b) => a.companyName.localeCompare(b.companyName)),
+      )).sort((a, b) => compareTextForDisplay(a.companyName, b.companyName)),
     };
   }
 

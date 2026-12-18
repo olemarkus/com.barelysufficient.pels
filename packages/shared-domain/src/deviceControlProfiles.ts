@@ -5,6 +5,7 @@ import type {
   SteppedLoadStep,
 } from '../../contracts/src/types';
 import { isUnknownRecord } from './recordGuards';
+import { compareTextByCodeUnits } from './textOrder';
 
 // The one owner of the stepped-load ladder: step lookup, ordering, the off rule
 // and the parse boundary for the persisted `device_control_profiles` map. The
@@ -12,7 +13,9 @@ import { isUnknownRecord } from './recordGuards';
 // ladder through it, so they cannot disagree on which step is off or which one a
 // device restores to.
 export const sortSteppedLoadSteps = (steps: SteppedLoadStep[]): SteppedLoadStep[] => (
-  [...steps].sort((left, right) => left.planningPowerW - right.planningPowerW || left.id.localeCompare(right.id))
+  [...steps].sort((left, right) => (
+    left.planningPowerW - right.planningPowerW || compareTextByCodeUnits(left.id, right.id)
+  ))
 );
 
 export const getSteppedLoadStep = (

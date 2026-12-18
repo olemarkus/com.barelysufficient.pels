@@ -2,6 +2,7 @@ import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../logging/logger';
 import type { PowerTrackerState } from './trackerTypes';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 const HOUR_MS = 3_600_000;
 const MIN_OVERLAP = 32;
@@ -115,7 +116,7 @@ function recoverImportHours(
 }
 
 function assertMatchingHistory(imported: ReadonlyMap<number, number>, tracker: PowerTrackerState): void {
-  const retained = Object.entries(tracker.buckets ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  const retained = Object.entries(tracker.buckets ?? {}).sort(([a], [b]) => compareTextByCodeUnits(a, b));
   const earliest = retained[0]?.[0];
   const overlap = retained.flatMap(([key, kwh]) => {
     const hour = Date.parse(key);

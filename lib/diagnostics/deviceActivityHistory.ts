@@ -1,5 +1,6 @@
 /** The bounded, observational history of the device presentation sent to owners. */
 import type { SettingsUiDeviceActivityEntry } from '../../packages/contracts/src/settingsUi/devices';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 export const DEVICE_ACTIVITY_RETENTION_DAYS = 7;
 export const DEVICE_ACTIVITY_MAX_ENTRIES = 1000;
@@ -18,7 +19,7 @@ export const retainDeviceActivity = (
 ): SettingsUiDeviceActivityEntry[] => {
   const counts = new Map<string, number>();
   const ids = new Set<string>();
-  return [...entries].sort((a, b) => b.atMs - a.atMs || b.id.localeCompare(a.id)).filter((entry) => {
+  return [...entries].sort((a, b) => b.atMs - a.atMs || compareTextByCodeUnits(b.id, a.id)).filter((entry) => {
     if (ids.has(entry.id) || entry.atMs < nowMs - DEVICE_ACTIVITY_RETENTION_MS) return false;
     ids.add(entry.id);
     const count = counts.get(entry.deviceId) ?? 0;

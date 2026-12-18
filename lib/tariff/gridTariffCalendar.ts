@@ -7,6 +7,7 @@ import {
   compilePeakDaySegments, hasPeakDay, SWEDISH_TIME_ZONE,
   type ActivePeriod, type CalendarPattern, type DateWindow, type PricedPeakComponent, type PeakDaySegment,
 } from './peakHoursDayPrices';
+import { compareSwedishTextForDisplay, compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 const HOUR_MS = 3_600_000;
 // Power transition searches may scan hourly within supported peak windows.
@@ -376,7 +377,7 @@ export function parseGridTariffCatalogue(
     });
   }
   // eslint-disable-next-line functional/immutable-data -- Sort the local parser result.
-  return versions.sort((a, b) => a.tariffName.localeCompare(b.tariffName) || a.fromMs - b.fromMs);
+  return versions.sort((a, b) => compareTextByCodeUnits(a.tariffName, b.tariffName) || a.fromMs - b.fromMs);
 }
 
 /** Offer current and future versions with at least one day of higher-priced hours. */
@@ -436,6 +437,6 @@ export function selectableGridTariffs(versions: readonly GridTariffVersion[], at
     }
   }
   return [...options].sort(([a, aHousehold], [b, bHousehold]) => (
-    Number(bHousehold) - Number(aHousehold) || a.localeCompare(b, 'sv')
+    Number(bHousehold) - Number(aHousehold) || compareSwedishTextForDisplay(a, b)
   )).map(([tariffName]) => ({ tariffName, hasPeakHours: peakNames.has(tariffName) }));
 }
