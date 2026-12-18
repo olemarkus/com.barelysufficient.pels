@@ -319,7 +319,7 @@ store, because:
      seam could swap transport in-process and reset its seq counter while the long-lived
      projection holds high seqs → it would silently drop post-swap deltas. Tie the
      drop-guard to a transport epoch (or co-recreate the projection with the transport).
-     Also: `getObservedState`/`getAllObservedStates` return the stored value **by
+     Also: `getObservedState` returns the stored value **by
      reference** — a consumer that mutates it would corrupt the projection; return a copy
      (or freeze) when the first reader is wired. **Third:** the device-update path enriches
      the observed value from `latestSnapshotById` *before* `syncRealtimeDeviceUpdateSnapshot`

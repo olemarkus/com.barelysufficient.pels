@@ -1,7 +1,7 @@
 import { CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
 import type { Mock } from 'vitest';
 import { createSettingsHandler, type SettingsHandlerDeps } from '../../lib/utils/settingsHandlers';
-import { settingsHandlerDepsDouble, settingsHandlerPriceServiceDouble } from '../helpers/settingsHandlerDepsDouble';
+import { settingsHandlerDepsDouble } from '../helpers/settingsHandlerDepsDouble';
 import { createTemperatureControlFencedActuator } from '../../setup/appInit/buildDeviceActuator';
 import {
   BUDGET_EXEMPT_DEVICES,
@@ -425,26 +425,11 @@ describe('createSettingsHandler', () => {
     });
     const handler = createSettingsHandler(deps);
 
-    await handler('refresh_target_devices_snapshot');
+    await handler(TEMPERATURE_CONTROL_DISABLED_DEVICES);
 
     expect(settingsLoggerError).toHaveBeenCalledWith(expect.objectContaining({
       event: 'settings_snapshot_refresh_failed',
-      reasonCode: 'manual_snapshot_refresh',
-    }));
-  });
-
-  it('logs when grid tariff refresh fails', async () => {
-    const deps = buildDeps({
-      priceService: settingsHandlerPriceServiceDouble({
-        refreshGridTariffData: vi.fn().mockRejectedValue(new Error('fail')),
-      }),
-    });
-    const handler = createSettingsHandler(deps);
-
-    await handler('refresh_nettleie');
-
-    expect(settingsLoggerError).toHaveBeenCalledWith(expect.objectContaining({
-      event: 'grid_tariff_refresh_failed',
+      reasonCode: 'temperature_control_disabled_change',
     }));
   });
 

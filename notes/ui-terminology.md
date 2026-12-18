@@ -463,8 +463,8 @@ the device itself, so it needs no Flow to carry it back.
 Built-in control is always selected. A charger with a charging-current binding
 whose built-in control still waits for setup (a Homey API key, car consent or the
 single-charger confirmation), and whose current no Flow sets
-(`ChargingCurrentControl.lacksCurrentRoute`), has nothing applying its level, so
-there is no Flow to check. Its line names the unfinished setup. **Setup →
+(`ChargingCurrentControl.unusedBuiltInControl` answers `not_set_up`), has nothing
+applying its level, so there is no Flow to check. Its line names the unfinished setup. **Setup →
 Charging current** offers the missing step; it explains how to set up a Flow
 once a Flow sets the current, or for a shared installation. Setup & recommendations shows its charging setup card
 and leaves out the level-report card.

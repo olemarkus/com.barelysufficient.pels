@@ -114,12 +114,6 @@ const resolveAgreeingFalls = (valuesKw: readonly number[]): readonly number[] | 
   return best.length >= MIN_AGREEING_FALLS ? best : null;
 };
 
-/** The median of the largest group of falls that agree with each other; see {@link resolveAgreeingFalls}. */
-export const resolveAgreeingFallKw = (falls: readonly HomeMeterFall[]): number | null => {
-  const group = resolveAgreeingFalls(positiveFallsKw(falls));
-  return group === null ? null : median(group);
-};
-
 /**
  * The home meter's draw for a device planned at `figureKw`, when it is well
  * above the figure and outweighs the falls that confirm the device's draw; else `null`.

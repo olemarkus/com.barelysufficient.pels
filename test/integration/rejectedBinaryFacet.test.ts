@@ -84,7 +84,6 @@ describe.each(['refresh', 'device.update'] as const)('binary facet admission thr
     expect(snapshot?.binaryCapabilityId).toBeUndefined();
     expect(snapshot?.binaryControl).toBeUndefined();
     expect(snapshot?.binaryControlObservation).toBeUndefined();
-    expect(transport.getBinarySettleEvidenceByDeviceId(initial.id)).toBeUndefined();
     expect(snapshot?.capabilities).not.toContain('onoff');
     expect(transport.canTurnOnDevice(initial.id)).toBe(false);
 

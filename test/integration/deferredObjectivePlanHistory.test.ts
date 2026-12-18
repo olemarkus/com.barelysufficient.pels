@@ -44,7 +44,7 @@ import {
 import { toResolvedPlanHistoryEntry } from '../../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
 import { formatPlanHistoryObservedCoverage } from '../../packages/shared-domain/src/deferredPlanHistory';
 import {
-  isPersistedMeteredDeliveryState, type PersistedMeteredDeliveryState,
+  parsePersistedMeteredDeliveryState, type PersistedMeteredDeliveryState,
 } from '../../lib/objectives/deferredObjectives/planHistoryMeteredState';
 import { parseDeferredObjectivePlanHistory } from '../../lib/objectives/deferredObjectives/planHistorySettings';
 import { testLogger } from '../utils/testLogger';
@@ -1246,7 +1246,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     beforeRestart.observe([makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 65, preparation })],
       HOUR_MS, plans);
     expect(beforeRestart.flushIfDirty()).toBe(true);
-    expect(savedMeteredDelivery().filter(isPersistedMeteredDeliveryState)).toEqual([
+    expect(savedMeteredDelivery().filter((row) => parsePersistedMeteredDeliveryState(row) !== undefined)).toEqual([
       expect.objectContaining({ preparation }),
     ]);
 

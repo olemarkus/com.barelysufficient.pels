@@ -157,7 +157,8 @@ tracking modality chooses its draw, so the equivalent claim is:
 > at the rung's **nameplate** (`planningPowerW`), the price every capacity
 > decision puts on a rung, not its learned power.
 
-`resolveHighestStepWithinKw` enforces exactly that, and `claimForTrackingDevice`
+`resolveHighestSurplusStepWithinKw` enforces exactly that (for a charger, the
+nameplate scaled to the phases the car draws on), and `claimForTrackingDevice`
 subtracts the chosen rung from the running pool, so leg 3 (no two devices on the
 same surplus) survives with fractional reservation intact — and in fact improves:
 a fixed claimant reserves its whole highest-known draw and the remainder is

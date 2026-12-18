@@ -77,7 +77,6 @@ import type { CapacitySettings } from '../../packages/contracts/src/capacitySett
 const settingsLogger = getLogger('settings');
 const emitSettingsDebug = getDebugEmitter('settings', 'settings');
 export type PriceServiceLike = {
-  refreshGridTariffData: (forceRefresh?: boolean) => Promise<void>;
   refreshSpotPrices: (forceRefresh?: boolean) => Promise<void>;
   updateCombinedPrices: () => void;
   loadPriceOptimizationSettings: () => void;
@@ -512,34 +511,11 @@ function buildCapacitySettingsHandlers(deps: SettingsHandlerDeps): SettingsHandl
       // event to replace its previously committed turn_off default.
       deps.rebuildHomeRuntimePlansForModeChange();
     },
-    refresh_target_devices_snapshot: async () => {
-      await refreshSnapshotWithLog(deps, 'manual_snapshot_refresh');
-    },
   };
 }
 
 function buildPriceSettingsHandlers(deps: SettingsHandlerDeps): SettingsHandlerMap {
   return {
-    refresh_nettleie: async () => {
-      try {
-        await deps.priceService.refreshGridTariffData(true);
-      } catch (error) {
-        settingsLogger.error({
-          event: 'grid_tariff_refresh_failed',
-          err: normalizeError(error),
-        });
-      }
-    },
-    refresh_spot_prices: async () => {
-      try {
-        await deps.priceService.refreshSpotPrices(true);
-      } catch (error) {
-        settingsLogger.error({
-          event: 'spot_prices_refresh_failed',
-          err: normalizeError(error),
-        });
-      }
-    },
     [PRICE_SCHEME]: async () => {
       deps.syncGridTariffSelection();
       // A new source has nothing mirrored yet — on Homey Energy that means the

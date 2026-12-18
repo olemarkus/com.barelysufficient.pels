@@ -581,7 +581,10 @@ describe('Easee native charger current', () => {
       const deviceManager = createEaseeTransport(false);
       await deviceManager.refreshSnapshot({ includeLivePower: false, meterDeviceIds: [] });
 
-      expect(deviceManager.getChargerPhasePresets()).toEqual({ [EASEE_ID]: 'ev_charger_1_phase' });
+      expect(deviceManager.readChargerPhasePresets()).toEqual({
+        state: 'resolved',
+        presets: { [EASEE_ID]: 'ev_charger_1_phase' },
+      });
     } finally {
       restoreMockRestClient();
     }

@@ -159,8 +159,8 @@ const live = (index: number): number => 1100 + (index % 7);
 const frozen = (): number => 1100;
 
 /** The device list is re-read now, as the next scheduled refresh would. */
-const refreshDevices = (): void => {
-  mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
+const refreshDevices = (app: ReturnType<typeof createApp>): void => {
+  void app.refreshTargetDevicesSnapshot().catch(() => undefined);
 };
 
 describe('a whole-home meter frozen on one value (SDK-boundary e2e)', () => {
@@ -197,7 +197,7 @@ describe('a whole-home meter frozen on one value (SDK-boundary e2e)', () => {
     // reading stays on 1100 W. Five minutes of that is only a warning: the
     // banner and the widget date the reading from when it took its value.
     await charger.setCapabilityValue('measure_power', 7000);
-    refreshDevices();
+    refreshDevices(app);
     await poll(30, frozen);
     expect(turnedOff(putSpy)).toBe(false);
     const shown = await shownStamps(app);
@@ -220,22 +220,22 @@ describe('a whole-home meter frozen on one value (SDK-boundary e2e)', () => {
   it('counts a device whose power PELS reads through Homey Energy', async () => {
     const relay: Relay = { on: true };
     energy.devicesW = { [RELAY]: 0 };
-    const { putSpy } = await startApp([], relay);
+    const { putSpy, app } = await startApp([], relay);
     // A full device read picks up Homey Energy's figure: the heater is idle.
-    refreshDevices();
+    refreshDevices(app);
     await poll(6, live);
     await poll(90, frozen);
 
     // Its thermostat calls for heat: Homey Energy reports 3 kW, and the next
     // device read carries it. The whole-home reading stays on 1100 W.
     energy.devicesW = { [RELAY]: 3000 };
-    refreshDevices();
+    refreshDevices(app);
     await poll(70, frozen);
     expect(turnedOff(putSpy)).toBe(true);
   }, 60_000);
 
   it('owes a reading that freezes after a silence its own pass, though it dates from the same moment', async () => {
-    const { charger, putSpy } = await startApp();
+    const { charger, putSpy, app } = await startApp();
     await poll(6, live);
     // The reader stops answering, and the silence gets its fail-closed pass.
     await poll(66, () => null);
@@ -249,7 +249,7 @@ describe('a whole-home meter frozen on one value (SDK-boundary e2e)', () => {
     // same moment the silence dated from, and owed a pass of its own.
     const restoredFrom = putSpy.mock.calls.length;
     await charger.setCapabilityValue('measure_power', 7000);
-    refreshDevices();
+    refreshDevices(app);
     await poll(70, () => live(5));
     expect(turnedOff(putSpy, restoredFrom)).toBe(true);
   }, 60_000);
@@ -265,37 +265,37 @@ describe('a whole-home meter frozen on one value (SDK-boundary e2e)', () => {
     const plug = new MockDevice('flaky-plug', 'Flaky plug', ['onoff', 'measure_power'], 'socket');
     await plug.setCapabilityValue('onoff', true);
     await plug.setCapabilityValue('measure_power', 500);
-    const { charger, putSpy } = await startApp([plug]);
+    const { charger, putSpy, app } = await startApp([plug]);
     await poll(6, live);
     await poll(90, frozen);
     await charger.setCapabilityValue('measure_power', 7000);
-    refreshDevices();
+    refreshDevices(app);
     // A plug on a weak link drops off and comes back every three minutes; its
     // last reading stands while it is away, so the car's move keeps counting.
     for (let flap = 0; flap < 5; flap += 1) {
       plug.setAvailable(flap % 2 === 1);
-      refreshDevices();
+      refreshDevices(app);
       await poll(18, frozen);
     }
     expect(turnedOff(putSpy)).toBe(true);
   }, 60_000);
 
   it('judges a PV home at night, when its inverter covers nothing', async () => {
-    const { charger, putSpy } = await startApp([await pvInverter(0)]);
+    const { charger, putSpy, app } = await startApp([await pvInverter(0)]);
     await poll(6, live);
     await poll(90, frozen);
     await charger.setCapabilityValue('measure_power', 7000);
-    refreshDevices();
+    refreshDevices(app);
     await poll(70, frozen);
     expect(turnedOff(putSpy)).toBe(true);
   }, 60_000);
 
   it('never acts on a held reading while PV produces, which may be covering the load', async () => {
-    const { charger, putSpy } = await startApp([await pvInverter(2500)]);
+    const { charger, putSpy, app } = await startApp([await pvInverter(2500)]);
     await poll(6, live);
     await poll(90, frozen);
     await charger.setCapabilityValue('measure_power', 7000);
-    refreshDevices();
+    refreshDevices(app);
     await poll(80, frozen);
     expect(turnedOff(putSpy)).toBe(false);
   }, 60_000);
@@ -304,22 +304,22 @@ describe('a whole-home meter frozen on one value (SDK-boundary e2e)', () => {
     const battery = new MockDevice('home-battery', 'Home battery', ['measure_battery', 'measure_power'], 'battery');
     await battery.setCapabilityValue('measure_battery', 60);
     await battery.setCapabilityValue('measure_power', 0);
-    const { charger, putSpy } = await startApp([battery]);
+    const { charger, putSpy, app } = await startApp([battery]);
     await poll(6, live);
     await poll(90, frozen);
 
     await charger.setCapabilityValue('measure_power', 7000);
-    refreshDevices();
+    refreshDevices(app);
     await poll(80, frozen);
     expect(turnedOff(putSpy)).toBe(false);
   }, 60_000);
 
   it('never treats a steady 0 W as frozen: a feed that cannot express export reads 0 while exporting', async () => {
-    const { charger, putSpy } = await startApp();
+    const { charger, putSpy, app } = await startApp();
     await poll(6, live);
     // Exporting: the import-only feed sits at 0 while the load moves under it.
     await charger.setCapabilityValue('measure_power', 3000);
-    refreshDevices();
+    refreshDevices(app);
     await poll(140, () => 0);
     expect(turnedOff(putSpy)).toBe(false);
   }, 60_000);

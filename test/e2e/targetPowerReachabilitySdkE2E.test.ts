@@ -175,7 +175,7 @@ describe('EV target-power reachability (SDK-boundary e2e)', () => {
         emitCapabilityEvent: false,
         emitDeviceUpdate: false,
       });
-      mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
+      void app.refreshTargetDevicesSnapshot().catch(() => undefined);
       await drainPending();
       expect(putSpy).not.toHaveBeenCalledWith(WATER_HEATER_ONOFF_PATH, pelsCapabilityWrite(true));
 

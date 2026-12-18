@@ -444,36 +444,6 @@ export const clampToLowestActiveWhenFairnessLimited = (
   return lowestActiveStep.id;
 };
 
-/**
- * The highest ACTIVE rung whose nameplate power fits inside `budgetKw`, or
- * `null` when even the ladder floor does not fit. Off steps are never answered —
- * "no rung fits" is the caller's decision to make, and for the surplus allocator
- * it is exactly the question the floor policy settles.
- *
- * Nameplate, not the learned figure, for the reason in `resolveStepChangeKw`: a
- * rung is fitted into room at what it may draw, and a learned figure is only ever
- * at or below that.
- */
-export const resolveHighestStepWithinKw = (
-  // The same probe-or-device union as `getSteppedLoadProfileForDevice`: a bare
-  // `Pick<StepCapableDevice, 'steppedLoadProfile'>` is a weak type, which a
-  // non-stepped plan device does not satisfy.
-  device: SteppedDiscriminantProbe | PlanInputDevice | DevicePlanDevice,
-  budgetKw: number,
-): SteppedLoadStep | null => {
-  const profile = getSteppedLoadProfileForDevice(device);
-  if (!profile) return null;
-  if (!Number.isFinite(budgetKw)) return null;
-  let best: SteppedLoadStep | null = null;
-  for (const step of sortSteppedLoadSteps(profile.steps)) {
-    if (isSteppedLoadOffStep(profile, step.id)) continue;
-    if (step.planningPowerW <= 0) continue;
-    if (step.planningPowerW / 1000 > budgetKw) continue;
-    if (best === null || step.planningPowerW > best.planningPowerW) best = step;
-  }
-  return best;
-};
-
 export const getSteppedLoadNextRestoreStep = (
   device: Pick<StepCapableDevice, 'steppedLoadProfile'> & StepIdentityFields
   & MaximumStep & { currentState?: string; currentOn?: boolean },

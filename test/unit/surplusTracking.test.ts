@@ -1,7 +1,6 @@
 import { createPendingBinaryCommandStore } from '../../lib/observer/pendingBinaryCommands';
 // Unit tests for the surplus-TRACKING modality (the third, modulating absorber):
-// `resolveSurplusTrackingPosture` candidacy, the ladder helper
-// `resolveHighestStepWithinKw`, and the variable-claimant branch of
+// `resolveSurplusTrackingPosture` candidacy and the variable-claimant branch of
 // `resolveSurplusEligibility` — rung choice, the `commandableNow` zero-claim, the
 // stop decision, and the remainder a fixed claimant would have discarded.
 // Pure over (state, params) — `nowTs` is passed explicitly, so no clock is faked.
@@ -10,7 +9,6 @@ import { captureLogger } from '../utils/loggerCapture';
 import {
   resolveSurplusTrackingPosture,
 } from '../../lib/plan/planSurplusAbsorb';
-import { resolveHighestStepWithinKw } from '../../lib/plan/planSteppedLoad';
 import { applyPostSheddingHolds } from '../../lib/plan/planBuilderSurplus';
 import {
   SURPLUS_ABSORB_SETTLE_MS,
@@ -132,37 +130,6 @@ describe('resolveSurplusTrackingPosture — candidacy', () => {
     // unplugged-charger concern it carries is answered by `commandableNow` at the
     // allocator instead (see the claim tests below).
     expect(isCandidate()).toBe(true);
-  });
-});
-
-describe('resolveHighestStepWithinKw', () => {
-  const device = buildTracker();
-
-  it('answers the highest active rung whose admission power fits', () => {
-    expect(resolveHighestStepWithinKw(device, 2.5)?.id).toBe('medium');
-    expect(resolveHighestStepWithinKw(device, 3.0)?.id).toBe('max');
-  });
-
-  it('answers the floor rung when only it fits', () => {
-    expect(resolveHighestStepWithinKw(device, 1.3)?.id).toBe('low');
-  });
-
-  it('answers null below the floor — never the off rung', () => {
-    expect(resolveHighestStepWithinKw(device, 1.0)).toBeNull();
-    expect(resolveHighestStepWithinKw(device, 0)).toBeNull();
-  });
-
-  it('answers null for a non-finite budget rather than picking a rung', () => {
-    expect(resolveHighestStepWithinKw(device, Number.NaN)).toBeNull();
-  });
-
-  it('fits a rung at its nameplate, never a lower learned figure', () => {
-    // Production 2026-10-01: a charger's lowest rung had learned 0.79 kW from
-    // trickle samples against its nameplate. A 1.0 kW budget does not buy a rung
-    // that may draw 1.25 kW.
-    const learnedLow = buildTracker({ stepPowerCalibration: { low: 0.79 } });
-    expect(resolveHighestStepWithinKw(learnedLow, 1.0)).toBeNull();
-    expect(resolveHighestStepWithinKw(learnedLow, 1.25)?.id).toBe('low');
   });
 });
 

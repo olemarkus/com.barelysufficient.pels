@@ -530,20 +530,20 @@ test('a charger with neither built-in control nor a current-setting Flow has no 
   const writing = { writes: new Map([['charger', new Map([['available_installation_current', new Map([['f1', 'Night charge']])]])]]), evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {} };
   const clear = { writes: new Map(), evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {} };
 
-  expect(control.lacksCurrentRoute('charger')).toBe(true);
-  expect(control.lacksCurrentRoute('heater')).toBe(false);
+  expect(control.unusedBuiltInControl('charger', undefined)).toBe('not_set_up');
+  expect(control.unusedBuiltInControl('heater', undefined)).toBe('none');
   // The owner's Flow sets the current.
   control.acceptFlowFacts(writing);
-  expect(control.lacksCurrentRoute('charger')).toBe(false);
+  expect(control.unusedBuiltInControl('charger', undefined)).toBe('none');
   control.acceptFlowFacts(clear);
   // Built-in control sets it.
   await saveChargingCurrent(control, 'charger', selected);
-  expect(control.lacksCurrentRoute('charger')).toBe(false);
+  expect(control.unusedBuiltInControl('charger', undefined)).toBe('none');
   await saveChargingCurrent(control, 'charger', { method: 'flow', confirmation: 'none' });
-  expect(control.lacksCurrentRoute('charger')).toBe(true);
+  expect(control.unusedBuiltInControl('charger', undefined)).toBe('not_set_up');
   // A shared installation is left to the Flow that coordinates it.
   inventory.push({ ...zaptec(true), id: 'second', data: { id: 'second-id', installationId: 'installation' } });
-  expect(control.lacksCurrentRoute('charger')).toBe(false);
+  expect(control.unusedBuiltInControl('charger', undefined)).toBe('none');
 });
 
 test('a Flow holding built-in control back is named before an unfinished setup', () => {

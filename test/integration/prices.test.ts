@@ -54,6 +54,18 @@ vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
 // Helper to wait for async operations
 const flushPromises = () => new Promise((resolve) => process.nextTick(resolve));
 
+type PriceApp = ReturnType<typeof createApp>;
+
+/** The owner's Refresh prices: a forced fetch, its failure left to the page. */
+const refreshSpotPricesNow = (app: PriceApp): void => {
+  app.priceCoordinator.refreshSpotPrices(true).catch(() => undefined);
+};
+
+/** The owner's Refresh grid tariff: a forced fetch, its failure left to the page. */
+const refreshGridTariffNow = (app: PriceApp): void => {
+  app.priceCoordinator.refreshGridTariffData(true).catch(() => undefined);
+};
+
 
 type GridTariffRow = {
   dateKey: string;
@@ -321,7 +333,7 @@ describe('Spot price fetching', () => {
     await app.onInit();
 
     // Trigger spot price refresh
-    mockHomeyInstance.settings.set('refresh_spot_prices', Date.now());
+    refreshSpotPricesNow(app);
 
     // Allow async operations to complete
     await flushPromises();
@@ -365,7 +377,7 @@ describe('Spot price fetching', () => {
     mockHomeyInstance.api.clearRealtimeEvents();
 
     // Trigger spot price refresh
-    mockHomeyInstance.settings.set('refresh_spot_prices', Date.now());
+    refreshSpotPricesNow(app);
     await flushPromises();
 
     // Check that prices_updated event was emitted
@@ -413,7 +425,7 @@ describe('Spot price fetching', () => {
     const app = createApp();
     await app.onInit();
 
-    mockHomeyInstance.settings.set('refresh_spot_prices', Date.now());
+    refreshSpotPricesNow(app);
     await flushPromises();
 
     const combined = getStoredPriceCacheForTests('combined_prices') as CombinedPricesV2 | null;
@@ -446,7 +458,7 @@ describe('Spot price fetching', () => {
     const app = createApp();
     await app.onInit();
 
-    mockHomeyInstance.settings.set('refresh_spot_prices', Date.now());
+    refreshSpotPricesNow(app);
     await flushPromises();
 
     // Should not throw, prices should be absent or empty
@@ -471,7 +483,7 @@ describe('Spot price fetching', () => {
     await app.onInit();
 
     // Should not throw
-    mockHomeyInstance.settings.set('refresh_spot_prices', Date.now());
+    refreshSpotPricesNow(app);
     await flushPromises();
 
     // No prices stored due to error
@@ -502,7 +514,7 @@ describe('Spot price fetching', () => {
     const app = createApp();
     await app.onInit();
 
-    mockHomeyInstance.settings.set('refresh_spot_prices', Date.now());
+    refreshSpotPricesNow(app);
     await flushPromises();
 
     // Should use NO1 as default
@@ -822,7 +834,7 @@ describe('Grid tariff fetching', () => {
     await app.onInit();
 
     // Trigger grid tariff refresh
-    mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+    refreshGridTariffNow(app);
     await flushPromises();
 
     // Check that grid tariff data was stored
@@ -851,13 +863,13 @@ describe('Grid tariff fetching', () => {
     (httpRequestStub as Mock).mockResolvedValue({ ok: true, json: async () => mockNveGridTariffResponse });
     const app = createApp();
     await app.onInit();
-    mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+    refreshGridTariffNow(app);
     await flushPromises();
     expect(getStoredPriceCacheForTests('grid_tariff')).toHaveLength(6);
 
     mockHomeyInstance.settings.set('nettleie_fylke', '55');
     mockHomeyInstance.settings.set('nettleie_orgnr', '');
-    mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+    refreshGridTariffNow(app);
     await flushPromises();
 
     expect(getStoredPriceCacheForTests('grid_tariff')).toEqual([]);
@@ -875,12 +887,12 @@ describe('Grid tariff fetching', () => {
     // NVE answers the old company's request only after the owner moved county.
     let answerNve: (value: unknown) => void = () => undefined;
     (httpRequestStub as Mock).mockImplementation(() => new Promise((resolve) => { answerNve = resolve; }));
-    mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+    refreshGridTariffNow(app);
     await flushPromises();
     mockHomeyInstance.settings.set('nettleie_fylke', '55');
     mockHomeyInstance.settings.set('nettleie_orgnr', '');
     // The settings page refreshes the tariff after clearing the company.
-    mockHomeyInstance.settings.set('refresh_nettleie', Date.now() + 1);
+    refreshGridTariffNow(app);
     await flushPromises();
     // Tomorrow's tariff, asked for once today's arrives, is answered at once.
     (httpRequestStub as Mock).mockResolvedValue({ ok: true, json: async () => mockNveGridTariffResponse });
@@ -904,7 +916,7 @@ describe('Grid tariff fetching', () => {
     const app = createApp();
     await app.onInit();
 
-    mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+    refreshGridTariffNow(app);
     await flushPromises();
 
     // Fetch should not have been called
@@ -933,7 +945,7 @@ describe('Grid tariff fetching', () => {
     try {
       const app = createApp();
       await app.onInit();
-      mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+      refreshGridTariffNow(app);
       await flushPromises();
     } finally {
       setAllowConsoleError(false);
@@ -976,7 +988,7 @@ describe('Grid tariff fetching', () => {
     try {
       const app = createApp();
       await app.onInit();
-      mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+      refreshGridTariffNow(app);
       await flushPromises();
     } finally {
       setAllowConsoleError(false);
@@ -1008,7 +1020,7 @@ describe('Grid tariff fetching', () => {
     const app = createApp();
     await app.onInit();
 
-    mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+    refreshGridTariffNow(app);
     await flushPromises();
 
     // Check URL contains correct parameters
@@ -1052,7 +1064,7 @@ describe('Grid tariff fetching', () => {
       requestedDates.length = 0;
       (httpRequestStub as Mock).mockClear();
 
-      mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+      refreshGridTariffNow(app);
       await flushPromises();
 
       // Tomorrow is asked for once, with no earlier-date fallback of its own.
@@ -1088,7 +1100,7 @@ describe('Grid tariff fetching', () => {
         });
         const app = createApp();
         await app.onInit();
-        if (forced) mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+        if (forced) refreshGridTariffNow(app);
         await flushPromises();
       } finally {
         global.Date = originalDate;
@@ -1189,7 +1201,7 @@ tariffer:
             app = createApp();
             await app.onInit();
           }
-          mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+          refreshGridTariffNow(app);
           await flushPromises();
         }
       } finally {
@@ -1345,7 +1357,7 @@ tariffer:
         (httpRequestStub as Mock).mockImplementation(() => Promise.resolve(liveFile()));
         const app = createApp();
         await app.onInit();
-        mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+        refreshGridTariffNow(app);
         await flushPromises();
 
         // Monday: the periodic refresh waits on a fetch that will fail; the
@@ -1357,7 +1369,7 @@ tariffer:
         const periodic = app.priceCoordinator.refreshGridTariffData();
         await flushPromises();
         (httpRequestStub as Mock).mockImplementation(() => Promise.resolve(liveFile()));
-        mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+        refreshGridTariffNow(app);
         await flushPromises();
         failSlowFetch(textResponse('tariffer: {flow: map}'));
         await periodic;
@@ -1446,7 +1458,7 @@ tariffer:
       requestedDates.length = 0;
       (httpRequestStub as Mock).mockClear();
 
-      mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
+      refreshGridTariffNow(app);
       await flushPromises();
 
       expect(requestedDates).toEqual([today, yesterday, week, month]);

@@ -87,6 +87,8 @@ type Home = {
   netW: () => number;
   /** Advance poll by poll, letting the battery and the pump follow what PELS wrote. */
   advance: (polls: number) => Promise<void>;
+  /** Re-read the device list, as the settings UI's device refresh does. */
+  refreshDevices: () => void;
 };
 
 const readW = (device: MockDevice): number => {
@@ -155,8 +157,8 @@ const startHome = async (solarW: number, surplusWilling = true, charge: BatteryC
       changed = true;
     }
     // This spec leaves the live feed unconnected; publish the changed readings
-    // through the same refresh seam the settings UI uses.
-    if (changed) mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
+    // through the same device refresh the settings UI asks for.
+    if (changed) void app.refreshTargetDevicesSnapshot().catch(() => undefined);
   };
   return {
     battery,
@@ -165,6 +167,7 @@ const startHome = async (solarW: number, surplusWilling = true, charge: BatteryC
     events,
     setSolarW: (watts) => { solar = watts; },
     netW,
+    refreshDevices: () => { void app.refreshTargetDevicesSnapshot().catch(() => undefined); },
     advance: async (polls) => {
       // The devices answer half a reading after the meter, as real ones lag.
       for (let poll = 0; poll < polls; poll += 1) {
@@ -215,7 +218,7 @@ describe('home battery charging from surplus (SDK-boundary e2e)', () => {
     const home = await startHome(0, true, 'exporting');
     await home.advance(12);
     home.battery.setAvailable(false);
-    mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
+    home.refreshDevices();
     await home.advance(24);
 
     expect(home.netW()).toBeLessThan(-PUMP_W);

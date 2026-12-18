@@ -817,7 +817,8 @@ describe('ObservedDeviceStateProjection apply guard', () => {
     it('a refresh prunes devices absent from the batch', () => {
         const p = new ObservedDeviceStateProjection();
         p.applyRefresh(refreshEvent(['dev1', 'dev2']));
-        expect(p.getAllObservedStates().map((o) => o.id).sort()).toEqual(['dev1', 'dev2']);
+        expect(p.getObservedState('dev1')).toBeDefined();
+        expect(p.getObservedState('dev2')).toBeDefined();
         p.applyRefresh(refreshEvent(['dev1']));
         expect(p.getObservedState('dev2')).toBeUndefined();
         expect(p.getObservedState('dev1')).toBeDefined();

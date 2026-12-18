@@ -3016,7 +3016,9 @@ describe('HomeMembershipService — positive ownership readiness', () => {
 
     service.recompute();
     const generation = service.getObservedOwnershipGeneration();
-    expect(service.commitPreparedOwnershipGeneration(generation)).toBe(true);
+    // Main's recovery opens the prepared generation, reconciles, then completes it.
+    expect(service.beginPreparedOwnershipGenerationApplication(generation)).toBe(true);
+    expect(service.completePreparedOwnershipGenerationApplication(generation)).toBe(true);
     expect(resolveSmartTaskHomeScope(ctx, 'd-moving')).toBe('main');
     expect(buildStarvedRescueDevices(ctx)).toEqual([
       expect.objectContaining({

@@ -409,7 +409,7 @@ describe('Per-home capacity bundles (SDK-boundary e2e)', () => {
     // bundle's `applyMembershipReadyEdge` from the zone-tree-commit transition,
     // not from sample arrival).
     meterState.failZones = false;
-    mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
+    void app.refreshTargetDevicesSnapshot().catch(() => undefined);
     await advancePollsUntil(() => wasCalledWith(putSpy, ONOFF_CAP('device-sub'), false));
   }, 30_000);
 
@@ -439,7 +439,7 @@ describe('Per-home capacity bundles (SDK-boundary e2e)', () => {
     // control loops under their actual owners: Main sheds only device-main and
     // the Annex bundle sheds device-sub.
     meterState.failZones = false;
-    mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
+    void app.refreshTargetDevicesSnapshot().catch(() => undefined);
     await advancePollsUntil(() => (
       wasCalledWith(putSpy, ONOFF_CAP('device-main'), false)
       && wasCalledWith(putSpy, ONOFF_CAP('device-sub'), false)

@@ -142,6 +142,9 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
   };
 };
 
+/** The sub-homes with a live runtime bundle. */
+const liveHomeIds = (rig: Rig): string[] => rig.registry.getLiveBundles().map((bundle) => bundle.homeId);
+
 const diagnosticsFor = (registry: HomeRuntimeRegistry, homeId: string) => {
   const entry = registry.getDiagnostics().find((diag) => diag.homeId === homeId);
   if (!entry) throw new Error(`no bundle diagnostics for ${homeId}`);
@@ -203,7 +206,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     writeHomesConfig({ subHomes: [HOME_A, HOME_B] });
     rig.registry.reconcile();
     await drainPending();
-    expect(rig.registry.getBundleHomeIds().sort()).toEqual(['h_a', 'h_b']);
+    expect(liveHomeIds(rig).sort()).toEqual(['h_a', 'h_b']);
     expect(rig.registry.getMeterDeviceIds().sort()).toEqual(['m-a', 'm-b']);
 
     // Meter identity change replaces the runtime under the same homeId.
@@ -211,7 +214,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
       subHomes: [{ ...HOME_A, meterDeviceId: 'm-a2' }, HOME_B],
     });
     rig.registry.reconcile();
-    expect(rig.registry.getBundleHomeIds().sort()).toEqual(['h_a', 'h_b']);
+    expect(liveHomeIds(rig).sort()).toEqual(['h_a', 'h_b']);
     expect(rig.registry.getMeterDeviceIds().sort()).toEqual(['m-a2', 'm-b']);
 
     // Removal tears the bundle down and its pending startup prune with it.
@@ -219,7 +222,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     writeHomesConfig({ subHomes: [HOME_B] });
     rig.registry.reconcile();
     await drainPending();
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_b']);
+    expect(liveHomeIds(rig)).toEqual(['h_b']);
     expect(rig.ctx.timers.has('home:h_a:trackerPruneInitial')).toBe(false);
     expect(rig.ctx.timers.has('home:h_b:trackerPruneInitial')).toBe(true);
   });
@@ -228,13 +231,13 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     writeHomesConfig({ subHomes: [HOME_A] });
     rig.registry.reconcile();
     await drainPending();
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
 
     // Junk blob with the written-before marker set → the store classifies
     // 'suspect'; the registry must keep the current bundles.
     mockHomeyInstance.settings.set('homes_config', 'garbage');
     rig.registry.reconcile();
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
   });
 
   it('retries a transient homes-config read until the desired runtime is reconciled', async () => {
@@ -431,7 +434,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     await drainPending();
 
     expect(() => rig.registry.onHomeScopedSettingChanged(CAPACITY_LIMIT_KW, 'h_ghost')).not.toThrow();
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
 
     // A suffixed write racing ahead of the homes_config handler: the
     // dirty-mark reconcile picks the new home up from the registry.
@@ -439,7 +442,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     mockHomeyInstance.settings.set(`${CAPACITY_LIMIT_KW}:h_b`, 4);
     rig.registry.onHomeScopedSettingChanged(CAPACITY_LIMIT_KW, 'h_b');
     await drainPending();
-    expect(rig.registry.getBundleHomeIds().sort()).toEqual(['h_a', 'h_b']);
+    expect(liveHomeIds(rig).sort()).toEqual(['h_a', 'h_b']);
     expect(diagnosticsFor(rig.registry, 'h_b').capacityScalars.limitKw).toBe(4);
   });
 
@@ -470,7 +473,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     writeHomesConfig({ subHomes: [HOME_A, HOME_B] });
     rig.registry.reconcile();
     await drainPending();
-    expect(rig.registry.getBundleHomeIds().sort()).toEqual(['h_a', 'h_b']);
+    expect(liveHomeIds(rig).sort()).toEqual(['h_a', 'h_b']);
     expect(diagnosticsFor(rig.registry, 'h_b').lastDeviceControlledMs).toEqual({});
     expect(rig.ctx.getTrackerStore().load('h_b')).toBeNull();
     rig.registry.routeMeterReadings({ 'm-b': 300 }, Date.now());
@@ -506,14 +509,14 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     rig.registry.reconcile();
 
     // Nothing was written over accounting the process could not read.
-    expect(rig.registry.getBundleHomeIds()).toEqual([]);
+    expect(liveHomeIds(rig)).toEqual([]);
     expect(saveSpy).not.toHaveBeenCalled();
 
     readsFail = false;
     await vi.advanceTimersByTimeAsync(1_000);
     await drainPending();
 
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     const recovered = storedTrackerFor(rig.ctx, 'h_a');
     expect(recovered.lastTimestamp).toBe(trackerState.lastTimestamp);
     expect(recovered.lastPowerW).toBe(trackerState.lastPowerW);
@@ -537,7 +540,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     rig.registry.reconcile();
     await drainPending();
 
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     expect(diagnosticsFor(rig.registry, 'h_a').lastMeterPowerKw).toBeNull();
     const repaired = storedTrackerFor(rig.ctx, 'h_a');
     expect(repaired.meterIdentity).toEqual({
@@ -569,14 +572,14 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     rig.registry.reconcile();
 
     // Not repaired: the store holds the old meter's tracker verbatim.
-    expect(rig.registry.getBundleHomeIds()).toEqual([]);
+    expect(liveHomeIds(rig)).toEqual([]);
     expect(rig.ctx.getTrackerStore().load('h_a')).toEqual(oldState);
 
     storeWrites.recover();
     await vi.advanceTimersByTimeAsync(1_000);
     await drainPending();
 
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     const repaired = storedTrackerFor(rig.ctx, 'h_a');
     expect(repaired.meterIdentity?.powerSource).toBe('homey_energy');
     expect(repaired.lastTimestamp).toBeUndefined();
@@ -1005,7 +1008,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     // Teardown BEFORE the debounce window elapses: the pending persist flushes.
     rig.registry.teardownAll();
     await drainPending();
-    expect(rig.registry.getBundleHomeIds()).toEqual([]);
+    expect(liveHomeIds(rig)).toEqual([]);
     expect(storedTrackerFor(rig.ctx, 'h_a').lastTimestamp).toBe(sampleTs);
     expect(rig.ctx.timers.has('home:h_a:powerTrackerSave')).toBe(false);
     expect(rig.ctx.timers.has('home:h_a:trackerPruneInterval')).toBe(false);
@@ -1309,7 +1312,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     heldGate.release('snapshot_ready');
     await drainPending();
 
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     expect(mockHomeyInstance.flow._triggerCardTriggers.capacity_shortfall).toBeUndefined();
   });
 
@@ -1357,7 +1360,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     // CapacityGuard has latched the enter, but one unavailable adapter read
     // temporarily fenced the global side effect. The live runtime is still the
     // same authoritative Homey Energy epoch, so this is retained, not dropped.
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     expect(getTriggerCard).not.toHaveBeenCalledWith('capacity_shortfall');
     expect(capacityShortfallTrigger).not.toHaveBeenCalled();
     expect(rig.ctx.timers.has('home:h_a:shortfallSideEffectRetry')).toBe(true);
@@ -1405,7 +1408,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     writeHomesConfig({ subHomes: [{ ...HOME_A, name: 'Loft' }] });
     rig.registry.reconcile();
     await drainPending();
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
 
     rig.registry.routeMeterReadings({ 'm-a': 50_000 }, Date.now());
     await drainPending();
@@ -1726,14 +1729,14 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
 
       // Raw source is Homey Energy again, but failed safety persistence keeps
       // every old runtime torn down and the latest generation unauthorized.
-      expect(rig.registry.getBundleHomeIds()).toEqual([]);
+      expect(liveHomeIds(rig)).toEqual([]);
       expect(rig.registry.getMeterDeviceIds()).toEqual([]);
 
       storeWrites.recover();
       await vi.advanceTimersByTimeAsync(1_000);
       await drainPending();
 
-      expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+      expect(liveHomeIds(rig)).toEqual(['h_a']);
       expect(rig.registry.getMeterDeviceIds()).toEqual(['m-a']);
       expect(diagnosticsFor(rig.registry, 'h_a').lastMeterPowerKw).toBeNull();
       expect(diagnosticsFor(rig.registry, 'h_a').dryRunEffective).toBe(false);
@@ -1766,7 +1769,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     await vi.advanceTimersByTimeAsync(1_000);
     await drainPending();
 
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     expect(diagnosticsFor(rig.registry, 'h_a').dryRunEffective).toBe(false);
     rig.registry.routeMeterReadings({ 'm-a': 2_500 }, Date.now());
     await drainPending();
@@ -1799,7 +1802,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     rig.registry.onPowerSourceChanged();
 
     expect(missingSourceReads).toBeGreaterThanOrEqual(2);
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     expect(diagnosticsFor(rig.registry, 'h_a').dryRunEffective).toBe(true);
     rig.registry.routeMeterReadings({ 'm-a': 2_500 }, Date.now() + 10_000);
     await drainPending();
@@ -1812,7 +1815,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     await vi.advanceTimersByTimeAsync(1_000);
     await drainPending();
 
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     expect(diagnosticsFor(rig.registry, 'h_a').dryRunEffective).toBe(false);
     expect(diagnosticsFor(rig.registry, 'h_a').lastMeterPowerKw).toBeNull();
     const recovered = storedTrackerFor(rig.ctx, 'h_a');
@@ -1840,7 +1843,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
 
     // Removal closes every live surface immediately, but keeps the failed
     // reset as a hidden tombstone rather than losing the retry seam.
-    expect(rig.registry.getBundleHomeIds()).toEqual([]);
+    expect(liveHomeIds(rig)).toEqual([]);
     expect(rig.registry.getMeterDeviceIds()).toEqual([]);
     expect(storedTrackerFor(rig.ctx, 'h_a').lastTimestamp).toBe(oldSampleTs);
 
@@ -1851,13 +1854,13 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
 
     // Reusing the homeId cannot construct a new-meter runtime from the old
     // meter's timestamp while the safety write is still failing.
-    expect(rig.registry.getBundleHomeIds()).toEqual([]);
+    expect(liveHomeIds(rig)).toEqual([]);
     expect(rig.registry.getMeterDeviceIds()).toEqual([]);
 
     storeWrites.recover();
     rig.registry.reconcile();
 
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     expect(rig.registry.getMeterDeviceIds()).toEqual(['m-a2']);
     const persisted = storedTrackerFor(rig.ctx, 'h_a');
     expect(persisted.lastTimestamp).toBeUndefined();
@@ -1909,7 +1912,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
 
     // No replacement may hydrate the prior meter's timestamp. The old bundle
     // is torn down and hidden from every live routing/actuation surface.
-    expect(rig.registry.getBundleHomeIds()).toEqual([]);
+    expect(liveHomeIds(rig)).toEqual([]);
     expect(rig.registry.getMeterDeviceIds()).toEqual([]);
     expect(storedTrackerFor(rig.ctx, 'h_a').lastTimestamp).toBe(oldSampleTs);
 
@@ -1917,7 +1920,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     await vi.advanceTimersByTimeAsync(1_000);
     await drainPending();
 
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
     expect(rig.registry.getMeterDeviceIds()).toEqual(['m-a2']);
     const persisted = storedTrackerFor(rig.ctx, 'h_a');
     expect(persisted.lastTimestamp).toBeUndefined();

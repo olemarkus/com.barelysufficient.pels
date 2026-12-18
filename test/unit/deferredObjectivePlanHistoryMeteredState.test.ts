@@ -2,7 +2,6 @@
 // progress, hour-start bookings): the boundary that resolves a saved row (including rows saved by an
 // older build) into the state the plan-history recorder restores after a restart.
 import {
-  isPersistedMeteredDeliveryState,
   type MeteredRunCommitment,
   migrateMeteredDeliveryState,
   parsePersistedMeteredDeliveryState,
@@ -36,13 +35,13 @@ it('canonicalizes preparation provenance at the restore boundary', () => {
   expect(parsePersistedMeteredDeliveryState({ ...raw, deadlineAtMs: 7 * HOUR_MS })).toBeUndefined();
 });
 
-describe('isPersistedMeteredDeliveryState hour-start bookings', () => {
+describe('parsePersistedMeteredDeliveryState hour-start bookings', () => {
   it('accepts a row with hour-start bookings, zero bookings included', () => {
-    expect(isPersistedMeteredDeliveryState(state())).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(state())).toBeDefined();
   });
 
   it('accepts a row with no hour recorded yet', () => {
-    expect(isPersistedMeteredDeliveryState(state({ hourStartBookings: [] }))).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(state({ hourStartBookings: [] }))).toBeDefined();
   });
 
   it.each<[string, Record<string, unknown>]>([
@@ -53,18 +52,18 @@ describe('isPersistedMeteredDeliveryState hour-start bookings', () => {
     ['hour-start bookings that are not a list', { hourStartBookings: {} }],
     ['missing hour-start bookings', { hourStartBookings: undefined }],
   ])('rejects %s', (_label, overrides) => {
-    expect(isPersistedMeteredDeliveryState({ ...state(), ...overrides })).toBe(false);
+    expect(parsePersistedMeteredDeliveryState({ ...state(), ...overrides })).toBeUndefined();
   });
 });
 
 describe('a run saved with the retired device idle evidence', () => {
   it('still loads, whatever the retired field holds', () => {
-    expect(isPersistedMeteredDeliveryState({
+    expect(parsePersistedMeteredDeliveryState({
       ...state(),
       deviceIdleEvidence: {
         firstIdleAtMs: HOUR_MS, lastAcceptedAtMs: 2 * HOUR_MS, permittedIdleMs: -1, planningSpeedKw: 2,
       },
-    })).toBe(true);
+    })).toBeDefined();
   });
 });
 
@@ -73,28 +72,28 @@ describe('migrateMeteredDeliveryState hour-start bookings', () => {
     const { version: _version, hourStartBookings: _bookings, ...legacy } = state();
     const migrated = migrateMeteredDeliveryState(legacy);
     expect(migrated).toEqual({ ...legacy, version: 1, hourStartBookings: [] });
-    expect(isPersistedMeteredDeliveryState(migrated)).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(migrated)).toBeDefined();
   });
 
   it('keeps saved bookings as written and leaves a malformed list for the validator', () => {
     expect((migrateMeteredDeliveryState(state()) as PersistedMeteredDeliveryState).hourStartBookings)
       .toEqual(state().hourStartBookings);
     const malformed = migrateMeteredDeliveryState({ ...state(), hourStartBookings: 'none' });
-    expect(isPersistedMeteredDeliveryState(malformed)).toBe(false);
+    expect(parsePersistedMeteredDeliveryState(malformed)).toBeUndefined();
   });
 });
 
-describe('isPersistedMeteredDeliveryState commitment and start progress', () => {
+describe('parsePersistedMeteredDeliveryState commitment and start progress', () => {
   it.each<[string, MeteredRunCommitment]>([
     ['learning', { kind: 'learning', startProgressValue: 50 }],
     ['known', { kind: 'known', kwh: 3 }],
     ['unknown', { kind: 'unknown' }],
   ])('accepts a %s commitment', (_label, commitment) => {
-    expect(isPersistedMeteredDeliveryState(state({ commitment }))).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(state({ commitment }))).toBeDefined();
   });
 
   it('accepts a run saved before any trusted progress reading', () => {
-    expect(isPersistedMeteredDeliveryState(state({ startProgressValue: null }))).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(state({ startProgressValue: null }))).toBeDefined();
   });
 
   it.each<[string, Record<string, unknown>]>([
@@ -107,7 +106,7 @@ describe('isPersistedMeteredDeliveryState commitment and start progress', () => 
     ['a missing start progress', { startProgressValue: undefined }],
     ['a non-numeric start progress', { startProgressValue: 'fifty' }],
   ])('rejects %s', (_label, overrides) => {
-    expect(isPersistedMeteredDeliveryState({ ...state(), ...overrides })).toBe(false);
+    expect(parsePersistedMeteredDeliveryState({ ...state(), ...overrides })).toBeUndefined();
   });
 });
 
@@ -116,7 +115,7 @@ describe('migrateMeteredDeliveryState commitment and start progress', () => {
     const { version: _version, startProgressValue: _start, ...legacy } = state();
     const migrated = migrateMeteredDeliveryState(legacy);
     expect(migrated).toEqual({ ...legacy, version: 1, startProgressValue: null });
-    expect(isPersistedMeteredDeliveryState(migrated)).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(migrated)).toBeDefined();
   });
 
   it('keeps a saved unknown commitment unknown and a saved learning one learning', () => {
@@ -136,17 +135,17 @@ describe('metered delivery completion snapshot', () => {
   };
 
   it('accepts legacy rows and round-trips a valid completion', () => {
-    expect(isPersistedMeteredDeliveryState(state())).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(state())).toBeDefined();
     const current = state({ completion });
-    expect(isPersistedMeteredDeliveryState(current)).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(current)).toBeDefined();
     expect(migrateMeteredDeliveryState(current)).toEqual(current);
   });
 
   it.each([Number.NaN, -1, 7 * HOUR_MS])('drops invalid completion time %s without losing delivery', (metAtMs) => {
     const current = state({ deliveredKWh: 4, completion: { ...completion, metAtMs } });
-    expect(isPersistedMeteredDeliveryState(current)).toBe(false);
+    expect(parsePersistedMeteredDeliveryState(current)).toBeUndefined();
     const migrated = migrateMeteredDeliveryState(current);
-    expect(isPersistedMeteredDeliveryState(migrated)).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(migrated)).toBeDefined();
     expect(migrated).toEqual(state({ deliveredKWh: 4 }));
   });
 });
@@ -162,7 +161,7 @@ describe('metered delivery interval migration', () => {
       hourStartBookings: [{ atMs: HOUR_MS, bookedKWh: 2 }],
     };
     const migrated = migrateMeteredDeliveryState(legacy);
-    expect(isPersistedMeteredDeliveryState(migrated)).toBe(true);
+    expect(parsePersistedMeteredDeliveryState(migrated)).toBeDefined();
     expect(migrated).toMatchObject({
       version: 1, deliveredKWh: 1.25, totalCost: -0.75,
       hourlyContributions: [{ atMs: HOUR_MS, endsAtMs: 2 * HOUR_MS }],
@@ -178,10 +177,10 @@ describe('metered delivery interval migration', () => {
       hourStartBookings: [{ atMs: HOUR_MS, endsAtMs: HOUR_MS * 1.25, bookedKWh: 0.5 }],
     });
     expect(migrateMeteredDeliveryState(current)).toEqual(current);
-    expect(isPersistedMeteredDeliveryState(current)).toBe(true);
-    expect(isPersistedMeteredDeliveryState(migrateMeteredDeliveryState({ ...current, version: 2 }))).toBe(false);
-    expect(isPersistedMeteredDeliveryState(migrateMeteredDeliveryState({
+    expect(parsePersistedMeteredDeliveryState(current)).toBeDefined();
+    expect(parsePersistedMeteredDeliveryState(migrateMeteredDeliveryState({ ...current, version: 2 }))).toBeUndefined();
+    expect(parsePersistedMeteredDeliveryState(migrateMeteredDeliveryState({
       ...current, hourStartBookings: [{ atMs: HOUR_MS, bookedKWh: 0.5 }],
-    }))).toBe(false);
+    }))).toBeUndefined();
   });
 });

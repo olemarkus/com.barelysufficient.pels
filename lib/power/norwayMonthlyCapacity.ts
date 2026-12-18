@@ -4,9 +4,9 @@ import type {
 import type { NorwayCapacityTariff } from '../../packages/contracts/src/norwayCapacityTariff';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import {
-  getDateKeyInTimeZone, getDateKeyStartMs, shiftDateKey,
+  getDateKeyInTimeZone, shiftDateKey,
 } from '../../packages/shared-domain/src/utils/dateUtils';
-import { NORWAY_BILLING_ZONE, norwayMonthKey, type NorwayMonthHistory } from './norwayMonthlyCapacityHistory';
+import { NORWAY_BILLING_ZONE, type NorwayMonthHistory } from './norwayMonthlyCapacityHistory';
 
 const BUFFER_KW = 0.05;
 const topThree = (values: readonly number[]): number[] => [...values].sort((a, b) => b - a).slice(0, 3);
@@ -29,11 +29,6 @@ const futurePeakSum = (month: NorwayMonthHistory, nowMs: number, candidate: numb
   }
   return sum(topThree(values));
 };
-
-/** Oslo-month start, including its daylight-saving offset. */
-export const norwayMonthStartMs = (nowMs: number): number => (
-  getDateKeyStartMs(`${norwayMonthKey(nowMs)}-01`, NORWAY_BILLING_ZONE)
-);
 
 const safeCandidate = (
   month: NorwayMonthHistory, ceiling: number | undefined,

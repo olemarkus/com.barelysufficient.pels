@@ -5,15 +5,11 @@ import { DeviceOverridePlanInputs } from '../../lib/overrides/deviceOverrides';
 import type { SettingsHandlerDeps } from '../../lib/utils/settingsHandlers';
 
 /** The price service as the settings handler drives it, every operation an inert spy. */
-export const settingsHandlerPriceServiceDouble = (
-  overrides: Partial<SettingsHandlerDeps['priceService']> = {},
-): SettingsHandlerDeps['priceService'] => ({
-  refreshGridTariffData: vi.fn().mockResolvedValue(undefined),
+const settingsHandlerPriceServiceDouble = (): SettingsHandlerDeps['priceService'] => ({
   refreshSpotPrices: vi.fn().mockResolvedValue(undefined),
   updateCombinedPrices: vi.fn(),
   loadPriceOptimizationSettings: vi.fn(),
   updatePriceOptimizationEnabled: vi.fn(),
-  ...overrides,
 });
 
 /**
