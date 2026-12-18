@@ -19,7 +19,6 @@ import {
 import {
   buildFlowEntries,
   buildPricesByHourFromPeriods,
-  DEFAULT_PERIOD_MINUTES,
   getFlowPricePayload,
   type FlowPricePayload,
   type FlowPricePeriod,
@@ -34,7 +33,7 @@ import type {
 import type { ApiPort, SettingsPort } from '../ports/homeyRuntime';
 import { EXPORT_PRICE_ENABLED, EXPORT_PRICE_SOURCE, POWERHOUR_DEVICE_ID } from '../utils/settingsKeys';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
-import { toHourlyPeriods } from './hourlyPriceProjection';
+import { toStoredDayPeriods } from './hourlyPriceProjection';
 import type { CombinedPricePeriod, PriceScheme } from './priceTypes';
 import {
   fetchPowerhourPrices,
@@ -235,16 +234,8 @@ const buildDayPayload = (
 ): FlowPricePayload | null => {
   if (periods.length === 0) return null;
   const pricesByHour = buildPricesByHourFromPeriods(periods, timeZone);
-  const pricesBySlot = toHourlyPeriods(periods, timeZone);
-  const isSubHourly = periods.some((period) => period.durationMinutes < DEFAULT_PERIOD_MINUTES);
-  if (pricesBySlot.length === 0 && Object.keys(pricesByHour).length === 0) return null;
-  return {
-    dateKey,
-    pricesByHour,
-    pricesBySlot: pricesBySlot.length > 0 ? pricesBySlot : undefined,
-    pricesByPeriod: isSubHourly ? periods : undefined,
-    updatedAt: now.toISOString(),
-  };
+  if (Object.keys(pricesByHour).length === 0) return null;
+  return { dateKey, pricesByHour, ...toStoredDayPeriods(periods, timeZone), updatedAt: now.toISOString() };
 };
 
 /**

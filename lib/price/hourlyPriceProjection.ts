@@ -1,6 +1,8 @@
 import { getHourStartInTimeZone } from '../utils/hourBuckets';
 import type { CombinedHourlyPrice } from './priceTypes';
-import type { FlowPricePeriod } from '../../packages/shared-domain/src/price/flowPriceUtils';
+import {
+  DEFAULT_PERIOD_MINUTES, type FlowPricePayload, type FlowPricePeriod,
+} from '../../packages/shared-domain/src/price/flowPriceUtils';
 
 const HOUR_MINUTES = 60;
 type HourCoverage = 'partial' | 'complete';
@@ -94,3 +96,19 @@ export const toHourlyPrices = (
     ...(typeof exportPrice === 'number' ? { exportPrice } : {}),
   }))
 );
+
+/**
+ * A stored day's periods, under the one field its readers take them from: the
+ * source's own `pricesByPeriod` when any period is shorter than an hour, else
+ * the hourly `pricesBySlot`. Every build that reads these rows prefers
+ * `pricesByPeriod` (`buildFlowEntries`), so a sub-hourly day carries no hourly
+ * copy of itself.
+ */
+export const toStoredDayPeriods = (
+  periods: FlowPricePeriod[],
+  timeZone: string,
+): Pick<FlowPricePayload, 'pricesBySlot' | 'pricesByPeriod'> => {
+  if (periods.some((period) => period.durationMinutes < DEFAULT_PERIOD_MINUTES)) return { pricesByPeriod: periods };
+  const pricesBySlot = toHourlyPeriods(periods, timeZone);
+  return pricesBySlot.length > 0 ? { pricesBySlot } : {};
+};

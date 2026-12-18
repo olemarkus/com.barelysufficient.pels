@@ -58,7 +58,7 @@ describe('Homey energy price fetch', () => {
 
   // An older app build reinstalled over a payload written here reads
   // `pricesBySlot`, which has always meant one entry per local hour.
-  it('keeps the hourly series an older build would read', () => {
+  it('stores a 15-minute zone\'s periods without an hourly copy, keeping the hour map', () => {
     const intervals = buildIntervals(localMidnightUtcMs, [1, 3, 5, 7], 15);
     const result = normalizeHomeyEnergyPrices({
       response: { priceInterval: '15', pricesPerInterval: intervals, priceUnit: 'NOK' },
@@ -66,9 +66,9 @@ describe('Homey energy price fetch', () => {
       timeZone,
     });
 
-    expect(result.payload?.pricesBySlot).toEqual([
-      { startsAt: new Date(localMidnightUtcMs).toISOString(), totalPrice: 4, durationMinutes: 60 },
-    ]);
+    expect(result.payload).not.toHaveProperty('pricesBySlot');
+    expect(result.payload?.pricesByPeriod).toHaveLength(4);
+    expect(result.payload?.pricesByHour).toEqual({ 0: 4 });
   });
 
   it('writes no separate period series for an hourly zone', () => {

@@ -5,7 +5,7 @@ import {
   type FlowPricePeriod,
   type FlowPricePayload,
 } from '../../packages/shared-domain/src/price/flowPriceUtils';
-import { toHourlyPeriods } from './hourlyPriceProjection';
+import { toStoredDayPeriods } from './hourlyPriceProjection';
 import {
   HomeyEnergyApi,
   HomeyEnergyPriceDocument,
@@ -124,23 +124,18 @@ export const normalizeHomeyEnergyPrices = (params: {
   const dateKey = getDateKeyInTimeZone(date, timeZone);
   const intervalMinutes = resolveIntervalMinutes(doc);
   const periods = buildPricePeriods(doc.pricesPerInterval, timeZone, dateKey, intervalMinutes);
-  // Three views of one day, because they answer to different readers:
+  // Two views of one day, because they answer to different readers:
   // `pricesByHour` is the clock-hour map the owner's missing-hour diagnostics
-  // use, `pricesBySlot` is the hourly series this key has always held (an older
-  // app build reinstalled over this payload reads it and is right), and
-  // `pricesByPeriod` carries the source's own periods when they are finer.
+  // use, and the periods are the source's own (`toStoredDayPeriods`).
   const pricesByHour = buildPricesByHourFromPeriods(periods, timeZone);
-  const pricesBySlot = toHourlyPeriods(periods, timeZone);
-  const isSubHourly = periods.some((period) => period.durationMinutes < DEFAULT_PERIOD_MINUTES);
-  if (pricesBySlot.length === 0 && Object.keys(pricesByHour).length === 0) {
+  if (Object.keys(pricesByHour).length === 0) {
     return { payload: null, intervalMinutes, priceUnit };
   }
   return {
     payload: {
       dateKey,
       pricesByHour,
-      pricesBySlot: pricesBySlot.length > 0 ? pricesBySlot : undefined,
-      pricesByPeriod: isSubHourly ? periods : undefined,
+      ...toStoredDayPeriods(periods, timeZone),
       updatedAt: new Date().toISOString(),
     },
     intervalMinutes,

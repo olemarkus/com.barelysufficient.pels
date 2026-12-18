@@ -47,17 +47,15 @@ export type FlowPricePayload = {
   pricesByHour: Record<string, number>;
   updatedAt: string;
   /**
-   * One entry per local hour, at the exact instant that hour starts. Every
-   * version of PELS that has ever stored this key has meant exactly that by it,
-   * so it keeps meaning it: an older build reinstalled over a payload written
-   * here reads the same hourly prices it wrote itself.
+   * One entry per local hour, at the exact instant that hour starts: a day
+   * whose periods are an hour long. A day stored with `pricesByPeriod` carries
+   * no `pricesBySlot`; an older row may carry both.
    */
   pricesBySlot?: FlowPricePeriod[];
   /**
    * The source's own periods, written only when they are shorter than an hour
-   * (a Homey Energy zone on the 15-minute market). A build that predates
-   * sub-hourly prices ignores the field and reads `pricesBySlot`, which is why
-   * the finer series could not simply replace it.
+   * (a Homey Energy zone on the 15-minute market). Every build that reads a
+   * stored day takes this field before `pricesBySlot` (`buildFlowEntries`).
    */
   pricesByPeriod?: FlowPricePeriod[];
 };
