@@ -117,4 +117,6 @@ export type DeferredObjectiveSettingsEntry =
 
 export type DeferredObjectiveRoster = {
   objectivesByDeviceId: Record<string, DeferredObjectiveSettingsEntry>;
+  /** Opaque edit tokens for the goals in this public roster snapshot. */
+  goalRevisionsByDeviceId?: Record<string, string>;
 };

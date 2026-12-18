@@ -34,6 +34,7 @@ vi.mock('../src/ui/logging.ts', async () => {
 });
 
 import { refreshDeadlinesList } from '../src/ui/deadlinesList.ts';
+import { SMART_TASK_LIVE_REPORT_UPDATED } from '../src/ui/deferredObjectiveActivePlans.ts';
 
 const HOUR_MS = 3_600_000;
 const T0 = Date.UTC(2026, 4, 11, 0, 0, 0);
@@ -220,4 +221,42 @@ describe('refreshDeadlinesList schedules that cannot run', () => {
     await refreshWith({ ok: true, data: { entries: [] } });
     expect(activeSurface().querySelector('#deadlines-schedules-notice')).toBeNull();
   });
+});
+
+it('retries a visible failed list and repaints later reports without fetching', async () => {
+  vi.useFakeTimers();
+  try {
+    installSurfaces();
+    const panel = document.createElement('section');
+    panel.id = 'deadlines-panel';
+    document.body.appendChild(panel);
+    panel.appendChild(activeSurface());
+    const readDevices = vi.fn()
+      .mockRejectedValueOnce(new Error('device inventory unavailable'))
+      .mockRejectedValueOnce(new Error('still unavailable'))
+      .mockResolvedValue(emptyDevices);
+    callApiMock.mockImplementation(async (_method: string, path: string) => {
+      if (path === '/ui_bootstrap') return emptyBootstrap;
+      if (path === '/ui_devices') return readDevices();
+      return historyEmpty();
+    });
+
+    await refreshDeadlinesList();
+    expect(readDevices).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new Event(SMART_TASK_LIVE_REPORT_UPDATED));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(readDevices).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(readDevices).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(readDevices).toHaveBeenCalledTimes(3);
+    expect(activeSurface().querySelector('[data-state="empty"]')).not.toBeNull();
+
+    document.dispatchEvent(new Event(SMART_TASK_LIVE_REPORT_UPDATED));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(readDevices).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+    document.body.replaceChildren();
+  }
 });

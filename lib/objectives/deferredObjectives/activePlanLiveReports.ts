@@ -15,7 +15,7 @@ type LivePlanProjection = {
 
 export type ActivePlanLiveReportPorts = {
   project: (plans: RecordedDevicePlans) => LivePlanProjection | null;
-  publish: (view: ResolvedDeferredObjectiveActivePlansV2) => void;
+  publish: (view: ResolvedDeferredObjectiveActivePlansV2) => Promise<unknown> | undefined;
 };
 
 const log = getLogger('deferred_objectives');
@@ -27,6 +27,7 @@ export class ActivePlanLiveReports {
   private projection: LivePlanProjection | null | undefined;
   private sequence = 0;
   private publishedSequence = 0;
+  private readonly pending = new Set<number>();
   private queued = false;
   private observationTimer?: ReturnType<typeof setTimeout>;
   private closed = false;
@@ -67,15 +68,26 @@ export class ActivePlanLiveReports {
     this.queued = true;
     queueMicrotask(() => {
       this.queued = false;
-      if (this.closed) return;
-      try {
-        const payload = this.read();
-        if (this.sequence === this.publishedSequence) return;
-        this.ports.publish(payload);
-        this.publishedSequence = this.sequence;
-      } catch (error) {
-        log.error({ event: 'deferred_objective_live_report_failed', err: normalizeError(error) });
-      }
+      if (!this.closed) void this.publishLatest();
     });
+  }
+
+  private async publishLatest(): Promise<void> {
+    try {
+      const payload = this.read();
+      const sequence = this.sequence;
+      if (sequence === this.publishedSequence || this.pending.has(sequence)) return;
+      const sent = this.ports.publish(payload);
+      if (!sent) return;
+      this.pending.add(sequence);
+      try {
+        await sent;
+        this.publishedSequence = Math.max(this.publishedSequence, sequence);
+      } finally {
+        this.pending.delete(sequence);
+      }
+    } catch (error) {
+      log.error({ event: 'deferred_objective_live_report_failed', err: normalizeError(error) });
+    }
   }
 }

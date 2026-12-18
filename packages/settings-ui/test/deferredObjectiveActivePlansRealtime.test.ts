@@ -8,22 +8,18 @@ import type { ResolvedDeferredObjectiveActivePlansV2 } from '../../contracts/src
 // repaint, or revised schedules stay frozen at their bootstrap value until the
 // WebView reloads.
 
-const bumpPlanSurfaceMock = vi.fn();
+const refreshPlanSurfaceMock = vi.fn();
 const readBootstrap = vi.fn();
+const readRoster = vi.fn();
 vi.mock('../src/ui/homey.ts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/ui/homey.ts')>(),
   callApi: () => readBootstrap(),
+  getApiReadModel: () => readRoster(),
 }));
 
-vi.mock('../src/ui/planRedesign.ts', async () => {
-  const actual = await vi.importActual<typeof import('../src/ui/planRedesign.ts')>(
-    '../src/ui/planRedesign.ts',
-  );
-  return {
-    ...actual,
-    bumpPlanSurface: (...args: unknown[]) => bumpPlanSurfaceMock(...args),
-  };
-});
+vi.mock('../src/ui/planSurfaceRefresh.ts', () => ({
+  refreshPlanSurface: () => refreshPlanSurfaceMock(),
+}));
 
 import {
   coerceDeferredObjectiveActivePlans,
@@ -32,7 +28,7 @@ import {
   captureSmartTaskSession,
   hasFinishedSmartTask,
 } from '../src/ui/deferredObjectiveActivePlans.ts';
-import { currentSmartTaskRoster, hasActiveDeadlineObjective, state } from '../src/ui/state.ts';
+import { currentSmartTaskRoster, hasActiveDeadlineObjective, hasOpenSmartTask, state } from '../src/ui/state.ts';
 
 const planFor = (deviceId: string, revision: number): ResolvedDeferredObjectiveActivePlansV2 => ({
   version: 2,
@@ -65,7 +61,7 @@ const planFor = (deviceId: string, revision: number): ResolvedDeferredObjectiveA
 });
 
 beforeEach(() => {
-  bumpPlanSurfaceMock.mockReset();
+  refreshPlanSurfaceMock.mockReset();
   state.deferredObjectiveActivePlans = null;
 });
 
@@ -164,7 +160,7 @@ describe('applyDeferredObjectiveActivePlansPush', () => {
   it('applies the pushed plans to state and repaints the plan surface, without a read', () => {
     applyDeferredObjectiveActivePlansPush(planFor('ev-1', 3));
     expect(state.deferredObjectiveActivePlans?.plansByDeviceId['ev-1']?.latest?.revision).toBe(3);
-    expect(bumpPlanSurfaceMock).toHaveBeenCalledTimes(1);
+    expect(refreshPlanSurfaceMock).toHaveBeenCalledTimes(1);
   });
 
   it('replaces a stale bootstrap value with the freshly revised plan', () => {
@@ -183,27 +179,54 @@ describe('applyDeferredObjectiveActivePlansPush', () => {
     state.deferredObjectiveActivePlans = planFor('ev-1', 1);
     applyDeferredObjectiveActivePlansPush({ version: 3, plansByDeviceId: {} });
     expect(state.deferredObjectiveActivePlans).toBeNull();
-    expect(bumpPlanSurfaceMock).toHaveBeenCalledTimes(1);
+    expect(refreshPlanSurfaceMock).toHaveBeenCalledTimes(1);
   });
 });
 
-it('keeps the accepted plans and roster together across out-of-order reads and pushes', () => {
+it('keeps the accepted plans and roster together across out-of-order reads and pushes', async () => {
+  const { loadDeferredObjectiveSettings } = await import('../src/ui/deferredObjectiveSettings.ts');
+  readRoster.mockResolvedValueOnce({ objectivesByDeviceId: {} });
+  const slowRead = loadDeferredObjectiveSettings();
   const opening = captureSmartTaskSession();
-  const oldRoster = { objectivesByDeviceId: { 'ev-1': {
-    kind: 'ev_soc', enabled: true, deadlineAtMs: 2000, enforcement: 'soft', targetPercent: 80,
-  } } };
+  const oldRoster = {
+    objectivesByDeviceId: { 'ev-1': {
+      kind: 'ev_soc', enabled: true, deadlineAtMs: 2000, enforcement: 'soft', targetPercent: 80,
+    } },
+    goalRevisionsByDeviceId: { 'ev-1': 'a'.repeat(64) },
+  };
   const old = {
     ...planFor('ev-1', 1),
     liveUpdate: { sessionId: 'original', sequence: 1, roster: oldRoster },
   };
   const emptyRoster = { objectivesByDeviceId: {} };
   applySmartTaskBootstrap(old, opening);
+  await slowRead;
   const oldRequest = captureSmartTaskSession();
-  state.deferredObjectiveSettings = currentSmartTaskRoster()!;
+  expect(currentSmartTaskRoster()).toEqual(oldRoster);
+  expect(applyDeferredObjectiveActivePlansPush({
+    ...old,
+    liveUpdate: { ...old.liveUpdate, sequence: 2, roster: { ...oldRoster, goalRevisionsByDeviceId: {} } },
+  })).toBe(false);
+  expect(state.deferredObjectiveSettings).toEqual(currentSmartTaskRoster());
+  const changed = vi.fn();
+  document.addEventListener('deferred-objectives-updated', changed);
+  applyDeferredObjectiveActivePlansPush({ ...old, liveUpdate: { ...old.liveUpdate, sequence: 2 } });
+  expect(changed).not.toHaveBeenCalled();
+  applyDeferredObjectiveActivePlansPush({
+    version: 2, plansByDeviceId: {}, liveUpdate: { sessionId: 'original', sequence: 3, roster: null },
+  });
+  expect(changed).toHaveBeenCalledOnce();
+  document.removeEventListener('deferred-objectives-updated', changed);
+  expect(currentSmartTaskRoster()).toBeNull();
+  expect(state.deferredObjectiveSettingsReadState).toBe('unavailable');
+  expect(hasOpenSmartTask('ev-1', 1000)).toBe(true);
+  expect(hasActiveDeadlineObjective('ev-1', 1000)).toBe(true);
+  applyDeferredObjectiveActivePlansPush({ ...old, liveUpdate: { ...old.liveUpdate, sequence: 4 } });
+  expect(state.deferredObjectiveSettingsReadState).toBe('ready');
   expect(hasActiveDeadlineObjective('ev-1', 1000)).toBe(true);
   const ended = {
     version: 2, plansByDeviceId: {},
-    liveUpdate: { sessionId: 'original', sequence: 2, roster: emptyRoster },
+    liveUpdate: { sessionId: 'original', sequence: 5, roster: emptyRoster },
   };
   const current = state.deferredObjectiveActivePlans;
   expect(hasFinishedSmartTask(current, current)).toBe(false);
@@ -241,4 +264,40 @@ it('reconfirms a restart when the initial read races a pushed session', async ()
   });
   expect(readBootstrap).toHaveBeenCalledTimes(2);
   expect(onEnded).toHaveBeenCalledOnce();
+});
+
+it('confirms a retained session push with backoff after transport failures', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.resetModules();
+    const reports = await import('../src/ui/deferredObjectiveActivePlans.ts');
+    const { state: fresh } = await import('../src/ui/state.ts');
+    const make = (sessionId: string, sequence: number) => ({
+      version: 2, plansByDeviceId: {},
+      liveUpdate: { sessionId, sequence, roster: { objectivesByDeviceId: {} } },
+    });
+    readBootstrap.mockReset()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockRejectedValueOnce(new Error('still offline'))
+      .mockResolvedValue({ deferredObjectiveActivePlans: make('new', 1) });
+    reports.applySmartTaskBootstrap(make('old', 4), reports.captureSmartTaskSession());
+    reports.applyDeferredObjectiveActivePlansPush(make('new', 2));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(readBootstrap).toHaveBeenCalledTimes(1);
+
+    reports.applyDeferredObjectiveActivePlansPush(make('new', 3));
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(readBootstrap).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(readBootstrap).toHaveBeenCalledTimes(2);
+    expect(fresh.deferredObjectiveActivePlans?.liveUpdate?.sessionId).toBe('old');
+
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(readBootstrap).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(readBootstrap).toHaveBeenCalledTimes(3);
+    expect(fresh.deferredObjectiveActivePlans?.liveUpdate).toMatchObject({ sessionId: 'new', sequence: 3 });
+  } finally {
+    vi.useRealTimers();
+  }
 });

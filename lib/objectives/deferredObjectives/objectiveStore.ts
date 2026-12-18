@@ -2,7 +2,7 @@ import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../utils/settingsKeys';
 import { readSettingsKeyList } from '../../utils/settingsKeyList';
 import { sameJson } from '../../store/jsonRowTable';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
-import { readGoalIdentity, type StoredObjectiveEntry } from './goalIdentity';
+import { readGoalIdentity, smartTaskEditRevision, type StoredObjectiveEntry } from './goalIdentity';
 import {
   isSmartTaskInProgress,
   isSmartTaskOpen,
@@ -170,9 +170,13 @@ export function projectUserObjectiveRoster(
   read: Extract<DeferredObjectiveRosterRead, { status: 'resolved' }>,
 ): DeferredObjectiveRoster {
   const userEntries = Object.entries(read.settings.objectivesByDeviceId).filter(([, entry]) => isUserObjective(entry));
-  return { objectivesByDeviceId: Object.fromEntries(
-    userEntries.map(([id, { goalIdentity: _private, ...entry }]) => [id, entry]),
-  ) };
+  if (userEntries.length === 0) return { objectivesByDeviceId: {} };
+  return {
+    objectivesByDeviceId: Object.fromEntries(
+      userEntries.map(([id, { goalIdentity: _private, ...entry }]) => [id, entry]),
+    ),
+    goalRevisionsByDeviceId: Object.fromEntries(userEntries.map(([id, entry]) => [id, smartTaskEditRevision(entry)])),
+  };
 }
 
 export function readUserObjectiveRoster(store: ObjectiveGoalReadSource): DeferredObjectiveRoster | null {

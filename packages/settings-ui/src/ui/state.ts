@@ -142,6 +142,7 @@ export type UiState = {
   evCarCurrentLimitsLoaded: boolean;
   evChargerCurrentLimits: EvChargerCurrentLimits;
   evChargerCurrentLimitsLoaded: boolean;
+  // Last resolved roster. Keep existing task protections during a read outage.
   deferredObjectiveSettings: DeferredObjectiveRoster;
   deferredObjectiveSettingsReadState: 'loading' | 'ready' | 'unavailable';
   deferredObjectiveActivePlans: OverviewDeferredObjectiveActivePlans | null;
@@ -302,14 +303,14 @@ export const currentSmartTaskRoster = (): DeferredObjectiveRoster | null => {
 // previously five hand-copies (Overview card chip, hero, and three Setup-row
 // gates) held equal only by comments.
 export const hasActiveDeadlineObjective = (deviceId: string, nowMs: number = Date.now()): boolean => {
-  const entry = currentSmartTaskRoster()?.objectivesByDeviceId[deviceId];
+  const entry = state.deferredObjectiveSettings.objectivesByDeviceId[deviceId];
   return entry !== undefined && isSmartTaskInProgress(entry, nowMs);
 };
 
 // Open, not just in progress: a paused task whose ready-by is still ahead
 // counts, because a device carries one task at a time (`isSmartTaskOpen`).
 export const hasOpenSmartTask = (deviceId: string, nowMs: number = Date.now()): boolean => {
-  const entry = currentSmartTaskRoster()?.objectivesByDeviceId[deviceId];
+  const entry = state.deferredObjectiveSettings.objectivesByDeviceId[deviceId];
   return entry !== undefined && isSmartTaskOpen(entry, nowMs);
 };
 

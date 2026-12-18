@@ -1,3 +1,4 @@
+import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
 import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { callApi, getHomeyClient } from './homey.ts';
 import {
@@ -24,7 +25,7 @@ import {
   resolveBrowserTimeZone,
   type DeadlinePlanHistoryView,
 } from './deadlinePlanHistoryFetch.ts';
-import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
+import { normalizeDeferredObjectiveRoster, readCompleteSmartTaskRoster } from './deferredObjectiveRoster.ts';
 import {
   resolveSmartTaskCarChargeLimitPercent,
   resolveSmartTaskGoalBounds,
@@ -287,6 +288,7 @@ type ActiveMount = {
 };
 let activeMount: ActiveMount | null = null;
 let runtimeRefreshBound = false;
+const detailReadRetry = new SmartTaskReadRetry();
 
 // Build the edit-lane props for the current mount, or undefined when the page
 // has no editable task (no deviceId, no boot yet, or the device's objective
@@ -300,9 +302,10 @@ let runtimeRefreshBound = false;
 const buildSmartTaskEditContext = (m: ActiveMount): SmartTaskEditContext | undefined => {
   const { deviceId, lastBoot } = m;
   if (deviceId === null || !lastBoot) return undefined;
-  const roster = withLatestSmartTaskReport(lastBoot.bootstrap).deferredObjectives;
-  const entry = normalizeDeferredObjectiveRoster(roster).objectivesByDeviceId[deviceId];
-  if (!entry || !entry.enabled) return undefined;
+  const roster = readCompleteSmartTaskRoster(withLatestSmartTaskReport(lastBoot.bootstrap).deferredObjectives);
+  if (!roster) return undefined;
+  const entry = roster.objectivesByDeviceId[deviceId];
+  if (!entry?.enabled) return undefined;
   // No device in the payload (deleted, or a transient read gap) → no editor:
   // the goal bounds would be generic fallbacks and a save would only bounce
   // off the server's device_not_found gate anyway.
@@ -325,6 +328,7 @@ const buildSmartTaskEditContext = (m: ActiveMount): SmartTaskEditContext | undef
     step: bounds.step,
     baselineReadyBy,
     baselineTarget,
+    baselineGoalRevision: roster.goalRevisionsByDeviceId?.[deviceId],
     ...(entry.kind === 'ev_soc' ? { departure: {
       baselineMode: entry.departureMode ?? 'ordinary',
       supportsPreheat: resolveDeparturePreheatSupport(device).kind === 'supported',
@@ -485,6 +489,11 @@ const openEditorFromRoute = (): void => {
 };
 
 export const mountDeadlinePlan = async (): Promise<void> => {
+  detailReadRetry.reset();
+  await loadDeadlinePlan();
+};
+
+const loadDeadlinePlan = async (): Promise<void> => {
   const surface = document.getElementById('deadline-plan-root');
   if (!surface) return;
 
@@ -524,18 +533,9 @@ export const mountDeadlinePlan = async (): Promise<void> => {
     const boot = await fetchDeadlinePlanBoot();
     if (isStale()) return;
     mount.lastBoot = boot;
+    detailReadRetry.reset();
   } catch (error) {
-    if (isStale()) return;
-    await logSettingsError(
-      'Failed to load smart task boot data',
-      error,
-      'mountDeadlinePlan',
-    );
-    renderDeadlinePlan(surface, {
-      status: 'error',
-      message: buildBootErrorMessage(error),
-      onRetry: () => { void mountDeadlinePlan(); },
-    }, deviceId);
+    if (!isStale()) await showBootFailure(mount, error);
     return;
   }
   renderActiveMount();
@@ -548,7 +548,21 @@ export const mountDeadlinePlan = async (): Promise<void> => {
   });
 };
 
+async function showBootFailure(mount: ActiveMount, error: unknown): Promise<void> {
+  await logSettingsError('Failed to load smart task boot data', error, 'mountDeadlinePlan');
+  if (activeMount !== mount) return;
+  renderDeadlinePlan(mount.surface, {
+    status: 'error',
+    message: buildBootErrorMessage(error),
+    onRetry: () => { void mountDeadlinePlan(); },
+  }, mount.deviceId);
+  detailReadRetry.afterFailure(() => {
+    if (activeMount === mount) void loadDeadlinePlan();
+  });
+}
+
 export const unmountDeadlinePlan = (): void => {
+  detailReadRetry.reset();
   activeMount = null;
   // Leaving the page discards any in-progress edit draft — returning later
   // re-opens against fresh baselines instead of a stale capture.
@@ -575,7 +589,7 @@ const subscribeToRuntimeRefresh = (): boolean => {
       return;
     }
     const mount = activeMount;
-    if (!mount || mount.historyId !== null) return;
+    if (!mount?.lastBoot || mount.historyId !== null) return;
     refreshing = true;
     try {
       const next = await fetchDeadlinePlanBoot();

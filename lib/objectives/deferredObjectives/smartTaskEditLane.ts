@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import type { StoredObjectiveEntry } from './goalIdentity';
+import { smartTaskEditRevision, type StoredObjectiveEntry } from './goalIdentity';
 import type {
   DeferredObjectivePlanPreviewCandidate,
 } from '../../../packages/contracts/src/deferredObjectivePlanPreview';
@@ -86,10 +85,6 @@ const gateEditableTask = (
     : { editable: false, reason: 'task_not_found' };
 };
 
-const goalRevision = (entry: StoredObjectiveEntry): string => (
-  createHash('sha256').update(JSON.stringify(entry.goalIdentity ?? entry)).digest('hex')
-);
-
 const withScheduleSource = (
   candidate: DeferredObjectivePlanPreviewCandidate, previous: StoredObjectiveEntry,
 ): DeferredObjectivePlanPreviewCandidate => (
@@ -107,7 +102,7 @@ export const previewSmartTaskEdit = (
   if (!host) return previewReject('unavailable');
   const gate = gateEditableTask(ports.store, request.deviceId);
   if (!gate.editable) return previewReject(gate.reason);
-  const revision = goalRevision(gate.entry);
+  const revision = smartTaskEditRevision(gate.entry);
   if (request.expectedGoalRevision !== undefined && request.expectedGoalRevision !== revision) {
     return previewReject('goal_changed');
   }
@@ -159,7 +154,8 @@ export const updateSmartTask = (
   if (!host) return updateReject('unavailable');
   const gate = gateEditableTask(ports.store, request.deviceId);
   if (!gate.editable) return updateReject(gate.reason);
-  if (request.expectedGoalRevision !== undefined && request.expectedGoalRevision !== goalRevision(gate.entry)) {
+  const { expectedGoalRevision } = request;
+  if (expectedGoalRevision !== undefined && expectedGoalRevision !== smartTaskEditRevision(gate.entry)) {
     return updateReject('goal_changed');
   }
   const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));

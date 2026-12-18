@@ -18,6 +18,7 @@ import {
   previewSettingsUiSmartTask,
   updateSettingsUiSmartTask,
 } from '../../setup/settingsUiSmartTaskApi';
+import { getSettingsUiDeferredObjectiveSettingsPayload } from '../../setup/settingsUiApi';
 
 // Settings-UI smart-task lanes, through the handlers that bind and forward to
 // them: edit + clear (`lib/objectives/deferredObjectives/smartTaskEditLane.ts`)
@@ -280,6 +281,25 @@ describe('updateSettingsUiSmartTask', () => {
 
     const body = updateBody({ deadlineAtMs: preview.deadlineAtMs, expectedGoalRevision: preview.goalRevision });
     expect(updateSettingsUiSmartTask({ homey, body })).toEqual({ ok: false, reason: 'goal_changed' });
+    expect(createDeferredObjective).not.toHaveBeenCalled();
+  });
+
+  it('refuses the first preview and direct save when the displayed goal was replaced with the same settings', () => {
+    const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
+    const createDeferredObjective = vi.fn(() => ({ ok: true }));
+    const { homey, settings } = buildContext({ previewDeferredObjectivePlan, createDeferredObjective });
+    const goalIdentity = { version: 1, id: 'displayed', revision: 1, startsAtMs: NOW_MS };
+    settings.set(OBJECTIVE_KEY, storedEntry({ goalIdentity }));
+    const roster = getSettingsUiDeferredObjectiveSettingsPayload({ homey });
+    expect(roster.objectivesByDeviceId[DEVICE_ID]).not.toHaveProperty('goalIdentity');
+    const expectedGoalRevision = roster.goalRevisionsByDeviceId?.[DEVICE_ID];
+    expect(expectedGoalRevision).toMatch(/^[a-f0-9]{64}$/);
+    settings.set(OBJECTIVE_KEY, storedEntry({ goalIdentity: { ...goalIdentity, id: 'replacement' } }));
+
+    const body = updateBody({ expectedGoalRevision });
+    expect(previewSettingsUiSmartTask({ homey, body })).toEqual({ ok: false, reason: 'goal_changed' });
+    expect(updateSettingsUiSmartTask({ homey, body })).toEqual({ ok: false, reason: 'goal_changed' });
+    expect(previewDeferredObjectivePlan).not.toHaveBeenCalled();
     expect(createDeferredObjective).not.toHaveBeenCalled();
   });
 

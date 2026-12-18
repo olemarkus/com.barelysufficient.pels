@@ -192,13 +192,9 @@ export const emitPlanStatusPublishedForApp = (
 export const emitDeferredObjectiveActivePlansUpdatedForApp = (
   homey: Homey.App['homey'],
   payload: DeferredObjectiveActivePlansUpdatedPayload,
-  onError: (message: string, error: Error) => void,
-): void => {
+): Promise<unknown> | undefined => {
   const api = homey.api as { realtime?: (event: string, data: unknown) => Promise<unknown> } | undefined;
-  const realtime = api?.realtime;
-  if (typeof realtime !== 'function') return;
-  realtime.call(api, DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, payload)
-    .catch((error: unknown) => onError('Failed to emit deferred_objective_active_plans_updated event', error as Error));
+  return api?.realtime?.(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, payload);
 };
 
 export const emitDeferredObjectiveRosterUpdatedForApp = (

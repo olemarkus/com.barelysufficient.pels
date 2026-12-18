@@ -139,6 +139,7 @@ describe('smartTaskEdit controller', () => {
       target: 70,
       readyByLocalTime: '07:00',
     });
+    expect(previewCalls[0]!.body).not.toHaveProperty('expectedGoalRevision');
     expect(controller.getSmartTaskEditSnapshot()!.preview).toMatchObject({
       deadlineAtMs: okPreview.deadlineAtMs,
       whenLine: 'If you save: runs 02:00–04:00 · Ready by Tomorrow 07:00',
@@ -259,6 +260,31 @@ describe('smartTaskEdit controller', () => {
       expectedGoalRevision: okPreview.goalRevision,
     });
     expect(controller.getSmartTaskEditSnapshot()).toBeNull();
+  });
+
+  it.each(['preview', 'save'] as const)('binds the first %s to the displayed goal', async (firstRequest) => {
+    const calls: ApiCall[] = [];
+    await installHomey((call) => {
+      calls.push(call);
+      return { ok: false, reason: 'goal_changed' };
+    });
+    const controller = await loadController();
+    const refreshBoot = vi.fn();
+    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot });
+    const baselineGoalRevision = 'a'.repeat(64);
+    controller.openSmartTaskEditor({ ...CONTEXT, baselineGoalRevision });
+    controller.setSmartTaskEditTarget('70');
+    const save = firstRequest === 'save' ? controller.submitSmartTaskUpdate() : undefined;
+    await vi.runAllTimersAsync();
+    await save;
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      uri: firstRequest === 'preview' ? SETTINGS_UI_SMART_TASK_PREVIEW_PATH : SETTINGS_UI_SMART_TASK_UPDATE_PATH,
+      body: { expectedGoalRevision: baselineGoalRevision },
+    });
+    expect(controller.getSmartTaskEditSnapshot()).toBeNull();
+    expect(refreshBoot).toHaveBeenCalledOnce();
   });
 
   // ─── Extra permissions ────────────────────────────────────────────────────
