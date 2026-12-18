@@ -88,6 +88,9 @@ const RETIRED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   // The marker of the deleted boot migration that repaired unusable stepped
   // configurations.
   'boot_migrations_v2_unusable_stepped_config_repaired',
+  // The single map of a Flow's temporary temperatures that per-device
+  // `device_override.<deviceId>` keys replaced; its entries lasted a day.
+  'temporary_temperature_targets',
 ]);
 
 /**

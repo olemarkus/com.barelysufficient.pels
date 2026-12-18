@@ -602,9 +602,8 @@ setting PELS holds on that device until a stored end time (`{ untilMs, setting }
 parsed by `packages/shared-domain/src/settings/deviceOverrides.ts`). The settings
 UI writes the key through the settings bridge. The temporary-temperature Flow
 cards and Device insight widget go through the owner. An end time of now ends
-it early, and the owner removes a key a day after its override ended. A missing, unreadable or malformed
-key means no override. `temporary_temperature_targets` is the older single map,
-read until its entries have ended and never written.
+it early, and the owner removes an ended override's key at the next override
+write. A missing, unreadable or malformed key means no override.
 
 ## Simple schedules
 
