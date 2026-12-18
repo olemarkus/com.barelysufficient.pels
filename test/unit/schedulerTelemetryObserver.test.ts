@@ -91,19 +91,17 @@ describe('SchedulerTelemetryObserver', () => {
     });
   });
 
-  it('prunes stale plan rebuild scheduler rate-limit keys', () => {
-    const getNowMs = vi.fn<() => number>().mockReturnValueOnce(0).mockReturnValueOnce(60_000);
+  it('repeats a scheduler line once its rate-limit window has passed', () => {
+    const getNowMs = vi.fn<() => number>().mockReturnValueOnce(0).mockReturnValueOnce(59_999)
+      .mockReturnValueOnce(60_000);
     const { observer } = buildRig({ getNowMs });
-    const map = observer['lastEmittedAtMsByKey'];
 
     observer.onIntentDropped(SIGNAL, HARD_CAP);
-    expect(map.size).toBe(1);
+    observer.onIntentDropped(SIGNAL, HARD_CAP);
+    expect(schedulerEvents()).toHaveLength(1);
 
     observer.onIntentDropped(SIGNAL, HARD_CAP);
-
     expect(schedulerEvents()).toHaveLength(2);
-    expect(map.size).toBe(1);
-    expect(map.get('dropped:signal:power_delta:hardCap:shortfall')).toBe(60_000);
   });
 
   it('releases the rebuild the throttle queued for a cancelled intent', () => {

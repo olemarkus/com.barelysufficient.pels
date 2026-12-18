@@ -598,8 +598,6 @@ Check these events in the structured PELS log:
    report, from a watch that needs no link: `ev_no_draw_after_start` with the
    charger's and car's driver ids and `idleBeforeOfferMs`, how long the car had
    been idle in that connection, then `ev_no_draw_ended` with the outcome.
-5. `ev_car_link_soc_shadow` — `deltaPct` against whatever the flow card reports is the
-   accuracy measure for any future adoption.
 
 ## Out of scope for this slice
 

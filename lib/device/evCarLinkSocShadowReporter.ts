@@ -21,11 +21,6 @@ export class EvCarLinkSocShadowReporter {
     private readonly reportedElsewhere = new Map<string, number>();
     /** Each car's lowest charge since its charger went idle, by car. */
     private readonly idleLows = new Map<string, IdleChargeLow>();
-    /**
-     * The whole percent each car's shadow line last reported, by car. A car that
-     * reports tenths would otherwise log a line every tenth it charges.
-     */
-    private readonly loggedWholePct = new Map<string, number>();
 
     constructor(
         private readonly deps: EvCarLinkProducerDeps,
@@ -46,7 +41,6 @@ export class EvCarLinkSocShadowReporter {
     suspend(carId: string): void {
         this.pending.delete(carId);
         this.idleLows.delete(carId);
-        this.loggedWholePct.delete(carId);
     }
 
     /** Forgets everything about a car: it can no longer be reported against a charger. */
@@ -78,8 +72,6 @@ export class EvCarLinkSocShadowReporter {
         reading: PendingSocShadow,
         sessionStartedAtMs: number,
     ): void {
-        const { socPct } = reading;
-        const carName = this.carName(carId);
         if (
             this.reportedElsewhere.get(carId) !== sessionStartedAtMs
             // The idle reading must belong to THIS session. A charger that
@@ -94,32 +86,14 @@ export class EvCarLinkSocShadowReporter {
                 component: 'devices',
                 event: 'ev_car_session_elsewhere',
                 carId,
-                carName,
+                carName: this.carName(carId),
                 reason: 'charger_idle_while_soc_rising',
-            });
-        }
-        const wholePct = Math.floor(socPct);
-        if (this.loggedWholePct.get(carId) !== wholePct || charger.reportedSocPct !== undefined) {
-            this.loggedWholePct.set(carId, wholePct);
-            this.deps.emit({
-                component: 'devices',
-                event: 'ev_car_link_soc_shadow',
-                carId,
-                carName,
-                chargerId: charger.id,
-                chargerName: charger.name,
-                carSocPct: socPct,
-                ...(charger.reportedSocPct === undefined ? {} : {
-                    reportedSocPct: charger.reportedSocPct,
-                    deltaPct: Math.round((socPct - charger.reportedSocPct) * 10) / 10,
-                }),
-                wouldAdopt: true,
             });
         }
         this.deps.onAssociatedCarStateOfCharge?.({
             chargerId: charger.id,
             carId,
-            socPct,
+            socPct: reading.socPct,
             socAtMs: reading.socAtMs,
             configuredChargeLimitPct: reading.configuredChargeLimitPct,
         });

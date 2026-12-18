@@ -113,12 +113,6 @@ export type EvCarLinkEvent =
         reason: 'charging' | 'offer_withdrawn' | 'unplugged' | 'session_ended';
     }
     | {
-        component: 'devices'; event: 'ev_car_link_soc_shadow';
-        carId: string; carName: string; chargerId: string; chargerName: string;
-        carSocPct: number; reportedSocPct?: number; deltaPct?: number;
-        wouldAdopt: boolean;
-    }
-    | {
         // A charger reported a plug-in or unplug. The event's time is when PELS
         // received it.
         component: 'devices'; event: 'ev_car_link_plug_edge'; role: 'charger';
@@ -184,11 +178,10 @@ export const carLinkEventDeviceIds = (event: EvCarLinkEvent): string[] => [
 ];
 
 /**
- * Whether a problem report keeps this event. A battery-level shadow repeats with
- * every percent a linked car charges, and a failing waiting trigger repeats every
- * minute of a wait; either would crowd the rest out of the journal's per-device
- * room. The structured log still has both.
+ * Whether a problem report keeps this event. A failing waiting trigger repeats
+ * every minute of a wait and would crowd the rest out of the journal's
+ * per-device room. The structured log still has it.
  */
 export const isJournalledCarLinkEvent = (event: EvCarLinkEvent): boolean => (
-    event.event !== 'ev_car_link_soc_shadow' && event.event !== 'ev_car_link_waiting_trigger_failed'
+    event.event !== 'ev_car_link_waiting_trigger_failed'
 );

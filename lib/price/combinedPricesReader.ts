@@ -1,10 +1,6 @@
 import type { PriceDataStore } from './priceDataStore';
-import {
-  type CombinedPricesV2,
-  isCombinedPricesV1,
-  isCombinedPricesV2,
-} from './priceTypes';
-import { migrateLegacyCombinedPrices, pruneCombinedPricesV2 } from './priceServiceCombined';
+import { type CombinedPricesV2, isCombinedPricesV2 } from './priceTypes';
+import { pruneCombinedPricesV2 } from './priceServiceCombined';
 
 /**
  * Domain-owned read boundary for the persisted combined-prices store.
@@ -12,9 +8,9 @@ import { migrateLegacyCombinedPrices, pruneCombinedPricesV2 } from './priceServi
  * Consumers (daily budget, flow tags, plan service, deferred recorders) depend
  * on this type, never on the store behind it, so a consumer cannot read or
  * migrate the persisted payload directly. {@link createCombinedPricesReader}
- * below owns the read, the V1→V2 migration, and the malformed-payload recovery.
+ * below owns the read and the malformed-payload recovery.
  *
- * `readStore` returns the migrated V2 store (or `null` before the first refresh
+ * `readStore` returns the pruned V2 store (or `null` before the first refresh
  * / for an unrecoverable payload). The pure derivations of that store live in
  * `priceStore.ts` and take a `CombinedPricesReader`, so no consumer needs the
  * SDK to obtain the flattened-hour or legacy `CombinedPriceData` views.
@@ -29,9 +25,7 @@ export type CombinedPricesReader = {
  *
  * `requestRefetch` is triggered when the stored payload has an
  * unrecognised shape, so the coordinator can rebuild from raw scheme data (see
- * `PriceCoordinator.updateCombinedPrices`). It is NOT invoked for the V1 → V2
- * migration path: V1 already carries every entry, so we migrate in place
- * synchronously. Re-entrant calls within the same read are guarded by the
+ * `PriceCoordinator.updateCombinedPrices`). Re-entrant calls within the same read are guarded by the
  * per-instance `refetchInFlight` flag; this relies on a single shared reader
  * (built once by the price wiring on the coordinator's own store, and held as
  * the app's `combinedPricesReader`), so the guard
@@ -53,23 +47,8 @@ export const createCombinedPricesReader = (
   const readStore = (now: Date, timeZone: string): CombinedPricesV2 | null => {
     const raw = store.readCombinedRaw();
     if (isCombinedPricesV2(raw)) return pruneCombinedPricesV2(raw, now, timeZone);
-    // Legacy V1 payload: migrate synchronously so callers see prices immediately
-    // instead of a UNKNOWN-price-level gap until the next refetch lands. Persist
-    // the V2 form so direct consumers also see V2 from now on, and so we don't
-    // run the migration on every read.
-    if (isCombinedPricesV1(raw)) {
-      const migrated = migrateLegacyCombinedPrices(raw, now, timeZone);
-      store.writeCombined(migrated);
-      // If the V1 payload had no entries inside the 3-day window (empty
-      // legacy.prices, or all entries outside the window), the migrated store is
-      // empty and price_level would otherwise stay UNKNOWN until an external
-      // refresh arrives. Trigger a refetch so the coordinator rebuilds.
-      if (Object.keys(migrated.days).length === 0) {
-        guardedRequestRefetch();
-      }
-      return migrated;
-    }
-    // Anything else (truly malformed, foreign shape): drop and ask the
+    // Anything else (malformed, or a pre-V2 payload whose hours are all long
+    // outside the window): drop and ask the
     // coordinator to rebuild. `null` is the normal pre-refresh state and not
     // actionable here — the periodic refresher populates the store on its own.
     if (raw !== null) {

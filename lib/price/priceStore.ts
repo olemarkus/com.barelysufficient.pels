@@ -24,7 +24,7 @@ export const combinedPriceDataFromStore = (
 /**
  * Convenience for callers that just want the legacy `CombinedPriceData` shape
  * (`{ prices, lastFetched, priceUnit }`) derived from the store — runs the
- * reader's migrating read, then the pure flatten, in one call. No SDK access
+ * reader's read, then the pure flatten, in one call. No SDK access
  * beyond the injected `reader`.
  */
 export const readCombinedPriceData = (

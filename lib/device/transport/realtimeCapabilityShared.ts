@@ -10,7 +10,6 @@
  */
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { isStateOfChargeCapabilityId } from './stateOfCharge';
-import { REALTIME_CAPABILITY_EVENT_WINDOW_MS } from './transportTypes';
 import { getDebugEmitter, getLogger, isDebugTopicEnabled } from '../../logging/logger';
 import type { TransportObservationState } from './transportObservationState';
 import { TARGET_TEMPERATURE_CAPABILITY_ID } from './temperatureObservation';
@@ -152,7 +151,7 @@ export function emitCapabilityEventReceived(
 ): void {
     if (!isDebugTopicEnabled('devices')) return;
     const key = JSON.stringify([deviceId, capabilityId, normalizedValue]);
-    if (!observationState.shouldEmitRealtimeCapabilityEvent(key, Date.now(), REALTIME_CAPABILITY_EVENT_WINDOW_MS)) {
+    if (!observationState.shouldEmitRealtimeCapabilityEvent(key, Date.now())) {
         return;
     }
     emitDeviceDebug({

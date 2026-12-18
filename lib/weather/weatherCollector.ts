@@ -2,6 +2,7 @@ import type {
   WeatherAdvisorSettings, WeatherDailyRecord, WeatherHistoryState,
 } from '../../packages/contracts/src/weatherAdvisorTypes';
 import { normalizeError } from '../utils/errorUtils';
+import { LogThrottle } from '../logging/logDedupe';
 import {
   getDateKeyInTimeZone,
   getDateKeyStartMs,
@@ -98,7 +99,7 @@ export class WeatherCollector {
    */
   private meterScopeResolved = false;
   private meterScopeUnavailableLogged = false;
-  private readonly lastWarnAtMsByKey = new Map<string, number>();
+  private readonly readWarnThrottle = new LogThrottle(READ_WARN_THROTTLE_MS);
   /** One-shot temperature → meter kWh chain (`weatherBackfillChain.ts`). */
   private readonly backfillChain: WeatherBackfillChain;
   /** Single-flights the MET refresh so the periodic timer can't overlap the rollup-path one. */
@@ -564,11 +565,7 @@ export class WeatherCollector {
   }
 
   private warnThrottled(payload: { event: string; role?: string } & Record<string, unknown>): void {
-    const nowMs = this.deps.getNowMs();
-    const key = `${payload.event}:${payload.role ?? ''}`;
-    const lastAtMs = this.lastWarnAtMsByKey.get(key) ?? 0;
-    if (nowMs - lastAtMs < READ_WARN_THROTTLE_MS) return;
-    this.lastWarnAtMsByKey.set(key, nowMs);
+    if (!this.readWarnThrottle.claim(`${payload.event}:${payload.role ?? ''}`, this.deps.getNowMs())) return;
     this.deps.logger.warn(payload);
   }
 

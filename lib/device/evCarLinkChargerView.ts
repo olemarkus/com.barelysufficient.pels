@@ -33,9 +33,6 @@ export type EvCarLinkChargerView = {
      * someone switched off from one whose car stopped (`classifyEvCarSelfStop`).
      */
     controlOn: boolean;
-    /** Charge already on the charger snapshot (the existing flow card); absent
-     *  when that card has never reported. */
-    reportedSocPct?: number;
     /**
      * The cars the owner selected for this charger; empty when none is. A
      * selection is the owner saying which cars charge here, so only those cars

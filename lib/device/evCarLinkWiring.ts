@@ -20,7 +20,6 @@ import type { EvCarLinkChargerView } from './evCarLinkChargerView';
 import type { CarLocationSource } from './evCarLinkLocation';
 import { isEvObserved } from '../../packages/shared-domain/src/evObservedState';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
-import { hasObservedStateOfCharge } from '../../packages/shared-domain/src/stateOfChargeObservedState';
 import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
 import {
     EvCarLinkProducer,
@@ -75,21 +74,6 @@ export const buildEvCarLinkChargerViews = (
             : {}),
         controlOn: snapshot.binaryControl?.on === true,
         selectedCarIds: getSelectedCarIds(snapshot.id),
-        // `hasObservedStateOfCharge` is presence-only, so it also passes a
-        // percentage the observation layer has already marked stale or
-        // invalidated (an unplug/reconnect). Comparing the car against that would
-        // corrupt the very flow-card accuracy signal the shadow exists to report.
-        //
-        // A car-sourced value is excluded for the same reason, more sharply: it
-        // IS the car's own reading written back, so the shadow would compare the
-        // car against itself and report ordinary charge movement as charger-report
-        // accuracy — silencing the evidence channel for exactly the chargers under
-        // test.
-        ...(hasObservedStateOfCharge(snapshot)
-            && snapshot.stateOfCharge.level.kind === 'known'
-            && snapshot.stateOfCharge.source.kind !== 'car'
-            ? { reportedSocPct: snapshot.stateOfCharge.level.percent }
-            : {}),
     }];
 });
 

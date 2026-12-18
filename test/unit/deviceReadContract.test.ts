@@ -1,5 +1,4 @@
 import {
-  findDeviceReadContractViolation,
   resolveDeviceRead,
   withholdInvalidModelCapabilities,
   withAcceptedCapabilityReport,
@@ -9,6 +8,8 @@ import type { DeviceCapabilityMap } from '../../lib/device/managerControl';
 import { isTargetPowerControlActive } from '../../lib/device/nativeSteppedLoadWiring';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+
+const firstReadViolation = (device: HomeyDeviceLike) => withholdInvalidModelCapabilities(device).violations[0] ?? null;
 
 const STAMP = '2026-09-23T10:00:00.000Z';
 
@@ -78,8 +79,8 @@ describe('device-read contract', () => {
       },
     });
 
-    expect(findDeviceReadContractViolation(easee(6))).toBeNull();
-    expect(findDeviceReadContractViolation(easee(null)))
+    expect(firstReadViolation(easee(6))).toBeNull();
+    expect(firstReadViolation(easee(null)))
       .toEqual({ reason: 'unexpected_value', capabilityId: 'target_charger_current', valueKind: 'null' });
   });
 
@@ -96,15 +97,15 @@ describe('device-read contract', () => {
         target_power_mode: entry(null),
       },
     });
-    expect(findDeviceReadContractViolation(battery(null))).toBeNull();
-    expect(findDeviceReadContractViolation(heater({
+    expect(firstReadViolation(battery(null))).toBeNull();
+    expect(firstReadViolation(heater({
       capabilities: ['onoff', 'measure_power', 'meter_power', 'target_power'],
       capabilitiesObj: { ...HEATER_VALUES, target_power: entry(null) },
     }))).toEqual({ reason: 'unexpected_value', capabilityId: 'target_power', valueKind: 'null' });
   });
 
   it('reads a solar panel whose target_power Homey never set', () => {
-    expect(findDeviceReadContractViolation(asRead({
+    expect(firstReadViolation(asRead({
       id: 'pv-1',
       name: 'Inverter',
       class: 'solarpanel',
@@ -114,32 +115,32 @@ describe('device-read contract', () => {
   });
 
   it('accepts a read that carries a value of the model type for every declared model capability', () => {
-    expect(findDeviceReadContractViolation(heater())).toBeNull();
+    expect(firstReadViolation(heater())).toBeNull();
   });
 
   it('identifies a missing declared model capability', () => {
     const { meter_power: _omitted, ...partial } = HEATER_VALUES;
-    expect(findDeviceReadContractViolation(heater({ capabilitiesObj: partial })))
+    expect(firstReadViolation(heater({ capabilitiesObj: partial })))
       .toEqual({ reason: 'missing_capability_entry', capabilityId: 'meter_power' });
   });
 
   it('identifies a null or wrong-type field', () => {
     const withNull = heater({ capabilitiesObj: { ...HEATER_VALUES, onoff: entry(null) } });
-    expect(findDeviceReadContractViolation(withNull)).toEqual({ reason: 'unexpected_value', capabilityId: 'onoff', valueKind: 'null' });
+    expect(firstReadViolation(withNull)).toEqual({ reason: 'unexpected_value', capabilityId: 'onoff', valueKind: 'null' });
     const withString = heater({ capabilitiesObj: { ...HEATER_VALUES, measure_power: entry('1200') } });
-    expect(findDeviceReadContractViolation(withString))
+    expect(firstReadViolation(withString))
       .toEqual({ reason: 'unexpected_value', capabilityId: 'measure_power', valueKind: 'string' });
   });
 
   it('identifies an undated field', () => {
     const unstamped = heater({ capabilitiesObj: { ...HEATER_VALUES, measure_power: { value: 1200 } } });
-    expect(findDeviceReadContractViolation(unstamped))
+    expect(firstReadViolation(unstamped))
       .toEqual({ reason: 'missing_stamp', capabilityId: 'measure_power' });
     const notATime = heater({ capabilitiesObj: { ...HEATER_VALUES, onoff: { value: true, lastUpdated: 'soon' } } });
-    expect(findDeviceReadContractViolation(notATime)).toEqual({ reason: 'missing_stamp', capabilityId: 'onoff' });
+    expect(firstReadViolation(notATime)).toEqual({ reason: 'missing_stamp', capabilityId: 'onoff' });
     // A button outside the model is never read, stamped or not.
     const unstampedButton = heater({ capabilitiesObj: { ...HEATER_VALUES, 'button.reset': { value: null } } });
-    expect(findDeviceReadContractViolation(unstampedButton)).toBeNull();
+    expect(firstReadViolation(unstampedButton)).toBeNull();
   });
 
   it('requires a native plug state to be a member of the Homey enum', () => {
@@ -150,8 +151,8 @@ describe('device-read contract', () => {
       capabilities: ['evcharger_charging', 'evcharger_charging_state'],
       capabilitiesObj: { evcharger_charging: entry(false), evcharger_charging_state: entry(state) },
     });
-    expect(findDeviceReadContractViolation(charger('plugged_in_paused'))).toBeNull();
-    expect(findDeviceReadContractViolation(charger('charging_somehow')))
+    expect(firstReadViolation(charger('plugged_in_paused'))).toBeNull();
+    expect(firstReadViolation(charger('charging_somehow')))
       .toEqual({ reason: 'unexpected_value', capabilityId: 'evcharger_charging_state', valueKind: 'string' });
   });
 
@@ -170,14 +171,14 @@ describe('device-read contract', () => {
         measure_temperature: { value: null, lastUpdated: null },
       },
     });
-    expect(findDeviceReadContractViolation(car('plugged_in'))).toBeNull();
-    expect(findDeviceReadContractViolation(car('parked')))
+    expect(firstReadViolation(car('plugged_in'))).toBeNull();
+    expect(firstReadViolation(car('parked')))
       .toEqual({ reason: 'unexpected_value', capabilityId: 'ev_charging_state', valueKind: 'string' });
     const missingStamp = {
       ...car('plugged_in'),
       capabilitiesObj: { ...car('plugged_in').capabilitiesObj, measure_battery: { value: 37 } },
     };
-    expect(findDeviceReadContractViolation(missingStamp))
+    expect(firstReadViolation(missingStamp))
       .toEqual({ reason: 'missing_stamp', capabilityId: 'measure_battery' });
   });
 
@@ -195,7 +196,7 @@ describe('device-read contract', () => {
         measure_temperature: { value: null, lastUpdated: null },
       },
     });
-    expect(findDeviceReadContractViolation(loneTemperature)).toBeNull();
+    expect(firstReadViolation(loneTemperature)).toBeNull();
     const thermostat = asRead({
       id: 'thermostat-1',
       name: 'Thermostat',
@@ -207,7 +208,7 @@ describe('device-read contract', () => {
         target_temperature: entry(21),
       },
     });
-    expect(findDeviceReadContractViolation(thermostat))
+    expect(firstReadViolation(thermostat))
       .toEqual({ reason: 'unexpected_value', capabilityId: 'measure_temperature', valueKind: 'null' });
   });
 
@@ -242,7 +243,7 @@ describe('device-read contract', () => {
         measure_battery: { value: null, lastUpdated: null },
       },
     });
-    expect(findDeviceReadContractViolation(trv)).toBeNull();
+    expect(firstReadViolation(trv)).toBeNull();
   });
 
   it('checks nothing on a class PELS does not admit', () => {
@@ -255,19 +256,19 @@ describe('device-read contract', () => {
       capabilities: ['onoff', 'measure_battery'],
       capabilitiesObj: { onoff: { value: null, lastUpdated: null }, measure_battery: entry(33) },
     });
-    expect(findDeviceReadContractViolation(camera)).toBeNull();
+    expect(firstReadViolation(camera)).toBeNull();
   });
 
   it('validates a converted charger on the model the conversion produces', () => {
     // Zaptec reports vendor capabilities; the model's plug state is converted
     // from them first, and it is the converted state that must conform.
-    expect(findDeviceReadContractViolation(zaptec({
+    expect(firstReadViolation(zaptec({
       charging_button: entry(false),
       charge_mode: entry('Connected_Requesting'),
       'alarm_generic.car_connected': entry(true),
     }))).toBeNull();
     // Nothing to convert a plug state from: the converted model has none.
-    expect(findDeviceReadContractViolation(zaptec({
+    expect(firstReadViolation(zaptec({
       charging_button: entry(false),
       charge_mode: entry(null),
       'alarm_generic.car_connected': entry(null),
@@ -293,11 +294,11 @@ describe('Tesla home-session read contract', () => {
       driverId: `homey:app:com.tesla.car:${driver}`,
       capabilities: [capabilityId], capabilitiesObj: { [capabilityId]: entry(value) },
     };
-    expect(findDeviceReadContractViolation(asRead(device))).toBeNull();
+    expect(firstReadViolation(asRead(device))).toBeNull();
     device.capabilitiesObj = { [capabilityId]: { value } };
-    expect(findDeviceReadContractViolation(asRead(device))).toEqual({ reason: 'missing_stamp', capabilityId });
+    expect(firstReadViolation(asRead(device))).toEqual({ reason: 'missing_stamp', capabilityId });
     device.capabilitiesObj = { [capabilityId]: entry(null) };
-    expect(findDeviceReadContractViolation(asRead(device))).toEqual({ reason: 'unexpected_value', capabilityId, valueKind: 'null' });
+    expect(firstReadViolation(asRead(device))).toEqual({ reason: 'unexpected_value', capabilityId, valueKind: 'null' });
   });
 });
 
@@ -310,18 +311,18 @@ describe('Tesla vendor state without an EV equivalent', () => {
       measure_charge_power: entry(0), measure_soc_level: entry(55) },
   });
   it.each(['Calibrating', 'NoPower', 'Unknown'])('accepts a complete known %s vendor read', (state) => {
-    expect(findDeviceReadContractViolation(tesla(state))).toBeNull();
+    expect(firstReadViolation(tesla(state))).toBeNull();
   });
   it.each([
     ['not-a-vendor-state', 'string'], [null, 'null'], [12, 'number'],
   ] as const)('rejects malformed vendor state %s', (state, valueKind) => {
-    expect(findDeviceReadContractViolation(tesla(state)))
+    expect(firstReadViolation(tesla(state)))
       .toEqual({ reason: 'unexpected_value', capabilityId: 'charging_state', valueKind });
   });
   it('identifies an unrelated malformed field in an Unknown read', () => {
     const device = tesla('Unknown');
     delete device.capabilitiesObj!.measure_soc_level;
-    expect(findDeviceReadContractViolation(device)).toEqual({ reason: 'missing_capability_entry', capabilityId: 'measure_soc_level' });
+    expect(firstReadViolation(device)).toEqual({ reason: 'missing_capability_entry', capabilityId: 'measure_soc_level' });
   });
 });
 
@@ -558,7 +559,7 @@ describe('independent capability resolution', () => {
         meter_power: entry(42.5), target_power_mode: entry('Power 100%') },
     });
     expect(resolveDeviceRead({}, device, 'device_fetch', emitter())).toBe(device);
-    expect(findDeviceReadContractViolation(device)).toBeNull();
+    expect(firstReadViolation(device)).toBeNull();
   });
 
   it('isolates invalid vendor source fields too', () => {

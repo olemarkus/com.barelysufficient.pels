@@ -20,7 +20,7 @@ import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuard
 import { isEvCarDeviceClass } from '../evCarDeviceClass';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import type { DeviceReadRule } from '../deviceAdapter';
-import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
+import { toCapabilityTimestampMs } from '../managerControl';
 import { applyNativeEvWiringOverlay } from '../nativeEvWiring';
 import { isEvChargingState } from '../../../packages/shared-domain/src/evPlugState';
 import { isBatteryOrSolarClassKey, resolveDeviceClassKey } from './managerHelpers';
@@ -323,37 +323,6 @@ function resolveModelCapabilities(
         violations,
         withheldCapabilityIds,
     };
-}
-
-/** The first way `device` breaks the contract, or `null` for a conforming read. */
-export function findDeviceReadContractViolation(device: HomeyDeviceLike): DeviceReadContractViolation | null {
-    return findViolation(device);
-}
-
-/** Inspect the converted model for diagnostics; resolution rejects fields independently. */
-function findViolation(
-    device: HomeyDeviceLike,
-): DeviceReadContractViolation | null {
-    const { capabilities, capabilitiesObj } = device;
-    // Convert to the model first; only then validate.
-    const model = applyNativeEvWiringOverlay(device, capabilities, capabilitiesObj as DeviceCapabilityMap);
-    const integrationTypes = getDeviceAdapter(device).readRules(device);
-    const modelTypes = { ...resolveModelCapabilityTypes(device, model.capabilities), ...integrationTypes };
-    // Include the vendor source entries read by session owners, alongside
-    // capabilities converted into the shared model.
-    const readCapabilities = new Set([...model.capabilities,
-        ...Object.keys(integrationTypes).filter((id) => Object.hasOwn(capabilitiesObj, id))]);
-    const noEvProjection = getDeviceAdapter(device).retainsPlugObservation(device);
-    for (const capabilityId of readCapabilities) {
-        // These complete vendor reads are valid, but cannot assert a new EV
-        // plug observation. Session ingestion still needs them to revoke control.
-        if (noEvProjection && capabilityId === 'evcharger_charging_state') continue;
-        const type = modelTypes[capabilityId];
-        if (type === undefined) continue;
-        const violation = findEntryViolation(capabilityId, model.capabilityObj[capabilityId], type);
-        if (violation !== null) return violation;
-    }
-    return null;
 }
 
 /** How one model capability's entry breaks the contract, or `null` if it does not. */

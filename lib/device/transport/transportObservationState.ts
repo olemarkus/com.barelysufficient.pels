@@ -7,7 +7,8 @@ import type { BinaryControlObservation } from '../../../packages/contracts/src/t
 import { createObservationState, type DeviceTransportObservationState } from './observationState';
 import { OwnCapabilityWrites, type OwnCapabilityWrite } from './ownCapabilityWrites';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
-import { cloneBinaryControlObservation } from './transportTypes';
+import { cloneBinaryControlObservation, REALTIME_CAPABILITY_EVENT_WINDOW_MS } from './transportTypes';
+import { LogThrottle } from '../../logging/logDedupe';
 
 /**
  * Non-optional per-device observation cursor. `nextCursor` always resolves both
@@ -15,8 +16,6 @@ import { cloneBinaryControlObservation } from './transportTypes';
  * assertion at the refresh-dispatch site.
  */
 export type ObservationCursor = { observationSeq: number; observedAtMs: number };
-
-const DUPLICATE_EVENT_PRUNE_AFTER_MS = 10 * 60 * 1_000;
 
 /**
  * What PELS commanded since the last device read: the views its capability
@@ -32,7 +31,7 @@ export class TransportObservationState {
   /** PELS's writes awaiting Homey's echo (`ownCapabilityWrites.ts`). */
   readonly ownWrites = new OwnCapabilityWrites();
   private readonly observationSeqByDeviceId = new Map<string, number>();
-  private readonly realtimeCapabilityEventTimesByKey = new Map<string, number>();
+  private readonly realtimeCapabilityEvents = new LogThrottle(REALTIME_CAPABILITY_EVENT_WINDOW_MS);
   private readonly binarySettleEvidenceByDeviceId = new Map<string, {
     generation: number | undefined;
     evidence: BinaryControlObservation;
@@ -51,12 +50,8 @@ export class TransportObservationState {
     return { observationSeq, observedAtMs };
   }
 
-  shouldEmitRealtimeCapabilityEvent(key: string, nowMs: number, windowMs: number): boolean {
-    this.pruneDuplicateRealtimeCapabilityEvents(nowMs);
-    const previousAtMs = this.realtimeCapabilityEventTimesByKey.get(key);
-    if (previousAtMs !== undefined && nowMs - previousAtMs < windowMs) return false;
-    this.realtimeCapabilityEventTimesByKey.set(key, nowMs);
-    return true;
+  shouldEmitRealtimeCapabilityEvent(key: string, nowMs: number): boolean {
+    return this.realtimeCapabilityEvents.claim(key, nowMs);
   }
 
   getBinarySettleEvidence(deviceId: string): BinaryControlObservation | undefined {
@@ -160,18 +155,10 @@ export class TransportObservationState {
     this.observations.capabilityObservations.clear();
     this.observationSeqByDeviceId.clear();
     this.ownWrites.clear();
-    this.realtimeCapabilityEventTimesByKey.clear();
+    this.realtimeCapabilityEvents.clear();
     this.binarySettleEvidenceByDeviceId.clear();
     this.pendingTemperatureRecoveryDeviceIds.clear();
     this.writtenDeviceIdsSinceRead.clear();
     this.commandOnUnnamedDevicesSinceRead = false;
-  }
-
-  private pruneDuplicateRealtimeCapabilityEvents(nowMs: number): void {
-    for (const [key, emittedAtMs] of this.realtimeCapabilityEventTimesByKey) {
-      if (nowMs - emittedAtMs > DUPLICATE_EVENT_PRUNE_AFTER_MS) {
-        this.realtimeCapabilityEventTimesByKey.delete(key);
-      }
-    }
   }
 }

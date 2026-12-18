@@ -210,8 +210,8 @@ const LEGACY_PRICE_CACHES: readonly LegacyPriceCache[] = [
   markerCache(POWERHOUR_PRICES_DEVICE),
   {
     // Derived from the other caches and rebuilt at boot, so any value the store
-    // holds is newer than the key. A legacy V1 shape is adopted as it is: the
-    // combined-prices reader migrates it on read, as it always has.
+    // holds is newer than the key. Any shape is adopted as it is: the
+    // combined-prices reader drops one it does not recognise.
     settingsKey: COMBINED_PRICES,
     cacheKey: COMBINED_PRICES,
     storeWins: (held) => held !== null,
