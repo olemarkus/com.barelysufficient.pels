@@ -56,6 +56,11 @@ const ONE_DAY_WINDOW_MS = 24 * HOUR_MS;
 const DAILY_REPORT_MAX_AHEAD_MS = 48 * HOUR_MS;
 const logger = getLogger('diagnostics/daily-report');
 
+/** Whether the owner turned the daily report on; read live, so a change applies at the next read. */
+export const isDailyReportOn = (settings: Pick<SettingsPort, 'get'>): boolean => (
+  readDailyDiagnosticsReportEnabled(settings.get(DAILY_DIAGNOSTICS_REPORT))
+);
+
 /** The last report that went out, or whose delivery is uncertain. */
 export type DailyReportSent = {
   atMs: number;
@@ -155,7 +160,7 @@ export class DailyReportSchedule {
   ) {}
 
   private isOn(): boolean {
-    return readDailyDiagnosticsReportEnabled(this.settings.get(DAILY_DIAGNOSTICS_REPORT));
+    return isDailyReportOn(this.settings);
   }
 
   /**

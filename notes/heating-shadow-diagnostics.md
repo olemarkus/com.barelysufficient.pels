@@ -9,10 +9,16 @@ power tracker, and has no consumer in model fitting, planning or device control.
 It runs independently of price strategy and task activity; no device refresh or
 additional SDK read is performed.
 
-Only the Main home is collected, and always (owner decision, 2026-11-03): a
-meter area's heaters are not, since only the Main report carries the section,
-and collection does not wait for the daily report switch, so the first daily
-report after the owner turns it on carries the latest completed day.
+Only the Main home is collected, since only the Main report carries the
+section; a meter area's heaters are not. Collection runs only while the daily
+report switch is on (owner decision, 2026-12-18, replacing always-on collection
+from 2026-11-03): the collector reads the switch through the daily report's own
+read (`isDailyReportOn`) at each sample. While it is off a sample reads no
+device and writes nothing, and the collector drops what it held, losing at most
+the minute since the last checkpoint, as a stop does. Turning it on starts
+collection from then, like a restart, so the first report after it carries a
+completed day only once one was observed. Rows stored before it went off stay
+in the table untouched until collection resumes and its retention prunes them.
 
 The collector targets 15-minute intervals with actual endpoint timestamps,
 temperature means and integrated electrical input. A held unchanged power level

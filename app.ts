@@ -304,10 +304,10 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     return this.batteryLearning.efficiency.read(deviceId);
   }
 
-  // Main's passive heating observations for the daily report; a meter area collects none.
-  private readonly heatingShadow = createMainHeatingShadowCollector(() => this.getUserdataDatabase(),
-    (deviceId) => this.observer.getThermalDirection(deviceId), () => this.getTimeZone(),
-    () => this.runtime.backgroundCollectors?.weather.getCurrentOutdoorTemperatureC());
+  // Main's passive heating observations while the daily report is on; a meter area collects none.
+  private readonly heatingShadow = createMainHeatingShadowCollector(
+    () => this.getUserdataDatabase(), this.homey.settings, (deviceId) => this.observer.getThermalDirection(deviceId),
+    () => this.getTimeZone(), () => this.runtime.backgroundCollectors?.weather.getCurrentOutdoorTemperatureC());
 
   public forecastBatteryBackground(hourStartMs: number): ReturnType<AppContext['forecastBatteryBackground']> {
     return this.batteryLearning.demand.forecast(hourStartMs);
@@ -344,7 +344,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     recordCurtailmentSample: (netW, genW, nowMs) => this.recordCurtailmentSample?.(netW, genW, nowMs),
     recordBatteryDemandSample: (netW, genW, nowMs) => this.batteryLearning.recordNetSample(netW, genW, nowMs),
     observeSolarGeneration: (reading, nowMs) => this.surplusPool.observeGeneration(reading, nowMs),
-    recordHeatingObservations: (devices, nowMs) => this.heatingShadow.record(devices, nowMs),
+    recordHeatingObservations: (readDevices, nowMs) => this.heatingShadow.record(readDevices, nowMs),
     // Production for samples that do not carry their own; the factory bounds its
     // freshness. Main home only — a sub-home must not adopt this production.
     observedHomePower: this.observedHomePower,

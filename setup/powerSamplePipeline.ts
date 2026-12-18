@@ -107,10 +107,11 @@ export type PowerSamplePipelineDeps = {
   observeSolarGeneration?: (nowMs: number) => void;
   /**
    * Main meter tap for the passive heating observations the daily report carries
-   * (`lib/diagnostics/heatingShadowCollector.ts`), handed this home's devices as
-   * `getDeviceSurfaces` resolves them; meter areas omit it.
+   * (`lib/diagnostics/heatingShadowCollector.ts`), handed a read of this home's
+   * devices as `getDeviceSurfaces` resolves them, which it calls only while it
+   * records; meter areas omit it.
    */
-  recordHeatingObservations?: (devices: readonly DeviceSurfaces[], nowMs: number) => void;
+  recordHeatingObservations?: (readDevices: () => readonly DeviceSurfaces[], nowMs: number) => void;
   /**
    * Publish the identity of the meter an INGESTED whole-home sample came from
    * (multi-home: membership's sampled-meter ownership fence). Called only after
@@ -413,7 +414,7 @@ export class PowerSamplePipeline {
       });
       // After the tracker and the plan rebuild, so reading the devices again can never hold them up.
       if (this.deps.recordHeatingObservations) {
-        this.deps.recordHeatingObservations(this.deps.getDeviceSurfaces(), nowMs);
+        this.deps.recordHeatingObservations(() => this.deps.getDeviceSurfaces(), nowMs);
       }
     } finally {
       addPerfDuration('power_sample_ms', Date.now() - sampleStart);
