@@ -17,6 +17,7 @@ import {
   PV_FORECAST_STATE,
 } from '../../lib/utils/settingsKeys';
 import type { HomeyEnergyApi } from '../../lib/utils/homeyEnergy';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const HOUR_MS = 3_600_000;
 // 2026-08-25T10:00:00Z = 12:00 in Europe/Oslo (the mock clock's timezone).
@@ -122,7 +123,7 @@ describe('PV-forecast source selection (SDK-boundary e2e)', () => {
     resetMockHomey();
     // Open-Meteo stub: an empty-but-valid radiation payload keeps the learned
     // lane's network seam deterministic (its refresh parses to no data).
-    vi.stubGlobal('fetch', vi.fn(async () => ({
+    stubHttpRequest(vi.fn(async () => ({
       ok: true,
       json: async () => ({ hourly: { time: [], shortwave_radiation: [] } }),
     })));

@@ -5,6 +5,7 @@ import { HomeyActionRunError } from '../../lib/device/transport/homeyActionRunEr
 import { HomeyRequestInFlightError } from '../../lib/utils/homeyRequestInFlightError';
 import { newWriteAnswerTimes } from '../helpers/confirmationWindows';
 import { WARM_UP_MS, WriteAnswerTimes } from '../../lib/device/transport/writeAnswerTimes';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const KEY = 'private-test-credential';
 const action = { ownerUri: 'homey:device:charger', cardId: 'homey:device:charger:charge_current', args: { current: 6 } };
@@ -30,7 +31,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 test('checks effective Flow scope before saving; exposes no credential', async () => {
   const fetchMock = vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access, values } = fixture();
   expect(await access.save({ key: KEY })).toEqual({ configured: true, state: 'ready' });
   expect(values.get(HOMEY_FLOW_API_KEY)).toBe(KEY);
@@ -40,7 +41,7 @@ test('checks effective Flow scope before saving; exposes no credential', async (
 });
 
 test('rejects readonly scope without replacing a saved key', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow.readonly'] })));
+  stubHttpRequest(vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow.readonly'] })));
   const { access, values } = fixture();
   await expect(access.save({ key: KEY })).rejects.toThrow('Flow permission');
   expect(values.has(HOMEY_FLOW_API_KEY)).toBe(false);
@@ -50,19 +51,19 @@ test('executes one adapter action, without retry or app-token fallback', async (
   const fetchMock = vi.fn()
     .mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
     .mockResolvedValueOnce(response({ error: null }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access } = fixture();
   await access.save({ key: KEY });
   await access.runAction('charger', action, 'charging_current', () => {});
   expect(fetchMock).toHaveBeenCalledTimes(2);
   const [url, options] = fetchMock.mock.calls[1];
   expect(String(url)).toContain('homey%3Adevice%3Acharger%3Acharge_current/run');
-  expect(options).toMatchObject({ method: 'POST', redirect: 'error', body: JSON.stringify({ args: action.args }) });
+  expect(options).toMatchObject({ method: 'POST', rejectRedirects: true, body: JSON.stringify({ args: action.args }) });
 });
 
 test('removal while resolving the Homey address prevents a stale command', async () => {
   const fetchMock = vi.fn().mockResolvedValue(response({ intersectedScopes: ['homey.flow'] }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access, homey } = fixture();
   await access.save({ key: KEY });
   let resolveAddress!: (value: string) => void;
@@ -80,7 +81,7 @@ test('caller timeout retains the per-device lock, refusing the next action as bu
   const fetchMock = vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
     .mockImplementationOnce(() => new Promise((resolve) => { resolveWrite = resolve; }))
     .mockResolvedValueOnce(response({ error: null }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access } = fixture();
   await access.save({ key: KEY });
   const pending = access.runAction('charger', action, 'charging_current', () => {});
@@ -108,7 +109,7 @@ test('a mode observation has a short wait but keeps ordering with a later comman
     .mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
     .mockImplementationOnce(() => new Promise((resolve) => { resolveRead = resolve; }))
     .mockResolvedValue(response({ error: null }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access } = fixture(answerTimes);
   await access.save({ key: KEY });
   const observation = { ...action, cardId: 'homey:device:charger:read_mode', args: {} };
@@ -139,7 +140,7 @@ test('times an action by its own answer, also when it answers after the caller s
     .mockImplementation(() => new Promise((resolve) => {
       setTimeout(() => resolve(response({ error: null })), 40_000);
     }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access } = fixture(answerTimes);
   await access.save({ key: KEY });
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -158,7 +159,7 @@ test('times an action by its own answer, also when it answers after the caller s
 test('learns nothing from an action that fails', async () => {
   vi.useFakeTimers();
   const answerTimes = new WriteAnswerTimes(Date.now() - WARM_UP_MS, () => true);
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
+  stubHttpRequest(vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
     .mockResolvedValue(response({ error: 'Vehicle unavailable' })));
   const { access } = fixture(answerTimes);
   await access.save({ key: KEY });
@@ -169,7 +170,7 @@ test('learns nothing from an action that fails', async () => {
 });
 
 test('does not leak failed response bodies or network errors', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error(`network failure ${KEY}`)));
+  stubHttpRequest(vi.fn().mockRejectedValue(new Error(`network failure ${KEY}`)));
   const { access } = fixture();
   await expect(access.save({ key: KEY })).rejects.toThrow('unavailable');
   expect(await access.check()).toEqual({ configured: false, state: 'not_configured' });
@@ -184,7 +185,7 @@ test.each([
   if (failure === 'network') fetchMock.mockRejectedValueOnce(new Error('Connection closed'));
   else fetchMock.mockResolvedValueOnce(response({ error: 'Vehicle unavailable' }, failure === 'server' ? 503 : 200));
   fetchMock.mockResolvedValue(response({ error: null }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access } = fixture();
   await access.save({ key: KEY });
   const failed = access.runAction('charger', action, 'charging_current', () => {});
@@ -201,7 +202,7 @@ test.each([401, 403])('an HTTP %i rejection is rechecked before a later hand-bac
     .mockResolvedValueOnce(response({}, status))
     .mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
     .mockResolvedValueOnce(response({ error: null }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access } = fixture();
   await access.save({ key: KEY });
   await expect(access.runAction('charger', action, 'charging_current', () => {})).rejects.toThrow('Flow permission');
@@ -215,7 +216,7 @@ test('a denied key that still lacks Flow permission is rechecked without another
   const fetchMock = vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
     .mockResolvedValueOnce(response({}, 403))
     .mockResolvedValueOnce(response({ intersectedScopes: [] }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access } = fixture();
   await access.save({ key: KEY });
   await expect(access.runAction('battery', action, 'home_battery', () => {})).rejects.toThrow('Flow permission');
@@ -227,7 +228,7 @@ test('device observations recover denied access with bounded checks and no comma
   const fetchMock = vi.fn().mockResolvedValueOnce(response({ intersectedScopes: [] }))
     .mockResolvedValueOnce(response({ intersectedScopes: [] }))
     .mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access, values } = fixture();
   values.set(HOMEY_FLOW_API_KEY, KEY);
   expect((await access.check()).state).toBe('permission_denied');
@@ -249,7 +250,7 @@ test('a planned command rechecks access after a transient scope-check failure wi
     .mockRejectedValueOnce(new Error('Connection closed'))
     .mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
     .mockResolvedValueOnce(response({ error: null }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access } = fixture();
   await access.save({ key: KEY });
   expect((await access.check()).state).toBe('unavailable');
@@ -260,7 +261,7 @@ test('a planned command rechecks access after a transient scope-check failure wi
 
 test('failed automatic access revalidation sends no device command', async () => {
   const fetchMock = vi.fn().mockRejectedValue(new Error('Connection closed'));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access, values } = fixture();
   values.set(HOMEY_FLOW_API_KEY, KEY);
   await expect(access.runAction('charger', action, 'charging_current', () => {})).rejects.toThrow('unavailable');
@@ -270,7 +271,7 @@ test('failed automatic access revalidation sends no device command', async () =>
 test.each(['address', 'identity'])('bounds a stalled Homey %s lookup before making any HTTP request', async (lookup) => {
   vi.useFakeTimers();
   const fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access, homey, values } = fixture();
   values.set(HOMEY_FLOW_API_KEY, KEY);
   let resolveLookup!: (value: string) => void;
@@ -294,7 +295,7 @@ test.each([
 ])('logs %s as itself, not as a key problem, and keeps the vendor text out', async (_name, answer, logged) => {
   const fetchMock = vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }))
     .mockImplementationOnce(answer);
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access, warn } = fixture();
   await access.save({ key: KEY });
   const failed = access.runAction('car', action, 'charging_current', () => {});
@@ -307,7 +308,7 @@ test.each([
 
 test('a command withdrawn before sending keeps its own reason and is not blamed on the key', async () => {
   const fetchMock = vi.fn().mockResolvedValueOnce(response({ intersectedScopes: ['homey.flow'] }));
-  vi.stubGlobal('fetch', fetchMock);
+  stubHttpRequest(fetchMock);
   const { access, warn } = fixture();
   await access.save({ key: KEY });
   const withdrawn = access.runAction('car', action, 'charging_current', () => {

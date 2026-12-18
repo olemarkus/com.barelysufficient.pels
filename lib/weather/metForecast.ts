@@ -7,6 +7,7 @@ import {
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { normalizeError } from '../utils/errorUtils';
+import { httpRequest, type HttpRequester, type HttpResponse } from '../utils/httpRequest';
 import { getLogger } from '../logging/logger';
 
 const logger = getLogger('weather/metForecast');
@@ -185,8 +186,8 @@ export type MetForecastFetchDeps = {
   nowMs: number;
   /** Mandatory MET User-Agent: "<app-id>/<version> (<contact>)". */
   userAgent: string;
-  /** Injected HTTP boundary (the real `fetch`); kept injectable so the parser stays unit-testable. */
-  fetchImpl?: typeof fetch;
+  /** Injected HTTP boundary (`httpRequest` by default); kept injectable so the parser stays unit-testable. */
+  fetchImpl?: HttpRequester;
   /** Conditional-request validator from a prior response (ETag/Last-Modified) → enables 304 reuse. */
   ifModifiedSince?: string;
   /** Abort the request after this many ms (default 8000) so a hung socket can't stall the rollup loop. */
@@ -213,23 +214,14 @@ const hasUsableLocation = (latitude: number, longitude: number): boolean => (
   Number.isFinite(latitude) && Number.isFinite(longitude) && !(latitude === 0 && longitude === 0)
 );
 
-/** The subset of an HTTP `Response` this module reads (status + caching validators + body). */
-type MetResponseLike = {
-  status: number;
-  ok: boolean;
-  statusText: string;
-  headers: { get: (name: string) => string | null };
-  json: () => Promise<unknown>;
-};
-
-const readValidators = (response: MetResponseLike): { expires?: string; lastModified?: string } => ({
+const readValidators = (response: HttpResponse): { expires?: string; lastModified?: string } => ({
   expires: response.headers.get('expires') ?? undefined,
   lastModified: response.headers.get('last-modified') ?? undefined,
 });
 
 /** Map a fetched MET response to an outcome (304 → not_modified, !ok → failed, parse → ok/failed). */
 async function interpretMetResponse(
-  response: MetResponseLike,
+  response: HttpResponse,
   deps: MetForecastFetchDeps,
 ): Promise<MetForecastFetchResult> {
   if (response.status === 304) return { outcome: 'not_modified', ...readValidators(response) };
@@ -252,7 +244,7 @@ async function interpretMetResponse(
 
 export async function fetchMetForecast(deps: MetForecastFetchDeps): Promise<MetForecastFetchResult> {
   if (!hasUsableLocation(deps.latitude, deps.longitude)) return { outcome: 'no_location' };
-  const doFetch = deps.fetchImpl ?? fetch;
+  const doFetch = deps.fetchImpl ?? httpRequest;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS);
   try {

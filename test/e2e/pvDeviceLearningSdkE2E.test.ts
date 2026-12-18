@@ -21,6 +21,7 @@ import {
 } from '../mocks/homey';
 import { createApp, cleanupApps, getStoredPvForecastStateForTests } from '../utils/appTestUtils';
 import { PV_FORECAST_STATE } from '../../lib/utils/settingsKeys';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const HOUR_MS = 3_600_000;
 const OSLO = { latitude: 59.91, longitude: 10.75 };
@@ -88,7 +89,7 @@ describe('Learning a PV device through the app (SDK-boundary e2e, Open-Meteo moc
     const startMs = Date.UTC(2026, 5, 1, 0);
     const days = 18;
     mockHomeyInstance.settings.set(PV_FORECAST_STATE, seedState(startMs, days));
-    vi.stubGlobal('fetch', vi.fn(async () => ({
+    stubHttpRequest(vi.fn(async () => ({
       ok: true, json: async () => radiationResponse(startMs + days * 24 * HOUR_MS),
     })));
 

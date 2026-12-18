@@ -7,6 +7,7 @@ import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrive
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { drainUntil } from '../utils/asyncDrain';
 import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const ID = 'keba';
 const pathFor = (capability: string) => `manager/devices/device/${ID}/capability/${capability}`;
@@ -59,7 +60,7 @@ function simulateKeba(charger: MockDevice, initialA: number) {
     }
     return response({ intersectedScopes: ['homey.flow'] });
   });
-  vi.stubGlobal('fetch', fetch);
+  stubHttpRequest(fetch);
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
   vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
     if (path === 'manager/energy/live') return {

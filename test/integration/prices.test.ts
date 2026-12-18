@@ -37,6 +37,8 @@ import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { testLogger } from '../utils/testLogger';
 import { refreshGridTariff } from '../../lib/price/gridTariffRefresh';
 import type { PriceServiceLoggingSinks } from '../../lib/price/priceServiceLoggingSinks';
+import { httpRequestStub, stubHttpRequest } from '../helpers/httpRequestStub';
+import { HttpResponseTooLargeError } from '../../lib/utils/httpRequest';
 
 // Mock the https module
 vi.mock('https', () => ({
@@ -786,21 +788,17 @@ const NVE_ONLY_ORGNR = '900000001';
 const NVE_ONLY_COUNTY = '40';
 
 describe('Grid tariff fetching', () => {
-  let originalFetch: typeof global.fetch;
-
   beforeEach(() => {
     resetMockHomey();
     vi.clearAllTimers();
 
-    // Mock global fetch for grid tariffs (uses fetch, not https)
-    originalFetch = global.fetch;
-    global.fetch = vi.fn();
+    // Grid tariffs go through httpRequest, not https.get.
+    stubHttpRequest(vi.fn());
   });
 
   afterEach(async () => {
     await cleanupApps();
     vi.clearAllTimers();
-    global.fetch = originalFetch;
   });
 
   it('fetches and stores grid tariff data from NVE API', async () => {
@@ -815,7 +813,7 @@ describe('Grid tariff fetching', () => {
     mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
 
     // Mock fetch response
-    (global.fetch as Mock).mockResolvedValue({
+    (httpRequestStub as Mock).mockResolvedValue({
       ok: true,
       json: async () => mockNveGridTariffResponse,
     });
@@ -850,7 +848,7 @@ describe('Grid tariff fetching', () => {
     mockHomeyInstance.settings.set('nettleie_fylke', NVE_ONLY_COUNTY);
     mockHomeyInstance.settings.set('nettleie_orgnr', NVE_ONLY_ORGNR);
     mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
-    (global.fetch as Mock).mockResolvedValue({ ok: true, json: async () => mockNveGridTariffResponse });
+    (httpRequestStub as Mock).mockResolvedValue({ ok: true, json: async () => mockNveGridTariffResponse });
     const app = createApp();
     await app.onInit();
     mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
@@ -869,14 +867,14 @@ describe('Grid tariff fetching', () => {
     mockHomeyInstance.settings.set('nettleie_fylke', NVE_ONLY_COUNTY);
     mockHomeyInstance.settings.set('nettleie_orgnr', NVE_ONLY_ORGNR);
     mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
-    (global.fetch as Mock).mockResolvedValue({ ok: true, json: async () => [] });
+    (httpRequestStub as Mock).mockResolvedValue({ ok: true, json: async () => [] });
     const app = createApp();
     await app.onInit();
     await flushPromises();
 
     // NVE answers the old company's request only after the owner moved county.
     let answerNve: (value: unknown) => void = () => undefined;
-    (global.fetch as Mock).mockImplementation(() => new Promise((resolve) => { answerNve = resolve; }));
+    (httpRequestStub as Mock).mockImplementation(() => new Promise((resolve) => { answerNve = resolve; }));
     mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
     await flushPromises();
     mockHomeyInstance.settings.set('nettleie_fylke', '55');
@@ -885,7 +883,7 @@ describe('Grid tariff fetching', () => {
     mockHomeyInstance.settings.set('refresh_nettleie', Date.now() + 1);
     await flushPromises();
     // Tomorrow's tariff, asked for once today's arrives, is answered at once.
-    (global.fetch as Mock).mockResolvedValue({ ok: true, json: async () => mockNveGridTariffResponse });
+    (httpRequestStub as Mock).mockResolvedValue({ ok: true, json: async () => mockNveGridTariffResponse });
     answerNve({ ok: true, json: async () => mockNveGridTariffResponse });
     await flushPromises();
 
@@ -910,7 +908,7 @@ describe('Grid tariff fetching', () => {
     await flushPromises();
 
     // Fetch should not have been called
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(httpRequestStub).not.toHaveBeenCalled();
   });
 
   it('stores nothing when NVE fails for a company Fri Nettleie does not cover', async () => {
@@ -924,7 +922,7 @@ describe('Grid tariff fetching', () => {
     mockHomeyInstance.settings.set('nettleie_orgnr', '999999999');
     mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
 
-    (global.fetch as Mock).mockResolvedValue({
+    (httpRequestStub as Mock).mockResolvedValue({
       ok: false,
       status: 500,
       statusText: 'Internal Server Error',
@@ -967,7 +965,7 @@ describe('Grid tariff fetching', () => {
       source: 'fallback',
     }]);
 
-    (global.fetch as Mock).mockResolvedValue({
+    (httpRequestStub as Mock).mockResolvedValue({
       ok: false,
       status: 500,
       statusText: 'Internal Server Error',
@@ -999,7 +997,7 @@ describe('Grid tariff fetching', () => {
     mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Hytter og fritidshus');
 
     let capturedUrl = '';
-    (global.fetch as Mock).mockImplementation((url: string) => {
+    (httpRequestStub as Mock).mockImplementation((url: string) => {
       capturedUrl = url;
       return Promise.resolve({
         ok: true,
@@ -1039,7 +1037,7 @@ describe('Grid tariff fetching', () => {
     try {
       const { today, yesterday, week, tomorrow } = buildExpectedGridTariffDates(now);
       const requestedDates: string[] = [];
-      (global.fetch as Mock).mockImplementation((url: string) => {
+      (httpRequestStub as Mock).mockImplementation((url: string) => {
         const date = new URL(url).searchParams.get('ValgtDato') ?? '';
         requestedDates.push(date);
         const payload = date === week ? mockNveGridTariffResponse : [];
@@ -1052,7 +1050,7 @@ describe('Grid tariff fetching', () => {
       const app = createApp();
       await app.onInit();
       requestedDates.length = 0;
-      (global.fetch as Mock).mockClear();
+      (httpRequestStub as Mock).mockClear();
 
       mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
       await flushPromises();
@@ -1084,7 +1082,7 @@ describe('Grid tariff fetching', () => {
       const originalDate = global.Date;
       global.Date = mockDateAt(now);
       try {
-        (global.fetch as Mock).mockImplementation((url: string) => {
+        (httpRequestStub as Mock).mockImplementation((url: string) => {
           const date = new URL(url).searchParams.get('ValgtDato') ?? '';
           return Promise.resolve({ ok: true, json: async () => answer(date) });
         });
@@ -1170,23 +1168,7 @@ tariffer:
     gyldig_fra: '2026-11-03'
 `;
 
-    // The live fetch reads the body as a stream, as Homey's fetch serves it.
-    const streamedTextResponse = (text: string) => {
-      let sent = false;
-      return {
-        ok: true,
-        body: {
-          getReader: () => ({
-            read: async () => {
-              if (sent) return { done: true, value: undefined };
-              sent = true;
-              return { done: false, value: new TextEncoder().encode(text) };
-            },
-            cancel: async () => undefined,
-          }),
-        },
-      };
-    };
+    const textResponse = (text: string) => ({ ok: true, status: 200, text: async () => text });
 
     type Refresh = { now: Date; respond: (url: string) => unknown };
 
@@ -1202,7 +1184,7 @@ tariffer:
         let app: ReturnType<typeof createApp> | null = null;
         for (const { now, respond } of refreshes) {
           global.Date = mockDateAt(now);
-          (global.fetch as Mock).mockImplementation((url: string) => Promise.resolve(respond(url)));
+          (httpRequestStub as Mock).mockImplementation((url: string) => Promise.resolve(respond(url)));
           if (!app) {
             app = createApp();
             await app.onInit();
@@ -1222,7 +1204,7 @@ tariffer:
 
     const FRIDAY = new Date(2026, 9, 30, 14, 0, 0);
     const MONDAY = new Date(2026, 10, 2, 14, 0, 0);
-    const liveFile = () => streamedTextResponse(elviaFile);
+    const liveFile = () => textResponse(elviaFile);
     const failingNve = { ok: false, status: 500, statusText: 'Internal Server Error' };
 
     const feeAt = (rows: Array<{ dateKey: string; time: number; energyFeeExVat: number }>, date: string, time: number) => (
@@ -1234,7 +1216,7 @@ tariffer:
       // Monday 2026-11-02; the new period starts Tuesday.
       const rows = await refreshElviaAt(new Date(2026, 10, 2, 14, 0, 0), (url) => {
         requested.push(url);
-        return streamedTextResponse(elviaFile);
+        return textResponse(elviaFile);
       });
       expect(requested.every((url) => url.includes('raw.githubusercontent.com/kraftsystemet/fri-nettleie'))).toBe(true);
       expect(requested.some((url) => url.endsWith('/tariffer/elvia.yml'))).toBe(true);
@@ -1249,7 +1231,8 @@ tariffer:
     it('falls back to the saved file when the live file is over the size cap', async () => {
       const rows = await refreshElvia(
         { now: FRIDAY, respond: liveFile },
-        { now: MONDAY, respond: () => streamedTextResponse(`${elviaFile}# ${'x'.repeat(300 * 1024)}\n`) },
+        // The request helper enforces the cap while the body streams in.
+        { now: MONDAY, respond: () => Promise.reject(new HttpResponseTooLargeError(256 * 1024)) },
       );
       expect(rows).toHaveLength(48);
       expect(rows.every((row) => row.source === 'fallback')).toBe(true);
@@ -1258,7 +1241,7 @@ tariffer:
     it('falls back to the saved file when the live file is unreadable', async () => {
       const rows = await refreshElvia(
         { now: FRIDAY, respond: liveFile },
-        { now: MONDAY, respond: () => streamedTextResponse('tariffer: {flow: map}') },
+        { now: MONDAY, respond: () => textResponse('tariffer: {flow: map}') },
       );
       expect(rows).toHaveLength(48);
       expect(rows.every((row) => row.source === 'fallback')).toBe(true);
@@ -1277,7 +1260,7 @@ tariffer:
       const refresh = async (now: Date, respond: (url: string) => unknown, forceRefresh = false) => {
         const originalDate = global.Date;
         global.Date = mockDateAt(now);
-        (global.fetch as Mock).mockImplementation((url: string) => Promise.resolve(respond(url)));
+        (httpRequestStub as Mock).mockImplementation((url: string) => Promise.resolve(respond(url)));
         try {
           return await refreshGridTariff(
             { countyCode: '03', organizationNumber: '980489698', tariffGroup: 'Husholdning' },
@@ -1293,7 +1276,7 @@ tariffer:
     it('warns with the live file\'s failure each time it prices on the saved file', async () => {
       const { warn, refresh } = createDirectRefresh();
       await refresh(FRIDAY, liveFile);
-      await refresh(MONDAY, () => streamedTextResponse('tariffer: {flow: map}'));
+      await refresh(MONDAY, () => textResponse('tariffer: {flow: map}'));
       // Stores nothing new: the saved rows already price Monday.
       await refresh(MONDAY, () => ({ ok: false, status: 503 }));
 
@@ -1329,7 +1312,7 @@ tariffer:
     it('keeps the rows fetched live today when a later fetch the same day fails', async () => {
       const rows = await refreshElvia(
         { now: MONDAY, respond: liveFile },
-        { now: MONDAY, respond: () => streamedTextResponse('tariffer: {flow: map}') },
+        { now: MONDAY, respond: () => textResponse('tariffer: {flow: map}') },
       );
       expect(rows).toHaveLength(48);
       expect(rows.every((row) => row.source === undefined)).toBe(true);
@@ -1340,7 +1323,7 @@ tariffer:
       // on Friday's rows would miss Monday's own day type and Tuesday's new period.
       const rows = await refreshElvia(
         { now: FRIDAY, respond: liveFile },
-        { now: MONDAY, respond: () => streamedTextResponse('tariffer: {flow: map}') },
+        { now: MONDAY, respond: () => textResponse('tariffer: {flow: map}') },
       );
       expect(rows).toHaveLength(48);
       expect(rows.every((row) => row.source === 'fallback')).toBe(true);
@@ -1359,7 +1342,7 @@ tariffer:
       try {
         // Friday: fetched live, so a file is saved.
         global.Date = mockDateAt(FRIDAY);
-        (global.fetch as Mock).mockImplementation(() => Promise.resolve(liveFile()));
+        (httpRequestStub as Mock).mockImplementation(() => Promise.resolve(liveFile()));
         const app = createApp();
         await app.onInit();
         mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
@@ -1370,13 +1353,13 @@ tariffer:
         // stores Monday's tariff first. The two are not serialized.
         global.Date = mockDateAt(MONDAY);
         let failSlowFetch: (value: unknown) => void = () => undefined;
-        (global.fetch as Mock).mockImplementationOnce(() => new Promise((resolve) => { failSlowFetch = resolve; }));
+        (httpRequestStub as Mock).mockImplementationOnce(() => new Promise((resolve) => { failSlowFetch = resolve; }));
         const periodic = app.priceCoordinator.refreshGridTariffData();
         await flushPromises();
-        (global.fetch as Mock).mockImplementation(() => Promise.resolve(liveFile()));
+        (httpRequestStub as Mock).mockImplementation(() => Promise.resolve(liveFile()));
         mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
         await flushPromises();
-        failSlowFetch(streamedTextResponse('tariffer: {flow: map}'));
+        failSlowFetch(textResponse('tariffer: {flow: map}'));
         await periodic;
         await flushPromises();
       } finally {
@@ -1408,7 +1391,7 @@ tariffer:
         time, energyFeeExVat: 11.11, energyFeeIncVat: 13.89, dateKey: '2026-11-02T00:00:00',
       })));
       const rows = await refreshElviaAt(new Date(2026, 10, 2, 14, 0, 0), () => (
-        streamedTextResponse('tariffer: {flow: map}')
+        textResponse('tariffer: {flow: map}')
       ));
       expect(rows).toHaveLength(24);
       expect(rows.every((row) => row.source === undefined && row.energyFeeExVat === 11.11)).toBe(true);
@@ -1449,7 +1432,7 @@ tariffer:
     try {
       const { today, yesterday, week, month } = buildExpectedGridTariffDates(now);
       const requestedDates: string[] = [];
-      (global.fetch as Mock).mockImplementation((url: string) => {
+      (httpRequestStub as Mock).mockImplementation((url: string) => {
         const date = new URL(url).searchParams.get('ValgtDato') ?? '';
         requestedDates.push(date);
         return Promise.resolve({
@@ -1461,7 +1444,7 @@ tariffer:
       const app = createApp();
       await app.onInit();
       requestedDates.length = 0;
-      (global.fetch as Mock).mockClear();
+      (httpRequestStub as Mock).mockClear();
 
       mockHomeyInstance.settings.set('refresh_nettleie', Date.now());
       await flushPromises();
@@ -1525,7 +1508,6 @@ describe('Price data structures', () => {
 
 describe('Price optimization', () => {
   let mockHttpsGet: Mock;
-  let originalFetch: typeof global.fetch;
   const HOUR_MS = 60 * 60 * 1000;
   const MINUTE_MS = 60 * 1000;
   const APP_TIME_ZONE = mockHomeyInstance.clock.getTimezone();
@@ -1744,14 +1726,12 @@ describe('Price optimization', () => {
     vi.clearAllTimers();
     mockHttpsGet = https.get as Mock;
     mockHttpsGet.mockReset();
-    originalFetch = global.fetch;
-    global.fetch = vi.fn();
+    stubHttpRequest(vi.fn());
   });
 
   afterEach(async () => {
     await cleanupApps();
     vi.clearAllTimers();
-    global.fetch = originalFetch;
   });
 
   it('combines spot prices and grid tariffs correctly for total cost', async () => {

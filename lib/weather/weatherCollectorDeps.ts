@@ -80,7 +80,7 @@ export type WeatherCollectorDeps = {
   getTimeZone: () => string;
   /**
    * Fetches tomorrow's MET Norway forecast summary. Injected so `lib/weather`
-   * never owns HTTP/SDK specifics (the setup layer wires the real `fetch`, the
+   * never owns HTTP/SDK specifics (the setup layer wires the HTTP request, the
    * hub coordinates, and the mandatory User-Agent). The setup-supplied
    * `ifModifiedSince` is the cached `lastModified` the collector hands back
    * here. Absent ⇒ the MET source is off and the collector skips refresh.

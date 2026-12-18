@@ -6,6 +6,7 @@ import {
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const ID = 'victron';
 const CARD = 'homey:app:com.victronenergy:set_evcharger_current';
@@ -109,7 +110,7 @@ async function setupCharger(
       json: async () => request?.method === 'POST' ? { error: rejectsCurrent ? 'Action failed' : null } : { intersectedScopes: ['homey.flow'] },
     };
   });
-  vi.stubGlobal('fetch', fetch);
+  stubHttpRequest(fetch);
   return { actions, startCurrents, currentA: () => currentA, stops: () => stops,
     setBackground: (watts: number) => { backgroundW = watts; },
     setExternalCurrent: (amps: number) => {

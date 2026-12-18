@@ -7,6 +7,7 @@ import {
   getDateKeyStartMs, isCalendarDateKey, shiftDateKey,
 } from '../../packages/shared-domain/src/utils/dateUtils';
 import { normalizeError } from '../utils/errorUtils';
+import { httpRequest, HttpResponseTooLargeError } from '../utils/httpRequest';
 
 export const SWEDEN_PRICE_TIME_ZONE = 'Europe/Stockholm';
 const MINUTE_MS = 60_000;
@@ -91,43 +92,27 @@ export type SwedenSpotDayRead =
   | { kind: 'not_published' }
   | { kind: 'unavailable'; error: Error };
 
-async function readBoundedBody(response: Awaited<ReturnType<typeof fetch>>): Promise<unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error('Missing Swedish spot price body');
-  const decoder = new TextDecoder();
-  let text = '';
-  let bytes = 0;
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-    const value = chunk.value as Uint8Array;
-    bytes += value.byteLength;
-    if (bytes > MAX_RESPONSE_BYTES) {
-      await reader.cancel().catch(() => undefined);
-      throw new Error('Swedish spot prices exceed the response limit');
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  return JSON.parse(text + decoder.decode()) as unknown;
-}
-
 export async function fetchSwedenSpotDay(dateKey: string, area: SwedenPriceArea): Promise<SwedenSpotDayRead> {
   const url = `${SPOT_API_BASE}/${dateKey.slice(0, 4)}/${dateKey.slice(5)}_${area}.json`;
   try {
-    const response = await fetch(url, {
+    const response = await httpRequest(url, {
       headers: { Accept: 'application/json' },
-      redirect: 'error',
-      credentials: 'omit',
+      rejectRedirects: true,
       signal: AbortSignal.timeout(10_000),
+      maxBodyBytes: MAX_RESPONSE_BYTES,
     });
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
       if (response.status === 404) return { kind: 'not_published' };
       throw new Error(`Swedish spot prices returned HTTP ${response.status}`);
     }
-    const periods = parseSwedenSpotDay(await readBoundedBody(response), dateKey);
+    const periods = parseSwedenSpotDay(await response.json(), dateKey);
     return periods
       ? { kind: 'available', periods }
       : { kind: 'unavailable', error: new Error('Incomplete Swedish spot price day') };
   } catch (error) {
+    if (error instanceof HttpResponseTooLargeError) {
+      return { kind: 'unavailable', error: new Error('Swedish spot prices exceed the response limit') };
+    }
     return { kind: 'unavailable', error: normalizeError(error) };
   }
 }

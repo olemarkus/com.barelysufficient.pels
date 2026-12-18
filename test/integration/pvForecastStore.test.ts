@@ -9,6 +9,7 @@ import type { PvForecastServiceState } from '../../lib/solar/pvForecastService';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { PV_FORECAST_STATE, PV_FORECAST_STATE_INITIALIZED } from '../../lib/utils/settingsKeys';
 import { MockSettings } from '../mocks/homey';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const HOUR_MS = 3_600_000;
 const BASE = Date.UTC(2026, 5, 21, 10, 0, 0);
@@ -138,7 +139,7 @@ describe('createImportingPvForecastStore', () => {
   // uptime; the next persist tick imports the blob and merges it in.
   it('answers unreadable while the blob is still owed, and the controller recovers it on the next tick', async () => {
     vi.useFakeTimers();
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ hourly: { time: [], shortwave_radiation: [] } }) })));
+    stubHttpRequest(vi.fn(async () => ({ ok: true, json: async () => ({ hourly: { time: [], shortwave_radiation: [] } }) })));
     const settings = new MockSettings();
     settings.set('boot_migrations_v2_unusable_stepped_config_repaired', true);
     settings.set(PV_FORECAST_STATE, recorded());

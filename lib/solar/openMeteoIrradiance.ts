@@ -5,7 +5,7 @@
 // wiring layer. `getIrradiance` answers both the recorded nowcast (current hour,
 // for training) and the forward forecast from the same cache.
 //
-// Open-Meteo is free, key-less, CC-BY 4.0 (attribution required). The HTTP `fetch`
+// Open-Meteo is free, key-less, CC-BY 4.0 (attribution required). The HTTP request
 // is injected so the parser + provider stay unit-testable. Boundary discipline:
 // only finite, non-negative radiation paired with a finite hour timestamp is kept
 // — a malformed entry is skipped, and an hour with nothing to say answers the
@@ -14,8 +14,10 @@
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import type { PvIrradianceProvider, PvIrradianceRead } from './pvForecastService';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
+import { httpRequest, type HttpRequester } from '../utils/httpRequest';
 
 const HOUR_MS = 3_600_000;
+const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 
 export type GeoCoordinates = { latitude: number; longitude: number };
 
@@ -55,8 +57,8 @@ export function parseOpenMeteoRadiation(raw: unknown): Record<string, number> {
 }
 
 export type OpenMeteoIrradianceDeps = {
-  /** Injected HTTP boundary (the real `fetch`); kept injectable for unit tests. */
-  fetchImpl?: typeof fetch;
+  /** Injected HTTP boundary (`httpRequest` by default); kept injectable for unit tests. */
+  fetchImpl?: HttpRequester;
   /** App identifier for the request (attribution / contact), e.g. "<app-id>/<ver> (<contact>)". */
   userAgent: string;
 };
@@ -70,11 +72,12 @@ export class OpenMeteoIrradianceProvider implements PvIrradianceProvider {
 
   /** Refetch the radiation forecast. On any failure the prior cache is kept untouched. */
   async refresh(coordinates: GeoCoordinates): Promise<OpenMeteoRefreshOutcome> {
-    const fetchImpl = this.deps.fetchImpl ?? fetch;
+    const fetchImpl = this.deps.fetchImpl ?? httpRequest;
     try {
       const response = await fetchImpl(
         buildOpenMeteoIrradianceUrl(coordinates.latitude, coordinates.longitude),
-        { headers: { 'User-Agent': this.deps.userAgent } },
+        // The bound `fetch` applied on its own: five minutes for headers and for the body.
+        { headers: { 'User-Agent': this.deps.userAgent }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
       );
       if (!response.ok) return 'failed';
       const parsed = parseOpenMeteoRadiation(await response.json());

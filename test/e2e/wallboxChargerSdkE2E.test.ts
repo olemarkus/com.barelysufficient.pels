@@ -7,6 +7,7 @@ import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrive
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { drainUntil } from '../utils/asyncDrain';
 import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const ID = 'wallbox';
 const pathFor = (capability: string) => `manager/devices/device/${ID}/capability/${capability}`;
@@ -74,7 +75,7 @@ function simulateWallbox(charger: MockDevice, initialA: number, initialCar: Car)
     }
     return response({ intersectedScopes: ['homey.flow'] });
   });
-  vi.stubGlobal('fetch', fetch);
+  stubHttpRequest(fetch);
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
   vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
     if (path === 'manager/energy/live') return {
@@ -196,7 +197,7 @@ function simulateWallboxTargetPower(charger: MockDevice, initialA: number, phase
     }
     await originalPut(path, body);
   });
-  vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('no change_ampere on 2.x'); }));
+  stubHttpRequest(vi.fn(async () => { throw new Error('no change_ampere on 2.x'); }));
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
   vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
     if (path === 'manager/energy/live') return {

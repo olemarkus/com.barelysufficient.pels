@@ -14,6 +14,7 @@ import {
   getDateKeyStartMs,
   shiftDateKey,
 } from '../../packages/shared-domain/src/utils/dateUtils';
+import type { HttpResponse } from '../../lib/utils/httpRequest';
 
 /**
  * Integration (collector layer): tomorrow's budget forecast sourced from MET
@@ -82,7 +83,7 @@ const metCompactBody = (nowMs: number): unknown => {
 };
 
 /** Minimal fetch-Response stand-in for the MET HTTP boundary. */
-type FakeResponse = typeof fetch extends (...args: never[]) => Promise<infer R> ? R : never;
+type FakeResponse = HttpResponse;
 
 const metResponse = (body: unknown): FakeResponse => {
   const headers: Record<string, string> = {

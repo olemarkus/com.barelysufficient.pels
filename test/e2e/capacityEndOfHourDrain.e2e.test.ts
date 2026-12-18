@@ -45,6 +45,7 @@ import { CAPACITY_TARIFF_CATALOGUE_CACHE } from '../../packages/shared-domain/sr
 import {
   goteborgTariffFixture, GOTEBORG_TEST_COMPANY_ORG_NO, GOTEBORG_TEST_TARIFF_NAME,
 } from '../helpers/goteborgTariffFixture';
+import { httpRequestStub } from '../helpers/httpRequestStub';
 
 const cap = (deviceId: string, capability: string) =>
   `manager/devices/device/${deviceId}/capability/${capability}`;
@@ -329,8 +330,8 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
         apiUrl: 'https://tariff.example.com/v0',
         meteringPointIdFrom: '735999144000000000', meteringPointIdTo: '735999144999999999',
       }];
-      const originalFetch = globalThis.fetch;
-      vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const answerOthers = httpRequestStub.getMockImplementation();
+      httpRequestStub.mockImplementation((input, init) => {
         if (String(input) === 'https://eltariff.se/tariffcatalogue/all') {
           // eslint-disable-next-line n/no-unsupported-features/node-builtins -- The test runner provides the Fetch Response stream.
           return Promise.resolve(new Response(JSON.stringify(directory)));
@@ -339,7 +340,7 @@ describe('End-of-hour drain across the hour boundary (SDK-boundary e2e)', () => 
           // eslint-disable-next-line n/no-unsupported-features/node-builtins -- The test runner provides the Fetch Response stream.
           return Promise.resolve(new Response(JSON.stringify(catalogue)));
         }
-        return originalFetch(input, init);
+        return answerOthers!(input, init);
       });
     }
     mockHomeyInstance.settings.set(CAPACITY_MARGIN_KW, 0);

@@ -1,4 +1,5 @@
 import { getDebugEmitter, type StructuredDebugEmitter } from '../logging/logger';
+import { httpRequest } from '../utils/httpRequest';
 
 const emitPriceDebug = getDebugEmitter('price', 'price');
 
@@ -74,15 +75,19 @@ export const buildGridTariffUrl = (params: {
   return `${baseUrl}?${search.toString()}`;
 };
 
+const GRID_TARIFF_TIMEOUT_MS = 5 * 60 * 1000;
+
 export const fetchGridTariffData = async (
   url: string,
   errorLog?: (...args: unknown[]) => void,
 ): Promise<Array<Record<string, unknown>> | null> => {
   try {
-    const response = await fetch(url, {
+    const response = await httpRequest(url, {
       headers: {
         Accept: 'application/json',
       },
+      // The bound `fetch` applied on its own: five minutes for headers and for the body.
+      signal: AbortSignal.timeout(GRID_TARIFF_TIMEOUT_MS),
     });
     if (!response.ok) {
       throw new Error(`NVE API returned ${response.status}: ${response.statusText}`);

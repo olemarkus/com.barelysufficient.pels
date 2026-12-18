@@ -11,6 +11,7 @@ import { parseSwedenSpotDay } from '../../../lib/price/swedenSpotFetch';
 import { swedenSpotFixture, swedenSpotResponse } from '../../helpers/swedenSpotFixture';
 import { noHomeyWebApi, unknownHubMarket } from '../../helpers/homeyWebApiStub';
 import { testLogger } from '../../utils/testLogger';
+import { stubHttpRequest } from '../../helpers/httpRequestStub';
 
 const HALF_HOUR_MS = 30 * 60 * 1000;
 
@@ -142,7 +143,7 @@ describe('PriceCoordinator missing-day retry on the Swedish source', () => {
     });
     const request = vi.fn().mockResolvedValueOnce(swedenSpotResponse(null, 503))
       .mockImplementation(async () => swedenSpotResponse(JSON.stringify(swedenSpotFixture(today))));
-    vi.stubGlobal('fetch', request);
+    stubHttpRequest(request);
     const coordinator = createCoordinator();
     coordinator.startPriceRefresh();
     try {
@@ -175,7 +176,7 @@ describe('PriceCoordinator missing-day retry on the Swedish source', () => {
     priceCache.write('sweden_spot', { area: 'SE3', days: { [today]: parseSwedenSpotDay(swedenSpotFixture(today), today) } });
     const request = vi.fn().mockResolvedValueOnce(swedenSpotResponse(null, 404))
       .mockImplementation(async () => swedenSpotResponse(JSON.stringify(swedenSpotFixture(tomorrow))));
-    vi.stubGlobal('fetch', request);
+    stubHttpRequest(request);
     const coordinator = createCoordinator();
     coordinator.startPriceRefresh();
 

@@ -35,6 +35,7 @@ import {
 } from '../../lib/utils/settingsKeys';
 import { drainPending, drainUntilCalledWith } from '../utils/asyncDrain';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const cap = (deviceId: string, capability: string) =>
   `manager/devices/device/${deviceId}/capability/${capability}`;
@@ -202,7 +203,7 @@ describe('Curtailment-inferred surplus (SDK-boundary e2e, zero-export home)', ()
     vi.setSystemTime(NOW_MS);
     resetMockHomey();
     setMockGeolocation(OSLO.latitude, OSLO.longitude);
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => radiationResponse() })));
+    stubHttpRequest(vi.fn(async () => ({ ok: true, json: async () => radiationResponse() })));
   });
 
   afterEach(async () => {

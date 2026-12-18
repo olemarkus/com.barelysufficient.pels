@@ -9,6 +9,7 @@ import {
 import type { NorwayPriceSetup } from '../../packages/contracts/src/settingsUi/prices';
 import type { SettingsUiHubMarketRead } from '../../packages/contracts/src/settingsUi/webApp';
 import { testLogger } from '../utils/testLogger';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const NVE_TRONDHEIM = {
   displayFieldName: 'KONSTYPE',
@@ -128,7 +129,7 @@ describe('NorwayPriceSetupSuggester', () => {
 
   beforeEach(() => {
     fetchMock = vi.fn();
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
   });
 
   afterEach(() => {
