@@ -25,7 +25,6 @@ import {
 } from './admission';
 import {
   buildDeferredObjectiveTaskResults,
-  SERVING_LANE,
   type TaskEvaluationReport,
   type TaskEvaluationSource,
 } from './diagnosticsBridge';
@@ -181,7 +180,7 @@ export class DeferredObjectiveDecorationController {
   ): DeferredDecorationBundle {
     const { devices, nowTs } = input;
     const settings = this.getDeferredObjectiveSettings();
-    const { reports, envelopes } = this.serve(input, settings);
+    const { reports, inputs } = this.serve(input, settings);
     const { taskDecisions, preparation } = this.resolveAdmission(reports, devices, nowTs);
     const admitted = withoutTemperatureHolds(taskDecisions, input.temperatureHolds);
     const evTaskBooking: EvTaskBooking = devices
@@ -196,11 +195,9 @@ export class DeferredObjectiveDecorationController {
     const admission = applyDeferredAdmissionToInput(battery.devices, decisions);
     this.latestCycles = recordCycles(reports, decisions, nowTs, this.latestCycles);
     this.budgetExemptClaims = recordBudgetExemptClaims(reports, decisions, settings, nowTs, this.budgetExemptClaims);
-    this.preparationClaims = this.recordPreparationClaims(preparation, decisions, settings, nowTs);
+    this.preparationClaims = this.recordPreparationClaims(preparation, decisions, inputs);
     const authorityValidUntilMs = resolveAuthorityEnd(reports, decisions, this.preparationClaims, nowTs);
-    recordBookingRequirements(
-      admission.decisionsByDeviceId, reports, decisions, envelopes,
-    );
+    if (inputs) recordBookingRequirements(admission.decisionsByDeviceId, reports, decisions, inputs.envelopes);
     return {
       ...admission,
       evTaskBooking,
@@ -314,20 +311,17 @@ export class DeferredObjectiveDecorationController {
   private recordPreparationClaims(
     preparation: ReadonlyMap<string, DeviceAdmission>,
     decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-    settings: DeferredObjectiveRoster | undefined,
-    nowMs: number,
+    inputs: ReturnType<typeof captureTaskInputs> | undefined,
   ): ReadonlyMap<string, PreparationTemperatureClaim> {
     const claims = new Map<string, PreparationTemperatureClaim>();
-    if (preparation.size === 0) return claims;
-    const goals = this.source.readPreparationGoals(nowMs);
-    let activePlans: ReturnType<TaskEvaluationSource['getDeferredObjectiveActivePlans']> | undefined;
+    if (!inputs) return claims;
+    const { preparation: goals, activePlans, settings, nowMs } = inputs;
     for (const [deviceId, { claimEndsAtMs }] of preparation) {
       const target = claimedPreparationTarget(decisions.get(deviceId));
       if (!target || claimEndsAtMs === undefined) continue;
-      const active = devicePreparationGoals(goals, deviceId, settings?.objectivesByDeviceId[deviceId]);
+      const active = devicePreparationGoals(goals, deviceId, settings.objectivesByDeviceId[deviceId]);
       const task = findPreparedGoal(active, target, nowMs);
       if (!task?.preparation || !this.source.isCurrentPreparation(task.preparation)) continue;
-      activePlans ??= this.source.getDeferredObjectiveActivePlans();
       const plan = activePlans.plansByDeviceId[deviceId];
       claims.set(deviceId, {
         taskSignature: planningGoalKey(task),
@@ -372,15 +366,15 @@ export class DeferredObjectiveDecorationController {
     const start = Date.now();
     const rssBefore = safeRss();
     try {
-      if (!settings) return { reports: [], envelopes: new Map<string, readonly ChargingPhaseEnvelope[]>() };
+      if (!settings) return { reports: [], inputs: undefined };
       const inputs = captureTaskInputs(this.source, nowTs, devices, settings, dailyBudgetSnapshot);
       // The lifecycle clock may not have disarmed an elapsed task yet. Its
       // terminal fallback belongs to that clock; it has no admission claims.
       const reports = buildDeferredObjectiveTaskResults(
         observeTaskEvaluationSnapshot(this.source, inputs),
-        this.source, SERVING_LANE,
+        this.source, { kind: 'serving', needChecks: this.source.state.currentPeriodNeedChecks },
       ).filter((report) => report.evaluation.deadlineAtMs > nowTs);
-      return { reports, envelopes: inputs.envelopes };
+      return { reports, inputs };
     } finally {
       addPerfDuration('evaluate_deferred_objectives_ms', Date.now() - start);
       recordOpRssDelta('evaluate_deferred_objectives_ms', rssBefore, safeRss());

@@ -118,7 +118,6 @@ const snapshot = (
 
 const readers = (night: number, gap: number): TaskEvaluationReaders => ({
   ...taskReaderDefaults,
-  currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
   prefersContinuousCharging: () => false,
   buildPriceHorizon: () => [
     { startMs: atHour(2), endMs: atHour(6), price: night, moneyPrice: night },
@@ -199,7 +198,8 @@ describe('price-aware mode preparation', () => {
   it('keeps the higher-task quarter decision private in both preview walks', () => {
     const source = readers(1, 100);
     const input = snapshot({ higher: higherTask, preparation: first });
-    const check = vi.spyOn(source.currentPeriodNeedChecks, 'isCoveredLater');
+    const needChecks = new CurrentPeriodNeedChecks();
+    const check = vi.spyOn(needChecks, 'isCoveredLater');
     const prefix = resolveCandidatePrefix(input, source, 'preparation');
     expect(prefix?.reservations.map(({ deviceId }) => deviceId)).toContain('higher');
     const preview = buildDeferredObjectiveTaskResults(input, source, {
@@ -207,7 +207,7 @@ describe('price-aware mode preparation', () => {
     });
     expect(preview.map(({ evaluation }) => evaluation.deviceId)).toEqual(['higher', 'preparation']);
     expect(check).not.toHaveBeenCalled();
-    buildDeferredObjectiveTaskResults(input, source, { kind: 'scheduled', turns: new TaskPlanningTurns() });
+    buildDeferredObjectiveTaskResults(input, source, { kind: 'scheduled', turns: new TaskPlanningTurns(), needChecks });
     expect(check).toHaveBeenCalled();
   });
 
@@ -246,7 +246,10 @@ describe('price-aware mode preparation', () => {
       devices: [{ ...heater('preparation'), expectedPowerKw: 1 }],
       profiles: { objectiveProfiles: { preparation: withHeatingDeliveryRate(0.55) } },
     };
-    const [report] = buildDeferredObjectiveTaskResults(input, hourlyReaders(), { kind: 'scheduled', turns: new TaskPlanningTurns() });
+    const [report] = buildDeferredObjectiveTaskResults(
+      input, hourlyReaders(),
+      { kind: 'scheduled', turns: new TaskPlanningTurns(), needChecks: new CurrentPeriodNeedChecks() },
+    );
     expect(report?.diagnostic.planningSpeedKw).toBeCloseTo(0.55);
     const planning = report?.evaluation.planning;
     if (planning?.kind !== 'allocated') throw new Error('Expected a heating plan.');
@@ -265,7 +268,9 @@ describe('price-aware mode preparation', () => {
       powerLimits: capacityOnlyPowerLimits(1.5),
     };
     const source = hourlyReaders();
-    const [fresh] = buildDeferredObjectiveTaskResults(input, source, { kind: 'scheduled', turns: new TaskPlanningTurns() });
+    const [fresh] = buildDeferredObjectiveTaskResults(
+      input, source, { kind: 'scheduled', turns: new TaskPlanningTurns(), needChecks: new CurrentPeriodNeedChecks() },
+    );
     const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
     if (!fresh) throw new Error('Expected a higher-ranked heating plan.');
     recorder.observe([fresh.diagnostic], nowMs);
@@ -306,7 +311,8 @@ describe('price-aware mode preparation', () => {
     const tick = (state: TaskEvaluationSnapshot) => {
       const activePlans = recorder.getPlanningSnapshot();
       const [report] = buildDeferredObjectiveTaskResults(
-        { ...state, activePlans }, hourlyReaders(), { kind: 'scheduled', turns },
+        { ...state, activePlans }, hourlyReaders(),
+        { kind: 'scheduled', turns, needChecks: new CurrentPeriodNeedChecks() },
       );
       if (!report) throw new Error('Expected a heating task report.');
       recorder.observe([report.diagnostic], state.nowMs);
@@ -345,7 +351,8 @@ describe('price-aware mode preparation', () => {
     const start = (atMs: number) => {
       const activePlans = recorder.getPlanningSnapshot();
       const [report] = buildDeferredObjectiveTaskResults(
-        { ...input, nowMs: atMs, activePlans }, hourlyReaders(), { kind: 'scheduled', turns: new TaskPlanningTurns() },
+        { ...input, nowMs: atMs, activePlans }, hourlyReaders(),
+        { kind: 'scheduled', turns: new TaskPlanningTurns(), needChecks: new CurrentPeriodNeedChecks() },
       );
       if (!report) throw new Error('Expected a heating task report.');
       recorder.observe([report.diagnostic], atMs);
@@ -481,7 +488,8 @@ describe('price-aware mode preparation', () => {
     const recorder = new DeferredObjectiveActivePlanRecorder({ load: createEmptyActivePlans, save: () => undefined });
     const lane = { kind: 'scheduled' as const, turns: new TaskPlanningTurns() };
     const tick = () => buildDeferredObjectiveTaskResults(
-      { ...input, activePlans: recorder.getPlanningSnapshot() }, readers(1, 100), lane,
+      { ...input, activePlans: recorder.getPlanningSnapshot() }, readers(1, 100),
+      { ...lane, needChecks: new CurrentPeriodNeedChecks() },
     );
     recorder.observe(tick().map(({ diagnostic }) => diagnostic), nowMs);
     recorder.observe(tick().map(({ diagnostic }) => diagnostic), nowMs);
@@ -522,7 +530,10 @@ describe('price-aware mode preparation', () => {
       buildPriceHorizon: (startMs, endMs, basis) => buildPriceHorizonFromPeriods(periods, startMs, endMs, basis),
       getOperatingMode: () => ({ mode: 'metered', generation: 1 }),
       getChargingPhaseEnvelopes: () => new Map(),
-      allocationRoster: new TaskAllocationRoster(() => new Date(nowMs)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+      state: {
+        allocationRoster: new TaskAllocationRoster(() => new Date(nowMs)),
+        currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+      },
       getTimeZone: () => 'UTC',
       getThermalDirection: () => 'heating',
       getPowerTracker: () => initial.profiles,
@@ -532,8 +543,8 @@ describe('price-aware mode preparation', () => {
       getGrossBackgroundKwh: () => undefined,
       hasSolarProduction: () => false,
     };
-    const observe = vi.spyOn(source.allocationRoster, 'observe');
-    const retain = vi.spyOn(source.allocationRoster, 'retainObjectiveDeviceIds');
+    const observe = vi.spyOn(source.state.allocationRoster, 'observe');
+    const retain = vi.spyOn(source.state.allocationRoster, 'retainObjectiveDeviceIds');
     const runtime = bindModePreparationPlanning(source, {
       settings: {
         readGoal: () => ({ state: 'none' }),

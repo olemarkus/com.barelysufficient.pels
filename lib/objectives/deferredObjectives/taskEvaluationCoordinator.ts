@@ -57,7 +57,7 @@ import {
 export type {
   CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport, StampedPreparationGoal,
 } from './groupedTaskEvaluation';
-import { CurrentPeriodNeedChecks, withCurrentPeriodNeed } from './currentPeriodNeed';
+import { CurrentPeriodNeedChecks } from './currentPeriodNeed';
 import {
   buildHorizonUnavailableDiagnostic, withAwaitingPricesPlanning,
 } from './freshDiagnostic';
@@ -116,7 +116,6 @@ export type TaskEvaluationSnapshot = {
 
 // The readers an evaluation consults, supplied once by the lane that owns them.
 export type TaskEvaluationReaders = {
-  currentPeriodNeedChecks: CurrentPeriodNeedChecks;
   prefersContinuousCharging: (deviceId: string) => ChargingContinuityPreference;
   getPlanPriceCostDisplay: () => ChargingContinuityAllowance['costDisplay'];
   // Price-layer source for the allocation horizon (price + grid). The snapshot's
@@ -143,6 +142,12 @@ export type TaskEvaluationReaders = {
   getEnergyIdleState: EnergyTaskIdleReader;
 };
 
+/** The home owns these observations and cached period answers independently of its readers. */
+export type TaskEvaluationState = Readonly<{
+  allocationRoster: TaskAllocationRoster;
+  currentPeriodNeedChecks: CurrentPeriodNeedChecks;
+}>;
+
 // Everything one home's task evaluations read, bound once by the wiring layer:
 // the readers each evaluation consults, and the live household facts a cycle's
 // snapshot captures. The decoration lane, the lifecycle clock and the
@@ -160,7 +165,7 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   getChargingPhaseEnvelopes: (nowMs: number) => ReadonlyMap<string,
     readonly import('../../../packages/planner-types/src/chargingPhases').ChargingPhaseEnvelope[]>;
   getChargingPhaseControl: (deviceId: string) => NonNullable<ObjectiveDeviceInput['chargingPhaseControl']>;
-  allocationRoster: TaskAllocationRoster;
+  readonly state: TaskEvaluationState;
   getTimeZone: () => string;
   getThermalDirection: (deviceId: string) => ThermalDirection;
   getPowerTracker: () => PowerTrackerState;
@@ -177,17 +182,15 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
 
 // A preview walks through its candidate in priority order. A mode preparation
 // quote only needs the reservations in front of the candidate.
-export type TaskEvaluationLane =
-  | { kind: 'serving' }
-  | { kind: 'scheduled'; turns: TaskPlanningTurns }
-  | { kind: 'preview'; candidateDeviceId: string };
+type LiveLane = { kind: 'serving' } | { kind: 'scheduled'; turns: TaskPlanningTurns };
+type PreviewLane = { kind: 'preview'; candidateDeviceId: string };
+export type TaskEvaluationLane = LiveLane | PreviewLane;
+export type TaskEvaluationTurn = (LiveLane & { needChecks: CurrentPeriodNeedChecks }) | PreviewLane;
 
 type CandidatePrefix = {
   task: CoordinatedDeferredObjective;
   reservations: readonly DeferredObjectivePriorityReservation[];
 };
-
-export const SERVING_LANE: TaskEvaluationLane = { kind: 'serving' };
 
 // A task holds its bookings against the tasks below while it may reserve, has not
 // been accepted as finished at its target, and its reservations are not
@@ -289,7 +292,7 @@ const orderTasksForEvaluation = (
 export const buildDeferredObjectiveTaskResults = (
   snapshot: TaskEvaluationSnapshot,
   readers: TaskEvaluationReaders,
-  lane: TaskEvaluationLane,
+  lane: TaskEvaluationTurn,
 ): TaskEvaluationReport[] => walkTasks(snapshot, readers, lane).reports;
 
 /** A preparation quote needs the higher commitments, without allocating the candidate. */
@@ -297,16 +300,17 @@ export const resolveCandidatePrefix = (
   snapshot: TaskEvaluationSnapshot,
   readers: TaskEvaluationReaders,
   candidateDeviceId: string,
-): CandidatePrefix | undefined => walkTasks(snapshot, readers, { kind: 'quote', candidateDeviceId }).prefix;
+): CandidatePrefix | undefined => walkTasks(
+  snapshot, readers, { kind: 'quote', candidateDeviceId },
+).prefix;
 
 function walkTasks(
   snapshot: TaskEvaluationSnapshot,
-  liveReaders: TaskEvaluationReaders,
-  lane: TaskEvaluationLane | { kind: 'quote'; candidateDeviceId: string },
+  readers: TaskEvaluationReaders,
+  lane: TaskEvaluationTurn | { kind: 'quote'; candidateDeviceId: string },
 ): { reports: TaskEvaluationReport[]; prefix?: CandidatePrefix } {
   const bounded = lane.kind === 'scheduled' || lane.kind === 'serving';
-  // Both preview paths use private per-quarter answers for the entire walk.
-  const readers = bounded ? liveReaders : { ...liveReaders, currentPeriodNeedChecks: new CurrentPeriodNeedChecks() };
+  const needChecks = bounded ? lane.needChecks : new CurrentPeriodNeedChecks();
   const { nowMs, activePlans } = snapshot;
   const deviceById = new Map(snapshot.devices.map((device) => [device.id, device]));
   const ordered = orderTasksForEvaluation(snapshot, readers, deviceById);
@@ -359,7 +363,7 @@ function walkTasks(
         snapshot, ordered.slice(taskIndex + 1), readers.isReservationSuppressed, readers.getEnergyIdleState,
       ),
     );
-    const diagnostic = withCurrentPeriodNeed(planned, task, snapshot, readers, reservations);
+    const diagnostic = needChecks.apply(planned, task, snapshot, readers, reservations);
     const { evaluation } = diagnostic;
     const freshAllocation = isFreshTaskEvaluation(evaluation);
     const coordinated: DeferredObjectiveDiagnostic = {

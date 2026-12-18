@@ -126,6 +126,7 @@ export function buildTaskEvaluationSourceForTest(context: SmartTaskAppContext): 
   return buildTaskEvaluationSource(
     context,
     (deviceIds) => getHomeModeCatalogForTest(context).getPrioritiesForDevices(deviceIds),
+    { userObjectives: { kind: 'legacy', store: context.readUserObjectiveStore() } },
   );
 }
 

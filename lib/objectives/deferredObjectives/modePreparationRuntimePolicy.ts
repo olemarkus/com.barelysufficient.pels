@@ -62,7 +62,7 @@ export const bindModePreparationPlanning = (source: TaskEvaluationSource, reads:
     const devices = reads.readDevices();
     const budget = operating.mode === 'price_only' ? null : reads.readBudget();
     const inputs = captureTaskInputs(source, nowMs, devices, roster.settings, budget, operating);
-    const snapshot = readTaskEvaluationSnapshot(source.allocationRoster, inputs);
+    const snapshot = readTaskEvaluationSnapshot(source.state.allocationRoster, inputs);
     return {
       snapshot, devices, links, mode: reads.currentMode(), targets: reads.modeTargets(),
       canSetTemperature: (id) => (

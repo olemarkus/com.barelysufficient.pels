@@ -1,3 +1,4 @@
+import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -76,6 +77,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
       flushIfDirty: vi.fn(),
     } as unknown as DeferredObjectivePlanHistoryRecorder;
     const deps: DeferredObjectiveDeviceWriteDeps = {
+      ...noPreparationObjectiveWrites,
       store: bindLegacyUserObjectiveRepository(store),
       activePlanRecorder,
       planHistoryRecorder,

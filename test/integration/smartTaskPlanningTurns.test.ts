@@ -1,3 +1,4 @@
+import { SERVING_LANE } from '../helpers/taskEvaluationFixture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import * as horizon from '../../lib/objectives/deferredObjectives/horizonPlanner';
 import { reservationTask } from '../helpers/reservationTask';
@@ -12,7 +13,7 @@ import { taskReaderDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildDeferredObjectiveTaskResults, resolveCandidatePrefix, SERVING_LANE, type StampedPreparationGoal,
+  buildDeferredObjectiveTaskResults, resolveCandidatePrefix, type StampedPreparationGoal,
   type TaskEvaluationLane, type TaskEvaluationReaders, type TaskEvaluationReport,
   type TaskEvaluationSnapshot,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
@@ -84,9 +85,9 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   let priceOptimizationEnabled = true;
   let readPrices = (_startMs: number, _endMs: number): PriceHorizonEntry[] => prices();
   let readEnergyIdle: TaskEvaluationReaders['getEnergyIdleState'];
+  const needChecks = new CurrentPeriodNeedChecks();
   const readers: TaskEvaluationReaders = {
     ...taskReaderDefaults,
-    currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
     prefersContinuousCharging: () => false,
     getPrioritiesForDevices: createFixturePriorityQuery(devices.map(({ id }, index) => ({ id, priority: index + 1 }))),
     resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
@@ -109,7 +110,8 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
     };
   };
   const evaluate = (nowMs: number, evaluationLane: TaskEvaluationLane = lane): TaskEvaluationReport[] => (
-    buildDeferredObjectiveTaskResults(snapshotAt(nowMs), readers, evaluationLane)
+    buildDeferredObjectiveTaskResults(snapshotAt(nowMs), readers,
+      evaluationLane.kind === 'preview' ? evaluationLane : { ...evaluationLane, needChecks })
   );
   const tick = (nowMs: number): TaskEvaluationReport[] => {
     const reports = evaluate(nowMs);

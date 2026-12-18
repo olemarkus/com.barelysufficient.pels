@@ -20,10 +20,7 @@ import { DeferredObjectivePlanHistoryRecorder, type PlanHistoryLoadResult } from
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
-import { buildFixtureDiagnostics } from '../helpers/taskEvaluationFixture';
-import {
-  SERVING_LANE,
-} from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+import { buildFixtureDiagnostics, SERVING_LANE } from '../helpers/taskEvaluationFixture';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import type { CombinedPricesV2 } from '../../lib/price/priceTypes';
@@ -164,7 +161,10 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
         prefersContinuousCharging: () => false,
         ...taskSourceDefaults,
         getChargingPhaseEnvelopes: () => new Map(),
-        allocationRoster: new TaskAllocationRoster(() => new Date(START_MS)), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+        state: {
+          allocationRoster: new TaskAllocationRoster(() => new Date(START_MS)),
+          currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+        },
         hasSolarProduction: () => false,
         getThermalDirection: () => 'heating',
         getTimeZone: () => 'UTC',

@@ -12,7 +12,7 @@ export type AppSmartTaskApi = SmartTaskRequests<PlanInputSnapshotDevice>;
 export const createAppSmartTaskApi = (
   ctx: SmartTaskAppContext,
   evaluation: TaskEvaluationSource,
-  preparationWrites?: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
+  preparationWrites: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
 ): AppSmartTaskApi => (
   new SmartTaskRequests<PlanInputSnapshotDevice>({
     findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')

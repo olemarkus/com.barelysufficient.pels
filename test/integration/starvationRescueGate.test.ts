@@ -208,7 +208,10 @@ const buildBuilder = (rescue?: DeferredObjectiveRescuePermissions, hoursInDay = 
     prefersContinuousCharging: () => false,
     ...taskSourceDefaults,
     getChargingPhaseEnvelopes: () => new Map(),
-    allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+    state: {
+      allocationRoster: new TaskAllocationRoster(() => new Date()),
+      currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+    },
     hasSolarProduction: () => false,
     getThermalDirection: () => 'heating',
     getPrioritiesForDevices: createFixturePriorityQuery(),

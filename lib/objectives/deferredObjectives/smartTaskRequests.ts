@@ -162,7 +162,7 @@ export class SmartTaskRequests<Device extends SmartTaskWriteDevice> {
       this.evaluation, this.source.getNow().getTime(), devices, roster.settings, dailyBudgetSnapshot,
       operating,
     );
-    const snapshot = readTaskEvaluationSnapshot(this.evaluation.allocationRoster, inputs);
+    const snapshot = readTaskEvaluationSnapshot(this.evaluation.state.allocationRoster, inputs);
     const priceRateLabel = price.getPriceUnitLabel();
     const { lastPowerW } = this.evaluation.getPowerTracker();
     return {

@@ -187,7 +187,8 @@ export class DeferredObjectiveLifecycleEmitter {
     const intervals = this.deps.energyDelivery.observe(snapshot.devices, settings, nowMs, snapshot.preparationGoals);
     // Reporting projects the evaluator's completion without re-reading evidence.
     const reports = buildDeferredObjectiveTaskResults(
-      snapshot, source, { kind: 'scheduled', turns: this.planningTurns },
+      snapshot, source,
+      { kind: 'scheduled', turns: this.planningTurns, needChecks: source.state.currentPeriodNeedChecks },
     );
     let diagnostics = recordGoalCompletion(reports, settings, snapshot.preparationGoals);
 

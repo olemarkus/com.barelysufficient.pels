@@ -1,3 +1,5 @@
+import { bindPreparationObjectiveWrites } from '../../setup/appInit/modePreparationRuntime';
+import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
@@ -285,6 +287,7 @@ const buildDeps = (overrides: {
   // exactly as appInit does in production — so the cards exercise the real
   // per-device-key write + notify/flush chokepoint.
   const buildWriteDeps = (): DeferredObjectiveDeviceWriteDeps => ({
+    ...noPreparationObjectiveWrites,
     store: bindLegacyUserObjectiveRepository(mock.homey.settings),
     activePlanRecorder: recorders.activePlanRecorder,
     planHistoryRecorder: recorders.planHistoryRecorder,
@@ -294,7 +297,8 @@ const buildDeps = (overrides: {
     readCurrentTaskEvaluation: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => (
       inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective))
     ),
-    clearPreparationDisplacedUser: overrides.clearPreparationDisplacedUser,
+    clearPreparationDisplacedUser: overrides.clearPreparationDisplacedUser
+      ?? noPreparationObjectiveWrites.clearPreparationDisplacedUser,
     resolveDeviceHomeScope: overrides.resolveDeviceHomeScope ?? (() => 'main'),
   });
   const deps = {
@@ -445,10 +449,10 @@ describe('deadline objective flow cards', () => {
     expect(mock.settings.has(key)).toBe(false);
   });
 
-  it('clear_deadline keeps a listed unreadable key when preparation may own it', async () => {
+  it('clear_deadline leaves an unreadable slot intact while preparation starts', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
-      clearPreparationDisplacedUser: () => 'unavailable',
+      clearPreparationDisplacedUser: bindPreparationObjectiveWrites(() => ({})).clearPreparationDisplacedUser,
     });
     mock.settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`, undefined);
     registerDeadlineObjectiveCards(deps);

@@ -23,9 +23,9 @@ import type { AppRuntimeHandles } from '../appRuntimeHandles';
  * service wiring builds it once and hands the instance to the plan engine's
  * decoration lane, the lifecycle clock and the create-task preview, so the
  * three differ only in the per-cycle inputs they hand the snapshot (clock,
- * devices, objective roster, daily budget). Every member is a live closure,
- * re-read on each call, so building the source before the price and plan
- * services exist is safe.
+ * devices, objective roster, daily budget). The live readers can be bound
+ * before the price and plan services exist. The roster and period cache are
+ * held once for the home.
  */
 export type MainTaskEvaluationSource = TaskEvaluationSource & {
   readTrustedObjectiveSettings: TrustedObjectiveSettingsReader;
@@ -35,23 +35,25 @@ export type MainTaskEvaluationSource = TaskEvaluationSource & {
 export const buildTaskEvaluationSource = (
   ctx: SmartTaskAppContext,
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
-  handles?: Pick<AppRuntimeHandles, 'modePreparationLifecycle' | 'modePreparationGoals' | 'userObjectives'>,
+  handles: Pick<AppRuntimeHandles, 'modePreparationLifecycle' | 'modePreparationGoals' | 'userObjectives'>,
 ): MainTaskEvaluationSource => ({
   readTrustedObjectiveSettings: createTrustedDeferredObjectiveSettingsReader(
     ctx.readUserObjectiveStore, () => ctx.getNow().getTime(),
   ),
-  isCurrentPreparation: (origin) => handles?.modePreparationGoals?.isCurrent(origin, ctx.getNow().getTime())
-    ?? handles?.modePreparationLifecycle?.isCurrent(origin) ?? false,
-  readPreparationGoals: (nowMs) => handles?.userObjectives?.kind === 'legacy' ? 'legacy'
-    : handles?.modePreparationGoals?.readSmartGoalsByDevice(nowMs),
+  isCurrentPreparation: (origin) => handles.modePreparationGoals?.isCurrent(origin, ctx.getNow().getTime())
+    ?? handles.modePreparationLifecycle?.isCurrent(origin) ?? false,
+  readPreparationGoals: (nowMs) => handles.userObjectives?.kind === 'legacy' ? 'legacy'
+    : handles.modePreparationGoals?.readSmartGoalsByDevice(nowMs),
   readPreparationContinuation: (deviceId, nowMs) => (
-    handles?.modePreparationGoals?.readContinuation(deviceId, nowMs) ?? 'none'
+    handles.modePreparationGoals?.readContinuation(deviceId, nowMs) ?? 'none'
   ),
   getOperatingMode: () => getMainDecisionMode(ctx),
   getChargingPhaseEnvelopes: (_nowMs) => requirePlanService(ctx).readChargingPhaseEnvelopes(),
   getChargingPhaseControl: (deviceId) => requirePlanService(ctx).readChargingPhaseControl(deviceId),
-  allocationRoster: new TaskAllocationRoster(() => ctx.getNow()),
-  currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+  state: {
+    allocationRoster: new TaskAllocationRoster(() => ctx.getNow()),
+    currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+  },
   getTimeZone: () => ctx.getTimeZone(),
   evSmartTaskSettings: (deviceId) => ctx.deviceControlSettings.getEvSmartTaskSettings(deviceId),
   prefersContinuousCharging: (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId),

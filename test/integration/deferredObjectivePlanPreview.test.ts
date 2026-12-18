@@ -373,8 +373,10 @@ const runPreview = (params: {
     prefersContinuousCharging: () => false,
     evSmartTaskSettings: params.ctx.evSmartTaskSettings ?? (() => undefined),
     getChargingPhaseEnvelopes: () => new Map(),
-    currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
-    allocationRoster: params.ctx.allocationRoster ?? new TaskAllocationRoster(() => new Date(NOW_MS)),
+    state: {
+      currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
+      allocationRoster: params.ctx.allocationRoster ?? new TaskAllocationRoster(() => new Date(NOW_MS)),
+    },
     hasSolarProduction: () => params.ctx.hasSolarProduction ?? false,
     getTimeZone: () => 'UTC',
     getThermalDirection: () => 'heating',
@@ -398,7 +400,7 @@ const runPreview = (params: {
     params.ctx.settings ?? { objectivesByDeviceId: {} },
     params.ctx.dailyBudgetSnapshot,
   );
-  const snapshot = readTaskEvaluationSnapshot(source.allocationRoster, inputs);
+  const snapshot = readTaskEvaluationSnapshot(source.state.allocationRoster, inputs);
   return withMeasuredPowerLimit(
     previewDeferredObjectivePlan(snapshot, source, params.deviceId, params.candidate, params.ctx.priceRateLabel ?? 'øre/kWh'),
     snapshot, params.ctx.powerTracker.lastPowerW,

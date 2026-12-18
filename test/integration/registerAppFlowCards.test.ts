@@ -1,3 +1,4 @@
+import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
 const { registerFlowCards } = vi.hoisted(() => ({
   registerFlowCards: vi.fn(),
 }));
@@ -126,6 +127,7 @@ describe('registerAppFlowCards', () => {
       homeModeCatalog.getOperatingMode,
       homeModeCatalog.listDeviceTargetModes,
       homeModeCatalog.setDeviceModeTarget,
+      noPreparationObjectiveWrites,
     );
 
     expect(registerFlowCards).toHaveBeenCalledWith(expect.objectContaining({
@@ -154,6 +156,7 @@ describe('registerAppFlowCards', () => {
       homeModeCatalog.getOperatingMode,
       homeModeCatalog.listDeviceTargetModes,
       homeModeCatalog.setDeviceModeTarget,
+      noPreparationObjectiveWrites,
     );
     const deps = registerFlowCards.mock.calls[0]?.[0] as {
       upsertDeferredObjectiveForDevice: (
@@ -202,6 +205,7 @@ describe('registerAppFlowCards', () => {
       homeModeCatalog.getOperatingMode,
       homeModeCatalog.listDeviceTargetModes,
       homeModeCatalog.setDeviceModeTarget,
+      noPreparationObjectiveWrites,
     );
     const deps = registerFlowCards.mock.calls[0]?.[0] as {
       isDeviceInMainHome: (deviceId: string) => boolean;
@@ -232,6 +236,7 @@ describe('registerAppFlowCards', () => {
       homeModeCatalog.getOperatingMode,
       homeModeCatalog.listDeviceTargetModes,
       homeModeCatalog.setDeviceModeTarget,
+      noPreparationObjectiveWrites,
     );
     const deps = registerFlowCards.mock.calls[0]?.[0] as {
       recordPowerSample: (powerW: number) => Promise<void>;
@@ -264,6 +269,7 @@ describe('registerAppFlowCards', () => {
       homeModeCatalog.getOperatingMode,
       homeModeCatalog.listDeviceTargetModes,
       homeModeCatalog.setDeviceModeTarget,
+      noPreparationObjectiveWrites,
     );
     const deps = registerFlowCards.mock.calls[0]?.[0] as {
       recordPowerSample: (powerW: number) => Promise<void>;
@@ -294,6 +300,7 @@ describe('registerAppFlowCards', () => {
       homeModeCatalog.getOperatingMode,
       homeModeCatalog.listDeviceTargetModes,
       homeModeCatalog.setDeviceModeTarget,
+      noPreparationObjectiveWrites,
     );
     const deps = registerFlowCards.mock.calls[0]?.[0] as {
       recordPowerSample: (powerW: number) => Promise<void>;
@@ -324,6 +331,7 @@ describe('registerAppFlowCards', () => {
       homeModeCatalog.getOperatingMode,
       homeModeCatalog.listDeviceTargetModes,
       homeModeCatalog.setDeviceModeTarget,
+      noPreparationObjectiveWrites,
     );
     const deps = registerFlowCards.mock.calls[0]?.[0] as {
       recordPowerSample: (powerW: number) => Promise<void>;
@@ -354,6 +362,7 @@ describe('registerAppFlowCards', () => {
       homeModeCatalog.getOperatingMode,
       homeModeCatalog.listDeviceTargetModes,
       homeModeCatalog.setDeviceModeTarget,
+      noPreparationObjectiveWrites,
     );
     const deps = registerFlowCards.mock.calls[0]?.[0] as {
       recordPowerSample: (powerW: number) => Promise<void>;
