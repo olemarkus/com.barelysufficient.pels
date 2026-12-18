@@ -80,6 +80,16 @@ describe('device overrides', () => {
     expect(startDeviceOverride(settings, 'heater', { setting: temperature(23), minutes: 30 }, NOW_MS)).toBe('unavailable');
   });
 
+  it('writes only when an empty temperature policy read is a key never written', () => {
+    const absent = createSettings();
+    expect(startDeviceOverride(absent, 'heater', { setting: temperature(23), minutes: 30 }, NOW_MS)).toBe('written');
+
+    const listedButEmpty = createSettings({ temperature_control_modes: null });
+    expect(startDeviceOverride(listedButEmpty, 'heater', { setting: temperature(23), minutes: 30 }, NOW_MS))
+      .toBe('unavailable');
+    expect(listedButEmpty.store.has('device_override.heater')).toBe(false);
+  });
+
   it('refuses a temperature on a device set to Keep the new temperature', () => {
     const settings = createSettings({ temperature_control_modes: { heater: 'external' } });
 
