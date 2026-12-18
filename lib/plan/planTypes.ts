@@ -550,7 +550,7 @@ export type SteppedPlanInputDevice = PlanInputDeviceBase & SteppedLoadKind;
 type CarriedInputKey =
   | 'id' | 'name' | 'deviceType' | 'isEvCharger' | 'isBatteryOrSolar' | 'currentState'
   | 'reportedStepId' | 'previousStepId' | 'lastStepCommandIssuedAt' | 'stepCommandRetryCount'
-  | 'nextStepCommandRetryAtMs' | 'stepCommandPending' | 'stepCommandStatus' | 'controlAdapter'
+  | 'nextStepCommandRetryAtMs' | 'stepCommandStatus' | 'controlAdapter'
   | 'commandableNow' | 'commandabilityReason' | 'objectiveKind' | 'hasStandingDemand'
   | 'priority' | 'expectedPowerSource' | 'control' | 'budgetExempt' | 'available'
   | 'maximumStepId' | 'maximumStepPowerW' | 'surplusOnly' | 'surplusTracking' | 'externalOffHoldActive'

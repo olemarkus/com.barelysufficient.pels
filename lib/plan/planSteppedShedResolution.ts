@@ -14,6 +14,7 @@ import {
   getSteppedLoadLowestStep,
   getSteppedLoadOffStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 /**
  * The step this cycle's shed parks a stepped device at.
@@ -122,7 +123,7 @@ export function resolveSteppedShedTargetStep(
 
 function resolveSteppedShedCurrentDesiredStepId(dev: PlanInputDevice): string | undefined {
   if (!isSteppedLoadDevice(dev)) return undefined;
-  if (!dev.stepCommandPending || !dev.desiredStepId) return dev.selectedStepId;
+  if (!isSteppedLoadCommandInFlight(dev.stepCommandStatus) || !dev.desiredStepId) return dev.selectedStepId;
   const desiredKw = resolveSteppedLoadPlanningKw(dev, dev.desiredStepId);
   const selectedKw = resolveSteppedLoadPlanningKw(dev, dev.selectedStepId);
   return desiredKw < selectedKw ? dev.desiredStepId : dev.selectedStepId;

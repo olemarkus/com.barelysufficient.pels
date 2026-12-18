@@ -100,7 +100,6 @@ describe('a stepped restore climb is the step the executor reads back', () => {
     const plan = await buildPlanner(5).buildDevicePlanSnapshot([steppedInputDevice({
       ...charger(),
       desiredStepId: '10a',
-      stepCommandPending: true,
       stepCommandStatus: 'pending',
       lastStepCommandIssuedAt: NOW_MS - 5_000,
     })]);

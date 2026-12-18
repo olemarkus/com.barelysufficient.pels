@@ -19,6 +19,7 @@ import {
   RESTORE_STABLE_RESET_MS,
   SHED_COOLDOWN_MS,
 } from '../planConstants';
+import { isSteppedLoadCommandInFlight } from '../../ports/steppedCommand';
 
 export type RestoreTiming = RestoreCooldownState & {
   inCooldown: boolean;
@@ -161,7 +162,7 @@ function recentRestoresHavePowerEvidence(
     .filter(({ restoredAtMs }) => nowTs - restoredAtMs < RESTORE_COOLDOWN_MS);
   return recentRestores.length > 0 && recentRestores.every(({ deviceId, restoredAtMs, drawEvidenceFromMs }) => {
     const device = planDevices.find((candidate) => candidate.id === deviceId);
-    return device !== undefined && !device.lastResort && device.stepCommandPending !== true
+    return device !== undefined && !device.lastResort && !isSteppedLoadCommandInFlight(device.stepCommandStatus)
       && state.pendingTargetCommands[deviceId] === undefined
       && (lastInstabilityMs === null || lastInstabilityMs < restoredAtMs)
       && hasRestoredDrawArrived(deps, device, drawEvidenceFromMs, measuredAfterMs);

@@ -8,6 +8,7 @@ import { ACKNOWLEDGED_COMMAND_SETTLE_MS } from '../../lib/ports/controlCommandCo
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import { steppedStoresForTest } from '../helpers/steppedStores';
 import { buildSteppedSettleSnapshot } from '../../lib/observer/steppedSettleSnapshot';
+import { isSteppedLoadCommandInFlight } from '../../lib/ports/steppedCommand';
 
 const device = (overrides: Partial<SteppedSettleDevice> = {}): SteppedSettleDevice => ({
   id: 'dev-1',
@@ -110,7 +111,7 @@ describe('syncSteppedCommands', () => {
     });
 
     expect(changed).toBe(true);
-    expect(store.isStepCommandPending('dev-1')).toBe(false);
+    expect(isSteppedLoadCommandInFlight(store.getDesired('dev-1')?.status)).toBe(false);
   });
 
   it('counts no command for a step once the device reports another level after one of them', () => {
@@ -177,7 +178,7 @@ describe('syncSteppedCommands: acknowledged commands', () => {
     syncSteppedCommands({ store, devices: [acknowledging('20a', ISSUED + 5_000)], nowMs: ISSUED + 5_000 });
 
     expect(store.getDesired('dev-1')).toMatchObject({ status: 'acknowledged', acknowledgedAtMs: ISSUED + 5_000 });
-    expect(store.isStepCommandPending('dev-1')).toBe(true);
+    expect(isSteppedLoadCommandInFlight(store.getDesired('dev-1')?.status)).toBe(true);
   });
 
   it('ignores an echo from before the command was issued', () => {
@@ -211,7 +212,7 @@ describe('syncSteppedCommands: acknowledged commands', () => {
     });
 
     expect(store.getDesired('dev-1')).toMatchObject({ status: 'success' });
-    expect(store.isStepCommandPending('dev-1')).toBe(false);
+    expect(isSteppedLoadCommandInFlight(store.getDesired('dev-1')?.status)).toBe(false);
   });
 
   it('turns stale on the ordinary backoff when the window expires unsettled, and the same echo cannot revive it', () => {
@@ -225,7 +226,7 @@ describe('syncSteppedCommands: acknowledged commands', () => {
 
     const retryAtMs = expiredAtMs + STEPPED_LOAD_COMMAND_RETRY_DELAYS_MS[0];
     expect(store.getDesired('dev-1')).toMatchObject({ status: 'stale', nextRetryAtMs: retryAtMs });
-    expect(store.isStepCommandPending('dev-1')).toBe(false);
+    expect(isSteppedLoadCommandInFlight(store.getDesired('dev-1')?.status)).toBe(false);
     expect(attemptAt(store, expiredAtMs)).toEqual({ status: 'retry_backoff', requestedStepId: '20a' });
     expect(attemptAt(store, retryAtMs)).toBeNull();
   });

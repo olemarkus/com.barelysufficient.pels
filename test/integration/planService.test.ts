@@ -3045,7 +3045,7 @@ describe('PlanService', () => {
           isSteppedLoadDevice(device)
           && device.plannedState === 'keep'
           && device.selectedStepId !== device.desiredStepId
-          && device.stepCommandPending !== true
+          && device.stepCommandStatus !== 'pending'
         ))
       )),
     };

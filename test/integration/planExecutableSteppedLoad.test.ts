@@ -215,7 +215,7 @@ describe('planExecutableSteppedLoad', () => {
       selectedStepId: 'low',
       desiredStepId: 'probe',
       lastDesiredStepId: 'probe',
-      stepCommandPending: true,
+      stepCommandStatus: 'pending',
     }));
 
     expect(action?.matchingCommandAttempt).toEqual({ status: 'awaiting_confirmation', requestedStepId: 'probe' });

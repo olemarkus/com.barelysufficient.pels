@@ -14,7 +14,6 @@ const NOW = 1_000_000;
 type AttemptOverrides = {
   requestedStepId?: string;
   lastDesiredStepId?: string;
-  stepCommandPending?: boolean;
   stepCommandStatus?: 'idle' | 'pending' | 'success' | 'stale';
   nextStepCommandRetryAtMs?: number;
 };
@@ -23,7 +22,7 @@ const resolve = (overrides: AttemptOverrides = {}) => {
   const { requestedStepId, ...device } = { requestedStepId: 'low', ...overrides };
   return resolveSteppedCommandAttempt({
     stepId: device.lastDesiredStepId ?? 'low',
-    status: device.stepCommandPending ? 'pending' : (device.stepCommandStatus ?? 'idle'),
+    status: device.stepCommandStatus ?? 'idle',
     retryCount: 0,
     nextRetryAtMs: device.nextStepCommandRetryAtMs,
   }, steppedLoadProfile, requestedStepId, NOW);
@@ -31,7 +30,7 @@ const resolve = (overrides: AttemptOverrides = {}) => {
 
 describe('resolveSteppedCommandAttempt', () => {
   it('reports awaiting_confirmation while a command for that step is in flight', () => {
-    expect(resolve({ stepCommandPending: true })).toEqual({
+    expect(resolve({ stepCommandStatus: 'pending' })).toEqual({
       status: 'awaiting_confirmation',
       requestedStepId: 'low',
     });
@@ -58,11 +57,11 @@ describe('resolveSteppedCommandAttempt', () => {
   // The whole point of the step id: a command in flight for a DIFFERENT step says
   // nothing about this one, and holding against it would defer a legitimate command.
   it('ignores an in-flight command issued for a different step', () => {
-    expect(resolve({ lastDesiredStepId: 'high', stepCommandPending: true })).toBeNull();
+    expect(resolve({ lastDesiredStepId: 'high', stepCommandStatus: 'pending' })).toBeNull();
   });
 
   it('has no attempt when no step is requested', () => {
-    expect(resolve({ requestedStepId: undefined, stepCommandPending: true })).toBeNull();
+    expect(resolve({ requestedStepId: undefined, stepCommandStatus: 'pending' })).toBeNull();
   });
 
   // Driver swap remapped the ladder mid-session: the observed step id no longer
@@ -71,7 +70,7 @@ describe('resolveSteppedCommandAttempt', () => {
     expect(resolve({
       requestedStepId: 'medium',
       lastDesiredStepId: 'medium',
-      stepCommandPending: true,
+      stepCommandStatus: 'pending',
     })).toBeNull();
   });
 
@@ -84,10 +83,9 @@ describe('resolveSteppedCommandAttempt', () => {
     })).toBeNull();
   });
 
-  it('prefers the in-flight command over a stale retry window', () => {
+  it('prefers the in-flight command over a scheduled retry', () => {
     expect(resolve({
-      stepCommandPending: true,
-      stepCommandStatus: 'stale',
+      stepCommandStatus: 'pending',
       nextStepCommandRetryAtMs: NOW + 5_000,
     })).toEqual({ status: 'awaiting_confirmation', requestedStepId: 'low' });
   });

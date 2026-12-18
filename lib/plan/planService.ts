@@ -392,8 +392,8 @@ export class PlanService {
     // for this axis: when a stepped command is the only thing in flight both of
     // its predicates are false, and a native rung or an on→off observation
     // arriving here would not settle until some later meter-driven rebuild. On
-    // an irregular Flow feed that is a long time to leave `stepCommandPending`
-    // set, suppressing retries for a device that has already reported. The
+    // an irregular Flow feed that is a long time to leave the step command in
+    // flight, suppressing retries for a device that has already reported. The
     // engine short-circuits internally when there is nothing tracked, so this
     // costs nothing in the common case.
     const steppedChanged = this.deps.planEngine.syncSteppedCommands(

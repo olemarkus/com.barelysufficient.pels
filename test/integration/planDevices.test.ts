@@ -390,7 +390,7 @@ describe('buildInitialPlanDevices', () => {
       },
       selectedStepId: 'max',
       desiredStepId: 'mid',
-      stepCommandPending: true,
+      stepCommandStatus: 'pending',
       binaryControl: { on: true },
       controllable: true,
       expectedPowerKw: 3,
@@ -429,7 +429,7 @@ describe('buildInitialPlanDevices', () => {
       selectedStepId: 'max',
       reportedStepId: 'max',
       desiredStepId: 'low',
-      stepCommandPending: true,
+      stepCommandStatus: 'pending',
       lastStepCommandIssuedAt: 1_000,
       binaryControl: { on: true },
       controllable: true,
@@ -565,7 +565,6 @@ describe('buildInitialPlanDevices', () => {
       },
       selectedStepId: 'max',
       desiredStepId: 'low',
-      stepCommandPending: false,
       binaryControl: { on: true },
       controllable: true,
       expectedPowerKw: 3,
@@ -1121,7 +1120,6 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
       binaryControl: { on: true },
       selectedStepId: 'low',
       desiredStepId: 'max',
-      stepCommandPending: true,
       stepCommandStatus: 'pending',
     });
 

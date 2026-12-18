@@ -39,6 +39,7 @@ import {
   getSteppedLoadStep,
   isSteppedLoadOffStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 // For shed stepped-load devices at the off step, expectedPowerKw should reflect the lowest
 // positive step so that restore planning uses a realistic power estimate rather than zero.
@@ -180,7 +181,7 @@ function resolvePlannedStepDecision(
 
 function resolveUnneededStepDown(dev: PlanInputDevice): StepDownRetirement | undefined {
   if (!isSteppedLoadDevice(dev) || !isPlanDeviceObservedOn(dev)) return undefined;
-  if (!dev.stepCommandPending && dev.stepCommandStatus !== 'stale') return undefined;
+  if (!isSteppedLoadCommandInFlight(dev.stepCommandStatus) && dev.stepCommandStatus !== 'stale') return undefined;
   const issuedAtMs = dev.lastStepCommandIssuedAt;
   const requested = getSteppedLoadStep(dev.steppedLoadProfile, dev.desiredStepId);
   const reported = getSteppedLoadStep(dev.steppedLoadProfile, dev.reportedStepId);
@@ -316,7 +317,6 @@ export function buildBasePlanDevice(inputs: BasePlanDeviceInputs): DevicePlanDev
     boostActive,
     surplusAbsorbActive,
     priceTargetShift,
-    stepCommandPending: dev.stepCommandPending,
     stepCommandStatus: dev.stepCommandStatus,
     binaryCommandPending,
     shedAction,

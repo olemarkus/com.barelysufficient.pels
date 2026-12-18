@@ -365,7 +365,6 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     syncLivePlanStateAfterTargetActuation: vi.fn(),
     getSteppedLoadCommandSession: () => ({
       hasPriorStepCommand: false,
-      stepCommandPending: false,
       unansweredStepCommands: { kind: 'none' as const },
     }),
     pendingBinaryCommandStore: createPendingBinaryCommandStore(state.pendingBinaryCommands, fixedConfirmationWindows),
@@ -393,7 +392,6 @@ const issuedStepSession = (
 ): ExecutableSteppedLoadCommandSession => ({
   command,
   hasPriorStepCommand: true,
-  stepCommandPending: command.status === 'pending',
   unansweredStepCommands: { kind: 'none' },
 });
 
@@ -2562,7 +2560,6 @@ describe('PlanExecutor stepped loads', () => {
       {
         getSteppedLoadCommandSession: () => ({
           hasPriorStepCommand: false,
-          stepCommandPending: false,
           reportedStepId: 'low',
           unansweredStepCommands: { kind: 'none' as const },
         }),
@@ -2592,7 +2589,6 @@ describe('PlanExecutor stepped loads', () => {
       {
         getSteppedLoadCommandSession: () => ({
           hasPriorStepCommand: false,
-          stepCommandPending: false,
           reportedStepId: 'max',
           unansweredStepCommands: { kind: 'none' as const },
         }),
@@ -2655,7 +2651,6 @@ describe('PlanExecutor stepped loads', () => {
         getSteppedLoadCommandSession: () => ({
           initializationAssumedStepId: 'low',
           hasPriorStepCommand: false,
-          stepCommandPending: false,
           unansweredStepCommands: { kind: 'none' as const },
         }),
       },
@@ -2695,7 +2690,6 @@ describe('PlanExecutor stepped loads', () => {
         getSteppedLoadCommandSession: () => ({
           initializationAssumedStepId: 'low',
           hasPriorStepCommand: false,
-          stepCommandPending: false,
           unansweredStepCommands: { kind: 'none' as const },
         }),
       },
@@ -2818,7 +2812,6 @@ describe('PlanExecutor stepped loads', () => {
       snapshot,
       { getSteppedLoadCommandSession: () => ({
         hasPriorStepCommand: true,
-        stepCommandPending: false,
         unansweredStepCommands: { kind: 'none' as const },
       }) },
     );
@@ -2856,7 +2849,6 @@ describe('PlanExecutor stepped loads', () => {
     }], {
       getSteppedLoadCommandSession: () => ({
         hasPriorStepCommand: true,
-        stepCommandPending: false,
         unansweredStepCommands: { kind: 'none' as const },
       }),
     });
@@ -2991,7 +2983,6 @@ describe('PlanExecutor stepped loads', () => {
         }),
         getSteppedLoadCommandSession: () => (command ? issuedStepSession(command) : {
           hasPriorStepCommand: false,
-          stepCommandPending: false,
           unansweredStepCommands: { kind: 'none' as const },
         }),
       },
@@ -3224,7 +3215,6 @@ describe('PlanExecutor stepped loads', () => {
     expect(executor.hasStablePlanActuation(buildExecutionPlan(steppedPlan({
       lastDesiredStepId: 'max',
       lastStepCommandIssuedAt: Date.now() - 1_000,
-      stepCommandPending: true,
       stepCommandStatus: 'pending',
     })))).toBe(false);
   });
@@ -3239,7 +3229,6 @@ describe('PlanExecutor stepped loads', () => {
 
     expect(executor.hasStablePlanActuation(buildExecutionPlan(steppedPlan({
       lastDesiredStepId: undefined,
-      stepCommandPending: true,
       stepCommandStatus: 'pending',
     })))).toBe(false);
   });
@@ -3253,7 +3242,6 @@ describe('PlanExecutor stepped loads', () => {
 
     expect(executor.hasStablePlanActuation(buildExecutionPlan(steppedPlan({
       lastDesiredStepId: 'max',
-      stepCommandPending: false,
       stepCommandStatus: 'stale',
       nextStepCommandRetryAtMs: Date.now() + 30_000,
     })))).toBe(false);
@@ -3510,7 +3498,6 @@ describe('PlanExecutor stepped loads', () => {
 
     await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
       lastDesiredStepId: 'max',
-      stepCommandPending: true,
       stepCommandStatus: 'pending',
     })));
 
@@ -3537,7 +3524,6 @@ describe('PlanExecutor stepped loads', () => {
 
       await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
         lastDesiredStepId: 'max',
-        stepCommandPending: false,
         stepCommandStatus: 'stale',
         lastStepCommandIssuedAt: now - 10_000,
         stepCommandRetryCount: 0,
@@ -3561,7 +3547,6 @@ describe('PlanExecutor stepped loads', () => {
 
       await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
         lastDesiredStepId: 'max',
-        stepCommandPending: false,
         stepCommandStatus: 'stale',
         lastStepCommandIssuedAt: now - 40_000,
         stepCommandRetryCount: 0,
@@ -3598,7 +3583,6 @@ describe('PlanExecutor stepped loads', () => {
       await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
         selectedStepId: 'low',
         lastDesiredStepId: 'max',
-        stepCommandPending: false,
         stepCommandStatus: 'stale',
         lastStepCommandIssuedAt: now - 40_000,
         stepCommandRetryCount: 0,
@@ -4092,7 +4076,6 @@ describe('PlanExecutor stepped loads', () => {
       selectedStepId: 'max',
       desiredStepId: 'max',
       lastDesiredStepId: 'low',
-      stepCommandPending: true,
       stepCommandStatus: 'pending',
     })));
 
@@ -4124,7 +4107,6 @@ describe('PlanExecutor stepped loads', () => {
       selectedStepId: 'max',
       desiredStepId: 'max',
       lastDesiredStepId: 'low',
-      stepCommandPending: false,
       stepCommandStatus: 'stale',
       nextStepCommandRetryAtMs: now + 30_000,
     })));
@@ -4284,7 +4266,6 @@ describe('PlanExecutor stepped loads', () => {
       emitDeviceLimitEvent,
       getSteppedLoadCommandSession: () => ({
         hasPriorStepCommand: false,
-        stepCommandPending: false,
         unansweredStepCommands: { kind: 'none' },
         ...(backedOff && { flowStepRetryAtMs: Date.now() + 900_000 }),
       }),
@@ -4327,7 +4308,7 @@ describe('PlanExecutor stepped loads', () => {
     const { executor, desiredSteppedTrigger } = buildExecutor(
       undefined, steppedSnapshot({ steppedLoadProfile: profile, reportedStepId: 'low' }), {
         getSteppedLoadCommandSession: () => ({
-          hasPriorStepCommand: false, stepCommandPending: false, unansweredStepCommands: { kind: 'none' },
+          hasPriorStepCommand: false, unansweredStepCommands: { kind: 'none' },
           flowStepRetryAtMs: Date.now() + 900_000,
         }),
       },
@@ -4850,7 +4831,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       desiredStepId: 'max',
       lastDesiredStepId: 'max',
       lastStepCommandIssuedAt: Date.now() - 1_000,
-      stepCommandPending: true,
       stepCommandStatus: 'pending',
     });
 
@@ -4896,7 +4876,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       selectedStepId: 'low',
       desiredStepId: 'max',
       lastDesiredStepId: 'max',
-      stepCommandPending: false,
       stepCommandStatus: 'stale',
       nextStepCommandRetryAtMs: now + 30_000,
     });

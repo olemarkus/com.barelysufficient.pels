@@ -8,6 +8,7 @@ import { isPlanDeviceObservedOff, isPlanDeviceObservedOn, isSteppedLoadDevice } 
 import { isMeteredPlanDevice } from './planMeteredDevice';
 import { RESTORE_COOLDOWN_MS } from './planConstants';
 import { computeRestoreBufferKw } from './restore/accounting';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 /**
  * `awaiting_settlement` is a step-up the device acknowledged: still in flight,
@@ -151,7 +152,7 @@ function resolvePendingOrBackoffAttempt(
   baseAttempt: Pick<SteppedRestoreAttemptState, 'requestedStepId' | 'requestedPowerKw' | 'baselinePowerKw' | 'deltaKw'>,
   nowMs: number,
 ): SteppedRestoreAttemptState | null {
-  if (dev.stepCommandPending === true) {
+  if (isSteppedLoadCommandInFlight(dev.stepCommandStatus)) {
     const acknowledged = dev.stepCommandStatus === 'acknowledged';
     const pendingWindowMs = acknowledged ? ACKNOWLEDGED_COMMAND_SETTLE_MS : CONTROL_COMMAND_CONFIRMATION_MS;
     const issuedAtMs = typeof dev.lastStepCommandIssuedAt === 'number'

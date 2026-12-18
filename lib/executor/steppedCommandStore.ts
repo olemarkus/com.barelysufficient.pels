@@ -32,7 +32,6 @@ import {
   confirmSteppedLoadDesiredStep,
   createDeviceControlRuntimeState,
   expireConfirmedDesiredStepOnBinaryOff,
-  isSteppedLoadCommandInFlight,
   markSteppedLoadDesiredStepIssued,
   noteSteppedLoadAcknowledgedStep,
   noteSteppedLoadReportedStep,
@@ -52,6 +51,7 @@ import type { MarkSteppedLoadDesiredStepIssuedParams } from '../ports/steppedCom
 import type { StepDownRetirement } from '../planContract/executionPlan';
 import type { ControlContestRecording } from '../ports/controlContest';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../ports/controlCommandConfirmation';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 type NativeStepRejection = {
   homeId: HomeId;
@@ -255,11 +255,6 @@ export class SteppedCommandStore {
     const unanswered = this.getUnansweredStepCommands(deviceId);
     return unanswered.kind === 'flow_unanswered'
       || (unanswered.kind === 'unanswered' && unanswered.count >= STEP_COMMAND_UNANSWERED_AFTER);
-  }
-
-  /** Whether a step command is issued and not yet settled, acknowledged or not. */
-  isStepCommandPending(deviceId: string): boolean {
-    return isSteppedLoadCommandInFlight(this.state.steppedLoadDesiredByDeviceId.get(deviceId)?.status);
   }
 
   /**

@@ -38,6 +38,7 @@ import {
   projectPlanLimits,
   type PlanMetaCycleFacts,
 } from './planBuilderMeta';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 const OVERSHOOT_DELTA_EPSILON_KW = 0.05;
 const OVERSHOOT_TOP_CONTRIBUTOR_LIMIT = 3;
@@ -459,7 +460,7 @@ function trackPlanDeviceForOvershoot(
     binaryCommandPending: pendingBinaryOnCommand,
     pendingBinaryOnCommand,
     pendingBinaryOffCommand: pendingBinaryCommandStore.hasActiveTurnOff(device.id),
-    stepCommandPending: device.stepCommandPending,
+    stepCommandStatus: device.stepCommandStatus,
     reason: device.reason,
     pendingTargetCommand: hasWantedPendingTargetCommand(device, state),
   };
@@ -504,13 +505,13 @@ function resolveOvershootDevicePower(
 function hasPendingWindow(
   device: Pick<
     OvershootTrackedPlanDevice,
-    'pendingBinaryOnCommand' | 'pendingBinaryOffCommand' | 'stepCommandPending' | 'pendingTargetCommand'
+    'pendingBinaryOnCommand' | 'pendingBinaryOffCommand' | 'stepCommandStatus' | 'pendingTargetCommand'
   > | undefined,
 ): boolean {
   if (!device) return false;
   return device.pendingBinaryOnCommand
     || device.pendingBinaryOffCommand
-    || device.stepCommandPending === true
+    || isSteppedLoadCommandInFlight(device.stepCommandStatus)
     || device.pendingTargetCommand;
 }
 

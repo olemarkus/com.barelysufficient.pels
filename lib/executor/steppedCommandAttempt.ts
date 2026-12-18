@@ -1,7 +1,7 @@
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import type { ExecutableSteppedCommandAttempt, ExecutableSteppedLoadCommandSession } from './executablePlan';
-import { isSteppedLoadCommandInFlight } from './steppedCommandState';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 /** Judge the executor's own outstanding command against the step this decision requests. */
 export function resolveSteppedCommandAttempt(

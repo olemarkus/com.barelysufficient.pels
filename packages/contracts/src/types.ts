@@ -1290,7 +1290,6 @@ export type SteppedLoadDecoration = {
     lastStepCommandIssuedAt?: number;
     stepCommandRetryCount?: number;
     nextStepCommandRetryAtMs?: number;
-    stepCommandPending?: boolean;
     stepCommandStatus?: SteppedLoadCommandStatus;
 };
 

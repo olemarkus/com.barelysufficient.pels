@@ -72,7 +72,6 @@ function projectSteppedDeviceControl<T extends DeviceControlProjectionSource>(
     lastStepCommandIssuedAt: currentDesired?.lastIssuedAtMs,
     stepCommandRetryCount: currentDesired?.retryCount,
     nextStepCommandRetryAtMs: currentDesired?.nextRetryAtMs,
-    stepCommandPending: store.isStepCommandPending(device.id),
     stepCommandStatus: currentDesired?.status ?? 'idle',
   };
 }

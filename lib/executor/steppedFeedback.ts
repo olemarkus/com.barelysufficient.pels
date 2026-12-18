@@ -5,7 +5,8 @@ import {
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import type { FlowSteppedLoadObservation } from '../ports/flowSteppedLoadAdmission';
-import { isSteppedLoadCommandInFlight, type SteppedLoadDesiredRuntimeState } from './steppedCommandState';
+import type { SteppedLoadDesiredRuntimeState } from './steppedCommandState';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 /** The step a report is judged against: the latest plan's, else the command still on the ladder. */
 export function resolvePlannedDesiredStepId(

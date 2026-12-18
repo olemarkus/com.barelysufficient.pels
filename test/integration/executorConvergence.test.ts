@@ -62,7 +62,7 @@ describe('executorConvergence stepped device drift', () => {
     expect(hasPlanExecutionDriftAgainstIntent(buildExecutionPlan({ ...buildPlan([]), chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [intent] }), {
       getObservedState: () => undefined,
       getCommandState: () => ({ binary: { kind: 'none' }, step: { kind: 'none' }, target: { kind: 'none' },
-        session: { hasPriorStepCommand: false, stepCommandPending: false, unansweredStepCommands: { kind: 'none' } } }),
+        session: { hasPriorStepCommand: false, unansweredStepCommands: { kind: 'none' } } }),
       isExternalOffHeld: () => false,
       hasStorageDrift: () => false,
       hasStorageReleaseDrift,
@@ -464,7 +464,7 @@ describe('executorConvergence stepped device drift', () => {
         controlModel: 'stepped_load',
         steppedLoadProfile: steppedProfile,
         binaryControlObservation: buildBinaryObservation('onoff', false),
-        stepCommandPending: true,
+        stepCommandStatus: 'pending',
       })];
 
       expect(hasPlanExecutionDriftForDevice(
@@ -489,7 +489,7 @@ describe('executorConvergence stepped device drift', () => {
         targets: [],
         controlModel: 'stepped_load',
         steppedLoadProfile: steppedProfile,
-        stepCommandPending: true,
+        stepCommandStatus: 'pending',
       })];
 
       expect(hasPlanExecutionDriftForDevice(plan, liveDevices, 'dev-1')).toBe(false);
@@ -572,7 +572,7 @@ describe('executorConvergence stepped device drift', () => {
         targets: [],
         controlModel: 'stepped_load',
         steppedLoadProfile: steppedProfile,
-        stepCommandPending: true,
+        stepCommandStatus: 'pending',
       })];
 
       expect(hasPlanExecutionDriftForDevice(
@@ -1067,7 +1067,6 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
       syncLivePlanStateAfterTargetActuation: vi.fn(),
       getSteppedLoadCommandSession: () => ({
         hasPriorStepCommand: false,
-        stepCommandPending: false,
         unansweredStepCommands: { kind: 'none' as const },
       }),
       pendingBinaryCommandStore: createPendingBinaryCommandStore(state.pendingBinaryCommands, fixedConfirmationWindows),

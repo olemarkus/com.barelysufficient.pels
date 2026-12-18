@@ -178,7 +178,7 @@ function isEligiblePowerCalibrationSnapshot(
   // gate. Sampling on an assumed step would attribute measured power to a step
   // the device may never have visited.
   if (typeof snapshot.reportedStepId !== 'string' || snapshot.reportedStepId.length === 0) return false;
-  // `stepCommandPending` is not on the raw snapshot, so the guard that used to
+  // The step command status is not on the raw snapshot, so the guard that used to
   // read it here was a no-op. A real pending signal has to reach this seam
   // through the snapshot decomposition before sampling can gate on one.
 

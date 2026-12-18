@@ -39,6 +39,7 @@ import { resolveSurplusHold } from './shedding/surplusHold';
 import { resolveStartPolicyHold } from './shedding/startPolicyHold';
 import { isChargeTargetHeldDevice, resolveChargeTargetHold } from './shedding/chargeTargetHold';
 import { isCarCurrentRangeHeldDevice, resolveCarCurrentRangeHold } from './shedding/carCurrentRangeHold';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 // Re-exported so the builder's deps typing needs no extra planSurplusAbsorb import.
 export type { PriceOptDeviceConfig };
@@ -413,7 +414,7 @@ export function retainSolarWhileDemandSettles(
     ))
     || Object.values(state.pendingBinaryCommands).some((command) => command.desired)
     || Object.keys(state.pendingTargetCommands).length > 0
-    || devices.some((device) => device.stepCommandPending === true)
+    || devices.some((device) => isSteppedLoadCommandInFlight(device.stepCommandStatus))
     // The storage owner withholds a charge increase until measured demand
     // includes it. Curtailing against the earlier grid reading would remove
     // the solar that this battery has just been asked to store. Own mode

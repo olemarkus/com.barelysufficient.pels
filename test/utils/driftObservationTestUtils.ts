@@ -10,6 +10,7 @@ import type {
   SteppedDiscriminantProbe,
 } from '../../lib/plan/planTypes';
 import type { EvObservedProbe } from '../../packages/contracts/src/types';
+import { isSteppedLoadCommandInFlight } from '../../lib/ports/steppedCommand';
 
 /**
  * Fixtures physically carry the stepped and EV clusters before anything narrows
@@ -45,8 +46,8 @@ type PlanInputDeviceFixture = PlanInputDevice
  *    which the plan-input seam no longer carries precisely because in-flight
  *    command state is the executor's. Passing it here keeps the split explicit:
  *    a spec that dampens on a pending command says so, rather than describing
- *    it as a property of the observed device. (The STEP flag stays on the
- *    fixture — `stepCommandPending` is a real plan-input field with production
+ *    it as a property of the observed device. (The STEP status stays on the
+ *    fixture: `stepCommandStatus` is a real plan-input field with production
  *    readers.)
  */
 const resolveFixtureBinaryAxis = (
@@ -87,7 +88,7 @@ export const splitPlanInputDevice = (
   command: {
     target: { kind: 'none' },
     binary: binaryCommand,
-    step: live.stepCommandPending === true ? { kind: 'pending' } : { kind: 'none' },
+    step: isSteppedLoadCommandInFlight(live.stepCommandStatus) ? { kind: 'pending' } : { kind: 'none' },
   },
   externalOffHeld: live.externalOffHoldActive === true,
 });
@@ -111,7 +112,7 @@ export const driftDepsFromPlanInputs = (
     return live
       ? splitPlanInputDevice(live, getBinaryCommand(deviceId)).command
       : { binary: { kind: 'none' }, step: { kind: 'none' }, target: { kind: 'none' },
-        session: { hasPriorStepCommand: false, stepCommandPending: false, unansweredStepCommands: { kind: 'none' } } };
+        session: { hasPriorStepCommand: false, unansweredStepCommands: { kind: 'none' } } };
   },
   isExternalOffHeld: (deviceId) => {
     const live = getDevices().find((device) => device.id === deviceId);

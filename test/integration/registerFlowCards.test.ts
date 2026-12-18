@@ -875,7 +875,7 @@ describe('registerFlowCards', () => {
           name: 'Wallbox',
           controlModel: 'stepped_load',
           desiredStepId: 'max',
-          stepCommandPending: true,
+          stepCommandStatus: 'pending',
           steppedLoadProfile: {
             steps: [
               { id: 'off', planningPowerW: 0 },
@@ -891,7 +891,7 @@ describe('registerFlowCards', () => {
           name: 'Wallbox',
           controlModel: 'stepped_load',
           desiredStepId: 'max',
-          stepCommandPending: true,
+          stepCommandStatus: 'pending',
           steppedLoadProfile: {
             steps: [
               { id: 'off', planningPowerW: 0 },

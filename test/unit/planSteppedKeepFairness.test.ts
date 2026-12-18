@@ -87,14 +87,14 @@ describe('final stepped keep fairness', () => {
 
   it('reclassifies a further solar-ceiling reduction without changing measurements or command history', () => {
     const charging = charger({ surplusTracking: true, nonCapacityHoldShed: true,
-      selectedStepId: 'max', desiredStepId: 'medium', lastDesiredStepId: 'medium', stepCommandPending: true });
+      selectedStepId: 'max', desiredStepId: 'medium', lastDesiredStepId: 'medium', stepCommandStatus: 'pending' });
     const limited = chargingAfter(charging, heldPeer());
     expect(limited?.desiredStepId).toBe('low');
     expect(limited?.nonCapacityHoldShed).toBeUndefined();
     expect(limited).toMatchObject({
       currentDrawKw: charging.currentDrawKw, expectedPowerKw: charging.expectedPowerKw,
       selectedStepId: charging.selectedStepId, lastDesiredStepId: charging.lastDesiredStepId,
-      stepCommandPending: true, plannedState: charging.plannedState, reason: charging.reason,
+      stepCommandStatus: 'pending', plannedState: charging.plannedState, reason: charging.reason,
     });
     expect(charging.nonCapacityHoldShed).toBe(true);
   });

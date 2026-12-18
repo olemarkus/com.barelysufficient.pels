@@ -20,6 +20,7 @@ import {
   isWithinSteppedLoadPowerCeiling,
 } from '../lib/device/steppedLoadPowerCeiling';
 import { compareTextByCodeUnits } from '../packages/shared-domain/src/textOrder';
+import { isSteppedLoadCommandInFlight } from '../lib/ports/steppedCommand';
 
 const EV_CHARGER_NOMINAL_VOLTAGE = 230;
 // Per-device dedupe for the clamp-deviation warn: a stuck clamp emits once + a
@@ -363,7 +364,7 @@ export async function emitSteppedLoadClampDeviationLog(
   // A still-pending step command means the device may simply be mid-ramp toward
   // the commanded step — a lower report is expected, not a clamp. Only judge a
   // settled command.
-  if (device.stepCommandPending === true) return;
+  if (isSteppedLoadCommandInFlight(device.stepCommandStatus)) return;
   const commandedStepId = device.desiredStepId;
   if (!commandedStepId || commandedStepId === reportedStepId) return;
   const steps = isSteppedLoadSnapshot(device) ? device.steppedLoadProfile.steps : [];

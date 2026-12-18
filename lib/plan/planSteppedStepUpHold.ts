@@ -6,6 +6,7 @@ import {
   isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { PLAN_REASON_CODES, type PlanReasonCode } from '../../packages/shared-domain/src/planReasonSemantics';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 // The reasons a lasting wait to step up carries once the cut and the restore lane's
 // countdowns are over: `keep` while the shedding latch stops a step-up from being
@@ -23,7 +24,7 @@ const STEP_UP_WAIT_REASON_CODES: ReadonlySet<PlanReasonCode> = new Set([
 // not a wait.
 const isSettledBelowTopStep = (device: SteppedPlanDevice): boolean => {
   const commandedStepId = device.lastDesiredStepId;
-  if (device.stepCommandPending || commandedStepId === undefined) return false;
+  if (isSteppedLoadCommandInFlight(device.stepCommandStatus) || commandedStepId === undefined) return false;
   if (device.desiredStepId !== commandedStepId || device.reportedStepId !== commandedStepId) return false;
   const profile = device.steppedLoadProfile;
   const step = getSteppedLoadStep(profile, commandedStepId);

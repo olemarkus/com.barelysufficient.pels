@@ -190,8 +190,8 @@ on the ordinary retry ladder, and the same echo cannot acknowledge it again. Wit
 echo nothing changes: 90 s, then the ladder. A probe the charger acknowledged waits the
 same window before it can be judged failed.
 
-`stepCommandPending` stays true while acknowledged, so shedding still counts an
-acknowledged lower step as pending, attribution and the restore-power evidence keep
+An acknowledged command is still in flight (`isSteppedLoadCommandInFlight`), so shedding
+still counts an acknowledged lower step as pending, attribution and the restore-power evidence keep
 waiting, and the step-up hold is not stamped. One thing differs: an acknowledged step-up
 does not hold the restore queue (`restore/coordination.ts`). Its unarrived watts, plus the
 restore buffer, are debited from every admission axis before the restore pass admits

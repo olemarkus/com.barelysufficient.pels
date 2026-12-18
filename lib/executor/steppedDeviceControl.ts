@@ -60,7 +60,6 @@ export class SteppedDeviceControl {
         profile ? getSteppedLoadLowestActiveStep(profile)?.id : undefined),
       hasPriorStepCommand: this.store.hasPriorStepCommand(deviceId),
       reportedStepId: this.source.getObservedState(deviceId)?.reportedStepId,
-      stepCommandPending: this.store.isStepCommandPending(deviceId),
       unansweredStepCommands: this.store.getUnansweredStepCommands(deviceId),
       rejectedStepCommands: this.store.getRejectedStepCommands(deviceId),
       flowStepRetryAtMs: configuration?.manualFlowSteppedLoad ? this.store.getFlowStepRetryAtMs(deviceId) : undefined,

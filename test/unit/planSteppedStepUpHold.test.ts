@@ -36,7 +36,7 @@ describe('stampSteppedStepUpHolds', () => {
     { name: 'its owner left it at a lower step', overrides: { lastDesiredStepId: undefined } },
     { name: 'PELS last commanded a higher step', overrides: { lastDesiredStepId: 'max' } },
     { name: 'a step-up is admitted this cycle', overrides: { desiredStepId: 'medium' } },
-    { name: 'its step command is in flight', overrides: { stepCommandPending: true } },
+    { name: 'its step command is in flight', overrides: { stepCommandStatus: 'pending' as const } },
     { name: 'the device has not reached the step', overrides: { reportedStepId: 'medium' } },
     { name: 'it is off', overrides: { currentState: 'off' as const } },
     { name: 'it is being cut', overrides: { plannedState: 'shed' as const,
@@ -62,7 +62,7 @@ describe('stampSteppedStepUpHolds', () => {
   });
 
   it.each([
-    { name: 'its step command is in flight', overrides: { stepCommandPending: true } },
+    { name: 'its step command is in flight', overrides: { stepCommandStatus: 'pending' as const } },
     { name: 'its owner left it at that step', overrides: { lastDesiredStepId: undefined } },
     { name: 'its demand has ended', overrides: { hasStandingDemand: false } },
   ])('does not hold a fairness-limited device when $name', ({ overrides }) => {

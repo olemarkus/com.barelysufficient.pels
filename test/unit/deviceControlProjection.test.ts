@@ -45,7 +45,7 @@ describe('resolved device control projection', () => {
     expect(decorated).toMatchObject({
       reportedStepId: 'max', selectedStepId: 'max', desiredStepId: 'low',
       binaryControl: { on: false }, planningPowerKw: 3,
-      stepCommandPending: true, stepCommandStatus: 'pending',
+      stepCommandStatus: 'pending',
       expectedPowerKw: 2.2, expectedPowerSource: 'manual',
     });
     expect(store.getDesired('dev-1')?.status).toBe('pending');

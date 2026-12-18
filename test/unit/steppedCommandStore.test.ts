@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { steppedStoresForTest } from '../helpers/steppedStores';
 import { STEPPED_LOAD_COMMAND_STALE_MS } from '../../lib/executor/steppedCommandState';
 import { withDeviceConfiguration } from '../utils/planTestUtils';
+import { isSteppedLoadCommandInFlight } from '../../lib/ports/steppedCommand';
 
 /**
  * The store's own contract: it is the single path to the commanded axis. The
@@ -58,7 +59,7 @@ describe('SteppedCommandStore', () => {
     const retirement = { stepId: 'low', issuedAtMs: 1_000 };
     store.markDesiredStepIssued({ deviceId: 'dev-1', desiredStepId: 'low', issuedAtMs: 2_000 });
     store.retireStepDown('dev-1', retirement);
-    expect(store.isStepCommandPending('dev-1')).toBe(true);
+    expect(isSteppedLoadCommandInFlight(store.getDesired('dev-1')?.status)).toBe(true);
 
     const newer = { ...retirement, issuedAtMs: 2_000 };
     store.noteReportedStep('dev-1', 'low', 2_001);
@@ -240,7 +241,7 @@ describe('SteppedCommandStore', () => {
     expect(store.getDesired('dev-1')).toBeUndefined();
     expect(store.peekInitializationLatch('dev-1', 'low')).toBeUndefined();
     expect(store.hasPriorStepCommand('dev-1')).toBe(false);
-    expect(store.isStepCommandPending('dev-1')).toBe(false);
+    expect(isSteppedLoadCommandInFlight(store.getDesired('dev-1')?.status)).toBe(false);
     store.markDesiredStepIssued({ deviceId: 'dev-1', desiredStepId: 'low', issuedAtMs: 3000 });
     expect(store.getDesired('dev-1')).toMatchObject({ stepId: 'low', retryCount: 0, status: 'pending' });
   });
