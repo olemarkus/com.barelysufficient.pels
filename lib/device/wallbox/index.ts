@@ -29,13 +29,13 @@ import { whileBuiltInControlEnabled } from '../deviceAdapter';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import { withInstallationCurrentReading, withInstallationCurrentReport } from '../switchedChargerReadings';
 import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
 
 const DRIVER_IDS = new Set(['homey:app:nl.xseth.wallbox:wallbox', 'nl.xseth.wallbox:wallbox']);
 const STATUS_CAPABILITY = 'status';
 /** The configured maximum charging current, in amps, as the app publishes it. */
 const CONFIGURED_CURRENT_CAPABILITY = 'measure_current';
-const INSTALLATION_CURRENT = 'available_installation_current';
 /** Statuses of a session PELS lets run: drawing, or waiting for the car or a schedule. */
 const RUNNING_STATUSES = new Set(['Charging', 'Waiting']);
 /** The app's `target_power` unit: one amp of charging current, on any number of phases. */
@@ -118,15 +118,12 @@ function withWallboxObservation(values: DeviceCapabilityMap): DeviceCapabilityMa
   const charging = values.evcharger_charging;
   const configured = values[CONFIGURED_CURRENT_CAPABILITY];
   const currentA = readNonnegativeNumber(configured?.value);
-  return {
+  return withInstallationCurrentReading({
     ...values,
     ...(charging !== undefined && typeof status?.value === 'string' ? {
       evcharger_charging: { ...charging, value: RUNNING_STATUSES.has(status.value), lastUpdated: status.lastUpdated },
     } : {}),
-    ...(currentA !== undefined ? {
-      [INSTALLATION_CURRENT]: { value: currentA, setable: false, lastUpdated: configured?.lastUpdated },
-    } : {}),
-  };
+  }, currentA === undefined ? undefined : { currentA, lastUpdated: configured?.lastUpdated });
 }
 
 function wallboxOverlay(device: HomeyDeviceLike, capabilities: string[], values: DeviceCapabilityMap): DeviceEvOverlay {
@@ -153,9 +150,8 @@ function normalizeObservation(capabilityId: string, value: unknown): CapabilityU
   if (capabilityId === STATUS_CAPABILITY && typeof value === 'string') {
     return [{ capabilityId, value }, { capabilityId: 'evcharger_charging', value: RUNNING_STATUSES.has(value) }];
   }
-  const currentA = capabilityId === CONFIGURED_CURRENT_CAPABILITY ? readNonnegativeNumber(value) : undefined;
-  return currentA === undefined ? [{ capabilityId, value }]
-    : [{ capabilityId, value }, { capabilityId: INSTALLATION_CURRENT, value: currentA }];
+  return withInstallationCurrentReport({ capabilityId, value },
+    capabilityId === CONFIGURED_CURRENT_CAPABILITY ? readNonnegativeNumber(value) : undefined);
 }
 
 const normalizeLegacyObservation = whileBuiltInControlEnabled((_snapshot, capabilityId, value) => (

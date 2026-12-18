@@ -19,6 +19,7 @@ import { isTemperaturePlanDevice } from './planTemperatureDevice';
 import type {
   DevicePlan,
   DevicePlanDevice,
+  MeteredDevicePlanDevice,
   PlanInputDevice,
   PlanMeasuredMetaFields,
   PlanMetaBase,
@@ -29,10 +30,7 @@ import {
   isCooldownBlockedReason,
   isShedInvariantBlockedReason,
 } from '../planContract/planDecisionSemantics';
-import {
-  resolveRemainingSheddableLoadKw,
-  toPlanRemainingSheddableDevice,
-} from './planRemainingSheddableLoad';
+import { sumRemainingSheddableLoadKw, toPlanRemainingSheddableDevice } from './planRemainingSheddableLoad';
 import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
@@ -106,7 +104,7 @@ export function buildPlanCapacityStateSummary(
     summary.blockedByInvariantDevices += Number(isBlockedByInvariant(device));
   }
   const remainingContext = resolvePlanRemainingSheddableContext(plan);
-  const remaining = sumRemainingSheddableLoadKw(plan.devices, remainingContext);
+  const remaining = remainingSheddableLoadKw(plan.devices, remainingContext);
   const remainingReducibleControlledLoadW = roundPowerW(remaining.reducibleKw);
   const remainingActionableControlledLoadW = roundPowerW(remaining.actionableKw);
   return {
@@ -207,28 +205,22 @@ function buildPlannedShedCounts(
 
 /**
  * The load the plan could still shed, in kW, and the part of it on devices that
- * count as actionable for a shortfall: one walk, each device priced once.
+ * count as actionable for a shortfall.
  */
-function sumRemainingSheddableLoadKw(
+function remainingSheddableLoadKw(
   devices: DevicePlanDevice[],
   context: RemainingSheddableContext,
 ): { reducibleKw: number; actionableKw: number } {
-  let reducibleKw = 0;
-  let actionableKw = 0;
-  for (const sourceDevice of devices) {
-    // Only a device with a power axis has sheddable load to count.
-    if (!isMeteredPlanDevice(sourceDevice)) continue;
-    const power = resolveRemainingSheddableLoadKw({
-      device: toPlanRemainingSheddableDevice(sourceDevice),
-      alreadyShed: sourceDevice.plannedState === 'shed',
-      limitSource: context.limitSource,
-      breachOverridesExemption: context.physicalLimitBreached,
-    });
-    if (power <= 0) continue;
-    reducibleKw += power;
-    if (isActionableShortfallCandidate(sourceDevice)) actionableKw += power;
-  }
-  return { reducibleKw, actionableKw };
+  // Only a device with a power axis has sheddable load to count.
+  const metered = devices.filter(isMeteredPlanDevice);
+  const shedIds = new Set(metered.filter((device) => device.plannedState === 'shed').map((device) => device.id));
+  const sum = (counted: MeteredDevicePlanDevice[]) => sumRemainingSheddableLoadKw(
+    counted.map(toPlanRemainingSheddableDevice),
+    (device) => shedIds.has(device.id),
+    context.limitSource,
+    context.physicalLimitBreached,
+  );
+  return { reducibleKw: sum(metered), actionableKw: sum(metered.filter(isActionableShortfallCandidate)) };
 }
 
 function roundPowerW(powerKw: number): number {

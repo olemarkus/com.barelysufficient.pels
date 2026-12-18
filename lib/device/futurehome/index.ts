@@ -3,6 +3,7 @@ import type { ChargerPhaseReport } from '../chargerPhasePreset';
 import type { DeviceCapabilityMap } from '../managerControl';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import { withInstallationCurrentReading } from '../switchedChargerReadings';
 import { isFuturehomeCharger, readCurrentLimit } from './identity';
 import { FuturehomeChargerSession } from './session';
 
@@ -18,13 +19,10 @@ import { FuturehomeChargerSession } from './session';
 // the vendor app. A changed setting reaches PELS as a device update carrying
 // the whole device; the session dates it.
 const PHASES_SETTING = 'phases';
-const INSTALLATION_CURRENT = 'available_installation_current';
 
 function withSentCurrent(device: HomeyDeviceLike, capabilityObj: DeviceCapabilityMap): DeviceCapabilityMap {
   const currentA = readCurrentLimit(device);
-  return currentA === undefined
-    ? capabilityObj
-    : { ...capabilityObj, [INSTALLATION_CURRENT]: { value: currentA, setable: false } };
+  return withInstallationCurrentReading(capabilityObj, currentA === undefined ? undefined : { currentA });
 }
 
 // "Installed phases" says nothing about the grid. Three phases on a Norwegian

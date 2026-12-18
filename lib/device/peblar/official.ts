@@ -15,15 +15,16 @@ import { whileBuiltInControlEnabled } from '../deviceAdapter';
 import type { DeviceCapabilityMap } from '../managerControl';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import {
+  readChargerCurrentA, withInstallationCurrentReading, withInstallationCurrentReport,
+} from '../switchedChargerReadings';
 import type { TargetPowerConfigWithReachability } from '../targetPowerReachability';
 import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
 
 const DRIVER_PREFIXES = ['homey:app:com.peblar:', 'com.peblar:'];
 const CURRENT_CAPABILITY = 'evcharger_limit_current';
 const CURRENT_FLOW_CARD_ID = 'set_evcharger_limit_current';
-const INSTALLATION_CURRENT = 'available_installation_current';
 const MIN_CURRENT_A = 6;
-const MAX_CURRENT_A = 32;
 const PHASE_VOLTAGE = 230;
 
 function isOfficialPeblarCharger(device: HomeyDeviceLike): boolean {
@@ -31,19 +32,12 @@ function isOfficialPeblarCharger(device: HomeyDeviceLike): boolean {
   return DRIVER_PREFIXES.some((prefix) => driverId.startsWith(prefix));
 }
 
-function readCurrentA(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isInteger(value) && value >= MIN_CURRENT_A && value <= MAX_CURRENT_A
-    ? value : undefined;
-}
-
 /** The stored limit as the charger's current reading, dated by the limit. */
 function withCurrentReading(values: DeviceCapabilityMap): DeviceCapabilityMap {
   const current = values[CURRENT_CAPABILITY];
-  const currentA = readCurrentA(current?.value);
-  return currentA === undefined ? values : {
-    ...values,
-    [INSTALLATION_CURRENT]: { value: currentA, setable: false, lastUpdated: current?.lastUpdated },
-  };
+  const currentA = readChargerCurrentA(current?.value);
+  return withInstallationCurrentReading(values,
+    currentA === undefined ? undefined : { currentA, lastUpdated: current?.lastUpdated });
 }
 
 function overlay(device: HomeyDeviceLike, capabilities: string[], values: DeviceCapabilityMap): DeviceEvOverlay {
@@ -80,13 +74,10 @@ export const peblarOfficialAdapter: DeviceAdapter = {
     const values = standardDeviceAdapter.observation(device);
     return isOfficialPeblarCharger(device) ? withCurrentReading(values) : values;
   },
-  normalize: whileBuiltInControlEnabled((_snapshot, capabilityId, value) => {
-    const currentA = capabilityId === CURRENT_CAPABILITY ? readCurrentA(value) : undefined;
-    return currentA === undefined ? [{ capabilityId, value }]
-      : [{ capabilityId, value }, { capabilityId: INSTALLATION_CURRENT, value: currentA }];
-  }),
+  normalize: whileBuiltInControlEnabled((_snapshot, capabilityId, value) => withInstallationCurrentReport(
+    { capabilityId, value }, capabilityId === CURRENT_CAPABILITY ? readChargerCurrentA(value) : undefined)),
   readRules: (device): DeviceReadRules => (isOfficialPeblarCharger(device)
-    ? { [CURRENT_CAPABILITY]: (value) => readCurrentA(value) !== undefined } : {}),
+    ? { [CURRENT_CAPABILITY]: (value) => readChargerCurrentA(value) !== undefined } : {}),
   currentBindings: (device) => isOfficialPeblarCharger(device) && device.capabilities.includes(CURRENT_CAPABILITY)
     ? [{
       deviceId: device.id,
