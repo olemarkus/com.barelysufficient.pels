@@ -7,7 +7,6 @@ import type { TaskEvaluation } from './taskEvaluation';
 import type {
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanV1,
-  DeferredObjectiveActivePlansV2,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type {
   DeferredObjectivePlanHistoryCostDisplay,
@@ -34,9 +33,10 @@ import { randomUUID } from 'node:crypto';
 import {
   isTaskSatisfied, recordTaskCompletion, resolveTaskOutcome, type GoalEndReason, type RecordedTaskCompletion,
 } from './taskCompletion';
-import { samePreparationOrigin } from './activePlanSignature';
 import type { RunScope } from './goalRun';
 import { hasConfirmedDeadlineIdle } from './deviceIdleOutcome';
+import type { RecordedDevicePlans } from './deviceCommitment';
+import { matchesCommittedGoalRevision, readCommittedUserRevision } from './committedUserRevision';
 
 type ObservedInterval = DeferredObjectivePlanHistoryObservedInterval;
 
@@ -189,15 +189,24 @@ const pickRevisionForFinal = (
 };
 
 export const findPlanForRecord = (
-  plans: DeferredObjectiveActivePlansV2,
-  record: Pick<InProgressRecord, 'deviceId' | 'deadlineAtMs' | 'preparation'>,
+  plans: RecordedDevicePlans,
+  diagnostic: DeferredObjectiveDiagnostic,
 ): DeferredObjectiveActivePlanV1 | undefined => {
-  const plan = plans.plansByDeviceId[record.deviceId];
+  const { deviceId, deadlineAtMs, goalRevision, objectiveKind, preparation, run, targetValue } = diagnostic;
+  const plan = plans.plansByDeviceId[deviceId];
   if (!plan) return undefined;
-  if (plan.deadlineAtMs !== record.deadlineAtMs || !samePreparationOrigin(plan.preparation, record.preparation)) {
-    return undefined;
+  const { authority } = plan;
+  if (authority && authority.goals.length > 1) {
+    if (preparation || !goalRevision || !run) return undefined;
+    const revision = readCommittedUserRevision(plan, goalRevision.key, run.historyRunId);
+    if (!revision) return undefined;
+    return {
+      deviceId, deviceName: plan.deviceName, objectiveKind, targetValue, deadlineAtMs,
+      startedAtMs: goalRevision.startsAtMs, pending: false, objectiveSignature: goalRevision.key,
+      liveCompletion: { kind: 'unavailable' }, original: null, latest: revision,
+    };
   }
-  return plan;
+  return matchesCommittedGoalRevision(plan, diagnostic) ? plan : undefined;
 };
 
 export const isPlannableStatus = (

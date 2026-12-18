@@ -105,9 +105,9 @@ export function createDeferredObjectiveLifecycleEmitter(
     // READS the committed plan every power cycle for its decoration. Driving the
     // write off the reliable 30 s clock means it can never be starved by
     // power-reading timing (the prior power-cycle commit could, in theory).
-    observeDeferredObjectiveActivePlans: (diagnostics, nowMs) => {
+    observeDeferredObjectiveActivePlans: (diagnostics, nowMs, userDiagnostics) => {
       const recorder = requireDeferredObjectiveActivePlanRecorder(ctx);
-      recorder.observe(diagnostics, nowMs);
+      recorder.observe(diagnostics, nowMs, userDiagnostics);
       recorder.flushIfDirty();
     },
     energyDelivery: requireDeferredObjectiveEnergyDelivery(ctx),

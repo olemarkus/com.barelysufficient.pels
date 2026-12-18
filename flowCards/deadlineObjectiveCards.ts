@@ -1,14 +1,9 @@
 import type { DeferredObjectivePlanRevisionEvent } from '../lib/objectives/deferredObjectives';
 import { isUserObjective } from '../lib/objectives/deferredObjectives/objectiveStore';
-import type {
-  DeferredObjectiveReportedStatus,
-  DeferredObjectiveActivePlanV1,
-} from '../packages/contracts/src/deferredObjectiveActivePlans';
 import type { TargetDeviceSnapshot } from '../packages/contracts/src/types';
-import { resolveEffectivePlanStatus } from '../packages/shared-domain/src/smartTaskCopy/listStatus';
 import {
-  isDeviceExclusionPaused, isSmartTaskPricePaused, isWaitingForSmartTaskPlan,
-} from '../packages/shared-domain/src/smartTaskCopy/pendingReasons';
+  flowTaskAssessment, type FlowTaskAssessment,
+} from '../lib/objectives/deferredObjectives/effectivePlanStatusEvents';
 import { normalizeError } from '../lib/utils/errorUtils';
 import type { FlowCard } from '../lib/utils/types';
 import { buildDeviceAutocompleteOptions, getDeviceIdFromFlowArg, type RawFlowDeviceArg } from './deviceArgs';
@@ -95,9 +90,11 @@ const normalizeSmartTaskStatusArg = (raw: DropdownArg | undefined): SmartTaskAct
 };
 
 const mapPlanStatusToFlowStatus = (
-  status: DeferredObjectiveReportedStatus,
+  status: FlowTaskAssessment,
 ): SmartTaskActiveFlowStatus => {
   switch (status) {
+    case 'waiting':
+      return 'waiting';
     case 'on_track':
       return 'on_track';
     case 'at_risk':
@@ -110,7 +107,7 @@ const mapPlanStatusToFlowStatus = (
     case 'satisfied':
       return 'satisfied';
     default: {
-      // Exhaustiveness guard: a new DeferredObjectiveReportedStatus member
+      // Exhaustiveness guard: a new assessment member
       // must be mapped to a Flow status explicitly above rather than silently
       // collapsing to 'unachievable'. Keeps the defensive fallback at runtime.
       const exhaustive: never = status;
@@ -127,16 +124,11 @@ const mapPreviousPlanStatusToFlowStatus = (
   return event.previousPlanStatus === null ? null : mapPlanStatusToFlowStatus(event.previousPlanStatus);
 };
 
-// `effectivePlanStatus` wins when present: it carries a live overlay the frozen
-// revision deliberately does not (a device left off outside PELS keeps a settled
-// `on_track`, so it recovers the moment the device is switched back on). Reading
-// `revision.planStatus` here would leave Flows matching On track for a task every
-// screen reports as At risk.
 const mapPlanEventToFlowStatus = (
   event: DeferredObjectivePlanRevisionEvent,
-): SmartTaskActiveFlowStatus => {
+): SmartTaskActiveFlowStatus | null => {
   if (event.eventType === 'pending_written') return PENDING_FLOW_STATUS;
-  return mapPlanStatusToFlowStatus(event.effectivePlanStatus ?? event.revision.planStatus);
+  return event.effectivePlanStatus === null ? null : mapPlanStatusToFlowStatus(event.effectivePlanStatus);
 };
 
 // Backward-compat for the 'none' dropdown id from the initial
@@ -316,7 +308,7 @@ function registerDeadlineStatusChangedTrigger(deps: FlowCardDeps): void {
       // No prior public status means task creation/discovery, not a status change.
       if (previousStatus === null) return null;
       const flowStatus = mapPlanEventToFlowStatus(event);
-      if (previousStatus === flowStatus) return null;
+      if (flowStatus === null || previousStatus === flowStatus) return null;
       return buildSmartTaskStatusTokens(event, flowStatus);
     });
   });
@@ -417,61 +409,23 @@ function registerDeadlineStatusIsCondition(deps: FlowCardDeps): void {
     const legacyNoneMatch = isLegacyNoneStatusMatch(rawStatus, hasEntry);
     if (legacyNoneMatch !== null) return legacyNoneMatch;
     const wantedStatus = normalizeSmartTaskStatusArg(payload?.status);
-    if (!wantedStatus) return false;
+    const nowMs = deps.getNow().getTime();
+    if (!wantedStatus || !hasEntry || entry.deadlineAtMs <= nowMs) return false;
     const activePlans = deps.getDeferredObjectiveActivePlans();
     if (activePlans === null) return false;
-    const plan = activePlans.plansByDeviceId[deviceId] ?? null;
-    const effectiveStatus = resolveEffectiveStatus(
-      plan?.preparation ? null : plan,
-      hasEntry,
-      entry?.deadlineAtMs ?? null,
-      deps.getNow().getTime(),
-    );
-    return effectiveStatus !== null && effectiveStatus === wantedStatus;
+    return readConditionFlowStatus(activePlans.plansByDeviceId[deviceId], nowMs) === wantedStatus;
   });
   registerDeviceAutocomplete(deps, card);
 }
 
-// Resolves the public, settled smart-task status used by Flow conditions.
-// Four cases:
-//   1. No enabled objective entry → no task; nothing matches.
-//   2. Persisted plan is past deadline → no active status matches; the ended
-//      trigger owns that event.
-//   3. Device moved to a separate meter → no public status matches. The task
-//      still exists (`has_active_deadline` remains true), but none of the public
-//      active status ids honestly describes an out-of-scope task.
-//   4. No settled revision yet → waiting.
-//   5. Settled revision exists → its `planStatus`, with the live per-cycle
-//      overlay applied. A device left off outside PELS keeps a settled
-//      `on_track` (that stays the trajectory truth, so it recovers instantly),
-//      so without the overlay a Flow would keep matching **On track** for a task
-//      whose device the user has switched off — the exact claim the feature
-//      exists to stop the UI making. Same resolver the list, widget and detail
-//      hero use, so no surface can disagree with a Flow.
-const resolveEffectiveStatus = (
-  plan: DeferredObjectiveActivePlanV1 | null,
-  hasEntry: boolean,
-  objectiveDeadlineAtMs: number | null,
-  nowMs: number,
-): SmartTaskActiveFlowStatus | null => {
-  if (!hasEntry) return null;
-  if (objectiveDeadlineAtMs !== null && objectiveDeadlineAtMs <= nowMs) return null;
-  if (plan !== null && plan.deadlineAtMs <= nowMs) return null;
-  // A task paused by a durable device exclusion (separate meter, or the device
-  // is no longer managed) governs nothing, so the condition must not keep
-  // answering with the schedule it committed before the exclusion. Shared
-  // predicate: the detail hero and the list chip read the same one.
-  if (plan !== null && isDeviceExclusionPaused(plan)) return null;
-  // A saved schedule cannot describe a task paused by price policy. Keep
-  // never-planned tasks on the existing Waiting status until their first plan.
-  if (plan !== null && plan.latest !== null && isSmartTaskPricePaused(plan)) return null;
-  if (plan === null || plan.pending || plan.latest === null || isWaitingForSmartTaskPlan(plan)) {
-    return PENDING_FLOW_STATUS;
-  }
-  return mapPlanStatusToFlowStatus(
-    resolveEffectivePlanStatus(plan.latest.planStatus, plan),
-  );
-};
+function readConditionFlowStatus(
+  plan: Parameters<typeof flowTaskAssessment>[0], nowMs: number,
+): SmartTaskActiveFlowStatus | null {
+  const userPlan = plan?.preparation ? undefined : plan;
+  if (userPlan && userPlan.deadlineAtMs <= nowMs) return null;
+  const status = flowTaskAssessment(userPlan);
+  return status === null ? null : mapPlanStatusToFlowStatus(status);
+}
 
 function registerHasActiveDeadlineCondition(deps: FlowCardDeps): void {
   const card = deps.homey.flow.getConditionCard('has_active_deadline');

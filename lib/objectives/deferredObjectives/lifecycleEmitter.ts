@@ -132,6 +132,7 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
   observeDeferredObjectiveActivePlans: (
     diagnostics: DeferredObjectiveDiagnostic[],
     nowMs: number,
+    userDiagnostics: DeferredObjectiveDiagnostic[],
   ) => void;
   // Counts the energy fed under each energy task. This clock is its only
   // booking clock: the tick books the draw before it builds the diagnostics, so
@@ -208,9 +209,11 @@ export class DeferredObjectiveLifecycleEmitter {
     // above, which intentionally uses the pre-write snapshot (see note above).
     // See notes/state-management/deferred-objective-lifecycle-carveout.md.
     const byDeviceId = new Map(diagnostics.map((diagnostic) => [diagnostic.deviceId, diagnostic]));
+    const userDiagnostics = diagnostics.filter((diagnostic) => !diagnostic.preparation
+      && !isDeferredObjectiveExpired(diagnostic, nowMs));
     this.deps.observeDeferredObjectiveActivePlans(reports.map((report) => (
       report.grouped ? report.diagnostic : byDeviceId.get(report.diagnostic.deviceId) ?? report.diagnostic
-    )), nowMs);
+    )), nowMs, userDiagnostics);
 
     this.lifecycleDeviceIds = emitDeferredObjectiveLifecycleTransitions(
       diagnostics, this.lifecycleDeviceIds, nowMs, {
@@ -236,7 +239,6 @@ export class DeferredObjectiveLifecycleEmitter {
     this.announced = isDebugTopicEnabled('deferred_objectives')
       ? emitDeferredObjectiveDiagnostics(liveDiagnostics, nowMs, this.announced, emitObjectiveDebug)
       : new Map();
-    const userDiagnostics = liveDiagnostics.filter((diagnostic) => !diagnostic.preparation);
     this.deps.deferredObjectiveHoursRemainingTracker.observe(
       userDiagnostics,
       nowMs,

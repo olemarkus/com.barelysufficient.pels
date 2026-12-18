@@ -32,7 +32,7 @@ test('keeps persisted preparation plans in the recorder snapshot and out of the 
   };
   const reports = userPlanReports(snapshot, {
     status: 'resolved', settings: { objectivesByDeviceId: { user: goal, heater: { ...goal, preparation } } },
-  }, () => false);
+  }, () => false, () => undefined);
   const publicView = assembleActivePlansUiView(reports, undefined, () => 0, () => false);
   expect(Object.keys(publicView.plansByDeviceId)).toEqual(['user']);
 });
@@ -55,7 +55,7 @@ test.each([true, false])('publishes live continuity only while preferred (%s)', 
     status: 'resolved', settings: { objectivesByDeviceId: {
       ev: { enabled: true, kind: 'energy', enforcement: 'soft', deadlineAtMs: 3000, targetEnergyKWh: 1.1 },
     } },
-  }, (id) => id === 'ev' && enabled);
+  }, (id) => id === 'ev' && enabled, () => undefined);
   const view = assembleActivePlansUiView(reports, undefined, () => 0, () => false);
   expect(view.plansByDeviceId.ev?.latest?.hours).toEqual(enabled ? hours : [
     { startsAtMs: 1000, endsAtMs: 2000, plannedKWh: 0.8 },
