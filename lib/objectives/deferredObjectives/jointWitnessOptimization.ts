@@ -21,6 +21,14 @@ const MAX_PROGRAMS = 64;
 const MAX_EXACT_LEAVES = MAX_PROGRAMS / 2;
 const MAX_WITNESSES_PER_SLICE = 16;
 const MAX_STAGED_PROGRAMS = 16;
+// About four whole programs on a 24-hour quarter-hour graph.
+const WIDE_THERMAL_TRANCHES = 384;
+const WIDE_TRANCHES = 96;
+const WIDE_ORDINARY_LEAVES = 3;
+const MIN_CAPPED_WITNESS_ENVELOPES = 8;
+const CAPPED_WITNESS_ORDINARY_PROGRAMS = 4;
+// Counts the relaxation and up to two extra attempts after numerical failures.
+const MAX_WIDE_ORDINARY_PROGRAMS = 6;
 
 export type WitnessOptimality = 'exact' | 'bounded';
 type AllocationPrefix = { prefix: readonly number[]; optimality: WitnessOptimality };
@@ -92,12 +100,14 @@ function solveProgramFor({ capacities, windows, costs }: GoalWindowProgram): Sol
   };
 }
 
-function canSearchExactly(envelopes: number, slices: readonly WitnessSlice[]): boolean {
+function canSearchExactly(
+  envelopes: number, slices: readonly WitnessSlice[], maxLeaves = MAX_EXACT_LEAVES,
+): boolean {
   if (slices.length === 0) return true;
   let leaves = envelopes;
   for (const { witnesses } of slices) {
     leaves *= witnesses.length + 1;
-    if (leaves > MAX_EXACT_LEAVES) return false;
+    if (leaves > maxLeaves) return false;
   }
   return true;
 }
@@ -248,6 +258,76 @@ function searchStaged(
   return best && { prefix: best.prefix, optimality: unresolved.some(canStillImprove) ? 'bounded' : 'exact' };
 }
 
+function commonConstraints(envelopes: readonly EnergyConstraint[][]): EnergyConstraint[] {
+  const [first, ...others] = envelopes;
+  const key = ({ from, to, limit }: EnergyConstraint): string => `${from}:${to}:${limit}`;
+  const keys = others.map((envelope) => new Set(envelope.map(key)));
+  return first!.filter((constraint) => keys.every((set) => set.has(key(constraint))));
+}
+
+function envelopeExcess(prefix: readonly number[], envelope: readonly EnergyConstraint[]): number {
+  let excess = 0;
+  for (const { from, to, limit } of envelope) {
+    const over = prefix[to]! - prefix[from]! - limit;
+    if (over > FLOAT_EPSILON) excess += over;
+  }
+  return excess;
+}
+
+function rankEnvelopes(envelopes: readonly EnergyConstraint[][], relaxed: ScoredPrefix | undefined) {
+  return envelopes.map((constraints, index) => ({
+    constraints, index, excess: relaxed ? envelopeExcess(relaxed.prefix, constraints) : 0,
+  })).sort((a, b) => a.excess - b.excess || b.index - a.index);
+}
+
+function boundedOptimality(best: ScoredPrefix, relaxed: ScoredPrefix | undefined): WitnessOptimality {
+  return relaxed !== undefined && !isBetter(relaxed.score, best.score) ? 'exact' : 'bounded';
+}
+
+/** Try the common bound first, then compare complete thermal envelopes within the work limit. */
+function searchWideOrdinary(
+  solve: SolveProgram, envelopes: readonly EnergyConstraint[][], maxPrograms = MAX_WIDE_ORDINARY_PROGRAMS,
+): (ScoredPrefix & { optimality: WitnessOptimality }) | undefined {
+  const relaxed = solve(commonConstraints(envelopes));
+  const ordered = rankEnvelopes(envelopes, relaxed);
+  if (relaxed && ordered[0]?.excess === 0) return { ...relaxed, optimality: 'exact' };
+
+  let best: { plan: ScoredPrefix; index: number } | undefined;
+  let successes = 0;
+  for (const { constraints, index } of ordered.slice(0, maxPrograms - 1)) {
+    const plan = solve(constraints);
+    if (!plan) continue;
+    successes += 1;
+    if (!best || isBetter(plan.score, best.plan.score)
+      || (index > best.index && !isBetter(best.plan.score, plan.score))) best = { plan, index };
+    if (successes === WIDE_ORDINARY_LEAVES) break;
+  }
+  return best && { ...best.plan, optimality: boundedOptimality(best.plan, relaxed) };
+}
+
+/** Global relaxation, capped ordinary baseline, and one independently verified whole witness leaf. */
+function searchCappedWitnesses(
+  solve: SolveProgram, capacities: readonly number[], envelopes: readonly EnergyConstraint[][],
+  slices: readonly WitnessSlice[], bounded: readonly WitnessSlice[],
+): AllocationPrefix | undefined {
+  const verified = (candidate: ScoredPrefix): boolean => (
+    !bounded.some((slice) => witnessConflict(candidate.prefix, slice))
+    && envelopes.some((envelope) => envelopeExcess(candidate.prefix, envelope) === 0)
+  );
+  const relaxed = solve(commonConstraints(envelopes));
+  if (relaxed && verified(relaxed)) return { prefix: relaxed.prefix, optimality: 'exact' };
+
+  const ordinary = ordinaryOnly(bounded);
+  const baseline = searchWideOrdinary(
+    (constraints) => solve(constraints.concat(ordinary)), envelopes, CAPPED_WITNESS_ORDINARY_PROGRAMS,
+  );
+  const thermal = rankEnvelopes(envelopes, relaxed)[0]!.constraints;
+  const leaf = solve(thermal.concat(stageWitnessChoices(capacities, slices, relaxed?.prefix)));
+  const ordinaryPlan = baseline && verified(baseline) ? baseline : undefined;
+  const best = leaf && verified(leaf) && canImprove(leaf.score, ordinaryPlan) ? leaf : ordinaryPlan;
+  return best && { prefix: best.prefix, optimality: boundedOptimality(best, relaxed) };
+}
+
 /**
  * Small domains search every feasible alternative. Wide horizons compare
  * a fixed set of verified whole programs and report when their optimum
@@ -265,7 +345,21 @@ export function solveWitnessedGoalWindows(
   const sharedCaps = bounded.map((slice) => withLimit(slice, slice.capacityKWh));
   const envelopes = thermalEnvelopes.map((envelope) => envelope.concat(sharedCaps));
   const solve = solveProgramFor({ capacities, windows, costs });
-  return canSearchExactly(envelopes.length, bounded)
+  const count = envelopes.length;
+  const wide = capacities.length >= WIDE_TRANCHES;
+  if (bounded.length === 0 && count > WIDE_ORDINARY_LEAVES + 1
+    && (wide || count * capacities.length > WIDE_THERMAL_TRANCHES)) {
+    const result = searchWideOrdinary(solve, envelopes);
+    return result && { prefix: result.prefix, optimality: result.optimality };
+  }
+  const exact = canSearchExactly(count, bounded);
+  // An exact forest needs at most twice its leaves, including the ordinary seed.
+  // A single-envelope staged search already uses at most four programs.
+  const needsWideCap = wide && (exact ? !canSearchExactly(count, bounded, MAX_WIDE_ORDINARY_PROGRAMS / 2) : count > 1);
+  if (bounded.length > 0 && (count >= MIN_CAPPED_WITNESS_ENVELOPES || needsWideCap) && count <= MAX_STAGED_PROGRAMS) {
+    return searchCappedWitnesses(solve, capacities, envelopes, slices, bounded);
+  }
+  return exact
     ? searchExactly(solve, envelopes, bounded)
     : searchStaged(solve, capacities, envelopes, slices, bounded);
 }

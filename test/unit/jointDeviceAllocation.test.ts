@@ -347,7 +347,7 @@ describe('joint device allocation', () => {
     });
   });
 
-  it('proves eight falling thermal envelopes with ordinary work and eight actual programmes', () => {
+  it('proves eight falling thermal envelopes with ordinary work in one solve', () => {
     const high = { ...heat('early high', 0, 3, 20), permissions: EXEMPT };
     const lower = [19, 18, 17].map((targetC, index) => heat(`later ${index}`, 3 + index, 4 + index, targetC));
     const windows = [0, 1, 2, 3, 4, 5].map((hour): JointDeviceSlice => ({
@@ -358,11 +358,62 @@ describe('joint device allocation', () => {
     const solve = vi.spyOn(goalWindowOptimization, 'optimizeGoalWindows');
     try {
       const plan = allocated([high, ...lower], windows);
-      expect(solve).toHaveBeenCalledTimes(8);
+      expect(solve).toHaveBeenCalledTimes(1);
       expect(plan.optimality).toBe('exact');
       expect(bySlice(plan.bookings, 6)).toEqual([2, 2, 0, 0, 0, 0]);
       expect(plan.bookings.every(({ authority }) => authority.kind === 'ordinary')).toBe(true);
       expect(plan.goals.map(({ shortfallKWh }) => shortfallKWh)).toEqual([0, 0, 0, 0]);
+    } finally {
+      solve.mockRestore();
+    }
+  });
+
+  it.each([{ falls: 2, calls: 4 }, { falls: 6, calls: 1 }])(
+    'proves the ordinary 36-hour thermal plan with $falls falling targets in $calls solves', ({ falls, calls }) => {
+      const goals = [
+        ...Array.from({ length: falls }, (_unused, i) => heat(`mode ${i}`, 0, i + 1, 23 - i)),
+        heat('user', 0, 36, 17),
+      ];
+      const slices = Array.from({ length: 144 }, (_unused, i) => ({
+        ...slice(i / 4, 2, 1 + i % 7), endMs: (i + 1) * HOUR / 4,
+      }));
+      const solve = vi.spyOn(goalWindowOptimization, 'optimizeGoalWindows');
+      try {
+        const plan = allocated(goals, slices);
+        expect(solve).toHaveBeenCalledTimes(calls);
+        expect(plan.optimality).toBe('exact');
+        expect(plan.goals.every(({ shortfallKWh }) => shortfallKWh === 0)).toBe(true);
+        expect(plan.bookings.every(({ endMs }) => endMs <= HOUR)).toBe(true);
+      } finally {
+        solve.mockRestore();
+      }
+    },
+  );
+
+  it('keeps a verified bounded schedule when shared thermal bounds permit too much, even after numeric retries', () => {
+    const goals = [heat('early hot', 0, 1, 20), heat('lower', 0, 2, 19), heat('lowest', 0, 3, 18),
+      heat('idle', 0, 4, 17), heat('later hot', 4, 36, 22)];
+    const slices = Array.from({ length: 144 }, (_unused, i) => ({
+      ...slice(i / 4, 2, i >= 4 && i < 16 ? 1 : 5), endMs: (i + 1) * HOUR / 4,
+    }));
+    const original = goalWindowOptimization.optimizeGoalWindows;
+    const solve = vi.spyOn(goalWindowOptimization, 'optimizeGoalWindows');
+    try {
+      const plan = allocated(goals, slices);
+      expect(solve).toHaveBeenCalledTimes(4);
+      expect(plan.optimality).toBe('bounded');
+      expect(plan.goals.every(({ shortfallKWh }) => shortfallKWh === 0)).toBe(true);
+      expect(plan.bookings.every(({ startMs }) => startMs < HOUR || startMs >= 4 * HOUR)).toBe(true);
+      let attempts = 0;
+      solve.mockClear();
+      solve.mockImplementation((...args) => {
+        attempts += 1;
+        return attempts === 2 || attempts === 3 ? undefined : original(...args);
+      });
+      const recovered = allocated(goals, slices);
+      expect(recovered.optimality).toBe('bounded');
+      expect(recovered.bookings.every(({ authority }) => authority.kind === 'ordinary')).toBe(true);
+      expect(solve).toHaveBeenCalledTimes(6);
     } finally {
       solve.mockRestore();
     }
@@ -492,13 +543,19 @@ it('matches exhaustive integer plans for small cumulative windows, reserves and 
 
 describe('staged witness programme budget', () => {
   it.each([
-    { envelopes: 8, conflictFree: 2, expected: { prefix: [0, 0.25, 0.25, 1.25, 1.5, 1.5, 2.5], optimality: 'bounded' } },
-    { envelopes: 16, conflictFree: 0, expected: 'witness_states' },
-  ])('uses at most 16 solves for $envelopes envelopes with $conflictFree conflict-free relaxations',
-    ({ envelopes, conflictFree, expected }) => {
-      const capacities = [0.25, 1, 1, 0.25, 1, 1];
-      const windows = [{ start: 0, end: 6, reserveStart: 6, needKWh: 2.5 }];
-      const costs = [[0, 1, 1, 0, 1, 1], [1, 2, 3, 4, 5, 6]];
+    { envelopes: 1, tranches: 96, failure: 'none', calls: 3 },
+    { envelopes: 4, tranches: 96, failure: 'none', calls: 3 },
+    { envelopes: 4, tranches: 96, failure: 'all', calls: 6 },
+    { envelopes: 7, tranches: 6, failure: 'none', calls: 16 },
+    { envelopes: 8, tranches: 6, failure: 'none', calls: 3 },
+    { envelopes: 16, tranches: 6, failure: 'none', calls: 3 },
+    { envelopes: 16, tranches: 96, failure: 'first', calls: 3 },
+    { envelopes: 17, tranches: 6, failure: 'none', calls: 0 },
+  ])('bounds $envelopes thermal envelopes with $tranches tranches and numerical failure $failure',
+    ({ envelopes, tranches, failure, calls }) => {
+      const capacities = [0.25, 1, 1, 0.25, 1, 1, ...Array<number>(tranches - 6).fill(0)];
+      const windows = [{ start: 0, end: tranches, reserveStart: tranches, needKWh: 2.5 }];
+      const costs = [capacities.map((_, i) => Number(i % 3 !== 0)), capacities.map((_, i) => i + 1)];
       const slices = [0, 3].map((start) => ({
         start, end: start + 3, capacityKWh: 1.25,
         ordinary: { start, end: start + 1 },
@@ -507,13 +564,23 @@ describe('staged witness programme budget', () => {
           goalCeiling: { from: 0, to: start + 2 + index, limit },
         })),
       }));
-      const thermalEnvelopes = Array.from({ length: envelopes }, (_unused, i) => (
-        i < conflictFree ? [{ from: 0, to: 6, limit: 0.25 * (i + 1) }] : []
-      ));
+      const thermalEnvelopes = Array.from({ length: envelopes }, () => []);
       const solve = vi.spyOn(goalWindowOptimization, 'optimizeGoalWindows');
+      if (failure === 'first') solve.mockImplementationOnce(() => undefined);
+      if (failure === 'all') solve.mockImplementation(() => undefined);
       try {
-        expect(solveWitnessedGoalWindows(capacities, windows, thermalEnvelopes, costs, slices)).toEqual(expected);
-        expect(solve).toHaveBeenCalledTimes(16);
+        const result = solveWitnessedGoalWindows(capacities, windows, thermalEnvelopes, costs, slices);
+        expect(solve).toHaveBeenCalledTimes(calls);
+        if (envelopes > 16) {
+          expect(result).toBe('witness_states');
+        } else if (failure === 'all') {
+          expect(result).toBeUndefined();
+        } else {
+          expect(result).toMatchObject({
+            prefix: [0, 0.25, 0.25, 1.25, 1.5, 1.5, 2.5, ...Array<number>(tranches - 6).fill(2.5)],
+            optimality: 'bounded',
+          });
+        }
       } finally {
         solve.mockRestore();
       }
