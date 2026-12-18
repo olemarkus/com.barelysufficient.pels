@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 // The per-device "Run on solar surplus" (dump-load) control gates on the FULL
 // candidacy: home has a tracked solar device, the device is a managed,
 // manageable (canManageDevice — fixed for this section from day one), plain
@@ -139,7 +140,7 @@ const openPanel = async (params: OpenPanelParams) => {
   state.activeMode = 'Home';
   state.editingMode = 'Home';
   if (params.activeSmartTask) {
-    state.deferredObjectiveSettings = {
+    state.smartTaskReport = smartTaskReportFixture({
       objectivesByDeviceId: {
         [deviceId]: {
           enabled: true,
@@ -149,7 +150,7 @@ const openPanel = async (params: OpenPanelParams) => {
           deadlineAtMs: Date.now() + 60 * 60_000,
         },
       },
-    } as typeof state.deferredObjectiveSettings;
+    } as typeof state.deferredObjectiveSettings);
   }
 
   initDeviceDetailHandlers();

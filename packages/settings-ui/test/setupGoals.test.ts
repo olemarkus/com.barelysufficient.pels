@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import type { ChargingCurrentRead } from '../../contracts/src/chargingControl.ts';
 
 // The model reads `state`, the home roster and the setup facts, so each test
@@ -20,7 +21,7 @@ const load = async (membershipByDeviceId: Readonly<Record<string, string>> = {})
   const facts = await import('../src/ui/setupPathFacts.ts');
   const { state } = await import('../src/ui/state.ts');
   state.devicesLoaded = true;
-  state.deferredObjectiveSettingsReadState = 'ready';
+  state.smartTaskReport = smartTaskReportFixture();
   respondToPrices(facts, true);
   return { goals, facts, state };
 };
@@ -88,9 +89,9 @@ describe('Choose what PELS does', () => {
   it('states the open smart task of a charger as the device page does', async () => {
     const { goals, state } = await load();
     manage(state, [charger]);
-    state.deferredObjectiveSettings = { objectivesByDeviceId: { charger: {
+    state.smartTaskReport = smartTaskReportFixture({ objectivesByDeviceId: { charger: {
       enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: Date.now() + 3_600_000,
-    } } };
+    } } });
     const smartTask = ready(goals.resolveSetupGoalChoices())[0]?.smartTask;
     expect(smartTask?.state).toBe('open');
     expect(smartTask?.state === 'open' ? smartTask.summary : '').toMatch(/80/);

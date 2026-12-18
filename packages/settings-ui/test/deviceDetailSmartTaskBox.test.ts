@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyDeferredObjectiveRoster } from '../../shared-domain/src/settings/deferredObjectiveSettings.ts';
@@ -27,7 +28,7 @@ describe('device Smart task row', () => {
     callApiMock.mockReset();
     settingsLoaded = true;
     createOpenFor = null;
-    state.deferredObjectiveSettings = createEmptyDeferredObjectiveRoster();
+    state.smartTaskReport = smartTaskReportFixture(createEmptyDeferredObjectiveRoster());
     state.managedMap = { heater: true };
     hideDeviceSmartTaskBox();
   });

@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   SettingsUiDeferredObjectivePlanHistoryPayload,
@@ -45,7 +46,7 @@ const T0 = Date.UTC(2026, 4, 11, 0, 0, 0);
 const emptyBootstrap = {
   settings: {},
   deferredObjectives: { objectivesByDeviceId: {} },
-  deferredObjectiveActivePlans: { version: 2, plansByDeviceId: {} },
+  deferredObjectiveActivePlans: smartTaskReportFixture(),
 };
 const emptyDevices = { devices: [] };
 

@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import {
   CAPACITY_PRIORITIES,
   DEVICE_CONTROL_PROFILES,
@@ -11,7 +12,7 @@ import {
   TEMPERATURE_CONTROL_DISABLED_DEVICES,
 } from '../../shared-domain/src/settings/settingsKeys.ts';
 import {
-  SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH,
+  SETTINGS_UI_BOOTSTRAP_PATH,
   SETTINGS_UI_SMART_TASK_CANCEL_PATH,
 } from '../../contracts/src/settingsUi/paths.ts';
 import type { DeferredObjectiveSettingsEntry } from '../../contracts/src/deferredObjectiveSettings.ts';
@@ -195,7 +196,7 @@ describe('advanced device data purge', () => {
     const homey = createHomeyMock({
       settings: { [RESPECT_EXTERNAL_OFF_DEVICES]: perDeviceMap(true) },
       apiHandlers: {
-        [`GET ${SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH}`]: () => TASKS,
+        [`GET ${SETTINGS_UI_BOOTSTRAP_PATH}`]: () => ({ deferredObjectiveActivePlans: smartTaskReportFixture(TASKS) }),
         [`POST ${SETTINGS_UI_SMART_TASK_CANCEL_PATH}`]: ({ body }) => {
           cancelledDeviceIds.push((body as { deviceId: string }).deviceId);
           return { ok: true };
@@ -228,7 +229,7 @@ describe('advanced device data purge', () => {
     const homey = createHomeyMock({
       settings: { [RESPECT_EXTERNAL_OFF_DEVICES]: perDeviceMap(true) },
       apiHandlers: {
-        [`GET ${SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH}`]: () => TASKS,
+        [`GET ${SETTINGS_UI_BOOTSTRAP_PATH}`]: () => ({ deferredObjectiveActivePlans: smartTaskReportFixture(TASKS) }),
         [`POST ${SETTINGS_UI_SMART_TASK_CANCEL_PATH}`]: () => ({ ok: false, reason: reasons.shift() }),
       },
     });
@@ -254,7 +255,7 @@ describe('advanced device data purge', () => {
         [DEVICE_CONTROL_PROFILES]: perDeviceMap(CONTROL_PROFILE),
         [RESPECT_EXTERNAL_OFF_DEVICES]: perDeviceMap(true),
       },
-      apiHandlers: { [`GET ${SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH}`]: () => ({ objectivesByDeviceId: {} }) },
+      apiHandlers: { [`GET ${SETTINGS_UI_BOOTSTRAP_PATH}`]: () => ({ deferredObjectiveActivePlans: smartTaskReportFixture() }) },
     });
     const { setHomeyClient } = await import('../src/ui/homey.ts');
     const { state } = await import('../src/ui/state.ts');
@@ -274,7 +275,7 @@ describe('advanced device data purge', () => {
     // writing the page's stale or default copy would release other devices' holds.
     const homey = createHomeyMock({
       settings: { [RESPECT_EXTERNAL_OFF_DEVICES]: perDeviceMap(true) },
-      apiHandlers: { [`GET ${SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH}`]: () => ({ objectivesByDeviceId: {} }) },
+      apiHandlers: { [`GET ${SETTINGS_UI_BOOTSTRAP_PATH}`]: () => ({ deferredObjectiveActivePlans: smartTaskReportFixture() }) },
     });
     const { setHomeyClient } = await import('../src/ui/homey.ts');
     const { state } = await import('../src/ui/state.ts');
@@ -299,7 +300,7 @@ describe('advanced device data purge', () => {
     const malformed = ['not', 'a', 'map'];
     const homey = createHomeyMock({
       settings: { [RESPECT_EXTERNAL_OFF_DEVICES]: malformed, managed_devices: perDeviceMap(true) },
-      apiHandlers: { [`GET ${SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH}`]: () => ({ objectivesByDeviceId: {} }) },
+      apiHandlers: { [`GET ${SETTINGS_UI_BOOTSTRAP_PATH}`]: () => ({ deferredObjectiveActivePlans: smartTaskReportFixture() }) },
     });
     const originalSet = homey.set.getMockImplementation();
     let failManagedWrite = true;

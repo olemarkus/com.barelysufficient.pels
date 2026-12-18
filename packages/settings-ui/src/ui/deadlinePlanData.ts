@@ -77,7 +77,7 @@ export type ObjectivePayloadReady = {
       report: { status: DeferredObjectiveReportedStatus };
     };
   };
-  bootstrap: SettingsUiBootstrap;
+  bootstrap: Pick<SettingsUiBootstrap, 'power'>;
   progress: DeadlineProgress;
   hours: HorizonHour[];
   energy: ReturnType<typeof resolveEnergyNeededKWh>;

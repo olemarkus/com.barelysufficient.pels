@@ -1,11 +1,8 @@
 import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
-import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { callApi, getHomeyClient } from './homey.ts';
 import {
   fetchSmartTaskBootstrap,
-  hasOrderedSmartTaskReport,
   SMART_TASK_LIVE_REPORT_UPDATED,
-  withLatestSmartTaskReport,
 } from './deferredObjectiveActivePlans.ts';
 import { type SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import { type SettingsUiDevicesPayload } from '../../../contracts/src/settingsUi/devices.ts';
@@ -25,7 +22,7 @@ import {
   resolveBrowserTimeZone,
   type DeadlinePlanHistoryView,
 } from './deadlinePlanHistoryFetch.ts';
-import { normalizeDeferredObjectiveRoster, readCompleteSmartTaskRoster } from './deferredObjectiveRoster.ts';
+import { currentSmartTaskRoster, state } from './state.ts';
 import {
   resolveSmartTaskCarChargeLimitPercent,
   resolveSmartTaskGoalBounds,
@@ -200,8 +197,8 @@ const initDeadlinePlanUsageLinkDispatcher = (): void => {
   });
 };
 
-export type DeadlinePlanBoot = {
-  bootstrap: SettingsUiBootstrap;
+type DeadlinePlanBoot = {
+  bootstrap: Pick<SettingsUiBootstrap, 'plan' | 'power'>;
   devicesPayload: SettingsUiDevicesPayload;
   prices: SettingsUiPricesPayload;
 };
@@ -220,7 +217,9 @@ const fetchDeadlinePlanBoot = async (): Promise<DeadlinePlanBoot> => {
     callApi<SettingsUiDevicesPayload>('GET', SETTINGS_UI_DEVICES_PATH),
     fetchPricesOrNull(),
   ]);
-  return { bootstrap, devicesPayload, prices: prices ?? bootstrap.prices };
+  return {
+    bootstrap: { plan: bootstrap.plan, power: bootstrap.power }, devicesPayload, prices: prices ?? bootstrap.prices,
+  };
 };
 
 export const isDeadlinePlanPage = (): boolean => activeMount !== null;
@@ -302,7 +301,7 @@ const detailReadRetry = new SmartTaskReadRetry();
 const buildSmartTaskEditContext = (m: ActiveMount): SmartTaskEditContext | undefined => {
   const { deviceId, lastBoot } = m;
   if (deviceId === null || !lastBoot) return undefined;
-  const roster = readCompleteSmartTaskRoster(withLatestSmartTaskReport(lastBoot.bootstrap).deferredObjectives);
+  const roster = currentSmartTaskRoster();
   if (!roster) return undefined;
   const entry = roster.objectivesByDeviceId[deviceId];
   if (!entry?.enabled) return undefined;
@@ -377,10 +376,7 @@ const buildSmartTaskEditProps = (
   const context = buildSmartTaskEditContext(m);
   if (!context) return undefined;
   const snapshot = getSmartTaskEditSnapshot();
-  const source = m.deviceId !== null && m.lastBoot
-    ? normalizeDeferredObjectiveRoster(withLatestSmartTaskReport(m.lastBoot.bootstrap).deferredObjectives)
-      .objectivesByDeviceId[m.deviceId]?.scheduleSource
-    : undefined;
+  const source = currentSmartTaskRoster()?.objectivesByDeviceId[context.deviceId]?.scheduleSource;
   return {
     mode,
     ...(source ? { sourceSchedule: source } : {}),
@@ -416,8 +412,8 @@ const buildSmartTaskAfterTaskProps = (m: ActiveMount): SmartTaskAfterTaskProps |
 const renderActiveMount = (): void => {
   const m = activeMount;
   if (!m || !m.lastBoot) return;
-  const bootstrap = withLatestSmartTaskReport(m.lastBoot.bootstrap);
-  if (bootstrap.deferredObjectives === null) {
+  const report = state.smartTaskReport;
+  if (!report?.liveUpdate.roster) {
     renderDeadlinePlan(m.surface, {
       status: 'error',
       message: buildBootErrorMessage(new Error('Current Smart tasks are unavailable. Try again.')),
@@ -426,7 +422,11 @@ const renderActiveMount = (): void => {
     return;
   }
   const renderInput = resolveRenderInput({
-    bootstrap,
+    bootstrap: {
+      ...m.lastBoot.bootstrap,
+      deferredObjectiveActivePlans: report,
+      deferredObjectives: report.liveUpdate.roster,
+    },
     deviceId: m.deviceId,
     devices: m.lastBoot.devicesPayload.devices,
     prices: m.lastBoot.prices,
@@ -625,9 +625,6 @@ const subscribeToRuntimeRefresh = (): boolean => {
     }, DEADLINE_PLAN_REFRESH_DEBOUNCE_MS);
   };
   document.addEventListener(SMART_TASK_LIVE_REPORT_UPDATED, renderActiveMount);
-  homey.on(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, () => {
-    if (!hasOrderedSmartTaskReport()) scheduleRefresh();
-  });
   homey.on('plan_updated', scheduleRefresh);
   homey.on('devices_updated', scheduleRefresh);
   homey.on('prices_updated', scheduleRefresh);

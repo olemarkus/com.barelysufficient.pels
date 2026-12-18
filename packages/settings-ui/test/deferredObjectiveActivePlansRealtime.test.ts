@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { ResolvedDeferredObjectiveActivePlansV2 } from '../../contracts/src/deferredObjectiveActivePlans.ts';
 
 // The active-plans recorder pushes every replan/session change as a
@@ -10,11 +10,9 @@ import type { ResolvedDeferredObjectiveActivePlansV2 } from '../../contracts/src
 
 const refreshPlanSurfaceMock = vi.fn();
 const readBootstrap = vi.fn();
-const readRoster = vi.fn();
 vi.mock('../src/ui/homey.ts', async (importOriginal) => ({
   ...await importOriginal<typeof import('../src/ui/homey.ts')>(),
   callApi: () => readBootstrap(),
-  getApiReadModel: () => readRoster(),
 }));
 
 vi.mock('../src/ui/planSurfaceRefresh.ts', () => ({
@@ -22,11 +20,11 @@ vi.mock('../src/ui/planSurfaceRefresh.ts', () => ({
 }));
 
 import {
-  coerceDeferredObjectiveActivePlans,
   applyDeferredObjectiveActivePlansPush,
   applySmartTaskBootstrap,
   captureSmartTaskSession,
-  hasFinishedSmartTask,
+  SMART_TASK_RUN_ENDED,
+  fetchSmartTaskBootstrap,
 } from '../src/ui/deferredObjectiveActivePlans.ts';
 import { currentSmartTaskRoster, hasActiveDeadlineObjective, hasOpenSmartTask, state } from '../src/ui/state.ts';
 
@@ -60,134 +58,77 @@ const planFor = (deviceId: string, revision: number): ResolvedDeferredObjectiveA
   },
 });
 
+const liveReport = (plans: ResolvedDeferredObjectiveActivePlansV2, sequence = 1) => ({
+  ...plans,
+  liveUpdate: { sessionId: 'original', sequence, roster: { objectivesByDeviceId: {} } },
+});
+
+const applyReport = (report: unknown, session = captureSmartTaskSession()) => (
+  applySmartTaskBootstrap({ deferredObjectiveActivePlans: report }, session)
+);
+
 beforeEach(() => {
   refreshPlanSurfaceMock.mockReset();
-  state.deferredObjectiveActivePlans = null;
+  readBootstrap.mockReset();
+  state.smartTaskReport = undefined;
+  state.smartTaskRosterFallback = null;
 });
 
-afterEach(() => {
-  state.deferredObjectiveActivePlans = null;
+it('applies a valid sequenced push and repaints without a read', () => {
+  applyReport(liveReport(planFor('ev-1', 1)));
+  refreshPlanSurfaceMock.mockClear();
+  const next = liveReport(planFor('ev-1', 4), 2);
+  expect(applyDeferredObjectiveActivePlansPush(next)).toBe(true);
+  expect(state.smartTaskReport).toStrictEqual(next);
+  expect(refreshPlanSurfaceMock).toHaveBeenCalledOnce();
+  expect(readBootstrap).not.toHaveBeenCalled();
 });
 
-describe('coerceDeferredObjectiveActivePlans', () => {
-  it('returns null for non-object / missing-shape raw values', () => {
-    expect(coerceDeferredObjectiveActivePlans(undefined)).toBeNull();
-    expect(coerceDeferredObjectiveActivePlans(null)).toBeNull();
-    expect(coerceDeferredObjectiveActivePlans('nope')).toBeNull();
-    expect(coerceDeferredObjectiveActivePlans({})).toBeNull();
-    expect(coerceDeferredObjectiveActivePlans({ plansByDeviceId: 7 })).toBeNull();
-  });
-
-  it('returns null when the version literal does not match the recognised schema', () => {
-    const stale = { ...planFor('ev-1', 1), version: 3 };
-    expect(coerceDeferredObjectiveActivePlans(stale)).toBeNull();
-  });
-
-  it('passes through a well-formed payload, preserving nested fields', () => {
-    const raw = planFor('ev-1', 2);
-    const result = coerceDeferredObjectiveActivePlans(raw);
-    expect(result).not.toBeNull();
-    expect(result?.version).toBe(2);
-    expect(result?.plansByDeviceId['ev-1']).toStrictEqual(raw.plansByDeviceId['ev-1']);
-    expect(result?.plansByDeviceId['ev-1']?.latest?.revision).toBe(2);
-  });
-
-  it('migrates legacy hourly plans through the shared version boundary', () => {
-    const raw = planFor('ev-1', 1);
-    const plan = raw.plansByDeviceId['ev-1']!;
-    const result = coerceDeferredObjectiveActivePlans({
-      version: 1,
-      plansByDeviceId: { 'ev-1': { ...plan, latest: {
-        ...plan.latest, hours: [{ startsAtMs: 1000, plannedKWh: 3 }],
-      } } },
-    });
-    expect(result?.version).toBe(2);
-    expect(result?.plansByDeviceId['ev-1']?.latest?.hours[0]).toMatchObject({
-      startsAtMs: 1000, endsAtMs: 1000 + 3_600_000, plannedKWh: 3,
-    });
-  });
-
-  it('rejects a malformed assessment instead of using the saved booking', () => {
-    const plan = planFor('ev-1', 1).plansByDeviceId['ev-1']!;
-    const tampered = { ...plan, report: { ...plan.report, pause: 'toString' } };
-    expect(coerceDeferredObjectiveActivePlans({ version: 2, plansByDeviceId: { ev: tampered } })?.plansByDeviceId)
-      .toEqual({});
-  });
-
-  it('filters out non-object per-device entries', () => {
-    const raw = planFor('ev-1', 2);
-    const tampered = {
-      version: 2 as const,
-      plansByDeviceId: { ...raw.plansByDeviceId, 'ev-bad': 7 as unknown },
-    };
-    const result = coerceDeferredObjectiveActivePlans(tampered);
-    expect(result).not.toBeNull();
-    expect(Object.keys(result?.plansByDeviceId ?? {})).toEqual(['ev-1']);
-  });
-
-  it.each([
-    ['hours that are not an array', { planStatus: 'on_track', hours: {} }],
-    ['an hour with no start', { planStatus: 'on_track', hours: [null] }],
-    ['an hour with a non-finite start', { planStatus: 'on_track', hours: [{ startsAtMs: Number.NaN, endsAtMs: (Number.NaN) + 3_600_000 }] }],
-    // Not `null` (not yet planned): the smart-task row reads `latest.planStatus`.
-    ['no revision at all', undefined],
-    // The smart-task row would otherwise count it "on track".
-    ['a revision with no verdict', { hours: [] }],
-    ['a revision with an unknown verdict', { planStatus: 'toString', hours: [] }],
-  ])('drops a plan with %s, which the Overview EV line would walk', (_case, latest) => {
-    const raw = planFor('ev-1', 2);
-    const tampered = {
-      version: 2 as const,
-      plansByDeviceId: { ...raw.plansByDeviceId, 'ev-bad': { ...raw.plansByDeviceId['ev-1'], latest } as unknown },
-    };
-    expect(Object.keys(coerceDeferredObjectiveActivePlans(tampered)?.plansByDeviceId ?? {})).toEqual(['ev-1']);
-  });
-
-  it('drops a plan with a non-finite deadline, which the Overview smart-task row shows', () => {
-    const raw = planFor('ev-1', 2);
-    const tampered = {
-      version: 2 as const,
-      plansByDeviceId: {
-        ...raw.plansByDeviceId,
-        'ev-bad': { ...raw.plansByDeviceId['ev-1'], deadlineAtMs: Number.NaN } as unknown,
-      },
-    };
-    expect(Object.keys(coerceDeferredObjectiveActivePlans(tampered)?.plansByDeviceId ?? {})).toEqual(['ev-1']);
-  });
+it('marks an initial unavailable bootstrap as unavailable and accepts a later retry', async () => {
+  readBootstrap.mockResolvedValueOnce({ deferredObjectiveActivePlans: null })
+    .mockResolvedValueOnce({ deferredObjectiveActivePlans: liveReport(planFor('ev-1', 1)) });
+  expect(state.deferredObjectiveSettingsReadState).toBe('loading');
+  await fetchSmartTaskBootstrap();
+  expect(state.deferredObjectiveSettingsReadState).toBe('unavailable');
+  expect(currentSmartTaskRoster()).toBeNull();
+  await fetchSmartTaskBootstrap();
+  expect(state.deferredObjectiveSettingsReadState).toBe('ready');
 });
 
-describe('applyDeferredObjectiveActivePlansPush', () => {
-  it('applies the pushed plans to state and repaints the plan surface, without a read', () => {
-    applyDeferredObjectiveActivePlansPush(planFor('ev-1', 3));
-    expect(state.deferredObjectiveActivePlans?.plansByDeviceId['ev-1']?.latest?.revision).toBe(3);
-    expect(refreshPlanSurfaceMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('replaces a stale bootstrap value with the freshly revised plan', () => {
-    state.deferredObjectiveActivePlans = planFor('ev-1', 1);
-    applyDeferredObjectiveActivePlansPush(planFor('ev-1', 4));
-    expect(state.deferredObjectiveActivePlans?.plansByDeviceId['ev-1']?.latest?.revision).toBe(4);
-  });
-
-  it('drops the plan of a task that ended when the push no longer carries it', () => {
-    state.deferredObjectiveActivePlans = planFor('ev-1', 1);
-    applyDeferredObjectiveActivePlansPush({ version: 2, plansByDeviceId: {} });
-    expect(state.deferredObjectiveActivePlans?.plansByDeviceId).toEqual({});
-  });
-
-  it('validates the payload as it validates the bootstrap: a malformed push clears state', () => {
-    state.deferredObjectiveActivePlans = planFor('ev-1', 1);
-    applyDeferredObjectiveActivePlansPush({ version: 3, plansByDeviceId: {} });
-    expect(state.deferredObjectiveActivePlans).toBeNull();
-    expect(refreshPlanSurfaceMock).toHaveBeenCalledTimes(1);
-  });
+it('keeps the accepted snapshot after malformed reports from either transport', () => {
+  const valid = liveReport(planFor('ev-1', 1));
+  applyReport(valid);
+  refreshPlanSurfaceMock.mockClear();
+  const next = liveReport(planFor('ev-1', 2), 2);
+  const plan = next.plansByDeviceId['ev-1']!;
+  const badPlans = [
+    null,
+    7,
+    { ...plan, deviceId: 'other' },
+    { ...plan, deadlineAtMs: Number.NaN },
+    { ...plan, report: { ...plan.report, pause: 'toString' } },
+    ...[
+      undefined,
+      { hours: [] },
+      { planStatus: 'toString', hours: [] },
+      { planStatus: 'on_track', hours: {} },
+      { planStatus: 'on_track', hours: [null] },
+      { planStatus: 'on_track', hours: [{ startsAtMs: Number.NaN, endsAtMs: 2000, plannedKWh: 3 }] },
+    ].map((latest) => ({ ...plan, latest })),
+  ];
+  for (const raw of [
+    null, undefined, 'nope', {}, { ...next, version: 1 }, planFor('ev-1', 2),
+    { ...next, plansByDeviceId: 7 },
+    ...badPlans.map((entry) => ({ ...next, plansByDeviceId: { 'ev-1': entry } })),
+  ]) {
+    expect(applyDeferredObjectiveActivePlansPush(raw)).toBe(false);
+    expect(applyReport(raw)).toBe('invalid');
+    expect(state.smartTaskReport).toStrictEqual(valid);
+  }
+  expect(refreshPlanSurfaceMock).not.toHaveBeenCalled();
 });
 
 it('keeps the accepted plans and roster together across out-of-order reads and pushes', async () => {
-  const { loadDeferredObjectiveSettings } = await import('../src/ui/deferredObjectiveSettings.ts');
-  readRoster.mockResolvedValueOnce({ objectivesByDeviceId: {} });
-  const slowRead = loadDeferredObjectiveSettings();
-  const opening = captureSmartTaskSession();
   const oldRoster = {
     objectivesByDeviceId: { 'ev-1': {
       kind: 'ev_soc', enabled: true, deadlineAtMs: 2000, enforcement: 'soft', targetPercent: 80,
@@ -199,8 +140,7 @@ it('keeps the accepted plans and roster together across out-of-order reads and p
     liveUpdate: { sessionId: 'original', sequence: 1, roster: oldRoster },
   };
   const emptyRoster = { objectivesByDeviceId: {} };
-  applySmartTaskBootstrap(old, opening);
-  await slowRead;
+  applyReport(old);
   const oldRequest = captureSmartTaskSession();
   expect(currentSmartTaskRoster()).toEqual(oldRoster);
   expect(applyDeferredObjectiveActivePlansPush({
@@ -228,21 +168,27 @@ it('keeps the accepted plans and roster together across out-of-order reads and p
     version: 2, plansByDeviceId: {},
     liveUpdate: { sessionId: 'original', sequence: 5, roster: emptyRoster },
   };
-  const current = state.deferredObjectiveActivePlans;
-  expect(hasFinishedSmartTask(current, current)).toBe(false);
-  expect(applyDeferredObjectiveActivePlansPush(ended)).toBe(true);
-  expect(hasFinishedSmartTask(current, state.deferredObjectiveActivePlans)).toBe(true);
-  applySmartTaskBootstrap(old, oldRequest);
+  const onEnded = vi.fn();
+  document.addEventListener(SMART_TASK_RUN_ENDED, onEnded, { once: true });
+  applyDeferredObjectiveActivePlansPush({ ...old, liveUpdate: { ...old.liveUpdate, sequence: 5 } });
+  expect(onEnded).not.toHaveBeenCalled();
+  expect(applyDeferredObjectiveActivePlansPush({ ...ended, liveUpdate: { ...ended.liveUpdate, sequence: 6 } })).toBe(true);
+  expect(onEnded).toHaveBeenCalledOnce();
+  applyReport(old, oldRequest);
   expect(currentSmartTaskRoster()).toEqual(emptyRoster);
   expect(hasActiveDeadlineObjective('ev-1', 1000)).toBe(false);
   expect(state.deferredObjectiveActivePlans?.plansByDeviceId).toEqual({});
 
-  applySmartTaskBootstrap({
+  readBootstrap.mockResolvedValue({ deferredObjectiveActivePlans: {
+    ...ended, liveUpdate: { sessionId: 'restarted', sequence: 1, roster: null },
+  } });
+  applyReport({
     ...ended, liveUpdate: { sessionId: 'restarted', sequence: 1, roster: null },
   }, oldRequest);
-  applySmartTaskBootstrap(old, oldRequest);
+  applyReport(old, oldRequest);
   expect(currentSmartTaskRoster()).toBeNull();
   expect(state.deferredObjectiveActivePlans?.plansByDeviceId).toEqual({});
+  await vi.waitFor(() => expect(readBootstrap).toHaveBeenCalledOnce());
 });
 
 it('reconfirms a restart when the initial read races a pushed session', async () => {
@@ -258,7 +204,9 @@ it('reconfirms a restart when the initial read races a pushed session', async ()
   document.addEventListener(reports.SMART_TASK_RUN_ENDED, onEnded, { once: true });
   readBootstrap.mockReset().mockResolvedValue({ deferredObjectiveActivePlans: make('new', 1) });
   expect(reports.applyDeferredObjectiveActivePlansPush(make('new', 2))).toBe(false);
-  reports.applySmartTaskBootstrap({ ...make('old', 11), plansByDeviceId: planFor('ev-1', 1).plansByDeviceId }, session);
+  reports.applySmartTaskBootstrap({
+    deferredObjectiveActivePlans: { ...make('old', 11), plansByDeviceId: planFor('ev-1', 1).plansByDeviceId },
+  }, session);
   await vi.waitFor(() => {
     expect(fresh.deferredObjectiveActivePlans?.liveUpdate).toMatchObject({ sessionId: 'new', sequence: 2 });
   });
@@ -280,7 +228,7 @@ it('confirms a retained session push with backoff after transport failures', asy
       .mockRejectedValueOnce(new Error('offline'))
       .mockRejectedValueOnce(new Error('still offline'))
       .mockResolvedValue({ deferredObjectiveActivePlans: make('new', 1) });
-    reports.applySmartTaskBootstrap(make('old', 4), reports.captureSmartTaskSession());
+    reports.applySmartTaskBootstrap({ deferredObjectiveActivePlans: make('old', 4) }, reports.captureSmartTaskSession());
     reports.applyDeferredObjectiveActivePlansPush(make('new', 2));
     await vi.advanceTimersByTimeAsync(0);
     expect(readBootstrap).toHaveBeenCalledTimes(1);

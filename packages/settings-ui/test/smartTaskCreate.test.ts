@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -88,7 +89,7 @@ describe('New smart task flow', () => {
     onCreatedFromSetup.mockReset();
     storedTasksLoaded = true;
     loadStoredTasksMock.mockClear();
-    state.deferredObjectiveSettings = createEmptyDeferredObjectiveRoster();
+    state.smartTaskReport = smartTaskReportFixture(createEmptyDeferredObjectiveRoster());
     state.devicesLoaded = true;
     controller.registerSmartTaskCreateRenderer((snapshot) => { paints.push(snapshot); });
     controller.initSmartTaskCreateController(openPanel, onCreatedFromSetup);

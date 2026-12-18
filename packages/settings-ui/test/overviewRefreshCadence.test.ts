@@ -211,7 +211,7 @@ describe('Overview refresh cadence', () => {
         expect(state.deferredObjectiveActivePlans?.plansByDeviceId.heater).toMatchObject({ observedValue });
       }
     };
-    applySmartTaskBootstrap(report(1, 18), captureSmartTaskSession());
+    applySmartTaskBootstrap({ deferredObjectiveActivePlans: report(1, 18) }, captureSmartTaskSession());
     await push(2, 19);
     expect(getCount(homey, SETTINGS_UI_DEFERRED_OBJECTIVE_HISTORY_PATH)).toBe(0);
     await push(3);
@@ -267,16 +267,20 @@ describe('Overview refresh cadence', () => {
     expect(getCount(homey, SETTINGS_UI_DEFERRED_OBJECTIVE_HISTORY_PATH)).toBe(0);
   });
 
-  it('leaves a hidden Smart tasks list to its activation and refreshes a visible one', async () => {
+  it('refreshes the ordered roster once and only fetches list data when visible', async () => {
     await install('overview');
     emitHomeyEvent(homey, 'settings.set', 'deferred_objective.heater-1');
     await vi.advanceTimersByTimeAsync(0);
-    expect(getCount(homey, SETTINGS_UI_BOOTSTRAP_PATH)).toBe(0);
+    expect(getCount(homey, SETTINGS_UI_BOOTSTRAP_PATH)).toBe(1);
+    expect(getCount(homey, SETTINGS_UI_DEVICES_PATH)).toBe(0);
+    expect(getCount(homey, SETTINGS_UI_DEFERRED_OBJECTIVE_HISTORY_PATH)).toBe(0);
+    homey.api.mockClear();
 
     document.getElementById('overview-panel')?.classList.add('hidden');
     document.getElementById('deadlines-panel')?.classList.remove('hidden');
     emitHomeyEvent(homey, 'settings.set', 'deferred_objective.heater-1');
     await vi.advanceTimersByTimeAsync(0);
     expect(getCount(homey, SETTINGS_UI_BOOTSTRAP_PATH)).toBe(1);
+    expect(getCount(homey, SETTINGS_UI_DEVICES_PATH)).toBe(1);
   });
 });

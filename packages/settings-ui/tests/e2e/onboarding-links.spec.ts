@@ -536,7 +536,6 @@ test.describe('Onboarding links', () => {
         unsetSettings: ['nettleie_orgnr'],
         apiHandlers: {
           'GET /ui_bootstrap': () => { throw new Error('Bootstrap unavailable'); },
-          'GET /ui_deferred_objective_settings': () => { throw new Error('Smart Task roster unavailable'); },
         },
       };
     });
@@ -550,7 +549,7 @@ test.describe('Onboarding links', () => {
 
     await page.evaluate(() => {
       const { Homey } = window as unknown as { Homey: { __stub: { clearApiHandler: (id: string) => void } } };
-      Homey.__stub.clearApiHandler('GET /ui_deferred_objective_settings');
+      Homey.__stub.clearApiHandler('GET /ui_bootstrap');
     });
     await retry.click();
     await expect(review).toContainText('Norway, without your grid tariff.');

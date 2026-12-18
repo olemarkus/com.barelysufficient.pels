@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import type { PriceTimelineRead } from '../../contracts/src/priceTimeline.ts';
 import { uiDeviceFixture } from './helpers/deviceStatusFixture.ts';
 import { DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG } from '../../shared-domain/src/settings/continuousBatteryPlan.ts';
@@ -28,7 +29,7 @@ const loadUnpublished = async (membershipByDeviceId: Readonly<Record<string, str
   }));
   const facts = await import('../src/ui/setupPathFacts.ts');
   const { state } = await import('../src/ui/state.ts');
-  state.deferredObjectiveSettingsReadState = 'ready';
+  state.smartTaskReport = smartTaskReportFixture();
   return { facts, state };
 };
 
@@ -61,7 +62,7 @@ describe('setup path facts', () => {
     const { countMainHomeJobs } = await import('../src/ui/mainHomeDevices.ts');
     state.devicesLoaded = true;
     expect(countMainHomeJobs(1000)).toMatchObject({ state: 'counted', smartTaskDeviceCount: 0 });
-    state.deferredObjectiveSettingsReadState = 'unavailable';
+    state.smartTaskReport = null;
     expect(countMainHomeJobs(1000)).toEqual({ state: 'uncounted' });
   });
 
@@ -133,7 +134,7 @@ describe('setup path facts', () => {
       state.managedMap = { heater: true };
       state.controllableMap = { heater: true };
       state.priceOptimizationSettings = {};
-      state.deferredObjectiveSettings = { objectivesByDeviceId: {} } as typeof state.deferredObjectiveSettings;
+      state.smartTaskReport = smartTaskReportFixture();
       facts.publishSetupPower(RECEIVED);
       facts.publishSetupHardCapRead(true, running);
       return loaded;
@@ -159,19 +160,18 @@ describe('setup path facts', () => {
     it('waits for the Smart Task roster before deciding whether Prices is required', async () => {
       const { facts, state } = await configuredHome();
       facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, status: OPEN_NORWAY });
-      state.deferredObjectiveSettingsReadState = 'loading';
+      state.smartTaskReport = undefined;
       expect(facts.readSetupPath()).toEqual({ state: 'loading' });
       expect(facts.readSetupReview()).toBeNull();
 
-      state.deferredObjectiveSettingsReadState = 'unavailable';
+      state.smartTaskReport = null;
       expect(facts.readSetupPath()).toEqual({ state: 'unavailable' });
       expect(facts.readSetupReview()).toBeNull();
 
-      state.deferredObjectiveSettings = { objectivesByDeviceId: { heater: {
+      state.smartTaskReport = smartTaskReportFixture({ objectivesByDeviceId: { heater: {
         enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65,
         deadlineAtMs: Date.now() + 3_600_000,
-      } } };
-      state.deferredObjectiveSettingsReadState = 'ready';
+      } } });
       expect(pricesStep(facts)).toMatchObject({ status: 'next', detail: OPEN_NORWAY.summary });
     });
 
@@ -192,22 +192,22 @@ describe('setup path facts', () => {
 
     it('asks for prices for a Smart task or a budget that shapes toward cheaper hours', async () => {
       const { facts, state } = await configuredHome();
-      state.deferredObjectiveSettings = {
+      state.smartTaskReport = smartTaskReportFixture({
         objectivesByDeviceId: { heater: { enabled: true, deadlineAtMs: Date.now() + 3_600_000 } },
-      } as unknown as typeof state.deferredObjectiveSettings;
+      } as unknown as typeof state.deferredObjectiveSettings);
       facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, status: OPEN_NORWAY });
       expect(pricesStep(facts)?.status).toBe('next');
 
-      state.deferredObjectiveSettings = { objectivesByDeviceId: {} } as typeof state.deferredObjectiveSettings;
+      state.smartTaskReport = smartTaskReportFixture();
       facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, budgetShapesByPrice: true, status: OPEN_NORWAY });
       expect(pricesStep(facts)?.status).toBe('next');
     });
 
     it('asks nothing for a Smart task that has ended, or price control on a device without a temperature', async () => {
       const { facts, state } = await configuredHome();
-      state.deferredObjectiveSettings = {
+      state.smartTaskReport = smartTaskReportFixture({
         objectivesByDeviceId: { heater: { enabled: true, deadlineAtMs: Date.now() - 60_000 } },
-      } as unknown as typeof state.deferredObjectiveSettings;
+      } as unknown as typeof state.deferredObjectiveSettings);
       state.latestDevices = [{ id: 'heater', deviceType: 'onoff' }] as typeof state.latestDevices;
       state.priceOptimizationSettings = { heater: { ...defaultPriceOptimizationConfig, enabled: true } };
       facts.publishSetupPrices({ ...NO_PRICE_USE, respondToPrices: true, status: OPEN_NORWAY });

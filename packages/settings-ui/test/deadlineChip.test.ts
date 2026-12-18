@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import { h, render } from 'preact';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DeadlineChip } from '../src/ui/views/PlanDeviceCards.tsx';
@@ -20,7 +21,7 @@ const futureDeadline = (): number => NOW_MS + 6 * 60 * 60 * 1000;
 const pastDeadline = (): number => NOW_MS - 60 * 1000;
 
 afterEach(() => {
-  state.deferredObjectiveSettings = createEmptyDeferredObjectiveRoster();
+  state.smartTaskReport = smartTaskReportFixture(createEmptyDeferredObjectiveRoster());
 });
 
 describe('DeadlineChip', () => {
@@ -30,7 +31,7 @@ describe('DeadlineChip', () => {
   });
 
   it('renders a link to the deadline page when an entry exists', () => {
-    state.deferredObjectiveSettings = {
+    state.smartTaskReport = smartTaskReportFixture({
       objectivesByDeviceId: {
         'connected-300': {
           enabled: true,
@@ -40,7 +41,7 @@ describe('DeadlineChip', () => {
           deadlineAtMs: futureDeadline(),
         },
       },
-    };
+    });
 
     const link = renderChip('connected-300').querySelector('a');
     expect(link).not.toBeNull();
@@ -50,7 +51,7 @@ describe('DeadlineChip', () => {
   });
 
   it('renders nothing when the entry exists but is disabled', () => {
-    state.deferredObjectiveSettings = {
+    state.smartTaskReport = smartTaskReportFixture({
       objectivesByDeviceId: {
         'connected-300': {
           enabled: false,
@@ -60,13 +61,13 @@ describe('DeadlineChip', () => {
           deadlineAtMs: futureDeadline(),
         },
       },
-    };
+    });
 
     expect(renderChip('connected-300').querySelector('a')).toBeNull();
   });
 
   it('does not render when the deadline has already passed', () => {
-    state.deferredObjectiveSettings = {
+    state.smartTaskReport = smartTaskReportFixture({
       objectivesByDeviceId: {
         'connected-300': {
           enabled: true,
@@ -76,14 +77,14 @@ describe('DeadlineChip', () => {
           deadlineAtMs: pastDeadline(),
         },
       },
-    };
+    });
 
     expect(renderChip('connected-300').querySelector('a')).toBeNull();
   });
 
   describe('with the chip mounted inside a parent card', () => {
     const seedEnabledObjective = (): void => {
-      state.deferredObjectiveSettings = {
+      state.smartTaskReport = smartTaskReportFixture({
         objectivesByDeviceId: {
           'connected-300': {
             enabled: true,
@@ -93,7 +94,7 @@ describe('DeadlineChip', () => {
             deadlineAtMs: futureDeadline(),
           },
         },
-      };
+      });
     };
 
     const mountChipInCard = () => {

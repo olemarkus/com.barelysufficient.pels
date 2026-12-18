@@ -1,3 +1,5 @@
+import { smartTaskReportFixture } from './smartTaskReportFixture.ts';
+import type { DeferredObjectiveRoster } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import { taskPricePeriodsFixture } from './taskPricePeriodsFixture.ts';
 import type { Mock } from 'vitest';
 import type { ContinuousBatteryPlanRead } from '../../../contracts/src/continuousBatteryPlan.ts';
@@ -393,14 +395,10 @@ const buildUiBootstrap = async (homey: MockHomeyClient) => ({
   dailyBudget: getDailyBudgetRead(homey),
   // The same roster the runtime serves at `SETTINGS_UI_DEFERRED_OBJECTIVE_SETTINGS_PATH`.
   deferredObjectives: getUiOverride(homey, 'deferredObjectiveSettings') ?? { objectivesByDeviceId: {} },
-  // Seed the contract-required `deferredObjectiveActivePlans` field. Without
-  // this the bootstrap response is missing a field declared on
-  // `SettingsUiBootstrap`, which masks consumer regressions (the boot path in
-  // `boot.ts` reads `bootstrap.deferredObjectiveActivePlans ?? null` so it
-  // tolerates absence — but that means a UI feature relying on the field is
-  // silently invisible in unit tests).
-  deferredObjectiveActivePlans:
-    getUiOverride(homey, 'deferredObjectiveActivePlans') ?? null,
+  deferredObjectiveActivePlans: smartTaskReportFixture(
+    homey.__uiState?.deferredObjectiveSettings as DeferredObjectiveRoster | undefined,
+    homey.__uiState?.deferredObjectiveActivePlans?.plansByDeviceId as Parameters<typeof smartTaskReportFixture>[1],
+  ),
   plan: await buildUiPlan(homey),
   power: await buildUiPower(homey, null),
   prices: await buildUiPrices(homey),

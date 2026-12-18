@@ -1,7 +1,6 @@
 import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
 import type { SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import type { SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/prices.ts';
-import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
 import type { DeferredObjectiveSettingsEntry } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import type { ObservedDeviceState } from '../../../contracts/src/types.ts';
 import {
@@ -60,7 +59,7 @@ import type {
 } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
 
 type ObjectivePlanInput = {
-  bootstrap: SettingsUiBootstrap;
+  bootstrap: Pick<SettingsUiBootstrap, 'plan' | 'power' | 'deferredObjectives' | 'deferredObjectiveActivePlans'>;
   deviceId: string | null;
   devices: ObservedDeviceState[];
   prices: SettingsUiPricesPayload;
@@ -75,7 +74,7 @@ type ResolvedContextResult =
 // The device's status as its Overview card shows it, from the plan the bootstrap
 // carries, admitted by the same parser the Overview uses; null without a plan.
 const resolvePlanDeviceStatus = (
-  bootstrap: SettingsUiBootstrap,
+  bootstrap: Pick<SettingsUiBootstrap, 'plan'>,
   deviceId: string,
 ): ResolvedObjectiveContext['deviceStatus'] => (
   parsePlanSnapshot(bootstrap.plan)?.devices?.find((candidate) => candidate.id === deviceId)?.status ?? null
@@ -92,8 +91,7 @@ const resolveObjectiveContext = (params: ObjectivePlanInput): ResolvedContextRes
   const nowMs = params.nowMs ?? Date.now();
   const deviceId = params.deviceId?.trim();
   if (!deviceId) return { kind: 'absent' };
-  const settings = normalizeDeferredObjectiveRoster(params.bootstrap.deferredObjectives);
-  const objective = settings.objectivesByDeviceId[deviceId];
+  const objective = params.bootstrap.deferredObjectives?.objectivesByDeviceId[deviceId];
   const device = params.devices.find((candidate) => candidate.id === deviceId);
   if (!objective || !device) return { kind: 'absent' };
   const activePlan = params.bootstrap.deferredObjectiveActivePlans?.plansByDeviceId[deviceId] ?? null;

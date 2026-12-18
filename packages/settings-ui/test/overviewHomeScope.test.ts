@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import { taskPricePeriodsFixture } from './helpers/taskPricePeriodsFixture.ts';
 import { withDescriptorIdentity } from './helpers/deviceSnapshotFixture.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -5,7 +6,7 @@ import {
   HOME_SCOPE_OVERVIEW_UNAVAILABLE_BODY,
   HOME_SCOPE_OVERVIEW_UNAVAILABLE_HEADLINE,
 } from '../src/ui/homeScopeCopy.ts';
-import type { OverviewDeferredObjectiveActivePlans } from '../../contracts/src/deferredObjectiveActivePlans.ts';
+import type { ResolvedDeferredObjectiveActivePlansV2 } from '../../contracts/src/deferredObjectiveActivePlans.ts';
 import type { DeferredObjectiveRoster } from '../../contracts/src/deferredObjectiveSettings.ts';
 import type { SettingsUiHomesPayload } from '../../contracts/src/settingsUiHomes.ts';
 import type { HomeyCallback, HomeySettingsClient } from '../src/ui/homey.ts';
@@ -536,14 +537,21 @@ describe('Overview under a selected meter area', () => {
       },
     });
     const { state } = await import('../src/ui/state.ts');
-    const activePlans: OverviewDeferredObjectiveActivePlans = {
+    const activePlans: ResolvedDeferredObjectiveActivePlansV2 = {
       version: 2,
       plansByDeviceId: {
         dev_main_heater: {
           report: { simulation: false, status: 'on_track', pause: null, cause: null, carChargeLimit: null },
           liveCompletion: { kind: 'unavailable' },
           pending: false,
+          deviceId: 'dev_main_heater',
           deviceName: 'Main Heater',
+          objectiveKind: 'temperature',
+          observedValue: null,
+          progressDirection: 'increasing',
+          startedAtMs: deadlineAtMs - 3_600_000,
+          objectiveSignature: 'fixture',
+          original: null,
           deadlineAtMs,
           targetValue: 22,
           latest: {
@@ -569,8 +577,7 @@ describe('Overview under a selected meter area', () => {
         },
       },
     };
-    state.deferredObjectiveActivePlans = activePlans;
-    state.deferredObjectiveSettings = objectives;
+    state.smartTaskReport = smartTaskReportFixture(objectives, activePlans.plansByDeviceId);
     const { refreshPlan } = await import('../src/ui/plan.ts');
     const homeScope = await import('../src/ui/homeScope.ts');
 

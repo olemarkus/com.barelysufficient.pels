@@ -1,3 +1,4 @@
+import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 // The per-device "Charge on solar surplus" / "Match solar surplus" control gates
 // on the same full candidacy the runtime producer does
 // (`resolveSurplusPostureForDevice`, then `resolveSurplusTrackingPosture`):
@@ -178,7 +179,7 @@ const openPanel = async (params: OpenPanelParams) => {
   state.activeMode = 'Home';
   state.editingMode = 'Home';
   if (params.activeSmartTask) {
-    state.deferredObjectiveSettings = {
+    state.smartTaskReport = smartTaskReportFixture({
       objectivesByDeviceId: {
         [deviceId]: {
           enabled: true,
@@ -188,11 +189,11 @@ const openPanel = async (params: OpenPanelParams) => {
           deadlineAtMs: Date.now() + 60 * 60_000,
         },
       },
-    } as typeof state.deferredObjectiveSettings;
+    } as typeof state.deferredObjectiveSettings);
   } else {
-    state.deferredObjectiveSettings = {
+    state.smartTaskReport = smartTaskReportFixture({
       objectivesByDeviceId: {},
-    } as typeof state.deferredObjectiveSettings;
+    } as typeof state.deferredObjectiveSettings);
   }
 
   initDeviceDetailHandlers();

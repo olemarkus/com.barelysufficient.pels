@@ -2,9 +2,6 @@ import { applySmartTaskBootstrap, captureSmartTaskSession } from '../ui/deferred
 import { SETTINGS_PATH, type RemoteRequest } from './remoteHomeyClient.ts';
 import type { RealtimeStatus } from './remoteRealtime.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
-import {
-  DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT,
-} from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { SETTINGS_UI_BOOTSTRAP_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { PELS_APP_ID } from './remoteConnection.ts';
 
@@ -14,8 +11,8 @@ import { PELS_APP_ID } from './remoteConnection.ts';
 // after every reconnect, and each difference is announced as the event Homey
 // would have sent. Runtime read models (plan, power, devices, prices) catch up
 // on their own refresh timers or with the next event. The smart-task active
-// plans have neither: they arrive only as a push on each change, so a reconnect
-// re-reads them from the bootstrap and replays that push.
+// plans have neither: they arrive in a live report, so reconnect obtains the
+// current report through the bootstrap.
 //
 // While the socket is down nothing announces the page's own writes either: a
 // device the owner just managed, or a smart task just created, stayed off the
@@ -84,16 +81,7 @@ export const createSettingsResync = (
   const catchUpTaskViews = async (generation: number) => {
     const session = captureSmartTaskSession();
     const bootstrap = await request('GET', `/api/app/${PELS_APP_ID}${SETTINGS_UI_BOOTSTRAP_PATH}`).catch(() => null);
-    if (generation !== connectionGeneration || !isUnknownRecord(bootstrap)) return;
-    const plans = bootstrap.deferredObjectiveActivePlans;
-    if (isUnknownRecord(plans) && Object.prototype.hasOwnProperty.call(plans, 'liveUpdate')) {
-      applySmartTaskBootstrap(plans, session);
-    } else {
-      dispatch(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, plans);
-    }
-    if (isUnknownRecord(bootstrap.deferredObjectives)) {
-      dispatch(DEFERRED_OBJECTIVE_ROSTER_UPDATED_EVENT, bootstrap.deferredObjectives);
-    }
+    if (generation === connectionGeneration) applySmartTaskBootstrap(bootstrap, session);
   };
 
   return {

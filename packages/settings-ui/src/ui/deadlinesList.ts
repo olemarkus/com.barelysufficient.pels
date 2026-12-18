@@ -7,19 +7,14 @@ import { logSettingsError } from './logging.ts';
 import {
   type SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../../../contracts/src/deferredObjectivePlanHistory.ts';
-import { type SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
-import {
-  fetchSmartTaskBootstrap,
-  SMART_TASK_LIVE_REPORT_UPDATED,
-  withLatestSmartTaskReport,
-} from './deferredObjectiveActivePlans.ts';
+import { SMART_TASK_LIVE_REPORT_UPDATED } from './deferredObjectiveActivePlans.ts';
+import { readSmartTaskReport } from './deferredObjectiveSettings.ts';
 import { type SettingsUiDevicesPayload } from '../../../contracts/src/settingsUi/devices.ts';
 import { MODE_PREPARATION_QUERY_PARAM } from '../../../shared-domain/src/settings/schedules.ts';
 import {
   SETTINGS_UI_DEVICES_PATH,
 } from '../../../contracts/src/settingsUi/paths.ts';
 import { readDeferredObjectiveHistory } from './deferredObjectiveHistoryRead.ts';
-import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
 import type { DeferredObjectiveRoster } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import type {
   ResolvedDeferredObjectiveActivePlansV2,
@@ -366,16 +361,16 @@ export const refreshDeadlinesList = async (): Promise<void> => {
     renderDeadlinesList(surface, state, listActions);
   };
 
-  const renderFromReport = (bootstrap: SettingsUiBootstrap, devicesPayload: SettingsUiDevicesPayload): void => {
-    const report = withLatestSmartTaskReport(bootstrap);
-    if (report.deferredObjectives === null) {
+  const renderFromReport = (devicesPayload: SettingsUiDevicesPayload): void => {
+    const report = state.smartTaskReport;
+    if (!report?.liveUpdate.roster) {
       latestCards = null;
       renderDeadlinesList(surface, { status: 'error', message: SMART_TASK_LIST_LOAD_ERROR_COPY }, listActions);
       return;
     }
     latestCards = resolveDeadlinesListCards(
-      report.deferredObjectiveActivePlans,
-      normalizeDeferredObjectiveRoster(report.deferredObjectives),
+      report,
+      report.liveUpdate.roster,
       devicesPayload.devices,
       Date.now(),
     );
@@ -390,9 +385,9 @@ export const refreshDeadlinesList = async (): Promise<void> => {
   }, () => {});
 
   try {
-    const [bootstrap, devicesPayload] = await Promise.all([
-      fetchSmartTaskBootstrap(),
+    const [devicesPayload] = await Promise.all([
       callApi<SettingsUiDevicesPayload>('GET', SETTINGS_UI_DEVICES_PATH),
+      readSmartTaskReport(),
     ]);
     if (generation !== refreshGeneration) return;
     // An unavailable schedules read keeps the last count: it is not a home with no such schedule.
@@ -400,8 +395,8 @@ export const refreshDeadlinesList = async (): Promise<void> => {
       schedulesNotRunning = devicesPayload.schedules.data.entries
         .filter((entry) => entry.schedule.action.type === 'task' && entry.state === 'invalid').length;
     }
-    renderFromReport(bootstrap, devicesPayload);
-    repaintLiveReports = () => renderFromReport(bootstrap, devicesPayload);
+    renderFromReport(devicesPayload);
+    repaintLiveReports = () => renderFromReport(devicesPayload);
     listReadRetry.reset();
   } catch (error) {
     await logSettingsError('Failed to load deadlines list', error, 'refreshDeadlinesList');
