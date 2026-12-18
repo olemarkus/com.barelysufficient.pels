@@ -121,8 +121,9 @@ import { reloadSetupIntentIfChanged } from './setupIntent.ts';
 import { reloadSetupMessageIfChanged } from './setupMessage.ts';
 import { refreshDeadlinesHistory, refreshDeadlinesList } from './deadlinesList.ts';
 import { loadDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
-import { state } from './state.ts';
-import { applyDeferredObjectiveActivePlansPush, hasFinishedSmartTask } from './deferredObjectiveActivePlans.ts';
+import {
+  applyDeferredObjectiveActivePlansPush, SMART_TASK_RUN_ENDED,
+} from './deferredObjectiveActivePlans.ts';
 import { handleWeatherAdvisorSettingsChanged } from './weatherInsight.ts';
 import { DAILY_BUDGET_REFRESH_KEYS, DAILY_BUDGET_SETTINGS_KEYS } from './realtimeDailyBudgetKeys.ts';
 import {
@@ -460,22 +461,15 @@ const reloadObjectiveRoster = (context: string): void => {
 
 export const handleDeferredObjectiveRosterUpdated = (): void => reloadObjectiveRoster('smartTaskRosterUpdated');
 
-/**
- * The runtime saved the smart-task active plans
- * (`deferred_objective_active_plans_updated`). They live in the userdata
- * store — no settings key, no `settings.set` echo — so the push carries the
- * resolved view, applied to `state.deferredObjectiveActivePlans` directly.
- * Without it the Overview device cards' EV state line (`EvDeadlineStateLine`)
- * shows the pre-revision schedule until the user reloads the WebView. A save
- * that dropped a plan (the task ended) arrives the same way.
- */
-export const handleDeferredObjectiveActivePlansUpdated = (payload: unknown): void => {
-  const previous = state.deferredObjectiveActivePlans;
-  if (!applyDeferredObjectiveActivePlansPush(payload)) return;
-  if (!hasFinishedSmartTask(previous, state.deferredObjectiveActivePlans)) return;
+// Ordered reports can also arrive via reconnect or a session confirmation.
+const refreshFinishedTaskHistory = (): void => {
   invalidateDeferredObjectiveHistoryRead();
-  // A run that ended can extend or break a miss streak on the Overview row.
   refreshPlanHistoryIfVisible();
+};
+document.addEventListener(SMART_TASK_RUN_ENDED, refreshFinishedTaskHistory);
+
+export const handleDeferredObjectiveActivePlansUpdated = (payload: unknown): void => {
+  applyDeferredObjectiveActivePlansPush(payload);
 };
 
 // A flag flip / device change must reach an already-open WebView: reload the

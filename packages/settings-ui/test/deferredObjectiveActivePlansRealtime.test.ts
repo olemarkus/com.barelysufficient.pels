@@ -231,11 +231,14 @@ it('reconfirms a restart when the initial read races a pushed session', async ()
     version: 2, plansByDeviceId: {}, liveUpdate: { sessionId, sequence, roster },
   });
   const session = reports.captureSmartTaskSession();
+  const onEnded = vi.fn();
+  document.addEventListener(reports.SMART_TASK_RUN_ENDED, onEnded, { once: true });
   readBootstrap.mockReset().mockResolvedValue({ deferredObjectiveActivePlans: make('new', 1) });
   expect(reports.applyDeferredObjectiveActivePlansPush(make('new', 2))).toBe(false);
-  reports.applySmartTaskBootstrap(make('old', 11), session);
+  reports.applySmartTaskBootstrap({ ...make('old', 11), plansByDeviceId: planFor('ev-1', 1).plansByDeviceId }, session);
   await vi.waitFor(() => {
     expect(fresh.deferredObjectiveActivePlans?.liveUpdate).toMatchObject({ sessionId: 'new', sequence: 2 });
   });
   expect(readBootstrap).toHaveBeenCalledTimes(2);
+  expect(onEnded).toHaveBeenCalledOnce();
 });
