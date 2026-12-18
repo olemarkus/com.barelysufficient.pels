@@ -1903,6 +1903,20 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       expect(entry.finalPlan!.hours[0]!.plannedKWh).toBeCloseTo(3.5);
     });
 
+    it('does not capture a prior goal revision as the plan for an edited target with the same deadline', () => {
+      const { deps, saved } = buildPersistDeps();
+      const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
+      const deadlineAtMs = 6 * HOUR_MS;
+      const plans = buildActivePlans({ deviceId: 'dev', deadlineAtMs });
+      recorder.observe([
+        makeDiag({ deviceId: 'dev', deadlineAtMs, targetValue: 68, currentValue: 60 }),
+      ], HOUR_MS, plans);
+      recorder.observe([], deadlineAtMs, createEmptyActivePlans());
+      recorder.flushIfDirty();
+
+      expect(saved()?.entries[0]).toMatchObject({ targetValue: 68, originalPlan: null, finalPlan: null });
+    });
+
     it('adopts a richer latest as originalPlan when the planner expands the schedule mid-run', () => {
       // Regression: a run where the planner's first written revision is a degenerate
       // 1-hour allocation (prices arrived late) but a later replan expands to a full
@@ -1971,9 +1985,12 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
         },
       };
 
-      recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 30 })], 0, skinnyPlans);
-      recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 35 })], HOUR_MS, richPlans);
-      recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 40 })], 7 * HOUR_MS, collapsedPlans);
+      const observation = (currentValue: number) => makeDiag({
+        deviceId: 'dev', deadlineAtMs, currentValue, targetValue: 80, objectiveKind: 'ev_soc',
+      });
+      recorder.observe([observation(30)], 0, skinnyPlans);
+      recorder.observe([observation(35)], HOUR_MS, richPlans);
+      recorder.observe([observation(40)], 7 * HOUR_MS, collapsedPlans);
       recorder.observe([], deadlineAtMs, createEmptyActivePlans());
       recorder.flushIfDirty();
 

@@ -1,4 +1,8 @@
-import { singletonAllocation, type RecordedDevicePlans } from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import {
+  planningGoalKey, singletonAllocation, type RecordedDevicePlans,
+} from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
+import { goalRunFor } from '../../lib/objectives/deferredObjectives/goalRun';
 import { readDeviceAuthority } from '../../lib/objectives/deferredObjectives/activePlanAuthority';
 import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -230,6 +234,41 @@ const restoreHeatingAllocation = (saved: RecordedDevicePlans): RecordedDevicePla
 };
 
 describe('DeferredObjectiveActivePlanRecorder', () => {
+  it('announces the user goal reaching its target while the shared preparation keeps working', () => {
+    const onRevisionWritten = vi.fn();
+    const recorder = new DeferredObjectiveActivePlanRecorder({ ...buildPersistDeps().deps, onRevisionWritten });
+    const goal: StoredObjectiveEntry = {
+      kind: 'temperature', enabled: true, enforcement: 'soft', deadlineAtMs: 6 * HOUR_MS, targetTemperatureC: 21,
+      goalIdentity: { version: 1, id: 'user', revision: 1, startsAtMs: 0 },
+    };
+    const run = goalRunFor(goal)!;
+    const key = planningGoalKey(goal);
+    const device = { deviceId: 'heater', deadlineAtMs: goal.deadlineAtMs };
+    const user = { ...device, run, goalRevision: { key, startsAtMs: 0 }, targetValue: 21 };
+    const preparation = makeDiag({
+      ...device, targetValue: 24, currentValue: 20,
+      preparation: { scheduleId: 'morning', occurrenceKey: '1970-01-01|06:00', atMs: goal.deadlineAtMs, mode: 'Home' },
+      allocation: {
+        context: 'shared-context', goals: [key, 'preparation'], actions: [],
+        userProjection: { goalIndex: 0, historyRunId: run.historyRunId, planStatus: 'on_track',
+          actionIndices: [], energyNeededKWh: 1, energyExpectedKWh: 1 },
+      },
+    });
+    recorder.observe([preparation], HOUR_MS, [makeDiag({ ...user, currentValue: 20 })]);
+    const reached = makeDiag({ ...user, currentValue: 21 });
+    recorder.observe([preparation], HOUR_MS + 30_000, [reached]);
+    recorder.observe([preparation], HOUR_MS + 60_000, [reached]);
+
+    expect(onRevisionWritten).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      historyRunId: run.historyRunId, previousPlanStatus: 'on_track', effectivePlanStatus: 'satisfied',
+    }));
+    expect(recorder.getUserGoalDiagnostic(device.deviceId, { ...goal, targetTemperatureC: 22 })).toBeUndefined();
+    recorder.markPending(buildSeed({ ...device, targetValue: 22 }), HOUR_MS + 90_000);
+    expect(onRevisionWritten).toHaveBeenLastCalledWith(expect.objectContaining({
+      eventType: 'pending_written', previousPlanStatus: 'satisfied',
+    }));
+  });
+
   it('preserves a replacement plan when the expired diagnostic is observed after history', () => {
     const recorder = new DeferredObjectiveActivePlanRecorder(buildPersistDeps().deps);
     const old = buildSeed();

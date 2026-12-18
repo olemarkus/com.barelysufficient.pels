@@ -96,9 +96,7 @@ export function registerAppFlowCards(
     // hides task creation without falsely erasing an existing task's status.
     isDeviceInMainHome: (deviceId) => isSmartTaskDeviceInMainHome(ctx, deviceId),
     hasMainHomeSmartTaskAuthority: (deviceId) => hasMainHomeSmartTaskAuthority(ctx, deviceId),
-    getDeferredObjectiveActivePlans: () => (
-      ctx.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot() ?? null
-    ),
+    getDeferredObjectiveActivePlans: () => ctx.deferredObjectiveActivePlanRecorder?.getLiveReport() ?? null,
     deferredObjectivePlanRevisionBus: ctx.deferredObjectivePlanRevisionBus,
     deferredObjectiveEndedBus: ctx.deferredObjectiveEndedBus,
     deferredObjectiveHoursRemainingBus: ctx.deferredObjectiveHoursRemainingBus,

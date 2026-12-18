@@ -1,7 +1,6 @@
 import type { DeviceSurfaces } from '../../../packages/contracts/src/deviceSurfaces';
 import { resolveCurrentValue } from '../../../packages/shared-domain/src/smartTaskRowFacts';
 import type {
-  DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanV1,
   DeliveredEnergyReader,
   ResolvedDeferredObjectiveActivePlansV2,
@@ -14,10 +13,12 @@ import type { DeferredObjectiveRosterRead } from './objectiveStore';
 import { goalRunFor, type GoalRun } from './goalRun';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
 import {
-  actionHours, planningGoalKey, publicDevicePlan, type RecordedDevicePlan, type RecordedDevicePlans,
+  planningGoalKey, publicDevicePlan, type RecordedDevicePlan, type RecordedDevicePlans,
 } from './deviceCommitment';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
-import { formatEstimatedDuration } from './activePlanDuration';
+import { refreshActivePlanLiveFacts } from './activePlanDiagnosticReason';
+import { readCommittedUserRevision } from './committedUserRevision';
+import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 
 type UserPlanReport = Readonly<{
   plan: DeferredObjectiveActivePlanV1;
@@ -25,6 +26,11 @@ type UserPlanReport = Readonly<{
   identity?: GoalIdentity;
   credit?: { creditedKWh: number; shortfallKWh: number };
 }>;
+
+/** Read the latest observation recorded for this exact user goal revision. */
+type UserGoalDiagnosticReader = (
+  deviceId: string, entry: StoredObjectiveEntry,
+) => DeferredObjectiveDiagnostic | undefined;
 
 function currentLabels(plan: DeferredObjectiveActivePlanV1, preference: ChargingContinuityPreference) {
   const { latest } = plan;
@@ -40,33 +46,25 @@ function currentLabels(plan: DeferredObjectiveActivePlanV1, preference: Charging
 
 /** A user view contains only the referenced work. Never publish another goal's
  * original revision, history, completion or allocation context. */
-function groupedUserReport(record: RecordedDevicePlan, entry: StoredObjectiveEntry): UserPlanReport[] {
-  const { latest, authority } = record;
-  const user = authority?.userProjection;
+function groupedUserReport(
+  record: RecordedDevicePlan, entry: StoredObjectiveEntry, readUserGoalDiagnostic: UserGoalDiagnosticReader,
+): UserPlanReport[] {
   const run = goalRunFor(entry);
-  if (!latest || !user || !entry.goalIdentity || run?.historyRunId !== user.historyRunId
-    || authority.goals[user.goalIndex] !== planningGoalKey(entry)) return [];
-  const { planStatus, energyNeededKWh, energyExpectedKWh } = user;
-  const actions = user.actionIndices.map((index) => authority.actions[index]!);
-  let creditedKWh = 0;
-  for (const action of actions) creditedKWh += action.plannedKWh;
-  const revision: DeferredObjectiveActivePlanRevisionV1 = {
-    revision: latest.revision, reason: latest.reason, revisedAtMs: latest.revisedAtMs,
-    computedFromPricesUpTo: latest.computedFromPricesUpTo, progressDirection: latest.progressDirection,
-    planningSpeedKw: latest.planningSpeedKw, rateMean: latest.rateMean,
-    estimatedDurationText: formatEstimatedDuration(energyNeededKWh, latest.planningSpeedKw ?? null) ?? undefined,
-    energyNeededKWh, energyExpectedKWh, planStatus, hours: actionHours({ ...authority, actions }),
+  if (!entry.goalIdentity || !run) return [];
+  const latest = readCommittedUserRevision(record, planningGoalKey(entry), run.historyRunId);
+  if (!latest) return [];
+  const creditedKWh = latest.hours.reduce((total, { plannedKWh }) => total + plannedKWh, 0);
+  const plan: DeferredObjectiveActivePlanV1 = {
+    deviceId: record.deviceId, deviceName: record.deviceName, objectiveKind: entry.kind,
+    targetValue: run.targetValue, deadlineAtMs: entry.deadlineAtMs, startedAtMs: entry.goalIdentity.startsAtMs,
+    objectiveSignature: buildObjectiveSignatureForEntry(entry, latest.progressDirection ?? 'unknown'),
+    liveCompletion: { kind: 'unavailable' }, pending: false, original: latest.revision === 1 ? latest : null, latest,
   };
+  const diagnostic = readUserGoalDiagnostic(record.deviceId, entry);
   return [{
     identity: entry.goalIdentity, run,
-    credit: { creditedKWh, shortfallKWh: Math.max(0, energyNeededKWh - creditedKWh) },
-    plan: {
-      deviceId: record.deviceId, deviceName: record.deviceName, objectiveKind: entry.kind,
-      targetValue: run.targetValue, deadlineAtMs: entry.deadlineAtMs, startedAtMs: entry.goalIdentity.startsAtMs,
-      objectiveSignature: buildObjectiveSignatureForEntry(entry, latest.progressDirection ?? 'unknown'),
-      liveCompletion: planStatus === 'satisfied' ? { kind: 'satisfied' } : { kind: 'unmet', status: planStatus },
-      pending: false, original: latest.revision === 1 ? revision : null, latest: revision,
-    },
+    credit: { creditedKWh, shortfallKWh: Math.max(0, latest.energyNeededKWh - creditedKWh) },
+    plan: diagnostic ? refreshActivePlanLiveFacts(plan, diagnostic) : plan,
   }];
 }
 
@@ -74,15 +72,19 @@ function groupedUserReport(record: RecordedDevicePlan, entry: StoredObjectiveEnt
 export function userPlanReports(
   snapshot: RecordedDevicePlans, roster: Extract<DeferredObjectiveRosterRead, { status: 'resolved' }>,
   readPreference: (deviceId: string) => ChargingContinuityPreference,
+  readUserGoalDiagnostic: UserGoalDiagnosticReader,
 ): readonly UserPlanReport[] {
   return Object.entries(roster.settings.objectivesByDeviceId).flatMap(([deviceId, entry]) => {
     if (!entry.enabled || entry.preparation) return [];
     const record = snapshot.plansByDeviceId[deviceId];
     if (!record || record.deviceId !== deviceId) return [];
-    if (record.authority && record.authority.goals.length > 1) return groupedUserReport(record, entry);
+    if (record.authority && record.authority.goals.length > 1) {
+      return groupedUserReport(record, entry, readUserGoalDiagnostic);
+    }
     const plan = publicDevicePlan(record);
     if (plan.preparation || plan.objectiveKind !== entry.kind
       || plan.deadlineAtMs !== entry.deadlineAtMs || plan.targetValue !== resolveObjectiveTargetValue(entry)
+      || (record.authority && record.authority.goals[0] !== planningGoalKey(entry))
       || (entry.goalIdentity && plan.startedAtMs < entry.goalIdentity.startsAtMs)) return [];
     const current = currentLabels(plan, readPreference(deviceId));
     return [{ plan: current, identity: entry.goalIdentity, run: goalRunFor(entry) }];

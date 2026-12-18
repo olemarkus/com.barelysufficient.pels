@@ -11,13 +11,6 @@ type DeferredObjectivePlanRevisionEventBase = {
   deviceName: string | null;
   objectiveKind: DeferredObjectiveSettingsKind;
   previousPlanStatus: DeferredObjectiveReportedStatus | null;
-  /**
-   * The status consumers should REPORT, when it differs from the revision's own
-   * `planStatus` because a live per-cycle overlay applies (a confirmed
-   * device-side stop, or the car's own charge limit). Absent on ordinary revisions. Consumers must
-   * prefer this over `revision.planStatus`, or a Flow disagrees with every screen.
-   */
-  effectivePlanStatus?: DeferredObjectiveReportedStatus;
   previousWasPending: boolean;
   allocationChanged: boolean;
   projectedFinishAtMs: number | null;
@@ -26,6 +19,8 @@ type DeferredObjectivePlanRevisionEventBase = {
 export type DeferredObjectivePlanRevisionWrittenEvent = DeferredObjectivePlanRevisionEventBase & {
   eventType: 'revision_written';
   revision: DeferredObjectiveActivePlanRevisionV1;
+  /** Public assessment captured with this event. A pause can suppress the status token. */
+  effectivePlanStatus: DeferredObjectiveReportedStatus | null;
   reason: DeferredObjectiveActivePlanRevisionReason;
   progressDirection: 'increasing' | 'decreasing' | 'unknown';
   allocationChanged: boolean;

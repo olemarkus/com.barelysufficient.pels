@@ -7,25 +7,52 @@
 // or the car stopped at its own charge limit). The two diverge on purpose: freezing the overlay into a
 // revision would keep it alive after the cause ended.
 
-import { resolveEffectivePlanStatus } from '../../../packages/shared-domain/src/smartTaskCopy/listStatus';
+import {
+  resolveEffectivePlanStatus, resolveSmartTaskAssessment,
+} from '../../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import {
   isSmartTaskPricePaused, isWaitingForSmartTaskPlan,
 } from '../../../packages/shared-domain/src/smartTaskCopy/pendingReasons';
 import type {
   DeferredObjectiveReportedStatus,
   DeferredObjectiveActivePlanV1,
+  SmartTaskAssessment,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ActivePlanPersistDeps } from './activePlanRevisionBuild';
 import type { GoalRun } from './goalRun';
+
+export type FlowTaskAssessment = DeferredObjectiveReportedStatus | 'waiting';
+
+/** Compatibility projection for the public Flow vocabulary. */
+export function flowTaskAssessment(
+  plan: (DeferredObjectiveActivePlanV1 & { report?: SmartTaskAssessment }) | undefined,
+): FlowTaskAssessment | null {
+  if (!plan) return 'waiting';
+  const { pause, status } = plan.report ?? resolveSmartTaskAssessment(plan);
+  if (pause === 'device_in_sub_home' || pause === 'device_unmanaged') return null;
+  if (pause === 'price_feature_disabled' && plan.latest !== null) return null;
+  if (isWaitingForSmartTaskPlan(plan)) return 'waiting';
+  return status ?? 'waiting';
+}
 
 /** Public status; price-paused tasks and tasks awaiting allocation have none. */
 export const effectivePlanStatusOf = (
   plan: DeferredObjectiveActivePlanV1,
 ): DeferredObjectiveReportedStatus | null => {
-  if (plan.preparation || plan.latest === null || isSmartTaskPricePaused(plan) || isWaitingForSmartTaskPlan(plan)) {
-    return null;
-  }
-  return resolveEffectivePlanStatus(plan.latest.planStatus, plan);
+  if (plan.preparation || plan.latest === null) return null;
+  const { pause, status } = resolveSmartTaskAssessment(plan);
+  return pause === 'price_feature_disabled' || isWaitingForSmartTaskPlan(plan) ? null : status;
+};
+
+// Price pause has no public Flow status. Compare recovery against its captured
+// last public status; older records fall back to the retained verdict/overlays.
+export const previousEffectivePlanStatusOf = (
+  plan: DeferredObjectiveActivePlanV1,
+): DeferredObjectiveReportedStatus | null => {
+  if (plan.preparation || !isSmartTaskPricePaused(plan) || plan.latest === null) return effectivePlanStatusOf(plan);
+  return plan.pricePausePreviousStatus === undefined
+    ? resolveEffectivePlanStatus(plan.latest.planStatus, plan)
+    : plan.pricePausePreviousStatus;
 };
 
 /**
@@ -48,7 +75,7 @@ export const publishOverlayOnlyStatusChange = (
   run?: GoalRun,
 ): void => {
   const latest = plan.latest;
-  if (plan.preparation || latest === null || isSmartTaskPricePaused(plan)) return;
+  if (plan.preparation || latest === null || flowTaskAssessment(plan) === null) return;
   const after = effectivePlanStatusOf(plan);
   if (after === previousEffective) return;
   const historyRunId = run?.historyRunId;

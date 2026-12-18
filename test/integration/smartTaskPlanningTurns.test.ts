@@ -380,7 +380,7 @@ describe('bounded smart-task planning turns', () => {
     expect(record.latest?.hours.at(-1)?.endsAtMs).toBeGreaterThan(deadlineAtMs);
     const view = (goal = user) => userPlanReports(snapshot, {
       status: 'resolved', settings: { objectivesByDeviceId: { [id]: goal } },
-    }, () => false);
+    }, () => false, restarted.getUserGoalDiagnostic.bind(restarted));
     const plans = assembleActivePlansUiView(view(), undefined, () => 0, () => true);
     expect(plans.plansByDeviceId[id]?.report.pause).toBe('temperature_hold');
     const visible = plans.plansByDeviceId[id]!;
@@ -394,6 +394,15 @@ describe('bounded smart-task planning turns', () => {
     expect(visible).not.toHaveProperty('preparation');
     expect(view({ ...user, goalIdentity: { ...user.goalIdentity, revision: 2 } })).toEqual([]);
     expect(view({ ...user, goalIdentity: { ...user.goalIdentity, id: 'replacement' } })).toEqual([]);
+
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 22 };
+    const [later] = home.evaluate(now + 30_000);
+    const latestUser = later!.grouped!.goals.find(({ objective }) => !objective.preparation)!;
+    restarted.observe([later!.diagnostic], now + 30_000, [latestUser.diagnostic]);
+    expect(view()[0]?.plan).toMatchObject({
+      liveCompletion: { kind: 'satisfied' }, latest: { planStatus: 'cannot_meet' },
+    });
+    expect(later!.evaluation.completion.kind).toBe('unmet');
 
     const preview = (goalKey: string) => readSmartModePreparationPreview([{
       goalKey, deviceId: id, deviceName: 'Heater', targetC: 24, atRisk: false,
@@ -411,7 +420,7 @@ describe('bounded smart-task planning turns', () => {
     expect(read.plansByDeviceId[id]!.authority?.actions).toEqual(record.authority!.actions);
     expect(userPlanReports(read, {
       status: 'resolved', settings: { objectivesByDeviceId: { [id]: user } },
-    }, () => false)).toEqual([]);
+    }, () => false, () => undefined)).toEqual([]);
     db.close();
   });
 
@@ -439,7 +448,7 @@ describe('bounded smart-task planning turns', () => {
       .toBe('waiting');
     const publicView = assembleActivePlansUiView(userPlanReports(recorder.getPlanningSnapshot(), {
       status: 'resolved', settings: home.settings,
-    }, () => false), undefined, () => 0, () => false);
+    }, () => false, () => undefined), undefined, () => 0, () => false);
     expect(publicView.plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlansSnapshot().plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlan(id)).not.toHaveProperty('authority');

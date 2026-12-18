@@ -206,6 +206,7 @@ const buildPlanRevisionEvent = (
     deviceName: 'Boiler',
     objectiveKind: 'temperature',
     progressDirection: 'increasing',
+    effectivePlanStatus: planStatus,
     reason: revision.reason,
     previousPlanStatus: 'on_track',
     previousWasPending: false,
@@ -1526,6 +1527,7 @@ describe('deadline objective flow cards', () => {
     const projectedFinishAtMs = hourStartC + Math.round((1.5 / 2.5) * 3600000);
     planRevisionBus.publish({
       eventType: 'revision_written',
+      effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
       objectiveKind: 'ev_soc',
@@ -1565,6 +1567,7 @@ describe('deadline objective flow cards', () => {
     // allocationChanged === false should not fire the trigger.
     planRevisionBus.publish({
       eventType: 'revision_written',
+      effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
       objectiveKind: 'ev_soc',
@@ -1627,6 +1630,7 @@ describe('deadline objective flow cards', () => {
     // First revision: 3 planned hours.
     planRevisionBus.publish({
       eventType: 'revision_written',
+      effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
       objectiveKind: 'ev_soc',
@@ -1656,6 +1660,7 @@ describe('deadline objective flow cards', () => {
     // must reflect the current schedule rather than the historic peak.
     planRevisionBus.publish({
       eventType: 'revision_written',
+      effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
       objectiveKind: 'ev_soc',
@@ -1693,6 +1698,7 @@ describe('deadline objective flow cards', () => {
 
     expect(() => planRevisionBus.publish({
       eventType: 'revision_written',
+      effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
       objectiveKind: 'ev_soc',

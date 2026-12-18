@@ -49,7 +49,7 @@ import type {
   DeferredObjectiveRescuePermissions,
   DeferredObjectiveSettingsKind,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import { resolveEffectivePlanStatus } from '../../../packages/shared-domain/src/smartTaskCopy/listStatus';
+import { effectivePlanStatusOf } from './effectivePlanStatusEvents';
 import { isTaskSatisfied } from './taskCompletion';
 
 // Settled Flow status follows operational completion. A forecast below allocation
@@ -97,10 +97,10 @@ export const resolvePublicRevisionWrittenEvent = (
    */
   previousEffectivePlanStatus: DeferredObjectiveReportedStatus | null,
   /** The status it publicly has after this cycle. */
-  effectivePlanStatus: DeferredObjectiveReportedStatus,
+  effectivePlanStatus: DeferredObjectiveReportedStatus | null,
 ): DeferredObjectivePlanRevisionWrittenEvent | null => {
   if (diag.preparation) return null;
-  const publicStatusChanged = previousEffectivePlanStatus !== effectivePlanStatus;
+  const publicStatusChanged = effectivePlanStatus !== null && previousEffectivePlanStatus !== effectivePlanStatus;
   if (!allocationChanged && !publicStatusChanged) return null;
   return {
     eventType: 'revision_written',
@@ -127,7 +127,7 @@ export const resolveFirstPublicRevisionEvent = (
 ): DeferredObjectivePlanRevisionWrittenEvent | null => {
   if (!previous || (!previous.pending && previous.latest !== null)) return null;
   return resolvePublicRevisionWrittenEvent(
-    diag, previous, revision, false, null, resolveEffectivePlanStatus(revision.planStatus, written),
+    diag, previous, revision, false, null, effectivePlanStatusOf(written),
   );
 };
 

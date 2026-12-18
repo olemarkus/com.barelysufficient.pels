@@ -24,7 +24,9 @@ import type {
 import { getDebugEmitter } from '../../logging/logger';
 import { DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION } from './planHistorySettings';
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
-import { buildEndedEventFromEntry, type DeferredObjectiveEndedBus } from './endedEventBus';
+import {
+  buildEndedEventFromEntry, type DeferredObjectiveEndedBus, type DeferredObjectiveEndedEvent,
+} from './endedEventBus';
 import { buildFinalizedAttributionEvent } from './planHistoryV4Helpers';
 import {
   finalizeRecord,
@@ -132,13 +134,18 @@ export type PlanHistoryLoadResult = {
   meteredDeliveryStates: readonly PersistedMeteredDeliveryState[];
 };
 
+type RecordedEnding = Readonly<{
+  entry: ResolvedDeferredObjectivePlanHistoryEntry & RunScope;
+  event: DeferredObjectiveEndedEvent | null;
+}>;
+
 export class DeferredObjectivePlanHistoryRecorder {
   private inProgress = new Map<InProgressKey, InProgressRecord>();
   private restoredMeteredDeliveryByKey = new Map<InProgressKey, PersistedMeteredDeliveryState>();
 
   private entries: (DeferredObjectivePlanHistoryRecord & RunScope)[];
 
-  private pendingEndings: (ResolvedDeferredObjectivePlanHistoryEntry & RunScope)[] = [];
+  private pendingEndings: RecordedEnding[] = [];
 
   private dirty = false;
 
@@ -234,10 +241,7 @@ export class DeferredObjectivePlanHistoryRecorder {
     activePlans: DeferredObjectiveActivePlansV2,
   ): void {
     const existing = this.inProgress.get(key);
-    const plan = findPlanForRecord(activePlans, {
-      deviceId: diag.evaluation.deviceId, deadlineAtMs: diag.evaluation.deadlineAtMs,
-      preparation: diag.preparation,
-    });
+    const plan = findPlanForRecord(activePlans, diag);
     if (existing && samePreparationOrigin(existing.preparation, diag.preparation)) {
       const horizonStatus = rawHorizonStatus(diag);
       const plannable = isPlannableStatus(horizonStatus);
@@ -501,15 +505,15 @@ export class DeferredObjectivePlanHistoryRecorder {
     if (existing) this.entries = this.entries.filter((held) => held !== existing);
     const stored = toStoredPlanHistoryRecord(entry);
     this.pushRecord(prior ? joinResumedHistory(prior, stored) : stored);
-    if (entry.run && !this.persistenceSafe) this.pendingEndings.push(entry);
-    else this.announceEnding(entry);
+    const ending: RecordedEnding = { entry, event: buildEndedEventFromEntry(entry) };
+    if (entry.run && !this.persistenceSafe) this.pendingEndings.push(ending);
+    else this.announceEnding(ending);
   }
 
-  private announceEnding(entry: ResolvedDeferredObjectivePlanHistoryEntry & RunScope): void {
+  private announceEnding({ entry, event }: RecordedEnding): void {
     this.emitFinalizedAttribution(entry);
-    const endedEvent = buildEndedEventFromEntry(entry);
-    if (endedEvent !== null) {
-      this.deps.endedBus.publish(endedEvent);
+    if (event !== null) {
+      this.deps.endedBus.publish(event);
     }
   }
 
@@ -596,9 +600,10 @@ export class DeferredObjectivePlanHistoryRecorder {
     this.persistenceSafe = true;
     const pending = this.pendingEndings;
     this.pendingEndings = [];
-    for (const entry of pending) {
+    for (const ending of pending) {
+      const { entry } = ending;
       if (!recovered.snapshot.entries.some((held) => held.discoveredFrom === 'observation'
-        && sameHistoryRun(held, entry) && !precedesResumption(held, entry))) this.announceEnding(entry);
+        && sameHistoryRun(held, entry) && !precedesResumption(held, entry))) this.announceEnding(ending);
     }
   }
 

@@ -20,6 +20,8 @@ import { resolveReachableTargetValue, type DeferredObjectiveProgressResolution }
 import type { DeferredObjectiveKind } from './types';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
+import { planningGoalKey } from './deviceCommitment';
+import type { StoredObjectiveEntry } from './goalIdentity';
 import type {
   DeferredObjectiveDiagnostic,
   DeferredObjectiveDiagnosticReasonCode,
@@ -103,7 +105,7 @@ export const buildDiagnosticBase = (
   deviceId: string,
   // `undefined` when the device is missing from this tick's roster.
   device: ObjectiveDeviceInput | undefined,
-  objective: DeferredObjectiveSettingsEntry,
+  objective: StoredObjectiveEntry,
   { timeZone, profiles, nowMs }: Pick<TaskEvaluationSnapshot, 'timeZone' | 'profiles' | 'nowMs'>,
   heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, profiles, nowMs),
 ): DeferredObjectiveDiagnostic => {
@@ -118,8 +120,10 @@ export const buildDiagnosticBase = (
     progressDirection,
   );
   const targetValue = resolveObjectiveTargetValue(objective);
+  const { goalIdentity } = objective;
   return {
     deviceId,
+    ...(goalIdentity && { goalRevision: { key: planningGoalKey(objective), startsAtMs: goalIdentity.startsAtMs } }),
     objectiveKind: objective.kind,
     evaluation: { ...inactiveTaskEvaluation(deviceId, deadlineAtMs, targetValue),
       permissions: taskPermissionsForObjective(objective) },

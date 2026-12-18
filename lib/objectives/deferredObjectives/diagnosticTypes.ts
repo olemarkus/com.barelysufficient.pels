@@ -76,6 +76,7 @@ export type DeferredObjectiveDiagnosticReasonCode =
   | 'objective_stalled_device_capped';
 
 export type DeferredObjectiveDiagnostic = import('./goalRun').RunScope & {
+  goalRevision?: Readonly<{ key: string; startsAtMs: number }>;
   preparation?: DeferredObjectivePreparationOrigin;
   evaluation: TaskEvaluation;
   deviceId: string;

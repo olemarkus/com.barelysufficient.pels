@@ -47,9 +47,7 @@ import {
   withCarChargeLimit,
   withDiagnosticReasonCode,
 } from './activePlanDiagnosticReason';
-import { isSmartTaskPricePaused } from '../../../packages/shared-domain/src/smartTaskCopy/pendingReasons';
-import { resolveEffectivePlanStatus } from '../../../packages/shared-domain/src/smartTaskCopy/listStatus';
-import { effectivePlanStatusOf, publishOverlayOnlyStatusChange } from './effectivePlanStatusEvents';
+import { effectivePlanStatusOf, previousEffectivePlanStatusOf } from './effectivePlanStatusEvents';
 import type {
   DeferredObjectiveReportedStatus,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
@@ -60,6 +58,8 @@ import {
 } from './replanReason';
 import { actionHours, sameDeviceAllocation, bindDeviceAuthority, publicActivePlans, publicDevicePlan,
   type RecordedDevicePlan, type RecordedDevicePlans } from './deviceCommitment';
+import type { StoredObjectiveEntry } from './goalIdentity';
+import { publishSingletonOverlay, publishSingletonRevision, UserGoalObservations } from './groupedUserPlanEvents';
 import { getDebugEmitter } from '../../logging/logger';
 import { buildActivePlanLifecycleFields } from './activePlanLifecycleFields';
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
@@ -107,17 +107,6 @@ import type { ActivePlanFlowCardSeed, ActivePlanPersistDeps } from './activePlan
 
 const emitDeferredDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
 
-// Price pause has no public Flow status. Compare recovery against its captured
-// last public status; older records fall back to the retained verdict/overlays.
-const previousEffectivePlanStatusOf = (
-  plan: DeferredObjectiveActivePlanV1,
-): DeferredObjectiveReportedStatus | null => {
-  if (plan.preparation || !isSmartTaskPricePaused(plan) || plan.latest === null) return effectivePlanStatusOf(plan);
-  return plan.pricePausePreviousStatus === undefined
-    ? resolveEffectivePlanStatus(plan.latest.planStatus, plan)
-    : plan.pricePausePreviousStatus;
-};
-
 // Mirror `planHistory.ts` ABANDON_GRACE_MS. Homey settings reads can transiently
 // return empty/malformed data; if a plan cycle ever produces an empty
 // diagnostic stream we must not drop persisted plans on the first miss. Wait
@@ -158,6 +147,7 @@ export class DeferredObjectiveActivePlanRecorder {
 
   private dirty = false;
 
+  private readonly userObservations = new UserGoalObservations();
   readonly liveReports: ActivePlanLiveReports | undefined;
 
   constructor(private readonly deps: ActivePlanPersistDeps, liveReportPorts?: ActivePlanLiveReportPorts) {
@@ -185,8 +175,9 @@ export class DeferredObjectiveActivePlanRecorder {
       }
       return;
     }
-    const previousPlanStatus = existing !== undefined && existing.deadlineAtMs > nowMs
-      ? previousEffectivePlanStatusOf(existing)
+    const previousUserPlan = existing && this.userObservations.readPlan(existing);
+    const previousPlanStatus = previousUserPlan && previousUserPlan.deadlineAtMs > nowMs
+      ? previousEffectivePlanStatusOf(previousUserPlan)
       : null;
     this.plans[seed.deviceId] = createPlanFromSeed(seed, nowMs);
     this.lastSeenAtMs.set(seed.deviceId, nowMs);
@@ -224,16 +215,27 @@ export class DeferredObjectiveActivePlanRecorder {
 
   // Per-cycle observation. Reads `horizonPlan` from each diagnostic and updates
   // the persisted plan iff a replan trigger fires.
-  observe(diagnostics: readonly DeferredObjectiveDiagnostic[], nowMs: number): void {
+  observe(
+    diagnostics: readonly DeferredObjectiveDiagnostic[], nowMs: number,
+    userDiagnostics: readonly DeferredObjectiveDiagnostic[] = [],
+  ): void {
+    const publishGroupedTransition = this.userObservations.observe(this.deps, userDiagnostics);
     for (const diag of diagnostics) {
       // An ended-history subscriber may already have seeded the next plan.
       // Retire the plan by its own deadline in the sweep below.
       if (diag.deadlineAtMs <= nowMs) continue;
       this.lastSeenAtMs.set(diag.deviceId, nowMs);
+      const previous = this.plans[diag.deviceId];
       this.observeDiagnostic(diag, nowMs);
+      publishGroupedTransition(diag.deviceId, previous, this.plans[diag.deviceId]);
     }
     this.dropExpiredAndAbandoned(nowMs);
     this.liveReports?.request();
+  }
+
+  /** Latest lifecycle observation for this precise user goal revision. */
+  getUserGoalDiagnostic(deviceId: string, goal: StoredObjectiveEntry): DeferredObjectiveDiagnostic | undefined {
+    return this.userObservations.read(deviceId, goal);
   }
 
   private observeDiagnostic(diag: DeferredObjectiveDiagnostic, nowMs: number): void {
@@ -279,9 +281,7 @@ export class DeferredObjectiveActivePlanRecorder {
       this.markReplanSettled(diag.deviceId, nowMs);
       return;
     }
-    publishOverlayOnlyStatusChange(
-      this.deps, this.plans[diag.deviceId] ?? backfilled, previousEffective, diag.run,
-    );
+    publishSingletonOverlay(this.deps, this.plans[diag.deviceId] ?? backfilled, previousEffective, diag.run);
   }
 
   // Plans persisted before the stable-schedule commitment shipped (v2.7.3 and
@@ -353,7 +353,7 @@ export class DeferredObjectiveActivePlanRecorder {
       if (!existing.pending) {
         const previousEffective = previousEffectivePlanStatusOf(existing);
         const refreshed = this.storeOverlay(existing, withDiagnosticOverlay(existing, diag));
-        publishOverlayOnlyStatusChange(this.deps, refreshed, previousEffective, diag.run);
+        publishSingletonOverlay(this.deps, refreshed, previousEffective, diag.run);
         return;
       }
       // Pending records refresh both `pendingReason` and `diagnosticReasonCode`.
@@ -452,7 +452,7 @@ export class DeferredObjectiveActivePlanRecorder {
       ...buildActivePlanLifecycleFields(diag, startedAtMs),
     });
     const event = resolveFirstPublicRevisionEvent(diag, previous, written, revision);
-    if (event) this.deps.onRevisionWritten?.(event);
+    publishSingletonRevision(this.deps, previous, this.plans[diag.deviceId], event);
   }
 
   // The once-per-hour `:58` settle gate (see SCHEDULE_SETTLE_OFFSET_MS). True when
@@ -674,9 +674,9 @@ export class DeferredObjectiveActivePlanRecorder {
       // `current`: an objective edit changes `targetValue`, and the car-limit
       // overlay compares the car's limit against it, so the pre-edit plan would
       // publish a status the list, the hero and the Flow condition never show.
-      resolveEffectivePlanStatus(revision.planStatus, this.plans[diag.deviceId] ?? current),
+      effectivePlanStatusOf(this.plans[diag.deviceId] ?? current),
     );
-    if (event) this.deps.onRevisionWritten?.(event);
+    publishSingletonRevision(this.deps, current, this.plans[diag.deviceId], event);
     return true;
   }
 
@@ -742,7 +742,6 @@ export class DeferredObjectiveActivePlanRecorder {
       plansByDeviceId: { ...this.plans },
     };
   }
-
 }
 
 function allocationChangedSince(
