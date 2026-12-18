@@ -1,5 +1,6 @@
 import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
+  migrateLegacyRevisionIntervals,
   normalizeDeferredObjectiveActivePlansShape,
 } from '../../packages/shared-domain/src/deferredObjectiveActivePlanShape';
 
@@ -26,6 +27,7 @@ describe('normalizeDeferredObjectiveActivePlansShape', () => {
     ['a primitive', 7],
     ['an array', []],
     ['a wrong-version blob', { version: 3, plansByDeviceId: { a: { marker: 1 } } }],
+    ['a version-1 blob', { version: 1, plansByDeviceId: { a: { marker: 1 } } }],
     ['a missing plansByDeviceId', { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION }],
     ['a non-object plansByDeviceId', { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION, plansByDeviceId: 9 }],
     // `typeof [] === 'object'` — an array plansByDeviceId must reject, not
@@ -62,40 +64,26 @@ describe('normalizeDeferredObjectiveActivePlansShape', () => {
   });
 });
 
+describe('migrateLegacyRevisionIntervals', () => {
+  it('ends each hour without changing its energy or milestones', () => {
+    const hour = { startsAtMs: 1_000, coversFromMs: 2_000, plannedKWh: 3, plannedUnitMilestone: 65 };
+    expect(migrateLegacyRevisionIntervals({ hours: [hour] }, undefined))
+      .toEqual({ hours: [{ ...hour, endsAtMs: 3_601_000 }] });
+  });
 
-it('migrates legacy commitments and every revision without changing their energy or milestones', () => {
-  const hour = { startsAtMs: 1_000, coversFromMs: 2_000, plannedKWh: 3, plannedUnitMilestone: 65 };
-  const revision = { hours: [hour] };
-  const result = normalizeDeferredObjectiveActivePlansShape({
-    version: 1,
-    plansByDeviceId: { task: { marker: 1, commitment: revision, original: revision, latest: revision, history: [revision] } },
-  }, runtimeLike);
-  const expectedRevision = { hours: [{ ...hour, endsAtMs: 3_601_000 }] };
-  expect(result).toEqual({ version: 2, plansByDeviceId: { task: {
-    marker: 1, commitment: expectedRevision, original: expectedRevision, latest: expectedRevision,
-    history: [expectedRevision],
-  } } });
-});
-
-// Legacy allocation clipped the last bucket to a 07:30 deadline and stored it
-// as the 07:00 hour. Ending it at 08:00 would leave a floor no live plan can
-// cover, so the task would keep its old commitment until the deadline.
-it('ends a legacy hour at the task deadline when the deadline falls inside it', () => {
-  const sevenMs = 7 * 3_600_000;
-  const deadlineAtMs = sevenMs + 1_800_000;
-  const revision = { hours: [
-    { startsAtMs: sevenMs - 3_600_000, plannedKWh: 2 },
-    { startsAtMs: sevenMs, plannedKWh: 1 },
-  ] };
-  const result = normalizeDeferredObjectiveActivePlansShape({
-    version: 1,
-    plansByDeviceId: { task: { marker: 1, deadlineAtMs, commitment: revision, original: revision, latest: revision } },
-  }, runtimeLike);
-  const expectedRevision = { hours: [
-    { startsAtMs: sevenMs - 3_600_000, plannedKWh: 2, endsAtMs: sevenMs },
-    { startsAtMs: sevenMs, plannedKWh: 1, endsAtMs: deadlineAtMs },
-  ] };
-  expect(result).toEqual({ version: 2, plansByDeviceId: { task: {
-    marker: 1, deadlineAtMs, commitment: expectedRevision, original: expectedRevision, latest: expectedRevision,
-  } } });
+  // Legacy allocation clipped the last bucket to a 07:30 deadline and stored it
+  // as the 07:00 hour. Ending it at 08:00 would leave a floor no live plan can
+  // cover, so the task would keep its old commitment until the deadline.
+  it('ends a legacy hour at the task deadline when the deadline falls inside it', () => {
+    const sevenMs = 7 * 3_600_000;
+    const deadlineAtMs = sevenMs + 1_800_000;
+    const revision = { hours: [
+      { startsAtMs: sevenMs - 3_600_000, plannedKWh: 2 },
+      { startsAtMs: sevenMs, plannedKWh: 1 },
+    ] };
+    expect(migrateLegacyRevisionIntervals(revision, deadlineAtMs)).toEqual({ hours: [
+      { startsAtMs: sevenMs - 3_600_000, plannedKWh: 2, endsAtMs: sevenMs },
+      { startsAtMs: sevenMs, plannedKWh: 1, endsAtMs: deadlineAtMs },
+    ] });
+  });
 });

@@ -4021,7 +4021,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       [{ breaksAvoided: 1, extraCost: 0, priceUnit: 42 }, false],
     ])('normalizes continuity cost independently of the commitment (%j)', (chargingContinuity, valid) => {
       const restored = normalizeDeferredObjectiveActivePlans({
-        version: 1, plansByDeviceId: { dev: basePlan({ chargingContinuity }) },
+        version: 2, plansByDeviceId: { dev: basePlan({ chargingContinuity }) },
       }).plansByDeviceId.dev;
       expect(restored?.original?.hours).toEqual(baseRevision.hours);
       expect(restored?.original?.chargingContinuity).toEqual(valid ? chargingContinuity : undefined);
@@ -4034,7 +4034,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         objectiveKind: 'energy',
         liveCompletion: { kind: 'device_idle' },
       };
-      const restored = normalizeDeferredObjectiveActivePlans({ version: 1, plansByDeviceId: { dev: plan } });
+      const restored = normalizeDeferredObjectiveActivePlans({ version: 2, plansByDeviceId: { dev: plan } });
       expect(restored.plansByDeviceId.dev?.liveCompletion).toEqual({ kind: 'unmet', status: 'at_risk' });
       expect(restored.plansByDeviceId.dev?.latest?.hours).toEqual(baseRevision.hours);
     });
@@ -4042,7 +4042,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     it.each([true, false, 'true', 1, null])('resolves continuity intent independently of the booking (%s)', (marker) => {
       const hours = [{ ...baseRevision.hours[0], keepCharging: marker }];
       const normalized = normalizeDeferredObjectiveActivePlans({
-        version: 1,
+        version: 2,
         plansByDeviceId: { dev: {
           ...basePlan({ hours }),
           commitment: { committedAtMs: HOUR_MS, hours },
@@ -4058,7 +4058,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it.each([true, false, undefined])('accepts the persisted budget contribution flag %s', (flag) => {
       const normalized = normalizeDeferredObjectiveActivePlans({
-        version: 1,
+        version: 2,
         plansByDeviceId: { dev: basePlan({ budgetContributedToShortfall: flag }) },
       });
       expect(normalized.plansByDeviceId.dev?.latest?.budgetContributedToShortfall).toBe(flag);
@@ -4067,7 +4067,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('rejects a malformed budget contribution flag', () => {
       const normalized = normalizeDeferredObjectiveActivePlans({
-        version: 1,
+        version: 2,
         plansByDeviceId: { dev: basePlan({ budgetContributedToShortfall: 'true' }) },
       });
       expect(normalized.plansByDeviceId.dev).toBeUndefined();
@@ -4078,7 +4078,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // so any persisted plan whose latest revision had been bootstrap→learned
       // refined was silently discarded on app restart.
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'rate_refined', kwhPerUnitSource: 'learned' }),
         },
@@ -4086,31 +4086,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       const normalized = normalizeDeferredObjectiveActivePlans(persisted);
       expect(normalized.plansByDeviceId.dev?.latest?.reason).toBe('rate_refined');
       expect(normalized.plansByDeviceId.dev?.latest?.kwhPerUnitSource).toBe('learned');
-    });
-
-    it('reads a plan stored before `targetValue` from its kind\'s own target column, once', () => {
-      const { targetValue: _targetValue, ...legacyEv } = basePlan();
-      const legacyHeater = {
-        ...legacyEv,
-        deviceId: 'heater',
-        objectiveKind: 'temperature',
-        targetTemperatureC: 65,
-        targetPercent: null,
-      };
-      const normalized = normalizeDeferredObjectiveActivePlans({
-        version: 1,
-        plansByDeviceId: {
-          dev: { ...legacyEv, targetTemperatureC: null, targetPercent: 60 },
-          heater: legacyHeater,
-          // No readable target: nothing to plan toward, dropped.
-          broken: { ...legacyEv, deviceId: 'broken', targetTemperatureC: null, targetPercent: null },
-        },
-      });
-      expect(normalized.plansByDeviceId.dev?.targetValue).toBe(60);
-      expect(normalized.plansByDeviceId.heater?.targetValue).toBe(65);
-      expect(normalized.plansByDeviceId.heater).not.toHaveProperty('targetTemperatureC');
-      expect(normalized.plansByDeviceId.heater).not.toHaveProperty('targetPercent');
-      expect(normalized.plansByDeviceId.broken).toBeUndefined();
     });
 
     it('accepts a persisted plan with a non-empty revision history', () => {
@@ -4121,7 +4096,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         reason: 'schedule_revised',
       };
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: { ...basePlan({ revision: 3, reason: 'schedule_revised' }), history: [historyEntry] },
         },
@@ -4133,7 +4108,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('accepts legacy persisted plans without a history field (treated as absent)', () => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'flow_card' }), // no `history` key
         },
@@ -4145,7 +4120,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('rejects a persisted plan whose history contains a malformed revision', () => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: {
             ...basePlan({ reason: 'flow_card' }),
@@ -4166,7 +4141,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // must accept it; otherwise restarts silently drop revisions that the
       // recorder is now emitting in the most common code path.
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'schedule_revised' }),
         },
@@ -4177,7 +4152,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('preserves a bootstrap-source revision', () => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'flow_card', kwhPerUnitSource: 'bootstrap' }),
         },
@@ -4188,7 +4163,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('accepts legacy revisions without a kwhPerUnitSource field', () => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'prices_revised' }),
         },
@@ -4202,7 +4177,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // Defensive: a corrupt persisted value should not bleed an unknown source
       // value into downstream typed code.
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'flow_card', kwhPerUnitSource: 'totally_invalid' }),
         },
@@ -4213,7 +4188,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('round-trips flat rateMean + speedMode on the latest revision', () => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'rate_refined', kwhPerUnitSource: 'learned', rateMean: 0.22, speedMode: 'auto' }),
         },
@@ -4225,7 +4200,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('accepts legacy revisions without rateMean / speedMode fields', () => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'flow_card', kwhPerUnitSource: 'learned' }),
         },
@@ -4239,7 +4214,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // A tampered enum must not reach the hero meta line's label map (where an
       // unknown key would render `undefined`).
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'flow_card', kwhPerUnitSource: 'learned', speedMode: 'turbo' }),
         },
@@ -4250,7 +4225,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('drops plans whose rateMean is non-numeric garbage', () => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'flow_card', kwhPerUnitSource: 'learned', rateMean: 'fast' }),
         },
@@ -4265,7 +4240,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // meaningless and would render garbage in the plan-inputs row, so the
       // validator must reject the whole plan rather than keep it.
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'flow_card', kwhPerUnitSource: 'learned', rateMean }),
         },
@@ -4279,7 +4254,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // gated on `source !== null`). A payload with `speedMode` but no source
       // was never produced by this app — treat it as tampered.
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'flow_card', speedMode: 'auto' }),
         },
@@ -4293,7 +4268,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // short-circuited, so a persisted `rateMean` always travels with its
       // resolving source. Reject the inconsistent shape.
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ reason: 'flow_card', rateMean: 0.22 }),
         },
@@ -4304,7 +4279,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('round-trips initialPlanningSpeedKw + initialEstimatedDurationText on the plan', () => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: {
             ...basePlan({ reason: 'flow_card' }),
@@ -4327,7 +4302,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         ],
       };
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: {
             ...basePlan({ reason: 'flow_card' }),
@@ -4348,7 +4323,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         plannedAdmissionPowerKw: 2,
       }];
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: {
             ...basePlan({
@@ -4391,7 +4366,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       }],
     ])('drops a persisted plan with %s', (_label, revisionOverrides) => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: { dev: basePlan(revisionOverrides) },
       };
       expect(normalizeDeferredObjectiveActivePlans(persisted).plansByDeviceId.dev).toBeUndefined();
@@ -4425,7 +4400,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // the recorder resubmits what it loaded, so an unvalidated legacy value
       // would otherwise be written back out on every dirty flush.
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: basePlan({ devicePriority: Number.POSITIVE_INFINITY } as never),
         },
@@ -4448,7 +4423,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       'objective_delivery_restricted', 'objective_device_left_off',
     ])('loads a plan carrying the retired `%s` without it', (retiredCode) => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: { dev: { ...basePlan(), diagnosticReasonCode: retiredCode } },
       };
       const plan = normalizeDeferredObjectiveActivePlans(persisted).plansByDeviceId.dev;
@@ -4476,7 +4451,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // would force every consumer to invent its own fallback, so reject it at
       // the persistence boundary instead.
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: {
             ...basePlan({ reason: 'flow_card' }),
@@ -4494,7 +4469,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it('drops a plan whose initialPlanningSpeedKw is non-positive', () => {
       const persisted = {
-        version: 1,
+        version: 2,
         plansByDeviceId: {
           dev: {
             ...basePlan({ reason: 'flow_card' }),
@@ -4516,7 +4491,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     describe('v2.9 field hardening', () => {
       it('drops a plan whose revision planStatus is an unknown string', () => {
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({ reason: 'flow_card', planStatus: 'bogus_status' }),
           },
@@ -4531,7 +4506,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
           reason: 'flow_card' as const,
         };
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: {
               ...basePlan(),
@@ -4546,7 +4521,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
       it('drops a plan whose revision energyNeededKWh is NaN', () => {
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({ reason: 'flow_card', energyNeededKWh: Number.NaN }),
           },
@@ -4561,7 +4536,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
           reason: 'flow_card' as const,
         };
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: {
               ...basePlan(),
@@ -4576,7 +4551,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
       it('drops a plan whose revision energyExpectedKWh is negative', () => {
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({ reason: 'flow_card', energyExpectedKWh: -0.1 }),
           },
@@ -4587,7 +4562,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
       it('drops a plan whose revision energyExpectedKWh is NaN', () => {
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({ reason: 'flow_card', energyExpectedKWh: Number.NaN }),
           },
@@ -4601,7 +4576,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         // smaller than the buffered figure (variance buffer scenarios). Must
         // round-trip cleanly so the UI can render the `expected…planned` range.
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({
               reason: 'flow_card',
@@ -4620,7 +4595,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         // carry it, and nothing reads it — so the seam must load the plan
         // rather than drop a live commitment over an unread key.
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({
               reason: 'schedule_revised',
@@ -4635,7 +4610,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
       it('drops a plan whose provenance displayConfidence is an unknown band', () => {
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: {
               ...basePlan({ reason: 'flow_card' }),
@@ -4656,7 +4631,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
       it('accepts provenance whose displayConfidence is a known band', () => {
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: {
               ...basePlan({ reason: 'flow_card' }),
@@ -4679,7 +4654,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
       it('accepts provenance whose displayConfidence is null (bootstrap path)', () => {
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: {
               ...basePlan({ reason: 'flow_card' }),
@@ -4706,7 +4681,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         // field is absent on the persisted shape, which is the byte-stable
         // pre-v2.9 production write.
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: {
               ...basePlan({ reason: 'flow_card' }),
@@ -4732,7 +4707,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
       it('accepts a revision with a valid floorShortfallCause enum value', () => {
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({
               reason: 'schedule_revised',
@@ -4755,7 +4730,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         // literal; treats everything else as device-side recourse), so a
         // string-typed unknown lands safely.
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({
               reason: 'flow_card',
@@ -4775,7 +4750,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         // pattern to the `kwhPerUnitSource: 'totally_invalid'` case above
         // for the non-string branch only.
         const buildPersisted = (cause: unknown) => ({
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({
               reason: 'flow_card',
@@ -4799,7 +4774,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         // not carry it. The consumer falls back to the count-based heuristic
         // when absent — silent acceptance is the byte-stable pre-field shape.
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: basePlan({ reason: 'flow_card' }),
           },
@@ -4815,7 +4790,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         // schedule_revised cycle (energyExpectedKWh < energyNeededKWh,
         // displayConfidence set).
         const persisted = {
-          version: 1,
+          version: 2,
           plansByDeviceId: {
             dev: {
               ...basePlan({
