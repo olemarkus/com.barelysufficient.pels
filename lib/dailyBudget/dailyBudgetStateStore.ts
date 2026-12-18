@@ -47,6 +47,13 @@ CREATE TABLE IF NOT EXISTS daily_budget_state_fields (
 ) WITHOUT ROWID;
 `;
 
+/**
+ * Fields earlier versions stored that the state no longer has: `profile`, the
+ * single learned profile that `profileUncontrolled` and `profileControlled`
+ * replaced in 1.13.0.
+ */
+const RETIRED_FIELDS: ReadonlySet<string> = new Set(['profile']);
+
 const prepareStatements = (db: UserdataDatabase) => ({
   upsert: db.prepare('INSERT INTO daily_budget_state_fields (key, value_json) VALUES (?, ?) '
     + 'ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json'),
@@ -72,10 +79,17 @@ export const createDailyBudgetStateStore = (db: UserdataDatabase): DailyBudgetSt
   const s = prepareStatements(db);
   let held: Held | null = null;
 
-  /** Runs inside a transaction: an unparseable row is deleted as it is read. */
+  /**
+   * Runs inside a transaction: an unparseable row, or a field the state no
+   * longer has, is deleted as it is read.
+   */
   const load = (): Record<string, unknown> | null => {
     const rows = s.load.all() as Array<{ key: string; value_json: string }>;
     const fields = Object.fromEntries(rows.flatMap((row) => {
+      if (RETIRED_FIELDS.has(row.key)) {
+        s.remove.run(row.key);
+        return [];
+      }
       const value = parseJsonRow(row.value_json);
       if (value !== undefined) return [[row.key, value] as const];
       storeLogger.error({ event: 'daily_budget_state_row_quarantined', key: row.key });

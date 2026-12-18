@@ -147,12 +147,10 @@ const buildDayWeights = (hourlyTotals: HourlyTotals, totals: LearningTotals): Da
   dayControlledWeights: totals.totalControlledKWh > 0 ? normalizeWeights(hourlyTotals.hourlyControlled) : null,
 });
 
-/** How many days the profile has learned from, whichever field of the state carries the count. */
+/** How many days the profile has learned from. */
 export const resolveProfileSampleCount = (state: DailyBudgetState): number => Math.max(
   0,
-  typeof state.profileSampleCount === 'number'
-    ? state.profileSampleCount
-    : (state.profile?.sampleCount ?? 0),
+  typeof state.profileSampleCount === 'number' ? state.profileSampleCount : 0,
 );
 
 const resolveProfileSplitSampleCount = (state: DailyBudgetState): number => Math.max(

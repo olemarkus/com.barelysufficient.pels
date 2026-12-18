@@ -110,11 +110,7 @@ export class DailyBudgetManager {
    * array would silently break that skip path.
    */
   exportState(): DailyBudgetState {
-    const state = { ...this.state };
-    if (typeof state.profileSampleCount === 'number' && state.profile) state.profile = {
-      ...state.profile, sampleCount: state.profileSampleCount,
-    };
-    return state;
+    return { ...this.state };
   }
   resetLearning(): void {
     this.state = resetDailyBudgetLearningState(this.state, DEFAULT_PROFILE);

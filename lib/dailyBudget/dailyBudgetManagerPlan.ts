@@ -187,7 +187,6 @@ export function logDailyBudgetPlanDebug(params: {
       profileDefaultWeights: summarizeNumericArray(defaultProfile),
       profileLearnedWeights: summarizeNumericArray(learnedWeights),
       profileEffectiveWeights: summarizeNumericArray(combinedWeights),
-      profileWeightsCombined: summarizeNumericArray(state.profile?.weights),
       profileWeightsUncontrolled: summarizeNumericArray(state.profileUncontrolled?.weights),
       profileWeightsControlled: summarizeNumericArray(state.profileControlled?.weights),
       profileControlledShare: profileMeta.controlledShare,

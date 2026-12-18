@@ -375,7 +375,7 @@ describe('daily budget planning', () => {
     const dayStart = getDateKeyStartMs(dateKey, TZ);
 
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights([0.5, 0.5, ...Array.from({ length: 22 }, () => 0)]),
         sampleCount: 14,
       },
@@ -405,7 +405,7 @@ describe('daily budget planning', () => {
     }));
     expect(payload.meta.profileDefaultWeights.sum).toBeCloseTo(1, 10);
     expect(payload.meta.profileDefaultWeights.mean).toBeCloseTo(1 / 24, 10);
-    expect(payload.meta.profileWeightsCombined).toEqual({
+    expect(payload.meta.profileWeightsUncontrolled).toEqual({
       length: 24,
       min: 0,
       max: 0.5,
@@ -429,7 +429,7 @@ describe('daily budget planning', () => {
     const now = dayStart + 30 * 60 * 1000;
     const bucketKey = new Date(dayStart).toISOString();
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights([0.5, 0.5, ...Array.from({ length: 22 }, () => 0)]),
         sampleCount: 14,
       },
@@ -455,7 +455,7 @@ describe('daily budget planning', () => {
     const now = dayStart + 30 * 60 * 1000;
     const bucketKey = new Date(dayStart).toISOString();
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights([0.5, 0.5, ...Array.from({ length: 22 }, () => 0)]),
         sampleCount: 14,
       },
@@ -484,7 +484,7 @@ describe('daily budget planning', () => {
     const now = dayStart + 30 * 60 * 1000;
     const bucketKey = new Date(dayStart).toISOString();
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights([0.5, 0.5, ...Array.from({ length: 22 }, () => 0)]),
         sampleCount: 14,
       },
@@ -514,7 +514,7 @@ describe('daily budget planning', () => {
     const now = dayStart + 10 * 60 * 1000;
     const bucketKey = new Date(dayStart).toISOString();
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights([0.5, 0.5, ...Array.from({ length: 22 }, () => 0)]),
         sampleCount: 14,
       },
@@ -562,7 +562,7 @@ describe('daily budget planning', () => {
       plannedGrossUncontrolledKWh: previousGross,
       plannedControlledKWh: Array.from({ length: 24 }, () => 0.8),
       lastPlanBucketStartUtcMs: dayStart,
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights(Array.from({ length: 24 }, () => 1)),
         sampleCount: 14,
       },
@@ -600,7 +600,7 @@ describe('daily budget planning', () => {
       plannedUncontrolledKWh: Array.from({ length: 24 }, () => 0.2),
       plannedControlledKWh: Array.from({ length: 24 }, () => 0.8),
       lastPlanBucketStartUtcMs: dayStart,
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights(Array.from({ length: 24 }, () => 1)),
         sampleCount: 14,
       },
@@ -643,7 +643,7 @@ describe('daily budget planning', () => {
       plannedUncontrolledKWh: Array.from({ length: 24 }, () => 0.2),
       plannedControlledKWh: Array.from({ length: 24 }, () => 0.8),
       lastPlanBucketStartUtcMs: dayStart,
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights(Array.from({ length: 24 }, () => 1)),
         sampleCount: 14,
       },
@@ -690,7 +690,7 @@ describe('daily budget planning', () => {
       plannedUncontrolledKWh: Array.from({ length: 24 }, () => 0.2),
       plannedControlledKWh: Array.from({ length: 24 }, () => 0.8),
       lastPlanBucketStartUtcMs: dayStart,
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights(Array.from({ length: 24 }, () => 1)),
         sampleCount: 14,
       },
@@ -756,7 +756,7 @@ describe('daily budget planning', () => {
       dateKey,
       dayStartUtcMs: dayStart,
       plannedKWh: previousPlan,
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights(Array.from({ length: 24 }, () => 1)),
         sampleCount: 14,
       },
@@ -785,7 +785,7 @@ describe('daily budget planning', () => {
     const bucketKey = new Date(dayStart).toISOString();
 
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights([0.5, 0.5, ...Array.from({ length: 22 }, () => 0)]),
         sampleCount: 14,
       },
@@ -1601,7 +1601,7 @@ describe('daily budget exceeded state', () => {
     const nextBucketKey = new Date(dayStart + 60 * 60 * 1000).toISOString();
 
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights([0.5, 0.5, ...Array.from({ length: 22 }, () => 0)]),
         sampleCount: 14,
       },
@@ -1651,7 +1651,7 @@ describe('daily budget exceeded state', () => {
     const bucketKey = (index: number) => new Date(dayStart + index * hour).toISOString();
 
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights([0.4, 0.4, 0.2, ...Array.from({ length: 21 }, () => 0)]),
         sampleCount: 14,
       },
@@ -1722,7 +1722,7 @@ describe('daily budget exceeded state', () => {
     const bucketKey = (index: number) => new Date(dayStart + index * hour).toISOString();
 
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights([0.4, 0.4, 0.2, ...Array.from({ length: 21 }, () => 0)]),
         sampleCount: 14,
       },
@@ -1834,7 +1834,7 @@ describe('daily budget exceeded state', () => {
       plannedKWh: previousPlan,
       frozen: true,
       lastPlanBucketStartUtcMs: dayStart,
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights(profileWeights),
         sampleCount: 14,
       },
@@ -1883,7 +1883,7 @@ describe('daily budget profile learning math', () => {
     manager.loadState({
       dateKey: PREVIOUS_DATE_KEY,
       dayStartUtcMs: previousStart,
-      profile: {
+      profileUncontrolled: {
         weights: buildDefaultProfile(),
         sampleCount: 0,
       },
@@ -1915,7 +1915,7 @@ describe('daily budget profile learning math', () => {
     manager.loadState({
       dateKey: PREVIOUS_DATE_KEY,
       dayStartUtcMs: getDateKeyStartMs(PREVIOUS_DATE_KEY, TZ),
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights(initialWeights),
         sampleCount: 4,
       },
@@ -1953,7 +1953,7 @@ describe('daily budget profile learning math', () => {
     manager.loadState({
       dateKey: PREVIOUS_DATE_KEY,
       dayStartUtcMs: getDateKeyStartMs(PREVIOUS_DATE_KEY, TZ),
-      profile: {
+      profileUncontrolled: {
         weights: evenWeights,
         sampleCount: 9,
       },
@@ -2001,7 +2001,7 @@ describe('daily budget plan allocation math', () => {
     // Profile with weights concentrated in first 3 hours: [0.5, 0.3, 0.2]
     const weights = [0.5, 0.3, 0.2, ...Array.from({ length: 21 }, () => 0)];
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights(weights),
         sampleCount: 14,
       },
@@ -2030,7 +2030,7 @@ describe('daily budget plan allocation math', () => {
     // Profile wants 80% in first hour (8 kWh) but cap is 2 kWh
     const weights = [0.8, 0.1, 0.1, ...Array.from({ length: 21 }, () => 0)];
     manager.loadState({
-      profile: {
+      profileUncontrolled: {
         weights: normalizeWeights(weights),
         sampleCount: 14,
       },
@@ -2076,7 +2076,7 @@ describe('daily budget plan allocation math', () => {
       dateKey: '2024-01-15',
       dayStartUtcMs: dayStart,
       plannedKWh: previousPlan,
-      profile: {
+      profileUncontrolled: {
         weights: flatWeights,
         sampleCount: 14,
       },

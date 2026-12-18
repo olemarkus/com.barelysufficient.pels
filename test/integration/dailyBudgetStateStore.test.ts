@@ -60,6 +60,17 @@ describe('dailyBudgetStateStore', () => {
     expect(createDailyBudgetStateStore(db).read()).toEqual(rest);
   });
 
+  it('deletes the single learned profile earlier versions stored, and keeps the rest', () => {
+    const { db, store } = open();
+    store.write({ ...TODAY_PLAN, ...learned(12, 1 / 24) });
+    db.prepare('INSERT INTO daily_budget_state_fields (key, value_json) VALUES (?, ?)')
+      .run('profile', JSON.stringify({ weights: hourly(1 / 24), sampleCount: 12 }));
+
+    expect(createDailyBudgetStateStore(db).read()).toEqual({ ...TODAY_PLAN, ...learned(12, 1 / 24) });
+    const keys = db.prepare('SELECT key FROM daily_budget_state_fields').all() as Array<{ key: string }>;
+    expect(keys.map(({ key }) => key)).not.toContain('profile');
+  });
+
   it('reads rows that parse but make no daily-budget state as null, and the next write replaces them', () => {
     const { db, store } = open();
     store.write({ ...TODAY_PLAN, ...learned(12, 1 / 24) });

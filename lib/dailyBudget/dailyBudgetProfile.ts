@@ -29,36 +29,12 @@ const buildFallbackProfile = (defaultProfile: number[]) => ({
   sampleCount: 0,
 });
 
-const isValidProfile = (profile?: DailyBudgetState['profile']): profile is DailyBudgetProfile => (
+const isValidProfile = (profile?: DailyBudgetProfile): profile is DailyBudgetProfile => (
   Boolean(profile)
   && Array.isArray(profile?.weights)
   && profile.weights.length === 24
   && typeof profile.sampleCount === 'number'
 );
-
-const migrateLegacyProfile = (
-  state: DailyBudgetState,
-  defaultProfile: number[],
-): DailyBudgetState | null => {
-  if (state.profileUncontrolled || !state.profile) return null;
-  return {
-    ...state,
-    profileUncontrolled: {
-      weights: [...state.profile.weights],
-      sampleCount: state.profile.sampleCount ?? 0,
-    },
-    profileControlled: isValidProfile(state.profileControlled)
-      ? state.profileControlled
-      : buildFallbackProfile(defaultProfile),
-    profileControlledShare: typeof state.profileControlledShare === 'number' ? state.profileControlledShare : 0,
-    profileSampleCount: typeof state.profileSampleCount === 'number'
-      ? state.profileSampleCount
-      : (state.profile.sampleCount ?? 0),
-    profileSplitSampleCount: typeof state.profileSplitSampleCount === 'number'
-      ? state.profileSplitSampleCount
-      : 0,
-  };
-};
 
 const resolveProfileUncontrolled = (
   state: DailyBudgetState,
@@ -80,8 +56,7 @@ const resolveControlledShare = (state: DailyBudgetState): number => (
 
 export const getProfileSampleCount = (state: DailyBudgetState): number => {
   if (typeof state.profileSampleCount === 'number') return state.profileSampleCount;
-  if (typeof state.profileUncontrolled?.sampleCount === 'number') return state.profileUncontrolled.sampleCount;
-  return state.profile?.sampleCount ?? 0;
+  return state.profileUncontrolled?.sampleCount ?? 0;
 };
 
 export const getProfileSplitSampleCount = (state: DailyBudgetState): number => (
@@ -113,11 +88,6 @@ export const ensureDailyBudgetProfile = (
   state: DailyBudgetState,
   defaultProfile: number[],
 ): { state: DailyBudgetState; changed: boolean } => {
-  const migrated = migrateLegacyProfile(state, defaultProfile);
-  if (migrated) {
-    return { state: migrated, changed: true };
-  }
-
   const next = {
     profileUncontrolled: resolveProfileUncontrolled(state, defaultProfile),
     profileControlled: resolveProfileControlled(state, defaultProfile),

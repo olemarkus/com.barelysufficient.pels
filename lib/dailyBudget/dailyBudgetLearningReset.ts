@@ -12,6 +12,5 @@ export const resetDailyBudgetLearningState = (
   profileSampleCount: 0,
   profileSplitSampleCount: 0,
   ...emptyObservedHourlyStats(),
-  profile: undefined,
   frozen: false,
 });

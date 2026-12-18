@@ -39,7 +39,6 @@ export type DailyBudgetState = Partial<ObservedHourlyStats> & {
    * day that runs under it, since each hour's unused share is offered again later.
    */
   closedDayBudget?: { dateKey: string; dailyBudgetKWh: number };
-  profile?: DailyBudgetProfile;
   profileUncontrolled?: DailyBudgetProfile;
   profileControlled?: DailyBudgetProfile;
   profileControlledShare?: number;
