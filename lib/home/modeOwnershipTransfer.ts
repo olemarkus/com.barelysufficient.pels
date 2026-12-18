@@ -27,7 +27,7 @@ export type ModeTargetOwnershipRead =
   | { state: 'present'; owners: Record<string, HomeId> }
   | { state: 'suspect' };
 
-/** The store port. `setup/homeRuntime/homeModeOwnershipStore.ts` implements it on `homey.settings`. */
+/** The store port. `lib/home/modeTargetOwnershipStore.ts` implements it on `homey.settings`. */
 export type ModeTargetOwnershipStore = {
   read: () => ModeTargetOwnershipRead;
   write: (owners: ReadonlyMap<string, HomeId>) => boolean;

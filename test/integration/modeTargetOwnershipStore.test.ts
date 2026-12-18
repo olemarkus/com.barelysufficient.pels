@@ -6,15 +6,11 @@ import {
   it,
   vi,
 } from 'vitest';
-import type Homey from 'homey';
-import {
-  MODE_TARGET_OWNERSHIP_STATE,
-  MODE_TARGET_OWNERSHIP_STATE_INITIALIZED,
-} from '../../lib/utils/settingsKeys';
-import { HomeModeOwnershipStore } from '../../setup/homeRuntime/homeModeOwnershipStore';
+import { MODE_TARGET_OWNERSHIP_STATE } from '../../lib/utils/settingsKeys';
+import { HomeModeOwnershipStore } from '../../lib/home/modeTargetOwnershipStore';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
 
-const settings = (mockHomeyInstance as unknown as Homey.App['homey']).settings;
+const { settings } = mockHomeyInstance;
 
 describe('HomeModeOwnershipStore', () => {
   beforeEach(() => {
@@ -29,16 +25,28 @@ describe('HomeModeOwnershipStore', () => {
     expect(new HomeModeOwnershipStore(settings).read()).toEqual({ state: 'unwritten' });
   });
 
+  it('reads a key the key list does not name as unwritten', () => {
+    settings.set('operating_mode', 'Home');
+
+    expect(new HomeModeOwnershipStore(settings).read()).toEqual({ state: 'unwritten' });
+  });
+
   it.each([
     ['throws', () => { throw new Error('settings unavailable'); }],
     ['answers malformed', () => 'not-a-list'],
-  ])('reads absent keys as suspect when the key list %s', (_label, getKeys) => {
+  ])('reads an absent key as suspect when the key list %s', (_label, getKeys) => {
     vi.spyOn(settings, 'getKeys').mockImplementation(getKeys as unknown as typeof settings.getKeys);
 
     expect(new HomeModeOwnershipStore(settings).read()).toEqual({ state: 'suspect' });
   });
 
-  it('round-trips a validated ownership ledger', () => {
+  it('reads a listed key that answers empty as suspect', () => {
+    settings.set(MODE_TARGET_OWNERSHIP_STATE, null);
+
+    expect(new HomeModeOwnershipStore(settings).read()).toEqual({ state: 'suspect' });
+  });
+
+  it('round-trips a validated ownership ledger in one key', () => {
     settings.set('operating_mode', 'Home');
     const store = new HomeModeOwnershipStore(settings);
 
@@ -47,24 +55,7 @@ describe('HomeModeOwnershipStore', () => {
       state: 'present',
       owners: { heater: 'h_area' },
     });
-    expect(settings.get(MODE_TARGET_OWNERSHIP_STATE_INITIALIZED)).toEqual({ heater: 'h_area' });
-  });
-
-  it('fails closed on malformed durable state', () => {
-    settings.set(MODE_TARGET_OWNERSHIP_STATE_INITIALIZED, true);
-    settings.set(MODE_TARGET_OWNERSHIP_STATE, { heater: 'invalid:home' });
-
-    expect(new HomeModeOwnershipStore(settings).read()).toEqual({ state: 'suspect' });
-  });
-
-  it('recovers a marker-only interrupted first write', () => {
-    settings.set(MODE_TARGET_OWNERSHIP_STATE_INITIALIZED, { heater: 'h_area' });
-
-    expect(new HomeModeOwnershipStore(settings).read()).toEqual({
-      state: 'present',
-      owners: { heater: 'h_area' },
-    });
-    expect(settings.get(MODE_TARGET_OWNERSHIP_STATE)).toEqual({ heater: 'h_area' });
+    expect(settings.getKeys()).toEqual(['operating_mode', MODE_TARGET_OWNERSHIP_STATE]);
   });
 
   it.each([
@@ -73,7 +64,6 @@ describe('HomeModeOwnershipStore', () => {
     ['invalid owner', { heater: 'invalid:home' }],
     ['mixed validity', { heater: 'h_area', broken: 'invalid:home' }],
   ])('rejects a malformed %s ledger as a whole', (_label, value) => {
-    settings.set(MODE_TARGET_OWNERSHIP_STATE_INITIALIZED, true);
     settings.set(MODE_TARGET_OWNERSHIP_STATE, value);
 
     expect(new HomeModeOwnershipStore(settings).read()).toEqual({ state: 'suspect' });
@@ -86,7 +76,6 @@ describe('HomeModeOwnershipStore', () => {
       enumerable: true,
       value: 'main',
     });
-    settings.set(MODE_TARGET_OWNERSHIP_STATE_INITIALIZED, true);
     settings.set(MODE_TARGET_OWNERSHIP_STATE, value);
 
     expect(new HomeModeOwnershipStore(settings).read()).toEqual({ state: 'suspect' });
@@ -103,24 +92,16 @@ describe('HomeModeOwnershipStore', () => {
     expect(new HomeModeOwnershipStore(settings).read()).toEqual({ state: 'suspect' });
   });
 
-  it('writes the marker first and fails closed if the value write fails', () => {
+  it('reports a failed write and leaves the key unwritten', () => {
     settings.set('operating_mode', 'Home');
-    const originalSet = settings.set.bind(settings);
-    let failValueWrite = true;
-    vi.spyOn(settings, 'set').mockImplementation((key, value) => {
-      if (failValueWrite && key === MODE_TARGET_OWNERSHIP_STATE) throw new Error('write failed');
-      originalSet(key, value);
-    });
-    const store = new HomeModeOwnershipStore(settings);
+    vi.spyOn(settings, 'set').mockImplementation(() => { throw new Error('write failed'); });
 
-    expect(store.write(new Map([['heater', 'h_area']]))).toBe(false);
-    expect(settings.get(MODE_TARGET_OWNERSHIP_STATE_INITIALIZED)).toEqual({ heater: 'h_area' });
+    expect(new HomeModeOwnershipStore(settings).write(new Map([['heater', 'h_area']]))).toBe(false);
     expect(settings.getKeys()).not.toContain(MODE_TARGET_OWNERSHIP_STATE);
-    failValueWrite = false;
-    expect(store.read()).toEqual({
-      state: 'present',
-      owners: { heater: 'h_area' },
-    });
-    expect(settings.get(MODE_TARGET_OWNERSHIP_STATE)).toEqual({ heater: 'h_area' });
+  });
+
+  it('refuses to write an implausible ledger', () => {
+    expect(new HomeModeOwnershipStore(settings).write(new Map([['heater', 'invalid:home']]))).toBe(false);
+    expect(settings.getKeys()).not.toContain(MODE_TARGET_OWNERSHIP_STATE);
   });
 });

@@ -30,13 +30,9 @@ import type { PvForecastSourceSetting } from '../../../contracts/src/settingsUi/
  * Homey's forecast only while that forecast carries useful forward energy, and
  * serves the learned model otherwise), which is what a never-written key wants.
  *
- * This classifier does NOT distinguish a never-written key from a transient SDK
- * read miss, and it deliberately does not try. Distinguishing them needs a
- * SECOND READ, and this function is shared with the settings UI, which reads the
- * same bytes over the Homey API bridge and must never retry an SDK call it does
- * not make. The runtime resolves that ambiguity at its own read site
- * (`setup/pvForecastSourceSetting.ts`) by reading again, and holds the result —
- * see that file for why a held value is correct for this key.
+ * The runtime reads the key once at its own read site
+ * (`setup/pvForecastSourceSetting.ts`) and holds the result — see that file for
+ * why a held value is correct for this key.
  *
  * There is deliberately no write policy: the only writer is the settings UI's
  * select, whose options are the union itself.

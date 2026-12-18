@@ -23,6 +23,8 @@ describe('unsetRetiredSettingsKeys', () => {
     mockHomeyInstance.settings.set('external_off_holds', { version: 1, entriesByDeviceId: {} });
     mockHomeyInstance.settings.set('external_off_holds_initialized', true);
     mockHomeyInstance.settings.set('external_off_holds_perkey_migrated', true);
+    mockHomeyInstance.settings.set('device_home_assignments_initialized', true);
+    mockHomeyInstance.settings.set('mode_target_ownership_state_initialized', { heater: 'main' });
     mockHomeyInstance.settings.set('external_off_hold.heater', true);
     mockHomeyInstance.settings.set('managed_devices', { heater: true });
 

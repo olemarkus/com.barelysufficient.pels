@@ -115,15 +115,15 @@ export type DeviceHomeAssignments = Record<string, HomeId>;
 
 /**
  * Discriminated read result for the home store ports. The three states exist
- * because Homey settings reads can transiently fail and `write()` is
+ * because a settings read can throw or answer junk and `write()` is
  * WHOLE-VALUE replacement — collapsing them into one empty value would let a
- * read-modify-write flow over one flaky read erase every sub-home/pin:
- * - `'unwritten'` — never written before (no written-before marker): a fresh
- *   install. Mutation flows may write freely.
+ * read-modify-write flow over one failed read erase every sub-home/pin:
+ * - `'unwritten'` — never written before: a fresh install. Mutation flows may
+ *   write freely.
  * - `'present'` — a plausible persisted blob was read and normalized.
  * - `'suspect'` — the persisted truth is unknown: the store was written
- *   before (marker set) but the blob read back absent, OR the blob was junk
- *   (implausible — regardless of marker), OR the read threw. Mutation
+ *   before (its key is listed, or the homes config's marker is set) but the
+ *   blob read back absent, OR the blob was junk, OR a read threw. Mutation
  *   (read-modify-write) flows MUST refuse to write on `'suspect'` and retry
  *   on a later read instead.
  * Rationale: notes/persisted-settings-state.md.
@@ -146,9 +146,9 @@ export type HomesStore = {
 
 /**
  * Store port for {@link DeviceHomeAssignments} (implemented in
- * `lib/home/homeRegistryStore.ts`). `write` replaces the WHOLE persisted value
- * and marks the store written-before; mutation flows MUST refuse to write
- * when `read()` returned `{state: 'suspect'}` — see {@link HomeStoreReadResult}.
+ * `lib/home/homeRegistryStore.ts`). `write` replaces the WHOLE persisted
+ * value; mutation flows MUST refuse to write when `read()` returned
+ * `{state: 'suspect'}` — see {@link HomeStoreReadResult}.
  */
 export type DeviceHomeAssignmentsStore = {
   read(): HomeStoreReadResult<DeviceHomeAssignments>;
