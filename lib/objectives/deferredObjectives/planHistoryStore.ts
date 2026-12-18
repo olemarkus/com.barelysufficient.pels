@@ -2,8 +2,7 @@
  * The smart-task plan history's rows in the userdata database, behind the
  * load/save seam the recorder persists through.
  *
- * History holds up to 30 finalized runs per origin class. Older builds kept
- * them in v4 and v5 settings blobs. The database stores one row per run id,
+ * History holds up to 30 finalized runs per origin class. The database stores one row per run id,
  * so finalizing a run writes only the new row and removes the one it displaced.
  * Reads validate each row, upgrade legacy records in place and delete malformed
  * rows without discarding valid siblings. An empty store returns null.
@@ -14,27 +13,11 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../../logging/logger';
-import type { SettingsPort } from '../../ports/homeyRuntime';
-import {
-  hasLegacyImportMark,
-  importLegacySettingsKey,
-  isLegacySettingsKeyListed,
-  type LegacyImportResult,
-  writeLegacyImportMark,
-} from '../../store/legacySettingsImport';
 import { createJsonRowTable, parseJsonRow, sameJson } from '../../store/jsonRowTable';
 import type { UserdataDatabase } from '../../store/userdataDatabase';
-import { normalizeError } from '../../utils/errorUtils';
-import {
-  DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED,
-  DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING,
-  DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING,
-} from '../../utils/settingsKeys';
-import { capPlanHistoryEntries } from './planHistoryEntries';
 import {
   DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
   parseDeferredObjectivePlanHistory,
-  salvagePlanHistory,
 } from './planHistorySettings';
 import { historyKey } from './goalRun';
 import {
@@ -52,14 +35,6 @@ export type PlanHistoryStore = {
   write(history: DeferredObjectivePlanHistoryV7): void;
   readMeteredDelivery(): PersistedMeteredDeliveryState[];
   writeMeteredDelivery(states: readonly PersistedMeteredDeliveryState[]): void;
-};
-
-/** The store as this module builds it: the recorder's port, and the legacy import's, per legacy key. */
-export type PlanHistoryRepository = PlanHistoryStore & {
-  /** Whether the legacy settings `key` was imported into the store. Throws only on I/O. */
-  hasImportedLegacy(key: string): boolean;
-  /** {@link PlanHistoryStore.write} what the legacy `key`'s import made, and mark it, in one transaction. */
-  writeLegacyImport(key: string, history: DeferredObjectivePlanHistoryV7): void;
 };
 
 const SCHEMA = `
@@ -82,7 +57,7 @@ const heldOf = (history: DeferredObjectivePlanHistoryV7): Held => (
   new Map(history.entries.map((entry) => [entry.id, entry]))
 );
 
-export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryRepository => {
+export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryStore => {
   db.exec(SCHEMA);
   const s = prepareStatements(db);
   let held: Held | null = null;
@@ -155,91 +130,9 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryReposit
     write: (history) => {
       held = db.transaction(() => writeRows(history));
     },
-    hasImportedLegacy: (key) => hasLegacyImportMark(db, key),
-    writeLegacyImport: (key, history) => {
-      held = db.transaction(() => {
-        const next = writeRows(history);
-        writeLegacyImportMark(db, key);
-        return next;
-      });
-    },
     readMeteredDelivery: () => db.transaction(() => [...metered.read().values()]),
     writeMeteredDelivery: (states) => db.transaction(() => (
       metered.write(new Map(states.map((state) => [historyKey(state), state])))
     )),
   };
-};
-
-/**
- * The legacy blob's entries under the store's: every id the store has is the
- * newer truth, and the result keeps the recorder's rolling cap — the newest
- * entries by finalisation, as the recorder itself would trim.
- */
-const withLegacyUnder = (
-  stored: DeferredObjectivePlanHistoryV7,
-  legacy: DeferredObjectivePlanHistoryV7,
-): DeferredObjectivePlanHistoryV7 => {
-  const storedIds = new Set(stored.entries.map((entry) => entry.id));
-  const merged = [...stored.entries, ...legacy.entries.filter((entry) => !storedIds.has(entry.id))];
-  return {
-    version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
-    entries: capPlanHistoryEntries(merged),
-  };
-};
-
-const logImport = (key: string, result: LegacyImportResult): void => {
-  if (result.outcome === 'imported') {
-    storeLogger.info({ event: 'legacy_plan_history_imported', key });
-  } else if (result.outcome === 'retired') {
-    storeLogger.info({ event: 'legacy_plan_history_key_retired', key, reason: result.reason });
-  } else if (result.error === undefined) {
-    storeLogger.warn({ event: 'legacy_plan_history_import_deferred', key, reason: result.reason });
-  } else {
-    storeLogger.warn({
-      event: 'legacy_plan_history_import_deferred', key, reason: result.reason, err: normalizeError(result.error),
-    });
-  }
-};
-
-/**
- * The one-shot import of the legacy plan-history settings blobs into the
- * store runs at boot before the recorder loads. Import the v5 key before v4,
- * keeping existing records on duplicate ids, then unset both keys together
- * with the `_v5_initialized` marker. Rules and
- * their reasons: `lib/store/legacySettingsImport.ts`. Only each key's own
- * import mark retires it: the recorder drops entries by the rolling cap
- * alone, and runs finalized in one tick share a finalisation time, so
- * merging a blob again after an import whose unset failed could keep an
- * entry the cap retired and drop the one it kept, both of that time.
- */
-export const importLegacyPlanHistory = (settings: SettingsPort, store: PlanHistoryRepository): void => {
-  for (const key of [DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING, DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING]) {
-    if (isLegacySettingsKeyListed(settings, key) !== true) continue;
-    let dropped = 0;
-    const result = importLegacySettingsKey(settings, key, {
-      holds: () => store.hasImportedLegacy(key),
-      adopt: (raw) => {
-        const salvaged = salvagePlanHistory(raw);
-        if (salvaged === null) return false;
-        const stored = store.read();
-        const merged = stored === null ? salvaged.snapshot : withLegacyUnder(stored, salvaged.snapshot);
-        store.writeLegacyImport(key, merged);
-        dropped = salvaged.dropped;
-        return true;
-      },
-    });
-    if (result.outcome === 'imported' && dropped > 0) {
-      storeLogger.error({ event: 'legacy_plan_history_import_salvaged', key, dropped });
-    }
-    logImport(key, result);
-  }
-  // The marker only ever said "the `_v5` key has been written once"; with
-  // the key gone it says nothing. Best-effort, like every unset here.
-  if (isLegacySettingsKeyListed(settings, DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED) !== true) return;
-  if (isLegacySettingsKeyListed(settings, DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING) !== false) return;
-  try {
-    settings.unset(DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED);
-  } catch {
-    /* retried next boot */
-  }
 };

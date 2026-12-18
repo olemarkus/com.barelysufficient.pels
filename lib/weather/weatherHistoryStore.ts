@@ -19,23 +19,9 @@
  * costs the rows around it nor lingers to be re-logged on every boot.
  */
 import type { WeatherDailyRecord, WeatherHistoryState } from '../../packages/contracts/src/weatherAdvisorTypes';
-import { getLogger } from '../logging/logger';
-import type { SettingsPort } from '../ports/homeyRuntime';
-import {
-  hasLegacyImportMark,
-  importLegacySettingsKey,
-  isLegacySettingsKeyListed,
-  type MarkedLegacyImport,
-  writeLegacyImportMark,
-} from '../store/legacySettingsImport';
 import { createJsonRowTable } from '../store/jsonRowTable';
 import type { UserdataDatabase } from '../store/userdataDatabase';
-import { normalizeError } from '../utils/errorUtils';
-import { WEATHER_HISTORY_STATE } from '../utils/settingsKeys';
-import { normalizeWeatherHistoryState } from './weatherHistory';
-import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
-const storeLogger = getLogger('weather/history-store');
 
 /**
  * Port over the persisted weather history. The collector receives this typed
@@ -49,10 +35,7 @@ export type WeatherHistoryStore = {
   write(state: WeatherHistoryState): void;
 };
 
-/** The store as this module builds it: the collector's port, and the legacy import's. */
-export type WeatherHistoryRepository = WeatherHistoryStore & MarkedLegacyImport<WeatherHistoryState>;
-
-export const createWeatherHistoryStore = (db: UserdataDatabase): WeatherHistoryRepository => {
+export const createWeatherHistoryStore = (db: UserdataDatabase): WeatherHistoryStore => {
   const days = createJsonRowTable(
     db, 'weather_history_days', ['date_key', 'record_json'], (record) => record as WeatherDailyRecord,
   );
@@ -69,62 +52,5 @@ export const createWeatherHistoryStore = (db: UserdataDatabase): WeatherHistoryR
       return { ...Object.fromEntries(stored), records };
     }),
     write: (state) => db.transaction(() => writeRows(state)),
-    hasImportedLegacy: () => hasLegacyImportMark(db, WEATHER_HISTORY_STATE),
-    writeLegacyImport: (state) => db.transaction(() => {
-      writeRows(state);
-      writeLegacyImportMark(db, WEATHER_HISTORY_STATE);
-    }),
   };
-};
-
-/**
- * The legacy blob UNDER what the store holds: every day the store already has
- * and every field it owns are the newer truth (a boot whose import deferred
- * let the collector write since), and the blob only fills in the days the
- * store lacks. Not the collector's recovery merge, whose recovered side is
- * the authoritative one — here that side is the store.
- */
-const withLegacyUnder = (stored: WeatherHistoryState, legacy: WeatherHistoryState): WeatherHistoryState => {
-  const storedDays = new Set(stored.records.map((record) => record.dateKey));
-  const records = [...stored.records, ...legacy.records.filter((record) => !storedDays.has(record.dateKey))]
-    .sort((a, b) => compareTextByCodeUnits(a.dateKey, b.dateKey));
-  return { ...legacy, ...stored, records };
-};
-
-/**
- * The one-shot import of the legacy `weather_history_state` settings blob
- * into the store, run at boot before the collector starts. Rules and their
- * reasons: `lib/store/legacySettingsImport.ts`. The blob goes UNDER whatever
- * the store already holds: a boot whose import deferred lets the collector
- * write the days since, and the next boot's import must keep both — the two
- * years of records from the blob, the new days and every store-owned field
- * from the store. Only the import's own mark retires the key: the blob fills
- * every field the store lacks, so merging it again after an import whose
- * unset failed would bring back what the collector has dropped since, such
- * as the fit and the budget pressure a meter switch strips
- * (`stripMeterScopeDerivedState`).
- */
-export const importLegacyWeatherHistory = (settings: SettingsPort, store: WeatherHistoryRepository): void => {
-  if (isLegacySettingsKeyListed(settings, WEATHER_HISTORY_STATE) !== true) return;
-  const result = importLegacySettingsKey(settings, WEATHER_HISTORY_STATE, {
-    holds: () => store.hasImportedLegacy(),
-    adopt: (raw) => {
-      const legacy = normalizeWeatherHistoryState(raw);
-      if (legacy === null) return false;
-      const stored = normalizeWeatherHistoryState(store.read());
-      store.writeLegacyImport(stored === null ? legacy : withLegacyUnder(stored, legacy));
-      return true;
-    },
-  });
-  if (result.outcome === 'imported') {
-    storeLogger.info({ event: 'legacy_weather_history_imported' });
-  } else if (result.outcome === 'retired') {
-    storeLogger.info({ event: 'legacy_weather_history_key_retired', reason: result.reason });
-  } else {
-    storeLogger.warn({
-      event: 'legacy_weather_history_import_deferred',
-      reason: result.reason,
-      ...(result.error === undefined ? {} : { err: normalizeError(result.error) }),
-    });
-  }
 };

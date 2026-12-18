@@ -93,9 +93,8 @@ export type BudgetHistoryReader = {
 /**
  * The diagnostics reads over the weather collector's OWN store instances
  * (`WeatherCollector.budgetHistory`), so the collector stays the stores' only
- * holder: no second store is built per request, and the one-shot legacy import
- * the app's store ran at construction is the history these reads see. Reads
- * the persisted rows, so it answers while the collector is stopped or disabled.
+ * holder: no second store is built per request. Reads the persisted rows, so
+ * it answers while the collector is stopped or disabled.
  */
 export const createBudgetHistoryReader = (deps: WeatherCollectorDeps): BudgetHistoryReader => ({
   readDays: (query) => readBudgetDailyHistory(deps.store, query, deps.getNowMs(), deps.getTimeZone()),

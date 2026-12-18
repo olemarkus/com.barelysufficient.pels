@@ -119,11 +119,10 @@ export const resolveSteppedLoadPlanningPowerKw = (
  * - `model: <anything else>` → REJECTED, even with a perfectly good ladder
  *
  * The third case is not hypothetical. Homey's app-setting endpoint lets an
- * external writer PUT a JSON-encoded `device_control_profiles` map (see
- * `parseSettingRecord` in `setup/steppedProfileRepair.ts`), and a foreign-tagged
- * entry that parsed here would be rewritten WITHOUT its tag by the repair pass,
- * pass the boot guard, and then be selected as a device's effective stepped
- * profile by the device owner — i.e. a blob that announced it
+ * external writer PUT a JSON-encoded `device_control_profiles` map, and a
+ * foreign-tagged entry that parsed here would be rewritten WITHOUT its tag on
+ * the next save, pass the boot guard, and then be selected as a device's
+ * effective stepped profile by the device owner — i.e. a blob that announced it
  * was not a stepped load would end up issuing stepped commands. Refusing it costs
  * one comparison and keeps every downstream consumer tag-free.
  *

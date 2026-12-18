@@ -107,13 +107,6 @@ export {
 } from '../../packages/shared-domain/src/settings/settingsKeys';
 
 /**
- * The LEGACY tracker key: the settings blob the tracker persisted as before it
- * moved to the userdata store. Read once, at boot, by the import that carries
- * an upgraded install's history into the store and then unsets the key
- * (`lib/power/trackerLegacySettings.ts`); nothing writes it.
- */
-export const POWER_TRACKER_STATE = 'power_tracker_state';
-/**
  * Identifier of a home: `'main'` or a generated sub-home id (see `lib/home`).
  * Lives here — the shared-utils layer — so the capacity store (`lib/power`)
  * and the home domain (`lib/home`) share ONE identity type without a peer
@@ -185,9 +178,6 @@ export const PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX = 'battery_control_claim.';
 export const DEVICE_POWER_PEAKS = 'device_power_peaks';
 // Runtime-owned week of hard-cap incidents (`lib/power/hardCapShortfallLog.ts`), Main home only.
 export const HARD_CAP_SHORTFALLS = 'hard_cap_shortfalls';
-export const DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING = 'deferred_objective_plan_history';
-export const DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING = 'deferred_objective_plan_history_v5';
-export const DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED = 'deferred_objective_plan_history_v5_initialized';
 export const DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK = 'deferred_objective_observation_watermark';
 export const DEFERRED_OBJECTIVE_HOURS_REMAINING_LATCH = 'deferred_objective_hours_remaining_latch';
 /** Runtime-owned per-device EV target-power reachability; never written by the settings UI. */
@@ -263,13 +253,6 @@ export const TEMPORARY_TEMPERATURE_TARGETS = 'temporary_temperature_targets';
  * (`lib/device/devicePowerCalibrationStore.ts`).
  */
 export const POWER_CALIBRATION = 'power_calibration';
-/**
- * The LEGACY weather-history key: the usage/temperature history persisted as
- * one settings blob before it moved to the userdata store. Read once, at
- * boot, by the import that carries an upgraded install's history into the
- * store and then unsets the key (`lib/weather/weatherHistoryStore.ts`).
- */
-export const WEATHER_HISTORY_STATE = 'weather_history_state';
 // Legacy: the learned PV-generation forecast (generation history + concurrent
 // irradiance) lives in the userdata store (lib/solar/pvForecastStateStore.ts). As
 // a settings key it is only read by the one-shot import there, then unset.

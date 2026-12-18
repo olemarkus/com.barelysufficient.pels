@@ -74,8 +74,7 @@ describe('pvForecastStateStore', () => {
 describe('importLegacyPvForecastState', () => {
   const rig = () => {
     const settings = new MockSettings();
-    // A real install never has an empty key list here: the boot migrations
-    // set their markers first.
+    // A real install never has an empty key list here.
     settings.set('boot_migrations_v2_unusable_stepped_config_repaired', true);
     return { settings, ...open() };
   };

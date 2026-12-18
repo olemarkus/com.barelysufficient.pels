@@ -7,19 +7,14 @@ import {
   requireInitializedAppContext,
 } from '../lib/app/appContext';
 import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
-import { retireLegacyPlanStatusKeys } from '../lib/plan/planStatusRegistry';
 import { unsetRetiredSettingsKeys } from '../lib/store/retiredSettingsKeys';
 import { migrateManagedDevices } from './appManagedDeviceMigration';
-import { runBootMigrations } from './appBootMigrations';
 
 import { bindRuntimeUserObjectives } from './appInit/runtimeUserObjectives';
 
 /** The boot's settings migrations, in order, before any step reads the keys they move. */
 export function runStartupSettingsMigrations(homey: AppContext['homey']): void {
   migrateManagedDevices({ homey });
-  runBootMigrations({ homey });
-  // Nothing to import: a status is a fact of the run that publishes it.
-  retireLegacyPlanStatusKeys(homey.settings);
   unsetRetiredSettingsKeys(homey.settings);
 }
 

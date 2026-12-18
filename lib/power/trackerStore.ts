@@ -28,7 +28,6 @@
  * round trip through the store is the identity.
  */
 import type { PreparedStatement, UserdataDatabase } from '../store/userdataDatabase';
-import { hasLegacyImportMark, writeLegacyImportMark } from '../store/legacySettingsImport';
 import { getLogger } from '../logging/logger';
 import type { HomeId } from '../utils/settingsKeys';
 import type { PowerTrackerState } from './trackerTypes';
@@ -139,14 +138,6 @@ export type TrackerStore = {
   save(homeId: HomeId, next: PowerTrackerState): void;
   /** Drop every row the home has and write `next` whole, in one transaction. */
   replace(homeId: HomeId, next: PowerTrackerState): void;
-};
-
-/** The store as this module builds it: the tracker's port, and the legacy import's, per legacy key. */
-export type TrackerRepository = TrackerStore & {
-  /** Whether the home's legacy settings `key` was imported into the store. Throws only on I/O. */
-  hasImportedLegacy(key: string): boolean;
-  /** {@link TrackerStore.replace} with what the legacy `key`'s import made, and mark it, in one transaction. */
-  writeLegacyImport(homeId: HomeId, key: string, next: PowerTrackerState): void;
 };
 
 const SCHEMA = `
@@ -399,7 +390,7 @@ const readHome = (s: Statements, clearRows: (homeId: HomeId) => void, homeId: Ho
   return quarantine.state;
 };
 
-export const createTrackerStore = (db: UserdataDatabase): TrackerRepository => {
+export const createTrackerStore = (db: UserdataDatabase): TrackerStore => {
   db.exec(SCHEMA);
   // Test builds of 3.28 kept heating observations among these rows; they have
   // their own store now (`lib/diagnostics/heatingShadowStore.ts`).
@@ -505,14 +496,6 @@ export const createTrackerStore = (db: UserdataDatabase): TrackerRepository => {
     },
     replace: (homeId, next) => {
       db.transaction(() => writeWhole(homeId, next));
-      lastKnown.set(homeId, next);
-    },
-    hasImportedLegacy: (key) => hasLegacyImportMark(db, key),
-    writeLegacyImport: (homeId, key, next) => {
-      db.transaction(() => {
-        writeWhole(homeId, next);
-        writeLegacyImportMark(db, key);
-      });
       lastKnown.set(homeId, next);
     },
   };

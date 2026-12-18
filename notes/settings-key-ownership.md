@@ -437,8 +437,7 @@ carries it, where the userdata store would need an API route of its own
   the settings-UI API, the headroom widget, the Insights driver — runs in this
   process, the WebView and the driver hear a publish over the
   `plan_status_published` realtime push, and a previous run's status was never
-  the right thing to serve. The old keys are unset once at boot and nothing is
-  imported.
+  the right thing to serve.
 
 Owner ruling 2026-09-07. A key that moves is imported ONCE, at boot, on the
 first boot that finds the store empty for the home and the legacy value
@@ -450,7 +449,10 @@ solar forecast, the learned power peaks and the last-controlled map also
 retry a transient miss during the run while their key is owed, so one missed
 read on the upgrade boot does not leave that whole run without the history.
 The settings UI reaches history through `api.js` endpoints and the store's own
-realtime push, never through a settings key.
+realtime push, never through a settings key. The power tracker, device
+diagnostics, weather history and smart-task plan history no longer import
+their old keys: an install upgrading from before 3.25.1 starts that history
+afresh.
 
 ### SQLite snapshots
 
