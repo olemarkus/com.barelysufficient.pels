@@ -1,11 +1,11 @@
 import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../contracts/src/deferredObjectivePlanHistory';
-import type { TaskDeliveryCause, TaskDeliveryInterval } from '../../contracts/src/taskDelivery';
+import type { RecordedTaskDeliveryCause, TaskDeliveryInterval } from '../../contracts/src/taskDelivery';
 import { pickScheduledHours, sumScheduledKWh } from './deferredPlanHistoryShared';
 
-export type DeferredPlanHistoryMissCause = TaskDeliveryCause | 'legacy_unrecorded';
+export type DeferredPlanHistoryMissCause = RecordedTaskDeliveryCause;
 export type DeferredPlanHistoryMissAttribution = {
   cause: DeferredPlanHistoryMissCause | null;
-  contributors: TaskDeliveryCause[];
+  contributors: RecordedTaskDeliveryCause[];
   // Sum of each hour's booking at its start (`pickScheduledHours`), including
   // energy re-booked after a short hour: a `:58` re-plan moves an hour's
   // shortfall into later hours, so it can exceed what the run needed (that is
@@ -73,14 +73,14 @@ const CAUSE_COPY: Record<DeferredPlanHistoryMissCause, string> = {
 // A settle in progress: the device was waiting for a command to land, which
 // every shed and restore passes through. Worth naming when it is the last
 // blocker; noise as an earlier one, where it only echoes the hold around it.
-const TRANSIENT_CAUSES: ReadonlySet<TaskDeliveryCause> = new Set(['control_pending']);
+const TRANSIENT_CAUSES: ReadonlySet<RecordedTaskDeliveryCause> = new Set(['control_pending']);
 // The final cause plus the one contributor that held delivery back longest:
 // two sentences already wrap to about three lines on a 320 px widget row, and a
 // third made the past-task row the tallest thing on it.
 const MAX_EARLIER_CONTRIBUTORS = 1;
 
-const blockedMsByCause = (intervals: readonly TaskDeliveryInterval[]): Map<TaskDeliveryCause, number> => {
-  const totals = new Map<TaskDeliveryCause, number>();
+const blockedMsByCause = (intervals: readonly TaskDeliveryInterval[]): Map<RecordedTaskDeliveryCause, number> => {
+  const totals = new Map<RecordedTaskDeliveryCause, number>();
   for (const interval of intervals) {
     totals.set(interval.cause, (totals.get(interval.cause) ?? 0) + interval.toMs - interval.fromMs);
   }
@@ -94,9 +94,9 @@ const blockedMsByCause = (intervals: readonly TaskDeliveryInterval[]): Map<TaskD
  */
 const rankEarlierContributors = (
   cause: DeferredPlanHistoryMissCause | null,
-  contributors: readonly TaskDeliveryCause[],
+  contributors: readonly RecordedTaskDeliveryCause[],
   intervals: readonly TaskDeliveryInterval[],
-): TaskDeliveryCause[] => {
+): RecordedTaskDeliveryCause[] => {
   const totals = blockedMsByCause(intervals);
   return contributors
     .filter((candidate) => candidate !== cause && !TRANSIENT_CAUSES.has(candidate))

@@ -1,38 +1,25 @@
 import { historyKey } from './goalRun';
-import { precedesResumption } from './planHistoryEntries';
+import { samePreparationOrigin } from './activePlanSignature';
+import { appendHourlyContribution, precedesResumption } from './planHistoryEntries';
 import { restoreTaskCompletion } from './taskCompletion';
+import { MAX_REVISIONS_PER_ENTRY, pickRicherSnapshot } from './planHistoryRevisions';
+import {
+  progressSampleBucketMs, rebucketProgressSamples, PROGRESS_SAMPLES_PER_ENTRY_CAP,
+} from './planHistoryProgressSamples';
 import type { MeteredPricePeriod } from '../../../packages/planner-types/src/priceHorizon';
 import type { MeteredRunCommitment, PersistedMeteredDeliveryState } from './planHistoryMeteredState';
 import type { InProgressCommitment, InProgressRecord } from './planHistoryInProgressState';
-import { appendHourlyContribution } from './planHistoryV4Helpers';
 import { mergeHourStartBookings } from './planHistoryHourStartBookings';
-import { persistTaskNonDelivery } from './taskDeliveryState';
 import { restoreDeliveryEvidence } from './taskDeliveryTracker';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectivePlanHistoryRecord } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { getLogger } from '../../logging/logger';
+import { deliveredEnergyKWh, type DeviceDeliveryInterval } from './deviceDelivery';
 
 const logger = getLogger('deferred_objectives');
-const ONE_HOUR_MS = 60 * 60 * 1000;
 
-/**
- * An in-progress run across a restart: the row the recorder (`planHistory.ts`)
- * saves for it, and how a saved row merges back into the live run, on the run's
- * first tick after a restart or when a failed boot read recovers. Saving and
- * resuming the commitment live together here so the two stay mirrors.
- */
-
-// The commitment as saved. A run still learning, undelivered, with a trusted
-// start is saved as learning and carries that start as its anchor; a resumed
-// run keeps the anchor it was restored with, so a second restart resumes it the
-// same way.
-//
-// Otherwise a learning run is saved as unknown. With delivery, that is what
-// `backfillCommitment` decides on the next plannable tick anyway, and it keeps
-// the row readable by an older build, whose validator rejects `learning` and
-// deletes the row with its delivery. With no trusted start, nothing could show
-// after the restart that the run stood still while PELS was down, and a start
-// adopted after the restart would measure only from the restart.
+// Learning can resume when the run has no metered delivery and a trusted
+// starting reading. Compare that same reading after every restart.
 const toPersistedCommitment = (record: InProgressRecord): MeteredRunCommitment => {
   const { commitment } = record;
   if (commitment.kind === 'known' || commitment.kind === 'unknown') return commitment;
@@ -54,21 +41,27 @@ const resumeSavedCommitment = (state: PersistedMeteredDeliveryState): InProgress
 
 export const toPersistedMeteredDeliveryState = (record: InProgressRecord): PersistedMeteredDeliveryState => ({
   version: 1,
+  capture: {
+    objectiveKind: record.objectiveKind,
+    targetValue: record.targetValue,
+    finalProgressValue: record.finalProgressValue,
+    finalProgressDirection: record.finalProgressDirection,
+    initialEnergyNeededKWh: record.initialEnergyNeededKWh,
+    usedDeadlineReserve: record.usedDeadlineReserve,
+    observedIntervals: record.observedIntervals,
+    originalPlan: record.originalPlan,
+    finalPlan: record.finalPlan,
+    revisionCount: record.revisionCount,
+    revisions: record.revisions,
+    progressSamples: [...record.progressSamples],
+    hasDeliveryContribution: record.hasDeliveryContribution,
+  },
   deviceId: record.deviceId,
   ...(record.run && { run: record.run }),
   deadlineAtMs: record.deadlineAtMs,
   ...(record.preparation === undefined ? {} : { preparation: record.preparation }),
-  ...(record.preparation && record.metAtMs === null ? {
-    preparationProgress: {
-      targetValue: record.targetValue,
-      finalProgressValue: record.finalProgressValue,
-      finalProgressDirection: record.finalProgressDirection,
-    },
-  } : {}),
   startedAtMs: record.startedAtMs,
-  deliveryEvidence: {
-    ...record.deliveryEvidence, nonDelivery: persistTaskNonDelivery(record.deliveryEvidence.nonDelivery),
-  },
+  deliveryEvidence: record.deliveryEvidence,
   commitment: toPersistedCommitment(record),
   startProgressValue: record.startProgressValue,
   ...(record.metAtMs === null ? {} : {
@@ -105,6 +98,10 @@ function readRestoredProgress(state: PersistedMeteredDeliveryState, endingGoal: 
   if (state.preparationProgress) {
     return { ...UNOBSERVED_RESTORED_PROGRESS, ...state.preparationProgress, objectiveKind: 'temperature' as const };
   }
+  if (state.capture) {
+    const { objectiveKind, targetValue, finalProgressValue, finalProgressDirection } = state.capture;
+    return { ...UNOBSERVED_RESTORED_PROGRESS, objectiveKind, targetValue, finalProgressValue, finalProgressDirection };
+  }
   const goal = state.run ?? endingGoal;
   return goal ? {
     ...UNOBSERVED_RESTORED_PROGRESS, objectiveKind: goal.objectiveKind, targetValue: goal.targetValue,
@@ -118,6 +115,13 @@ export const restoreRecordedRun = (
   const progress = readRestoredProgress(state, endingGoal);
   if (!progress) return null;
   const { metAtMs } = progress;
+  const {
+    initialEnergyNeededKWh = state.commitment.kind === 'known' ? state.commitment.kwh : 0,
+    usedDeadlineReserve = false,
+    observedIntervals = metAtMs === null ? [] : [{ fromMs: metAtMs, toMs: metAtMs }],
+    originalPlan = null, finalPlan = null, revisionCount = 0, revisions = [],
+    progressSamples, hasDeliveryContribution = true,
+  } = state.capture ?? {};
   return {
     ...progress,
     deviceId: state.deviceId,
@@ -127,20 +131,20 @@ export const restoreRecordedRun = (
     ...(state.preparation === undefined ? {} : { preparation: state.preparation }),
     startedAtMs: state.startedAtMs,
     startProgressValue: state.startProgressValue,
-    initialEnergyNeededKWh: state.commitment.kind === 'known' ? state.commitment.kwh : 0,
+    initialEnergyNeededKWh,
     commitment: resumeSavedCommitment(state),
-    usedDeadlineReserve: false,
-    observedIntervals: metAtMs === null ? [] : [{ fromMs: metAtMs, toMs: metAtMs }],
-    originalPlan: null,
-    finalPlan: null,
-    revisionCount: 0,
-    revisions: [],
-    progressSamples: new Map(),
+    usedDeadlineReserve,
+    observedIntervals,
+    originalPlan,
+    finalPlan,
+    revisionCount,
+    revisions,
+    progressSamples: new Map(progressSamples),
     deliveryEvidence: restoreDeliveryEvidence(state.deliveryEvidence),
     deliveredKWh: state.deliveredKWh,
     totalCost: state.totalCost,
     costDisplay: state.costDisplay,
-    hasDeliveryContribution: true,
+    hasDeliveryContribution,
     deliveryPriceComplete: state.deliveryPriceComplete,
     hourlyContributions: state.hourlyContributions.slice(),
     hourStartBookings: state.hourStartBookings.slice(),
@@ -158,10 +162,12 @@ export const isSupersededSavedRun = (
 ): boolean => {
   if (state.run) return entries.some((entry) => entry.discoveredFrom === 'observation'
     && historyKey(entry) === historyKey(state) && !precedesResumption(entry, state));
-  const superseding = state.preparation === undefined
-    ? entries.find((entry) => entry.deviceId === state.deviceId && entry.preparation === undefined
-      && entry.discoveredFrom !== 'backfill' && entry.startedAtMs > state.startedAtMs)
-    : undefined;
+  if (state.preparation) {
+    return entries.some((entry) => entry.discoveredFrom === 'observation' && entry.deviceId === state.deviceId
+      && entry.startedAtMs === state.startedAtMs && samePreparationOrigin(entry.preparation, state.preparation));
+  }
+  const superseding = entries.find((entry) => entry.deviceId === state.deviceId && entry.preparation === undefined
+    && entry.discoveredFrom !== 'backfill' && entry.startedAtMs > state.startedAtMs);
   if (superseding === undefined) return false;
   logger.warn({
     event: 'deferred_objective_saved_run_discarded',
@@ -198,6 +204,7 @@ export const mergeSavedRun = (
   }
   return {
     ...record,
+    ...mergeSavedCapture(record, state.capture),
     ...restoreTaskCompletion(record, state.completion, evaluation?.completion),
     startedAtMs: Math.min(record.startedAtMs, state.startedAtMs),
     // The run began where it stood before the restart, not at the first
@@ -216,25 +223,46 @@ export const mergeSavedRun = (
   };
 };
 
-export function integrateMeteredDelivery(
+function mergeSavedCapture(
+  record: InProgressRecord, capture: PersistedMeteredDeliveryState['capture'],
+): Partial<InProgressRecord> {
+  if (!capture) return {};
+  const progressSamples = new Map(capture.progressSamples);
+  for (const sample of record.progressSamples.values()) {
+    progressSamples.set(progressSampleBucketMs(sample.atMs), sample);
+  }
+  return {
+    usedDeadlineReserve: capture.usedDeadlineReserve || record.usedDeadlineReserve,
+    originalPlan: pickRicherSnapshot(capture.originalPlan, record.originalPlan),
+    finalPlan: record.finalPlan ?? capture.finalPlan,
+    revisionCount: Math.max(capture.revisionCount, record.revisionCount),
+    revisions: [...capture.revisions, ...record.revisions].slice(-MAX_REVISIONS_PER_ENTRY),
+    observedIntervals: [...capture.observedIntervals, ...record.observedIntervals],
+    progressSamples: rebucketProgressSamples(progressSamples, PROGRESS_SAMPLES_PER_ENTRY_CAP),
+    finalProgressValue: record.finalProgressValue ?? capture.finalProgressValue,
+    finalProgressDirection: record.finalProgressDirection === 'unknown'
+      ? capture.finalProgressDirection : record.finalProgressDirection,
+  };
+}
+
+export function priceDelivery(
   record: InProgressRecord,
-  startMs: number,
-  endMs: number,
-  currentDrawKw: number,
+  interval: DeviceDeliveryInterval,
   prices: readonly MeteredPricePeriod[],
 ): InProgressRecord {
-  let cursorMs = startMs;
-  const deliveredKWh = record.deliveredKWh + currentDrawKw * ((endMs - startMs) / ONE_HOUR_MS);
+  const { startsAtMs, endsAtMs, drawKw } = interval;
+  let cursorMs = startsAtMs;
+  const deliveredKWh = record.deliveredKWh + deliveredEnergyKWh(interval);
   let totalCost = record.totalCost;
   let costDisplay = record.costDisplay;
   let hourlyContributions = record.hourlyContributions;
   let deliveryPriceComplete = record.deliveryPriceComplete;
   for (const price of prices) {
-    const sliceStartMs = Math.max(startMs, cursorMs, price.startMs);
-    const sliceEndMs = Math.min(endMs, price.endMs);
+    const sliceStartMs = Math.max(cursorMs, price.startMs);
+    const sliceEndMs = Math.min(endsAtMs, price.endMs);
     if (sliceEndMs <= sliceStartMs) continue;
-    if (sliceStartMs > cursorMs && currentDrawKw > 0) deliveryPriceComplete = false;
-    const sliceDeliveredKWh = currentDrawKw * ((sliceEndMs - sliceStartMs) / ONE_HOUR_MS);
+    if (sliceStartMs > cursorMs && drawKw > 0) deliveryPriceComplete = false;
+    const sliceDeliveredKWh = deliveredEnergyKWh(interval, { startsAtMs: sliceStartMs, endsAtMs: sliceEndMs });
     totalCost += sliceDeliveredKWh * price.priceValue;
     costDisplay ??= price.costDisplay;
     hourlyContributions = appendHourlyContribution(hourlyContributions, {
@@ -246,7 +274,7 @@ export function integrateMeteredDelivery(
     });
     cursorMs = sliceEndMs;
   }
-  if (cursorMs < endMs && currentDrawKw > 0) deliveryPriceComplete = false;
+  if (cursorMs < endsAtMs && drawKw > 0) deliveryPriceComplete = false;
   return {
     ...record,
     hasDeliveryContribution: true,

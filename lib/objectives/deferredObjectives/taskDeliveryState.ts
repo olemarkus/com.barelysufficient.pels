@@ -53,16 +53,6 @@ export const restoreTaskNonDelivery = (saved: TaskNonDeliveryState): TaskNonDeli
   isTaskDeviceStopped(saved) ? { kind: 'stopped', sinceMs: saved.sinceMs } : { kind: 'none' }
 );
 
-/**
- * The persisted form. Builds before the latch read only `none`, `watching` and
- * `confirmed`, and reject a whole in-progress run on any other kind, so a
- * latched stop is written as `confirmed`; `restoreTaskNonDelivery` reads it
- * back as `stopped` either way.
- */
-export const persistTaskNonDelivery = (state: TaskNonDeliveryState): TaskNonDeliveryState => (
-  state.kind === 'stopped' || state.kind === 'rechecking' ? { kind: 'confirmed', sinceMs: state.sinceMs } : state
-);
-
 /** Only a claimed, settled, permitted delivery window can release reservations. */
 export const observeTaskNonDelivery = (
   previous: TaskNonDeliveryState, input: TaskDeliveryInput, nowMs: number,

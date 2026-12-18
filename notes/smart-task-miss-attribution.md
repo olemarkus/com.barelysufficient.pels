@@ -16,9 +16,10 @@ hold on an already-on device with no pending control axis preserves permitted
 delivery: a house-level cooldown is not an in-flight command for that device. The observer
 owns measured draw trust. Objectives combine those facts with the resolved
 current-hour claim, progress and device constraint on the lifecycle clock.
-`deliveryEvidence.ts` owns the device-neutral transition rules, and the
-plan-history recorder owns each run's evidence alongside its measured energy.
-Setup injects these read ports; it makes no delivery decisions.
+`deliveryEvidence.ts` owns the device-neutral transition rules.
+`TaskDeliveryTracker` advances the live evidence and checkpoints it through
+the energy delivery owner. History records a copy alongside measured energy.
+Setup injects the read ports.
 
 A device-side constraint (the car's limit or its own stop) outranks unsettled
 control: `control_failed`, `control_pending`, and no decision for a device PELS
@@ -108,9 +109,10 @@ evidence uses the ordinary terminal classification.
 
 The recorder stores the final active blocker, earlier contributing causes and
 coalesced time intervals. The interval list keeps the newest
-`MAX_DELIVERY_INTERVALS` (120): every flip between causes appends one, and the
-evidence is persisted every tick and copied into history. Contributors keep
-every cause ever seen, so the bound drops only old durations; older, longer
+`MAX_DELIVERY_INTERVALS` (120). Every change of cause appends one interval.
+History captures the evidence each tick. Live evidence has a separate checkpoint
+on control transitions and on the regular energy save. Contributors keep
+every cause ever seen, so the bound drops only old durations. Older, longer
 persisted rows stay valid and are trimmed on their next append. The recorder
 also answers which finalized misses were caused by the daily budget alone
 (`budgetOnlyMiss.ts`), which reads that window and treats a full list as

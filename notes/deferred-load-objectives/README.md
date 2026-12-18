@@ -1141,15 +1141,15 @@ relay-switched water heater, which has neither a temperature nor a battery level
   clock and read by the bridge through an injected reader, so `resolveObjectiveProgress` stays a
   value question. The draw each tick saw is booked over the time until the next tick, however long
   the gap (a watt reading is a level that holds until the next report), clipped to the run's
-  window, the way plan history books delivery. One run per device and deadline: a same-deadline
-  target edit keeps what was delivered (history, by contrast, splits it into two entries), and a
-  new deadline starts from zero. A run is kept until its deadline has passed and its task is gone,
+  window. The tracker credits each overlapping goal separately. Plan history uses those same
+  credits for energy tasks. A same-deadline target edit keeps the delivered amount while opening
+  a new history entry. A new deadline starts from zero. A run is kept until its deadline has passed and its task is gone,
   so a task missing from one roster read keeps its count instead of restarting at 0. Two things are not readings of the level and book nothing, because
   counting energy a device never took makes the task stop asking for energy it still needs: a draw
   the observer does not report as a live measurement (`isLiveMeasuredDraw`, the same rule the
   create gate asks, so a device whose live reading goes away mid-run stops counting), and the
   downtime across a restart. Runs persist to the userdata store (`energyDeliveryStore.ts`) when a
-  run opens or closes and otherwise every five minutes. The count is read from the store before
+  run opens or closes, when delivery evidence needs a checkpoint, and every five minutes. The count is read from the store before
   the first tick after a restart, and nothing is written until that read succeeds. While the store
   cannot be read, the count covers only what this process has seen (so the task asks for more, not
   less), and the stored count is added to it once a read succeeds.
@@ -1495,7 +1495,7 @@ Log events:
 
 Lifecycle events (target met, deadline missed) are surfaced through status transitions, the
 `deadline_ended` flow trigger outcome, and the `deferred_objective_history_finalized` structured
-debug event (`buildFinalizedAttributionEvent` in `planHistoryV4Helpers.ts`), which carries the
+debug event (`buildFinalizedAttributionEvent` in `planHistoryEntries.ts`), which carries the
 outcome and its miss attribution.
 Milestone-status logging is deferred — see
 [`notes/planning-horizon-milestones/README.md`](../planning-horizon-milestones/README.md).

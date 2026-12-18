@@ -1,6 +1,6 @@
 // What the Past tasks detail offers for a missed run.
 import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../../contracts/src/deferredObjectivePlanHistory';
-import type { TaskDeliveryCause } from '../../../contracts/src/taskDelivery';
+import type { RecordedTaskDeliveryCause } from '../../../contracts/src/taskDelivery';
 import type { DeadlineCannotMeetRecourse } from './pendingHero';
 import { RECOURSE_CAR_SCHEDULE, RECOURSE_RAISE_CAR_LIMIT } from './shortfallCauses';
 
@@ -52,13 +52,13 @@ const MISSED_HISTORY_RECOURSE_SHORTFALL: Omit<DeadlineCannotMeetRecourse, 'devic
 // taking power keeps "Review device": its control and the Flow wiring that
 // reports its state are in the device settings.
 type MissedRecourseEntry = Pick<ResolvedDeferredObjectivePlanHistoryEntry, 'outcome' | 'deliveryExplanation'>;
-const missedFinalCause = (entry: MissedRecourseEntry): TaskDeliveryCause | null => {
+const missedFinalCause = (entry: MissedRecourseEntry): RecordedTaskDeliveryCause | null => {
   if (entry.outcome !== 'missed') return null;
   const explanation = entry.deliveryExplanation;
   return explanation.kind === 'recorded' && explanation.primary.kind === 'blocked'
     ? explanation.primary.cause : null;
 };
-const CAR_SIDE_MISS_HINT: Partial<Record<TaskDeliveryCause, string>> = {
+const CAR_SIDE_MISS_HINT: Partial<Record<RecordedTaskDeliveryCause, string>> = {
   device_limit: RECOURSE_RAISE_CAR_LIMIT,
   device_schedule: RECOURSE_CAR_SCHEDULE,
 };

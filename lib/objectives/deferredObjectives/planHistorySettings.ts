@@ -65,7 +65,7 @@ const isDiscoveredFrom = (value: unknown): value is DeferredObjectivePlanHistory
   value === 'observation' || value === 'backfill'
 );
 
-const isObservedInterval = (value: unknown): value is DeferredObjectivePlanHistoryObservedInterval => {
+export const isObservedInterval = (value: unknown): value is DeferredObjectivePlanHistoryObservedInterval => {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
   return isFiniteNumber(v.fromMs) && isFiniteNumber(v.toMs);
@@ -91,7 +91,7 @@ const isPlanHour = (value: unknown): value is DeferredObjectivePlanInterval => {
     && isFiniteNumber(v.plannedKWh);
 };
 
-const isRevisionSnapshot = (
+export const isRevisionSnapshot = (
   value: unknown,
 ): value is DeferredObjectivePlanHistoryRevisionSnapshot => {
   if (!value || typeof value !== 'object') return false;
@@ -184,7 +184,7 @@ const isResolvedProgressSample = (value: unknown): boolean => {
   return isFiniteNumber(v.atMs) && isFiniteOrNull(v.value);
 };
 
-const isRevisionLogEntry = (
+export const isRevisionLogEntry = (
   value: unknown,
 ): value is DeferredObjectivePlanHistoryRevisionLogEntry => {
   if (!value || typeof value !== 'object') return false;

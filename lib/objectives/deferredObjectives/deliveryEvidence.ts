@@ -1,5 +1,5 @@
 import type {
-  EnergyTaskIdleState, TaskDeviceConstraint, TaskDeliveryBlocker, TaskDeliveryCause,
+  EnergyTaskIdleState, RecordedTaskDeliveryCause, TaskDeviceConstraint, TaskDeliveryBlocker, TaskDeliveryCause,
   TaskDeliveryControl, TaskDeliveryEvidence, TaskDeliveryInterval,
 } from '../../../packages/contracts/src/taskDelivery';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
@@ -143,7 +143,7 @@ const resolveBlocker = (facts: TaskDeliveryFacts, confirmed: boolean): TaskDeliv
  */
 export const MAX_DELIVERY_INTERVALS = 120;
 const appendInterval = (
-  intervals: TaskDeliveryInterval[], cause: TaskDeliveryCause, fromMs: number, toMs: number,
+  intervals: TaskDeliveryInterval[], cause: RecordedTaskDeliveryCause, fromMs: number, toMs: number,
 ): TaskDeliveryInterval[] => {
   const tail = intervals.at(-1);
   const next = tail && tail.cause === cause && tail.toMs === fromMs
@@ -238,10 +238,12 @@ export const observeTaskDelivery = (
   };
 };
 
-export const activeDeliveryCause = (evidence: TaskDeliveryEvidence): TaskDeliveryCause | 'clear' => (
-  evidence.explanation.kind === 'recorded' && evidence.explanation.primary.kind === 'blocked'
-    ? evidence.explanation.primary.cause : 'clear'
-);
+export const activeDeliveryCause = (evidence: TaskDeliveryEvidence): TaskDeliveryCause | 'clear' => {
+  const { explanation } = evidence;
+  if (explanation.kind !== 'recorded' || explanation.primary.kind !== 'blocked') return 'clear';
+  const { cause } = explanation.primary;
+  return cause === 'legacy_unrecorded' || cause === 'delivery_unfulfilled' ? 'clear' : cause;
+};
 
 /**
  * Live causes that may downgrade a healthy reported status, and the reason code
@@ -278,7 +280,9 @@ const DELIVERY_RISK_REASON = {
   device_limit: 'objective_device_limit',
   device_schedule: 'objective_device_schedule',
 } as const satisfies Partial<Record<TaskDeliveryCause, DeferredObjectiveDiagnostic['reasonCode']>>;
-const isDeliveryRiskCause = (cause: TaskDeliveryCause | 'clear'): cause is keyof typeof DELIVERY_RISK_REASON => (
+const isDeliveryRiskCause = (
+  cause: RecordedTaskDeliveryCause | 'clear',
+): cause is keyof typeof DELIVERY_RISK_REASON => (
   Object.hasOwn(DELIVERY_RISK_REASON, cause)
 );
 /**

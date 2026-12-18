@@ -111,7 +111,6 @@ const buildAppWithRecorders = (options: {
     getHistorySnapshot: () => options.history as DeferredObjectivePlanHistoryV7,
     getUserHistoryEntries: () => options.history?.entries ?? [],
     getInProgressTrajectory: () => null,
-    hasObservedTask: () => false,
   });
   app.deferredObjectiveEnergyDelivery = createInertEnergyDelivery();
   return app;

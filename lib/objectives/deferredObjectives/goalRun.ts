@@ -1,6 +1,7 @@
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
+import type { DeferredObjectivePreparationOrigin } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { StoredObjectiveEntry } from './goalIdentity';
 
 /** A goal owns cumulative progress. A target edit begins a new report run within that goal. */
@@ -13,11 +14,13 @@ export type GoalRun = Readonly<{
 
 export type RunScope = { run?: GoalRun };
 
+export const preparationGoalId = (origin: DeferredObjectivePreparationOrigin): string => (
+  JSON.stringify([origin.scheduleId, origin.occurrenceKey, origin.atMs, origin.mode])
+);
+
 export const goalRunFor = (entry: StoredObjectiveEntry): GoalRun | undefined => {
   const { preparation, goalIdentity, kind: objectiveKind } = entry;
-  const goalId = goalIdentity?.id ?? (preparation && JSON.stringify([
-    preparation.scheduleId, preparation.occurrenceKey, preparation.atMs, preparation.mode,
-  ]));
+  const goalId = goalIdentity?.id ?? (preparation && preparationGoalId(preparation));
   if (!goalId) return undefined;
   const targetValue = resolveObjectiveTargetValue(entry);
   const historyRunId = JSON.stringify([goalId, goalIdentity?.runRevision ?? 1, objectiveKind, targetValue]);

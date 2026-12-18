@@ -7,9 +7,13 @@ import type {
   DeferredObjectivePlanHistoryCostDisplay,
   DeferredObjectivePlanHistoryHourStartBooking,
   DeferredObjectivePlanHistoryHourlyContribution,
+  ResolvedDeferredObjectivePlanHistoryProgressSample,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
-import { isCostDisplay, isHourStartBooking, isMetReason, isProgressDirection } from './planHistorySettings';
+import {
+  isCostDisplay, isHourStartBooking, isMetReason, isObservedInterval, isProgressDirection, isRevisionLogEntry,
+  isRevisionSnapshot,
+} from './planHistorySettings';
 import type {
   DeferredObjectivePreparationOrigin,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -17,6 +21,10 @@ import {
   normalizeDeferredObjectivePreparationOrigin,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import type { SavedTaskCompletion } from './taskCompletion';
+import type { InProgressRecord } from './planHistoryInProgressState';
+import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
+import { MAX_REVISIONS_PER_ENTRY } from './planHistoryRevisions';
+import { PROGRESS_SAMPLES_PER_ENTRY_CAP } from './planHistoryProgressSamples';
 
 /**
  * What the run set out to need, as saved with its in-progress delivery.
@@ -37,8 +45,18 @@ type MeteredPreparationProgress = Pick<
   SavedTaskCompletion, 'targetValue' | 'finalProgressValue' | 'finalProgressDirection'
 >;
 
+/** The bounded history already observed when the app stopped. */
+export type CapturedRun = Pick<InProgressRecord,
+  'objectiveKind' | 'targetValue' | 'finalProgressValue' | 'finalProgressDirection'
+  | 'initialEnergyNeededKWh' | 'usedDeadlineReserve' | 'observedIntervals' | 'originalPlan' | 'finalPlan'
+  | 'revisionCount' | 'revisions' | 'hasDeliveryContribution'
+> & {
+  progressSamples: [number, ResolvedDeferredObjectivePlanHistoryProgressSample][];
+};
+
 export type PersistedMeteredDeliveryState = RunScope & {
   version: 1;
+  capture?: CapturedRun;
   deliveryEvidence: TaskDeliveryEvidence;
   commitment: MeteredRunCommitment;
   deviceId: string;
@@ -127,6 +145,36 @@ export const migrateMeteredDeliveryState = (raw: unknown): unknown => {
   };
 };
 
+const isSamplePair = (pair: unknown): boolean => (
+  Array.isArray(pair) && pair.length === 2 && isFiniteNumber(pair[0])
+    && isUnknownRecord(pair[1]) && isFiniteNumber(pair[1].atMs) && isFiniteNumber(pair[1].value)
+);
+
+const isCapturedRun = (raw: unknown): raw is CapturedRun => {
+  if (!isUnknownRecord(raw)) return false;
+  return (raw.objectiveKind === 'temperature' || raw.objectiveKind === 'ev_soc' || raw.objectiveKind === 'energy')
+    && isFiniteNumber(raw.initialEnergyNeededKWh) && raw.initialEnergyNeededKWh >= 0
+    && typeof raw.usedDeadlineReserve === 'boolean'
+    && typeof raw.hasDeliveryContribution === 'boolean'
+    && hasCapturedTrajectory(raw)
+    && hasCapturedPlans(raw)
+    && isPreparationProgress(raw);
+};
+
+const hasCapturedTrajectory = (raw: Record<string, unknown>): boolean => (
+  Array.isArray(raw.observedIntervals) && raw.observedIntervals.every(isObservedInterval)
+    && Array.isArray(raw.progressSamples) && raw.progressSamples.length <= PROGRESS_SAMPLES_PER_ENTRY_CAP
+    && raw.progressSamples.every(isSamplePair)
+);
+
+const hasCapturedPlans = (raw: Record<string, unknown>): boolean => (
+  (raw.originalPlan === null || isRevisionSnapshot(raw.originalPlan))
+    && (raw.finalPlan === null || isRevisionSnapshot(raw.finalPlan))
+    && isFiniteNumber(raw.revisionCount) && raw.revisionCount >= 0
+    && Array.isArray(raw.revisions) && raw.revisions.length <= MAX_REVISIONS_PER_ENTRY
+    && raw.revisions.every(isRevisionLogEntry)
+);
+
 const isTone = (value: unknown): boolean => (
   value === 'cheap' || value === 'normal' || value === 'expensive'
 );
@@ -187,7 +235,8 @@ const isMeteredDeliveryStateBase = (
 export const parsePersistedMeteredDeliveryState = (raw: unknown): PersistedMeteredDeliveryState | undefined => {
   if (!isMeteredDeliveryStateBase(raw)) return undefined;
   if (raw.run !== undefined && !isGoalRun(raw.run)) return undefined;
-  const { preparation: rawPreparation, ...state } = raw;
+  const { preparation: rawPreparation, capture, ...core } = raw;
+  const state = isCapturedRun(capture) ? { ...core, capture } : core;
   if (state.preparationProgress !== undefined
     && (rawPreparation === undefined || !isPreparationProgress(state.preparationProgress))) return undefined;
   if (rawPreparation === undefined) return state;

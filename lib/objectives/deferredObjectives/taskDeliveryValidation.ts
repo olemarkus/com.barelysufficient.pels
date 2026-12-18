@@ -4,10 +4,10 @@
 // Accepts rows written before `MAX_DELIVERY_INTERVALS` bounded the interval
 // list; the next append trims them.
 import type {
-  EnergyTaskIdleState, TaskDeliveryCause, TaskDeliveryEvidence, TaskDeliveryExplanation,
+  EnergyTaskIdleState, RecordedTaskDeliveryCause, TaskDeliveryEvidence, TaskDeliveryExplanation,
 } from '../../../packages/contracts/src/taskDelivery';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
-const CAUSES: Record<TaskDeliveryCause, true> = {
+const CAUSES: Record<RecordedTaskDeliveryCause, true> = {
   capacity_limited: true, budget_limited: true, priority_limited: true,
   device_not_accepting: true, device_limit: true, device_schedule: true, control_pending: true,
   control_failed: true, uncontrolled: true, observation_unavailable: true,
@@ -17,7 +17,7 @@ const CAUSES: Record<TaskDeliveryCause, true> = {
 const TIMED_NON_DELIVERY_KINDS: Record<Exclude<TaskDeliveryEvidence['nonDelivery']['kind'], 'none'>, true> = {
   watching: true, confirmed: true, stopped: true, rechecking: true,
 };
-const isCause = (value: unknown): value is TaskDeliveryCause => (
+const isCause = (value: unknown): value is RecordedTaskDeliveryCause => (
   typeof value === 'string' && Object.hasOwn(CAUSES, value)
 );
 export const isTaskDeliveryExplanation = (raw: unknown): raw is TaskDeliveryExplanation => {

@@ -16,7 +16,7 @@ import type { Mock } from 'vitest';
 import type { HeadroomForDeviceDecision } from '../../lib/plan/planHeadroomDevice';
 import type { HomeModeCatalog } from '../../lib/home/homeModeCatalog';
 import { partialDouble } from '../helpers/partialDouble';
-import type { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
+import { createInertEnergyDelivery } from '../helpers/deferredObjectiveWiringFixtures';
 import { testLogger } from '../utils/testLogger';
 
 describe('registerAppFlowCards', () => {
@@ -147,7 +147,7 @@ describe('registerAppFlowCards', () => {
     } as unknown as AppContext['homeMembership'];
     ctx.deferredObjectiveActivePlanRecorder = {} as AppContext['deferredObjectiveActivePlanRecorder'];
     ctx.deferredObjectivePlanHistoryRecorder = {} as AppContext['deferredObjectivePlanHistoryRecorder'];
-    ctx.deferredObjectiveEnergyDelivery = partialDouble<EnergyTaskDeliveryTracker>({ getDeliveredKWh: vi.fn() });
+    ctx.deferredObjectiveEnergyDelivery = createInertEnergyDelivery();
 
     registerAppFlowCards(
       ctx,

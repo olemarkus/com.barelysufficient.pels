@@ -108,6 +108,20 @@ describe('EnergyTaskDeliveryTracker', () => {
     expect(restarted.getDeliveredKWh('heater', DEADLINE_MS, revised.goalIdentity)).toBe(2);
   });
 
+  it('credits a report closing between ticks only once when its goal continues', () => {
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const objective = energyTask();
+    const settings = settingsWith({ heater: objective });
+    tracker.observe([heater(2)], settings, START_MS);
+    const closingAt = START_MS + 15 * MIN_MS;
+    expect(tracker.readEndingEnergy('heater', DEADLINE_MS, undefined, closingAt)).toBeCloseTo(0.5);
+    expect(tracker.closeEnergySpan('heater', objective, closingAt)).toMatchObject({
+      startsAtMs: START_MS, endsAtMs: closingAt, drawKw: 2,
+    });
+    tracker.observe([heater(2)], settings, START_MS + 30 * MIN_MS);
+    expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBeCloseTo(1);
+  });
+
   it('reports nothing delivered for a task it has not opened a run for', () => {
     const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
     expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBe(0);

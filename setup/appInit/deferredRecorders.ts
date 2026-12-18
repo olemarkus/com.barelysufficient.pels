@@ -24,6 +24,7 @@ import {
 } from './contextGuards';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import { createEnergyDeliveryStore } from '../../lib/objectives/deferredObjectives/energyDeliveryStore';
+import { createTaskDeliveryStore } from '../../lib/objectives/deferredObjectives/taskDeliveryStore';
 import {
   createActivePlanPersistence,
   createActivePlanStore,
@@ -41,8 +42,10 @@ export function createDeferredObjectivePlanHistoryRecorder(
     ...createPlanHistoryPersistence(store, ctx.getStructuredLogger('deferred_objectives')),
     endedBus: ctx.deferredObjectiveEndedBus,
     getMeteredPricePeriods: (startMs, endMs) => requirePriceCoordinator(ctx).getMeteredPricePeriods(startMs, endMs),
-    deliveryEvidence: delivery.deliveryEvidence,
-    heldDelivery: (deviceId, nowMs) => delivery.deviceDelivery.heldInterval(deviceId, nowMs),
+    deliveryEvidence: delivery.deliveryEvidence.getDeliveryEvidence,
+    heldDelivery: (deviceId, nowMs, ending) => ending?.kind === 'energy'
+      ? delivery.closeEnergySpan(deviceId, ending, nowMs)
+      : delivery.deviceDelivery.heldInterval(deviceId, nowMs),
     getLiveDrawAt: (deviceId, atMs) => ctx.observer.getLiveDrawAt(deviceId, atMs),
     offlineRecovery: {
       watermarkStore: createPlanHistoryWatermarkStore(
@@ -66,6 +69,7 @@ export function createDeferredObjectiveEnergyDelivery(ctx: AppContext): EnergyTa
       getMainDecisionMode(ctx), ctx.observer, deviceId, sinceMs,
     ),
     () => getMainDecisionMode(ctx)?.mode === 'metered',
+    createTaskDeliveryStore(ctx.getUserdataDatabase()),
   );
 }
 
@@ -151,6 +155,7 @@ export const buildDeferredObjectiveSlotWriteDeps = (
 ): DeferredObjectiveSlotWriteDeps => {
   const activePlanRecorder = requireDeferredObjectiveActivePlanRecorder(ctx);
   const planHistoryRecorder = requireDeferredObjectivePlanHistoryRecorder(ctx);
+  const delivery = requireDeferredObjectiveEnergyDelivery(ctx);
   return {
     store: ctx.readUserObjectiveStore(),
     activePlanRecorder,
@@ -160,9 +165,9 @@ export const buildDeferredObjectiveSlotWriteDeps = (
     readCurrentTaskEvaluation: createCurrentTaskEvaluationReader({
       getDevices: () => requirePlanService(ctx).getPlanDevices(),
       getThermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),
-      getDeliveredEnergyKWh: requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,
+      getDeliveredEnergyKWh: (id, deadline, identity) => delivery.readEndingEnergy(id, deadline, identity, nowMs),
       getStallClassification: (deviceId) => requirePlanService(ctx).getStallEvidence(deviceId),
-      hasObservedTask: (deviceId, objective) => planHistoryRecorder.hasObservedTask(deviceId, objective),
+      hasObservedTask: delivery.deliveryEvidence.hasObservedTask,
     }),
     // Multi-home v1 scope gate: durable relocation is a hard
     // `device_in_sub_home` refusal, while a provisional/global ownership fence
