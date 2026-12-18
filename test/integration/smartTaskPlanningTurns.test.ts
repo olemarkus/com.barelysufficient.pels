@@ -1,3 +1,4 @@
+import { findPlanForRecord } from '../../lib/objectives/deferredObjectives/planHistoryInProgressState';
 import { readSmartModePreparationPreview } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import { assembleActivePlansUiView, userPlanReports } from '../../lib/objectives/deferredObjectives/activePlansUiView';
 import { createActivePlanStore, createActivePlanPersistence } from '../../lib/objectives/deferredObjectives/activePlanStore';
@@ -398,6 +399,12 @@ describe('bounded smart-task planning turns', () => {
     home.devices[0] = { ...home.devices[0]!, currentTemperature: 22 };
     const [later] = home.evaluate(now + 30_000);
     const latestUser = later!.grouped!.goals.find(({ objective }) => !objective.preparation)!;
+    const history = findPlanForRecord(snapshot, latestUser.diagnostic);
+    expect(history?.latest).toEqual(visible.latest);
+    expect(history?.deadlineAtMs).toBe(deadlineAtMs);
+    expect(findPlanForRecord(snapshot, {
+      ...latestUser.diagnostic, goalRevision: { key: 'replacement', startsAtMs: now },
+    })).toBeUndefined();
     restarted.observe([later!.diagnostic], now + 30_000, [latestUser.diagnostic]);
     expect(view()[0]?.plan).toMatchObject({
       liveCompletion: { kind: 'satisfied' }, latest: { planStatus: 'cannot_meet' },

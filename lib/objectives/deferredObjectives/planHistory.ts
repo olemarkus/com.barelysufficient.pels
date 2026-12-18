@@ -5,13 +5,13 @@ import {
 } from './planHistoryObservation';
 import type { DeferredObjectiveRosterRead } from './objectiveStore';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type { RecordedDevicePlans } from './deviceCommitment';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import { reconcileIdleAtDeadline } from './deviceIdleOutcome';
 import type { TaskDeliveryTracker } from './taskDeliveryTracker';
 import { clipDeviceDelivery, type DeviceDelivery, type DeviceDeliveryIntervals } from './deviceDelivery';
 import type {
-  DeferredObjectiveActivePlansV2,
   DeferredObjectiveActivePlanTrajectory,
   DeferredObjectiveActivePlanV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
@@ -199,7 +199,7 @@ export class DeferredObjectivePlanHistoryRecorder {
   observe(
     diagnostics: readonly DeferredObjectiveDiagnostic[],
     nowMs: number,
-    activePlans: DeferredObjectiveActivePlansV2,
+    activePlans: RecordedDevicePlans,
     intervals: DeviceDeliveryIntervals,
   ): void {
     this.bookDelivery(intervals);
@@ -238,7 +238,7 @@ export class DeferredObjectivePlanHistoryRecorder {
     diag: DeferredObjectiveDiagnostic,
     key: InProgressKey,
     nowMs: number,
-    activePlans: DeferredObjectiveActivePlansV2,
+    activePlans: RecordedDevicePlans,
   ): void {
     const existing = this.inProgress.get(key);
     const plan = findPlanForRecord(activePlans, diag);
