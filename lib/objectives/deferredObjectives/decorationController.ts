@@ -2,7 +2,6 @@ import { captureTaskInputs, observeTaskEvaluationSnapshot } from './taskEvaluati
 import type { PreparedModeTarget, TemperatureHoldsByDevice }
   from '../../../packages/planner-types/src/temperatureSetpoints';
 import type { DeferredObjectiveActivePlanV1 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type {
   DeferredDecorationBundle,
   DeferredDecorationInput,
@@ -181,9 +180,9 @@ export class DeferredObjectiveDecorationController {
     input: DeferredDecorationInput,
     resolveBatteryStrategy: ResolveEvBatteryStrategy,
   ): DeferredDecorationBundle {
-    const { devices, dailyBudgetSnapshot, nowTs } = input;
+    const { devices, nowTs } = input;
     const settings = this.getDeferredObjectiveSettings();
-    const reports = this.evaluate(devices, dailyBudgetSnapshot, nowTs, settings);
+    const { reports, envelopes } = this.serve(input, settings);
     const { taskDecisions, preparation } = this.resolveAdmission(reports, devices, nowTs);
     const admitted = withoutTemperatureHolds(taskDecisions, input.temperatureHolds);
     const evTaskBooking: EvTaskBooking = devices
@@ -212,9 +211,7 @@ export class DeferredObjectiveDecorationController {
         const kw = bucket?.plannedAdmissionPowerKw;
         return kw !== undefined && kw > 0 ? [[evaluation.deviceId, kw] as const] : [];
       })),
-      chargingPhaseRequirements: resolveChargingPhaseRequirements(
-        reports, decisions, this.source.getChargingPhaseEnvelopes(nowTs),
-      ),
+      chargingPhaseRequirements: resolveChargingPhaseRequirements(reports, decisions, envelopes),
       admittedDevices: admission.devices,
       forceShedSet: admission.forceShedSet,
       deferredHoldCauseByDeviceId: resolveDeferredHoldCauses(decisions),
@@ -383,26 +380,23 @@ export class DeferredObjectiveDecorationController {
     return exempt;
   };
 
-  private evaluate(
-    devices: DeferredDecorationInput['devices'],
-    dailyBudgetSnapshot: DailyBudgetUiPayload | null,
-    nowTs: number,
-    settings: DeferredObjectiveRoster | undefined,
-  ): TaskEvaluationReport[] {
+  private serve(input: DeferredDecorationInput, settings: DeferredObjectiveRoster | undefined) {
+    const { devices, dailyBudgetSnapshot, nowTs } = input;
     // Mirrors the planner's `trackPlanStage` (duration + per-op RSS delta) so the
     // `evaluate_deferred_objectives_ms` telemetry is unchanged by the relocation;
     // per-op RSS attribution matters under PELS's tight memory ceiling.
     const start = Date.now();
     const rssBefore = safeRss();
     try {
-      if (!settings) return [];
+      if (!settings) return { reports: [], envelopes: new Map<string, readonly ChargingPhaseEnvelope[]>() };
       const inputs = captureTaskInputs(this.source, nowTs, devices, settings, dailyBudgetSnapshot);
       // The lifecycle clock may not have disarmed an elapsed task yet. Its
       // terminal fallback belongs to that clock; it has no admission claims.
-      return buildDeferredObjectiveTaskResults(
+      const reports = buildDeferredObjectiveTaskResults(
         observeTaskEvaluationSnapshot(this.source, inputs),
         this.source, SERVING_LANE,
       ).filter((report) => report.evaluation.deadlineAtMs > nowTs);
+      return { reports, envelopes: inputs.envelopes };
     } finally {
       addPerfDuration('evaluate_deferred_objectives_ms', Date.now() - start);
       recordOpRssDelta('evaluate_deferred_objectives_ms', rssBefore, safeRss());

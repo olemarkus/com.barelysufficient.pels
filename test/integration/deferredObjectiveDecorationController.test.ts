@@ -90,6 +90,7 @@ describe('DeferredObjectiveDecorationController', () => {
   });
 
   it('reads deferred objective settings every decoration cycle so admission can run', () => {
+    const getChargingPhaseEnvelopes = vi.fn(() => new Map());
     const getDeferredObjectiveSettings = vi.fn(() => ({
       objectivesByDeviceId: {},
     } as const));
@@ -97,7 +98,7 @@ describe('DeferredObjectiveDecorationController', () => {
       evSmartTaskSettings: () => undefined,
       prefersContinuousCharging: () => false,
       ...taskSourceDefaults,
-      getChargingPhaseEnvelopes: () => new Map(),
+      getChargingPhaseEnvelopes,
       allocationRoster: new TaskAllocationRoster(() => new Date()), currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
       hasSolarProduction: () => false,
       getThermalDirection: () => 'heating',
@@ -121,6 +122,7 @@ describe('DeferredObjectiveDecorationController', () => {
       devices: [buildDevice()], dailyBudgetSnapshot: null, nowTs: Date.now(),
     }, noBatteryEvStrategy);
 
+    expect(getChargingPhaseEnvelopes).toHaveBeenCalledOnce();
     expect(getDeferredObjectiveSettings).toHaveBeenCalledTimes(1);
   });
 

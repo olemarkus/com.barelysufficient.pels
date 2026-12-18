@@ -472,8 +472,11 @@ const resolveStatus = (
   return { status: 'on_track', statusDetail: 'planned_with_margin', floorShortfallCause: 'none' };
 };
 
-const buildEmptyPlan = (
-  input: DeferredObjectiveHorizonInput,
+export const buildEmptyPlan = (
+  input: Pick<DeferredObjectiveHorizonInput, 'nowMs'> & {
+    objective: Pick<DeferredObjectiveHorizonInput['objective'],
+      'id' | 'kind' | 'enforcement' | 'deadlineAtMs' | 'deadlineMarginMs'>;
+  },
   energyNeededKWh: number,
   status: DeferredObjectiveHorizonStatus,
   statusDetail: DeferredObjectiveHorizonStatusDetail,

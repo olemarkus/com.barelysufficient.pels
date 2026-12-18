@@ -1,7 +1,6 @@
 import type { ObjectiveDeviceInput } from '../types';
 import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
-import type { ScheduledDeferredObjective } from './priorityAllocation';
-import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
+import type { OrderedDeferredObjective, ScheduledDeferredObjective } from './priorityAllocation';
 import type { AssessedTaskProgress } from './taskCompletion';
 import { countDeferredObjectivePolicyHorizonBuckets, type DeferredObjectivePolicyHorizonInputs } from './policyHorizon';
 import type { DeferredObjectiveDiagnostic, DeferredObjectiveDiagnosticReasonCode } from './diagnosticTypes';
@@ -17,12 +16,16 @@ import {
   buildDiagnosticBase, buildKnownEnergyFields, buildWaitingForPlanDiagnostic,
   resolveProgressEnergy, withUnavailableTrajectory, ZERO_ENERGY_RESOLUTION,
 } from './diagnosticFields';
-import { buildTaskAllocationPolicyHorizon, resolveServedFrozenRead, buildFrozenDiagnostic } from './frozenDiagnostic';
+import {
+  EMPTY_POLICY_HORIZON, buildTaskAllocationPolicyHorizon, resolveServedFrozenRead, buildFrozenDiagnostic,
+} from './frozenDiagnostic';
 import { buildFrozenHorizonPlan, type FrozenReadInputs } from './frozenHorizonPlan';
 import {
   resolveHorizonPlanWithRescue, resolveDepartureTailInput, withDepartureTailExecution,
 } from './rescueReplan';
 import { buildFreshDiagnostic } from './freshDiagnostic';
+import { DEADLINE_RESERVE_MS } from './deadline';
+import { buildEmptyPlan } from './horizonPlanner';
 import { resolvePlanningSpeedKw } from './planningSpeed';
 
 const withHeatingDeliveryRevision = (
@@ -48,6 +51,28 @@ const withHeatingDeliveryRevision = (
     ...(rateChanged ? { replaceCommitment: true, heatingDeliveryRateChanged: true } : {}),
   };
 };
+
+/** Observed satisfaction needs no price allocation, ladder, continuity or rescue pass. */
+export function buildSatisfiedDiagnostic(
+  snapshot: TaskEvaluationSnapshot, task: OrderedDeferredObjective,
+  progress: Extract<AssessedTaskProgress, { reasonCode: null }>,
+  prices: DeferredObjectivePolicyHorizonInputs['priceHorizon'],
+): DeferredObjectiveDiagnostic {
+  const { deviceId, objective, device } = task;
+  const { kind, enforcement, deadlineAtMs } = objective;
+  const base = buildDiagnosticBase(deviceId, device, objective, snapshot);
+  const empty = buildEmptyPlan({
+    nowMs: snapshot.nowMs,
+    objective: { id: `${deviceId}:${kind}`, kind, enforcement, deadlineAtMs, deadlineMarginMs: DEADLINE_RESERVE_MS },
+  }, 0, 'satisfied', 'energy_already_met');
+  const plan = kind === 'ev_soc' && objective.departureMode === 'preheat' ? {
+    ...empty,
+    departureTail: resolveDepartureTailForTask(
+      deviceId, objective, progress.progressDirection, snapshot.activePlans, snapshot.powerLimits,
+    ) ?? { kind: 'fallback' as const },
+  } : empty;
+  return buildFreshDiagnostic(task, base, progress, ZERO_ENERGY_RESOLUTION, EMPTY_POLICY_HORIZON, plan, prices);
+}
 
 /** Resolve the diagnostic from fresh allocation or a previously settled horizon. */
 export const buildDiagnosticWithPolicyHorizon = (
@@ -77,9 +102,7 @@ export const buildDiagnosticWithPolicyHorizon = (
   };
   if (progress.reasonCode) return unknownWithProgress(progress.reasonCode);
 
-  const profileEnergy: DeferredObjectiveEnergyResolution = progress.remainingUnits > 0
-    ? resolveProgressEnergy(profiles, device, objective, progress.remainingUnits, progress)
-    : ZERO_ENERGY_RESOLUTION;
+  const profileEnergy = resolveProgressEnergy(profiles, device, objective, progress.remainingUnits, progress);
   if (profileEnergy.reasonCode) {
     const unknown = unknownWithProgress(profileEnergy.reasonCode);
     // A committed task whose rate samples aged out keeps its settled bookings'
@@ -110,7 +133,6 @@ export const buildDiagnosticWithPolicyHorizon = (
     return unknownWithProgress('objective_missing_charge_rate', buildKnownEnergyFields({ objective, profileEnergy }));
   }
 
-  const activeCommittedPlan = resolveAllocationPreference(task, progress.progressDirection, snapshot);
   // Between settles the saved commitment is served without running the allocator.
   if (effectiveFrozenRead) {
     const frozenPlan = buildFrozenHorizonPlan(
@@ -125,7 +147,8 @@ export const buildDiagnosticWithPolicyHorizon = (
   if (!replan) return buildWaitingForPlanDiagnostic(base, objective, progress, 'unchanged');
   // Only allocation needs policy buckets. Frozen serving (including a live step
   // gap on a planning turn) and unknown diagnostics need no reservation mapping.
-  const policyHorizon = buildTaskAllocationPolicyHorizon(progress, horizonInputs);
+  const activeCommittedPlan = resolveAllocationPreference(task, progress.progressDirection, snapshot);
+  const policyHorizon = buildTaskAllocationPolicyHorizon(horizonInputs);
   const tail = resolveDepartureTailForTask(
     deviceId, objective, progress.progressDirection, snapshot.activePlans, snapshot.powerLimits,
   );

@@ -26,7 +26,6 @@ import type {
   DeferredObjectivePriorityReservation,
 } from './policyHorizon';
 import type {
-  DeferredObjectiveSettingsEntry,
   DeferredObjectiveRoster,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
@@ -181,18 +180,11 @@ export const orderDeferredObjectives = (
   const entries = Object.entries(settings.objectivesByDeviceId).flatMap(([deviceId, objective]) => {
     if (!objective.enabled || isDeviceExcluded(deviceId)) return [];
     const device = deviceById.get(deviceId);
-    const activePlan = resolveActiveCommittedPlan(
-      deviceId,
-      objective,
-      resolveObjectiveProgressDirectionRead({
-        objectiveKind: objective.kind,
-        thermalDirection: device?.thermalDirection ?? 'unknown',
-      }),
-      activePlans,
-    );
     const reservationEligible = device !== undefined || allocationRoster.shouldReserveMissingDevice(
       deviceId,
-      activePlan !== undefined,
+      resolveActiveCommittedPlan(deviceId, objective, resolveObjectiveProgressDirectionRead({
+        objectiveKind: objective.kind, thermalDirection: 'unknown',
+      }), activePlans) !== undefined,
     );
     return [{ deviceId, objective, device, reservationEligible }];
   });
@@ -210,14 +202,13 @@ export const orderDeferredObjectives = (
   const inactivePriorities = getPrioritiesForDevices(
     entries.flatMap((entry) => entry.reservationEligible ? [] : [entry.deviceId]),
   );
-  const activeDeviceCount = new Set(activeDeviceIds).size;
   const rankedActiveDeviceIds = [...new Set(activeDeviceIds)]
     .sort((left, right) => activePriorities.getPriority(left) - activePriorities.getPriority(right));
   return entries
     .map((entry) => {
       const priority = entry.reservationEligible
         ? activePriorities.getPriority(entry.deviceId)
-        : activeDeviceCount + inactivePriorities.getPriority(entry.deviceId);
+        : rankedActiveDeviceIds.length + inactivePriorities.getPriority(entry.deviceId);
       return {
         ...entry,
         priority,
@@ -460,42 +451,34 @@ export const committedPriorityReservations = (
   });
 };
 
-export const buildPriorityReservations = (
-  evaluation: TaskEvaluation,
-  objective: DeferredObjectiveSettingsEntry,
-  device: ObjectiveDeviceInput | undefined,
-  activePlans: DeferredObjectiveActivePlansV2,
-  powerLimits: ScheduledPowerLimits,
-  nowMs: number,
-  heatingPowerKw: number | null = null,
-): DeferredObjectivePriorityReservation[] => {
-  if (isTaskSatisfied(evaluation.completion)) return [];
-  const activePlan = resolveActiveCommittedPlan(
-    evaluation.deviceId,
-    objective,
-    evaluation.progress.kind === 'known'
-      ? evaluation.progress.direction
-      : resolveObjectiveProgressDirectionRead({
-        objectiveKind: objective.kind,
-        thermalDirection: device?.thermalDirection ?? 'unknown',
-      }),
-    activePlans, powerLimits,
-  );
-  const exemptFromBudget = evaluation.permissions.budgetExempt;
-  if (evaluation.planning.kind === 'allocated' && evaluation.planning.plan.frozenRead !== true) {
-    return narrowPriorityReservations(reservationsFromSegments(
-      evaluation.deviceId,
-      buildLiveReservationSegments(evaluation.planning.plan),
-      exemptFromBudget,
-    ), device, nowMs, heatingPowerKw);
-  }
-  // Fresh allocation is authoritative even when empty; frozen/inactive reads
-  // retain the coherent settled revision's exact segments or legacy coverage.
-  if (activePlan === undefined) return [];
+type ReservationTask = Pick<ContextualDeferredObjective, 'deviceId' | 'device' | 'objective' | 'commitment'>;
+
+/** Ordinary priority and idle reopening both reserve the already accepted revision. */
+export function reserveCommittedTask(
+  task: ReservationTask, powerLimits: ScheduledPowerLimits, nowMs: number, exemptFromBudget: boolean,
+): DeferredObjectivePriorityReservation[] {
+  const { deviceId, device, objective, commitment } = task;
+  if (commitment.kind !== 'accepted') return [];
+  const { latest } = commitment;
   return narrowPriorityReservations(committedPriorityReservations(
-    evaluation.deviceId, activePlan.latest, device, powerLimits, objective.deadlineAtMs, exemptFromBudget,
-  ), device, nowMs, bookedHeatingPowerKw(device, objective.kind, activePlan.latest));
-};
+    deviceId, latest, device, powerLimits, objective.deadlineAtMs, exemptFromBudget,
+  ), device, nowMs, bookedHeatingPowerKw(device, objective.kind, latest));
+}
+
+export function buildPriorityReservations(
+  evaluation: TaskEvaluation, task: ReservationTask, powerLimits: ScheduledPowerLimits, nowMs: number,
+  heatingPowerKw: number | null = null,
+): DeferredObjectivePriorityReservation[] {
+  if (isTaskSatisfied(evaluation.completion)) return [];
+  const { planning, permissions } = evaluation;
+  if (planning.kind !== 'allocated' || planning.plan.frozenRead) {
+    return reserveCommittedTask(task, powerLimits, nowMs, permissions.budgetExempt);
+  }
+  // A fresh allocation is authoritative even when empty.
+  return narrowPriorityReservations(reservationsFromSegments(
+    task.deviceId, buildLiveReservationSegments(planning.plan), permissions.budgetExempt,
+  ), task.device, nowMs, heatingPowerKw);
+}
 
 type PriorityReservationSegment = DeferredObjectivePriorityReservation['energySegments'][number];
 

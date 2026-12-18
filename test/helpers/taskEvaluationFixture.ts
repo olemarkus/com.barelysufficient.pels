@@ -18,7 +18,7 @@ import type { PowerTrackerState } from '../../lib/power/tracker';
 // the snapshot, readers and lane apart; a fixture is easier to read and override in one literal.
 export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot,
   'allocationRoster' | 'devices' | 'priceBasis' | 'budgetOverlays' | 'profiles'>
-& Omit<TaskEvaluationReaders, 'currentPeriodNeedChecks' | 'prefersContinuousCharging' | 'evSmartTaskSettings'
+& Omit<TaskEvaluationReaders, 'currentPeriodNeedChecks' | 'prefersContinuousCharging'
   | 'getPlanPriceCostDisplay' | 'getEnergyIdleState'> & {
   getEnergyIdleState?: TaskEvaluationReaders['getEnergyIdleState'];
   powerTracker: PowerTrackerState;
@@ -72,7 +72,6 @@ export const buildFixtureDiagnostics = (
     {
       ...taskReaderDefaults,
       currentPeriodNeedChecks,
-      evSmartTaskSettings: () => undefined,
       prefersContinuousCharging,
       buildPriceHorizon,
       getPrioritiesForDevices,

@@ -5,7 +5,6 @@ import type {
   DeferredObjectiveActivePlanFloorShortfallCause,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
-import { isObjectiveProgressSatisfied, type DeferredObjectiveProgressResolution } from './diagnosticProgress';
 import type { FrozenReadInputs } from './frozenHorizonPlan';
 import {
   buildDeferredObjectivePolicyHorizon,
@@ -82,14 +81,10 @@ export const buildDeadlineAwarePolicyHorizon = (
   params.deadlineAtMs <= params.nowMs ? EMPTY_POLICY_HORIZON : buildDeferredObjectivePolicyHorizon(params)
 );
 
-// Satisfied tasks retain their empty allocation horizon; other fresh allocations
-// have already passed availability, progress, energy and executable-step gates.
 export const buildTaskAllocationPolicyHorizon = (
-  progress: DeferredObjectiveProgressResolution,
   inputs: DeferredObjectivePolicyHorizonInputs,
 ): Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }> => {
-  const horizon = isObjectiveProgressSatisfied(progress)
-    ? EMPTY_POLICY_HORIZON : buildDeadlineAwarePolicyHorizon(inputs);
+  const horizon = buildDeadlineAwarePolicyHorizon(inputs);
   return horizon.reasonCode === null ? horizon : EMPTY_POLICY_HORIZON;
 };
 

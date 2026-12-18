@@ -1,3 +1,6 @@
+import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
+import * as horizon from '../../lib/objectives/deferredObjectives/horizonPlanner';
+import { reservationTask } from '../helpers/reservationTask';
 import { findPlanForRecord } from '../../lib/objectives/deferredObjectives/planHistoryInProgressState';
 import { readSmartModePreparationPreview } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import { assembleActivePlansUiView, userPlanReports } from '../../lib/objectives/deferredObjectives/activePlansUiView';
@@ -17,7 +20,6 @@ import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskP
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
-import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
 import * as goalWindowOptimization from '../../lib/objectives/deferredObjectives/goalWindowOptimization';
 import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission, buildDeferredReleaseIntents } from '../../lib/objectives/deferredObjectives/admission';
@@ -85,7 +87,6 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   const readers: TaskEvaluationReaders = {
     ...taskReaderDefaults,
     currentPeriodNeedChecks: new CurrentPeriodNeedChecks(),
-    evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
     getPrioritiesForDevices: createFixturePriorityQuery(devices.map(({ id }, index) => ({ id, priority: index + 1 }))),
     resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
@@ -183,6 +184,26 @@ const freshIds = (reports: readonly TaskEvaluationReport[]): string[] => reports
 
 describe('bounded smart-task planning turns', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it('serves a settled plan and measured satisfaction without running the allocator', () => {
+    const home = createHeatingHarness();
+    home.settings.objectivesByDeviceId[home.id] = {
+      ...home.objective, rescue: { exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' },
+    };
+    home.tick(START_MS);
+    const allocate = vi.spyOn(horizon, 'planDeferredObjectiveHorizon');
+    const read = () => home.evaluate(START_MS + 1000, SERVING_LANE)[0]!;
+    expect(read().diagnostic.horizonPlan?.frozenRead).toBe(true);
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 22 };
+    const satisfied = read();
+    expect(satisfied.diagnostic.horizonPlan?.status).toBe('satisfied');
+    expect(satisfied.evaluation.permissions).toEqual({
+      budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false,
+    });
+    home.setPriceEnabled(false);
+    expect(read().evaluation.planning.kind).toBe('inactive');
+    expect(allocate).not.toHaveBeenCalled();
+  });
 
   it('gives coexisting goals one turn, one physical reservation and two scoped reports', () => {
     const home = createGroupedHarness();
@@ -881,7 +902,9 @@ describe('bounded smart-task planning turns', () => {
     const reports = restarted.tick(restartAt);
     expect(freshIds(reports)).toEqual([]);
     const reservations = buildPriorityReservations(
-      reports[0]!.evaluation, objective, idleHeater, saved, capacityOnlyPowerLimits(20), restartAt,
+      reports[0]!.evaluation,
+      reservationTask(id, objective, idleHeater, saved.plansByDeviceId[id]?.latest),
+      capacityOnlyPowerLimits(20), restartAt,
     );
     const reserved = reservations.flatMap(({ energySegments }) => energySegments)
       .find(({ startMs }) => startMs === firstBooking);
@@ -960,7 +983,8 @@ describe('bounded smart-task planning turns', () => {
     const reports = home.tick(readAt);
     expect(freshIds(reports)).toEqual([]);
     const reservations = buildPriorityReservations(
-      reports[0]!.evaluation, objective, home.devices[0], home.recorder.getActivePlansSnapshot(),
+      reports[0]!.evaluation,
+      reservationTask(id, objective, home.devices[0], home.recorder.getActivePlansSnapshot().plansByDeviceId[id]?.latest),
       capacityOnlyPowerLimits(20), readAt,
     );
     const retained = reservations.flatMap(({ energySegments }) => energySegments)

@@ -1,3 +1,4 @@
+import { reservationTask } from '../helpers/reservationTask';
 import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
@@ -1444,15 +1445,13 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       activePlans,
       powerLimits: capacityOnlyPowerLimits(10),
     });
-    const [reservation] = buildPriorityReservations(
-      diagnostic!.evaluation,
-      objective,
-      device,
-      activePlans,
-      capacityOnlyPowerLimits(10),
-      NOW_MS,
-    );
-
+    const limits = capacityOnlyPowerLimits(10);
+    const [task] = withTaskAllocationContexts([{
+      deviceId: 'ev-1', objective, device, priority: 1, reservationEligible: true,
+      higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
+    }], activePlans, 0, undefined, limits);
+    expect(task!.commitment.kind).toBe('waiting');
+    const [reservation] = buildPriorityReservations(diagnostic!.evaluation, task!, limits, NOW_MS);
     expect(reservation).toBeUndefined();
   });
 
@@ -1525,11 +1524,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
     const reserve = (reservationDevice: typeof device | undefined) => buildPriorityReservations(
       diagnostic!.evaluation,
-      objective,
-      reservationDevice,
-      activePlans,
-      capacityOnlyPowerLimits(10),
-      nowMs,
+      reservationTask('ev-1', objective, reservationDevice, activePlans.plansByDeviceId['ev-1']?.latest),
+      capacityOnlyPowerLimits(10), nowMs,
     ).flatMap((reservation) => reservation.energySegments);
     const minutes = (ms: number) => ms / (60 * 1000);
 
@@ -1941,11 +1937,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(diagnostic?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh).toBe(0.75);
     const [reservation] = buildPriorityReservations(
       diagnostic!.evaluation,
-      settings.objectivesByDeviceId['ev-1']!,
-      buildDevice(),
-      activePlans,
-      capacityOnlyPowerLimits(TEST_PLANNING_CEILING_KW),
-      NOW_MS,
+      reservationTask('ev-1', settings.objectivesByDeviceId['ev-1']!, buildDevice(), activePlans.plansByDeviceId['ev-1']?.latest),
+      capacityOnlyPowerLimits(TEST_PLANNING_CEILING_KW), NOW_MS,
     );
     expect(reservation?.plannedKWh).toBe(0.75);
   });

@@ -11,15 +11,7 @@ import {
 
 const HOUR_MS = 3_600_000;
 
-export type TaskAllocationMode = 'ordinary' | 'fresh' | 'serve' | 'serve_idle' | 'wait';
-
-export const resolveTaskAllocationMode = (
-  bounded: boolean, selected: boolean, contextChanged: boolean, forceFresh: boolean,
-): TaskAllocationMode => {
-  if (!bounded) return forceFresh ? 'fresh' : 'ordinary';
-  if (selected) return 'fresh';
-  return contextChanged ? 'wait' : 'serve';
-};
+export type TaskAllocationMode = 'ordinary' | 'fresh' | 'serve' | 'serve_idle';
 
 export const taskReplanRequested = (
   allocation: TaskAllocationMode, hasFrozen: boolean, nowMs: number,
