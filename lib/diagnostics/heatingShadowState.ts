@@ -5,7 +5,7 @@ import type {
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import {
-  getDateKeyStartMs, isCalendarDateKey, shiftDateKey,
+  getDateKeyStartMs, isCalendarDateKey, isKnownTimeZone, shiftDateKey,
 } from '../../packages/shared-domain/src/utils/dateUtils';
 import {
   HEATING_SHADOW_COMPLETED_DAYS, HEATING_SHADOW_INTERVAL_MS, HEATING_SHADOW_MAX_CHANGES,
@@ -127,7 +127,7 @@ export function isHeatingShadowState(value: unknown): value is HeatingShadowStat
   const timeZone = value.timeZone;
   const days = value.days;
   try {
-    Intl.DateTimeFormat('en', { timeZone }).resolvedOptions();
+    if (!isKnownTimeZone(timeZone)) return false;
     if (!days.every((entry): entry is HeatingShadowDay => day(entry, timeZone))) return false;
     return ordered(days, (entry) => entry.startMs, (entry) => entry.endMs)
       && new Set(days.map((entry) => entry.dateKey)).size === days.length;

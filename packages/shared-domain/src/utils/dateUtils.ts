@@ -2,14 +2,32 @@
 // the settings UI read. Every day, hour and quarter boundary PELS draws or
 // buckets energy against comes from here, so the two cannot disagree on one.
 //
-// `Intl.DateTimeFormat` construction is the expensive part of every helper here
-// — far more than the formatting — and `buildFlowDaySlots` calls them in a loop
-// while it searches day boundaries and maps slots. These formatters are therefore
-// memoized per time zone, as the runtime copy has always been. The zone set is
-// bounded by the homes a user has, so the maps do not grow.
+// A zone's UTC offset at an instant is the one fact every helper here needs.
+// It comes from an installed `ZoneOffsetSource` when one answers, and from
+// `Intl.DateTimeFormat` otherwise: the settings UI has only `Intl`, while the
+// app process installs a source that never builds a formatter (see
+// `lib/utils/processClockZoneOffsets.ts` for why that matters there).
+//
+// `Intl.DateTimeFormat` construction is the expensive part of the `Intl` path
+// — far more than the formatting — and `buildFlowDaySlots` calls these helpers
+// in a loop while it searches day boundaries and maps slots. The formatters are
+// therefore memoized per time zone, as the runtime copy has always been. The
+// zone set is bounded by the homes a user has, so the maps do not grow.
 const zonedPartsFormatterByTimezone = new Map<string, Intl.DateTimeFormat>();
 const offsetFormatterByTimezone = new Map<string, Intl.DateTimeFormat>();
-const hourLabelFormatterByTimezone = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Reads a zone's UTC offset in minutes at an instant, east of UTC positive.
+ * Answers `undefined` for a zone or instant it cannot vouch for; the `Intl`
+ * path then decides, including rejecting a zone that does not exist.
+ */
+export type ZoneOffsetSource = (atMs: number, timeZone: string) => number | undefined;
+
+let readZoneOffsetMinutes: ZoneOffsetSource = () => undefined;
+
+export const readZoneOffsetsFrom = (source: ZoneOffsetSource): void => {
+    readZoneOffsetMinutes = source;
+};
 
 const getZonedPartsFormatter = (timeZone: string): Intl.DateTimeFormat => {
     const cached = zonedPartsFormatterByTimezone.get(timeZone);
@@ -38,19 +56,6 @@ const getOffsetFormatter = (timeZone: string): Intl.DateTimeFormat => {
         hour: '2-digit',
     });
     offsetFormatterByTimezone.set(timeZone, formatter);
-    return formatter;
-};
-
-const getHourLabelFormatter = (timeZone: string): Intl.DateTimeFormat => {
-    const cached = hourLabelFormatterByTimezone.get(timeZone);
-    if (cached) return cached;
-    const formatter = new Intl.DateTimeFormat('en-GB', {
-        timeZone,
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-    });
-    hourLabelFormatterByTimezone.set(timeZone, formatter);
     return formatter;
 };
 
@@ -97,6 +102,8 @@ const parseDateKey = (dateKey: string): { year: number; month: number; day: numb
 };
 
 export function getTimeZoneOffsetMinutes(date: Date, timeZone: string): number {
+    const sourced = readZoneOffsetMinutes(date.getTime(), timeZone);
+    if (sourced !== undefined) return sourced;
     let primaryError: unknown;
     try {
         const parts = getOffsetFormatter(timeZone).formatToParts(date);
@@ -140,14 +147,34 @@ export type Hour = 0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23
 
 const isHour = (value: number): value is Hour => Number.isInteger(value) && value >= 0 && value <= 23;
 
-export function getZonedParts(date: Date, timeZone: string): {
+type ZonedParts = {
     year: number;
     month: number;
     day: number;
     hour: Hour;
     minute: number;
     second: number;
-} {
+};
+
+/** The wall-clock fields of an instant in a zone that is `offsetMinutes` east of UTC. */
+const zonedPartsAtOffset = (atMs: number, offsetMinutes: number): ZonedParts => {
+    const wallClock = new Date(atMs + offsetMinutes * 60 * 1000);
+    const hour = wallClock.getUTCHours();
+    // Only an instant shifted out of `Date`'s range gets here without an hour.
+    if (!isHour(hour)) throw new RangeError(`getZonedParts produced a non-hour: ${String(hour)}`);
+    return {
+        year: wallClock.getUTCFullYear(),
+        month: wallClock.getUTCMonth() + 1,
+        day: wallClock.getUTCDate(),
+        hour,
+        minute: wallClock.getUTCMinutes(),
+        second: wallClock.getUTCSeconds(),
+    };
+};
+
+export function getZonedParts(date: Date, timeZone: string): ZonedParts {
+    const sourcedOffsetMinutes = readZoneOffsetMinutes(date.getTime(), timeZone);
+    if (sourcedOffsetMinutes !== undefined) return zonedPartsAtOffset(date.getTime(), sourcedOffsetMinutes);
     const parts = getZonedPartsFormatter(timeZone).formatToParts(date);
     // One pass, nothing copied per part: this runs on every plan build.
     const map = new Map<string, string>();
@@ -174,6 +201,16 @@ export function getZonedParts(date: Date, timeZone: string): {
         minute: Number(map.get('minute')),
         second: Number(map.get('second')),
     };
+}
+
+/** Whether `timeZone` names a zone this runtime can place instants in. */
+export function isKnownTimeZone(timeZone: string): boolean {
+    try {
+        getZonedParts(new Date(0), timeZone);
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 export function getDateKeyInTimeZone(date: Date, timeZone: string): string {
@@ -290,11 +327,13 @@ export function buildLocalDayBuckets(params: {
     timeZone: string;
 }): { bucketStartUtcMs: number[]; bucketStartLocalLabels: string[] } {
     const { dayStartUtcMs, nextDayStartUtcMs, timeZone } = params;
-    const formatter = getHourLabelFormatter(timeZone);
     const bucketCount = Math.max(0, Math.round((nextDayStartUtcMs - dayStartUtcMs) / (60 * 60 * 1000)));
     const bucketStartUtcMs = Array.from({ length: bucketCount }, (_, index) => (
         dayStartUtcMs + index * 60 * 60 * 1000
     ));
-    const bucketStartLocalLabels = bucketStartUtcMs.map((ts) => formatter.format(new Date(ts)));
+    const bucketStartLocalLabels = bucketStartUtcMs.map((ts) => {
+        const { hour, minute } = getZonedParts(new Date(ts), timeZone);
+        return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+    });
     return { bucketStartUtcMs, bucketStartLocalLabels };
 }
