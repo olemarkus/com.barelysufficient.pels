@@ -203,8 +203,8 @@ const runTask = (
       price: PRICES[hourIndex]!,
       kind: decision.kind,
       bookedKWh,
-      managed: applied.devices[0]?.control.commandAuthority === true,
-      forceShed: applied.forceShedSet.has(DEVICE_ID),
+      managed: applied.admittedDevices[0]?.control.commandAuthority === true,
+      forceShed: applied.decisionsByDeviceId.get(DEVICE_ID)?.forceShed === true,
       releaseIntent: decision.releaseIntent,
       deliveredKWh,
     });

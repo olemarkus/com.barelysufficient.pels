@@ -249,8 +249,7 @@ describe('main fuse phase protection in the planner', () => {
       getShedBehavior: () => ({ action: 'set_step' }),
       decorateDeferredObjectives: ({ devices, nowTs }, measured) => ({
         ...buildIdentityDecorationBundle(evHold.resolve(devices, 'booked', measured ? 'quiet' : 'unmeasured', nowTs).devices),
-        admittedDeviceIds: new Set(['ev']),
-        drivingDeviceIds: new Set(['ev']),
+        decisionsByDeviceId: new Map([['ev', { control: 'planned' }]]),
         evTaskBooking: 'booked',
       }),
     };

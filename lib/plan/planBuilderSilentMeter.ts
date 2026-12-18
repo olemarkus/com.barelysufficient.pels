@@ -169,7 +169,7 @@ export class SilentMeterPlanBuilder {
     // the outage; the hold limited nothing, so it names the task's own cause.
     for (const id of sheddingPlan.shedSet) {
       if (sheddingPlan.shedReasons.has(id)) continue;
-      const holdCause = directive === 'hold' ? decoration.deferredHoldCauseByDeviceId.get(id) : undefined;
+      const holdCause = directive === 'hold' ? decoration.decisionsByDeviceId.get(id)?.holdCause : undefined;
       sheddingPlan.shedReasons.set(id, holdCause ? deferredHoldReason(holdCause) : this.directiveReason());
     }
 
@@ -180,7 +180,7 @@ export class SilentMeterPlanBuilder {
     // command, safe without a measurement); a `binary_restore` is the one
     // positive intent and needs a measured cycle, which this is not.
     planDevices = attachDeferredReleaseIntents(
-      planDevices, decoration.deferredReleaseIntentByDeviceId, false, this.deps.getShedBehavior,
+      planDevices, decoration.decisionsByDeviceId, false, this.deps.getShedBehavior,
       context.temperatureSetpoints,
     );
     const finalized = this.stages.finalizePlan(

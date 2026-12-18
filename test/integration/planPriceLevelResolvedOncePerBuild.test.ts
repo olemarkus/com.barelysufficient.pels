@@ -179,9 +179,7 @@ describe('current-hour price level is resolved once per plan build', () => {
       createPlanEngineState(),
       ({ devices }) => new ChargingInstallationPlan({
         ...buildIdentityDecorationBundle(devices),
-        forceShedSet: new Set([heater.id]),
-        deferredHoldCauseByDeviceId: new Map([[heater.id, 'cheaper_hours']]),
-        admittedDeviceIds: new Set([heater.id]),
+        decisionsByDeviceId: new Map([[heater.id, { control: 'idle', forceShed: true, holdCause: 'cheaper_hours' }]]),
       }),
       Date.now(),
     ));

@@ -808,7 +808,7 @@ export type PlanInputDeviceBase = {
    * the policy in force, unlifted, for that reason; everything that asks "is
    * the hold in force right now" reads it through `isStartPolicyHeldDevice`.
    *
-   * Narrower than `admittedDeviceIds` on purpose: a device its own task left
+   * Task governance covers more than this lift: a device its own task left
    * `idle` or `inactive` this hour stays held, because an hour the task decided
    * it can do without is not an hour the task is driving it (owner rulings,
    * 2026-09-10). An hour booked at 0 kWh does lift it: the task wants the hour on
@@ -828,7 +828,7 @@ export type PlanInputDeviceBase = {
    * task has scheduled for a cheaper one. Neither hold is capacity pressure.
    *
    * Stamped by `applyDeferredAdmissionToInput`, and only there, together with
-   * the device's membership of the admission's `forceShedSet`. A reader asking whether this
+   * the task decision's `forceShed` flag. A reader asking whether this
    * cycle's shed is the hold alone goes through `isDeferredHoldShed`
    * (`lib/plan/shedding/deferredHold.ts`); a reader asking whether the hold is
    * active reads its presence (starvation eligibility, and the shed side's recovery

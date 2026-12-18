@@ -22,7 +22,7 @@ import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferr
 import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
 import * as goalWindowOptimization from '../../lib/objectives/deferredObjectives/goalWindowOptimization';
-import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission, buildDeferredReleaseIntents } from '../../lib/objectives/deferredObjectives/admission';
+import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS } from '../../lib/objectives/bands';
 import { buildPlanMeta, buildInitialPlanDevicesForSpec, buildPlanInputDevice, sheddingPlanFixture } from '../utils/planTestUtils';
@@ -1211,7 +1211,7 @@ describe('bounded smart-task planning turns', () => {
     expect(lowerReport(serving)?.evaluation.planning.kind).toBe('awaiting_plan');
     const decisions = applyDeferredObjectiveAdmission(serving.map(({ evaluation }) => evaluation));
     expect(decisions.get(lowerId)).toEqual({ kind: 'waiting', budgetExempt: false });
-    expect(buildDeferredReleaseIntents(decisions)[lowerId]).toBeUndefined();
+    expect(decisions.get(lowerId)?.releaseIntent).toBeUndefined();
 
     home.powerTracker.objectiveProfiles = { [lowerId]: learnRate(duringBooking) };
     expect(freshIds(home.tick(duringBooking + 30_000))).toEqual([lowerId]);
@@ -1347,7 +1347,7 @@ describe('device control during a queued replan', () => {
     const evaluations = queued.map(({ evaluation }) => evaluation);
     const decisions = applyDeferredObjectiveAdmission(evaluations);
     expect(decisions.get(lower.id)).toEqual({ kind: 'waiting', budgetExempt: false });
-    expect(buildDeferredReleaseIntents(decisions)[lower.id]).toBeUndefined();
+    expect(decisions.get(lower.id)?.releaseIntent).toBeUndefined();
 
     if (objective.kind === 'ev_soc') {
       // A new reading can complete the task before the next allocation turn.
@@ -1395,12 +1395,15 @@ describe('device control during a queued replan', () => {
       const reports = home.evaluate(time, SERVING_LANE);
       const decisions = applyDeferredObjectiveAdmission(reports.map(({ evaluation }) => evaluation), devices);
       const input = applyDeferredAdmissionToInput(devices, decisions);
-      const { context } = buildPlanCycle({ devices: input.devices, total: 2, softLimit: 20 });
+      const { context } = buildPlanCycle({ devices: input.admittedDevices, total: 2, softLimit: 20 });
       const plan = buildInitialPlanDevicesForSpec({
         context,
         state,
         sheddingPlan: sheddingPlanFixture({
-          shedSet: new Set([...input.forceShedSet, ...(capacityShed ? ['load-2'] : [])]),
+          shedSet: new Set([
+            ...[...input.decisionsByDeviceId].filter(([, decision]) => decision.forceShed).map(([id]) => id),
+            ...(capacityShed ? ['load-2'] : []),
+          ]),
           shedReasons: new Map(capacityShed ? [['load-2', { code: PLAN_REASON_CODES.capacity }]] : []),
         }),
         deps: {
@@ -1420,7 +1423,7 @@ describe('device control during a queued replan', () => {
     const settleAt = START_MS + HOUR_MS;
     const before = admissionAt(settleAt - 1_000);
     expect(before.decisions.get('load-2')).toMatchObject({ kind: 'planned' });
-    expect(before.input.forceShedSet.has('load-2')).toBe(false);
+    expect(before.input.decisionsByDeviceId.get('load-2')?.forceShed).toBe(false);
     expect(before.lowerPlan?.plannedState).toBe('keep');
 
     home.devices[0]!.currentTemperature = 19;
@@ -1431,8 +1434,8 @@ describe('device control during a queued replan', () => {
     const waiting = admissionAt(settleAt + 1_000);
     expect(waiting.lowerReport?.diagnostic.reasonCode).toBe('objective_waiting_for_plan');
     expect(waiting.decisions.get('load-2')).toMatchObject({ kind: 'waiting', budgetExempt: false });
-    expect(buildDeferredReleaseIntents(waiting.decisions)['load-2']).toBeUndefined();
-    expect(waiting.input.forceShedSet.has('load-2')).toBe(false);
+    expect(waiting.input.decisionsByDeviceId.get('load-2')?.releaseIntent).toBeUndefined();
+    expect(waiting.input.decisionsByDeviceId.get('load-2')?.forceShed).toBe(false);
     expect(waiting.lowerPlan.plannedState).toBe('keep');
     const commands = buildExecutableDeviceIntent(waiting.lowerPlan, buildPlanMeta(), false);
     expect(commands).not.toHaveProperty('binary');
@@ -1468,7 +1471,7 @@ describe('device control during a queued replan', () => {
       ] },
     });
     const waitingCharger = admissionAt(settleAt + 1_000, [first!, charger]);
-    expect(resolveStartPolicyHold(waitingCharger.input.devices).holdIds.has(charger.id)).toBe(false);
+    expect(resolveStartPolicyHold(waitingCharger.input.admittedDevices).holdIds.has(charger.id)).toBe(false);
     expect(waitingCharger.lowerPlan.plannedState).toBe('keep');
     expect(isRestoreLiveEligibleDevice(waitingCharger.lowerPlan)).toBe(false);
     expect(isSwapRestoreCandidate(waitingCharger.lowerPlan)).toBe(true);
@@ -1480,7 +1483,7 @@ describe('device control during a queued replan', () => {
     expect(freshIds(home.tick(settleAt + 30_000))).toEqual(['load-2']);
     const replanned = admissionAt(settleAt + 31_000);
     expect(replanned.decisions.get('load-2')).toMatchObject({ kind: 'planned' });
-    expect(replanned.input.forceShedSet.has('load-2')).toBe(false);
+    expect(replanned.input.decisionsByDeviceId.get('load-2')?.forceShed).toBe(false);
     expect(replanned.lowerPlan?.plannedState).toBe('keep');
   });
 });

@@ -40,10 +40,8 @@ import {
  * a device already running on surplus (`currentOn`) still rides the dwell so a
  * passing-cloud dip does not flap it off.
  *
- * `excludeIds` is the smart-task precedence set (plan-side, judges 2+3):
- * `forceShedSet ∪ keys(deferredHoldCauseByDeviceId) ∪ keys(deferredReleaseIntentByDeviceId)
- * ∪ admittedDeviceIds`. A device an active smart task governs is never
- * surplus-held, so the two standing postures cannot fight over one device.
+ * The builder excludes devices governed by a Smart task and devices that
+ * are held by a higher-priority standing posture.
  *
  * The per-device reason is the stable `awaitingSolarSurplus` code (no per-cycle
  * numbers/timestamps, rebuild-storm class, f1550cea; a stopped tracking device

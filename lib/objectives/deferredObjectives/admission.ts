@@ -1,6 +1,6 @@
 import type { HeldChargeTarget, PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import type {
-  DeferredHoldCause, DeferredReleaseIntent,
+  DeferredDeviceDecision, DeferredHoldCause,
 } from '../../../packages/planner-types/src/deferredDecoration';
 import type {
   GoalTemperatureIntent, ModePreparationTemperaturePosture,
@@ -8,8 +8,6 @@ import type {
 import { isTaskSatisfied } from './taskCompletion';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
-
-export type { DeferredReleaseIntent };
 
 export type DeferredAdmissionDecision = (
   | { kind: 'inactive'; budgetExempt: boolean; releaseIntent?: never }
@@ -44,14 +42,6 @@ export type DeferredAdmissionDecision = (
       releaseIntent?: 'binary_release' | 'shed_release';
     }
 ) & { usesAvailablePower?: true };
-
-export const buildDeferredDemandDeviceIds = (
-  decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-): ReadonlySet<string> => new Set(
-  [...decisions]
-    .filter(([, decision]) => decision.kind === 'planned')
-    .map(([deviceId]) => deviceId),
-);
 
 // Release routing is keyed on the device's CONTROL MODALITY, not the objective
 // kind — a smart task is device-agnostic (the only EV-specific thing, the SoC
@@ -238,7 +228,7 @@ export const applyDeferredObjectiveAdmission = (
  * "Leave off until turned on again" against a smart task: the task wins (owner
  * ruling, 2026-10-06). An hour the task books LIFTS the hold for this cycle: the
  * device drops the flag here, and the executor's own hold gate reads the lift
- * (`externalOffHoldLiftedDeviceIds` → `PlanEngineState.isExternalOffHeld`).
+ * (`liftsExternalOffHold` → `PlanEngineState.isExternalOffHeld`).
  *
  * Lifted, never cleared. The stored hold ends the ordinary way, when the device
  * is observed on (the release sweep in `setup/homeRuntime/planDevicePrePass.ts`).
@@ -330,15 +320,6 @@ const resolveDeferredHold = (
   if (followsSurplusWhileWaiting(device)) return undefined;
   if (device.control.commandAuthority) return 'off';
   return contributesCommandAuthority(decision, device) ? 'configured' : undefined;
-};
-
-export type DeferredAdmissionInput = {
-  devices: PlanInputDevice[];
-  forceShedSet: Set<string>;
-  /** Devices this cycle's task lends PELS authority over (`contributesCommandAuthority`). */
-  lentAuthorityDeviceIds: Set<string>;
-  /** Devices whose "Leave off" hold this cycle's booked hour lifts (`liftsExternalOffHold`). */
-  externalOffHoldLiftedDeviceIds: Set<string>;
 };
 
 // A planned limit-lower-priority task forces the device's boost on. `resolveBoostActive`
@@ -513,55 +494,52 @@ function finishAdmissionDecoration(
   };
 }
 
-// Translate an active deferred objective into a temporary capacity-control-on signal for the
-// shedding/restore pipeline. The shedding and restore modules stay agnostic of objectives:
-// they only see a managed device and (for idle hours) a seeded shed-set entry. The task's
-// thermostat floor travels on every planned and idle decision, beside the task's other claims.
-export const applyDeferredAdmissionToInput = (
+// Surplus postures govern released hours except when the device must pause for
+// battery discharge or the fixed departure tail. An absent device has no posture.
+function projectDecision(
+  decision: DeferredAdmissionDecision, device?: PlanInputDevice,
+): DeferredDeviceDecision {
+  const { kind, releaseIntent } = decision;
+  if (kind === 'planned') return { control: 'planned', releaseIntent };
+  if (kind === 'hold_charge_target') return { control: 'charge_target' };
+  if (kind !== 'idle') return {};
+  const { holdCause } = decision;
+  const governs = holdCause === 'battery_discharging' || holdCause === 'departure_interim'
+    || !device || !followsSurplusWhileWaiting(device);
+  return { control: governs ? 'idle' : undefined, holdCause, releaseIntent };
+}
+
+// The devices carry control and setpoint overrides; the companion decision
+// carries the task intent that planner stages need independently of the device.
+export function applyDeferredAdmissionToInput(
   devices: PlanInputDevice[],
   decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-): DeferredAdmissionInput => {
-  if (decisions.size === 0) {
-    return {
-      devices, forceShedSet: new Set(), lentAuthorityDeviceIds: new Set(), externalOffHoldLiftedDeviceIds: new Set(),
-    };
-  }
-  const forceShedSet = new Set<string>();
-  const lentAuthorityDeviceIds = new Set<string>();
-  const externalOffHoldLiftedDeviceIds = new Set<string>();
-  const transformed = devices.map((heldOrFree) => {
+) {
+  const decisionsByDeviceId = new Map<string, DeferredDeviceDecision>();
+  if (decisions.size === 0) return { admittedDevices: devices, decisionsByDeviceId };
+  const admittedDevices = devices.map((heldOrFree) => {
     const decision = decisions.get(heldOrFree.id);
     if (!decision) return heldOrFree;
+    const projected = projectDecision(decision, heldOrFree);
     if (decision.kind === 'mode_preparation') {
+      decisionsByDeviceId.set(heldOrFree.id, projected);
       return decorateModePreparation(heldOrFree, decision.temperature);
     }
     const liftsHold = liftsExternalOffHold(decision, heldOrFree);
-    if (liftsHold) externalOffHoldLiftedDeviceIds.add(heldOrFree.id);
     const device = liftsHold ? withoutExternalOffHold(heldOrFree) : heldOrFree;
     const override = contributesCommandAuthority(decision, device);
-    if (override) lentAuthorityDeviceIds.add(device.id);
-    if (decision.kind === 'waiting') return decoratePlanningWait(device, override);
-    if (decision.kind === 'hold_charge_target') {
-      return decorateChargeTargetHold(device, decision.hold, override);
-    }
     const deferredHold = resolveDeferredHold(decision, device);
-    if (deferredHold) forceShedSet.add(device.id);
+    decisionsByDeviceId.set(device.id, {
+      ...projected, forceShed: deferredHold !== undefined, lentAuthority: override, liftsExternalOffHold: liftsHold,
+    });
+    if (decision.kind === 'waiting') return decoratePlanningWait(device, override);
+    if (decision.kind === 'hold_charge_target') return decorateChargeTargetHold(device, decision.hold, override);
     return finishAdmissionDecoration(decision, device, override, deferredHold);
   });
-  return {
-    devices: transformed, forceShedSet, lentAuthorityDeviceIds, externalOffHoldLiftedDeviceIds,
-  };
-};
-
-/* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-export const buildDeferredReleaseIntents = (
-  decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-): Record<string, DeferredReleaseIntent> => {
-  const intents: Record<string, DeferredReleaseIntent> = {};
+  // An admission can still explain an absent device, but cannot lend it authority,
+  // lift a stored hold, or seed a shed without an input device.
   for (const [deviceId, decision] of decisions) {
-    if (!decision.releaseIntent) continue;
-    intents[deviceId] = decision.releaseIntent;
+    if (!decisionsByDeviceId.has(deviceId)) decisionsByDeviceId.set(deviceId, projectDecision(decision));
   }
-  return intents;
-};
-/* eslint-enable functional/immutable-data */
+  return { admittedDevices, decisionsByDeviceId };
+}

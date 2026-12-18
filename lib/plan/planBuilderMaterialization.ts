@@ -1,3 +1,4 @@
+import type { DeferredDeviceDecision } from '../../packages/planner-types/src/deferredDecoration';
 import { buildPriceOnlyPlan } from './priceOnlyPlan';
 import { buildRestoreHeadroomLedger, type RestoreHeadroomAxes } from './restore/headroomLedger';
 import {
@@ -256,13 +257,13 @@ export class PlanMaterializationStages {
     planDevices: DevicePlanDevice[],
     restoreResult: RestorePlanResult,
     budgetPressureEligible: boolean,
-    smartTaskDrivingDeviceIds: ReadonlySet<string>,
+    taskDecisions: ReadonlyMap<string, Pick<DeferredDeviceDecision, 'control'>>,
     budgetHeldDeviceIds: ReadonlySet<string>,
   ): void {
     trackPlanStage('plan_observe_diag_ms', () => {
       if (!this.deps.deviceDiagnostics) return;
       const observations = buildDeviceDiagnosticsObservations(
-        context, power, planDevices, restoreResult, budgetPressureEligible, smartTaskDrivingDeviceIds,
+        context, power, planDevices, restoreResult, budgetPressureEligible, taskDecisions,
         budgetHeldDeviceIds,
       );
       this.deps.deviceDiagnostics.observePlanSample({ observations, nowTs: context.nowTs });

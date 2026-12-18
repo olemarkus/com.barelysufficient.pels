@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
-import { buildIdentityDecorationBundle, decorateWithoutDeferredObjectives } from '../../lib/plan/planBuilderDecoration';
+import { decorateWithoutDeferredObjectives } from '../../lib/plan/planBuilderDecoration';
 import {
   applyDeferredAdmissionToInput,
-  buildDeferredReleaseIntents,
   type DeferredAdmissionDecision,
 } from '../../lib/objectives/deferredObjectives/admission';
 import type { DeferredDecorationBundle } from '../../packages/planner-types/src/deferredDecoration';
@@ -99,12 +98,7 @@ const smartTaskGoverns = (decision: DeferredAdmissionDecision) => (devices: Plan
   const decisions = new Map([[HEATER, decision]]);
   const admission = applyDeferredAdmissionToInput(devices, decisions);
   return {
-    ...buildIdentityDecorationBundle(admission.devices),
-    forceShedSet: admission.forceShedSet,
-    deferredReleaseIntentByDeviceId: buildDeferredReleaseIntents(decisions),
-    admittedDeviceIds: new Set([HEATER]),
-    drivingDeviceIds: new Set<string>(),
-    lentAuthorityDeviceIds: admission.lentAuthorityDeviceIds,
+    ...admission, evTaskBooking: 'not_booked' as const,
   };
 };
 

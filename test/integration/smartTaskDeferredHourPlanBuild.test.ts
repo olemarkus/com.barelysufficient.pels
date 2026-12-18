@@ -2,13 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
-import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
 import {
   applyDeferredAdmissionToInput,
-  buildDeferredReleaseIntents,
   type DeferredAdmissionDecision,
 } from '../../lib/objectives/deferredObjectives/admission';
-import { resolveDeferredHoldCauses } from '../../lib/objectives/deferredObjectives/decorationController';
 import { buildExecutableDeviceIntent, buildExecutablePlan, hasExecutableShedDevices } from '../utils/executionDecisionFixture';
 import { hasBinaryCommand } from '../../lib/executor/executablePlan';
 import { resolvePlannedShedTargetKind } from '../../lib/plan/planActionMaterialization';
@@ -46,13 +43,7 @@ const decorateWithDecision = (
   const decisions = new Map([[deviceId, decision]]);
   const admission = applyDeferredAdmissionToInput(input.devices, decisions);
   return {
-    ...buildIdentityDecorationBundle(admission.devices),
-    forceShedSet: admission.forceShedSet,
-    deferredReleaseIntentByDeviceId: buildDeferredReleaseIntents(decisions),
-    admittedDeviceIds: new Set([deviceId]),
-    drivingDeviceIds: new Set([deviceId]),
-    lentAuthorityDeviceIds: admission.lentAuthorityDeviceIds,
-    deferredHoldCauseByDeviceId: resolveDeferredHoldCauses(decisions),
+    ...admission, evTaskBooking: 'not_booked' as const,
   };
 };
 

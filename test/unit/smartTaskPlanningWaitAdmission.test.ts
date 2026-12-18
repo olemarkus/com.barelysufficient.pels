@@ -1,6 +1,6 @@
 import type { PlanInputDevice } from '../../packages/planner-types/src/planInputDevice';
 import {
-  applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission, buildDeferredReleaseIntents,
+  applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission,
 } from '../../lib/objectives/deferredObjectives/admission';
 import {
   inactiveTaskEvaluation, type TaskEvaluation,
@@ -23,20 +23,30 @@ describe('admission while a smart task waits for its planning turn', () => {
   it('leaves ordinary device control intact until the first plan exists', () => {
     const decisions = applyDeferredObjectiveAdmission([waiting('unchanged')], [device]);
     expect(decisions.get(device.id)).toEqual({ kind: 'inactive', budgetExempt: false });
-    expect(buildDeferredReleaseIntents(decisions)).toEqual({});
     const admitted = applyDeferredAdmissionToInput([device], decisions);
-    expect(admitted.devices[0]).toBe(device);
-    expect(admitted.forceShedSet.size).toBe(0);
-    expect(admitted.lentAuthorityDeviceIds.size).toBe(0);
+    expect(admitted.admittedDevices[0]).toBe(device);
+    expect(admitted.decisionsByDeviceId.get(device.id)).toMatchObject({ forceShed: false, lentAuthority: false });
+    expect(admitted.decisionsByDeviceId.get(device.id)?.releaseIntent).toBeUndefined();
   });
 
   it('leaves an incompatible plan waiting without a release, floor, or rescue permissions', () => {
     const decisions = applyDeferredObjectiveAdmission([waiting('replanning')], [device]);
     expect(decisions.get(device.id)).toEqual({ kind: 'waiting', budgetExempt: false });
-    expect(buildDeferredReleaseIntents(decisions)).toEqual({});
     const admitted = applyDeferredAdmissionToInput([device], decisions);
-    expect(admitted.forceShedSet.size).toBe(0);
-    expect(admitted.devices[0]).toEqual({ ...device, waitingForTaskPlan: true });
+    const decision = admitted.decisionsByDeviceId.get(device.id);
+    expect(decision?.forceShed).toBe(false);
+    expect(decision?.releaseIntent).toBeUndefined();
+    expect(admitted.admittedDevices[0]).toEqual({ ...device, waitingForTaskPlan: true });
+  });
+
+  it('lends authority while replanning without governing the device or requesting release', () => {
+    const unmanaged = { ...device, control: { ...device.control, commandAuthority: false } };
+    const decisions = applyDeferredObjectiveAdmission([waiting('replanning')], [unmanaged]);
+    const decision = applyDeferredAdmissionToInput([unmanaged], decisions).decisionsByDeviceId.get(device.id);
+    expect(decision?.lentAuthority).toBe(true);
+    expect(decision?.forceShed).toBe(false);
+    expect(decision?.control).toBeUndefined();
+    expect(decision?.releaseIntent).toBeUndefined();
   });
 
   it.each([
@@ -49,7 +59,7 @@ describe('admission while a smart task waits for its planning turn', () => {
       planning: { kind: 'awaiting_plan', device: 'replanning' },
     }], [charger]);
     const admitted = applyDeferredAdmissionToInput([charger], decisions);
-    expect(admitted.devices[0]).toEqual({ ...charger, waitingForTaskPlan: true });
+    expect(admitted.admittedDevices[0]).toEqual({ ...charger, waitingForTaskPlan: true });
   });
 
   it('retains the price-wait hold when prices have not reached the deadline', () => {

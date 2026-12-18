@@ -499,15 +499,9 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
       getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
       getPowerTracker: () => tracker,
       decorateDeferredObjectives: (input) => ({
-        chargingPhaseRequirements: new Map(), admittedDevices: input.devices,
-        forceShedSet: new Set<string>(['idle-task']),
-        deferredHoldCauseByDeviceId: new Map(),
-        deferredReleaseIntentByDeviceId: {},
-        admittedDeviceIds: new Set<string>(),
-        drivingDeviceIds: new Set<string>(),
+        admittedDevices: input.devices,
+        decisionsByDeviceId: new Map([['idle-task', { forceShed: true }]]),
         evTaskBooking: 'not_booked',
-        lentAuthorityDeviceIds: new Set<string>(),
-        externalOffHoldLiftedDeviceIds: new Set<string>(),
       }),
       structuredLog: structuredLog as never,
     }, createPlanEngineState());
@@ -533,17 +527,13 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
       getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
       getPowerTracker: () => tracker,
       decorateDeferredObjectives: (input) => ({
-        chargingPhaseRequirements: new Map(), admittedDevices: input.devices,
-        forceShedSet: new Set<string>(),
-        deferredHoldCauseByDeviceId: new Map(),
-        // A negative release rides the plan; the one positive intent needs a
-        // measured cycle and this is not one.
-        deferredReleaseIntentByDeviceId: { release: 'binary_release', resume: 'binary_restore' },
-        admittedDeviceIds: new Set<string>(),
-        drivingDeviceIds: new Set<string>(),
+        admittedDevices: input.devices,
+        // A negative release rides the plan; a start needs a measured cycle.
+        decisionsByDeviceId: new Map([
+          ['release', { releaseIntent: 'binary_release' }],
+          ['resume', { releaseIntent: 'binary_restore' }],
+        ]),
         evTaskBooking: 'not_booked',
-        lentAuthorityDeviceIds: new Set<string>(),
-        externalOffHoldLiftedDeviceIds: new Set<string>(),
       }),
     }, state);
 
@@ -635,15 +625,9 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
         getCapacitySettings: () => configuredHardCap(NO_LIMITS),
         getPowerTracker: silentTracker,
         decorateDeferredObjectives: (input) => ({
-          chargingPhaseRequirements: new Map(), admittedDevices: input.devices,
-          forceShedSet: new Set<string>(['task']),
-          deferredHoldCauseByDeviceId: new Map([['task', 'cheaper_hours' as const]]),
-          deferredReleaseIntentByDeviceId: {},
-          admittedDeviceIds: new Set<string>(),
-          drivingDeviceIds: new Set<string>(),
+          admittedDevices: input.devices,
+          decisionsByDeviceId: new Map([['task', { forceShed: true, holdCause: 'cheaper_hours' }]]),
           evTaskBooking: 'not_booked',
-          lentAuthorityDeviceIds: new Set<string>(),
-          externalOffHoldLiftedDeviceIds: new Set<string>(),
         }),
         structuredLog: structuredLog as never,
       }, createPlanEngineState());

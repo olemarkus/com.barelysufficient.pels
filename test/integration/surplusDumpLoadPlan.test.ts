@@ -559,15 +559,9 @@ describe('surplus dump-load standing hold (PlanBuilder integration)', () => {
     const h = makeHarness({
       totalKw: 0.5,
       decorate: (devices) => ({
-        chargingPhaseRequirements: new Map(), admittedDevices: devices,
-        forceShedSet: new Set<string>(),
-        deferredHoldCauseByDeviceId: new Map(),
-        deferredReleaseIntentByDeviceId: {},
-        admittedDeviceIds: new Set([PUMP]),
-        drivingDeviceIds: new Set([PUMP]),
+        admittedDevices: devices,
+        decisionsByDeviceId: new Map([[PUMP, { control: 'planned' }]]),
         evTaskBooking: 'not_booked',
-        lentAuthorityDeviceIds: new Set<string>(),
-        externalOffHoldLiftedDeviceIds: new Set<string>(),
       }),
     });
     const plan = await h.builder.buildDevicePlanSnapshot([buildPump({ on: true })]);
@@ -584,15 +578,9 @@ describe('surplus dump-load standing hold (PlanBuilder integration)', () => {
     const h = makeHarness({
       totalKw: -3,
       decorate: (devices) => ({
-        chargingPhaseRequirements: new Map(), admittedDevices: devices,
-        forceShedSet: new Set<string>(),
-        deferredHoldCauseByDeviceId: new Map(),
-        deferredReleaseIntentByDeviceId: {},
-        admittedDeviceIds: new Set([PUMP]),
-        drivingDeviceIds: new Set([PUMP]),
+        admittedDevices: devices,
+        decisionsByDeviceId: new Map([[PUMP, { control: 'planned' }]]),
         evTaskBooking: 'not_booked',
-        lentAuthorityDeviceIds: new Set<string>(),
-        externalOffHoldLiftedDeviceIds: new Set<string>(),
       }),
     });
     await h.builder.buildDevicePlanSnapshot([buildPump({ on: false })]);

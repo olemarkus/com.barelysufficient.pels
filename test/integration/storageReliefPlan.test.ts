@@ -249,7 +249,8 @@ const buildHarness = (scenario: Scenario) => {
     return {
     ...buildIdentityDecorationBundle(evHold.resolve(devices, booking, 'quiet', nowTs).devices),
     // The battery-discharge pause takes a booked charger out of the driving set.
-    drivingDeviceIds: new Set(scenario.evTaskIsDriving?.() && !scenario.evTaskPaused ? ['ev'] : []),
+    decisionsByDeviceId: new Map(scenario.evTaskIsDriving?.() && !scenario.evTaskPaused
+      ? [['ev', { control: 'planned' as const }]] : []),
     evTaskBooking: booking,
   };
   });

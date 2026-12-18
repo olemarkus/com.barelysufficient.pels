@@ -7,9 +7,7 @@ import { resolvedTrajectoryStatus } from '../../lib/objectives/deferredObjective
 import {
   applyDeferredAdmissionToInput,
   applyDeferredObjectiveAdmission,
-  buildDeferredDemandDeviceIds,
 } from '../../lib/objectives/deferredObjectives/admission';
-import { resolveDeferredHoldCauses } from '../../lib/objectives/deferredObjectives/decorationController';
 import { resolveModePreparationAdmission } from '../../lib/objectives/deferredObjectives/modePreparationAdmission';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives';
 import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives';
@@ -142,11 +140,11 @@ describe('mode preparation admission', () => {
       temperature: { kind: 'claimed', target: { scheduleId: 'morning', atMs, mode: 'Home', at: '07:00', targetC: 65 } },
     });
     const result = applyDeferredAdmissionToInput([heater], new Map([[heater.id, admission!.decision]]));
-    expect(result.devices[0]).toEqual({
+    expect(result.admittedDevices[0]).toEqual({
       ...heater, modePreparationTemperature: admission!.decision.temperature,
       goalTemperatureIntent: { source: 'mode_preparation', authority: 'standing', targetC: 65 },
     });
-    expect(result.forceShedSet.size + result.lentAuthorityDeviceIds.size + result.externalOffHoldLiftedDeviceIds.size).toBe(0);
+    expect(result.decisionsByDeviceId.get(heater.id)).toEqual({});
     expect(resolveModePreparationAdmission({ diagnostic, evaluation: diagnostic.evaluation }, {
       ...heater, externalOffHoldActive: true,
     }, nowMs)).toBeUndefined();
@@ -333,7 +331,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     expect(decisions.get('dev1')).toEqual({
       kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false, deadlineFloorTargetC: 65,
     });
-    expect(buildDeferredDemandDeviceIds(decisions)).toEqual(new Set(['dev1']));
+    expect(applyDeferredAdmissionToInput([], decisions).decisionsByDeviceId.get('dev1')).toEqual({ control: 'planned' });
   });
 
   it('asks a binary EV charger to charge in a hour booked at 0 kWh', () => {
@@ -365,13 +363,13 @@ describe('applyDeferredObjectiveAdmission', () => {
     const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), [device]);
     const applied = applyDeferredAdmissionToInput([device], decisions);
     // Managed through the authority the task lends, never force-shed.
-    expect(applied.devices[0]?.control.commandAuthority).toBe(true);
-    expect(applied.forceShedSet.has('ev1')).toBe(false);
-    expect(applied.devices[0]?.budgetExempt).not.toBe(true);
+    expect(applied.admittedDevices[0]?.control.commandAuthority).toBe(true);
+    expect(applied.decisionsByDeviceId.get('ev1')?.forceShed).toBe(false);
+    expect(applied.admittedDevices[0]?.budgetExempt).not.toBe(true);
     // Nothing is promised in this hour, so the task takes no capacity from others:
     // boost there could take an hour a higher-priority task reserved.
-    expect(applied.devices[0]).not.toHaveProperty('forceBoostActive');
-    expect(applied.devices[0]?.reservesStartupPower).toBeUndefined();
+    expect(applied.admittedDevices[0]).not.toHaveProperty('forceBoostActive');
+    expect(applied.admittedDevices[0]?.reservesStartupPower).toBeUndefined();
   });
 
   // A satisfied task keeps governing its device until the deadline (owner ruling
@@ -408,8 +406,10 @@ describe('applyDeferredObjectiveAdmission', () => {
     const device = buildEvDevice({ id: 'ev1', controllable: false, controlModel: 'binary_power' });
     const decisions = applyDeferredObjectiveAdmission([{ ...diagnostic.evaluation, targetControl: batteryHold }], [device]);
     const applied = applyDeferredAdmissionToInput([device], decisions);
-    expect(applied.lentAuthorityDeviceIds.has('ev1')).toBe(true);
-    expect(applied.devices[0].chargeTargetHold).toEqual(batteryHold.hold);
+    expect(applied.decisionsByDeviceId.get('ev1')).toMatchObject({
+      control: 'charge_target', forceShed: false, lentAuthority: true,
+    });
+    expect(applied.admittedDevices[0].chargeTargetHold).toEqual(batteryHold.hold);
   });
 
   it.each([false, true])('holds a shared charger at its task’s target with solar surplus %s', (surplusTracking) => {
@@ -423,7 +423,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     });
     const decisions = applyDeferredObjectiveAdmission([{ ...diagnostic.evaluation, targetControl: batteryHold }], [device]);
     const applied = applyDeferredAdmissionToInput([device], decisions);
-    expect(applied.devices[0].chargeTargetHold).toEqual(batteryHold.hold);
+    expect(applied.admittedDevices[0].chargeTargetHold).toEqual(batteryHold.hold);
   });
 
   it('releases a satisfied cap-off heater through its configured posture', () => {
@@ -441,8 +441,8 @@ describe('applyDeferredObjectiveAdmission', () => {
     const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), [device]);
     expect(decisions.get('heater2')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'task_done', deadlineFloorTargetC: 65 });
     const applied = applyDeferredAdmissionToInput([device], decisions);
-    expect(applied.forceShedSet.has('heater2')).toBe(true);
-    expect(applied.devices[0]).toMatchObject({ deferredHold: 'off', goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 65 } });
+    expect(applied.decisionsByDeviceId.get('heater2')?.forceShed).toBe(true);
+    expect(applied.admittedDevices[0]).toMatchObject({ deferredHold: 'off', goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 65 } });
   });
 
   it('lets a satisfied task top up in an hour it booked, without its rescue permissions', () => {
@@ -546,7 +546,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     expect(decisions.get('dev1')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'cheaper_hours', deadlineFloorTargetC: 65 });
 
     const device = buildEvDevice({ id: 'dev1', controllable: true });
-    const { devices } = applyDeferredAdmissionToInput([device], decisions);
+    const { admittedDevices: devices } = applyDeferredAdmissionToInput([device], decisions);
     expect(devices[0]?.budgetExempt).toBe(false);
   });
 
@@ -554,7 +554,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     const planned = buildDiagnostic({ deviceId: 'dev1', budgetExemptApplied: true, horizonPlan: buildHorizonPlan() });
     const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
     const capOnDevice = buildEvDevice({ id: 'dev1', controllable: true });
-    const { devices } = applyDeferredAdmissionToInput([capOnDevice], decisions);
+    const { admittedDevices: devices } = applyDeferredAdmissionToInput([capOnDevice], decisions);
     expect(devices[0]?.budgetExempt).toBe(true);
   });
 
@@ -580,7 +580,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     const planned = buildDiagnostic({ deviceId: 'dev1', limitLowerPriorityApplied: true, horizonPlan: buildHorizonPlan() });
     const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
     const device = buildEvDevice({ id: 'dev1', controllable: true });
-    const { devices } = applyDeferredAdmissionToInput([device], decisions);
+    const { admittedDevices: devices } = applyDeferredAdmissionToInput([device], decisions);
     // Admission only requests the boost (kind-agnostic); the boost resolvers decide whether
     // it resolves to temperatureBoost or evBoost by device kind.
     expect(devices[0]?.forceBoostActive).toBe(true);
@@ -608,7 +608,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     const planned = buildDiagnostic({ deviceId: 'dev1', pauseLowerPriorityApplied: true, horizonPlan: buildHorizonPlan() });
     const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
     const device = buildEvDevice({ id: 'dev1', controllable: true });
-    const { devices } = applyDeferredAdmissionToInput([device], decisions);
+    const { admittedDevices: devices } = applyDeferredAdmissionToInput([device], decisions);
     expect(devices[0]?.reservesStartupPower).toBe(true);
     expect(devices[0]?.forceBoostActive).toBeUndefined();
   });
@@ -619,7 +619,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     });
     const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
     const device = buildEvDevice({ id: 'dev1', controllable: true });
-    const { devices } = applyDeferredAdmissionToInput([device], decisions);
+    const { admittedDevices: devices } = applyDeferredAdmissionToInput([device], decisions);
     expect(devices[0]?.reservesStartupPower).toBe(true);
     expect(devices[0]?.forceBoostActive).toBe(true);
   });
@@ -669,13 +669,13 @@ describe('applyDeferredObjectiveAdmission', () => {
       // No pause intent and no task hold: the surplus posture holds and runs it.
       expect(decisions.get('ev1')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'cheaper_hours' });
       const applied = applyDeferredAdmissionToInput([device], decisions);
-      expect(applied.forceShedSet.has('ev1')).toBe(false);
-      expect(applied.devices[0]?.deferredHold).toBeUndefined();
+      expect(applied.decisionsByDeviceId.get('ev1')?.forceShed).toBe(false);
+      expect(applied.admittedDevices[0]?.deferredHold).toBeUndefined();
     }
     // Without a surplus setting the task still holds it.
     const plain = buildEvDevice({ id: 'ev1', controlModel: 'binary_power', controllable: true, surplusTracking: false });
     const held = applyDeferredAdmissionToInput([plain], applyDeferredObjectiveAdmission([waiting.evaluation], [plain]));
-    expect(held.forceShedSet.has('ev1')).toBe(true);
+    expect(held.decisionsByDeviceId.get('ev1')?.forceShed).toBe(true);
   });
 
   it('still lets the task run a surplus-setting charger in an hour it booked', () => {
@@ -697,7 +697,7 @@ describe('planned admission temperature floor', () => {
     const device = buildEvDevice({ id: 'heater1', controllable: true });
     const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), [device]);
     expect(decisions.get('heater1')).toMatchObject({ kind: 'planned', deadlineFloorTargetC: 65 });
-    expect(applyDeferredAdmissionToInput([device], decisions).devices[0]).toHaveProperty('goalTemperatureIntent.targetC', 65);
+    expect(applyDeferredAdmissionToInput([device], decisions).admittedDevices[0]).toHaveProperty('goalTemperatureIntent.targetC', 65);
   });
 
   it('skips EV diagnostics', () => {
@@ -738,11 +738,12 @@ describe('planned admission temperature floor', () => {
   });
 });
 
-describe('resolveDeferredHoldCauses', () => {
+describe('deferred hold decisions', () => {
   // Driven through the real admission: the hold causes cover the devices the task's
   // decision holds idle this hour, so the framing and the hold cannot disagree.
-  const holdCausesFor = (diagnostic: DeferredObjectiveDiagnostic) => (
-    resolveDeferredHoldCauses(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation)))
+  const holdCauseFor = ({ evaluation }: DeferredObjectiveDiagnostic) => (
+    applyDeferredAdmissionToInput([], applyDeferredObjectiveAdmission([evaluation]))
+      .decisionsByDeviceId.get(evaluation.deviceId)?.holdCause
   );
 
   it('flags a price-deferred device as waiting for cheaper hours, even when at_risk with a booked current bucket', () => {
@@ -759,12 +760,12 @@ describe('resolveDeferredHoldCauses', () => {
         currentHourClaim: 'released',
       }),
     });
-    expect(holdCausesFor(diagnostic).get('heater1')).toBe('cheaper_hours');
+    expect(holdCauseFor(diagnostic)).toBe('cheaper_hours');
   });
 
   it('does not flag a normally-planned device that is running this hour', () => {
     const diagnostic = buildDiagnostic({ deviceId: 'heater1', horizonPlan: buildHorizonPlan() });
-    expect(holdCausesFor(diagnostic).has('heater1')).toBe(false);
+    expect(holdCauseFor(diagnostic)).toBeUndefined();
   });
 
   it('flags an at_risk task holding its device off in an hour it released', () => {
@@ -783,7 +784,7 @@ describe('resolveDeferredHoldCauses', () => {
         currentHourClaim: 'released',
       }),
     });
-    expect(holdCausesFor(diagnostic).get('heater1')).toBe('cheaper_hours');
+    expect(holdCauseFor(diagnostic)).toBe('cheaper_hours');
   });
 
   it('says a satisfied task holds its device as done, not waiting for cheaper hours', () => {
@@ -795,7 +796,7 @@ describe('resolveDeferredHoldCauses', () => {
         status: 'satisfied', currentBucket: null, plannedUsefulEnergyKWh: 0, currentHourClaim: 'released',
       }),
     });
-    expect(holdCausesFor(diagnostic).get('heater1')).toBe('task_done');
+    expect(holdCauseFor(diagnostic)).toBe('task_done');
   });
 
   it('does not flag an hour the task still needs', () => {
@@ -811,7 +812,7 @@ describe('resolveDeferredHoldCauses', () => {
         currentHourClaim: 'claimed',
       }),
     });
-    expect(holdCausesFor(diagnostic).has('heater1')).toBe(false);
+    expect(holdCauseFor(diagnostic)).toBeUndefined();
   });
 });
 
