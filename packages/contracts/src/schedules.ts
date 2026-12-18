@@ -45,8 +45,7 @@ export type ModePreparationPlanDevice = {
   atRisk?: true;
 } & (
   | { state: 'estimated'; startAtMs: number }
-  | { state: 'awaiting_booking' | 'waiting_to_start' | 'preparing' | 'smart_task'
-      | 'override' | 'manual_temperature_hold' | 'unavailable' }
+  | { state: 'awaiting_booking' | 'waiting_to_start' | 'preparing' | 'override' | 'manual_temperature_hold' }
 );
 
 export type ModePreparationPlan =

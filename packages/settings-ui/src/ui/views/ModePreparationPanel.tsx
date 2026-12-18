@@ -7,7 +7,6 @@ import { formatClockTime } from '../../../../shared-domain/src/deferredPlanHisto
 import { formatDisplayDeviceName } from '../../../../shared-domain/src/displayDeviceName.ts';
 import { dispatchOpenDeviceDetail } from '../cardActivation.ts';
 import { formatTemperature } from '../deadlinePlanFormatters.ts';
-import { buildDeadlineHref } from '../deadlineUrls.ts';
 import { MdTextButton } from './materialWebJSX.tsx';
 
 type ReadyPlan = Extract<ModePreparationPlan, { state: 'ready' }> & { timeZone: string };
@@ -31,10 +30,8 @@ const statusLine = (device: ModePreparationPlanDevice, plan: ReadyPlan): string 
     case 'awaiting_booking': return 'Waiting for a heating plan';
     case 'waiting_to_start': return 'Starts heating now';
     case 'preparing': return `Getting ready for ${plan.destinationMode}`;
-    case 'smart_task': return 'Its Smart task comes first';
     case 'override': return 'Its temperature override comes first';
     case 'manual_temperature_hold': return 'Keeps its manual temperature for now';
-    case 'unavailable': return 'Waits until PELS can check its Smart tasks';
   }
 };
 
@@ -50,11 +47,6 @@ const DeviceRow = ({ device, plan }: { device: ModePreparationPlanDevice; plan: 
       <p class="pels-card-supporting">
         {plan.currentMode} {formatTemperature(device.fromC)} → {plan.destinationMode} {formatTemperature(device.targetC)}
       </p>
-      {device.state === 'smart_task' && (
-        <MdTextButton href={buildDeadlineHref(device.deviceId)} aria-label={`View Smart task for ${name}`}>
-          View Smart task
-        </MdTextButton>
-      )}
       {device.state === 'override' && (
         <MdTextButton aria-label={`Open ${name}`} onClick={() => dispatchOpenDeviceDetail(device.deviceId, 'top')}>
           Open device
