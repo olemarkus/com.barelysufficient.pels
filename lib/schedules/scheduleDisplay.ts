@@ -1,4 +1,6 @@
 import { nextScheduleOccurrence, scheduleInstant } from './scheduleTime';
+import { formatHourMinute, formatWeekdayDayMonthShort } from '../../packages/shared-domain/src/utils/dateLabels';
+import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
 import type {
   ModePreparationPlan, ModePreparationPlanDevice, Schedule, ScheduleEntry,
 } from '../../packages/contracts/src/schedules';
@@ -61,9 +63,12 @@ export const currentResultWording = (result: string): string => {
   return prefix ? `${prefix[1]}${result.slice(prefix[0].length)}` : result;
 };
 
-export const formatScheduleTime = (atMs: number, timeZone: string): string => new Intl.DateTimeFormat('en-GB', {
-  timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-}).format(new Date(atMs));
+// `Fri 18 Dec, 07:00`, built from the zoned fields so no `Intl` formatter is
+// built in the app process (see `utils/dateLabels.ts`).
+export const formatScheduleTime = (atMs: number, timeZone: string): string => {
+  const parts = getZonedParts(new Date(atMs), timeZone);
+  return `${formatWeekdayDayMonthShort(parts)}, ${formatHourMinute(parts)}`;
+};
 
 export const occurrenceLabel = (localOccurrence: string, timeZone: string): string => {
   const [date, at] = localOccurrence.split('|');

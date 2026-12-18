@@ -573,6 +573,9 @@
     }
   };
 
+  // packages/shared-domain/src/utils/dateUtils.ts
+  var DAY_START_SEARCH_WINDOW_MS = 72 * 60 * 60 * 1e3;
+
   // packages/shared-domain/src/smartTaskDeadlineFormat.ts
   var HOUR_MS = 60 * 60 * 1e3;
   var DAY_MS = 24 * HOUR_MS;
@@ -1039,9 +1042,6 @@
       planInputsRateBootstrapNote: null
     }
   };
-
-  // packages/shared-domain/src/utils/dateUtils.ts
-  var DAY_START_SEARCH_WINDOW_MS = 72 * 60 * 60 * 1e3;
 
   // packages/shared-domain/src/deferredPlanHistoryShared.ts
   var MINUTE_MS = 60 * 1e3;

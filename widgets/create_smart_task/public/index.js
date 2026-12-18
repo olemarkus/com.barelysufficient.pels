@@ -596,20 +596,91 @@
   };
   var DEPARTURE_PERIOD_LINE = "Final low-current charge";
 
+  // packages/shared-domain/src/utils/dateLabels.ts
+  var WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
+  var formatHourMinute = (parts) => `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
+  var formatWeekdayShort = (parts) => WEEKDAY_SHORT[new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay()] ?? "";
+  var formatDayMonthShort = (parts) => `${parts.day} ${MONTH_SHORT[parts.month - 1] ?? ""}`;
+
+  // packages/shared-domain/src/utils/dateUtils.ts
+  var zonedPartsFormatterByTimezone = /* @__PURE__ */ new Map();
+  var readZoneOffsetMinutes = () => void 0;
+  var getZonedPartsFormatter = (timeZone) => {
+    const cached = zonedPartsFormatterByTimezone.get(timeZone);
+    if (cached) return cached;
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+      hourCycle: "h23"
+    });
+    zonedPartsFormatterByTimezone.set(timeZone, formatter);
+    return formatter;
+  };
+  var DAY_START_SEARCH_WINDOW_MS = 72 * 60 * 60 * 1e3;
+  var isHour = (value) => Number.isInteger(value) && value >= 0 && value <= 23;
+  var zonedPartsAtOffset = (atMs, offsetMinutes) => {
+    const wallClock = new Date(atMs + offsetMinutes * 60 * 1e3);
+    const hour = wallClock.getUTCHours();
+    if (!isHour(hour)) throw new RangeError(`getZonedParts produced a non-hour: ${String(hour)}`);
+    return {
+      year: wallClock.getUTCFullYear(),
+      month: wallClock.getUTCMonth() + 1,
+      day: wallClock.getUTCDate(),
+      hour,
+      minute: wallClock.getUTCMinutes(),
+      second: wallClock.getUTCSeconds()
+    };
+  };
+  function getZonedParts(date, timeZone) {
+    const sourcedOffsetMinutes = readZoneOffsetMinutes(date.getTime(), timeZone);
+    if (sourcedOffsetMinutes !== void 0) return zonedPartsAtOffset(date.getTime(), sourcedOffsetMinutes);
+    const parts = getZonedPartsFormatter(timeZone).formatToParts(date);
+    const map = /* @__PURE__ */ new Map();
+    for (const part of parts) {
+      if (part.type !== "literal") map.set(part.type, part.value);
+    }
+    const rawHour = Number(map.get("hour"));
+    const wrapped = rawHour === 24 ? 0 : rawHour;
+    if (!isHour(wrapped)) {
+      throw new RangeError(`getZonedParts produced a non-hour: ${String(map.get("hour"))}`);
+    }
+    const hour = wrapped;
+    return {
+      year: Number(map.get("year")),
+      month: Number(map.get("month")),
+      day: Number(map.get("day")),
+      hour,
+      minute: Number(map.get("minute")),
+      second: Number(map.get("second"))
+    };
+  }
+
   // packages/shared-domain/src/smartTaskDeadlineFormat.ts
   var HOUR_MS2 = 60 * 60 * 1e3;
   var DAY_MS = 24 * HOUR_MS2;
   var formatLocalHHMMFallback = (date) => `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  var readWallClock = (date, timeZone) => {
+    if (timeZone !== null) return getZonedParts(date, timeZone);
+    return {
+      year: date.getFullYear(),
+      month: date.getMonth() + 1,
+      day: date.getDate(),
+      hour: date.getHours(),
+      minute: date.getMinutes()
+    };
+  };
   var formatLocalHHMM = (ms, timeZone) => {
     const date = new Date(ms);
     if (!Number.isFinite(date.getTime())) return "";
     try {
-      return new Intl.DateTimeFormat("en-GB", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false,
-        timeZone: timeZone ?? void 0
-      }).format(date);
+      return formatHourMinute(readWallClock(date, timeZone));
     } catch {
       return formatLocalHHMMFallback(date);
     }
@@ -617,22 +688,14 @@
   var calendarDayIndex = (ms, timeZone) => {
     let parts;
     try {
-      parts = new Intl.DateTimeFormat("en-CA", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        timeZone: timeZone ?? void 0
-      }).formatToParts(new Date(ms));
+      parts = readWallClock(new Date(ms), timeZone);
     } catch {
       const date = new Date(ms);
       return Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS);
     }
-    const readPart = (type) => Number(parts.find((part) => part.type === type)?.value);
-    const y = readPart("year");
-    const m = readPart("month");
-    const d = readPart("day");
-    if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return Number.NaN;
-    return Math.round(Date.UTC(y, m - 1, d) / DAY_MS);
+    const { year, month, day } = parts;
+    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return Number.NaN;
+    return Math.round(Date.UTC(year, month - 1, day) / DAY_MS);
   };
   var formatSmartTaskDeadlineLong = (ms, nowMs, timeZone) => {
     const date = new Date(ms);
@@ -642,19 +705,9 @@
     if (dayDiff === 0) return `Today ${timePart}`;
     if (dayDiff === 1) return `Tomorrow ${timePart}`;
     try {
-      if (dayDiff >= -6 && dayDiff <= 6) {
-        const weekday = new Intl.DateTimeFormat("en-GB", {
-          weekday: "short",
-          timeZone: timeZone ?? void 0
-        }).format(date);
-        return `${weekday} ${timePart}`;
-      }
-      const dayMonth = new Intl.DateTimeFormat("en-GB", {
-        day: "numeric",
-        month: "short",
-        timeZone: timeZone ?? void 0
-      }).format(date);
-      return `${dayMonth} ${timePart}`;
+      const parts = readWallClock(date, timeZone);
+      if (dayDiff >= -6 && dayDiff <= 6) return `${formatWeekdayShort(parts)} ${timePart}`;
+      return `${formatDayMonthShort(parts)} ${timePart}`;
     } catch {
       return formatLocalHHMMFallback(date);
     }
@@ -1122,9 +1175,6 @@
       planInputsRateBootstrapNote: null
     }
   };
-
-  // packages/shared-domain/src/utils/dateUtils.ts
-  var DAY_START_SEARCH_WINDOW_MS = 72 * 60 * 60 * 1e3;
 
   // packages/shared-domain/src/deferredPlanHistoryShared.ts
   var MINUTE_MS = 60 * 1e3;

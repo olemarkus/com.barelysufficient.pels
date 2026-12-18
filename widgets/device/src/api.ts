@@ -11,6 +11,7 @@ import { parseDeviceOverride, type DeviceOverride } from '../../../packages/shar
 import { normalizeTargetCapabilityValue } from '../../../packages/shared-domain/src/targetCapabilities';
 import { handleWidgetClientLog, type WidgetClientLogContext } from '../../_shared/widgetClientLogApi';
 import { readPelsHost } from '../../../lib/app/pelsHost';
+import { isKnownTimeZone } from '../../../packages/shared-domain/src/utils/dateUtils';
 import {
   buildDeviceWidgetPayload, deviceWidgetOverrideRange, readDeviceWidgetOverrideTarget,
 } from './deviceWidgetPayload';
@@ -41,8 +42,7 @@ const readTimeZone = (homey: WidgetApiContext['homey']): string | null => {
   try {
     const tz = homey.clock?.getTimezone?.();
     if (typeof tz !== 'string' || tz.length === 0) return null;
-    new Intl.DateTimeFormat('en-GB', { timeZone: tz });
-    return tz;
+    return isKnownTimeZone(tz) ? tz : null;
   } catch {
     return null;
   }

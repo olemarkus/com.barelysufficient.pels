@@ -21,7 +21,8 @@ import {
   pickLastPlan,
 } from './deferredPlanHistoryShared';
 import { priceRateLabelToAmountUnit } from './price/priceUnitLabel';
-import { formatTimeInTimeZone } from './utils/dateUtils';
+import { formatHourMinute, formatWeekdayDayMonthShort } from './utils/dateLabels';
+import { getZonedParts } from './utils/dateUtils';
 
 export type DeferredPlanHistoryChipTone = 'ok' | 'warn' | 'muted';
 
@@ -30,11 +31,8 @@ export type DeferredPlanHistoryChipTone = 'ok' | 'warn' | 'muted';
 // Both the active Smart-tasks list (`DeadlinesList.tsx`) and the past-tasks
 // list (`DeadlinesHistoryList.tsx` via `DeadlinePlanHistory.tsx`) route their
 // timestamps through this helper so the two columns can't drift apart again.
-// Pinned to `en-GB` so the day-of-month-then-month ordering ("16 May") is
-// stable across CI (en-US default) and developer machines (en-GB/en-DK).
-// `formatDateInTimeZone` would otherwise inherit the runtime's default locale
-// and render `Sat, May 16` on en-US, breaking regression tests.
-const SMART_TASK_DATE_LOCALE = 'en-GB';
+// Day-first ("16 May") on every host, built from the zoned fields so the app
+// process builds no `Intl` formatter (see `utils/dateLabels.ts`).
 
 export const formatSmartTaskListDateTime = (
   ms: number,
@@ -42,18 +40,8 @@ export const formatSmartTaskListDateTime = (
 ): string => {
   const date = new Date(ms);
   if (Number.isNaN(date.getTime())) return 'unknown time';
-  const dateLabel = new Intl.DateTimeFormat(SMART_TASK_DATE_LOCALE, {
-    timeZone,
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  }).format(date);
-  const timeLabel = formatTimeInTimeZone(date, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }, timeZone);
-  return `${dateLabel} ${timeLabel}`;
+  const parts = getZonedParts(date, timeZone);
+  return `${formatWeekdayDayMonthShort(parts)} ${formatHourMinute(parts)}`;
 };
 
 export const formatPlanHistoryDeadlineLine = (
@@ -157,11 +145,7 @@ export const formatPlanHistoryReachedAtLine = (
   if (entry.outcome !== 'met' || entry.metAtMs === null) return null;
   const date = new Date(entry.metAtMs);
   if (Number.isNaN(date.getTime())) return null;
-  // `h23` keeps midnight as "00:05" (a bare `hour12:false` can pick `h24` →
-  // "24:05" in some locales) and matches PELS's 24h labels.
-  const timeLabel = formatTimeInTimeZone(
-    date, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, timeZone,
-  );
+  const timeLabel = formatHourMinute(getZonedParts(date, timeZone));
   return entry.metReason === undefined ? `reached at ${timeLabel}` : `done at ${timeLabel}`;
 };
 
