@@ -22,15 +22,21 @@ import { whileBuiltInControlEnabled } from '../deviceAdapter';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
 import type { CapabilityValue, HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import {
+  cardOnlyCurrentBinding, readChargerCurrentA, withInstallationCurrentReport, type ChargerCurrentCard,
+} from '../switchedChargerReadings';
 
 const DRIVER_IDS = new Set(['homey:app:com.glumpf.warp:wallbox', 'com.glumpf.warp:wallbox']);
 const STATE_CAPABILITY = 'evcharger_charging_state';
 /** The external current limit, in amps: as a number, or as the picker's string. */
 const LIMIT_CAPABILITIES = ['warp_current_limit', 'warp_current_limit_pick'] as const;
 const INSTALLATION_CURRENT = 'available_installation_current';
-const MIN_CURRENT_A = 6;
-const MAX_CURRENT_A = 32;
 const ALARM_CAPABILITY = 'alarm_generic';
+const CURRENT_CARD: ChargerCurrentCard = {
+  appUri: 'homey:app:com.glumpf.warp',
+  actionId: 'wb_set_current',
+  currentArguments: (currentA) => ({ current: currentA }),
+};
 
 /**
  * A session PELS lets run: drawing, or released and waiting for the car. A
@@ -49,10 +55,9 @@ function isLimitCapability(capabilityId: string): boolean {
   return LIMIT_CAPABILITIES.some((id) => id === capabilityId);
 }
 
+/** The picker holds the current as a digit string. */
 function readCurrentA(value: unknown): number | undefined {
-  const currentA = typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : value;
-  return typeof currentA === 'number' && Number.isInteger(currentA)
-    && currentA >= MIN_CURRENT_A && currentA <= MAX_CURRENT_A ? currentA : undefined;
+  return readChargerCurrentA(typeof value === 'string' && /^\d+$/u.test(value) ? Number(value) : value);
 }
 
 type CurrentReading = { currentA: number; lastUpdated: CapabilityValue<unknown>['lastUpdated'] };
@@ -128,9 +133,8 @@ export const warpAdapter: DeviceAdapter = {
     if (capabilityId === ALARM_CAPABILITY && typeof value === 'boolean' && typeof state === 'string') {
       return [{ capabilityId, value }, { capabilityId: 'evcharger_charging', value: isRunning(state, value) }];
     }
-    const currentA = isLimitCapability(capabilityId) ? readCurrentA(value) : undefined;
-    return currentA === undefined ? [{ capabilityId, value }]
-      : [{ capabilityId, value }, { capabilityId: INSTALLATION_CURRENT, value: currentA }];
+    return withInstallationCurrentReport({ capabilityId, value },
+      isLimitCapability(capabilityId) ? readCurrentA(value) : undefined);
   }),
   // Kept in the device's accepted read, so a state report is read against the current alarm.
   readRules: () => ({ [ALARM_CAPABILITY]: 'boolean' }),
@@ -142,14 +146,6 @@ export const warpAdapter: DeviceAdapter = {
   },
   recoverSwitchWrite: (snapshot, _raw, request) => warpAdapter.switchWrite(snapshot, request),
   currentBindings: (device) => isWarpCharger(device)
-    && LIMIT_CAPABILITIES.some((id) => device.capabilities.includes(id)) ? [{
-      deviceId: device.id,
-      current: { kind: 'action_only' },
-      appUri: 'homey:app:com.glumpf.warp',
-      actionId: 'wb_set_current',
-      scope: { kind: 'charger' },
-      sharesInstallation: () => false,
-      supportsAppAction: true,
-      currentArguments: (currentA) => ({ current: currentA }),
-    }] : [],
+    && LIMIT_CAPABILITIES.some((id) => device.capabilities.includes(id))
+    ? [cardOnlyCurrentBinding(device.id, CURRENT_CARD)] : [],
 };

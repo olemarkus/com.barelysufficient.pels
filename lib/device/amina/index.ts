@@ -18,12 +18,16 @@
 import { currentBeforeStartOverlay } from '../currentBeforeStartOverlay';
 import type { DeviceAdapter, DeviceEvOverlay } from '../deviceAdapter';
 import { whileBuiltInControlEnabled } from '../deviceAdapter';
-import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
+import type { DeviceCapabilityMap } from '../managerControl';
 import type { ChargerPhaseReport } from '../chargerPhasePreset';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { SettingCurrentLimitSession } from '../settingCurrentLimitSession';
 import { readDeviceReportSettings } from '../deviceReportSettings';
+import {
+  cardOnlyCurrentBinding, newestDate, readBoolean, readChargerCurrentA, withSwitchAndPlugReport,
+  withSwitchedChargerObservation, type ChargerCurrentCard, type DerivedPlugState,
+} from '../switchedChargerReadings';
 
 const DRIVER_IDS = new Set(['homey:app:com.aminacharging:amina-s', 'com.aminacharging:amina-s']);
 const SWITCH_CAPABILITY = 'onoff';
@@ -34,41 +38,22 @@ const STATUS_CAPABILITIES: ReadonlySet<string> = new Set([CONNECTED_CAPABILITY, 
   PAUSED_CAPABILITY]);
 const MAX_CURRENT_SETTING = 'maxCurrent';
 const SINGLE_PHASE_SETTING = 'singlePhase';
-const INSTALLATION_CURRENT = 'available_installation_current';
-const MIN_CURRENT_A = 6;
-const MAX_CURRENT_A = 32;
+const CURRENT_CARD: ChargerCurrentCard = {
+  appUri: 'homey:app:com.aminacharging',
+  actionId: 'set_charging_current',
+  currentArguments: (currentA) => ({ max: currentA }),
+};
 
 function isAminaCharger(device: HomeyDeviceLike): boolean {
   return DRIVER_IDS.has(device.driverId.trim().toLowerCase());
 }
 
-function readCurrentLimitValue(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isInteger(value) && value >= MIN_CURRENT_A && value <= MAX_CURRENT_A
-    ? value : undefined;
-}
-
 /** The current limit Homey last sent, or no reading when the setting holds a value outside 6-32 A. */
 function readCurrentLimit(device: HomeyDeviceLike): number | undefined {
-  return readCurrentLimitValue(device.settings[MAX_CURRENT_SETTING]);
+  return readChargerCurrentA(device.settings[MAX_CURRENT_SETTING]);
 }
 
 type CapabilityReadings = Readonly<Partial<DeviceCapabilityMap>>;
-type BooleanReading = { value: boolean; lastUpdated?: string | Date | number | null };
-
-function readBoolean(values: CapabilityReadings, capabilityId: string): BooleanReading | undefined {
-  const capability = values[capabilityId];
-  return typeof capability?.value === 'boolean'
-    ? { value: capability.value, lastUpdated: capability.lastUpdated } : undefined;
-}
-
-/** The newest date among the readings a derived value stands on, or none when none is dated. */
-function newestDate(readings: readonly BooleanReading[]): string | undefined {
-  const dates = readings.flatMap((reading) => {
-    const at = toCapabilityTimestampMs(reading.lastUpdated);
-    return at === undefined ? [] : [at];
-  });
-  return dates.length === 0 ? undefined : new Date(Math.max(...dates)).toISOString();
-}
 
 /**
  * The plug state from the EV status booleans and the switch. A connected
@@ -76,7 +61,7 @@ function newestDate(readings: readonly BooleanReading[]): string | undefined {
  * car or charger, is paused; otherwise the car is connected and takes
  * nothing. A missing or malformed reading leaves the state unread.
  */
-function resolvePlugState(values: CapabilityReadings): { value: string; lastUpdated?: string } | undefined {
+function resolvePlugState(values: CapabilityReadings): DerivedPlugState | undefined {
   const connected = readBoolean(values, CONNECTED_CAPABILITY);
   if (!connected) return undefined;
   if (!connected.value) return { value: 'plugged_out', lastUpdated: newestDate([connected]) };
@@ -92,15 +77,9 @@ function resolvePlugState(values: CapabilityReadings): { value: string; lastUpda
 
 function withAminaObservation(device: HomeyDeviceLike, values: DeviceCapabilityMap): DeviceCapabilityMap {
   if (!isAminaCharger(device)) return values;
-  const enabled = values[SWITCH_CAPABILITY];
-  const plugState = resolvePlugState(values);
   const currentA = readCurrentLimit(device);
-  return {
-    ...values,
-    ...(typeof enabled?.value === 'boolean' ? { evcharger_charging: { ...enabled } } : {}),
-    ...(plugState ? { evcharger_charging_state: plugState } : {}),
-    ...(currentA !== undefined ? { [INSTALLATION_CURRENT]: { value: currentA, setable: false } } : {}),
-  };
+  return withSwitchedChargerObservation(values, SWITCH_CAPABILITY, resolvePlugState(values),
+    currentA === undefined ? undefined : { currentA });
 }
 
 function aminaOverlay(device: HomeyDeviceLike, capabilities: string[], values: DeviceCapabilityMap): DeviceEvOverlay {
@@ -123,7 +102,7 @@ export const aminaAdapter: DeviceAdapter = {
   matches: isAminaCharger,
   reportSettings: (device) => readDeviceReportSettings(device.settings, {
     [MAX_CURRENT_SETTING]: (raw) => {
-      const value = readCurrentLimitValue(raw);
+      const value = readChargerCurrentA(raw);
       return value === undefined ? undefined : { value, unit: 'A' };
     },
     [SINGLE_PHASE_SETTING]: (value) => typeof value === 'boolean' ? { value } : undefined,
@@ -134,27 +113,13 @@ export const aminaAdapter: DeviceAdapter = {
   observation: (device) => withAminaObservation(device, standardDeviceAdapter.observation(device)),
   normalize: whileBuiltInControlEnabled((_snapshot, capabilityId, value, device) => {
     if (capabilityId !== SWITCH_CAPABILITY && !STATUS_CAPABILITIES.has(capabilityId)) return [{ capabilityId, value }];
-    const plugState = resolvePlugState(device.capabilitiesObj);
-    return [
-      { capabilityId, value },
-      ...(capabilityId === SWITCH_CAPABILITY && typeof value === 'boolean'
-        ? [{ capabilityId: 'evcharger_charging', value }] : []),
-      ...(plugState ? [{ capabilityId: 'evcharger_charging_state', value: plugState.value }] : []),
-    ];
+    return withSwitchAndPlugReport({ capabilityId, value }, SWITCH_CAPABILITY,
+      resolvePlugState(device.capabilitiesObj));
   }),
   readRules: () => ({
     [CONNECTED_CAPABILITY]: 'boolean', [DELIVERING_CAPABILITY]: 'boolean', [PAUSED_CAPABILITY]: 'boolean',
   }),
   phaseReport: resolvePhaseReport,
-  currentBindings: (device) => isAminaCharger(device) ? [{
-    deviceId: device.id,
-    current: { kind: 'action_only' },
-    appUri: 'homey:app:com.aminacharging',
-    actionId: 'set_charging_current',
-    scope: { kind: 'charger' },
-    sharesInstallation: () => false,
-    supportsAppAction: true,
-    currentArguments: (currentA) => ({ max: currentA }),
-  }] : [],
+  currentBindings: (device) => isAminaCharger(device) ? [cardOnlyCurrentBinding(device.id, CURRENT_CARD)] : [],
   createSession: () => new SettingCurrentLimitSession({ matches: isAminaCharger, readCurrentLimit }),
 };

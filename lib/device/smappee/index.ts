@@ -17,9 +17,10 @@
  */
 import type { CapabilityUpdate, DeviceAdapter, DeviceEvOverlay, SwitchWrite } from '../deviceAdapter';
 import { whileBuiltInControlEnabled } from '../deviceAdapter';
-import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
+import type { DeviceCapabilityMap } from '../managerControl';
 import type { CapabilityValue, HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import { newestDate, readBoolean } from '../switchedChargerReadings';
 
 const DRIVER_IDS = new Set(['homey:app:com.smappee:ev-wall', 'com.smappee:ev-wall']);
 const MODE_CAPABILITY = 'charging_mode';
@@ -45,11 +46,6 @@ function readMode(values: CapabilityReadings): CapabilityValue<string> | undefin
   return typeof mode?.value === 'string' && MODES.has(mode.value) ? { ...mode, value: mode.value } : undefined;
 }
 
-function readBoolean(values: CapabilityReadings, capabilityId: string): CapabilityValue<boolean> | undefined {
-  const capability = values[capabilityId];
-  return typeof capability?.value === 'boolean' ? { ...capability, value: capability.value } : undefined;
-}
-
 /**
  * Read the app's connector separately from PELS's mode-derived switch, even
  * when the connector is unset after migration. Use the same ID for connector
@@ -69,14 +65,6 @@ function projectConnectorRead(device: HomeyDeviceLike): HomeyDeviceLike {
       [CHARGING_CAPABILITY]: connector && { ...connector, id: CHARGING_CAPABILITY, setable: false },
     },
   };
-}
-
-function newestDate(readings: readonly CapabilityValue<unknown>[]): string | undefined {
-  const dates = readings.flatMap((reading) => {
-    const at = toCapabilityTimestampMs(reading.lastUpdated);
-    return at === undefined ? [] : [at];
-  });
-  return dates.length === 0 ? undefined : new Date(Math.max(...dates)).toISOString();
 }
 
 /**

@@ -21,15 +21,21 @@ import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerCon
 import type { ChargerPhaseReport } from '../chargerPhasePreset';
 import type { CapabilityValue, HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
+import {
+  cardOnlyCurrentBinding, readChargerCurrentA, withInstallationCurrentReport, withSwitchAndPlugReport,
+  withSwitchedChargerObservation, type ChargerCurrentCard, type DerivedPlugState,
+} from '../switchedChargerReadings';
 
 const DRIVER_PREFIXES = ['homey:app:com.go-e.charger:', 'com.go-e.charger:'];
 const SWITCH_CAPABILITY = 'is_allowed';
 const STATUS_CAPABILITY = 'status';
 const CURRENT_CAPABILITY = 'current_limit';
 const PHASES_CAPABILITY = 'num_phases';
-const INSTALLATION_CURRENT = 'available_installation_current';
-const MIN_CURRENT_A = 6;
-const MAX_CURRENT_A = 32;
+const CURRENT_CARD: ChargerCurrentCard = {
+  appUri: 'homey:app:com.go-e.charger',
+  actionId: 'change_current',
+  currentArguments: (currentA) => ({ action_amps: currentA }),
+};
 
 function isGoeCharger(device: HomeyDeviceLike): boolean {
   const driverId = device.driverId.trim().toLowerCase();
@@ -37,11 +43,6 @@ function isGoeCharger(device: HomeyDeviceLike): boolean {
 }
 
 type CapabilityReadings = Readonly<Partial<DeviceCapabilityMap>>;
-
-function readCurrentA(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isInteger(value) && value >= MIN_CURRENT_A && value <= MAX_CURRENT_A
-    ? value : undefined;
-}
 
 /**
  * The plug state from the charger's status and the switch: no car, a car
@@ -72,7 +73,7 @@ function newerDate(left: ReadingDate, right: ReadingDate): ReadingDate {
  * Dated by the newest reading it rests on: a connected car's state follows the
  * switch, so a switch change after the last status report dates it.
  */
-function resolvePlugState(values: CapabilityReadings): CapabilityValue<string> | undefined {
+function resolvePlugState(values: CapabilityReadings): DerivedPlugState | undefined {
   const status = values[STATUS_CAPABILITY];
   const allowed = values[SWITCH_CAPABILITY];
   const value = resolvePlugValue(status?.value, allowed?.value);
@@ -84,18 +85,10 @@ function resolvePlugState(values: CapabilityReadings): CapabilityValue<string> |
 
 function withGoeObservation(device: HomeyDeviceLike, values: DeviceCapabilityMap): DeviceCapabilityMap {
   if (!isGoeCharger(device)) return values;
-  const allowed = values[SWITCH_CAPABILITY];
-  const plugState = resolvePlugState(values);
   const current = values[CURRENT_CAPABILITY];
-  const currentA = readCurrentA(current?.value);
-  return {
-    ...values,
-    ...(typeof allowed?.value === 'boolean' ? { evcharger_charging: { ...allowed } } : {}),
-    ...(plugState ? { evcharger_charging_state: plugState } : {}),
-    ...(currentA !== undefined ? {
-      [INSTALLATION_CURRENT]: { value: currentA, setable: false, lastUpdated: current?.lastUpdated },
-    } : {}),
-  };
+  const currentA = readChargerCurrentA(current?.value);
+  return withSwitchedChargerObservation(values, SWITCH_CAPABILITY, resolvePlugState(values),
+    currentA === undefined ? undefined : { currentA, lastUpdated: current?.lastUpdated });
 }
 
 function goeOverlay(device: HomeyDeviceLike, capabilities: string[], values: DeviceCapabilityMap): DeviceEvOverlay {
@@ -123,32 +116,16 @@ export const goeAdapter: DeviceAdapter = {
   observation: (device) => withGoeObservation(device, standardDeviceAdapter.observation(device)),
   normalize: whileBuiltInControlEnabled((_snapshot, capabilityId, value, device) => {
     if (capabilityId === CURRENT_CAPABILITY) {
-      const currentA = readCurrentA(value);
-      return currentA === undefined ? [{ capabilityId, value }]
-        : [{ capabilityId, value }, { capabilityId: INSTALLATION_CURRENT, value: currentA }];
+      return withInstallationCurrentReport({ capabilityId, value }, readChargerCurrentA(value));
     }
     if (capabilityId !== SWITCH_CAPABILITY && capabilityId !== STATUS_CAPABILITY) return [{ capabilityId, value }];
-    const plugState = resolvePlugState(device.capabilitiesObj);
-    return [
-      { capabilityId, value },
-      ...(capabilityId === SWITCH_CAPABILITY && typeof value === 'boolean'
-        ? [{ capabilityId: 'evcharger_charging', value }] : []),
-      ...(plugState ? [{ capabilityId: 'evcharger_charging_state', value: plugState.value }] : []),
-    ];
+    return withSwitchAndPlugReport({ capabilityId, value }, SWITCH_CAPABILITY,
+      resolvePlugState(device.capabilitiesObj));
   }),
   readRules: () => ({
     [STATUS_CAPABILITY]: 'string', [SWITCH_CAPABILITY]: 'boolean', [CURRENT_CAPABILITY]: 'number',
     is_connected: 'boolean',
   }),
   phaseReport: resolvePhaseReport,
-  currentBindings: (device) => isGoeCharger(device) ? [{
-    deviceId: device.id,
-    current: { kind: 'action_only' },
-    appUri: 'homey:app:com.go-e.charger',
-    actionId: 'change_current',
-    scope: { kind: 'charger' },
-    sharesInstallation: () => false,
-    supportsAppAction: true,
-    currentArguments: (currentA) => ({ action_amps: currentA }),
-  }] : [],
+  currentBindings: (device) => isGoeCharger(device) ? [cardOnlyCurrentBinding(device.id, CURRENT_CARD)] : [],
 };
