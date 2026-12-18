@@ -10,6 +10,7 @@ import {
 } from '../../lib/diagnostics/heatingShadowStore';
 import type { HeatingShadowDevice } from '../../lib/diagnostics/heatingShadowTypes';
 import { createTrackerStore } from '../../lib/power/trackerStore';
+import { DAILY_DIAGNOSTICS_REPORT } from '../../lib/utils/settingsKeys';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import { partialDouble } from '../helpers/partialDouble';
@@ -30,15 +31,22 @@ function device(minute: number, managed = true): DeviceSurfaces {
   });
 }
 
+/** The daily report switch as Homey's settings hold it. */
+const dailyReport = (on: boolean) => {
+  const values = new Map<string, unknown>([[DAILY_DIAGNOSTICS_REPORT, on]]);
+  return { get: (key: string) => values.get(key), turn: (next: boolean) => values.set(DAILY_DIAGNOSTICS_REPORT, next) };
+};
+
 const collectorOn = (
   store: HeatingShadowStore, outdoorC: () => number | undefined = () => undefined, timeZone = TIME_ZONE,
-) => new HeatingShadowCollector(store, () => 'heating', () => timeZone, outdoorC);
+  settings = dailyReport(true),
+) => new HeatingShadowCollector(store, settings, () => 'heating', () => timeZone, outdoorC);
 
 /** Half an hour of five-minute samples: a quarter hour heating at 1 kW, then one idle. */
 function collect(db: UserdataDatabase): HeatingShadowCollector {
   let minute = 0;
   const collector = collectorOn(createHeatingShadowStore(db), () => (minute < 15 ? -2 : undefined));
-  for (; minute <= 30; minute += 5) collector.record([device(minute)], START + minute * MINUTE_MS);
+  for (; minute <= 30; minute += 5) collector.record(() => [device(minute)], START + minute * MINUTE_MS);
   return collector;
 }
 
@@ -69,7 +77,7 @@ describe('Main heating observations in their own store', () => {
     const store = createDeferredHeatingShadowStore(() => db);
     const restarted = collectorOn(store);
     const before = totalChanges(db);
-    restarted.record([device(35)], START + 35 * MINUTE_MS);
+    restarted.record(() => [device(35)], START + 35 * MINUTE_MS);
     // Stable history is separate rows: this checkpoint updates only the open window.
     expect(totalChanges(db) - before).toBe(1);
     const room = store.load()!.days[0]!.devices.room!;
@@ -102,7 +110,7 @@ describe('Main heating observations in their own store', () => {
     const store = createHeatingShadowStore(db);
     const save = vi.spyOn(store, 'save');
     const collector = collectorOn(store);
-    for (let seconds = 0; seconds <= 120; seconds += 10) collector.record([device(0)], START + seconds * 1000);
+    for (let seconds = 0; seconds <= 120; seconds += 10) collector.record(() => [device(0)], START + seconds * 1000);
     expect(save.mock.calls.map(([state]) => state.days[0]!.devices.room!.window!.last.atMs))
       .toEqual([START, START + 60_000, START + 120_000]);
     db.close();
@@ -149,11 +157,11 @@ describe('Main heating observations in their own store', () => {
   it('excludes indirect power and interrupts evidence when the device becomes unmanaged', () => {
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     const store = createHeatingShadowStore(db);
-    collectorOn(store).record([{ ...device(0), measuredPowerIsDirectMeasurement: false }], START);
+    collectorOn(store).record(() => [{ ...device(0), measuredPowerIsDirectMeasurement: false }], START);
     expect(store.load()).toBeNull();
     const collector = collectorOn(store);
-    collector.record([device(0)], START);
-    collector.record([device(5, false)], START + 5 * MINUTE_MS);
+    collector.record(() => [device(0)], START);
+    collector.record(() => [device(5, false)], START + 5 * MINUTE_MS);
     const room = store.load()!.days[0]!.devices.room!;
     expect(room.window).toBeUndefined();
     expect(room.interruptions).toBe(1);
@@ -165,10 +173,10 @@ describe('Main heating observations in their own store', () => {
     const store = createHeatingShadowStore(db);
     const collector = collectorOn(store);
     const held = device(0);
-    collector.record([held], START);
-    collector.record([], START + MINUTE_MS);
-    collector.record([held], START + 2 * MINUTE_MS);
-    collector.record([held], START + 2 * MINUTE_MS);
+    collector.record(() => [held], START);
+    collector.record(() => [], START + MINUTE_MS);
+    collector.record(() => [held], START + 2 * MINUTE_MS);
+    collector.record(() => [held], START + 2 * MINUTE_MS);
     const room = store.load()!.days[0]!.devices.room!;
     expect(room.window!.start.atMs).toBe(START + 2 * MINUTE_MS);
     expect(room.changes.map((change) => change.atMs)).toEqual([START, START + 2 * MINUTE_MS]);
@@ -178,9 +186,9 @@ describe('Main heating observations in their own store', () => {
   it('contains collection failures without stopping the meter sample', () => {
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     const store = createHeatingShadowStore(db);
-    expect(() => collectorOn(store, () => undefined, 'invalid/timezone').record([device(0)], START))
+    expect(() => collectorOn(store, () => undefined, 'invalid/timezone').record(() => [device(0)], START))
       .not.toThrow();
-    expect(() => collectorOn(store, () => { throw new Error('weather unavailable'); }).record([device(0)], START))
+    expect(() => collectorOn(store, () => { throw new Error('weather unavailable'); }).record(() => [device(0)], START))
       .not.toThrow();
     expect(store.load()).toBeNull();
     db.close();
@@ -207,9 +215,9 @@ describe('Main heating observations in their own store', () => {
     const heater = partialDouble<DeviceSurfaces>({ ...device(0), temperature: { currentTemperature: 20,
       target: { id: 'target_temperature', value: 22, unit: '°C' } } });
     const collector = collectorOn(flaky);
-    collector.record([heater], start + 1_800_000);
+    collector.record(() => [heater], start + 1_800_000);
     expect(flaky.save).not.toHaveBeenCalled();
-    collector.record([heater], start + 1_860_000);
+    collector.record(() => [heater], start + 1_860_000);
     const restored = real.load();
     expect(restored?.days.map((day) => day.dateKey)).toEqual(['2026-11-01', '2026-11-02']);
     const room = restored?.days[1]?.devices.room;
@@ -221,11 +229,70 @@ describe('Main heating observations in their own store', () => {
   it('answers the daily report only once the stored observations are read', () => {
     const unreadable: HeatingShadowStore = { load: () => { throw new Error('database closed'); }, save: vi.fn() };
     const collector = collectorOn(unreadable);
-    collector.record([device(0)], START);
+    collector.record(() => [device(0)], START);
     expect(unreadable.save).not.toHaveBeenCalled();
     expect(() => collector.readDaily(START + 24 * 3_600_000)).toThrow('database closed');
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     expect(collectorOn(createHeatingShadowStore(db)).readDaily(START)).toBeUndefined();
+    db.close();
+  });
+});
+
+describe('heating observations follow the daily report switch', () => {
+  const spiedStore = (db: UserdataDatabase): HeatingShadowStore => {
+    const real = createHeatingShadowStore(db);
+    return {
+      load: vi.fn<HeatingShadowStore['load']>(() => real.load()),
+      save: vi.fn<HeatingShadowStore['save']>((state) => real.save(state)),
+    };
+  };
+
+  it('reads no device and touches no store while the report is off', () => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    const store = spiedStore(db);
+    const readDevices = vi.fn(() => [device(0)]);
+    const collector = collectorOn(store, () => -2, TIME_ZONE, dailyReport(false));
+    for (let minute = 0; minute <= 30; minute += 5) collector.record(readDevices, START + minute * MINUTE_MS);
+    expect(readDevices).not.toHaveBeenCalled();
+    expect(store.load).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
+    expect(createHeatingShadowStore(db).load()).toBeNull();
+    db.close();
+  });
+
+  it('starts recording from the sample after the owner turns the report on', () => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    const settings = dailyReport(false);
+    const collector = collectorOn(createHeatingShadowStore(db), () => undefined, TIME_ZONE, settings);
+    collector.record(() => [device(0)], START);
+    settings.turn(true);
+    for (let minute = 10; minute <= 30; minute += 5) collector.record(() => [device(minute)], START + minute * MINUTE_MS);
+    const room = createHeatingShadowStore(db).load()!.days[0]!.devices.room!;
+    expect(room.intervals[0]!.startMs).toBe(START + 10 * MINUTE_MS);
+    db.close();
+  });
+
+  it('writes nothing while off and bridges no interval across the time it was off', () => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    const store = spiedStore(db);
+    const settings = dailyReport(true);
+    const collector = collectorOn(store, () => undefined, TIME_ZONE, settings);
+    for (let minute = 0; minute <= 10; minute += 5) collector.record(() => [device(minute)], START + minute * MINUTE_MS);
+    settings.turn(false);
+    vi.mocked(store.save).mockClear();
+    const readDevices = vi.fn(() => [device(0)]);
+    for (let minute = 15; minute <= 40; minute += 5) collector.record(readDevices, START + minute * MINUTE_MS);
+    expect(readDevices).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
+    settings.turn(true);
+    for (let minute = 45; minute <= 75; minute += 5) collector.record(() => [device(minute)], START + minute * MINUTE_MS);
+    const room = createHeatingShadowStore(db).load()!.days[0]!.devices.room!;
+    const spans = [...room.intervals, ...(room.window ? [{ startMs: room.window.start.atMs, endMs: room.window.last.atMs }] : [])];
+    expect(spans.length).toBeGreaterThan(0);
+    for (const span of spans) {
+      expect(span.startMs >= START + 45 * MINUTE_MS || span.endMs <= START + 10 * MINUTE_MS).toBe(true);
+    }
+    expect(spans.some((span) => span.startMs >= START + 45 * MINUTE_MS)).toBe(true);
     db.close();
   });
 });

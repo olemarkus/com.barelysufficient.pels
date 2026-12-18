@@ -2,7 +2,13 @@
  * Main's passive heating observations: recorded at each accepted Main meter
  * sample, checkpointed to their own store (`heatingShadowStore.ts`) once a
  * minute, and read by the daily report. No fitting, planning or control reads
- * them, and collection does not wait for the daily report switch.
+ * them.
+ *
+ * Only the daily report carries them, so they are recorded only while the
+ * owner has it on (`isDailyReportOn`, read at each sample). While it is off a
+ * sample reads no device and writes nothing, and nothing is held in memory:
+ * the first sample after it goes off drops what was not yet checkpointed, as
+ * a stop does. Turning it on again starts like a restart.
  *
  * The stored observations are read before the first sample is recorded, so a
  * restart continues the stored chronology. A store that cannot be read then
@@ -18,7 +24,9 @@ import type { ThermalDirection } from '../../packages/contracts/src/types';
 import { getLogger } from '../logging/logger';
 import { normalizeError } from '../utils/errorUtils';
 import { incPerfCounter } from '../utils/perfCounters';
+import type { SettingsPort } from '../ports/homeyRuntime';
 import type { UserdataDatabase } from '../store/userdataDatabase';
+import { isDailyReportOn } from './dailyReportSchedule';
 import { recordHeatingShadow } from './heatingShadow';
 import { observeHeatingShadowDevices } from './heatingShadowIngest';
 import { mergeHeatingShadowHistory } from './heatingShadowMerge';
@@ -40,6 +48,8 @@ export class HeatingShadowCollector {
 
   constructor(
     private readonly store: HeatingShadowStore,
+    /** Where the daily report switch is read. */
+    private readonly settings: Pick<SettingsPort, 'get'>,
     private readonly getThermalDirection: (deviceId: string) => ThermalDirection,
     private readonly getTimeZone: () => string,
     /** The held outdoor temperature; `undefined` when unavailable or stale. */
@@ -47,11 +57,16 @@ export class HeatingShadowCollector {
   ) {}
 
   /**
-   * One accepted Main meter sample, with Main's devices joined with their
-   * accepted observations as the sample pipeline resolved them. Never throws:
-   * collection cannot interrupt ingest.
+   * One accepted Main meter sample; `readDevices` gives Main's devices joined
+   * with their accepted observations as the sample pipeline resolves them, and
+   * is called only while the daily report is on. Never throws: collection
+   * cannot interrupt ingest.
    */
-  record(devices: readonly DeviceSurfaces[], nowMs: number): void {
+  record(readDevices: () => readonly DeviceSurfaces[], nowMs: number): void {
+    if (!isDailyReportOn(this.settings)) {
+      this.release();
+      return;
+    }
     // A clock set back is due at once, so it cannot hold checkpoints off until it catches up.
     const due = nowMs - this.checkpointAttemptAtMs >= HEATING_SHADOW_CHECKPOINT_MS
       || nowMs < this.checkpointAttemptAtMs;
@@ -59,7 +74,7 @@ export class HeatingShadowCollector {
       this.checkpointAttemptAtMs = nowMs;
       if (!this.hydrated) this.tryStore('heating_shadow_read_failed', () => this.hydrate());
     }
-    this.collect(devices, nowMs);
+    this.collect(readDevices, nowMs);
     const { state } = this;
     if (due && this.hydrated && state) this.tryStore('heating_shadow_persist_failed', () => this.store.save(state));
   }
@@ -73,6 +88,13 @@ export class HeatingShadowCollector {
     return this.state ? readHeatingShadowDaily(this.state, capturedAtMs, this.getTimeZone()) : undefined;
   }
 
+  /** Holds nothing while the daily report is off; the next sample after it goes on reads the store again. */
+  private release(): void {
+    this.state = undefined;
+    this.hydrated = false;
+    this.checkpointAttemptAtMs = -Infinity;
+  }
+
   private hydrate(): void {
     const stored = this.store.load();
     this.hydrated = true;
@@ -80,9 +102,9 @@ export class HeatingShadowCollector {
     this.state = this.state === undefined ? stored : mergeHeatingShadowHistory(this.state, stored);
   }
 
-  private collect(devices: readonly DeviceSurfaces[], nowMs: number): void {
+  private collect(readDevices: () => readonly DeviceSurfaces[], nowMs: number): void {
     try {
-      const observed = observeHeatingShadowDevices(devices, nowMs, this.getThermalDirection);
+      const observed = observeHeatingShadowDevices(readDevices(), nowMs, this.getThermalDirection);
       if (observed.length === 0 && this.state === undefined) return;
       this.state = recordHeatingShadow(this.state, observed, nowMs, this.getOutdoorTemperatureC(), this.getTimeZone());
     } catch {
@@ -104,9 +126,10 @@ export class HeatingShadowCollector {
 /** Main's collector, on the userdata database once it is open; built before it opens. */
 export const createMainHeatingShadowCollector = (
   getDatabase: () => UserdataDatabase,
+  settings: Pick<SettingsPort, 'get'>,
   getThermalDirection: (deviceId: string) => ThermalDirection,
   getTimeZone: () => string,
   getOutdoorTemperatureC: () => number | undefined,
 ): HeatingShadowCollector => new HeatingShadowCollector(
-  createDeferredHeatingShadowStore(getDatabase), getThermalDirection, getTimeZone, getOutdoorTemperatureC,
+  createDeferredHeatingShadowStore(getDatabase), settings, getThermalDirection, getTimeZone, getOutdoorTemperatureC,
 );

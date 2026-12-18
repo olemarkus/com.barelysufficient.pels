@@ -34,7 +34,7 @@ const T0 = Date.parse('2026-07-27T10:00:00Z');
 type Taps = {
   curtailment: ReturnType<typeof vi.fn<(netW: number, generationW: number | undefined, nowMs: number) => void>>;
   pvForecast: ReturnType<typeof vi.fn<(generationW: number | undefined, nowMs: number, netW?: number) => void>>;
-  heating: ReturnType<typeof vi.fn<(devices: readonly DeviceSurfaces[], nowMs: number) => void>>;
+  heating: ReturnType<typeof vi.fn<(readDevices: () => readonly DeviceSurfaces[], nowMs: number) => void>>;
   meterAuthority: ReturnType<typeof vi.fn<(deviceId: string, atMs: number) => void>>;
   solarProduction: ReturnType<typeof vi.fn<(nowMs: number) => void>>;
 };
@@ -47,7 +47,7 @@ const buildPipeline = (
   const taps: Taps = {
     curtailment: vi.fn<(netW: number, generationW: number | undefined, nowMs: number) => void>(),
     pvForecast: vi.fn<(generationW: number | undefined, nowMs: number, netW?: number) => void>(),
-    heating: vi.fn<(devices: readonly DeviceSurfaces[], nowMs: number) => void>(),
+    heating: vi.fn<(readDevices: () => readonly DeviceSurfaces[], nowMs: number) => void>(),
     meterAuthority: vi.fn<(deviceId: string, atMs: number) => void>(),
     solarProduction: vi.fn<(nowMs: number) => void>(),
   };
@@ -208,12 +208,13 @@ describe('PowerSamplePipeline generation co-sampling', () => {
 });
 
 describe('PowerSamplePipeline heating observations tap', () => {
-  it('hands each ingested sample and the home\'s devices its own call, apart from the tracker', async () => {
+  it('hands each ingested sample and a read of the home\'s devices its own call, apart from the tracker', async () => {
     const { pipeline, taps, getTracker } = buildPipeline(undefined);
     await pipeline.recordPowerSample(1_500, T0);
     await pipeline.recordPowerSample(1_500, T0 + 10_000);
 
-    expect(taps.heating.mock.calls).toEqual([[[], T0], [[], T0 + 10_000]]);
+    expect(taps.heating.mock.calls.map(([, nowMs]) => nowMs)).toEqual([T0, T0 + 10_000]);
+    expect(taps.heating.mock.calls.map(([readDevices]) => readDevices())).toEqual([[], []]);
     expect(getTracker().lastTimestamp).toBe(T0 + 10_000);
   });
 });

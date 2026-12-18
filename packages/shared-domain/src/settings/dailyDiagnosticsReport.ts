@@ -4,8 +4,9 @@
  * on: Homey files every report as submitted by the user, and only this switch
  * makes that true of a report nobody pressed Send for (owner, 2026-10-25).
  *
- * The settings UI writes it (Settings → Advanced); the runtime reads it before
- * each daily send (`lib/diagnostics/dailyReportSchedule.ts`).
+ * The settings UI writes it (Settings → Advanced); the runtime reads it through
+ * `isDailyReportOn` (`lib/diagnostics/dailyReportSchedule.ts`) before each daily
+ * send and at each sample the heating observations would record.
  *
  * Browser-safe: no Homey SDK types, no runtime imports.
  */
