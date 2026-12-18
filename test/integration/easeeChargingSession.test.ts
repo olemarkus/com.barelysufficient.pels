@@ -40,7 +40,7 @@ describe('Easee charging-session observations', () => {
     const snapshot = partialDouble<TransportDeviceSnapshot>({
       evChargingState: 'plugged_in_paused',
       controlAdapter: {
-        kind: 'capability_adapter', activationEnabled: false, activationRequired: false,
+        activationEnabled: false,
         chargingInstallation: { id: 'circuit', mainId: 'master', memberIds: ['master', 'charger'] },
       },
     });

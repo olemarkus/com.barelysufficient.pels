@@ -32,7 +32,6 @@ describe('expected power override persistence', () => {
     setFlowReportedCapabilities: () => {},
     getDeviceManager: () => undefined,
     getDeviceConfiguration: () => [],
-    resolveManagedState: () => true,
     getSteppedLoadProfile: () => undefined,
     getExpectedPowerKwOverrides: () => overrides,
     getLearnedPowerPeaks: () => ({}),

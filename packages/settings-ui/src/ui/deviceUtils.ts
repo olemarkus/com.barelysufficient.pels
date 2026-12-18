@@ -132,16 +132,6 @@ export const supportsTemperatureControlDevice = (
   && state.temperatureControlDisabledMap[device.id] !== true
 );
 
-export const requiresNativeWiringForActivation = (device?: SettingsUiDeviceListItem | null): boolean => (
-  device?.controlAdapter?.kind === 'capability_adapter'
-  && device.controlAdapter.activationRequired === true
-  && device.controlAdapter.activationEnabled !== true
-  // A charger with its own on/off axis is exempt; one whose only control is
-  // the adapter still needs it switched on. (No producer sets
-  // `activationRequired: true` today, so this predicate is unreachable.)
-  && !(device.isEvCharger && device.binaryControllable)
-);
-
 /**
  * The owner's built-in device control choice: an explicit entry or the
  * auto-enable decision the snapshot reports as active. The runtime holds an
@@ -157,17 +147,11 @@ export const isBuiltInControlChosen = (
 
 /**
  * A type predicate, not a plain boolean: the body already proves the device is
- * present (it reads `controlAdapter.kind` off it), so callers should not have to
+ * present (it reads its control adapter), so callers should not have to
  * re-check for null afterwards. Generic over the carrier so a
  * `SettingsUiDeviceDetailItem` narrows to itself rather than widening to the
  * list item.
  */
 export const supportsNativeWiringActivation = <T extends SettingsUiDeviceListItem>(
   device?: T | null,
-): device is T => (
-  device?.controlAdapter?.kind === 'capability_adapter'
-  && (
-    device.controlAdapter.activationRequired === true
-    || device.controlAdapter.activationAvailable === true
-  )
-);
+): device is T => device?.controlAdapter?.activationAvailable === true;

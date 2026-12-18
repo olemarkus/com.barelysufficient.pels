@@ -108,13 +108,9 @@ export const getTargetDevices = async (): Promise<SettingsUiDeviceListItem[]> =>
 const getManagedTitle = (
   isLoadingComplete: boolean,
   supportsManage: boolean,
-  nativeWiringRequired: boolean,
 ): string => {
   if (!isLoadingComplete) return 'Loading...';
   if (!supportsManage) return DEVICE_POWER_SUPPORT_HINT;
-  if (nativeWiringRequired) {
-    return 'Managed by PELS (open the device page and enable built-in device control first)';
-  }
   return 'Managed by PELS';
 };
 
@@ -341,7 +337,7 @@ const buildRedesignDeviceRow = (device: SettingsUiDeviceListItem): HTMLElement =
 
   const setup = resolveDevicePowerSetupPresentation(device, manageability.isManaged);
   const titles: RowSwitchTitles = {
-    managed: getManagedTitle(isLoadingComplete, manageability.supportsManage, manageability.nativeWiringRequired),
+    managed: getManagedTitle(isLoadingComplete, manageability.supportsManage),
     limit: resolveBatteryLimitTitle(device)
       ?? getCapacityTitle(isLoadingComplete, manageability, setup.lastResortHint, resolveControlSwitchLabel(device)),
     price: getPriceTitle(isLoadingComplete, manageability),

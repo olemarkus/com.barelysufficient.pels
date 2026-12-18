@@ -54,9 +54,7 @@ const nativeSteppedSnapshot = (
   steppedLoadProfile: steppedProfile,
   reportedStepId: 'low',
   controlAdapter: {
-    kind: 'capability_adapter',
     activationAvailable: true,
-    activationRequired: false,
     activationEnabled: true,
   },
   suggestedSteppedLoadProfile: steppedProfile,

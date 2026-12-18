@@ -253,8 +253,7 @@ function isNativeEvControlAdapterActive(params: {
   controlAdapter?: DeviceControlAdapterSnapshot;
   binaryWriteCapabilityId?: string;
 }): boolean {
-  return params.controlAdapter?.kind === 'capability_adapter'
-    && params.controlAdapter.activationEnabled === true
+  return params.controlAdapter?.activationEnabled === true
     && params.binaryWriteCapabilityId !== undefined;
 }
 

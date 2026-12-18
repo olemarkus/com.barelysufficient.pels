@@ -101,8 +101,7 @@ export function createCurrentSwitchChargerAdapter(charger: CurrentSwitchCharger)
   const { currentCapabilityId } = charger;
   const isUnderBuiltInControl = (
     snapshot: Pick<TransportDeviceSnapshot, 'controlAdapter' | 'capabilities'>,
-  ): boolean => snapshot.controlAdapter?.kind === 'capability_adapter'
-    && snapshot.controlAdapter.activationAvailable !== undefined
+  ): boolean => snapshot.controlAdapter?.activationAvailable !== undefined
     && snapshot.controlAdapter.activationEnabled === true
     && snapshot.capabilities?.includes(currentCapabilityId) === true;
 

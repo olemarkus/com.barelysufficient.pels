@@ -585,9 +585,7 @@ describe('native stepped-load wiring', () => {
     expect(parsed).toEqual(expect.objectContaining({
       id: 'hoiax-1',
       controlAdapter: {
-        kind: 'capability_adapter',
         activationAvailable: true,
-        activationRequired: false,
         activationEnabled: true,
       },
       reportedStepId: 'medium',
@@ -639,9 +637,7 @@ describe('native stepped-load wiring', () => {
     expect(parsed).toEqual(expect.objectContaining({
       id: 'target-power-1',
       controlAdapter: {
-        kind: 'capability_adapter',
         activationAvailable: false,
-        activationRequired: false,
         activationEnabled: true,
       },
       controlModel: 'stepped_load',
@@ -1095,9 +1091,7 @@ describe('native stepped-load wiring', () => {
       // would drive the two-phase descent to off instead.
       plannedShedStepId: 'medium',
       controlAdapter: {
-        kind: 'capability_adapter',
         activationAvailable: true,
-        activationRequired: false,
         activationEnabled: true,
       },
       reason: { code: 'capacity' },
@@ -1696,8 +1690,6 @@ describe('native stepped-load wiring', () => {
       selectedStepId: '16a',
       desiredStepId: '6a',
       controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: false,
         activationEnabled: true,
       },
       shedAction: 'set_step',

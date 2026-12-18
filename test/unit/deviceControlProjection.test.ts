@@ -69,7 +69,7 @@ describe('resolved device control projection', () => {
     });
     const decorated = decorateSnapshotWithDeviceControl({
       ...snapshot, binaryControl: { on: true }, controlAdapter: {
-        kind: 'capability_adapter', activationRequired: false, activationEnabled: true, currentActionEpoch: 3,
+        activationEnabled: true, currentActionEpoch: 3,
       },
     }, store, false, false);
     expect(decorated).toMatchObject({ selectedStepId: 'low', planningPowerKw: 1.25, binaryControl: { on: true } });

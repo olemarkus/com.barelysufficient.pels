@@ -123,9 +123,7 @@ test.describe('Device detail panel', () => {
         targets: [],
         nativeWriteCapabilities: ['setDynamicChargerCurrent'],
         controlAdapter: {
-          kind: 'capability_adapter',
           activationAvailable: true,
-          activationRequired: false,
           activationEnabled: false,
         },
         flowConflict: {

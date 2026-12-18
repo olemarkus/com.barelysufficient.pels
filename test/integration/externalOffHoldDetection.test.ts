@@ -333,7 +333,7 @@ describe('syncExternalOffHoldForDevice — EV plug states', () => {
   // An activity-only axis falls whenever the car stops drawing.
   const activityAxis = {
     controlAdapter: {
-      kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+      activationEnabled: true,
       binaryAxis: 'charging_activity',
     },
   } as const;

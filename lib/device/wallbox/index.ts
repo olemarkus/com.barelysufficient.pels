@@ -137,9 +137,9 @@ function wallboxOverlay(device: HomeyDeviceLike, capabilities: string[], values:
     // that stops drawing reads `Waiting`, which is on, and only a pause sent to
     // the charger reads `Paused`.
     controlAdapter: targetPower
-      ? { kind: 'capability_adapter', activationRequired: false, activationAvailable: false,
+      ? { activationAvailable: false,
         activationEnabled: true, activationOrder: 'current_before_start' }
-      : { kind: 'capability_adapter', activationRequired: false, activationEnabled: true },
+      : { activationEnabled: true },
     binaryTarget: { kind: 'canonical' },
   };
 }

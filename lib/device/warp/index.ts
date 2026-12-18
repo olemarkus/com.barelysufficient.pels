@@ -106,7 +106,7 @@ function warpOverlay(device: HomeyDeviceLike, capabilities: string[], values: De
     kind: 'adapted', capabilities, capabilityObj: withWarpObservation(values),
     // The charger keeps its external limit across a stop, so the planned
     // current goes out before the switch: an old 32 A limit cannot start the session.
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+    controlAdapter: { activationEnabled: true,
       activationOrder: 'current_before_start' },
     binaryTarget: { kind: 'canonical' },
   };

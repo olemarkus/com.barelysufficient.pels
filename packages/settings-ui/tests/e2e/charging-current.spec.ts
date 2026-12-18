@@ -21,7 +21,7 @@ for (const [width, mobile] of [[320, true], [480, false]] as const) {
             target_devices_snapshot: [{ id: charger.deviceId, name: charger.name, available: true,
               deviceClass: 'evcharger', isEvCharger: true, capabilities: ['evcharger_charging', 'measure_power'],
               binaryControllable: true, canSetControl: true, powerCapable: true, targets: [],
-              controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true } }],
+              controlAdapter: { activationEnabled: true } }],
             managed_devices: { 'charging-test': true }, controllable_devices: { 'charging-test': true },
           },
           apiHandlers: {

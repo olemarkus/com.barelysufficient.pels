@@ -919,7 +919,7 @@ describe('a car whose charging control is turned off', () => {
   // card must say what the device needs, not that PELS lost it.
   const snapshot = () => ({
     id: 'battery', name: 'Car battery', available: true, measuredPowerKw: 4,
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: false },
+    controlAdapter: { activationEnabled: false },
   }) as unknown as import('../../lib/device/transportDeviceSnapshot').TransportDeviceSnapshot;
   const off = { method: 'flow', confirmation: 'none' } as const;
 
@@ -956,7 +956,7 @@ describe('a car Homey reports that PELS cannot place at home', () => {
   // Homey's own unavailability; the card says what PELS waits for instead.
   const snapshot = () => ({
     id: 'battery', name: 'Car battery', available: true, measuredPowerKw: 0,
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: false },
+    controlAdapter: { activationEnabled: false },
   }) as unknown as import('../../lib/device/transportDeviceSnapshot').TransportDeviceSnapshot;
   const vehicle = { method: 'flow', confirmation: 'vehicle' } as const;
   type Patch = { device: 0 | 1 | 2; capabilitiesObj?: Record<string, ReturnType<typeof cap>>; available?: false };

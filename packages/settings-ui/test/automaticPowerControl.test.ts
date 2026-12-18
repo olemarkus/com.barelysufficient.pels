@@ -23,8 +23,7 @@ const charger = (mode: 'automatic' | 'manual' = 'manual'): SettingsUiDeviceSnaps
     expectedPowerKw: 12.65, expectedPowerSource: 'default', targets: [],
     deviceClass: 'evcharger', deviceType: 'onoff', managed: true,
     automaticPowerControl: { mode, profile },
-    controlAdapter: { kind: 'capability_adapter', activationEnabled: mode === 'automatic',
-      activationRequired: false },
+    controlAdapter: { activationEnabled: mode === 'automatic' },
     targetPowerConfig: mode === 'manual' ? { enabled: true, preset: 'ev_charger_3_phase', max: 7360 } : undefined,
   })
 );

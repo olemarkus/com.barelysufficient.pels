@@ -7,7 +7,7 @@ import { partialDouble } from '../helpers/partialDouble';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
 const capabilities = ['target_power', 'evcharger_charging', 'measure_current.stationlimit'];
-const control = { kind: 'capability_adapter' as const, activationRequired: false, activationEnabled: true };
+const control = { activationEnabled: true };
 
 function charger(stationPhases: 1 | 3): HomeyDeviceLike {
   return { ...HOMEY_DEVICE_FIELDS,

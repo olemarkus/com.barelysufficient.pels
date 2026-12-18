@@ -1,7 +1,6 @@
 import { isLastResortConfigured, offersLastResortWithoutMeter } from '../devicePowerSetup.ts';
 import { supportsTemperatureAdjustments, supportsPowerLimiting } from './temperaturePolicy.ts';
 import {
-  requiresNativeWiringForActivation,
   supportsPowerDevice,
   supportsTemperatureDevice,
   type SettingsUiDeviceDetailItem,
@@ -27,7 +26,6 @@ export const resolveDeviceDetailControlState = (
   const supportsTemperature = supportsTemperatureDevice(device);
   const canControlTemperature = supportsTemperatureAdjustments(device);
   const supportsPower = supportsPowerDevice(device);
-  const nativeWiringRequired = requiresNativeWiringForActivation(device);
   // A temperature device without power support is still managed for its mode
   // target and price shift; a binary device can be selected before its power
   // use is configured. Power limiting still waits for support. A home
@@ -36,7 +34,7 @@ export const resolveDeviceDetailControlState = (
   // unavailable, until the value is repaired.
   const canManageDevice = isHomeBattery
     ? isBatteryControlReadable()
-    : (supportsPower || supportsTemperature || device?.binaryControllable === true) && !nativeWiringRequired;
+    : supportsPower || supportsTemperature || device?.binaryControllable === true;
   return {
     isHomeBattery,
     // Only a battery PELS can drive has a Power-limit control that does anything.

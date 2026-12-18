@@ -36,8 +36,7 @@ export const hasEvChargingControl = (device: SettingsUiDeviceDetailItem | null |
 
 export const isNativeEvWiringActive = (device: SettingsUiDeviceDetailItem | null | undefined): boolean => (
   (!device?.automaticPowerControl || isAutomaticPowerControlActive(device))
-  && device?.controlAdapter?.kind === 'capability_adapter'
-  && device.controlAdapter.activationEnabled === true
+  && device?.controlAdapter?.activationEnabled === true
   && device.isEvCharger
 );
 

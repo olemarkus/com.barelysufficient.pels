@@ -3,8 +3,6 @@ import type { SettingsUiDeviceSnapshot } from '../../contracts/src/settingsUi/de
 const buildDom = () => {
   document.body.innerHTML = `
     <details id="device-detail-setup-disclosure"><summary></summary></details>
-    <div id="device-detail-native-wiring-notice" hidden></div>
-    <md-text-button id="device-detail-native-wiring-notice-action"></md-text-button>
     <div id="device-detail-flow-conflict-notice" hidden>
       <span id="device-detail-flow-conflict-title"></span>
       <small id="device-detail-flow-conflict-body"></small>
@@ -32,27 +30,16 @@ describe('device detail flow-conflict banner', () => {
   const title = () => document.getElementById('device-detail-flow-conflict-title');
   const body = () => document.getElementById('device-detail-flow-conflict-body');
 
-  it('shows missing required activation independently of Flow detection', async () => {
-    buildDom();
-    const { setDeviceDetailNativeWiringState } = await import('../src/ui/deviceDetail/nativeWiring.ts');
-    setDeviceDetailNativeWiringState(buildDevice({
-      controlAdapter: { kind: 'capability_adapter', activationRequired: true, activationEnabled: false },
-    }));
-    expect(document.getElementById('device-detail-native-wiring-notice')?.hidden).toBe(false);
-    expect(notice()?.hidden).toBe(true);
-  });
-
-  it('does not label optional, disabled built-in control as required for a legacy Flow setup', async () => {
+  it('shows the Flow conflict for optional, disabled built-in control', async () => {
     buildDom();
     const { setDeviceDetailNativeWiringState } = await import('../src/ui/deviceDetail/nativeWiring.ts');
     setDeviceDetailNativeWiringState(buildDevice({
       controlAdapter: {
-        kind: 'capability_adapter', activationAvailable: true,
-        activationRequired: false, activationEnabled: false,
+        activationAvailable: true,
+        activationEnabled: false,
       },
       flowConflict: { conflictingCapabilities: ['max_power_3000'] },
     }));
-    expect(document.getElementById('device-detail-native-wiring-notice')?.hidden).toBe(true);
     expect(notice()?.hidden).toBe(false);
   });
 
@@ -112,7 +99,7 @@ describe('device detail flow-conflict banner', () => {
     // The runtime holds the choice back, so the snapshot reports it inactive.
     setDeviceDetailNativeWiringState(buildDevice({
       flowConflict: { conflictingCapabilities: ['max_power_3000'], flowName: 'Charge at night' },
-      controlAdapter: { kind: 'capability_adapter', activationAvailable: true, activationRequired: false, activationEnabled: false },
+      controlAdapter: { activationAvailable: true, activationEnabled: false },
     }));
 
     expect(notice()?.hidden).toBe(false);
@@ -121,7 +108,6 @@ describe('device detail flow-conflict banner', () => {
     expect(body()?.textContent).toContain('PELS cannot stop a Flow');
     expect(body()?.textContent).toContain('disable the Flow “Charge at night” or delete its device-control action');
     expect(body()?.textContent).toContain('It resumes on its own');
-    expect(document.getElementById('device-detail-native-wiring-notice')?.hidden).toBe(true);
     // The owner can still turn the choice off.
     const toggle = document.getElementById('device-detail-native-wiring') as HTMLElement & { selected: boolean; disabled: boolean };
     expect(toggle.selected).toBe(true);
@@ -134,7 +120,7 @@ describe('device detail flow-conflict banner', () => {
     state.nativeWiringMap = {};
     const { setDeviceDetailNativeWiringState } = await import('../src/ui/deviceDetail/nativeWiring.ts');
     const controlAdapter = {
-      kind: 'capability_adapter', activationAvailable: true, activationRequired: false, activationEnabled: false,
+      activationAvailable: true, activationEnabled: false,
     } as const;
 
     setDeviceDetailNativeWiringState(buildDevice({

@@ -11,7 +11,7 @@ export function commandSessionForFixture(device: Partial<DevicePlanDevice>): Exe
     command: device.lastDesiredStepId ? {
       stepId: device.lastDesiredStepId,
       status: device.stepCommandStatus ?? 'idle',
-      retryCount: device.stepCommandRetryCount ?? 0,
+      retryCount: 0,
       nextRetryAtMs: device.nextStepCommandRetryAtMs,
     } : undefined,
     hasPriorStepCommand: device.lastDesiredStepId !== undefined,

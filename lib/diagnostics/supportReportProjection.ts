@@ -84,8 +84,6 @@ export const reportDeviceSnapshot = (device: SupportReportDeviceSnapshot): Suppo
     targets: device.targets.map((target) => ({ id: target.id, unit: target.unit, ...present('value', target.value) })),
     ...(device.controlAdapter ? {
       controlAdapter: {
-        kind: device.controlAdapter.kind,
-        activationRequired: device.controlAdapter.activationRequired,
         activationEnabled: device.controlAdapter.activationEnabled,
         ...present('currentControl', device.controlAdapter.currentControl),
         ...present('activationAvailable', device.controlAdapter.activationAvailable),

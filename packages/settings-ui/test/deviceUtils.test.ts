@@ -1,5 +1,5 @@
 import type { SettingsUiDeviceListItem } from '../src/ui/deviceUtils.ts';
-import { isBuiltInControlChosen, isGrayStateDevice, requiresNativeWiringForActivation } from '../src/ui/deviceUtils.ts';
+import { isBuiltInControlChosen, isGrayStateDevice } from '../src/ui/deviceUtils.ts';
 
 describe('isGrayStateDevice', () => {
   it('flags unavailable and unknown-state devices as gray', () => {
@@ -20,29 +20,11 @@ describe('isGrayStateDevice', () => {
   });
 });
 
-describe('requiresNativeWiringForActivation', () => {
-  it('requires native wiring only when Zaptec-style support exists without an effective EV control capability', () => {
-    expect(requiresNativeWiringForActivation({
-      controlAdapter: { kind: 'capability_adapter', activationRequired: true, activationEnabled: false },
-      binaryControllable: false,
-    } as SettingsUiDeviceListItem)).toBe(true);
-    expect(requiresNativeWiringForActivation({
-      controlAdapter: { kind: 'capability_adapter', activationRequired: true, activationEnabled: true },
-      binaryControllable: false,
-    } as SettingsUiDeviceListItem)).toBe(false);
-    expect(requiresNativeWiringForActivation({
-      controlAdapter: { kind: 'capability_adapter', activationRequired: true, activationEnabled: false },
-      binaryControllable: true,
-      isEvCharger: true,
-    } as SettingsUiDeviceListItem)).toBe(false);
-  });
-});
-
 describe('isBuiltInControlChosen', () => {
   it('reads the device page switch only, never built-in charging-current control', () => {
     const charger = {
       id: 'charger',
-      controlAdapter: { kind: 'capability_adapter', activationEnabled: false, currentControl: 'built_in' },
+      controlAdapter: { activationEnabled: false, currentControl: 'built_in' },
     } as unknown as SettingsUiDeviceListItem;
     expect(isBuiltInControlChosen(charger, {})).toBe(false);
     expect(isBuiltInControlChosen(charger, { charger: true })).toBe(true);

@@ -44,7 +44,7 @@ function overlay(device: HomeyDeviceLike, capabilities: string[], values: Device
   if (!isOfficialPeblarCharger(device)) return { kind: 'standard', capabilities, capabilityObj: values };
   return {
     kind: 'adapted', capabilities, capabilityObj: withCurrentReading(values),
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+    controlAdapter: { activationEnabled: true,
       activationOrder: 'current_before_start' },
     binaryTarget: { kind: 'canonical' },
   };

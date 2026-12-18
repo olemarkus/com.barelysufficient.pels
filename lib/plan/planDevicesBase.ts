@@ -296,7 +296,6 @@ export function buildBasePlanDevice(inputs: BasePlanDeviceInputs): DevicePlanDev
     previousStepId: dev.previousStepId,
     lastDesiredStepId: dev.desiredStepId,
     lastStepCommandIssuedAt: dev.lastStepCommandIssuedAt,
-    stepCommandRetryCount: dev.stepCommandRetryCount,
     nextStepCommandRetryAtMs: dev.nextStepCommandRetryAtMs,
     priority: dev.priority,
     expectedPowerKw: resolveExpectedPowerKw(dev, currentState, plannedState, effectiveDesiredStepId),

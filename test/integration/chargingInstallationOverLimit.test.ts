@@ -41,7 +41,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 const fact = {
-  kind: 'capability_adapter' as const, activationRequired: false, activationEnabled: false,
+  activationEnabled: false,
   chargingInstallation: { id: 'inst', mainId: 'main', memberIds: ['main', 'secondary'] },
 };
 // Two cars sharing 23 A; the main's own watt target reads 0 W, its off step.

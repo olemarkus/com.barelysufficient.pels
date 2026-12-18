@@ -319,7 +319,7 @@ describe('device detail power when running', () => {
     // A suggestion is not a control model. With activation off the device is
     // sized as a whole, so its figure still applies.
     await openDetailFor(buildDevice({
-      controlAdapter: { kind: 'capability_adapter', activationRequired: true, activationEnabled: false },
+      controlAdapter: { activationEnabled: false },
       suggestedSteppedLoadProfile: {
         steps: [{ id: 'off', planningPowerW: 0 }, { id: 'max', planningPowerW: 2000 }],
       },
@@ -331,9 +331,7 @@ describe('device detail power when running', () => {
   it('hides the field again once that native stepped activation is enabled', async () => {
     await openDetailFor(buildDevice({
       controlAdapter: {
-        kind: 'capability_adapter',
         activationAvailable: true,
-        activationRequired: true,
         activationEnabled: true,
       },
       suggestedSteppedLoadProfile: {

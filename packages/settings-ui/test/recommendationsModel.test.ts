@@ -155,8 +155,8 @@ describe('setup recommendations', () => {
       const recommendations = resolve([device({
         name,
         controlAdapter: {
-          kind: 'capability_adapter', activationAvailable: true,
-          activationRequired: false, activationEnabled: false,
+          activationAvailable: true,
+          activationEnabled: false,
         },
       })]);
       expect(recommendations).toHaveLength(1);
@@ -379,8 +379,8 @@ describe('setup recommendations', () => {
     expect(resolve([device()])).toEqual([]);
     expect(resolve([device({
       controlAdapter: {
-        kind: 'capability_adapter', activationAvailable: false,
-        activationRequired: false, activationEnabled: false,
+        activationAvailable: false,
+        activationEnabled: false,
       },
     })])).toEqual([]);
   });
@@ -388,8 +388,8 @@ describe('setup recommendations', () => {
   it('removes the independent recommendation when the effective adapter is enabled', () => {
     expect(resolve([device({
       controlAdapter: {
-        kind: 'capability_adapter', activationAvailable: true,
-        activationRequired: false, activationEnabled: true,
+        activationAvailable: true,
+        activationEnabled: true,
       },
     })])).toEqual([]);
   });

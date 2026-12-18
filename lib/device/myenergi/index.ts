@@ -39,7 +39,7 @@ function zappiOverlay(device: HomeyDeviceLike, capabilities: string[], values: D
   }
   return {
     kind: 'adapted', capabilities, capabilityObj: withModeSwitch(values),
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true },
+    controlAdapter: { activationEnabled: true },
     binaryTarget: { kind: 'capability', writeCapabilityId: 'onoff', observationCapabilityId: 'evcharger_charging' },
   };
 }

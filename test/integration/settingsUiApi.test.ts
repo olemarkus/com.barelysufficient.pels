@@ -597,9 +597,7 @@ describe('settingsUiApi', () => {
         name: 'Charger',
         flowConflict: { conflictingCapabilities: ['target_charger_current'], flowName: 'Elbillader' },
         controlAdapter: {
-          kind: 'capability_adapter',
           activationAvailable: true,
-          activationRequired: false,
           activationEnabled: false,
         },
       }],
@@ -613,9 +611,7 @@ describe('settingsUiApi', () => {
         id: 'dev-1',
         flowConflict: { conflictingCapabilities: ['target_charger_current'], flowName: 'Elbillader' },
         controlAdapter: {
-          kind: 'capability_adapter',
           activationAvailable: true,
-          activationRequired: false,
           activationEnabled: false,
         },
       }],

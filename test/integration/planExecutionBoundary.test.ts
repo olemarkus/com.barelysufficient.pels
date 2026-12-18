@@ -17,7 +17,6 @@ describe('planner execution boundary', () => {
     const requestedStepId = decision.commands.steppedLoad.desired.stepId;
     if (!requestedStepId) throw new Error('Expected a concrete requested step');
     expect(decision.commands.steppedLoad).not.toHaveProperty('matchingCommandAttempt');
-    expect(decision.commands.steppedLoad).not.toHaveProperty('stepCommandRetryCount');
     expect(decision.commands).not.toHaveProperty('reason');
     expect(decision.commands).not.toHaveProperty('plannedState');
     const frozen = JSON.stringify(plan);

@@ -30,7 +30,6 @@ describe('Flow capability persistence reads', () => {
       setFlowReportedCapabilities: (state) => { reports = state; },
       getDeviceManager: () => undefined,
       getDeviceConfiguration: () => [],
-      resolveManagedState: () => true,
       getSteppedLoadProfile: () => undefined,
       getExpectedPowerKwOverrides: () => ({}),
       getLearnedPowerPeaks: () => ({}),

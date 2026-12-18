@@ -38,8 +38,6 @@ const buildDom = () => {
         <div id="device-detail-title"></div>
         <md-text-button id="device-detail-close"></md-text-button>
         <details id="device-detail-setup-disclosure"><summary></summary></details>
-        <div id="device-detail-native-wiring-notice" hidden></div>
-        <md-text-button id="device-detail-native-wiring-notice-action"></md-text-button>
         <div id="device-detail-native-wiring-row" hidden></div>
         <md-switch id="device-detail-native-wiring"></md-switch>
         <md-switch id="device-detail-managed"></md-switch>
@@ -377,11 +375,7 @@ describe('device detail managed state saves', () => {
       deviceClass: 'evcharger',
       deviceType: 'onoff',
       targets: [],
-      controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: true,
-        activationEnabled: false,
-      },
+      controlAdapter: { activationAvailable: true, activationEnabled: false },
       capabilities: ['measure_power', 'charging_button', 'charge_mode', 'alarm_generic.car_connected'],
       binaryControl: { on: false },
     })];
@@ -400,12 +394,8 @@ describe('device detail managed state saves', () => {
     await flushPromises();
 
     const nativeWiringInput = document.querySelector('#device-detail-native-wiring') as (HTMLElement & { selected: boolean; disabled: boolean; value: string }) | null;
-    const managedInput = document.querySelector('#device-detail-managed') as (HTMLElement & { selected: boolean; disabled: boolean; value: string }) | null;
-    const controlModelRow = document.querySelector('#device-detail-control-model-row') as HTMLElement | null;
 
     expect(nativeWiringInput?.selected).toBe(false);
-    expect(managedInput?.disabled).toBe(true);
-    expect(controlModelRow?.hidden).toBe(true);
 
     let finishSave: () => void = () => { throw new Error('Save has not started'); };
     homey.set.mockImplementationOnce((key: string, value: unknown, callback: (error: Error | null) => void) => {
@@ -431,7 +421,6 @@ describe('device detail managed state saves', () => {
       expect.any(Function),
     );
     expect(state.nativeWiringMap['zaptec-1']).toBe(true);
-    expect(managedInput?.disabled).toBe(false);
 
     nativeWiringInput!.selected = false;
     nativeWiringInput!.dispatchEvent(new Event('change', { bubbles: true }));
@@ -443,110 +432,6 @@ describe('device detail managed state saves', () => {
       expect.any(Function),
     );
     expect(state.managedMap['zaptec-1']).toBe(true);
-  });
-
-  it('surfaces the built-in device control notice and auto-expands Setup when management is blocked', async () => {
-    mockDeviceDetailCollaborators();
-
-    const homeyModule = await import('../src/ui/homey.ts');
-    homeyModule.setHomeyClient(createHomeyMock({
-      settings: {
-        managed_devices: { 'zaptec-1': true },
-        native_ev_wiring_devices: {},
-      },
-    }));
-
-    const { initDeviceDetailHandlers, openDeviceDetail } = await import('../src/ui/deviceDetail/index.ts');
-    const { state } = await import('../src/ui/state.ts');
-
-    state.latestDevices = [buildDevice('zaptec-1', 'Driveway Zaptec', {
-      deviceClass: 'evcharger',
-      deviceType: 'onoff',
-      targets: [],
-      controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: true,
-        activationEnabled: false,
-      },
-      capabilities: ['measure_power', 'charging_button', 'charge_mode', 'alarm_generic.car_connected'],
-      binaryControl: { on: false },
-    })];
-    state.managedMap = { 'zaptec-1': true };
-    state.controllableMap = { 'zaptec-1': false };
-    state.budgetExemptMap = {};
-    state.nativeWiringMap = {};
-    state.priceOptimizationSettings = {};
-    state.capacityPriorities = { Home: { 'zaptec-1': 1 } };
-    state.modeTargets = { Home: {} };
-    state.activeMode = 'Home';
-    state.editingMode = 'Home';
-
-    initDeviceDetailHandlers();
-    openDeviceDetail('zaptec-1');
-    await flushPromises();
-
-    const managedInput = document.querySelector('#device-detail-managed') as (HTMLElement & { selected: boolean; disabled: boolean; value: string }) | null;
-    const setupDisclosure = document.querySelector('#device-detail-setup-disclosure') as HTMLDetailsElement | null;
-    const notice = document.querySelector('#device-detail-native-wiring-notice') as HTMLElement | null;
-    const noticeAction = document.querySelector('#device-detail-native-wiring-notice-action') as HTMLElement | null;
-    const nativeWiringRow = document.querySelector('#device-detail-native-wiring-row') as HTMLElement | null;
-
-    expect(managedInput?.disabled).toBe(true);
-    expect(notice?.hidden).toBe(false);
-    expect(setupDisclosure?.open).toBe(true);
-    expect(nativeWiringRow?.hidden).toBe(false);
-
-    // Collapse the disclosure to verify the notice action button re-expands it.
-    if (setupDisclosure) setupDisclosure.open = false;
-    noticeAction?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    expect(setupDisclosure?.open).toBe(true);
-  });
-
-  it('hides the built-in device control notice once activation is no longer required', async () => {
-    mockDeviceDetailCollaborators();
-
-    const homeyModule = await import('../src/ui/homey.ts');
-    homeyModule.setHomeyClient(createHomeyMock({
-      settings: {
-        managed_devices: { 'zaptec-1': true },
-        native_ev_wiring_devices: { 'zaptec-1': true },
-      },
-    }));
-
-    const { initDeviceDetailHandlers, openDeviceDetail } = await import('../src/ui/deviceDetail/index.ts');
-    const { state } = await import('../src/ui/state.ts');
-
-    state.latestDevices = [buildDevice('zaptec-1', 'Driveway Zaptec', {
-      deviceClass: 'evcharger',
-      deviceType: 'onoff',
-      targets: [],
-      controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: true,
-        activationEnabled: true,
-      },
-      capabilities: ['measure_power', 'charging_button', 'charge_mode', 'alarm_generic.car_connected'],
-      binaryControl: { on: false },
-    })];
-    state.managedMap = { 'zaptec-1': true };
-    state.controllableMap = { 'zaptec-1': false };
-    state.budgetExemptMap = {};
-    state.nativeWiringMap = { 'zaptec-1': true };
-    state.priceOptimizationSettings = {};
-    state.capacityPriorities = { Home: { 'zaptec-1': 1 } };
-    state.modeTargets = { Home: {} };
-    state.activeMode = 'Home';
-    state.editingMode = 'Home';
-
-    initDeviceDetailHandlers();
-    openDeviceDetail('zaptec-1');
-    await flushPromises();
-
-    const managedInput = document.querySelector('#device-detail-managed') as (HTMLElement & { selected: boolean; disabled: boolean; value: string }) | null;
-    const notice = document.querySelector('#device-detail-native-wiring-notice') as HTMLElement | null;
-
-    expect(managedInput?.disabled).toBe(false);
-    expect(notice?.hidden).toBe(true);
   });
 
   it('shows EV SoC details for charger device detail', async () => {
@@ -955,9 +840,7 @@ describe('device detail managed state saves', () => {
 
     state.latestDevices = [buildDevice('hoiax-1', 'Connected 300', {
       controlAdapter: {
-        kind: 'capability_adapter',
         activationAvailable: true,
-        activationRequired: false,
         activationEnabled: true,
       },
       suggestedSteppedLoadProfile: {
@@ -1037,8 +920,6 @@ describe('device detail managed state saves', () => {
       deviceType: 'onoff',
       targets: [],
       controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: true,
         activationEnabled: true,
       },
       binaryControllable: true,

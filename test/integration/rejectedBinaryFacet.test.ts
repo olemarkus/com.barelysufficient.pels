@@ -168,7 +168,7 @@ it('keeps genuine native watt control when the binary field is rejected', async 
   const snapshot = transport.getSnapshotByDeviceId(device.id);
   expect(snapshot?.steppedLoadProfile).toBeDefined();
   expect(snapshot?.controlAdapter).toMatchObject({
-    kind: 'capability_adapter', activationAvailable: false, activationEnabled: true,
+    activationAvailable: false, activationEnabled: true,
   });
   expect(snapshot?.nativeWriteCapabilities).toContain('target_power');
   expect(snapshot?.binaryCapabilityId).toBeUndefined();

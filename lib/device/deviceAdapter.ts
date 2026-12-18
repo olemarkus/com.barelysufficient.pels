@@ -467,7 +467,6 @@ export const whileBuiltInControlEnabled = (
 );
 
 export function isNativeSteppedLoadControlEnabled(snapshot: Pick<TransportDeviceSnapshot, 'controlAdapter'>): boolean {
-  return snapshot.controlAdapter?.kind === 'capability_adapter'
-    && snapshot.controlAdapter.activationAvailable !== undefined
+  return snapshot.controlAdapter?.activationAvailable !== undefined
     && snapshot.controlAdapter.activationEnabled === true;
 }

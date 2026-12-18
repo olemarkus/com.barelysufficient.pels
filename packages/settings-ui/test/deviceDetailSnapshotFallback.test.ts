@@ -48,8 +48,6 @@ const DEVICE_DETAIL_DOM_TEMPLATE = `
       <div id="device-detail-title"></div>
       <md-text-button id="device-detail-close"></md-text-button>
       <details id="device-detail-setup-disclosure"><summary></summary></details>
-      <div id="device-detail-native-wiring-notice" hidden></div>
-      <md-text-button id="device-detail-native-wiring-notice-action"></md-text-button>
       <div id="device-detail-native-wiring-row" hidden></div>
       <md-switch id="device-detail-native-wiring"></md-switch>
       <md-switch id="device-detail-managed"></md-switch>
@@ -222,9 +220,7 @@ describe('device detail snapshot-fallback wiring (defense-in-depth)', () => {
       deviceType: 'onoff',
       targets: [],
       controlAdapter: {
-        kind: 'capability_adapter',
         activationAvailable: true,
-        activationRequired: false,
         activationEnabled: true,
       },
       capabilities: ['measure_power', 'charging_button', 'charge_mode'],

@@ -209,7 +209,6 @@ export const deviceDetailNativeWiring = document.querySelector('#device-detail-n
 export const deviceDetailSetupDisclosure = document.querySelector<HTMLDetailsElement>(
   '#device-detail-setup-disclosure',
 );
-export const deviceDetailNativeWiringNotice = qs('#device-detail-native-wiring-notice');
 export const deviceDetailFlowConflictNotice = qs('#device-detail-flow-conflict-notice');
 export const deviceDetailFlowConflictTitle = qs('#device-detail-flow-conflict-title');
 export const deviceDetailControlContestNotice = qs('#device-detail-control-contest-notice');
@@ -218,9 +217,6 @@ export const deviceDetailControlContestBody = qs('#device-detail-control-contest
 export const deviceDetailFlowConflictBody = qs('#device-detail-flow-conflict-body');
 export const deviceDetailFlowConflictCheck = document.querySelector(
   '#device-detail-flow-conflict-check',
-) as MdButtonElement;
-export const deviceDetailNativeWiringNoticeAction = document.querySelector(
-  '#device-detail-native-wiring-notice-action',
 ) as MdButtonElement;
 export const deviceDetailManaged = document.querySelector('#device-detail-managed') as MdSwitchElement;
 export const deviceDetailControllable = document.querySelector('#device-detail-controllable') as MdSwitchElement;

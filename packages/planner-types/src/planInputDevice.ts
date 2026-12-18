@@ -385,7 +385,6 @@ export type PlanInputDeviceBase = {
   desiredStepId?: string;
   previousStepId?: string;
   lastStepCommandIssuedAt?: number;
-  stepCommandRetryCount?: number;
   nextStepCommandRetryAtMs?: number;
   controlAdapter?: DeviceControlAdapterSnapshot;
   /** Present on the single capacity representative of a shared charging installation. */
@@ -987,7 +986,7 @@ export type PlanDeviceCarriedKey =
   | 'nextStepCommandRetryAtMs' | 'planningPowerKw' | 'powerCapable'
   | 'previousStepId' | 'priority' | 'reportedStepId' | 'reportedStepObservedAtMs'
   | 'reportedStepPowerW' | 'selectedStepId' | 'stateOfCharge'
-  | 'stepCommandRetryCount' | 'stepCommandStatus' | 'targets';
+  | 'stepCommandStatus' | 'targets';
 
 /**
  * Stripped before planning: raw observations, device-only configuration, and

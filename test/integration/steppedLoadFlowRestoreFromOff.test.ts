@@ -182,7 +182,6 @@ const buildRestoreTo6aPlan = (
         desiredStepId: '6a',
         lastDesiredStepId: '6a',
         lastStepCommandIssuedAt: decorated.lastStepCommandIssuedAt,
-        stepCommandRetryCount: decorated.stepCommandRetryCount,
         nextStepCommandRetryAtMs: decorated.nextStepCommandRetryAtMs,
         stepCommandStatus: decorated.stepCommandStatus,
         reason: KEEP_REASON,
@@ -214,7 +213,6 @@ const buildRunningTo8aPlan = (decorated: DecoratedDeviceSnapshot): DevicePlan =>
         desiredStepId: '8a',
         lastDesiredStepId: decorated.desiredStepId,
         lastStepCommandIssuedAt: decorated.lastStepCommandIssuedAt,
-        stepCommandRetryCount: decorated.stepCommandRetryCount,
         nextStepCommandRetryAtMs: decorated.nextStepCommandRetryAtMs,
         stepCommandStatus: decorated.stepCommandStatus,
         reason: KEEP_REASON,
@@ -526,7 +524,7 @@ describe('flow-backed stepped restore-from-off — binary activation before step
     const now = Date.parse('2026-10-13T10:00:00Z');
     vi.useFakeTimers(); vi.setSystemTime(now);
     const snapshot = parseEaseeSnapshot({ freshIso: new Date(now).toISOString(), nowMs: now, logger: createLogger() }, EV_PROFILE);
-    snapshot.controlAdapter = { kind: 'capability_adapter', activationRequired: false,
+    snapshot.controlAdapter = {
       activationEnabled: true, activationOrder: 'current_before_start' };
     const { executor, deviceManager, helpers, decorate, desiredSteppedTrigger } = buildHarness(snapshot);
     await executor.applyPlanActions(buildExecutionPlan(buildRestoreTo6aPlan(decorate())));

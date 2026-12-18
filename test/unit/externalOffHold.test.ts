@@ -106,7 +106,7 @@ it('ignores a stored hold and opt-in on an unsupported activity axis', () => {
   expect(policy.isHeld('charger')).toBe(true);
 
   readControlAdapter.mockReturnValue({
-    kind: 'capability_adapter', activationEnabled: true, activationRequired: false, binaryAxis: 'charging_activity',
+    activationEnabled: true, binaryAxis: 'charging_activity',
   });
   expect(policy.isEnabledForDevice('charger')).toBe(false);
   expect(policy.isHeld('charger')).toBe(false);

@@ -307,9 +307,7 @@ export type DeviceControlAdapterSnapshot = {
     /** Current-setting actions may confirm commands during this control session. */
     currentActionEpoch?: number;
     chargingInstallation?: ChargingInstallation;
-    kind: 'capability_adapter';
     activationAvailable?: boolean;
-    activationRequired: boolean;
     activationEnabled: boolean;
     unavailableStatus?: AdapterUnavailableStatus;
 };
@@ -1288,7 +1286,6 @@ export type SteppedLoadDecoration = {
     desiredStepId?: string;
     previousStepId?: string;
     lastStepCommandIssuedAt?: number;
-    stepCommandRetryCount?: number;
     nextStepCommandRetryAtMs?: number;
     stepCommandStatus?: SteppedLoadCommandStatus;
 };

@@ -2866,9 +2866,7 @@ describe('PlanExecutor stepped loads', () => {
 
     await expect(executor.applyPlanActions(buildExecutionPlan(steppedPlan({
       controlAdapter: {
-        kind: 'capability_adapter',
         activationAvailable: true,
-        activationRequired: false,
         activationEnabled: true,
       },
     })))).resolves.toEqual(expect.objectContaining({
@@ -3526,7 +3524,6 @@ describe('PlanExecutor stepped loads', () => {
         lastDesiredStepId: 'max',
         stepCommandStatus: 'stale',
         lastStepCommandIssuedAt: now - 10_000,
-        stepCommandRetryCount: 0,
         nextStepCommandRetryAtMs: now + 20_000,
       })));
 
@@ -3549,7 +3546,6 @@ describe('PlanExecutor stepped loads', () => {
         lastDesiredStepId: 'max',
         stepCommandStatus: 'stale',
         lastStepCommandIssuedAt: now - 40_000,
-        stepCommandRetryCount: 0,
         nextStepCommandRetryAtMs: now - 1,
       })));
 
@@ -3585,7 +3581,6 @@ describe('PlanExecutor stepped loads', () => {
         lastDesiredStepId: 'max',
         stepCommandStatus: 'stale',
         lastStepCommandIssuedAt: now - 40_000,
-        stepCommandRetryCount: 0,
         nextStepCommandRetryAtMs: now - 1,
       })));
 

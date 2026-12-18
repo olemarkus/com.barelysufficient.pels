@@ -70,8 +70,6 @@ describe('native EV wiring shim', () => {
       id: 'zaptec-go-1',
       deviceClass: 'evcharger',
       controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: false,
         activationEnabled: true,
       },
       binaryCapabilityId: 'evcharger_charging',
@@ -92,8 +90,6 @@ describe('native EV wiring shim', () => {
     expect(parsed).toEqual(expect.objectContaining({
       id: 'zaptec-go-1',
       controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: false,
         activationEnabled: true,
       },
       binaryCapabilityId: 'evcharger_charging',
@@ -115,7 +111,6 @@ describe('native EV wiring shim', () => {
     expect(parsed).toEqual(expect.objectContaining({
       binaryCapabilityId: 'evcharger_charging',
       controlAdapter: expect.objectContaining({
-        kind: 'capability_adapter',
         activationEnabled: true,
       }),
       binaryWriteCapabilityId: 'charging_button',
@@ -149,8 +144,6 @@ describe('native EV wiring shim', () => {
       binaryCapabilityId: 'evcharger_charging',
       binaryWriteCapabilityId: 'charging_button',
       controlAdapter: expect.objectContaining({
-        kind: 'capability_adapter',
-        activationRequired: false,
         activationEnabled: true,
       }),
       controlModel: 'stepped_load',
@@ -293,7 +286,6 @@ describe('native EV wiring shim', () => {
       id: 'zaptec-go-1',
       binaryCapabilityId: 'evcharger_charging',
       controlAdapter: expect.objectContaining({
-        kind: 'capability_adapter',
         activationEnabled: true,
       }),
       binaryWriteCapabilityId: 'charging_button',
@@ -330,7 +322,6 @@ describe('native EV wiring shim', () => {
       name: 'Zaptec Go 2 Mock',
       binaryCapabilityId: 'evcharger_charging',
       controlAdapter: expect.objectContaining({
-        kind: 'capability_adapter',
         activationEnabled: true,
       }),
       binaryWriteCapabilityId: 'charging_button',
@@ -371,7 +362,6 @@ describe('native EV wiring shim', () => {
       name: 'Zaptec Go 2 compatibility mock',
       binaryCapabilityId: 'evcharger_charging',
       controlAdapter: expect.objectContaining({
-        kind: 'capability_adapter',
         activationEnabled: true,
       }),
       binaryControl: { on: false },
@@ -455,7 +445,7 @@ describe('native EV wiring shim', () => {
     // `plugged_in_paused` would read as commandable when it is not.
     expect(normalizeCapabilityUpdate(buildZaptecDevice(), {
         capabilities: buildZaptecDevice().capabilities,
-        controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true },
+        controlAdapter: { activationEnabled: true },
         evChargingState: 'plugged_in_discharging',
       }, 'alarm_generic.car_connected', true)).toEqual([{ capabilityId: 'evcharger_charging_state', value: 'plugged_in_discharging' }]);
   });
@@ -524,8 +514,6 @@ describe('native EV wiring shim', () => {
     expect(parsed).toEqual(expect.objectContaining({
       binaryCapabilityId: 'evcharger_charging',
       controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: false,
         activationEnabled: false,
       },
       binaryWriteCapabilityId: undefined,
@@ -625,7 +613,6 @@ describe('native EV wiring shim', () => {
 
     expect(parsed).toEqual(expect.objectContaining({
       controlAdapter: expect.objectContaining({
-        kind: 'capability_adapter',
         activationEnabled: true,
       }),
       binaryControl: { on: false },
@@ -659,8 +646,6 @@ describe('native EV wiring shim', () => {
       id: 'zaptec-go-1',
       managed: false,
       controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: false,
         activationEnabled: true,
       },
       binaryCapabilityId: 'evcharger_charging',
@@ -810,8 +795,6 @@ describe('native EV wiring shim', () => {
     const normalized = normalizeCapabilityUpdate(buildZaptecDevice(), {
         capabilities: buildZaptecDevice().capabilities,
         controlAdapter: {
-          kind: 'capability_adapter',
-          activationRequired: true,
           activationEnabled: true,
         },
         binaryControl: { on: true },
@@ -828,8 +811,6 @@ describe('native EV wiring shim', () => {
     const normalized = normalizeCapabilityUpdate(buildZaptecDevice(), {
         capabilities: buildZaptecDevice().capabilities,
         controlAdapter: {
-          kind: 'capability_adapter',
-          activationRequired: true,
           activationEnabled: true,
         },
         binaryControl: { on: false },
@@ -884,7 +865,7 @@ describe('native EV wiring shim', () => {
       'alarm_generic.car_connected': { value: true, lastUpdated: '2026-04-22T09:10:00.000Z' },
     };
     const device = buildZaptecDevice({ capabilitiesObj: capabilityObj });
-    const adapter = { kind: 'capability_adapter', activationRequired: true, activationEnabled: true } as const;
+    const adapter = { activationEnabled: true } as const;
 
     const observed = buildNativeEvObservationCapabilityObj(device, { controlAdapter: adapter });
     const overlay = applyNativeEvWiringOverlay(device, [...device.capabilities!], capabilityObj);
@@ -906,16 +887,12 @@ describe('native EV wiring shim', () => {
 
     const observedCapabilityObj = buildNativeEvObservationCapabilityObj(device, {
         controlAdapter: {
-          kind: 'capability_adapter',
-          activationRequired: true,
           activationEnabled: true,
         },
       });
     const normalizedButtonUpdate = normalizeCapabilityUpdate(buildZaptecDevice(), {
         capabilities: buildZaptecDevice().capabilities,
         controlAdapter: {
-          kind: 'capability_adapter',
-          activationRequired: true,
           activationEnabled: true,
         },
         binaryControl: { on: false },
@@ -924,8 +901,6 @@ describe('native EV wiring shim', () => {
     const normalizedChargeModeUpdate = normalizeCapabilityUpdate(buildZaptecDevice(), {
         capabilities: buildZaptecDevice().capabilities,
         controlAdapter: {
-          kind: 'capability_adapter',
-          activationRequired: true,
           activationEnabled: true,
         },
         binaryControl: { on: false },
@@ -951,8 +926,6 @@ describe('native EV wiring shim', () => {
     const normalizedConnectedUpdate = normalizeCapabilityUpdate(buildZaptecDevice(), {
         capabilities: buildZaptecDevice().capabilities,
         controlAdapter: {
-          kind: 'capability_adapter',
-          activationRequired: true,
           activationEnabled: true,
         },
         binaryControl: { on: true },
@@ -969,8 +942,6 @@ describe('native EV wiring shim', () => {
     const normalizedConnectedUpdate = normalizeCapabilityUpdate(buildZaptecDevice(), {
         capabilities: buildZaptecDevice().capabilities,
         controlAdapter: {
-          kind: 'capability_adapter',
-          activationRequired: true,
           activationEnabled: true,
         },
         binaryControl: { on: true },

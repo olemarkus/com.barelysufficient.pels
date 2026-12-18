@@ -55,7 +55,6 @@ describe('typed power figure conversion', () => {
       setFlowReportedCapabilities: () => {},
       getDeviceManager: () => ({ readDevicePowerSetup: () => ({ devices: setupEntries }) }) as unknown as DeviceTransport,
       getDeviceConfiguration: () => [],
-      resolveManagedState: () => true,
       getSteppedLoadProfile: () => undefined,
       getExpectedPowerKwOverrides: () => overrides,
       getLearnedPowerPeaks: () => ({}),

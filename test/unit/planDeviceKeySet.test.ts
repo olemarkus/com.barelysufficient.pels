@@ -34,7 +34,7 @@ const ALWAYS: readonly string[] = [
   'lastDesiredStepId', 'lastStepCommandIssuedAt', 'name', 'nextStepCommandRetryAtMs', 'isBatteryOrSolar',
   'plannedState', 'previousStepId', 'priceTargetShift', 'priority', 'reason',
   'releaseShedStepId', 'reportedStepId', 'residualKw', 'shedAction', 'shedTemperature',
-  'stepCommandRetryCount', 'stepCommandStatus', 'storageHold', 'surplusAbsorbActive',
+  'stepCommandStatus', 'storageHold', 'surplusAbsorbActive',
   'surplusTracking',
 ];
 

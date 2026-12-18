@@ -113,8 +113,6 @@ describe('device detail control mode options', () => {
       deviceClass: 'evcharger',
       deviceType: 'onoff',
       controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: true,
         activationEnabled: true,
       },
       isEvCharger: true,

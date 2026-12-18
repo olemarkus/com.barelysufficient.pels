@@ -478,7 +478,7 @@ test('Victron uses current-first ordering only for the selected built-in route',
     capabilitiesObj: { 'sensor_status.mode': cap('Manual'), sensor_status: cap('Waiting for start') },
   };
   const source = snapshot(charger);
-  const controlAdapter = { kind: 'capability_adapter', activationRequired: false, activationEnabled: true } as const;
+  const controlAdapter = { activationEnabled: true } as const;
   sessions.setTrustEpoch('connected:1');
   sessions.observeDevice(charger, Date.now());
   const builtIn = sessions.project(
@@ -499,7 +499,7 @@ test('Victron owns accepted current until a contrary reading or control session 
   };
   const project = () => sessions.project({
     ...snapshot(charger), controlAdapter: {
-      kind: 'capability_adapter', activationRequired: false, activationEnabled: true, currentControl: 'built_in',
+      activationEnabled: true, currentControl: 'built_in',
     },
   }, () => ({ method: 'built_in', confirmation: 'none' }));
   sessions.setTrustEpoch('connected:1');
