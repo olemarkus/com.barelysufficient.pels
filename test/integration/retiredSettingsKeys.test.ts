@@ -33,6 +33,21 @@ describe('unsetRetiredSettingsKeys', () => {
     expect(mockHomeyInstance.settings.getKeys()).toEqual(['external_off_hold.heater', 'managed_devices']);
   });
 
+  it('unsets the blobs whose imports were removed, for Main and every meter area', () => {
+    mockHomeyInstance.settings.set('daily_budget_state', { dateKey: '2026-09-28' });
+    mockHomeyInstance.settings.set('combined_prices', { version: 2, days: {} });
+    mockHomeyInstance.settings.set('pv_forecast_state', { history: { hourly: {} } });
+    mockHomeyInstance.settings.set('power_tracker_state', { buckets: {} });
+    mockHomeyInstance.settings.set('power_tracker_state:area-1', { buckets: {} });
+    mockHomeyInstance.settings.set('pels_status:area-1', { capacityInShortfall: false });
+    mockHomeyInstance.settings.set('capacity_limit_kw:area-1', 5);
+    mockHomeyInstance.settings.set('power_tracker_stateful', true);
+
+    unsetRetiredSettingsKeys(mockHomeyInstance.settings);
+
+    expect(mockHomeyInstance.settings.getKeys()).toEqual(['capacity_limit_kw:area-1', 'power_tracker_stateful']);
+  });
+
   it('writes nothing once the retired keys are gone', () => {
     mockHomeyInstance.settings.set('managed_devices', { heater: true });
     const unset = vi.spyOn(mockHomeyInstance.settings, 'unset');
