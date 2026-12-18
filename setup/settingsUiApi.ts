@@ -435,18 +435,18 @@ const getSettingsUiPrices = ({ homey }: ApiContext): SettingsUiPricesPayload => 
 };
 
 const buildEmptyDeviceDiagnosticsPayload = (): SettingsUiDeviceDiagnosticsResponse => ({
-  generatedAt: Date.now(),
-  windowDays: 21,
-  diagnosticsByDeviceId: {},
+  generatedAt: Date.now(), windowDays: 21, diagnosticsByDeviceId: {},
 });
 
 export const buildSettingsUiBootstrap = async ({ homey }: ApiContext): Promise<SettingsUiBootstrap> => {
   const host = readPelsHost(homey);
+  const activePlans = host?.getDeferredObjectiveActivePlansUiPayload(true) ?? null;
   return {
     settings: readSettingsUiBootstrapSettings(homey.settings),
     dailyBudget: host ? host.getDailyBudgetUiPayload() : NOT_READY_DAILY_BUDGET,
-    deferredObjectives: host ? readUserObjectiveRoster(host.readUserObjectiveStore()) : null,
-    deferredObjectiveActivePlans: host ? host.getDeferredObjectiveActivePlansUiPayload() : null,
+    deferredObjectives: activePlans?.liveUpdate ? activePlans.liveUpdate.roster
+      : readUserObjectiveRoster(host?.readUserObjectiveStore() ?? UNAVAILABLE_USER_OBJECTIVES),
+    deferredObjectiveActivePlans: activePlans,
     plan: getSettingsUiPlan(homey),
     power: host ? getSettingsUiPower(host) : NOT_READY_POWER_PAYLOAD,
     prices: getSettingsUiPrices({ homey }),

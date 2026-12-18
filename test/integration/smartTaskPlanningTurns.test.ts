@@ -368,7 +368,7 @@ describe('bounded smart-task planning turns', () => {
     const [report] = home.tick(now);
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     const store = createActivePlanStore(db);
-    const persistence = createActivePlanPersistence(store, () => undefined);
+    const persistence = createActivePlanPersistence(store);
     const recorder = new DeferredObjectiveActivePlanRecorder(persistence);
     recorder.observe([report!.diagnostic], now);
     recorder.flushIfDirty();
@@ -421,8 +421,7 @@ describe('bounded smart-task planning turns', () => {
     const [report] = home.tick(START_MS);
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     const store = createActivePlanStore(db);
-    const pushed = vi.fn();
-    const recorder = new DeferredObjectiveActivePlanRecorder(createActivePlanPersistence(store, pushed));
+    const recorder = new DeferredObjectiveActivePlanRecorder(createActivePlanPersistence(store));
     recorder.observe([report.diagnostic], START_MS);
     recorder.flushIfDirty();
     const saved = store.read()!.plansByDeviceId[id]!;
@@ -444,7 +443,6 @@ describe('bounded smart-task planning turns', () => {
     expect(publicView.plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlansSnapshot().plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlan(id)).not.toHaveProperty('authority');
-    expect(pushed.mock.calls[0][0].plansByDeviceId[id]).not.toHaveProperty('authority');
     const sql = 'SELECT plan_json FROM deferred_objective_active_plans WHERE device_id = ?';
     const row = db.prepare(sql).get(id) as { plan_json: string };
     const { plan, authority, version } = JSON.parse(row.plan_json);

@@ -2,7 +2,7 @@ import {
   resolveEvCardStateLine,
 } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import type { DeferredObjectiveSettingsEntry } from '../../../contracts/src/deferredObjectiveSettings.ts';
-import { state } from './state.ts';
+import { currentSmartTaskRoster, state } from './state.ts';
 import { hoursWithPlannedEnergy, scheduledTaskIntervals } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 
 const formatEvCardTime = (ms: number): string => (
@@ -22,7 +22,8 @@ const isCurrentEvTask = (objective: DeferredObjectiveSettingsEntry, nowMs: numbe
  */
 export const resolveEvCardStateLines = (nowMs: number): ReadonlyMap<string, string> => {
   const lines = new Map<string, string>();
-  const objectives = state.deferredObjectiveSettings?.objectivesByDeviceId ?? {};
+  const roster = currentSmartTaskRoster();
+  const objectives = roster?.objectivesByDeviceId ?? {};
   for (const [deviceId, objective] of Object.entries(objectives)) {
     if (!isCurrentEvTask(objective, nowMs)) continue;
     const activePlan = state.deferredObjectiveActivePlans?.plansByDeviceId?.[deviceId];

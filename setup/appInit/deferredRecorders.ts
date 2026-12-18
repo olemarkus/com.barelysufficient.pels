@@ -3,7 +3,7 @@ import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceR
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
 import { isRuntimePlannedDevice } from '../appDeviceSupport';
 import {
-  readDeferredObjectiveRoster, type UserObjectiveReader,
+  projectUserObjectiveRoster, readDeferredObjectiveRoster, type UserObjectiveReader,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
@@ -70,6 +70,7 @@ export function createDeferredObjectiveEnergyDelivery(ctx: AppContext): EnergyTa
 /** Persist whatever the smart-task stores hold unwritten, before shutdown. */
 export function flushDeferredObjectiveRecorders(ctx: AppContext): void {
   ctx.deferredObjectivePlanHistoryRecorder?.finish(ctx.getNow().getTime());
+  ctx.deferredObjectiveActivePlanRecorder?.liveReports?.close();
   ctx.deferredObjectiveActivePlanRecorder?.flushIfDirty();
   ctx.deferredObjectiveEnergyDelivery?.flushIfDirty();
 }
@@ -94,7 +95,7 @@ export function requireDeferredObjectivePlanHistoryRecorder(
 
 type GoalReportContext = Pick<AppContext,
   'capacityDryRun' | 'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder'
-  | 'deviceControlSettings'
+  | 'deviceControlSettings' | 'getDeviceSurfaces'
 > & {
   readUserObjectiveStore(): UserObjectiveReader;
   observedTemperatureModeUpdates: Pick<AppContext['observedTemperatureModeUpdates'], 'hasTemperatureHold'>;
@@ -105,10 +106,12 @@ export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeo
   if (roster.status === 'unavailable') return null;
   const reports = userPlanReports(plans, roster,
     (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId));
-  return assembleActivePlansUiView(
+  const view = assembleActivePlansUiView(
     reports, ctx.deferredObjectivePlanHistoryRecorder, requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,
-    (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId), ctx.capacityDryRun,
+    (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
+    { simulation: ctx.capacityDryRun, devices: reports.length ? ctx.getDeviceSurfaces() : [] },
   );
+  return { view, roster: projectUserObjectiveRoster(roster) };
 }
 
 export function createDeferredObjectiveActivePlanRecorder(
@@ -116,21 +119,18 @@ export function createDeferredObjectiveActivePlanRecorder(
 ): DeferredObjectiveActivePlanRecorder {
   const store = createActivePlanStore(ctx.getUserdataDatabase());
   importLegacyActivePlans(ctx.homey.settings, store);
-  const publish = (): void => {
-    const view = readUserPlanView(ctx, recorder.getPlanningSnapshot());
-    if (view === null) return;
-    emitDeferredObjectiveActivePlansUpdatedForApp(ctx.homey, view, (message, error) => ctx.error(message, error));
-  };
   const recorder = new DeferredObjectiveActivePlanRecorder({
-    ...createActivePlanPersistence(store, publish),
+    ...createActivePlanPersistence(store),
     onRevisionWritten: (event) => ctx.deferredObjectivePlanRevisionBus.publish(event),
+  }, {
+    project: (plans) => readUserPlanView(ctx, plans),
+    publish: (view) => emitDeferredObjectiveActivePlansUpdatedForApp(
+      ctx.homey, view, ctx.error.bind(ctx),
+    ),
   });
-  // A temperature hold changes control without necessarily changing a saved revision.
-  ctx.observedTemperatureModeUpdates.onTemperatureHoldChanged((deviceId) => {
-    if (recorder.getActivePlan(deviceId)) {
-      void Promise.resolve().then(publish).catch((error) => ctx.error('Failed to publish Smart task hold', error));
-    }
-  });
+  ctx.observedTemperatureModeUpdates.onTemperatureHoldChanged(
+    () => recorder.liveReports?.request(),
+  );
   return recorder;
 }
 

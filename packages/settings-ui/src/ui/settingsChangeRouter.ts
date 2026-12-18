@@ -119,9 +119,10 @@ import {
 import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
 import { reloadSetupIntentIfChanged } from './setupIntent.ts';
 import { reloadSetupMessageIfChanged } from './setupMessage.ts';
-import { deadlinesListHoldChanged, refreshDeadlinesHistory, refreshDeadlinesList } from './deadlinesList.ts';
+import { refreshDeadlinesHistory, refreshDeadlinesList } from './deadlinesList.ts';
 import { loadDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
-import { applyDeferredObjectiveActivePlansPush } from './deferredObjectiveActivePlans.ts';
+import { state } from './state.ts';
+import { applyDeferredObjectiveActivePlansPush, hasFinishedSmartTask } from './deferredObjectiveActivePlans.ts';
 import { handleWeatherAdvisorSettingsChanged } from './weatherInsight.ts';
 import { DAILY_BUDGET_REFRESH_KEYS, DAILY_BUDGET_SETTINGS_KEYS } from './realtimeDailyBudgetKeys.ts';
 import {
@@ -469,11 +470,10 @@ export const handleDeferredObjectiveRosterUpdated = (): void => reloadObjectiveR
  * that dropped a plan (the task ended) arrives the same way.
  */
 export const handleDeferredObjectiveActivePlansUpdated = (payload: unknown): void => {
+  const previous = state.deferredObjectiveActivePlans;
+  if (!applyDeferredObjectiveActivePlansPush(payload)) return;
+  if (!hasFinishedSmartTask(previous, state.deferredObjectiveActivePlans)) return;
   invalidateDeferredObjectiveHistoryRead();
-  applyDeferredObjectiveActivePlansPush(payload);
-  if (isPanelVisible('#deadlines-panel') && deadlinesListHoldChanged()) {
-    runLoggedTask(refreshDeadlinesList(), 'Failed to refresh deadlines list', 'smartTaskHoldChanged');
-  }
   // A run that ended can extend or break a miss streak on the Overview row.
   refreshPlanHistoryIfVisible();
 };

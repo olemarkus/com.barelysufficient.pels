@@ -5,7 +5,6 @@ import type {
   SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../packages/contracts/src/deferredObjectivePlanHistory';
 import { toResolvedPlanHistoryEntry } from '../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
-import { readUserPlanView } from './appInit/deferredRecorders';
 import { resolveDefaultSmartTaskKind } from '../packages/shared-domain/src/smartTaskDeviceKind';
 
 /**
@@ -13,8 +12,9 @@ import { resolveDefaultSmartTaskKind } from '../packages/shared-domain/src/smart
  * class needs nothing else, and the narrow type lets a test build a real
  * (non-cast) context.
  */
-export type SmartTaskPayloadsContext = Pick<AppContext, 'deferredObjectiveActivePlanRecorder' | 'getDeviceSurfaces'>
-  & Parameters<typeof readUserPlanView>[0];
+export type SmartTaskPayloadsContext = Pick<AppContext,
+  'deferredObjectiveActivePlanRecorder' | 'getDeviceSurfaces' | 'deferredObjectivePlanHistoryRecorder'
+>;
 
 /**
  * Read-only smart-task payload assembly for the settings UI and the widgets:
@@ -25,10 +25,11 @@ export type SmartTaskPayloadsContext = Pick<AppContext, 'deferredObjectiveActive
 export class AppSmartTaskPayloads {
   constructor(private readonly ctx: SmartTaskPayloadsContext) {}
 
-  public getDeferredObjectiveActivePlansUiPayload(): ResolvedDeferredObjectiveActivePlansV2 | null {
-    const snapshot = this.ctx.deferredObjectiveActivePlanRecorder?.getPlanningSnapshot() ?? null;
-    if (snapshot === null) return null;
-    return readUserPlanView(this.ctx, snapshot);
+  public getDeferredObjectiveActivePlansUiPayload(
+    includeUnavailable = false,
+  ): ResolvedDeferredObjectiveActivePlansV2 | null {
+    const report = this.ctx.deferredObjectiveActivePlanRecorder?.getLiveReport();
+    return report && (includeUnavailable || report.liveUpdate?.roster !== null) ? report : null;
   }
 
   private buildPlanHistoryUiPayload(

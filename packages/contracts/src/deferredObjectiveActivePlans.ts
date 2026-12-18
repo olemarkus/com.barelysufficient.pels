@@ -1,3 +1,4 @@
+import type { DeferredObjectiveRoster } from './deferredObjectiveSettings.js';
 import type { DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsKind } from './deferredObjectiveSettings.js';
 // Type-only file: runtime code must not value-import contracts per the
 // packaging boundary. The schema version literal + top-level shape/version
@@ -501,21 +502,31 @@ type ResolvedDeferredObjectiveActivePlanBase = Omit<
 // producer boundary (the UI payload assembler). Every value is in the task's own
 // unit. A task's reading right now: an energy task's is the energy delivered
 // since it started (`deliveredKWh`, from the runtime's delivery count, the same
-// count the runtime plans from), because the device has no level this task is
-// measured by; every other kind reads a level off the device, which the page
-// has on the device itself. Only on this UI view: the stored plan never has it.
+// count the runtime plans from). Published non-energy plans carry the accepted
+// device reading, including explicit null when no level is available.
 export type ResolvedDeferredObjectiveActivePlanV1 =
   | (ResolvedDeferredObjectiveActivePlanBase & { objectiveKind: 'energy'; deliveredKWh: number })
-  | (ResolvedDeferredObjectiveActivePlanBase & { objectiveKind: 'temperature' | 'ev_soc' });
+  | (ResolvedDeferredObjectiveActivePlanBase & {
+    objectiveKind: 'temperature' | 'ev_soc';
+    observedValue?: number | null;
+  });
 
 /** Energy fed to `deviceId` under its task ending at `deadlineAtMs`, in kWh. */
 export type DeliveredEnergyReader = (
   deviceId: string, deadlineAtMs: number, identity?: Readonly<{ id: string; startsAtMs: number }>,
 ) => number;
 
+/** Orders complete live projections within one app runtime. */
+export type DeferredObjectiveLiveUpdate = {
+  sessionId: string;
+  sequence: number;
+  roster: DeferredObjectiveRoster | null;
+};
+
 export type ResolvedDeferredObjectiveActivePlansV2 = {
   version: 2;
   plansByDeviceId: Record<string, ResolvedDeferredObjectiveActivePlanV1>;
+  liveUpdate?: DeferredObjectiveLiveUpdate;
 };
 
 // Narrow read-only view for the Overview surfaces — the ONLY fields the
@@ -537,10 +548,12 @@ export type OverviewDeferredObjectiveActivePlan = Pick<
   | 'liveCompletion' | 'targetValue'
 > & {
   report: SmartTaskAssessment;
+  startedAtMs?: number;
   progressDirection?: ResolvedDeferredObjectiveActivePlanV1['progressDirection'];
 };
 
 export type OverviewDeferredObjectiveActivePlans = {
+  liveUpdate?: DeferredObjectiveLiveUpdate;
   version: 2;
   plansByDeviceId: Record<string, OverviewDeferredObjectiveActivePlan>;
 };

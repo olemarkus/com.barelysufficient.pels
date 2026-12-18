@@ -33,7 +33,7 @@ import { planNeedsLiveUpdates } from './planLiveData.ts';
 import { buildOverviewDeviceRows } from './overviewDeviceRows.ts';
 import { parsePlanSnapshot } from './planSnapshotParse.ts';
 import { registerPlanSurfaceRenderer } from './planSurfaceRefresh.ts';
-import { state } from './state.ts';
+import { currentSmartTaskRoster, state } from './state.ts';
 import { onSetupPathChange, readSetupMarket, readSetupPath, readSetupReview } from './setupPathFacts.ts';
 import { resolveSetupGoalChoices, type SetupGoalChoice } from './setupGoals.ts';
 import type { DutchSetupNextStep } from './planHeroSummary.ts';
@@ -253,9 +253,10 @@ const resolveOverviewTaskRows = (now: number) => {
   if (overviewScope.kind !== 'main') {
     return { smartTaskStatuses: [], missedTask: null, smartTaskRow: null };
   }
-  const smartTaskStatuses = resolveOverviewSmartTaskStatuses(
-    state.deferredObjectiveSettings, state.deferredObjectiveActivePlans, state.latestDevices, cachedPrices, now,
-  );
+  const roster = currentSmartTaskRoster();
+  const smartTaskStatuses = roster ? resolveOverviewSmartTaskStatuses(
+    roster, state.deferredObjectiveActivePlans, state.latestDevices, cachedPrices, now,
+  ) : [];
   const missedTask = cachedMissedTask && now < cachedMissedTask.expiresAtMs ? cachedMissedTask : null;
   const detailedTaskIds = new Set(smartTaskStatuses.map((status) => status.deviceId));
   const smartTaskRow = resolveSmartTaskRow(resolveRowStatuses(now, detailedTaskIds), missedTask);
@@ -572,10 +573,11 @@ const toRowStatus = (
 
 const resolveRowStatuses = (nowMs: number, detailedTaskIds: ReadonlySet<string>): OverviewSmartTaskStatusInput[] => {
   const plans = state.deferredObjectiveActivePlans?.plansByDeviceId ?? {};
+  const roster = currentSmartTaskRoster();
   const statuses: OverviewSmartTaskStatusInput[] = [];
   for (const [deviceId, plan] of Object.entries(plans)) {
     if (detailedTaskIds.has(deviceId)) continue;
-    const objective = state.deferredObjectiveSettings?.objectivesByDeviceId?.[deviceId];
+    const objective = roster?.objectivesByDeviceId[deviceId];
     if (!objective?.enabled) continue;
     if (!Number.isFinite(objective.deadlineAtMs) || objective.deadlineAtMs <= nowMs) continue;
     statuses.push(toRowStatus(deviceId, plan, nowMs));

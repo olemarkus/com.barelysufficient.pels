@@ -425,8 +425,10 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
   public hasDeferredObjectiveForDevice(deviceId: string): boolean {
     return this.smartTaskApi.hasDeferredObjectiveForDevice(deviceId);
   }
-  public getDeferredObjectiveActivePlansUiPayload(): ResolvedDeferredObjectiveActivePlansV2 | null {
-    return this.smartTaskPayloads.getDeferredObjectiveActivePlansUiPayload();
+  public getDeferredObjectiveActivePlansUiPayload(
+    includeUnavailable = false,
+  ): ResolvedDeferredObjectiveActivePlansV2 | null {
+    return this.smartTaskPayloads.getDeferredObjectiveActivePlansUiPayload(includeUnavailable);
   }
   public previewStarvationRescuePlan(
     deviceId: string, candidate: DeferredObjectivePlanPreviewCandidate,

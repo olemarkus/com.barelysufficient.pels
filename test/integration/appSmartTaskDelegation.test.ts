@@ -1,3 +1,4 @@
+import { readUserPlanView } from '../../setup/appInit/deferredRecorders';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -104,6 +105,7 @@ const buildAppWithRecorders = (options: {
   app.deferredObjectiveActivePlanRecorder = partialDouble<MyApp['deferredObjectiveActivePlanRecorder']>({
     getActivePlansSnapshot: () => options.activePlans ?? createEmptyActivePlans(),
     getPlanningSnapshot: () => options.activePlans ?? createEmptyActivePlans(),
+    getLiveReport: () => readUserPlanView(app, options.activePlans ?? createEmptyActivePlans())?.view,
   });
   app.deferredObjectivePlanHistoryRecorder = partialDouble<MyApp['deferredObjectivePlanHistoryRecorder']>({
     getHistorySnapshot: () => options.history as DeferredObjectivePlanHistoryV7,
@@ -251,11 +253,13 @@ describe('AppSmartTaskApi boot-window invariants', () => {
     const app = wirePreviewDependencies(buildAppWithRecorders());
     app.homey.settings.set('main_power_control_mode', { mode: 'price_only', generation: 1 });
     const readMode = vi.spyOn(app.planService!, 'getOperatingMode');
+    const readLive = vi.spyOn(app.deferredObjectiveActivePlanRecorder!, 'getLiveReport');
     Object.assign(app, { dailyBudgetService: undefined });
     const estimate = app.previewDeferredObjectivePlan(DEVICE_ID, {
       kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: Date.now() + 5_000,
     });
     expect(readMode).toHaveBeenCalledTimes(1);
+    expect(readLive).not.toHaveBeenCalled();
     expect(estimate).toMatchObject({ status: 'unavailable', unavailableReason: 'missing_device' });
   });
 

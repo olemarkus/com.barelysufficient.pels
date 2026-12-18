@@ -35,14 +35,12 @@ import {
 } from './dom.ts';
 import { type SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import {
-  SETTINGS_UI_BOOTSTRAP_PATH,
   SETTINGS_UI_PLAN_PATH,
   SETTINGS_UI_POWER_PATH,
   SETTINGS_UI_PRICES_PATH,
 } from '../../../contracts/src/settingsUi/paths.ts';
 import {
   applyBootstrapSettings,
-  callApi,
   getSetting,
   invalidateApiCache,
   primeApiCache,
@@ -122,7 +120,7 @@ import {
   refreshRecommendationSurfaces,
 } from './recommendations.ts';
 import { loadDeferredObjectiveSettings, primeDeferredObjectiveRoster } from './deferredObjectiveSettings.ts';
-import { coerceDeferredObjectiveActivePlans } from './deferredObjectiveActivePlans.ts';
+import { fetchSmartTaskBootstrap, withLatestSmartTaskReport } from './deferredObjectiveActivePlans.ts';
 import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
 import {
   initAdvancedDeviceCleanupHandlers,
@@ -400,7 +398,8 @@ const initAdvancedHandlers = () => {
 
 const loadBootstrapData = async (): Promise<SettingsUiBootstrap | null> => {
   try {
-    const bootstrap = await callApi<SettingsUiBootstrap>('GET', SETTINGS_UI_BOOTSTRAP_PATH);
+    const response = await fetchSmartTaskBootstrap(true);
+    const bootstrap = response && withLatestSmartTaskReport(response);
     if (!bootstrap || typeof bootstrap !== 'object') {
       return null;
     }
@@ -416,14 +415,6 @@ const loadBootstrapData = async (): Promise<SettingsUiBootstrap | null> => {
     updateBudgetPower(liveStatusOrNull(bootstrap.power?.status));
     primeApiCache(SETTINGS_UI_PRICES_PATH, bootstrap.prices);
     primeDeferredObjectiveRoster(bootstrap.deferredObjectives);
-    // Persist active plans so device cards can read EV schedule state without
-    // re-fetching the full bootstrap on every render cycle. Realtime replans
-    // refresh this same state via `applyDeferredObjectiveActivePlansPush` on the
-    // `deferred_objective_active_plans_updated` push; both paths funnel
-    // through the shared shape guard so the seed and the push can't drift.
-    state.deferredObjectiveActivePlans = coerceDeferredObjectiveActivePlans(
-      bootstrap.deferredObjectiveActivePlans,
-    );
     return bootstrap;
   } catch {
     return null;

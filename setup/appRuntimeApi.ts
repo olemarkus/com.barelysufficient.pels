@@ -184,6 +184,7 @@ abstract class AppRuntimeApi extends Base {
     this.context.observedTemperatureModeUpdates.pruneUnmanagedManualTemperaturePlans();
     this.context.capacitySettings = capacitySettings;
     this.context.capacityDryRun = dryRun;
+    this.context.deferredObjectiveActivePlanRecorder?.liveReports?.request();
     this.capacityFollowMonthPeak = followMonthPeak;
     this.reloadHomeModeCatalog();
     requirePriceCoordinator(this.context).updatePriceOptimizationEnabled();

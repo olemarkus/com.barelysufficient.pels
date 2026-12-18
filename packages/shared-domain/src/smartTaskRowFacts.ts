@@ -31,8 +31,8 @@ export type SmartTaskRowFacts = {
 // of charge for an EV task. Null when the device does not report it; the
 // current-value line is then suppressed.
 //
-// Read off the device rather than the plan because the active-plan recorder
-// carries no live device readings; the device snapshot does.
+// A published observation supersedes the independently loaded device snapshot.
+// Explicit absence must never bring back an earlier reading.
 export const resolveCurrentValue = (
   // Probe-widened: the device snapshot physically carries the observed
   // temperature / SoC the base type omits; `hasObservedTemperature` /
@@ -46,6 +46,7 @@ export const resolveCurrentValue = (
   // An energy task's current value is the energy fed so far, which the plan
   // carries; the device has no reading this task is measured by.
   if (plan.objectiveKind === 'energy') return plan.deliveredKWh;
+  if (plan.observedValue !== undefined) return plan.observedValue;
   if (!device) return null;
   if (plan.objectiveKind === 'temperature') {
     return hasObservedTemperature(device) ? device.temperature.currentTemperature : null;

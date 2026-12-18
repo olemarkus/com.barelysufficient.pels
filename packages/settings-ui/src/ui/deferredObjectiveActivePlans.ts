@@ -3,6 +3,9 @@ import { isFiniteNumber } from '../../../shared-domain/src/numberGuards';
 import { readDeferredObjectiveLiveCompletion } from '../../../shared-domain/src/deferredObjectiveLiveCompletion';
 import type {
   DeferredObjectiveActivePlanStatusV1,
+  DeferredObjectiveLiveUpdate,
+  ResolvedDeferredObjectiveActivePlansV2,
+  ResolvedDeferredObjectiveActivePlanV1,
   OverviewDeferredObjectiveActivePlan,
   OverviewDeferredObjectiveActivePlans,
   SmartTaskPause,
@@ -13,6 +16,10 @@ import {
 } from '../../../shared-domain/src/deferredObjectiveActivePlanShape.ts';
 import { bumpPlanSurface } from './planRedesign.ts';
 import { state } from './state.ts';
+import { normalizeDeferredObjectiveRoster } from './deferredObjectiveRoster.ts';
+import { SETTINGS_UI_BOOTSTRAP_PATH } from '../../../contracts/src/settingsUi/paths.ts';
+import type { SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
+import { callApi } from './homey.ts';
 
 // Narrow per-device predicate for the Overview view. The settings UI has no
 // access to the runtime's deep `isActivePlan` validator (the `settings-ui ↛ lib`
@@ -113,15 +120,152 @@ export const coerceDeferredObjectiveActivePlans = (
   ) };
 };
 
-// Apply the active plans the runtime pushed on a save
-// (`deferred_objective_active_plans_updated`) to `state` and repaint the
-// overview plan surface. The plans live in the userdata store, under no
-// settings key, so the push carries the same resolved view the bootstrap's
-// `deferredObjectiveActivePlans` gives, and it passes the same shape guard:
-// without it the Overview device-card EV state line would show the
-// pre-revision schedule until the WebView reloads. A payload that is not an
-// active-plans view clears the state, as a malformed bootstrap value does.
-export const applyDeferredObjectiveActivePlansPush = (payload: unknown): void => {
-  state.deferredObjectiveActivePlans = coerceDeferredObjectiveActivePlans(payload);
+export const SMART_TASK_LIVE_REPORT_UPDATED = 'smart-task-live-report-updated';
+
+type OrderedSmartTaskPlans = ResolvedDeferredObjectiveActivePlansV2 & { liveUpdate: DeferredObjectiveLiveUpdate };
+
+let accepted: OrderedSmartTaskPlans | undefined;
+let unconfirmed: OrderedSmartTaskPlans | undefined;
+let sessionGeneration = 0;
+let resync: Promise<unknown> | undefined;
+let reconfirm = false;
+
+export const captureSmartTaskSession = (): number => sessionGeneration;
+export const hasOrderedSmartTaskReport = (): boolean => accepted !== undefined;
+
+function parseLiveUpdate(raw: unknown): DeferredObjectiveLiveUpdate | undefined {
+  if (!isUnknownRecord(raw)) return undefined;
+  const { sessionId, sequence, roster } = raw;
+  if (typeof sessionId !== 'string' || sessionId.length === 0
+    || typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence < 1) return undefined;
+  if (roster === null) return { sessionId, sequence, roster };
+  if (!isUnknownRecord(roster) || !isUnknownRecord(roster.objectivesByDeviceId)) return undefined;
+  const normalized = normalizeDeferredObjectiveRoster(roster);
+  if (Object.keys(normalized.objectivesByDeviceId).length !== Object.keys(roster.objectivesByDeviceId).length) {
+    return undefined;
+  }
+  return { sessionId, sequence, roster: normalized };
+}
+
+function confirmPushedSession(): void {
+  if (resync || !unconfirmed) return;
+  const requested = unconfirmed;
+  resync = fetchSmartTaskBootstrap().catch(() => undefined).finally(() => {
+    resync = undefined;
+    if (!reconfirm && unconfirmed === requested) unconfirmed = undefined;
+    reconfirm = false;
+    confirmPushedSession();
+  });
+}
+
+function acceptOrderedReport(next: OrderedSmartTaskPlans, requestSession?: number): boolean {
+  const update = next.liveUpdate;
+  const current = accepted?.liveUpdate;
+  if (current?.sessionId === update.sessionId) {
+    if (update.sequence <= current.sequence) return false;
+  } else {
+    if (requestSession === undefined) {
+      // The socket may deliver events left over from an earlier runtime.
+      // Only a new request can establish which session is serving now.
+      if (unconfirmed?.liveUpdate.sessionId !== update.sessionId
+        || unconfirmed.liveUpdate.sequence < update.sequence) unconfirmed = next;
+      confirmPushedSession();
+      return false;
+    }
+    if (requestSession !== sessionGeneration) {
+      // Concurrent reads crossed a restart. Confirm again after the winning
+      // request, even if the losing read was itself a confirmation.
+      unconfirmed ??= next;
+      reconfirm = resync !== undefined;
+      confirmPushedSession();
+      return false;
+    }
+    sessionGeneration += 1;
+  }
+  let latest = next;
+  if (unconfirmed?.liveUpdate.sessionId === update.sessionId) {
+    if (unconfirmed.liveUpdate.sequence > update.sequence) latest = unconfirmed;
+    unconfirmed = undefined;
+  }
+  accepted = latest;
+  state.deferredObjectiveActivePlans = latest;
   bumpPlanSurface();
+  document.dispatchEvent(new Event(SMART_TASK_LIVE_REPORT_UPDATED));
+  return true;
+}
+
+function isProgressSeries(samples: unknown): boolean {
+  return samples === undefined || (Array.isArray(samples) && samples.every((sample: unknown) => (
+    isUnknownRecord(sample) && isFiniteNumber(sample.atMs) && (sample.value === null || isFiniteNumber(sample.value))
+  )));
+}
+
+function isPublishedReading(plan: Record<string, unknown>): boolean {
+  if (plan.objectiveKind === 'energy') return isFiniteNumber(plan.deliveredKWh);
+  return (plan.objectiveKind === 'temperature' || plan.objectiveKind === 'ev_soc')
+    && (plan.observedValue === null || isFiniteNumber(plan.observedValue));
+}
+
+function isPublishedPlan(value: unknown): value is ResolvedDeferredObjectiveActivePlanV1 {
+  if (!isUnknownRecord(value)) return false;
+  const direction = value.progressDirection;
+  return isPublishedReading(value) && typeof value.deviceName === 'string' && typeof value.deviceId === 'string'
+    && isFiniteNumber(value.startedAtMs) && isFiniteNumber(value.targetValue)
+    && (direction === 'increasing' || direction === 'decreasing' || direction === 'unknown')
+    && typeof value.pending === 'boolean' && isOverviewLatest(value.original)
+    && isProgressSeries(value.progressSamples) && isOverviewPlanShaped(value);
+}
+
+export function hasFinishedSmartTask(
+  previous: OverviewDeferredObjectiveActivePlans | null, next: OverviewDeferredObjectiveActivePlans | null,
+): boolean {
+  if (!previous?.liveUpdate || !next?.liveUpdate) return true;
+  return Object.entries(previous.plansByDeviceId).some(
+    ([id, plan]) => next.plansByDeviceId[id]?.startedAtMs !== plan.startedAtMs,
+  );
+}
+
+function applyLiveReport(raw: unknown, requestSession?: number): boolean {
+  if (!isUnknownRecord(raw) || !Object.prototype.hasOwnProperty.call(raw, 'liveUpdate')) {
+    if (accepted) return false;
+    state.deferredObjectiveActivePlans = coerceDeferredObjectiveActivePlans(raw);
+    bumpPlanSurface();
+    return true;
+  }
+  const update = parseLiveUpdate(raw.liveUpdate);
+  if (!update) return false;
+  if (raw.version !== 2 || !isUnknownRecord(raw.plansByDeviceId)) return false;
+  const plansByDeviceId: ResolvedDeferredObjectiveActivePlansV2['plansByDeviceId'] = {};
+  for (const [id, plan] of Object.entries(raw.plansByDeviceId)) {
+    if (!isPublishedPlan(plan) || plan.deviceId !== id) return false;
+    plansByDeviceId[id] = { ...plan, liveCompletion: readDeferredObjectiveLiveCompletion(plan.liveCompletion) };
+  }
+  return acceptOrderedReport({ version: 2, plansByDeviceId, liveUpdate: update }, requestSession);
+}
+
+export const applyDeferredObjectiveActivePlansPush = (payload: unknown): boolean => applyLiveReport(payload);
+
+export const applySmartTaskBootstrap = (payload: unknown, requestSession: number): void => {
+  applyLiveReport(payload, requestSession);
 };
+
+export function withLatestSmartTaskReport(bootstrap: SettingsUiBootstrap): SettingsUiBootstrap {
+  if (!accepted) return bootstrap;
+  return {
+    ...bootstrap,
+    deferredObjectiveActivePlans: accepted,
+    deferredObjectives: accepted.liveUpdate.roster,
+  };
+}
+
+export async function fetchSmartTaskBootstrap(acceptLegacy = false): Promise<SettingsUiBootstrap> {
+  const session = captureSmartTaskSession();
+  const bootstrap = await callApi<SettingsUiBootstrap>('GET', SETTINGS_UI_BOOTSTRAP_PATH);
+  if (isUnknownRecord(bootstrap)) {
+    const plans = bootstrap.deferredObjectiveActivePlans;
+    if (acceptLegacy || (isUnknownRecord(plans) && Object.prototype.hasOwnProperty.call(plans, 'liveUpdate'))) {
+      applySmartTaskBootstrap(plans, session);
+    }
+  }
+  return bootstrap;
+}

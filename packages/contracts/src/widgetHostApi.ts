@@ -117,7 +117,7 @@ export type PriceWidgetHostApi = {
 
 /** smart_tasks widget host surface. */
 export type SmartTaskHistoryHostApi = {
-  getDeferredObjectiveActivePlansUiPayload(): ResolvedDeferredObjectiveActivePlansV2 | null;
+  getDeferredObjectiveActivePlansUiPayload(includeUnavailable?: boolean): ResolvedDeferredObjectiveActivePlansV2 | null;
   getDeferredObjectivePlanHistoryRecentUiPayload(sinceMs: number): SettingsUiDeferredObjectivePlanHistoryPayload;
   getDeferredObjectivePlanHistoryUiPayload(): SettingsUiDeferredObjectivePlanHistoryPayload;
   getUiPickerDevices(): DecoratedDeviceSnapshot[];
