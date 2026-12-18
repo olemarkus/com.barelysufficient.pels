@@ -13,7 +13,7 @@ test('shows mode preparation beside Smart tasks without delaying the task list',
       destinationMode: 'Home', atMs: Date.UTC(2026, 10, 23, 5), devices: [
         { deviceId: 'den', name: 'Den heater', fromC: 17, targetC: 21, state: 'estimated',
           startAtMs: Date.UTC(2026, 10, 23, 3, 30) },
-        { deviceId: 'dev_heatpump', name: 'Heat pump', fromC: 17, targetC: 21, state: 'smart_task' },
+        { deviceId: 'dev_heatpump', name: 'Heat pump', fromC: 17, targetC: 21, state: 'waiting_to_start' },
         { deviceId: 'bedroom', name: 'Bedroom heater', fromC: 17, targetC: 20, state: 'override' },
         { deviceId: 'hall', name: 'Hall heater', fromC: 18, targetC: 22, state: 'preparing' },
         { deviceId: 'office', name: 'Office heater', fromC: 17, targetC: 20, state: 'awaiting_booking' },
@@ -65,7 +65,7 @@ test('shows mode preparation beside Smart tasks without delaying the task list',
   await expect(plan).toContainText(/Morning heat changes the mode from Night to Home at Mon,? 23 Nov 06:00\./);
   await expect(plan).toContainText('Starts heating around 04:30');
   await expect(plan).toContainText('Night 17.0 °C → Home 21.0 °C');
-  await expect(plan).toContainText('Its Smart task comes first');
+  await expect(plan.getByRole('article').filter({ hasText: 'Heat pump' })).toContainText('Starts heating now');
   await expect(plan).toContainText('Its temperature override comes first');
   await expect(plan.getByRole('article').filter({ hasText: 'Hall heater' })).toContainText('Getting ready for Home');
   await expect(plan.getByRole('article').filter({ hasText: 'Office heater' })).toContainText('Waiting for a heating plan');
@@ -76,10 +76,6 @@ test('shows mode preparation beside Smart tasks without delaying the task list',
   await page.setViewportSize({ width: 480, height: 900 });
   await plan.screenshot({ path: testInfo.outputPath('mode-preparation-480.png') });
 
-  await plan.getByRole('link', { name: 'View Smart task for Heat pump' }).click();
-  await expect(page).toHaveURL(/page=deadline-plan&deviceId=dev_heatpump/);
-  await page.goBack();
-  await expect(plan).toBeVisible();
   await plan.getByRole('button', { name: 'View mode schedule' }).click();
   await expect(page).toHaveURL((url) => (
     url.searchParams.get('page') === 'settings/schedules' && url.searchParams.get('schedule') === 'morning'
