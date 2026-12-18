@@ -1,7 +1,7 @@
 import type { AppContext } from '../../lib/app/appContext';
 import type { HomeModeCatalog } from '../../lib/home/homeModeCatalog';
 import { ModeOwnershipTransfer } from '../../lib/home/modeOwnershipTransfer';
-import { HomeModeOwnershipStore } from './homeModeOwnershipStore';
+import { HomeModeOwnershipStore } from '../../lib/home/modeTargetOwnershipStore';
 import { transferModeTargetsForOwnershipMoves } from '../../lib/home/homeModeCatalogOwnership';
 
 /**

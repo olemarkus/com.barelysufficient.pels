@@ -223,18 +223,10 @@ export const HOMEY_PRICE_FORMULA = 'homey_price_formula';
 // period can be priced without a live read. Runtime-only (the settings UI reads
 // the resolved price, never the terms); owned by lib/price/homeyExportPrice.ts.
 export const HOMEY_EXPORT_PRICE_TERMS = 'homey_export_price_terms';
-// Written-before marker for DEVICE_HOME_ASSIGNMENTS, the explicit device→home
-// pin overrides. Read/written only through lib/home/homeRegistryStore.ts (ports
-// in lib/home/homeConfig.ts). Each multi-home blob has its own marker (the
-// HOMES_CONFIG one is shared with the settings UI) so a transient SDK read miss
-// is distinguishable from a fresh install; per-store because the two blobs have
-// independent write lifecycles.
-export const DEVICE_HOME_ASSIGNMENTS_INITIALIZED = 'device_home_assignments_initialized';
 // Last owner whose persisted mode target was fully transferred for each
-// thermostat, plus its marker-first staged copy. Internal runtime recovery
-// state; the settings UI never reads either key.
+// thermostat (`lib/home/modeTargetOwnershipStore.ts`). Internal runtime
+// recovery state; the settings UI never reads it.
 export const MODE_TARGET_OWNERSHIP_STATE = 'mode_target_ownership_state';
-export const MODE_TARGET_OWNERSHIP_STATE_INITIALIZED = 'mode_target_ownership_state_initialized';
 // Where a Flow's temporary temperature was stored before device overrides had a
 // key per device. Read only, until its entries have ended
 // (`lib/overrides/deviceOverrides.ts`).

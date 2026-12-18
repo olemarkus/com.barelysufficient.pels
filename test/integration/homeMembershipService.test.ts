@@ -42,7 +42,6 @@ import { createSettingsHandler, type SettingsHandlerDeps } from '../../lib/utils
 import { settingsHandlerDepsDouble } from '../helpers/settingsHandlerDepsDouble';
 import {
   DEVICE_HOME_ASSIGNMENTS,
-  DEVICE_HOME_ASSIGNMENTS_INITIALIZED,
   HOMEY_ENERGY_METER_DEVICE_ID,
   HOMES_CONFIG,
   MAIN_POWER_CONTROL_MODE,
@@ -3292,11 +3291,10 @@ describe('HomeMembershipService — positive ownership readiness', () => {
   it('re-probes a first suspect store and recovers readiness without another event', async () => {
     vi.useFakeTimers();
     createHomesStore(homeyLike.settings).write(ACTIVE_HOME_CONFIG);
-    // Written-before + absent value classifies the first assignments read
+    // A listed key that reads empty classifies the first assignments read
     // suspect. Zone membership is already h_a, so the later `{}` repair does
     // not change the map and cannot rely on the membership fingerprint.
-    mockHomeyInstance.settings.set(DEVICE_HOME_ASSIGNMENTS_INITIALIZED, true);
-    mockHomeyInstance.settings.unset(DEVICE_HOME_ASSIGNMENTS);
+    mockHomeyInstance.settings.set(DEVICE_HOME_ASSIGNMENTS, null);
     const rebuildPlanFromCache = vi.fn().mockResolvedValue({ failed: false });
     const emitter = new ObservedStateEmitter();
     const ctx = {

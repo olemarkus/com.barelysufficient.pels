@@ -1,9 +1,9 @@
 // Integration tests for the multi-home settings store
 // (`lib/home/homeRegistryStore.ts`) over the shared mock Homey settings port: the
-// written-before-marker read classification (unwritten / present / suspect —
-// the wipe-hazard guard for read-modify-write flows), the marker lifecycle
-// (first write sets it, plausible pre-marker blobs backfill it), and
-// round-trips of both keys.
+// read classification (unwritten / present / suspect — the wipe-hazard guard
+// for read-modify-write flows): the homes config through its written-before
+// marker (first write sets it, plausible pre-marker blobs backfill it), the
+// device pins through the key list; and round-trips of both keys.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Homey from 'homey';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
@@ -13,7 +13,6 @@ import {
 } from '../../lib/home/homeRegistryStore';
 import {
   DEVICE_HOME_ASSIGNMENTS,
-  DEVICE_HOME_ASSIGNMENTS_INITIALIZED,
   HOMES_CONFIG,
   HOMES_CONFIG_INITIALIZED,
 } from '../../lib/utils/settingsKeys';
@@ -199,12 +198,10 @@ describe('createDeviceHomeAssignmentsStore', () => {
     expect(createDeviceHomeAssignmentsStore(homey.settings).read()).toEqual({ state: 'unwritten' });
   });
 
-  it('round-trips assignments and sets the written-before marker on first write', () => {
+  it('round-trips assignments in their one key', () => {
     const store = createDeviceHomeAssignmentsStore(homey.settings);
     store.write(assignments);
-    expect(mockHomeyInstance.settings.get(DEVICE_HOME_ASSIGNMENTS_INITIALIZED)).toBe(true);
-    expect(mockHomeyInstance.settings.get(DEVICE_HOME_ASSIGNMENTS) as Record<string, string>)
-      .toEqual(assignments);
+    expect(mockHomeyInstance.settings.getKeys()).toEqual([DEVICE_HOME_ASSIGNMENTS]);
     expect(store.read()).toEqual({ state: 'present', value: assignments });
   });
 
@@ -214,16 +211,24 @@ describe('createDeviceHomeAssignmentsStore', () => {
     expect(store.read()).toEqual({ state: 'present', value: { 'dev-1': 'h_ghost000' } });
   });
 
-  it('classifies an absent blob with the marker set as suspect (transient SDK miss, not fresh)', () => {
-    mockHomeyInstance.settings.set(DEVICE_HOME_ASSIGNMENTS_INITIALIZED, true);
+  it('classifies a listed key that reads empty as suspect, never unwritten', () => {
+    mockHomeyInstance.settings.set(DEVICE_HOME_ASSIGNMENTS, null);
     expect(createDeviceHomeAssignmentsStore(homey.settings).read()).toEqual({ state: 'suspect' });
+  });
+
+  it('classifies an absent blob as suspect when the key list throws', () => {
+    const keyRead = vi.spyOn(mockHomeyInstance.settings, 'getKeys').mockImplementation(() => {
+      throw new Error('settings backend hiccup');
+    });
+    expect(createDeviceHomeAssignmentsStore(homey.settings).read()).toEqual({ state: 'suspect' });
+    keyRead.mockRestore();
   });
 
   it.each([
     ['an array blob', ['h_aaaa1111']],
     ['a string blob', 'garbage'],
     ['a record with a malformed pin', { 'dev-1': 'main', 'dev-2': 42 }],
-  ])('classifies %s as suspect (junk, regardless of marker)', (_label, blob) => {
+  ])('classifies %s as suspect (junk)', (_label, blob) => {
     mockHomeyInstance.settings.set(DEVICE_HOME_ASSIGNMENTS, blob);
     expect(createDeviceHomeAssignmentsStore(homey.settings).read()).toEqual({ state: 'suspect' });
   });
@@ -236,6 +241,5 @@ describe('createDeviceHomeAssignmentsStore', () => {
     const store = createDeviceHomeAssignmentsStore(homey.settings);
     expect(() => store.write({ 'dev-1': 'bad:id' })).toThrow(HomeStoreWriteRefusedError);
     expect(mockHomeyInstance.settings.getKeys()).not.toContain(DEVICE_HOME_ASSIGNMENTS);
-    expect(mockHomeyInstance.settings.getKeys()).not.toContain(DEVICE_HOME_ASSIGNMENTS_INITIALIZED);
   });
 });

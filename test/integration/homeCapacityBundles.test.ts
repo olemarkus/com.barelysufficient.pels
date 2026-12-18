@@ -54,7 +54,6 @@ import {
   MAIN_HOME_ID,
   MODE_DEVICE_TARGETS,
   MODE_TARGET_OWNERSHIP_STATE,
-  MODE_TARGET_OWNERSHIP_STATE_INITIALIZED,
   POWER_SOURCE,
   type HomeId,
 } from '../../lib/utils/settingsKeys';
@@ -922,7 +921,6 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
   });
 
   it('fails closed when persisted mode-target ownership is malformed', () => {
-    mockHomeyInstance.settings.set(MODE_TARGET_OWNERSHIP_STATE_INITIALIZED, true);
     mockHomeyInstance.settings.set(MODE_TARGET_OWNERSHIP_STATE, { heater: 'invalid:home' });
     rig.ctx.latestTargetSnapshot.push({
       id: 'heater',
