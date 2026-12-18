@@ -138,23 +138,26 @@ export type UserGoalAuthority =
   | { kind: 'legacy' }
   | { kind: 'unavailable' };
 
-/** Bind this answer once during boot. The canonical writer never consults legacy settings. */
+/**
+ * Bind this answer once during boot. The canonical writer never consults
+ * legacy settings. Until the import has marked the store, Smart tasks are
+ * `unavailable`: the store is not continuous yet, or the old settings source
+ * could not be read whole, the clock was not usable, or the source changed
+ * while it was imported. Nothing is written to the old source, so the next
+ * boot imports it again.
+ */
 export function resolveUserGoalAuthority(
   db: UserdataDatabase | undefined, settings: LegacySettingsReader, preparation: PreparationChainReader, nowMs: number,
 ): UserGoalAuthority {
   if (!db) return { kind: 'unavailable' };
   try {
-    if (db.continuity === 'pending') {
-      return readAuthorityMark(db) === undefined ? { kind: 'legacy' } : { kind: 'unavailable' };
-    }
     const imported = runUserGoalImport(db, settings, preparation, nowMs);
-    if (imported.kind === 'pending' && imported.reason === 'store_unavailable') return { kind: 'unavailable' };
-    const authority = readAuthority(db);
-    if (authority === 'canonical') {
-      return userGoalTableExists(db) ? { kind: 'canonical', goals: createUserGoalStore(db).canonical }
-        : { kind: 'unavailable' };
+    if (imported.kind === 'pending') {
+      logger.warn({ event: 'user_goal_import_pending', reason: imported.reason });
+      return { kind: 'unavailable' };
     }
-    return authority === 'unmarked' && imported.kind === 'pending' ? { kind: 'legacy' } : { kind: 'unavailable' };
+    return readAuthority(db) === 'canonical' && userGoalTableExists(db)
+      ? { kind: 'canonical', goals: createUserGoalStore(db).canonical } : { kind: 'unavailable' };
   } catch (error) {
     logger.error({ event: 'user_goal_authority_unavailable', err: normalizeError(error) });
     return { kind: 'unavailable' };

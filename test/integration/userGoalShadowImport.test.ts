@@ -144,7 +144,7 @@ describe('user goal import', () => {
     const original = store.read('heater');
     unmark();
     settings.get.mockReturnValueOnce(undefined);
-    expect(resolve()).toBe('legacy');
+    expect(resolve()).toBe('unavailable');
     expect(store.read('heater')).toEqual(original);
     expect(readMark()).toBeUndefined();
 
@@ -157,7 +157,7 @@ describe('user goal import', () => {
     const { settings, store, resolve, readMark } = fixture();
     writeLegacyObjective(settings, 'heater', target);
     settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater `, { ...target, targetTemperatureC: 25 });
-    expect(resolve()).toBe('legacy');
+    expect(resolve()).toBe('unavailable');
     expect(store.read('heater')).toEqual({ kind: 'absent' });
     expect(readMark()).toBeUndefined();
   });
@@ -172,7 +172,7 @@ describe('user goal import', () => {
     const damaged = { ...accepted.chain, participants: [...accepted.chain.participants, {}] };
     db.prepare('UPDATE mode_preparation_chain SET state = ? WHERE id = 1').run(JSON.stringify(damaged));
     expect(preparation.read()).toMatchObject({ kind: 'damaged', recoverableParticipants: [{ deviceId: 'heater' }] });
-    expect(resolve()).toBe('legacy');
+    expect(resolve()).toBe('unavailable');
     expect(store.read('heater')).toEqual({ kind: 'absent' });
   });
 
@@ -213,7 +213,7 @@ describe('user goal import', () => {
       if (change === 'unavailable') throw Error('Settings reading failed');
       return [];
     });
-    expect(resolve()).toBe('legacy');
+    expect(resolve()).toBe('unavailable');
     expect(db.rollbacks()).toBe(1);
     expect(readMark()).toBeUndefined();
     expect(store.read('heater')).toEqual(original);
