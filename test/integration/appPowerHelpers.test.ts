@@ -841,7 +841,7 @@ describe('createCalibrationSnapshotMutationHook', () => {
 
   it('does not debounce after an ineligible call — first eligible sample still lands', () => {
     // Regression: previously the debounce cursor was advanced before the
-    // eligibility check, so an ineligible first call (e.g. stepCommandPending,
+    // eligibility check, so an ineligible first call (e.g. a pending step command,
     // assumed step) would swallow the next valid sample for up to
     // the 30 s debounce — exactly the startup/step-change transitions this hook
     // is meant to capture.

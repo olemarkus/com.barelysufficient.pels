@@ -1028,7 +1028,6 @@ describe('resolved device control composition and command lifecycle', () => {
     // not resurrect a device PELS has turned off.
     expect(resolveCurrentOn(decorated)).toBe(false);
     expect(decorated.stepCommandStatus).toBe('success');
-    expect(decorated.stepCommandPending).toBe(false);
 
     // The confirmation survives subsequent off-cycle decorations — only an on→off
     // TRANSITION expires it, not steady off state.
@@ -1079,7 +1078,6 @@ describe('resolved device control composition and command lifecycle', () => {
 
     const [offDecorated] = helpers.decorateTargetSnapshotList([snapshotHolder.current], 'runtime_control');
     expect(offDecorated.stepCommandStatus).toBe('idle');
-    expect(offDecorated.stepCommandPending).toBe(false);
   });
 
   it('confirms a preserved (never-commanded) desired step from a matching non-off report', () => {

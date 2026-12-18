@@ -48,6 +48,7 @@ import type { StorageLaneBinding } from '../ports/batteryControlOwner';
 import type { ChargingPhaseOwner } from '../ports/chargingPhases';
 import type { EvDischargeHoldLane } from '../ports/evDischargeHold';
 import { ChargingPhaseExecutor } from './chargingPhaseExecutor';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 const logger = getLogger('executor/plan');
 
@@ -379,7 +380,7 @@ export class PlanExecutor {
       binary: pendingBinary
         ? { kind: 'pending', desired: pendingBinary.desired }
         : { kind: 'none' },
-      step: session.stepCommandPending
+      step: isSteppedLoadCommandInFlight(session.command?.status)
         ? { kind: 'pending' }
         : { kind: 'none' },
     };

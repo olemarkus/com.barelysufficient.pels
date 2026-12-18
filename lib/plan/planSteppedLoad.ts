@@ -36,6 +36,7 @@ import type {
   SteppedPlanDevice,
   SteppedPlanInputDevice,
 } from './planTypes';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 // The stepped discriminant is the presence of a valid `steppedLoadProfile`
 // (`controlModel` is a producer-only setting on the snapshot, not a planner
@@ -55,7 +56,6 @@ type StepCapableDevice = SteppedDiscriminantProbe & Pick<
 type StepIdentityFields = Pick<StepCapableDevice, 'reportedStepId' | 'selectedStepId' | 'desiredStepId'>;
 type StepSheddingCapableDevice = SteppedDiscriminantProbe & Pick<
   PlanInputDevice,
-  | 'stepCommandPending'
   | 'stepCommandStatus'
 > & StepIdentityFields;
 
@@ -748,7 +748,7 @@ function resolveUnconfirmedLowerDesiredStep(
   if (!desiredStep) return null;
   if (desiredStep.id === selectedStep.id) return null;
   if (desiredStep.planningPowerW >= selectedStep.planningPowerW) return null;
-  if (!device.stepCommandPending) return null;
+  if (!isSteppedLoadCommandInFlight(device.stepCommandStatus)) return null;
   return desiredStep;
 }
 
@@ -757,7 +757,7 @@ function hasStaleLowerDesiredStep(
   steppedProfile: SteppedLoadProfile,
   selectedStep: SteppedLoadStep,
 ): boolean {
-  if (device.stepCommandPending || device.stepCommandStatus !== 'stale') return false;
+  if (device.stepCommandStatus !== 'stale') return false;
   const desiredStep = getSteppedLoadStep(steppedProfile, device.desiredStepId);
   if (!desiredStep) return false;
   if (desiredStep.id === selectedStep.id) return false;

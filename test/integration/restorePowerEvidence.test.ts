@@ -310,7 +310,7 @@ describe('restore cooldown early release', () => {
     const { state, deps, nowTs } = poweredRestore();
     if (pending === 'in_flight') state.actuation.beginRestore('other');
     if (pending === 'target') state.pendingTargetCommands.first = pendingTarget;
-    const restored = buildPlanDevice({ id: 'first', expectedPowerKw: 1.5, stepCommandPending: pending === 'step' });
+    const restored = buildPlanDevice({ id: 'first', expectedPowerKw: 1.5, stepCommandStatus: pending === 'step' ? 'pending' : 'idle' });
     const other = buildPlanDevice({ id: 'other', binaryCommandPending: pending === 'binary' });
     expect(buildRestoreTiming(state, { kind: 'on', kw: 8 }, deps, [restored, other], nowTs).inRestoreCooldown).toBe(true);
   });
@@ -318,7 +318,7 @@ describe('restore cooldown early release', () => {
   it('lets a device that was not restored keep an unconfirmed step or target without holding the others', () => {
     const { state, deps, nowTs, devices } = poweredRestore();
     state.pendingTargetCommands.other = pendingTarget;
-    const other = buildPlanDevice({ id: 'other', stepCommandPending: true });
+    const other = buildPlanDevice({ id: 'other', stepCommandStatus: 'pending' });
     expect(buildRestoreTiming(state, { kind: 'on', kw: 8 }, deps, [...devices, other], nowTs).inRestoreCooldown).toBe(false);
   });
 
@@ -575,7 +575,7 @@ describe('restore cooldown early release for a running stepped step-up', () => {
 
   it('keeps the timer while the step command is unconfirmed', () => {
     const { state, deps, nowTs } = steppedUp();
-    const pending = [steppedPlanDevice({ id: 'charger', planningPowerKw: 4.6, stepCommandPending: true })];
+    const pending = [steppedPlanDevice({ id: 'charger', planningPowerKw: 4.6, stepCommandStatus: 'pending' })];
     expect(buildRestoreTiming(state, { kind: 'on', kw: 8 }, deps, pending, nowTs).inRestoreCooldown).toBe(true);
   });
 });

@@ -14,7 +14,6 @@ import { fixedConfirmationWindows } from './confirmationWindows';
  */
 export const PRIOR_STEP_COMMAND_SESSION: ExecutableSteppedLoadCommandSession = {
   hasPriorStepCommand: true,
-  stepCommandPending: false,
   unansweredStepCommands: { kind: 'none' as const },
 };
 
@@ -45,7 +44,6 @@ export const createTestExecutorCommandContext = (
   getOperatingMode: () => 'Home',
   getSteppedLoadCommandSession: () => ({
     hasPriorStepCommand: false,
-    stepCommandPending: false,
     unansweredStepCommands: { kind: 'none' as const },
   }),
   steppedCommandStore: { recordNativeStepRejection: vi.fn() },

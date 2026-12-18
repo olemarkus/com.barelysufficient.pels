@@ -184,7 +184,6 @@ const buildRestoreTo6aPlan = (
         lastStepCommandIssuedAt: decorated.lastStepCommandIssuedAt,
         stepCommandRetryCount: decorated.stepCommandRetryCount,
         nextStepCommandRetryAtMs: decorated.nextStepCommandRetryAtMs,
-        stepCommandPending: decorated.stepCommandPending,
         stepCommandStatus: decorated.stepCommandStatus,
         reason: KEEP_REASON,
       }),
@@ -217,7 +216,6 @@ const buildRunningTo8aPlan = (decorated: DecoratedDeviceSnapshot): DevicePlan =>
         lastStepCommandIssuedAt: decorated.lastStepCommandIssuedAt,
         stepCommandRetryCount: decorated.stepCommandRetryCount,
         nextStepCommandRetryAtMs: decorated.nextStepCommandRetryAtMs,
-        stepCommandPending: decorated.stepCommandPending,
         stepCommandStatus: decorated.stepCommandStatus,
         reason: KEEP_REASON,
       }),
@@ -320,7 +318,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     getOperatingMode: () => 'Home',
     // REAL pending-command bookkeeping: the executor's step command lands in the
     // helper's runtime state, decoration surfaces it as
-    // stepCommandPending/stepCommandStatus, and the flow report has to confirm
+    // stepCommandStatus, and the flow report has to confirm
     // it — the loop under test.
     steppedCommandStore: { recordNativeStepRejection: vi.fn(), retainNativeStepRejections: vi.fn() },
     retireStepDown: vi.fn(),
@@ -384,7 +382,6 @@ describe('flow-backed stepped restore-from-off — binary activation before step
     expect(afterInitialization).toMatchObject({
       reportedStepId: undefined,
       selectedStepId: '6a',
-      stepCommandPending: false,
       stepCommandStatus: 'idle',
     });
     expect(helpers.getSteppedLoadCommandSession(DEVICE_ID)).toMatchObject({
@@ -409,7 +406,6 @@ describe('flow-backed stepped restore-from-off — binary activation before step
       reportedStepId: undefined,
       selectedStepId: '6a',
       desiredStepId: '8a',
-      stepCommandPending: true,
       stepCommandStatus: 'pending',
     });
 
@@ -578,7 +574,7 @@ describe('flow-backed stepped restore-from-off — binary activation before step
     expect(deviceManager.setCapability.mock.invocationCallOrder[0])
       .toBeLessThan(desiredSteppedTrigger.trigger.mock.invocationCallOrder[0]!);
     const afterCommand = decorate();
-    expect(afterCommand.stepCommandPending).toBe(true);
+    expect(afterCommand.stepCommandStatus).toBe('pending');
 
     // Before either command has echoed back, a rebuild must suppress both a
     // duplicate binary ON and a duplicate step Flow request.
@@ -602,7 +598,6 @@ describe('flow-backed stepped restore-from-off — binary activation before step
     // On the buggy base the report was dropped wholesale: the command stayed
     // pending until it expired stale and the restore looped forever.
     expect(afterReport.stepCommandStatus).toBe('success');
-    expect(afterReport.stepCommandPending).toBe(false);
 
     // While Homey's binary echo still reads OFF, the recent binary-restore
     // dampener prevents another toggle-style ON. Confirmed 6a also prevents a
@@ -634,7 +629,6 @@ describe('flow-backed stepped restore-from-off — binary activation before step
     helpers.reportSteppedLoadActualStep(DEVICE_ID, '6a');
     expect(decorate()).toMatchObject({
       reportedStepId: '6a',
-      stepCommandPending: false,
       stepCommandStatus: 'idle',
     });
     await executor.applyPlanActions(buildExecutionPlan(buildRestoreTo6aPlan(decorate())));
@@ -648,7 +642,6 @@ describe('flow-backed stepped restore-from-off — binary activation before step
     // materialized report into pending/stale when the vendor emits no change.
     expect(decorate()).toMatchObject({
       reportedStepId: '6a',
-      stepCommandPending: false,
       stepCommandStatus: 'idle',
     });
   });
@@ -681,7 +674,7 @@ describe('flow-backed stepped restore-from-off — binary activation before step
 
     const afterReport = decorate();
     expect(afterReport.reportedStepId).toBe('32a');
-    expect(afterReport.stepCommandPending).toBe(false);
+    expect(['pending', 'acknowledged']).not.toContain(afterReport.stepCommandStatus);
 
     vi.setSystemTime(cycle1Ms + 6_000);
     await executor.applyPlanActions(buildExecutionPlan(buildRestoreTo6aPlan(decorate(), resetProfile)));
@@ -698,7 +691,6 @@ describe('flow-backed stepped restore-from-off — binary activation before step
     helpers.reportSteppedLoadActualStep(DEVICE_ID, '6a');
     expect(decorate()).toMatchObject({
       reportedStepId: '6a',
-      stepCommandPending: false,
       stepCommandStatus: 'success',
     });
   });

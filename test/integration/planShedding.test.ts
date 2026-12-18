@@ -1004,7 +1004,7 @@ describe('buildSheddingPlan', () => {
         selectedStepId: 'max',
         // Previous cycle already commanded step-down to 'mid'
         desiredStepId: 'mid',
-        stepCommandPending: true,
+        stepCommandStatus: 'pending',
         currentDrawKw: 3,
         expectedPowerKw: 3,
       }),
@@ -1363,7 +1363,6 @@ describe('buildSheddingPlan', () => {
         steppedLoadProfile: connected300Ladder(),
         selectedStepId: 'max',
         desiredStepId: 'mid',
-        stepCommandPending: true,
         stepCommandStatus: 'pending',
         currentDrawKw: 2.8,
       }),
@@ -1409,7 +1408,6 @@ describe('buildSheddingPlan', () => {
         steppedLoadProfile: connected300Ladder(),
         selectedStepId: 'max',
         desiredStepId: 'low',
-        stepCommandPending: true,
         stepCommandStatus: 'pending',
         currentDrawKw: 2.9,
       }),
@@ -1462,7 +1460,6 @@ describe('buildSheddingPlan', () => {
         steppedLoadProfile: connected300Ladder(),
         selectedStepId: 'max',
         desiredStepId: 'low',
-        stepCommandPending: true,
         stepCommandStatus: 'pending',
         currentDrawKw: 2.8,
       }),
@@ -1509,7 +1506,6 @@ describe('buildSheddingPlan', () => {
         steppedLoadProfile: connected300Ladder(),
         selectedStepId: 'max',
         desiredStepId: 'mid',
-        stepCommandPending: false,
         stepCommandStatus: 'stale',
         currentDrawKw: 2.8,
       }),
@@ -1794,7 +1790,7 @@ describe('buildSheddingPlan', () => {
             // A step-down to `low` is already commanded and unconfirmed, so the
             // 2 kW this candidate is worth has not moved yet.
             desiredStepId: 'low',
-            stepCommandPending: true,
+            stepCommandStatus: 'pending',
             binaryControl: { on: true },
             controllable: true,
             currentDrawKw: 2,
@@ -2509,7 +2505,7 @@ describe('buildSheddingPlan', () => {
         // Device is at 'low', but a restore to 'max' is pending
         selectedStepId: 'low',
         desiredStepId: 'max',
-        stepCommandPending: true,
+        stepCommandStatus: 'pending',
         currentDrawKw: 0.9,
       }),
     ];
@@ -3393,7 +3389,7 @@ describe('buildSheddingPlan', () => {
     it('does not walk the charger down a rung per held cycle while its step is pending', async () => {
       const state = await stepChargerTo14a();
       const shedAtMs = Date.now();
-      const pendingCharger = { selectedStepId: '20a', desiredStepId: '14a', stepCommandPending: true };
+      const pendingCharger = { selectedStepId: '20a', desiredStepId: '14a', stepCommandStatus: 'pending' as const };
 
       for (const [afterMs, powerW] of [[3_000, 6_378], [10_000, 6_381], [20_000, 6_379]] as const) {
         vi.setSystemTime(new Date(shedAtMs + afterMs));
@@ -3650,7 +3646,7 @@ describe('buildSheddingPlan', () => {
       const shedAtMs = Date.now();
       // The 14 A write is lost: the charger keeps drawing its 20 A, never echoes,
       // and the executor's step command stays pending.
-      const stuck = { selectedStepId: '20a', desiredStepId: '14a', stepCommandPending: true };
+      const stuck = { selectedStepId: '20a', desiredStepId: '14a', stepCommandStatus: 'pending' as const };
       const cycle = async (afterMs: number, totalKw: number) => {
         vi.setSystemTime(new Date(shedAtMs + afterMs));
         const result = await buildSheddingPlanForSpec(

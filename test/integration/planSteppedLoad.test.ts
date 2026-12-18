@@ -315,7 +315,7 @@ describe('planSteppedLoad', () => {
     const targetWithPending = resolveSteppedLoadSheddingTarget({
       device: steppedInputDevice({
         selectedStepId: 'max',
-        stepCommandPending: true,
+        stepCommandStatus: 'pending',
         desiredStepId: 'low',
       }),
       targetStep,
@@ -325,7 +325,6 @@ describe('planSteppedLoad', () => {
     const targetWithStaleDesired = resolveSteppedLoadSheddingTarget({
       device: steppedInputDevice({
         selectedStepId: 'max',
-        stepCommandPending: false,
         stepCommandStatus: 'stale',
         desiredStepId: 'low',
       }),

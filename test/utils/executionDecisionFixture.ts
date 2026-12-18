@@ -10,13 +10,12 @@ export function commandSessionForFixture(device: Partial<DevicePlanDevice>): Exe
   return {
     command: device.lastDesiredStepId ? {
       stepId: device.lastDesiredStepId,
-      status: device.stepCommandPending ? 'pending' : (device.stepCommandStatus ?? 'idle'),
+      status: device.stepCommandStatus ?? 'idle',
       retryCount: device.stepCommandRetryCount ?? 0,
       nextRetryAtMs: device.nextStepCommandRetryAtMs,
     } : undefined,
     hasPriorStepCommand: device.lastDesiredStepId !== undefined,
     reportedStepId: device.reportedStepId,
-    stepCommandPending: device.stepCommandPending === true,
     unansweredStepCommands: { kind: 'none' },
   };
 }

@@ -6,6 +6,7 @@ import { getSteppedLoadStep } from '../../../packages/shared-domain/src/deviceCo
 import { PLAN_REASON_CODES } from '../../../packages/shared-domain/src/planReasonSemantics';
 import type { ShedDecisions } from '../shedDecisions';
 import { isSteppedFairnessPowerHoldReason, yieldsToLimitedDevice } from '../steppedFairness';
+import { isSteppedLoadCommandInFlight } from '../../ports/steppedCommand';
 
 function isTargetRestorePending(device: DevicePlanDevice): boolean {
   if (!isTemperaturePlanDevice(device)) return false;
@@ -18,12 +19,12 @@ function isTargetRestorePending(device: DevicePlanDevice): boolean {
 
 function isSteppedRestorePending(device: DevicePlanDevice): boolean {
   if (!isSteppedLoadDevice(device)) return false;
-  // In the same plan pass the executor has not published `stepCommandPending`
+  // In the same plan pass the executor has not published the step command
   // yet. `restoreNeed` is the planner's admission decision; keep other loads
   // behind it until the observed step catches up. This marker also covers an
   // off device whose selected rung already matches its first active rung.
   if (device.reason.code === PLAN_REASON_CODES.restoreNeed) return true;
-  if (device.stepCommandPending !== true) return false;
+  if (!isSteppedLoadCommandInFlight(device.stepCommandStatus)) return false;
   // An acknowledged step-up keeps its unarrived watts reserved for every restore
   // pass (`resolveAcknowledgedStepUpReservationKw`) instead of holding the
   // queue: the device heard the command and may take one cloud poll to show it.

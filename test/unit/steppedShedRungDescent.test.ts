@@ -286,7 +286,7 @@ describe('stepped shed ladder pricing', () => {
     // past it to the off step rather than reporting the duplicate as a dead end.
     const device = heater({
       desiredStepId: 'low',
-      stepCommandPending: true,
+      stepCommandStatus: 'pending',
       currentDrawKw: 1.193,
     });
     const result = ladderFor(device, waterHeaterProfile, 'turn_off');

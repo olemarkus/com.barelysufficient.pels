@@ -77,8 +77,8 @@ describe('PowerCalibrationStore.ingestDeviceSnapshot', () => {
     expect(outcome).toBeNull();
   });
 
-  // The former `stepCommandPending` ingest guard was removed in the snapshot
-  // decomposition: `stepCommandPending` is app-layer decoration the raw
+  // The former pending-step-command ingest guard was removed in the snapshot
+  // decomposition: the step command status is app-layer decoration the raw
   // `getSnapshot()` ingest path never carried, so the guard was an
   // always-false no-op in production. A real pending signal will be wired in a
   // later slice (see the note in `lib/device/devicePowerCalibrationStore.ts`).

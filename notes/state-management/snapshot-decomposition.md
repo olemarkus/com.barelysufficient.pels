@@ -146,7 +146,7 @@ producer writes them onto the snapshot *after* `getSnapshot()`:
 `setup/appDeviceControlHelpers.ts`'s `decorateSnapshotWithDeviceControl` (since
 moved to `lib/planInput/deviceControlProjection.ts`) returns a `TargetDeviceSnapshot` with `targetStepId`, `selectedStepId`,
 `desiredStepId`, `previousStepId`, `planningPowerKw`, `lastStepCommandIssuedAt`,
-`stepCommandRetryCount`, `nextStepCommandRetryAtMs`, `stepCommandPending`,
+`stepCommandRetryCount`, `nextStepCommandRetryAtMs`,
 `stepCommandStatus`, `lastDesiredStepChangeAt` written on it for stepped-load devices.
 `AppHostApi.getPlanInputSnapshot` in `setup/appHostApi.ts` returns the **decorated** list over the
 runtime-configuration ⋈ Observer join (the legacy `latestTargetSnapshot` alias uses the smart-task eligibility view); `getPlanDevices` →
@@ -207,7 +207,7 @@ the spread. The fields aren't dead; they originate on the *wrong type*.
   read nowhere. The ONLY genuinely-dead field. Safe standalone delete (drop field + that write line).
 - **Step-command/planning cluster** (`selectedStepId`, `planningPowerKw`, `targetStepId`,
   `desiredStepId`, `previousStepId`, `lastStepCommandIssuedAt`, `stepCommandRetryCount`,
-  `nextStepCommandRetryAtMs`, `stepCommandPending`, `stepCommandStatus`) — NOT removable
+  `nextStepCommandRetryAtMs`, `stepCommandStatus`) — NOT removable
   by cull. The fix is the **decoration rework**: make them originate on `PlanInputDevice`
   (or a dedicated decorated type), not on `TargetDeviceSnapshot`. This is a prerequisite
   of, not independent from, the surface split below.
@@ -223,8 +223,6 @@ the spread. The fields aren't dead; they originate on the *wrong type*.
   `SettingsUiDeviceView = DecoratedDeviceSnapshot & { temperatureBoost?; evBoost? }` (in
   `state.ts`), not on the shared snapshot contract. tsc-clean (root + settings-UI), no behavior
   change.
-- **`devicePowerCalibrationStore.ts:432`** (`stepCommandPending`) is a **latent
-  always-false guard on the undecorated path** — flag, do not silently fix.
 
 **Implication for sequencing:** there is no independent "Slice 1 dead-field cull." The
 real first substantive slice is the **decoration rework** (below, was Slice 6) —

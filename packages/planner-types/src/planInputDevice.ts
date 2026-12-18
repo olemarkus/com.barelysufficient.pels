@@ -710,7 +710,6 @@ export type PlanInputDeviceBase = {
   budgetExempt: boolean;
   /** Producer-resolved device reachability; absence is not a planner state. */
   available: boolean;
-  stepCommandPending?: boolean;
   stepCommandStatus?: SteppedLoadCommandStatus;
   // No binary pending-command pair. Every consumer that decides on in-flight
   // binary command state asks `PendingBinaryCommandStore`
@@ -987,7 +986,7 @@ export type PlanDeviceCarriedKey =
   | 'lastUpdated' | 'managed' | 'measuredPowerObservedAtMs' | 'name'
   | 'nextStepCommandRetryAtMs' | 'planningPowerKw' | 'powerCapable'
   | 'previousStepId' | 'priority' | 'reportedStepId' | 'reportedStepObservedAtMs'
-  | 'reportedStepPowerW' | 'selectedStepId' | 'stateOfCharge' | 'stepCommandPending'
+  | 'reportedStepPowerW' | 'selectedStepId' | 'stateOfCharge'
   | 'stepCommandRetryCount' | 'stepCommandStatus' | 'targets';
 
 /**

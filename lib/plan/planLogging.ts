@@ -34,6 +34,7 @@ import {
   toPlanRemainingSheddableDevice,
 } from './planRemainingSheddableLoad';
 import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 export type { PlanCapacityStateSummary } from '../power/capacityStateSummary';
 
@@ -322,7 +323,7 @@ function isActionableShortfallCandidate(device: DevicePlanDevice): boolean {
 
 function hasPendingCommand(device: DevicePlanDevice): boolean {
   return device.binaryCommandPending === true
-    || device.stepCommandPending === true
+    || isSteppedLoadCommandInFlight(device.stepCommandStatus)
     || device.pendingTargetCommand !== undefined;
 }
 
@@ -330,7 +331,7 @@ function hasPendingInputCommand(
   device: PlanInputDevice,
   isBinaryCommandPending: (deviceId: string) => boolean,
 ): boolean {
-  return isBinaryCommandPending(device.id) || device.stepCommandPending === true;
+  return isBinaryCommandPending(device.id) || isSteppedLoadCommandInFlight(device.stepCommandStatus);
 }
 
 function isBlockedByCooldown(device: DevicePlanDevice): boolean {
@@ -379,7 +380,6 @@ export function buildPlanDetailSignature(plan: DevicePlan): string {
       modePreparation: d.modePreparation,
       shedAction: d.shedAction,
       commandAuthority: d.control.commandAuthority,
-      stepCommandPending: d.stepCommandPending ?? null,
       stepCommandStatus: d.stepCommandStatus ?? null,
       pendingTargetDesired: d.pendingTargetCommand?.desired ?? null,
       pendingTargetRetryCount: d.pendingTargetCommand?.retryCount ?? null,

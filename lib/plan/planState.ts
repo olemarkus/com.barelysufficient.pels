@@ -271,7 +271,7 @@ export type OvershootTrackedPlanDevice = Pick<
   | 'currentState'
   | 'expectedPowerKw'
   | 'binaryCommandPending'
-  | 'stepCommandPending'
+  | 'stepCommandStatus'
   | 'reason'
 >
   // Overshoot attribution compares measured draw between plans, so only a device

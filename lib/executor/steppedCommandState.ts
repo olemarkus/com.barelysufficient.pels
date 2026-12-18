@@ -8,7 +8,7 @@ import {
 import { getLogger } from '../logging/logger';
 import { PELS_TARGET_STEP_CAPABILITY_ID } from '../../packages/shared-domain/src/steppedLoadSyntheticCapabilities';
 import type { SteppedReportedStepStore } from '../observer/steppedReportedStep';
-import type { MarkSteppedLoadDesiredStepIssuedParams } from '../ports/steppedCommand';
+import { isSteppedLoadCommandInFlight, type MarkSteppedLoadDesiredStepIssuedParams } from '../ports/steppedCommand';
 import type {
   SteppedLoadCommandStatus,
 } from '../../packages/contracts/src/types';
@@ -26,10 +26,6 @@ export const STEPPED_LOAD_COMMAND_STALE_MS = CONTROL_COMMAND_CONFIRMATION_MS;
 
 const logger = getLogger('executor/stepped-load');
 
-/** In flight: issued and not yet settled, whether or not the device acknowledged it. */
-export const isSteppedLoadCommandInFlight = (status: SteppedLoadCommandStatus | undefined): boolean => (
-  status === 'pending' || status === 'acknowledged'
-);
 
 export type SteppedLoadDesiredRuntimeState = {
   capabilityId: typeof PELS_TARGET_STEP_CAPABILITY_ID;

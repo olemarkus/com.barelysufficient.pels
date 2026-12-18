@@ -224,7 +224,7 @@ describe('running stepped loads jump on the full room, and later devices on the 
   ] as const)('retains an outstanding target through $status with $available kW available', ({ status, available }) => {
     const dev = runningDevice({
       desiredStepId: '4', lastDesiredStepId: '4', previousStepId: '1',
-      stepCommandPending: status === 'pending', stepCommandStatus: status,
+      stepCommandStatus: status,
       lastStepCommandIssuedAt: Date.now() - 10_000, nextStepCommandRetryAtMs: Date.now() + 60_000,
     });
     const cycle = cycleFor(dev, available);

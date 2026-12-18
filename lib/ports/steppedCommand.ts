@@ -1,5 +1,11 @@
 import type { SteppedDeviceLimitChange } from './deviceLimitEvents';
 import type { CurrentActionReceipt } from './steppedLoadWrite';
+import type { SteppedLoadCommandStatus } from '../../packages/contracts/src/types';
+
+/** In flight: issued and not yet settled, whether or not the device acknowledged it. */
+export const isSteppedLoadCommandInFlight = (status: SteppedLoadCommandStatus | undefined): boolean => (
+  status === 'pending' || status === 'acknowledged'
+);
 
 /** A stepped command issued through the actuator, including its acknowledgement policy. */
 export type MarkSteppedLoadDesiredStepIssuedParams = {

@@ -22,14 +22,13 @@ describe('planner execution boundary', () => {
     expect(decision.commands).not.toHaveProperty('plannedState');
     const frozen = JSON.stringify(plan);
     const ordinarySession = {
-      hasPriorStepCommand: false, stepCommandPending: false,
+      hasPriorStepCommand: false,
       unansweredStepCommands: { kind: 'none' as const },
     };
     const step = decision.commands.steppedLoad;
     const before = buildExecutableSteppedLoadDevice(step, undefined, decision.stepBaseline, ordinarySession);
     const during = buildExecutableSteppedLoadDevice(step, undefined, decision.stepBaseline, {
       ...ordinarySession,
-      stepCommandPending: true,
       command: { stepId: requestedStepId, status: 'pending', retryCount: 1 },
     });
     expect(before?.matchingCommandAttempt).toBeNull();

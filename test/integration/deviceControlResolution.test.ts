@@ -26,6 +26,7 @@ import {
   buildTargetPowerReachabilityState, type TargetPowerConfigWithReachability,
 } from '../../lib/device/targetPowerReachability';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { isSteppedLoadCommandInFlight } from '../../lib/ports/steppedCommand';
 
 const savedProfile: SteppedLoadProfile = {
   steps: [
@@ -248,7 +249,7 @@ describe('device owner control resolution', () => {
 
     const desired = store.getDesired('heater');
     expect(desired).toMatchObject({ stepId: 'medium', status: 'success', retryCount: 0 });
-    expect(store.isStepCommandPending('heater')).toBe(false);
+    expect(isSteppedLoadCommandInFlight(store.getDesired('heater')?.status)).toBe(false);
     expect(resolveSteppedCommandAttempt(desired, projected.steppedLoadProfile!, 'medium', nowMs + 30 * 60 * 1000)).toBeNull();
   });
 

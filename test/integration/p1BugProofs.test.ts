@@ -107,7 +107,6 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     syncLivePlanStateAfterTargetActuation: vi.fn(),
     getSteppedLoadCommandSession: () => ({
       hasPriorStepCommand: false,
-      stepCommandPending: false,
       unansweredStepCommands: { kind: 'none' as const },
     }),
     pendingBinaryCommandStore: createPendingBinaryCommandStore(state.pendingBinaryCommands, fixedConfirmationWindows),

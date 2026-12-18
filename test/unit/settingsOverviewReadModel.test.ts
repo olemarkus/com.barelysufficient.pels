@@ -378,7 +378,7 @@ describe('settingsOverviewReadModel', () => {
   });
 
   it('exposes resolved presentation without control axes, targets or plan reasons', () => {
-    const device = steppedPlanDevice({ reportedStepId: 'low', desiredStepId: 'max', stepCommandPending: true });
+    const device = steppedPlanDevice({ reportedStepId: 'low', desiredStepId: 'max', stepCommandStatus: 'pending' });
     const wire = buildDeviceCard(device, absentTemperature);
     expect(wire.status.cardKind).toBe('stepped');
     expect(wire.status.rail?.activeIndex).toBe(1);
@@ -495,7 +495,7 @@ describe('settingsOverviewReadModel', () => {
   it('says the charger is reducing while it moves down to the held step', () => {
     const device = steppedPlanDevice({
       isEvCharger: true, currentState: 'on', currentDrawKw: 3, plannedState: 'shed',
-      reportedStepId: 'max', selectedStepId: 'max', desiredStepId: 'low', stepCommandPending: true,
+      reportedStepId: 'max', selectedStepId: 'max', desiredStepId: 'low', stepCommandStatus: 'pending',
       reason: { code: PLAN_REASON_CODES.capacity, shortfallKw: 6 },
       steppedFairnessHold: { limitedDeviceCount: 2 },
     });
@@ -569,7 +569,7 @@ describe('settingsOverviewReadModel', () => {
     // confirmed ladder, so the probe target is not one of its steps. Show where
     // the charger is, not a turn-off it never received.
     const device = steppedPlanDevice({ isEvCharger: true, currentState: 'on', plannedState: 'keep',
-      reportedStepId: 'medium', selectedStepId: 'max', desiredStepId: 'max', stepCommandPending: true });
+      reportedStepId: 'medium', selectedStepId: 'max', desiredStepId: 'max', stepCommandStatus: 'pending' });
     const confirmed = { steps: device.steppedLoadProfile.steps.filter((step) => step.id !== 'max') };
     const wire = buildOverviewDeviceCard(device, {
       ...overviewReadModelWiring(),
@@ -589,7 +589,7 @@ describe('settingsOverviewReadModel', () => {
     // A Flow that never reports the level back leaves the card saying "Increasing
     // to Max" for as long as PELS keeps asking. Say what to check instead.
     const flowBacked = steppedPlanDevice({ currentState: 'on', plannedState: 'keep',
-      reportedStepId: 'low', selectedStepId: 'low', desiredStepId: 'max', stepCommandPending: true });
+      reportedStepId: 'low', selectedStepId: 'low', desiredStepId: 'max', stepCommandStatus: 'pending' });
     const unanswered = (device: DevicePlanDevice, dryRun = false, unused: 'none' | 'held_by_flow' | 'not_set_up' = 'none') => buildOverviewDeviceCard(device, {
       ...overviewReadModelWiring(),
       ...absentTemperature, dryRun, nowMs: 0,

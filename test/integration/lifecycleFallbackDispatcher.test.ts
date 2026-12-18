@@ -1015,7 +1015,6 @@ describe('LifecycleFallbackDispatcher', () => {
         getSteppedLoadCommandSession: () => ({
           command,
           hasPriorStepCommand: command !== undefined,
-          stepCommandPending: command !== undefined,
           unansweredStepCommands: { kind: 'none' },
         }),
       }),
@@ -1076,7 +1075,6 @@ describe('LifecycleFallbackDispatcher', () => {
       getSteppedLoadCommandSession: () => ({
         command: { stepId: 'high', status: 'pending', retryCount: 2, nextRetryAtMs: Date.now() + 60_000 },
         hasPriorStepCommand: true,
-        stepCommandPending: true,
         unansweredStepCommands: { kind: 'none' },
       }),
     }));

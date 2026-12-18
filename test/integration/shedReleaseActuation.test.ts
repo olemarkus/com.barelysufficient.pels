@@ -81,7 +81,6 @@ const sessionWithCommand = (
   getSteppedLoadCommandSession: () => ({
     command,
     hasPriorStepCommand: true,
-    stepCommandPending: command.status === 'pending',
     unansweredStepCommands: { kind: 'none' },
   }),
 });

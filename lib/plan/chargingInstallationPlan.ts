@@ -94,7 +94,7 @@ function planSwitchOnlyInstallation(device: PlanInputDevice, members: readonly P
   const {
     steppedLoadProfile, selectedStepId: _selected, planningPowerKw: _planning, reportedStepId: _reported,
     desiredStepId: _desired, previousStepId: _previous, targetPowerClaimNeeded: _claim,
-    lastStepCommandIssuedAt: _issued, nextStepCommandRetryAtMs: _nextRetry, stepCommandPending: _pending,
+    lastStepCommandIssuedAt: _issued, nextStepCommandRetryAtMs: _nextRetry,
     stepCommandStatus: _status, stepCommandRetryCount: _retries, ...base
   } = withoutInstallationDraw;
   const available = members.filter((member) => member.available);

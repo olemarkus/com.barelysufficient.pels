@@ -5,6 +5,7 @@ import type { DeviceLimitChange, DeviceLimitEvent } from '../ports/deviceLimitEv
 import type { ExecutorCommandContext } from './executorCommandContext';
 import type { ObserverDeviceRead } from './executorDeviceRead';
 import { hasTargetCommand } from './executablePlan';
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 type ActiveDeviceLimit = {
   atMs: number;
@@ -125,6 +126,6 @@ function readReleasedStep(
 ): string | undefined {
   if (!hasPlannedStep(commands) || commands.steppedLoad.stepDirection !== 'any'
     || commands.steppedLoad.plannedShedTarget
-    || ctx.getSteppedLoadCommandSession(commands.id).stepCommandPending) return undefined;
+    || isSteppedLoadCommandInFlight(ctx.getSteppedLoadCommandSession(commands.id).command?.status)) return undefined;
   return observed.reportedStepId === controls.level ? observed.reportedStepId : undefined;
 }

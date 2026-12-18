@@ -273,8 +273,6 @@ export type ExecutableSteppedLoadCommandSession = {
   initializationAssumedStepId?: string;
   hasPriorStepCommand: boolean;
   reportedStepId?: string;
-  /** Commanded-axis: a step command is issued and not yet settled. */
-  stepCommandPending: boolean;
   /** Earliest time for another discretionary step command on this manual Flow device. */
   flowStepRetryAtMs?: number;
   /** Retry backoff for a rung whose Flow trigger was rejected. */
