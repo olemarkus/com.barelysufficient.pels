@@ -213,10 +213,6 @@ export const HOMEY_EXPORT_PRICE_TERMS = 'homey_export_price_terms';
 // thermostat (`lib/home/modeTargetOwnershipStore.ts`). Internal runtime
 // recovery state; the settings UI never reads it.
 export const MODE_TARGET_OWNERSHIP_STATE = 'mode_target_ownership_state';
-// Where a Flow's temporary temperature was stored before device overrides had a
-// key per device. Read only, until its entries have ended
-// (`lib/overrides/deviceOverrides.ts`).
-export const TEMPORARY_TEMPERATURE_TARGETS = 'temporary_temperature_targets';
 // Curtailment-surplus refute ladder: {holdLevel, holdUntilMs, importLatchUntilMs},
 // written on verification transitions only (crash-loop resilience).
 export const CURTAILMENT_HOLD_STATE = 'curtailment_hold_state';

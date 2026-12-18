@@ -35,11 +35,7 @@
  *
  * A key that is missing, unreadable or malformed means no override: what PELS
  * would otherwise decide is the baseline every other path already falls back to.
- *
- * Earlier versions stored a Flow's temporary temperature in one map,
- * `temporary_temperature_targets`, where it lasted at most a day. An entry there
- * still counts for a device whose own key holds nothing, so an upgrade does not
- * cut one short. Nothing writes that map any more.
+ * An ended override's key is removed at the next override write.
  */
 import {
   DEVICE_OVERRIDE_PREFIX,
@@ -53,26 +49,9 @@ import {
 import type { SettingsPort } from '../ports/homeyRuntime';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import { getDebugEmitter } from '../logging/logger';
-import { TEMPORARY_TEMPERATURE_TARGETS } from '../utils/settingsKeys';
 import { readTemperatureControlModesSetting } from '../utils/temperatureControlModesSetting';
 
 const emitOverrideDebug = getDebugEmitter('overrides', 'settings');
-
-// How long the older map's entries could last. An ended override's key is kept
-// this long, so that it keeps hiding an entry in that map for the same device.
-const LEGACY_MAX_MS = 24 * 60 * 60_000;
-
-function readLegacyTemperature(
-  settings: Pick<SettingsPort, 'get'>,
-  deviceId: string,
-): DeviceOverride | null {
-  const map = settings.get(TEMPORARY_TEMPERATURE_TARGETS);
-  if (map === null || typeof map !== 'object' || Array.isArray(map)) return null;
-  const entry: unknown = (map as Record<string, unknown>)[deviceId];
-  if (entry === null || typeof entry !== 'object') return null;
-  const { targetC, untilMs } = entry as Record<string, unknown>;
-  return parseDeviceOverride({ untilMs, setting: { type: 'temperature', targetC } });
-}
 
 /** The device's override while it is in force, or `null`. */
 export function readActiveDeviceOverride(
@@ -81,20 +60,13 @@ export function readActiveDeviceOverride(
   nowMs: number,
 ): DeviceOverride | null {
   try {
-    const stored = parseDeviceOverride(settings.get(deviceOverrideKey(deviceId)));
-    return resolveActiveOverride(settings, deviceId, stored, nowMs);
+    return inForce(parseDeviceOverride(settings.get(deviceOverrideKey(deviceId))), nowMs);
   } catch {
     return null;
   }
 }
 
-function resolveActiveOverride(
-  settings: Pick<SettingsPort, 'get'>,
-  deviceId: string,
-  stored: DeviceOverride | null,
-  nowMs: number,
-): DeviceOverride | null {
-  const override = stored ?? readLegacyTemperature(settings, deviceId);
+function inForce(override: DeviceOverride | null, nowMs: number): DeviceOverride | null {
   return override !== null && isDeviceOverrideInForce(override, nowMs) ? override : null;
 }
 
@@ -114,7 +86,7 @@ export function readDeviceOverrideForWrite(
     } else if (stored === null) {
       return { state: 'unavailable' };
     }
-    return { state: 'ready', active: resolveActiveOverride(settings, deviceId, stored, nowMs) };
+    return { state: 'ready', active: inForce(stored, nowMs) };
   } catch {
     return { state: 'unavailable' };
   }
@@ -150,14 +122,14 @@ function temperatureControlAllows(settings: Pick<SettingsPort, 'get' | 'getKeys'
   return modes.state === 'resolved' ? modes.modes[deviceId] !== 'external' : null;
 }
 
-/** Remove keys whose override ended long enough ago that nothing reads them. */
+/** Remove keys whose override has ended: nothing reads them any more. */
 function dropEndedOverrides(settings: SettingsPort, nowMs: number): void {
   const keyList = readSettingsKeyList(settings);
   if (keyList.status === 'unavailable') return;
   for (const key of keyList.keys) {
     if (!isDeviceOverrideKey(key)) continue;
     const override = parseDeviceOverride(settings.get(key));
-    if (override !== null && override.untilMs <= nowMs - LEGACY_MAX_MS) settings.unset(key);
+    if (override !== null && !isDeviceOverrideInForce(override, nowMs)) settings.unset(key);
   }
 }
 

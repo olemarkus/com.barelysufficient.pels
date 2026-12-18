@@ -108,39 +108,18 @@ describe('device overrides', () => {
     expect(readActiveTemperatureOverride(settings, 'heater', NOW_MS)).toBeNull();
   });
 
-  it('removes a key a day after its override ended, and keeps the rest', () => {
+  it('removes the keys of ended overrides at the next write, and keeps the rest', () => {
     const settings = createSettings({
       'device_override.old': { untilMs: NOW_MS - DAY_MS, setting: temperature(18) },
-      'device_override.recent': { untilMs: NOW_MS - HOUR_MS, setting: temperature(18) },
+      'device_override.ended': { untilMs: NOW_MS, setting: temperature(18) },
       'device_override.running': { untilMs: NOW_MS + HOUR_MS, setting: temperature(18) },
     });
 
     startDeviceOverride(settings, 'heater', { setting: temperature(23), minutes: 30 }, NOW_MS);
 
     expect([...settings.store.keys()].sort()).toEqual([
-      'device_override.heater', 'device_override.recent', 'device_override.running',
+      'device_override.heater', 'device_override.running',
     ]);
-  });
-
-  describe('a temporary temperature stored by an earlier version', () => {
-    const legacy = { temporary_temperature_targets: { heater: { targetC: 24, untilMs: NOW_MS + HOUR_MS } } };
-
-    it('still counts until it ends', () => {
-      const settings = createSettings(legacy);
-
-      expect(readActiveTemperatureOverride(settings, 'heater', NOW_MS)).toEqual({ targetC: 24, untilMs: NOW_MS + HOUR_MS });
-      expect(readActiveDeviceOverride(settings, 'heater', NOW_MS + HOUR_MS)).toBeNull();
-    });
-
-    it('gives way to the device\'s own key, including one that ended it', () => {
-      const settings = createSettings(legacy);
-
-      expect(endDeviceOverride(settings, 'heater', NOW_MS)).toBe('written');
-      expect(readActiveDeviceOverride(settings, 'heater', NOW_MS)).toBeNull();
-
-      startDeviceOverride(settings, 'heater', { setting: temperature(20), minutes: 10 }, NOW_MS);
-      expect(readActiveTemperatureOverride(settings, 'heater', NOW_MS)?.targetC).toBe(20);
-    });
   });
 });
 
