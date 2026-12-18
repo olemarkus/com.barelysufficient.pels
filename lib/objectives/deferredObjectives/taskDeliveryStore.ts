@@ -11,12 +11,13 @@ import { isSupersededSavedRun } from './planHistoryMeteredRun';
 import { createPlanHistoryStore } from './planHistoryStore';
 import { deliveryCheckpointKey, type TaskDeliveryCheckpoint, type TaskDeliveryStore } from './taskDeliveryTracker';
 import { isTaskDeliveryEvidence } from './taskDeliveryValidation';
+import { isDeferredObjectiveKind } from '../types';
 
 const IMPORT_MARK = 'task_delivery_from_history';
 
 const isObservedTarget = (value: unknown): value is NonNullable<TaskDeliveryCheckpoint['observed']> => (
   isUnknownRecord(value) && isFiniteNumber(value.targetValue)
-  && (value.objectiveKind === 'temperature' || value.objectiveKind === 'ev_soc' || value.objectiveKind === 'energy')
+  && isDeferredObjectiveKind(value.objectiveKind)
 );
 
 function hasCheckpointIdentity(

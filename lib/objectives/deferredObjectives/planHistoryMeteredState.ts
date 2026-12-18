@@ -25,6 +25,7 @@ import type { InProgressRecord } from './planHistoryInProgressState';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { MAX_REVISIONS_PER_ENTRY } from './planHistoryRevisions';
 import { PROGRESS_SAMPLES_PER_ENTRY_CAP } from './planHistoryProgressSamples';
+import { isDeferredObjectiveKind } from '../types';
 
 /**
  * What the run set out to need, as saved with its in-progress delivery.
@@ -94,7 +95,7 @@ const isCompletionTime = (value: unknown, row: Record<string, unknown>): boolean
 const isCompletion = (completion: unknown, row: Record<string, unknown>): boolean => {
   if (!completion || typeof completion !== 'object') return false;
   const value = completion as Record<string, unknown>;
-  return (value.objectiveKind === 'temperature' || value.objectiveKind === 'ev_soc' || value.objectiveKind === 'energy')
+  return isDeferredObjectiveKind(value.objectiveKind)
     && isFiniteNumber(value.targetValue)
     && isCompletionTime(value.metAtMs, row)
     && (value.metReason === null || isMetReason(value.metReason))
@@ -152,7 +153,7 @@ const isSamplePair = (pair: unknown): boolean => (
 
 const isCapturedRun = (raw: unknown): raw is CapturedRun => {
   if (!isUnknownRecord(raw)) return false;
-  return (raw.objectiveKind === 'temperature' || raw.objectiveKind === 'ev_soc' || raw.objectiveKind === 'energy')
+  return isDeferredObjectiveKind(raw.objectiveKind)
     && isFiniteNumber(raw.initialEnergyNeededKWh) && raw.initialEnergyNeededKWh >= 0
     && typeof raw.usedDeadlineReserve === 'boolean'
     && typeof raw.hasDeliveryContribution === 'boolean'

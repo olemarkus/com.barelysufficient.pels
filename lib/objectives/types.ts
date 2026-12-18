@@ -22,6 +22,10 @@ export type {
 export type ObjectiveProgressDirection = ObjectiveProfileProgressDirection;
 export type ObjectiveProgressDirectionRead = ObjectiveProgressDirection | 'unknown';
 
+export const isDeferredObjectiveKind = (value: unknown): value is DeferredObjectiveSettingsKind => (
+  value === 'temperature' || value === 'ev_soc' || value === 'energy'
+);
+
 // A battery level and an amount of energy delivered only ever rise; only a
 // temperature can be driven down (a cooling thermostat).
 export const resolveObjectiveProgressDirection = (params: {
