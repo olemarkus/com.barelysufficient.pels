@@ -112,8 +112,11 @@ const openWithPragmas = (location: string): DatabaseSync => {
       storeLogger.error({ event: 'userdata_database_wal_unavailable', location, journalMode });
       db.exec('PRAGMA synchronous = FULL');
     }
-    // A 2 MB page cache — small on purpose, it counts against the same RSS ceiling.
-    db.exec('PRAGMA cache_size = -2048');
+    // A 256 KiB page cache. Every page it holds counts against the app's memory
+    // ceiling for the life of the process, while a page it misses is a read from
+    // the operating system's file cache. Reads and writes go by whole values of
+    // one key, so a larger cache buys nothing the file cache does not.
+    db.exec('PRAGMA cache_size = -256');
     db.exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID');
     return db;
   } catch (error) {
