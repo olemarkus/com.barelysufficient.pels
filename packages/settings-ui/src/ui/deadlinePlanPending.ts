@@ -1,9 +1,5 @@
 import type { DeadlineLabels } from '../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
 import {
-  resolveBuildingPlanChipTone,
-  resolvePausedPricesOffChipTone,
-  resolvePausedUnmanagedChipTone,
-  resolvePausedUnpluggedChipTone,
   SMART_TASK_LIST_STATUS_CHIP_VARIANT,
   resolveReportedCarChargeLimit,
   type DeadlineLiveState,
@@ -31,7 +27,8 @@ import { findCurrentPriceRow, normalizeCombinedPrices } from './combinedPrices.t
 // Pending heroes share the hero chip ordering `[kind, state, …]`. The state
 // chip uses the same shared label map as the live hero so the three Smart-
 // task surfaces (list / hero / device card) never disagree on chip copy.
-export const resolvePendingLiveState = (reason: DeadlinePlanPendingReason): DeadlineLiveState => {
+export const resolvePendingLiveState = (reason: DeadlinePlanPendingReason) => {
+  if (reason === 'temperature_hold') return 'paused_temperature_hold';
   if (reason === 'device_in_sub_home') return 'unavailable';
   if (reason === 'invalid_session') return 'paused_unplugged';
   if (reason === 'device_unmanaged') return 'paused_unmanaged';
@@ -39,30 +36,18 @@ export const resolvePendingLiveState = (reason: DeadlinePlanPendingReason): Dead
   return 'building_plan';
 };
 
-// Pending-hero state chip tone, routed through the shared pending-tone
-// resolvers the list card also reads (via `SMART_TASK_LIST_STATUS_CHIP_VARIANT`)
-// so the "Building plan…" / "Paused — unplugged" pill never shows a different
-// colour on the list and the detail surface. The pending hero only ever
-// resolves to `building_plan` or one of the paused states via
-// `resolvePendingLiveState`; the broader `DeadlineLiveState` union (`active` /
-// `queued` / `ok`) doesn't reach this resolver in practice, so the fallback
-// simply mirrors the `building_plan` tone. Per
-// `feedback_layering_resolution_in_producer.md` this consumer just calls the
-// flat shared-domain helpers — it never branches on the underlying state.
-export const pendingChipTone = (liveState: DeadlineLiveState): SmartTaskChipTone => {
-  if (liveState === 'unavailable') return SMART_TASK_LIST_STATUS_CHIP_VARIANT.unavailable;
-  if (liveState === 'paused_unplugged') return resolvePausedUnpluggedChipTone();
-  if (liveState === 'paused_unmanaged') return resolvePausedUnmanagedChipTone();
-  if (liveState === 'paused_prices_off') return resolvePausedPricesOffChipTone();
-  return resolveBuildingPlanChipTone();
-};
+export const pendingChipTone = (liveState: Exclude<DeadlineLiveState, 'active' | 'ok'>): SmartTaskChipTone => (
+  SMART_TASK_LIST_STATUS_CHIP_VARIANT[liveState]
+);
 
 export const resolvePendingReason = (
-  activePlan: Pick<ResolvedDeferredObjectiveActivePlanV1, 'diagnosticReasonCode' | 'pendingReason'> | null,
+  activePlan: Pick<
+    ResolvedDeferredObjectiveActivePlanV1, 'diagnosticReasonCode' | 'pendingReason' | 'controlPause'
+  > | null,
 ): DeadlinePlanPendingReason => (
-  activePlan && isWaitingForSmartTaskPlan(activePlan) ? 'not_yet_planned'
+  activePlan?.controlPause ?? (activePlan && isWaitingForSmartTaskPlan(activePlan) ? 'not_yet_planned'
     : resolveCurrentSmartTaskPendingReason(activePlan?.diagnosticReasonCode)
-      ?? resolveSmartTaskPendingReason(activePlan?.pendingReason)
+      ?? resolveSmartTaskPendingReason(activePlan?.pendingReason))
 );
 
 export const currentSessionPendingReason = (

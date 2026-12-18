@@ -154,6 +154,16 @@ describe('buildSmartTasksWidgetPayload', () => {
     });
   });
 
+  test('a temperature hold suppresses the current booking on the device widget', () => {
+    const input = buildInput({ dev: buildPlan({}) });
+    input.activePlans.plansByDeviceId.dev!.controlPause = 'temperature_hold';
+    expect(buildSmartTaskDeviceView(input, 'dev').active).toMatchObject({
+      statusId: 'paused_temperature_hold',
+      run: { kind: 'none_ahead' },
+      row: { whyLabel: 'A temperature hold takes priority over this task.', chart: null, planMetaLabel: null },
+    });
+  });
+
   test('shows permitted idle energy with measured progress and no cached schedule', () => {
     const relay = buildPlan({
       objectiveKind: 'energy',

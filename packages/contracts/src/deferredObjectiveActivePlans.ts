@@ -473,6 +473,8 @@ type ResolvedDeferredObjectiveActivePlanBase = Omit<
   DeferredObjectiveActivePlanV1,
   'progressDirection' | 'objectiveKind'
 > & {
+  /** Live control state only. The saved forecast survives a hold. */
+  controlPause?: 'temperature_hold';
   /** Planned progress credited to a user sharing one physical schedule with other goals. */
   creditedKWh?: number;
   shortfallKWh?: number;
@@ -524,6 +526,7 @@ export type OverviewDeferredObjectiveActivePlan = Pick<
   'latest' | 'diagnosticReasonCode' | 'pending' | 'pendingReason' | 'deviceName' | 'deadlineAtMs' | 'carChargeLimit'
   | 'liveCompletion' | 'targetValue'
 > & {
+  controlPause?: ResolvedDeferredObjectiveActivePlanV1['controlPause'];
   progressDirection?: ResolvedDeferredObjectiveActivePlanV1['progressDirection'];
 };
 

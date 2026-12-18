@@ -15,6 +15,7 @@ import {
   MISSING_CAPACITY_BODY,
   MISSING_CAPACITY_HEADLINE,
   deviceUnmanagedResolver,
+  temperatureHoldResolver,
   notYetPlannedCopy,
   overviewDeviceRecourse,
   priceFeatureDisabledCopy,
@@ -205,6 +206,7 @@ const KIND_INVARIANT_LIVE_STATE_CHIP_LABELS = {
   queued: 'On track',
   unavailable: SMART_TASK_LIST_STATUS_LABELS.unavailable,
   // Reachable on any kind: the owner can stop managing a heater too.
+  paused_temperature_hold: SMART_TASK_LIST_STATUS_LABELS.paused_temperature_hold,
   paused_unmanaged: SMART_TASK_LIST_STATUS_LABELS.paused_unmanaged,
   // Kind-agnostic too: Respond to prices is one switch for the home.
   paused_prices_off: SMART_TASK_LIST_STATUS_LABELS.paused_prices_off,
@@ -272,6 +274,7 @@ const DEADLINE_LABELS: Record<DeferredObjectiveSettingsKind, DeadlineLabels> = {
       // so a future diagnostic can't leak EV-specific copy onto a heater.
       device_in_sub_home: separateMeterUnavailableResolver,
       device_unmanaged: deviceUnmanagedResolver,
+      temperature_hold: temperatureHoldResolver,
       // Cold-start `missing_capacity` collapses to a single user-facing line —
       // headline + metaLine combined parse as `PENDING_REASON_MISSING_CAPACITY_COPY`
       // ("Learning energy use — PELS learns how much energy each degree takes …").
@@ -358,6 +361,7 @@ const DEADLINE_LABELS: Record<DeferredObjectiveSettingsKind, DeadlineLabels> = {
       missing_capacity: EV_DEVICE_DATA_MISSING,
       device_in_sub_home: separateMeterUnavailableResolver,
       device_unmanaged: deviceUnmanagedResolver,
+      temperature_hold: temperatureHoldResolver,
     },
     unavailableByReason: {
       no_current_reading: {
@@ -416,6 +420,7 @@ const DEADLINE_LABELS: Record<DeferredObjectiveSettingsKind, DeadlineLabels> = {
       missing_capacity: ENERGY_DEVICE_DATA_MISSING,
       device_in_sub_home: separateMeterUnavailableResolver,
       device_unmanaged: deviceUnmanagedResolver,
+      temperature_hold: temperatureHoldResolver,
     },
     unavailableByReason: {
       no_current_reading: {

@@ -77,5 +77,6 @@ export const resolveSmartTaskRowFacts = (
 // A cached revision can outlive the plan's command authority or the device's
 // willingness to draw. Its bookings no longer describe when delivery is due.
 export const smartTaskScheduleNoLongerGoverns = (statusId: SmartTaskListStatusId): boolean => (
-  statusId === 'unavailable' || statusId === 'paused_unmanaged' || statusId === 'device_idle'
+  statusId === 'paused_temperature_hold' || statusId === 'unavailable'
+  || statusId === 'paused_unmanaged' || statusId === 'device_idle'
 );

@@ -65,7 +65,7 @@ export type DeadlinesListCard = {
   // the device's current value is unknown. Resolved at the producer so the
   // view layer never branches on the device kind for unit formatting.
   currentValueLine: string | null;
-  // The task's live cause beside the target, short form ("Car stops at 70%",
+  // The task's live cause below the target, short form ("Car stops at 70%",
   // "Device stopped taking power."): the same cause the widget and the detail
   // hero name, from `resolveSmartTaskLiveCause`.
   liveCauseLine: string | null;
@@ -200,10 +200,10 @@ const Card = ({ card }: { card: DeadlinesListCard }) => {
         {card.currentValueLine !== null && (
           <span class="deadline-list-card__current">{card.currentValueLine}</span>
         )}
-        {card.liveCauseLine !== null && (
-          <span class="deadline-list-card__current">{card.liveCauseLine}</span>
-        )}
       </div>
+      {card.liveCauseLine !== null && (
+        <span class="deadline-list-card__current">{card.liveCauseLine}</span>
+      )}
       <dl class="deadline-list-card__when">
         {card.firstActionAtMs !== null && (
           <div class="deadline-list-card__when-row">

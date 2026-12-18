@@ -6,6 +6,10 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { toResolvedActivePlan } from '../../../packages/shared-domain/src/deferredActivePlanResolvedView';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
+import { resolveEffectivePlanStatus } from '../../../packages/shared-domain/src/smartTaskCopy/listStatus';
+import {
+  isDeviceExclusionPaused, isSmartTaskPricePaused,
+} from '../../../packages/shared-domain/src/smartTaskCopy/pendingReasons';
 import type { ChargingContinuityPreference } from './priorityAllocation';
 import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 import type { DeferredObjectiveRosterRead } from './objectiveStore';
@@ -92,13 +96,19 @@ export function assembleActivePlansUiView(
   reports: readonly UserPlanReport[],
   history: Pick<DeferredObjectivePlanHistoryRecorder, 'getInProgressTrajectory'> | undefined,
   readDeliveredEnergy: DeliveredEnergyReader,
+  hasTemperatureHold: (deviceId: string) => boolean,
 ): ResolvedDeferredObjectiveActivePlansV2 {
   const plansByDeviceId = Object.fromEntries(reports.map(({ plan, run, identity, credit }) => {
     const trajectory = history?.getInProgressTrajectory(plan.deviceId, run) ?? null;
     const resolved = toResolvedActivePlan(
       plan, (id, deadline) => readDeliveredEnergy(id, deadline, identity), trajectory,
     );
-    return [plan.deviceId, credit ? { ...resolved, ...credit } : resolved];
+    const paused = !isDeviceExclusionPaused(plan) && !isSmartTaskPricePaused(plan)
+      && hasTemperatureHold(plan.deviceId)
+      && (!plan.latest || resolveEffectivePlanStatus(plan.latest.planStatus, plan) !== 'satisfied');
+    return [plan.deviceId, paused || credit
+      ? { ...resolved, ...credit, ...(paused && { controlPause: 'temperature_hold' as const }) }
+      : resolved];
   }));
   return { version: 2, plansByDeviceId };
 }

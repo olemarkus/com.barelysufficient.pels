@@ -1,3 +1,4 @@
+import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { callApi, getHomeyClient } from './homey.ts';
 import { type SettingsUiBootstrap } from '../../../contracts/src/settingsUi/bootstrap.ts';
 import { type SettingsUiDevicesPayload } from '../../../contracts/src/settingsUi/devices.ts';
@@ -595,6 +596,7 @@ const subscribeToRuntimeRefresh = (): boolean => {
       void refresh();
     }, DEADLINE_PLAN_REFRESH_DEBOUNCE_MS);
   };
+  homey.on(DEFERRED_OBJECTIVE_ACTIVE_PLANS_UPDATED_EVENT, scheduleRefresh);
   homey.on('plan_updated', scheduleRefresh);
   homey.on('devices_updated', scheduleRefresh);
   homey.on('prices_updated', scheduleRefresh);

@@ -94,7 +94,10 @@ export function requireDeferredObjectivePlanHistoryRecorder(
 
 type GoalReportContext = Pick<AppContext,
   'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder' | 'deviceControlSettings'
-> & { readUserObjectiveStore(): UserObjectiveReader };
+> & {
+  readUserObjectiveStore(): UserObjectiveReader;
+  observedTemperatureModeUpdates: Pick<AppContext['observedTemperatureModeUpdates'], 'hasTemperatureHold'>;
+};
 
 export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeof userPlanReports>[0]) {
   const roster = readDeferredObjectiveRoster(ctx.readUserObjectiveStore());
@@ -102,6 +105,7 @@ export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeo
     (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId));
   return assembleActivePlansUiView(
     reports, ctx.deferredObjectivePlanHistoryRecorder, requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,
+    (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
   );
 }
 
@@ -110,15 +114,19 @@ export function createDeferredObjectiveActivePlanRecorder(
 ): DeferredObjectiveActivePlanRecorder {
   const store = createActivePlanStore(ctx.getUserdataDatabase());
   importLegacyActivePlans(ctx.homey.settings, store);
+  const publish = (): void => emitDeferredObjectiveActivePlansUpdatedForApp(
+    ctx.homey, readUserPlanView(ctx, recorder.getPlanningSnapshot()),
+    (message, error) => ctx.error(message, error),
+  );
   const recorder = new DeferredObjectiveActivePlanRecorder({
-    ...createActivePlanPersistence(store, () => emitDeferredObjectiveActivePlansUpdatedForApp(
-      ctx.homey,
-      // The view the bootstrap serves (`AppSmartTaskPayloads`), so the
-      // WebView applies a push exactly as it applies the bootstrap.
-      readUserPlanView(ctx, recorder.getPlanningSnapshot()),
-      (message, error) => ctx.error(message, error),
-    )),
+    ...createActivePlanPersistence(store, publish),
     onRevisionWritten: (event) => ctx.deferredObjectivePlanRevisionBus.publish(event),
+  });
+  // A temperature hold changes control without necessarily changing a saved revision.
+  ctx.observedTemperatureModeUpdates.onTemperatureHoldChanged((deviceId) => {
+    if (recorder.getActivePlan(deviceId)) {
+      void Promise.resolve().then(publish).catch((error) => ctx.error('Failed to publish Smart task hold', error));
+    }
   });
   return recorder;
 }

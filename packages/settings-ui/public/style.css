@@ -7506,6 +7506,7 @@ body:has(#budget-redesign-adjust-view .budget-redesign-actions) .toast {
  * value; tabular-nums keeps the digits aligned across cards in the list.
  */
 .deadline-list-card__current {
+  grid-column: 1 / 2;
   color: var(--muted);
   font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;

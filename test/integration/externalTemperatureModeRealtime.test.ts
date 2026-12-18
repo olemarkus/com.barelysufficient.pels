@@ -344,6 +344,53 @@ describe('external temperature changes reach the mode through observation', () =
       expect(targetFor(app)?.manualTemperatureHold).toBeUndefined();
     });
 
+    const startWithTask = async (policy: string) => {
+      mockHomeyInstance.settings.set('price_optimization_enabled', true);
+      seedHourlyFlowPricesForTests(Date.UTC(2026, 8, 8), Array.from({ length: 24 }, () => 70));
+      const app = await start(policy);
+      const deadlineAtMs = Date.now() + 6 * 60 * 60_000;
+      expect(app.createDeferredObjective(deviceId, {
+        kind: 'temperature', enforcement: 'soft', targetTemperatureC: 25, deadlineAtMs,
+      })).toEqual({ ok: true });
+      await rebuildWithPower(app, 1000);
+      mockHomeyInstance.api.clearRealtimeEvents();
+      const checkPause = (paused: boolean) => {
+        const view = app.getDeferredObjectiveActivePlansUiPayload();
+        const plan = view?.plansByDeviceId[deviceId];
+        expect(plan?.deadlineAtMs).toBe(deadlineAtMs);
+        expect(plan?.controlPause).toBe(paused ? 'temperature_hold' : undefined);
+        const pushed = mockHomeyInstance.api._realtimeEvents
+          .filter(({ event }) => event === 'deferred_objective_active_plans_updated').at(-1);
+        expect(pushed?.data).toMatchObject({ plansByDeviceId: { [deviceId]: { deadlineAtMs } } });
+        const field = ['plansByDeviceId', deviceId, 'controlPause'];
+        if (paused) expect(pushed?.data).toHaveProperty(field, 'temperature_hold');
+        else expect(pushed?.data).not.toHaveProperty(field);
+        mockHomeyInstance.api.clearRealtimeEvents();
+      };
+      return { app, checkPause };
+    };
+
+    it('reports a timed override starting and expiring on the next plan build', async () => {
+      const { app, checkPause } = await startWithTask('mode');
+      mockHomeyInstance.settings.set(`device_override.${deviceId}`, {
+        setting: { type: 'temperature', targetC: 26 }, untilMs: Date.now() + 90_000,
+      });
+      await rebuildWithPower(app, 1000);
+      checkPause(true);
+      await rebuildWithPower(app, 1000);
+      checkPause(false);
+    });
+
+    it('publishes the live task pause and its release without changing the deadline', async () => {
+      const { checkPause } = await startWithTask('hold_until_change');
+      emitDeviceUpdate(update(27));
+      await drainPending();
+      checkPause(true);
+      mockHomeyInstance.settings.set('temperature_control_modes', { [deviceId]: 'mode' });
+      await drainPending();
+      checkPause(false);
+    });
+
     it('keeps a manual temperature when a Smart task is set and accepts later adjustments', async () => {
       const app = await startHoldPolicy();
       emitDeviceUpdate(update(26));

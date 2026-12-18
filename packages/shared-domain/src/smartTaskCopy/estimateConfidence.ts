@@ -45,7 +45,7 @@ export const formatSmartTaskListConfidenceChipLabel = (
   learning: boolean,
 ): string | null => {
   if (statusId === 'cannot_meet' || statusId === 'on_track' || statusId === 'unavailable'
-    || statusId === 'device_idle') return null;
+    || statusId === 'paused_temperature_hold' || statusId === 'device_idle') return null;
   if (!learning) return null;
   return formatConfidenceChipLabel(confidence);
 };

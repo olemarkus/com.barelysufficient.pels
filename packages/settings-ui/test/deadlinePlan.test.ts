@@ -4770,6 +4770,26 @@ describe('pending hero producer wiring', () => {
     expect(renderInput.pending.hero.metaLine).toBe(SMART_TASK_SUB_HOME_UNAVAILABLE);
   });
 
+  it('shows a temperature hold instead of claiming the cached plan runs now', () => {
+    const now = new Date(2026, 0, 1, 13);
+    const deadline = atLocalHour(now, 6);
+    const bootstrap = buildBootstrap(heaterObjectiveSettings(deadline, 22), buildHeaterActivePlan({
+      now, deadline, plannedHourOffsets: [0, 1], plannedKWhPerHour: 2,
+    }));
+    bootstrap.deferredObjectiveActivePlans!.plansByDeviceId.heater!.controlPause = 'temperature_hold';
+    expect(resolveRenderInput({
+      bootstrap, deviceId: 'heater', nowMs: now.getTime(),
+      devices: heaterDevices({ temperature: heaterTemperature(18, 20), planningPowerKw: 2 }),
+      prices: pricesPayload(hourlyPrices(now, [100, 101, 102, 103, 104, 105])),
+    })).toMatchObject({
+      status: 'pending',
+      pending: {
+        actionMode: 'edit_and_clear',
+        hero: { headline: 'Smart task paused', metaLine: 'A temperature hold takes priority over this task.' },
+      },
+    });
+  });
+
   it('lets an un-managed diagnostic override a committed cached revision', () => {
     // Mid-plan un-manage is the primary scenario: the recorder keeps
     // `pending: false` and the cached `latest`, refreshing only the reason

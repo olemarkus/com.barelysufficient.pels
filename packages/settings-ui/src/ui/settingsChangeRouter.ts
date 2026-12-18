@@ -470,7 +470,10 @@ export const handleDeferredObjectiveRosterUpdated = (): void => reloadObjectiveR
  */
 export const handleDeferredObjectiveActivePlansUpdated = (payload: unknown): void => {
   invalidateDeferredObjectiveHistoryRead();
-  applyDeferredObjectiveActivePlansPush(payload);
+  const holdChanged = applyDeferredObjectiveActivePlansPush(payload);
+  if (holdChanged && isPanelVisible('#deadlines-panel')) {
+    runLoggedTask(refreshDeadlinesList(), 'Failed to refresh deadlines list', 'smartTaskHoldChanged');
+  }
   // A run that ended can extend or break a miss streak on the Overview row.
   refreshPlanHistoryIfVisible();
 };

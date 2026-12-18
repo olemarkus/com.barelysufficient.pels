@@ -147,6 +147,19 @@ describe('resolveDeadlinesListCards', () => {
     expect(cards).toEqual([]);
   });
 
+  it('replaces the start time with the hold reason until temperature control resumes', () => {
+    const plans = buildActivePlans([buildPlan({})]);
+    const settings = buildObjectiveSettings({ dev_a: enabledTemperatureEntry });
+    const card = () => resolveDeadlinesListCards(plans, settings, devices, T0)[0];
+    plans.plansByDeviceId.dev_a!.controlPause = 'temperature_hold';
+    expect(card()).toMatchObject({
+      statusId: 'paused_temperature_hold', firstActionAtMs: null,
+      liveCauseLine: 'A temperature hold takes priority over this task.',
+    });
+    delete plans.plansByDeviceId.dev_a!.controlPause;
+    expect(card()).toMatchObject({ statusId: 'queued', firstActionAtMs: T0 + 3 * HOUR_MS, liveCauseLine: null });
+  });
+
   it('assigns building_plan status for pending plans with no latest revision', () => {
     const cards = resolveDeadlinesListCards(
       buildActivePlans([buildPlan({ pending: true, latest: null })]),

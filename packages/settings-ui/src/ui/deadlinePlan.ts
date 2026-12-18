@@ -327,6 +327,7 @@ export type DeadlineRenderInput =
 
 const hasPendingPlanReason = (plan: ResolvedDeferredObjectiveActivePlanV1): boolean => (
   plan.pending
+    || plan.controlPause !== undefined
     || isDeviceExclusionPaused(plan)
     || isWaitingForSmartTaskPlan(plan)
     || resolveCurrentSmartTaskPendingReason(plan.diagnosticReasonCode) !== null
