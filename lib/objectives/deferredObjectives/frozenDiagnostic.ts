@@ -114,7 +114,6 @@ export const buildFrozenDiagnostic = (
     ...buildKnownEnergyFields({ objective, profileEnergy }),
     horizonBucketCount: frozenRead.hours.length,
     ...(liveStepsUnavailable ? { liveStepsUnavailable: true as const } : {}),
-    horizonPlan,
   };
 };
 

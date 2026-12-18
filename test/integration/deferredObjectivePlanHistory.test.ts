@@ -112,11 +112,12 @@ const makeHorizon = (
 });
 
 const makeDiag = (
-  { completion: accepted, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
+  { completion: accepted, deadlineAtMs, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
     deviceId: string; deadlineAtMs: number; completion?: TaskEvaluation['completion'];
+    horizonPlan?: ReturnType<typeof makeHorizon>;
   },
 ): DeferredObjectiveDiagnostic => {
-  const diag = {
+  const { horizonPlan, ...diag } = {
     deviceName: 'Water Heater',
     objectiveId: `${overrides.deviceId}:temperature`,
     objectiveKind: 'temperature' as const,
@@ -136,7 +137,7 @@ const makeDiag = (
     currentDrawKw: null,
     horizonPlan: makeHorizon(),
     ...overrides,
-  } as DeferredObjectiveDiagnostic;
+  } as DeferredObjectiveDiagnostic & { horizonPlan?: ReturnType<typeof makeHorizon> };
   const { currentValue, targetValue } = diag;
   const untrusted = ['objective_progress_stale', 'objective_missing_temperature', 'objective_invalid_session',
     'objective_missing_device', 'objective_invalid_deadline'].includes(diag.reasonCode);
@@ -149,19 +150,14 @@ const makeDiag = (
       direction: progress.direction, thermalEvidence: { kind: 'none' } })
     : { kind: 'inactive' as const });
   const evaluation: TaskEvaluation = overrides.evaluation ?? {
-    ...inactiveTaskEvaluation(diag.deviceId, overrides.deadlineAtMs, targetValue),
+    ...inactiveTaskEvaluation(diag.deviceId, deadlineAtMs, targetValue),
     progress, completion,
     // As the producer does, a plan is allocated only from known progress
     // (`buildAllocatedTaskEvaluation`): an untrusted reading cannot plan.
-    planning: progress.kind === 'known' && diag.horizonPlan !== undefined && diag.trajectory.kind === 'resolved'
+    planning: progress.kind === 'known' && horizonPlan !== undefined && diag.trajectory.kind === 'resolved'
       && diag.trajectory.status !== 'invalid'
-      ? { kind: 'allocated', plan: diag.horizonPlan }
+      ? { kind: 'allocated', plan: horizonPlan }
       : { kind: 'inactive' },
-    permissions: {
-      budgetExempt: diag.budgetExemptApplied === true,
-      limitLowerPriority: diag.limitLowerPriorityApplied === true,
-      pauseLowerPriority: diag.pauseLowerPriorityApplied === true,
-    },
     targetControl: diag.objectiveKind === 'temperature'
       ? { kind: 'temperature', value: targetValue }
       : { kind: 'none' },
@@ -767,7 +763,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     // with no temperature or percent column.
     const energyDiag = (
       deliveredKWh: number,
-      overrides: Partial<Pick<DeferredObjectiveDiagnostic, 'trajectory' | 'horizonPlan'>> = {},
+      overrides: Pick<Partial<Parameters<typeof makeDiag>[0]>, 'trajectory' | 'horizonPlan'> = {},
     ): DeferredObjectiveDiagnostic => {
       return makeDiag({
         objectiveKind: 'energy',

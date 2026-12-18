@@ -1,3 +1,4 @@
+import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 // SDK-boundary e2e for an energy smart task: "deliver 6 kWh to the water heater
 // between 22:00 and 06:00" on a heater switched by a plain relay, with no
 // temperature reading and no battery level. The Flow that creates the task runs
@@ -177,7 +178,7 @@ const runScenario = (tankFullAfterKWh: number, meterOnlyHourOfDay: number | null
     recorder.observe(diag ? [diag] : [], nowMs);
     const decision = diag ? applyDeferredObjectiveAdmission([diag.evaluation], [device]).get(DEVICE_ID) : undefined;
     relayOn = decision?.kind === 'planned';
-    finalStatus = diag?.horizonPlan?.status;
+    finalStatus = readDiagnosticPlan(diag)?.status;
 
     // The energy the element actually delivers until the next cycle.
     const stepKWh = relayOn && deliveredKWh < tankFullAfterKWh

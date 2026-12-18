@@ -19,7 +19,7 @@ import { buildPolicyHorizonInputs } from './taskPricePlanning';
 import {
   resolvePriceHorizonAvailableUpToMs, type DeferredObjectivePriorityReservation,
 } from './policyHorizon';
-import { NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
+import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
 import { captureTaskProgress, taskPermissionsForObjective } from './taskEvaluationProducer';
 import {
@@ -45,7 +45,6 @@ export type CurrentDeviceAction = DeviceAction & Required<Pick<DeviceAction, 'ta
 export type GroupedGoalReport = {
   objective: StoredObjectiveEntry;
   diagnostic: DeferredObjectiveDiagnostic;
-  evaluation: TaskEvaluation;
   projection?: Allocated['goals'][number];
 };
 
@@ -152,7 +151,7 @@ function assessGoal(
   const waiting = progress ? buildWaitingForPlanDiagnostic(base, objective, progress, 'replanning')
     : withUnavailableTrajectory(base, 'objective_missing_device');
   const evaluation = { ...waiting.evaluation, permissions: NO_TASK_PERMISSIONS };
-  const report: GroupedGoalReport = { objective, evaluation, diagnostic: { ...waiting, evaluation } };
+  const report: GroupedGoalReport = { objective, diagnostic: { ...waiting, evaluation } };
   const { goalIdentity } = objective;
   if (!goalIdentity || !device || !progress || progress.reasonCode) return { report };
   const satisfied = isTaskSatisfied(progress.completion);
@@ -215,10 +214,10 @@ function deviceClaims(
   report: TaskEvaluationReport, task: CoordinatedDeferredObjective, readers: TaskEvaluationReaders,
   nowMs: number, reservationEndMs: number,
 ): GroupResult {
-  const { grouped, evaluation } = report;
+  const { grouped, diagnostic: { evaluation } } = report;
   if (!grouped?.allocation || !task.reservationEligible) return { report, reservations: [], loadAccountedFor: false };
   const { deviceId, device } = task;
-  const suppressed = grouped.goals.every(({ objective, evaluation: goal }) => (
+  const suppressed = grouped.goals.every(({ objective, diagnostic: { evaluation: goal } }) => (
     isTaskSatisfied(goal.completion) || readers.isReservationSuppressed(
       deviceId, objective.deadlineAtMs, objective.preparation, objective.goalIdentity,
     )
@@ -244,9 +243,9 @@ function waitingForPlan(
   reason: GroupedDeviceReport['reason'],
 ): GroupResult {
   const goals = assessed.map(({ report }) => report);
-  const { evaluation, diagnostic } = goals.find((item) => item.objective === task.objective)!;
+  const { diagnostic } = goals.find((item) => item.objective === task.objective)!;
   return {
-    report: { evaluation, diagnostic, grouped: { kind: 'waiting', reason, goals } },
+    report: { diagnostic, grouped: { kind: 'waiting', reason, goals } },
     reservations: [], loadAccountedFor: false,
   };
 }

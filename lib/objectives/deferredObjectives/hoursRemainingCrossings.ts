@@ -62,7 +62,7 @@ function observeCrossing(
   diagnostic: DeferredObjectiveDiagnostic, nowMs: number,
   state: ReturnType<typeof restoreLatches>, bus: DeferredObjectiveHoursRemainingBus,
 ): boolean {
-  const { deviceId, deadlineAtMs, run } = diagnostic;
+  const { deviceId, evaluation: { deadlineAtMs }, run } = diagnostic;
   const goalId = run?.goalId ?? deviceId;
   const hoursRemaining = Math.max(0, Math.ceil((deadlineAtMs - nowMs) / HOUR_MS));
   const legacy = state.legacy.get(deviceId);

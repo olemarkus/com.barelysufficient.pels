@@ -25,7 +25,7 @@ export const emitDeferredObjectiveLifecycleTransitions = (
       continue;
     }
     seen.add(diagnostic.deviceId);
-    const deadlineAtMs = diagnostic.deadlineAtMs;
+    const deadlineAtMs = diagnostic.evaluation.deadlineAtMs;
     if (deadlineAtMs !== null && nowMs >= deadlineAtMs) {
       onDeadlineReached?.(diagnostic.deviceId, deadlineAtMs, nowMs);
     } else {

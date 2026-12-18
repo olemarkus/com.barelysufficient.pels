@@ -114,7 +114,6 @@ export type DeferredObjectiveDiagnostic = import('./goalRun').RunScope & {
   // Reporting-only device ceiling in the same unit, capped by a known car limit.
   // Energy sizing, allocation and completion always use the requested targetValue.
   reachableTargetValue: number;
-  deadlineAtMs: number;
   deadlineLocalTime: string;
   energyNeededKWh: number | null;
   // Mean-based estimate (no variance buffer). Pairs with the buffered
@@ -174,7 +173,6 @@ export type DeferredObjectiveDiagnostic = import('./goalRun').RunScope & {
   // log-visibility flag: admission and every other consumer treat the diagnostic
   // identically; `expectedStepId` is null while it is set.
   liveStepsUnavailable?: true;
-  horizonPlan?: DeferredObjectiveHorizonPlan;
   // Batch-allocation provenance. The recorder persists the context on fresh
   // revisions and may replace (rather than floor-merge) a lower-priority
   // commitment when higher-priority claims changed its future schedule.
@@ -196,27 +194,11 @@ export type DeferredObjectiveDiagnostic = import('./goalRun').RunScope & {
   releasesIdleBookings?: true;
   /** This reopened task's new bookings fit around all committed tasks. */
   restoresIdleBookings?: true;
-  // True only while the current bucket is a planned bucket for a smart task whose "exempt
-  // from budget" rescue permission is active. Admission consumes this flat flag to set the
-  // device's existing `budgetExempt` for that bucket; idle/background cycles stay normal.
-  budgetExemptApplied?: boolean;
-  // True when the "limit lower-priority devices" rescue permission is granted (mode
-  // 'always'). Admission consumes this flat flag to engage the device's boost while the
-  // task is in its planned hours, so the existing escalation/shedding machinery claims
-  // capacity from lower-priority devices. Producer resolves it; consumers don't re-derive.
-  limitLowerPriorityApplied?: boolean;
-  // True when the "pause lower-priority devices" rescue permission is granted (mode
-  // 'always'). Admission consumes this flat flag to set the device's `reservesStartupPower`
-  // while the task is in its planned hours. Unlike `limitLowerPriorityApplied`, this does
-  // NOT engage boost and sheds nobody — the plan layer holds the device's lowest-active-step
-  // power back from lower-priority devices' admission until it starts. Producer resolves it;
-  // consumers don't re-derive.
-  pauseLowerPriorityApplied?: boolean;
 };
 
 /** Expired tasks remain observable for finalization, but no longer govern a device or publish live status. */
 export const isDeferredObjectiveExpired = (diagnostic: DeferredObjectiveDiagnostic, nowMs: number): boolean => (
-  diagnostic.deadlineAtMs <= nowMs
+  diagnostic.evaluation.deadlineAtMs <= nowMs
 );
 
 /**

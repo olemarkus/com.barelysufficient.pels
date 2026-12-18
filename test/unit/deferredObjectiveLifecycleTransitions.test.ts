@@ -1,7 +1,9 @@
+import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { emitDeferredObjectiveLifecycleTransitions } from '../../lib/objectives/deferredObjectives';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
 
-const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
+const baseDiagnostic = ({ deadlineAtMs = 1_700_000_000_000, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
+  deadlineAtMs?: number;
   deviceId: string;
   trajectory: DeferredObjectiveDiagnostic['trajectory'];
 }): DeferredObjectiveDiagnostic => ({
@@ -13,7 +15,7 @@ const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
   reasonCode: overrides.reasonCode ?? 'objective_invalid_deadline',
   currentValue: 50,
   targetValue: 55,
-  deadlineAtMs: overrides.deadlineAtMs ?? 1_700_000_000_000,
+  evaluation: inactiveTaskEvaluation(overrides.deviceId, deadlineAtMs, 55),
   deadlineLocalTime: '07:00',
   energyNeededKWh: 1.5,
   kWhPerUnitBanded: 0.3,

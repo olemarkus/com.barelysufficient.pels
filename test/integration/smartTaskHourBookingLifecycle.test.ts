@@ -1,3 +1,4 @@
+import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { noReservationSuppression } from '../helpers/deferredObjectiveWiringFixtures';
 // What an hour the forecast left no room in means to the device, driven across
 import { noDeviceExclusion, noDeliveredEnergy, noStallEvidence } from '../helpers/deferredObjectiveWiringFixtures';
@@ -304,9 +305,9 @@ const runScenario = (startC: number): { cycles: Cycle[]; finalTempC: number } =>
     cycles.push({
       hod,
       price: priceForHourOfDay(hod),
-      currentBookedKWh: diag?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh ?? 0,
-      claim: diag?.horizonPlan?.currentHourClaim ?? 'none',
-      priceDeferrable: diag?.horizonPlan?.coveredByCheaperPeriods === true,
+      currentBookedKWh: readDiagnosticPlan(diag)?.currentBucket?.plannedUsefulEnergyKWh ?? 0,
+      claim: readDiagnosticPlan(diag)?.currentHourClaim ?? 'none',
+      priceDeferrable: readDiagnosticPlan(diag)?.coveredByCheaperPeriods === true,
       kind: decision?.kind ?? 'none',
       releaseIntent: decision?.releaseIntent,
       kWh,

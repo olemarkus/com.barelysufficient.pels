@@ -220,9 +220,9 @@ const buildPlanRevisionEvent = (
 };
 
 const buildHoursRemainingDiagnostic = (
-  overrides: Partial<DeferredObjectiveDiagnostic> & {
+  { deadlineAtMs, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
     deviceId: string;
-    deadlineAtMs: number | null;
+    deadlineAtMs: number;
   },
 ): DeferredObjectiveDiagnostic => ({
   deviceName: 'Garage charger',
@@ -232,6 +232,7 @@ const buildHoursRemainingDiagnostic = (
   trajectory: { kind: 'resolved', status: 'on_track' } as const,
   reasonCode: 'objective_progress_stale' as const,
   targetValue: 80,
+  evaluation: inactiveTaskEvaluation(overrides.deviceId, deadlineAtMs, 80),
   currentValue: 60,
   deadlineLocalTime: '07:00',
   energyNeededKWh: 4,

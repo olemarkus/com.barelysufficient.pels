@@ -1,3 +1,4 @@
+import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { fixtureListStatus } from '../helpers/activePlanFixtures';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
@@ -268,7 +269,7 @@ const task = (diagnostics: DeferredObjectiveDiagnostic[], id: string) => {
   if (!diagnostic) throw new Error(`Missing diagnostic for ${id}`);
   return diagnostic;
 };
-const plannedKWh = (diagnostic: DeferredObjectiveDiagnostic) => diagnostic.horizonPlan?.plannedUsefulEnergyKWh ?? 0;
+const plannedKWh = (diagnostic: DeferredObjectiveDiagnostic) => readDiagnosticPlan(diagnostic)?.plannedUsefulEnergyKWh ?? 0;
 
 
 describe('task delivery evidence at the device boundary', () => {

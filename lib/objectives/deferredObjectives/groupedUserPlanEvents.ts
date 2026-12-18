@@ -38,7 +38,7 @@ function readUserPlan(
   if (!isGroupedDevicePlan(plan)) {
     return matchesCommittedGoalRevision(plan, diagnostic) ? plan : undefined;
   }
-  const { deadlineAtMs, goalRevision, run, objectiveKind, targetValue } = diagnostic;
+  const { evaluation: { deadlineAtMs }, goalRevision, run, objectiveKind, targetValue } = diagnostic;
   if (!goalRevision || !run) return undefined;
   const latest = readCommittedUserRevision(plan, goalRevision.key, run.historyRunId);
   if (!latest) return undefined;

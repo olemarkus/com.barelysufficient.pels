@@ -39,7 +39,7 @@ export const deviceSupportsLimitLowerPriority = (device: GateDevice): boolean =>
  * budget, and the startup reservation is priority-relative by construction). A
  * NEW limit grant is dropped when the device is not stepped-load eligible. It is
  * NOT paired with `exemptFromBudget`: the runtime honours the limit grant alone
- * (`limitLowerPriorityApplied` keys on it alone, `freshDiagnostic.ts`), and the
+ * (`taskPermissionsForObjective` reads each grant independently), and the
  * Flow card writes limit-only grants verbatim.
  *
  * Eligibility here depends on the device's control capability. Allocation

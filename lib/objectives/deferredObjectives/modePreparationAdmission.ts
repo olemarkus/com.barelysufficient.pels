@@ -1,8 +1,7 @@
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import type { PreparedModeTarget } from '../../../packages/planner-types/src/temperatureSetpoints';
 import type { DeferredAdmissionDecision } from './admission';
-import { resolvedTrajectoryStatus } from './diagnosticTypes';
-import type { TaskEvaluationReport } from './taskEvaluationCoordinator';
+import { resolvedTrajectoryStatus, type DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { TaskEvaluation } from './taskEvaluation';
 import { isTaskSatisfied } from './taskCompletion';
 
@@ -34,11 +33,11 @@ function claimEnd(evaluation: TaskEvaluation, nowMs: number): number | undefined
 
 /** Preparation only asks a heater with standing authority for a higher setpoint. */
 export function resolveModePreparationAdmission(
-  report: TaskEvaluationReport,
+  diagnostic: DeferredObjectiveDiagnostic,
   device: PlanInputDevice | undefined,
   nowMs: number,
 ): ModePreparationAdmission | undefined {
-  const { diagnostic, evaluation } = report;
+  const { evaluation } = diagnostic;
   if (!diagnostic.preparation || evaluation.targetControl.kind !== 'temperature'
     || !device?.control.commandAuthority || !device.control.managed || device.externalOffHoldActive) return undefined;
   const { scheduleId, atMs, mode, occurrenceKey } = diagnostic.preparation;

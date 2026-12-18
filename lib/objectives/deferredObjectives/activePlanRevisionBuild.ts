@@ -9,7 +9,7 @@
  * Behaviour is identical to the previous in-file definitions — moved verbatim.
  */
 import { sameTaskAllocationContext } from './taskCapacityContext';
-import { allocatedTaskPlan } from './taskEvaluation';
+import { allocatedTaskPlan, plannedTaskPlan } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
 import type {
   DeferredObjectivePlanInterval,
@@ -136,7 +136,7 @@ export const buildSignatureFromDiagnostic = (diag: DeferredObjectiveDiagnostic):
   buildObjectiveSignature({
     objectiveKind: diag.objectiveKind,
     targetValue: diag.targetValue,
-    deadlineAtMs: diag.deadlineAtMs,
+    deadlineAtMs: diag.evaluation.deadlineAtMs,
     enforcement: diag.enforcement,
     progressDirection: diag.progressDirection,
     rescue: diag.rescue,
@@ -292,7 +292,7 @@ export const createPlanFromDiagnostic = (
     objectiveKind: diag.objectiveKind,
     ...(diag.preparation ? { preparation: diag.preparation } : {}),
     targetValue: diag.targetValue,
-    deadlineAtMs: diag.deadlineAtMs,
+    deadlineAtMs: diag.evaluation.deadlineAtMs,
     startedAtMs: nowMs,
     pending: true,
     pendingReason: resolvePendingReason(diag),
@@ -674,7 +674,7 @@ export const resolveCommitment = (
 export function withDepartureTailOverlay(
   plan: DeferredObjectiveActivePlanV1, diag: DeferredObjectiveDiagnostic,
 ): DeferredObjectiveActivePlanV1 {
-  const next = diag.horizonPlan?.departureTail;
+  const next = plannedTaskPlan(diag.evaluation)?.departureTail;
   if (!next || plan.departureTail?.kind === next.kind) return plan;
   if (plan.departureTail?.kind === 'scheduled' && next.kind === 'lost') return { ...plan, departureTail: next };
   return plan;

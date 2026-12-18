@@ -209,7 +209,8 @@ describe('bounded delivery intervals', () => {
 
 describe('live status overlay', () => {
   const diagnostic = partialDouble<DeferredObjectiveDiagnostic>({
-    deviceId: 'dev', deadlineAtMs: 3_600_000, reasonCode: 'planned_with_margin',
+    deviceId: 'dev', reasonCode: 'planned_with_margin',
+    evaluation: inactiveTaskEvaluation('dev', 3_600_000, 65),
     trajectory: { kind: 'resolved', status: 'on_track' },
   });
   const blocked = (cause: TaskDeliveryCause): TaskDeliveryEvidence => ({

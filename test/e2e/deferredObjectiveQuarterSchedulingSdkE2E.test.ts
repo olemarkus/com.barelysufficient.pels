@@ -1,3 +1,4 @@
+import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 // SDK-boundary inputs (stored source prices, measured device state and clock)
 // drive the real price owner, task bridge, allocator, recorder and admission.
 // Like deferredObjectiveColdStartSdkE2E, the device fixture is the projection of
@@ -270,7 +271,7 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
     scenario.restart();
     scenario.publishPrices([4, 5, 6]);
     const bridge = scenario.cycle(15);
-    expect(bridge.diagnostic?.horizonPlan?.frozenRead).toBe(true);
+    expect(readDiagnosticPlan(bridge.diagnostic)?.frozenRead).toBe(true);
     expect(bridge.decision?.kind).toBe('planned');
     expect(bridge.saved?.latest?.hours).toEqual(hours);
     expect(scenario.cycle(30).decision?.kind).toBe('planned');
@@ -302,7 +303,7 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
   it.each(TASK_KINDS)('%s follows separated cheap quarters, survives restart and settles only at :58', (kind) => {
     const scenario = createScenario(kind);
     const first = scenario.cycle(0);
-    expect(first.diagnostic?.horizonPlan?.status).toBe('on_track');
+    expect(readDiagnosticPlan(first.diagnostic)?.status).toBe('on_track');
     expect(first.decision?.kind).toBe('planned');
     const original = first.saved?.latest;
     expect(original?.hours.map(({ startsAtMs, endsAtMs, plannedKWh }) => ({ startsAtMs, endsAtMs, plannedKWh })))
@@ -317,24 +318,24 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
     expect(scenario.cycle(14.999).decision?.kind).toBe('planned');
     const gap = scenario.cycle(15);
     expect(gap.decision?.kind).toBe('idle');
-    expect(gap.diagnostic?.horizonPlan?.frozenRead).toBe(true);
+    expect(readDiagnosticPlan(gap.diagnostic)?.frozenRead).toBe(true);
     expect(scenario.cycle(29.999).decision?.kind).toBe('idle');
     expect(scenario.cycle(30).decision?.kind).toBe('planned');
     scenario.cycle(35);
     scenario.restart();
     const restarted = scenario.cycle(36);
     expect(restarted.decision?.kind).toBe('planned');
-    expect(restarted.diagnostic?.horizonPlan?.frozenRead).toBe(true);
+    expect(readDiagnosticPlan(restarted.diagnostic)?.frozenRead).toBe(true);
     expect(restarted.saved?.latest?.hours).toEqual(original?.hours);
 
     // The last booked quarter ending does not create a new quarter-hour settle.
     const afterLastBooking = scenario.cycle(45);
     expect(afterLastBooking.decision?.kind).toBe('idle');
-    expect(afterLastBooking.diagnostic?.horizonPlan?.frozenRead).toBe(true);
+    expect(readDiagnosticPlan(afterLastBooking.diagnostic)?.frozenRead).toBe(true);
     expect(afterLastBooking.saved?.latest?.revision).toBe(original?.revision);
     expect(scenario.cycle(57).saved?.latest?.revision).toBe(original?.revision);
     const settled = scenario.cycle(58);
-    expect(settled.diagnostic?.horizonPlan?.frozenRead).not.toBe(true);
+    expect(readDiagnosticPlan(settled.diagnostic)?.frozenRead).not.toBe(true);
     expect(settled.saved?.latest?.revision).toBeGreaterThan(original?.revision ?? 0);
     expect(settled.saved?.latest?.revisedAtMs).toBe(START_MS + 58 * MINUTE_MS);
     expect(scenario.cycle(59).saved?.latest?.revision).toBe(settled.saved?.latest?.revision);
@@ -348,7 +349,7 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
     scenario.restart();
     expect(scenario.cycle(119.99).decision?.kind).not.toBe('planned');
     const recovery = scenario.cycle(120);
-    expect(recovery.diagnostic?.horizonPlan).toMatchObject({
+    expect(readDiagnosticPlan(recovery.diagnostic)).toMatchObject({
       frozenRead: true, currentHourClaim: 'claimed', runsOnAvailablePower: true,
     });
     expect(recovery.decision).toMatchObject({
@@ -464,7 +465,7 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
 
     scenario.setPercent(42);
     const settle = scenario.cycle(58);
-    expect(settle.diagnostic?.horizonPlan?.frozenRead).toBe(true);
+    expect(readDiagnosticPlan(settle.diagnostic)?.frozenRead).toBe(true);
     expect(settle.decision).toMatchObject({ kind: 'idle', holdCause: 'departure_interim' });
     expect(settle.saved?.departureTail).toEqual(tail);
     scenario.restart();
@@ -517,10 +518,10 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
     expect(scenario.cycle(15).decision?.kind).toBe('idle');
     const cheap = scenario.cycle(30);
     expect(cheap.decision?.kind).toBe('planned');
-    expect(cheap.diagnostic?.horizonPlan?.frozenRead).toBe(true);
+    expect(readDiagnosticPlan(cheap.diagnostic)?.frozenRead).toBe(true);
     expect(scenario.cycle(45).decision?.kind).toBe('idle');
     const missedSettle = scenario.cycle(58);
-    expect(missedSettle.diagnostic?.horizonPlan?.frozenRead).toBe(true);
+    expect(readDiagnosticPlan(missedSettle.diagnostic)?.frozenRead).toBe(true);
     expect(missedSettle.saved?.latest?.hours).toEqual(original?.hours);
     expect(missedSettle.saved?.latest?.revision).toBe(original?.revision);
   });

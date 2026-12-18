@@ -89,7 +89,6 @@ export const withDeadlineRecovery = (
   const recoveryPlan = adjustCurrentClaim(plan, { kind: 'deadline_recovery' });
   return {
     ...diagnostic,
-    horizonPlan: recoveryPlan,
     evaluation: { ...evaluation, planning: { kind: 'allocated', plan: recoveryPlan } },
   };
 };

@@ -1,3 +1,4 @@
+import { budgetExemptActive, type TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveRescuePermissions } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeferredHoldCause } from '../../../packages/planner-types/src/deferredDecoration';
 import type { DeferredAdmissionDecision } from './admission';
@@ -52,12 +53,12 @@ const decisionFields = (decision: DeferredAdmissionDecision): Pick<SmartTaskCycl
 };
 
 const permissionsInForce = (
-  diagnostic: DeferredObjectiveDiagnostic,
+  evaluation: TaskEvaluation,
 ): Pick<SmartTaskCycleRecord, 'permissionsInForce'> => {
   const applied = [
-    ...(diagnostic.budgetExemptApplied ? ['exemptFromBudget' as const] : []),
-    ...(diagnostic.limitLowerPriorityApplied ? ['limitLowerPriorityDevices' as const] : []),
-    ...(diagnostic.pauseLowerPriorityApplied ? ['pauseLowerPriorityDevices' as const] : []),
+    ...(budgetExemptActive(evaluation) ? ['exemptFromBudget' as const] : []),
+    ...(evaluation.permissions.limitLowerPriority ? ['limitLowerPriorityDevices' as const] : []),
+    ...(evaluation.permissions.pauseLowerPriority ? ['pauseLowerPriorityDevices' as const] : []),
   ];
   return applied.length > 0 ? { permissionsInForce: applied } : {};
 };
@@ -77,5 +78,5 @@ export const buildSmartTaskCycleRecord = (
   kwhPerUnitSource: diagnostic.kwhPerUnitSource,
   kwhPerUnitAcceptedSamples: diagnostic.kwhPerUnitAcceptedSamples,
   ...(diagnostic.liveStepsUnavailable ? { liveStepsUnavailable: true as const } : {}),
-  ...permissionsInForce(diagnostic),
+  ...permissionsInForce(diagnostic.evaluation),
 });

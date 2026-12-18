@@ -1,8 +1,10 @@
+import { budgetExemptActive, plannedTaskPlan } from './taskEvaluation';
+import type { DeferredObjectiveHorizonPlan } from './types';
 import { resolvedTrajectoryStatus } from './diagnosticTypes';
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
 
 const claimFields = (
-  horizonPlan: DeferredObjectiveDiagnostic['horizonPlan'],
+  horizonPlan: DeferredObjectiveHorizonPlan | undefined,
 ): Record<string, unknown> => ({
   // The producer's claim on the current hour, and therefore the admission decision:
   // `claimed` runs the device, `released` stands it down. Whether a claimed hour
@@ -24,7 +26,7 @@ const claimFields = (
 // when no plan was produced. Extracted so the main payload builder stays under
 // the cyclomatic-complexity cap once the new confidence/energy fields land.
 const horizonPlanFields = (
-  horizonPlan: DeferredObjectiveDiagnostic['horizonPlan'],
+  horizonPlan: DeferredObjectiveHorizonPlan | undefined,
 ): Record<string, unknown> => ({
   plannedUsefulEnergyKWh: horizonPlan?.plannedUsefulEnergyKWh ?? null,
   unplannedUsefulEnergyKWh: horizonPlan?.unplannedUsefulEnergyKWh ?? null,
@@ -45,16 +47,14 @@ const horizonPlanFields = (
 // this cycle. Surfaced so a budget-capped `cannot_meet` can be told apart from
 // one where exempt-from-budget was set but never reached/lifted the plan — the
 // signal that was missing when the budget cap could not be distinguished from a
-// physical limit. Producer resolves the flags; this helper only flattens them.
-const rescueFields = (
-  diagnostic: DeferredObjectiveDiagnostic,
-): Record<string, unknown> => ({
-  rescueExemptMode: diagnostic.rescue?.exemptFromBudget ?? 'off',
-  rescueLimitMode: diagnostic.rescue?.limitLowerPriorityDevices ?? 'off',
-  rescuePauseMode: diagnostic.rescue?.pauseLowerPriorityDevices ?? 'off',
-  budgetExemptApplied: diagnostic.budgetExemptApplied ?? false,
-  limitLowerPriorityApplied: diagnostic.limitLowerPriorityApplied ?? false,
-  pauseLowerPriorityApplied: diagnostic.pauseLowerPriorityApplied ?? false,
+// physical limit.
+const rescueFields = ({ rescue, evaluation }: DeferredObjectiveDiagnostic): Record<string, unknown> => ({
+  rescueExemptMode: rescue?.exemptFromBudget ?? 'off',
+  rescueLimitMode: rescue?.limitLowerPriorityDevices ?? 'off',
+  rescuePauseMode: rescue?.pauseLowerPriorityDevices ?? 'off',
+  budgetExemptApplied: budgetExemptActive(evaluation),
+  limitLowerPriorityApplied: evaluation.permissions.limitLowerPriority,
+  pauseLowerPriorityApplied: evaluation.permissions.pauseLowerPriority,
 });
 
 export const buildDeferredObjectiveDebugPayload = (
@@ -105,7 +105,7 @@ export const buildDeferredObjectiveDebugPayload = (
   // whether Steps 1–2 actually let it reach medium/high.
   displayConfidence: diagnostic.displayConfidence,
   kwhPerUnitSource: diagnostic.kwhPerUnitSource,
-  deadlineAtMs: diagnostic.deadlineAtMs,
+  deadlineAtMs: diagnostic.evaluation.deadlineAtMs,
   deadlineLocalTime: diagnostic.deadlineLocalTime,
   horizonBucketCount: diagnostic.horizonBucketCount,
   // Degradation marker: this cycle was served from the frozen committed plan
@@ -115,5 +115,5 @@ export const buildDeferredObjectiveDebugPayload = (
   // class of reason (the config flag looked fine while the applied state differed).
   ...(diagnostic.liveStepsUnavailable === true ? { liveStepsUnavailable: true } : {}),
   ...rescueFields(diagnostic),
-  ...horizonPlanFields(diagnostic.horizonPlan),
+  ...horizonPlanFields(plannedTaskPlan(diagnostic.evaluation)),
 });

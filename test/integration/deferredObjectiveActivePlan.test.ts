@@ -1,3 +1,4 @@
+import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { reservationTask } from '../helpers/reservationTask';
 import { allocationContextFixture } from '../helpers/activePlanFixtures';
 import {
@@ -123,11 +124,12 @@ const makeHorizon = (
 };
 
 const makeDiag = (
-  { completion: accepted, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
+  { completion: accepted, deadlineAtMs, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
     deviceId: string; deadlineAtMs: number; completion?: TaskEvaluation['completion'];
+    horizonPlan?: DeferredObjectiveHorizonPlan;
   },
 ): DeferredObjectiveDiagnostic => {
-  const diag: DeferredObjectiveDiagnostic = {
+  const { horizonPlan, ...diag } = {
     deviceName: 'Water Heater',
     objectiveId: `${overrides.deviceId}:temperature`,
     objectiveKind: 'temperature',
@@ -150,7 +152,7 @@ const makeDiag = (
       makeBucket(4 * HOUR_MS, 1.5),
     ]),
     ...overrides,
-  } as DeferredObjectiveDiagnostic;
+  } as DeferredObjectiveDiagnostic & { horizonPlan?: DeferredObjectiveHorizonPlan };
   const { currentValue, targetValue } = diag;
   const untrusted = ['objective_progress_stale', 'objective_missing_temperature', 'objective_invalid_session',
     'objective_missing_device', 'objective_invalid_deadline'].includes(diag.reasonCode);
@@ -163,17 +165,12 @@ const makeDiag = (
       direction: progress.direction, thermalEvidence: { kind: 'none' } })
     : { kind: 'inactive' as const });
   const evaluation: TaskEvaluation = overrides.evaluation ?? {
-    ...inactiveTaskEvaluation(diag.deviceId, overrides.deadlineAtMs, targetValue),
+    ...inactiveTaskEvaluation(diag.deviceId, deadlineAtMs, targetValue),
     progress, completion,
-    planning: diag.horizonPlan !== undefined && diag.trajectory.kind === 'resolved'
+    planning: horizonPlan !== undefined && diag.trajectory.kind === 'resolved'
       && diag.trajectory.status !== 'invalid'
-      ? { kind: 'allocated', plan: diag.horizonPlan }
+      ? { kind: 'allocated', plan: horizonPlan }
       : { kind: 'inactive' },
-    permissions: {
-      budgetExempt: diag.budgetExemptApplied === true,
-      limitLowerPriority: diag.limitLowerPriorityApplied === true,
-      pauseLowerPriority: diag.pauseLowerPriorityApplied === true,
-    },
     targetControl: diag.objectiveKind === 'temperature'
       ? { kind: 'temperature', value: targetValue }
       : { kind: 'none' },
@@ -219,7 +216,7 @@ const heatingContext = (plans: RecordedDevicePlans, limits: PowerLimitSettings =
 const heatingAllocation = (input: Parameters<typeof makeDiag>[0]) => {
   const diagnostic = makeDiag(input);
   const { objective, allocationContext } = heatingContext(createEmptyActivePlans());
-  const buckets = diagnostic.horizonPlan!.plannedBuckets.map((bucket) => ({
+  const buckets = readDiagnosticPlan(diagnostic)!.plannedBuckets.map((bucket) => ({
     ...bucket, availableStepId: bucket.plannedAdmissionPowerKw === 2 ? 'high' : 'low',
   }));
   const allocation = singletonAllocation(objective, allocationContext, buckets);
@@ -815,7 +812,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       const reservations = buildPriorityReservations(
         {
           ...diagnostic.evaluation,
-          planning: { kind: 'allocated', plan: activePlans === noPlans ? diagnostic.horizonPlan! : frozen },
+          planning: { kind: 'allocated', plan: activePlans === noPlans ? readDiagnosticPlan(diagnostic)! : frozen },
         },
         reservationTask('dev', {
           enabled: true, kind: 'temperature', enforcement: 'soft',

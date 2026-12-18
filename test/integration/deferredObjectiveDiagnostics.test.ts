@@ -1,3 +1,5 @@
+import { allocatedTaskPlan, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
+import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { reservationTask } from '../helpers/reservationTask';
 import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
@@ -1008,11 +1010,11 @@ describe('buildDeferredObjectiveDiagnostics', () => {
           price, moneyPrice: price };
       }),
     });
-    const allocations = diagnostics.map((diagnostic) => diagnostic.horizonPlan?.plannedBuckets
+    const allocations = diagnostics.map((diagnostic) => readDiagnosticPlan(diagnostic)?.plannedBuckets
       .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
       .map((bucket) => (bucket.startMs - NOW_MS) / quarterMs));
     expect(allocations).toEqual([[0, 1], [2, 3]]);
-    expect(diagnostics[0]?.horizonPlan?.plannedBuckets[1]).toMatchObject({
+    expect(readDiagnosticPlan(diagnostics[0])?.plannedBuckets[1]).toMatchObject({
       keepCharging: true, plannedAdmissionPowerKw: 2, plannedUsefulEnergyKWh: 0.5,
     });
   });
@@ -1042,11 +1044,11 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const high = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-1');
     const low = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-2');
     const highHours = new Set(
-      high?.horizonPlan?.plannedBuckets
+      readDiagnosticPlan(high)?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .map((bucket) => Math.floor(bucket.startMs / HOUR_MS) * HOUR_MS),
     );
-    const lowHours = low?.horizonPlan?.plannedBuckets
+    const lowHours = readDiagnosticPlan(low)?.plannedBuckets
       .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
       .map((bucket) => Math.floor(bucket.startMs / HOUR_MS) * HOUR_MS) ?? [];
 
@@ -1058,7 +1060,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
     expect(lowHours.every((hour) => !highHours.has(hour))).toBe(true);
 
-    expect(low?.horizonPlan).toMatchObject({
+    expect(readDiagnosticPlan(low)).toMatchObject({
       floorShortfallCause: 'higher_priority_load', currentHourClaim: 'claimed',
     });
   });
@@ -1087,7 +1089,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
     const low = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-2');
     expect(low && resolvedTrajectoryStatus(low)).toBe('on_track');
-    expect(low?.horizonPlan?.plannedUsefulEnergyKWh).toBeCloseTo(4);
+    expect(readDiagnosticPlan(low)?.plannedUsefulEnergyKWh).toBeCloseTo(4);
   });
 
   it('coordinates a settled lower task when a pending higher task bootstraps its first claim', () => {
@@ -1121,7 +1123,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       computedFromPricesUpTo: deadlineAtMs,
       reason: 'flow_card' as const,
       hours: firstLowHours,
-      energyNeededKWh: firstLow.horizonPlan!.energyNeededKWh,
+      energyNeededKWh: readDiagnosticPlan(firstLow)!.energyNeededKWh,
       planStatus: resolvedTrajectoryStatus(firstLow) ?? 'on_track' as const,
       allocationContext: firstLow.allocationContext,
       devicePriority: 2,
@@ -1164,17 +1166,17 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     // `low` rung, from the start of each booked bucket; the lower task may book
     // only outside those windows, since both rungs together exceed the 1.5 kW rate.
     const highRungKw = 1;
-    const highDrawWindows = coordinatedHigh?.horizonPlan?.plannedBuckets
+    const highDrawWindows = readDiagnosticPlan(coordinatedHigh)?.plannedBuckets
       .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
       .map((bucket) => ({
         startMs: bucket.startMs,
         endMs: bucket.startMs + (bucket.plannedUsefulEnergyKWh / highRungKw) * HOUR_MS,
       })) ?? [];
-    const lowBooked = coordinatedLow?.horizonPlan?.plannedBuckets
+    const lowBooked = readDiagnosticPlan(coordinatedLow)?.plannedBuckets
       .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0) ?? [];
-    expect(first.find((diagnostic) => diagnostic.deviceId === 'ev-1')?.horizonPlan).toBeUndefined();
+    expect(readDiagnosticPlan(first.find((diagnostic) => diagnostic.deviceId === 'ev-1'))).toBeUndefined();
     expect(coordinatedLow?.allocationContext).not.toEqual(firstLow.allocationContext);
-    expect(coordinatedLow?.horizonPlan?.frozenRead).not.toBe(true);
+    expect(readDiagnosticPlan(coordinatedLow)?.frozenRead).not.toBe(true);
     expect(coordinatedLow?.replaceCommitment).toBe(true);
     expect(lowBooked.length).toBeGreaterThan(0);
     expect(lowBooked.every((bucket) => highDrawWindows.every((window) => (
@@ -1235,7 +1237,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       },
     });
     const low = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-2');
-    expect(low?.horizonPlan?.frozenRead).not.toBe(true);
+    expect(readDiagnosticPlan(low)?.frozenRead).not.toBe(true);
     expect(low?.replaceCommitment).toBe(true);
   });
 
@@ -1310,8 +1312,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       ]),
     });
     const lowDiagnostic = diagnostics.find((diagnostic) => diagnostic.deviceId === 'a-low');
-    const lowHours = lowDiagnostic
-      ?.horizonPlan?.plannedBuckets
+    const lowHours = readDiagnosticPlan(lowDiagnostic)?.plannedBuckets
       .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
       .map((bucket) => Math.floor(bucket.startMs / HOUR_MS) * HOUR_MS) ?? [];
 
@@ -1339,8 +1340,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       ]),
     });
     const releasedLow = afterGrace.find((diagnostic) => diagnostic.deviceId === 'a-low');
-    const releasedLowHours = releasedLow
-      ?.horizonPlan?.plannedBuckets
+    const releasedLowHours = readDiagnosticPlan(releasedLow)?.plannedBuckets
       .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
       .map((bucket) => Math.floor(bucket.startMs / HOUR_MS) * HOUR_MS) ?? [];
 
@@ -1386,8 +1386,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const missingHigh = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-1');
     const signedLow = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-2');
 
-    expect(missingHigh?.horizonPlan).toBeUndefined();
-    expect(signedLow?.horizonPlan?.frozenRead).toBe(true);
+    expect(readDiagnosticPlan(missingHigh)).toBeUndefined();
+    expect(readDiagnosticPlan(signedLow)?.frozenRead).toBe(true);
     expect(signedLow?.replaceCommitment).toBeUndefined();
   });
 
@@ -1558,10 +1558,10 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       targetValue: 60,
       energyNeededKWh: 4,
       kWhPerUnitBanded: 0.2,
-      horizonPlan: { currentBucket: { expectedStepId: 'low' } },
+      evaluation: { planning: { kind: 'allocated', plan: { currentBucket: { expectedStepId: 'low' } } } },
       horizonBucketCount: 5,
     });
-    expect(diagnostic?.horizonPlan?.plannedBuckets.every((bucket) => bucket.price === 5)).toBe(true);
+    expect(readDiagnosticPlan(diagnostic)?.plannedBuckets.every((bucket) => bucket.price === 5)).toBe(true);
   });
 
   it('drops the budget attribution for an exempt-from-budget task on a spent budget', () => {
@@ -1652,10 +1652,10 @@ describe('buildDeferredObjectiveDiagnostics', () => {
 
     // With the budget lifted and nothing else contending, the cheap hour plans the
     // high step and carries the whole need.
-    const plannedBuckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
+    const plannedBuckets = readDiagnosticPlan(diagnostic)?.plannedBuckets ?? [];
     expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).not.toBe('cannot_meet');
     expect(plannedBySourceBucket(plannedBuckets, new Date(NOW_MS + HOUR_MS).toISOString())).toBeCloseTo(2);
-    expect(diagnostic?.horizonPlan?.plannedUsefulEnergyKWh).toBeCloseTo(2);
+    expect(readDiagnosticPlan(diagnostic)?.plannedUsefulEnergyKWh).toBeCloseTo(2);
   });
 
   it('uses a committed active-plan schedule instead of moving to newly preferred hours', () => {
@@ -1720,8 +1720,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       activePlans: settledFixture(activePlans, settings),
     }, SERVING_LANE);
 
-    const plannedBuckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
-    expect(diagnostic?.horizonPlan?.currentBucket?.expectedStepId).toBe('low');
+    const plannedBuckets = readDiagnosticPlan(diagnostic)?.plannedBuckets ?? [];
+    expect(readDiagnosticPlan(diagnostic)?.currentBucket?.expectedStepId).toBe('low');
     expect(plannedBySourceBucket(plannedBuckets, new Date(NOW_MS).toISOString())).toBeCloseTo(1);
     expect(plannedBySourceBucket(plannedBuckets, new Date(NOW_MS + HOUR_MS).toISOString())).toBe(0);
     expect(plannedBySourceBucket(plannedBuckets, new Date(NOW_MS + 2 * HOUR_MS).toISOString())).toBeCloseTo(1);
@@ -1785,13 +1785,13 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     // Mid-hour (NOW_MS is :00) ⇒ frozen read: every planned bucket carries a
     // `frozen-` id, i.e. the allocator did NOT run.
     const midHour = run(NOW_MS, SERVING_LANE);
-    const midBuckets = midHour?.horizonPlan?.plannedBuckets ?? [];
+    const midBuckets = readDiagnosticPlan(midHour)?.plannedBuckets ?? [];
     expect(midBuckets.length).toBeGreaterThan(0);
     expect(midBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
 
     // :58 settle window ⇒ allocator re-runs: no `frozen-` ids.
     const settle = run(NOW_MS + 58 * 60 * 1000);
-    const settleBuckets = settle?.horizonPlan?.plannedBuckets ?? [];
+    const settleBuckets = readDiagnosticPlan(settle)?.plannedBuckets ?? [];
     expect(settleBuckets.some((b) => b.id.startsWith('frozen-'))).toBe(false);
   });
 
@@ -1811,11 +1811,11 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       { floorShortfallCause: cause },
       [{ startsAtMs: NOW_MS + 2 * HOUR_MS, endsAtMs: (NOW_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
     );
-    return buildDeferredObjectiveDiagnostics({
+    return readDiagnosticPlan(buildDeferredObjectiveDiagnostics({
       settings,
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
       activePlans: settledFixture(activePlans, settings),
-    }, SERVING_LANE)[0]?.horizonPlan?.currentHourClaim;
+    }, SERVING_LANE)[0])?.currentHourClaim;
   };
 
   it('claims an unbooked frozen hour for a cause that needs every hour', () => {
@@ -1853,12 +1853,12 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     };
     // Expired tasks receive no planning turn. A direct preview still reaches
     // the allocator's deadline check without borrowing the saved commitment.
-    expect(buildDeferredObjectiveDiagnostics(expired)[0]?.horizonPlan).toBeUndefined();
+    expect(readDiagnosticPlan(buildDeferredObjectiveDiagnostics(expired)[0])).toBeUndefined();
     const [diagnostic] = buildDeferredObjectiveDiagnostics(expired, { kind: 'preview', candidateDeviceId: 'ev-1' });
 
-    const buckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
+    const buckets = readDiagnosticPlan(diagnostic)?.plannedBuckets ?? [];
     expect(buckets.some((b) => b.id.startsWith('frozen-'))).toBe(false);
-    expect(diagnostic?.horizonPlan?.currentBucket ?? null).toBeNull();
+    expect(readDiagnosticPlan(diagnostic)?.currentBucket ?? null).toBeNull();
     expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).toBe('cannot_meet');
     expect(diagnostic?.reasonCode).toBe('deadline_passed');
   });
@@ -1870,7 +1870,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
       activePlans: createEmptyActivePlans(),
     });
-    const buckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
+    const buckets = readDiagnosticPlan(diagnostic)?.plannedBuckets ?? [];
     expect(buckets.length).toBeGreaterThan(0);
     expect(buckets.some((b) => b.id.startsWith('frozen-'))).toBe(false);
   });
@@ -1888,7 +1888,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     // normal control), NOT a frozen read of the stale price-optimized plan.
     expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).toBeUndefined();
     expect(diagnostic?.reasonCode).toBe('objective_price_feature_disabled');
-    expect(diagnostic?.horizonPlan).toBeUndefined();
+    expect(readDiagnosticPlan(diagnostic)).toBeUndefined();
   });
 
   it('frozen read uses the settled latest.hours kWh, not the stale commitment floor', () => {
@@ -1933,8 +1933,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       activePlans,
     }, SERVING_LANE);
     // Frozen read mid-hour ⇒ current bucket reflects the settled 0.75 kWh, not the stale 1.
-    expect(diagnostic?.horizonPlan?.plannedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
-    expect(diagnostic?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh).toBe(0.75);
+    expect(readDiagnosticPlan(diagnostic)?.plannedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
+    expect(readDiagnosticPlan(diagnostic)?.currentBucket?.plannedUsefulEnergyKWh).toBe(0.75);
     const [reservation] = buildPriorityReservations(
       diagnostic!.evaluation,
       reservationTask('ev-1', settings.objectivesByDeviceId['ev-1']!, buildDevice(), activePlans.plansByDeviceId['ev-1']?.latest),
@@ -1975,7 +1975,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
       activePlans,
     });
-    const buckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
+    const buckets = readDiagnosticPlan(diagnostic)?.plannedBuckets ?? [];
     expect(buckets.length).toBeGreaterThan(0);
     expect(buckets.some((b) => b.id.startsWith('frozen-'))).toBe(false);
   });
@@ -2030,9 +2030,9 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       activePlans: settledFixture(activePlans, settings),
     }, SERVING_LANE);
 
-    expect(diagnostic?.horizonPlan?.plannedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
+    expect(readDiagnosticPlan(diagnostic)?.plannedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
     // The rest fits the cheaper next hour: a stepped charger drops to its lowest rung instead of being released.
-    expect(diagnostic?.horizonPlan).toMatchObject({ currentHourClaim: 'claimed', maximumStepId: 'low' });
+    expect(readDiagnosticPlan(diagnostic)).toMatchObject({ currentHourClaim: 'claimed', maximumStepId: 'low' });
   });
 
   it('the settle current-period check uses latest.hours, not stale commitment.hours', () => {
@@ -2105,13 +2105,13 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       activePlans,
     });
 
-    const buckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
+    const buckets = readDiagnosticPlan(diagnostic)?.plannedBuckets ?? [];
     expect(buckets.length).toBeGreaterThan(0);
     expect(buckets.some((b) => b.id.startsWith('frozen-'))).toBe(false);
     // Yielded from a booked hour, not from the unbooked-hour path. A stepped
     // charger keeps charging at its lowest rung instead of being released.
-    expect(diagnostic?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh ?? 0).toBeGreaterThan(0);
-    expect(diagnostic?.horizonPlan).toMatchObject({ currentHourClaim: 'claimed', maximumStepId: 'low' });
+    expect(readDiagnosticPlan(diagnostic)?.currentBucket?.plannedUsefulEnergyKWh ?? 0).toBeGreaterThan(0);
+    expect(readDiagnosticPlan(diagnostic)).toMatchObject({ currentHourClaim: 'claimed', maximumStepId: 'low' });
   });
 
   it('runs the allocator mid-hour when the commitment has no current-or-future hour (all elapsed)', () => {
@@ -2157,7 +2157,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       dailyBudgetSnapshot: buildSnapshot({ prices: Array.from({ length: 24 }, () => 30) }),
       activePlans,
     });
-    const buckets = diagnostic?.horizonPlan?.plannedBuckets ?? [];
+    const buckets = readDiagnosticPlan(diagnostic)?.plannedBuckets ?? [];
     // All committed hours elapsed + a positive need ⇒ NOT frozen; the fresh allocator
     // (phase-2 expansion) books the now-needed hours rather than idling until :58.
     expect(buckets.length).toBeGreaterThan(0);
@@ -2217,16 +2217,16 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     // Whether the current hour should have been booked at all is the allocator's
     // `:58` decision, read off the commitment; mid-hour does no future-fit proof.
     const booked = run(buildTempPlans(true));
-    const bookedBuckets = booked?.horizonPlan?.plannedBuckets ?? [];
+    const bookedBuckets = readDiagnosticPlan(booked)?.plannedBuckets ?? [];
     expect(bookedBuckets.length).toBeGreaterThan(0);
     expect(bookedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
     // Current hour not booked (future-only) ⇒ also frozen; current bucket carries no
     // energy so admission idles it this hour.
     const deferred = run(buildTempPlans(false));
-    const deferredBuckets = deferred?.horizonPlan?.plannedBuckets ?? [];
+    const deferredBuckets = readDiagnosticPlan(deferred)?.plannedBuckets ?? [];
     expect(deferredBuckets.length).toBeGreaterThan(0);
     expect(deferredBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
-    expect(deferred?.horizonPlan?.currentBucket).toBeNull();
+    expect(readDiagnosticPlan(deferred)?.currentBucket).toBeNull();
   });
 
   it('plans a persisted temperature objective from learned kWh per degree', () => {
@@ -2245,7 +2245,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       targetValue: 65,
       energyNeededKWh: 8,
       kWhPerUnitBanded: 0.8,
-      horizonPlan: { currentBucket: { expectedStepId: 'heat' } },
+      evaluation: { planning: { kind: 'allocated', plan: { currentBucket: { expectedStepId: 'heat' } } } },
       horizonBucketCount: 4,
     });
   });
@@ -2292,9 +2292,9 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       currentValue: 26,
       targetValue: 22,
       energyNeededKWh: 3.2,
-      horizonPlan: { currentBucket: { expectedStepId: 'heat' } },
+      evaluation: { planning: { kind: 'allocated', plan: { currentBucket: { expectedStepId: 'heat' } } } },
     });
-    expect(diagnostic?.horizonPlan?.plannedBuckets.length).toBeGreaterThan(0);
+    expect(readDiagnosticPlan(diagnostic)?.plannedBuckets.length).toBeGreaterThan(0);
   });
 
   it('books the soft variance buffer (mean + k·SE) for a temperature objective while the displayed rate stays at the mean', () => {
@@ -2406,7 +2406,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     // 45 °C × 0.62 kWh/°C = 27.9 kWh of need, but each bucket caps at min(2 kW × 1h, 2 − 1) = 1 kWh.
     expect(diagnostic?.energyNeededKWh).toBeCloseTo(27.9);
     expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).toBe('cannot_meet');
-    expect(diagnostic?.horizonPlan?.unplannedUsefulEnergyKWh).toBeGreaterThan(0);
+    expect(readDiagnosticPlan(diagnostic)?.unplannedUsefulEnergyKWh).toBeGreaterThan(0);
   });
 
   it('attributes a budget-bound at_risk plan to the daily budget so the UI can explain it', () => {
@@ -2514,11 +2514,13 @@ describe('buildDeferredObjectiveDiagnostics', () => {
 
     expect(diagnostic).toMatchObject({
       trajectory: { kind: 'resolved', status: 'on_track' },
-      horizonPlan: { partialPriceSchedule: { fallbackWindows: [] } },
+      evaluation: {
+        deadlineAtMs: Date.UTC(2026, 0, 2, 16, 0, 0),
+        planning: { kind: 'allocated', plan: { partialPriceSchedule: { fallbackWindows: [] } } },
+      },
       currentValue: 40,
       energyNeededKWh: 4,
       kWhPerUnitBanded: 0.2,
-      deadlineAtMs: Date.UTC(2026, 0, 2, 16, 0, 0),
     });
   });
 
@@ -2659,7 +2661,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(diagnostic?.evaluation.completion.kind).toBe('target_reached');
     expect(diagnostic?.evaluation.permissions)
       .toEqual({ budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false });
-    expect(diagnostic).toMatchObject({
+    expect(buildDeferredObjectiveDebugPayload(diagnostic!)).toMatchObject({
       budgetExemptApplied: false,
       limitLowerPriorityApplied: false,
       pauseLowerPriorityApplied: false,
@@ -2710,7 +2712,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       currentValue: 70,
       targetValue: 60,
       energyNeededKWh: 0,
-      deadlineAtMs: Date.UTC(2026, 0, 2, 16, 0, 0),
+      evaluation: { deadlineAtMs: Date.UTC(2026, 0, 2, 16, 0, 0) },
     });
   });
 
@@ -2737,6 +2739,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
         targetValue: 65,
         energyNeededKWh: 0,
       });
+      expect(readDiagnosticPlan(diagnostic)?.status).toBe('satisfied');
+      expect(diagnostic?.evaluation.planning.kind).toBe(priceParams.priceOptimizationEnabled ? 'allocated' : 'inactive');
       expect(buildDeferredObjectiveDebugPayload(diagnostic!).expectedStepId).toBeNull();
     }
   });
@@ -3042,12 +3046,12 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     // bucket allocator. `expectedStepId` is the synthetic `charge`
     // step the producer emitted; consumers that previously short-circuited
     // on a `null` minimum step now have an actionable plan to render.
-    expect(diagnostic!.horizonPlan).toBeDefined();
-    expect(diagnostic?.horizonPlan?.currentBucket?.expectedStepId).toBe('charge');
+    expect(readDiagnosticPlan(diagnostic!)).toBeDefined();
+    expect(readDiagnosticPlan(diagnostic)?.currentBucket?.expectedStepId).toBe('charge');
     // The closing assertion: an active-plan recorder fed this diagnostic
     // would now write a non-pending revision (the schedule is non-empty),
     // so `pendingReason: 'missing_capacity'` no longer pins the hero.
-    expect(diagnostic!.horizonPlan!.plannedBuckets.some((bucket) => bucket.plannedUsefulEnergyKWh > 0)).toBe(true);
+    expect(readDiagnosticPlan(diagnostic!)!.plannedBuckets.some((bucket) => bucket.plannedUsefulEnergyKWh > 0)).toBe(true);
   });
 
   it('thermal fallback skips zero/negative measuredPowerKw and uses expectedPowerKw when device is idle', () => {
@@ -3112,8 +3116,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
 
     expect(diagnostic!.reasonCode).not.toBe('objective_missing_charge_rate');
-    expect(diagnostic!.horizonPlan).toBeDefined();
-    expect(diagnostic?.horizonPlan?.currentBucket?.expectedStepId).toBe('charge');
+    expect(readDiagnosticPlan(diagnostic!)).toBeDefined();
+    expect(readDiagnosticPlan(diagnostic)?.currentBucket?.expectedStepId).toBe('charge');
   });
 
   // `objective_missing_charge_rate` is no longer reachable for a plain thermostat.
@@ -3184,7 +3188,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
 
     expect(diagnostic!.reasonCode).not.toBe('objective_missing_charge_rate');
-    expect(diagnostic?.horizonPlan?.currentBucket?.expectedStepId).toBe('charge');
+    expect(readDiagnosticPlan(diagnostic)?.currentBucket?.expectedStepId).toBe('charge');
   });
 
   it('reports the step-ladder gap for a stepped-configured device with no live profile', () => {
@@ -3286,8 +3290,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       trajectory: { kind: 'resolved', status: 'on_track' },
       reasonCode: 'planned_with_margin',
     });
-    expect(diagnostic?.horizonPlan?.usesDeadlineReserve).toBe(false);
-    expect(diagnostic?.horizonPlan?.deadlineMarginMs).toBe(HOUR_MS);
+    expect(readDiagnosticPlan(diagnostic)?.usesDeadlineReserve).toBe(false);
+    expect(readDiagnosticPlan(diagnostic)?.deadlineMarginMs).toBe(HOUR_MS);
   });
 
   it('flips to at_risk when the plan has to allocate into the reserve hour', () => {
@@ -3303,10 +3307,10 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       trajectory: { kind: 'resolved', status: 'at_risk' },
       reasonCode: 'planned_using_deadline_reserve',
     });
-    expect(diagnostic?.horizonPlan?.usesDeadlineReserve).toBe(true);
-    expect(diagnostic?.horizonPlan?.plannedUsefulEnergyKWh).toBeCloseTo(4);
+    expect(readDiagnosticPlan(diagnostic)?.usesDeadlineReserve).toBe(true);
+    expect(readDiagnosticPlan(diagnostic)?.plannedUsefulEnergyKWh).toBeCloseTo(4);
     // Every earlier hour is fully booked at planning power: 3 hours × 1 kW.
-    const reserveAllocated = sumReserveAllocation(diagnostic?.horizonPlan?.plannedBuckets ?? []);
+    const reserveAllocated = sumReserveAllocation(readDiagnosticPlan(diagnostic)?.plannedBuckets ?? []);
     expect(reserveAllocated).toBeCloseTo(1);
   });
 
@@ -3325,7 +3329,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       trajectory: { kind: 'resolved', status: 'at_risk' },
       reasonCode: 'feasible_above_floor',
     });
-    expect(diagnostic?.horizonPlan?.unplannedUsefulEnergyKWh).toBeCloseTo(1);
+    expect(readDiagnosticPlan(diagnostic)?.unplannedUsefulEnergyKWh).toBeCloseTo(1);
   });
 
   it('treats deadlines closer than the reserve window as fully inside the reserve', () => {
@@ -3346,7 +3350,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       trajectory: { kind: 'resolved', status: 'at_risk' },
       reasonCode: 'planned_using_deadline_reserve',
     });
-    expect(diagnostic?.horizonPlan?.usesDeadlineReserve).toBe(true);
+    expect(readDiagnosticPlan(diagnostic)?.usesDeadlineReserve).toBe(true);
   });
 
   // ---------- Concurrent fully-reserved task headroom split (Slice 2 sibling) ----------
@@ -3499,9 +3503,9 @@ describe('buildDeferredObjectiveDiagnostics', () => {
         }),
         powerLimits: capacityOnlyPowerLimits(5),
       });
-      expect(diagnostic.limitLowerPriorityApplied).toBe(true);
+      expect(diagnostic.evaluation.permissions.limitLowerPriority).toBe(true);
       expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).toBe('on_track');
-      expect(diagnostic?.horizonPlan?.plannedBuckets
+      expect(readDiagnosticPlan(diagnostic)?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .every((bucket) => bucket.plannedAdmissionPowerKw === 2)).toBe(true);
     });
@@ -3537,7 +3541,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
           }),
           powerLimits: capacityOnlyPowerLimits(5),
         }).find((entry) => entry.deviceId === 'ev-1');
-        return new Set(diagnostic?.horizonPlan?.plannedBuckets
+        return new Set(readDiagnosticPlan(diagnostic)?.plannedBuckets
           .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
           .map((bucket) => bucket.plannedAdmissionPowerKw));
       };
@@ -3576,7 +3580,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
         activePlans: buildCommittedHigherTaskPlans(deadlineAtMs, 5),
       });
       const ev2 = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-2');
-      expect(new Set(ev2?.horizonPlan?.plannedBuckets
+      expect(new Set(readDiagnosticPlan(ev2)?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .map((bucket) => bucket.plannedAdmissionPowerKw))).toEqual(new Set([2]));
     });
@@ -3617,7 +3621,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       });
       const lowerDiagnostic = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-1');
       expect(lowerDiagnostic && resolvedTrajectoryStatus(lowerDiagnostic)).toBe('on_track');
-      expect(new Set(lowerDiagnostic?.horizonPlan?.plannedBuckets
+      expect(new Set(readDiagnosticPlan(lowerDiagnostic)?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .map((bucket) => bucket.plannedAdmissionPowerKw))).toEqual(new Set([3]));
     });
@@ -3650,10 +3654,10 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       expect(byDevice.get('ev-2')).toMatchObject({
         trajectory: { kind: 'resolved', status: 'on_track' },
       });
-      const firstHours = new Set(byDevice.get('ev-1')?.horizonPlan?.plannedBuckets
+      const firstHours = new Set(readDiagnosticPlan(byDevice.get('ev-1'))?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .map((bucket) => Math.floor(bucket.startMs / HOUR_MS) * HOUR_MS));
-      const secondHours = byDevice.get('ev-2')?.horizonPlan?.plannedBuckets
+      const secondHours = readDiagnosticPlan(byDevice.get('ev-2'))?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .map((bucket) => Math.floor(bucket.startMs / HOUR_MS) * HOUR_MS) ?? [];
       expect(secondHours.every((hour) => !firstHours.has(hour))).toBe(true);
@@ -3744,8 +3748,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       expect(byDevice.get('ev-2')).toMatchObject({
         trajectory: { kind: 'resolved', status: 'on_track' },
       });
-      expect(byDevice.get('ev-1')?.horizonPlan?.currentBucket?.expectedStepId).toBe('min');
-      expect(byDevice.get('ev-2')?.horizonPlan?.plannedBuckets
+      expect(readDiagnosticPlan(byDevice.get('ev-1'))?.currentBucket?.expectedStepId).toBe('min');
+      expect(readDiagnosticPlan(byDevice.get('ev-2'))?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .every((bucket) => bucket.plannedAdmissionPowerKw === 2)).toBe(true);
     });
@@ -3777,7 +3781,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       });
       const ev2 = diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-2');
       expect(ev2 && resolvedTrajectoryStatus(ev2)).toBe('on_track');
-      expect(ev2?.horizonPlan?.plannedBuckets
+      expect(readDiagnosticPlan(ev2)?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .every((bucket) => bucket.plannedAdmissionPowerKw === 3)).toBe(true);
     });
@@ -3821,7 +3825,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
         }
         : undefined);
       const lowerTaskBookedHourCount = (diagnostics: DeferredObjectiveDiagnostic[]) => (
-        diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-2')?.horizonPlan?.plannedBuckets
+        readDiagnosticPlan(diagnostics.find((diagnostic) => diagnostic.deviceId === 'ev-2'))?.plannedBuckets
           .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0).length ?? 0
       );
 
@@ -3893,7 +3897,7 @@ describe('buildDeferredObjectiveDiagnostics — planning at the forecast room', 
     ),
     powerLimits: powerLimits({ enabled: false, limitKw: 10, marginKw: 0.2 }, 17.25),
   }).find((diagnostic) => diagnostic.deviceId === 'ev-1');
-  const bookedSteps = (diagnostic: ReturnType<typeof run>) => (diagnostic?.horizonPlan?.plannedBuckets ?? [])
+  const bookedSteps = (diagnostic: ReturnType<typeof run>) => (readDiagnosticPlan(diagnostic)?.plannedBuckets ?? [])
     .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
     .map((bucket) => [new Date(bucket.startMs).getUTCHours(), bucket.availableStepId]);
 
@@ -4009,7 +4013,7 @@ describe('buildDeferredObjectiveDiagnostics — stall-classification status reso
     expect(diagnostic?.reasonCode).not.toBe('objective_stalled_near_target');
     // The raw trajectory verdict stays on the horizonPlan so the postmortem
     // recorder and the structured horizon log keep the honest reading.
-    expect(diagnostic?.horizonPlan?.status).toBe('on_track');
+    expect(readDiagnosticPlan(diagnostic)?.status).toBe('on_track');
   });
 
   it('does not apply capped temperature evidence to an EV task', () => {
@@ -4022,7 +4026,7 @@ describe('buildDeferredObjectiveDiagnostics — stall-classification status reso
     });
     expect(diagnostic && resolvedTrajectoryStatus(diagnostic)).toBe('at_risk');
     expect(diagnostic?.reasonCode).not.toBe('objective_stalled_device_capped');
-    expect(diagnostic?.horizonPlan?.status).toBe('at_risk');
+    expect(readDiagnosticPlan(diagnostic)?.status).toBe('at_risk');
   });
 
   it('never treats an unresponsive (likely-fault) device as satisfied', () => {
@@ -4054,7 +4058,7 @@ describe('buildDeferredObjectiveDiagnostics — stall-classification status reso
       });
       expect(getStallClassification).toHaveBeenCalledOnce();
       expect(diagnostic?.evaluation.completion.kind).toBe('accepted_near_target');
-      return diagnostic?.horizonPlan?.plannedBuckets
+      return readDiagnosticPlan(diagnostic)?.plannedBuckets
         .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0)
         .map((bucket) => [bucket.id, bucket.plannedUsefulEnergyKWh]);
     };
@@ -4141,11 +4145,16 @@ describe('emitDeferredObjectiveDiagnostics — announces on change, not on tick'
 
     const base = unpluggedDiagnostics();
     announced = emitDeferredObjectiveDiagnostics(base, NOW_MS, announced, collect);
-    const exempt = base.map((diagnostic) => ({ ...diagnostic, budgetExemptApplied: true }));
-    emitDeferredObjectiveDiagnostics(exempt, NOW_MS + TICK_MS, announced, collect);
+    const granted = base.map((diagnostic) => ({
+      ...diagnostic,
+      evaluation: {
+        ...diagnostic.evaluation, permissions: { ...diagnostic.evaluation.permissions, limitLowerPriority: true },
+      },
+    }));
+    emitDeferredObjectiveDiagnostics(granted, NOW_MS + TICK_MS, announced, collect);
 
     expect(emitted).toHaveLength(2);
-    expect(emitted[1]?.budgetExemptApplied).toBe(true);
+    expect(emitted[1]?.limitLowerPriorityApplied).toBe(true);
   });
 
   // Without this an all-night stall is one line at 22:00, and an operator cannot
@@ -4220,17 +4229,23 @@ describe('emitDeferredObjectiveDiagnostics — announces on change, not on tick'
     expect(emitted).toHaveLength(2);
   });
 
-  it('re-announces a resolved trajectory the tick a decision bit moves', () => {
-    let announced: ReadonlyMap<string, DeferredObjectiveAnnounce> = new Map();
+  it('re-announces a planned trajectory when its claimed period gains budget exemption', () => {
     const emitted: Record<string, unknown>[] = [];
     const collect = (payload: Record<string, unknown>): void => { emitted.push(payload); };
+    const [diagnostic] = plannedDiagnostics();
+    const evaluation: TaskEvaluation = {
+      ...diagnostic.evaluation,
+      planning: { kind: 'allocated', plan: {
+        ...allocatedTaskPlan(diagnostic.evaluation), currentHourClaim: 'claimed', runsOnAvailablePower: undefined,
+      } },
+    };
+    const announced = emitDeferredObjectiveDiagnostics([{ ...diagnostic, evaluation }], NOW_MS, new Map(), collect);
+    const exempt = {
+      ...diagnostic,
+      evaluation: { ...evaluation, permissions: { ...evaluation.permissions, budgetExempt: true } },
+    };
+    emitDeferredObjectiveDiagnostics([exempt], NOW_MS + TICK_MS, announced, collect);
 
-    const base = plannedDiagnostics();
-    announced = emitDeferredObjectiveDiagnostics(base, NOW_MS, announced, collect);
-    const exempt = base.map((diagnostic) => ({ ...diagnostic, budgetExemptApplied: true }));
-    emitDeferredObjectiveDiagnostics(exempt, NOW_MS + TICK_MS, announced, collect);
-
-    expect(emitted).toHaveLength(2);
-    expect(emitted[1]?.budgetExemptApplied).toBe(true);
+    expect(emitted.map((item) => item.budgetExemptApplied)).toEqual([false, true]);
   });
 });

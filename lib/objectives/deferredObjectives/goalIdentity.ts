@@ -16,6 +16,12 @@ export type GoalIdentity = Readonly<{
 /** Older rows can lack a recorded start and identity. */
 export type StoredObjectiveEntry = DeferredObjectiveSettingsEntry & { goalIdentity?: GoalIdentity };
 
+export const matchesGoalRevision = (
+  { goalIdentity }: StoredObjectiveEntry, expected: GoalIdentity | undefined,
+): boolean => (
+  expected !== undefined && goalIdentity?.id === expected.id && goalIdentity.revision === expected.revision
+);
+
 /** Bind an edit to the stored goal without exposing its private identity. */
 export const smartTaskEditRevision = (entry: StoredObjectiveEntry): string => (
   createHash('sha256').update(JSON.stringify(entry.goalIdentity ?? entry)).digest('hex')

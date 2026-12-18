@@ -1,3 +1,4 @@
+import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { noReservationSuppression } from '../helpers/deferredObjectiveWiringFixtures';
 /**
  * Integration safeguards for a committed smart task when planner-input
@@ -297,10 +298,10 @@ describe('committed smart task through a planner-input projection gap', () => {
     // (`objective_missing_charge_rate`) despite the persisted commitment.
     expect(diag && resolvedTrajectoryStatus(diag)).toBe('on_track');
     expect(diag?.liveStepsUnavailable).toBe(true);
-    expect(diag?.horizonPlan?.currentBucket?.plannedUsefulEnergyKWh ?? 0).toBeGreaterThan(0);
+    expect(readDiagnosticPlan(diag)?.currentBucket?.plannedUsefulEnergyKWh ?? 0).toBeGreaterThan(0);
     // The producer refused the incomplete stepped cluster, so this diagnostic
     // has no executable step to expect.
-    expect(diag?.horizonPlan?.currentBucket?.expectedStepId).toBeNull();
+    expect(readDiagnosticPlan(diag)?.currentBucket?.expectedStepId).toBeNull();
 
     const decision = applyDeferredObjectiveAdmission((diag ? [diag] : []).map((diagnostic) => diagnostic.evaluation), [device]).get(DEVICE_ID);
     expect(decision?.kind).toBe('planned');

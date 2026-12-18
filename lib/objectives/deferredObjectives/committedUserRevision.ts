@@ -11,7 +11,7 @@ export function matchesCommittedGoalRevision(
   plan: RecordedDevicePlan, diagnostic: DeferredObjectiveDiagnostic,
 ): boolean {
   const { goalRevision } = diagnostic;
-  if (plan.deadlineAtMs !== diagnostic.deadlineAtMs || plan.objectiveKind !== diagnostic.objectiveKind
+  if (plan.deadlineAtMs !== diagnostic.evaluation.deadlineAtMs || plan.objectiveKind !== diagnostic.objectiveKind
     || plan.targetValue !== diagnostic.targetValue
     || !samePreparationOrigin(plan.preparation, diagnostic.preparation)) {
     return false;

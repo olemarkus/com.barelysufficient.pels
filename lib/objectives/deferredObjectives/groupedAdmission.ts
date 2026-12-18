@@ -2,6 +2,7 @@ import type { ModePreparationTemperaturePosture } from '../../../packages/planne
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import { resolveReleasedDecision, type DeferredAdmissionDecision } from './admission';
 import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from './taskEvaluationCoordinator';
+import { matchesGoalRevision } from './goalIdentity';
 import { isTaskSatisfied } from './taskCompletion';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
@@ -13,7 +14,7 @@ const withinGoal = ({ objective }: GroupedGoalReport, nowMs: number): boolean =>
   objective.enabled && (objective.goalIdentity?.startsAtMs ?? 0) <= nowMs && nowMs < objective.deadlineAtMs
 );
 
-const hasLiveWork = ({ evaluation }: GroupedGoalReport): boolean => (
+const hasLiveWork = ({ diagnostic: { evaluation } }: GroupedGoalReport): boolean => (
   evaluation.progress.kind === 'known' && !isTaskSatisfied(evaluation.completion)
   && evaluation.completion.kind !== 'inactive' && evaluation.usesAvailablePower !== true
 );
@@ -28,8 +29,7 @@ function verifiesWitness(action: CurrentDeviceAction, goals: readonly GroupedGoa
   const { witness, permissions } = action;
   if (!witness) return action.sponsor === undefined && !permissions.budgetExempt
     && !permissions.limitLowerPriority && !permissions.pauseLowerPriority;
-  const goal = goals.find(({ objective }) => objective.goalIdentity?.id === witness.id
-    && objective.goalIdentity.revision === witness.revision);
+  const goal = goals.find(({ objective }) => matchesGoalRevision(objective, witness));
   if (!goal || !hasLiveWork(goal)) return false;
   const live = taskPermissionsForObjective(goal.objective);
   return (!permissions.budgetExempt || live.budgetExempt)
@@ -49,11 +49,12 @@ function resolveGroupWithoutAction(
 ): DeferredAdmissionDecision {
   const user = active.find(({ objective }) => objective.preparation === undefined);
   if (!user) return INACTIVE;
-  if (group.kind === 'waiting' || user.evaluation.planning.kind !== 'allocated') return WAITING;
+  const { evaluation } = user.diagnostic;
+  if (group.kind === 'waiting' || evaluation.planning.kind !== 'allocated') return WAITING;
 
   // Joint actions have no departure or available-power fallback.
   // Absence of a proven action restricts live admission only.
-  return resolveReleasedDecision(user.evaluation, user.evaluation.planning.plan, device);
+  return resolveReleasedDecision(evaluation, evaluation.planning.plan, device);
 }
 
 function resolvePreparationPosture(
@@ -64,7 +65,7 @@ function resolvePreparationPosture(
     const { objective } = goal;
     if (objective.kind !== 'temperature' || !objective.preparation || objective.targetTemperatureC !== targetC
       || first && first.target.atMs <= objective.deadlineAtMs) continue;
-    const temperature = resolveModePreparationAdmission(goal, device, nowMs)?.decision.temperature;
+    const temperature = resolveModePreparationAdmission(goal.diagnostic, device, nowMs)?.decision.temperature;
     if (temperature?.kind === 'claimed') first = temperature;
   }
   return first;

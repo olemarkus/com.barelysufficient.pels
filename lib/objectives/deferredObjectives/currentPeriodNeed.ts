@@ -197,7 +197,7 @@ export class CurrentPeriodNeedChecks {
     const yielded = adjustCurrentClaim(plan, { kind: 'cheaper_periods', lowestStepId });
     return {
       ...diagnostic,
-      evaluation: { ...evaluation, planning: { kind: 'allocated', plan: yielded } }, horizonPlan: yielded,
+      evaluation: { ...evaluation, planning: { kind: 'allocated', plan: yielded } },
     };
   }
 }

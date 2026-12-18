@@ -1,6 +1,6 @@
 import type { AssessedTaskProgress } from './taskCompletion';
 import { buildUnallocatedTaskEvaluation, taskPermissionsForObjective } from './taskEvaluationProducer';
-import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
+import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, plannedTaskPlan, type TaskEvaluation } from './taskEvaluation';
 import {
   resolveProfileEnergy,
   selectLearnedRate,
@@ -139,7 +139,6 @@ export const buildDiagnosticBase = (
     currentValue: null,
     targetValue,
     reachableTargetValue: resolveReachableTargetValue(objective, device),
-    deadlineAtMs,
     deadlineLocalTime: formatDeadlineLocalTime(deadlineAtMs, timeZone),
     energyNeededKWh: null,
     kWhPerUnitBanded: null,
@@ -229,7 +228,11 @@ export const applySatisfiedTaskControl = (
   nowMs: number,
 ): DeferredObjectiveDiagnostic => {
   if (!priceOptimizationEnabled) {
-    return { ...diagnostic, evaluation: { ...diagnostic.evaluation, planning: { kind: 'inactive' } } };
+    const { evaluation } = diagnostic;
+    return {
+      ...diagnostic,
+      evaluation: { ...evaluation, planning: { kind: 'inactive', completedPlan: plannedTaskPlan(evaluation) } },
+    };
   }
   if (objective.kind !== 'ev_soc' || objective.deadlineAtMs <= nowMs) return diagnostic;
   return {
