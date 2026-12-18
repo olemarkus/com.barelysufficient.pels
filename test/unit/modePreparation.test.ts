@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { applySmartPreparationTemperatureHolds } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import { resolveModePreparationLeadMs } from '../../lib/objectives/deferredObjectives/modePreparationLead';
-import { bindPreparationTemperatureHold } from '../../lib/objectives/deferredObjectives/modePreparationRuntimePolicy';
+import {
+  bindModePreparationGoalCandidates, bindPreparationTemperatureHold,
+} from '../../lib/objectives/deferredObjectives/modePreparationRuntimePolicy';
 import type { ModePreparationPlanDevice } from '../../packages/contracts/src/schedules';
 import type {
   MeteredPlanInputKind, PlanInputDevice, TemperaturePlanInputKind,
@@ -51,6 +53,27 @@ describe('scheduled mode preparation', () => {
     };
     expect(resolveModePreparationLeadMs(tracker, slow, 17, 19, nowMs)).toBeCloseTo(2 * HOUR_MS);
     expect(resolveModePreparationLeadMs(profiled, slow, 17, 19, nowMs)).toBeCloseTo((1.5 / 0.55 + 0.5) * HOUR_MS);
+  });
+
+  it('starts each fixed-start heater on its own lead and leaves externally controlled temperatures alone', () => {
+    const link = { ...occurrence, occurrenceKey: '1970-01-01|08:00', prepare: true };
+    const project = bindModePreparationGoalCandidates({
+      getOperatingMode: () => ({ mode: 'metered', generation: 1 }),
+      getPowerTracker: () => tracker,
+      getPriceOptimizationEnabled: () => false,
+      getThermalDirection: () => 'heating',
+      resolveDeviceExclusion: () => null,
+    }, {
+      readDevices: () => [heater('slow', 17), heater('fast', 17), heater('lower', 21)],
+      currentMode: () => 'Night', modeTargets: () => ({ Night: { ...targets.Night, lower: 17 }, Home: { ...targets.Home, lower: 21 } }),
+      getPriceSettings: () => ({ enabled: true }), allowsLimiting: (id) => id !== 'lower',
+    });
+    const candidates = project([link], HOUR_MS);
+    if (candidates === 'unavailable') throw new Error('Expected preparation candidates');
+    expect(candidates.map(({ deviceId, strategy, startsAtMs }) => ({ deviceId, strategy, startsAtMs }))).toEqual([
+      { deviceId: 'slow', strategy: 'fixed_start', startsAtMs: 4.5 * HOUR_MS },
+      { deviceId: 'fast', strategy: 'fixed_start', startsAtMs: 6 * HOUR_MS },
+    ]);
   });
 
   it.each(['override', 'manual_temperature_hold'] as const)(
