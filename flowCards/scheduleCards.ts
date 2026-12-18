@@ -10,6 +10,7 @@ import { buildDeviceAutocompleteOptions } from './deviceArgs';
 import { readFlowDeviceArg, readFlowRawArg, readFlowStringArg, validateReadyBy } from './flowArgParsers';
 import { getModeOptions } from './modeArgs';
 import { deadlineLabels } from '../packages/shared-domain/src/smartTaskCopy/deadlineLabels';
+import { compareTextForDisplay } from '../packages/shared-domain/src/textOrder';
 
 type ScheduleCardsOwner = Pick<
   ScheduleService, 'definitions' | 'lookup' | 'write' | 'listModes' | 'prepareModeBy' | 'isPreparingMode'
@@ -64,13 +65,13 @@ export function registerScheduleFlowCards(
     const definitions = schedules.definitions();
     const catalog: SettingsUiSmartTaskDevicesResponse = definitions.some((schedule) => schedule.action.type === 'task')
       ? taskDeviceLabels() : { state: 'ready', devices: [] };
-    const search = query.trim().toLocaleLowerCase();
+    const search = query.trim().toLowerCase();
     return definitions.map((schedule) => ({
       id: schedule.id,
       name: schedule.name,
       description: scheduleDescription(schedule, catalog),
-    })).filter((option) => `${option.name} ${option.description}`.toLocaleLowerCase().includes(search))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    })).filter((option) => `${option.name} ${option.description}`.toLowerCase().includes(search))
+      .sort((a, b) => compareTextForDisplay(a.name, b.name));
   };
 
   for (const [id, enabled] of [['enable_schedule', true], ['disable_schedule', false]] as const) {

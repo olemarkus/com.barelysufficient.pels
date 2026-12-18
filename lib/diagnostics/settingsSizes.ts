@@ -1,3 +1,4 @@
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 /** The app's settings as Homey holds them, read for their size only. */
 export type SettingsSizeSource = {
   getKeys(): string[];
@@ -25,7 +26,7 @@ const jsonBytes = (value: unknown): number => {
  */
 export const readSettingsSizes = (settings: SettingsSizeSource): SettingsSizes => {
   const sizes = settings.getKeys().map((key) => ({ key, bytes: jsonBytes(settings.get(key)) }))
-    .sort((left, right) => right.bytes - left.bytes || left.key.localeCompare(right.key));
+    .sort((left, right) => right.bytes - left.bytes || compareTextByCodeUnits(left.key, right.key));
   return {
     keys: sizes.length,
     bytes: sizes.reduce((total, entry) => total + entry.bytes, 0),

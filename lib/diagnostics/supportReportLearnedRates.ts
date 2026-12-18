@@ -1,5 +1,6 @@
 import type { DeviceObjectiveProfile } from '../../packages/contracts/src/objectiveProfileTypes';
 import type { SupportReportSection, SupportReportValue } from '../../packages/contracts/src/supportReport';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 export const LEARNED_RATES_REPORT_TITLE = 'Learned device rates';
 
@@ -45,7 +46,7 @@ export const reportLearnedRates = (
   values: {
     sampleColumns: SAMPLE_COLUMNS,
     devices: Object.entries(profiles ?? {})
-      .sort(([left], [right]) => left.localeCompare(right))
+      .sort(([left], [right]) => compareTextByCodeUnits(left, right))
       .map(([deviceId, profile]) => reportDevice(deviceId, profile, deviceName)),
   },
 });

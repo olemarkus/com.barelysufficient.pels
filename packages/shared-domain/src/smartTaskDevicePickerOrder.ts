@@ -1,5 +1,6 @@
 import type { SmartTaskCandidateDevice } from '../../contracts/src/smartTaskEdit.js';
 import type { DeviceDescriptor } from '../../contracts/src/types.js';
+import { compareTextForDisplay } from './textOrder';
 
 // Intentional ordering + grouping for the "New smart task" device picker.
 //
@@ -77,5 +78,5 @@ export const compareSmartTaskPickerRows = (
 ): number => {
   const byGroup = groupRank(a.group) - groupRank(b.group);
   if (byGroup !== 0) return byGroup;
-  return a.deviceName.localeCompare(b.deviceName);
+  return compareTextForDisplay(a.deviceName, b.deviceName);
 };

@@ -5,6 +5,7 @@ import type {
   TargetPowerSteppedLoadConfig,
 } from '../../packages/contracts/src/types';
 import { isWithinSteppedLoadPowerCeiling } from './steppedLoadPowerCeiling';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 /** Runtime-only join of user configuration and learned device evidence. */
 export type TargetPowerConfigWithReachability = TargetPowerSteppedLoadConfig & {
@@ -104,7 +105,9 @@ export const resolveEvTargetPowerExactStepById = (
 };
 
 const sortSteps = (steps: SteppedLoadStep[]): SteppedLoadStep[] => (
-  [...steps].sort((left, right) => left.planningPowerW - right.planningPowerW || left.id.localeCompare(right.id))
+  [...steps].sort((left, right) => (
+    left.planningPowerW - right.planningPowerW || compareTextByCodeUnits(left.id, right.id)
+  ))
 );
 
 const appendExactStep = (

@@ -33,6 +33,7 @@ import type { UserdataDatabase } from '../store/userdataDatabase';
 import { normalizeError } from '../utils/errorUtils';
 import { WEATHER_HISTORY_STATE } from '../utils/settingsKeys';
 import { normalizeWeatherHistoryState } from './weatherHistory';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 const storeLogger = getLogger('weather/history-store');
 
@@ -86,7 +87,7 @@ export const createWeatherHistoryStore = (db: UserdataDatabase): WeatherHistoryR
 const withLegacyUnder = (stored: WeatherHistoryState, legacy: WeatherHistoryState): WeatherHistoryState => {
   const storedDays = new Set(stored.records.map((record) => record.dateKey));
   const records = [...stored.records, ...legacy.records.filter((record) => !storedDays.has(record.dateKey))]
-    .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+    .sort((a, b) => compareTextByCodeUnits(a.dateKey, b.dateKey));
   return { ...legacy, ...stored, records };
 };
 

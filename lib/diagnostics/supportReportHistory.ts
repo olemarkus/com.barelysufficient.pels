@@ -7,6 +7,7 @@ import type {
   SupportReportActivityEntry,
   SupportReportRequest,
 } from '../../packages/contracts/src/supportReport';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -48,7 +49,7 @@ export function selectSupportReportActivity(
   const deviceId = request.subject.kind === 'device' ? request.subject.deviceId : undefined;
   const candidates = history.entries.filter((entry) => (
     entry.atMs <= toMs && (deviceId === undefined || entry.deviceId === deviceId)
-  )).sort((a, b) => b.atMs - a.atMs || b.id.localeCompare(a.id));
+  )).sort((a, b) => b.atMs - a.atMs || compareTextByCodeUnits(b.id, a.id));
   const preceding = new Set<string>();
   const selected = candidates.filter((entry) => {
     if (entry.atMs >= fromMs) return true;

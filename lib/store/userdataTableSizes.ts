@@ -1,4 +1,5 @@
 import type { UserdataDatabase } from './userdataDatabase';
+import { compareTextByCodeUnits } from '../../packages/shared-domain/src/textOrder';
 
 /** One table of the userdata database: its rows and the bytes its columns hold. */
 export type UserdataTableSize = { table: string; rows: number; bytes: number };
@@ -32,7 +33,7 @@ export const readUserdataTableSizes = (db: UserdataDatabase): UserdataTableSizes
     const bytes = columns.length > 0 ? columns.join(' + ') : '0';
     const row = db.prepare(`SELECT count(*) AS rows, coalesce(sum(${bytes}), 0) AS bytes FROM ${quote(table)}`).get();
     return { table, rows: readNumber(row, 'rows'), bytes: readNumber(row, 'bytes') };
-  }).sort((left, right) => right.bytes - left.bytes || left.table.localeCompare(right.table));
+  }).sort((left, right) => right.bytes - left.bytes || compareTextByCodeUnits(left.table, right.table));
   const pageCount = readNumber(db.prepare('PRAGMA page_count').get(), 'page_count');
   const pageSize = readNumber(db.prepare('PRAGMA page_size').get(), 'page_size');
   return { databaseBytes: pageCount * pageSize, tables };

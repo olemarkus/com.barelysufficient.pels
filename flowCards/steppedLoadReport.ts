@@ -19,6 +19,7 @@ import {
   getSteppedLoadPowerCeilingMarginW,
   isWithinSteppedLoadPowerCeiling,
 } from '../lib/device/steppedLoadPowerCeiling';
+import { compareTextByCodeUnits } from '../packages/shared-domain/src/textOrder';
 
 const EV_CHARGER_NOMINAL_VOLTAGE = 230;
 // Per-device dedupe for the clamp-deviation warn: a stuck clamp emits once + a
@@ -135,7 +136,7 @@ function resolveSteppedLoadStepFromPower(
   const ceilingMatches = roundedSteps
     .filter(({ roundedPowerW }) => isWithinSteppedLoadPowerCeiling(roundedPowerW, powerW))
     .sort((left, right) => (
-      left.roundedPowerW - right.roundedPowerW || left.step.id.localeCompare(right.step.id)
+      left.roundedPowerW - right.roundedPowerW || compareTextByCodeUnits(left.step.id, right.step.id)
     ));
   const nearestCeiling = ceilingMatches[0];
   if (!nearestCeiling) return null;
@@ -154,7 +155,7 @@ function buildNoMatchingSteppedLoadPowerMessage(
   const roundedSteps = steps
     .map((step) => ({ step, roundedPowerW: Math.round(step.planningPowerW) }))
     .sort((left, right) => (
-      left.roundedPowerW - right.roundedPowerW || left.step.id.localeCompare(right.step.id)
+      left.roundedPowerW - right.roundedPowerW || compareTextByCodeUnits(left.step.id, right.step.id)
     ));
   const closestUpward = roundedSteps.find(({ roundedPowerW }) => roundedPowerW >= powerW);
   if (closestUpward) {

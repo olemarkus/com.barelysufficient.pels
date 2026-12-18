@@ -13,6 +13,7 @@ import { readMainOperatingMode } from './mainOperatingModeRead';
 import type { HomeModeCatalog, HomeModeCatalogSnapshot, PersistedHomeModeCatalogRead } from './homeModeCatalog';
 import { readHomeModeSetting } from './homeModeSettingsRead';
 import type { HomeMembershipPort } from './membership';
+import { compareTextForDisplay } from '../../packages/shared-domain/src/textOrder';
 
 /** Device mode truth or an unavailable read that must not seed a default. */
 export type DeviceOperatingModeOutcome =
@@ -140,7 +141,7 @@ export class HomeModeDeviceResolver {
       state: 'resolved', homeId, catalogHomeId, activeMode,
       // No target record means a priority-only entry is not a configured mode.
       // A null active mode stays null; the rank resolver's empty key is never published.
-      modes: [...modes].sort((left, right) => left.localeCompare(right)).map((mode) => {
+      modes: [...modes].sort(compareTextForDisplay).map((mode) => {
         const configuredRank = priorities[mode]?.[deviceId];
         const targetTemperatureC = catalog.targets[mode]?.[deviceId];
         return {

@@ -4,6 +4,7 @@ import type { FlowBackedCapabilityReportOutcome } from '../lib/device/flowBacked
 import { resolveFlowAugmentedDeviceType } from '../lib/device/transport/flowReportedCapabilities';
 import { readFlowDeviceArg, readFlowRawArg } from './flowArgParsers';
 import type { FlowCardDeps } from './registerFlowCards';
+import { compareTextForDisplay } from '../packages/shared-domain/src/textOrder';
 
 
 type FlowBackedCardTarget = 'binary' | 'evcharger' | 'binary_or_evcharger';
@@ -268,7 +269,7 @@ function buildFlowBackedDeviceAutocompleteOptions(
         name: duplicateName && zoneLabel ? `${device.name} (${zoneLabel})` : device.name,
       };
     })
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => compareTextForDisplay(a.name, b.name));
 }
 
 async function requireSupportedFlowBackedDevice(
