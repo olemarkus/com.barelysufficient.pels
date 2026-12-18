@@ -16,6 +16,7 @@ import type {
   DeferredObjectiveSettingsKind,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
+import { isDeferredObjectiveKind } from '../types';
 
 /**
  * Shared server-side handling of a UI-composed smart-task candidate request
@@ -36,10 +37,6 @@ const LOCAL_TIME_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 // trusted as the persisted value beyond `(now, now + MAX_DEADLINE_HORIZON_MS]`.
 const MAX_DEADLINE_HORIZON_MS = 36 * 60 * 60 * 1000;
 
-const isObjectiveKind = (value: unknown): value is DeferredObjectiveSettingsKind => (
-  value === 'temperature' || value === 'ev_soc' || value === 'energy'
-);
-
 // Parse and shape-validate the candidate request body. Returns null on any
 // malformed field; the deeper range/eligibility validation happens in the app
 // methods (via the shared normalizer + device-kind check), so this only guards
@@ -57,7 +54,7 @@ export const parseSmartTaskCandidateRequest = (body: unknown): SmartTaskCandidat
   const candidate = body as Partial<SmartTaskCandidateRequest>;
   const deviceId = typeof candidate.deviceId === 'string' ? candidate.deviceId.trim() : '';
   if (!deviceId) return null;
-  if (!isObjectiveKind(candidate.kind)) return null;
+  if (!isDeferredObjectiveKind(candidate.kind)) return null;
   if (typeof candidate.target !== 'number' || !Number.isFinite(candidate.target)) return null;
   const readyByLocalTime = typeof candidate.readyByLocalTime === 'string'
     ? candidate.readyByLocalTime.trim()
@@ -105,7 +102,7 @@ export const parseSmartTaskQuickTargetsRequest = (
   if (!isUnknownRecord(body)) return null;
   const request = body as Partial<SmartTaskCandidateRequest>;
   const deviceId = typeof request.deviceId === 'string' ? request.deviceId.trim() : '';
-  if (!deviceId || !isObjectiveKind(request.kind)) return null;
+  if (!deviceId || !isDeferredObjectiveKind(request.kind)) return null;
   return { deviceId, kind: request.kind };
 };
 

@@ -21,7 +21,7 @@ import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuard
 import {
   normalizeDeferredObjectivePreparationOrigin,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
-import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import { isDeferredObjectiveKind } from '../types';
 
 export { DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION };
 
@@ -92,10 +92,6 @@ export const createEmptyActivePlans = (): DeferredObjectiveActivePlansV2 => ({
 
 const isFiniteOrNull = (value: unknown): value is number | null => (
   value === null || isFiniteNumber(value)
-);
-
-const isObjectiveKind = (value: unknown): value is DeferredObjectiveSettingsKind => (
-  value === 'temperature' || value === 'ev_soc' || value === 'energy'
 );
 
 // Mirrors `isPlanStatus` in `planHistorySettings.ts`. The persisted revision's
@@ -326,7 +322,7 @@ const hasCoherentCommitmentState = (v: Record<string, unknown>): boolean => (
 const hasValidPlanIdentity = (v: Record<string, unknown>): boolean => (
   typeof v.deviceId === 'string'
     && (v.deviceName === null || typeof v.deviceName === 'string')
-    && isObjectiveKind(v.objectiveKind)
+    && isDeferredObjectiveKind(v.objectiveKind)
     && isFiniteNumber(v.deadlineAtMs)
     && isFiniteNumber(v.startedAtMs)
     && typeof v.pending === 'boolean'

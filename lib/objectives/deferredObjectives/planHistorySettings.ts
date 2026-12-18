@@ -29,6 +29,7 @@ import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuard
 import {
   normalizeDeferredObjectivePreparationOrigin,
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
+import { isDeferredObjectiveKind } from '../types';
 
 // v7 records explicit schedule, booking and contribution interval ends. Legacy
 // history keeps its measured cost and hourly geometry; v3-v5 additionally mark
@@ -55,10 +56,6 @@ export const isMetReason = (value: unknown): value is DeferredObjectivePlanMetRe
 
 const isFiniteOrNull = (value: unknown): value is number | null => (
   value === null || isFiniteNumber(value)
-);
-
-const isObjectiveKind = (value: unknown): value is 'temperature' | 'ev_soc' => (
-  value === 'temperature' || value === 'ev_soc'
 );
 
 const isDiscoveredFrom = (value: unknown): value is DeferredObjectivePlanHistoryDiscoveredFrom => (
@@ -289,7 +286,8 @@ const isRevisionSnapshotOrNull = (
 const hasValidIdentity = (v: Record<string, unknown>): boolean => (
   typeof v.deviceId === 'string'
     && (v.deviceName === null || typeof v.deviceName === 'string')
-    && isObjectiveKind(v.objectiveKind)
+    // The full entry shape admits no energy task.
+    && isDeferredObjectiveKind(v.objectiveKind) && v.objectiveKind !== 'energy'
     && v.preparation === undefined
 );
 
@@ -361,7 +359,7 @@ const hasValidRecordValues = (v: Record<string, unknown>): boolean => (
     && v.id.length > 0
     && typeof v.deviceId === 'string'
     && (v.run === undefined || isGoalRun(v.run))
-    && (v.objectiveKind === undefined || isObjectiveKind(v.objectiveKind) || v.objectiveKind === 'energy')
+    && (v.objectiveKind === undefined || isDeferredObjectiveKind(v.objectiveKind))
     && isFiniteOrNull(v.targetValue)
     && isFiniteOrNull(v.startProgressValue)
     && isFiniteOrNull(v.finalProgressValue)
