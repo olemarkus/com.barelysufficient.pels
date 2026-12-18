@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 import { isTariffCompanyOrgNo } from '../../packages/shared-domain/src/settings/swedenPrice';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../logging/logger';
+import { httpRequest, HttpResponseTooLargeError } from '../utils/httpRequest';
 
 export const GRID_TARIFF_DIRECTORY_URL = 'https://eltariff.se/tariffcatalogue/all';
 const MAX_DIRECTORY_ENTRIES = 2_000;
@@ -93,36 +94,17 @@ export async function fetchGridCompanyTariffs(company: GridCompany, fetchJson: G
   }
 }
 
-/* eslint-disable functional/immutable-data -- Bounded response stream accumulates bytes locally. */
-async function readBoundedText(response: Awaited<ReturnType<typeof fetch>>): Promise<string> {
-  const reader = response.body?.getReader();
-  if (!reader) throw new Error('Missing tariff catalogue body');
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-    const value = chunk.value as Uint8Array;
-    bytes += value.byteLength;
-    if (bytes > MAX_CATALOGUE_BYTES) {
-      await reader.cancel();
-      throw new Error('Tariff catalogue exceeds the response limit');
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
-/* eslint-enable functional/immutable-data */
-
 /** Runtime transport only: no auth/cookies, no redirects, and a finite read. */
 export async function fetchGridTariffJson(url: string): Promise<unknown> {
-  const response = await fetch(url, {
+  // A redirect resolves with its 3xx status, which the caller handles.
+  const response = await httpRequest(url, {
     headers: { Accept: 'application/json' },
-    credentials: 'omit',
-    redirect: 'manual',
     signal: AbortSignal.timeout(20_000),
+    maxBodyBytes: MAX_CATALOGUE_BYTES,
+  }).catch((error: unknown) => {
+    if (error instanceof HttpResponseTooLargeError) throw new Error('Tariff catalogue exceeds the response limit');
+    throw error;
   });
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new GridTariffHttpError(response.status);
-  }
-  return JSON.parse(await readBoundedText(response)) as unknown;
+  if (!response.ok) throw new GridTariffHttpError(response.status);
+  return response.json();
 }

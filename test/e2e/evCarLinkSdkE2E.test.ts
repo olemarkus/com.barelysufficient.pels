@@ -38,6 +38,8 @@ import { createEvCarLinkRepository } from '../../lib/device/evCarLinkStore';
 import type { DecoratedDeviceSnapshot } from '../../packages/contracts/src/types';
 import { drainUntil } from '../utils/asyncDrain';
 import type { DeviceStateOfChargeSnapshot } from '../../packages/contracts/src/types';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
+import type { HttpRequester } from '../../lib/utils/httpRequest';
 
 const CAR_ID = 'polestar';
 const CHARGER_ID = 'elbillader';
@@ -640,10 +642,10 @@ describe('EV car-to-charger link probe (SDK-boundary e2e)', () => {
     mockHomeyInstance.settings.set(EV_CAR_ASSOCIATIONS, { [CHARGER_ID]: { carIds: [CAR_ID] } });
     mockHomeyInstance.settings.set('event_diagnostics_reports', true);
     driveHomeEnergy(liveHomeW(3_000));
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (_url, options) => (
+    const fetchMock = vi.fn<HttpRequester>().mockImplementation(async (_url, options) => (
       httpResponse(options?.method === 'POST' ? 'event-reference' : { origin: 'appstore' })
     ));
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
     const posts = () => fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST');
     const app = createApp();
     spyLogs(app);

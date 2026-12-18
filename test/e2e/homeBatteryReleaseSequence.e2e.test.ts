@@ -17,6 +17,8 @@ import {
 
 
 import { CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
+import type { HttpRequester, HttpResponse } from '../../lib/utils/httpRequest';
 
 describe('home battery release sequence', () => {
   beforeEach(() => {
@@ -92,7 +94,7 @@ describe('home battery release sequence', () => {
       };
       return originalGet(path);
     });
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, options) => {
+    stubHttpRequest(vi.fn<HttpRequester>(async (url, options) => {
       const path = decodeURIComponent(String(url));
       if (options?.method === 'POST' && path.includes('/flowcardaction/')) {
         const args = (JSON.parse(String(options.body)) as { args: { device: { id: string }; power?: number } }).args;
@@ -111,9 +113,9 @@ describe('home battery release sequence', () => {
           actualModes.set(id, mode);
         }
       }
-      return partialDouble<Awaited<ReturnType<typeof fetch>>>({
+      return partialDouble<HttpResponse>({
         ok: true,
-        headers: partialDouble<Awaited<ReturnType<typeof fetch>>['headers']>({ get: () => 'mock-homey-id' }),
+        headers: partialDouble<HttpResponse['headers']>({ get: () => 'mock-homey-id' }),
         json: async () => options?.method === 'POST' ? { error: null } : { intersectedScopes: ['homey.flow'] },
       });
     }));

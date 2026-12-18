@@ -9,6 +9,8 @@ import { decodeReportMessage } from '../helpers/supportReportEvidenceFixtures';
 import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { drainUntilCalledWith } from '../utils/asyncDrain';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
+import type { HttpRequester } from '../../lib/utils/httpRequest';
 
 describe('manual report through the app API and Homey boundary', () => {
   beforeEach(() => {
@@ -44,13 +46,13 @@ describe('manual report through the app API and Homey boundary', () => {
         : originalGet(path)
     ));
     const MB = 1024 * 1024;
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (url, options) => {
+    const fetchMock = vi.fn<HttpRequester>().mockImplementation(async (url, options) => {
       if (String(url).endsWith('/usage')) {
         return httpResponse({ mem: { rss: 139.5 * MB, pss: 84.4 * MB, sharedClean: 55.1 * MB, pssSwap: 0 } });
       }
       return httpResponse(options?.method === 'POST' ? '70f408bd-ec4a-495b-858a-966532d6d2b8' : { origin: 'appstore' });
     });
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
     const app = createApp({ withoutPowerMeasurement: true });
     await app.onInit();
     await vi.advanceTimersByTimeAsync(10_000);
@@ -96,7 +98,7 @@ describe('manual report through the app API and Homey boundary', () => {
     await relay.setCapabilityValue('onoff', true);
     await relay.setCapabilityValue('measure_power', 2950);
     setMockDrivers({ sockets: new MockDriver('sockets', [heater]), knx: new MockDriver('knx', [relay]) });
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementation(async () => httpResponse({ origin: 'appstore' })));
+    stubHttpRequest(vi.fn<HttpRequester>().mockImplementation(async () => httpResponse({ origin: 'appstore' })));
     const app = createApp({ withoutPowerMeasurement: true });
     await app.onInit();
     await vi.advanceTimersByTimeAsync(10_000);
@@ -166,7 +168,7 @@ describe('manual report through the app API and Homey boundary', () => {
     const reportedAtMs = Date.now();
     thermostat.setActualCapabilityValue('target_temperature', 18);
     await vi.advanceTimersByTimeAsync(1);
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementation(async () => httpResponse({ origin: 'appstore' })));
+    stubHttpRequest(vi.fn<HttpRequester>().mockImplementation(async () => httpResponse({ origin: 'appstore' })));
 
     const prepared = await api.support_report_prepare({ homey: app.homey, body: {
       subject: { kind: 'device_support', homeId: 'main', deviceId: 'heatit' },
@@ -200,12 +202,12 @@ describe('manual report through the app API and Homey boundary', () => {
     setMockDrivers({ sockets: new MockDriver('sockets', [device]) });
     mockHomeyInstance.settings.set('managed_devices', { heater: true });
     mockHomeyInstance.settings.set('daily_diagnostics_report', true);
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (_url, options) => (
+    const fetchMock = vi.fn<HttpRequester>().mockImplementation(async (_url, options) => (
       options?.method === 'POST'
         ? httpResponse(status === 200 ? 'daily-reference' : 'Request failed', status)
         : httpResponse({ origin: 'appstore' })
     ));
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
     const app = createApp({ withoutPowerMeasurement: true });
     await app.onInit();
     const posts = () => fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST');

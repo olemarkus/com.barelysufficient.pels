@@ -12,6 +12,7 @@ import { createInMemoryPriceCache } from '../../helpers/priceCacheForTests';
 import { swedenSpotFixture, swedenSpotResponse, SWEDEN_TEST_TIME_ZONE } from '../../helpers/swedenSpotFixture';
 import { mockHomeyInstance, resetMockHomey } from '../../mocks/homey';
 import { testLogger } from '../../utils/testLogger';
+import { stubHttpRequest } from '../../helpers/httpRequestStub';
 
 const TODAY = '2026-12-08';
 const TOMORROW = '2026-12-09';
@@ -126,7 +127,7 @@ describe('Swedish import price source', () => {
     const fetch = vi.fn(async (url: string) => url.includes(TOMORROW.slice(5))
       ? swedenSpotResponse(null, 404)
       : swedenSpotResponse(JSON.stringify(swedenSpotFixture(TODAY))));
-    vi.stubGlobal('fetch', fetch);
+    stubHttpRequest(fetch);
     await service.refreshSpotPrices(true);
     expect(service.getCombinedPricePeriods()).toHaveLength(96);
     expect(service.awaitsSwedenPublishedPrices()).toBe(true);
@@ -155,7 +156,7 @@ describe('Swedish import price source', () => {
       expect(store.readCombinedRaw()).toMatchObject({ priceScheme: 'sweden', days: {} });
       return swedenSpotResponse(null, 503);
     });
-    vi.stubGlobal('fetch', fetch);
+    stubHttpRequest(fetch);
     mockHomeyInstance.settings.set(SWEDEN_PRICE_AREA, 'SE4');
     await service.refreshSpotPrices(true);
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('_SE4.json'), expect.any(Object));
@@ -170,7 +171,7 @@ describe('Swedish import price source', () => {
     const fetch = vi.fn((url: string) => (
       url.includes(TOMORROW.slice(5)) ? Promise.resolve(swedenSpotResponse(null, 404)) : pending
     ));
-    vi.stubGlobal('fetch', fetch);
+    stubHttpRequest(fetch);
     const refresh = service.refreshSpotPrices(true);
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('_SE3.json'), expect.any(Object));
     mockHomeyInstance.settings.set(SWEDEN_PRICE_AREA, 'SE4');

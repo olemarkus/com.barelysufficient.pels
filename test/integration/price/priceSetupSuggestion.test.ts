@@ -7,6 +7,7 @@ import { POWERHOUR_APP_ID } from '../../../lib/price/powerhourPriceFetch';
 import { createInMemoryPriceCache } from '../../helpers/priceCacheForTests';
 import { homeyWebApiServing, hubMarketIn } from '../../helpers/homeyWebApiStub';
 import { testLogger } from '../../utils/testLogger';
+import { httpRequestStub } from '../../helpers/httpRequestStub';
 
 const POWERHOUR_DEVICE = {
   deviceId: '10YNL----------L_abc',
@@ -66,7 +67,7 @@ describe('price setup suggestion, by source in force', () => {
     // lookup would serve: only the source in force keeps it from running.
     mockHomeyInstance.settings.set('price_scheme', 'homey');
     const { coordinator, readHubLocation } = createCoordinator('NO');
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const fetchSpy = httpRequestStub;
 
     await expect(coordinator.suggestPriceSetup()).resolves.toMatchObject({ gridCompany: { kind: 'none' } });
     expect(readHubLocation).not.toHaveBeenCalled();

@@ -6,10 +6,12 @@ import { resolveDailyKwh } from '../../lib/power/dailyKwhResolve';
 import { HOMEY_LOCATION_API_PATH } from '../../lib/device/transport/managerHomeyApi';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import { mockHomeyInstance, resetMockHomey, setMockGeolocation } from '../mocks/homey';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
+import type { HttpResponse } from '../../lib/utils/httpRequest';
 
 const OUTDOOR_DEVICE_ID = 'weather-location-test-device';
 
-type FakeResponse = typeof fetch extends (...args: never[]) => Promise<infer Result> ? Result : never;
+type FakeResponse = HttpResponse;
 
 const metResponse = (): FakeResponse => ({
   status: 200,
@@ -48,7 +50,7 @@ describe('weather location Web API wiring', () => {
     setMockGeolocation(60.39, 5.32);
     const apiGet = vi.spyOn(mockHomeyInstance.api, 'get');
     const fetchMock = vi.fn(async (_input: unknown) => metResponse());
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
 
     stop = createEnabledCollector().start();
 
@@ -66,7 +68,7 @@ describe('weather location Web API wiring', () => {
     arrange();
     const apiGet = vi.spyOn(mockHomeyInstance.api, 'get');
     const fetchMock = vi.fn(async (_input: unknown) => metResponse());
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
 
     stop = createEnabledCollector().start();
 

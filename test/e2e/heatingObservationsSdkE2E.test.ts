@@ -17,6 +17,8 @@ import {
 import { httpResponse } from '../helpers/httpResponse';
 import { decodeReportMessage } from '../helpers/supportReportEvidenceFixtures';
 import type { SupportReportDocument } from '../../packages/contracts/src/supportReport';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
+import type { HttpRequester } from '../../lib/utils/httpRequest';
 
 const homeyLike = mockHomeyInstance as unknown as Homey.App['homey'];
 const MINUTE_MS = 60_000;
@@ -78,10 +80,10 @@ describe('passive heating observations (SDK-boundary e2e)', () => {
         { type: 'cumulative', id: 'm-area', values: { W: 1000 } },
       ] } : originalGet(path)
     ));
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (_url, options) => (
+    const fetchMock = vi.fn<HttpRequester>().mockImplementation(async (_url, options) => (
       httpResponse(options?.method === 'POST' ? 'daily-reference' : { origin: 'appstore' })
     ));
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
     const posts = () => fetchMock.mock.calls.filter(([, options]) => options?.method === 'POST');
 
     createHomesStore(homeyLike.settings).write({

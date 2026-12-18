@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { captureLogger } from '../utils/loggerCapture';
 import { fetchGridCompanyTariffs, fetchGridTariffJson, parseGridTariffDirectory } from '../../lib/tariff/gridTariffDirectory';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
+import { HttpResponseTooLargeError } from '../../lib/utils/httpRequest';
 
 const company = {
   companyOrgNo: '556379-2729', companyName: 'Göteborg Energi Nät AB',
@@ -57,37 +59,30 @@ describe('Swedish tariff directory boundary', () => {
   });
 });
 
-const streamedResponse = (text: string) => ({
-  ok: true,
-  body: {
-    getReader: () => ({
-      read: vi.fn().mockResolvedValueOnce({ done: false, value: Buffer.from(text) }).mockResolvedValue({ done: true }),
-      cancel: vi.fn().mockResolvedValue(undefined),
-    }),
-  },
-});
+const jsonResponse = (text: string) => ({ ok: true, status: 200, json: async () => JSON.parse(text) as unknown });
 
+// The request helper never follows a redirect: the 3xx resolves with its status.
 const rejectedResponse = (status: number) => ({
-  ok: false, status, headers: { get: () => 'https://elsewhere.example/tariffs' },
-  body: { cancel: vi.fn().mockResolvedValue(undefined) },
+  ok: false, status, headers: { get: () => 'https://elsewhere.example/tariffs' }, json: vi.fn(),
 });
 
 describe('public tariff catalogue transport', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('sends an unauthenticated bounded GET with no redirects', async () => {
-    const fetch = vi.fn().mockResolvedValue(streamedResponse(JSON.stringify({ tariffs: [] })));
-    vi.stubGlobal('fetch', fetch);
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(JSON.stringify({ tariffs: [] })));
+    stubHttpRequest(fetch);
     expect(await fetchGridTariffJson('https://api.provider.example/tariffs/')).toEqual({ tariffs: [] });
     expect(fetch).toHaveBeenCalledWith('https://api.provider.example/tariffs/', expect.objectContaining({
-      headers: { Accept: 'application/json' }, credentials: 'omit', redirect: 'manual', signal: expect.any(AbortSignal),
+      headers: { Accept: 'application/json' }, maxBodyBytes: 4 * 1024 * 1024, signal: expect.any(AbortSignal),
     }));
+    expect(fetch.mock.calls[0][1]).not.toHaveProperty('rejectRedirects');
   });
 
   it('loads a bare tariffs endpoint without trying its redirecting slash variant', async () => {
     const provider = parseGridTariffDirectory([company]).companies.get(company.companyOrgNo)!;
-    const fetch = vi.fn().mockResolvedValueOnce(streamedResponse('{"tariffs":[]}'));
-    vi.stubGlobal('fetch', fetch);
+    const fetch = vi.fn().mockResolvedValueOnce(jsonResponse('{"tariffs":[]}'));
+    stubHttpRequest(fetch);
 
     expect(await fetchGridCompanyTariffs(provider, fetchGridTariffJson)).toEqual({ tariffs: [] });
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([provider.catalogueUrl]);
@@ -96,35 +91,33 @@ describe('public tariff catalogue transport', () => {
   it.each([301, 403, 404, 405])('tries the slashed endpoint once after a bare HTTP %s without following Location', async (status) => {
     const provider = parseGridTariffDirectory([company]).companies.get(company.companyOrgNo)!;
     const redirect = rejectedResponse(status);
-    const fetch = vi.fn().mockResolvedValueOnce(redirect).mockResolvedValueOnce(streamedResponse('{"tariffs":[]}'));
-    vi.stubGlobal('fetch', fetch);
+    const fetch = vi.fn().mockResolvedValueOnce(redirect).mockResolvedValueOnce(jsonResponse('{"tariffs":[]}'));
+    stubHttpRequest(fetch);
 
     expect(await fetchGridCompanyTariffs(provider, fetchGridTariffJson)).toEqual({ tariffs: [] });
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([provider.catalogueUrl, `${provider.catalogueUrl}/`]);
-    expect(fetch.mock.calls.every(([, options]) => options.redirect === 'manual')).toBe(true);
-    expect(redirect.body.cancel).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls.every(([, options]) => options.rejectRedirects === undefined)).toBe(true);
+    expect(redirect.json).not.toHaveBeenCalled();
   });
 
   it('stops when the slashed endpoint responds with a redirect too', async () => {
     const provider = parseGridTariffDirectory([company]).companies.get(company.companyOrgNo)!;
     const fetch = vi.fn().mockImplementation(async () => rejectedResponse(307));
-    vi.stubGlobal('fetch', fetch);
+    stubHttpRequest(fetch);
 
     await expect(fetchGridCompanyTariffs(provider, fetchGridTariffJson)).rejects.toThrow('HTTP 307');
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([provider.catalogueUrl, `${provider.catalogueUrl}/`]);
   });
 
-  it.each([false, true])('cancels a non-OK response body and preserves its HTTP error (cancel fails: %s)', async (fails) => {
-    const cancel = fails ? vi.fn().mockRejectedValue(new Error('cancel failed')) : vi.fn().mockResolvedValue(undefined);
-    const getReader = vi.fn();
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, body: { cancel, getReader } }));
+  it('preserves a non-OK HTTP error without reading the body', async () => {
+    const response = rejectedResponse(404);
+    stubHttpRequest(vi.fn().mockResolvedValue(response));
     await expect(fetchGridTariffJson('https://api.provider.example/tariffs/')).rejects.toThrow('HTTP 404');
-    expect(cancel).toHaveBeenCalledTimes(1);
-    expect(getReader).not.toHaveBeenCalled();
+    expect(response.json).not.toHaveBeenCalled();
   });
 
-  it('rejects oversized responses before parsing', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(streamedResponse('x'.repeat(4 * 1024 * 1024 + 1))));
+  it('rejects a response over the size cap', async () => {
+    stubHttpRequest(vi.fn().mockRejectedValue(new HttpResponseTooLargeError(4 * 1024 * 1024)));
     await expect(fetchGridTariffJson('https://api.provider.example/tariffs/')).rejects.toThrow('response limit');
   });
 });

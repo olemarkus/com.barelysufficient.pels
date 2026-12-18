@@ -1,5 +1,6 @@
 import type { DeyeCloudCredentials, DeyeDischargeLimitPort, DeyeWriteResult } from '../ports/deyeDischargeLimit';
 import { isPlainObjectRecord } from '../utils/appTypeGuards';
+import { httpRequest, type HttpRequester } from '../utils/httpRequest';
 
 const ORIGINS = {
   eu: 'https://eu1-developer.deyecloud.com',
@@ -51,7 +52,7 @@ const ACCESS_REJECTED = new Error('Deye Cloud rejected access');
 export class DeyeCloudClient implements DeyeDischargeLimitPort {
   private session?: Session;
 
-  constructor(private readonly fetchImpl: typeof fetch = fetch) {}
+  constructor(private readonly send: HttpRequester = httpRequest) {}
 
   async readLimit(credentials: DeyeCloudCredentials): Promise<number> {
     requireExactOrderIds();
@@ -141,15 +142,15 @@ export class DeyeCloudClient implements DeyeDischargeLimitPort {
     body?: Record<string, string | number>,
   ): Promise<Record<string, unknown>> {
     try {
-      const response = await this.fetchImpl(new URL(path, ORIGINS[credentials.region]), {
+      const response = await this.send(new URL(path, ORIGINS[credentials.region]), {
         method,
         headers: {
           Accept: 'application/json',
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(authorization === undefined ? {} : { Authorization: authorization }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: 'error',
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        rejectRedirects: true,
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (response.status === 401 || response.status === 403) {

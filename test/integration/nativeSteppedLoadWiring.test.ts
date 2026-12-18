@@ -67,6 +67,7 @@ import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFi
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { FlowActionCardInventory } from '../../lib/device/flowActionCardInventory';
 import { newWriteAnswerTimes } from '../helpers/confirmationWindows';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const steppedProfile: SteppedLoadProfile = {
   steps: [
@@ -1144,7 +1145,7 @@ describe('native stepped-load wiring', () => {
       api: { getLocalUrl: async () => 'http://homey.local' }, cloud: { getHomeyId: async () => 'test' },
     }, logger, newWriteAnswerTimes()), new FlowActionCardInventory(logger), logger, () => [device], () => ({ connected: true, revision: 0 }),
     createChargingFlowWritesStore(openUserdataDatabase(IN_MEMORY_DATABASE)), deviceControlSettingsFixture());
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200,
+    stubHttpRequest(vi.fn().mockResolvedValue({ ok: true, status: 200,
       headers: { get: () => 'test' }, json: async () => ({ intersectedScopes: ['homey.flow'] }),
     }));
     try {
@@ -1293,7 +1294,7 @@ describe('native stepped-load wiring', () => {
       api: { getLocalUrl: async () => 'http://homey.local' }, cloud: { getHomeyId: async () => 'test' },
     }, logger, newWriteAnswerTimes()), new FlowActionCardInventory(logger), logger, () => [device], () => ({ connected: true, revision: 0 }),
     createChargingFlowWritesStore(openUserdataDatabase(IN_MEMORY_DATABASE)), deviceControlSettingsFixture());
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200,
+    stubHttpRequest(vi.fn().mockResolvedValue({ ok: true, status: 200,
       headers: { get: () => 'test' }, json: async () => ({ intersectedScopes: ['homey.flow'] }),
     }));
     try {

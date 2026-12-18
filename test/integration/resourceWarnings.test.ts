@@ -5,6 +5,7 @@ import { AppMemoryUsageSampler } from '../../lib/diagnostics/appMemoryFootprint'
 import { summarizeRecentPlanRebuildTraces } from '../../lib/utils/planRebuildTrace';
 import { captureLogger } from '../utils/loggerCapture';
 import { httpResponse } from '../helpers/httpResponse';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const resolveSmapsSummaryMock = vi.fn();
 const MB = 1024 * 1024;
@@ -31,7 +32,7 @@ describe('Homey resource warning perf logging', () => {
     vi.clearAllTimers();
     fetchMock.mockReset();
     fetchMock.mockResolvedValue(answer(usageBody));
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
     resolveSmapsSummaryMock.mockReset();
     resolveSmapsSummaryMock.mockReturnValue({
       rssMb: 256,

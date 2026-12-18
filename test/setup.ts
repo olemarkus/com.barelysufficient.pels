@@ -4,14 +4,15 @@ import { EventEmitter } from 'events';
 import type { MockInstance } from 'vitest';
 import { installCanvasContextStub } from './utils/canvasContextStub.ts';
 import { resetLiveFeed } from './helpers/liveFeedSocketHarness.ts';
+import { resetHttpRequestStub } from './helpers/httpRequestStub.ts';
 
 // Deterministic in-memory socket.io so the device live feed (lib/device/liveFeed.ts)
 // NEVER opens a real websocket during tests. A real `io()` connect targets the local
 // Homey API, ECONNREFUSEDs (`device_live_feed_connect_error`), and leaves pending real
 // async (engine.io/ws timers) that fake-timer drains can't flush — the intermittent
 // `*ShedControl` e2e flake under the all-tiers coverage run. This sits alongside the
-// global `fetch`/`https.get` stubs below so NO runtime network seam reaches the wire in
-// tests.
+// `httpRequest` and `https.get` stubs below so NO runtime network seam reaches the wire
+// in tests.
 //
 // The fake lives in `test/helpers/liveFeedSocketHarness.ts`. By default it refuses the
 // connection, with no real I/O, so `start()`/`onInit` proceed without running the
@@ -22,6 +23,14 @@ import { resetLiveFeed } from './helpers/liveFeedSocketHarness.ts';
 vi.mock('../lib/device/socketIoClient', async () => {
   const { liveFeedIo } = await import('./helpers/liveFeedSocketHarness.ts');
   return { io: liveFeedIo };
+});
+
+// Runtime HTTP goes through `lib/utils/httpRequest.ts`; the stub and its default
+// answer live in `test/helpers/httpRequestStub.ts`.
+vi.mock('../lib/utils/httpRequest', async (importActual) => {
+  const actual = await importActual<typeof import('../lib/utils/httpRequest')>();
+  const { httpRequestStub } = await import('./helpers/httpRequestStub.ts');
+  return { ...actual, httpRequest: httpRequestStub };
 });
 
 // Flag to temporarily allow console.error in tests that intentionally trigger errors
@@ -132,6 +141,7 @@ beforeAll(() => {
 
 afterEach(() => {
   resetLiveFeed();
+  resetHttpRequestStub();
 });
 
 beforeEach(() => {

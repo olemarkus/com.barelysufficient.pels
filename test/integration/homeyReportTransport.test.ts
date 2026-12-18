@@ -1,6 +1,8 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { HomeyReportTransport } from '../../lib/diagnostics/homeyReportTransport';
 import { httpResponse } from '../helpers/httpResponse';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
+import type { HttpRequester } from '../../lib/utils/httpRequest';
 
 const homey = () => ({
   manifest: { id: 'com.barelysufficient.pels' },
@@ -11,8 +13,8 @@ const homey = () => ({
 });
 
 describe('Homey diagnostic transport', () => {
-  const fetchMock = vi.fn<typeof fetch>();
-  beforeEach(() => { vi.stubGlobal('fetch', fetchMock); fetchMock.mockReset(); });
+  const fetchMock = vi.fn<HttpRequester>();
+  beforeEach(() => { stubHttpRequest(fetchMock); fetchMock.mockReset(); });
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
   it('uses the manager endpoint with owner authentication and exactly one message field', async () => {
@@ -24,7 +26,7 @@ describe('Homey diagnostic transport', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, options] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe('http://homey.test/api/manager/apps/app/com.barelysufficient.pels/crashlog');
-    expect(options).toMatchObject({ method: 'POST', redirect: 'error',
+    expect(options).toMatchObject({ method: 'POST', rejectRedirects: true,
       headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' } });
     expect(JSON.parse(String(options?.body))).toEqual({ message: 'PELS report\nø' });
   });

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchSwedenSpotDay, parseSwedenSpotDay, readSwedenSpotCache } from '../../lib/price/swedenSpotFetch';
 import { swedenSpotFixture, swedenSpotResponse } from '../helpers/swedenSpotFixture';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
+import { HttpResponseTooLargeError } from '../../lib/utils/httpRequest';
 
 const DAY = '2026-12-08';
 
@@ -44,25 +46,23 @@ describe('Swedish day-ahead spot boundary', () => {
     expect(parseSwedenSpotDay([...fixture].reverse(), DAY)).toEqual(parseSwedenSpotDay(fixture, DAY));
   });
 
-  it('cancels unsuccessful response bodies and distinguishes not published from a failed provider read', async () => {
-    const cancel = vi.fn().mockResolvedValue(undefined);
+  it('distinguishes not published from a failed provider read', async () => {
     const request = vi.fn()
-      .mockResolvedValueOnce({ ok: false, status: 404, body: { cancel } })
-      .mockResolvedValueOnce({ ok: false, status: 503, body: { cancel } });
-    vi.stubGlobal('fetch', request);
+      .mockResolvedValueOnce(swedenSpotResponse('', 404))
+      .mockResolvedValueOnce(swedenSpotResponse('', 503));
+    stubHttpRequest(request);
     await expect(fetchSwedenSpotDay(DAY, 'SE3')).resolves.toEqual({ kind: 'not_published' });
     await expect(fetchSwedenSpotDay(DAY, 'SE3')).resolves.toMatchObject({
       kind: 'unavailable', error: expect.objectContaining({ message: expect.stringContaining('HTTP 503') }),
     });
-    expect(cancel).toHaveBeenCalledTimes(2);
     expect(request).toHaveBeenCalledWith(
       'https://www.elprisetjustnu.se/api/v1/prices/2026/12-08_SE3.json',
-      expect.objectContaining({ redirect: 'error', credentials: 'omit', signal: expect.any(AbortSignal) }),
+      expect.objectContaining({ rejectRedirects: true, maxBodyBytes: 128 * 1024, signal: expect.any(AbortSignal) }),
     );
   });
 
-  it('rejects oversized successful responses before JSON parsing', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(swedenSpotResponse('x'.repeat(128 * 1024 + 1))));
+  it('reads a response over the size cap as unavailable', async () => {
+    stubHttpRequest(vi.fn().mockRejectedValue(new HttpResponseTooLargeError(128 * 1024)));
     await expect(fetchSwedenSpotDay(DAY, 'SE3')).resolves.toMatchObject({
       kind: 'unavailable', error: expect.objectContaining({ message: expect.stringContaining('response limit') }),
     });

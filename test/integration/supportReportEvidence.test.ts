@@ -36,6 +36,7 @@ import type { AppMemoryUsageSampler } from '../../lib/diagnostics/appMemoryFootp
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { parseHomeyDevicePayload } from '../../lib/device/transport/homeyDevicePayload';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { httpRequestStub } from '../helpers/httpRequestStub';
 
 const request: SupportReportRequest = {
   subject: { kind: 'device', homeId: 'main', deviceId: 'heater' },
@@ -1255,7 +1256,7 @@ describe('device support request evidence', () => {
         'com.flowtools': { id: 'com.flowtools', version: '1.2.3' },
         'com.knx': { id: 'com.knx', version: 'not a version' },
       };
-      const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      const fetch = httpRequestStub.mockResolvedValueOnce(
         partialDouble<Awaited<ReturnType<typeof globalThis.fetch>>>({
           ok: true, status: 200, text: async () => JSON.stringify(body),
         }),

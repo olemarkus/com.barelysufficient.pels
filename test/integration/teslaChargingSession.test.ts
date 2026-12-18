@@ -20,6 +20,7 @@ import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userda
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { HOMEY_FLOW_API_KEY } from '../../lib/device/transport/homeyActionAccess';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const now = Date.parse('2026-10-13T10:00:00Z');
 const cap = <T>(value: T, time = Date.now()) => ({ value, lastUpdated: new Date(time).toISOString() });
@@ -378,7 +379,7 @@ test('live built-in current selection rejects old Flow feedback before its snaps
     await seedTransportDevices(transport, devices());
     expect(transport.reportSteppedLoadActualStep('battery', '6a', 4140)).toMatchObject({ kind: 'accepted' });
     const before = structuredClone(transport.getSnapshot()[0]);
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ status: 200, ok: true,
+    stubHttpRequest(vi.fn().mockResolvedValue({ status: 200, ok: true,
       headers: { get: () => 'mock-homey-id' }, json: async () => ({ intersectedScopes: ['homey.flow'] }) }));
     await transport.chargingAccess.save({ key: 'test-private-key' });
     setRestClient({ get: vi.fn().mockResolvedValue({}), put: vi.fn() });

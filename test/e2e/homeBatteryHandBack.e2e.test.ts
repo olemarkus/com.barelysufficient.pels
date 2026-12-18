@@ -18,6 +18,8 @@ import {
   OPERATING_MODE_SETTING,
   PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX,
 } from '../../lib/utils/settingsKeys';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
+import type { HttpRequester, HttpResponse } from '../../lib/utils/httpRequest';
 
 const BATTERY = 'home-battery';
 const CLAIM_KEY = `${PER_DEVICE_BATTERY_CLAIM_KEY_PREFIX}${BATTERY}`;
@@ -115,7 +117,7 @@ describe('home battery stop (SDK-boundary e2e)', () => {
     });
 
     const commands: string[] = [];
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>(async (url, options) => {
+    stubHttpRequest(vi.fn<HttpRequester>(async (url, options) => {
       const path = decodeURIComponent(String(url));
       if (options?.method === 'POST' && path.includes('/flowcardaction/')) {
         const card = path.includes(autoCard) ? autoCard : passiveCard;
@@ -124,9 +126,9 @@ describe('home battery stop (SDK-boundary e2e)', () => {
           setTimeout(() => battery.setActualCapabilityValue('battery_mode', 'auto'), 10);
         }
       }
-      return partialDouble<Awaited<ReturnType<typeof fetch>>>({
+      return partialDouble<HttpResponse>({
         ok: true,
-        headers: partialDouble<Awaited<ReturnType<typeof fetch>>['headers']>({ get: () => 'mock-homey-id' }),
+        headers: partialDouble<HttpResponse['headers']>({ get: () => 'mock-homey-id' }),
         json: async () => options?.method === 'POST' ? { error: null } : { intersectedScopes: ['homey.flow'] },
       });
     }));

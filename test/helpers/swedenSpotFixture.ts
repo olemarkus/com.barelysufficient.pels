@@ -1,3 +1,4 @@
+import type { HttpResponse } from '../../lib/utils/httpRequest';
 import {
   getDateKeyStartMs, shiftDateKey,
 } from '../../packages/shared-domain/src/utils/dateUtils';
@@ -19,14 +20,15 @@ export function swedenSpotFixture(
 }
 
 
-/** A one-chunk response at the injected global-fetch boundary. */
-export function swedenSpotResponse(text: string | null, status = 200) {
-  let consumed = false;
-  const read = async () => {
-    if (consumed || text === null) return { done: true };
-    consumed = true;
-    return { done: false, value: new TextEncoder().encode(text) };
+/** A response at the runtime HTTP boundary (`lib/utils/httpRequest.ts`). */
+export function swedenSpotResponse(body: string | null, status = 200): HttpResponse {
+  const text = body ?? '';
+  return {
+    status,
+    ok: status === 200,
+    statusText: '',
+    headers: { get: () => null },
+    text: async () => text,
+    json: async () => JSON.parse(text) as unknown,
   };
-  const cancel = async () => { consumed = true; };
-  return { status, ok: status === 200, body: text === null ? null : { cancel, getReader: () => ({ read, cancel }) } };
 }

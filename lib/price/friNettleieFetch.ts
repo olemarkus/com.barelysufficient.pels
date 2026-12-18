@@ -1,3 +1,4 @@
+import { httpRequest, HttpResponseTooLargeError } from '../utils/httpRequest';
 import { parseFriNettleieYaml } from './friNettleieYaml';
 import { readFriNettleieTariffs, type FriNettleieTariffs } from './friNettleieTariff';
 
@@ -59,28 +60,6 @@ export const readFriNettleieFile = (text: string, todayKey: string): FriNettleie
   return { kind: 'unavailable', reason };
 };
 
-/* eslint-disable functional/immutable-data -- Chunks accumulate in place while the body streams in. */
-// The body as text, or `null` once it passes `MAX_FILE_BYTES`: the cap holds on
-// the bytes received, whatever the response declares, before anything larger
-// is buffered.
-const readCappedText = async (response: Awaited<ReturnType<typeof fetch>>): Promise<string | null> => {
-  const reader = response.body?.getReader();
-  if (!reader) return '';
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-    const value = chunk.value as Uint8Array;
-    bytes += value.byteLength;
-    if (bytes > MAX_FILE_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-};
-/* eslint-enable functional/immutable-data */
-
 /**
  * Fetch `file` (an operator file under `tariffer/` in Fri Nettleie) and read it
  * for `todayKey` (see `readFriNettleieFile`). A failed request or an oversized
@@ -89,15 +68,19 @@ const readCappedText = async (response: Awaited<ReturnType<typeof fetch>>): Prom
 export const fetchFriNettleieFile = async (file: string, todayKey: string): Promise<FriNettleieFetchOutcome> => {
   let text: string;
   try {
-    const response = await fetch(`${FRI_NETTLEIE_TARIFF_BASE_URL}${encodeURIComponent(file)}`, {
+    // The cap holds on the bytes received, whatever the response declares,
+    // before anything larger is buffered.
+    const response = await httpRequest(`${FRI_NETTLEIE_TARIFF_BASE_URL}${encodeURIComponent(file)}`, {
       headers: { Accept: 'text/plain' },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      maxBodyBytes: MAX_FILE_BYTES,
     });
     if (!response.ok) return { kind: 'unavailable', reason: `HTTP ${response.status}` };
-    const body = await readCappedText(response);
-    if (body === null) return { kind: 'unavailable', reason: `file over ${MAX_FILE_BYTES} bytes` };
-    text = body;
+    text = await response.text();
   } catch (error) {
+    if (error instanceof HttpResponseTooLargeError) {
+      return { kind: 'unavailable', reason: `file over ${MAX_FILE_BYTES} bytes` };
+    }
     return { kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) };
   }
   const read = readFriNettleieFile(text, todayKey);

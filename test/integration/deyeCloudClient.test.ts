@@ -1,5 +1,6 @@
 import { DeyeCloudClient } from '../../lib/actuator/deyeCloudClient';
 import type { DeyeCloudCredentials } from '../../lib/ports/deyeDischargeLimit';
+import type { HttpRequester, HttpResponse } from '../../lib/utils/httpRequest';
 
 const credentials: DeyeCloudCredentials = {
   region: 'eu',
@@ -12,12 +13,12 @@ const credentials: DeyeCloudCredentials = {
 
 const id = '9223372036854775807';
 
-function jsonResponse(body: string): Awaited<ReturnType<typeof fetch>> {
-  return { ok: true, status: 200, text: async () => body } as Awaited<ReturnType<typeof fetch>>;
+function jsonResponse(body: string): HttpResponse {
+  return { ok: true, status: 200, text: async () => body } as HttpResponse;
 }
 
 function setup() {
-  const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(jsonResponse(
+  const fetchImpl = vi.fn<HttpRequester>().mockResolvedValueOnce(jsonResponse(
     '{"success":true,"accessToken":"Bearer sample-token","expiresIn":"3600"}',
   ));
   return { fetchImpl, client: new DeyeCloudClient(fetchImpl) };
@@ -43,7 +44,7 @@ describe('Deye Cloud client', () => {
       expect.objectContaining({
         method: 'POST',
         body: JSON.stringify({ appSecret: credentials.appSecret, email: credentials.email, password: 'a'.repeat(64) }),
-        redirect: 'error',
+        rejectRedirects: true,
       }));
     expect(fetchImpl).toHaveBeenNthCalledWith(2, new URL('/v1.0/config/battery', origin), expect.objectContaining({
       method: 'POST',
@@ -88,7 +89,7 @@ describe('Deye Cloud client', () => {
 
   it.each([401, 403])('distinguishes a rejected write (%i) from a lost response', async (status) => {
     const { client, fetchImpl } = setup();
-    fetchImpl.mockResolvedValueOnce({ ok: false, status } as Awaited<ReturnType<typeof fetch>>);
+    fetchImpl.mockResolvedValueOnce({ ok: false, status } as HttpResponse);
     const submit = await client.prepareLimitWrite(credentials, 0);
     await expect(submit()).resolves.toEqual({ kind: 'authorization_rejected' });
     expect(fetchImpl).toHaveBeenCalledTimes(2);

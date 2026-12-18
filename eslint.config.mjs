@@ -224,6 +224,12 @@ const SETTINGS_UI_SNAPSHOT_FORBID_PATTERN = {
     + 'carriers in deviceUtils.ts). See notes/state-management/snapshot-decomposition.md.',
 };
 
+// Node's web HTTP globals, which load its bundled HTTP client on first touch.
+const WEB_HTTP_GLOBALS = ['fetch', 'Request', 'Response', 'Headers', 'FormData'].map((name) => ({
+  name,
+  message: 'Loads Node\'s bundled HTTP client into the app process. Use lib/utils/httpRequest.ts.',
+}));
+
 // The size and complexity limits apply to the settings views (.tsx) as to every
 // .ts module. These views already exceeded them when the limits reached .tsx,
 // so each is held at its current worst value. Lower a ceiling when a view
@@ -556,8 +562,10 @@ export default tseslint.config(
   // The app process must not load the runtime's collation and locale data: the
   // first locale-aware string or date call (any `Intl` use, `toLocale*`) keeps
   // it resident for the life of the app. Type positions such as
-  // `Intl.DateTimeFormatOptions` are not reported. The settings UI runs in the
-  // browser, where that cost does not apply.
+  // `Intl.DateTimeFormatOptions` are not reported. Likewise Node's web HTTP
+  // globals: the first touch loads Node's bundled HTTP client, several MB that
+  // stay resident. The settings UI runs in the browser, where neither cost
+  // applies.
   {
     files: [
       'app.ts', 'api.ts', 'lib/**/*.ts', 'setup/**/*.ts', 'flowCards/**/*.ts', 'drivers/**/*.ts',
@@ -576,7 +584,11 @@ export default tseslint.config(
           message: INTL_IN_APP_PROCESS_MESSAGE,
         })),
       ],
-      'no-restricted-globals': ['error', { name: 'Intl', message: INTL_IN_APP_PROCESS_MESSAGE }],
+      'no-restricted-globals': ['error', {
+        checkGlobalObject: true,
+        globalObjects: ['global'],
+        globals: [{ name: 'Intl', message: INTL_IN_APP_PROCESS_MESSAGE }, ...WEB_HTTP_GLOBALS],
+      }],
     },
   },
   // The two files that legitimately hold the transport CLASS: the composition

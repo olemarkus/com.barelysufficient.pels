@@ -1,4 +1,5 @@
 import { assertDeviceWriteCurrent } from '../../utils/deviceWriteFence';
+import { httpRequest, type HttpResponse } from '../../utils/httpRequest';
 import { HomeyActionAccessError } from './homeyActionAccessError';
 import { HomeyActionRunError } from './homeyActionRunError';
 import type { ChargingAccessStatus } from '../../../packages/contracts/src/chargingControl';
@@ -269,13 +270,13 @@ export class HomeyActionAccess {
       }
     }
     assertAuthorized?.();
-    let response: Awaited<ReturnType<typeof fetch>>;
+    let response: HttpResponse;
     try {
-      response = await fetch(new URL(`/api/${path}`, url), {
+      response = await httpRequest(new URL(`/api/${path}`, url), {
         method,
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        redirect: 'error',
+        rejectRedirects: true,
         signal: AbortSignal.timeout(method === 'GET' ? READ_TIMEOUT_MS : LATE_RESPONSE_TIMEOUT_MS),
       });
     } catch (error) {
@@ -299,7 +300,7 @@ function readHomeyUrl(address: string, homeyId: string): URL {
   return url;
 }
 
-async function readResponse(response: Awaited<ReturnType<typeof fetch>>, homeyId: string): Promise<unknown> {
+async function readResponse(response: HttpResponse, homeyId: string): Promise<unknown> {
   if (response.headers.get('X-Homey-ID') !== homeyId) throw new HomeyActionRunError('wrong_homey');
   if (response.status === 401 || response.status === 403) throw new HomeyActionAccessError('permission_denied');
   if (!response.ok) throw new HomeyActionRunError('http_status', response.status);

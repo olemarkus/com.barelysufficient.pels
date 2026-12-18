@@ -1,4 +1,5 @@
 import type { Logger as PinoLogger } from '../logging/logger';
+import { httpRequest } from '../utils/httpRequest';
 import type { HomeyWebApiGet } from './homeyPriceFormula';
 import type {
   NorwayPriceSetup,
@@ -46,7 +47,7 @@ const AREA_ZONE_NAME = { NO: /^NO-(NO[1-5])$/, SE: /^(?:SE-)?(SE[1-4])$/ };
 type SupportedZoneCountry = keyof typeof AREA_ZONE_NAME;
 
 const fetchJson = async (url: string): Promise<{ status: number; body: unknown }> => {
-  const response = await fetch(url, {
+  const response = await httpRequest(url, {
     headers: { Accept: 'application/json' },
     signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
   });

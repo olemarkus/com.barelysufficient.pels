@@ -3,6 +3,7 @@ import { createHomeyDestination } from '../../lib/logging/homeyDestination';
 import { createRootLogger, setRootLogger } from '../../lib/logging/logger';
 import { fetchMetForecast } from '../../lib/weather/metForecast';
 import { partialDouble } from '../helpers/partialDouble';
+import type { HttpRequester, HttpResponse } from '../../lib/utils/httpRequest';
 
 describe('MET forecast failure logs', () => {
   const log = vi.fn<(...args: unknown[]) => void>();
@@ -16,7 +17,7 @@ describe('MET forecast failure logs', () => {
     setRootLogger(createRootLogger(new PassThrough(), 'silent'));
   });
 
-  const fetchForecast = (fetchImpl: typeof fetch) => fetchMetForecast({
+  const fetchForecast = (fetchImpl: HttpRequester) => fetchMetForecast({
     latitude: 59.91,
     longitude: 10.75,
     timeZone: 'Europe/Oslo',
@@ -30,7 +31,7 @@ describe('MET forecast failure logs', () => {
     Object.assign(new Error('request aborted'), { name: 'AbortError' }),
     'non-Error rejection',
   ])('preserves a fetch rejection in the serialized Homey warning: %s', async (failure) => {
-    const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(failure);
+    const fetchImpl = vi.fn<HttpRequester>().mockRejectedValue(failure);
 
     expect(await fetchForecast(fetchImpl)).toEqual({ outcome: 'failed' });
 
@@ -49,7 +50,7 @@ describe('MET forecast failure logs', () => {
   });
 
   it('preserves the HTTP status when MET rejects a request', async () => {
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(partialDouble<Awaited<ReturnType<typeof fetch>>>({
+    const fetchImpl = vi.fn<HttpRequester>().mockResolvedValue(partialDouble<HttpResponse>({
       ok: false, status: 429, statusText: 'Too Many Requests',
     }));
 
@@ -62,7 +63,7 @@ describe('MET forecast failure logs', () => {
   });
 
   it('distinguishes an unusable forecast from a fetch rejection', async () => {
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(partialDouble<Awaited<ReturnType<typeof fetch>>>({
+    const fetchImpl = vi.fn<HttpRequester>().mockResolvedValue(partialDouble<HttpResponse>({
       ok: true, status: 200, json: async () => ({ properties: { timeseries: [] } }),
     }));
 

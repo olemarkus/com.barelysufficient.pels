@@ -1,3 +1,5 @@
+import { httpRequest } from '../utils/httpRequest';
+
 /** What the owner-authenticated app manager API needs from the running app. */
 export type HomeyAppManagerRuntime = {
   manifest: { id: string };
@@ -61,12 +63,12 @@ const perform = async (
   const [baseUrl, token] = await Promise.all([homey.api.getLocalUrl(), homey.api.getOwnerApiToken()]);
   signal.throwIfAborted();
   if (!token) throw new Error('Homey authentication unavailable');
-  const response = await fetch(new URL(path, baseUrl), {
+  const response = await httpRequest(new URL(path, baseUrl), {
     method,
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     ...(message === undefined ? {} : { body: JSON.stringify({ message }) }),
     signal,
-    redirect: 'error',
+    rejectRedirects: true,
   });
   const text = await response.text();
   let body: unknown;

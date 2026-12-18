@@ -5,6 +5,7 @@ import type { PvForecastServiceState } from '../../lib/solar/pvForecastService';
 import type { PvForecastStateRead, PvForecastStore } from '../../lib/solar/pvForecastStore';
 import { createPvForecastStateStore } from '../../lib/solar/pvForecastStateStore';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
+import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const HOUR_MS = 3_600_000;
 
@@ -50,7 +51,7 @@ describe('PvForecastController', () => {
 
   it('stays dormant on a zero sample and arms on the first positive generation', async () => {
     const fetchMock = vi.fn(async () => radiationOk);
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
     const controller = new PvForecastController(makeCtx());
 
     controller.recordSample(0, 1000); // night-time zero ⇒ still dormant, no network
@@ -64,7 +65,7 @@ describe('PvForecastController', () => {
 
   it('ignores an unknown (undefined) generation sample', async () => {
     const fetchMock = vi.fn(async () => radiationOk);
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
     const controller = new PvForecastController(makeCtx());
     controller.recordSample(undefined, 1000);
     await flushMicro();
@@ -79,7 +80,7 @@ describe('PvForecastController', () => {
     };
 
     it('invokes the hook after each successful provider refresh', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => radiationWithData));
+      stubHttpRequest(vi.fn(async () => radiationWithData));
       const controller = new PvForecastController(makeCtx());
       const onRefreshed = vi.fn();
       controller.setOnRefreshed(onRefreshed);
@@ -94,7 +95,7 @@ describe('PvForecastController', () => {
 
     it('does not invoke the hook when the provider refresh fails or throws', async () => {
       // Empty radiation arrays parse to nothing ⇒ provider outcome 'failed'.
-      vi.stubGlobal('fetch', vi.fn(async () => radiationOk));
+      stubHttpRequest(vi.fn(async () => radiationOk));
       const failing = new PvForecastController(makeCtx());
       const onFailedRefresh = vi.fn();
       failing.setOnRefreshed(onFailedRefresh);
@@ -103,7 +104,7 @@ describe('PvForecastController', () => {
       await failing.refresh();
       expect(onFailedRefresh).not.toHaveBeenCalled();
 
-      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down'); }));
+      stubHttpRequest(vi.fn(async () => { throw new Error('network down'); }));
       const throwing = new PvForecastController(makeCtx());
       const onThrownRefresh = vi.fn();
       throwing.setOnRefreshed(onThrownRefresh);
@@ -114,7 +115,7 @@ describe('PvForecastController', () => {
     });
 
     it('a refresh that completed before registration does not fire the hook retroactively', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => radiationWithData));
+      stubHttpRequest(vi.fn(async () => radiationWithData));
       const controller = new PvForecastController(makeCtx());
       controller.recordSample(500, 1000); // successful refresh, no hook registered yet
       await flushMicro();
@@ -128,7 +129,7 @@ describe('PvForecastController', () => {
     });
 
     it('stays silent while dormant (refresh is a no-op before the first positive sample)', async () => {
-      vi.stubGlobal('fetch', vi.fn(async () => radiationWithData));
+      stubHttpRequest(vi.fn(async () => radiationWithData));
       const controller = new PvForecastController(makeCtx());
       const onRefreshed = vi.fn();
       controller.setOnRefreshed(onRefreshed);
@@ -138,7 +139,7 @@ describe('PvForecastController', () => {
 
     it('never fires after stop() — an in-flight fetch resolving post-teardown is dropped', async () => {
       let resolveFetch: (value: unknown) => void = () => {};
-      vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { resolveFetch = resolve; })));
+      stubHttpRequest(vi.fn(() => new Promise((resolve) => { resolveFetch = resolve; })));
       const controller = new PvForecastController(makeCtx());
       const onRefreshed = vi.fn();
       controller.setOnRefreshed(onRefreshed);
@@ -155,7 +156,7 @@ describe('PvForecastController', () => {
   });
 
   it('finiteness-gates netPowerW at the boundary; a finite signed net persists as the anchor', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => radiationOk));
+    stubHttpRequest(vi.fn(async () => radiationOk));
     const store = userdataStore();
     const controller = new PvForecastController(makeCtx({ store }));
     const lastNetW = () => {
@@ -174,7 +175,7 @@ describe('PvForecastController', () => {
   });
 
   it('emits trainingMode in the pv_forecast_learned structured log', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => radiationOk));
+    stubHttpRequest(vi.fn(async () => radiationOk));
     // Seed 30 complete legacy daylight hours (no net evidence) ⇒ boot-armed
     // controller learns via the unsegmented median.
     const startMs = Date.UTC(2026, 5, 1, 8, 0, 0);
@@ -208,7 +209,7 @@ describe('PvForecastController', () => {
   });
 
   it('persists an empty store on the first persist, with no window to wait out', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => radiationOk));
+    stubHttpRequest(vi.fn(async () => radiationOk));
     // No rows is the store's affirmative answer: nothing recorded, nothing to protect.
     const store = userdataStore();
     const controller = new PvForecastController(makeCtx({ store }));
@@ -219,7 +220,7 @@ describe('PvForecastController', () => {
   });
 
   it('recovers learned history after an unreadable boot read, merging it under live accruals', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => radiationOk));
+    stubHttpRequest(vi.fn(async () => radiationOk));
     // Months of learned history are stored, but the boot read throws; every
     // later read answers. The write is deferred until a read answers, and the
     // stored history is merged under the live state, never overwritten by it.
@@ -266,7 +267,7 @@ describe('PvForecastController', () => {
   it('an unreadable boot read recovers on a persist tick even before any sample arrives (dirty=false)', async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn(async () => radiationOk);
-    vi.stubGlobal('fetch', fetchMock);
+    stubHttpRequest(fetchMock);
     // Night restart: the boot read fails, and no generation sample sets the
     // dirty flag for hours. Recovery must not wait for dirtiness — every tick
     // re-reads until the store answers.
