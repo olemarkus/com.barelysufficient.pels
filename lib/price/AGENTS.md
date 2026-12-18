@@ -8,7 +8,7 @@ Published prices may be hourly or quarter-hourly. `getCombinedPricePeriods()` se
 
 ## Storage and source boundaries
 
-- Persisted `pricesBySlot` remains one entry per local hour for older app versions. Sub-hourly values use `pricesByPeriod`. Price caches live in the userdata database through typed stores, not new Homey settings blobs.
+- A stored price day holds its periods in one field: `pricesByPeriod` when the source published periods shorter than an hour, else `pricesBySlot`, one entry per local hour. Readers take `pricesByPeriod ?? pricesBySlot` through `buildFlowEntries`, which also reads older rows that hold both. Price caches live in the userdata database through typed stores, not new Homey settings blobs.
 - Power by the Hour publishes future slots. Rotate cached days before merging; an unreadable cache read is not an empty day. Drop its forecast-marked slots at the source adapter, before they can be treated as market prices.
 - Consumers receive resolved prices and levels without source-specific branches. `price_scheme` has one shared type and read policy in `packages/contracts/` and `packages/shared-domain/src/settings/` because runtime and UI both use it.
 - Keep price as a leaf module under `.dependency-cruiser.cjs`; do not import device, planner, objectives, observer, or executor behavior here.

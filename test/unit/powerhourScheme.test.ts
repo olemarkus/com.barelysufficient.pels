@@ -364,8 +364,8 @@ describe('mirroring one read into the stored days', () => {
     );
     const stored = getFlowPricePayload(payloads.today.kind === 'store' ? payloads.today.payload : null);
     expect(stored?.pricesByPeriod?.map((period) => period.exportPrice)).toEqual([0.01, 0.02, 0.03, 0.04]);
-    // The hour an hour-shaped reader sees is worth what its quarters were.
-    expect(stored?.pricesBySlot?.[0]?.exportPrice).toBeCloseTo(0.025);
+    // The quarters are the day's only periods: no hourly copy is stored beside them.
+    expect(stored?.pricesBySlot).toBeUndefined();
 
     // A later read from the next quarter on keeps what the stored day said.
     const later = buildPowerhourPayloads(

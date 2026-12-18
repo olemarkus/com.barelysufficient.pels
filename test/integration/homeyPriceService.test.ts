@@ -510,10 +510,8 @@ describe('Homey price service', () => {
     // Stored at the source's own resolution, deduplicated...
     expect(stored.pricesByPeriod).toHaveLength(quarterValues.length);
     expect(stored.pricesByPeriod?.every((period) => period.durationMinutes === 15)).toBe(true);
-    // ...alongside the hourly series an older app build reads, which is stored
-    // without a duration because an hour is what a period with none means.
-    expect(stored.pricesBySlot).toHaveLength(2);
-    expect(stored.pricesBySlot?.every((period) => period.durationMinutes === undefined)).toBe(true);
+    // ...with no hourly copy beside it: every reader of a stored day takes the periods first.
+    expect(stored).not.toHaveProperty('pricesBySlot');
 
     const hourly = service.getCombinedHourlyPrices();
     expect(hourly).toEqual([
