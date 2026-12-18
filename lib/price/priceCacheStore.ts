@@ -6,10 +6,13 @@
  * every write of any key (`notes/settings-key-ownership.md` § "Which store a
  * key lives in"). Here a write costs the bytes written and nothing else.
  *
- * The parsed value is held in memory after the first read or write. The store
- * is the only writer of its rows, so memory and disk agree, and the grid tariff
- * is read on every combined-price build: parsing it from disk each time would
- * put a JSON parse on every plan rebuild. Callers treat the value as read-only.
+ * The parsed value is held in memory after the first read or write, and only
+ * the parsed value: its JSON text is not kept beside it. The store is the only
+ * writer of its rows, so memory and disk agree, and the grid tariff is read on
+ * every combined-price build: parsing it from disk each time would put a JSON
+ * parse on every plan rebuild. A write is rare (a fetch or a price change) and
+ * serializes the held value to compare it. Callers treat the value as
+ * read-only.
  *
  * A row that does not parse is the store's own damage: regenerable by
  * definition, it is deleted on read and said once, and the cache reads as
@@ -64,8 +67,6 @@ CREATE TABLE IF NOT EXISTS price_cache (
 ) WITHOUT ROWID;
 `;
 
-type Held = { json: string; value: unknown };
-
 export const createPriceCacheStore = (db: UserdataDatabase): PriceCacheStore => {
   db.exec(SCHEMA);
   const s = {
@@ -74,37 +75,39 @@ export const createPriceCacheStore = (db: UserdataDatabase): PriceCacheStore => 
       + 'ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json'),
     remove: db.prepare('DELETE FROM price_cache WHERE key = ?'),
   };
-  const held = new Map<PriceCacheKey, Held | null>();
+  /** Each loaded key's parsed value; `undefined` (which no JSON text parses to) when the store holds none. */
+  const held = new Map<PriceCacheKey, unknown>();
 
-  const load = (key: PriceCacheKey): Held | null => {
+  const load = (key: PriceCacheKey): unknown => {
     const row = s.load.get(key) as { value_json: string } | undefined;
-    if (row === undefined) return null;
+    if (row === undefined) return undefined;
     try {
-      return { json: row.value_json, value: JSON.parse(row.value_json) as unknown };
+      return JSON.parse(row.value_json) as unknown;
     } catch {
       storeLogger.error({ event: 'price_cache_row_quarantined', key });
       s.remove.run(key);
-      return null;
+      return undefined;
     }
   };
 
-  const heldFor = (key: PriceCacheKey): Held | null => {
+  const heldFor = (key: PriceCacheKey): unknown => {
     if (!held.has(key)) held.set(key, load(key));
-    return held.get(key) ?? null;
+    return held.get(key);
   };
 
   return {
-    read: (key) => heldFor(key)?.value ?? null,
+    read: (key) => heldFor(key) ?? null,
     write: (key, value) => {
       const json = JSON.stringify(value);
-      if (heldFor(key)?.json === json) return;
+      const current = heldFor(key);
+      if (current !== undefined && JSON.stringify(current) === json) return;
       s.upsert.run(key, json);
-      held.set(key, { json, value: JSON.parse(json) as unknown });
+      held.set(key, JSON.parse(json) as unknown);
     },
     remove: (key) => {
-      if (held.has(key) && held.get(key) === null) return;
+      if (held.has(key) && held.get(key) === undefined) return;
       s.remove.run(key);
-      held.set(key, null);
+      held.set(key, undefined);
     },
   };
 };
