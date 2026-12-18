@@ -28,7 +28,7 @@ import type {
 import {
   withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw,
   buildPreparationOrdinaryLoad, buildPriorityReservations, resolvePreparationOrdinaryPower,
-  buildTaskAllocationContextSignature,
+  withReservationTopology,
   orderDeferredObjectives, withChargingContinuity,
   type ContextualDeferredObjective, type CoordinatedDeferredObjective,
   type OrderedDeferredObjective, type ChargingContinuityPreference, type ChargingContinuityAllowance,
@@ -310,6 +310,7 @@ function walkTasks(
   const { nowMs, activePlans } = snapshot;
   const deviceById = new Map(snapshot.devices.map((device) => [device.id, device]));
   const ordered = orderTasksForEvaluation(snapshot, readers, deviceById);
+  // Only scheduled turns can issue a new persistent allocation.
   const selected = lane.kind === 'scheduled'
     ? lane.turns.begin(ordered, snapshot, (task) => hasNewTaskPrices(task, snapshot, readers.buildPriceHorizon))
     : new Set<string>();
@@ -335,19 +336,18 @@ function walkTasks(
   const evaluate = (
     task: CoordinatedDeferredObjective & ContextualDeferredObjective, taskIndex: number, isCandidate: boolean,
   ): TaskEvaluationReport => {
-    const { deviceId, rosterSignature } = task;
+    const { deviceId } = task;
     const hasTurn = selected.has(deviceId);
     if (task.groupedGoals) return evaluateGroup(task, isCandidate);
     const energyIdle = resolveEnergyIdlePlanning(task, snapshot, readers.getEnergyIdleState, hasTurn);
     // Lower-priority edits cannot churn an already-committed higher task.
-    const allocationContextSignature = bounded
-      ? task.planningContextSignature
-      : buildTaskAllocationContextSignature({ rosterSignature, higherPriorityReservations: reservations });
-    const latestSignature = activePlans.plansByDeviceId[deviceId]?.latest?.allocationContextSignature;
+    const allocationContext = bounded
+      ? task.allocationContext : withReservationTopology(task.allocationContext, reservations);
+    const latestContext = activePlans.plansByDeviceId[deviceId]?.latest?.allocationContext;
     const allocationContextChanged = task.commitment.kind === 'waiting';
     const allocation = bounded
       ? liveAllocationMode(hasTurn)
-      : previewAllocationMode(isCandidate, higherTaskBootstrapped, latestSignature === undefined, reservations);
+      : previewAllocationMode(isCandidate, higherTaskBootstrapped, latestContext === undefined, reservations);
     const progress = captureTaskProgress(task, readers);
     const planned = resolveTaskAllocationDiagnostic(
       task,
@@ -364,10 +364,10 @@ function walkTasks(
     const freshAllocation = isFreshTaskEvaluation(evaluation);
     const coordinated: DeferredObjectiveDiagnostic = {
       ...diagnostic,
-      allocationContextSignature: bounded && !freshAllocation ? latestSignature : allocationContextSignature,
+      allocationContext: bounded && !freshAllocation ? latestContext : allocationContext,
       ...(hasTurn && freshAllocation
         ? { scheduledReplan: true as const, allocation: singletonAllocation(
-          task.objective, allocationContextSignature, allocatedTaskPlan(evaluation).plannedBuckets,
+          task.objective, task.allocationContext, allocatedTaskPlan(evaluation).plannedBuckets,
         ) } : {}),
       ...(shouldReplaceCommitment(
         diagnostic, freshAllocation, allocationContextChanged, holdsHigherPriorityLoad(task, reservations),

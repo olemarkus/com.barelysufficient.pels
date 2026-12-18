@@ -441,7 +441,7 @@ const settledFixture = (
     device: objective.kind === 'temperature' ? buildTemperatureDevice() : buildDevice({ id: deviceId }),
     higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
   }], plans, 0, undefined, powerLimits);
-  const context = task!.planningContextSignature;
+  const context = task!.allocationContext;
   const actions = plan.latest.hours.map(({ startsAtMs, endsAtMs, plannedKWh }, index) => {
     const power = plan.latest!.reservationSegments?.[index]?.plannedAdmissionPowerKw
       ?? (objective.kind === 'temperature' ? 3 : 1);
@@ -454,7 +454,7 @@ const settledFixture = (
   });
   const allocation = { context, goals: [planningGoalKey(objective)], actions };
   const latest = {
-    ...plan.latest, allocationContextSignature: context,
+    ...plan.latest, allocationContext: context,
     hours: actionHours(allocation), reservationSegments: actionSegments(allocation),
   };
   const authority = readDeviceAuthority(bindDeviceAuthority(deviceId, latest, allocation), { ...plan, latest });
@@ -1123,7 +1123,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       hours: firstLowHours,
       energyNeededKWh: firstLow.horizonPlan!.energyNeededKWh,
       planStatus: resolvedTrajectoryStatus(firstLow) ?? 'on_track' as const,
-      allocationContextSignature: firstLow.allocationContextSignature,
+      allocationContext: firstLow.allocationContext,
       devicePriority: 2,
     };
     const activePlans: DeferredObjectiveActivePlansV2 = {
@@ -1173,7 +1173,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const lowBooked = coordinatedLow?.horizonPlan?.plannedBuckets
       .filter((bucket) => bucket.plannedUsefulEnergyKWh > 0) ?? [];
     expect(first.find((diagnostic) => diagnostic.deviceId === 'ev-1')?.horizonPlan).toBeUndefined();
-    expect(coordinatedLow?.allocationContextSignature).not.toBe(firstLow.allocationContextSignature);
+    expect(coordinatedLow?.allocationContext).not.toEqual(firstLow.allocationContext);
     expect(coordinatedLow?.horizonPlan?.frozenRead).not.toBe(true);
     expect(coordinatedLow?.replaceCommitment).toBe(true);
     expect(lowBooked.length).toBeGreaterThan(0);
@@ -1379,7 +1379,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       }, lane), nowMs);
     }
     const activePlans = recorder.getPlanningSnapshot();
-    expect(activePlans.plansByDeviceId['ev-2']?.latest?.allocationContextSignature).toBeDefined();
+    expect(activePlans.plansByDeviceId['ev-2']?.latest?.allocationContext).toBeDefined();
     const diagnostics = buildDeferredObjectiveDiagnostics({
       ...common, nowMs: NOW_MS + 30 * 60 * 1000, devices: [low], activePlans,
     }, SERVING_LANE);

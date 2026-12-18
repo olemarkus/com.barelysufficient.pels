@@ -1,4 +1,5 @@
 import { reservationTask } from '../helpers/reservationTask';
+import { allocationContextFixture } from '../helpers/activePlanFixtures';
 import {
   planningGoalKey, singletonAllocation, type RecordedDevicePlans,
 } from '../../lib/objectives/deferredObjectives/deviceCommitment';
@@ -28,10 +29,11 @@ import type {
   DeferredObjectiveActivePlansV2,
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanV1,
+  TaskAllocationContext,
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   buildPriorityReservations,
-  buildTaskAllocationContextSignature,
+  withReservationTopology,
   withTaskAllocationContexts,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { buildReservationSegmentsFromHorizonPlan } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
@@ -216,13 +218,13 @@ const heatingContext = (plans: RecordedDevicePlans, limits: PowerLimitSettings =
 
 const heatingAllocation = (input: Parameters<typeof makeDiag>[0]) => {
   const diagnostic = makeDiag(input);
-  const { objective, planningContextSignature } = heatingContext(createEmptyActivePlans());
+  const { objective, allocationContext } = heatingContext(createEmptyActivePlans());
   const buckets = diagnostic.horizonPlan!.plannedBuckets.map((bucket) => ({
     ...bucket, availableStepId: bucket.plannedAdmissionPowerKw === 2 ? 'high' : 'low',
   }));
-  const allocation = singletonAllocation(objective, planningContextSignature, buckets);
+  const allocation = singletonAllocation(objective, allocationContext, buckets);
   if (!allocation) throw new Error('Expected a complete allocation');
-  return { ...diagnostic, allocation, allocationContextSignature: planningContextSignature, scheduledReplan: true as const };
+  return { ...diagnostic, allocation, allocationContext, scheduledReplan: true as const };
 };
 
 const restoreHeatingAllocation = (saved: RecordedDevicePlans): RecordedDevicePlans => {
@@ -250,7 +252,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       ...device, targetValue: 24, currentValue: 20,
       preparation: { scheduleId: 'morning', occurrenceKey: '1970-01-01|06:00', atMs: goal.deadlineAtMs, mode: 'Home' },
       allocation: {
-        context: 'shared-context', goals: [key, 'preparation'], actions: [],
+        context: allocationContextFixture('shared-context'), goals: [key, 'preparation'], actions: [],
         userProjection: { goalIndex: 0, historyRunId: run.historyRunId, planStatus: 'on_track',
           actionIndices: [], energyNeededKWh: 1, energyExpectedKWh: 1 },
       },
@@ -834,14 +836,14 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       displayConfidence: 'high',
       kwhPerUnitAcceptedSamples: 4,
       kwhPerUnitLastAcceptedAtMs: 0,
-      allocationContextSignature: 'ctx-1',
+      allocationContext: allocationContextFixture('ctx-1'),
       horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5, { plannedAdmissionPowerKw: 1.8 })]),
     });
     recorder.observe([diagnostic], 0);
     recorder.flushIfDirty();
 
     expect(persist.saved()?.plansByDeviceId.dev?.latest).toMatchObject({
-      allocationContextSignature: 'ctx-1',
+      allocationContext: allocationContextFixture('ctx-1'),
       hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5, plannedAdmissionPowerKw: 1.8 }],
       reservationSegments: [{
         startMs: 2 * HOUR_MS,
@@ -1083,7 +1085,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
-      allocationContextSignature: 'ctx-before',
+      allocationContext: allocationContextFixture('ctx-before'),
       horizonPlan: makeHorizon(
         [makeBucket(2 * HOUR_MS, 1.5, { plannedAdmissionPowerKw: 1.5 })],
         { pricesAvailableUpToMs: 6 * HOUR_MS },
@@ -1092,7 +1094,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
-      allocationContextSignature: 'ctx-after',
+      allocationContext: allocationContextFixture('ctx-after'),
       replaceCommitment: true,
       horizonPlan: makeHorizon(
         [makeBucket(3 * HOUR_MS, 1.5, { plannedAdmissionPowerKw: 1.5 })],
@@ -1104,7 +1106,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(persist.saved()?.plansByDeviceId.dev?.latest).toMatchObject({
       revision: 2,
       reason: 'schedule_revised',
-      allocationContextSignature: 'ctx-after',
+      allocationContext: allocationContextFixture('ctx-after'),
       hours: [{ startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1.5, plannedAdmissionPowerKw: 1.5 }],
     });
     expect(persist.saved()?.plansByDeviceId.dev?.commitment?.hours).toEqual(
@@ -4340,7 +4342,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       expect(normalized.plansByDeviceId.dev?.commitment).toEqual(commitment);
     });
 
-    it('round-trips priority-allocation power and context signatures', () => {
+    it('round-trips priority-allocation power and context', () => {
       const hours = [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5, plannedAdmissionPowerKw: 2 }];
       const reservationSegments = [{
         startMs: 2 * HOUR_MS + 30 * 60 * 1000,
@@ -4355,7 +4357,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
             ...basePlan({
               hours,
               reservationSegments,
-              allocationContextSignature: 'priority-context',
+              allocationContext: allocationContextFixture('priority-context'),
             }),
             commitment: { committedAtMs: HOUR_MS, hours },
           },
@@ -4363,7 +4365,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       };
       const normalized = normalizeDeferredObjectiveActivePlans(persisted);
       expect(normalized.plansByDeviceId.dev?.latest).toMatchObject({
-        allocationContextSignature: 'priority-context',
+        allocationContext: allocationContextFixture('priority-context'),
         hours,
         reservationSegments,
       });
@@ -4372,7 +4374,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it.each([
       ['non-positive admission power', { hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5, plannedAdmissionPowerKw: 0 }] }],
-      ['an empty allocation context', { allocationContextSignature: '' }],
+      ['an empty legacy allocation context', { allocationContextSignature: '' }],
       ['an inverted reservation segment', {
         reservationSegments: [{
           startMs: 3 * HOUR_MS,
@@ -5009,9 +5011,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     it('does not bypass the settle gate as a source bucket trims forward', () => {
       const { deps } = buildPersistDeps();
       const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-      const signatureAt = (startMs: number): string => buildTaskAllocationContextSignature({
-        rosterSignature: 'stable-priority-prefix',
-        higherPriorityReservations: [{
+      const contextAt = (startMs: number) => withReservationTopology(
+        allocationContextFixture('stable-priority-prefix'), [{
           deviceId: 'higher',
           topologyKey: 'source-hour-2',
           startsAtMs: 2 * HOUR_MS,
@@ -5020,29 +5021,29 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
           exemptFromBudget: false,
           energySegments: [{ startMs, endMs: 3 * HOUR_MS, plannedKWh: 1 }],
         }],
-      });
-      const firstSignature = signatureAt(2 * HOUR_MS + SETTLE_OFFSET_MS);
-      const trimmedSignature = signatureAt(2 * HOUR_MS + SETTLE_OFFSET_MS + 60_000);
-      expect(trimmedSignature).toBe(firstSignature);
-      const coordinated = (hours: number, allocationContextSignature: string): DeferredObjectiveDiagnostic => makeDiag({
+      );
+      const firstContext = contextAt(2 * HOUR_MS + SETTLE_OFFSET_MS);
+      const trimmedContext = contextAt(2 * HOUR_MS + SETTLE_OFFSET_MS + 60_000);
+      expect(trimmedContext).toEqual(firstContext);
+      const coordinated = (hours: number, allocationContext: TaskAllocationContext): DeferredObjectiveDiagnostic => makeDiag({
         deviceId: 'dev',
         deadlineAtMs: 8 * HOUR_MS,
-        allocationContextSignature,
+        allocationContext,
         replaceCommitment: true,
         horizonPlan: makeHorizon(
           Array.from({ length: hours }, (_, index) => makeBucket((2 + index) * HOUR_MS, 1.5)),
         ),
       });
 
-      recorder.observe([coordinated(3, firstSignature)], HOUR_MS);
-      recorder.observe([coordinated(4, firstSignature)], 2 * HOUR_MS + SETTLE_OFFSET_MS);
+      recorder.observe([coordinated(3, firstContext)], HOUR_MS);
+      recorder.observe([coordinated(4, firstContext)], 2 * HOUR_MS + SETTLE_OFFSET_MS);
       expect(planOf(recorder, 'dev')?.latest?.revision).toBe(2);
 
       // Higher-task delivery can move the live residual again at :59, but the
       // structural priority prefix is unchanged and the :58 write already
       // consumed this hour's settle slot.
       recorder.observe(
-        [coordinated(5, trimmedSignature)],
+        [coordinated(5, trimmedContext)],
         2 * HOUR_MS + SETTLE_OFFSET_MS + 60_000,
       );
       expect(planOf(recorder, 'dev')?.latest?.revision).toBe(2);

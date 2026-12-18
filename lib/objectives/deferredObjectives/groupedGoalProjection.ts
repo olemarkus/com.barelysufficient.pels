@@ -99,7 +99,7 @@ function projectGoal(goal: ReadyGoal, device: DeviceProjection, physical = false
     currentValue: progress.currentValue,
     trajectory: { kind: 'resolved' as const, status: horizonPlan.status }, reasonCode: horizonPlan.statusDetail,
     evaluation, horizonPlan, horizonBucketCount: horizonPlan.plannedBuckets.length,
-    allocationContextSignature: device.allocation.context, allocationRank: device.task.priority,
+    allocationContext: device.allocation.context, allocationRank: device.task.priority,
   };
   return { objective, evaluation, diagnostic, projection };
 }

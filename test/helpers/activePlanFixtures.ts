@@ -7,6 +7,7 @@ import type {
   DeliveredEnergyReader,
   ResolvedDeferredObjectiveActivePlanV1,
   ResolvedDeferredObjectiveActivePlansV2,
+  TaskAllocationRevisionContext,
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import { toResolvedActivePlan } from '../../packages/shared-domain/src/deferredActivePlanResolvedView';
 
@@ -48,3 +49,8 @@ export const fixtureListStatus = (
   plan: Parameters<typeof resolveSmartTaskAssessment>[0] & Pick<Parameters<typeof resolveSmartTaskListStatus>[0], 'latest'>,
   nowMs: number,
 ) => resolveSmartTaskListStatus({ latest: plan.latest, report: resolveSmartTaskAssessment(plan) }, nowMs);
+
+export const allocationContextFixture = (objectiveSignature: string): TaskAllocationRevisionContext => ({
+  kind: 'revision', operating: null, capacity: null, higherClaims: [],
+  roster: [{ deviceId: 'device', priority: 1, objectiveSignature, groupedGoalKeys: null, usableEvBatteryKWh: null }],
+});

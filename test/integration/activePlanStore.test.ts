@@ -1,3 +1,5 @@
+import { resolveDeviceCommitment } from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import { allocationContextFixture } from '../helpers/activePlanFixtures';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import {
   createActivePlanPersistence,
@@ -136,6 +138,37 @@ describe('activePlanStore', () => {
     const row = db.prepare('SELECT plan_json FROM deferred_objective_active_plans WHERE device_id = ?')
       .get('heater') as { plan_json: string };
     expect(JSON.parse(row.plan_json)).toEqual({ version: 2, plan: plans.plansByDeviceId.heater });
+  });
+
+  it('restores legacy context authority without changing committed spans or power', () => {
+    const { db, store } = open();
+    const recorded = bookedPlans().plansByDeviceId.heater!;
+    const startMs = HOUR_MS + 300_000;
+    const endMs = HOUR_MS * 1.25;
+    const goal = 'temperature obligation';
+    const context = allocationContextFixture(goal);
+    const signature = JSON.stringify([JSON.stringify([['device', 1, goal]]), []]);
+    const hours = [{ startsAtMs: startMs, endsAtMs: endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 3 }];
+    const reservationSegments = [{ startMs, endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 3, sourceBucketId: 'quarter' }];
+    const latest = { ...recorded.latest!, allocationContextSignature: signature, hours, reservationSegments };
+    const plan = { ...recorded, latest, commitment: { committedAtMs: HOUR_MS, hours } };
+    const authority = {
+      version: 1, deviceId: 'heater', revision: latest.revision, revisedAtMs: latest.revisedAtMs,
+      context: signature, goals: [goal], actions: [{ ...reservationSegments[0], stepId: 'high', sponsor: 0 }],
+    };
+    db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
+      .run('heater', JSON.stringify({ version: 2, plan, authority }));
+
+    const loaded = store.read()!;
+    const restored = loaded.plansByDeviceId.heater!;
+    const rung = { id: 'high', admissionPowerKw: 3, usefulPowerKw: 3 };
+    expect(resolveDeviceCommitment(restored, [goal], context, [rung]).kind).toBe('accepted');
+    expect(restored.latest).toMatchObject({ allocationContext: context, hours, reservationSegments });
+    expect(restored.latest).not.toHaveProperty('allocationContextSignature');
+    expect(restored.commitment?.hours).toEqual(hours);
+    store.write(loaded);
+    expect(createActivePlanStore(db).read()?.plansByDeviceId.heater?.authority?.actions)
+      .toEqual(authority.actions);
   });
 
   it('quarantines a malformed current row without inventing an hourly end or accepting a future version', () => {

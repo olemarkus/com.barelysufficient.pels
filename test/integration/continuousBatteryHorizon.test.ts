@@ -80,13 +80,13 @@ const task = (plannedKWh: number, startMs = NOW, endMs = NOW + HOUR_MS): Recorde
     reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
   }], { version: 2, plansByDeviceId: {} }, 0, undefined, taskPowerLimits);
   const allocation: DeviceAllocation = {
-    context: quoted.planningContextSignature, goals: [planningGoalKey(objective)],
+    context: quoted.allocationContext, goals: [planningGoalKey(objective)],
     actions: [{ startMs, endMs, sourceBucketId: 'synthetic-slot', plannedKWh,
       plannedAdmissionPowerKw: 7, stepId: 'charge', sponsor: 0 }],
   };
   const hours = actionHours(allocation);
   const latest = partialDouble<DeferredObjectiveActivePlanRevisionV1>({
-    revision: 1, revisedAtMs: NOW, allocationContextSignature: allocation.context,
+    revision: 1, revisedAtMs: NOW, allocationContext: allocation.context,
     hours, reservationSegments: actionSegments(allocation),
   });
   return partialDouble<RecordedDevicePlan>({

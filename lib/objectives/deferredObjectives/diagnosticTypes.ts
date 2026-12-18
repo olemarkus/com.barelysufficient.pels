@@ -1,3 +1,4 @@
+import type { TaskAllocationContext } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveKwhPerUnitSource, EvRateRung } from './profileEnergyResolution';
 import type {
@@ -174,10 +175,10 @@ export type DeferredObjectiveDiagnostic = import('./goalRun').RunScope & {
   // identically; `expectedStepId` is null while it is set.
   liveStepsUnavailable?: true;
   horizonPlan?: DeferredObjectiveHorizonPlan;
-  // Batch-allocation provenance. The recorder persists the signature on fresh
+  // Batch-allocation provenance. The recorder persists the context on fresh
   // revisions and may replace (rather than floor-merge) a lower-priority
   // commitment when higher-priority claims changed its future schedule.
-  allocationContextSignature?: string;
+  allocationContext?: TaskAllocationContext;
   /** Fresh physical actions from the selected lifecycle turn only. */
   allocation?: import('./deviceCommitment').RecordedAllocation;
   /** Position in the eligible device roster used for this fresh allocation. */

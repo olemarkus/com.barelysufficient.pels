@@ -8,6 +8,7 @@
  *
  * Behaviour is identical to the previous in-file definitions — moved verbatim.
  */
+import { sameTaskAllocationContext } from './taskCapacityContext';
 import { allocatedTaskPlan } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
 import type {
@@ -330,7 +331,7 @@ export const hasImmediateRevisionTrigger = (
   diag: DeferredObjectiveDiagnostic,
   sigDiff: ObjectiveSignatureDiff,
 ): boolean => sigDiff.changed
-  || current.latest?.allocationContextSignature !== diag.allocationContextSignature
+  || !sameTaskAllocationContext(current.latest?.allocationContext, diag.allocationContext)
   || hasPartialPriceHorizonAdvanced(current.latest, diag.evaluation);
 
 const revisionPriceFields = (
@@ -461,8 +462,8 @@ export const buildRevision = (
     ...revisionShortfall(horizonPlan),
     ...buildRevisionDurationFields(diag.planningSpeedKw, energyNeededKWh),
     ...(diag.allocationRank === undefined ? {} : { allocationRank: diag.allocationRank }),
-    ...(diag.allocationContextSignature
-      ? { allocationContextSignature: diag.allocationContextSignature }
+    ...(diag.allocationContext
+      ? { allocationContext: diag.allocationContext }
       : {}),
   };
 };

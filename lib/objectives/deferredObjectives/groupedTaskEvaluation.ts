@@ -257,7 +257,7 @@ function selectGroupPlan(
   readers: TaskEvaluationReaders, reservations: readonly DeferredObjectivePriorityReservation[], lane: Lane,
 ): { kind: 'waiting'; reason: GroupedDeviceReport['reason'] }
   | { kind: 'selected'; plan: DeviceAllocation; fresh?: Allocated; pricedUntil: number | null } {
-  const { device, objective, commitment, planningContextSignature: context } = task;
+  const { device, objective, commitment, allocationContext: context } = task;
   const accepted = commitment.kind === 'accepted' ? commitment : undefined;
   const fallback = accepted
     ? { kind: 'selected', plan: accepted.authority, pricedUntil: null } as const
@@ -285,7 +285,7 @@ export function evaluateGroupedTask(
   reservations: readonly DeferredObjectivePriorityReservation[], reservationEndMs: number, lane: Lane,
 ): GroupResult {
   const { nowMs } = snapshot;
-  const { device, objective, planningContextSignature: context } = task;
+  const { device, objective, allocationContext: context } = task;
   const assessed = task.groupedGoals!.map((entry) => assessGoal(task, entry, snapshot, readers));
   const waiting = (reason: GroupedDeviceReport['reason']) => waitingForPlan(task, assessed, reason);
   if (assessed.some(({ report }) => report.objective.kind !== objective.kind)) return waiting('mixed_goal_kinds');

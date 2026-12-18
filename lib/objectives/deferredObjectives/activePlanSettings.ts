@@ -1,3 +1,4 @@
+import { readStoredTaskAllocationContext } from './storedTaskAllocationContext';
 import { isDeferredObjectiveLiveCompletion } from '../../../packages/shared-domain/src/deferredObjectiveLiveCompletion';
 import type {
   DeferredObjectiveActivePlanCommitmentV1,
@@ -464,6 +465,16 @@ const normalizeChargingRevision = (
   ...(isChargingContinuity(chargingContinuity) ? { chargingContinuity } : {}),
 });
 
+function normalizeLatestRevision(
+  revision: DeferredObjectiveActivePlanRevisionV1,
+): DeferredObjectiveActivePlanRevisionV1 {
+  const { allocationContext: rawContext, allocationContextSignature, ...rest } = revision;
+  const allocationContext = readStoredTaskAllocationContext(
+    rawContext === undefined ? allocationContextSignature : rawContext,
+  );
+  return normalizeChargingRevision({ ...rest, ...(allocationContext ? { allocationContext } : {}) });
+}
+
 function resolveLoadedDepartureTail(
   plan: StoredActivePlan, rawDepartureTail: unknown,
 ): DeferredObjectiveDepartureTail | undefined {
@@ -494,7 +505,7 @@ const toLoadedPlan = (plan: StoredActivePlan): DeferredObjectiveActivePlanV1 | u
       : plan.liveCompletion ?? { kind: 'unavailable' },
     targetValue,
     original: plan.original === null ? null : normalizeChargingRevision(plan.original),
-    latest: plan.latest === null ? null : normalizeChargingRevision(stripRetiredRevisionFields(plan.latest)),
+    latest: plan.latest === null ? null : normalizeLatestRevision(stripRetiredRevisionFields(plan.latest)),
     ...(plan.commitment ? { commitment: {
       ...plan.commitment, hours: normalizeChargingIntervals(plan.commitment.hours),
     } } : {}),
