@@ -89,7 +89,10 @@ export type InProgressRecord = RunScope & Omit<
   deviceName: string | null;
   objectiveKind: DeferredObjectiveSettingsKind;
   targetValue: number;
-  deliveryEvidence: TaskDeliveryEvidence;
+  // The delivery tracker owns a run's evidence and is read at finalization.
+  // This holds only what it handed over when it stopped holding the goal
+  // before the run finalized, or what a row from an older build saved.
+  deliveryEvidence?: TaskDeliveryEvidence;
   commitment: InProgressCommitment;
   // True original plan for this run, captured the first cycle an active plan
   // exists for `(deviceId, deadlineAtMs)`. We snapshot `plan.original` when
@@ -271,7 +274,6 @@ export const startRecord = (
     finalPlan: finalSnapshot,
     revisionCount: resolveRevisionCount(plan),
     progressSamples: seedProgressSamples(diag.evaluation, nowMs),
-    deliveryEvidence: EMPTY_DELIVERY_EVIDENCE,
     deliveredKWh: 0,
     totalCost: 0,
     costDisplay: null,
@@ -448,20 +450,26 @@ export const refreshRecordCompletion = (
   progressSamples: recordProgressSample(record.progressSamples, evaluation, nowMs),
 });
 
+// The tracker's evidence for a run it still holds, else what it handed over.
+export const resolveRunEvidence = (
+  record: InProgressRecord, held: TaskDeliveryEvidence | undefined,
+): TaskDeliveryEvidence => held ?? record.deliveryEvidence ?? EMPTY_DELIVERY_EVIDENCE;
+
 // The finalized run, resolved like the API resolves a stored row: the device
 // name the recorder last saw (its id when it never saw one), and the kind.
 // The stored row drops both (`toStoredPlanHistoryRecord`).
 export const finalizeRecord = (
   record: InProgressRecord,
+  evidence: TaskDeliveryEvidence,
   nowMs: number,
   reason: GoalEndReason,
 ): ResolvedDeferredObjectivePlanHistoryEntry & RunScope => {
   const drainedSamples = drainProgressSamples(record.progressSamples);
-  const outcome = resolveTaskOutcome(record, reason, hasConfirmedDeadlineIdle(record.deliveryEvidence));
+  const outcome = resolveTaskOutcome(record, reason, hasConfirmedDeadlineIdle(evidence));
   return {
     id: randomUUID(),
     run: record.run,
-    deliveryExplanation: record.deliveryEvidence.explanation,
+    deliveryExplanation: evidence.explanation,
     deviceId: record.deviceId,
     deviceName: record.deviceName ?? record.deviceId,
     objectiveKind: record.objectiveKind,

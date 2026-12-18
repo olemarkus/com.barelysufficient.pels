@@ -57,7 +57,10 @@ export type CapturedRun = Pick<InProgressRecord,
 export type PersistedMeteredDeliveryState = RunScope & {
   version: 1;
   capture?: CapturedRun;
-  deliveryEvidence: TaskDeliveryEvidence;
+  // Evidence the delivery tracker handed over when it stopped holding the
+  // goal. Rows from older builds always carry a copy, which the tracker's
+  // one-time import reads.
+  deliveryEvidence?: TaskDeliveryEvidence;
   commitment: MeteredRunCommitment;
   deviceId: string;
   deadlineAtMs: number;
@@ -209,18 +212,14 @@ const hasValidHourLists = (candidate: Record<string, unknown>): boolean => (
     && candidate.hourStartBookings.every(isHourStartBooking)
 );
 
-const hasValidDeliveryEvidence = (candidate: Record<string, unknown>): boolean => (
-  isTaskDeliveryEvidence(candidate.deliveryEvidence)
-    && isCommitment(candidate.commitment)
-);
-
 const isMeteredDeliveryStateBase = (
   value: unknown,
-): value is Omit<PersistedMeteredDeliveryState, 'preparation'> & { preparation?: unknown } => {
+): value is Omit<PersistedMeteredDeliveryState, 'preparation' | 'deliveryEvidence'>
+  & { preparation?: unknown; deliveryEvidence?: unknown } => {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
   return candidate.version === 1
-    && hasValidDeliveryEvidence(candidate)
+    && isCommitment(candidate.commitment)
     && typeof candidate.deviceId === 'string'
     && candidate.deviceId.length > 0
     && hasValidRunWindow(candidate)
@@ -235,8 +234,10 @@ const isMeteredDeliveryStateBase = (
 export const parsePersistedMeteredDeliveryState = (raw: unknown): PersistedMeteredDeliveryState | undefined => {
   if (!isMeteredDeliveryStateBase(raw)) return undefined;
   if (raw.run !== undefined && !isGoalRun(raw.run)) return undefined;
-  const { preparation: rawPreparation, capture, ...core } = raw;
-  const state = isCapturedRun(capture) ? { ...core, capture } : core;
+  const { preparation: rawPreparation, capture, deliveryEvidence, ...core } = raw;
+  // Damaged evidence drops only itself, not the row's metered delivery.
+  const withEvidence = isTaskDeliveryEvidence(deliveryEvidence) ? { ...core, deliveryEvidence } : core;
+  const state = isCapturedRun(capture) ? { ...withEvidence, capture } : withEvidence;
   if (state.preparationProgress !== undefined
     && (rawPreparation === undefined || !isPreparationProgress(state.preparationProgress))) return undefined;
   if (rawPreparation === undefined) return state;

@@ -62,7 +62,7 @@ The history recorder claims the offline scan at boot and owns its periodic and s
 
 The lifecycle clock advances one draw interval per device. The progress owner credits direct, covered draw to each eligible goal's own window. Metered history can also record a resolved draw from a cumulative meter. History receives those intervals and attributes import cost over the run it observed. Known zero draw preserves coverage. Anchors are in memory so a restart never books downtime.
 
-Energy checkpoints carry goal identity and the last credited boundary. A target revision keeps its goal's delivery and active evidence. A recreated goal starts a new checkpoint. The old device/deadline row is imported only for one compatible goal window. Live non-delivery and reservation suppression follow the evidence tracker. History records the resulting evidence and restores its persisted checkpoint on boot.
+Energy checkpoints carry goal identity and the last credited boundary. A target revision keeps its goal's delivery and active evidence. A recreated goal starts a new checkpoint. The old device/deadline row is imported only for one compatible goal window. Live non-delivery and reservation suppression follow the evidence tracker. History reads a run's evidence from the tracker when the run finalizes. When a goal leaves the roster first, the tracker hands its last evidence to the open history run, which keeps it until it finalizes.
 
 ## Completion
 

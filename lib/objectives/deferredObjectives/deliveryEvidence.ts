@@ -129,7 +129,7 @@ const resolveBlocker = (facts: TaskDeliveryFacts, confirmed: boolean): TaskDeliv
 };
 /**
  * Newest intervals kept per task. Every blocked tick extends or appends one
- * interval, and the evidence is persisted every tick and copied into history,
+ * interval, the evidence is persisted and history archives it with the run,
  * so an unbounded list grows with every flip between causes (a capacity
  * shed/settle cycle appends two per cycle). The list is a recent window: the
  * durations it carries rank contributors for the past-task explanation, and

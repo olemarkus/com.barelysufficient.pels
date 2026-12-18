@@ -18,7 +18,8 @@ owns measured draw trust. Objectives combine those facts with the resolved
 current-hour claim, progress and device constraint on the lifecycle clock.
 `deliveryEvidence.ts` owns the device-neutral transition rules.
 `TaskDeliveryTracker` advances the live evidence and checkpoints it through
-the energy delivery owner. History records a copy alongside measured energy.
+the energy delivery owner. History reads it when a run finalizes; a goal that
+leaves the roster first hands its last evidence to the open run.
 Setup injects the read ports.
 
 A device-side constraint (the car's limit or its own stop) outranks unsettled

@@ -32,6 +32,9 @@ export type TaskDeliveryCheckpoint = DeliveryRun & {
   evidence: TaskDeliveryEvidence;
 };
 
+/** Receives a goal's last evidence when the tracker stops holding it. */
+export type TaskDeliveryReleaseListener = (checkpoint: TaskDeliveryCheckpoint) => void;
+
 export type TaskDeliveryStore = {
   read(): readonly TaskDeliveryCheckpoint[];
   write(checkpoints: readonly TaskDeliveryCheckpoint[]): void;
@@ -68,6 +71,8 @@ export class TaskDeliveryTracker {
 
   private changed = false;
 
+  private readonly releaseListeners: TaskDeliveryReleaseListener[] = [];
+
   constructor(private readonly loadIfNeeded: () => void = () => undefined) {}
 
   hasObservedTask = (deviceId: string, objective: StoredObjectiveEntry): boolean => {
@@ -99,6 +104,18 @@ export class TaskDeliveryTracker {
 
   acknowledgeCheckpoint(): void {
     this.changed = false;
+  }
+
+  onRelease(listener: TaskDeliveryReleaseListener): void {
+    this.releaseListeners.push(listener);
+  }
+
+  /** The evidence held for one recorded run, or undefined once the goal has left the roster. */
+  readRunEvidence(scope: DeliveryRun): TaskDeliveryEvidence | undefined {
+    this.loadIfNeeded();
+    const slot = slotKey(scope);
+    const goalId = scope.run?.goalId ?? (scope.preparation && preparationGoalId(scope.preparation));
+    return (this.observations.get(keyFor(slot, goalId)) ?? this.observations.get(keyFor(slot, undefined)))?.evidence;
   }
 
   getDeliveryEvidence: TaskDeliveryReader = (id, deadline, origin, identity) => {
@@ -134,6 +151,8 @@ export class TaskDeliveryTracker {
       ))) {
         this.observations.delete(key);
         this.changed = true;
+        const { observedAtMs: _anchor, ...checkpoint } = observation;
+        for (const listener of this.releaseListeners) listener(checkpoint);
       }
     }
   }

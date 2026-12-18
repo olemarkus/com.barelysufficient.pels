@@ -114,7 +114,8 @@ const evSettings = (): DeferredObjectiveRoster => objectiveRosterFor({
 
 // Stores are the external persistence seam. Restart constructs fresh owners
 // against the same durable rows; no observation/time anchor is injected.
-const createScenario = (settings: DeferredObjectiveRoster) => {
+const createScenario = (initialSettings: DeferredObjectiveRoster) => {
+  let settings = initialSettings;
   const energyStore = createMemoryEnergyDeliveryStore();
   let persistedHistory: PlanHistoryLoadResult = {
     snapshot: { version: 7, entries: [] }, persistenceSafe: true, meteredDeliveryStates: [],
@@ -156,7 +157,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
       ...historyDeps,
       offlineRecovery: { ...historyDeps.offlineRecovery, readFreshRoster: () => ({ status: 'resolved', settings }) },
       getLiveDrawAt: (deviceId) => devices.find((entry) => entry.id === deviceId)?.currentDrawKw ?? null,
-      deliveryEvidence: energy.deliveryEvidence.getDeliveryEvidence,
+      deliveryEvidence: energy.deliveryEvidence,
       load: () => persistedHistory,
       save: (snapshot, meteredDeliveryStates) => {
         persistedHistory = JSON.parse(JSON.stringify({ snapshot, meteredDeliveryStates, persistenceSafe: true }));
@@ -251,6 +252,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
   }, SERVING_LANE);
   return {
     tick, build, restart,
+    setSettings: (next: DeferredObjectiveRoster) => { settings = next; },
     setPlanDecision: (control: TaskDeliveryControl | null) => { planDecision = control; },
     revisionEvents: () => [...revisionEvents],
     activePlan: (deviceId = HIGH_ID) => {
@@ -552,8 +554,11 @@ describe('task delivery evidence at the device boundary', () => {
       scenario.tick(atMs, observed(atMs));
     }
     expect(scenario.evidence().nonDelivery.kind).toBe('confirmed');
-    expect(scenario.persisted().meteredDeliveryStates.find((row) => row.deviceId === HIGH_ID)?.deliveryEvidence.explanation)
+    // The tracker's checkpoint holds the evidence; the history row keeps no copy of it.
+    expect(scenario.checkpoint(HIGH_ID)?.evidence.explanation)
       .toMatchObject({ kind: 'recorded', primary: { kind: 'blocked', cause: 'device_not_accepting' } });
+    expect(scenario.persisted().meteredDeliveryStates.find((row) => row.deviceId === HIGH_ID)?.deliveryEvidence)
+      .toBeUndefined();
     scenario.restart();
     // The stop survives for the status; its room is held again until re-tested.
     expect(scenario.evidence().nonDelivery.kind).toBe('stopped');
@@ -573,6 +578,32 @@ describe('task delivery evidence at the device boundary', () => {
     });
     expect(JSON.stringify(archived?.deliveryExplanation)).not.toContain('capacity_limited');
     expect(archived && resolveDeferredPlanHistoryMissAttribution(archived)?.cause).toBe('device_not_accepting');
+  });
+
+  it('archives the last evidence of a run whose goal left the roster before the run finalized', () => {
+    const scenario = createScenario(energySettings(3));
+    const observed = (atMs: number): Device[] => [
+      { ...relay(HIGH_ID, 0, atMs), expectedPowerKw: 1, expectedPowerSource: 'default' },
+      relay(LOW_ID, 0, atMs),
+    ];
+    for (let minutes = 0; minutes <= 20; minutes += 1) {
+      const atMs = START_MS + minutes * MIN_MS;
+      scenario.tick(atMs, observed(atMs));
+    }
+    const last = scenario.evidence();
+    expect(last.explanation).toMatchObject({ kind: 'recorded', primary: { kind: 'blocked', cause: 'device_not_accepting' } });
+    // The goal leaves the roster without a user write: the tracker stops holding
+    // it, and history keeps what it handed over until the run is abandoned.
+    scenario.setSettings(objectiveRosterFor({ objectivesByDeviceId: { [LOW_ID]: energySettings().objectivesByDeviceId[LOW_ID]! } }));
+    const removedAt = START_MS + 21 * MIN_MS;
+    scenario.tick(removedAt, observed(removedAt));
+    expect(scenario.checkpoint(HIGH_ID)).toBeUndefined();
+    expect(scenario.persisted().meteredDeliveryStates.find((row) => row.deviceId === HIGH_ID)?.deliveryEvidence)
+      .toEqual(last);
+    const abandonedAt = START_MS + 20 * MIN_MS + HOUR_MS;
+    scenario.tick(abandonedAt, observed(abandonedAt));
+    const archived = scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID);
+    expect(archived).toMatchObject({ outcome: 'abandoned', deliveryExplanation: last.explanation });
   });
 
   it('meets the 80% task at the car’s 70% limit, and reopens it when the car’s limit is raised', () => {

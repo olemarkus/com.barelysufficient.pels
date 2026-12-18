@@ -9,7 +9,7 @@ import type { RecordedDevicePlans } from './deviceCommitment';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import { reconcileIdleAtDeadline } from './deviceIdleOutcome';
-import type { TaskDeliveryReader } from './deliveryEvidence';
+import type { TaskDeliveryCheckpoint, TaskDeliveryTracker } from './taskDeliveryTracker';
 import {
   clipDeviceDelivery, deliveryCreditKey, type DeviceDeliveryInterval, type TaskDeliveryIntervals,
 } from './deviceDelivery';
@@ -37,6 +37,7 @@ import {
   lastObservedAtMs,
   mergeRecord,
   refreshRecordCompletion,
+  resolveRunEvidence,
   startRecord,
   toStoredPlanHistoryRecord,
 } from './planHistoryInProgressState';
@@ -116,7 +117,8 @@ export type PlanHistoryPersistDeps = {
   // Native import-price periods overlapping the requested window. Gaps stay
   // absent so delivered energy can be retained without inventing its cost.
   getMeteredPricePeriods: (startMs: number, endMs: number) => MeteredPricePeriod[];
-  deliveryEvidence: TaskDeliveryReader;
+  // The owner of each run's delivery evidence, read when the run finalizes.
+  deliveryEvidence: Pick<TaskDeliveryTracker, 'readRunEvidence' | 'onRelease'>;
   heldDelivery: (deviceId: string, nowMs: number, ending?: StoredObjectiveEntry) => DeviceDeliveryInterval | undefined;
   getLiveDrawAt: (deviceId: string, atMs: number) => number | null;
   offlineRecovery: {
@@ -188,7 +190,8 @@ export class DeferredObjectivePlanHistoryRecorder {
         // A goal write may have survived a failed history save. Archive only
         // the checkpoint's own observations, without announcing an ending.
         const prior = restoreRecordedRun(saved);
-        if (prior) this.storeObservation(finalizeRecord(prior, lastObservedAtMs(prior), 'abandoned'));
+        const ended = prior && finalizeRecord(prior, this.readEvidence(prior), lastObservedAtMs(prior), 'abandoned');
+        if (ended) this.storeObservation(ended);
         this.inProgress.delete(key);
         this.dirty = true;
       }
@@ -214,6 +217,7 @@ export class DeferredObjectivePlanHistoryRecorder {
       else this.restoreDeliveryState(state);
     }
     this.trimEntries();
+    deps.deliveryEvidence.onRelease((checkpoint) => this.holdReleasedEvidence(checkpoint));
     const recovery = deps.offlineRecovery;
     this.observation = createPlanHistoryObservation(
       this, recovery.watermarkStore, () => {
@@ -255,7 +259,7 @@ export class DeferredObjectivePlanHistoryRecorder {
   ): void {
     const seenKeys = new Set<InProgressKey>();
     for (const observation of diagnostics) {
-      const { evaluation, preparation, run } = observation;
+      const { evaluation, run } = observation;
       const { deviceId, deadlineAtMs } = evaluation;
       const key = historyKey({ deviceId, deadlineAtMs, run });
       seenKeys.add(key);
@@ -265,12 +269,25 @@ export class DeferredObjectivePlanHistoryRecorder {
       const record = open
         ? this.mergeObservation(this.bookDelivery(open, intervals), observation, nowMs, plan)
         : startRecord(observation, nowMs, plan);
-      record.deliveryEvidence = this.deps.deliveryEvidence(deviceId, deadlineAtMs, preparation);
       const prices = this.deps.getMeteredPricePeriods(nowMs, nowMs + 1);
       this.inProgress.set(key, captureHourStartBooking(record, plan, nowMs, prices));
       this.dirty = true;
     }
     this.finalizeStaleRecords(seenKeys, nowMs, intervals);
+  }
+
+  // The tracker stops holding a goal when it leaves the roster, which can be
+  // before its run finalizes. Keep the evidence it hands over for that run.
+  private holdReleasedEvidence(checkpoint: TaskDeliveryCheckpoint): void {
+    const key = historyKey(checkpoint);
+    const open = this.inProgress.get(key);
+    if (!open || !samePreparationOrigin(open.preparation, checkpoint.preparation)) return;
+    this.inProgress.set(key, { ...open, deliveryEvidence: checkpoint.evidence });
+    this.dirty = true;
+  }
+
+  private readEvidence(record: InProgressRecord) {
+    return resolveRunEvidence(record, this.deps.deliveryEvidence.readRunEvidence(record));
   }
 
   private emitCompletionChange(
@@ -318,7 +335,7 @@ export class DeferredObjectivePlanHistoryRecorder {
     const completed = restoreRecordedRun(saved);
     if (completed !== null) {
       const reason = saved.deadlineAtMs <= nowMs ? 'deadline_passed' : 'replaced';
-      this.pushObservedEntry(finalizeRecord(completed, nowMs, reason));
+      this.pushObservedEntry(finalizeRecord(completed, this.readEvidence(completed), nowMs, reason));
     }
     this.dirty = true;
   }
@@ -472,11 +489,11 @@ export class DeferredObjectivePlanHistoryRecorder {
     nowMs: number,
     reason: GoalEndReason,
   ): void {
-    const finalRecord = reason === 'deadline_passed'
-      ? reconcileIdleAtDeadline(record, lastObservedAtMs(record), this.deps.getLiveDrawAt)
-      : record;
+    const evidence = this.readEvidence(record);
+    const finalEvidence = reason === 'deadline_passed'
+      ? reconcileIdleAtDeadline(record, evidence, lastObservedAtMs(record), this.deps.getLiveDrawAt) : evidence;
     this.inProgress.delete(key);
-    this.pushObservedEntry(finalizeRecord(finalRecord, nowMs, reason));
+    this.pushObservedEntry(finalizeRecord(record, finalEvidence, nowMs, reason));
   }
 
   private storeObservation(entry: ResolvedDeferredObjectivePlanHistoryEntry & RunScope): boolean {
@@ -605,7 +622,8 @@ export class DeferredObjectivePlanHistoryRecorder {
     const goal = objectiveKind ? { objectiveKind, targetValue: entry.targetValue } : undefined;
     const record = restoreRecordedRun(state, goal);
     if (!record) return false;
-    const saved = toStoredPlanHistoryRecord(finalizeRecord(record, entry.finalizedAtMs, 'deadline_passed'));
+    const evidence = this.readEvidence(record);
+    const saved = toStoredPlanHistoryRecord(finalizeRecord(record, evidence, entry.finalizedAtMs, 'deadline_passed'));
     this.entries[index] = entry.discoveredFrom === 'backfill'
       ? { ...saved, id: entry.id } : mergeHistoryDelivery(entry, saved, true);
     return true;

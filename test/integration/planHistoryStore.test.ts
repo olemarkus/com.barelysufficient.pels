@@ -11,6 +11,14 @@ import type {
   PersistedMeteredDeliveryState,
 } from '../../lib/objectives/deferredObjectives/planHistoryMeteredState';
 import { MockSettings } from '../mocks/homey';
+import { DeferredObjectivePlanHistoryRecorder } from '../../lib/objectives/deferredObjectives/planHistory';
+import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
+import { createTaskDeliveryStore } from '../../lib/objectives/deferredObjectives/taskDeliveryStore';
+import { restoreDeliveryEvidence } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
+import type { TaskDeliveryEvidence } from '../../packages/contracts/src/taskDelivery';
+import { inertPlanHistoryDeps } from '../helpers/deferredObjectiveWiringFixtures';
+import { objectiveRosterFor } from '../utils/objectiveRoster';
+import { testLogger } from '../utils/testLogger';
 import { resolvePlanPriceCostDisplay } from '../../packages/shared-domain/src/planPriceWidgetCopy';
 
 const open = () => {
@@ -189,6 +197,46 @@ describe('planHistoryStore', () => {
     db.prepare('UPDATE deferred_objective_plan_history SET entry_json = ? WHERE id = ?').run(JSON.stringify(entry('zz', 1_000)), 'a');
     db.prepare('UPDATE deferred_objective_plan_history SET finalized_at_ms = ? WHERE id = ?').run(9_000, 'c');
     expect(store.read()?.entries.map((e) => e.id)).toEqual(['b']);
+  });
+});
+
+describe('delivery evidence in an older in-progress row', () => {
+  it('stays in the row for the delivery tracker import when history saves at boot first', () => {
+    const { db, store } = open();
+    const evidence: TaskDeliveryEvidence = {
+      explanation: {
+        kind: 'recorded', primary: { kind: 'blocked', cause: 'device_not_accepting' },
+        contributors: ['device_not_accepting'], intervals: [{ fromMs: 1_000, toMs: 2_000, cause: 'device_not_accepting' }],
+      },
+      nonDelivery: { kind: 'confirmed', sinceMs: 1_000 },
+    };
+    store.writeMeteredDelivery([{
+      version: 1, deliveryEvidence: evidence, commitment: { kind: 'unknown' },
+      deviceId: 'dev', deadlineAtMs: 100_000, startedAtMs: 1_000, startProgressValue: null,
+      deliveredKWh: 1, totalCost: 0, costDisplay: null, deliveryPriceComplete: true,
+      hourlyContributions: [], hourStartBookings: [],
+    }]);
+    // An offline deadline is backfilled and saved while the recorder is built,
+    // before the delivery tracker first reads its store.
+    const recorder = new DeferredObjectivePlanHistoryRecorder({
+      ...inertPlanHistoryDeps(),
+      ...createPlanHistoryPersistence(createPlanHistoryStore(db), testLogger),
+      offlineRecovery: {
+        watermarkStore: { read: () => ({ kind: 'present', atMs: 2_000 }), write: () => true },
+        readFreshRoster: () => ({ status: 'resolved', settings: objectiveRosterFor({ objectivesByDeviceId: {
+          dev: { kind: 'energy', enabled: true, deadlineAtMs: 100_000, enforcement: 'soft', targetEnergyKWh: 4 },
+          other: { kind: 'temperature', enabled: true, deadlineAtMs: 5_000, enforcement: 'soft', targetTemperatureC: 65 },
+        } }) }),
+        bootAtMs: 10_000,
+      },
+    });
+    expect(recorder.isDirty()).toBe(false);
+    expect(createPlanHistoryStore(db).read()?.entries).toHaveLength(1);
+    // Saved as restored at boot: the stop is no longer confirmed.
+    const restored = restoreDeliveryEvidence(evidence);
+    expect(createPlanHistoryStore(db).readMeteredDelivery()[0]?.deliveryEvidence).toEqual(restored);
+    expect(createTaskDeliveryStore(db).read())
+      .toEqual([expect.objectContaining({ deviceId: 'dev', evidence: restored })]);
   });
 });
 

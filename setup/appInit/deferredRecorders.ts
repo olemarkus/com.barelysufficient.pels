@@ -40,7 +40,7 @@ export function createDeferredObjectivePlanHistoryRecorder(
     ...createPlanHistoryPersistence(store, ctx.getStructuredLogger('deferred_objectives')),
     endedBus: ctx.deferredObjectiveEndedBus,
     getMeteredPricePeriods: (startMs, endMs) => requirePriceCoordinator(ctx).getMeteredPricePeriods(startMs, endMs),
-    deliveryEvidence: delivery.deliveryEvidence.getDeliveryEvidence,
+    deliveryEvidence: delivery.deliveryEvidence,
     heldDelivery: (deviceId, nowMs, ending) => ending?.kind === 'energy'
       ? delivery.closeEnergySpan(deviceId, ending, nowMs)
       : delivery.deviceDelivery.heldInterval(deviceId, nowMs),

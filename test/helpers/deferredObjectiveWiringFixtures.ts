@@ -57,7 +57,7 @@ export const inertPlanHistoryDeps = (): Pick<
     readFreshRoster: () => ({ status: 'resolved', settings: { objectivesByDeviceId: {} } }),
     bootAtMs: 0,
   },
-  deliveryEvidence: new TaskDeliveryTracker().getDeliveryEvidence,
+  deliveryEvidence: new TaskDeliveryTracker(),
   heldDelivery: () => undefined,
   getLiveDrawAt: () => null,
   endedBus: createDeferredObjectiveEndedBus(),

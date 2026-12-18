@@ -43,14 +43,16 @@ function readLegacyCheckpoints(db: UserdataDatabase): TaskDeliveryCheckpoint[] {
   return legacy.readMeteredDelivery()
     .filter((state) => !isSupersededSavedRun(state, entries))
     .sort((a, b) => a.startedAtMs - b.startedAtMs)
-    .map((state) => {
+    .flatMap(({ deliveryEvidence: evidence, ...state }) => {
+      // Rows from older builds carry the run's live evidence.
+      if (evidence === undefined) return [];
       const observed = state.completion ?? state.capture;
-      return {
+      return [{
         deviceId: state.deviceId, deadlineAtMs: state.deadlineAtMs, preparation: state.preparation,
         startedAtMs: state.startedAtMs, run: state.run,
         observed: observed && { objectiveKind: observed.objectiveKind, targetValue: observed.targetValue },
-        evidence: state.deliveryEvidence,
-      };
+        evidence,
+      }];
     });
 }
 

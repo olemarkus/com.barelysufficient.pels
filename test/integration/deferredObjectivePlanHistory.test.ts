@@ -59,7 +59,7 @@ class DeferredObjectivePlanHistoryRecorder extends PlanHistoryRecorder {
     const evidence = new TaskDeliveryTracker();
     super({
       ...deps, heldDelivery: (deviceId, nowMs) => delivery.heldInterval(deviceId, nowMs),
-      deliveryEvidence: evidence.getDeliveryEvidence,
+      deliveryEvidence: evidence,
     });
     this.delivery = delivery;
     this.evidence = evidence;
@@ -3701,7 +3701,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       recovered = true;
       expect(recorder.flushIfDirty()).toBe(true);
       expect(savedMetered).toHaveLength(1);
-      expect(savedMetered[0]?.deliveryEvidence.energyIdle).toEqual({ kind: 'uncertain' });
+      expect(savedMetered[0]?.deliveryEvidence?.energyIdle).toEqual({ kind: 'uncertain' });
       // The saved booking, captured when the hour began, replaces the live one.
       expect(savedMetered[0]).toMatchObject({ startedAtMs: H0, hourStartBookings: [{ atMs: H0, endsAtMs: (H0) + HOUR_MS, bookedKWh: 3 }] });
 

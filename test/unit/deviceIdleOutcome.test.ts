@@ -27,12 +27,11 @@ const run = (overrides: Partial<InProgressRecord> = {}): InProgressRecord => par
   satisfied: false,
   startedAtMs: 0,
   deadlineAtMs: 8 * HOUR_MS,
-  deliveryEvidence: accepted,
   ...overrides,
 });
 
-const isDeviceIdleOutcome = (record: InProgressRecord): boolean => (
-  resolveTaskOutcome(record, 'deadline_passed', hasConfirmedDeadlineIdle(record.deliveryEvidence)) === 'device_idle'
+const isDeviceIdleOutcome = (record: InProgressRecord, evidence: TaskDeliveryEvidence = accepted): boolean => (
+  resolveTaskOutcome(record, 'deadline_passed', hasConfirmedDeadlineIdle(evidence)) === 'device_idle'
 );
 
 describe('energy task device-idle outcome', () => {
@@ -54,16 +53,15 @@ describe('energy task device-idle outcome', () => {
         ],
       },
     };
-    expect(isDeviceIdleOutcome(run({ deliveryEvidence: heldEarlier, finalProgressValue: 0.5 }))).toBe(true);
+    expect(isDeviceIdleOutcome(run({ finalProgressValue: 0.5 }), heldEarlier)).toBe(true);
   });
 
   it('leaves a run without an accepted stop at the deadline as a miss', () => {
-    expect(isDeviceIdleOutcome(run({ deliveryEvidence: { ...accepted, energyIdle: { kind: 'uncertain' } } })))
-      .toBe(false);
-    expect(isDeviceIdleOutcome(run({
-      deliveryEvidence: { ...accepted, energyIdle: { kind: 'recovering', startedKWh: 3, previouslyAccepted: true } },
-    }))).toBe(false);
-    expect(isDeviceIdleOutcome(run({ deliveryEvidence: { ...accepted, energyIdle: undefined } }))).toBe(false);
+    expect(isDeviceIdleOutcome(run(), { ...accepted, energyIdle: { kind: 'uncertain' } })).toBe(false);
+    expect(isDeviceIdleOutcome(run(), {
+      ...accepted, energyIdle: { kind: 'recovering', startedKWh: 3, previouslyAccepted: true },
+    })).toBe(false);
+    expect(isDeviceIdleOutcome(run(), { ...accepted, energyIdle: undefined })).toBe(false);
   });
 
   it('applies only to unfinished energy tasks with a known final reading', () => {
@@ -75,21 +73,22 @@ describe('energy task device-idle outcome', () => {
   it('uses the device reading at the deadline to invalidate a retained idle verdict', () => {
     const record = run();
     const drawAtDeadline = vi.fn(() => 2);
-    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, record.deadlineAtMs, drawAtDeadline))).toBe(false);
+    expect(isDeviceIdleOutcome(record, reconcileIdleAtDeadline(record, accepted, record.deadlineAtMs, drawAtDeadline)))
+      .toBe(false);
     expect(drawAtDeadline).toHaveBeenCalledWith('relay', record.deadlineAtMs);
-    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, record.deadlineAtMs, () => 0))).toBe(true);
+    expect(isDeviceIdleOutcome(record, reconcileIdleAtDeadline(record, accepted, record.deadlineAtMs, () => 0))).toBe(true);
   });
 
   it('needs a live reading at the deadline', () => {
     const record = run();
-    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, record.deadlineAtMs, () => null))).toBe(false);
+    expect(isDeviceIdleOutcome(record, reconcileIdleAtDeadline(record, accepted, record.deadlineAtMs, () => null))).toBe(false);
   });
 
   it('needs the run observed up to the deadline, not only before a lifecycle gap', () => {
     const record = run();
     const lastTickBeforeDeadline = record.deadlineAtMs - 30_000;
-    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, lastTickBeforeDeadline, () => 0))).toBe(true);
+    expect(isDeviceIdleOutcome(record, reconcileIdleAtDeadline(record, accepted, lastTickBeforeDeadline, () => 0))).toBe(true);
     const lastSeenAnHourBefore = record.deadlineAtMs - HOUR_MS;
-    expect(isDeviceIdleOutcome(reconcileIdleAtDeadline(record, lastSeenAnHourBefore, () => 0))).toBe(false);
+    expect(isDeviceIdleOutcome(record, reconcileIdleAtDeadline(record, accepted, lastSeenAnHourBefore, () => 0))).toBe(false);
   });
 });

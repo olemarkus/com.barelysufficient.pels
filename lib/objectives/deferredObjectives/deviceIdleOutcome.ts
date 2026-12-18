@@ -14,13 +14,14 @@ export const hasConfirmedDeadlineIdle = (evidence: TaskDeliveryEvidence): boolea
  */
 export const reconcileIdleAtDeadline = (
   record: InProgressRecord,
+  evidence: TaskDeliveryEvidence,
   lastObservedAtMs: number,
   drawAt: (deviceId: string, atMs: number) => number | null,
-): InProgressRecord => {
-  if (!hasConfirmedDeadlineIdle(record.deliveryEvidence)) return record;
+): TaskDeliveryEvidence => {
+  if (!hasConfirmedDeadlineIdle(evidence)) return evidence;
   const observedToDeadline = record.deadlineAtMs - lastObservedAtMs <= MAX_CONTIGUOUS_DELIVERY_TICK_MS;
   const draw = drawAt(record.deviceId, record.deadlineAtMs);
   return observedToDeadline && draw !== null && !isUsefulTaskDraw(draw)
-    ? record
-    : { ...record, deliveryEvidence: { ...record.deliveryEvidence, energyIdle: { kind: 'uncertain' } } };
+    ? evidence
+    : { ...evidence, energyIdle: { kind: 'uncertain' } };
 };

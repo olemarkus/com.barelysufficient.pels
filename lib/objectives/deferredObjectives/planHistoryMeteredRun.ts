@@ -61,7 +61,7 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
   deadlineAtMs: record.deadlineAtMs,
   ...(record.preparation === undefined ? {} : { preparation: record.preparation }),
   startedAtMs: record.startedAtMs,
-  deliveryEvidence: record.deliveryEvidence,
+  ...(record.deliveryEvidence && { deliveryEvidence: record.deliveryEvidence }),
   commitment: toPersistedCommitment(record),
   startProgressValue: record.startProgressValue,
   ...(record.metAtMs === null ? {} : {
@@ -83,6 +83,11 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
 });
 
 type EndingGoal = Pick<InProgressRecord, 'objectiveKind' | 'targetValue'>;
+
+// Evidence a row holds for a run the tracker no longer held when it was saved.
+const restoreSavedEvidence = ({ deliveryEvidence }: PersistedMeteredDeliveryState) => (
+  deliveryEvidence ? { deliveryEvidence: restoreDeliveryEvidence(deliveryEvidence) } : {}
+);
 
 const UNOBSERVED_RESTORED_PROGRESS = {
   finalProgressValue: null,
@@ -140,7 +145,7 @@ export const restoreRecordedRun = (
     revisionCount,
     revisions,
     progressSamples: new Map(progressSamples),
-    deliveryEvidence: restoreDeliveryEvidence(state.deliveryEvidence),
+    ...restoreSavedEvidence(state),
     deliveredKWh: state.deliveredKWh,
     totalCost: state.totalCost,
     costDisplay: state.costDisplay,
@@ -214,7 +219,7 @@ export const mergeSavedRun = (
     // reading after it. A run saved before any trusted reading keeps the
     // live record's own first trusted reading.
     startProgressValue: state.startProgressValue ?? record.startProgressValue,
-    deliveryEvidence: restoreDeliveryEvidence(state.deliveryEvidence),
+    ...restoreSavedEvidence(state),
     commitment: resumeSavedCommitment(state),
     deliveredKWh: state.deliveredKWh + record.deliveredKWh,
     totalCost: state.totalCost + record.totalCost,

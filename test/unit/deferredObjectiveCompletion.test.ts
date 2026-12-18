@@ -10,6 +10,7 @@ import { reportTaskCompletionDiagnostic } from '../../lib/objectives/deferredObj
 import type { StallEvidence } from '../../packages/contracts/src/idleClassification';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import { finalizeRecord, mergeRecord, startRecord } from '../../lib/objectives/deferredObjectives/planHistoryInProgressState';
+import { EMPTY_DELIVERY_EVIDENCE } from '../../lib/objectives/deferredObjectives/deliveryEvidence';
 import { applySatisfiedTaskControl } from '../../lib/objectives/deferredObjectives/diagnosticFields';
 import { partialDouble } from '../helpers/partialDouble';
 import { CAPACITY_ONLY_HORIZON_LIMIT } from '../helpers/powerLimitSettings';
@@ -248,14 +249,12 @@ describe('goal outcome boundaries', () => {
     const record = startRecord(diagnostic({
       objectiveKind: 'energy', currentValue: 3, targetValue: 7,
     }), 0, undefined);
-    const accepted = { ...record, deliveryEvidence: {
-      ...record.deliveryEvidence, energyIdle: { kind: 'accepted' as const },
-    } };
-    expect(finalizeRecord(accepted, 3_600_000, 'deadline_passed').outcome).toBe('device_idle');
-    const recovering = { ...record, deliveryEvidence: {
-      ...record.deliveryEvidence, energyIdle: { kind: 'recovering' as const, startedKWh: 3, previouslyAccepted: true },
-    } };
-    expect(finalizeRecord(recovering, 3_600_000, 'deadline_passed').outcome).toBe('missed');
+    const accepted = { ...EMPTY_DELIVERY_EVIDENCE, energyIdle: { kind: 'accepted' as const } };
+    expect(finalizeRecord(record, accepted, 3_600_000, 'deadline_passed').outcome).toBe('device_idle');
+    const recovering = {
+      ...EMPTY_DELIVERY_EVIDENCE, energyIdle: { kind: 'recovering' as const, startedKWh: 3, previouslyAccepted: true },
+    };
+    expect(finalizeRecord(record, recovering, 3_600_000, 'deadline_passed').outcome).toBe('missed');
   });
 
   it('records an accepted plateau only after the first observation', () => {
