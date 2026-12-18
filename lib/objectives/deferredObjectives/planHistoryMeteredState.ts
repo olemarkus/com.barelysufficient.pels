@@ -244,7 +244,3 @@ export const parsePersistedMeteredDeliveryState = (raw: unknown): PersistedMeter
   const preparation = normalizeDeferredObjectivePreparationOrigin(rawPreparation);
   return preparation && preparation.atMs === state.deadlineAtMs ? { ...state, preparation } : undefined;
 };
-
-export const isPersistedMeteredDeliveryState = (raw: unknown): raw is PersistedMeteredDeliveryState => (
-  parsePersistedMeteredDeliveryState(raw) !== undefined
-);

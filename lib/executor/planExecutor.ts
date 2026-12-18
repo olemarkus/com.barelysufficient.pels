@@ -194,8 +194,6 @@ export class PlanExecutor {
 
   public observeRelayShed(id: string): void { this.relayShed.observe(id); }
 
-  public getRelayShedStatus(id: string) { return this.relayShed.status(id); }
-
   public readStorageClaimHeld(deviceId: string): boolean | null {
     return this.storage.readStorageClaimHeld(deviceId);
   }

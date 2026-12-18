@@ -47,6 +47,11 @@ const findSnapshotDevice = <T extends { id: string }>(
     return undefined;
 };
 
+/** The binary observation a device's snapshot carries, as planning and the settle check read it. */
+const binaryObservation = (transport: DeviceTransport, deviceId: string) => (
+    findSnapshotDevice(transport.getSnapshot(), deviceId)?.binaryControlObservation
+);
+
 // Homey dates every capability value it reports (`lastUpdated`), and PELS
 // withholds a model value without one, retaining valid siblings. A fixture with no
 // time of its own reads as observed when the payload is built. A read only
@@ -2062,11 +2067,6 @@ describe('DeviceTransport', () => {
             await deviceManager.init();
         });
 
-        it('reports live feed as healthy after init', async () => {
-            await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
-            expect(deviceManager.getLiveFeedHealth()?.subscriptionState).toBe('subscribed');
-        });
-
         it('ignores device.update events for unmanaged devices', async () => {
             const managedDeviceManager = createTestDeviceTransport(
                 homeyMock,
@@ -2293,7 +2293,7 @@ describe('DeviceTransport', () => {
                 stampedNow(BASELINE_OFFSET_MS),
             )]);
             await emitCapability('dev1', 'onoff', true);
-            const trustedOnEvidence = deviceManager.getBinarySettleEvidenceByDeviceId('dev1');
+            const trustedOnEvidence = binaryObservation(deviceManager, 'dev1');
             expect(trustedOnEvidence).toEqual(expect.objectContaining({
                 source: 'realtime_capability',
                 observedValue: true,
@@ -2322,7 +2322,6 @@ describe('DeviceTransport', () => {
                 temperature: { currentTemperature: 20, target: { value: 19 } },
                 targets: [expect.objectContaining({ id: 'target_temperature', value: 19 })],
             });
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
             expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')?.binaryControlObservation).toBeUndefined();
             expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')?.capabilities).not.toContain('onoff');
             expect(liveStateListener).toHaveBeenCalled();
@@ -2339,7 +2338,7 @@ describe('DeviceTransport', () => {
             )]);
 
             await emitCapability('dev1', 'onoff', false);
-            const realtimeEvidence = deviceManager.getBinarySettleEvidenceByDeviceId('dev1');
+            const realtimeEvidence = binaryObservation(deviceManager, 'dev1');
             expect(realtimeEvidence).toEqual(expect.objectContaining({
                 source: 'realtime_capability',
                 capabilityId: 'onoff',
@@ -2364,7 +2363,6 @@ describe('DeviceTransport', () => {
                 temperature: { currentTemperature: 20, target: { value: 19 } }, measuredPowerKw: undefined,
                 measuredPowerObservedAtMs: undefined, lastFreshDataMs: Date.parse(targetStamp),
             });
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
             expect(afterTarget?.capabilities).not.toContain('onoff');
             expect(afterTarget?.binaryControlObservation).toBeUndefined();
 
@@ -2384,7 +2382,6 @@ describe('DeviceTransport', () => {
                 temperature: { currentTemperature: 20, target: { value: 19 } }, measuredPowerKw: 0.6,
                 measuredPowerObservedAtMs: Date.parse(powerStamp), lastFreshDataMs: Date.parse(powerStamp),
             });
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
             expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')?.binaryControlObservation).toBeUndefined();
         });
 
@@ -2417,7 +2414,6 @@ describe('DeviceTransport', () => {
 
             expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')).toBeUndefined();
             expect(deviceManager.canTurnOnDevice('dev1')).toBe(false);
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
         });
 
         it('logs the binary observation consolidated from pull + retained realtime sources', async () => {
@@ -2515,7 +2511,6 @@ describe('DeviceTransport', () => {
             }));
             expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')).toBeUndefined();
             expect(deviceManager.canTurnOnDevice('dev1')).toBe(false);
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
 
             const recoveryStamp = stampedNow(1_000);
             emitDeviceUpdate(homeyDevice({ id: 'dev1', name: 'Heater', class: 'heater' }, {
@@ -2536,7 +2531,7 @@ describe('DeviceTransport', () => {
             await deviceManager.init();
             await seedTransportDevices(deviceManager, Object.values(buildRealtimeDevices()));
             await emitCapability('dev1', 'onoff', false);
-            const realtimeOff = deviceManager.getBinarySettleEvidenceByDeviceId('dev1');
+            const realtimeOff = binaryObservation(deviceManager, 'dev1');
             expect(realtimeOff).toEqual(expect.objectContaining({
                 source: 'realtime_capability',
                 observedValue: false,
@@ -2558,7 +2553,6 @@ describe('DeviceTransport', () => {
 
             expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')).toBeUndefined();
             expect(deviceManager.canTurnOnDevice('dev1')).toBe(false);
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
 
             const pushedAt = stampedNow(1_000);
             pushOn({ value: true, id: 'onoff', lastUpdated: pushedAt });
@@ -2591,7 +2585,7 @@ describe('DeviceTransport', () => {
                     { onoff: true, measure_power: 1000 },
                     originalObservedAt,
                 )]);
-                expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toEqual(expect.objectContaining({
+                expect(binaryObservation(deviceManager, 'dev1')).toEqual(expect.objectContaining({
                     source: 'snapshot_refresh',
                     observedAtMs: originalObservedAtMs,
                 }));
@@ -2751,7 +2745,6 @@ describe('DeviceTransport', () => {
                     lastFreshDataMs: Date.parse('2026-04-01T12:01:00.000Z'),
                     targets: [expect.objectContaining({ id: 'target_temperature', value: 19 })],
                 });
-                expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
                 expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')?.binaryControlObservation).toBeUndefined();
                 expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')?.capabilities).not.toContain('onoff');
                 expect(liveStateListener).toHaveBeenCalled();
@@ -2777,7 +2770,7 @@ describe('DeviceTransport', () => {
                 measure_power: 500,
             }, new Date(observedAtMs).toISOString()));
 
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toEqual(expect.objectContaining({
+            expect(binaryObservation(deviceManager, 'dev1')).toEqual(expect.objectContaining({
                 source: 'device_update',
                 observedValue: true,
                 observedAtMs,
@@ -2810,7 +2803,7 @@ describe('DeviceTransport', () => {
                 onoff: false,
                 measure_power: 0,
             }, '2026-04-01T11:50:00.000Z')]);
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toEqual(cachedEvidence);
+            expect(binaryObservation(deviceManager, 'dev1')).toEqual(cachedEvidence);
 
             await deliver(homeyDevice({ id: 'dev1', name: 'Heater', class: 'heater' }, {
                 onoff: true,
@@ -2819,7 +2812,6 @@ describe('DeviceTransport', () => {
 
             expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')).toBeUndefined();
             expect(deviceManager.canTurnOnDevice('dev1')).toBe(false);
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
         });
 
         it('keeps currentOn aligned with newer cached evidence when device.update carries stale binary evidence', async () => {
@@ -2831,7 +2823,7 @@ describe('DeviceTransport', () => {
                 measure_power: 0,
             }, stampedNow(BASELINE_OFFSET_MS))]);
             await emitCapability('dev1', 'onoff', true);
-            const newerEvidence = deviceManager.getBinarySettleEvidenceByDeviceId('dev1');
+            const newerEvidence = binaryObservation(deviceManager, 'dev1');
             expect(newerEvidence).toEqual(expect.objectContaining({ source: 'realtime_capability', observedValue: true }));
 
             emitDeviceUpdate(homeyDevice({ id: 'dev1', name: 'Heater', class: 'heater' }, {
@@ -2840,7 +2832,7 @@ describe('DeviceTransport', () => {
             }, stampedBefore(newerEvidence, -BASELINE_OFFSET_MS / 2)));
 
             const snapshotDevice = findSnapshotDevice(deviceManager.getSnapshot(), 'dev1');
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toEqual(newerEvidence);
+            expect(binaryObservation(deviceManager, 'dev1')).toEqual(newerEvidence);
             expect(snapshotDevice?.binaryControlObservation).toEqual(newerEvidence);
             expect(snapshotDevice?.binaryControl?.on).toBe(true);
         });
@@ -2854,7 +2846,7 @@ describe('DeviceTransport', () => {
                 measure_power: 0,
             }, stampedNow(BASELINE_OFFSET_MS))]);
             await emitCapability('dev1', 'onoff', true);
-            const newerEvidence = deviceManager.getBinarySettleEvidenceByDeviceId('dev1');
+            const newerEvidence = binaryObservation(deviceManager, 'dev1');
             expect(newerEvidence).toEqual(expect.objectContaining({ source: 'realtime_capability', observedValue: true }));
             mockApiGet.mockResolvedValue({
                 dev1: homeyDevice({ id: 'dev1', name: 'Heater', class: 'heater' }, {
@@ -2866,7 +2858,7 @@ describe('DeviceTransport', () => {
             await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
 
             const snapshotDevice = findSnapshotDevice(deviceManager.getSnapshot(), 'dev1');
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toEqual(newerEvidence);
+            expect(binaryObservation(deviceManager, 'dev1')).toEqual(newerEvidence);
             expect(snapshotDevice?.binaryControlObservation).toEqual(newerEvidence);
             expect(snapshotDevice?.binaryControl?.on).toBe(true);
         });
@@ -2876,7 +2868,7 @@ describe('DeviceTransport', () => {
                 onoff: false,
                 measure_power: 0,
             }, '2026-04-01T11:50:00.000Z')]);
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeDefined();
+            expect(binaryObservation(deviceManager, 'dev1')).toBeDefined();
 
             // A single empty read is held under abandon-grace; drive past the
             // consecutive-read threshold so the genuinely-gone device commits.
@@ -2884,21 +2876,18 @@ describe('DeviceTransport', () => {
             await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
             await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
             await deviceManager.refreshSnapshot({ meterDeviceIds: [] });
+            expect(findSnapshotDevice(deviceManager.getSnapshot(), 'dev1')).toBeUndefined();
 
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
-        });
-
-        it('clears binary evidence on destroy', async () => {
+            // Back with an older read: it inherits nothing from before it left.
             await seedTransportDevices(deviceManager, [homeyDevice({ id: 'dev1', name: 'Heater', class: 'heater' }, {
-                onoff: false,
+                onoff: true,
                 measure_power: 0,
-            }, '2026-04-01T11:50:00.000Z')]);
-
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeDefined();
-
-            deviceManager.destroy();
-
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
+            }, '2026-04-01T11:40:00.000Z')]);
+            expect(binaryObservation(deviceManager, 'dev1')).toEqual(expect.objectContaining({
+                source: 'snapshot_refresh',
+                observedValue: true,
+                observedAtMs: Date.parse('2026-04-01T11:40:00.000Z'),
+            }));
         });
 
         it('uses a newer raw EV command observation from a snapshot refresh', async () => {
@@ -2909,7 +2898,7 @@ describe('DeviceTransport', () => {
                 evcharger_charging_state: 'plugged_in_paused',
                 measure_power: 0,
             }, '2026-04-01T11:50:00.000Z')]);
-            expect(evDeviceManager.getBinarySettleEvidenceByDeviceId('ev1')).toEqual(expect.objectContaining({
+            expect(binaryObservation(evDeviceManager, 'ev1')).toEqual(expect.objectContaining({
                 observedAtMs: new Date('2026-04-01T11:50:00.000Z').getTime(),
             }));
             mockApiGet.mockResolvedValue({
@@ -2947,7 +2936,7 @@ describe('DeviceTransport', () => {
                 measure_power: 0,
             }, stampedNow(BASELINE_OFFSET_MS))]);
             await emitCapability('ev1', 'evcharger_charging', false);
-            const newerEvidence = evDeviceManager.getBinarySettleEvidenceByDeviceId('ev1');
+            const newerEvidence = binaryObservation(evDeviceManager, 'ev1');
             expect(newerEvidence).toEqual(expect.objectContaining({
                 source: 'realtime_capability',
                 capabilityId: 'evcharger_charging',
@@ -3002,7 +2991,7 @@ describe('DeviceTransport', () => {
                 evChargingState: 'plugged_in_charging',
                 binaryControlObservation: expectedRawEvidence,
             }));
-            expect(evDeviceManager.getBinarySettleEvidenceByDeviceId('ev1')).toEqual(expectedRawEvidence);
+            expect(binaryObservation(evDeviceManager, 'ev1')).toEqual(expectedRawEvidence);
 
             evDeviceManager.destroy();
         });
@@ -3027,12 +3016,12 @@ describe('DeviceTransport', () => {
                     { evcharger_charging: true, evcharger_charging_state: 'plugged_in_charging', measure_power: 7000 },
                     readAt,
                 )]);
-                expect(evDeviceManager.getBinarySettleEvidenceByDeviceId('ev1')).toEqual(previousRawEvidence);
+                expect(binaryObservation(evDeviceManager, 'ev1')).toEqual(previousRawEvidence);
 
                 vi.setSystemTime(new Date('2026-04-01T12:00:00.000Z'));
                 await emitCapability('ev1', 'evcharger_charging_state', 'plugged_in_paused');
 
-                expect(evDeviceManager.getBinarySettleEvidenceByDeviceId('ev1')).toEqual(previousRawEvidence);
+                expect(binaryObservation(evDeviceManager, 'ev1')).toEqual(previousRawEvidence);
                 expect(findSnapshotDevice(evDeviceManager.getSnapshot(), 'ev1')).toEqual(expect.objectContaining({
                     // Charging-state evidence remains separate from the raw
                     // command permission, which stays armed.
@@ -3071,12 +3060,12 @@ describe('DeviceTransport', () => {
                     observedAtMs: new Date('2026-04-01T11:50:00.000Z').getTime(),
                     source: 'realtime_capability' as const,
                 };
-                expect(evDeviceManager.getBinarySettleEvidenceByDeviceId('ev1')).toEqual(previousEvidence);
+                expect(binaryObservation(evDeviceManager, 'ev1')).toEqual(previousEvidence);
 
                 vi.setSystemTime(new Date('2026-04-01T12:00:00.000Z'));
                 await emitCapability('ev1', 'evcharger_charging_state', 'mystery');
 
-                expect(evDeviceManager.getBinarySettleEvidenceByDeviceId('ev1')).toEqual(previousEvidence);
+                expect(binaryObservation(evDeviceManager, 'ev1')).toEqual(previousEvidence);
                 expect(findSnapshotDevice(evDeviceManager.getSnapshot(), 'ev1')?.binaryControlObservation)
                     .toEqual(previousEvidence);
 
@@ -4341,7 +4330,6 @@ describe('DeviceTransport', () => {
 
             expect(deviceManager.getSnapshot()).toEqual([]);
             expect(deviceManager.canTurnOnDevice('dev1')).toBe(false);
-            expect(deviceManager.getBinarySettleEvidenceByDeviceId('dev1')).toBeUndefined();
         });
 
         it('emits reconcile event when target temperature changes via device.update', async () => {
@@ -5813,7 +5801,7 @@ describe('DeviceTransport', () => {
                         source: 'device_update',
                     },
                 }));
-                expect(evDeviceManager.getBinarySettleEvidenceByDeviceId('ev1')).toEqual({
+                expect(binaryObservation(evDeviceManager, 'ev1')).toEqual({
                     valid: true,
                     capabilityId: 'evcharger_charging',
                     observedValue: false,
@@ -5994,7 +5982,11 @@ describe('DeviceTransport', () => {
 
             deviceManager.destroy();
 
-            expect(deviceManager.getLiveFeedHealth()).toBeNull();
+            // Nothing is left listening for Homey's device frames.
+            expect(() => emitDeviceUpdate(homeyDevice({ id: 'dev1', name: 'Heater', class: 'heater' }, {
+                measure_power: 1000,
+                onoff: false,
+            }, stampedNow()))).toThrow('No device live feed is subscribed');
         });
 
         describe('per-capability realtime updates', () => {

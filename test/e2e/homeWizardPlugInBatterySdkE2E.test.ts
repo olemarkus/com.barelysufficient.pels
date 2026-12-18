@@ -152,7 +152,7 @@ const startHome = async (params: {
       await app.onInit();
       await drainPending();
     },
-    refreshDevices: () => { mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now()); },
+    refreshDevices: () => { void app.refreshTargetDevicesSnapshot().catch(() => undefined); },
     modeWrites: () => (put.mock.calls as unknown[][])
       .filter(([path]) => path === MODE_WRITE)
       .map(([, body]) => (body as { value?: unknown }).value),

@@ -115,8 +115,8 @@ const startHome = async (params: { houseW: number; following: boolean }): Promis
     if (typeof target !== 'number' || target === batteryW()) return;
     battery.setActualCapabilityValue('measure_power', target);
     // This spec leaves the live feed unconnected; publish the changed reading
-    // through the same refresh seam the settings UI uses.
-    mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
+    // through the same device refresh the settings UI asks for.
+    void app.refreshTargetDevicesSnapshot().catch(() => undefined);
   };
   return {
     battery,

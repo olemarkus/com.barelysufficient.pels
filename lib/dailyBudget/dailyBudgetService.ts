@@ -376,19 +376,6 @@ export class DailyBudgetService {
     };
   }
 
-  getPeriodicStatusLog(): string | null {
-    const fields = this.getPeriodicStatusFields();
-    if (!fields) return null;
-    return (
-      `Daily budget: original=${fields.originalBudgetKWh.toFixed(2)}kWh, `
-      + `current=${fields.currentBudgetKWh.toFixed(2)}kWh, `
-      + `actual=${fields.actualKWh.toFixed(2)}kWh, `
-      + `budgeted=${fields.budgetedKWh.toFixed(2)}kWh, `
-      + `remaining(original)=${fields.remainingOriginalKWh.toFixed(2)}kWh, `
-      + `remaining(new)=${fields.remainingCurrentKWh.toFixed(2)}kWh`
-    );
-  }
-
   /**
    * The snapshot as a named read. The settings UI and the `plan_budget` widget
    * read this while open, refetching on every realtime push, so it computes

@@ -136,7 +136,7 @@ describe('On/off realtime observation across pull gap (SDK-boundary e2e)', () =>
     await flushPromises();
 
     const pullsBeforeRefresh = countDeviceListPulls(getSpy);
-    mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
+    void app.refreshTargetDevicesSnapshot().catch(() => undefined);
     await waitForDeviceListPullAfter(getSpy, pullsBeforeRefresh);
     await drainUntil(() => !app.getPlanInputSnapshot('runtime_control').some(device => device.id === DEVICE_ID));
     putSpy.mockClear();
@@ -151,7 +151,7 @@ describe('On/off realtime observation across pull gap (SDK-boundary e2e)', () =>
     // can then shed it through the SDK under the same capacity pressure.
     pullOnoff = true;
     const pullsBeforeRecovery = countDeviceListPulls(getSpy);
-    mockHomeyInstance.settings.set('refresh_target_devices_snapshot', Date.now());
+    void app.refreshTargetDevicesSnapshot().catch(() => undefined);
     await waitForDeviceListPullAfter(getSpy, pullsBeforeRecovery);
     await drainUntil(() => app.getPlanInputSnapshot('runtime_control').some(device => device.id === DEVICE_ID));
     // A refresh changes planner input without invalidating the empty plan's

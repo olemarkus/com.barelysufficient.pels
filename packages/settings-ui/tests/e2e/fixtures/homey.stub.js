@@ -836,7 +836,6 @@
     provider_surcharge: 0,
     price_threshold_percent: 25,
     price_min_diff_ore: 0,
-    refresh_spot_prices: null,
     combined_prices: combinedPrices,
 
     // Price optimization

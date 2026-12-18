@@ -624,7 +624,6 @@ describe('DailyBudgetService', () => {
     }));
 
     const fields = service.getPeriodicStatusFields();
-    const result = service.getPeriodicStatusLog();
 
     expect(fields).toEqual(expect.objectContaining({
       event: 'daily_budget_periodic_status',
@@ -636,7 +635,6 @@ describe('DailyBudgetService', () => {
       remainingCurrentKWh: expect.any(Number),
       exceeded: false,
     }));
-    expect(result).toContain('Daily budget:');
     expect(info).not.toHaveBeenCalled();
   });
 

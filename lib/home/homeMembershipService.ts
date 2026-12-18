@@ -431,16 +431,6 @@ export class HomeMembershipService implements HomeMembershipPort {
   }
 
   /**
-   * Commit only the still-current, fully prepared generation. The caller has
-   * already committed fresh Main/sub-home plans while the final actuator seams
-   * were closed; opening here authorizes their reconcile and nothing older.
-   */
-  commitPreparedOwnershipGeneration(generation: number): boolean {
-    if (!this.beginPreparedOwnershipGenerationApplication(generation)) return false;
-    return this.completePreparedOwnershipGenerationApplication(generation);
-  }
-
-  /**
    * Temporarily open the freshly prepared generation so its reconcile can
    * actuate. The owner must complete or abort this transaction; abort restores
    * the previous committed generation and closes every controller again.

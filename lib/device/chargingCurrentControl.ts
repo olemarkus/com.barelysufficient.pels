@@ -224,11 +224,6 @@ export class ChargingCurrentControl {
    * then reach no one until the owner finishes Charging current setup. A shared
    * installation is left to its coordinating Flow.
    */
-  lacksCurrentRoute(deviceId: string): boolean {
-    const device = this.findDevice(deviceId);
-    return device !== undefined && this.lacksCurrentRouteFor(device, this.installations.accessOf(device));
-  }
-
   private lacksCurrentRouteFor(device: HomeyDeviceLike, access: InstallationCurrentAccess): boolean {
     const adapter = resolveChargingCurrentAdapter(device);
     if (!adapter || adapter.sharedCircuit !== undefined || this.routesAutomaticWatts(device, access)

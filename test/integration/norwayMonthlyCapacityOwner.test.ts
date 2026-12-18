@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NorwayMonthlyCapacityOwner } from '../../lib/power/norwayMonthlyCapacityOwner';
 import { NorwayCapacityChoice } from '../../lib/power/norwayCapacityChoice';
-import { norwayMonthStartMs } from '../../lib/power/norwayMonthlyCapacity';
+import { norwayMonthKey, norwayMonthWindowMs } from '../../lib/power/norwayMonthlyCapacityHistory';
 import { NORWAY_CAPACITY_CHOICE_REQUEST } from '../../packages/shared-domain/src/settings/norwayCapacityChoice';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import type { NorwayCapacityTariffRead } from '../../packages/contracts/src/norwayCapacityTariff';
+
+/** The Oslo billing month's start, as the owner's month window reads it. */
+const monthStartMs = (atMs: number): number => norwayMonthWindowMs(norwayMonthKey(atMs)).startsAtMs;
 
 const now = Date.parse('2026-11-04T12:00:00+01:00');
 const scalars: CapacityScalarSettings = {
@@ -26,8 +29,8 @@ const fixture = (partial = false, peaks: readonly number[] = [5.5, 5.3, 5.1]) =>
   const rebuild = vi.fn();
   const owner = new NorwayMonthlyCapacityOwner({
     readTracker: () => ({ buckets: Object.fromEntries([
-      ...(partial ? [] : Array.from({ length: Math.floor((now - norwayMonthStartMs(now)) / 3_600_000) + 1 }, (_, hour) => (
-        [new Date(norwayMonthStartMs(now) + hour * 3_600_000).toISOString(), 0] as const
+      ...(partial ? [] : Array.from({ length: Math.floor((now - monthStartMs(now)) / 3_600_000) + 1 }, (_, hour) => (
+        [new Date(monthStartMs(now) + hour * 3_600_000).toISOString(), 0] as const
       ))),
       ...peaks.map((kw, index) => (
         [new Date(`2026-11-0${index + 1}T10:00:00+01:00`).toISOString(), kw] as const

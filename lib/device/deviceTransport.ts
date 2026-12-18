@@ -43,8 +43,7 @@ import type {
 import type { FlowSteppedLoadAdmission } from '../ports/flowSteppedLoadAdmission';
 import { admitFlowSteppedLoadReport } from './transport/observationFlowStepped';
 import type {
-  AssociatedCarSnapshot, CarConfirmation,
-  BinaryControlObservation, TargetDeviceSnapshot,
+  AssociatedCarSnapshot, CarConfirmation, TargetDeviceSnapshot,
 } from '../../packages/contracts/src/types';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import {
@@ -54,7 +53,7 @@ import type { CarWakeHost } from './carWakeHost';
 import type { HomeyDeviceLike, Logger } from '../utils/types';
 import { createObservationProducers, type ObservationProducers } from './observationProducers';
 import { DeviceHomeySdk, type DeviceCollector } from './transport/deviceHomeySdk';
-import type { CapabilityUpdateCallback, LiveFeedHealth } from './liveFeed';
+import type { CapabilityUpdateCallback } from './liveFeed';
 import { ObservationBridge } from './transport/observationBridge';
 import { SnapshotCommit } from './transport/snapshotCommit';
 import {
@@ -98,7 +97,6 @@ import { createEvCarAssociationControl, RealtimeIngestService } from './transpor
 import { TransportNotifications } from './transport/transportNotifications';
 import {
     resolveCarAssociationCandidatesRead,
-    resolveChargerPhasePresets,
     resolveChargerPhasePresetsRead,
 } from './settingsUiDeviceReads';
 
@@ -529,9 +527,10 @@ export class DeviceTransport {
     isDeviceConfirmedRemoved(deviceId: string): boolean {
         return this.hasWarmSnapshot() && this.snapshotStore.getDeviceMembership(deviceId) === 'removed';
     }
-    /** Reported charger wiring, over the same raw list the picker parses, so unmanaged chargers count. */
-    getChargerPhasePresets() { return resolveChargerPhasePresets(this.snapshotStore.getLatestRawDevices()); }
-    /** Reported charger wiring after the first trusted full device read. */
+    /**
+     * Reported charger wiring after the first trusted full device read, over the
+     * same raw list the picker parses, so unmanaged chargers count.
+     */
     readChargerPhasePresets() {
         return resolveChargerPhasePresetsRead(this.hasWarmSnapshot(), this.snapshotStore.getLatestRawDevices());
     }
@@ -595,8 +594,6 @@ export class DeviceTransport {
     getDebugObservedSources(deviceId: string): DeviceDebugObservedSources | null {
         return getDebugObservedSources(this.observationBridge.state.getObservationState(), deviceId);
     }
-    getBinarySettleEvidenceByDeviceId(id: string): BinaryControlObservation | undefined {
-        return this.observationBridge.state.getBinarySettleEvidence(id); }
     hasCommandAwaitingRead(): boolean { return this.observationBridge.state.hasCommandAwaitingRead(); }
 
     async init(): Promise<void> {
@@ -703,7 +700,6 @@ export class DeviceTransport {
     /** Hand a home battery back to the claim value recorded before PELS claimed it. */
     releaseStorageControl(command: StorageReleaseCommand) { return this.writeService.releaseStorageControl(command); }
 
-    getLiveFeedHealth(): LiveFeedHealth | null { return this.deviceSdk.getHealth(); }
     private shouldTrackRealtimeDevice(id: string): boolean { return this.reader.shouldTrackRealtimeDevice(id); }
 
     public destroy(): void {

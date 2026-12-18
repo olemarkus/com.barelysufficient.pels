@@ -96,6 +96,9 @@ const createCatalogFor = (ctx: AppContext, homeId: string) => createHomeModeCata
   { readHomeBatteryDevices: () => ({ status: 'resolved', deviceIds: new Set() }), readDeviceControlAdapter: () => undefined },
 );
 
+/** The sub-homes with a live runtime bundle. */
+const liveHomeIds = (rig: Rig): string[] => rig.registry.getLiveBundles().map((bundle) => bundle.homeId);
+
 const buildRig = (): Rig => {
   const ctx = createAppContextMock({
     homey: homeyLike,
@@ -821,7 +824,7 @@ describe('per-home operating mode (settings → bundle seam)', () => {
 
     expect(() => rig.registry.onHomeScopedSettingChanged(OPERATING_MODE_SETTING, 'h_ghost'))
       .not.toThrow();
-    expect(rig.registry.getBundleHomeIds()).toEqual(['h_a']);
+    expect(liveHomeIds(rig)).toEqual(['h_a']);
   });
 });
 

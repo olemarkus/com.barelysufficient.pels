@@ -9,8 +9,6 @@ import { resolveCarAssociationCandidates } from './evCarLinkObservation';
 import { projectDeviceSurfaces } from './deviceSurfaces';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 
-export { resolveChargerPhasePresets };
-
 export const resolveChargerPhasePresetsRead = (
     snapshotWarm: boolean,
     devices: readonly HomeyDeviceLike[],

@@ -1,8 +1,13 @@
-import { resolveNorwayMonthlyCapacity, norwayMonthStartMs } from '../../lib/power/norwayMonthlyCapacity';
-import { projectNorwayMonthHistory, type NorwayMonthHistory } from '../../lib/power/norwayMonthlyCapacityHistory';
+import { resolveNorwayMonthlyCapacity } from '../../lib/power/norwayMonthlyCapacity';
+import {
+  norwayMonthKey, norwayMonthWindowMs, projectNorwayMonthHistory, type NorwayMonthHistory,
+} from '../../lib/power/norwayMonthlyCapacityHistory';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import type { PowerTrackerState } from '../../lib/power/trackerTypes';
 import { HOURLY_RETENTION_DAYS } from '../../lib/power/tracker';
+
+/** The Oslo billing month's start, as the owner's month window reads it. */
+const monthStartMs = (atMs: number): number => norwayMonthWindowMs(norwayMonthKey(atMs)).startsAtMs;
 
 const tariff = { identity: 'grid:2026', boundariesKw: [0, 2, 5, 10, 15, 20], thresholdIncluded: true };
 const settings: CapacityScalarSettings = {
@@ -19,8 +24,8 @@ const resolve = (values: number[], complete = true) => (
   resolveNorwayMonthlyCapacity(monthWith(values, complete), tariff, settings, 5, now)
 );
 const completeBuckets = (atMs: number): Record<string, number> => Object.fromEntries(
-  Array.from({ length: Math.floor((atMs - norwayMonthStartMs(atMs)) / 3_600_000) + 1 }, (_, hour) => (
-    [new Date(norwayMonthStartMs(atMs) + hour * 3_600_000).toISOString(), 0] as const
+  Array.from({ length: Math.floor((atMs - monthStartMs(atMs)) / 3_600_000) + 1 }, (_, hour) => (
+    [new Date(monthStartMs(atMs) + hour * 3_600_000).toISOString(), 0] as const
   )),
 );
 
@@ -137,7 +142,7 @@ describe('Norway monthly capacity', () => {
       .toBe('partial');
     const missing = { ...buckets }; delete missing[new Date(now).toISOString()];
     expect(projectNorwayMonthHistory({ buckets: missing }, now).coverage).toBe('complete');
-    delete missing[new Date(norwayMonthStartMs(now)).toISOString()];
+    delete missing[new Date(monthStartMs(now)).toISOString()];
     expect(projectNorwayMonthHistory({ buckets: missing }, now).coverage).toBe('partial');
     expect(projectNorwayMonthHistory({}, now).coverage).toBe('partial');
   });
@@ -145,7 +150,7 @@ describe('Norway monthly capacity', () => {
     const end = Date.parse('2026-10-31T23:30:00+01:00');
     const buckets = Object.fromEntries(Object.entries(completeBuckets(end))
       .filter(([key]) => Date.parse(key) >= end - HOURLY_RETENTION_DAYS * 24 * 3_600_000));
-    buckets[new Date(norwayMonthStartMs(end)).toISOString()] = 7;
+    buckets[new Date(monthStartMs(end)).toISOString()] = 7;
     const history = projectNorwayMonthHistory({ buckets }, end);
     expect(history.coverage).toBe('complete');
     expect(history.peaks.find((peak) => peak.dateKey === '2026-10-01')?.kw).toBe(7);

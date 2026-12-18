@@ -224,11 +224,6 @@ export class HomeRuntimeRegistry<THooks> implements HomeRuntimeReadPort {
     return this.modeOwnershipTransfer.reconcile() && complete;
   }
 
-  /** Live sub-home ids, for tests and diagnostics. */
-  getBundleHomeIds(): HomeId[] {
-    return this.getLiveBundles().map((bundle) => bundle.homeId);
-  }
-
   /** Read-only per-bundle diagnostics (test observability + future `ui_homes`). */
   getDiagnostics(): HomeRuntimeDiagnostics[] {
     return this.getLiveBundles().map((bundle) => bundle.getDiagnostics());

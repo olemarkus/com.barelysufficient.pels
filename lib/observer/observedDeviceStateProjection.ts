@@ -604,17 +604,6 @@ export class ObservedDeviceStateProjection implements ObservedDeviceReads {
     }
 
     /**
-     * Narrow, like `getObservedState`, and with no wide sibling: it has no
-     * production caller at all — only the projection's own specs. Closing it
-     * before it acquires one costs nothing, and a caller enumerating devices has
-     * no more business reading a raw cluster than one asking about a single
-     * device.
-     */
-    getAllObservedStates(): ObservedDeviceState[] {
-        return Array.from(this.byId.values(), (entry) => entry.value);
-    }
-
-    /**
      * Idempotent, ordered apply.
      *
      * Primary key is `observationSeq` — monotonic per device, stamped by

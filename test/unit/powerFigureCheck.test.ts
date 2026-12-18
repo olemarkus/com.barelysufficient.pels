@@ -3,7 +3,6 @@ import {
   FALL_WINDOW_MS,
   MAX_FALLS_PER_DEVICE,
   PowerFigureChecks,
-  resolveAgreeingFallKw,
   resolvePowerFigureCheck,
   type PowerFigureCheckDevice,
 } from '../../lib/device/powerFigureCheck';
@@ -40,24 +39,15 @@ const stepped = (highestW: number): PowerFigureCheckDevice => ({
     { id: `${highestW}w`, planningPowerW: highestW }] },
 });
 
-describe('resolveAgreeingFallKw', () => {
-  it('takes the median of the largest group of falls that agree', () => {
-    expect(resolveAgreeingFallKw(HEATER_FALLS)).toBeCloseTo(4.465, 3);
-  });
-
-  it('answers nothing when no five falls agree', () => {
-    expect(resolveAgreeingFallKw(SCATTERED_FALLS)).toBeNull();
-    expect(resolveAgreeingFallKw(falls(2, 2, 2, 2))).toBeNull();
-  });
-
+describe('resolvePowerFigureCheck agreeing falls', () => {
   it('ignores falls where the home rose', () => {
-    expect(resolveAgreeingFallKw(falls(-3, -3, -3, -3, -3, 2, 2, 2, 2))).toBeNull();
+    const rose = falls(-3, -3, -3, -3, -3, 2, 2, 2, 2);
+    expect(resolvePowerFigureCheck(onOff(1, 'default'), rose, powerState(), NOW)).toBeUndefined();
   });
-});
 
-describe('resolveAgreeingFallKw ties', () => {
   it('takes the lower of two groups the same size', () => {
-    expect(resolveAgreeingFallKw(falls(2.1, 2.15, 2.2, 2.2, 2.25, 3.2, 3.25, 3.3, 3.3, 3.35))).toBeCloseTo(2.2, 3);
+    const tied = falls(2.1, 2.15, 2.2, 2.2, 2.25, 3.2, 3.25, 3.3, 3.3, 3.35);
+    expect(resolvePowerFigureCheck(onOff(1, 'default'), tied, powerState(), NOW)?.measuredKw).toBeCloseTo(2.2, 3);
   });
 });
 
