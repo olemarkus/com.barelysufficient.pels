@@ -150,7 +150,6 @@ setup/appLifecycleHelpers.ts 1
 setup/appSnapshotHelpers.ts 1
 setup/homeRuntime/homeModeOwnershipStore.ts 1
 setup/homeRuntime/homeTrackerConfigSafety.ts 4
-setup/steppedProfileRepair.ts 1
 setup/targetPowerReachabilitySettings.ts 1
 widgets/_shared/widgetClientLog.ts 1
 widgets/_shared/widgetRuntime.ts 3

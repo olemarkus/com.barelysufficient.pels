@@ -453,8 +453,8 @@ const migrateLegacyRecord = (raw: unknown): DeferredObjectivePlanHistoryRecord |
   return isPlanHistoryEntry(entry) ? toPlanHistoryRecord(entry) : null;
 };
 
-/** Legacy settings imports keep valid siblings and report the damaged entry count. */
-export const salvagePlanHistory = (
+/** Keeps valid siblings and reports the damaged entry count. */
+const salvagePlanHistory = (
   raw: unknown,
 ): { snapshot: DeferredObjectivePlanHistoryV7; dropped: number } | null => {
   if (!isUnknownRecord(raw)) return null;

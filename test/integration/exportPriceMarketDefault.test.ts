@@ -7,7 +7,7 @@ import type { SettingsUiHubMarketRead } from '../../packages/contracts/src/setti
 import { homeyWebApiServing } from '../helpers/homeyWebApiStub';
 import { MockSettings } from '../mocks/homey';
 
-const NEW_INSTALL_KEYS = { boot_migrations_v2_unusable_stepped_config_repaired: true };
+const NEW_INSTALL_KEYS = { setup_message_pending: true };
 
 const settingsWith = (initial: Record<string, unknown>): MockSettings => {
   const settings = new MockSettings();

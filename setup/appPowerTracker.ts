@@ -11,7 +11,6 @@ import {
 import { createTrackerStore, type TrackerStore } from '../lib/power/trackerStore';
 import { SurplusPoolReachability } from '../lib/power/surplusPoolReachable';
 import type { SettingsPort } from '../lib/ports/homeyRuntime';
-import { importLegacyPowerTrackers } from '../lib/power/trackerLegacySettings';
 import { MAIN_HOME_ID } from '../lib/utils/settingsKeys';
 import {
   createPowerCalibrationRepository,
@@ -33,9 +32,8 @@ const POWER_CALIBRATION_PRUNE_INITIAL_DELAY_MS = 4 * 60 * 1000;
 const POWER_CALIBRATION_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
- * The power trackers' repository on the app's userdata database — the one
- * store every home's tracker persists through — with the one-shot import of
- * the legacy `power_tracker_state` blobs run before anything reads it.
+ * The power trackers' repository on the app's userdata database: the one
+ * store every home's tracker persists through.
  *
  * Built here, where the app's power tracking is wired, rather than in a file
  * that opens the database and lists every domain's repository: a domain's
@@ -44,11 +42,9 @@ const POWER_CALIBRATION_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
  * this layer's rules forbid. The composition root holds what comes back, and
  * closes the database it was built on.
  */
-export const createTrackerStoreForApp = (ctx: AppContext): TrackerStore => {
-  const store = createTrackerStore(ctx.getUserdataDatabase());
-  importLegacyPowerTrackers(ctx.homey.settings, store);
-  return store;
-};
+export const createTrackerStoreForApp = (ctx: AppContext): TrackerStore => (
+  createTrackerStore(ctx.getUserdataDatabase())
+);
 
 /**
  * The per-device power calibration on the app's userdata database, with the

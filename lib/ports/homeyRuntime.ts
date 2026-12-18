@@ -20,9 +20,8 @@
  *
  * `unset` and `getKeys` are standard `ManagerSettings` methods. `getKeys` is
  * what lets a reader tell an unwritten key from a listed key the SDK failed to
- * answer (`notes/persisted-settings-state.md`); the legacy tracker import
- * (`lib/power/trackerLegacySettings.ts`) is its first domain consumer through
- * this port, and `lib/objectives/deferredObjectives/objectiveStore.ts` (which
+ * answer (`notes/persisted-settings-state.md`);
+ * `lib/objectives/deferredObjectives/objectiveStore.ts` (which
  * hand-rolls a structurally-identical `ObjectiveSettingsStore`) is the
  * consolidation target still owed.
  */

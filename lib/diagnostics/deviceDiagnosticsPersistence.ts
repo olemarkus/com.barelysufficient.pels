@@ -29,7 +29,6 @@ import { clampPenaltyLevel } from './deviceDiagnosticsNumbers';
 const debug = getDebugEmitter('diagnostics', 'diagnostics');
 const MS_PER_HOUR = 60 * 60 * 1000;
 
-export const DEVICE_DIAGNOSTICS_STATE_KEY = 'device_diagnostics_v1';
 export const DEVICE_DIAGNOSTICS_WINDOW_DAYS = 21;
 export const DEVICE_DIAGNOSTICS_PERSIST_VERSION = 2;
 

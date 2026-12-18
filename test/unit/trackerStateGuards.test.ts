@@ -1,7 +1,6 @@
 import {
   isPlausiblePowerTrackerState,
   sanitizePowerTrackerSolarFields,
-  salvagePowerTrackerState,
 } from '../../lib/power/trackerStateGuards';
 
 describe('isPlausiblePowerTrackerState — solar family shapes', () => {
@@ -294,75 +293,5 @@ describe('sanitizePowerTrackerSolarFields', () => {
     }
     const clean = { buckets: {}, lastGenerationW: 0 };
     expect(sanitizePowerTrackerSolarFields(clean)).toBe(clean);
-  });
-});
-
-describe('salvagePowerTrackerState', () => {
-  it('passes a clean tracker through unchanged with nothing dropped', () => {
-    const state = { lastPowerW: 1, buckets: { h: 1 }, hourlyAverages: { s: { sum: 1, count: 1 } }, deviceBuckets: { d: { h: 1 } } };
-    expect(salvagePowerTrackerState(state)).toEqual({ state, dropped: [] });
-  });
-
-  it('drops only the entries and scalars the strict guard refuses, and names them', () => {
-    const salvaged = salvagePowerTrackerState({
-      lastPowerW: 'x',
-      buckets: { good: 1, bad: null },
-      hourlyAverages: { good: { sum: 1, count: 1 }, bad: null },
-      deviceBuckets: { d1: { h: 1, bad: 'x' }, d2: 'junk', d3: { bad: null } },
-      dailyTotals: 'not a record',
-      generationBuckets: { good: 1, negative: -1 },
-      lastGenerationW: -5,
-      meterIdentity: { powerSource: 'nope' },
-      unreliablePeriods: [{ start: 1, end: 2 }],
-      objectiveProfiles: { d1: 'not a profile' },
-    });
-    expect(salvaged?.state).toEqual({
-      buckets: { good: 1 },
-      hourlyAverages: { good: { sum: 1, count: 1 } },
-      deviceBuckets: { d1: { h: 1 } },
-      generationBuckets: { good: 1 },
-      unreliablePeriods: [{ start: 1, end: 2 }],
-    });
-    // Two bad structured fields go independently; neither covers for the other.
-    expect(salvaged?.dropped).toEqual([
-      'buckets[1]', 'dailyTotals', 'generationBuckets[1]', 'hourlyAverages[1]', 'lastGenerationW', 'lastPowerW',
-      'deviceBuckets[3]', 'meterIdentity', 'objectiveProfiles',
-    ]);
-  });
-
-  it('drops malformed per-car profiles without costing the device profiles', () => {
-    const deviceProfile = {
-      updatedAtMs: 1, lastSample: { observedAtMs: 1, value: 55 }, acceptedSamples: 0, rejectedSamples: 0,
-    };
-    const salvaged = salvagePowerTrackerState({
-      objectiveProfiles: { garage: deviceProfile },
-      carObjectiveProfiles: { 'car-a': { garage: 'not a profile' } },
-    });
-    expect(salvaged).toEqual({ state: { objectiveProfiles: { garage: deviceProfile } }, dropped: ['carObjectiveProfiles'] });
-  });
-
-  it('drops a quarter whose coverage extends beyond the last sample', () => {
-    const quarterStartMs = 1_749_999_600_000;
-    expect(salvagePowerTrackerState({
-      lastTimestamp: quarterStartMs + 5 * 60 * 1000,
-      buckets: { retained: 1 },
-      capacityQuarter: {
-        startMs: quarterStartMs,
-        energyKWh: 0.1,
-        trackedMs: 15 * 60 * 1000,
-      },
-    })).toEqual({
-      state: {
-        lastTimestamp: quarterStartMs + 5 * 60 * 1000,
-        buckets: { retained: 1 },
-      },
-      dropped: ['capacityQuarter'],
-    });
-  });
-
-  it('answers null when nothing plausible is left', () => {
-    expect(salvagePowerTrackerState('garbage')).toBeNull();
-    expect(salvagePowerTrackerState(null)).toBeNull();
-    expect(salvagePowerTrackerState([1])).toBeNull();
   });
 });

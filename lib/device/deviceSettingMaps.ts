@@ -77,8 +77,7 @@ export const writeDeviceFlagSetting = (
 
 /**
  * Save one device's config in `device_target_power_configs`. Stored entries
- * that are not stepped control are dropped on the way, as the boot repair
- * (`setup/steppedProfileRepair.ts`) drops them.
+ * that are not stepped control are dropped on the way.
  */
 export const writeDeviceTargetPowerConfig = (
   settings: SettingsPort,

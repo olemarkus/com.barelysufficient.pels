@@ -12,7 +12,7 @@ describe('setup notification delivery', () => {
 
   beforeEach(() => {
     settings = new MockSettings();
-    // The notification runs after startup has written its migration markers.
+    // The notification runs on an install whose settings already hold keys.
     settings.set('boot_migrations_v2_unusable_stepped_config_repaired', true);
     notifications.createNotification.mockReset();
     capture = captureLogger();

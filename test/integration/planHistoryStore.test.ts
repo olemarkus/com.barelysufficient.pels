@@ -1,16 +1,10 @@
-import { createPlanHistoryStore, importLegacyPlanHistory } from '../../lib/objectives/deferredObjectives/planHistoryStore';
+import { createPlanHistoryStore } from '../../lib/objectives/deferredObjectives/planHistoryStore';
 import { normalizeDeferredObjectivePlanHistory } from '../../lib/objectives/deferredObjectives/planHistorySettings';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
-import {
-  DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED,
-  DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING,
-  DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING,
-} from '../../lib/utils/settingsKeys';
 import type { DeferredObjectivePlanHistoryEntry } from '../../packages/contracts/src/deferredObjectivePlanHistory';
 import type {
   PersistedMeteredDeliveryState,
 } from '../../lib/objectives/deferredObjectives/planHistoryMeteredState';
-import { MockSettings } from '../mocks/homey';
 import { resolvePlanPriceCostDisplay } from '../../packages/shared-domain/src/planPriceWidgetCopy';
 
 const open = () => {
@@ -189,143 +183,6 @@ describe('planHistoryStore', () => {
     db.prepare('UPDATE deferred_objective_plan_history SET entry_json = ? WHERE id = ?').run(JSON.stringify(entry('zz', 1_000)), 'a');
     db.prepare('UPDATE deferred_objective_plan_history SET finalized_at_ms = ? WHERE id = ?').run(9_000, 'c');
     expect(store.read()?.entries.map((e) => e.id)).toEqual(['b']);
-  });
-});
-
-describe('importLegacyPlanHistory', () => {
-  const rig = () => {
-    const settings = new MockSettings();
-    settings.set('boot_migrations_v2_unusable_stepped_config_repaired', true);
-    return { settings, ...open() };
-  };
-
-  it('imports the v5 key, then the older v4 key under it, and retires both with the marker', () => {
-    const { settings, store } = rig();
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING, { version: 5, entries: [entry('a', 1_000), entry('b', 2_000)] });
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING, { version: 4, entries: [entry('a', 1_000), entry('older', 500)] });
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED, true);
-    importLegacyPlanHistory(settings, store);
-    expect(store.read()?.entries.map((e) => e.id)).toEqual(['older', 'a', 'b']);
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toBeNull();
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING)).toBeNull();
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED)).toBeNull();
-    // A second boot has nothing left to do, and reads nothing: an install
-    // that has imported (or never had the keys) is not a deferral every boot.
-    const get = vi.spyOn(settings, 'get');
-    importLegacyPlanHistory(settings, store);
-    expect(get).not.toHaveBeenCalled();
-    expect(store.read()?.entries).toHaveLength(3);
-  });
-
-  // The strict parser refuses a whole envelope for one bad entry, which is
-  // right for the recorder and wrong for an upgrade: 165 kB would stay in
-  // settings forever. The import drops the entries the normaliser refuses.
-  it('salvages a blob with a bad entry, dropping only that entry', () => {
-    const { settings, store } = rig();
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING, {
-      version: 4, entries: [entry('a', 1_000), { ...entry('bad', 2_000), finalizedAtMs: 'soon' }, entry('c', 3_000)],
-    });
-    importLegacyPlanHistory(settings, store);
-    expect(store.read()?.entries.map((e) => e.id)).toEqual(['a', 'c']);
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING)).toBeNull();
-  });
-
-  it('keeps the recorder\'s rolling cap after merging both keys: the newest entries survive', () => {
-    const { settings, store } = rig();
-    const stored = Array.from({ length: 30 }, (_, i) => entry(`s${i}`, 100_000 + i * 1_000));
-    store.write(v5(...stored));
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_V4_SETTING, {
-      version: 4, entries: [entry('old', 1_000), entry('newest', 999_000)],
-    });
-    importLegacyPlanHistory(settings, store);
-    const ids = store.read()?.entries.map((e) => e.id) ?? [];
-    expect(ids).toHaveLength(30);
-    expect(ids).not.toContain('old');
-    expect(ids).not.toContain('s0');
-    expect(ids[ids.length - 1]).toBe('newest');
-  });
-
-  // A boot whose import deferred still lets the recorder persist finalized
-  // runs; the next boot's import keeps both, the store's entries winning.
-  it('imports the blob under what the store already holds', () => {
-    const { settings, store } = rig();
-    const newer = { ...entry('a', 1_000), outcome: 'missed' as const };
-    store.write(v5(newer, entry('c', 3_000)));
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING, { version: 5, entries: [entry('a', 1_000), entry('b', 2_000)] });
-    importLegacyPlanHistory(settings, store);
-    const merged = store.read()?.entries ?? [];
-    expect(merged.map((e) => e.id)).toEqual(['a', 'b', 'c']);
-    expect(merged[0]?.outcome).toBe('missed');
-  });
-
-  // One transient must never cost the history: a suspect read, a value with
-  // no history envelope in it, or a store that cannot answer leaves the keys
-  // and the marker where they are for the next boot.
-  it('defers on a suspect read, a value with no history in it, or a store that cannot answer', () => {
-    const { settings, store } = rig();
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING, 'garbage');
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED, true);
-    importLegacyPlanHistory(settings, store);
-    expect(store.read()).toBeNull();
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toBe('garbage');
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED)).toBe(true);
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING, { version: 5, entries: [entry('a', 1_000)] });
-    const write = vi.spyOn(store, 'writeLegacyImport').mockImplementation(() => { throw new Error('disk full'); });
-    importLegacyPlanHistory(settings, store);
-    expect(store.read()).toBeNull();
-    write.mockRestore();
-    const originalGet = settings.get.bind(settings);
-    const get = vi.spyOn(settings, 'get').mockImplementation((key) => (key === DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING ? undefined : originalGet(key)));
-    importLegacyPlanHistory(settings, store);
-    get.mockRestore();
-    expect(store.read()).toBeNull();
-    expect(originalGet(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toEqual({ version: 5, entries: [entry('a', 1_000)] });
-    importLegacyPlanHistory(settings, store);
-    expect(store.read()?.entries.map((e) => e.id)).toEqual(['a']);
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toBeNull();
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_INITIALIZED)).toBeNull();
-  });
-
-  // Runs finalized in one recorder tick share a finalisation time, and the
-  // cap drops the first of such a tie. Merging the blob again on the next boot
-  // would sort the dropped entry after the kept one and keep it instead; the
-  // import's mark retires the key.
-  it('retires the key of an import whose unset threw, so an entry the cap retired stays retired', () => {
-    const { settings, store } = rig();
-    const legacy = [entry('a', 1_000), entry('b', 1_000), ...Array.from({ length: 28 }, (_, i) => entry(`s${i}`, 2_000 + i))];
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING, { version: 5, entries: legacy });
-    const unset = vi.spyOn(settings, 'unset').mockImplementationOnce(() => { throw new Error('sdk unavailable'); });
-    importLegacyPlanHistory(settings, store);
-    unset.mockRestore();
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toEqual({ version: 5, entries: legacy });
-    // The recorder finalizes a run, and its cap drops the oldest entry: 'a'.
-    const imported = store.read();
-    if (imported === null) throw new Error('the import wrote nothing');
-    const capped = { ...imported, entries: [...imported.entries, ...v5(entry('new', 9_000)).entries].slice(1) };
-    expect(capped.entries.map((e) => e.id)).not.toContain('a');
-    store.write(capped);
-
-    importLegacyPlanHistory(settings, store);
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toBeNull();
-    expect(store.read()?.entries.map((e) => e.id)).toEqual(capped.entries.map((e) => e.id));
-  });
-
-  // The mark retires the key for good, so it must never land without the rows.
-  it('commits the import mark with the rows, or neither', () => {
-    const { settings, db, store } = rig();
-    const legacy = { version: 5, entries: [entry('a', 1_000), entry('b', 2_000)] };
-    settings.set(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING, legacy);
-    db.exec("CREATE TRIGGER refuse_mark BEFORE INSERT ON meta BEGIN SELECT RAISE(ABORT, 'disk full'); END");
-    importLegacyPlanHistory(settings, store);
-    expect(createPlanHistoryStore(db).read()).toBeNull();
-    expect(store.hasImportedLegacy(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toBe(false);
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toEqual(legacy);
-
-    db.exec('DROP TRIGGER refuse_mark');
-    importLegacyPlanHistory(settings, store);
-    expect(createPlanHistoryStore(db).read()?.entries.map((e) => e.id)).toEqual(['a', 'b']);
-    expect(store.hasImportedLegacy(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toBe(true);
-    expect(settings.get(DEFERRED_OBJECTIVE_PLAN_HISTORY_SETTING)).toBeNull();
   });
 });
 

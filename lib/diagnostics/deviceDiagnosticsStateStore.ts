@@ -16,23 +16,13 @@
  * — and is deleted on read and said once.
  */
 import { getLogger } from '../logging/logger';
-import type { SettingsPort } from '../ports/homeyRuntime';
-import {
-  hasLegacyImportMark,
-  importLegacySettingsKey,
-  isLegacySettingsKeyListed,
-  type MarkedLegacyImport,
-  writeLegacyImportMark,
-} from '../store/legacySettingsImport';
 import { parseJsonRow } from '../store/jsonRowTable';
 import type { UserdataDatabase } from '../store/userdataDatabase';
-import { normalizeError } from '../utils/errorUtils';
 import {
-  type PersistedDayAggregate, type PersistedDiagnosticsState, sanitizePersistedState,
+  type PersistedDiagnosticsState, sanitizePersistedState,
 } from './deviceDiagnosticsModel';
 import {
   DEVICE_DIAGNOSTICS_PERSIST_VERSION,
-  DEVICE_DIAGNOSTICS_STATE_KEY,
   DEVICE_DIAGNOSTICS_WINDOW_DAYS,
 } from './deviceDiagnosticsPersistence';
 
@@ -105,11 +95,7 @@ const heldOf = (envelope: Envelope): Held => {
   return { days, meta: new Map(META_KEYS.map((key) => [key, JSON.stringify(envelope[key])])) };
 };
 
-/** The store as this module builds it: the service's port, and the legacy import's. */
-export type DeviceDiagnosticsStateRepository =
-  DeviceDiagnosticsStateStore & MarkedLegacyImport<PersistedDiagnosticsState>;
-
-export const createDeviceDiagnosticsStateStore = (db: UserdataDatabase): DeviceDiagnosticsStateRepository => {
+export const createDeviceDiagnosticsStateStore = (db: UserdataDatabase): DeviceDiagnosticsStateStore => {
   db.exec(SCHEMA);
   const s = prepareStatements(db);
   let held: Held | null = null;
@@ -190,121 +176,5 @@ export const createDeviceDiagnosticsStateStore = (db: UserdataDatabase): DeviceD
     write: (state) => {
       held = db.transaction(() => writeRows(state));
     },
-    hasImportedLegacy: () => hasLegacyImportMark(db, DEVICE_DIAGNOSTICS_STATE_KEY),
-    writeLegacyImport: (state) => {
-      held = db.transaction(() => {
-        const next = writeRows(state);
-        writeLegacyImportMark(db, DEVICE_DIAGNOSTICS_STATE_KEY);
-        return next;
-      });
-    },
   };
-};
-
-const minOf = (a: number | null, b: number | null): number | null => {
-  if (a === null) return b;
-  return b === null ? a : Math.min(a, b);
-};
-const maxOf = (a: number | null, b: number | null): number | null => {
-  if (a === null) return b;
-  return b === null ? a : Math.max(a, b);
-};
-
-/**
- * One local day recorded under both the legacy blob and the store: the
- * upgrade day, when the import deferred and the service wrote fresh rows
- * for the rest of it. Every field is a sum, a count or a min/max, so the two
- * periods combine without losing either.
- */
-const mergeDayAggregates = (legacy: PersistedDayAggregate, stored: PersistedDayAggregate): PersistedDayAggregate => ({
-  unmetDemandMs: legacy.unmetDemandMs + stored.unmetDemandMs,
-  blockedByHeadroomMs: legacy.blockedByHeadroomMs + stored.blockedByHeadroomMs,
-  blockedByCooldownBackoffMs: legacy.blockedByCooldownBackoffMs + stored.blockedByCooldownBackoffMs,
-  targetDeficitMs: legacy.targetDeficitMs + stored.targetDeficitMs,
-  budgetDeniedMs: legacy.budgetDeniedMs + stored.budgetDeniedMs,
-  budgetDeniedKwh: legacy.budgetDeniedKwh + stored.budgetDeniedKwh,
-  budgetDenialObserved: legacy.budgetDenialObserved || stored.budgetDenialObserved,
-  ...(legacy.budgetUnservedKwh !== undefined || stored.budgetUnservedKwh !== undefined
-    ? { budgetUnservedKwh: (legacy.budgetUnservedKwh ?? 0) + (stored.budgetUnservedKwh ?? 0) } : {}),
-  shedCount: legacy.shedCount + stored.shedCount,
-  restoreCount: legacy.restoreCount + stored.restoreCount,
-  failedActivationCount: legacy.failedActivationCount + stored.failedActivationCount,
-  stableActivationCount: legacy.stableActivationCount + stored.stableActivationCount,
-  shedToRestoreCount: legacy.shedToRestoreCount + stored.shedToRestoreCount,
-  shedToRestoreTotalMs: legacy.shedToRestoreTotalMs + stored.shedToRestoreTotalMs,
-  restoreToSetbackCount: legacy.restoreToSetbackCount + stored.restoreToSetbackCount,
-  restoreToSetbackTotalMs: legacy.restoreToSetbackTotalMs + stored.restoreToSetbackTotalMs,
-  restoreToSetbackMinMs: minOf(legacy.restoreToSetbackMinMs, stored.restoreToSetbackMinMs),
-  restoreToSetbackMaxMs: maxOf(legacy.restoreToSetbackMaxMs, stored.restoreToSetbackMaxMs),
-  penaltyBumpCount: legacy.penaltyBumpCount + stored.penaltyBumpCount,
-  penaltyMaxLevelSeen: Math.max(legacy.penaltyMaxLevelSeen, stored.penaltyMaxLevelSeen),
-});
-
-/**
- * The legacy blob's days under the store's: a day only the blob has is
- * adopted, a day both have is the two periods combined, and the store's
- * envelope wins — a store that has written an envelope but no device yet
- * keeps its `generatedAt`; only a store that never stamped one takes the
- * blob's.
- */
-const withLegacyUnder = (
-  stored: PersistedDiagnosticsState,
-  legacy: PersistedDiagnosticsState,
-): PersistedDiagnosticsState => {
-  const deviceIds = [...new Set([...Object.keys(legacy.devicesById), ...Object.keys(stored.devicesById)])];
-  const devicesById = Object.fromEntries(deviceIds.map((deviceId) => {
-    const legacyDays = legacy.devicesById[deviceId]?.daysByDateKey ?? {};
-    const storedDays = stored.devicesById[deviceId]?.daysByDateKey ?? {};
-    const dateKeys = [...new Set([...Object.keys(legacyDays), ...Object.keys(storedDays)])];
-    return [deviceId, {
-      daysByDateKey: Object.fromEntries(dateKeys.flatMap((dateKey): Array<[string, PersistedDayAggregate]> => {
-        const fromLegacy = legacyDays[dateKey];
-        const fromStore = storedDays[dateKey];
-        if (fromLegacy !== undefined && fromStore !== undefined) {
-          return [[dateKey, mergeDayAggregates(fromLegacy, fromStore)]];
-        }
-        const only = fromLegacy ?? fromStore;
-        return only === undefined ? [] : [[dateKey, only]];
-      })),
-    }];
-  }));
-  return { ...stored, generatedAt: stored.generatedAt ?? legacy.generatedAt, devicesById };
-};
-
-/**
- * The one-shot import of the legacy `device_diagnostics_v1` settings blob
- * into the store, run at boot before the service loads. Rules and their
- * reasons: `lib/store/legacySettingsImport.ts`. The blob goes UNDER whatever
- * the store holds, and a blob the sanitiser resets (another version, a
- * malformed envelope) holds nothing usable. Only the import's own mark
- * retires the key: a day both sides hold is summed, so merging the blob again
- * after an import whose unset failed would count every day it carried twice.
- */
-export const importLegacyDeviceDiagnostics = (
-  settings: SettingsPort,
-  store: DeviceDiagnosticsStateRepository,
-): void => {
-  if (isLegacySettingsKeyListed(settings, DEVICE_DIAGNOSTICS_STATE_KEY) !== true) return;
-  const result = importLegacySettingsKey(settings, DEVICE_DIAGNOSTICS_STATE_KEY, {
-    holds: () => store.hasImportedLegacy(),
-    adopt: (raw) => {
-      const legacy = sanitizePersistedState({
-        raw, persistVersion: DEVICE_DIAGNOSTICS_PERSIST_VERSION, windowDays: DEVICE_DIAGNOSTICS_WINDOW_DAYS,
-      });
-      if (legacy.resetReason !== undefined) return false;
-      store.writeLegacyImport(withLegacyUnder(store.read().state, legacy.state));
-      return true;
-    },
-  });
-  if (result.outcome === 'imported') {
-    storeLogger.info({ event: 'legacy_device_diagnostics_imported' });
-  } else if (result.outcome === 'retired') {
-    storeLogger.info({ event: 'legacy_device_diagnostics_key_retired', reason: result.reason });
-  } else if (result.error === undefined) {
-    storeLogger.warn({ event: 'legacy_device_diagnostics_import_deferred', reason: result.reason });
-  } else {
-    storeLogger.warn({
-      event: 'legacy_device_diagnostics_import_deferred', reason: result.reason, err: normalizeError(result.error),
-    });
-  }
 };

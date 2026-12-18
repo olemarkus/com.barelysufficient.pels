@@ -9,7 +9,7 @@ import { MockSettings } from '../mocks/homey';
 
 // What a new install's store holds by the time the default runs: the keys this
 // boot's own startup steps wrote, never the Capacity limit switch.
-const NEW_INSTALL_KEYS = { boot_migrations_v2_unusable_stepped_config_repaired: true };
+const NEW_INSTALL_KEYS = { setup_message_pending: true };
 
 const settingsWith = (initial: Record<string, unknown>): MockSettings => {
   const settings = new MockSettings();
