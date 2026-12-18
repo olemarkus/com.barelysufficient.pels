@@ -82,7 +82,6 @@ const withoutIdleBookings = (
     evaluation: {
       ...evaluation, planning: { kind: 'allocated', plan }, permissions: NO_TASK_PERMISSIONS, usesAvailablePower: true,
     },
-    horizonPlan: plan,
     ...(write ? { releasesIdleBookings: true } : {}),
   };
 };

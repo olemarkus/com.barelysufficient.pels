@@ -1,3 +1,4 @@
+import { readDiagnosticPlan } from './taskDiagnosticFixture';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
@@ -115,7 +116,7 @@ export const runHeaterTask = (scenario: {
       ? Math.min(remainingKWh, (scenario.deliveredKw ?? ratedKw) * STEP_MINUTES / 60) : 0;
     cycles.push({
       minute, price: prices[Math.floor(minute / 60)]!, kind, deliveredKWh, remainingKWh,
-      coveredLater: diagnostic?.horizonPlan?.coveredByCheaperPeriods === true,
+      coveredLater: readDiagnosticPlan(diagnostic)?.coveredByCheaperPeriods === true,
     });
     remainingKWh -= deliveredKWh;
   }

@@ -23,7 +23,7 @@ export const buildActivePlanLifecycleFields = (
   targetValue: number;
 } => ({
   startedAtMs,
-  deadlineAtMs: diag.deadlineAtMs,
+  deadlineAtMs: diag.evaluation.deadlineAtMs,
   objectiveKind: diag.objectiveKind,
   targetTemperatureC: diag.objectiveKind === 'temperature' ? diag.targetValue : null,
   targetPercent: diag.objectiveKind === 'ev_soc' ? diag.targetValue : null,

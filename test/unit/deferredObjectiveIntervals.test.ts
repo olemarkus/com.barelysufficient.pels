@@ -291,7 +291,7 @@ it('carries a larger physical rung across every regridded reservation', () => {
   const hours = mergeHoursPreservingCommitment([{ ...interval(0, 4, 2), plannedAdmissionPowerKw: 2 }],
     buildHoursFromHorizonPlan(evaluation) ?? [], START);
   const segments = buildReservationSegmentsFromHorizonPlan(partialDouble<DeferredObjectiveDiagnostic>({
-    evaluation, deadlineAtMs: START + HOUR,
+    evaluation,
   }), hours, [{ startMs: START, endMs: START + HOUR, plannedKWh: 2, plannedAdmissionPowerKw: 2,
     sourceBucketId: new Date(START).toISOString() }]);
   expect(segments.map((segment) => segment.plannedAdmissionPowerKw)).toEqual([4, 4, 4, 4]);

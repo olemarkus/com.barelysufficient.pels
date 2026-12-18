@@ -153,7 +153,6 @@ const diagnosticFor = (plan: DeferredObjectiveHorizonPlan, energyNeededKWh: numb
   currentValue: 50,
   targetValue: 65,
   reachableTargetValue: 65,
-  deadlineAtMs: DEADLINE_MS,
   deadlineLocalTime: '18:00',
   energyNeededKWh,
   kWhPerUnitBanded: 1.5,
@@ -167,7 +166,6 @@ const diagnosticFor = (plan: DeferredObjectiveHorizonPlan, energyNeededKWh: numb
   planningSpeedKw: null,
   currentDrawKw: null,
   horizonBucketCount: plan.plannedBuckets.length,
-  horizonPlan: plan,
 });
 
 const device: PlanInputDevice = withFixtureResidualKw({ id: DEVICE_ID, control: fixtureControlPosture({ controllable: false }) }) as PlanInputDevice;

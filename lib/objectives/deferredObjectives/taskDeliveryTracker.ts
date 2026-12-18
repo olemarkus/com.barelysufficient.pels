@@ -38,7 +38,7 @@ export type TaskDeliveryStore = {
 };
 
 type DeliveryDiagnostic = Pick<DeferredObjectiveDiagnostic,
-  'deviceId' | 'deadlineAtMs' | 'preparation' | 'run' | 'objectiveKind' | 'evaluation'
+  'deviceId' | 'preparation' | 'run' | 'objectiveKind' | 'evaluation'
 >;
 
 const emitDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
@@ -139,13 +139,14 @@ export class TaskDeliveryTracker {
   }
 
   observe(
-    run: DeliveryDiagnostic,
+    diagnostic: DeliveryDiagnostic,
     facts: TaskDeliveryFacts,
     nowMs: number,
   ): void {
-    const { deviceId, deadlineAtMs, preparation } = run;
-    const slot = slotKey(run);
-    const goalId = run.run?.goalId;
+    const { deviceId, evaluation: { deadlineAtMs, requestedTarget }, preparation, run, objectiveKind } = diagnostic;
+    const scope = { deviceId, deadlineAtMs, preparation };
+    const slot = slotKey(scope);
+    const goalId = run?.goalId;
     const key = keyFor(slot, goalId);
     // A compatible legacy observation survived retainGoals, so the first stamped
     // diagnostic can move it to the goal key without losing its stop.
@@ -155,11 +156,11 @@ export class TaskDeliveryTracker {
     const before = prior?.evidence ?? EMPTY_DELIVERY_EVIDENCE;
     const elapsedMs = Math.max(0, nowMs - (prior?.observedAtMs ?? nowMs));
     const evidence = observeTaskDelivery(before, facts, nowMs, elapsedMs);
-    logEvidenceChange(run, facts, before, evidence);
+    logEvidenceChange(scope, facts, before, evidence);
     if (goalId !== undefined) this.observations.delete(keyFor(slot, undefined));
-    const observed = { objectiveKind: run.objectiveKind, targetValue: run.evaluation.requestedTarget };
-    const checkpoint = { deviceId, deadlineAtMs, preparation, evidence, observedAtMs: nowMs,
-      startedAtMs: prior?.startedAtMs ?? nowMs, observed, run: run.run ?? prior?.run };
+    const observed = { objectiveKind, targetValue: requestedTarget };
+    const checkpoint = { ...scope, evidence, observedAtMs: nowMs,
+      startedAtMs: prior?.startedAtMs ?? nowMs, observed, run: run ?? prior?.run };
     this.changed ||= checkpointChanged(prior, checkpoint);
     this.observations.set(key, checkpoint);
   }
@@ -170,7 +171,7 @@ function restoreObservation(checkpoint: TaskDeliveryCheckpoint): Observation {
 }
 
 function logEvidenceChange(
-  { deviceId, deadlineAtMs }: DeliveryDiagnostic, facts: TaskDeliveryFacts,
+  { deviceId, deadlineAtMs }: DeliveryRun, facts: TaskDeliveryFacts,
   before: TaskDeliveryEvidence, current: TaskDeliveryEvidence,
 ): void {
   const priorCause = activeDeliveryCause(before);

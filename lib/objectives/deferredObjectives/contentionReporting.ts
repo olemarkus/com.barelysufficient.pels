@@ -1,4 +1,3 @@
-import { reportAppliedPermissions } from './completionDiagnostic';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { TaskEvaluation } from './taskEvaluation';
 
@@ -14,7 +13,5 @@ export const reportHigherPriorityContention = (
     ...diagnostic, evaluation,
     trajectory: { kind: 'resolved', status: plan.status },
     reasonCode: plan.statusDetail,
-    horizonPlan: plan,
-    ...reportAppliedPermissions(evaluation),
   };
 };

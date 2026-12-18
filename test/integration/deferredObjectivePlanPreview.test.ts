@@ -1,3 +1,4 @@
+import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { captureTaskInputs, readTaskEvaluationSnapshot } from '../../lib/objectives/deferredObjectives/taskEvaluationSnapshot';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { withMeasuredPowerLimit } from '../../lib/objectives/deferredObjectives/planPreview';
@@ -1488,7 +1489,7 @@ describe('previewDeferredObjectivePlan fidelity vs activePlanRecorder', () => {
       });
       expect(diagnostics).toHaveLength(1);
       const diag = diagnostics[0]!;
-      expect(diag.horizonPlan).toBeDefined();
+      expect(readDiagnosticPlan(diag)).toBeDefined();
 
       const { recorder } = buildRecorder();
       recorder.observe(diagnostics, NOW_MS);

@@ -33,12 +33,14 @@ const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
   rateConfidence: null,
   displayConfidence: null,
   kwhPerUnitSource: null,
+  evRateRung: null,
+  currentDrawKw: null,
   kwhPerUnitAcceptedSamples: 0,
   kwhPerUnitLastAcceptedAtMs: null,
   planningSpeedKw: null,
   horizonBucketCount: 1,
   ...overrides,
-} as DeferredObjectiveDiagnostic));
+}));
 
 const setup = () => {
   const bus = createDeferredObjectiveHoursRemainingBus();

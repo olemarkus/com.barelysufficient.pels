@@ -4,11 +4,10 @@ import { actionHours, type CommittedGoalProjection, type DeviceAllocation, type 
 import { buildKnownEnergyFields } from './diagnosticFields';
 import { projectCommittedSchedule } from './frozenHorizonPlan';
 import { finalizeHorizonPlan } from './currentHourClaim';
-import { reportAppliedPermissions } from './completionDiagnostic';
 import type { GroupedDevicePlan } from './groupedDevicePlanning';
 import type { CurrentDeviceAction, GroupedGoalReport, ReadyGoal } from './groupedTaskEvaluation';
 import type { CoordinatedDeferredObjective } from './priorityAllocation';
-import { NO_TASK_PERMISSIONS } from './taskEvaluation';
+import { allocatedTaskPlan, NO_TASK_PERMISSIONS } from './taskEvaluation';
 import type { TaskEvaluationReport } from './taskEvaluationCoordinator';
 import { buildAllocatedTaskEvaluation } from './taskEvaluationProducer';
 import type { DeferredObjectiveHorizonPlan } from './types';
@@ -95,21 +94,22 @@ function projectGoal(goal: ReadyGoal, device: DeviceProjection, physical = false
     ? active.permissions : NO_TASK_PERMISSIONS;
   const evaluation = { ...buildAllocatedTaskEvaluation(deviceId, objective, progress, horizonPlan), permissions };
   const diagnostic = {
-    ...base, ...buildKnownEnergyFields({ objective, profileEnergy }), ...reportAppliedPermissions(evaluation),
+    ...base, ...buildKnownEnergyFields({ objective, profileEnergy }),
     currentValue: progress.currentValue,
     trajectory: { kind: 'resolved' as const, status: horizonPlan.status }, reasonCode: horizonPlan.statusDetail,
-    evaluation, horizonPlan, horizonBucketCount: horizonPlan.plannedBuckets.length,
+    evaluation, horizonBucketCount: horizonPlan.plannedBuckets.length,
     allocationContext: device.allocation.context, allocationRank: device.task.priority,
   };
-  return { objective, evaluation, diagnostic, projection };
+  return { objective, diagnostic, projection };
 }
 
 function recordedAllocation(allocation: DeviceAllocation, goals: readonly GroupedGoalReport[]): RecordedAllocation {
   const preparationProjections: CommittedGoalProjection[] = [];
   let userProjection: RecordedAllocation['userProjection'];
   for (const [goalIndex, { objective, projection, diagnostic }] of goals.entries()) {
-    const horizon = diagnostic.horizonPlan;
-    if (!projection || !horizon || horizon.status === 'invalid') continue;
+    if (!projection) continue;
+    const horizon = allocatedTaskPlan(diagnostic.evaluation);
+    if (horizon.status === 'invalid') continue;
     const view = { goalIndex, actionIndices: projection.actionIndices, planStatus: horizon.status };
     if (objective.preparation) {
       // eslint-disable-next-line functional/immutable-data -- Collect projections in physical roster order.
@@ -131,9 +131,8 @@ export function projectDeviceGoals(device: DeviceProjection): TaskEvaluationRepo
   const goals = device.goals.map((goal) => projectGoal(goal, device));
   const ownerId = device.task.objective.goalIdentity!.id;
   const owner = device.goals.find(({ task }) => task.objective.goalIdentity.id === ownerId)!;
-  const { evaluation, diagnostic } = projectGoal(owner, device, true);
+  const { diagnostic } = projectGoal(owner, device, true);
   return {
-    evaluation,
     diagnostic: device.fresh && device.scheduled
       ? {
         ...diagnostic, scheduledReplan: true, replaceCommitment: true,

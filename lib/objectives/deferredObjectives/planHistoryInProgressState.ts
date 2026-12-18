@@ -194,7 +194,8 @@ export const findPlanForRecord = (
   plans: RecordedDevicePlans,
   diagnostic: DeferredObjectiveDiagnostic,
 ): DeferredObjectiveActivePlanV1 | undefined => {
-  const { deviceId, deadlineAtMs, goalRevision, objectiveKind, preparation, run, targetValue } = diagnostic;
+  const { deviceId, evaluation, goalRevision, objectiveKind, preparation, run, targetValue } = diagnostic;
+  const { deadlineAtMs } = evaluation;
   const plan = plans.plansByDeviceId[deviceId];
   if (!plan) return undefined;
   const { authority } = plan;
@@ -274,7 +275,7 @@ export const startRecord = (
     ...(diag.preparation === undefined ? {} : { preparation: diag.preparation }),
     ...recordTaskCompletion(undefined, completion, progress, nowMs),
     targetValue: diag.evaluation.requestedTarget,
-    deadlineAtMs: diag.deadlineAtMs,
+    deadlineAtMs: diag.evaluation.deadlineAtMs,
     startedAtMs: nowMs,
     startProgressValue: captureTrustedProgress(diag),
     initialEnergyNeededKWh: diag.energyNeededKWh ?? 0,

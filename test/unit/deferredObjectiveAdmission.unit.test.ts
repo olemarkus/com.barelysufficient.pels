@@ -1,3 +1,4 @@
+import { NO_TASK_PERMISSIONS, budgetExemptActive } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
 import type { TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { assessTaskProgress } from '../../lib/objectives/deferredObjectives/taskCompletion';
@@ -36,8 +37,12 @@ const buildEvDevice = (
 })) as PlanInputDevice;
 
 const buildDiagnostic = (
-  { completion = { kind: 'unmet' }, planningInactive, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
+  {
+    completion = { kind: 'unmet' }, deadlineAtMs = Date.UTC(2026, 4, 11, 7, 0, 0),
+    horizonPlan, planningInactive, permissions, ...overrides
+  }: Partial<DeferredObjectiveDiagnostic> & {
     deviceId: string; completion?: TaskEvaluation['completion']; planningInactive?: boolean;
+    deadlineAtMs?: number; horizonPlan?: DeferredObjectiveHorizonPlan; permissions?: Partial<TaskEvaluation['permissions']>;
   },
 ): DeferredObjectiveDiagnostic => {
   const diagnostic = {
@@ -48,7 +53,6 @@ const buildDiagnostic = (
     reasonCode: 'planned_with_margin',
     targetValue: 65,
     currentValue: 50,
-    deadlineAtMs: Date.UTC(2026, 4, 11, 7, 0, 0),
     deadlineLocalTime: '07:00',
     energyNeededKWh: 1.5,
     kWhPerUnitBanded: 0.5,
@@ -62,17 +66,13 @@ const buildDiagnostic = (
     ...diagnostic,
     evaluation: overrides.evaluation ?? {
       deviceId: diagnostic.deviceId,
-      deadlineAtMs: diagnostic.deadlineAtMs!,
+      deadlineAtMs,
       requestedTarget,
       progress: { kind: 'known', value: 50, direction: 'increasing' },
       completion,
-      planning: diagnostic.horizonPlan && !planningInactive
-        ? { kind: 'allocated', plan: diagnostic.horizonPlan } : { kind: 'inactive' },
-      permissions: {
-        budgetExempt: diagnostic.budgetExemptApplied === true,
-        limitLowerPriority: diagnostic.limitLowerPriorityApplied === true,
-        pauseLowerPriority: diagnostic.pauseLowerPriorityApplied === true,
-      },
+      planning: horizonPlan && !planningInactive
+        ? { kind: 'allocated', plan: horizonPlan } : { kind: 'inactive' },
+      permissions: { ...NO_TASK_PERMISSIONS, ...permissions },
       targetControl: diagnostic.objectiveKind === 'temperature'
         ? { kind: 'temperature', value: requestedTarget } : { kind: 'none' },
     },
@@ -130,9 +130,9 @@ describe('mode preparation admission', () => {
           usefulEnergyCapacityKWh: 1.5, plannedUsefulEnergyKWh: 1.5, keepCharging: false, booked: true,
         }],
       }),
-      budgetExemptApplied: true, limitLowerPriorityApplied: true, pauseLowerPriorityApplied: true,
+      permissions: { budgetExempt: true, limitLowerPriority: true, pauseLowerPriority: true },
     });
-    const admission = resolveModePreparationAdmission({ diagnostic, evaluation: diagnostic.evaluation }, heater, nowMs);
+    const admission = resolveModePreparationAdmission(diagnostic, heater, nowMs);
     expect(admission?.claimEndsAtMs).toBe(atMs);
 
     expect(admission?.decision).toEqual({
@@ -145,7 +145,7 @@ describe('mode preparation admission', () => {
       goalTemperatureIntent: { source: 'mode_preparation', authority: 'standing', targetC: 65 },
     });
     expect(result.decisionsByDeviceId.get(heater.id)).toEqual({});
-    expect(resolveModePreparationAdmission({ diagnostic, evaluation: diagnostic.evaluation }, {
+    expect(resolveModePreparationAdmission(diagnostic, {
       ...heater, externalOffHoldActive: true,
     }, nowMs)).toBeUndefined();
   });
@@ -156,13 +156,14 @@ describe('mode preparation admission', () => {
       horizonPlan: buildHorizonPlan({ currentHourClaim: 'released', currentBucket: null }),
     });
     expect(withDeadlineRecovery(diagnostic, nowMs)).toBe(diagnostic);
-    const report = { diagnostic, evaluation: diagnostic.evaluation };
-    expect(resolveModePreparationAdmission(report, heater, nowMs)).toBeUndefined();
+    expect(resolveModePreparationAdmission(diagnostic, heater, nowMs)).toBeUndefined();
     const userTask = buildDiagnostic({
-      deviceId: 'heater',
+      deviceId: 'heater', permissions: { budgetExempt: true },
       horizonPlan: buildHorizonPlan({ currentHourClaim: 'released', currentBucket: null }),
     });
-    expect(withDeadlineRecovery(userTask, nowMs).evaluation.planning).toMatchObject({
+    const recovered = withDeadlineRecovery(userTask, nowMs).evaluation;
+    expect(budgetExemptActive(recovered)).toBe(false);
+    expect(recovered.planning).toMatchObject({
       kind: 'allocated', plan: { currentHourClaim: 'claimed', runsOnAvailablePower: true },
     });
   });
@@ -354,9 +355,7 @@ describe('applyDeferredObjectiveAdmission', () => {
       objectiveId: 'ev1:ev_soc',
       objectiveKind: 'ev_soc',
       trajectory: { kind: 'resolved', status: 'cannot_meet' },
-      budgetExemptApplied: true,
-      limitLowerPriorityApplied: true,
-      pauseLowerPriorityApplied: true,
+      permissions: { budgetExempt: true, limitLowerPriority: true, pauseLowerPriority: true },
       horizonPlan: buildHorizonPlan({ kind: 'ev_soc', objectiveId: 'ev1:ev_soc', ...bookedEmptyHour }),
     });
     const device = buildEvDevice({ id: 'ev1', controllable: false, controlModel: 'binary_power' });
@@ -521,7 +520,7 @@ describe('applyDeferredObjectiveAdmission', () => {
   });
 
   it('marks the decision budget-exempt when exempt-from-budget is applied to the plan', () => {
-    const planned = buildDiagnostic({ deviceId: 'dev1', budgetExemptApplied: true, horizonPlan: buildHorizonPlan() });
+    const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { budgetExempt: true }, horizonPlan: buildHorizonPlan() });
     expect(applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation)).get('dev1'))
       .toEqual({ kind: 'planned', budgetExempt: true, engageBoost: false, reservesStartupPower: false, deadlineFloorTargetC: 65 });
 
@@ -530,7 +529,7 @@ describe('applyDeferredObjectiveAdmission', () => {
   it('does not turn an idle rescue plan into a standing budget exemption', () => {
     const idle = buildDiagnostic({
       deviceId: 'dev1',
-      budgetExemptApplied: true,
+      permissions: { budgetExempt: true },
       horizonPlan: buildHorizonPlan({
         currentBucket: {
           bucketId: 'b1',
@@ -551,7 +550,7 @@ describe('applyDeferredObjectiveAdmission', () => {
   });
 
   it('sets budgetExempt on the device input cap-agnostically when the decision is budget-exempt', () => {
-    const planned = buildDiagnostic({ deviceId: 'dev1', budgetExemptApplied: true, horizonPlan: buildHorizonPlan() });
+    const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { budgetExempt: true }, horizonPlan: buildHorizonPlan() });
     const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
     const capOnDevice = buildEvDevice({ id: 'dev1', controllable: true });
     const { admittedDevices: devices } = applyDeferredAdmissionToInput([capOnDevice], decisions);
@@ -559,7 +558,7 @@ describe('applyDeferredObjectiveAdmission', () => {
   });
 
   it('engages boost on a planned limit-lower-priority task, but not once it is satisfied', () => {
-    const planned = buildDiagnostic({ deviceId: 'dev1', limitLowerPriorityApplied: true, horizonPlan: buildHorizonPlan() });
+    const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { limitLowerPriority: true }, horizonPlan: buildHorizonPlan() });
     expect(applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation)).get('dev1'))
       .toEqual({ kind: 'planned', budgetExempt: false, engageBoost: true, reservesStartupPower: false, deadlineFloorTargetC: 65 });
 
@@ -567,7 +566,7 @@ describe('applyDeferredObjectiveAdmission', () => {
       deviceId: 'dev2',
       completion: { kind: 'target_reached' },
       trajectory: { kind: 'resolved', status: 'satisfied' },
-      limitLowerPriorityApplied: true,
+      permissions: { limitLowerPriority: true },
       horizonPlan: buildHorizonPlan({
         status: 'satisfied', currentBucket: null, plannedUsefulEnergyKWh: 0, currentHourClaim: 'released',
       }),
@@ -577,7 +576,7 @@ describe('applyDeferredObjectiveAdmission', () => {
   });
 
   it('sets forceBoostActive on the device input for a planned limit-lower-priority task', () => {
-    const planned = buildDiagnostic({ deviceId: 'dev1', limitLowerPriorityApplied: true, horizonPlan: buildHorizonPlan() });
+    const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { limitLowerPriority: true }, horizonPlan: buildHorizonPlan() });
     const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
     const device = buildEvDevice({ id: 'dev1', controllable: true });
     const { admittedDevices: devices } = applyDeferredAdmissionToInput([device], decisions);
@@ -587,7 +586,7 @@ describe('applyDeferredObjectiveAdmission', () => {
   });
 
   it('sets reservesStartupPower (boost-free) on a planned pause-lower-priority task, not once satisfied', () => {
-    const planned = buildDiagnostic({ deviceId: 'dev1', pauseLowerPriorityApplied: true, horizonPlan: buildHorizonPlan() });
+    const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { pauseLowerPriority: true }, horizonPlan: buildHorizonPlan() });
     expect(applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation)).get('dev1'))
       .toEqual({ kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: true, deadlineFloorTargetC: 65 });
 
@@ -595,7 +594,7 @@ describe('applyDeferredObjectiveAdmission', () => {
       deviceId: 'dev2',
       completion: { kind: 'target_reached' },
       trajectory: { kind: 'resolved', status: 'satisfied' },
-      pauseLowerPriorityApplied: true,
+      permissions: { pauseLowerPriority: true },
       horizonPlan: buildHorizonPlan({
         status: 'satisfied', currentBucket: null, plannedUsefulEnergyKWh: 0, currentHourClaim: 'released',
       }),
@@ -605,7 +604,7 @@ describe('applyDeferredObjectiveAdmission', () => {
   });
 
   it('sets reservesStartupPower on the device input WITHOUT forceBoostActive (pause is boost-free)', () => {
-    const planned = buildDiagnostic({ deviceId: 'dev1', pauseLowerPriorityApplied: true, horizonPlan: buildHorizonPlan() });
+    const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { pauseLowerPriority: true }, horizonPlan: buildHorizonPlan() });
     const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
     const device = buildEvDevice({ id: 'dev1', controllable: true });
     const { admittedDevices: devices } = applyDeferredAdmissionToInput([device], decisions);
@@ -615,7 +614,7 @@ describe('applyDeferredObjectiveAdmission', () => {
 
   it('keeps pause and boost independent when both permissions are applied', () => {
     const planned = buildDiagnostic({
-      deviceId: 'dev1', limitLowerPriorityApplied: true, pauseLowerPriorityApplied: true, horizonPlan: buildHorizonPlan(),
+      deviceId: 'dev1', permissions: { limitLowerPriority: true, pauseLowerPriority: true }, horizonPlan: buildHorizonPlan(),
     });
     const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
     const device = buildEvDevice({ id: 'dev1', controllable: true });

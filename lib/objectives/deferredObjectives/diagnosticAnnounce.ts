@@ -38,6 +38,7 @@ import { buildDeferredObjectiveDebugPayload } from './diagnosticDebugPayload';
 import type { StructuredDebugEmitter } from '../../logging/logger';
 import { resolvedTrajectoryStatus } from './diagnosticTypes';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
+import { budgetExemptActive, plannedTaskPlan } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
 
 // A stuck cause has nothing to trace, so it only needs to prove it is still
@@ -62,11 +63,11 @@ export type DeferredObjectiveAnnounce = {
 // through `expectedStepId`: during an unbooked current hour that id is already
 // `null`, so a ladder gap that opens and closes inside one heartbeat would emit
 // at neither edge — defeating the marker's whole purpose.
-const sharedPayloadSignature = (diagnostic: DeferredObjectiveDiagnostic): string => [
-  diagnostic.budgetExemptApplied === true ? 'budget' : '-',
-  diagnostic.limitLowerPriorityApplied === true ? 'limit' : '-',
-  diagnostic.pauseLowerPriorityApplied === true ? 'pause' : '-',
-  diagnostic.liveStepsUnavailable === true ? 'nosteps' : '-',
+const sharedPayloadSignature = ({ evaluation, liveStepsUnavailable }: DeferredObjectiveDiagnostic): string => [
+  budgetExemptActive(evaluation) ? 'budget' : '-',
+  evaluation.permissions.limitLowerPriority ? 'limit' : '-',
+  evaluation.permissions.pauseLowerPriority ? 'pause' : '-',
+  liveStepsUnavailable === true ? 'nosteps' : '-',
 ].join('|');
 
 const unavailableSignature = (
@@ -137,8 +138,8 @@ const plannedSignature = (diagnostic: DeferredObjectiveDiagnostic): string => [
   sharedPayloadSignature(diagnostic),
   rescueSignature(diagnostic),
   rateSignature(diagnostic),
-  String(diagnostic.deadlineAtMs),
-  horizonSignature(diagnostic.horizonPlan),
+  String(diagnostic.evaluation.deadlineAtMs),
+  horizonSignature(plannedTaskPlan(diagnostic.evaluation)),
 ].join('|');
 
 type AnnounceDecision =

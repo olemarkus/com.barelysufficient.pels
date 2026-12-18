@@ -1,3 +1,4 @@
+import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { noDeviceExclusion, noDeliveredEnergy, noStallEvidence } from '../helpers/deferredObjectiveWiringFixtures';
 // SDK-boundary characterization test for a cold tank in an expensive window.
 //
@@ -236,7 +237,7 @@ const runScenario = (mode: 'frozen' | 'queued'): { hours: HourOutcome[]; finalTe
     const outcome = byHour.get(hod) ?? { hod, price: priceForHourOfDay(hod), kWh: 0, minutesDriven: 0, priceDeferredHere: false };
     outcome.kWh += kWh;
     outcome.minutesDriven += driven ? 5 : 0;
-    const plan = diag?.horizonPlan;
+    const plan = readDiagnosticPlan(diag);
     // Released from a booked hour because the cheaper booked hours cover the need.
     const priceDeferred = plan?.currentHourClaim === 'released'
       && (plan.currentBucket?.plannedUsefulEnergyKWh ?? 0) > 0

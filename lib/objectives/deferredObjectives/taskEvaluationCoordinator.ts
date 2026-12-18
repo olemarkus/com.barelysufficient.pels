@@ -5,7 +5,6 @@ import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
 import {
   captureTaskProgress, taskPermissionsForObjective, withDeadlineRecovery,
 } from './taskEvaluationProducer';
-import { reportAppliedPermissions } from './completionDiagnostic';
 import { allocatedTaskPlan, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
 import type { TaskReservationReader } from './taskDeliveryState';
@@ -72,7 +71,6 @@ import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 export type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
 export type TaskEvaluationReport = {
-  evaluation: TaskEvaluation;
   diagnostic: DeferredObjectiveDiagnostic;
   grouped?: GroupedDeviceReport;
 };
@@ -380,22 +378,15 @@ function walkTasks(
         : {}),
     };
     const recovered = withDeadlineRecovery(coordinated, nowMs);
-    const evaluationResult = recovered.evaluation;
     if (!isCandidate) {
       const claims = accountHigherPriorityTask(
-        task, evaluationResult, diagnostic, snapshot, readers, reservationEndMs, serveLiveRelease,
+        task, recovered.evaluation, diagnostic, snapshot, readers, reservationEndMs, serveLiveRelease,
       );
       reservations.push(...claims.reservations);
       if (freshAllocation && claims.hasTimedBookings) higherTaskBootstrapped = true;
       if (claims.loadAccountedFor) knownLoadHigherDeviceIds.add(deviceId);
     }
-    return {
-      evaluation: evaluationResult,
-      diagnostic: {
-        ...recovered,
-        ...reportAppliedPermissions(evaluationResult),
-      },
-    };
+    return { diagnostic: recovered };
   };
 
   const coordinate = (orderedTask: ContextualDeferredObjective) => ({
@@ -417,7 +408,7 @@ function walkTasks(
   if (lane.kind === 'quote') return { reports };
   reports.push(...buildExcludedObjectiveDiagnostics(
     snapshot, readers.resolveDeviceExclusion, deviceById,
-  ).map((diagnostic) => ({ evaluation: diagnostic.evaluation, diagnostic })));
+  ).map((diagnostic) => ({ diagnostic })));
   if (lane.kind === 'scheduled') lane.turns.complete(selected, reports);
   return { reports };
 }
@@ -436,10 +427,11 @@ const buildExcludedObjectiveDiagnostics = (
     // The device may well be present (or planner scoping may have dropped it)
     // — either way the honest story is the exclusion itself ("out of the main
     // home's meter scope", "not managed"), never "missing device".
-    return exclusion === null ? [] : [withUnavailableTrajectory(
-      buildDiagnosticBase(deviceId, device, objective, snapshot),
-      OBJECTIVE_EXCLUSION_REASON_CODES[exclusion],
-    )];
+    if (exclusion === null) return [];
+    const diagnostic = buildDiagnosticBase(deviceId, device, objective, snapshot);
+    return [withUnavailableTrajectory({
+      ...diagnostic, evaluation: { ...diagnostic.evaluation, permissions: NO_TASK_PERMISSIONS },
+    }, OBJECTIVE_EXCLUSION_REASON_CODES[exclusion])];
   })
 );
 /* eslint-enable functional/immutable-data */

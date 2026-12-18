@@ -20,13 +20,13 @@ const diagnostic = (
   } = {},
 ): DeferredObjectiveDiagnostic => {
   const resolved = partialDouble<DeferredObjectiveDiagnostic>({
-    deviceId: 'heater', objectiveKind: 'temperature', deadlineAtMs: 3_600_000,
+    deviceId: 'heater', objectiveKind: 'temperature',
     targetValue: 65, reachableTargetValue: 65, currentValue: 61,
     progressDirection: 'increasing', reasonCode: 'planned_with_margin',
     trajectory: { kind: 'resolved', status: 'on_track' },
     ...overrides,
   });
-  const inactive = inactiveTaskEvaluation(resolved.deviceId, resolved.deadlineAtMs!, resolved.targetValue);
+  const inactive = inactiveTaskEvaluation(resolved.deviceId, 3_600_000, resolved.targetValue);
   const progress: TaskEvaluation['progress'] = resolved.currentValue !== null
     && resolved.progressDirection !== 'unknown' && completion.kind !== 'inactive'
     ? { kind: 'known', value: resolved.currentValue, direction: resolved.progressDirection }

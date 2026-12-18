@@ -144,6 +144,5 @@ export const buildFreshDiagnostic = (
     ...buildKnownEnergyFields({ objective, profileEnergy }),
     horizonBucketCount: policyHorizon.horizonBucketCount,
     ...(task.reservationEligible ? { allocationRank: task.priority } : {}),
-    horizonPlan: planWithPriceWatermark,
   };
 };

@@ -205,7 +205,7 @@ describe('price-aware mode preparation', () => {
     const preview = buildDeferredObjectiveTaskResults(input, source, {
       kind: 'preview', candidateDeviceId: 'preparation',
     });
-    expect(preview.map(({ evaluation }) => evaluation.deviceId)).toEqual(['higher', 'preparation']);
+    expect(preview.map(({ diagnostic: { evaluation } }) => evaluation.deviceId)).toEqual(['higher', 'preparation']);
     expect(check).not.toHaveBeenCalled();
     buildDeferredObjectiveTaskResults(input, source, { kind: 'scheduled', turns: new TaskPlanningTurns(), needChecks });
     expect(check).toHaveBeenCalled();
@@ -251,7 +251,7 @@ describe('price-aware mode preparation', () => {
       { kind: 'scheduled', turns: new TaskPlanningTurns(), needChecks: new CurrentPeriodNeedChecks() },
     );
     expect(report?.diagnostic.planningSpeedKw).toBeCloseTo(0.55);
-    const planning = report?.evaluation.planning;
+    const planning = report?.diagnostic.evaluation.planning;
     if (planning?.kind !== 'allocated') throw new Error('Expected a heating plan.');
     const booked = planning.plan.plannedBuckets.filter((bucket) => bucket.plannedUsefulEnergyKWh > 0);
     expect(booked).toHaveLength(4);
@@ -494,7 +494,7 @@ describe('price-aware mode preparation', () => {
     recorder.observe(tick().map(({ diagnostic }) => diagnostic), nowMs);
     recorder.observe(tick().map(({ diagnostic }) => diagnostic), nowMs);
     const reports = tick();
-    expect(reports.find(({ evaluation }) => evaluation.deviceId === 'preparation')?.evaluation.planning)
+    expect(reports.find(({ diagnostic: { evaluation } }) => evaluation.deviceId === 'preparation')?.diagnostic.evaluation.planning)
       .toMatchObject({ kind: 'allocated', plan: { frozenRead: true } });
   });
 

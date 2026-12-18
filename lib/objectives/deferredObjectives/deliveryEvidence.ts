@@ -311,7 +311,7 @@ export const reportTaskDeliveryStatus = (
 ): DeferredObjectiveDiagnostic => {
   if (diagnostic.trajectory.kind !== 'resolved') return diagnostic;
   if (diagnostic.trajectory.status === 'satisfied' || diagnostic.trajectory.status === 'invalid') return diagnostic;
-  const evidence = read(diagnostic.deviceId, diagnostic.deadlineAtMs, diagnostic.preparation);
+  const evidence = read(diagnostic.deviceId, diagnostic.evaluation.deadlineAtMs, diagnostic.preparation);
   const cause = resolveDeliveryRiskCause(evidence);
   if (hasAcceptedIdle(evidence.energyIdle) && cause !== 'device_limit' && cause !== 'device_schedule'
     && diagnostic.energyIdleEligible && diagnostic.evaluation.completion.kind === 'unmet') {

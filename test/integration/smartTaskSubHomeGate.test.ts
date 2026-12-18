@@ -1,4 +1,5 @@
 import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
+import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
@@ -259,16 +260,26 @@ const buildDiagnosticsParams = (overrides: {
 
 describe('diagnostics: existing task whose device is in a sub-home', () => {
   it('resolves the dedicated objective_device_in_sub_home unknown code when the device is present', () => {
-    const diagnostics = buildFixtureDiagnostics(buildDiagnosticsParams({
-      devices: [buildHeaterDevice()],
-      isDeviceInSubHome: (deviceId) => deviceId === 'heater-sub',
-    }));
+    const diagnostics = buildFixtureDiagnostics({
+      ...buildDiagnosticsParams({
+        devices: [buildHeaterDevice()],
+        isDeviceInSubHome: (deviceId) => deviceId === 'heater-sub',
+      }),
+      settings: objectiveRosterFor({
+        objectivesByDeviceId: { 'heater-sub': {
+          ...heaterEntry, rescue: { limitLowerPriorityDevices: 'always' },
+        } },
+      }),
+    });
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0].trajectory).toEqual({
       kind: 'unavailable',
       reasonCode: 'objective_device_in_sub_home',
     });
     expect(diagnostics[0].reasonCode).toBe('objective_device_in_sub_home');
+    expect(buildDeferredObjectiveDebugPayload(diagnostics[0])).toMatchObject({
+      rescueLimitMode: 'always', limitLowerPriorityApplied: false,
+    });
   });
 
   it('beats the misleading objective_missing_device even when main-only planner scoping dropped the device', () => {

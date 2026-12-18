@@ -1,5 +1,5 @@
 import { ActivePlanLiveReports, type ActivePlanLiveReportPorts } from './activePlanLiveReports';
-import { allocatedTaskPlan } from './taskEvaluation';
+import { allocatedTaskPlan, plannedTaskPlan } from './taskEvaluation';
 import { resolveLiveCompletion, sameLiveCompletion } from './activePlanDiagnosticReason';
 import {
   hoursWithPlannedEnergy,
@@ -223,7 +223,7 @@ export class DeferredObjectiveActivePlanRecorder {
     for (const diag of diagnostics) {
       // An ended-history subscriber may already have seeded the next plan.
       // Retire the plan by its own deadline in the sweep below.
-      if (diag.deadlineAtMs <= nowMs) continue;
+      if (diag.evaluation.deadlineAtMs <= nowMs) continue;
       this.lastSeenAtMs.set(diag.deviceId, nowMs);
       const previous = this.plans[diag.deviceId];
       this.observeDiagnostic(diag, nowMs);
@@ -242,7 +242,7 @@ export class DeferredObjectiveActivePlanRecorder {
     const signature = buildSignatureFromDiagnostic(diag);
     const existing = this.plans[diag.deviceId];
     // A different occurrence or a user takeover starts a new run, even at the same deadline.
-    if (existing && (existing.deadlineAtMs !== diag.deadlineAtMs
+    if (existing && (existing.deadlineAtMs !== diag.evaluation.deadlineAtMs
       || !samePreparationOrigin(existing.preparation, diag.preparation))) {
       delete this.plans[diag.deviceId];
       this.lastScheduleSettledHourMs.delete(diag.deviceId);
@@ -407,12 +407,12 @@ export class DeferredObjectiveActivePlanRecorder {
       objectiveKind: diag.objectiveKind,
       ...(diag.preparation ? { preparation: diag.preparation } : {}),
       targetValue: diag.targetValue,
-      deadlineAtMs: diag.deadlineAtMs,
+      deadlineAtMs: diag.evaluation.deadlineAtMs,
       startedAtMs,
       pending: false,
       liveCompletion: resolveLiveCompletion(diag),
       objectiveSignature: signature,
-      ...departureTailField(diag.horizonPlan?.departureTail),
+      ...departureTailField(plannedTaskPlan(diag.evaluation)?.departureTail),
       commitment: {
         committedAtMs: nowMs,
         hours,

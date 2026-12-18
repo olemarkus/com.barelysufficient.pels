@@ -45,12 +45,14 @@ const makeDiag = (
     rateConfidence: 'high',
     displayConfidence: 'high',
     kwhPerUnitSource: 'learned',
+    evRateRung: null,
+    currentDrawKw: null,
     kwhPerUnitAcceptedSamples: 10,
     kwhPerUnitLastAcceptedAtMs: 0,
     planningSpeedKw: 2,
     horizonBucketCount: 6,
     ...overrides,
-  } as DeferredObjectiveDiagnostic;
+  } satisfies Parameters<typeof withTaskDiagnosticFixture>[0];
   return withTaskDiagnosticFixture(diag);
 };
 

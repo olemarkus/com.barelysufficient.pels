@@ -33,7 +33,7 @@ import { buildSmartTaskCycleRecord, type SmartTaskCycleRecord } from './smartTas
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { getDebugEmitter } from '../../logging/logger';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
-import type { StoredObjectiveEntry } from './goalIdentity';
+import { matchesGoalRevision, type StoredObjectiveEntry } from './goalIdentity';
 import { planningGoalKey } from './deviceCommitment';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';
 import { groupedStandingPreparationEnd, resolveGroupedAdmission } from './groupedAdmission';
@@ -62,6 +62,26 @@ type PreparationTemperatureClaim = TaskIntervalClaim & {
   revisedAtMs: number | undefined;
   pending: boolean | undefined;
 };
+
+// Claim signatures use the stored roster. Price-only planning omits rescue permissions from its inputs.
+type ServedTasks =
+  | { reports: []; inputs: undefined; roster: undefined }
+  | { reports: TaskEvaluationReport[]; inputs: ReturnType<typeof captureTaskInputs>; roster: DeferredObjectiveRoster };
+
+type DeviceTaskCycle = {
+  record?: SmartTaskCycleRecord;
+  batteryPause?: TaskIntervalClaim;
+  budgetExemption?: TaskIntervalClaim;
+  preparation?: PreparationTemperatureClaim;
+};
+
+function cycleFor(cycles: Map<string, DeviceTaskCycle>, deviceId: string): DeviceTaskCycle {
+  const existing = cycles.get(deviceId);
+  if (existing) return existing;
+  const cycle: DeviceTaskCycle = {};
+  cycles.set(deviceId, cycle);
+  return cycle;
+}
 
 function findPreparedGoal(
   goals: readonly StoredObjectiveEntry[] | undefined, target: PreparedModeTarget, nowMs: number,
@@ -127,7 +147,7 @@ claim is TaskIntervalClaim => (
   claim?.taskSignature === signature && nowMs >= claim.startsAtMs && nowMs < claim.endsAtMs
 );
 
-const getBatteryPauseEnd = (evaluation: TaskEvaluationReport['evaluation'], nowMs: number): number => {
+const getBatteryPauseEnd = (evaluation: TaskEvaluation, nowMs: number): number => {
   if (evaluation.planning.kind === 'allocated') {
     const { plan } = evaluation.planning;
     const bucket = plan.plannedBuckets.find((entry) => entry.id === plan.currentBucket?.bucketId);
@@ -160,12 +180,8 @@ function withoutTemperatureHolds(
  * snapshot arrives with `decorate(input)` and is only the budget overlay.
  */
 export class DeferredObjectiveDecorationController {
-  // The latest cycle's decision per live task, for diagnostics reports only.
-  // Replaced whole each cycle, so an ended task drops out with it.
-  private latestCycles: ReadonlyMap<string, SmartTaskCycleRecord> = new Map();
-  private batteryPauses: ReadonlyMap<string, TaskIntervalClaim> = new Map();
-  private budgetExemptClaims: ReadonlyMap<string, TaskIntervalClaim> = new Map();
-  private preparationClaims: ReadonlyMap<string, PreparationTemperatureClaim> = new Map();
+  // The device records are replaced together after each build.
+  private cycles: ReadonlyMap<string, Readonly<DeviceTaskCycle>> = new Map();
 
   constructor(
     private readonly source: TaskEvaluationSource,
@@ -179,8 +195,8 @@ export class DeferredObjectiveDecorationController {
     resolveBatteryStrategy: ResolveEvBatteryStrategy,
   ): DeferredDecorationBundle {
     const { devices, nowTs } = input;
-    const settings = this.getDeferredObjectiveSettings();
-    const { reports, inputs } = this.serve(input, settings);
+    const served = this.serve(input);
+    const { reports, inputs } = served;
     const { taskDecisions, preparation } = this.resolveAdmission(reports, devices, nowTs);
     const admitted = withoutTemperatureHolds(taskDecisions, input.temperatureHolds);
     const evTaskBooking: EvTaskBooking = devices
@@ -189,19 +205,21 @@ export class DeferredObjectiveDecorationController {
     const homeBatteryDischarging = batteryDischargeExceedsDeadband(
       input.storageDischargeObservations, battery.dischargeStopsForEv,
     );
+    const cycles = new Map<string, DeviceTaskCycle>();
     const decisions = this.applyBatteryDischargePauses(
-      admitted, reports, battery.devices, homeBatteryDischarging, settings, nowTs,
+      admitted, served, battery.devices, homeBatteryDischarging, cycles,
     );
     const admission = applyDeferredAdmissionToInput(battery.devices, decisions);
-    this.latestCycles = recordCycles(reports, decisions, nowTs, this.latestCycles);
-    this.budgetExemptClaims = recordBudgetExemptClaims(reports, decisions, settings, nowTs, this.budgetExemptClaims);
-    this.preparationClaims = this.recordPreparationClaims(preparation, decisions, inputs);
-    const authorityValidUntilMs = resolveAuthorityEnd(reports, decisions, this.preparationClaims, nowTs);
+    const authorityValidUntilMs = Math.min(
+      this.recordCycles(served, decisions, cycles),
+      this.recordPreparationClaims(preparation, decisions, served, cycles),
+    );
     if (inputs) recordBookingRequirements(admission.decisionsByDeviceId, reports, decisions, inputs.envelopes);
+    this.cycles = cycles;
     return {
       ...admission,
       evTaskBooking,
-      ...(authorityValidUntilMs !== undefined ? { authorityValidUntilMs } : {}),
+      ...(Number.isFinite(authorityValidUntilMs) ? { authorityValidUntilMs } : {}),
     };
   }
 
@@ -212,7 +230,7 @@ export class DeferredObjectiveDecorationController {
     const preparation = new Map<string, DeviceAdmission>();
     const byId = new Map(devices.map((device) => [device.id, device]));
     for (const report of reports) {
-      const { deviceId } = report.evaluation;
+      const { deviceId } = report.diagnostic.evaluation;
       if (report.grouped) {
         const device = byId.get(deviceId);
         if (device) {
@@ -224,11 +242,11 @@ export class DeferredObjectiveDecorationController {
         continue;
       }
       if (!report.diagnostic.preparation) {
-        evaluations.push(report.evaluation);
+        evaluations.push(report.diagnostic.evaluation);
         continue;
       }
       if (!this.source.isCurrentPreparation(report.diagnostic.preparation)) continue;
-      const resolved = resolveModePreparationAdmission(report, byId.get(deviceId), nowTs);
+      const resolved = resolveModePreparationAdmission(report.diagnostic, byId.get(deviceId), nowTs);
       if (resolved) preparation.set(deviceId, resolved);
     }
     // The active-plan RECORD (revisions) is written on the lifecycle clock
@@ -242,7 +260,7 @@ export class DeferredObjectiveDecorationController {
   }
 
   private readSuppressedGoalIds(report: TaskEvaluationReport): ReadonlySet<string> {
-    const { deviceId } = report.evaluation;
+    const { deviceId } = report.diagnostic.evaluation;
     return new Set(report.grouped?.goals.flatMap(({ objective }) => {
       const { preparation, deadlineAtMs, goalIdentity } = objective;
       if (!goalIdentity) return [];
@@ -259,44 +277,71 @@ export class DeferredObjectiveDecorationController {
 
   private applyBatteryDischargePauses(
     decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-    reports: readonly TaskEvaluationReport[],
+    { reports, inputs, roster }: ServedTasks,
     devices: PlanInputDevice[],
     homeBatteryDischarging: boolean,
-    settings: DeferredObjectiveRoster | undefined,
-    nowTs: number,
+    cycles: Map<string, DeviceTaskCycle>,
   ): ReadonlyMap<string, DeferredAdmissionDecision> {
-    const pauses = new Map<string, TaskIntervalClaim>();
+    if (!inputs) return decisions;
+    const { nowMs: nowTs } = inputs;
     const result = new Map(decisions);
-    for (const { evaluation } of reports) {
+    for (const { diagnostic: { evaluation } } of reports) {
       const { deviceId } = evaluation;
       const device = this.findProtectedCharger(devices, deviceId);
-      const task = settings?.objectivesByDeviceId[deviceId];
+      const task = roster.objectivesByDeviceId[deviceId];
       const decision = decisions.get(deviceId);
       if (!device || !task || !decision) continue;
       const mayRun = chargerMayRun(decision, device);
       const signature = buildObjectiveSignatureForEntry(task, 'unknown');
-      const prior = this.batteryPauses.get(deviceId);
-      if (isCurrentClaim(prior, signature, nowTs)) {
-        pauses.set(deviceId, prior);
-      } else if (mayRun && homeBatteryDischarging) {
-        pauses.set(deviceId, {
-          taskSignature: signature, startsAtMs: nowTs, endsAtMs: getBatteryPauseEnd(evaluation, nowTs),
-        });
+      const prior = this.cycles.get(deviceId)?.batteryPause;
+      const pause = isCurrentClaim(prior, signature, nowTs) ? prior : undefined;
+      const claim = pause ?? (mayRun && homeBatteryDischarging ? {
+        taskSignature: signature, startsAtMs: nowTs, endsAtMs: getBatteryPauseEnd(evaluation, nowTs),
+      } : undefined);
+      if (claim) {
+        const cycle = cycleFor(cycles, deviceId);
+        cycle.batteryPause = claim;
       }
-      if (mayRun && pauses.has(deviceId)) result.set(deviceId, buildBatteryDischargePause(device));
+      if (mayRun && cycles.get(deviceId)?.batteryPause) result.set(deviceId, buildBatteryDischargePause(device));
     }
-    this.batteryPauses = pauses;
     return result;
+  }
+
+  private recordCycles(
+    { reports, inputs, roster }: ServedTasks,
+    decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
+    cycles: Map<string, DeviceTaskCycle>,
+  ): number {
+    if (!inputs) return Infinity;
+    const { nowMs } = inputs;
+    let earliest = Infinity;
+    for (const report of reports) {
+      const { deviceId, deadlineAtMs } = report.diagnostic.evaluation;
+      const decision = decisions.get(deviceId);
+      if (!decision) continue;
+      const authorityEnd = currentAuthorityEnd(report, nowMs);
+      if (decision.kind !== 'inactive') earliest = Math.min(earliest, deadlineAtMs, authorityEnd ?? Infinity);
+      const previous = this.cycles.get(deviceId);
+      const record = cycleRecordFor(report, decision, previous?.record, nowMs);
+      const exemption = decision.budgetExempt ? budgetExemptionFor(
+        report, roster.objectivesByDeviceId[deviceId], authorityEnd, previous?.budgetExemption, nowMs,
+      ) : undefined;
+      if (!record && !exemption) continue;
+      const cycle = cycleFor(cycles, deviceId);
+      if (record) cycle.record = record;
+      if (exemption) cycle.budgetExemption = exemption;
+    }
+    return earliest;
   }
 
   /** The latest cycle's decision for the device's task; `undefined` with no live task. */
   public readLatestCycle(deviceId: string): SmartTaskCycleRecord | undefined {
-    return this.latestCycles.get(deviceId);
+    return this.cycles.get(deviceId)?.record;
   }
 
   /** Only the current objective and allocation may authorize its claimed setpoint. */
   public readPreparedTemperatureC(deviceId: string, nowMs: number): number | null {
-    const claim = this.preparationClaims.get(deviceId);
+    const claim = this.cycles.get(deviceId)?.preparation;
     if (!claim || nowMs < claim.startsAtMs || nowMs >= claim.endsAtMs
       || this.hasTemperatureHold(deviceId) || !this.source.getPriceOptimizationEnabled()) return null;
     const goals = this.source.readPreparationGoals(nowMs);
@@ -311,29 +356,33 @@ export class DeferredObjectiveDecorationController {
   private recordPreparationClaims(
     preparation: ReadonlyMap<string, DeviceAdmission>,
     decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-    inputs: ReturnType<typeof captureTaskInputs> | undefined,
-  ): ReadonlyMap<string, PreparationTemperatureClaim> {
-    const claims = new Map<string, PreparationTemperatureClaim>();
-    if (!inputs) return claims;
-    const { preparation: goals, activePlans, settings, nowMs } = inputs;
+    { inputs, roster }: ServedTasks,
+    cycles: Map<string, DeviceTaskCycle>,
+  ): number {
+    if (!inputs) return Infinity;
+    let earliest = Infinity;
+    const { preparation: goals, activePlans, nowMs } = inputs;
     for (const [deviceId, { claimEndsAtMs }] of preparation) {
       const target = claimedPreparationTarget(decisions.get(deviceId));
       if (!target || claimEndsAtMs === undefined) continue;
-      const active = devicePreparationGoals(goals, deviceId, settings.objectivesByDeviceId[deviceId]);
+      const active = devicePreparationGoals(goals, deviceId, roster.objectivesByDeviceId[deviceId]);
       const task = findPreparedGoal(active, target, nowMs);
       if (!task?.preparation || !this.source.isCurrentPreparation(task.preparation)) continue;
       const plan = activePlans.plansByDeviceId[deviceId];
-      claims.set(deviceId, {
+      const endsAtMs = Math.min(claimEndsAtMs, task.deadlineAtMs);
+      earliest = Math.min(earliest, endsAtMs);
+      const cycle = cycleFor(cycles, deviceId);
+      cycle.preparation = {
         taskSignature: planningGoalKey(task),
         startsAtMs: nowMs,
-        endsAtMs: Math.min(claimEndsAtMs, task.deadlineAtMs),
+        endsAtMs,
         target,
         revision: plan?.latest?.revision,
         revisedAtMs: plan?.latest?.revisedAtMs,
         pending: plan?.pending,
-      });
+      };
     }
-    return claims;
+    return earliest;
   }
 
   /**
@@ -344,21 +393,22 @@ export class DeferredObjectiveDecorationController {
   public readBudgetExemptions: ReadTaskBudgetExemptions = (sampledAtMs) => {
     const exempt = new Map<string, TaskBudgetExemption>();
     let settings: DeferredObjectiveRoster | undefined;
-    for (const [deviceId, claim] of this.budgetExemptClaims) {
+    for (const [deviceId, { budgetExemption: claim }] of this.cycles) {
       // A claim issued by the sampled turn may start after the reading. The
       // power owner applies it only from its authority's actual starting edge.
-      if (sampledAtMs >= claim.endsAtMs || this.hasTemperatureHold(deviceId)) continue;
+      if (!claim || sampledAtMs >= claim.endsAtMs || this.hasTemperatureHold(deviceId)) continue;
       settings ??= this.getDeferredObjectiveSettings();
       if (settings === undefined) break;
       const task = settings.objectivesByDeviceId[deviceId];
-      if (task?.enabled && budgetClaimSignature(task) === claim.taskSignature) {
+      if (task?.enabled && planningGoalKey(task) === claim.taskSignature) {
         exempt.set(deviceId, { startsAtMs: claim.startsAtMs, endsAtMs: claim.endsAtMs });
       }
     }
     return exempt;
   };
 
-  private serve(input: DeferredDecorationInput, settings: DeferredObjectiveRoster | undefined) {
+  private serve(input: DeferredDecorationInput): ServedTasks {
+    const settings = this.getDeferredObjectiveSettings();
     const { devices, dailyBudgetSnapshot, nowTs } = input;
     // Mirrors the planner's `trackPlanStage` (duration + per-op RSS delta) so the
     // `evaluate_deferred_objectives_ms` telemetry is unchanged by the relocation;
@@ -366,15 +416,15 @@ export class DeferredObjectiveDecorationController {
     const start = Date.now();
     const rssBefore = safeRss();
     try {
-      if (!settings) return { reports: [], inputs: undefined };
+      if (!settings) return { reports: [], inputs: undefined, roster: undefined };
       const inputs = captureTaskInputs(this.source, nowTs, devices, settings, dailyBudgetSnapshot);
       // The lifecycle clock may not have disarmed an elapsed task yet. Its
       // terminal fallback belongs to that clock; it has no admission claims.
       const reports = buildDeferredObjectiveTaskResults(
         observeTaskEvaluationSnapshot(this.source, inputs),
         this.source, { kind: 'serving', needChecks: this.source.state.currentPeriodNeedChecks },
-      ).filter((report) => report.evaluation.deadlineAtMs > nowTs);
-      return { reports, inputs };
+      ).filter((report) => report.diagnostic.evaluation.deadlineAtMs > nowTs);
+      return { reports, inputs, roster: settings };
     } finally {
       addPerfDuration('evaluate_deferred_objectives_ms', Date.now() - start);
       recordOpRssDelta('evaluate_deferred_objectives_ms', rssBefore, safeRss());
@@ -389,7 +439,7 @@ function recordBookingRequirements(
   decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
   envelopes: ReadonlyMap<string, readonly ChargingPhaseEnvelope[]>,
 ): void {
-  for (const { evaluation } of reports) {
+  for (const { diagnostic: { evaluation } } of reports) {
     const { deviceId, planning } = evaluation;
     if (!hasAdmittedBooking(decisions.get(deviceId)) || planning.kind !== 'allocated') continue;
     const decision = projected.get(deviceId);
@@ -432,7 +482,9 @@ function resolveChargingPhaseRequirement(
   return admissionKw !== undefined && admissionKw > 0 ? { admissionKw, permittedMaxKw } : undefined;
 }
 
-const currentAuthorityEnd = ({ evaluation, grouped }: TaskEvaluationReport, nowMs: number): number | undefined => {
+const currentAuthorityEnd = (
+  { diagnostic: { evaluation }, grouped }: TaskEvaluationReport, nowMs: number,
+): number | undefined => {
   if (grouped) {
     const action = grouped.currentAction;
     return action && action.startMs <= nowMs && nowMs < action.endMs ? action.endMs : undefined;
@@ -442,94 +494,36 @@ const currentAuthorityEnd = ({ evaluation, grouped }: TaskEvaluationReport, nowM
   return endMs !== undefined && endMs > nowMs ? endMs : undefined;
 };
 
-function resolveAuthorityEnd(
-  reports: readonly TaskEvaluationReport[],
-  decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-  preparation: ReadonlyMap<string, PreparationTemperatureClaim>,
-  nowMs: number,
-): number | undefined {
-  let earliest = Number.POSITIVE_INFINITY;
-  for (const report of reports) {
-    const { evaluation } = report;
-    const decision = decisions.get(evaluation.deviceId);
-    if (!decision || decision.kind === 'inactive') continue;
-    earliest = Math.min(earliest, evaluation.deadlineAtMs, currentAuthorityEnd(report, nowMs) ?? Infinity);
+function cycleRecordFor(
+  report: TaskEvaluationReport, decision: DeferredAdmissionDecision,
+  previous: SmartTaskCycleRecord | undefined, nowMs: number,
+): SmartTaskCycleRecord | undefined {
+  const diagnostic = report.grouped
+    ? report.grouped.goals.find(({ objective }) => objective.preparation === undefined)?.diagnostic
+    : report.diagnostic;
+  if (!diagnostic) return undefined;
+  if (decision.kind === 'waiting' && previous?.decision !== 'waiting') {
+    const { deviceId, reasonCode } = diagnostic;
+    emitTaskDebug({ event: 'smart_task_waiting_for_replan', deviceId, reasonCode });
   }
-  for (const { endsAtMs } of preparation.values()) earliest = Math.min(earliest, endsAtMs);
-  return Number.isFinite(earliest) ? earliest : undefined;
+  return buildSmartTaskCycleRecord(diagnostic, decision, nowMs);
 }
 
-function budgetClaimSignature(task: StoredObjectiveEntry): string {
-  const identity = task.goalIdentity;
-  return JSON.stringify([identity?.id, identity?.revision, identity?.startsAtMs,
-    buildObjectiveSignatureForEntry(task, 'unknown')]);
-}
-
-function currentBudgetExemptionEnd(
-  report: TaskEvaluationReport, task: StoredObjectiveEntry, nowMs: number,
-): number | undefined {
-  const { evaluation, grouped } = report;
-  if (evaluation.planning.kind !== 'allocated') return undefined;
-  const intervalEnd = currentAuthorityEnd(report, nowMs);
-  if (intervalEnd === undefined) return undefined;
+function budgetExemptionFor(
+  report: TaskEvaluationReport, task: StoredObjectiveEntry | undefined, intervalEnd: number | undefined,
+  held: TaskIntervalClaim | undefined, nowMs: number,
+): TaskIntervalClaim | undefined {
+  const { diagnostic: { evaluation }, grouped } = report;
+  if (!task || evaluation.planning.kind !== 'allocated' || intervalEnd === undefined) return undefined;
 
   const action = grouped?.currentAction;
-  if (grouped) {
-    const witness = action?.witness;
-    if (!witness || task.goalIdentity?.id !== witness.id || task.goalIdentity.revision !== witness.revision) {
-      return undefined;
-    }
-  }
-  const plannedKWh = action?.plannedKWh ?? evaluation.planning.plan.currentBucket?.plannedUsefulEnergyKWh ?? 0;
+  if (grouped && !matchesGoalRevision(task, action?.witness)) return undefined;
+  const plannedKWh = action ? action.plannedKWh : evaluation.planning.plan.currentBucket?.plannedUsefulEnergyKWh ?? 0;
   if (plannedKWh <= 0) return undefined;
-  return Math.min(intervalEnd, evaluation.deadlineAtMs);
+  const endsAtMs = Math.min(intervalEnd, evaluation.deadlineAtMs);
+  const taskSignature = planningGoalKey(task);
+  return {
+    taskSignature, endsAtMs,
+    startsAtMs: held?.taskSignature === taskSignature && held.endsAtMs === endsAtMs ? held.startsAtMs : nowMs,
+  };
 }
-
-const recordBudgetExemptClaims = (
-  reports: readonly TaskEvaluationReport[],
-  decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-  settings: DeferredObjectiveRoster | undefined,
-  nowMs: number,
-  previous: ReadonlyMap<string, TaskIntervalClaim>,
-): ReadonlyMap<string, TaskIntervalClaim> => {
-  const claims = new Map<string, TaskIntervalClaim>();
-  for (const report of reports) {
-    const { deviceId } = report.evaluation;
-    if (decisions.get(deviceId)?.budgetExempt !== true) continue;
-    const task = settings?.objectivesByDeviceId[deviceId];
-    if (!task) continue;
-    const endsAtMs = currentBudgetExemptionEnd(report, task, nowMs);
-    if (endsAtMs === undefined) continue;
-    const taskSignature = budgetClaimSignature(task);
-    const held = previous.get(deviceId);
-    claims.set(deviceId, {
-      taskSignature,
-      startsAtMs: held?.taskSignature === taskSignature && held.endsAtMs === endsAtMs ? held.startsAtMs : nowMs,
-      endsAtMs,
-    });
-  }
-  return claims;
-};
-
-const recordCycles = (
-  reports: readonly TaskEvaluationReport[],
-  decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-  nowTs: number,
-  previousCycles: ReadonlyMap<string, SmartTaskCycleRecord>,
-): ReadonlyMap<string, SmartTaskCycleRecord> => {
-  const records = new Map<string, SmartTaskCycleRecord>();
-  for (const report of reports) {
-    const diagnostic = report.grouped
-      ? report.grouped.goals.find(({ objective }) => objective.preparation === undefined)?.diagnostic
-      : report.diagnostic;
-    if (!diagnostic) continue;
-    const decision = decisions.get(diagnostic.deviceId);
-    if (!decision) continue;
-    const { deviceId } = diagnostic;
-    if (decision.kind === 'waiting' && previousCycles.get(deviceId)?.decision !== 'waiting') {
-      emitTaskDebug({ event: 'smart_task_waiting_for_replan', deviceId, reasonCode: diagnostic.reasonCode });
-    }
-    records.set(deviceId, buildSmartTaskCycleRecord(diagnostic, decision, nowTs));
-  }
-  return records;
-};

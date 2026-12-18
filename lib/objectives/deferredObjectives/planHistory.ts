@@ -219,12 +219,13 @@ export class DeferredObjectivePlanHistoryRecorder {
     this.bookDelivery(intervals);
     const seenKeys = new Set<InProgressKey>();
     for (const diag of diagnostics) {
-      const key = historyKey(diag);
+      const { deviceId, evaluation: { deadlineAtMs }, preparation, run } = diag;
+      const key = historyKey({ deviceId, deadlineAtMs, run });
       seenKeys.add(key);
       this.observeDiagnostic(diag, key, nowMs, activePlans);
       const record = this.inProgress.get(key);
       if (record && isActiveRecord(record)) {
-        record.deliveryEvidence = this.deps.deliveryEvidence(diag.deviceId, diag.deadlineAtMs, diag.preparation);
+        record.deliveryEvidence = this.deps.deliveryEvidence(deviceId, deadlineAtMs, preparation);
         this.dirty = true;
       }
     }
@@ -258,7 +259,7 @@ export class DeferredObjectivePlanHistoryRecorder {
       this.storeWithHourStartBooking(key, this.mergeObservation(open, diag, nowMs, plan), plan, nowMs);
       return;
     }
-    if (diag.deadlineAtMs <= nowMs && !open) return;
+    if (diag.evaluation.deadlineAtMs <= nowMs && !open) return;
     const started = startRecord(diag, nowMs, plan);
     const next = open ? mergeSavedRun(started, open, diag.evaluation) : started;
     // Capture after hydration to keep the checkpoint's booking for the current period.

@@ -1,14 +1,23 @@
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
-import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
+import { inactiveTaskEvaluation, plannedTaskPlan, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { resolveTaskCompletion, type TaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 
-type Fixture = Omit<DeferredObjectiveDiagnostic, 'evaluation'>;
+import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives/types';
+
+type Fixture = Omit<DeferredObjectiveDiagnostic, 'evaluation'> & {
+  deadlineAtMs: number;
+  horizonPlan?: DeferredObjectiveHorizonPlan;
+};
+
+export const readDiagnosticPlan = (diagnostic: DeferredObjectiveDiagnostic | undefined) => (
+  diagnostic && plannedTaskPlan(diagnostic.evaluation)
+);
 
 /** Resolve synthetic fixture inputs once; production decisions never read these reports. */
-export const withTaskDiagnosticFixture = <T extends Fixture>(diagnostic: T): T & {
-  evaluation: TaskEvaluation;
-} => {
-  const evaluation = inactiveTaskEvaluation(diagnostic.deviceId, diagnostic.deadlineAtMs, diagnostic.targetValue);
+export const withTaskDiagnosticFixture = <T extends Fixture>({
+  deadlineAtMs, horizonPlan, ...diagnostic
+}: T): Omit<T, 'deadlineAtMs' | 'horizonPlan'> & { evaluation: TaskEvaluation } => {
+  const evaluation = inactiveTaskEvaluation(diagnostic.deviceId, deadlineAtMs, diagnostic.targetValue);
   const progressValid = diagnostic.currentValue !== null && diagnostic.progressDirection !== 'unknown'
     && !['objective_invalid_session', 'objective_missing_temperature', 'objective_progress_stale'].includes(diagnostic.reasonCode);
   if (progressValid && diagnostic.currentValue !== null && diagnostic.progressDirection !== 'unknown') {
@@ -16,11 +25,9 @@ export const withTaskDiagnosticFixture = <T extends Fixture>(diagnostic: T): T &
     evaluation.completion = resolveTaskCompletion({ currentValue: diagnostic.currentValue,
       requestedTarget: diagnostic.targetValue, direction: diagnostic.progressDirection, thermalEvidence: { kind: 'none' } });
   }
-  if (diagnostic.horizonPlan && diagnostic.trajectory.kind === 'resolved' && diagnostic.trajectory.status !== 'invalid') {
-    evaluation.planning = { kind: 'allocated', plan: diagnostic.horizonPlan };
+  if (horizonPlan && diagnostic.trajectory.kind === 'resolved' && diagnostic.trajectory.status !== 'invalid') {
+    evaluation.planning = { kind: 'allocated', plan: horizonPlan };
   }
-  evaluation.permissions = { budgetExempt: diagnostic.budgetExemptApplied === true,
-    limitLowerPriority: diagnostic.limitLowerPriorityApplied === true, pauseLowerPriority: diagnostic.pauseLowerPriorityApplied === true };
   evaluation.targetControl = diagnostic.objectiveKind === 'temperature'
     ? { kind: 'temperature', value: diagnostic.targetValue } : { kind: 'none' };
   return { ...diagnostic, evaluation };

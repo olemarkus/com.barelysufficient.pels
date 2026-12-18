@@ -1,3 +1,5 @@
+import { plannedTaskPlan } from './taskEvaluation';
+import type { DeferredObjectiveHorizonPlan } from './types';
 import {
   hoursWithPlannedEnergy, scheduledTaskIntervals,
 } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
@@ -255,20 +257,21 @@ const buildEstimateFromDiagnostic = (
   // thermal energy-profile gap (PELS hasn't observed this device draw power yet),
   // tag it so the UI can say "PELS must observe this device first" instead of
   // falsely blaming prices.
-  if (!diag.horizonPlan) {
+  const horizonPlan = plannedTaskPlan(diag.evaluation);
+  if (!horizonPlan) {
     return { ...buildUnavailableDeferredObjectivePlanEstimate(resolvePreviewUnavailableReason(diag)), ...granted };
   }
   // The hours the device is planned to run; a 0 kWh booking promises nothing to show.
   const scheduledHours: DeferredObjectivePlanPreviewInterval[] = hoursWithPlannedEnergy(
     scheduledTaskIntervals({
       hours: buildHoursFromHorizonPlan(diag.evaluation) ?? [],
-      ...(diag.horizonPlan.partialPriceSchedule === undefined ? {} : {
-        partialPriceSchedule: diag.horizonPlan.partialPriceSchedule,
+      ...(horizonPlan.partialPriceSchedule === undefined ? {} : {
+        partialPriceSchedule: horizonPlan.partialPriceSchedule,
       }),
     }),
   );
   const priceHorizon = buildPriceHorizon(nowMs, deadlineAtMs, snapshot.priceBasis);
-  const cost = resolveCostEstimate(diag.horizonPlan, priceHorizon);
+  const cost = resolveCostEstimate(horizonPlan, priceHorizon);
   // `costEstimate` is a TOTAL amount (Σ kWh × price), so it must be labelled
   // with the money unit, never the per-kWh rate label `priceRateLabel` carries.
   const costUnit = priceRateLabelToAmountUnit(priceRateLabel);
@@ -279,18 +282,18 @@ const buildEstimateFromDiagnostic = (
   // plan exists.
   const priceSeries = buildDeferredObjectivePolicyWindowPrices(priceHorizon, nowMs, deadlineAtMs)
     .map((point) => ({ startsAtMs: point.startMs, endsAtMs: point.endMs, price: point.price }));
-  const { floorShortfallCause, budgetRole } = diag.horizonPlan;
+  const { floorShortfallCause, budgetRole } = horizonPlan;
   return {
-    status: diag.horizonPlan.status,
-    ...(diag.horizonPlan.departureTail ? { departureTail: diag.horizonPlan.departureTail } : {}),
+    status: horizonPlan.status,
+    ...(horizonPlan.departureTail ? { departureTail: horizonPlan.departureTail } : {}),
     budgetRole,
     ...(floorShortfallCause !== 'none' ? { floorShortfallCause } : {}),
     scheduledHours,
     projectedFinishAtMs: resolveProjectedFinishAtMs(diag),
     // Match the recorder: persist the buffered `energyNeededKWh` rounded to
     // milliWh as the planned figure.
-    energyEstimateKWh: roundKWh(diag.horizonPlan.energyNeededKWh),
-    energyExpectedKWh: resolveEnergyExpectedKWh(diag),
+    energyEstimateKWh: roundKWh(horizonPlan.energyNeededKWh),
+    energyExpectedKWh: resolveEnergyExpectedKWh(diag.energyExpectedKWh, horizonPlan.energyNeededKWh),
     costEstimate: cost,
     ...(cost !== null && costUnit ? { costUnit } : {}),
     ...(priceSeries.length > 0 ? { priceSeries } : {}),
@@ -321,12 +324,10 @@ const resolvePreviewUnavailableReason = (
 // Mirror the recorder's rule for `energyExpectedKWh`: surface it only when it
 // is a finite number distinct from the buffered `energyNeededKWh`, so a UI's
 // range collapses to one figure for steady/bootstrap/cold-start devices.
-const resolveEnergyExpectedKWh = (diag: DeferredObjectiveDiagnostic): number | null => {
-  const expected = diag.energyExpectedKWh;
+const resolveEnergyExpectedKWh = (expected: number | null | undefined, planned: number): number | null => {
   if (typeof expected !== 'number' || !Number.isFinite(expected)) return null;
   const rounded = roundKWh(expected);
-  const planned = roundKWh((diag.horizonPlan as NonNullable<typeof diag.horizonPlan>).energyNeededKWh);
-  return rounded === planned ? null : rounded;
+  return rounded === roundKWh(planned) ? null : rounded;
 };
 
 // Cost = Σ(planned useful kWh × bucket money price) over the planned buckets.
@@ -337,7 +338,7 @@ const resolveEnergyExpectedKWh = (diag: DeferredObjectiveDiagnostic): number | n
 // against its own source bucket. Returns null when nothing is planned or no
 // price is available for any planned bucket.
 const resolveCostEstimate = (
-  horizonPlan: NonNullable<DeferredObjectiveDiagnostic['horizonPlan']>,
+  horizonPlan: DeferredObjectiveHorizonPlan,
   priceHorizon: readonly PriceHorizonEntry[],
 ): number | null => {
   if (horizonPlan.partialPriceSchedule?.fallbackWindows.length) return null;
