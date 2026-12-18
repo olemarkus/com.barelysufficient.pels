@@ -2,8 +2,7 @@ import type { PriceHorizonEntry } from '../../../packages/planner-types/src/pric
 import type { DeferredObjectivePlanInterval } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { bookingStartMs, hasPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { resolveCurrentBucketPlan } from './horizonPlanner';
-import { needsEveryHour, resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
-import { resolveFloorShortfallCause } from './floorShortfallCause';
+import { finalizeHorizonPlan, needsEveryHour } from './currentHourClaim';
 import { buildDeferredObjectivePolicyBucketPrices } from './policyHorizon';
 import { getActiveObjectiveSteps, normalizeObjectiveSteps } from './stepSelection';
 import type { ChargingContinuityAllowance } from './priorityAllocation';
@@ -239,10 +238,7 @@ const refreshPlan = (
   steps: DeferredObjectiveStep[],
 ): DeferredObjectiveHorizonPlan => {
   const currentBucket = resolveCurrentBucketPlan(plannedBuckets, normalizeObjectiveSteps(steps), ENERGY_EPSILON_KWH);
-  return { ...plan, plannedBuckets, currentBucket,
-    currentHourClaim: resolveCurrentHourClaim(
-      resolveCurrentHourBooking(currentBucket), resolveFloorShortfallCause(plan.statusDetail),
-    ) };
+  return finalizeHorizonPlan({ ...plan, plannedBuckets, currentBucket });
 };
 
 const replayCommittedRuns = (
@@ -251,7 +247,7 @@ const replayCommittedRuns = (
   commitment: readonly DeferredObjectivePlanInterval[],
 ): DeferredObjectiveHorizonPlan => {
   if (!commitment.some((interval) => interval.keepCharging === true)) return plan;
-  const needsFreeCapacity = needsEveryHour(resolveFloorShortfallCause(plan.statusDetail));
+  const needsFreeCapacity = needsEveryHour(plan.floorShortfallCause);
   const plannedBuckets = plan.plannedBuckets.map((bucket) => {
     const coverage = commitment.filter((interval) => (
       bookingStartMs(interval) <= bucket.startMs && interval.endsAtMs >= bucket.endMs

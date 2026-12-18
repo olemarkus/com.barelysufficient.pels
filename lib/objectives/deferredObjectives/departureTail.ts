@@ -1,3 +1,4 @@
+import { finalizeHorizonPlan } from './currentHourClaim';
 import type { DeferredObjectiveDepartureTail } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   resolveDeparturePreheatStep, resolveDeparturePreheatSupport,
@@ -101,7 +102,7 @@ const committedTailPlan = (
     deadlineMarginMs: input.objective.deadlineMarginMs,
   }, tail);
   const status = early.status === 'at_risk' && late.status === 'on_track' ? early : late;
-  return {
+  return finalizeHorizonPlan({
     ...early,
     horizonEndMs: input.objective.deadlineAtMs,
     planningEndMs: Math.max(input.nowMs, input.objective.deadlineAtMs - input.objective.deadlineMarginMs),
@@ -109,12 +110,13 @@ const committedTailPlan = (
     energyNeededKWh: input.objective.energyNeededKWh,
     status: status.status,
     statusDetail: status.statusDetail,
+    floorShortfallCause: status.floorShortfallCause,
     budgetContributedToShortfall: early.budgetContributedToShortfall || late.budgetContributedToShortfall,
     plannedBuckets: [...early.plannedBuckets, ...late.plannedBuckets.map((bucket) => ({ ...bucket, current: false }))],
     plannedUsefulEnergyKWh: early.plannedUsefulEnergyKWh + late.plannedUsefulEnergyKWh,
     unplannedUsefulEnergyKWh: early.unplannedUsefulEnergyKWh + late.unplannedUsefulEnergyKWh,
     departureTail: tail,
-  };
+  });
 };
 
 type ScheduledTail = Extract<DeferredObjectiveDepartureTail, { startsAtMs: number }>;
@@ -310,7 +312,7 @@ export function withDepartureTailExecution(
   if (isProvenTailIncompatible(device)) return { ...plan, departureTail: { ...tail, kind: 'lost' } };
   if (plan.horizonStartMs < tail.startsAtMs) {
     return progress.currentValue >= tail.targetBeforePercent
-      ? { ...plan, departureHold: 'interim', currentHourClaim: 'released' } : plan;
+      ? finalizeHorizonPlan({ ...plan, departureHold: 'interim' }) : plan;
   }
   // An unavailable live ladder cannot support a fresh current decision;
   // continue serving the existing capacity and rescue posture.
@@ -320,5 +322,5 @@ export function withDepartureTailExecution(
   )) {
     return { ...plan, departureTail: { ...tail, kind: 'lost' } };
   }
-  return { ...plan, maximumStepId: step.id, currentHourClaim: 'claimed' };
+  return finalizeHorizonPlan({ ...plan, maximumStepId: step.id });
 }

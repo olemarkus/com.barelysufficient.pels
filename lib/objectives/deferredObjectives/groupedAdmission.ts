@@ -1,10 +1,9 @@
 import type { ModePreparationTemperaturePosture } from '../../../packages/planner-types/src/temperatureSetpoints';
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
-import { applyDeferredObjectiveAdmission, type DeferredAdmissionDecision } from './admission';
+import { resolveReleasedDecision, type DeferredAdmissionDecision } from './admission';
 import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from './taskEvaluationCoordinator';
 import { isTaskSatisfied } from './taskCompletion';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';
-import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
 
 const INACTIVE = { kind: 'inactive', budgetExempt: false } as const;
@@ -52,12 +51,9 @@ function resolveGroupWithoutAction(
   if (!user) return INACTIVE;
   if (group.kind === 'waiting' || user.evaluation.planning.kind !== 'allocated') return WAITING;
 
-  const { plan } = user.evaluation.planning;
-  const released = {
-    ...user.evaluation, permissions: NO_TASK_PERMISSIONS,
-    planning: { kind: 'allocated' as const, plan: { ...plan, currentHourClaim: 'released' as const } },
-  };
-  return applyDeferredObjectiveAdmission([released], [device]).get(device.id) ?? INACTIVE;
+  // Joint actions have no departure or available-power fallback.
+  // Absence of a proven action restricts live admission only.
+  return resolveReleasedDecision(user.evaluation, user.evaluation.planning.plan, device);
 }
 
 function resolvePreparationPosture(

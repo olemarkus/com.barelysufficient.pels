@@ -1,7 +1,9 @@
 import type {
   DeferredObjectiveActivePlanFloorShortfallCause,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { DeferredObjectiveCurrentBucketPlan, DeferredObjectiveCurrentHourClaim } from './types';
+import { resolveSmartTaskBudgetRole } from '../../../packages/shared-domain/src/smartTaskCopy/shortfallCauses';
+import { revisionShortfall } from './floorShortfallCause';
+import type { DeferredObjectiveCurrentBucketPlan, DeferredObjectiveHorizonPlan } from './types';
 
 // Shortfall causes that mean the task cannot finish within its plan: it needs every
 // hour it can get. The planner books every hour for such a task (`bookBuckets`), and
@@ -46,23 +48,77 @@ export const resolveCurrentHourBooking = (
   return currentBucket.plannedUsefulEnergyKWh > 0 ? 'booked_with_energy' : 'booked_without_energy';
 };
 
-/**
- * What claim a smart task's plan has on the CURRENT period, from its booking and
- * the settled shortfall cause. Every plan producer (the fresh allocation, the
- * saved plan read between settles, the higher-priority overlay) answers through
- * here, so they cannot drift into different questions.
- *
- * - `claimed`: the plan books this period, or the task falls short and needs every
- *   period. A period booked at 0 kWh (wanted on price, but the forecast left no
- *   room) is claimed the same way: it promises nothing, and the planner gives the
- *   device whatever capacity is actually free.
- * - `released`: the plan does not book it and the task finishes without it.
- *
- * A claimed period is given up in one place only: `withCurrentPeriodNeed`.
- */
-export const resolveCurrentHourClaim = (
-  currentHourBooking: CurrentHourBooking,
-  floorShortfallCause: DeferredObjectiveActivePlanFloorShortfallCause,
-): DeferredObjectiveCurrentHourClaim => (
-  currentHourBooking === 'unbooked' && !needsEveryHour(floorShortfallCause) ? 'released' : 'claimed'
-);
+type Claim = Pick<DeferredObjectiveHorizonPlan, 'currentHourClaim' | 'claimReason' | 'runsOnAvailablePower'>;
+export type HorizonSchedule = Omit<DeferredObjectiveHorizonPlan, 'currentHourClaim' | 'claimReason' | 'budgetRole'>;
+
+/** Price bookings include zero-energy intervals. A legacy commitment may
+ * have omitted one even though the settled shortfall needs every interval. */
+export function resolveCurrentHourClaim(
+  booking: CurrentHourBooking, cause: DeferredObjectiveActivePlanFloorShortfallCause,
+): Claim {
+  if (booking !== 'unbooked') return { currentHourClaim: 'claimed', claimReason: booking };
+  return needsEveryHour(cause)
+    ? { currentHourClaim: 'claimed', claimReason: 'shortfall' }
+    : { currentHourClaim: 'released', claimReason: 'unbooked' };
+}
+
+function scheduledClaim(schedule: HorizonSchedule): Claim {
+  // A later contention verdict can rebook intervals. It cannot revoke
+  // a live departure decision or start an interim hold charging.
+  if (schedule.departureHold === 'interim') {
+    return { currentHourClaim: 'released', claimReason: 'departure_interim' };
+  }
+  if (schedule.departureTail?.kind === 'scheduled' && schedule.maximumStepId !== undefined) {
+    return { currentHourClaim: 'claimed', claimReason: 'departure_tail' };
+  }
+  const booking = resolveCurrentHourBooking(schedule.currentBucket);
+  const partial = schedule.partialPriceSchedule;
+  // A gap in published prices cannot by itself claim an idle interval.
+  if (partial && (booking === 'unbooked' || booking === 'booked_without_energy')) {
+    if (partial.fallbackStartsAtMs !== undefined && schedule.horizonStartMs >= partial.fallbackStartsAtMs) {
+      return { currentHourClaim: 'claimed', claimReason: 'price_fallback', runsOnAvailablePower: true };
+    }
+    return { currentHourClaim: 'released', claimReason: 'waiting_for_prices' };
+  }
+  return resolveCurrentHourClaim(booking, schedule.floorShortfallCause);
+}
+
+/** Finalize selected work before admission. Only the settled cause and
+ * booking carry authority across a restart. Forecast text never does. */
+export function finalizeHorizonPlan(schedule: HorizonSchedule): DeferredObjectiveHorizonPlan {
+  const { runsOnAvailablePower: _previousFallback, ...selected } = schedule;
+  return {
+    ...selected,
+    budgetRole: resolveSmartTaskBudgetRole(revisionShortfall(schedule)),
+    ...scheduledClaim(schedule),
+  };
+}
+
+type ClaimAdjustment =
+  | { kind: 'idle_energy' }
+  | { kind: 'cheaper_periods'; lowestStepId: string | null }
+  | { kind: 'deadline_recovery' };
+
+/** Live policy owners establish eligibility. Adjust only this decision,
+ * preserving the selected intervals, energy and settled shortfall. */
+export function adjustCurrentClaim(
+  plan: DeferredObjectiveHorizonPlan, adjustment: ClaimAdjustment,
+): DeferredObjectiveHorizonPlan {
+  switch (adjustment.kind) {
+    case 'idle_energy':
+      // Idle removes the promise while retaining the previously eligible
+      // window, including a priced one before partial fallback starts.
+      return plan.claimReason === 'booked_with_energy' || plan.claimReason === 'booked_continuous'
+        ? { ...plan, claimReason: 'booked_without_energy' } : plan;
+    case 'cheaper_periods':
+      return {
+        ...plan, claimReason: adjustment.kind, coveredByCheaperPeriods: true,
+        ...(adjustment.lowestStepId === null
+          ? { currentHourClaim: 'released' as const } : { maximumStepId: adjustment.lowestStepId }),
+      };
+    case 'deadline_recovery':
+      return { ...plan, claimReason: adjustment.kind, currentHourClaim: 'claimed', runsOnAvailablePower: true };
+    default:
+      return adjustment satisfies never;
+  }
+}

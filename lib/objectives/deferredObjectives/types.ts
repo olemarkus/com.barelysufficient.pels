@@ -1,4 +1,6 @@
+import type { DeadlineBudgetRole } from '../../../packages/shared-domain/src/smartTaskCopy/shortfallCauses';
 import type {
+  DeferredObjectiveActivePlanFloorShortfallCause,
   DeferredObjectiveChargingContinuity, DeferredObjectivePartialPriceSchedule, DeferredObjectivePlanInterval,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 
@@ -322,12 +324,12 @@ export type DeferredObjectiveHorizonPlan = {
   pricesAvailableUpToMs?: number | null;
   partialPriceSchedule?: DeferredObjectivePartialPriceSchedule;
   runsOnAvailablePower?: true;
-  // What claim this task has on the CURRENT hour, resolved once by the producer
-  // (`resolveCurrentHourClaim`) and mapped 1:1 onto an admission decision. Required,
-  // deliberately: a new plan producer must answer it rather than inherit a default,
-  // because a defaulted claim would either strand a device its task needs or hand
-  // the planner one it should hold. Full semantics live on `resolveCurrentHourClaim`
-  // in `currentHourClaim.ts`.
+  // Settled at allocation and replayed even if the live feasibility changes.
+  floorShortfallCause: DeferredObjectiveActivePlanFloorShortfallCause;
+  budgetRole: DeadlineBudgetRole;
+  claimReason: 'booked_with_energy' | 'booked_without_energy' | 'booked_continuous' | 'unbooked'
+    | 'shortfall' | 'waiting_for_prices' | 'price_fallback' | 'departure_interim' | 'departure_tail'
+    | 'cheaper_periods' | 'deadline_recovery';
   currentHourClaim: DeferredObjectiveCurrentHourClaim;
   // This plan is a frozen mid-hour projection of the PERSISTED commitment — the
   // allocator did not run (see `buildFrozenHorizonPlan`). It carries no new

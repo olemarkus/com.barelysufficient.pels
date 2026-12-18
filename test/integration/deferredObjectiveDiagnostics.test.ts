@@ -7,8 +7,6 @@ import { buildFixtureDiagnostics, type TaskEvaluationFixture } from '../helpers/
 import { noDeviceExclusion, noReservationSuppression } from '../helpers/deferredObjectiveWiringFixtures';
 import { inertPlanHistoryDeps } from '../helpers/deferredObjectiveWiringFixtures';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
-import { resolveCurrentHourBooking, resolveCurrentHourClaim } from '../../lib/objectives/deferredObjectives/currentHourClaim';
-import { resolveFloorShortfallCause } from '../../lib/objectives/deferredObjectives/floorShortfallCause';
 import {
   resolvedTrajectoryStatus,
   type DeferredObjectiveDiagnostic,
@@ -76,20 +74,6 @@ const NOW_MS = Date.UTC(2026, 0, 1, 17, 0, 0);
 // `evChargingState` (mirroring the production producer `toPlanDevice`) so these
 // objective-diagnostics fixtures exercise the materialized path the planner
 // actually consumes, not the raw snapshot-fallback arm of the dual-read.
-// Every diagnostic the bridge emits must carry the claim its OWN reported cause
-// implies — the cause the recorder will persist and the frozen read will replay.
-// Bridge overlays that rewrite `reasonCode` after the plan is built are what can
-// break it (`resolveHigherPriorityContentionStatus`), so this is asserted wherever
-// an overlay is in play rather than only where the values happen to differ today.
-const expectClaimMatchesReportedCause = (diag: DeferredObjectiveDiagnostic | undefined): void => {
-  const plan = diag?.horizonPlan;
-  expect(plan).toBeDefined();
-  expect(plan?.currentHourClaim).toBe(resolveCurrentHourClaim(
-    resolveCurrentHourBooking(plan?.currentBucket ?? null),
-    resolveFloorShortfallCause(diag?.reasonCode),
-  ));
-};
-
 type ObjectivePlanDeviceFixture = MeteredPlanInputDevice
   & Pick<ObjectiveDeviceInput, 'thermalDirection' | 'energyIdleCapable'>;
 
@@ -1073,13 +1057,9 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
     expect(lowHours.every((hour) => !highHours.has(hour))).toBe(true);
 
-    // The contention overlay rewrites `statusDetail` AFTER the plan resolved its
-    // claim, and the recorder derives the persisted `floorShortfallCause` from the
-    // rewritten `reasonCode`. So the claim has to be re-resolved with it: inheriting
-    // the pre-override one splits the fresh path from the frozen replay of the very
-    // revision this cycle persists, and the device would be stood down at the `:58`
-    // settle and restored mid-hour, once an hour, for as long as contention lasts.
-    expectClaimMatchesReportedCause(low);
+    expect(low?.horizonPlan).toMatchObject({
+      floorShortfallCause: 'higher_priority_load', currentHourClaim: 'claimed',
+    });
   });
 
   it('allows lower-priority tasks to share hours when both admission powers fit', () => {

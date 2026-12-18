@@ -739,7 +739,9 @@ describe('planDeferredObjectiveHorizon', () => {
     // Primary status untouched: the target is genuinely unreachable.
     expect(plan.status).toBe('cannot_meet');
     expect(plan.statusDetail).toBe('target_cannot_be_met');
-    expect(plan.budgetContributedToShortfall).toBe(true);
+    expect(plan).toMatchObject({
+      budgetContributedToShortfall: true, floorShortfallCause: 'time_capacity', budgetRole: 'contributing',
+    });
   });
 
   it('leaves the budget unimplicated when uncapping would change nothing', () => {

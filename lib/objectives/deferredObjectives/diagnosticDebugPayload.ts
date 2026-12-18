@@ -1,6 +1,24 @@
 import { resolvedTrajectoryStatus } from './diagnosticTypes';
 import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
-import { resolveFloorShortfallCause } from './floorShortfallCause';
+
+const claimFields = (
+  horizonPlan: DeferredObjectiveDiagnostic['horizonPlan'],
+): Record<string, unknown> => ({
+  // The producer's claim on the current hour, and therefore the admission decision:
+  // `claimed` runs the device, `released` stands it down. Whether a claimed hour
+  // promises energy is on the current bucket (`plannedUsefulEnergyKWh`): 0 means it
+  // is booked with nothing promised (wanted on price, or needed because the task
+  // falls short, with no forecast room), and a claim with no current bucket at all
+  // comes from a shortfall cause that needs every hour.
+  currentHourClaim: horizonPlan?.currentHourClaim ?? null,
+  claimReason: horizonPlan?.claimReason ?? null,
+  expectedStepId: horizonPlan?.currentBucket?.expectedStepId ?? null,
+  floorShortfallCause: horizonPlan?.floorShortfallCause ?? 'none',
+  // Companion to the cause: true when lifting the per-bucket daily-budget cap
+  // would have planned strictly more energy, INCLUDING the case the cause above
+  // reports as `time_capacity` because uncapping helps without closing the gap.
+  budgetContributedToShortfall: horizonPlan?.budgetContributedToShortfall === true,
+});
 
 // Flattens the optional horizon plan into log fields, defaulting each to null
 // when no plan was produced. Extracted so the main payload builder stays under
@@ -14,14 +32,7 @@ const horizonPlanFields = (
   // Later, cheaper booked periods cover what is left, so the task gave up the
   // current one (`withCurrentPeriodNeed`).
   coveredByCheaperPeriods: horizonPlan?.coveredByCheaperPeriods === true,
-  // The producer's claim on the current hour, and therefore the admission decision:
-  // `claimed` runs the device, `released` stands it down. Whether a claimed hour
-  // promises energy is on the current bucket (`plannedUsefulEnergyKWh`): 0 means it
-  // is booked with nothing promised (wanted on price, or needed because the task
-  // falls short, with no forecast room), and a claim with no current bucket at all
-  // comes from a shortfall cause that needs every hour.
-  currentHourClaim: horizonPlan?.currentHourClaim ?? null,
-  expectedStepId: horizonPlan?.currentBucket?.expectedStepId ?? null,
+  ...claimFields(horizonPlan),
   plannedBuckets: horizonPlan?.plannedBuckets.map((bucket) => ({
     id: bucket.id, startMs: bucket.startMs, endMs: bucket.endMs,
     price: bucket.price, reserve: bucket.reserve, current: bucket.current,
@@ -59,14 +70,6 @@ export const buildDeferredObjectiveDebugPayload = (
   enforcement: diagnostic.enforcement,
   status: resolvedTrajectoryStatus(diagnostic) ?? 'unknown',
   reasonCode: diagnostic.reasonCode,
-  // Shared with the persisted active-plan revision so the structured log and
-  // the UI hero copy resolver see the same producer-resolved verdict — see
-  // `floorShortfallCause.ts` for the mapping table.
-  floorShortfallCause: resolveFloorShortfallCause(diagnostic.reasonCode),
-  // Companion to the cause: true when lifting the per-bucket daily-budget cap
-  // would have planned strictly more energy, INCLUDING the case the cause above
-  // reports as `time_capacity` because uncapping helps without closing the gap.
-  budgetContributedToShortfall: diagnostic.horizonPlan?.budgetContributedToShortfall === true,
   targetPercent: diagnostic.objectiveKind === 'ev_soc' ? diagnostic.targetValue : null,
   // Below `targetPercent` only while the car's own charge limit caps the task.
   reachableTargetPercent: diagnostic.objectiveKind === 'ev_soc' ? diagnostic.reachableTargetValue : null,

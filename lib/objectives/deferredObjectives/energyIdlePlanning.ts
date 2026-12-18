@@ -1,3 +1,4 @@
+import { adjustCurrentClaim } from './currentHourClaim';
 import type {
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
@@ -66,7 +67,7 @@ const withoutIdleBookings = (
   }
   const { frozenRead: _frozenRead, ...source } = evaluation.planning.plan;
   const { currentBucket } = source;
-  const plan = {
+  const plan = adjustCurrentClaim({
     ...source,
     plannedUsefulEnergyKWh: 0,
     currentBucket: currentBucket === null ? null : {
@@ -76,7 +77,7 @@ const withoutIdleBookings = (
       ...bucket, plannedUsefulEnergyKWh: 0, plannedAdmissionPowerKw: 0,
     })),
     ...(write ? {} : { frozenRead: true as const }),
-  };
+  }, { kind: 'idle_energy' });
   return {
     ...diagnostic,
     evaluation: {

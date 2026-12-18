@@ -101,6 +101,7 @@ const makeHorizon = (
   plannedBuckets: [],
   usesDeadlineReserve: false,
   budgetContributedToShortfall: false,
+  floorShortfallCause: 'none', budgetRole: 'none', claimReason: 'booked_with_energy',
   currentHourClaim: 'claimed' as const,
   ...overrides,
 });

@@ -1,4 +1,5 @@
-import type { DeferredObjectiveAllocatedBucket } from './types';
+import type { DeferredObjective, DeferredObjectiveAllocatedBucket, DeferredObjectiveHorizonPlan } from './types';
+import { needsEveryHour } from './currentHourClaim';
 
 // Relative price bands: when one hour is worth shifting load to from another, and
 // which hours a plan books on price. Shared by the allocator's fill order, the
@@ -121,8 +122,15 @@ export const comparePrice = (
 // when it carries energy, so it stays a fallback.
 export const bookBuckets = <Bucket extends DeferredObjectiveAllocatedBucket>(
   buckets: readonly Bucket[],
-  needsEveryHour: boolean,
+  cause: DeferredObjectiveHorizonPlan['floorShortfallCause'],
+  order?: DeferredObjective['allocationOrder'],
 ): Array<Bucket & { booked: boolean }> => {
+  const allNeeded = needsEveryHour(cause);
+  if (order === 'latest' || allNeeded) {
+    return buckets.map((bucket) => ({
+      ...bucket, booked: bucket.plannedUsefulEnergyKWh > 0 || (!bucket.reserve && allNeeded),
+    }));
+  }
   const anchor = resolvePriceAnchor(buckets);
   let dearest: DeferredObjectiveAllocatedBucket | null = null;
   for (const bucket of buckets) {
@@ -132,7 +140,7 @@ export const bookBuckets = <Bucket extends DeferredObjectiveAllocatedBucket>(
   return buckets.map((bucket) => ({
     ...bucket,
     booked: bucket.plannedUsefulEnergyKWh > 0 || (!bucket.reserve && (
-      needsEveryHour || (dearest !== null && comparePrice(bucket, dearest, anchor) < 0)
+      dearest !== null && comparePrice(bucket, dearest, anchor) < 0
     )),
   }));
 };

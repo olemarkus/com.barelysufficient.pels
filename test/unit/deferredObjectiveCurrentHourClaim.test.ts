@@ -6,9 +6,15 @@ import type {
 
 describe('resolveCurrentHourClaim', () => {
   it('claims a booked hour, also one booked at 0 kWh', () => {
-    expect(resolveCurrentHourClaim('booked_with_energy', 'none')).toBe('claimed');
-    expect(resolveCurrentHourClaim('booked_continuous', 'none')).toBe('claimed');
-    expect(resolveCurrentHourClaim('booked_without_energy', 'none')).toBe('claimed');
+    expect(resolveCurrentHourClaim('booked_with_energy', 'none')).toEqual({
+      currentHourClaim: 'claimed', claimReason: 'booked_with_energy',
+    });
+    expect(resolveCurrentHourClaim('booked_continuous', 'none')).toEqual({
+      currentHourClaim: 'claimed', claimReason: 'booked_continuous',
+    });
+    expect(resolveCurrentHourClaim('booked_without_energy', 'none')).toEqual({
+      currentHourClaim: 'claimed', claimReason: 'booked_without_energy',
+    });
   });
 
   // An hour the plan did not book is one the task can finish without, unless the task
@@ -23,6 +29,8 @@ describe('resolveCurrentHourClaim', () => {
     ['none', 'released'],
   ];
   it.each(unbookedByCause)('resolves an unbooked hour with cause %s to %s', (cause, expected) => {
-    expect(resolveCurrentHourClaim('unbooked', cause)).toBe(expected);
+    expect(resolveCurrentHourClaim('unbooked', cause)).toEqual({
+      currentHourClaim: expected, claimReason: expected === 'claimed' ? 'shortfall' : 'unbooked',
+    });
   });
 });

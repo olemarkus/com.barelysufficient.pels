@@ -8,9 +8,8 @@ import type {
 import {
   bookingStartMs, resolveRemainingPlannedKWh, scheduledTaskIntervals,
 } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
-import { resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
+import { finalizeHorizonPlan, type HorizonSchedule } from './currentHourClaim';
 import { selectMinimumStepForEnergy } from './stepSelection';
-import { servePartialPriceSchedule } from './partialPriceSchedule';
 import type { ScheduledDeferredObjective } from './priorityAllocation';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
 import type {
@@ -160,19 +159,43 @@ function frozenDepartureFields(
   };
 }
 
-export const buildFrozenHorizonPlan = (
-  nowMs: number,
-  task: Pick<ScheduledDeferredObjective, 'deviceId' | 'objective' | 'chargingContinuity'>,
-  frozenRead: FrozenReadInputs,
-  energy: Pick<
-    Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>, 'energyNeededKWh' | 'energyExpectedKWh'
-  >,
+type CommittedTask = Pick<ScheduledDeferredObjective, 'deviceId' | 'objective' | 'chargingContinuity'>;
+type CommittedEnergy = Pick<
+  Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>, 'energyNeededKWh' | 'energyExpectedKWh'
+>;
+
+export function buildFrozenHorizonPlan(
+  nowMs: number, task: CommittedTask, frozenRead: FrozenReadInputs, energy: CommittedEnergy,
   steps: DeferredObjectiveStep[],
-): DeferredObjectiveHorizonPlan => {
+): DeferredObjectiveHorizonPlan {
+  const schedule = projectCommittedSchedule(nowMs, task, frozenRead, energy, steps);
+  const plan = finalizeHorizonPlan({ ...schedule, frozenRead: true });
+  return frozenRead.partialPriceSchedule === undefined ? plan
+    : updateFallbackFeasibility(plan, frozenRead, energy.energyExpectedKWh, steps);
+}
+
+function projectedStepId(
+  window: FrozenDrawWindow | undefined, steps: DeferredObjectiveStep[] | 'device_action',
+): string | null {
+  if (!window) return null;
+  if (steps === 'device_action') return window.stepId ?? null;
+  return selectMinimumStepForEnergy(
+    steps.filter((step) => step.admissionPowerKw <= (window.plannedAdmissionPowerKw ?? Infinity)),
+    window.plannedKWh, (window.endMs - window.startMs) / ONE_HOUR_MS, FROZEN_EPSILON_KWH,
+  )?.id ?? null;
+}
+
+/** Shared projection of exact device actions. Grouped goals use the action's
+ * selected step directly. Ordinary replay uses the current ladder under the
+ * committed power bound. */
+export function projectCommittedSchedule(
+  nowMs: number, task: CommittedTask, frozenRead: FrozenReadInputs, energy: CommittedEnergy,
+  steps: DeferredObjectiveStep[] | 'device_action',
+): HorizonSchedule {
   const { deviceId, objective, chargingContinuity } = task;
   const prefersContinuousCharging = chargingContinuity.kind !== 'off';
   const { deadlineAtMs } = objective;
-  const { energyNeededKWh, energyExpectedKWh } = energy;
+  const { energyNeededKWh } = energy;
   // Every saved hour is a booking; its kWh is what it promises, possibly 0.
   const currentHour = frozenRead.hours.find((hour) => (
     bookingStartMs(hour) <= nowMs && nowMs < hour.endsAtMs
@@ -193,14 +216,6 @@ export const buildFrozenHorizonPlan = (
     ? frozenRead.drawWindows.find((window) => window.startMs <= nowMs && nowMs < window.endMs)
     : undefined;
   const currentBookedKWh = currentWindow?.plannedKWh ?? 0;
-  const requestedStep = currentWindow
-    ? selectMinimumStepForEnergy(
-      steps.filter((step) => step.admissionPowerKw <= (currentWindow.plannedAdmissionPowerKw ?? Infinity)),
-      currentWindow.plannedKWh,
-      (currentWindow.endMs - currentWindow.startMs) / ONE_HOUR_MS,
-      FROZEN_EPSILON_KWH,
-    )
-    : null;
   const currentBucket = currentHour
     ? {
       keepCharging: prefersContinuousCharging && currentHour.keepCharging === true,
@@ -208,7 +223,7 @@ export const buildFrozenHorizonPlan = (
       sourceBucketId: currentWindow?.sourceBucketId ?? new Date(currentHour.startsAtMs).toISOString(),
       plannedUsefulEnergyKWh: currentBookedKWh,
       booked: true,
-      expectedStepId: requestedStep?.id ?? null,
+      expectedStepId: projectedStepId(currentWindow, steps),
       authorityEndsAtMs: currentWindow?.endMs ?? currentHour.endsAtMs,
     }
     : null;
@@ -219,7 +234,7 @@ export const buildFrozenHorizonPlan = (
   const plannedUsefulEnergyKWh = futureHours.reduce((sum, hour) => sum + Math.max(0, hour.plannedKWh), 0);
   const unplannedUsefulEnergyKWh = Math.max(0, energyNeededKWh - plannedUsefulEnergyKWh);
 
-  const plan: DeferredObjectiveHorizonPlan = {
+  return {
     objectiveId: `${deviceId}:${objective.kind}`,
     kind: objective.kind,
     enforcement: objective.enforcement,
@@ -245,19 +260,8 @@ export const buildFrozenHorizonPlan = (
     // exact reason is recomputed and persisted at `:58` (mid-hour this is not an
     // admission input — admission gates on `status`, not the detail/reserve flag).
     usesDeadlineReserve: status === 'at_risk',
-    // Resolved through the SAME function as the fresh path, on the settle's
-    // persisted verdict — so the mid-hour answer cannot drift from the one the
-    // allocator reached; the current booking changes at its explicit boundary.
-    currentHourClaim: resolveCurrentHourClaim(
-      resolveCurrentHourBooking(currentBucket),
-      frozenRead.floorShortfallCause,
-    ),
-    // Declares "no new allocation here" to the recorder — see the field doc on
-    // `DeferredObjectiveHorizonPlan`.
-    frozenRead: true,
+    floorShortfallCause: frozenRead.floorShortfallCause,
+    ...(frozenRead.partialPriceSchedule ? { partialPriceSchedule: frozenRead.partialPriceSchedule } : {}),
     ...departure,
   };
-  if (frozenRead.partialPriceSchedule === undefined) return plan;
-  const served = servePartialPriceSchedule(plan, frozenRead.partialPriceSchedule, frozenRead.floorShortfallCause);
-  return updateFallbackFeasibility(served, frozenRead, energyExpectedKWh, steps);
-};
+}
