@@ -2,7 +2,7 @@ import type {
   BudgetOnlyMissRecord,
   DeferredObjectivePlanHistoryRecord,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
-import type { TaskDeliveryCause } from '../../../packages/contracts/src/taskDelivery';
+import type { RecordedTaskDeliveryCause } from '../../../packages/contracts/src/taskDelivery';
 import { MAX_DELIVERY_INTERVALS } from './deliveryEvidence';
 
 /**
@@ -77,7 +77,7 @@ const hasOnlySettleControlPending = (explanation: RecordedDeliveryExplanation): 
   return totalMs <= MAX_SETTLE_TOTAL_MS;
 };
 
-const isBudgetOrSettleCause = (cause: TaskDeliveryCause): boolean => (
+const isBudgetOrSettleCause = (cause: RecordedTaskDeliveryCause): boolean => (
   cause === 'budget_limited' || cause === 'control_pending'
 );
 

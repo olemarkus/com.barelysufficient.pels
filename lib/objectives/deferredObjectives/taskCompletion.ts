@@ -180,10 +180,10 @@ type FinalTaskProgress = Pick<RecordedTaskCompletion, 'finalProgressValue' | 'fi
   & Pick<SavedTaskCompletion, 'objectiveKind' | 'targetValue'>;
 
 /**
- * A finished run may be accepted within the tolerance for its unit (owner ruling 2026-12-12).
- * While the run is open, it still works toward the exact target.
+ * The smallest meaningful progress change for each unit. A finished run may
+ * be accepted within this tolerance (owner ruling 2026-12-12).
  */
-const TERMINAL_TOLERANCE: Readonly<Record<DeferredObjectiveSettingsKind, number>> = {
+export const TASK_PROGRESS_TOLERANCE: Readonly<Record<DeferredObjectiveSettingsKind, number>> = {
   ev_soc: 1,
   energy: 0.1,
   temperature: 0.5,
@@ -193,7 +193,7 @@ const TERMINAL_TOLERANCE: Readonly<Record<DeferredObjectiveSettingsKind, number>
 const FLOAT_SLACK = 1e-9;
 
 const endedNearTarget = (record: FinalTaskProgress, finalValue: number): boolean => {
-  const tolerance = TERMINAL_TOLERANCE[record.objectiveKind] + FLOAT_SLACK;
+  const tolerance = TASK_PROGRESS_TOLERANCE[record.objectiveKind] + FLOAT_SLACK;
   if (record.finalProgressDirection === 'increasing') return record.targetValue - finalValue <= tolerance;
   if (record.finalProgressDirection === 'decreasing') return finalValue - record.targetValue <= tolerance;
   return false;

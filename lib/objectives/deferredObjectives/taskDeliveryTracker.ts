@@ -1,29 +1,45 @@
 import type { DeferredObjectivePreparationOrigin } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { GoalIdentity } from './goalIdentity';
+import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
 import type { TaskDeliveryEvidence } from '../../../packages/contracts/src/taskDelivery';
 import { getDebugEmitter } from '../../logging/logger';
-import { samePreparationOrigin } from './activePlanSignature';
+import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
+import { sameJson } from '../../store/jsonRowTable';
+import { goalRunFor, preparationGoalId, type GoalRun } from './goalRun';
+import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import {
   EMPTY_DELIVERY_EVIDENCE, activeDeliveryCause, observeTaskDelivery, restoreEnergyTaskIdle,
   type TaskDeliveryFacts, type TaskDeliveryReader,
 } from './deliveryEvidence';
 import { restoreTaskNonDelivery, type TaskReservationReader } from './taskDeliveryState';
 
-type DeliveryRun = import('./goalRun').RunScope & {
+type DeliveryRun = {
   deviceId: string;
   deadlineAtMs: number;
   preparation?: DeferredObjectivePreparationOrigin;
   startedAtMs?: number;
-  run?: { goalId: string };
+  run?: GoalRun;
 };
 
 type DeliveryGoal = DeliveryRun & { identity?: GoalIdentity };
 
-type Observation = DeliveryRun & {
-  goalId?: string;
-  evidence: TaskDeliveryEvidence;
-  observedAtMs?: number;
+type ObservedTarget = {
+  objectiveKind: StoredObjectiveEntry['kind'];
+  targetValue: number;
 };
+type Observation = TaskDeliveryCheckpoint & { observedAtMs?: number };
+export type TaskDeliveryCheckpoint = DeliveryRun & {
+  observed?: ObservedTarget;
+  evidence: TaskDeliveryEvidence;
+};
+
+export type TaskDeliveryStore = {
+  read(): readonly TaskDeliveryCheckpoint[];
+  write(checkpoints: readonly TaskDeliveryCheckpoint[]): void;
+};
+
+type DeliveryDiagnostic = Pick<DeferredObjectiveDiagnostic,
+  'deviceId' | 'deadlineAtMs' | 'preparation' | 'run' | 'objectiveKind' | 'evaluation'
+>;
 
 const emitDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
 
@@ -42,23 +58,67 @@ const slotKey = ({ deviceId, deadlineAtMs, preparation }: DeliveryRun): string =
 
 const keyFor = (slot: string, goalId: string | undefined): string => JSON.stringify([slot, goalId]);
 
+export const deliveryCheckpointKey = (checkpoint: TaskDeliveryCheckpoint): string => (
+  keyFor(slotKey(checkpoint), checkpoint.run?.goalId)
+);
+
 /** The clock advances evidence once, regardless of whether history can save it. */
 export class TaskDeliveryTracker {
   private readonly observations = new Map<string, Observation>();
 
-  private goals = new Map<string, DeliveryGoal>();
+  private changed = false;
 
-  getDeliveryEvidence: TaskDeliveryReader = (id, deadline, origin, identity) => {
-    const slot = slotKey({ deviceId: id, deadlineAtMs: deadline, preparation: origin });
-    const effectiveIdentity = identity ?? this.goals.get(slot)?.identity;
-    const current = this.readObservation(slot, effectiveIdentity);
-    return current && samePreparationOrigin(current.preparation, origin)
-      ? current.evidence : EMPTY_DELIVERY_EVIDENCE;
+  constructor(private readonly loadIfNeeded: () => void = () => undefined) {}
+
+  hasObservedTask = (deviceId: string, objective: StoredObjectiveEntry): boolean => {
+    this.loadIfNeeded();
+    const run = goalRunFor(objective);
+    const slot = slotKey({ deviceId, deadlineAtMs: objective.deadlineAtMs, preparation: objective.preparation });
+    const checkpoint = this.readObservation(slot, objective.goalIdentity, run?.goalId);
+    return checkpoint?.observed?.objectiveKind === objective.kind
+      && checkpoint.observed.targetValue === resolveObjectiveTargetValue(objective)
+      && checkpoint.run?.historyRunId === run?.historyRunId;
   };
 
-  private readObservation(slot: string, identity?: GoalIdentity): Observation | undefined {
-    const exact = this.observations.get(keyFor(slot, identity?.id));
-    if (exact || !identity) return exact;
+  restore(checkpoints: readonly TaskDeliveryCheckpoint[]): void {
+    for (const checkpoint of checkpoints) {
+      const key = deliveryCheckpointKey(checkpoint);
+      if (!this.observations.has(key)) {
+        this.observations.set(key, restoreObservation(checkpoint));
+      }
+    }
+  }
+
+  get needsCheckpoint(): boolean {
+    return this.changed;
+  }
+
+  snapshot(): TaskDeliveryCheckpoint[] {
+    return [...this.observations.values()].map(({ observedAtMs: _anchor, ...state }) => state);
+  }
+
+  acknowledgeCheckpoint(): void {
+    this.changed = false;
+  }
+
+  getDeliveryEvidence: TaskDeliveryReader = (id, deadline, origin, identity) => {
+    this.loadIfNeeded();
+    const slot = slotKey({ deviceId: id, deadlineAtMs: deadline, preparation: origin });
+    const goalId = identity?.id ?? (origin && preparationGoalId(origin));
+    const exact = this.readObservation(slot, identity, goalId);
+    if (exact) return exact.evidence;
+    // Reporting asks by device and deadline after the clock has pruned replaced goals.
+    if (goalId === undefined) {
+      for (const observation of this.observations.values()) {
+        if (slotKey(observation) === slot) return observation.evidence;
+      }
+    }
+    return EMPTY_DELIVERY_EVIDENCE;
+  };
+
+  private readObservation(slot: string, identity?: GoalIdentity, goalId = identity?.id): Observation | undefined {
+    const exact = this.observations.get(keyFor(slot, goalId));
+    if (exact || (!identity && goalId === undefined)) return exact;
     const legacy = this.observations.get(keyFor(slot, undefined));
     return legacy && hasSameGoalIdentity(legacy, identity) ? legacy : undefined;
   }
@@ -67,59 +127,72 @@ export class TaskDeliveryTracker {
     this.getDeliveryEvidence(...args).nonDelivery.kind === 'confirmed'
   );
 
-  /** Keep a restored latch. Never consider the downtime a continuous watch. */
-  restore(run: DeliveryRun, saved: TaskDeliveryEvidence): TaskDeliveryEvidence {
-    const evidence = restoreDeliveryEvidence(saved);
-    const { deviceId, deadlineAtMs, preparation, startedAtMs } = run;
-    const goalId = run.run?.goalId;
-    this.observations.set(keyFor(slotKey(run), goalId), {
-      deviceId, deadlineAtMs, preparation, startedAtMs, evidence, goalId,
-    });
-    return evidence;
-  }
-
   retainGoals(goals: readonly DeliveryGoal[]): void {
-    this.goals = new Map(goals.map((goal) => [slotKey(goal), goal]));
     for (const [key, observation] of this.observations) {
       if (!goals.some((goal) => (
-        slotKey(goal) === slotKey(observation) && hasSameGoalIdentity(observation, goal.identity)
+        slotKey(goal) === slotKey(observation) && hasSameGoalIdentity(observation, goal.identity, goal.run?.goalId)
       ))) {
         this.observations.delete(key);
+        this.changed = true;
       }
     }
   }
 
-  private readPriorForRun(run: DeliveryRun, slot: string) {
-    const identity = this.goals.get(slot)?.identity;
-    const goalId = run.run?.goalId ?? identity?.id;
-    const key = keyFor(slot, goalId);
-    const prior = goalId === identity?.id ? this.readObservation(slot, identity) : this.observations.get(key);
-    return { goalId, key, prior };
-  }
-
-  observe(run: DeliveryRun, facts: TaskDeliveryFacts, nowMs: number): void {
+  observe(
+    run: DeliveryDiagnostic,
+    facts: TaskDeliveryFacts,
+    nowMs: number,
+  ): void {
     const { deviceId, deadlineAtMs, preparation } = run;
     const slot = slotKey(run);
-    const { goalId, key, prior } = this.readPriorForRun(run, slot);
+    const goalId = run.run?.goalId;
+    const key = keyFor(slot, goalId);
+    // A compatible legacy observation survived retainGoals, so the first stamped
+    // diagnostic can move it to the goal key without losing its stop.
+    const prior = this.observations.get(key) ?? this.observations.get(keyFor(slot, undefined));
     // A cold expired diagnostic has no live obligation or history run.
     if (!prior && nowMs >= deadlineAtMs) return;
     const before = prior?.evidence ?? EMPTY_DELIVERY_EVIDENCE;
     const elapsedMs = Math.max(0, nowMs - (prior?.observedAtMs ?? nowMs));
     const evidence = observeTaskDelivery(before, facts, nowMs, elapsedMs);
-    if (activeDeliveryCause(before) !== activeDeliveryCause(evidence)
-      || before.nonDelivery.kind !== evidence.nonDelivery.kind) {
-      emitDebug({ event: 'smart_task_delivery_blocker_changed', deviceId, deadlineAtMs,
-        before: activeDeliveryCause(before), after: activeDeliveryCause(evidence),
-        nonDelivery: evidence.nonDelivery.kind, facts });
-    }
-    if (goalId !== undefined && prior?.goalId === undefined) this.observations.delete(keyFor(slot, undefined));
-    this.observations.set(key, { deviceId, deadlineAtMs, preparation, evidence, observedAtMs: nowMs,
-      startedAtMs: prior?.startedAtMs ?? nowMs, goalId });
+    logEvidenceChange(run, facts, before, evidence);
+    if (goalId !== undefined) this.observations.delete(keyFor(slot, undefined));
+    const observed = { objectiveKind: run.objectiveKind, targetValue: run.evaluation.requestedTarget };
+    const checkpoint = { deviceId, deadlineAtMs, preparation, evidence, observedAtMs: nowMs,
+      startedAtMs: prior?.startedAtMs ?? nowMs, observed, run: run.run ?? prior?.run };
+    this.changed ||= checkpointChanged(prior, checkpoint);
+    this.observations.set(key, checkpoint);
   }
 }
 
-function hasSameGoalIdentity(observation: Observation, identity: GoalIdentity | undefined): boolean {
-  if (observation.goalId !== undefined) return identity?.id === observation.goalId;
+function restoreObservation(checkpoint: TaskDeliveryCheckpoint): Observation {
+  return { ...checkpoint, evidence: restoreDeliveryEvidence(checkpoint.evidence) };
+}
+
+function logEvidenceChange(
+  { deviceId, deadlineAtMs }: DeliveryDiagnostic, facts: TaskDeliveryFacts,
+  before: TaskDeliveryEvidence, current: TaskDeliveryEvidence,
+): void {
+  const priorCause = activeDeliveryCause(before);
+  const nextCause = activeDeliveryCause(current);
+  if (priorCause === nextCause && before.nonDelivery.kind === current.nonDelivery.kind) return;
+  emitDebug({
+    event: 'smart_task_delivery_blocker_changed', deviceId, deadlineAtMs, before: priorCause, after: nextCause,
+    nonDelivery: current.nonDelivery.kind, facts,
+  });
+}
+
+function checkpointChanged(prior: Observation | undefined, current: Observation): boolean {
+  return !prior || !sameJson(prior.observed, current.observed)
+    || prior.evidence.nonDelivery.kind !== current.evidence.nonDelivery.kind
+    || prior.evidence.energyIdle?.kind !== current.evidence.energyIdle?.kind
+    || prior.run?.historyRunId !== current.run?.historyRunId;
+}
+
+function hasSameGoalIdentity(
+  observation: Observation, identity: GoalIdentity | undefined, goalId = identity?.id,
+): boolean {
+  if (observation.run !== undefined) return goalId === observation.run.goalId;
   return identity === undefined
     || (observation.startedAtMs !== undefined && observation.startedAtMs >= identity.startsAtMs);
 }

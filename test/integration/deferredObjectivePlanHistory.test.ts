@@ -1,3 +1,4 @@
+import { TaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import { goalRunFor } from '../../lib/objectives/deferredObjectives/goalRun';
 import { mergeRecoveredEntries } from '../../lib/objectives/deferredObjectives/planHistoryEntries';
 import type { MeteredPricePeriod } from '../../packages/planner-types/src/priceHorizon';
@@ -16,7 +17,7 @@ import {
 import {
   appendRevisionLogIfNew,
   MAX_REVISIONS_PER_ENTRY,
-} from '../../lib/objectives/deferredObjectives/planHistoryV4Helpers';
+} from '../../lib/objectives/deferredObjectives/planHistoryRevisions';
 import type {
   DeferredObjectiveDiagnostic,
   DeferredObjectiveHorizonPlan,
@@ -44,13 +45,17 @@ import { testLogger } from '../utils/testLogger';
 class DeferredObjectivePlanHistoryRecorder extends PlanHistoryRecorder {
   private readonly delivery: DeviceDelivery;
 
-  private readonly evidence: PlanHistoryPersistDeps['deliveryEvidence'];
+  private readonly evidence: TaskDeliveryTracker;
 
   constructor(deps: PlanHistoryPersistDeps) {
     const delivery = new DeviceDelivery(everyReadingLive);
-    super({ ...deps, heldDelivery: (deviceId, nowMs) => delivery.heldInterval(deviceId, nowMs) });
+    const evidence = new TaskDeliveryTracker();
+    super({
+      ...deps, heldDelivery: (deviceId, nowMs) => delivery.heldInterval(deviceId, nowMs),
+      deliveryEvidence: evidence.getDeliveryEvidence,
+    });
     this.delivery = delivery;
-    this.evidence = deps.deliveryEvidence;
+    this.evidence = evidence;
   }
 
   override observe(
@@ -218,7 +223,6 @@ describe('goal-scoped history', () => {
     expect(recorder.getInProgressTrajectory(deviceId, { ...run, historyRunId: 'old' })).toBeNull();
     recorder.finalizeForUserChange(deviceId, 1000, 'abandoned', undefined, goal);
     expect(recorder.getInProgressTrajectory(deviceId, run)).toBeNull();
-    expect(recorder.hasObservedTask(deviceId, preparationGoal)).toBe(true);
     recorder.finalizeElapsedDeadline(deviceId, deadlineAtMs);
     expect(events).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ historyRunId: run.historyRunId }));
     expect(recorder.getUserHistoryEntries()).toHaveLength(1);
@@ -613,8 +617,6 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
         kind: 'temperature' as const, enabled: true, enforcement: 'soft' as const,
         targetTemperatureC: 65, deadlineAtMs,
       };
-      expect(recorder.hasObservedTask('dev', { ...objective, targetTemperatureC: 64 })).toBe(false);
-      expect(recorder.hasObservedTask('dev', objective)).toBe(true);
       const { completion } = assessTaskProgress(objective, {
         reasonCode: null, remainingUnits: 4, currentValue: 61, progressDirection: 'increasing',
       }, { kind: 'accepted', evidence: acceptedThermalCompletion.evidence });
@@ -647,7 +649,9 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
 
     it('consumes the saved run on clear before observation and starts a recreated task afresh', () => {
       const savedRun = saveCompletedRun().savedMeteredDelivery()[0]!;
-      const persisted = buildPersistDeps(undefined, [{ ...savedRun, deliveredKWh: 3 }]);
+      const persisted = buildPersistDeps(undefined, [{
+        ...savedRun, deliveredKWh: 3, capture: { ...savedRun.capture!, hasDeliveryContribution: true },
+      }]);
       const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
       recorder.finalizeForUserChange('dev', 3 * HOUR_MS, 'abandoned');
       recorder.flushIfDirty();
@@ -655,10 +659,6 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
         outcome: 'met', metAtMs: HOUR_MS, deliveredKWh: 3,
       });
       expect(persisted.savedMeteredDelivery()).toEqual([]);
-      expect(recorder.hasObservedTask('dev', {
-        kind: 'temperature', enforcement: 'soft', enabled: true,
-        targetTemperatureC: 65, deadlineAtMs,
-      })).toBe(false);
       observeTemperature(recorder, 4 * HOUR_MS, 55);
       observeTemperature(recorder, 5 * HOUR_MS, 66);
       recorder.observe([], deadlineAtMs, plans);
@@ -694,7 +694,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
 
     it('retains saved delivery when an expired goal has no new progress reading', () => {
       const savedRun = saveCompletedRun().savedMeteredDelivery()[0]!;
-      const persisted = buildPersistDeps(undefined, [{ ...savedRun, completion: undefined }]);
+      const persisted = buildPersistDeps(undefined, [{ ...savedRun, capture: undefined, completion: undefined }]);
       const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
       recorder.finalizeElapsedDeadline('dev', deadlineAtMs, {
         enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs,
@@ -723,9 +723,10 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       const persisted = saveCompletedRun();
       const recorder = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
       observeTemperature(recorder, 4 * HOUR_MS, 65, 60);
-      expect(finish(recorder, persisted)).toMatchObject({
+      finish(recorder, persisted);
+      expect(persisted.saved()?.entries).toContainEqual(expect.objectContaining({
         outcome: 'met', targetValue: 60, metAtMs: 4 * HOUR_MS,
-      });
+      }));
     });
 
     it('restores the saved time when the first diagnostic arrives after the deadline', () => {
@@ -1090,9 +1091,6 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
     ]);
 
     const recorder = new DeferredObjectivePlanHistoryRecorder(deps);
-    expect(recorder.hasObservedTask('dev', {
-      kind: 'temperature', enforcement: 'soft', enabled: true, targetTemperatureC: 65, deadlineAtMs,
-    })).toBe(false);
     recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs, currentValue: 65 })], 2 * HOUR_MS, plans);
     expect(recorder.getUserHistoryEntries()).toEqual([]);
     expect(ended).not.toHaveBeenCalled();
@@ -2681,6 +2679,50 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       expect(afterRestart.getUserHistoryEntries()).toEqual([]);
     });
 
+    it.each(['stamped', 'legacy'] as const)('archives a %s preparation that expired during a restart gap', (format) => {
+      const persisted = buildPersistDeps();
+      const startedAtMs = HOUR_MS;
+      const deadlineAtMs = 2 * HOUR_MS;
+      const bootAtMs = 3 * HOUR_MS;
+      const preparation = { scheduleId: 'morning', occurrenceKey: '1970-01-01|02:00', atMs: deadlineAtMs, mode: 'Home' };
+      const run = format === 'legacy' ? undefined : goalRunFor({
+        enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs, preparation,
+      });
+      const ended = vi.fn();
+      persisted.deps.endedBus.onEnded(ended);
+      const deps = { ...persisted.deps, getMeteredPricePeriods: () => quarterPrices(startedAtMs, [2]) };
+      const beforeRestart = new DeferredObjectivePlanHistoryRecorder(deps);
+      tick(beforeRestart, startedAtMs, deadlineAtMs, 2, { currentValue: 50, preparation, run });
+      const lastObservedAtMs = startedAtMs + 5 * 60_000;
+      tick(beforeRestart, lastObservedAtMs, deadlineAtMs, 2, { currentValue: 51, preparation, run });
+      expect(beforeRestart.flushIfDirty()).toBe(true);
+      const checkpoint = persisted.savedMeteredDelivery()[0]!;
+
+      const afterRestart = new DeferredObjectivePlanHistoryRecorder({
+        ...deps, offlineRecovery: { ...deps.offlineRecovery, bootAtMs },
+      });
+      afterRestart.observeTick([], bootAtMs, createEmptyActivePlans(), new Map());
+
+      const history = persisted.saved()!;
+      expect(history.entries).toEqual([expect.objectContaining({
+        preparation, run, outcome: 'missed', finalizedAtMs: bootAtMs, finalProgressValue: 51,
+        deliveredKWh: 1 / 6, totalCost: 1 / 3,
+        observedIntervals: [{ fromMs: startedAtMs, toMs: lastObservedAtMs }],
+      })]);
+      expect(persisted.savedMeteredDelivery()).toEqual([]);
+      expect(ended).not.toHaveBeenCalled();
+
+      const interruptedSave = buildPersistDeps(history, [checkpoint]);
+      const nextBoot = bootAtMs + 60_000;
+      const afterInterruptedSave = new DeferredObjectivePlanHistoryRecorder({
+        ...interruptedSave.deps,
+        offlineRecovery: { ...interruptedSave.deps.offlineRecovery, bootAtMs: nextBoot },
+      });
+      afterInterruptedSave.observeTick([], nextBoot, createEmptyActivePlans(), new Map());
+      expect(interruptedSave.saved()).toEqual(history);
+      expect(interruptedSave.savedMeteredDelivery()).toEqual([]);
+    });
+
     it('integrates a held reading across quarter prices and partial endpoints', () => {
       const baseMs = Date.UTC(2026, 9, 25, 0);
       const deadlineAtMs = baseMs + 35 * 60_000;
@@ -3138,6 +3180,28 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       expect(persisted.saved()!.entries[0]!.hourlyContributions).toEqual(savedDelivery.hourlyContributions);
     });
 
+    it('retains a restored run through missing diagnostics after a long restart gap', () => {
+      const persisted = buildPersistDeps();
+      const deadlineAtMs = 6 * HOUR_MS;
+      const beforeRestart = new DeferredObjectivePlanHistoryRecorder(persisted.deps);
+      tick(beforeRestart, 0, deadlineAtMs, 2);
+      tick(beforeRestart, 5 * 60_000, deadlineAtMs, 2);
+      expect(beforeRestart.flushIfDirty()).toBe(true);
+
+      const afterRestart = new DeferredObjectivePlanHistoryRecorder({
+        ...persisted.deps,
+        offlineRecovery: { ...persisted.deps.offlineRecovery, bootAtMs: 2 * HOUR_MS },
+      });
+      afterRestart.observe([], 2 * HOUR_MS, createEmptyActivePlans());
+      expect(afterRestart.getHistorySnapshot().entries).toEqual([]);
+
+      tick(afterRestart, 3 * HOUR_MS, deadlineAtMs, 0);
+      tick(afterRestart, deadlineAtMs, deadlineAtMs, 0);
+      expect(afterRestart.getHistorySnapshot().entries).toEqual([
+        expect.objectContaining({ outcome: 'missed', deliveredKWh: 1 / 6 }),
+      ]);
+    });
+
     it('finalizes restored metered delivery when the first post-restart tick is after the deadline', () => {
       const persisted = buildPersistDeps();
       const deadlineAtMs = 10 * 60_000;
@@ -3163,7 +3227,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       expect(persisted.saved()!.entries[0]).toMatchObject({
         outcome: 'missed',
         startedAtMs: 0,
-        observedIntervals: [{ fromMs: 11 * 60_000, toMs: 11 * 60_000 }],
+        observedIntervals: [{ fromMs: 0, toMs: 5 * 60_000 }, { fromMs: 11 * 60_000, toMs: 11 * 60_000 }],
       });
       expect(persisted.saved()!.entries[0]!.deliveredKWh).toBeCloseTo(1 / 6, 6);
       expect(persisted.savedMeteredDelivery()).toEqual([]);
@@ -3477,7 +3541,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       recovered = true;
       expect(recorder.flushIfDirty()).toBe(true);
       expect(savedMetered).toHaveLength(1);
-      expect(deps.deliveryEvidence.getDeliveryEvidence('dev', deadlineAtMs).energyIdle).toEqual({ kind: 'uncertain' });
+      expect(savedMetered[0]?.deliveryEvidence.energyIdle).toEqual({ kind: 'uncertain' });
       // The saved booking, captured when the hour began, replaces the live one.
       expect(savedMetered[0]).toMatchObject({ startedAtMs: H0, hourStartBookings: [{ atMs: H0, endsAtMs: (H0) + HOUR_MS, bookedKWh: 3 }] });
 

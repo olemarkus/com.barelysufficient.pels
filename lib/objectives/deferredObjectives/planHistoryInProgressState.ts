@@ -1,7 +1,5 @@
 import { EMPTY_DELIVERY_EVIDENCE } from './deliveryEvidence';
 import type { TaskDeliveryEvidence } from '../../../packages/contracts/src/taskDelivery';
-import { resolvedTrajectoryStatus } from './diagnosticTypes';
-import { hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import type { MeteredRunCommitment } from './planHistoryMeteredState';
 import type { TaskEvaluation } from './taskEvaluation';
 import type {
@@ -24,14 +22,18 @@ import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
 import {
   appendRevisionLogIfNew,
   captureRevisionSnapshot,
+  pickRicherSnapshot,
+} from './planHistoryRevisions';
+import {
   drainProgressSamples,
   recordProgressSample,
   seedProgressSamples,
-} from './planHistoryV4Helpers';
+} from './planHistoryProgressSamples';
 import { resolveRemainingEnergyKWh } from '../../../packages/shared-domain/src/energyQuantities';
 import { randomUUID } from 'node:crypto';
 import {
-  isTaskSatisfied, recordTaskCompletion, resolveTaskOutcome, type GoalEndReason, type RecordedTaskCompletion,
+  isTaskSatisfied, recordTaskCompletion, resolveTaskOutcome, TASK_PROGRESS_TOLERANCE,
+  type GoalEndReason, type RecordedTaskCompletion,
 } from './taskCompletion';
 import type { RunScope } from './goalRun';
 import { hasConfirmedDeadlineIdle } from './deviceIdleOutcome';
@@ -209,19 +211,10 @@ export const findPlanForRecord = (
   return matchesCommittedGoalRevision(plan, diagnostic) ? plan : undefined;
 };
 
-export const isPlannableStatus = (
-  status: ReturnType<typeof resolvedTrajectoryStatus>,
-): boolean => status !== undefined && status !== 'invalid';
-
-// Operational planning and completion determine which history update applies.
-export const rawHorizonStatus = (
-  diag: DeferredObjectiveDiagnostic,
-): ReturnType<typeof resolvedTrajectoryStatus> => {
-  const { evaluation } = diag;
-  if (evaluation.planning.kind === 'allocated') return evaluation.planning.plan.status;
-  if (isTaskSatisfied(evaluation.completion)) return 'satisfied';
-  return undefined;
-};
+function hasPlannableObservation({ evaluation }: DeferredObjectiveDiagnostic): boolean {
+  const { planning, completion } = evaluation;
+  return planning.kind === 'allocated' ? planning.plan.status !== 'invalid' : isTaskSatisfied(completion);
+}
 
 const usesDeadlineReserve = (diag: DeferredObjectiveDiagnostic): boolean => (
   diag.evaluation.planning.kind === 'allocated' && diag.evaluation.planning.plan.usesDeadlineReserve
@@ -250,20 +243,6 @@ const extendIntervals = (
     return [...intervals.slice(0, -1), { fromMs: last.fromMs, toMs: nowMs }];
   }
   return [...intervals, { fromMs: nowMs, toMs: nowMs }];
-};
-
-// Returns whichever snapshot has the richer schedule (more hours with energy; a 0 kWh
-// booking promises nothing). Ties keep the existing snapshot so we don't churn
-// identity on byte-equivalent schedules. `null` always loses to a real snapshot.
-const pickRicherSnapshot = (
-  current: DeferredObjectivePlanHistoryRevisionSnapshot | null,
-  candidate: DeferredObjectivePlanHistoryRevisionSnapshot | null,
-): DeferredObjectivePlanHistoryRevisionSnapshot | null => {
-  if (!candidate) return current;
-  if (!current) return candidate;
-  return hoursWithPlannedEnergy(candidate.hours).length > hoursWithPlannedEnergy(current.hours).length
-    ? candidate
-    : current;
 };
 
 // One reading of "what does this run need?", shared by the initial seed and the
@@ -386,25 +365,6 @@ const refreshPlanSnapshots = (
 };
 
 
-// Back-fill `startProgressValue` from the first cycle that actually carries a
-// fresh reading. `startRecord` stamps it from the first diagnostic the
-// recorder sees, but Homey SDK reads can
-// transiently fail (per `feedback_homey_sdk_unreliable` — see
-// `notes/smart-task-ui/README.md` for the live-walk regression), so a run
-// that starts with `currentValue: null` would otherwise carry that null all
-// the way to finalization. The history
-// formatter (`packages/shared-domain/src/deferredPlanHistory.ts`) returns
-// `null` for the progress line when the start value is null, hiding the
-// run from the past-tasks list. Adopting the first *trustworthy* reading
-// (`captureTrustedProgress`, not a stale/invalid one) keeps "start"
-// semantically meaning "first trustworthy observed progress" rather than
-// "snapshot at create-time, even if it was missing or stale". Once set, the
-// value is sticky — later cycles must not overwrite it.
-const backfillStartProgress = (
-  record: InProgressRecord,
-  diag: DeferredObjectiveDiagnostic,
-): number | null => record.startProgressValue ?? captureTrustedProgress(diag);
-
 // The run's committed mean requirement, filled on the FIRST cycle the producer
 // can state it and frozen thereafter.
 //
@@ -463,15 +423,6 @@ const backfillCommitment = (
   return resolved.kind === 'known' ? resolved : commitment;
 };
 
-// How far a resumed run's progress may move toward its target before a
-// requirement stated after the restart could be a remainder: a single sensor
-// tick is not progress. Owned here, by the restart gate.
-const RESTART_PROGRESS_DEADBAND: Record<DeferredObjectiveSettingsKind, number> = {
-  temperature: 0.5,
-  ev_soc: 1,
-  energy: 0.1,
-};
-
 // Has a run resumed while learning made progress since it started? Compares
 // the start progress saved before the restart with this cycle's trusted
 // reading. "Moved" is progress in the task's direction of at least the
@@ -485,7 +436,7 @@ const hasMovedSinceResumedStart = (
 ): boolean => {
   const change = progress.value - startProgressValue;
   const towardTarget = progress.direction === 'increasing' ? change : -change;
-  return towardTarget >= RESTART_PROGRESS_DEADBAND[kind];
+  return towardTarget >= TASK_PROGRESS_TOLERANCE[kind];
 };
 
 
@@ -495,15 +446,12 @@ export const mergeRecord = (
   nowMs: number,
   plan: DeferredObjectiveActivePlanV1 | undefined,
 ): InProgressRecord => {
+  const plannable = hasPlannableObservation(diag);
   return {
-    ...record,
+    ...refreshRecordCompletion(record, diag.evaluation, nowMs),
     deviceName: diag.deviceName ?? record.deviceName,
-    startProgressValue: backfillStartProgress(record, diag),
-    commitment: backfillCommitment(record, diag),
-    ...recordTaskCompletion(record, diag.evaluation.completion, diag.evaluation.progress, nowMs),
-    usedDeadlineReserve: record.usedDeadlineReserve || usesDeadlineReserve(diag),
-    observedIntervals: extendIntervals(record.observedIntervals, nowMs),
-    progressSamples: recordProgressSample(record.progressSamples, diag.evaluation, nowMs),
+    commitment: plannable ? backfillCommitment(record, diag) : record.commitment,
+    usedDeadlineReserve: record.usedDeadlineReserve || (plannable && usesDeadlineReserve(diag)),
     ...refreshPlanSnapshots(record, plan),
   };
 };
@@ -520,17 +468,6 @@ export const refreshRecordCompletion = (
     ?? (evaluation.progress.kind === 'known' ? evaluation.progress.value : null),
   observedIntervals: extendIntervals(record.observedIntervals, nowMs),
   progressSamples: recordProgressSample(record.progressSamples, evaluation, nowMs),
-});
-
-export const recordNonPlannableTick = (
-  record: InProgressRecord,
-  diag: DeferredObjectiveDiagnostic,
-  nowMs: number,
-  plan: DeferredObjectiveActivePlanV1 | undefined,
-): InProgressRecord => ({
-  ...refreshRecordCompletion(record, diag.evaluation, nowMs),
-  deviceName: diag.deviceName ?? record.deviceName,
-  ...refreshPlanSnapshots(record, plan),
 });
 
 // The finalized run, resolved like the API resolves a stored row: the device

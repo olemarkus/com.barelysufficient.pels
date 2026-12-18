@@ -6,7 +6,7 @@
 // "original" requirement the miss attribution compared delivery against was
 // really the energy still outstanding at the end. Each snapshot now carries its
 // own revision's figure, captured here alongside `energyNeededKWh`.
-import { captureRevisionSnapshot } from '../../lib/objectives/deferredObjectives/planHistoryV4Helpers';
+import { captureRevisionSnapshot } from '../../lib/objectives/deferredObjectives/planHistoryRevisions';
 import type { DeferredObjectiveActivePlanRevisionV1 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 
 const HOUR_MS = 60 * 60 * 1000;

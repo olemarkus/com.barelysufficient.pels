@@ -9,7 +9,7 @@ import {
   rebucketProgressSamples,
   recordProgressSample,
   seedProgressSamples,
-} from '../../lib/objectives/deferredObjectives/planHistoryV4Helpers';
+} from '../../lib/objectives/deferredObjectives/planHistoryProgressSamples';
 import {
   mergeRecord,
   refreshRecordCompletion,

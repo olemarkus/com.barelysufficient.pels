@@ -8,7 +8,7 @@ import type { RecordedDevicePlans } from './deviceCommitment';
 import type { ObjectiveDeviceSource } from '../types';
 import { getDebugEmitter, isDebugTopicEnabled } from '../../logging/logger';
 import type { EnergyTaskDeliveryTracker } from './energyDelivery';
-import type { DeviceDeliveryIntervals } from './deviceDelivery';
+import type { TaskDeliveryIntervals } from './deviceDelivery';
 import {
   buildDeferredObjectiveTaskResults,
   emitDeferredObjectiveDiagnostics,
@@ -119,7 +119,7 @@ export type DeferredObjectiveLifecycleEmitterDeps = {
     diagnostics: DeferredObjectiveDiagnostic[],
     nowMs: number,
     activePlans: RecordedDevicePlans,
-    intervals: DeviceDeliveryIntervals,
+    intervals: TaskDeliveryIntervals,
   ) => void;
   /**
    * Active-plan commitment RECORD. Settles replan revisions on the clock — the
@@ -193,6 +193,7 @@ export class DeferredObjectiveLifecycleEmitter {
     let diagnostics = recordGoalCompletion(reports, settings, snapshot.preparationGoals);
 
     this.observeDeliveryEvidence(diagnostics, nowMs);
+    this.deps.energyDelivery.flushEvidenceIfChanged();
 
     // Plan-history record, using this tick's (pre-write) snapshot.
     this.deps.observeDeferredObjectivePlanHistory(diagnostics, nowMs, snapshot.activePlans, intervals);

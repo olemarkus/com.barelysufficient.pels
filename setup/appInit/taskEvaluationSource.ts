@@ -12,7 +12,6 @@ import {
 import {
   requireDeferredObjectiveActivePlanRecorder,
   requireDeferredObjectiveEnergyDelivery,
-  requireDeferredObjectivePlanHistoryRecorder,
 } from './deferredRecorders';
 import { resolveSmartTaskDeviceExclusion } from './smartTaskHomeScope';
 import { readScheduledPowerLimits } from './scheduledPowerLimits';
@@ -80,7 +79,7 @@ export const buildTaskEvaluationSource = (
   // single-home behavior.
   resolveDeviceExclusion: (deviceId) => resolveSmartTaskDeviceExclusion(ctx, deviceId),
   hasObservedTask: (deviceId, objective) => (
-    requireDeferredObjectivePlanHistoryRecorder(ctx).hasObservedTask(deviceId, objective)
+    requireDeferredObjectiveEnergyDelivery(ctx).deliveryEvidence.hasObservedTask(deviceId, objective)
   ),
   getStallClassification: (deviceId) => requirePlanService(ctx).getStallEvidence(deviceId),
   // The count the lifecycle clock books, read lazily: the tracker is built

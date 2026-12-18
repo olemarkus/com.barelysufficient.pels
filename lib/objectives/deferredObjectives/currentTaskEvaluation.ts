@@ -10,7 +10,7 @@ import type { DeliveredEnergyReader } from './energyDelivery';
 import { inactiveTaskEvaluation, type TaskEvaluation } from './taskEvaluation';
 import { buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
 
-/** Undefined means history has not observed this exact obligation, including its kind. */
+/** Undefined means the lifecycle has not observed this exact obligation. */
 export type CurrentTaskEvaluationReader = (
   deviceId: string,
   objective: StoredObjectiveEntry,
@@ -29,7 +29,7 @@ export const createCurrentTaskEvaluationReader = (deps: CurrentTaskEvaluationDep
   deviceId, objective,
 ) => {
   // A retained run may belong to an older obligation after an unreadable clear.
-  // No exact history task means there is no completion snapshot to refresh.
+  // A completion refresh requires an exact observed obligation.
   if (!deps.hasObservedTask(deviceId, objective)) return undefined;
   const device = resolveObjectiveDeviceInputs(deps.getDevices(), deps.getThermalDirection)
     .find((candidate) => candidate.id === deviceId);

@@ -7,7 +7,15 @@ export type DeliveryWindow = {
 
 /** A covered span of physical draw. Known zero is a valid observation. */
 export type DeviceDeliveryInterval = DeliveryWindow & { drawKw: number; creditable: boolean };
+export type TaskDeliveryIntervals = ReadonlyMap<string, DeviceDeliveryInterval & {
+  /** The accepted subspan for each energy goal on the device. */
+  credits?: ReadonlyMap<string, DeviceDeliveryInterval>;
+}>;
 export type DeviceDeliveryIntervals = ReadonlyMap<string, DeviceDeliveryInterval>;
+
+export const deliveryCreditKey = (deadlineAtMs: number, goalId: string | undefined): string => (
+  JSON.stringify([deadlineAtMs, goalId])
+);
 
 export type DeviceDraw = { id: string; currentDrawKw: number };
 export type DrawCoverageReader = (deviceId: string, sinceMs: number) => boolean;
@@ -72,6 +80,6 @@ export function clipDeviceDelivery(
   return startsAtMs < endsAtMs ? { ...interval, startsAtMs, endsAtMs } : undefined;
 }
 
-export const deliveredEnergyKWh = (interval: DeviceDeliveryInterval): number => (
-  interval.drawKw * ((interval.endsAtMs - interval.startsAtMs) / HOUR_MS)
-);
+export const deliveredEnergyKWh = (
+  interval: DeviceDeliveryInterval, window: DeliveryWindow = interval,
+): number => interval.drawKw * ((window.endsAtMs - window.startsAtMs) / HOUR_MS);

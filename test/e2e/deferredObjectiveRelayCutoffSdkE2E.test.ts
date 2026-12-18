@@ -30,7 +30,7 @@ const readRelayEnergyPlan = async () => {
 };
 
 /** A managed 2 kW relay water heater with a 6 kWh smart task due at DEADLINE_MS. */
-const startHeaterTask = async (params: { heaterOn: boolean; heldOff?: boolean }) => {
+const startHeaterTask = async (params: { heaterOn: boolean; heldOff?: boolean; deadlineAtMs?: number }) => {
   const heater = new MockDevice(DEVICE_ID, 'Relay water heater', ['onoff', 'measure_power'], 'socket');
   heater.setSettings({ load: 2_000 });
   await heater.setCapabilityValue('onoff', params.heaterOn);
@@ -54,7 +54,8 @@ const startHeaterTask = async (params: { heaterOn: boolean; heldOff?: boolean })
   }
   seedHourlyFlowPricesForTests(Date.UTC(2026, 0, 1), Array.from({ length: 24 }, () => 10));
   settings.set(`deferred_objective.${DEVICE_ID}`, {
-    enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 6, deadlineAtMs: DEADLINE_MS,
+    enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 6,
+    deadlineAtMs: params.deadlineAtMs ?? DEADLINE_MS,
   });
   let wholeHomeW = params.heaterOn ? 2_500 : 500;
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
@@ -158,6 +159,30 @@ describe('relay energy cutoff through Homey SDK and the real control owner', () 
     expect(JSON.stringify(history.entriesByDeviceId[DEVICE_ID][0].deliveryExplanation)).not.toContain('capacity_limited');
     expect(mockHomeyInstance.flow._triggerCardTriggers.deadline_ended?.[0]?.tokens)
       .toMatchObject({ outcome, shortfall_known: true });
+  });
+
+  it.each([false, true])('records the same shortfall after a quiet interval (restart: %s)', async (restart) => {
+    const deadlineAtMs = START_MS + 30 * 60_000;
+    const { heater, app, setWholeHomeW } = await startHeaterTask({ heaterOn: true, deadlineAtMs });
+    await pump(2);
+    setWholeHomeW(500);
+    await heater.setCapabilityValue('measure_power', 0);
+    await api.ui_refresh_devices({ homey: mockHomeyInstance as never });
+    await pump(1);
+    const before = (await readRelayEnergyPlan()).deliveredKWh;
+    expect(before).toBeGreaterThan(0);
+
+    if (restart) {
+      await app.onUninit();
+      await createApp().onInit();
+      await drainPending();
+    }
+    await pump(Math.ceil((deadlineAtMs - Date.now()) / 60_000) + 1);
+    const history = await api.ui_deferred_objective_history({ homey: mockHomeyInstance as never });
+    const entry = history.entriesByDeviceId[DEVICE_ID]?.[0];
+    expect(entry).toMatchObject({ outcome: 'device_idle', startProgressValue: 0 });
+    expect(entry?.finalProgressValue).toBeCloseTo(before, 8);
+    expect(entry?.deliveredKWh).toBeCloseTo(before, 8);
   });
 
   it('ends a run as device idle when a brief hold at its start precedes the cut-off', async () => {

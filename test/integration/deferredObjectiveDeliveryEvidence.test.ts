@@ -19,6 +19,7 @@ import {
 import { DeferredObjectivePlanHistoryRecorder, type PlanHistoryLoadResult } from '../../lib/objectives/deferredObjectives/planHistory';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
+import type { TaskDeliveryCheckpoint } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { buildFixtureDiagnostics, SERVING_LANE } from '../helpers/taskEvaluationFixture';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
@@ -117,6 +118,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
   let persistedHistory: PlanHistoryLoadResult = {
     snapshot: { version: 7, entries: [] }, persistenceSafe: true, meteredDeliveryStates: [],
   };
+  let persistedEvidence: readonly TaskDeliveryCheckpoint[] = [];
   let persistedActive: DeferredObjectiveActivePlansV2 | null = null;
   let devices: Device[] = [];
   let reported: DeferredObjectiveDiagnostic[] = [];
@@ -140,7 +142,10 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
     },
   };
   const restart = () => {
-    energy = new EnergyTaskDeliveryTracker(energyStore, () => true);
+    energy = new EnergyTaskDeliveryTracker(energyStore, () => true, undefined, {
+      read: () => persistedEvidence,
+      write: (states) => { persistedEvidence = states; },
+    });
     active = new DeferredObjectiveActivePlanRecorder({
       load: () => persistedActive, save: (value) => { persistedActive = value; return true; },
       onRevisionWritten: (event) => { revisionEvents.push(event); },
@@ -148,7 +153,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
     history = new DeferredObjectivePlanHistoryRecorder({
       ...inertPlanHistoryDeps(),
       getLiveDrawAt: (deviceId) => devices.find((entry) => entry.id === deviceId)?.currentDrawKw ?? null,
-      deliveryEvidence: energy.deliveryEvidence,
+      deliveryEvidence: energy.deliveryEvidence.getDeliveryEvidence,
       load: () => persistedHistory,
       save: (snapshot, meteredDeliveryStates) => {
         persistedHistory = JSON.parse(JSON.stringify({ snapshot, meteredDeliveryStates, persistenceSafe: true }));
@@ -255,6 +260,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
     delivered: () => energy.getDeliveredKWh(HIGH_ID, DEADLINE_MS),
     archive: () => history.getHistorySnapshot(),
     persisted: () => persistedHistory,
+    checkpoint: (deviceId: string) => persistedEvidence.find((row) => row.deviceId === deviceId),
   };
 };
 const task = (diagnostics: DeferredObjectiveDiagnostic[], id: string) => {
@@ -495,7 +501,7 @@ describe('task delivery evidence at the device boundary', () => {
     expect(flips()).toEqual(['at_risk', 'on_track']);
   });
 
-  it('keeps a stop across a restart, in a form older builds can read, and re-tests before freeing the room', () => {
+  it('keeps a stop across a restart and re-tests before freeing the room', () => {
     const scenario = createScenario(claimedEnergySettings());
     const observed = (atMs: number, kw: number) => [charger(60, 80, kw, atMs)];
     scenario.tick(START_MS, observed(START_MS, 2));
@@ -505,8 +511,7 @@ describe('task delivery evidence at the device boundary', () => {
     scenario.setPlanDecision({ kind: 'restricted', cause: 'capacity_limited' });
     scenario.tick(START_MS + 20 * MIN_MS, observed(START_MS + 20 * MIN_MS, 0));
     expect(scenario.evidence().nonDelivery.kind).toBe('stopped');
-    expect(scenario.persisted().meteredDeliveryStates.find((row) => row.deviceId === HIGH_ID)
-      ?.deliveryEvidence.nonDelivery.kind).toBe('confirmed');
+    expect(scenario.checkpoint(HIGH_ID)?.evidence.nonDelivery.kind).toBe('stopped');
 
     scenario.restart();
     expect(scenario.evidence().nonDelivery.kind).toBe('stopped');

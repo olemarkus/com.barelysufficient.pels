@@ -1,18 +1,22 @@
-import type { DeferredObjectivePlanHistoryRecord } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
+import type { DeferredObjectivePlanHistoryHourlyContribution, DeferredObjectivePlanHistoryRecord,
+  ResolvedDeferredObjectivePlanHistoryEntry } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import type {
   DeferredObjectiveActivePlanTrajectory,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { historyKey, type GoalRun, type RunScope } from './goalRun';
 import { mergeHourStartBookings } from './planHistoryHourStartBookings';
-import { appendHourlyContribution, drainProgressSamples } from './planHistoryV4Helpers';
+import { drainProgressSamples } from './planHistoryProgressSamples';
+import {
+  resolveDeferredPlanHistoryMissAttribution,
+} from '../../../packages/shared-domain/src/deferredPlanHistoryAttribution';
 import { samePreparationOrigin } from './activePlanSignature';
 import type { InProgressRecord } from './planHistoryInProgressState';
 
 export const readUserTaskTrajectory = (
-  entries: Iterable<InProgressRecord>, deviceId: string, run?: GoalRun,
+  entries: Iterable<InProgressRecord | { version: 1 }>, deviceId: string, run?: GoalRun,
 ): DeferredObjectiveActivePlanTrajectory | null => {
   for (const record of entries) {
-    if (record.deviceId !== deviceId || record.preparation !== undefined) continue;
+    if ('version' in record || record.deviceId !== deviceId || record.preparation !== undefined) continue;
     if (record.run?.goalId !== run?.goalId || record.run?.historyRunId !== run?.historyRunId) continue;
     return {
       startProgressValue: record.startProgressValue,
@@ -130,3 +134,49 @@ export const mergeRecoveredEntries = (
   return merged;
 };
 /* eslint-enable functional/immutable-data */
+
+// Aggregate measured delivery within the same source price interval. A source
+// correction keeps the energy-weighted paid price, so the strip and total cost
+// describe the same measurements rather than repricing earlier consumption.
+export const appendHourlyContribution = (
+  list: readonly DeferredObjectivePlanHistoryHourlyContribution[],
+  next: DeferredObjectivePlanHistoryHourlyContribution,
+): DeferredObjectivePlanHistoryHourlyContribution[] => {
+  const existingIndex = list.findIndex((entry) => entry.atMs === next.atMs && entry.endsAtMs === next.endsAtMs);
+  const existing = existingIndex === -1 ? undefined : list[existingIndex];
+  if (existing === undefined) {
+    return [...list, next];
+  }
+  const merged: DeferredObjectivePlanHistoryHourlyContribution = {
+    atMs: next.atMs,
+    endsAtMs: next.endsAtMs,
+    deliveredKWh: existing.deliveredKWh + next.deliveredKWh,
+    priceValue: existing.deliveredKWh + next.deliveredKWh > 0
+      ? (existing.deliveredKWh * existing.priceValue + next.deliveredKWh * next.priceValue)
+        / (existing.deliveredKWh + next.deliveredKWh)
+      : next.priceValue,
+    tone: next.tone,
+  };
+  return list.map((entry, index) => (index === existingIndex ? merged : entry));
+};
+
+// The archived entry drives both the displayed attribution and this event.
+export const buildFinalizedAttributionEvent = (
+  entry: ResolvedDeferredObjectivePlanHistoryEntry,
+): Record<string, unknown> => {
+  const attribution = resolveDeferredPlanHistoryMissAttribution(entry);
+  return {
+    event: 'deferred_objective_history_finalized',
+    deviceId: entry.deviceId,
+    objectiveKind: entry.objectiveKind,
+    outcome: entry.outcome,
+    missCause: attribution.cause,
+    plannedKWh: attribution.plannedKWh,
+    deliveredKWh: attribution.deliveredKWh,
+    planningSpeedKw: attribution.planningSpeedKw,
+    rateConfidence: attribution.rateConfidence,
+    acceptedSamples: attribution.acceptedSamples,
+    dailyBudgetExhaustedBucketCount: attribution.dailyBudgetExhaustedBucketCount,
+    contributingCauses: attribution.contributors,
+  };
+};
