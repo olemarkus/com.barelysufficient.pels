@@ -57,12 +57,12 @@ import {
 import { getActiveDailyBudgetKWh, setActiveDailyBudgetChangeListener } from './activeDailyBudget.ts';
 import { renderSolarUsageSection } from './solarUsageSection.ts';
 import {
-  formatDayFirstInTimeZone,
   getDateKeyInTimeZone,
   getDateKeyStartMs,
   getWeekStartInTimeZone,
   shiftDateKey,
 } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatDayFirstInTimeZone } from './zonedDateFormat.ts';
 import {
   buildDailyHistory,
   buildHourlyPattern,

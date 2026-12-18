@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatDayFirstInTimeZone } from '../../packages/shared-domain/src/utils/dateUtils';
+import { formatDayFirstInTimeZone } from '../src/ui/zonedDateFormat.ts';
 
 // The one day-first ("Fri 15 May") English-pinned Usage-tab date grammar. The
-// copy-sweep's own goal — one day-first grammar across every Usage-tab date
-// label — stayed only partly met because the week-chart, solar-row, and
+// copy-sweep's own goal, one day-first grammar across every Usage-tab date
+// label, stayed only partly met because the week-chart, solar-row, and
 // daily-history producers formatted with a default-locale formatter; CI ran
 // green through the gap because nothing pinned the grammar. This pins the
 // shared helper all six routes now share.

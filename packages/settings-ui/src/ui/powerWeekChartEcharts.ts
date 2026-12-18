@@ -16,11 +16,11 @@ import {
   type ChartReadoutHandle,
 } from './chartReadout.ts';
 import {
-  formatDayFirstInTimeZone,
   getDateKeyInTimeZone,
   getDateKeyStartMs,
   shiftDateKey,
 } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatDayFirstInTimeZone } from './zonedDateFormat.ts';
 import type { UsageDayEntry } from './usageDayView.ts';
 
 type PowerUsageEntry = UsageDayEntry;

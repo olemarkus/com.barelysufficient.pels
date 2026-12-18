@@ -3,7 +3,8 @@ import type { ContinuousBatteryPlanConfig } from '../../../../contracts/src/cont
 import type { BatteryChargeDeadline, BatteryPriceScheduleRead } from '../../../../contracts/src/batteryPriceSchedule.ts';
 import { scheduleInstant } from '../../../../shared-domain/src/scheduleTime.ts';
 import { parseContinuousBatteryPlanConfig } from '../../../../shared-domain/src/settings/continuousBatteryPlan.ts';
-import { formatTimeInTimeZone, getDateKeyInTimeZone, shiftDateKey } from '../../../../shared-domain/src/utils/dateUtils.ts';
+import { getDateKeyInTimeZone, shiftDateKey } from '../../../../shared-domain/src/utils/dateUtils.ts';
+import { formatTimeInTimeZone } from '../zonedDateFormat.ts';
 import type { ContinuousBatteryPlanProps } from './ContinuousBatteryPlan.tsx';
 import { MdDecimalField, MdFilledButton, MdFilledTextField, MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
 

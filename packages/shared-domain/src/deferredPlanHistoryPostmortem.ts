@@ -445,8 +445,8 @@ const resolveAbandonedPostmortem = (
  * has a sentence to render — the panic visitor lands on a page that says
  * *something* about why, even when the schema can't fully recover the cause.
  *
- * `timeZone` is supplied by the caller (UI layer) so this stays free of any
- * runtime locale/Date helpers beyond `formatTimeInTimeZone`.
+ * `timeZone` is supplied by the caller (UI layer). Clock times come from
+ * `formatClockTime`, built from zoned parts, so this needs no locale helper.
  *
  * Lives in shared-domain so structured log breadcrumbs and the history-detail
  * hero render the same sentence (per `feedback_ui_text_shared_with_logs.md`).

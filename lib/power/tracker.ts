@@ -272,9 +272,8 @@ const pruneDailyTotals = (
   return next;
 };
 function resolveDayHourKey(date: Date, timeZone: string): { dateKey: string; hourOfDay: number } {
-  // Call getZonedParts once — each call allocates an Intl.DateTimeFormat; avoid the
-  // double allocation that would result from calling getDateKeyInTimeZone + getZonedParts
-  // separately (getDateKeyInTimeZone already calls getZonedParts internally).
+  // Call getZonedParts once: getDateKeyInTimeZone + getZonedParts would resolve the
+  // same zoned parts twice (getDateKeyInTimeZone already calls getZonedParts internally).
   const { year, month, day, hour } = getZonedParts(date, timeZone);
   const yyyy = year.toString().padStart(4, '0');
   const mm = month.toString().padStart(2, '0');

@@ -32,6 +32,7 @@ export const readZoneOffsetsFrom = (source: ZoneOffsetSource): void => {
 const getZonedPartsFormatter = (timeZone: string): Intl.DateTimeFormat => {
     const cached = zonedPartsFormatterByTimezone.get(timeZone);
     if (cached) return cached;
+    // eslint-disable-next-line no-restricted-globals -- fallback when no offset source answers (browser, refused zone)
     const formatter = new Intl.DateTimeFormat('en-US', {
         timeZone,
         year: 'numeric',
@@ -50,6 +51,7 @@ const getZonedPartsFormatter = (timeZone: string): Intl.DateTimeFormat => {
 const getOffsetFormatter = (timeZone: string): Intl.DateTimeFormat => {
     const cached = offsetFormatterByTimezone.get(timeZone);
     if (cached) return cached;
+    // eslint-disable-next-line no-restricted-globals -- fallback when no offset source answers (browser, refused zone)
     const formatter = new Intl.DateTimeFormat('en-US', {
         timeZone,
         timeZoneName: 'shortOffset',
@@ -286,29 +288,6 @@ export function getMonthStartInTimeZone(date: Date, timeZone: string): number {
     const { year, month } = getZonedParts(date, timeZone);
     const monthStartDate = new Date(Date.UTC(year, month - 1, 1));
     return getStartOfDayInTimeZone(monthStartDate, timeZone);
-}
-
-export function formatDateInTimeZone(date: Date, options: Intl.DateTimeFormatOptions, timeZone: string): string {
-    return date.toLocaleDateString([], { timeZone, ...options });
-}
-
-// The one day-first ("Fri 15 May", "1–15 May") English-pinned date grammar for
-// every user-facing Usage-tab date label. Pinned to en-GB so a month-first
-// default locale (en-US on CI) can never flip it to "May 15" — one grammar
-// across the week chart, solar rows, daily-history axis, hourly-pattern range,
-// week range, and day header. Deliberately distinct from `formatDateInTimeZone`
-// (default-locale), which the deferred-plan history archive keeps for its own
-// locale handling — do not route those callers here.
-export function formatDayFirstInTimeZone(
-    date: Date,
-    options: Intl.DateTimeFormatOptions,
-    timeZone: string,
-): string {
-    return new Intl.DateTimeFormat('en-GB', { timeZone, ...options }).format(date);
-}
-
-export function formatTimeInTimeZone(date: Date, options: Intl.DateTimeFormatOptions, timeZone: string): string {
-    return date.toLocaleTimeString([], { timeZone, ...options });
 }
 
 export function getNextLocalDayStartUtcMs(dayStartUtcMs: number, timeZone: string): number {

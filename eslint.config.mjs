@@ -266,6 +266,10 @@ const tsxSizeCeilingBlocks = Object.entries(TSX_SIZE_CEILINGS).map(([file, ceili
   },
 }));
 
+const INTL_IN_APP_PROCESS_MESSAGE = 'Loads locale data into the app process. Build dates from getZonedParts '
+  + 'with the labels in packages/shared-domain/src/utils/dateLabels.ts; sort with '
+  + 'packages/shared-domain/src/textOrder.ts.';
+
 export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
@@ -550,8 +554,10 @@ export default tseslint.config(
     },
   },
   // The app process must not load the runtime's collation and locale data: the
-  // first locale-aware string call keeps it resident for the life of the app.
-  // The settings UI runs in the browser, where that cost does not apply.
+  // first locale-aware string or date call (any `Intl` use, `toLocale*`) keeps
+  // it resident for the life of the app. Type positions such as
+  // `Intl.DateTimeFormatOptions` are not reported. The settings UI runs in the
+  // browser, where that cost does not apply.
   {
     files: [
       'app.ts', 'api.ts', 'lib/**/*.ts', 'setup/**/*.ts', 'flowCards/**/*.ts', 'drivers/**/*.ts',
@@ -559,11 +565,18 @@ export default tseslint.config(
     ],
     ignores: ['**/*.test.ts', 'widgets/*/src/public/**/*.ts'],
     rules: {
-      'no-restricted-properties': ['error', ...['localeCompare', 'toLocaleLowerCase', 'toLocaleUpperCase'].map((property) => ({
-        property,
-        message: 'Loads locale data into the app process. Use the comparators in '
-          + 'packages/shared-domain/src/textOrder.ts, or toLowerCase()/toUpperCase().',
-      }))],
+      'no-restricted-properties': ['error',
+        ...['localeCompare', 'toLocaleLowerCase', 'toLocaleUpperCase'].map((property) => ({
+          property,
+          message: 'Loads locale data into the app process. Use the comparators in '
+            + 'packages/shared-domain/src/textOrder.ts, or toLowerCase()/toUpperCase().',
+        })),
+        ...['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'].map((property) => ({
+          property,
+          message: INTL_IN_APP_PROCESS_MESSAGE,
+        })),
+      ],
+      'no-restricted-globals': ['error', { name: 'Intl', message: INTL_IN_APP_PROCESS_MESSAGE }],
     },
   },
   // The two files that legitimately hold the transport CLASS: the composition

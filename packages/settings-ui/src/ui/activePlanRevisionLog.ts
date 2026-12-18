@@ -22,7 +22,7 @@ import type { DeferredObjectiveSettingsKind } from '../../../contracts/src/defer
 import {
   resolveRevisionReason, type RevisionReasonDisambiguation,
 } from '../../../shared-domain/src/smartTaskCopy/revisionReasons.ts';
-import { formatTimeInTimeZone } from '../../../shared-domain/src/utils/dateUtils.ts';
+import { formatTimeInTimeZone } from './zonedDateFormat.ts';
 import { hoursWithPlannedEnergy } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 
 // Resolved shape of a single row in the live-plan revision panel. Mirrors
