@@ -37,10 +37,9 @@ export function bindMainObservedTemperatureModeUpdates(
   isDeviceLimited: (deviceId: string) => boolean,
 ): ObservedTemperatureModeUpdates {
   const { ctx, handles } = deps;
-  const readPreparedTemperatureC: AppServiceWiringDeps['readPreparedTemperatureC'] = (deviceId) => {
-    if (handles.userObjectives?.kind === 'legacy') return deps.readPreparedTemperatureC(deviceId);
-    return handles.modePreparationGoals?.readFixedStartTargets(ctx.getNow().getTime()).get(deviceId)?.targetC ?? null;
-  };
+  const readPreparedTemperatureC = (deviceId: string): number | null => (
+    handles.modePreparationGoals?.readFixedStartTargets(ctx.getNow().getTime()).get(deviceId)?.targetC ?? null
+  );
   return createObservedTemperatureModeUpdates(
     deps.ctx, deps.resolveOperatingModeForDevice, () => deps.handles.homeRuntimeRegistry?.getLiveBundles() ?? [],
     isDeviceLimited, bindPreparedTemperatureAuthorization(

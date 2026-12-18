@@ -153,7 +153,7 @@ export type TaskEvaluationState = Readonly<{
 // per-cycle inputs they hand `captureTaskInputs`.
 export type TaskEvaluationSource = TaskEvaluationReaders & {
   evSmartTaskSettings: (deviceId: string) => EvSmartTaskSettings | undefined;
-  readPreparationGoals: (nowMs: number) => TaskEvaluationSnapshot['preparationGoals'] | 'legacy';
+  readPreparationGoals: (nowMs: number) => TaskEvaluationSnapshot['preparationGoals'];
   isCurrentPreparation: (
     origin: import('../../../packages/contracts/src/deferredObjectiveSettings').DeferredObjectivePreparationOrigin,
   ) => boolean;

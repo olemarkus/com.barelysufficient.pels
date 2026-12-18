@@ -224,7 +224,6 @@ export function bindCanonicalUserObjectiveRepository(
       replace: (entry: StoredObjectiveEntry) => repository.writeGoal(deviceId, slot, entry),
       clear: () => repository.removeGoal(deviceId, slot),
     }),
-    clearHiddenGoal: () => 'unavailable',
     writeGoal: (deviceId, expected, entry) => {
       if (goals.compareWrite(deviceId, expected, entry) !== 'applied') return false;
       publish();

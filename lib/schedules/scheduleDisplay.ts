@@ -145,12 +145,7 @@ export const preparationPreviewAvailability = (
   return running ? undefined : preparationPreviewUnavailable;
 };
 
-export const formatModePreparationReadiness = (
-  fixedStart: ModePreparationReadiness,
-  smartTasks: ModePreparationReadiness,
-): string => {
-  const total = fixedStart.total + smartTasks.total;
-  const ready = fixedStart.ready + smartTasks.ready;
+export const formatModePreparationReadiness = ({ ready, total }: ModePreparationReadiness): string => {
   if (total === 0) return '';
   if (total === 1) return ready ? 'The device was ready.' : 'The device was below its target.';
   return `${ready} of ${total} devices were ready.`;

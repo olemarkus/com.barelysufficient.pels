@@ -1,7 +1,7 @@
 import { bindCanonicalUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/userGoalStore';
 import type { AppContext } from '../../lib/app/appContext';
 import {
-  bindLegacyUserObjectiveRepository, UNAVAILABLE_USER_OBJECTIVES, type UserObjectiveRepository, type LegacyPreparation,
+  UNAVAILABLE_USER_OBJECTIVES, type UserObjectiveRepository,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { createModePreparationLifecycleStore }
@@ -20,7 +20,6 @@ type RuntimeUserObjectives = { kind: UserGoalAuthority['kind']; store: UserObjec
 
 export function bindRuntimeUserObjectives(
   ctx: Pick<AppContext, 'homey' | 'getNow' | 'error' | 'deferredObjectiveActivePlanRecorder'>, db: UserdataDatabase,
-  readPreparation: () => LegacyPreparation | undefined,
 ): RuntimeUserObjectives {
   const preparation = createModePreparationLifecycleStore(db);
   const authority = resolveUserGoalAuthority(db, ctx.homey.settings, preparation, ctx.getNow().getTime());
@@ -29,10 +28,6 @@ export function bindRuntimeUserObjectives(
     ctx.deferredObjectiveActivePlanRecorder?.liveReports?.request();
     emitDeferredObjectiveRosterUpdatedForApp(ctx.homey, ctx.error.bind(ctx));
   };
-  if (authority.kind === 'legacy') {
-    return { kind: 'legacy', store: bindLegacyUserObjectiveRepository(ctx.homey.settings, publish, readPreparation) };
-  }
-  const { goals } = authority;
   publish();
-  return { kind: 'canonical', store: bindCanonicalUserObjectiveRepository(goals, publish) };
+  return { kind: 'canonical', store: bindCanonicalUserObjectiveRepository(authority.goals, publish) };
 }

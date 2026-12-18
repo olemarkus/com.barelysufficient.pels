@@ -628,10 +628,12 @@ created task carries its source schedule ID/name independently of later edits.
 
 The Smart task owner stores accepted user goals in the userdata `user_goals`
 table. The verified forward import reads the old `deferred_objective.<deviceId>`
-keys and any user goal displaced into `mode_preparation_chain`. A boot whose
-import is still pending retains the previous writer through the legacy adapter.
-After acceptance, task commands use the userdata repository and the old keys
-are inert. The settings UI reads the resolved roster and refreshes it on the
+keys and any user goal displaced into `mode_preparation_chain`, and leaves both
+in place. A boot whose import cannot finish (an unreadable source, an untrusted
+clock, or a store that is not yet verified) pauses Smart tasks: creating,
+editing and cancelling are refused, Flow cards report Smart tasks unavailable,
+and the next boot retries the import. After acceptance, task commands use the
+userdata repository and the old keys are inert. The settings UI reads the resolved roster and refreshes it on the
 Smart task roster event.
 
 Mode preparation owns accepted occurrence goals in `mode_preparation_goals`,

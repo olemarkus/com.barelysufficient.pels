@@ -34,15 +34,13 @@ export type MainTaskEvaluationSource = TaskEvaluationSource & {
 export const buildTaskEvaluationSource = (
   ctx: SmartTaskAppContext,
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
-  handles: Pick<AppRuntimeHandles, 'modePreparationLifecycle' | 'modePreparationGoals' | 'userObjectives'>,
+  handles: Pick<AppRuntimeHandles, 'modePreparationGoals'>,
 ): MainTaskEvaluationSource => ({
   readTrustedObjectiveSettings: createTrustedDeferredObjectiveSettingsReader(
     ctx.readUserObjectiveStore, () => ctx.getNow().getTime(),
   ),
-  isCurrentPreparation: (origin) => handles.modePreparationGoals?.isCurrent(origin, ctx.getNow().getTime())
-    ?? handles.modePreparationLifecycle?.isCurrent(origin) ?? false,
-  readPreparationGoals: (nowMs) => handles.userObjectives?.kind === 'legacy' ? 'legacy'
-    : handles.modePreparationGoals?.readSmartGoalsByDevice(nowMs),
+  isCurrentPreparation: (origin) => handles.modePreparationGoals?.isCurrent(origin, ctx.getNow().getTime()) ?? false,
+  readPreparationGoals: (nowMs) => handles.modePreparationGoals?.readSmartGoalsByDevice(nowMs),
   readPreparationContinuation: (deviceId, nowMs) => (
     handles.modePreparationGoals?.readContinuation(deviceId, nowMs) ?? 'none'
   ),

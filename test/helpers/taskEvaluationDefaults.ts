@@ -8,7 +8,7 @@ export const taskReaderDefaults = {
 export const taskSourceDefaults = {
   ...taskReaderDefaults,
   isCurrentPreparation: () => true,
-  readPreparationGoals: () => 'legacy' as const,
+  readPreparationGoals: () => undefined,
   getOperatingMode: () => ({ mode: 'metered' as const, generation: 0 }),
   getNativeTaskPriceRevision: () => 'initial',
   getChargingPhaseControl: () => ({ kind: 'unsupported' as const }),

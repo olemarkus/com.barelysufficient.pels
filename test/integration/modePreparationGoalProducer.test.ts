@@ -20,6 +20,7 @@ import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from 
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import type { PreparedModeTarget } from '../../packages/planner-types/src/temperatureSetpoints';
 import { partialDouble } from '../helpers/partialDouble';
+import { writeEarlierPreparationChain, writeEarlierPreparationTakeover } from '../helpers/modePreparationChainRows';
 import { fixtureControlPosture } from '../utils/planTestUtils';
 
 const at = (hours: number, minutes = 0): number => Date.UTC(2026, 9, 28, hours, minutes);
@@ -327,8 +328,8 @@ describe('accepted preparation occurrence goals', () => {
     if (links === 'unavailable' || !links[0]) throw new Error('Expected scheduled preparation');
     const [anchor] = links;
     const endsAtMs = anchor.atMs + MAX_MODE_PREPARATION_LEAD_MS + SCHEDULE_CATCH_UP_MS;
-    h.legacy.save({ anchor, links, endsAtMs, participants: [] });
-    h.legacy.recordTakeover(anchor, 'smart', endsAtMs);
+    writeEarlierPreparationChain(h.db, { anchor, links, endsAtMs, participants: [] });
+    writeEarlierPreparationTakeover(h.db, anchor, 'smart', endsAtMs);
     const producer = h.createProducer(schedules);
     producer.tick(at(7, 30));
     expect(read(producer, at(7, 30)).map(({ deviceId }) => deviceId)).toEqual(['fixed', 'fixed']);

@@ -135,7 +135,6 @@ function runUserGoalImport(
 
 export type UserGoalAuthority =
   | { kind: 'canonical'; goals: CanonicalUserGoals }
-  | { kind: 'legacy' }
   | { kind: 'unavailable' };
 
 /**

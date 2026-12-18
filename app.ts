@@ -3,7 +3,9 @@
 import { withAppApi } from './setup/appRuntimeApi';
 import type { SmartTaskAppContext } from './setup/appInit/runtimeUserObjectives';
 import type { ScheduleService } from './lib/schedules';
-import { bindAppModePreparation, createAppModePreparationSchedules } from './setup/appInit/modePreparationRuntime';
+import {
+  bindAppPreparationTemperatureHold, createAppModePreparationSchedules,
+} from './setup/appInit/modePreparationRuntime';
 import type { SchedulesResponse } from './packages/contracts/src/schedules';
 import { createHomeModeCatalog } from './lib/home/homeModeCatalog';
 import { readDeviceDiagnosticConfiguration } from './lib/diagnostics/deviceDiagnosticConfiguration';
@@ -584,15 +586,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     return this.runtime.homeRuntimeRegistry;
   }
 
-  private readonly modePreparation = bindAppModePreparation(
-    this.context, { currentMode: this.getHomeOperatingMode, modeTargets: this.homeModeCatalog.getModeDeviceTargets },
-    () => this.scheduleService,
-    (deviceId) => {
-      const device = this.getRuntimeDevice(deviceId);
-      return device && filterDevicesForHome(this.context.homeMembership, [device], MAIN_HOME_ID)[0];
-    },
-    () => filterDevicesForHome(this.context.homeMembership, this.getPlanInputSnapshot('runtime_control'), MAIN_HOME_ID),
-  );
   public readonly deyeDischargeHold = createDeyeDischargeHold(this.homey.settings);
 
   // Boot/teardown orchestration + per-service construction.
@@ -602,9 +595,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     getHomeOperatingMode: this.getHomeOperatingMode,
     getPrioritiesForDevices: this.homeModeCatalog.getPrioritiesForDevices,
     getModeDeviceTargets: () => this.homeModeCatalog.getModeDeviceTargets(),
-    getPreparedModeTargets: this.modePreparation.getPreparedModeTargets,
     reportActivePreparation: (occurrences) => this.scheduleService?.reportActivePreparation(occurrences),
-    readPreparedTemperatureC: this.modePreparation.readPreparedTemperatureC,
     resolveOperatingModeForDevice: (deviceId) => this.homeModeCatalog.resolveOperatingModeForDevice(deviceId),
     createHomeRuntimeRegistry: (membership) => createHomeRuntimeRegistryForApp(
       this, this.homeModeCatalog, membership, this.controlContests, this.meterMonthlyPeaks,
@@ -646,12 +637,12 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private readonly scheduleSettingsChanged = (key: string): void => { this.scheduleService?.onSettingsChanged(key); };
 
   protected startSchedules(): void {
-    const { schedules, lifecycle, goals } = createAppModePreparationSchedules(
-      this.context, this.homeModeCatalog, this.modePreparation, this.serviceWiring.taskEvaluationSource,
-      this.runtime.userObjectives?.kind ?? 'unavailable',
+    const { schedules, goals } = createAppModePreparationSchedules(
+      this.context, this.homeModeCatalog, bindAppPreparationTemperatureHold(this.context),
+      this.serviceWiring.taskEvaluationSource, this.runtime.userObjectives?.kind ?? 'unavailable',
     );
     this.scheduleService = schedules;
-    Object.assign(this.runtime, { modePreparationLifecycle: lifecycle, modePreparationGoals: goals });
+    this.runtime.modePreparationGoals = goals;
     for (const owner of [this.norwayMonthlyCapacity, this.powerHistoryRecovery]) owner.attach(this.homey.settings);
     this.homey.settings.on('set', this.scheduleSettingsChanged);
     this.homey.settings.on('unset', this.scheduleSettingsChanged);
@@ -664,7 +655,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     this.homey.settings.removeListener('set', this.scheduleSettingsChanged);
     this.homey.settings.removeListener('unset', this.scheduleSettingsChanged);
     await this.scheduleService?.stop();
-    this.runtime.modePreparationLifecycle = undefined;
     this.runtime.modePreparationGoals = undefined;
   }
 

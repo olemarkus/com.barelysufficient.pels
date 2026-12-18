@@ -92,14 +92,6 @@ function findPreparedGoal(
   return matches?.length === 1 ? matches[0] : undefined;
 }
 
-function devicePreparationGoals(
-  goals: ReturnType<TaskEvaluationSource['readPreparationGoals']>, deviceId: string,
-  legacy: StoredObjectiveEntry | undefined,
-): readonly StoredObjectiveEntry[] | undefined {
-  if (goals !== 'legacy') return goals?.get(deviceId);
-  return legacy ? [legacy] : undefined;
-}
-
 function claimedPreparationTarget(decision: DeferredAdmissionDecision | undefined): PreparedModeTarget | undefined {
   const posture = decision?.kind === 'mode_preparation' ? decision.temperature
     : (decision?.kind === 'planned' && decision.modePreparationTemperature);
@@ -338,9 +330,7 @@ export class DeferredObjectiveDecorationController {
     const claim = this.cycles.get(deviceId)?.preparation;
     if (!claim || nowMs < claim.startsAtMs || nowMs >= claim.endsAtMs
       || this.hasTemperatureHold(deviceId) || !this.source.getPriceOptimizationEnabled()) return null;
-    const goals = this.source.readPreparationGoals(nowMs);
-    const legacy = goals === 'legacy' ? this.getDeferredObjectiveSettings()?.objectivesByDeviceId[deviceId] : undefined;
-    const task = findPreparedGoal(devicePreparationGoals(goals, deviceId, legacy), claim.target, nowMs);
+    const task = findPreparedGoal(this.source.readPreparationGoals(nowMs)?.get(deviceId), claim.target, nowMs);
     if (!task?.preparation || !this.source.isCurrentPreparation(task.preparation)
       || planningGoalKey(task) !== claim.taskSignature) return null;
     const plan = this.source.getDeferredObjectiveActivePlans().plansByDeviceId[deviceId];
@@ -350,7 +340,7 @@ export class DeferredObjectiveDecorationController {
   private recordPreparationClaims(
     preparation: ReadonlyMap<string, DeviceAdmission>,
     decisions: ReadonlyMap<string, DeferredAdmissionDecision>,
-    { inputs, roster }: ServedTasks,
+    { inputs }: ServedTasks,
     cycles: Map<string, DeviceTaskCycle>,
   ): number {
     if (!inputs) return Infinity;
@@ -359,8 +349,7 @@ export class DeferredObjectiveDecorationController {
     for (const [deviceId, { claimEndsAtMs }] of preparation) {
       const target = claimedPreparationTarget(decisions.get(deviceId));
       if (!target || claimEndsAtMs === undefined) continue;
-      const active = devicePreparationGoals(goals, deviceId, roster.objectivesByDeviceId[deviceId]);
-      const task = findPreparedGoal(active, target, nowMs);
+      const task = findPreparedGoal(goals?.get(deviceId), target, nowMs);
       if (!task?.preparation || !this.source.isCurrentPreparation(task.preparation)) continue;
       const plan = activePlans.plansByDeviceId[deviceId];
       const endsAtMs = Math.min(claimEndsAtMs, task.deadlineAtMs);

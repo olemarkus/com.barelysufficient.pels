@@ -384,7 +384,8 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
       goalIdentity: { version: 1 as const, id: 'prep', revision: 1, startsAtMs: startMs },
       preparation: { scheduleId: 'schedule', occurrenceKey: '2026-10-02|01:00', atMs: deadlineAtMs, mode: 'Home' },
     };
-    settings.objectivesByDeviceId.dev = preparation;
+    delete settings.objectivesByDeviceId.dev;
+    planning.source.readPreparationGoals = () => new Map([['dev', [preparation]]]);
     const input = { devices: [device], dailyBudgetSnapshot: null, nowTs: startMs };
     planning.settle(input, settings);
     const result = controller.decorate({

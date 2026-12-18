@@ -18,11 +18,9 @@ export function runStartupSettingsMigrations(homey: AppContext['homey']): void {
   unsetRetiredSettingsKeys(homey.settings);
 }
 
-export function readUserGoalAuthorityAfterMigrations(
-  ctx: AppContext, readPreparation: Parameters<typeof bindRuntimeUserObjectives>[2],
-) {
+export function readUserGoalAuthorityAfterMigrations(ctx: AppContext) {
   runStartupSettingsMigrations(ctx.homey);
-  return bindRuntimeUserObjectives(ctx, ctx.getUserdataDatabase(), readPreparation);
+  return bindRuntimeUserObjectives(ctx, ctx.getUserdataDatabase());
 }
 
 /** Shutdown flush for the daily-budget state blob; never throws into `onUninit`. */
