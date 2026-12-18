@@ -122,28 +122,6 @@ export const isSmartTaskPricePaused = (plan: Pick<
 );
 
 /**
- * "Is this task paused by a durable device exclusion?" — the one predicate every
- * surface that must NOT keep serving a cached schedule asks: the detail hero
- * (`resolveRenderInput`), the `deadline_status_is` Flow condition, and the list
- * chip via {@link resolveSmartTaskListStatus}.
- *
- * Reads the live diagnostic code first (refreshed every cycle, so it is right
- * even on a committed plan with a cached `latest`) and the persisted pending
- * reason second, for a task that never got a revision. Shared so that adding a
- * third exclusion cannot be remembered on one surface and forgotten on another —
- * which is exactly how the un-managed pause first shipped a "Paused" chip that
- * opened onto a green "On track" hero.
- */
-export const isDeviceExclusionPaused = (plan: {
-  diagnosticReasonCode?: DeferredObjectiveActivePlanDiagnosticReason;
-  pendingReason?: DeferredObjectiveActivePlanPendingReason;
-}): boolean => (
-  resolveExclusionPendingReason(plan.diagnosticReasonCode) !== null
-  || plan.pendingReason === 'device_in_sub_home'
-  || plan.pendingReason === 'device_unmanaged'
-);
-
-/**
  * Pending reasons whose "why" line owns the detail row: showing the
  * "Estimating" confidence chip beside one reads as two conflicting blocked
  * states. Resolved through {@link resolveSmartTaskPendingReason} so a record
