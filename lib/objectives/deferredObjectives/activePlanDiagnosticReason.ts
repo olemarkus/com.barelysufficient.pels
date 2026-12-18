@@ -4,7 +4,7 @@ import type {
   DeferredObjectiveActivePlanV1,
   DeferredObjectiveLiveCompletion,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
+import type { ActivePlanObservation } from './diagnosticTypes';
 import { isCarLimitBinding } from './diagnosticTypes';
 import { isTaskSatisfied } from './taskCompletion';
 import { isSmartTaskPricePaused } from '../../../packages/shared-domain/src/smartTaskCopy/pendingReasons';
@@ -15,7 +15,7 @@ import { effectivePlanStatusOf } from './effectivePlanStatusEvents';
 // Surfaced on the active plan even when it carries a cached
 // `latest` revision, so the list chip stays honest after a mid-plan transition.
 export const resolveDiagnosticReasonCode = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   current?: DeferredObjectiveActivePlanDiagnosticReason,
 ): DeferredObjectiveActivePlanDiagnosticReason | undefined => {
   // The device is not in this cycle's plan input, so this diagnostic carries no
@@ -45,7 +45,7 @@ export const resolveDiagnosticReasonCode = (
 // charger that ends the session at the car's limit reads unplugged, which is
 // exactly when the card should still say why.
 export const resolveCarChargeLimitOverlay = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   current: DeferredObjectiveActivePlanCarChargeLimitV1 | undefined,
 ): DeferredObjectiveActivePlanCarChargeLimitV1 | undefined => {
   if (diag.currentValue === null) return current;
@@ -78,7 +78,7 @@ export const withDiagnosticReasonCode = (
   return code === undefined ? rest : { ...rest, diagnosticReasonCode: code };
 };
 
-export const resolveLiveCompletion = (diagnostic: DeferredObjectiveDiagnostic): DeferredObjectiveLiveCompletion => {
+export const resolveLiveCompletion = (diagnostic: ActivePlanObservation): DeferredObjectiveLiveCompletion => {
   const { completion, planning } = diagnostic.evaluation;
   if (isTaskSatisfied(completion)) {
     return { kind: 'satisfied' };
@@ -102,7 +102,7 @@ export const sameLiveCompletion = (
 /** Refresh current diagnostic facts without changing the committed revision. */
 export const refreshActivePlanLiveFacts = (
   current: DeferredObjectiveActivePlanV1,
-  diagnostic: DeferredObjectiveDiagnostic,
+  diagnostic: ActivePlanObservation,
 ): DeferredObjectiveActivePlanV1 => {
   const reasonCode = resolveDiagnosticReasonCode(diagnostic, current.diagnosticReasonCode);
   const carChargeLimit = resolveCarChargeLimitOverlay(diagnostic, current.carChargeLimit);

@@ -166,6 +166,9 @@ export const isSupersededSavedRun = (
     return entries.some((entry) => entry.discoveredFrom === 'observation' && entry.deviceId === state.deviceId
       && entry.startedAtMs === state.startedAtMs && samePreparationOrigin(entry.preparation, state.preparation));
   }
+  // A checkpoint delete can fail after its unstamped history was saved.
+  if (entries.some((entry) => entry.discoveredFrom === 'observation' && !entry.preparation
+    && entry.startedAtMs === state.startedAtMs && historyKey(entry) === historyKey(state))) return true;
   const superseding = entries.find((entry) => entry.deviceId === state.deviceId && entry.preparation === undefined
     && entry.discoveredFrom !== 'backfill' && entry.startedAtMs > state.startedAtMs);
   if (superseding === undefined) return false;

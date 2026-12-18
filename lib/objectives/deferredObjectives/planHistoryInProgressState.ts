@@ -18,7 +18,7 @@ import type {
   ResolvedDeferredObjectivePlanHistoryProgressSample,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
+import type { TaskHistoryObservation } from './diagnosticTypes';
 import {
   appendRevisionLogIfNew,
   captureRevisionSnapshot,
@@ -37,8 +37,6 @@ import {
 } from './taskCompletion';
 import type { RunScope } from './goalRun';
 import { hasConfirmedDeadlineIdle } from './deviceIdleOutcome';
-import type { RecordedDevicePlans } from './deviceCommitment';
-import { matchesCommittedGoalRevision, readCommittedUserRevision } from './committedUserRevision';
 
 type ObservedInterval = DeferredObjectivePlanHistoryObservedInterval;
 
@@ -190,39 +188,17 @@ const pickRevisionForFinal = (
   return plan.latest ?? plan.original ?? null;
 };
 
-export const findPlanForRecord = (
-  plans: RecordedDevicePlans,
-  diagnostic: DeferredObjectiveDiagnostic,
-): DeferredObjectiveActivePlanV1 | undefined => {
-  const { deviceId, evaluation, goalRevision, objectiveKind, preparation, run, targetValue } = diagnostic;
-  const { deadlineAtMs } = evaluation;
-  const plan = plans.plansByDeviceId[deviceId];
-  if (!plan) return undefined;
-  const { authority } = plan;
-  if (authority && authority.goals.length > 1) {
-    if (preparation || !goalRevision || !run) return undefined;
-    const revision = readCommittedUserRevision(plan, goalRevision.key, run.historyRunId);
-    if (!revision) return undefined;
-    return {
-      deviceId, deviceName: plan.deviceName, objectiveKind, targetValue, deadlineAtMs,
-      startedAtMs: goalRevision.startsAtMs, pending: false, objectiveSignature: goalRevision.key,
-      liveCompletion: { kind: 'unavailable' }, original: null, latest: revision,
-    };
-  }
-  return matchesCommittedGoalRevision(plan, diagnostic) ? plan : undefined;
-};
-
-function hasPlannableObservation({ evaluation }: DeferredObjectiveDiagnostic): boolean {
+function hasPlannableObservation({ evaluation }: TaskHistoryObservation): boolean {
   const { planning, completion } = evaluation;
   return planning.kind === 'allocated' ? planning.plan.status !== 'invalid' : isTaskSatisfied(completion);
 }
 
-const usesDeadlineReserve = (diag: DeferredObjectiveDiagnostic): boolean => (
+const usesDeadlineReserve = (diag: TaskHistoryObservation): boolean => (
   diag.evaluation.planning.kind === 'allocated' && diag.evaluation.planning.plan.usesDeadlineReserve
 );
 
 // The producer's known progress is the sole history reading source.
-const captureTrustedProgress = (diag: DeferredObjectiveDiagnostic): number | null => (
+const captureTrustedProgress = (diag: TaskHistoryObservation): number | null => (
   diag.evaluation.progress.kind === 'known' ? diag.evaluation.progress.value : null
 );
 
@@ -249,7 +225,7 @@ const extendIntervals = (
 // One reading of "what does this run need?", shared by the initial seed and the
 // per-cycle backfill so the two cannot drift. Absence stays absent rather than
 // becoming a fabricated zero.
-const resolveCommitment = (diag: DeferredObjectiveDiagnostic): InProgressCommitment => {
+const resolveCommitment = (diag: TaskHistoryObservation): InProgressCommitment => {
   const kwh = resolveRemainingEnergyKWh({
     energyExpectedKWh: diag.energyExpectedKWh ?? undefined,
     energyNeededKWh: diag.energyNeededKWh ?? 0,
@@ -258,7 +234,7 @@ const resolveCommitment = (diag: DeferredObjectiveDiagnostic): InProgressCommitm
 };
 
 export const startRecord = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: TaskHistoryObservation,
   nowMs: number,
   plan: DeferredObjectiveActivePlanV1 | undefined,
 ): InProgressRecord => {
@@ -268,7 +244,7 @@ export const startRecord = (
   const originalSnapshot = originalRevision ? captureRevisionSnapshot(originalRevision, plan) : null;
   const finalSnapshot = finalRevision ? captureRevisionSnapshot(finalRevision, plan) : null;
   return {
-    deviceId: diag.deviceId,
+    deviceId: diag.evaluation.deviceId,
     ...(diag.run && { run: diag.run }),
     deviceName: diag.deviceName ?? null,
     objectiveKind: diag.objectiveKind,
@@ -294,7 +270,7 @@ export const startRecord = (
     originalPlan: pickRicherSnapshot(originalSnapshot, finalSnapshot),
     finalPlan: finalSnapshot,
     revisionCount: resolveRevisionCount(plan),
-    progressSamples: seedProgressSamples(diag, nowMs),
+    progressSamples: seedProgressSamples(diag.evaluation, nowMs),
     deliveryEvidence: EMPTY_DELIVERY_EVIDENCE,
     deliveredKWh: 0,
     totalCost: 0,
@@ -404,7 +380,7 @@ const refreshPlanSnapshots = (
 // restart, since the restored delivery is summed into `deliveredKWh`.
 const backfillCommitment = (
   record: InProgressRecord,
-  diag: DeferredObjectiveDiagnostic,
+  diag: TaskHistoryObservation,
 ): InProgressCommitment => {
   const { commitment } = record;
   if (commitment.kind === 'known' || commitment.kind === 'unknown') return commitment;
@@ -443,7 +419,7 @@ const hasMovedSinceResumedStart = (
 
 export const mergeRecord = (
   record: InProgressRecord,
-  diag: DeferredObjectiveDiagnostic,
+  diag: TaskHistoryObservation,
   nowMs: number,
   plan: DeferredObjectiveActivePlanV1 | undefined,
 ): InProgressRecord => {
@@ -451,7 +427,8 @@ export const mergeRecord = (
   return {
     ...refreshRecordCompletion(record, diag.evaluation, nowMs),
     deviceName: diag.deviceName ?? record.deviceName,
-    commitment: plannable ? backfillCommitment(record, diag) : record.commitment,
+    // A first trusted estimate at or after expiry cannot establish the run's initial need.
+    commitment: plannable && nowMs < record.deadlineAtMs ? backfillCommitment(record, diag) : record.commitment,
     usedDeadlineReserve: record.usedDeadlineReserve || (plannable && usesDeadlineReserve(diag)),
     ...refreshPlanSnapshots(record, plan),
   };

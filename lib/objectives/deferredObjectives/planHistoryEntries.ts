@@ -42,7 +42,7 @@ export const capPlanHistoryEntries = (
 type Entry = DeferredObjectivePlanHistoryRecord & RunScope;
 
 export function sameHistoryRun(a: Entry, b: Entry): boolean {
-  if (a.run && b.run) return historyKey(a) === historyKey(b);
+  if (a.run || b.run) return historyKey(a) === historyKey(b);
   return a.deviceId === b.deviceId && a.deadlineAtMs === b.deadlineAtMs
     && a.targetValue === b.targetValue && samePreparationOrigin(a.preparation, b.preparation)
     && (!a.objectiveKind || !b.objectiveKind || a.objectiveKind === b.objectiveKind);

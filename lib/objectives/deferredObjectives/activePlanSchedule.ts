@@ -5,7 +5,7 @@ import type {
   DeferredObjectiveActivePlanReservationSegmentV1,
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
+import type { ActivePlanObservation } from './diagnosticTypes';
 import type { DeferredObjectiveHorizonPlan } from './types';
 import { bookingStartMs, hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { roundKWh } from './activePlanMath';
@@ -172,7 +172,7 @@ const selectExactSegmentsForHour = (
 // only legacy revisions with no exact shape fall back to a clipped synthetic
 // hour segment whose hourly admission is necessarily conservative.
 export const buildReservationSegmentsFromHorizonPlan = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   effectiveHours: readonly DeferredObjectivePlanInterval[],
   previousSegments: readonly DeferredObjectiveActivePlanReservationSegmentV1[] = [],
 ): DeferredObjectiveActivePlanReservationSegmentV1[] => {
@@ -195,7 +195,7 @@ export const buildReservationSegmentsFromHorizonPlan = (
 };
 
 export const resolveProjectedFinishAtMs = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
 ): number | null => {
   const horizonPlan = diag.evaluation.planning.kind === 'allocated' ? diag.evaluation.planning.plan : null;
   if (!horizonPlan) return null;
@@ -289,7 +289,7 @@ const sameAdmissionAllocation = (
 // Only release an unneeded suffix. If a forecast left a hole in the
 // still-needed part of the run, the ordinary commitment floor keeps it booked.
 const releasableJoinedSuffixes = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   committed: readonly DeferredObjectivePlanInterval[],
   live: readonly DeferredObjectivePlanInterval[],
   nowMs: number,
@@ -331,7 +331,7 @@ const hasUsableEmptyCoverage = (
 };
 
 export const resolveCoordinatedScheduleUpdate = (
-  diag: DeferredObjectiveDiagnostic,
+  diag: ActivePlanObservation,
   objectiveChanged: boolean,
   committedHours: readonly DeferredObjectivePlanInterval[],
   latest: DeferredObjectiveActivePlanRevisionV1,

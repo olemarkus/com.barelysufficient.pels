@@ -4,9 +4,9 @@ import type {
 import { refreshActivePlanLiveFacts } from './activePlanDiagnosticReason';
 import { resolvePublicRevisionWrittenEvent } from './activePlanRevisionBuild';
 import { shouldFireNotification } from './activePlanSchedule';
-import { matchesCommittedGoalRevision, readCommittedUserRevision } from './committedUserRevision';
+import { readObservedPlan } from './committedUserRevision';
 import { planningGoalKey, type RecordedDevicePlan } from './deviceCommitment';
-import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
+import type { ActivePlanObservation } from './diagnosticTypes';
 import { effectivePlanStatusOf, publishOverlayOnlyStatusChange } from './effectivePlanStatusEvents';
 import type { ActivePlanPersistDeps } from './activePlanRevisionBuild';
 import { plannedDurationHours } from './plannedDuration';
@@ -32,27 +32,16 @@ export function publishSingletonRevision(
 }
 
 function readUserPlan(
-  plan: RecordedDevicePlan | undefined, diagnostic: DeferredObjectiveDiagnostic,
+  plan: RecordedDevicePlan | undefined, diagnostic: ActivePlanObservation,
 ): DeferredObjectiveActivePlanV1 | undefined {
-  if (!plan) return undefined;
-  if (!isGroupedDevicePlan(plan)) {
-    return matchesCommittedGoalRevision(plan, diagnostic) ? plan : undefined;
-  }
-  const { evaluation: { deadlineAtMs }, goalRevision, run, objectiveKind, targetValue } = diagnostic;
-  if (!goalRevision || !run) return undefined;
-  const latest = readCommittedUserRevision(plan, goalRevision.key, run.historyRunId);
-  if (!latest) return undefined;
-  return refreshActivePlanLiveFacts({
-    deviceId: plan.deviceId, deviceName: plan.deviceName, objectiveKind, targetValue, deadlineAtMs,
-    startedAtMs: goalRevision.startsAtMs, pending: false, objectiveSignature: goalRevision.key,
-    liveCompletion: { kind: 'unavailable' }, original: null, latest,
-  }, diagnostic);
+  const observed = readObservedPlan(plan, diagnostic);
+  return observed && isGroupedDevicePlan(plan) ? refreshActivePlanLiveFacts(observed, diagnostic) : observed;
 }
 
 /** Freeze the user's own report transition when the physical commitment is shared. */
 function publishGroupedUserPlanTransition(
   deps: ActivePlanPersistDeps, previous: RecordedDevicePlan | undefined, current: RecordedDevicePlan | undefined,
-  diagnostic: DeferredObjectiveDiagnostic, previousDiagnostic: DeferredObjectiveDiagnostic | undefined,
+  diagnostic: ActivePlanObservation, previousDiagnostic: ActivePlanObservation | undefined,
 ): void {
   if (!isGroupedDevicePlan(previous) && !isGroupedDevicePlan(current)) return;
   const before = readUserPlan(previous, previousDiagnostic ?? diagnostic);
@@ -73,7 +62,7 @@ function publishGroupedUserPlanTransition(
 }
 
 export class UserGoalObservations {
-  private observations = new Map<string, DeferredObjectiveDiagnostic>();
+  private observations = new Map<string, ActivePlanObservation>();
 
   readPlan(plan: RecordedDevicePlan): DeferredObjectiveActivePlanV1 | undefined {
     if (!isGroupedDevicePlan(plan)) return plan;
@@ -81,14 +70,14 @@ export class UserGoalObservations {
     return observed ? readUserPlan(plan, observed) : undefined;
   }
 
-  read(deviceId: string, goal: StoredObjectiveEntry): DeferredObjectiveDiagnostic | undefined {
+  read(deviceId: string, goal: StoredObjectiveEntry): ActivePlanObservation | undefined {
     const diagnostic = this.observations.get(deviceId);
     return diagnostic?.goalRevision?.key === planningGoalKey(goal) ? diagnostic : undefined;
   }
 
-  observe(deps: ActivePlanPersistDeps, diagnostics: readonly DeferredObjectiveDiagnostic[]) {
+  observe(deps: ActivePlanPersistDeps, diagnostics: readonly ActivePlanObservation[]) {
     const previous = this.observations;
-    this.observations = new Map(diagnostics.map((diagnostic) => [diagnostic.deviceId, diagnostic]));
+    this.observations = new Map(diagnostics.map((diagnostic) => [diagnostic.evaluation.deviceId, diagnostic]));
     return (deviceId: string, before: RecordedDevicePlan | undefined, after: RecordedDevicePlan | undefined) => {
       const user = this.observations.get(deviceId);
       if (!user) return;

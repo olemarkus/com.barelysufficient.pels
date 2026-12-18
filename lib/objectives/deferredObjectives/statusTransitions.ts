@@ -1,4 +1,4 @@
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
+import type { TaskDeadlineObservation } from './diagnosticTypes';
 
 export type DeferredObjectiveLifecycleHooks = {
   onDeadlineReached?: (
@@ -11,7 +11,7 @@ export type DeferredObjectiveLifecycleHooks = {
 
 /** Execute lifecycle transitions without coupling them to optional UI state. */
 export const emitDeferredObjectiveLifecycleTransitions = (
-  diagnostics: DeferredObjectiveDiagnostic[],
+  observations: readonly TaskDeadlineObservation[],
   knownDeviceIds: ReadonlySet<string>,
   nowMs: number,
   hooks: DeferredObjectiveLifecycleHooks,
@@ -19,17 +19,16 @@ export const emitDeferredObjectiveLifecycleTransitions = (
   const { onDeadlineReached, onFallbackInactive } = hooks;
   const seen = new Set<string>();
   const preparationDevices = new Set<string>();
-  for (const diagnostic of diagnostics) {
-    if (diagnostic.preparation) {
-      preparationDevices.add(diagnostic.deviceId);
+  for (const { preparation, evaluation: { deviceId, deadlineAtMs } } of observations) {
+    if (preparation) {
+      preparationDevices.add(deviceId);
       continue;
     }
-    seen.add(diagnostic.deviceId);
-    const deadlineAtMs = diagnostic.evaluation.deadlineAtMs;
-    if (deadlineAtMs !== null && nowMs >= deadlineAtMs) {
-      onDeadlineReached?.(diagnostic.deviceId, deadlineAtMs, nowMs);
+    seen.add(deviceId);
+    if (nowMs >= deadlineAtMs) {
+      onDeadlineReached?.(deviceId, deadlineAtMs, nowMs);
     } else {
-      onFallbackInactive?.(diagnostic.deviceId);
+      onFallbackInactive?.(deviceId);
     }
   }
   for (const known of knownDeviceIds) {

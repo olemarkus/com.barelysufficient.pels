@@ -4,7 +4,8 @@ import {
   resolveCarChargeLimitOverlay,
   withCarChargeLimit,
 } from '../../lib/objectives/deferredObjectives/activePlanDiagnosticReason';
-import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives';
+import type { ActivePlanObservation } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
+import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import type { DeferredObjectiveActivePlanV1 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   resolveEffectivePlanStatus,
@@ -24,8 +25,10 @@ import { partialDouble } from '../helpers/partialDouble';
 // that limit and is met there. The card still shows the owner's 80 % target, so
 // it says the car stops at 70 %, or a task done at 70 % would read as a mistake.
 
-const diag = (fields: Partial<DeferredObjectiveDiagnostic>): DeferredObjectiveDiagnostic => (
-  partialDouble<DeferredObjectiveDiagnostic>({ targetValue: 80, reachableTargetValue: 80, currentValue: 60, ...fields })
+const diag = (fields: Partial<Pick<ActivePlanObservation, 'reachableTargetValue' | 'currentValue'>>) => (
+  partialDouble<ActivePlanObservation>({
+    evaluation: inactiveTaskEvaluation('ev', 100, 80), reachableTargetValue: 80, currentValue: 60, ...fields,
+  })
 );
 
 describe('the plan\'s car-charge-limit overlay', () => {
