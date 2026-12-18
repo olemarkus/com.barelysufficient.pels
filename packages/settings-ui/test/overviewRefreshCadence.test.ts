@@ -183,16 +183,43 @@ describe('Overview refresh cadence', () => {
     expect(getCount(homey, SETTINGS_UI_PLAN_PATH)).toBe(1);
   });
 
-  it('reads the smart-task history when a task\'s active plan changes on a visible Overview', async () => {
+  it('reads history on a visible run ending and skips measurement updates and hidden removals', async () => {
     await install('overview');
-    const pushed = { version: 1, plansByDeviceId: {} };
-    emitHomeyEvent(homey, 'deferred_objective_active_plans_updated', pushed);
-    await vi.advanceTimersByTimeAsync(0);
+    const { applySmartTaskBootstrap, captureSmartTaskSession } = await import('../src/ui/deferredObjectiveActivePlans.ts');
+    const deadlineAtMs = NOW_MS + 3600000;
+    const goal = { enabled: true, kind: 'temperature', enforcement: 'soft', deadlineAtMs, targetTemperatureC: 22 };
+    const plan = {
+      deviceId: 'heater', deviceName: 'Heater', objectiveKind: goal.kind, targetValue: 22, deadlineAtMs,
+      startedAtMs: NOW_MS, progressDirection: 'unknown', pending: true, pendingReason: 'not_yet_planned',
+      original: null, latest: null, liveCompletion: { kind: 'unavailable' },
+      report: { status: null, pause: 'not_yet_planned', simulation: false, cause: null, carChargeLimit: null },
+    };
+    const report = (sequence: number, observedValue?: number) => ({
+      version: 2,
+      plansByDeviceId: observedValue === undefined ? {} : { heater: { ...plan, observedValue } },
+      liveUpdate: {
+        sessionId: 'runtime', sequence,
+        roster: { objectivesByDeviceId: observedValue === undefined ? {} : { heater: goal } },
+      },
+    });
+    const { state } = await import('../src/ui/state.ts');
+    const push = async (sequence: number, observedValue?: number) => {
+      emitHomeyEvent(homey, 'deferred_objective_active_plans_updated', report(sequence, observedValue));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.deferredObjectiveActivePlans?.liveUpdate?.sequence).toBe(sequence);
+      if (observedValue !== undefined) {
+        expect(state.deferredObjectiveActivePlans?.plansByDeviceId.heater).toMatchObject({ observedValue });
+      }
+    };
+    applySmartTaskBootstrap(report(1, 18), captureSmartTaskSession());
+    await push(2, 19);
+    expect(getCount(homey, SETTINGS_UI_DEFERRED_OBJECTIVE_HISTORY_PATH)).toBe(0);
+    await push(3);
     expect(getCount(homey, SETTINGS_UI_DEFERRED_OBJECTIVE_HISTORY_PATH)).toBe(1);
 
     document.getElementById('overview-panel')?.classList.add('hidden');
-    emitHomeyEvent(homey, 'deferred_objective_active_plans_updated', pushed);
-    await vi.advanceTimersByTimeAsync(0);
+    await push(4, 20);
+    await push(5);
     expect(getCount(homey, SETTINGS_UI_DEFERRED_OBJECTIVE_HISTORY_PATH)).toBe(1);
   });
 
