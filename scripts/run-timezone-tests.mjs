@@ -20,6 +20,7 @@ const TEST_FILES = Object.freeze([
   'test/tz/powerTrackerSolarDst.test.ts',
   'test/tz/formatCheapestUpcomingHourDst.test.ts',
   'test/tz/dailyBudgetPlanningPriceDst.test.ts',
+  'test/unit/processClockZoneOffsets.test.ts',
 ]);
 
 const relatedIndex = nodeProcess.argv.indexOf('--related');

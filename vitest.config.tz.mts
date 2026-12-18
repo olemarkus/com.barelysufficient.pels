@@ -12,6 +12,8 @@ export default defineConfig({
       'test/tz/**/*.test.ts',
       'test/integration/prices.test.ts',
       'test/integration/norgesprisPriceService.test.ts',
+      // Moves the process clock and must put it back, whatever zone the host runs in.
+      'test/unit/processClockZoneOffsets.test.ts',
     ],
     testTimeout: 10_000,
     coverage: { enabled: false },

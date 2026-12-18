@@ -8,6 +8,7 @@
   // packages/shared-domain/src/utils/dateUtils.ts
   var zonedPartsFormatterByTimezone = /* @__PURE__ */ new Map();
   var offsetFormatterByTimezone = /* @__PURE__ */ new Map();
+  var readZoneOffsetMinutes = () => void 0;
   var getZonedPartsFormatter = (timeZone) => {
     const cached = zonedPartsFormatterByTimezone.get(timeZone);
     if (cached) return cached;
@@ -48,6 +49,8 @@
     return { year: Number(year), month: Number(month), day: Number(day) };
   };
   function getTimeZoneOffsetMinutes(date, timeZone) {
+    const sourced = readZoneOffsetMinutes(date.getTime(), timeZone);
+    if (sourced !== void 0) return sourced;
     let primaryError;
     try {
       const parts = getOffsetFormatter(timeZone).formatToParts(date);
@@ -80,7 +83,22 @@
     }
   }
   var isHour = (value) => Number.isInteger(value) && value >= 0 && value <= 23;
+  var zonedPartsAtOffset = (atMs, offsetMinutes) => {
+    const wallClock = new Date(atMs + offsetMinutes * 60 * 1e3);
+    const hour = wallClock.getUTCHours();
+    if (!isHour(hour)) throw new RangeError(`getZonedParts produced a non-hour: ${String(hour)}`);
+    return {
+      year: wallClock.getUTCFullYear(),
+      month: wallClock.getUTCMonth() + 1,
+      day: wallClock.getUTCDate(),
+      hour,
+      minute: wallClock.getUTCMinutes(),
+      second: wallClock.getUTCSeconds()
+    };
+  };
   function getZonedParts(date, timeZone) {
+    const sourcedOffsetMinutes = readZoneOffsetMinutes(date.getTime(), timeZone);
+    if (sourcedOffsetMinutes !== void 0) return zonedPartsAtOffset(date.getTime(), sourcedOffsetMinutes);
     const parts = getZonedPartsFormatter(timeZone).formatToParts(date);
     const map = /* @__PURE__ */ new Map();
     for (const part of parts) {

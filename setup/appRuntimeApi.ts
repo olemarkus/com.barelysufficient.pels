@@ -1,5 +1,7 @@
 // First: sets the V8 memory flags before the rest of the app is parsed and compiled.
 import '../lib/diagnostics/v8MemoryFlags';
+import { readZoneOffsetsFrom } from '../packages/shared-domain/src/utils/dateUtils';
+import { processClockZoneOffsetMinutes } from '../lib/utils/processClockZoneOffsets';
 import { temperaturePolicyPriceSettings } from '../packages/shared-domain/src/settings/temperatureControl';
 import { notifySetupOnce } from '../lib/app/setupNotification';
 import { emitPowerTrackerPersistedForApp, emitSettingsUiDevicesUpdatedForApp } from './settingsUiAppRuntime';
@@ -44,6 +46,11 @@ import type { PowerSampleReading } from '../lib/power/trackerTypes';
 import type { PowerSamplePipeline } from './powerSamplePipeline';
 import type { SupportReportService } from '../lib/diagnostics/supportReportService';
 import { withAppHostApi } from './appHostApi';
+
+// Before any day, hour or quarter boundary is drawn: the shared date helpers
+// read zone offsets from the process clock, so the app never builds an `Intl`
+// formatter for them.
+readZoneOffsetsFrom(processClockZoneOffsetMinutes);
 
 
 /** Lifecycle and runtime adapter façade above the stable host/UI surface. */
