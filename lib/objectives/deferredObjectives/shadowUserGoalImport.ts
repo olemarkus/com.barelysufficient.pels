@@ -67,11 +67,11 @@ function resolveImportedGoal(entry: StoredObjectiveEntry, sourceFingerprint: str
   };
 }
 
-export type UserGoalShadowResult =
+type UserGoalImportResult =
   | { kind: 'ready' }
   | { kind: 'pending'; reason: 'clock_unavailable' | 'source_unavailable' | 'source_changed' | 'store_unavailable' };
 
-type PendingImportReason = Extract<UserGoalShadowResult, { kind: 'pending' }>['reason'];
+type PendingImportReason = Extract<UserGoalImportResult, { kind: 'pending' }>['reason'];
 
 class UserGoalImportInterrupted extends Error {
   constructor(readonly reason: PendingImportReason) {
@@ -92,8 +92,7 @@ function readAuthority(db: UserdataDatabase): 'unmarked' | 'canonical' | 'unavai
 
 function runUserGoalImport(
   db: UserdataDatabase, settings: LegacySettingsReader, preparation: PreparationChainReader, nowMs: number,
-  mode: 'shadow' | 'cutover',
-): UserGoalShadowResult {
+): UserGoalImportResult {
   try {
     const authority = readAuthority(db);
     if (authority === 'canonical') return { kind: 'ready' };
@@ -103,8 +102,7 @@ function runUserGoalImport(
     if (source.kind !== 'accepted') return { kind: 'pending', reason: source.kind };
 
     const goals = createUserGoalStore(db);
-    const transaction = mode === 'cutover' ? db.durableTransaction : db.transaction;
-    return transaction((): UserGoalShadowResult => {
+    return db.durableTransaction((): UserGoalImportResult => {
       const current = readAuthority(db);
       if (current === 'canonical') return { kind: 'ready' };
       if (current === 'unavailable') return { kind: 'pending', reason: 'store_unavailable' };
@@ -124,24 +122,15 @@ function runUserGoalImport(
       const latest = readLegacyUserGoals(settings, preparation);
       if (latest.kind !== 'accepted') throw new UserGoalImportInterrupted(latest.kind);
       if (latest.contentKey !== source.contentKey) throw new UserGoalImportInterrupted('source_changed');
-      if (mode === 'cutover') {
-        db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)')
-          .run(USER_GOAL_AUTHORITY_KEY, USER_GOAL_AUTHORITY_VALUE);
-      }
+      db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)')
+        .run(USER_GOAL_AUTHORITY_KEY, USER_GOAL_AUTHORITY_VALUE);
       return { kind: 'ready' };
     });
   } catch (error) {
     if (error instanceof UserGoalImportInterrupted) return { kind: 'pending', reason: error.reason };
-    logger.error({ event: 'user_goal_import_failed', mode, err: normalizeError(error) });
+    logger.error({ event: 'user_goal_import_failed', err: normalizeError(error) });
     return { kind: 'pending', reason: 'store_unavailable' };
   }
-}
-
-/** Refresh the shadow at boot while settings and the preparation chain retain ownership. */
-export function refreshUserGoalShadow(
-  db: UserdataDatabase, settings: LegacySettingsReader, preparation: PreparationChainReader, nowMs: number,
-): UserGoalShadowResult {
-  return runUserGoalImport(db, settings, preparation, nowMs, 'shadow');
 }
 
 export type UserGoalAuthority =
@@ -158,7 +147,7 @@ export function resolveUserGoalAuthority(
     if (db.continuity === 'pending') {
       return readAuthorityMark(db) === undefined ? { kind: 'legacy' } : { kind: 'unavailable' };
     }
-    const imported = runUserGoalImport(db, settings, preparation, nowMs, 'cutover');
+    const imported = runUserGoalImport(db, settings, preparation, nowMs);
     if (imported.kind === 'pending' && imported.reason === 'store_unavailable') return { kind: 'unavailable' };
     const authority = readAuthority(db);
     if (authority === 'canonical') {

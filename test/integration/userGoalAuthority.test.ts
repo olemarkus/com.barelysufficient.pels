@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import {
-  refreshUserGoalShadow, resolveUserGoalAuthority, type UserGoalAuthority,
+  resolveUserGoalAuthority, type UserGoalAuthority,
 } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import { createUserGoalStore, type CanonicalUserGoals } from '../../lib/objectives/deferredObjectives/userGoalStore';
 import {
@@ -76,8 +76,6 @@ describe('user goal cutover', () => {
   it('re-reads the live legacy settings and gives canonical writes exclusive authority across restart', () => {
     const h = fixture(filepath());
     const first = h.open();
-    writeLegacyObjective(h.settings, 'heater', legacy);
-    expect(refreshUserGoalShadow(first.db, h.settings, first.preparation, NOW - 1)).toEqual({ kind: 'ready' });
     writeLegacyObjective(h.settings, 'heater', { ...legacy, targetTemperatureC: 23 });
     const goals = requireGoals(first.resolve());
     expect(first.readMark()).toEqual({ value: 'sqlite-v1' });
@@ -92,7 +90,7 @@ describe('user goal cutover', () => {
     h.settings.getKeys.mockClear();
     const restarted = h.open();
     const reopened = requireGoals(restarted.resolve());
-    expect(refreshUserGoalShadow(restarted.db, h.settings, restarted.preparation, NOW + 100)).toEqual({ kind: 'ready' });
+    expect(restarted.resolve(NOW + 100).kind).toBe('canonical');
     expect(h.settings.getKeys).not.toHaveBeenCalled();
     const edited = readExpected(reopened, 'heater');
     expect(edited.entry).toMatchObject({ targetTemperatureC: 24 });
@@ -224,7 +222,6 @@ describe('user goal cutover', () => {
       const first = h.open();
       expect(first.db.continuity).toBe('pending');
       expect(first.resolve()).toEqual({ kind: 'legacy' });
-      expect(refreshUserGoalShadow(first.db, h.settings, first.preparation, NOW)).toMatchObject({ kind: 'pending' });
       expect(first.db.rollbacks()).toBe(0);
       expect(first.db.prepare("SELECT name FROM sqlite_schema WHERE name = 'user_goals'").get()).toBeUndefined();
       expect(first.readMark()).toBeUndefined();
