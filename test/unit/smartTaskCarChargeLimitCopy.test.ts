@@ -1,3 +1,4 @@
+import { fixtureListStatus } from '../helpers/activePlanFixtures';
 import { describe, expect, it } from 'vitest';
 import {
   resolveCarChargeLimitOverlay,
@@ -8,7 +9,6 @@ import type { DeferredObjectiveActivePlanV1 } from '../../packages/contracts/src
 import {
   resolveEffectivePlanStatus,
   resolveReportedCarChargeLimit,
-  resolveSmartTaskListStatus,
 } from '../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import {
   formatSmartTaskCarLimitGoalNote,
@@ -105,10 +105,10 @@ describe('the list status of a task held below target by the car\'s limit', () =
   };
 
   it('reads done when the charger ended the session at the lower limit', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...base, diagnosticReasonCode: 'objective_invalid_session', carChargeLimit: stopped,
     }, 0)).toBe('satisfied');
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...base, diagnosticReasonCode: 'objective_invalid_session',
     }, 0)).toBe('paused_unplugged');
   });
@@ -116,7 +116,7 @@ describe('the list status of a task held below target by the car\'s limit', () =
   it('reads unplugged for a car unplugged on its way to a known lower limit', () => {
     // The recorder holds the last limit while the charger reports no level; a
     // car that never got there was unplugged, and the owner should plug it in.
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...base, diagnosticReasonCode: 'objective_invalid_session', carChargeLimit: charging,
     }, 0)).toBe('paused_unplugged');
   });
@@ -124,26 +124,26 @@ describe('the list status of a task held below target by the car\'s limit', () =
   // Owner decision 2026-12-04: the task plans to the car's limit, so the plan's
   // own verdict on reaching it stands.
   it('keeps the plan\'s verdict before the car gets to a known lower limit', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...base, carChargeLimit: charging,
       latest: { planStatus: 'on_track', hours: [{ startsAtMs: 1000, endsAtMs: (1000) + 3_600_000, plannedKWh: 1 }] },
     }, 0)).toBe('queued');
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...base, carChargeLimit: charging, latest: { planStatus: 'at_risk', hours: [] },
     }, 0)).toBe('at_risk');
   });
 
   it('ignores a limit at or above the target', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...base, carChargeLimit: { limitValue: 80, reached: true },
     }, 0)).toBe('on_track');
   });
 
   it('does not serve a cached status or car limit when price response is off', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...base, diagnosticReasonCode: 'objective_price_feature_disabled', carChargeLimit: stopped,
     }, 0)).toBe('paused_prices_off');
-    expect(resolveSmartTaskListStatus(base, 0)).toBe('on_track');
+    expect(fixtureListStatus(base, 0)).toBe('on_track');
   });
 
   // A pending plan has no committed status to overlay: the detail page shows
@@ -155,10 +155,10 @@ describe('the list status of a task held below target by the car\'s limit', () =
     ['price_feature_disabled', 'paused_prices_off'],
     ['device_in_sub_home', 'unavailable'],
   ] as const)('keeps a pending plan on its pending ladder (%s)', (pendingReason, expected) => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...base, pending: true, pendingReason, latest: null, carChargeLimit: stopped,
     }, 0)).toBe(expected);
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...base, pending: true, pendingReason, carChargeLimit: stopped,
     }, 0)).toBe(expected);
   });
@@ -170,8 +170,8 @@ describe('the list status of a task held below target by the car\'s limit', () =
     ['objective_device_unmanaged', 'paused_unmanaged'],
   ] as const)('lets %s outrank a reached or pending car limit', (diagnosticReasonCode, expected) => {
     for (const carChargeLimit of [stopped, charging]) {
-      expect(resolveSmartTaskListStatus({ ...base, diagnosticReasonCode, carChargeLimit }, 0)).toBe(expected);
-      expect(resolveSmartTaskListStatus({
+      expect(fixtureListStatus({ ...base, diagnosticReasonCode, carChargeLimit }, 0)).toBe(expected);
+      expect(fixtureListStatus({
         ...base, pending: true, latest: null, diagnosticReasonCode, carChargeLimit,
       }, 0)).toBe(expected);
     }
@@ -183,7 +183,7 @@ describe('the list status of a task held below target by the car\'s limit', () =
 describe('a known car limit below the target reads the same on every surface', () => {
   const listStatus = (
     planStatus: 'on_track' | 'at_risk' | 'cannot_meet', reached: boolean,
-  ) => resolveSmartTaskListStatus({
+  ) => fixtureListStatus({
     pending: false, latest: { planStatus, hours: [] }, liveCompletion: { kind: 'unavailable' },
     targetValue: 80, carChargeLimit: { limitValue: 70, reached },
   }, 0);
@@ -256,7 +256,7 @@ describe('the car limit every surface reports for an unplugged car', () => {
   });
 
   it('agrees with the list chip, which pauses that car as unplugged', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       ...plan(false, 'objective_invalid_session'), pending: false,
       latest: { planStatus: 'on_track', hours: [] }, liveCompletion: { kind: 'unavailable' },
     }, 0)).toBe('paused_unplugged');

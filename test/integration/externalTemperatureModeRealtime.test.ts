@@ -358,13 +358,13 @@ describe('external temperature changes reach the mode through observation', () =
         const view = app.getDeferredObjectiveActivePlansUiPayload();
         const plan = view?.plansByDeviceId[deviceId];
         expect(plan?.deadlineAtMs).toBe(deadlineAtMs);
-        expect(plan?.controlPause).toBe(paused ? 'temperature_hold' : undefined);
+        expect(plan?.report.pause === 'temperature_hold').toBe(paused);
         const pushed = mockHomeyInstance.api._realtimeEvents
           .filter(({ event }) => event === 'deferred_objective_active_plans_updated').at(-1);
         expect(pushed?.data).toMatchObject({ plansByDeviceId: { [deviceId]: { deadlineAtMs } } });
-        const field = ['plansByDeviceId', deviceId, 'controlPause'];
+        const field = ['plansByDeviceId', deviceId, 'report', 'pause'];
         if (paused) expect(pushed?.data).toHaveProperty(field, 'temperature_hold');
-        else expect(pushed?.data).not.toHaveProperty(field);
+        else expect(pushed?.data).toHaveProperty(field, plan?.report.pause);
         mockHomeyInstance.api.clearRealtimeEvents();
       };
       return { app, checkPause };

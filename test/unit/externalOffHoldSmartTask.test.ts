@@ -1,8 +1,8 @@
+import { fixtureListStatus } from '../helpers/activePlanFixtures';
 import { describe, expect, it } from 'vitest';
 import { applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
 import {
   resolveEffectivePlanStatus,
-  resolveSmartTaskListStatus,
 } from '../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import { resolveSmartTaskLiveCause } from '../../packages/shared-domain/src/smartTaskCopy/shortfallCauses';
 import { withBinaryDiscriminant, type PlanInputDevice } from '../../lib/plan/planTypes';
@@ -82,7 +82,7 @@ describe('external-off hold — the retired objective_device_left_off code', () 
   };
 
   it('is ignored by every resolver', () => {
-    expect(resolveSmartTaskListStatus({
+    expect(fixtureListStatus({
       liveCompletion: { kind: 'unavailable' }, ...cachedOnTrackPlan, diagnosticReasonCode: retired,
     }, 1_000_000)).toBe('on_track');
     expect(resolveEffectivePlanStatus('on_track', {

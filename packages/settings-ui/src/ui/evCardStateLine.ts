@@ -1,5 +1,4 @@
 import {
-  isSmartTaskPricePaused,
   resolveEvCardStateLine,
 } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import type { DeferredObjectiveSettingsEntry } from '../../../contracts/src/deferredObjectiveSettings.ts';
@@ -16,7 +15,7 @@ const isCurrentEvTask = (objective: DeferredObjectiveSettingsEntry, nowMs: numbe
 );
 
 /**
- * Each charger's EV smart-task line ("Charging · planned finish 06:30"), from the
+ * Each charger's EV smart-task line ("Charging planned until 06:30"), from the
  * battery-level tasks the UI already holds for the Smart task chip. Only devices
  * with a live task and a line that applies are present. The on/off charger card
  * shows the line when the device's own status carries no reason.
@@ -27,12 +26,16 @@ export const resolveEvCardStateLines = (nowMs: number): ReadonlyMap<string, stri
   for (const [deviceId, objective] of Object.entries(objectives)) {
     if (!isCurrentEvTask(objective, nowMs)) continue;
     const activePlan = state.deferredObjectiveActivePlans?.plansByDeviceId?.[deviceId];
-    if (activePlan && isSmartTaskPricePaused(activePlan)) continue;
+    if (!activePlan) continue;
+    const { pause, status, cause } = activePlan.report;
+    if (pause !== null && pause !== 'invalid_session') continue;
+    if (!pause && (cause || status === 'device_idle' || status === 'satisfied')) continue;
     const stateLine = resolveEvCardStateLine(
-      hoursWithPlannedEnergy(scheduledTaskIntervals(activePlan?.latest ?? null)),
+      hoursWithPlannedEnergy(scheduledTaskIntervals(activePlan.latest)),
       nowMs,
-      activePlan?.diagnosticReasonCode === 'objective_invalid_session',
+      pause === 'invalid_session',
       formatEvCardTime,
+      activePlan.report.simulation,
     );
     if (stateLine.kind !== 'none') lines.set(deviceId, stateLine.text);
   }

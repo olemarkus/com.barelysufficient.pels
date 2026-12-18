@@ -6,7 +6,7 @@ import type { ObjectiveProfileConfidence } from '../../../contracts/src/objectiv
 import type { DeadlineLabels } from '../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
 import { formatConfidenceChipLabel } from '../../../shared-domain/src/smartTaskCopy/estimateConfidence.ts';
 import {
-  resolveReportedCarChargeLimit, SMART_TASK_LIST_STATUS_LABELS,
+  SMART_TASK_LIST_STATUS_LABELS,
 } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import {
   formatDeadlineDeliveredSoFarLine,
@@ -148,15 +148,14 @@ export const resolveDeadlineHeroTone = (
 // an energy task read "Running now" beside a charger PELS had paused at 0 kW, and
 // a device resuming is still off through its countdown, while an idle one has
 // nothing to do. It reads "Planned to run now" then, as the device widget does.
-// In simulation the card names the device's real state, and so does this
-// headline. Without a plan to read, the booked hour is all there is to go on.
+// Simulation describes the plan without claiming the device followed it.
 export const resolveHeroHeadline = (
   labels: DeadlineLabels,
   firstChargingHour: Pick<HorizonHour, 'startsAtMs'> | undefined,
   nowMs: number,
   tone: DeadlinePlanHeroTone,
   liveCause: SmartTaskLiveCause | null,
-  deviceRunning: boolean,
+  operation: ObjectivePayloadReady['ctx']['operation'],
 ): string | null => {
   // `warn` is the at-risk tone: a live cause explains that status, so the booked
   // hour's live state would contradict it. A satisfied or healthy hero keeps it.
@@ -167,8 +166,12 @@ export const resolveHeroHeadline = (
     // can't claim "On track" while the chip + meta line warn otherwise.
     return tone === 'good' ? 'On track — no action needed yet' : null;
   }
+  if (operation === 'simulation') {
+    return firstChargingHour.startsAtMs <= nowMs ? 'Would run now'
+      : `Would run from ${formatHourLabel(firstChargingHour.startsAtMs)}`;
+  }
   if (firstChargingHour.startsAtMs <= nowMs) {
-    return deviceRunning ? `${labels.activeChipLabel} now` : DEVICE_WIDGET_RUNNING_NOW;
+    return operation === 'running' ? `${labels.activeChipLabel} now` : DEVICE_WIDGET_RUNNING_NOW;
   }
   return `${labels.activeChipLabel} from ${formatHourLabel(firstChargingHour.startsAtMs)}`;
 };
@@ -372,20 +375,18 @@ const resolveHeroScheduleHeadline = (
   tone: DeadlinePlanHeroTone,
   liveCause: SmartTaskLiveCause | null,
 ) => {
-  const { activePlan, deadlineAtMs, deviceStatus, nowMs } = input.ctx;
+  const { activePlan, deadlineAtMs, operation, nowMs } = input.ctx;
   const { currentChargeByStartMs, labels, planStatus } = schedule;
   const partialPriceSchedule = activePlan.latest.partialPriceSchedule;
   const fallbackStartAtMs = partialPriceSchedule?.fallbackStartsAtMs;
   // Elapsed bookings remain on the chart, including the earlier charge for a saved final window.
-  const skipElapsed = partialPriceSchedule !== undefined || activePlan.departureTail?.kind === 'scheduled';
-  const pricedStart = input.hours.find((hour) => currentChargeByStartMs.has(hour.startsAtMs)
-    && (!skipElapsed || hour.endMs > nowMs));
+  const pricedStart = input.hours.find((hour) => hour.endMs > nowMs && currentChargeByStartMs.has(hour.startsAtMs));
   const firstChargingHour = fallbackStartAtMs !== undefined
     && (pricedStart === undefined || fallbackStartAtMs < pricedStart.startsAtMs)
     ? { startsAtMs: fallbackStartAtMs } : pricedStart;
   return {
     headline: resolveHeroHeadline(
-      labels, firstChargingHour, nowMs, tone, liveCause, deviceStatus === null || deviceStatus.kind === 'active',
+      labels, firstChargingHour, nowMs, tone, liveCause, operation,
     ),
     headlineReason: partialPriceSchedule !== undefined ? null : resolveQueuedHeadlineReason(
       labels,
@@ -435,7 +436,7 @@ const resolveDeliveredSoFarLine = (
     input.ctx.activePlan.startProgressValue ?? null,
     progress.targetValue,
     progress.unit,
-    resolveReportedCarChargeLimit(input.ctx.activePlan),
+    input.ctx.activePlan.report.carChargeLimit,
   );
 };
 
@@ -477,13 +478,13 @@ export const buildHero = (
   const budgetRole = resolveSmartTaskBudgetRole(activePlan.latest);
   // The car's own charge limit, when it sits below an EV task's target: the
   // task plans to that limit, and the reason line says so.
-  const carChargeLimit = resolveReportedCarChargeLimit(activePlan);
+  const carChargeLimit = activePlan.report.carChargeLimit;
   // The same live cause the Smart tasks widget explains, from the same resolver
   // (a confirmed device-side stop, the car stopped at a limit PELS does not know).
   // Drives the reason sentence and suppresses the recourse, so an at-risk hero
   // reached through the overlay never explains itself with the target, the
   // deadline, or the budget.
-  const liveCause = resolveSmartTaskLiveCause(activePlan.diagnosticReasonCode);
+  const liveCause = resolveSmartTaskLiveCause(activePlan.report.cause);
   const cannotMeet = isCannotMeetStatus(planStatus);
   const tone = resolveDeadlineHeroTone(planStatus);
   const costAndDelivery = resolveLiveCostAndDelivery(input, currentChargeByStartMs);

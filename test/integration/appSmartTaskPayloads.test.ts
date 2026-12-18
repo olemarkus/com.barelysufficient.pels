@@ -139,6 +139,7 @@ const buildPayloads = (
     getKeys: () => [...goals.keys()], get: (key) => goals.get(key), set: () => undefined, unset: () => undefined,
   });
   const ctx: SmartTaskPayloadsContext = {
+    capacityDryRun: false,
     readUserObjectiveStore: () => options.rosterUnavailable ? UNAVAILABLE_USER_OBJECTIVES : userObjectives,
     deferredObjectiveActivePlanRecorder: activePlanRecorder,
     deferredObjectivePlanHistoryRecorder: options.wireHistoryRecorder === false ? undefined : historyRecorder,

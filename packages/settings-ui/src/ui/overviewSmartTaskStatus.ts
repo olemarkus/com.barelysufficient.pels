@@ -12,7 +12,7 @@ import {
   SMART_TASK_LIST_STATUS_LABELS,
 } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import {
-  resolveCurrentSmartTaskPendingReason,
+  temperatureHoldExplanation,
 } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import {
   resolveSmartTaskBudgetRole,
@@ -21,9 +21,7 @@ import {
 import { formatHourLabel } from './deadlinePlanFormatters.ts';
 import { resolveCannotMeetMeta } from './deadlinePlanHero.ts';
 import {
-  currentSessionPendingReason,
   resolvePendingPriceContext,
-  resolvePendingReason,
 } from './deadlinePlanPending.ts';
 import { buildDeadlineHref } from './deadlineUrls.ts';
 import { getHomeyTimezone } from './homey.ts';
@@ -56,11 +54,9 @@ const resolvePendingTaskStatus = (
   nowMs: number,
 ): OverviewSmartTaskStatus | null => {
   const labels = deadlineLabels(objective.kind, plan.progressDirection ?? 'unknown');
-  const reason = resolveCurrentSmartTaskPendingReason(plan.diagnosticReasonCode)
-    ?? currentSessionPendingReason(plan)
-    ?? resolvePendingReason(plan);
+  const reason = plan.report.pause;
   // A new task is normally planned on the next cycle; no blocker is known yet.
-  if (reason === 'not_yet_planned') return null;
+  if (reason === null || reason === 'not_yet_planned') return null;
   // A prices read that has not arrived is not evidence that the home has no prices.
   if (reason === 'awaiting_horizon_plan' && prices === null) return null;
   const priceContext = prices === null
@@ -72,6 +68,7 @@ const resolvePendingTaskStatus = (
     deviceName,
     deadlineTime: formatHourLabel(plan.deadlineAtMs),
   });
+  const body = reason === 'temperature_hold' ? temperatureHoldExplanation(plan.report.status) : copy.body;
   const waitingNormally = reason === 'missing_capacity'
     || (reason === 'awaiting_horizon_plan' && priceContext.hasCurrentPrice);
   return {
@@ -80,11 +77,11 @@ const resolvePendingTaskStatus = (
     deadlineAtMs: plan.deadlineAtMs,
     tone: waitingNormally ? 'muted' : 'warn',
     headline: copy.headline,
-    body: copy.body,
+    body,
     checks: [{
       label: 'Ready to schedule',
       state: reason === 'device_data_missing' || reason === 'missing_capacity' ? 'unverified' : 'waiting',
-      detail: copy.body,
+      detail: body,
     }],
     action: copy.recourse ?? { label: 'View task', href: buildDeadlineHref(deviceId) },
   };
@@ -137,7 +134,7 @@ const resolveTaskStatus = (
   if ((status === 'at_risk' || status === 'cannot_meet') && plan.latest !== null) {
     const labels = deadlineLabels(objective.kind, plan.progressDirection ?? 'unknown');
     const budgetRole = resolveSmartTaskBudgetRole(plan.latest);
-    const liveCause = resolveSmartTaskLiveCause(plan.diagnosticReasonCode);
+    const liveCause = resolveSmartTaskLiveCause(plan.report.cause);
     const forecastState = status === 'at_risk' ? 'at_risk' : 'not_met';
     const body = resolveCannotMeetMeta(labels, status, budgetRole, liveCause, plan.latest.floorShortfallCause);
     return {

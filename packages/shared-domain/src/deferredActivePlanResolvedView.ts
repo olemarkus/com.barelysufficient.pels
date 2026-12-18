@@ -3,6 +3,7 @@
 // progress direction resolved from its latest revision, an energy task's energy
 // delivered so far, and the run's live trajectory. See `ResolvedDeferredObjectiveActivePlanV1`.
 
+import { resolveSmartTaskAssessment } from './smartTaskCopy/listStatus';
 import type {
   DeferredObjectiveActivePlanTrajectory,
   DeferredObjectiveActivePlanV1,
@@ -14,9 +15,12 @@ export const toResolvedActivePlan = (
   plan: DeferredObjectiveActivePlanV1,
   readDeliveredEnergy: DeliveredEnergyReader,
   trajectory: DeferredObjectiveActivePlanTrajectory | null,
+  held = false,
+  simulation = false,
 ): ResolvedDeferredObjectiveActivePlanV1 => {
   const base = {
     ...plan,
+    report: resolveSmartTaskAssessment(plan, held, simulation),
     progressDirection: plan.latest === null
       ? 'unknown' as const
       : plan.latest.progressDirection ?? 'increasing',

@@ -1,7 +1,7 @@
 import type { DeadlineLabels } from '../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
 import {
   SMART_TASK_LIST_STATUS_CHIP_VARIANT,
-  resolveReportedCarChargeLimit,
+  resolvePendingLiveState,
   type DeadlineLiveState,
   type SmartTaskChipTone,
 } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
@@ -10,16 +10,12 @@ import type {
   DeadlinePendingPriceSource,
 } from '../../../shared-domain/src/smartTaskCopy/pendingHero.ts';
 import {
-  isWaitingForSmartTaskPlan,
-  resolveCurrentSmartTaskPendingReason,
-  resolveSmartTaskPendingReason,
   type DeadlinePlanPendingReason,
 } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import type { ObservedDeviceState } from '../../../contracts/src/types.ts';
 import type { SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/prices.ts';
 import type { DeferredObjectiveSettingsEntry } from '../../../contracts/src/deferredObjectiveSettings.ts';
-import type { ResolvedDeferredObjectiveActivePlanV1 } from '../../../contracts/src/deferredObjectiveActivePlans.ts';
 import type { DeadlinePlanPendingPayload } from './views/DeadlinePlan.tsx';
 import { formatDeadlineFull, formatTarget } from './deadlinePlanFormatters.ts';
 import { findCurrentPriceRow, normalizeCombinedPrices } from './combinedPrices.ts';
@@ -27,38 +23,9 @@ import { findCurrentPriceRow, normalizeCombinedPrices } from './combinedPrices.t
 // Pending heroes share the hero chip ordering `[kind, state, …]`. The state
 // chip uses the same shared label map as the live hero so the three Smart-
 // task surfaces (list / hero / device card) never disagree on chip copy.
-export const resolvePendingLiveState = (reason: DeadlinePlanPendingReason) => {
-  if (reason === 'temperature_hold') return 'paused_temperature_hold';
-  if (reason === 'device_in_sub_home') return 'unavailable';
-  if (reason === 'invalid_session') return 'paused_unplugged';
-  if (reason === 'device_unmanaged') return 'paused_unmanaged';
-  if (reason === 'price_feature_disabled') return 'paused_prices_off';
-  return 'building_plan';
-};
-
 export const pendingChipTone = (liveState: Exclude<DeadlineLiveState, 'active' | 'ok'>): SmartTaskChipTone => (
   SMART_TASK_LIST_STATUS_CHIP_VARIANT[liveState]
 );
-
-export const resolvePendingReason = (
-  activePlan: Pick<
-    ResolvedDeferredObjectiveActivePlanV1, 'diagnosticReasonCode' | 'pendingReason' | 'controlPause'
-  > | null,
-): DeadlinePlanPendingReason => (
-  activePlan?.controlPause ?? (activePlan && isWaitingForSmartTaskPlan(activePlan) ? 'not_yet_planned'
-    : resolveCurrentSmartTaskPendingReason(activePlan?.diagnosticReasonCode)
-      ?? resolveSmartTaskPendingReason(activePlan?.pendingReason))
-);
-
-export const currentSessionPendingReason = (
-  plan: Pick<ResolvedDeferredObjectiveActivePlanV1, 'diagnosticReasonCode' | 'carChargeLimit' | 'targetValue'>,
-): DeadlinePlanPendingReason | null => {
-  if (plan.diagnosticReasonCode === 'objective_waiting_for_car') return 'waiting_for_car';
-  if (plan.diagnosticReasonCode === 'objective_invalid_session' && resolveReportedCarChargeLimit(plan) === null) {
-    return 'invalid_session';
-  }
-  return null;
-};
 
 const resolvePriceSource = (scheme: unknown): DeadlinePendingPriceSource => {
   if (scheme === 'flow') return 'external_flow';

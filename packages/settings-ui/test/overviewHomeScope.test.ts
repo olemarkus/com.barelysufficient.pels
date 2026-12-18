@@ -538,6 +538,7 @@ describe('Overview under a selected meter area', () => {
       version: 2,
       plansByDeviceId: {
         dev_main_heater: {
+          report: { simulation: false, status: 'on_track', pause: null, cause: null, carChargeLimit: null },
           liveCompletion: { kind: 'unavailable' },
           pending: false,
           deviceName: 'Main Heater',

@@ -1,4 +1,4 @@
-import { SMART_TASK_TEMPERATURE_HOLD_WHY } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
+import { temperatureHoldExplanation } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
 import { state } from './state.ts';
 import { callApi } from './homey.ts';
@@ -89,10 +89,10 @@ const resolveListCauseLine = (
   plan: ResolvedDeferredObjectiveActivePlanV1,
   carChargeLimit: SmartTaskCarChargeLimit | null,
 ): string | null => {
-  if (statusId === 'paused_temperature_hold') return SMART_TASK_TEMPERATURE_HOLD_WHY;
+  if (statusId === 'paused_temperature_hold') return temperatureHoldExplanation(plan.report.status);
   if (statusId === 'device_idle') return DEVICE_IDLE_LIST_LINE;
   const liveCause = statusId === 'at_risk' || statusId === 'cannot_meet'
-    ? resolveSmartTaskLiveCause(plan.diagnosticReasonCode) : null;
+    ? resolveSmartTaskLiveCause(plan.report.cause) : null;
   if (liveCause !== null) return liveCause.listLine;
   return resolveSmartTaskCarLimitLine(statusId, carChargeLimit);
 };
@@ -271,7 +271,7 @@ let listedTemperatureHolds: ReadonlySet<string> | null = null;
 
 const heldDeviceIds = (plans: OverviewDeferredObjectiveActivePlans | null): Set<string> => new Set(
   Object.entries(plans?.plansByDeviceId ?? {}).flatMap(([id, plan]) => (
-    plan.controlPause === 'temperature_hold' ? [id] : []
+    plan.report.pause === 'temperature_hold' ? [id] : []
   )),
 );
 

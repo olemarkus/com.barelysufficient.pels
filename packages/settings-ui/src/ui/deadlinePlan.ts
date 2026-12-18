@@ -11,15 +11,11 @@ import {
 import {
   SMART_TASK_BANNER_UNAVAILABLE_FOR_DEVICE,
 } from '../../../shared-domain/src/smartTaskCopy/listCopy.ts';
-import {
-  resolveEffectivePlanStatus,
-  resolveReportedCarChargeLimit,
-} from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
+import { resolveCurrentValue } from '../../../shared-domain/src/smartTaskRowFacts.ts';
+import { formatSmartTaskNowValueLine } from '../../../shared-domain/src/smartTaskCopy/valueFormat.ts';
 import type { DeadlinePendingContext } from '../../../shared-domain/src/smartTaskCopy/pendingHero.ts';
 import {
-  isDeviceExclusionPaused,
-  isWaitingForSmartTaskPlan,
-  resolveCurrentSmartTaskPendingReason,
+  temperatureHoldExplanation,
   type DeadlinePlanPendingReason,
   type DeadlinePlanUnavailableReason,
 } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
@@ -40,9 +36,7 @@ import { formatHourLabel } from './deadlinePlanFormatters.ts';
 import { buildChargeByStartMs } from './deadlinePlanHourMaps.ts';
 import {
   buildPendingHero,
-  currentSessionPendingReason,
   resolvePendingPriceContext,
-  resolvePendingReason,
 } from './deadlinePlanPending.ts';
 import { buildRevisionPanelFeed } from './deadlinePlanRevisionPanelFeed.ts';
 import { resolveCostDisplayFromCombinedPrices, resolveInlinePriceUnit } from './priceUnit.ts';
@@ -87,6 +81,13 @@ const resolvePlanDeviceStatus = (
   parsePlanSnapshot(bootstrap.plan)?.devices?.find((candidate) => candidate.id === deviceId)?.status ?? null
 );
 
+const resolveOperation = (
+  plan: ResolvedObjectiveContext['activePlan'], status: ResolvedObjectiveContext['deviceStatus'],
+): ResolvedObjectiveContext['operation'] => {
+  if (plan?.report.simulation) return 'simulation';
+  return status?.kind === 'active' ? 'running' : 'planned';
+};
+
 const resolveObjectiveContext = (params: ObjectivePlanInput): ResolvedContextResult => {
   const nowMs = params.nowMs ?? Date.now();
   const deviceId = params.deviceId?.trim();
@@ -108,11 +109,12 @@ const resolveObjectiveContext = (params: ObjectivePlanInput): ResolvedContextRes
   // misleading "Deadline complete" copy.
   if (!objective.enabled) return { kind: 'absent' };
   const deviceStatus = resolvePlanDeviceStatus(params.bootstrap, deviceId);
-  return { kind: 'active', context: { device, deviceStatus, objective, deviceId, deadlineAtMs, activePlan, nowMs } };
+  const operation = resolveOperation(activePlan, deviceStatus);
+  return { kind: 'active', context: {
+    device, deviceStatus, operation, objective, deviceId, deadlineAtMs, activePlan, nowMs,
+  } };
 };
 
-// `reasonOverride` names the page's current blocker when the committed record
-// retains an older reason: missing prices or a session that ended after planning.
 const departureFallback = (ctx: ResolvedObjectiveContext): { departureFallback?: string } => {
   const line = resolveDepartureFallbackLine(ctx.activePlan?.departureTail);
   return line === null ? {} : { departureFallback: line };
@@ -121,10 +123,9 @@ const departureFallback = (ctx: ResolvedObjectiveContext): { departureFallback?:
 const buildPendingPayload = (
   ctx: ResolvedObjectiveContext,
   priceContext: Pick<DeadlinePendingContext, 'priceSource' | 'lastFetchedShort' | 'hasCurrentPrice'>,
-  reasonOverride?: DeadlinePlanPendingReason,
+  reason: DeadlinePlanPendingReason,
 ): DeadlinePlanPendingPayload => {
   const labels = deadlineLabels(ctx.objective.kind, ctx.activePlan?.progressDirection ?? 'unknown');
-  const reason = reasonOverride ?? resolvePendingReason(ctx.activePlan);
   // Resolve device + deadline strings on this side of the layer so shared-
   // domain copy helpers stay free of locale and Date helpers (same rule as
   // the queued-hero headlineReason resolver).
@@ -134,20 +135,25 @@ const buildPendingPayload = (
     deviceName: ctx.device.name ?? '',
     deadlineTime: formatHourLabel(ctx.deadlineAtMs),
   };
+  const hero = buildPendingHero({
+    device: ctx.device, objective: ctx.objective, labels, deadlineAtMs: ctx.deadlineAtMs,
+    pendingReason: reason, pendingContext,
+  });
+  const held = reason === 'temperature_hold' && ctx.activePlan;
+  const reading = held && formatSmartTaskNowValueLine({
+    currentValue: resolveCurrentValue(ctx.device, held), unitSymbol: labels.targetUnit,
+  });
   return {
     kind: ctx.objective.kind,
     ...departureFallback(ctx),
     departureWindow: resolveDepartureWindow(ctx.activePlan?.departureTail, ctx.deadlineAtMs),
     actionMode: reason === 'device_in_sub_home' ? 'clear_only' : 'edit_and_clear',
     labels,
-    hero: buildPendingHero({
-      device: ctx.device,
-      objective: ctx.objective,
-      labels,
-      deadlineAtMs: ctx.deadlineAtMs,
-      pendingReason: reason,
-      pendingContext,
-    }),
+    hero: held ? {
+      ...hero,
+      subline: reading ? `${hero.subline} • ${reading}` : hero.subline,
+      metaLine: temperatureHoldExplanation(held.report.status),
+    } : hero,
   };
 };
 
@@ -203,9 +209,9 @@ const resolveDirectionUnavailable = (
 const resolveNoReadingExplanation = (
   activePlan: ResolvedDeferredObjectiveActivePlanV1,
 ): { headline: string; body: string } | null => {
-  const liveCause = resolveSmartTaskLiveCause(activePlan.diagnosticReasonCode);
+  const liveCause = resolveSmartTaskLiveCause(activePlan.report.cause);
   if (liveCause !== null) return { headline: liveCause.listLine, body: liveCause.reason };
-  const carChargeLimit = resolveReportedCarChargeLimit(activePlan);
+  const carChargeLimit = activePlan.report.carChargeLimit;
   return carChargeLimit?.reached === true
     ? { headline: formatSmartTaskCarLimitListLine(carChargeLimit), body: formatSmartTaskCarLimitReason(carChargeLimit) }
     : null;
@@ -213,13 +219,12 @@ const resolveNoReadingExplanation = (
 
 const resolveNoReadingResult = (
   objectiveKind: DeferredObjectiveSettingsEntry['kind'],
-  activePlan: ResolvedDeferredObjectiveActivePlanV1,
-  latest: NonNullable<ResolvedDeferredObjectiveActivePlanV1['latest']>,
+  activePlan: ObjectivePayloadReady['ctx']['activePlan'],
 ): ObjectivePayloadResult => {
   const explanation = resolveNoReadingExplanation(activePlan);
   const statusChip = resolveHeroStatusChip({
     labels: deadlineLabels(objectiveKind, activePlan.progressDirection),
-    planStatus: resolveEffectivePlanStatus(latest.planStatus, activePlan),
+    planStatus: activePlan.report.status,
   });
   return {
     kind: 'unavailable',
@@ -231,7 +236,7 @@ const resolveNoReadingResult = (
 
 const hasActivePlanRevision = (
   ctx: ResolvedObjectiveContext,
-): ctx is ObjectivePayloadReady['ctx'] => Boolean(ctx.activePlan?.latest);
+): ctx is ObjectivePayloadReady['ctx'] => Boolean(ctx.activePlan?.latest && ctx.activePlan.report.status !== null);
 
 const prepareObjectivePayload = (
   ctx: ObjectivePayloadReady['ctx'],
@@ -241,7 +246,7 @@ const prepareObjectivePayload = (
   const directionUnavailable = resolveDirectionUnavailable(ctx.objective.kind, progressDirection);
   if (directionUnavailable !== null) return directionUnavailable;
   const progress = resolveTaskProgress(ctx.device, ctx.objective, ctx.activePlan);
-  if (!progress) return resolveNoReadingResult(ctx.objective.kind, ctx.activePlan, ctx.activePlan.latest);
+  if (!progress) return resolveNoReadingResult(ctx.objective.kind, ctx.activePlan);
   if (progress.remainingUnits <= 0) {
     return alreadySatisfiedResult(ctx.objective.kind, progressDirection, ctx.deviceStatus);
   }
@@ -270,7 +275,7 @@ const buildReadyPayload = (input: ObjectivePayloadReady): DeadlinePlanPayload =>
   const { ctx, progress } = input;
   const { objective, activePlan } = ctx;
   const latest = activePlan.latest;
-  const planStatus = resolveEffectivePlanStatus(latest.planStatus, activePlan);
+  const planStatus = activePlan.report.status;
   const displayedHours = planStatus === 'device_idle'
     ? input.hours.filter((hour) => hour.endMs <= ctx.nowMs)
     : input.hours;
@@ -325,36 +330,15 @@ export type DeadlineRenderInput =
   | { status: 'completed'; kind: DeferredObjectiveSettingsEntry['kind'] }
   | { status: 'absent' };
 
-const hasPendingPlanReason = (plan: ResolvedDeferredObjectiveActivePlanV1): boolean => (
-  plan.pending
-    || plan.controlPause !== undefined
-    || isDeviceExclusionPaused(plan)
-    || isWaitingForSmartTaskPlan(plan)
-    || resolveCurrentSmartTaskPendingReason(plan.diagnosticReasonCode) !== null
-);
-
 export const resolveRenderInput = (params: ObjectivePlanInput): DeadlineRenderInput => {
   const ctxResult = resolveObjectiveContext(params);
   if (ctxResult.kind === 'absent') return { status: 'absent' };
   if (ctxResult.kind === 'completed') return { status: 'completed', kind: ctxResult.objectiveKind };
   const ctx = ctxResult.context;
   const priceContext = resolvePendingPriceContext(params.prices, ctx.nowMs);
-  // No persisted record yet, an explicitly pending record, OR a live exclusion
-  // blocker (separate meter, device no longer managed, or price response off)
-  // → pending/unavailable hero. These blockers outrank a committed cached
-  // `latest` revision because that schedule no longer governs the device.
-  if (
-    !hasActivePlanRevision(ctx)
-      || hasPendingPlanReason(ctx.activePlan)
-  ) {
-    return { status: 'pending', pending: buildPendingPayload(ctx, priceContext) };
-  }
-  // A committed schedule survives unplugging, but cannot describe what runs
-  // now. Match the list's pause, except when the car already reached its own
-  // lower limit: some chargers end that session with an unplugged reading.
-  const sessionPendingReason = currentSessionPendingReason(ctx.activePlan);
-  if (sessionPendingReason !== null) {
-    return { status: 'pending', pending: buildPendingPayload(ctx, priceContext, sessionPendingReason) };
+  if (!hasActivePlanRevision(ctx) || ctx.activePlan.report.pause !== null) {
+    const reason = ctx.activePlan?.report.pause ?? 'not_yet_planned';
+    return { status: 'pending', pending: buildPendingPayload(ctx, priceContext, reason) };
   }
   const result = prepareObjectivePayload(ctx, params);
   if ('kind' in result && result.kind === 'unavailable') {

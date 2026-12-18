@@ -62,8 +62,7 @@ import {
   resolveMissedHistoryRecourse,
 } from '../../../packages/shared-domain/src/smartTaskCopy/missedHistoryRecourse';
 import {
-  isSmartTaskPricePaused,
-  resolveCurrentSmartTaskPendingReason,
+  temperatureHoldExplanation,
   suppressesSmartTaskConfidenceChip,
 } from '../../../packages/shared-domain/src/smartTaskCopy/pendingReasons';
 import {
@@ -276,29 +275,27 @@ const resolveRowCopy = (
   firstPlannedTimeLabel: string | null,
 ): RowCopy => {
   const { statusId } = facts;
-  const pendingReason = resolveCurrentSmartTaskPendingReason(plan.diagnosticReasonCode) ?? plan.pendingReason;
-  const pricePaused = isSmartTaskPricePaused(plan);
+  const { pause, cause, status } = plan.report;
+  const pendingReason = pause && pause !== 'temperature_hold' ? pause : undefined;
   const detail = resolveSmartTaskWidgetDetailCopy({
     statusId,
     pendingReason,
-    diagnosticReasonCode: plan.diagnosticReasonCode,
+    diagnosticReasonCode: cause ?? undefined,
     floorShortfallCause: plan.latest?.floorShortfallCause,
-    ...(plan.latest?.budgetContributedToShortfall === true
-      ? { budgetContributedToShortfall: true as const }
-      : {}),
+    budgetContributedToShortfall: plan.latest?.budgetContributedToShortfall,
     firstPlannedTimeLabel,
   });
   // Suppress the receipt-flavoured plan-meta line on a failing task: the
   // diagnosis ("why" + recourse) is what the distressed visitor came for, and
   // dropping the meta keeps the 220 px detail panel from pushing the recourse
   // below the fold (asymmetric-treatment thesis, notes/smart-task-ui).
-  const suppressPlanMeta = pricePaused || statusId === 'cannot_meet'
+  const suppressPlanMeta = statusId === 'cannot_meet'
     || smartTaskScheduleNoLongerGoverns(statusId);
   // "Estimating" alongside a pending "why" line reads as two conflicting
   // blocked states; those reasons own the row. Routed through the shared
   // resolver so a record with no `pendingReason` is judged by the same rule the
   // copy above used — comparing the raw field here let the two disagree.
-  const suppressConfidence = pricePaused || smartTaskScheduleNoLongerGoverns(statusId)
+  const suppressConfidence = smartTaskScheduleNoLongerGoverns(statusId)
     || (statusId === 'building_plan' && suppressesSmartTaskConfidenceChip(pendingReason));
   const plannedMetaLabel = suppressPlanMeta || !plan.latest
     ? null : formatPlanMetaLabel(plan.latest, resolveLiveRemainingEnergy(plan, facts.currentValue));
@@ -308,7 +305,7 @@ const resolveRowCopy = (
     confidenceLabel: suppressConfidence
       ? null
       : resolveConfidenceLabel(plan.kwhPerUnitProvenance, statusId),
-    whyLabel: detail.whyLabel,
+    whyLabel: pause === 'temperature_hold' ? temperatureHoldExplanation(status) : detail.whyLabel,
     recourseHint: detail.recourseHint,
   };
 };
@@ -322,8 +319,7 @@ const buildRow = (
   timeZone: string | null,
 ): SmartTasksWidgetRow => {
   const { statusId, firstActionAtMs, currentValue } = facts;
-  const pricePaused = isSmartTaskPricePaused(plan);
-  const firstPlannedTimeLabel = firstActionAtMs === null || pricePaused
+  const firstPlannedTimeLabel = firstActionAtMs === null
     ? null : formatLocalHHMM(firstActionAtMs, timeZone);
   const copy = resolveRowCopy(plan, facts, firstPlannedTimeLabel);
   return {
@@ -337,7 +333,7 @@ const buildRow = (
     statusLabel: SMART_TASK_WIDGET_STATUS_LABELS[statusId],
     tone: STATUS_TONE[statusId],
     etaVerb: resolveSmartTaskWidgetEtaVerb(
-      pricePaused || statusId === 'cannot_meet' || smartTaskScheduleNoLongerGoverns(statusId),
+      statusId === 'cannot_meet' || smartTaskScheduleNoLongerGoverns(statusId),
     ),
     targetActionVerb: resolveSmartTaskWidgetTargetActionVerb(plan.objectiveKind),
     targetNoun: SMART_TASK_WIDGET_TARGET_NOUN,
@@ -350,7 +346,7 @@ const buildRow = (
     recourseHint: copy.recourseHint,
     // A committed plan may still carry a cached trajectory after the device left
     // the planned set. Suppress it: those hours no longer govern.
-    chart: pricePaused || smartTaskScheduleNoLongerGoverns(statusId)
+    chart: smartTaskScheduleNoLongerGoverns(statusId)
       ? null
       : resolveActivePlanChartData(plan, { nowMs, currentValue }),
   };
@@ -500,7 +496,7 @@ export const buildSmartTasksWidgetPayload = (input: SmartTasksWidgetInput): Smar
 // Where a running task is in its booked hours: inside one now, waiting for the
 // next one, or past its last.
 export type SmartTaskRunTiming =
-  | { kind: 'running_now' }
+  | { kind: 'running_now' | 'would_run_now' }
   | { kind: 'next'; startsAtMs: number }
   | { kind: 'none_ahead' };
 
@@ -513,15 +509,14 @@ export type SmartTaskDeviceView = {
 
 // The settled booking bounds decide whether the task is scheduled now.
 const resolveRunTiming = (plan: ResolvedDeferredObjectiveActivePlanV1, nowMs: number): SmartTaskRunTiming => {
-  if (isSmartTaskPricePaused(plan)) return { kind: 'none_ahead' };
   const booked = hoursWithPlannedEnergy(plan.latest?.hours ?? []);
   if (booked.some((hour) => bookingStartMs(hour) <= nowMs && nowMs < hour.endsAtMs)) {
-    return { kind: 'running_now' };
+    return { kind: plan.report.simulation ? 'would_run_now' : 'running_now' };
   }
   const next = booked
-    .filter((hour) => hour.startsAtMs > nowMs)
+    .filter((hour) => bookingStartMs(hour) > nowMs)
     .reduce<number | null>((earliest, hour) => (
-      earliest === null || hour.startsAtMs < earliest ? hour.startsAtMs : earliest
+      earliest === null || bookingStartMs(hour) < earliest ? bookingStartMs(hour) : earliest
     ), null);
   return next === null ? { kind: 'none_ahead' } : { kind: 'next', startsAtMs: next };
 };

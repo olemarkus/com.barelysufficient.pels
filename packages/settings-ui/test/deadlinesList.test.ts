@@ -153,12 +153,12 @@ describe('resolveDeadlinesListCards', () => {
     const plans = buildActivePlans([buildPlan({})]);
     const settings = buildObjectiveSettings({ dev_a: enabledTemperatureEntry });
     const card = () => resolveDeadlinesListCards(plans, settings, devices, T0)[0];
-    plans.plansByDeviceId.dev_a!.controlPause = 'temperature_hold';
+    plans.plansByDeviceId.dev_a!.report.pause = 'temperature_hold';
     expect(card()).toMatchObject({
       statusId: 'paused_temperature_hold', firstActionAtMs: null,
       liveCauseLine: 'A temperature hold takes priority over this task.',
     });
-    delete plans.plansByDeviceId.dev_a!.controlPause;
+    plans.plansByDeviceId.dev_a!.report.pause = null;
     expect(card()).toMatchObject({ statusId: 'queued', firstActionAtMs: T0 + 3 * HOUR_MS, liveCauseLine: null });
   });
 
@@ -703,7 +703,7 @@ it('retries a failed list refresh on an identical hold push and detects a remove
   const { deadlinesListHoldChanged, refreshDeadlinesList } = await importFreshDeadlinesList();
   const { state } = await import('../src/ui/state.ts');
   const held = buildActivePlans([buildPlan({})]);
-  held.plansByDeviceId.dev_a!.controlPause = 'temperature_hold';
+  held.plansByDeviceId.dev_a!.report.pause = 'temperature_hold';
   document.body.innerHTML = '<div id="deadlines-list-root"></div>';
   let available = false;
   callApiMock.mockImplementation(async (_method: string, path: string) => {

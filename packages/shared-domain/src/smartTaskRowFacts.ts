@@ -5,7 +5,6 @@ import type {
   TemperatureObservedProbe,
 } from '../../contracts/src/types';
 import {
-  resolveReportedCarChargeLimit,
   resolveSmartTaskListStatus,
   type SmartTaskListStatusId,
 } from './smartTaskCopy/listStatus';
@@ -13,7 +12,6 @@ import type { SmartTaskCarChargeLimit } from './smartTaskCopy/shortfallCauses';
 import { resolveFirstPlannedHourMs } from './deferredPlanBookedHours';
 import { hasObservedStateOfCharge } from './stateOfChargeObservedState';
 import { hasObservedTemperature } from './temperatureObservedState';
-import { isSmartTaskPricePaused } from './smartTaskCopy/pendingReasons';
 
 /**
  * What a smart-task row (the Smart tasks list card and the smart-tasks widget
@@ -35,7 +33,7 @@ export type SmartTaskRowFacts = {
 //
 // Read off the device rather than the plan because the active-plan recorder
 // carries no live device readings; the device snapshot does.
-const resolveCurrentValue = (
+export const resolveCurrentValue = (
   // Probe-widened: the device snapshot physically carries the observed
   // temperature / SoC the base type omits; `hasObservedTemperature` /
   // `hasObservedStateOfCharge` narrow it (a present reading is finite by the
@@ -65,11 +63,11 @@ export const resolveSmartTaskRowFacts = (
   nowMs: number,
 ): SmartTaskRowFacts => {
   const statusId = resolveSmartTaskListStatus(plan, nowMs);
-  const hidesBooking = isSmartTaskPricePaused(plan) || smartTaskScheduleNoLongerGoverns(statusId);
+  const hidesBooking = smartTaskScheduleNoLongerGoverns(statusId);
   return {
     statusId,
     firstActionAtMs: hidesBooking ? null : resolveFirstPlannedHourMs(plan.latest),
-    carChargeLimit: resolveReportedCarChargeLimit(plan),
+    carChargeLimit: plan.report.carChargeLimit,
     currentValue: resolveCurrentValue(device, plan),
   };
 };
@@ -77,6 +75,7 @@ export const resolveSmartTaskRowFacts = (
 // A cached revision can outlive the plan's command authority or the device's
 // willingness to draw. Its bookings no longer describe when delivery is due.
 export const smartTaskScheduleNoLongerGoverns = (statusId: SmartTaskListStatusId): boolean => (
-  statusId === 'paused_temperature_hold' || statusId === 'unavailable'
+  statusId === 'paused_prices_off' || statusId === 'paused_unplugged' || statusId === 'building_plan'
+  || statusId === 'paused_temperature_hold' || statusId === 'unavailable'
   || statusId === 'paused_unmanaged' || statusId === 'device_idle'
 );

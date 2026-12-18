@@ -1,3 +1,4 @@
+import { resolveSmartTaskAssessment } from '../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import { taskPricePeriodsFixture } from './helpers/taskPricePeriodsFixture.ts';
 import { stateOfChargeFixture } from './stateOfChargeFixture';
 import { withDescriptorIdentities } from './helpers/deviceSnapshotFixture.ts';
@@ -212,6 +213,7 @@ const readyHeaterPayload = (
   ctx: {
     device: { available: true, id: 'heater', name: 'Connected 300', targets: [], binaryControl: { on: false } },
     deviceStatus: null,
+    operation: 'planned',
     objective: {
       enabled: true,
       kind: 'temperature',
@@ -221,7 +223,10 @@ const readyHeaterPayload = (
     },
     deviceId: 'heater',
     deadlineAtMs: plan.deadlineAtMs,
-    activePlan: { ...buildActivePlans(plan).plansByDeviceId.heater!, latest: plan.latest },
+    activePlan: {
+      ...buildActivePlans(plan).plansByDeviceId.heater!, latest: plan.latest,
+      report: { ...resolveSmartTaskAssessment(plan), status: plan.latest.planStatus },
+    },
     nowMs,
   },
   bootstrap: buildBootstrap(EMPTY_ROSTER),
@@ -1099,6 +1104,10 @@ describe('deadline plan page payload', () => {
     })).hero.headline;
     expect(headline(withStatus(false))).toBe('Heating now');
     expect(headline(withStatus(true))).toBe('Planned to run now');
+    expect(headline(base)).toBe('Planned to run now');
+    const heater = base.deferredObjectiveActivePlans!.plansByDeviceId.heater!;
+    heater.report = resolveSmartTaskAssessment(heater, false, true);
+    expect(headline(base)).toBe('Would run now');
   });
 
   // Headline-qualifier decision (2026-05-23):
@@ -1666,6 +1675,7 @@ describe('deadline plan page payload', () => {
     if (!plan?.latest) throw new Error('Expected committed plan');
     plan.latest = { ...plan.latest, planStatus: 'cannot_meet', floorShortfallCause: 'budget' };
 
+    plan.report = resolveSmartTaskAssessment(plan);
     // Raising the car's limit would not finish a task today's budget cannot
     // fund, so the budget sentence and its Open Budget button stay.
     const payload = expectReady(resolveRenderInput(input));
@@ -3312,7 +3322,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour.startsAtMs - 60_000,
       'alert',
       null,
-      true,
+      'running',
     )).toBeNull();
   });
 
@@ -3324,7 +3334,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour.startsAtMs - 60_000,
       'warn',
       null,
-      true,
+      'running',
     )).toBe('Heating from 16:00');
   });
 
@@ -3336,7 +3346,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour.startsAtMs + 60_000,
       'good',
       null,
-      true,
+      'running',
     )).toBe('Heating now');
   });
 
@@ -3350,7 +3360,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour.startsAtMs + 60_000,
       'good',
       null,
-      false,
+      'planned',
     )).toBe('Planned to run now');
   });
 
@@ -3362,7 +3372,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour.startsAtMs,
       'good',
       null,
-      true,
+      'running',
     )).toBe('On track — no action needed yet');
   });
 
@@ -3377,7 +3387,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour.startsAtMs,
       'warn',
       null,
-      true,
+      'running',
     )).toBeNull();
   });
 
@@ -3391,7 +3401,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour.startsAtMs + 60_000,
       'warn',
       resolveSmartTaskLiveCause('objective_not_accepting_energy'),
-      true,
+      'running',
     )).toBeNull();
   });
 
@@ -3403,7 +3413,7 @@ describe('resolveHeroHeadline', () => {
       queuedHour.startsAtMs + 60_000,
       'good',
       resolveSmartTaskLiveCause('objective_not_accepting_energy'),
-      true,
+      'running',
     )).toBe('Heating now');
   });
 });
@@ -4197,12 +4207,8 @@ describe('cost + delivered-so-far hero lines', () => {
     // No "won't reach by" copy — at-risk still uses the hopeful shape.
     expect(payload.hero.deliveredSoFarLine).not.toMatch(/won.t reach/i);
     expect(payload.hero.deliveredSoFarLine).toMatch(/now 18.0 °C of 30.0 °C target/);
-    // At-risk heroes keep their live-state headline ("Heating now" when the
-    // first scheduled hour has already started). The chip warns, but the
-    // headline answers "what is the device doing right now?" — only true
-    // cannot-finish heroes collapse the headline (see the cannot-meet test
-    // below).
-    expect(payload.hero.headline).toBe('Heating now');
+    // No observed device status accompanies this booking.
+    expect(payload.hero.headline).toBe('Planned to run now');
   });
 
   it('at-risk: queued first hour preserves the "Heating from HH:MM" live-state headline', () => {
@@ -4776,7 +4782,8 @@ describe('pending hero producer wiring', () => {
     const bootstrap = buildBootstrap(heaterObjectiveSettings(deadline, 22), buildHeaterActivePlan({
       now, deadline, plannedHourOffsets: [0, 1], plannedKWhPerHour: 2,
     }));
-    bootstrap.deferredObjectiveActivePlans!.plansByDeviceId.heater!.controlPause = 'temperature_hold';
+    const heater = bootstrap.deferredObjectiveActivePlans!.plansByDeviceId.heater!;
+    heater.report = resolveSmartTaskAssessment(heater, true);
     expect(resolveRenderInput({
       bootstrap, deviceId: 'heater', nowMs: now.getTime(),
       devices: heaterDevices({ temperature: heaterTemperature(18, 20), planningPowerKw: 2 }),

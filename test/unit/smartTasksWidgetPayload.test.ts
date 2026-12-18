@@ -1,6 +1,7 @@
 /**
  * @vitest-environment node
  */
+import { resolveSmartTaskAssessment } from '../../packages/shared-domain/src/smartTaskCopy/listStatus';
 import type {
   DeferredObjectiveActivePlanV1,
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
@@ -154,9 +155,17 @@ describe('buildSmartTasksWidgetPayload', () => {
     });
   });
 
+  test('distinguishes a simulated booking from a live one', () => {
+    const input = buildInput({ dev: buildPlan({}) });
+    const plan = input.activePlans.plansByDeviceId.dev!;
+    plan.report = resolveSmartTaskAssessment(plan, false, true);
+    expect(buildSmartTaskDeviceView(input, 'dev').active?.run.kind).toBe('would_run_now');
+  });
+
   test('a temperature hold suppresses the current booking on the device widget', () => {
     const input = buildInput({ dev: buildPlan({ diagnosticReasonCode: 'objective_waiting_for_plan' }) });
-    input.activePlans.plansByDeviceId.dev!.controlPause = 'temperature_hold';
+    const plan = input.activePlans.plansByDeviceId.dev!;
+    plan.report = resolveSmartTaskAssessment(plan, true);
     expect(buildSmartTaskDeviceView(input, 'dev').active).toMatchObject({
       statusId: 'paused_temperature_hold',
       run: { kind: 'none_ahead' },
