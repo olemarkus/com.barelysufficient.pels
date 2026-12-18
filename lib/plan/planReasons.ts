@@ -24,6 +24,7 @@ import {
   type CeilingShortfallInputs,
   resolvePhaseHoldPhase,
 } from './planReasonShortfall';
+import { retainsShedWhileWaiting } from './shedDecisions';
 import { isSwapTargetPendingReason } from '../planContract/planDecisionSemantics';
 
 // Public entry point. The shed-temperature hold decision table and the plan
@@ -71,6 +72,7 @@ function buildBaseReason(ctx: ReasonContext, dev: DevicePlanDevice): DeviceReaso
  */
 export type ReasonContext = {
   readonly shedReasons: Map<string, DeviceReason>;
+  readonly lastPlannedShedIds: ReadonlySet<string>;
   readonly guardInShortfall: boolean;
   /**
    * This cycle's effective restore timing, whole (`RestorePlanResult.timing`):
@@ -368,7 +370,8 @@ function normalizeDeviceReason(ctx: ReasonContext, dev: DevicePlanDevice): Devic
   // drain hold is the one fold that reaches it, so its card names the ending
   // hour like an off device's would.
   if (dev.plannedState !== 'shed') {
-    if (dev.plannedState === 'keep' && dev.waitingForTaskPlan && dev.reason.code === PLAN_REASON_CODES.keep) {
+    if (dev.plannedState === 'keep' && dev.reason.code === PLAN_REASON_CODES.keep
+      && retainsShedWhileWaiting(dev, ctx.lastPlannedShedIds)) {
       return { ...dev, reason: { code: PLAN_REASON_CODES.deferredObjectiveWaitingForPlan } };
     }
     const drainHold = resolveDrainHoldReattribution(ctx, dev, dev.reason.code);

@@ -52,6 +52,7 @@ describe('stampSteppedFairnessHolds', () => {
   });
 
   it.each([
+    { name: 'it awaits its task plan', devices: [charger({ waitingForTaskPlan: true }), limitedHeater('h')] },
     { name: 'no other device is limited', devices: [charger()] },
     { name: 'it is above its lowest active step', devices: [charger({ desiredStepId: 'medium' }), limitedHeater('h')] },
     { name: 'it is off', devices: [charger({ desiredStepId: 'off' }), limitedHeater('h')] },

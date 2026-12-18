@@ -11,7 +11,7 @@ import { noDeviceExclusion, noDeliveredEnergy, noStallEvidence } from '../helper
 import { DeferredObjectiveDecorationController } from '../../lib/objectives/deferredObjectives';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
 import { withBinaryDiscriminant } from '../../lib/plan/planTypes';
-import { fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
+import { buildPlanInputDevice, fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
 import type { DeferredObjectiveRoster } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 
@@ -343,8 +343,60 @@ describe('DeferredObjectiveDecorationController measured budget exemption', () =
     const readRoster = vi.fn(() => settings);
     const hasTemperatureHold = vi.fn(() => false);
     const controller = new DeferredObjectiveDecorationController(planning.source, readRoster, hasTemperatureHold);
-    return { controller, settings, device, buildPriceHorizon, readRoster, hasTemperatureHold };
+    return { controller, settings, device, buildPriceHorizon, readRoster, hasTemperatureHold, planning };
   };
+
+  it('does not pause an identical replacement for the previous goal’s battery discharge', () => {
+    const { controller, settings, device, planning } = buildExemptController(true);
+    const input = { devices: [device], dailyBudgetSnapshot: null, temperatureHolds: new Map() };
+    const replace = (id: string, nowTs: number) => {
+      const replacement = {
+        ...settings.objectivesByDeviceId.dev!,
+        goalIdentity: { version: 1 as const, id, revision: 1, startsAtMs: startMs },
+      };
+      settings.objectivesByDeviceId.dev = replacement;
+      planning.settle({ ...input, nowTs }, settings);
+    };
+    const at = (nowTs: number, dischargeW: number) => controller.decorate({
+      ...input, nowTs, storageDischargeObservations: new Map([
+        ['battery', { dischargeW, heldDischarge: 'releasable' }],
+      ]),
+    }, noBatteryEvStrategy).decisionsByDeviceId.get('dev');
+
+    replace('first', startMs);
+    expect(at(startMs, 600)?.holdCause).toBe('battery_discharging');
+    expect(at(startMs + 1, 0)?.holdCause).toBe('battery_discharging');
+    replace('second', startMs + 2);
+    expect(at(startMs + 2, 0)?.control).toBe('planned');
+    expect(controller.readBudgetExemptions(startMs + 2).has('dev')).toBe(true);
+    replace('third', startMs + 3);
+    expect(controller.readBudgetExemptions(startMs + 3).has('dev')).toBe(false);
+  });
+
+  it.each(['revision', 'hold'])('withdraws a preparation claim after a %s between builds', (change) => {
+    const { controller, settings, hasTemperatureHold, planning } = buildExemptController();
+    const device = buildPlanInputDevice({
+      id: 'dev', deviceType: 'temperature', controlModel: 'binary_power', currentTemperature: 19, currentTarget: 19,
+      currentDrawKw: 0, expectedPowerKw: 1, controllable: true, currentOn: true,
+    });
+    const preparation = {
+      enabled: true, kind: 'temperature' as const, enforcement: 'soft' as const, targetTemperatureC: 22, deadlineAtMs,
+      goalIdentity: { version: 1 as const, id: 'prep', revision: 1, startsAtMs: startMs },
+      preparation: { scheduleId: 'schedule', occurrenceKey: '2026-10-02|01:00', atMs: deadlineAtMs, mode: 'Home' },
+    };
+    settings.objectivesByDeviceId.dev = preparation;
+    const input = { devices: [device], dailyBudgetSnapshot: null, nowTs: startMs };
+    planning.settle(input, settings);
+    const result = controller.decorate({
+      ...input, temperatureHolds: new Map(), storageDischargeObservations: new Map(),
+    }, noBatteryEvStrategy);
+    expect(result.authorityValidUntilMs).toBe(startMs + quarterMs);
+    expect(controller.readPreparedTemperatureC('dev', startMs)).toBe(22);
+    expect(controller.readBudgetExemptions(startMs).size).toBe(0);
+    if (change === 'revision') preparation.goalIdentity.revision += 1;
+    else hasTemperatureHold.mockReturnValue(true);
+    expect(controller.readPreparedTemperatureC('dev', startMs + 1)).toBeNull();
+  });
 
   it('pauses a charger through the booked quarter, then retries when discharge clears', () => {
     let dischargeW = 500;

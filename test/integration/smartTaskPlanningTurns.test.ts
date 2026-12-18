@@ -22,6 +22,8 @@ import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskP
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import * as priority from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import * as commitments from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
 import * as goalWindowOptimization from '../../lib/objectives/deferredObjectives/goalWindowOptimization';
 import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
@@ -120,7 +122,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
     return reports;
   };
   return {
-    devices, settings, recorder, evaluate, tick, powerTracker, preparationGoals, budgetOverlays,
+    devices, settings, recorder, evaluate, tick, powerTracker, preparationGoals, budgetOverlays, readers,
     prefix: (at: number, id: string) => resolveCandidatePrefix(snapshotAt(at), readers, id),
     priceReadCount: () => priceReads,
     setPowerLimits: (limits: ScheduledPowerLimits) => { powerLimits = limits; },
@@ -187,6 +189,27 @@ const freshIds = (reports: readonly TaskEvaluationReport[]): string[] => reports
 
 describe('bounded smart-task planning turns', () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it.each([0, 1, 2])('projects reservations only for lower-ranked tasks (%i devices)', (count) => {
+    const home = createHarness(count);
+    for (let i = 0; i < count; ++i) home.tick(START_MS + i * 30_000);
+    const order = vi.spyOn(priority, 'orderDeferredObjectives');
+    const ranks = vi.spyOn(home.readers, 'getPrioritiesForDevices');
+    const validate = vi.spyOn(commitments, 'resolveDeviceCommitment');
+    const project = vi.spyOn(priority, 'buildPriorityReservations');
+    const allocate = vi.spyOn(horizon, 'planDeferredObjectiveHorizon');
+    for (const delay of [60_000, 61_000]) {
+      const reports = home.evaluate(START_MS + delay, SERVING_LANE);
+      expect(reports).toHaveLength(count);
+      expect(freshIds(reports)).toEqual([]);
+    }
+    expect({
+      orders: order.mock.calls.length, rankings: ranks.mock.calls.length,
+      validations: validate.mock.calls.length, projections: project.mock.calls.length, solves: allocate.mock.calls.length,
+    }).toEqual({
+      orders: 2, rankings: count ? 2 : 0, validations: count * 2, projections: Math.max(0, count - 1) * 2, solves: 0,
+    });
+  });
 
   it('serves a settled plan and measured satisfaction without running the allocator', () => {
     const home = createHeatingHarness();

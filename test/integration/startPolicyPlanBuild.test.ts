@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
+import { isSmartTaskHoldReason } from '../../lib/planContract/planDecisionSemantics';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { decorateWithoutDeferredObjectives } from '../../lib/plan/planBuilderDecoration';
@@ -128,7 +129,9 @@ const steppedCharger = (startPolicy: 'unrestricted' | 'pels_only', on = true): P
 });
 
 /** A thermostat that also has an on/off handle, with a configured setback floor. */
-const thermostat = (startPolicy: 'unrestricted' | 'pels_only'): PlanInputDevice => {
+const thermostat = (
+  startPolicy: 'unrestricted' | 'pels_only', state: 'idle' | 'heating' = 'heating',
+): PlanInputDevice => {
   const loose: Partial<PlanInputDevice>
   & BinaryControlDiscriminantProbe
   & MeteredDiscriminantProbe
@@ -143,9 +146,9 @@ const thermostat = (startPolicy: 'unrestricted' | 'pels_only'): PlanInputDevice 
     binaryCapabilityId: 'onoff',
     binaryControl: { on: true },
     currentState: 'on',
-    currentDrawKw: 2,
+    currentDrawKw: state === 'idle' ? 0 : 2,
     expectedPowerKw: 2,
-    currentTemperature: 21,
+    currentTemperature: state === 'idle' ? 22 : 21,
     currentTarget: 22,
     targets: [{ id: 'target_temperature', value: 22, unit: '°C' }],
     controllable: false,
@@ -157,6 +160,13 @@ const thermostat = (startPolicy: 'unrestricted' | 'pels_only'): PlanInputDevice 
 };
 
 describe('start policy through a whole plan build', () => {
+  beforeEach(() => {
+    // The capacity-pace fixtures need an ordinary minute outside the end-of-hour drain.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 0, 1, 12, 37));
+  });
+  afterEach(() => { vi.useRealTimers(); });
+
   it('produces a valid finalized plan for a pels_only device', async () => {
     // `validatePlanReasonPair` throws in the test tiers, so reaching the
     // assertion at all is half of what this proves.
@@ -287,6 +297,18 @@ describe('start policy through a whole plan build', () => {
     expect(plan.devices[0]).toMatchObject({
       plannedState: 'shed', reason: { code: PLAN_REASON_CODES.awaitingBatteryLevel },
     });
+  });
+
+  it('leaves a waiting thermostat with no withheld demand out of the smart task hold count', async () => {
+    const plan = await buildBuilder({
+      decorateDeferredObjectives: decorateWithDecision('heater', { kind: 'waiting', budgetExempt: false }),
+    }).buildDevicePlanSnapshot([thermostat('pels_only', 'idle')]);
+    const device = plan.devices[0]!;
+    expect(device).toMatchObject({
+      plannedState: 'keep', waitingForTaskPlan: true, reason: { code: PLAN_REASON_CODES.keep },
+    });
+    expect(isSmartTaskHoldReason(device.reason)).toBe(false);
+    expect(device.targetCommand).toBeUndefined();
   });
 
   it('requires headroom to resume an off device when the waiting task gets its plan', async () => {

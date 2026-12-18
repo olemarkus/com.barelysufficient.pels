@@ -32,7 +32,6 @@ import type { TaskEvaluation } from './taskEvaluation';
 import { buildSmartTaskCycleRecord, type SmartTaskCycleRecord } from './smartTaskCycleRecord';
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { getDebugEmitter } from '../../logging/logger';
-import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import { matchesGoalRevision, type StoredObjectiveEntry } from './goalIdentity';
 import { planningGoalKey } from './deviceCommitment';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';
@@ -288,17 +287,16 @@ export class DeferredObjectiveDecorationController {
       const decision = decisions.get(deviceId);
       if (!device || !task || !decision) continue;
       const mayRun = chargerMayRun(decision, device);
-      const signature = buildObjectiveSignatureForEntry(task, 'unknown');
+      const signature = planningGoalKey(task);
       const prior = this.cycles.get(deviceId)?.batteryPause;
       const pause = isCurrentClaim(prior, signature, nowTs) ? prior : undefined;
       const claim = pause ?? (mayRun && homeBatteryDischarging ? {
         taskSignature: signature, startsAtMs: nowTs, endsAtMs: getBatteryPauseEnd(evaluation, nowTs),
       } : undefined);
-      if (claim) {
-        const cycle = cycleFor(cycles, deviceId);
-        cycle.batteryPause = claim;
-      }
-      if (mayRun && cycles.get(deviceId)?.batteryPause) result.set(deviceId, buildBatteryDischargePause(device));
+      if (!claim) continue;
+      const cycle = cycleFor(cycles, deviceId);
+      cycle.batteryPause = claim;
+      if (mayRun) result.set(deviceId, buildBatteryDischargePause(device));
     }
     return result;
   }

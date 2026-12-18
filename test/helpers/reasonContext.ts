@@ -23,6 +23,7 @@ export const reasonContext = (
   } = overrides;
   return {
     shedReasons: new Map<string, DeviceReason>(),
+    lastPlannedShedIds: new Set<string>(),
     guardInShortfall: false,
     timing: restoreTimingFixture({
       inCooldown: inCooldown ?? false,

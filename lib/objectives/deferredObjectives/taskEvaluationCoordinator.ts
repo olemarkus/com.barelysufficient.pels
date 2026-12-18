@@ -50,7 +50,7 @@ import {
 import { buildDiagnosticWithPolicyHorizon, buildSatisfiedDiagnostic } from './allocationDiagnostic';
 import { singletonAllocation, type RecordedDevicePlans } from './deviceCommitment';
 import {
-  collectDeviceGoals, evaluateGroupedTask, type GroupedDeviceReport, type StampedPreparationGoal,
+  collectDeviceGoals, evaluateGroupedTask, groupedDeviceClaims, type GroupedDeviceReport, type StampedPreparationGoal,
 } from './groupedTaskEvaluation';
 
 export type {
@@ -236,32 +236,29 @@ const resolvePriorityReservationEnd = (ordered: readonly OrderedDeferredObjectiv
 
 const accountHigherPriorityTask = (
   task: CoordinatedDeferredObjective,
-  evaluation: TaskEvaluation,
-  evaluatedBeforeCompletion: DeferredObjectiveDiagnostic,
+  report: TaskEvaluationReport,
   snapshot: TaskEvaluationSnapshot,
   readers: TaskEvaluationReaders,
   reservationEndMs: number,
   serveLiveRelease: boolean,
-): { reservations: DeferredObjectivePriorityReservation[]; hasTimedBookings: boolean; loadAccountedFor: boolean } => {
+): { reservations: DeferredObjectivePriorityReservation[]; loadAccountedFor: boolean } => {
   const { objective, device } = task;
   const { nowMs, powerLimits } = snapshot;
+  if (task.groupedGoals) return groupedDeviceClaims(report, task, readers, nowMs, reservationEndMs);
+  const { evaluation, learnedHeatingDeliveryKw } = report.diagnostic;
   const suppressed = suppressesReservations(evaluation, task, readers);
   const holdsBookings = holdsItsBookings(task, evaluation.completion, suppressed);
   const governs = holdsBookings && governsItsDevice(task, evaluation, nowMs);
   const keepBookings = (isFreshTaskEvaluation(evaluation) || task.commitment.kind === 'accepted')
     && evaluation.planning.kind !== 'awaiting_plan' && reservesItsBookings(holdsBookings, governs, device);
   const bookings = keepBookings
-    ? buildPriorityReservations(
-      evaluatedBeforeCompletion.evaluation, task, powerLimits, nowMs,
-      evaluatedBeforeCompletion.learnedHeatingDeliveryKw ?? null,
-    ) : [];
+    ? buildPriorityReservations(evaluation, task, powerLimits, nowMs, learnedHeatingDeliveryKw) : [];
   const ordinaryPreparationKw = resolvePreparationOrdinaryPower(task, governs, bookings);
   const ordinary = ordinaryPreparationKw === null ? [] : buildPreparationOrdinaryLoad(
     evaluation, bookings, ordinaryPreparationKw, nowMs, reservationEndMs, serveLiveRelease,
   );
   return {
     reservations: [...bookings, ...ordinary],
-    hasTimedBookings: bookings.length > 0,
     loadAccountedFor: ordinaryPreparationKw !== null || (!objective.preparation && (suppressed || governs)),
   };
 };
@@ -327,16 +324,10 @@ function walkTasks(
     const preview = isCandidate || higherTaskBootstrapped
       || taskReplanRequested('ordinary', task.commitment.kind === 'accepted', nowMs);
     const quote = preview ? 'preview' : 'preview_frozen';
-    const result = evaluateGroupedTask(task, snapshot, readers, reservations, reservationEndMs, bounded ? turn : quote);
-    if (!isCandidate) {
-      reservations.push(...result.reservations);
-      if (result.loadAccountedFor) knownLoadHigherDeviceIds.add(task.deviceId);
-      if (result.report.grouped?.kind === 'fresh' && result.reservations.length > 0) higherTaskBootstrapped = true;
-    }
-    return result.report;
+    return evaluateGroupedTask(task, snapshot, readers, reservations, bounded ? turn : quote);
   };
   const evaluate = (
-    task: CoordinatedDeferredObjective & ContextualDeferredObjective, taskIndex: number, isCandidate: boolean,
+    task: CoordinatedDeferredObjective, taskIndex: number, isCandidate: boolean,
   ): TaskEvaluationReport => {
     const { deviceId } = task;
     const hasTurn = selected.has(deviceId);
@@ -377,16 +368,7 @@ function walkTasks(
         ? { replaceCommitment: true as const }
         : {}),
     };
-    const recovered = withDeadlineRecovery(coordinated, nowMs);
-    if (!isCandidate) {
-      const claims = accountHigherPriorityTask(
-        task, recovered.evaluation, diagnostic, snapshot, readers, reservationEndMs, serveLiveRelease,
-      );
-      reservations.push(...claims.reservations);
-      if (freshAllocation && claims.hasTimedBookings) higherTaskBootstrapped = true;
-      if (claims.loadAccountedFor) knownLoadHigherDeviceIds.add(deviceId);
-    }
-    return { diagnostic: recovered };
+    return { diagnostic: withDeadlineRecovery(coordinated, nowMs) };
   };
 
   const coordinate = (orderedTask: ContextualDeferredObjective) => ({
@@ -395,6 +377,14 @@ function walkTasks(
     lowerRankedPowerKw: resolveLowerRankedPowerKw(orderedTask, deviceById),
     rescuePermissions: taskPermissionsForObjective(orderedTask.objective),
   });
+  const reserveForLowerTasks = (task: CoordinatedDeferredObjective, report: TaskEvaluationReport) => {
+    const claims = accountHigherPriorityTask(task, report, snapshot, readers, reservationEndMs, serveLiveRelease);
+    reservations.push(...claims.reservations);
+    if (claims.loadAccountedFor) knownLoadHigherDeviceIds.add(task.deviceId);
+    if (claims.reservations.length > 0 && isFreshTaskEvaluation(report.diagnostic.evaluation)) {
+      higherTaskBootstrapped = true;
+    }
+  };
   // The evaluator keeps the full ordered tail to protect lower commitments on idle recovery.
   const reports: TaskEvaluationReport[] = [];
   for (const [taskIndex, orderedTask] of ordered.entries()) {
@@ -404,6 +394,9 @@ function walkTasks(
     const report = evaluate(task, taskIndex, isCandidate);
     if (lane.kind !== 'quote') reports.push(report);
     if (isCandidate) return { reports };
+    if (taskIndex === ordered.length - 1) break;
+    // Only the tasks still to come consume this device's load and bookings.
+    reserveForLowerTasks(task, report);
   }
   if (lane.kind === 'quote') return { reports };
   reports.push(...buildExcludedObjectiveDiagnostics(

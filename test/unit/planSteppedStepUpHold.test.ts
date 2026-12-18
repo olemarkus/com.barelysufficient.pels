@@ -30,6 +30,7 @@ describe('stampSteppedStepUpHolds', () => {
   });
 
   it.each([
+    { name: 'it is waiting for its task plan', overrides: { waitingForTaskPlan: true as const } },
     { name: 'it is at its top step', overrides: {
       selectedStepId: 'max', reportedStepId: 'max', desiredStepId: 'max', lastDesiredStepId: 'max' } },
     { name: 'its owner left it at a lower step', overrides: { lastDesiredStepId: undefined } },

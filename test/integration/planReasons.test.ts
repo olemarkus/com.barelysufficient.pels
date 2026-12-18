@@ -34,6 +34,16 @@ const withBinaryOn = (device: DevicePlanDevice, on: boolean): DevicePlanDevice =
   withBinaryDiscriminant({ ...device, binaryControl: { on } }) as DevicePlanDevice;
 
 describe('normalizeShedReasons', () => {
+  it.each([true, false])('only frames a retained shed as waiting for a task plan (previous shed %s)', (held) => {
+    const device = buildPlanDevice({
+      plannedState: 'keep', reason: { code: PLAN_REASON_CODES.keep, detail: null }, waitingForTaskPlan: true,
+    });
+    const [result] = normalizeShedReasons([device], reasonContext({
+      lastPlannedShedIds: new Set(held ? [device.id] : []),
+    }));
+    expect(result?.reason.code).toBe(held ? PLAN_REASON_CODES.deferredObjectiveWaitingForPlan : PLAN_REASON_CODES.keep);
+  });
+
   it('normalizes placeholder reasons to the mapped shed reason', () => {
     const [device] = normalizeShedReasons([buildPlanDevice({
         id: 'dev-1',
