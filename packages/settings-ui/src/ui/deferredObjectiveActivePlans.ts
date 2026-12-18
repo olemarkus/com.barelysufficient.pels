@@ -120,6 +120,7 @@ export const coerceDeferredObjectiveActivePlans = (
   ) };
 };
 
+export const SMART_TASK_RUN_ENDED = 'smart-task-run-ended';
 export const SMART_TASK_LIVE_REPORT_UPDATED = 'smart-task-live-report-updated';
 
 type OrderedSmartTaskPlans = ResolvedDeferredObjectiveActivePlansV2 & { liveUpdate: DeferredObjectiveLiveUpdate };
@@ -188,8 +189,7 @@ function acceptOrderedReport(next: OrderedSmartTaskPlans, requestSession?: numbe
     unconfirmed = undefined;
   }
   accepted = latest;
-  state.deferredObjectiveActivePlans = latest;
-  bumpPlanSurface();
+  displayPlans(latest);
   document.dispatchEvent(new Event(SMART_TASK_LIVE_REPORT_UPDATED));
   return true;
 }
@@ -219,17 +219,24 @@ function isPublishedPlan(value: unknown): value is ResolvedDeferredObjectiveActi
 export function hasFinishedSmartTask(
   previous: OverviewDeferredObjectiveActivePlans | null, next: OverviewDeferredObjectiveActivePlans | null,
 ): boolean {
-  if (!previous?.liveUpdate || !next?.liveUpdate) return true;
+  if (!previous) return false;
+  if (!next) return true;
   return Object.entries(previous.plansByDeviceId).some(
-    ([id, plan]) => next.plansByDeviceId[id]?.startedAtMs !== plan.startedAtMs,
+    ([id, plan]) => !next.plansByDeviceId[id] || next.plansByDeviceId[id]?.startedAtMs !== plan.startedAtMs,
   );
+}
+
+function displayPlans(next: OverviewDeferredObjectiveActivePlans | null): void {
+  const previous = state.deferredObjectiveActivePlans;
+  state.deferredObjectiveActivePlans = next;
+  if (hasFinishedSmartTask(previous, next)) document.dispatchEvent(new Event(SMART_TASK_RUN_ENDED));
+  bumpPlanSurface();
 }
 
 function applyLiveReport(raw: unknown, requestSession?: number): boolean {
   if (!isUnknownRecord(raw) || !Object.prototype.hasOwnProperty.call(raw, 'liveUpdate')) {
     if (accepted) return false;
-    state.deferredObjectiveActivePlans = coerceDeferredObjectiveActivePlans(raw);
-    bumpPlanSurface();
+    displayPlans(coerceDeferredObjectiveActivePlans(raw));
     return true;
   }
   const update = parseLiveUpdate(raw.liveUpdate);
