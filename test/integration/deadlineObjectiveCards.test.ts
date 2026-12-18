@@ -1,5 +1,3 @@
-import { bindPreparationObjectiveWrites } from '../../setup/appInit/modePreparationRuntime';
-import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
@@ -16,7 +14,7 @@ import {
   createDeferredObjectiveHoursRemainingBus,
   createDeferredObjectiveHoursRemainingTracker,
   createDeferredObjectivePlanRevisionBus,
-  upsertObjectiveForDevice,
+  writeObjective,
   type DeferredObjectiveActivePlanRecorder,
   type DeferredObjectiveEndedBus,
   type DeferredObjectiveEndedEvent,
@@ -278,7 +276,7 @@ const buildDeps = (overrides: {
   isDeviceInMainHome?: (deviceId: string) => boolean;
   hasMainHomeSmartTaskAuthority?: (deviceId: string) => boolean;
   resolveDeviceHomeScope?: (deviceId: string) => SmartTaskHomeScope;
-  clearPreparationDisplacedUser?: Parameters<typeof clearUserObjectiveForDevice>[0]['clearPreparationDisplacedUser'];
+  awaitingPreparation?: boolean;
   recorders?: MockRecorders;
   structuredError?: ReturnType<typeof vi.fn>;
 }): { deps: FlowCardDeps; mock: ReturnType<typeof createMockHomey>; recorders: MockRecorders } => {
@@ -288,8 +286,9 @@ const buildDeps = (overrides: {
   // exactly as appInit does in production — so the cards exercise the real
   // per-device-key write + notify/flush chokepoint.
   const buildWriteDeps = (): DeferredObjectiveDeviceWriteDeps => ({
-    ...noPreparationObjectiveWrites,
-    store: bindLegacyUserObjectiveRepository(mock.homey.settings),
+    store: bindLegacyUserObjectiveRepository(
+      mock.homey.settings, undefined, overrides.awaitingPreparation ? () => undefined : undefined,
+    ),
     activePlanRecorder: recorders.activePlanRecorder,
     planHistoryRecorder: recorders.planHistoryRecorder,
     nowMs: MOCK_NOW_MS,
@@ -298,8 +297,6 @@ const buildDeps = (overrides: {
     readCurrentTaskEvaluation: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => (
       inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective))
     ),
-    clearPreparationDisplacedUser: overrides.clearPreparationDisplacedUser
-      ?? noPreparationObjectiveWrites.clearPreparationDisplacedUser,
     resolveDeviceHomeScope: overrides.resolveDeviceHomeScope ?? (() => 'main'),
   });
   const deps = {
@@ -322,8 +319,8 @@ const buildDeps = (overrides: {
     reportSteppedLoadActualStep: () => 'unchanged' as never,
     setExpectedOverride: () => false,
     storeFlowPriceData: () => ({ dateKey: '', storedCount: 0, missingHours: [] }),
-    upsertDeferredObjectiveForDevice: ((deviceId, deviceName, entry, rescue) => (
-      upsertObjectiveForDevice(buildWriteDeps(), deviceId, deviceName, entry, rescue, 'preserve')
+    upsertDeferredObjectiveForDevice: ((deviceId, deviceName, entry) => (
+      writeObjective(buildWriteDeps(), { intent: 'deadline', deviceId, deviceName, entry })
     )) satisfies FlowCardDeps['upsertDeferredObjectiveForDevice'],
     clearDeferredObjectiveForDevice: (params: Parameters<typeof clearUserObjectiveForDevice>[1]) => (
       clearUserObjectiveForDevice(buildWriteDeps(), params)
@@ -386,6 +383,17 @@ describe('deadline objective flow cards', () => {
       .rejects.toThrow(/HH:mm/);
   });
 
+  it('uses the picker bounds when a device reports no setpoint limits', async () => {
+    const { deps, mock } = buildDeps({
+      snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
+    });
+    registerDeadlineObjectiveCards(deps);
+    const card = mock.actions.get('set_temperature_deadline')!;
+    await expect(card.run!({ device: 'heater-1', target_c: 96, ready_by: '07:00' }))
+      .rejects.toThrow(/between 5 and 95/);
+    expect(readObjective(mock.settings, 'heater-1')).toBeUndefined();
+  });
+
   it('rejects target temperatures outside the device capability bounds', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({
@@ -441,7 +449,6 @@ describe('deadline objective flow cards', () => {
   it('clear_deadline removes a listed unreadable key when no preparation owns it', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
-      clearPreparationDisplacedUser: () => 'none',
     });
     const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`;
     mock.settings.set(key, undefined);
@@ -453,7 +460,7 @@ describe('deadline objective flow cards', () => {
   it('clear_deadline leaves an unreadable slot intact while preparation starts', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
-      clearPreparationDisplacedUser: bindPreparationObjectiveWrites(() => ({})).clearPreparationDisplacedUser,
+      awaitingPreparation: true,
     });
     mock.settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`, undefined);
     registerDeadlineObjectiveCards(deps);

@@ -14,7 +14,7 @@ import {
   formatScheduledHoursWindow,
   formatSmartTaskDeadlineLong,
 } from '../../../packages/shared-domain/src/smartTaskDeadlineFormat';
-import { isUserObjective, type UserObjectiveReader } from './objectiveStore';
+import { resolveUserTaskState, type UserObjectiveReader } from './objectiveStore';
 import {
   buildValidSmartTaskCandidate,
   mapSmartTaskAppReason,
@@ -22,19 +22,8 @@ import {
   resolveSmartTaskRequestDeadline,
   resolveSmartTaskWriteDeadline,
 } from './smartTaskCandidateRequest';
-import type { SmartTaskLanePorts } from './smartTaskLanePorts';
+import { readTaskTimeZone, type SmartTaskLanePorts } from './smartTaskLanePorts';
 import { rejectForSmartTaskHomeScope } from './smartTaskCreateLane';
-
-// The settings UI's edit lane (the task's detail page: edit end time/target,
-// and clear). Editing routes through the SAME validated app method the
-// create_smart_task widget uses (`createDeferredObjective` →
-// `upsertObjectiveForDevice`), so an edit is a full re-create: the prior run is
-// finalized to history as replaced, the run's `startedAtMs` baseline survives,
-// and a candidate without extra permissions preserves any standing rescue
-// permission. The lane's own addition is the task-must-exist guard: an
-// edit/clear against a device whose task just ended answers `task_not_found`
-// instead of silently creating a fresh task. `setup/` binds the ports and
-// forwards.
 
 /** The app as the edit lane uses it. Called as methods: they rely on `this`. */
 export type SmartTaskEditLaneHost = Pick<
@@ -77,11 +66,10 @@ const gateEditableTask = (
   deviceId: string,
 ): { editable: true; entry: StoredObjectiveEntry }
   | { editable: false; reason: 'task_not_found' | 'write_conflict' } => {
-  const stored = store.readGoal(deviceId);
-  if (stored.state === 'unavailable') return { editable: false, reason: 'write_conflict' };
-  const entry = stored.state === 'present' ? stored.entry : undefined;
-  return isUserObjective(entry) && entry.enabled && entry.deadlineAtMs > Date.now()
-    ? { editable: true, entry }
+  const task = resolveUserTaskState(store.readGoal(deviceId), Date.now());
+  if (task.state === 'unavailable') return { editable: false, reason: 'write_conflict' };
+  return task.state === 'active'
+    ? { editable: true, entry: task.entry }
     : { editable: false, reason: 'task_not_found' };
 };
 
@@ -109,7 +97,8 @@ export const previewSmartTaskEdit = (
   const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
   if (scopeReject !== null) return previewReject(scopeReject);
 
-  const timeZone = ports.clock.getTimezone();
+  const timeZone = readTaskTimeZone(ports.clock);
+  if (timeZone === null) return previewReject('unavailable');
   const nowMs = Date.now();
   // The preview always re-resolves the ready-by time fresh (never trusts an
   // echoed deadline) — it is the step that PRODUCES the deadline the update
@@ -128,6 +117,7 @@ export const previewSmartTaskEdit = (
   );
   if (!candidate) return previewReject('invalid_candidate');
   const estimate = host.previewDeferredObjectivePlan(request.deviceId, withScheduleSource(candidate, gate.entry));
+  if (estimate.status === 'rejected') return previewReject(estimate.reason);
   return {
     ok: true,
     deadlineAtMs,
@@ -161,12 +151,10 @@ export const updateSmartTask = (
   const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
   if (scopeReject !== null) return updateReject(scopeReject);
 
-  const timeZone = ports.clock.getTimezone();
-  const nowMs = Date.now();
   // Persist the EXACT deadline the preview showed (echoed back) after
   // re-validating it is still future and within the sane horizon; without a
   // preview step, re-resolve the ready-by time server-side.
-  const deadline = resolveSmartTaskWriteDeadline(request, timeZone, nowMs);
+  const deadline = resolveSmartTaskWriteDeadline(request, ports.clock, Date.now());
   if (!deadline.ok) return updateReject(deadline.reason);
 
   // The candidate carries the COMPLETE desired permission set: the builder
@@ -178,15 +166,7 @@ export const updateSmartTask = (
   );
   if (!candidate) return updateReject('invalid_candidate');
   // A revision keeps the run's trusted origin; request bodies cannot supply one.
-  // `'replace'` because that merge already happened here. The write layer's
-  // `'preserve'` is a WHOLE-OBJECT fallback — it only fires when the entry
-  // carries no rescue at all — so leaving it on would drop every standing
-  // permission the moment the request granted any one of them.
-  const result = host.createDeferredObjective(
-    request.deviceId,
-    withScheduleSource(candidate, gate.entry),
-    'replace',
-  );
+  const result = host.createDeferredObjective(request.deviceId, withScheduleSource(candidate, gate.entry));
   if (result.ok) return { ok: true };
   return updateReject(mapSmartTaskAppReason(result.reason));
 };

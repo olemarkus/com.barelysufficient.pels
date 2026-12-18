@@ -46,8 +46,8 @@ export const deviceSupportsLimitLowerPriority = (device: GateDevice): boolean =>
  * and live admission apply device priority when the grant is used.
  *
  * The gate WITHHOLDS a grant the caller is newly asking for; it must never
- * ERASE one the device already holds. The settings-UI edit lane writes with
- * `rescue: 'replace'`, and the eligibility test reads `controlModel`, which is
+ * ERASE one the device already holds. The settings editor submits the full grant
+ * set, and the eligibility test reads `controlModel`, which is
  * re-derived from live device reads (`lib/device/managerNativeEv.ts`) and is
  * absent for an auto-native-wired stepper during the post-restart window.
  * Without the standing check, one degraded read during an unrelated goal edit

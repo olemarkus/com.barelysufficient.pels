@@ -228,7 +228,7 @@ describe('previewCreateSmartTask', () => {
       expect(created).toEqual({ ok: true });
       const candidate = expect.objectContaining({ departureMode, deadlineAtMs: preview.deadlineAtMs });
       expect(previewDeferredObjectivePlan).toHaveBeenCalledWith('ev-1', candidate);
-      expect(createDeferredObjective).toHaveBeenCalledWith('ev-1', candidate, 'replace');
+      expect(createDeferredObjective).toHaveBeenCalledWith('ev-1', candidate);
     },
   );
 
@@ -392,7 +392,7 @@ describe('createCreateSmartTask', () => {
       enforcement: 'soft',
       targetTemperatureC: 65,
       deadlineAtMs: expectedDeadline('07:00'),
-    }, 'replace');
+    });
   });
 
   it('maps an app rejection reason to the response', async () => {
@@ -570,7 +570,7 @@ describe('widget standing permissions', () => {
     expect(candidate).toMatchObject({ rescue: {
       exemptFromBudget: 'always', limitLowerPriorityDevices: 'always', pauseLowerPriorityDevices: 'always',
     } });
-    expect(createDeferredObjective).toHaveBeenCalledWith('ev-1', candidate, 'replace');
+    expect(createDeferredObjective).toHaveBeenCalledWith('ev-1', candidate);
   });
 
   it('refuses preview and create when standing permissions cannot be read', async () => {
@@ -586,4 +586,38 @@ describe('widget standing permissions', () => {
     expect(previewDeferredObjectivePlan).not.toHaveBeenCalled();
     expect(createDeferredObjective).not.toHaveBeenCalled();
   });
+});
+
+describe('widget local deadlines', () => {
+  const body = { deviceId: 'ev-1', kind: 'ev_soc', target: 80, readyByLocalTime: '07:00' };
+
+  it.each([
+    undefined, { getTimezone: () => '' }, { getTimezone: () => 'Invalid/Zone' },
+    { getTimezone: () => { throw new Error('Clock not ready'); } },
+  ])('refuses local conversions with an unavailable zone %o but accepts the previewed instant', async (clock) => {
+    const createDeferredObjective = vi.fn(() => ({ ok: true }));
+    const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
+    const { app } = buildContext({ createDeferredObjective, previewDeferredObjectivePlan, previewSmartTaskQuickTargets: vi.fn() }).homey;
+    const homey = { app, clock };
+    const refusal = { ok: false, reason: 'unavailable' };
+    expect(await createCreateSmartTask({ homey, body })).toEqual(refusal);
+    expect(await previewCreateSmartTask({ homey, body })).toEqual(refusal);
+    expect(await getCreateSmartTaskQuickTargets({ homey, body })).toEqual({ state: 'rejected', reason: 'unavailable' });
+    expect(previewDeferredObjectivePlan).not.toHaveBeenCalled();
+    expect(createDeferredObjective).not.toHaveBeenCalled();
+    const deadlineAtMs = NOW_MS + 3600000;
+    expect(await createCreateSmartTask({ homey, body: { ...body, deadlineAtMs } })).toEqual({ ok: true });
+    expect(createDeferredObjective).toHaveBeenCalledWith(body.deviceId, expect.objectContaining({ deadlineAtMs }));
+  });
+
+  it.each([['Europe/Oslo', 5], ['UTC', 7]] as const)(
+    'uses the configured zone %s across the spring clock change', async (zone, hour) => {
+      vi.setSystemTime(Date.UTC(2026, 2, 29, 0));
+      const { app } = buildContext({ previewDeferredObjectivePlan: vi.fn(() => buildEstimate()) }).homey;
+      const homey = { app, clock: { getTimezone: () => zone } };
+      expect(await previewCreateSmartTask({ homey, body })).toMatchObject({
+        ok: true, deadlineAtMs: Date.UTC(2026, 2, 29, hour),
+      });
+    },
+  );
 });

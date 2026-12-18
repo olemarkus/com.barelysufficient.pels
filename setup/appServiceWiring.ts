@@ -2,7 +2,7 @@ import type { SmartTaskAppContext } from './appInit/runtimeUserObjectives';
 import type { ReadTaskBudgetExemptions } from '../lib/ports/taskBudgetExemption';
 import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import {
-  bindMainObservedTemperatureModeUpdates, bindPreparationObjectiveWrites, type createObservedTemperatureModeUpdates,
+  bindMainObservedTemperatureModeUpdates, type createObservedTemperatureModeUpdates,
   bindCurrentPreparedModeTargets,
 } from './appInit/createObservedTemperatureModeUpdates';
 import type { bindTemperatureSetpoints } from './appInit/temperatureSetpointsSeam';
@@ -210,8 +210,6 @@ export class AppServiceWiring {
     );
   }
 
-  readonly preparationObjectiveWrites = bindPreparationObjectiveWrites(() => this.deps.handles);
-
   /** `reports`: the app's problem-report service, which also sends the reports the owner turned on. */
   async runInit(reports: Pick<SupportReportService, 'sendDaily' | 'sendOnEvent'>): Promise<void> {
     const { ctx } = this.deps;
@@ -241,7 +239,9 @@ export class AppServiceWiring {
     await runStartupStep('initPriceCoordinator', () => this.initPriceCoordinator(), logStartupStepFailure);
     await runStartupStep(
       'runStartupSettingsMigrations',
-      () => { this.deps.handles.userObjectives = readUserGoalAuthorityAfterMigrations(ctx); },
+      () => { this.deps.handles.userObjectives = readUserGoalAuthorityAfterMigrations(
+        ctx, () => this.deps.handles.modePreparationLifecycle,
+      ); },
       logStartupStepFailure,
     );
     await runStartupStep('markSetupMessagePending', () => markSetupMessagePending(installAtBoot, ctx.homey.settings));

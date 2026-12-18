@@ -1,3 +1,4 @@
+import { isRuntimePlannedDevice } from './appDeviceSupport';
 import type { SmartTaskAppContext } from './appInit/runtimeUserObjectives';
 import type { PlanInputSnapshotDevice } from '../lib/planInput/runtimeDeviceRead';
 import type { WidgetObjectiveWriteResult } from '../packages/contracts/src/widgetHostApi';
@@ -12,16 +13,17 @@ export type AppSmartTaskApi = SmartTaskRequests<PlanInputSnapshotDevice>;
 export const createAppSmartTaskApi = (
   ctx: SmartTaskAppContext,
   evaluation: TaskEvaluationSource,
-  preparationWrites: Parameters<typeof buildDeferredObjectiveDeviceWriteDeps>[2],
 ): AppSmartTaskApi => (
   new SmartTaskRequests<PlanInputSnapshotDevice>({
+    isRuntimePlanned: isRuntimePlannedDevice,
+    readCandidates: () => ctx.getCreateSmartTaskCandidateDevices(),
     findPlanInputDevice: (deviceId) => ctx.getPlanInputSnapshot('smart_task_eligibility')
       .find((entry) => entry.id === deviceId),
     get store() { return ctx.readUserObjectiveStore(); },
     getNow: () => ctx.getNow(),
     getActivePlanRecorder: () => ctx.deferredObjectiveActivePlanRecorder,
     getPlanHistoryRecorder: () => ctx.deferredObjectivePlanHistoryRecorder,
-    openWrite: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs, preparationWrites),
+    openWrite: (nowMs) => buildDeferredObjectiveDeviceWriteDeps(ctx, nowMs),
     getDeviceConfiguration: () => ctx.deviceConfiguration,
   }, {
     getDailyBudget: () => ctx.dailyBudgetService,

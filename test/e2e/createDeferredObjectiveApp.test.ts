@@ -1,3 +1,5 @@
+import { createCreateSmartTask, previewCreateSmartTask } from '../../widgets/create_smart_task/src/api';
+import { previewSettingsUiSmartTask, updateSettingsUiSmartTask } from '../../setup/settingsUiSmartTaskApi';
 import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { getSettingsUiDeferredObjectiveSettingsPayload } from '../../setup/settingsUiApi';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -277,10 +279,10 @@ describe('createDeferredObjective (app)', () => {
       deadlineAtMs: Date.now() + 6 * 60 * 60 * 1000,
     } as const;
     for (const departureMode of ['latest', 'preheat'] as const) {
-      expect(app.createDeferredObjective('ev-1', { ...candidate, departureMode }, 'replace')).toEqual({ ok: true });
+      expect(app.createDeferredObjective('ev-1', { ...candidate, departureMode })).toEqual({ ok: true });
       expect(readStored().objectivesByDeviceId['ev-1']).toMatchObject({ enabled: true, kind: 'ev_soc', departureMode });
     }
-    expect(app.createDeferredObjective('ev-1', candidate, 'replace')).toEqual({ ok: true });
+    expect(app.createDeferredObjective('ev-1', candidate)).toEqual({ ok: true });
     expect(readStored().objectivesByDeviceId['ev-1']).not.toHaveProperty('departureMode');
     await app.onUninit?.();
   });
@@ -324,6 +326,47 @@ describe('createDeferredObjective (app)', () => {
       await app.onUninit?.();
     });
 
+    it('uses the same device bounds for widget and edit preview and save', async () => {
+      const app = await initApp();
+      const homey = mockHomeyInstance as never;
+      const body = { deviceId: 'heater-1', kind: 'temperature', target: 85, readyByLocalTime: '07:00' };
+      expect(app.createDeferredObjective('heater-1', tempCandidate(60))).toEqual({ ok: true });
+      const refused = { ok: false, reason: 'invalid_candidate' };
+      expect(previewSettingsUiSmartTask({ homey, body })).toEqual(refused);
+      expect(updateSettingsUiSmartTask({ homey, body })).toEqual(refused);
+      expect(await previewCreateSmartTask({ homey, body })).toEqual(refused);
+      expect(await createCreateSmartTask({ homey, body })).toEqual(refused);
+      expect(readStored().objectivesByDeviceId['heater-1']).toMatchObject({ targetTemperatureC: 60 });
+      await app.onUninit?.();
+    });
+
+    it.each([
+      ['edit', true], ['edit', false], ['widget', true], ['widget', false],
+    ] as const)('price-only %s preview and save remove a standing grant with toggle %s', async (lane, selected) => {
+      const settings = mockHomeyInstance.settings;
+      settings.set(MAIN_POWER_CONTROL_MODE, { mode: 'price_only', generation: 1 });
+      settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`, {
+        ...withRescue({ exemptFromBudget: 'always' }), enabled: true,
+      });
+      const app = await initApp();
+      const homey = mockHomeyInstance as never;
+      const body = {
+        deviceId: 'heater-1', kind: 'temperature', target: 62, readyByLocalTime: '07:00',
+        exemptFromBudget: selected,
+      };
+      const preview = lane === 'widget'
+        ? await previewCreateSmartTask({ homey, body }) : previewSettingsUiSmartTask({ homey, body });
+      if (!preview.ok) throw new Error(preview.reason);
+      expect(preview.estimate.grantedRescuePermissions).toBeUndefined();
+      const confirmation = { homey, body: { ...body, deadlineAtMs: preview.deadlineAtMs } };
+      expect(lane === 'widget' ? await createCreateSmartTask(confirmation) : updateSettingsUiSmartTask(confirmation))
+        .toEqual({ ok: true });
+      const stored = readStored().objectivesByDeviceId['heater-1'];
+      expect(stored).toMatchObject({ targetTemperatureC: 62, deadlineAtMs: preview.deadlineAtMs });
+      expect(stored).not.toHaveProperty('rescue');
+      await app.onUninit?.();
+    });
+
     it.each([true, false])('revokes an imported grant in price-only mode with explicit grant %s', async (explicit) => {
       const settings = mockHomeyInstance.settings;
       settings.set(MAIN_POWER_CONTROL_MODE, { mode: 'price_only', generation: 1 });
@@ -334,7 +377,7 @@ describe('createDeferredObjective (app)', () => {
       expect(readStored().objectivesByDeviceId['heater-1'].rescue).toEqual({ exemptFromBudget: 'always' });
 
       const candidate = explicit ? granted : tempCandidate(62);
-      expect(app.createDeferredObjective('heater-1', candidate, 'replace')).toEqual({ ok: true });
+      expect(app.createDeferredObjective('heater-1', candidate)).toEqual({ ok: true });
       const stored = readStored().objectivesByDeviceId['heater-1'];
       expect(stored).toMatchObject({ targetTemperatureC: explicit ? 60 : 62 });
       expect(stored).not.toHaveProperty('rescue');
@@ -365,7 +408,6 @@ describe('createDeferredObjective (app)', () => {
       app.createDeferredObjective(
         'heater-1',
         withRescue({ exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' }),
-        'replace',
       );
       mockHomeyInstance.settings.set(DEVICE_CONTROL_PROFILES, {});
       await app.refreshTargetDevicesSnapshot();
@@ -374,7 +416,6 @@ describe('createDeferredObjective (app)', () => {
       const result = app.createDeferredObjective(
         'heater-1',
         withRescue({ exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' }),
-        'replace',
       );
       expect(result).toEqual({ ok: true });
       expect(readStored().objectivesByDeviceId['heater-1'].rescue)
@@ -389,7 +430,6 @@ describe('createDeferredObjective (app)', () => {
       app.createDeferredObjective(
         'heater-1',
         withRescue({ exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' }),
-        'replace',
       );
       expect(readStored().objectivesByDeviceId['heater-1'].rescue)
         .toEqual({ exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' });
@@ -397,7 +437,6 @@ describe('createDeferredObjective (app)', () => {
       const result = app.createDeferredObjective(
         'heater-1',
         withRescue({ limitLowerPriorityDevices: 'always' }),
-        'replace',
       );
       expect(result).toEqual({ ok: true });
       expect(readStored().objectivesByDeviceId['heater-1'].rescue)
@@ -424,7 +463,6 @@ describe('createDeferredObjective (app)', () => {
       const result = app.createDeferredObjective(
         'heater-1',
         { ...tempCandidate(62), rescue: { limitLowerPriorityDevices: 'always' } },
-        'replace',
       );
       expect(result).toEqual({ ok: true });
       const entry = readStored().objectivesByDeviceId['heater-1'];
@@ -441,7 +479,6 @@ describe('createDeferredObjective (app)', () => {
       const result = app.createDeferredObjective(
         'heater-1',
         withRescue({ exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' }),
-        'replace',
       );
       expect(result).toEqual({ ok: true });
       expect(readStored().objectivesByDeviceId['heater-1'].rescue).toEqual({ exemptFromBudget: 'always' });
@@ -493,16 +530,14 @@ describe('createDeferredObjective (app)', () => {
       await app.onUninit?.();
     });
 
-    it('PRESERVES a standing permission when a fresh create opts out (additive-only preserve policy)', async () => {
-      // Documented contract: the create screen rebuilds an entry from goal/deadline
-      // and never carries a device's existing standing permission, so a create with
-      // both toggles off must NOT wipe a permission set elsewhere (e.g. via Flow or
-      // the rescue lane).
-      // Non-stepped heater with a daily budget on → the standing exemption is budget-only.
+    it('keeps a standing permission when widget creation omits the toggle', async () => {
       const app = await initApp({ dailyBudget: true });
       app.rescueDeviceWithBudgetExemption('heater-1', rescueCandidate(60));
       expect(readStored().objectivesByDeviceId['heater-1'].rescue).toEqual({ exemptFromBudget: 'always' });
-      const result = app.createDeferredObjective('heater-1', tempCandidate(62));
+      const result = await createCreateSmartTask({
+        homey: mockHomeyInstance as never,
+        body: { deviceId: 'heater-1', kind: 'temperature', target: 62, readyByLocalTime: '07:00' },
+      });
       expect(result).toEqual({ ok: true });
       expect(readStored().objectivesByDeviceId['heater-1'].rescue).toEqual({ exemptFromBudget: 'always' });
       await app.onUninit?.();
@@ -553,6 +588,7 @@ describe('createDeferredObjective (app)', () => {
       const app = await initApp();
       const candidate = rescueCandidate(65);
       const preview = app.previewStarvationRescuePlan('heater-1', candidate);
+      if (preview.estimate.status === 'rejected') throw new Error(preview.estimate.reason);
       expect(preview.estimate.grantedRescuePermissions).toMatchObject({ exemptFromBudget: true });
       expect(preview.dailyBudgetEnabled).toBe(false);
       expect(app.rescueDeviceWithBudgetExemption('heater-1', candidate)).toEqual({ ok: true });

@@ -469,3 +469,16 @@ describe('createStarvationRescue', () => {
     expect(result).toEqual({ ok: true, runsCurrentHour: false });
   });
 });
+
+it('requires a valid time zone for rescue labels but not for confirming a previewed instant', async () => {
+  const { app } = buildContext({
+    getStarvedRescueDevices: vi.fn(() => [budgetDevice]),
+    previewStarvationRescuePlan: freshPreviewPlan(),
+    rescueDeviceWithBudgetExemption: vi.fn(() => ({ ok: true })),
+  }).homey;
+  const body = { deviceId: budgetDevice.deviceId, deadlineAtMs: NOW_MS + RESCUE_HORIZON_MS };
+  for (const clock of [undefined, { getTimezone: () => 'Invalid/Zone' }, { getTimezone: () => { throw new Error('clock'); } }]) {
+    expect(await previewStarvationRescue({ homey: { app, clock }, body })).toEqual({ ok: false, reason: 'unavailable' });
+  }
+  expect(await createStarvationRescue({ homey: { app }, body })).toMatchObject({ ok: true });
+});

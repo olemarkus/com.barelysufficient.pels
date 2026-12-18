@@ -1,7 +1,6 @@
 import type { HomeOperatingModeState } from '../../../packages/contracts/src/homeOperatingMode';
 import type { MeasuredPowerObservedFields } from '../../../packages/contracts/src/types';
 import { asMeteredSnapshot } from '../../ports/meteredSnapshots';
-import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { validateSmartTaskWrite, type SmartTaskWriteDevice } from './smartTaskWriteValidation';
 import type { SmartTaskWriteCheck } from './objectiveWrite';
 
@@ -49,9 +48,6 @@ export const bindSmartTaskWriteCheck = <Device extends SmartTaskWriteDevice>(
   if (!resolved.ok) return { accepted: false, reason: resolved.reason };
   const mode = readMode();
   if (mode === null) return { accepted: false, reason: 'ownership_unavailable' };
-  const entry: DeferredObjectiveSettingsEntry = mode.mode === 'price_only'
-    ? { ...candidate, rescue: undefined }
-    : candidate;
-  const decision = validateSmartTaskWrite(resolved.device, entry, standing);
+  const decision = validateSmartTaskWrite(resolved.device, candidate, standing, mode);
   return decision.ok ? { accepted: true, entry: decision.entry } : { accepted: false, reason: decision.reason };
 };

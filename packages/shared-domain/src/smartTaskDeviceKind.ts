@@ -140,12 +140,17 @@ export const resolveSmartTaskGoalBounds = (
   if (kind === 'energy') {
     return { unit, min: MIN_TARGET_ENERGY_KWH, max: MAX_TARGET_ENERGY_KWH, step: ENERGY_TARGET_STEP_KWH };
   }
-  const target = device.temperature?.target;
+  return resolveSmartTaskTemperatureBounds(device.temperature?.target);
+};
+
+export function resolveSmartTaskTemperatureBounds(
+  target: Pick<NonNullable<SmartTaskDeviceLike['temperature']>['target'], 'min' | 'max' | 'step'> | undefined,
+): SmartTaskGoalBounds {
   const min = isFiniteNumber(target?.min) ? target.min : TEMPERATURE_FALLBACK_MIN;
   const max = isFiniteNumber(target?.max) ? target.max : TEMPERATURE_FALLBACK_MAX;
   const step = isFiniteNumber(target?.step) && target.step > 0 ? target.step : TEMPERATURE_FALLBACK_STEP;
-  return { unit, min, max, step };
-};
+  return { unit: deadlineLabels('temperature').targetUnit, min, max, step };
+}
 
 // Current observed goal value for the device, used to seed the goal stepper and
 // render a "now → target" line. Null when the device hasn't reported a reading.

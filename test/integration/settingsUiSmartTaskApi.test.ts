@@ -267,7 +267,6 @@ describe('updateSettingsUiSmartTask', () => {
       expect.objectContaining({ deadlineAtMs: echoed, targetTemperatureC: 70 }),
       // The candidate already carries the fully-merged permission set, so the
       // write layer must not second-guess it with its whole-object `preserve`.
-      'replace',
     );
   });
 
@@ -322,7 +321,6 @@ describe('updateSettingsUiSmartTask', () => {
     expect(createDeferredObjective).toHaveBeenCalledWith(
       DEVICE_ID,
       expect.objectContaining({ deadlineAtMs: expectedDeadline('07:00') }),
-      'replace',
     );
   });
 
@@ -349,13 +347,12 @@ describe('updateSettingsUiSmartTask', () => {
       }),
     });
     expect(result).toEqual({ ok: true });
-    const [, candidate, policy] = createDeferredObjective.mock.calls[0]! as unknown as [
-      string, DeferredObjectivePlanPreviewCandidate, string,
+    const [, candidate] = createDeferredObjective.mock.calls[0]! as unknown as [
+      string, DeferredObjectivePlanPreviewCandidate,
     ];
     // The unchecked pause toggle is gone from the candidate AND the write is
     // authoritative, so the standing grant is actually cleared.
     expect(candidate.rescue).toEqual({ exemptFromBudget: 'always' });
-    expect(policy).toBe('replace');
   });
 
   it('keeps a left-on permission at its existing at_risk mode instead of promoting it', () => {

@@ -35,7 +35,7 @@ import type {
   PriceSetupSuggestion,
 } from '../../packages/contracts/src/settingsUi/prices';
 import type { WeatherAdvisorReadout } from '../../packages/contracts/src/weatherAdvisorTypes';
-import type { PelsWidgetHostApi, WidgetObjectiveWriteResult } from '../../packages/contracts/src/widgetHostApi';
+import type { PelsWidgetHostApi } from '../../packages/contracts/src/widgetHostApi';
 import type { NewSmartTaskWriteResult, SmartTaskCancelResult } from '../../packages/contracts/src/smartTaskEdit';
 
 export { API_STARTING_MESSAGE } from '../utils/apiRequestError';
@@ -123,11 +123,6 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   getDeviceDiagnosticsUiPayload(): SettingsUiDeviceDiagnosticsPayload;
   getDeviceLogUiPayload(): SettingsUiDeviceLogPayload;
   getWeatherAdvisorReadout(): Promise<WeatherAdvisorReadout>;
-  createDeferredObjective(
-    deviceId: string,
-    candidate: DeferredObjectivePlanPreviewCandidate,
-    rescuePolicy: 'preserve' | 'replace',
-  ): WidgetObjectiveWriteResult;
   createNewDeferredObjective(
     deviceId: string,
     candidate: DeferredObjectivePlanPreviewCandidate,

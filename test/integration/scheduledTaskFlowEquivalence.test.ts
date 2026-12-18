@@ -1,4 +1,3 @@
-import { noPreparationObjectiveWrites } from '../helpers/preparationObjectiveWritesFixture';
 import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +10,7 @@ import {
   createDeferredObjectivePlanRevisionBus,
   readAllObjectives,
   readObjectiveForDevice,
-  upsertObjectiveForDevice,
+  writeObjective,
 } from '../../lib/objectives/deferredObjectives';
 import type { DeferredObjectiveDeviceWriteDeps } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import type { SmartTaskCommandPort } from '../../lib/objectives/deferredObjectives/smartTaskCommands';
@@ -106,7 +105,6 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
   const finalizeForUserChange = vi.fn();
   const finalizeElapsedDeadline = vi.fn();
   const writeDeps: DeferredObjectiveDeviceWriteDeps = {
-    ...noPreparationObjectiveWrites,
     store: bindLegacyUserObjectiveRepository(settings),
     nowMs: OCCURRENCE_MS + 10_000,
     hoursRemaining: { forgetDevice: vi.fn() },
@@ -119,8 +117,8 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
     ),
   };
   const upsert = vi.fn<SmartTaskCommandPort['upsertDeferredObjectiveForDevice']>(
-    (deviceId, deviceName, entry, rescue, departure = 'preserve') => (
-      upsertObjectiveForDevice(writeDeps, deviceId, deviceName, entry, rescue, departure)
+    (deviceId, deviceName, entry) => (
+      writeObjective(writeDeps, { intent: 'deadline', deviceId, deviceName, entry })
     ),
   );
   const host: SmartTaskCommandPort & {

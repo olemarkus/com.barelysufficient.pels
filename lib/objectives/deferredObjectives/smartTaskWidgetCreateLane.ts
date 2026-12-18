@@ -4,7 +4,7 @@ import type {
 } from '../../../packages/contracts/src/smartTaskEdit';
 import type { CreateSmartTaskHostApi } from '../../../packages/contracts/src/widgetHostApi';
 import type {
-  DeferredObjectivePlanPreviewEstimate,
+  DeferredObjectivePlanPreviewEstimate, SmartTaskQuickTargetsRead,
 } from '../../../packages/contracts/src/deferredObjectivePlanPreview';
 import {
   formatLocalHHMM,
@@ -18,10 +18,11 @@ import {
   buildValidSmartTaskCandidate,
   mapSmartTaskAppReason,
   parseSmartTaskCandidateRequest,
+  parseSmartTaskQuickTargetsRequest,
   resolveSmartTaskRequestDeadline,
   resolveSmartTaskWriteDeadline,
 } from './smartTaskCandidateRequest';
-import type { SmartTaskLanePorts } from './smartTaskLanePorts';
+import { readTaskTimeZone, type SmartTaskLanePorts } from './smartTaskLanePorts';
 import { rejectForSmartTaskHomeScope } from './smartTaskCreateLane';
 
 // The widget create lane (the Create smart task and Device widgets): preview a
@@ -82,7 +83,8 @@ export const previewWidgetSmartTask = (
   const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
   if (scopeReject !== null) return reject(scopeReject);
 
-  const timeZone = ports.clock.getTimezone();
+  const timeZone = readTaskTimeZone(ports.clock);
+  if (timeZone === null) return reject('unavailable');
   const nowMs = Date.now();
   const deadlineAtMs = resolveSmartTaskRequestDeadline(request, timeZone, nowMs);
   if (deadlineAtMs === null) return reject('invalid_ready_by');
@@ -94,6 +96,7 @@ export const previewWidgetSmartTask = (
   const candidate = buildValidSmartTaskCandidate(request, deadlineAtMs, device.rescue, 'always');
   if (!candidate) return reject('invalid_candidate');
   const estimate = host.previewDeferredObjectivePlan(request.deviceId, candidate);
+  if (estimate.status === 'rejected') return reject(estimate.reason);
   const departureNotice = request.departureMode === 'preheat'
     ? widgetDepartureNotice(estimate, deadlineAtMs, timeZone)
     : undefined;
@@ -124,9 +127,7 @@ export const createWidgetSmartTask = (
   const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
   if (scopeReject !== null) return reject(scopeReject);
 
-  const timeZone = ports.clock.getTimezone();
-  const nowMs = Date.now();
-  const deadline = resolveSmartTaskWriteDeadline(request, timeZone, nowMs);
+  const deadline = resolveSmartTaskWriteDeadline(request, ports.clock, Date.now());
   if (!deadline.ok) return reject(deadline.reason);
 
   const devices = host.getCreateSmartTaskCandidateDevices();
@@ -135,7 +136,25 @@ export const createWidgetSmartTask = (
   if (!device) return reject('invalid_candidate');
   const candidate = buildValidSmartTaskCandidate(request, deadline.deadlineAtMs, device.rescue, 'always');
   if (!candidate) return reject('invalid_candidate');
-  const result = host.createDeferredObjective(request.deviceId, candidate, 'replace');
+  const result = host.createDeferredObjective(request.deviceId, candidate);
   if (result.ok) return { ok: true };
   return reject(mapSmartTaskAppReason(result.reason));
 };
+
+export function readWidgetQuickTargets(
+  { host, clock }: SmartTaskLanePorts<CreateSmartTaskHostApi>, body: unknown,
+): (Extract<SmartTaskQuickTargetsRead, { state: 'ready' }> & { timeZone: string })
+  | Extract<SmartTaskQuickTargetsRead, { state: 'unavailable' }>
+  | { state: 'rejected'; reason: SmartTaskWriteRejectReason } {
+  const request = parseSmartTaskQuickTargetsRequest(body);
+  if (!request) return { state: 'rejected', reason: 'invalid_request' };
+  if (!host?.previewSmartTaskQuickTargets || !host.resolveSmartTaskHomeScope) {
+    return { state: 'rejected', reason: 'unavailable' };
+  }
+  const scope = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
+  if (scope) return { state: 'rejected', reason: scope };
+  const timeZone = readTaskTimeZone(clock);
+  if (!timeZone) return { state: 'rejected', reason: 'unavailable' };
+  const read = host.previewSmartTaskQuickTargets(request.deviceId, request.kind);
+  return read.state === 'ready' ? { ...read, timeZone } : read;
+}

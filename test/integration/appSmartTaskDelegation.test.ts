@@ -364,7 +364,7 @@ describe('AppSmartTaskApi boot-window invariants', () => {
     });
 
     expect(estimate).toMatchObject({ status: 'unavailable', unavailableReason: 'settings_unavailable' });
-    expect(estimate.grantedRescuePermissions).toBeUndefined();
+    expect(estimate).not.toHaveProperty('grantedRescuePermissions');
     expect(writes).toEqual([]);
   });
 });

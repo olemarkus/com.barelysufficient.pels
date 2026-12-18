@@ -234,7 +234,6 @@ abstract class AppRuntimeApi extends Base {
       this.getHomeOperatingMode,
       this.listDeviceTargetModes,
       this.setDeviceModeTarget,
-      this.serviceWiring.preparationObjectiveWrites,
     );
   }
   public isTemperatureControlDisabled = (deviceId: string): boolean => (

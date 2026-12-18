@@ -1,3 +1,5 @@
+import { getLogger } from '../../logging/logger';
+import { normalizeError } from '../../utils/errorUtils';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../utils/settingsKeys';
 import { readSettingsKeyList } from '../../utils/settingsKeyList';
 import { sameJson } from '../../store/jsonRowTable';
@@ -29,8 +31,32 @@ export type UserObjectiveReader = {
 
 export type TrustedObjectiveSlot = Exclude<ObjectiveForDeviceRead, { state: 'unavailable' }>;
 
+export type PreparedObjectiveTakeover = {
+  rescue?: DeferredObjectiveSettingsEntry['rescue'];
+  commit(): void;
+  rememberUncertain(): void;
+};
+
+type OtherGoalClear = 'cleared' | 'none' | 'unavailable';
+
+/** Only the pending-import repository shares device slots with preparation. */
+export type LegacyPreparation = {
+  prepareUserTakeover(
+    deviceId: string, nowMs: number, previous: DeferredObjectiveSettingsEntry | undefined,
+  ): PreparedObjectiveTakeover | undefined;
+  clearDisplacedUser(deviceId: string, slot: ObjectiveForDeviceRead): OtherGoalClear;
+};
+
+export type UserGoalEdit = {
+  standing: DeferredObjectiveSettingsEntry['rescue'];
+  replace(next: StoredObjectiveEntry): boolean;
+  clear(): boolean;
+};
+
 /** Commands on the authoritative user roster use the slot that was validated. */
 export type UserObjectiveRepository = UserObjectiveReader & {
+  editGoal(deviceId: string, slot: TrustedObjectiveSlot, nowMs: number): UserGoalEdit | 'unavailable';
+  clearHiddenGoal(deviceId: string, slot: ObjectiveForDeviceRead): OtherGoalClear | 'damaged_key_removed';
   writeGoal(deviceId: string, expected: TrustedObjectiveSlot, entry: StoredObjectiveEntry): boolean;
   removeGoal(deviceId: string, expected: ObjectiveForDeviceRead): boolean;
 };
@@ -41,6 +67,8 @@ type ObjectiveGoalReadSource = LegacyObjectiveReader | UserObjectiveReader;
 export const UNAVAILABLE_USER_OBJECTIVES: UserObjectiveRepository = {
   readGoal: () => ({ state: 'unavailable' }),
   readRoster: () => ({ status: 'unavailable' }),
+  editGoal: () => 'unavailable',
+  clearHiddenGoal: () => 'unavailable',
   writeGoal: () => false,
   removeGoal: () => false,
 };
@@ -85,8 +113,7 @@ export const hasOpenDeferredObjective = (
   deviceId: string,
   nowMs: number,
 ): boolean => {
-  const entry = readObjectiveForDevice(store, deviceId);
-  return isUserObjective(entry) && isSmartTaskOpen(entry, nowMs);
+  return readSmartTaskOpen(store, deviceId, nowMs) === 'open';
 };
 
 export const normalizeStoredObjectiveEntry = (raw: unknown): StoredObjectiveEntry | undefined => {
@@ -136,8 +163,9 @@ export const readSmartTaskInProgress = (
   nowMs: number,
 ): SmartTaskInProgressRead => {
   const read = readObjectiveForDeviceState(store, deviceId);
-  if (read.state !== 'present') return read.state;
-  return isUserObjective(read.entry) && isSmartTaskInProgress(read.entry, nowMs) ? 'in_progress' : 'none';
+  const task = resolveUserTaskState(read, nowMs);
+  if (task.state === 'unavailable') return 'unavailable';
+  return task.state === 'active' ? 'in_progress' : 'none';
 };
 
 /**
@@ -239,9 +267,19 @@ export const readSmartTaskOpen = (
   nowMs: number,
 ): 'open' | 'none' | 'unavailable' => {
   const read = readObjectiveForDeviceState(store, deviceId);
-  if (read.state !== 'present') return read.state;
-  return isUserObjective(read.entry) && isSmartTaskOpen(read.entry, nowMs) ? 'open' : 'none';
+  const task = resolveUserTaskState(read, nowMs);
+  return task.state === 'active' ? 'open' : task.state;
 };
+
+/** Paused and awaiting-expiry tasks block a fresh create, but cannot be edited. */
+export function resolveUserTaskState(
+  read: ObjectiveForDeviceRead, nowMs: number,
+): { state: 'unavailable' | 'none' | 'open' } | { state: 'active'; entry: StoredObjectiveEntry } {
+  if (read.state !== 'present') return read;
+  if (!isUserObjective(read.entry)) return { state: 'none' };
+  if (isSmartTaskInProgress(read.entry, nowMs)) return { state: 'active', entry: read.entry };
+  return { state: isSmartTaskOpen(read.entry, nowMs) ? 'open' : 'none' };
+}
 
 function isListedUnreadableLegacyGoal(settings: LegacyObjectiveReader, deviceId: string): boolean {
   const key = perDeviceKey(deviceId);
@@ -256,12 +294,50 @@ function isListedUnreadableLegacyGoal(settings: LegacyObjectiveReader, deviceId:
 
 /** Bind only while boot has verified pending first import and selected the legacy owner. */
 export function bindLegacyUserObjectiveRepository(
-  settings: ObjectiveSettingsStore, onChange?: () => void,
+  settings: ObjectiveSettingsStore, onChange?: () => void, readPreparation?: () => LegacyPreparation | undefined,
 ): UserObjectiveRepository {
   const readGoal = (deviceId: string) => readObjectiveForDeviceState(settings, deviceId);
-  return {
+  const repository: UserObjectiveRepository = {
     readGoal,
     readRoster: () => readDeferredObjectiveRoster(settings),
+    editGoal(deviceId, slot, nowMs) {
+      const previous = slot.state === 'present' ? slot.entry : undefined;
+      try {
+        const owner = readPreparation?.();
+        if (readPreparation && !owner) return 'unavailable';
+        const takeover = owner?.prepareUserTakeover(deviceId, nowMs, previous);
+        const write = (next?: StoredObjectiveEntry) => {
+          try {
+            const saved = next ? repository.writeGoal(deviceId, slot, next) : repository.removeGoal(deviceId, slot);
+            if (!saved) return false;
+          } catch (error) {
+            // A settings listener can throw after persistence. Confirm the result before taking over.
+            if (takeover) checkLegacyWrite(takeover, readGoal(deviceId), next);
+            throw error;
+          }
+          takeover?.commit();
+          return true;
+        };
+        return {
+          standing: isUserObjective(previous) ? previous.rescue : takeover?.rescue,
+          replace: write, clear: () => write(),
+        };
+      } catch (error) {
+        getLogger('deferred_objectives').error({
+          event: 'mode_preparation_takeover_read_failed', deviceId, err: normalizeError(error),
+        });
+        return 'unavailable';
+      }
+    },
+    clearHiddenGoal(deviceId, slot) {
+      const owner = readPreparation?.();
+      if (readPreparation && !owner) return 'unavailable';
+      // A damaged key can be removed only when preparation confirms no
+      // participant owns it. A displaced task needs a matching visible leg.
+      const result = owner?.clearDisplacedUser(deviceId, slot) ?? 'none';
+      if (result !== 'none' || slot.state !== 'unavailable') return result;
+      return repository.removeGoal(deviceId, slot) ? 'damaged_key_removed' : 'unavailable';
+    },
     writeGoal: (deviceId, expected, entry) => {
       if (!sameJson(readGoal(deviceId), expected)) return false;
       settings.set(perDeviceKey(deviceId), entry);
@@ -277,6 +353,16 @@ export function bindLegacyUserObjectiveRepository(
       return true;
     },
   };
+  return repository;
+}
+
+function checkLegacyWrite(
+  takeover: PreparedObjectiveTakeover, read: ObjectiveForDeviceRead, expected: StoredObjectiveEntry | undefined,
+): void {
+  if (read.state === 'unavailable') takeover.rememberUncertain();
+  else if (read.state === 'none' ? expected === undefined : sameJson(
+    read.entry, normalizeStoredObjectiveEntry(expected),
+  )) takeover.commit();
 }
 
 export type TrustedObjectiveSettingsReader = () => DeferredObjectiveRoster | undefined;

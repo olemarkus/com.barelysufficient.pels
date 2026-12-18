@@ -1,3 +1,4 @@
+import { readRescueEligibility } from '../../lib/objectives/deferredObjectives/smartTaskHomeScope';
 import type { SmartTaskAppContext } from './runtimeUserObjectives';
 import type { AppContext } from '../../lib/app/appContext';
 import type {
@@ -5,7 +6,6 @@ import type {
   StarvationRescueDevice,
 } from '../../packages/contracts/src/starvationRescue';
 import {
-  hasOpenDeferredObjective,
   isDeviceInSmartTaskMainHome,
   readCreateSmartTaskCandidates,
   resolveDeviceSmartTaskHomeScope,
@@ -126,14 +126,7 @@ export const buildStarvedRescueDevices = (ctx: SmartTaskAppContext): StarvationR
       deviceName: device.name,
       accumulatedMs: entry.starvation.accumulatedMs,
       intendedTarget: entry.intendedTarget,
-      smartTaskHomeScope,
-      // A device with an open smart task stays VISIBLE in the held-back list
-      // but is not rescuable (the widget suppresses its button): the rescue is
-      // a fresh one-shot task and must never replace the device's own active
-      // or paused future task. A disabled task whose deadline is already in the
-      // past no longer blocks rescue; it is history, not an open task. Same
-      // open-task predicate as the app's `hasDeferredObjectiveForDevice`.
-      hasSmartTask: hasOpenDeferredObjective(ctx.readUserObjectiveStore(), entry.deviceId, nowMs),
+      ...readRescueEligibility(ctx.readUserObjectiveStore(), entry.deviceId, smartTaskHomeScope, nowMs),
     }];
   });
 };

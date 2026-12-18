@@ -10,7 +10,6 @@ import type { DecoratedDeviceSnapshot, TargetDeviceSnapshot } from '../packages/
 import { buildDeviceAutocompleteOptions, getDeviceIdFromFlowArg, type RawFlowDeviceArg } from './deviceArgs';
 import { resolveObjectiveWriteRefusalMessage } from '../packages/shared-domain/src/objectiveWriteStrings';
 import type { FlowCardDeps } from './registerFlowCards';
-import { setSmartTaskDeadline } from '../lib/objectives/deferredObjectives/smartTaskCommands';
 import { validateReadyBy } from './flowArgParsers';
 
 // A device-scoped write can refuse to persist on a transient untrustworthy
@@ -93,8 +92,8 @@ export const registerSetDeadlineCard = <Target extends object>(
     if (!supports(device)) throw new Error(unsupportedMessage(device.name.trim() || deviceId));
     const buildEntry = readTarget(payload, device);
     const deadlineAtMs = resolveReadyByToDeadlineAtMs(deps, validateReadyBy(payload?.ready_by));
-    throwIfWriteRefused(setSmartTaskDeadline(
-      deps, deviceId, device.name ?? null, buildEntry(deadlineAtMs),
+    throwIfWriteRefused(deps.upsertDeferredObjectiveForDevice(
+      deviceId, device.name ?? null, buildEntry(deadlineAtMs),
     ));
     return true;
   });

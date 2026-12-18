@@ -1,4 +1,4 @@
-import type { UserObjectiveReader } from './objectiveStore';
+import { readSmartTaskOpen, type UserObjectiveReader } from './objectiveStore';
 import type { HomeMembershipPort } from '../../home/membership';
 import type { SmartTaskHomeScope } from '../../../packages/contracts/src/smartTaskHomeScope';
 import type { ChargingPhaseRead } from '../../../packages/contracts/src/chargingPhases';
@@ -6,6 +6,10 @@ import type { CreateSmartTaskCandidateDevicesRead } from '../../../packages/cont
 import { selectMeteredSnapshots } from '../../ports/meteredSnapshots';
 import { MAIN_HOME_ID } from '../../utils/settingsKeys';
 import { type SmartTaskCandidateSource, withSmartTaskTemperatureIntent } from './smartTaskQuickTargetValues';
+
+const hasTrustedMembership = (membership: HomeMembershipPort): boolean => (
+  membership.isOwnershipReady() && membership.hasPendingOwnershipGeneration?.() === false
+);
 
 /**
  * Multi-home v1 scope predicate shared by EVERY smart-task surface: the app's
@@ -27,10 +31,7 @@ export const isDeviceInSmartTaskMainHome = (membership: HomeMembershipPort, devi
   // Unknown/provisional membership is NOT evidence of durable relocation.
   // Treat it as Main here so existing tasks remain intact; every new promise
   // and device write additionally requires `hasMainHomeSmartTaskAuthority`.
-  if (
-    !membership.isOwnershipReady()
-    || membership.hasPendingOwnershipGeneration?.() !== false
-  ) return true;
+  if (!hasTrustedMembership(membership)) return true;
   return membership.getHomeIdForDevice(deviceId) === MAIN_HOME_ID;
 };
 
@@ -42,10 +43,7 @@ export const resolveDeviceSmartTaskHomeScope = (
   // Readiness FIRST: the cached map may contain a fail-safe Main/sub-home
   // resolution built from constructor defaults after a first suspect store
   // read. It is not durable relocation evidence until both stores are proven.
-  if (
-    !membership.isOwnershipReady()
-    || membership.hasPendingOwnershipGeneration?.() !== false
-  ) return 'unavailable';
+  if (!hasTrustedMembership(membership)) return 'unavailable';
   // Resolve source authority before membership/global fencing: once the active
   // source set itself is authoritative, source identity is durable even when
   // that meter belongs to a sub-home or creates a Main-meter ownership
@@ -78,7 +76,7 @@ export const readCreateSmartTaskCandidates = <T extends SmartTaskCandidateSource
   store: UserObjectiveReader,
   readChargingPhaseControl: (deviceId: string) => ChargingPhaseRead,
 ): CreateSmartTaskCandidateDevicesRead => {
-  if (membership.isMainHomeActuationFenced()) return { state: 'unavailable' };
+  if (!hasTrustedMembership(membership) || membership.isMainHomeActuationFenced()) return { state: 'unavailable' };
   const meterSources = membership.getConfiguredMeterSources();
   if (meterSources.state === 'unavailable') return { state: 'unavailable' };
   const roster = store.readRoster();
@@ -88,7 +86,7 @@ export const readCreateSmartTaskCandidates = <T extends SmartTaskCandidateSource
     devices: selectMeteredSnapshots(devices)
       // The planner plans managed devices only (`isRuntimePlannedDevice` in setup).
       .filter((device) => device.managed)
-      .filter((device) => isDeviceInSmartTaskMainHome(membership, device.id))
+      .filter((device) => membership.getHomeIdForDevice(device.id) === MAIN_HOME_ID)
       // A held-out device cannot take a new promise (`resolveDeviceSmartTaskHomeScope`),
       // so it is not offered one either.
       .filter((device) => !membership.isDeviceZoneUnknown(device.id))
@@ -100,3 +98,11 @@ export const readCreateSmartTaskCandidates = <T extends SmartTaskCandidateSource
       })),
   };
 };
+
+/** An unreadable slot disables rescue without hiding the starvation observation. */
+export function readRescueEligibility(
+  store: UserObjectiveReader, deviceId: string, scope: 'main' | 'unavailable', nowMs: number,
+) {
+  const task = readSmartTaskOpen(store, deviceId, nowMs);
+  return { hasSmartTask: task === 'open', smartTaskHomeScope: task === 'unavailable' ? task : scope };
+}
