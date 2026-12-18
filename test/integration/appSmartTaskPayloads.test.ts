@@ -1,6 +1,7 @@
 import {
-  bindLegacyUserObjectiveRepository, UNAVAILABLE_USER_OBJECTIVES,
+  UNAVAILABLE_USER_OBJECTIVES,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import { describe, expect, it } from 'vitest';
 import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
@@ -136,7 +137,7 @@ const buildPayloads = (
       kind: 'energy', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetEnergyKWh: 16, goalIdentity,
     }],
   ]);
-  const userObjectives = bindLegacyUserObjectiveRepository({
+  const userObjectives = bindSettingsUserObjectives({
     getKeys: () => [...goals.keys()], get: (key) => goals.get(key), set: () => undefined, unset: () => undefined,
   });
   const ctx: SmartTaskPayloadsContext & Parameters<typeof readUserPlanView>[0] = {

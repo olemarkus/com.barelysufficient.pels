@@ -13,7 +13,7 @@
 // - the read-only `ui_homes` payload composition.
 // Only the Homey SDK seams are mocked, via the shared mock (settings store,
 // `manager/zones/zone` route, drivers).
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { createTrackerStore, type TrackerStore } from '../../lib/power/trackerStore';
 import {
   createTestDeviceTransport,
@@ -2986,7 +2986,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
       },
       getNow: () => new Date('2026-01-15T12:00:00.000Z'),
     } as unknown as AppContext;
-    const objectiveStore = bindLegacyUserObjectiveRepository(homeyLike.settings);
+    const objectiveStore = bindSettingsUserObjectives(homeyLike.settings);
     const ctx = Object.assign(context, { readUserObjectiveStore: () => objectiveStore });
     // The sanctioned device read, bound to this stub's own transport. The
     // prohibition this stub exists for — the decorated snapshot getter — still

@@ -23,7 +23,8 @@ import { createLogTailStore } from '../../lib/diagnostics/logTailStore';
 import { APP_DATA_SIZES_REPORT_TITLE } from '../../lib/diagnostics/supportReportAppData';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { CarLinkDiagnostics } from '../../lib/ports/carLinkDiagnostics';
-import { bindLegacyUserObjectiveRepository, type ObjectiveSettingsStore } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { type ObjectiveSettingsStore } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import type { SmartTaskCycleRecord } from '../../lib/objectives/deferredObjectives/smartTaskCycleRecord';
 import type { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import type {
@@ -104,7 +105,7 @@ const source = (
   app: SupportReportApp, objectives = objectiveStore(), readCycle: (deviceId: string) => SmartTaskCycleRecord | undefined = noCycle,
   heating: HeatingObservations = noHeating, appMemory = appMemoryReading(), readAppVersions = noAppVersions,
 ) => {
-  const repository = bindLegacyUserObjectiveRepository(objectives);
+  const repository = bindSettingsUserObjectives(objectives);
   const bound: SupportReportApp = Object.assign(Object.create(app) as SupportReportApp, {
     readUserObjectiveStore: () => repository,
   });

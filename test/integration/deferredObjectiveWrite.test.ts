@@ -1,4 +1,4 @@
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { createCurrentTaskEvaluationReader } from '../../lib/objectives/deferredObjectives/currentTaskEvaluation';
@@ -75,7 +75,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
       flushIfDirty: vi.fn(),
     } as unknown as DeferredObjectivePlanHistoryRecorder;
     const deps: DeferredObjectiveDeviceWriteDeps = {
-      store: bindLegacyUserObjectiveRepository(store),
+      store: bindSettingsUserObjectives(store),
       activePlanRecorder,
       planHistoryRecorder,
       nowMs: NOW_MS,
@@ -212,15 +212,6 @@ describe('device-scoped objective ops (per-device-key)', () => {
     expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
   });
 
-  it('can explicitly clear a listed damaged key during pending legacy import', () => {
-    const store = buildStore();
-    store.raw.set(keyFor('ev-1'), undefined); // key present in getKeys, value reads undefined
-    const h = buildDeviceDeps(store);
-    clearUserObjectiveForDevice(h.deps, { deviceId: 'ev-1', deviceName: 'Driveway' });
-    expect(store.raw.has(keyFor('ev-1'))).toBe(false);
-    expect(h.activePlanRecorder.flushIfDirty).toHaveBeenCalledOnce();
-  });
-
   it('clears a confirmed task even when the key list cannot be read', () => {
     const store = buildStore({ 'ev-1': evEntry });
     const flaky = { ...store, getKeys: (): string[] => { throw new Error('SDK read failed'); } };
@@ -288,7 +279,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
     const h = buildDeviceDeps(store);
     const set = vi.fn(() => { throw new Error('write failed'); });
     expect(() => writeObjective(
-      { ...h.deps, store: bindLegacyUserObjectiveRepository({ ...store, set }) },
+      { ...h.deps, store: bindSettingsUserObjectives({ ...store, set }) },
       { intent: 'submit', deviceId: 'ev-1', deviceName: 'Driveway', entry: { ...evEntry, targetPercent: 90 } },
     )).toThrow('write failed');
     expect(h.planHistoryRecorder.finalizeForUserChange).not.toHaveBeenCalled();

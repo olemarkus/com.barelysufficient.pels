@@ -1,5 +1,5 @@
 import type { SmartTaskAppContext } from '../../setup/appInit/runtimeUserObjectives';
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from './settingsUserObjectives';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { NO_CHARGING_PHASE_OWNER } from '../../lib/ports/chargingPhases';
 import { PhaseFootprintLearner } from '../../lib/phaseFootprint/phaseFootprintLearner';
@@ -126,7 +126,7 @@ export function buildTaskEvaluationSourceForTest(context: SmartTaskAppContext): 
   return buildTaskEvaluationSource(
     context,
     (deviceIds) => getHomeModeCatalogForTest(context).getPrioritiesForDevices(deviceIds),
-    { userObjectives: { kind: 'legacy', store: context.readUserObjectiveStore() } },
+    { userObjectives: { kind: 'canonical', store: context.readUserObjectiveStore() } },
   );
 }
 
@@ -300,7 +300,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     () => context.canContributeCurtailmentSurplus?.() === true,
   );
   surplusPoolReachability.observeExportEvidence(powerTracker);
-  const userObjectiveRepository = bindLegacyUserObjectiveRepository(homey.settings);
+  const userObjectiveRepository = bindSettingsUserObjectives(homey.settings);
   const context: SmartTaskAppContext & HomeModePriorityDevices = {
     readUserObjectiveStore: () => userObjectiveRepository,
     readContinuousBatteryPlan: () => ({ status: 'disabled', config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),

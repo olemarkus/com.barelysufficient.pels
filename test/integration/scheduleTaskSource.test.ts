@@ -1,4 +1,4 @@
-import { bindLegacyUserObjectiveRepository } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeferredObjectivePlanPreviewCandidate } from '../../packages/contracts/src/deferredObjectivePlanPreview';
@@ -45,7 +45,7 @@ function context() {
     homey: {
       settings, clock: { getTimezone: () => 'Europe/Oslo' },
       app: pelsHostDouble({
-        readUserObjectiveStore: () => bindLegacyUserObjectiveRepository(settings),
+        readUserObjectiveStore: () => bindSettingsUserObjectives(settings),
         resolveSmartTaskHomeScope: () => 'main',
         createDeferredObjective: save,
         createNewDeferredObjective: save,
