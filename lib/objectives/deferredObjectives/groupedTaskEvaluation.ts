@@ -59,12 +59,6 @@ export type GroupedDeviceReport = {
 };
 
 type Lane = 'fresh' | 'serve' | 'preview' | 'preview_frozen';
-type GroupResult = {
-  report: TaskEvaluationReport;
-  reservations: DeferredObjectivePriorityReservation[];
-  loadAccountedFor: boolean;
-};
-
 const byIdentity = (a: StoredObjectiveEntry, b: StoredObjectiveEntry): number => {
   const left = a.goalIdentity?.id ?? '';
   const right = b.goalIdentity?.id ?? '';
@@ -210,12 +204,12 @@ function readCurrentAction(
   return { ...action, target: action.target, permissions: action.permissions, ...(witness ? { witness } : {}) };
 }
 
-function deviceClaims(
+export function groupedDeviceClaims(
   report: TaskEvaluationReport, task: CoordinatedDeferredObjective, readers: TaskEvaluationReaders,
   nowMs: number, reservationEndMs: number,
-): GroupResult {
+) {
   const { grouped, diagnostic: { evaluation } } = report;
-  if (!grouped?.allocation || !task.reservationEligible) return { report, reservations: [], loadAccountedFor: false };
+  if (!grouped?.allocation || !task.reservationEligible) return { reservations: [], loadAccountedFor: false };
   const { deviceId, device } = task;
   const suppressed = grouped.goals.every(({ objective, diagnostic: { evaluation: goal } }) => (
     isTaskSatisfied(goal.completion) || readers.isReservationSuppressed(
@@ -233,7 +227,8 @@ function deviceClaims(
     evaluation, bookings, ordinaryPower, nowMs, reservationEndMs, false,
   );
   return {
-    report, reservations: [...bookings, ...ordinary], loadAccountedFor: Boolean(governs) || ordinaryPower !== null,
+    reservations: [...bookings, ...ordinary],
+    loadAccountedFor: Boolean(governs) || ordinaryPower !== null,
   };
 }
 
@@ -241,13 +236,10 @@ function waitingForPlan(
   task: CoordinatedDeferredObjective,
   assessed: readonly ReturnType<typeof assessGoal>[],
   reason: GroupedDeviceReport['reason'],
-): GroupResult {
+): TaskEvaluationReport {
   const goals = assessed.map(({ report }) => report);
   const { diagnostic } = goals.find((item) => item.objective === task.objective)!;
-  return {
-    report: { diagnostic, grouped: { kind: 'waiting', reason, goals } },
-    reservations: [], loadAccountedFor: false,
-  };
+  return { diagnostic, grouped: { kind: 'waiting', reason, goals } };
 }
 
 /** Frozen reads return before any price, profile-speed or ladder lookup for a solve. */
@@ -281,8 +273,8 @@ function selectGroupPlan(
 
 export function evaluateGroupedTask(
   task: CoordinatedDeferredObjective, snapshot: TaskEvaluationSnapshot, readers: TaskEvaluationReaders,
-  reservations: readonly DeferredObjectivePriorityReservation[], reservationEndMs: number, lane: Lane,
-): GroupResult {
+  reservations: readonly DeferredObjectivePriorityReservation[], lane: Lane,
+): TaskEvaluationReport {
   const { nowMs } = snapshot;
   const { device, objective, allocationContext: context } = task;
   const assessed = task.groupedGoals!.map((entry) => assessGoal(task, entry, snapshot, readers));
@@ -300,9 +292,8 @@ export function evaluateGroupedTask(
   const allocation = { context, goals: plan.goals, actions, optimality: plan.optimality };
   const currentAction = lane === 'fresh' || lane === 'serve'
     ? readCurrentAction(actions, goals, nowMs) : undefined;
-  const report = projectDeviceGoals({
+  return projectDeviceGoals({
     goals, task, nowMs, allocation, currentAction, fresh, pricedUntil, scheduled: lane === 'fresh',
     replan: remaining.length !== actions.length,
   });
-  return deviceClaims(report, task, readers, nowMs, reservationEndMs);
 }

@@ -180,6 +180,7 @@ export class PlanMaterializationStages {
         planDevices, admissionInputs, resolveCapacityAdmissionCutKw(context), power.physicalLimitBreached,
       );
       const reasoned = rank(normalizeShedReasons(planDevices, {
+        lastPlannedShedIds: this.state.shedDecisions.lastPlannedShedIds,
         shedReasons: sheddingPlan.shedReasons,
         guardInShortfall: sheddingPlan.guardInShortfall,
         timing: restoreResult.timing,

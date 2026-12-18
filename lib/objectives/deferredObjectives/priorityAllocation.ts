@@ -193,6 +193,7 @@ export const orderDeferredObjectives = (
     );
     return [{ deviceId, objective, device, reservationEligible }];
   });
+  if (!entries.length) return [];
   const activeDeviceIds = [
     ...[...deviceById.values()].flatMap((device) => (
       isDeviceExcluded(device.id) ? [] : [device.id]
@@ -204,16 +205,20 @@ export const orderDeferredObjectives = (
   // unique within each set by construction — no two devices can tie, which is
   // what makes the allocation order total.
   const activePriorities = getPrioritiesForDevices(activeDeviceIds);
-  const inactivePriorities = getPrioritiesForDevices(
-    entries.flatMap((entry) => entry.reservationEligible ? [] : [entry.deviceId]),
-  );
+  let inactivePriorities: ModePriorityOrder | undefined;
+  const inactiveOrder = () => {
+    inactivePriorities ??= getPrioritiesForDevices(
+      entries.flatMap((entry) => entry.reservationEligible ? [] : [entry.deviceId]),
+    );
+    return inactivePriorities;
+  };
   const rankedActiveDeviceIds = [...new Set(activeDeviceIds)]
     .sort((left, right) => activePriorities.getPriority(left) - activePriorities.getPriority(right));
   return entries
     .map((entry) => {
       const priority = entry.reservationEligible
         ? activePriorities.getPriority(entry.deviceId)
-        : rankedActiveDeviceIds.length + inactivePriorities.getPriority(entry.deviceId);
+        : rankedActiveDeviceIds.length + inactiveOrder().getPriority(entry.deviceId);
       return {
         ...entry,
         priority,

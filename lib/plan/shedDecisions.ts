@@ -5,6 +5,11 @@ import { isBinaryPlanDevice } from './planBinaryDevice';
 import { isPlanDeviceObservedOn, isSteppedLoadDevice } from './planSteppedLoad';
 import { isRestoreAdmissionHoldReason, isSwapTargetPendingReason } from '../planContract/planDecisionSemantics';
 
+// Waiting cannot restore a previous shed, even when the device still sits at a low setpoint.
+export const retainsShedWhileWaiting = (device: DevicePlanDevice, priorShedIds: ReadonlySet<string>): boolean => (
+  device.waitingForTaskPlan === true && device.plannedState !== 'shed' && priorShedIds.has(device.id)
+);
+
 /**
  * Which baseline-of-off posture(s) earned a device's shed-decision stamp
  * (`ShedDecisions.surplusOnlyByDevice`).
@@ -191,11 +196,7 @@ export class ShedDecisions {
       .map(({ id }) => id));
     const priorShedIds = this.lastPlannedShedIds;
     const priorNonCapacityHoldIds = this.lastPlannedNonCapacityHoldIds;
-    // Waiting issues no restore. Keep a prior shed in the admission history
-    // until the next real decision, including when its setpoint is still low.
-    const retainsShed = (device: DevicePlanDevice): boolean => (
-      device.waitingForTaskPlan === true && device.plannedState !== 'shed' && priorShedIds.has(device.id)
-    );
+    const retainsShed = (device: DevicePlanDevice) => retainsShedWhileWaiting(device, priorShedIds);
     this.lastPlannedShedIds = new Set([...shedIds, ...planDevices.filter(retainsShed).map(({ id }) => id)]);
     this.lastPlannedNonCapacityHoldIds = new Set(planDevices
       .filter((device) => device.plannedState === 'shed'

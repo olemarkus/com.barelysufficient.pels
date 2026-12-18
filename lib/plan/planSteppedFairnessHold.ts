@@ -2,7 +2,7 @@ import type { DevicePlanDevice, SteppedFairnessHold, SteppedPlanDevice } from '.
 import { isSteppedLoadDevice, resolveHighestPermittedStep } from './planSteppedLoad';
 import { countFairnessLimitedDevices } from './restore/coordination';
 import type { ShedDecisions } from './shedDecisions';
-import { isSteppedFairnessPowerHoldReason } from './steppedFairness';
+import { canShowSteppedPowerHold, isSteppedFairnessPowerHoldReason } from './steppedFairness';
 import {
   getSteppedLoadLowestActiveStep,
   isSteppedLoadOffStep,
@@ -46,12 +46,7 @@ const resolveSteppedFairnessHold = (
   shedDecisions: ShedDecisions,
 ): SteppedFairnessHold | null => {
   if (!isSteppedLoadDevice(device)) return null;
-  // A non-capacity reduction is not the rule's doing; a device tracking solar
-  // surplus is capped by its surplus ceiling, which the card states on its own. A
-  // boosted device is held only by devices ranked above it
-  // (`countFairnessLimitedDevices`), so it reaches the count below.
-  if (device.nonCapacityHoldShed === true || device.surplusTracking === true) return null;
-  if (!device.control.commandAuthority || device.plannedState === 'inactive') return null;
+  if (!canShowSteppedPowerHold(device) || device.plannedState === 'inactive') return null;
   if (isRestingOff(device)) return null;
   if (!isSteppedFairnessPowerHoldReason(device.reason.code)
     && !FAIRNESS_EXPLAINS_OTHER_REASON_CODES.has(device.reason.code)) return null;
