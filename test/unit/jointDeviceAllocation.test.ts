@@ -130,6 +130,7 @@ describe('joint device allocation', () => {
         deadlineAtMs: HOUR, deadlineMarginMs: 0, energyNeededKWh: 1,
       },
       buckets: [0, 1].map((hour) => ({
+        room: { kind: 'unbounded' },
         id: String(hour), sourceBucketId: String(hour),
         startMs: hour * HOUR, endMs: (hour + 1) * HOUR, price: 5, maxUsefulEnergyKWh: 1,
       })),
@@ -157,6 +158,7 @@ describe('joint device allocation', () => {
         deadlineAtMs: HOUR, deadlineMarginMs: 0, energyNeededKWh: 8,
       },
       buckets: [{
+        room: { kind: 'unbounded' },
         id: 'house', sourceBucketId: 'native', physicalSpanStartMs: 0, startMs: 0, endMs: HOUR,
         price: 5, maxUsefulEnergyKWh: 2,
       }],

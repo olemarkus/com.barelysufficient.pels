@@ -3,7 +3,8 @@ import { resolveObjectiveSteps } from '../../lib/objectives/deferredObjectives/o
 import { isMaterialHeatingPowerChange } from '../../lib/objectives/deferredObjectives/objectiveStepPower';
 import { resolvePlanningSpeedKw } from '../../lib/objectives/deferredObjectives/planningSpeed';
 import {
-  allocateEnergyToBuckets,
+  prepareAllocation,
+  allocationPolicy,
   normalizeHorizonBuckets,
 } from '../../lib/objectives/deferredObjectives/bucketAllocation';
 import {
@@ -94,9 +95,9 @@ describe('smart-task step power: learned for energy, nameplate for room', () => 
       Array.from({ length: hourCount }, (_, index) => ({
         id: `hour-${index}`, sourceBucketId: `hour-${index}`,
         startMs: NOW + index * HOUR_MS, endMs: NOW + (index + 1) * HOUR_MS,
-        price: hourCount - index, reservedHeadroomKw: 4.14,
+        price: hourCount - index, room: { kind: 'forecast', kw: 4.14 },
       })));
-    const allocated = allocateEnergyToBuckets(buckets, () => step, 8.28, 0.001);
+    const allocated = prepareAllocation(buckets, { kind: 'uncommitted' }, allocationPolicy({}), 8.28)(() => step);
     const planned = allocated.plannedBuckets.filter((bucket) => bucket.plannedUsefulEnergyKWh > 0);
     expect(planned).toHaveLength(hourCount);
     expect(planned.every((bucket) => bucket.plannedAdmissionPowerKw === 4.14)).toBe(true);
@@ -168,7 +169,7 @@ describe('smart-task step power: learned for energy, nameplate for room', () => 
       NOW + 3 * HOUR_MS,
       0,
       [
-        { id: 'open', sourceBucketId: 'open', startMs: NOW, endMs: NOW + HOUR_MS, price: 1 },
+        { room: { kind: 'unbounded' }, id: 'open', sourceBucketId: 'open', startMs: NOW, endMs: NOW + HOUR_MS, price: 1 },
         // A higher-priority task draws here at the same time and leaves 1.0 kW of
         // room: enough for the learned 0.79 kW, not for a rung that may draw 1.38.
         {
@@ -177,12 +178,12 @@ describe('smart-task step power: learned for energy, nameplate for room', () => 
           startMs: NOW + HOUR_MS,
           endMs: NOW + 2 * HOUR_MS,
           price: 1,
-          reservedHeadroomKw: 1.0,
+          room: { kind: 'forecast', kw: 1.0 },
           higherPriorityAdmissionPowerKw: 1.6,
         },
       ],
     );
-    const result = allocateEnergyToBuckets(buckets, () => floorStep, 5, 0.001);
+    const result = prepareAllocation(buckets, { kind: 'uncommitted' }, allocationPolicy({}), 5)(() => floorStep);
     const byId = new Map(result.plannedBuckets.map((bucket) => [bucket.id, bucket]));
 
     // Energy at the rate the rung really delivers; the claim on the hour at

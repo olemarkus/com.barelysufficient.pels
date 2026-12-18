@@ -1,5 +1,5 @@
 import { finalizeHorizonPlan } from './currentHourClaim';
-import { bookBuckets } from './priceBand';
+import { bookRequiredBuckets } from './priceBand';
 import type { DeferredObjectivePriorityReservation } from './policyHorizon';
 import type { TaskEvaluation } from './taskEvaluation';
 import { remainingUnscheduledEnergyKWh } from './partialPriceSchedule';
@@ -28,7 +28,7 @@ export const resolveHigherPriorityContentionEvaluation = (
   // read agree with the fresh answer: short because of a higher-priority task, this
   // task needs every hour it can get.
   const floorShortfallCause = 'higher_priority_load';
-  const plannedBuckets = bookBuckets(plan.plannedBuckets, floorShortfallCause);
+  const plannedBuckets = bookRequiredBuckets(plan.plannedBuckets, floorShortfallCause);
   const currentBucket = plan.currentBucket && {
     ...plan.currentBucket,
     booked: plannedBuckets.find((bucket) => bucket.current)?.booked === true,

@@ -749,12 +749,12 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
       }],
     });
     expect(result.reasonCode).toBeNull();
-    expect(result.buckets[0]?.reservedHeadroomKw).toBeCloseTo(6.5);
+    expect(result.buckets[0]?.room).toEqual({ kind: 'forecast', kw: expect.closeTo(6.5) });
     // Base hourly budget stays unmodified; the allocator subtracts the exact
     // overlapping 2 kWh segment after any current/deadline proration.
     expect(result.buckets[0]?.maxUsefulEnergyKWh).toBeCloseTo(3.5);
     expect(result.buckets[0]?.higherPriorityEnergyReservations).toHaveLength(1);
-    expect(result.buckets[1]?.reservedHeadroomKw).toBeCloseTo(9.5);
+    expect(result.buckets[1]?.room).toEqual({ kind: 'forecast', kw: expect.closeTo(9.5) });
     expect(result.buckets[1]?.maxUsefulEnergyKWh).toBeCloseTo(3.5);
   });
 
@@ -775,9 +775,9 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
     });
     expect(result.reasonCode).toBeNull();
     expect(result.buckets[0]?.higherPriorityAdmissionPowerKw).toBe(5);
-    expect(result.buckets[0]?.reservedHeadroomKw).toBeCloseTo(4.5);
+    expect(result.buckets[0]?.room).toEqual({ kind: 'forecast', kw: expect.closeTo(4.5) });
     expect(result.buckets[1]?.higherPriorityAdmissionPowerKw).toBe(2);
-    expect(result.buckets[1]?.reservedHeadroomKw).toBeCloseTo(7.5);
+    expect(result.buckets[1]?.room).toEqual({ kind: 'forecast', kw: expect.closeTo(7.5) });
   });
 
   it('keeps different higher-priority physical steps exact within one source hour', () => {
@@ -817,19 +817,19 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
       startMs: bucket.startMs,
       endMs: bucket.endMs,
       sourceBucketId: bucket.sourceBucketId,
-      reservedHeadroomKw: bucket.reservedHeadroomKw,
+      room: bucket.room,
     }))).toEqual([
       {
         startMs: NOW_MS,
         endMs: splitMs,
         sourceBucketId: new Date(NOW_MS).toISOString(),
-        reservedHeadroomKw: 7,
+        room: { kind: 'forecast', kw: 7 },
       },
       {
         startMs: splitMs,
         endMs: NOW_MS + HOUR_MS,
         sourceBucketId: new Date(NOW_MS).toISOString(),
-        reservedHeadroomKw: 9,
+        room: { kind: 'forecast', kw: 9 },
       },
     ]);
   });
@@ -871,21 +871,20 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
     expect(result.buckets[0]).toMatchObject({
       startMs: sourceStartMs,
       endMs: nowMs,
-      capacityHeadroomKw: 10,
+      room: { kind: 'capacity', kw: 10 },
     });
-    expect(result.buckets[0]?.reservedHeadroomKw).toBeUndefined();
     expect(result.buckets[0]?.higherPriorityEnergyReservations).toBeUndefined();
     expect(result.buckets[1]).toMatchObject({
       startMs: nowMs,
       endMs: sourceStartMs + HOUR_MS,
-      capacityHeadroomKw: 7,
+      room: { kind: 'capacity', kw: 7 },
     });
     expect(result.buckets[1]?.higherPriorityEnergyReservations).toHaveLength(1);
-    expect(result.buckets[2]?.capacityHeadroomKw).toBe(10);
+    expect(result.buckets[2]?.room).toEqual({ kind: 'capacity', kw: 10 });
     expect(result.buckets[2]?.higherPriorityEnergyReservations).toBeUndefined();
   });
 
-  it("uses gross background for reservedHeadroomKw and the hour's share for the daily-budget cap", () => {
+  it("uses gross background for forecast room and the hour's share for the daily-budget cap", () => {
     const result = buildDeferredObjectivePolicyHorizon({
       dailyBudgetSnapshot: buildSnapshot({
         plannedControlledKWh: Array.from({ length: 24 }, () => 1.5),
@@ -898,11 +897,11 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
     expect(result.reasonCode).toBeNull();
     for (const bucket of result.buckets) {
       expect(bucket.maxUsefulEnergyKWh).toBeCloseTo(1.5);
-      expect(bucket.reservedHeadroomKw).toBeCloseTo(2.5);
+      expect(bucket.room).toEqual({ kind: 'forecast', kw: expect.closeTo(2.5) });
     }
   });
 
-  it('does not let negative net-background fallback raise reservedHeadroomKw above the hard cap', () => {
+  it('does not let negative net-background fallback raise forecast room above the hard cap', () => {
     const result = buildDeferredObjectivePolicyHorizon({
       dailyBudgetSnapshot: buildSnapshot({
         plannedUncontrolledKWh: Array.from({ length: 24 }, () => -1),
@@ -912,7 +911,7 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
 
     expect(result.reasonCode).toBeNull();
     for (const bucket of result.buckets) {
-      expect(bucket.reservedHeadroomKw).toBeCloseTo(5);
+      expect(bucket.room).toEqual({ kind: 'forecast', kw: expect.closeTo(5) });
     }
   });
 
@@ -939,7 +938,7 @@ describe('buildDeferredObjectivePolicyHorizon', () => {
     expect(result.reasonCode).toBeNull();
     expect(result.buckets.length).toBeGreaterThan(0);
     for (const bucket of result.buckets) {
-      expect(bucket.reservedHeadroomKw).toBeUndefined();
+      expect(bucket.room.kind).toBe('unbounded');
     }
   });
 

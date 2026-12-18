@@ -97,6 +97,7 @@ const buildBuckets = (nowMs: number, zeroShareHours: ReadonlySet<number>): Defer
     hour += HOUR_MS) {
     const hourIndex = Math.round((hour - BASE_MS) / HOUR_MS);
     buckets.push({
+      room: { kind: 'unbounded' },
       id: `h${hourIndex}`,
       sourceBucketId: `h${hourIndex}`,
       startMs: Math.max(hour, nowMs),

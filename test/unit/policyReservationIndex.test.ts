@@ -91,7 +91,10 @@ const oldSplitAndScan = (
       price: bucket.price,
       ...(bucket.maxUsefulEnergyKWh === undefined
         ? {} : { maxUsefulEnergyKWh: bucket.maxUsefulEnergyKWh * fraction }),
-      reservedHeadroomKw: Math.max(0, 12 - Math.max(0, backgroundKWh / durationHours) - Math.max(0, admissionPowerKw)),
+      room: {
+        kind: 'forecast' as const,
+        kw: Math.max(0, 12 - Math.max(0, backgroundKWh / durationHours) - Math.max(0, admissionPowerKw)),
+      },
       ...(admissionPowerKw > 0 ? { higherPriorityAdmissionPowerKw: admissionPowerKw } : {}),
       ...(higher.energySegments.length > 0 ? { higherPriorityEnergyReservations: higher.energySegments } : {}),
     };

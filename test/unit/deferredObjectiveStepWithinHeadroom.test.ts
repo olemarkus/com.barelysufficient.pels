@@ -14,39 +14,35 @@ const ladder: [DeferredObjectiveStep, ...DeferredObjectiveStep[]] = [
 
 describe('resolveHighestStepWithinHeadroom', () => {
   it('picks the highest rung the headroom admits', () => {
-    expect(resolveHighestStepWithinHeadroom(ladder, 3.7)?.id).toBe('16a');
-    expect(resolveHighestStepWithinHeadroom(ladder, 2.3)?.id).toBe('10a');
+    expect(resolveHighestStepWithinHeadroom(ladder, { kind: 'forecast', kw: 3.7 }, ladder[0]).id).toBe('16a');
+    expect(resolveHighestStepWithinHeadroom(ladder, { kind: 'forecast', kw: 2.3 }, ladder[0]).id).toBe('10a');
   });
 
   it('takes the top rung only when the headroom actually reaches it', () => {
-    expect(resolveHighestStepWithinHeadroom(ladder, 7.36)?.id).toBe('32a');
+    expect(resolveHighestStepWithinHeadroom(ladder, { kind: 'forecast', kw: 7.36 }, ladder[0]).id).toBe('32a');
     // Just under: the rung whose admission power exceeds the forecast is not a rung
     // the hour can hold, and probing it would zero the bucket instead of clamping.
-    expect(resolveHighestStepWithinHeadroom(ladder, 7.35)?.id).toBe('16a');
+    expect(resolveHighestStepWithinHeadroom(ladder, { kind: 'forecast', kw: 7.35 }, ladder[0]).id).toBe('16a');
   });
 
-  it('returns null when there is no usable headroom forecast', () => {
-    // Null rather than a default, because the two callers want OPPOSITE defaults:
-    // the probes climb to the top rung (nothing physical is known), while a
-    // commitment falls back to the floor (it may not promise more than the producer
-    // has verified). Picking one here would silently give the other the wrong step.
-    expect(resolveHighestStepWithinHeadroom(ladder, undefined)).toBeNull();
-    expect(resolveHighestStepWithinHeadroom(ladder, Number.NaN)).toBeNull();
+  it('uses the caller’s fallback without a forecast', () => {
+    expect(resolveHighestStepWithinHeadroom(ladder, { kind: 'capacity', kw: 4 }, ladder[0])).toBe(ladder[0]);
+    expect(resolveHighestStepWithinHeadroom(ladder, { kind: 'unbounded' }, ladder[3])).toBe(ladder[3]);
   });
 
   it('returns the lowest rung when even that exceeds the headroom', () => {
     // The caller's capacity gate then zeroes the bucket, which is the right answer:
     // the hour genuinely cannot hold this device at any level.
     // Not null: it does not fit, and the caller's capacity gate zeroes the bucket.
-    expect(resolveHighestStepWithinHeadroom(ladder, 0.5)?.id).toBe('6a');
-    expect(resolveHighestStepWithinHeadroom(ladder, 0)?.id).toBe('6a');
+    expect(resolveHighestStepWithinHeadroom(ladder, { kind: 'forecast', kw: 0.5 }, ladder[0]).id).toBe('6a');
+    expect(resolveHighestStepWithinHeadroom(ladder, { kind: 'forecast', kw: 0 }, ladder[0]).id).toBe('6a');
   });
 
   it('handles a single-rung ladder', () => {
     const single: [DeferredObjectiveStep, ...DeferredObjectiveStep[]] = [
       { id: 'charge', usefulPowerKw: 1.38, admissionPowerKw: 1.38 },
     ];
-    expect(resolveHighestStepWithinHeadroom(single, 10)?.id).toBe('charge');
-    expect(resolveHighestStepWithinHeadroom(single, 0.1)?.id).toBe('charge');
+    expect(resolveHighestStepWithinHeadroom(single, { kind: 'forecast', kw: 10 }, single[0]).id).toBe('charge');
+    expect(resolveHighestStepWithinHeadroom(single, { kind: 'forecast', kw: 0.1 }, single[0]).id).toBe('charge');
   });
 });

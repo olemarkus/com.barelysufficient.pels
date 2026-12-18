@@ -80,7 +80,7 @@ export type DeferredObjective = {
   // Producer-resolved flat boolean (`rescueReplan.ts`): `true` iff every
   // higher-ranked load has a booking or a known maximum-step reserve, and the
   // lower-ranked devices' draw is known or the task may limit them. The
-  // per-bucket `reservedHeadroomKw` forecast then makes the higher steps as
+  // per-bucket room forecast then makes the higher steps as
   // reliable as the min step for that hour. When `true`, `resolveStepForBucket`
   // (`horizonPlanner.ts`) promotes the committed floor from `activeSteps[0]` to
   // the highest step the forecast supports after `lowerRankedReserveKw`. The
@@ -124,6 +124,12 @@ export type DeferredObjectiveStep = {
   admissionPowerKw: number;
 };
 
+/** Only a forecast can justify a higher commitment. Either bound limits energy. */
+export type BucketRoom =
+  | { kind: 'forecast'; kw: number }
+  | { kind: 'capacity'; kw: number }
+  | { kind: 'unbounded' };
+
 export type DeferredObjectiveHorizonBucket = {
   id: string;
   // Stable id of the unsplit price/budget bucket. Priority coordination may
@@ -144,39 +150,10 @@ export type DeferredObjectiveHorizonBucket = {
   // fill order and cannot be compared for deferral.
   price: number | null;
   maxUsefulEnergyKWh?: number;
-  // Producer-resolved per-bucket forecast of the physical headroom a smart task
-  // has in this hour: `planningCeilingKw` minus the gross background forecast
-  // (`plannedGrossUncontrolledKWh / duration`) minus higher-priority smart-task
-  // claims. This stays separate from the net `plannedUncontrolledKWh` daily-budget
-  // cap input, because solar can make net background lower than physical
-  // background load. `planningCeilingKw` is the lower enabled limit's working
-  // rate: `limitKw - marginKw` (the rate the live capacity guard actually
-  // admits) while Capacity limit is on, the grid import target while Grid import
-  // limit is on. It used to be the RAW configured cap, which made this forecast
-  // one safety margin more generous than the runtime, and probed every rung
-  // inside that band as reachable. With no power limit enabled there is no
-  // ceiling, so the producer omits the forecast.
-  //
-  // Two consumers, with different fallbacks when it is missing:
-  //   - `resolveStepForBucket` (`horizonPlanner.ts`) promotes a FULLY-RESERVED
-  //     task's committed floor to the highest rung this forecast admits. No
-  //     forecast under a power limit ⇒ the floor stays at the min step: a
-  //     commitment may not promise more than the producer has verified. No
-  //     power limit at all (`DeferredObjectivePowerLimit` `unlimited`) ⇒ the top
-  //     rung: there is no ceiling to verify against, and live control admits it.
-  //   - `resolveHighestStepWithinHeadroom` (`stepSelection.ts`) bounds the
-  //     feasibility PROBES for every task, fully reserved or not. No forecast ⇒ the
-  //     top rung, since nothing physical is known and a probe should not invent a
-  //     limit.
-  //
-  // Optional/backward-compat: missing means "no forecast".
-  reservedHeadroomKw?: number;
-  // When tariff background is unlearned, the physical ceiling less known
-  // simultaneous claims is an upper bound, not a positive headroom forecast.
-  capacityHeadroomKw?: number;
+  room: BucketRoom;
   // Concurrent DRAW reserved for higher-priority devices in this hour: timed
   // task bookings plus the maximum known steps of higher-ranked devices outside
-  // task control. It is the part of `reservedHeadroomKw`'s subtraction that is
+  // task control. It is the part of the room calculation that is
   // a real rate rather than an hourly average.
   //
   // Kept separate because the two components must be enforced differently. The
@@ -205,8 +182,7 @@ export type DeferredObjectiveHorizonBucket = {
  *  - `unlimited`: no power limit is enabled. No hour has a ceiling to forecast,
  *    and live control admits every rung, so a fully reserved task commits its
  *    top rung. This is not "no forecast": nothing is left to verify.
- *  - `limited`: a planning ceiling exists, and each bucket's `reservedHeadroomKw`
- *    forecasts the room under it (absent: the forecast is unavailable).
+ *  - `limited`: a planning ceiling exists, and each bucket carries its own room.
  *    `admissionCeilingKw` is the grid import target while Grid import limit is
  *    on in a home with no solar production. That limit is instantaneous: with
  *    nothing exporting, live admission never lets a rung drawing above it run,
@@ -262,7 +238,7 @@ export type DeferredObjectiveAllocatedBucket = {
 export type DeferredObjectivePlannedBucket = DeferredObjectiveAllocatedBucket & {
   // A chosen continuous charging run does not yield solely for cheaper prices.
   keepCharging: boolean;
-  // The plan books this hour (`bookBuckets`). Distinct from its energy: an hour
+  // The plan books this hour. Distinct from its energy: an hour
   // the plan wants on price, or needs because the task falls short, but the
   // forecast left no room for is booked at 0 kWh. It promises nothing, but the
   // task claims it and runs there if capacity turns out to be free.

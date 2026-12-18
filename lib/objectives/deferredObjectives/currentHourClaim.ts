@@ -6,7 +6,7 @@ import { revisionShortfall } from './floorShortfallCause';
 import type { DeferredObjectiveCurrentBucketPlan, DeferredObjectiveHorizonPlan } from './types';
 
 // Shortfall causes that mean the task cannot finish within its plan: it needs every
-// hour it can get. The planner books every hour for such a task (`bookBuckets`), and
+// hour it can get. The planner books every hour for such a task, and
 // the claim reads the settled cause too, so a commitment saved before that rule, or
 // an hour outside it, is not given up.
 //

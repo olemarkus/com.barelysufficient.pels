@@ -1,6 +1,6 @@
 import type { BudgetOverlay } from './taskBudgetOverlay';
 import type { PriceHorizonEntry } from '../../../packages/planner-types/src/priceHorizon';
-import type { DeferredObjectiveHorizonBucket, DeferredObjectivePowerLimit } from './types';
+import type { BucketRoom, DeferredObjectiveHorizonBucket, DeferredObjectivePowerLimit } from './types';
 import type { PowerLimitSettings } from '../../../packages/contracts/src/capacitySettings';
 import { getZonedParts } from '../../../packages/shared-domain/src/utils/dateUtils';
 import { gridImportTargetKw } from '../../../packages/shared-domain/src/settings/powerLimits';
@@ -273,9 +273,7 @@ const unavailable = (
 
 // No matching snapshot bucket: no daily-budget cap and no house-load forecast.
 // `controlledShareKWh = null` keeps `resolveMaxUsefulEnergyKWh` null (no daily-budget
-// cap). The unknown house load leaves `reservedHeadroomKw` absent, so the bucket
-// plans its lowest step and the planning ceiling bounds its energy
-// (`capacityHeadroomKw`).
+// cap). Unknown house load leaves only the capacity bound.
 const NO_BUDGET_OVERLAY: Omit<BudgetOverlay, 'startMs'> = {
   backgroundKWh: 0,
   grossBackgroundKWh: null,
@@ -368,8 +366,6 @@ const mapPolicyBuckets = (
     const higher = resolveReservationsForBucket(bucket, reservationIndex);
     const higherPriorityAdmissionPowerKw = higherPriorityUnbookedPowerKw + (higher?.admissionPowerKw ?? 0);
     const cap = resolveMaxUsefulEnergyKWh(bucket, exemptFromBudget);
-    const ceilingKw = ceiling.at(bucket.startMs);
-    const reservedHeadroomKw = resolveReservedHeadroomKw(bucket, ceilingKw, higherPriorityAdmissionPowerKw);
     return {
       id: bucket.id,
       sourceBucketId: bucket.sourceBucketId,
@@ -382,11 +378,7 @@ const mapPolicyBuckets = (
       // the price the price owner resolved for it (`buildPriceHorizonFromPeriods`).
       price: bucket.price,
       ...(cap !== null ? { maxUsefulEnergyKWh: cap } : {}),
-      ...(reservedHeadroomKw !== null ? { reservedHeadroomKw } : {}),
-      // An unknown house load cannot certify a rate for step promotion, but the
-      // planning ceiling still bounds energy and the other booked draws.
-      ...(reservedHeadroomKw === null && ceilingKw !== null
-        ? { capacityHeadroomKw: Math.max(0, ceilingKw - higherPriorityAdmissionPowerKw) } : {}),
+      room: resolveBucketRoom(bucket, ceiling.at(bucket.startMs), higherPriorityAdmissionPowerKw),
       ...(higherPriorityAdmissionPowerKw > 0
         ? { higherPriorityAdmissionPowerKw }
         : {}),
@@ -481,31 +473,20 @@ const resolveReservationsForBucket = (
 };
 /* eslint-enable functional/immutable-data */
 
-// Residual physical room after gross background and every higher-priority
-// smart-task step reservation. Clamped at zero; null means the house-load
-// forecast is unavailable, or no power limit is enabled so no ceiling exists to
-// reserve room under, and the planner falls back to its existing live guards.
-const resolveReservedHeadroomKw = (
+// Use gross demand for physical room. The budget separately accounts for net energy.
+// A zero ceiling binds even before the household forecast is learned.
+const resolveBucketRoom = (
   bucket: PolicyBucketSource,
-  planningCeilingKw: number | null,
-  higherPriorityAdmissionPowerKw: number,
-): number | null => {
-  // No ceiling is genuine absence, not a large rate: the key is omitted, which
-  // `resolveBucketStepCapacityKWh` and the step probes read as "no forecast".
-  if (planningCeilingKw === null) return null;
-  // A pace of zero is reachable and is REPORTED, not suppressed: `modeCards.ts`
-  // validates a Flow-set hard cap as `> 0` without comparing it to the persisted
-  // margin, so `limitKw` below `marginKw` floors the rate at 0. Returning `null`
-  // there would omit the key, and `resolveBucketStepCapacityKWh` reads an omitted
-  // headroom as `POSITIVE_INFINITY` — turning "the guard admits nothing" into
-  // "unlimited", the fabricated stand-in the root AGENTS.md forbids. Zero is a
-  // measurement; it travels as zero.
-  const physicalBackgroundKWh = bucket.grossBackgroundKWh;
-  if (physicalBackgroundKWh === null) return null;
-  const durationHours = (bucket.endMs - bucket.startMs) / (60 * 60 * 1000);
-  if (durationHours <= 0) return null;
-  const uncontrolledKw = Math.max(0, physicalBackgroundKWh / durationHours);
-  return Math.max(0, planningCeilingKw - uncontrolledKw - Math.max(0, higherPriorityAdmissionPowerKw));
+  ceilingKw: number | null,
+  simultaneousKw: number,
+): BucketRoom => {
+  if (ceilingKw === null) return { kind: 'unbounded' };
+  const durationHours = (bucket.endMs - bucket.startMs) / HOUR_MS;
+  if (bucket.grossBackgroundKWh === null || durationHours <= 0) {
+    return { kind: 'capacity', kw: Math.max(0, ceilingKw - simultaneousKw) };
+  }
+  const backgroundKw = Math.max(0, bucket.grossBackgroundKWh / durationHours);
+  return { kind: 'forecast', kw: Math.max(0, ceilingKw - backgroundKw - simultaneousKw) };
 };
 
 const resolveMaxUsefulEnergyKWh = (

@@ -1,4 +1,4 @@
-import type { DeferredObjectiveStep } from './types';
+import type { BucketRoom, DeferredObjectiveStep } from './types';
 import { compareTextByCodeUnits } from '../../../packages/shared-domain/src/textOrder';
 
 // Sanitise a rung's grid draw. Not a resolution — `DeferredObjectiveStep` requires
@@ -32,40 +32,20 @@ export const normalizeObjectiveSteps = (
     .sort((left, right) => left.usefulPowerKw - right.usefulPowerKw || compareTextByCodeUnits(left.id, right.id))
 );
 
-/**
- * The highest step whose admission power fits a headroom forecast, or `null` when
- * there is no usable forecast to fit against.
- *
- * Two callers, wanting OPPOSITE defaults when there is no forecast — which is why
- * this returns `null` rather than choosing one:
- *
- *   - `resolveStepForBucket` (`horizonPlanner.ts`) picks the rung a FULLY-RESERVED
- *     task's plan COMMITS to per hour, and falls back to the FLOOR rung: a
- *     commitment may not promise more than the producer has verified.
- *   - the two feasibility probes fall back to the TOP rung: nothing physical is
- *     known, and a probe should not invent a limit.
- *
- * The probes need the fit at all because `resolveBucketStepCapacityKWh` still
- * applies a rate test on the CONTENDED path — where a higher-priority task's
- * admission power is a real simultaneous draw — and would zero a bucket probed at a
- * rung that does not fit the residual. On the uncontended path the hour is bounded
- * by its headroom ENERGY instead, so no rung is excluded there.
- *
- * When even the lowest step exceeds the forecast this returns that lowest step, not
- * `null`: it is still the best available choice, and the energy ceiling downstream
- * is what limits what the hour can actually hold.
- */
+// A forecast limits both commitment and feasibility. Without one, a commitment
+// stays at the floor while a feasibility probe may try the top rung. The
+// bucket energy bound still applies when even the floor exceeds the forecast.
 export const resolveHighestStepWithinHeadroom = (
   activeSteps: readonly [DeferredObjectiveStep, ...DeferredObjectiveStep[]],
-  reservedHeadroomKw: number | undefined,
-): DeferredObjectiveStep | null => {
-  if (typeof reservedHeadroomKw !== 'number' || !Number.isFinite(reservedHeadroomKw)) return null;
-  // `activeSteps` is sorted ascending by useful power (`normalizeObjectiveSteps`),
-  // so the last rung that fits is the highest one that fits. The lowest rung is
-  // the answer when none fits (see the docblock).
+  room: BucketRoom,
+  withoutForecast: DeferredObjectiveStep,
+  reserveKw = 0,
+): DeferredObjectiveStep => {
+  if (room.kind !== 'forecast') return withoutForecast;
+  const forecastKw = Math.max(0, room.kw - reserveKw);
   let fitting: DeferredObjectiveStep = activeSteps[0];
   for (const step of activeSteps) {
-    if (step.admissionPowerKw <= reservedHeadroomKw) fitting = step;
+    if (step.admissionPowerKw <= forecastKw) fitting = step;
   }
   return fitting;
 };

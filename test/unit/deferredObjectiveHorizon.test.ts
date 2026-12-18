@@ -36,6 +36,7 @@ const bucket = (
   startMs: NOW_MS + (hourOffset * HOUR_MS),
   endMs: NOW_MS + ((hourOffset + 1) * HOUR_MS),
   price: PRICE_BY_TIER[tier],
+  room: { kind: 'unbounded' },
   ...overrides,
 });
 
@@ -70,6 +71,34 @@ const plannedBucket = (
 ) => buckets.find((candidate) => candidate.id === id);
 
 describe('planDeferredObjectiveHorizon', () => {
+  it.each([
+    [{ kind: 'forecast', kw: 0 }, 0],
+    [{ kind: 'forecast', kw: 3 }, 3],
+    [{ kind: 'capacity', kw: 3 }, 1],
+    [{ kind: 'capacity', kw: 0.5 }, 0.5],
+    [{ kind: 'unbounded' }, 1],
+  ] as const)('uses %j to constrain energy and only promotes on a forecast', (room, expected) => {
+    const plan = planDeferredObjectiveHorizon({
+      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT, commitment: { kind: 'uncommitted' }, nowMs: NOW_MS,
+      objective: objective({ energyNeededKWh: 3, fullyReserved: true }),
+      steps: defaultSteps, buckets: [bucket(0, 'neutral', { room })],
+    });
+    expect(plan.plannedUsefulEnergyKWh).toBe(expected);
+  });
+
+  it.each([undefined, 'latest'] as const)('keeps order, bookings and hold together for %s', (allocationOrder) => {
+    const input: DeferredObjectiveHorizonInput = {
+      powerLimit: CAPACITY_ONLY_HORIZON_LIMIT, commitment: { kind: 'uncommitted' }, nowMs: NOW_MS,
+      objective: objective({ energyNeededKWh: 1, allocationOrder }),
+      steps: defaultSteps,
+      buckets: [bucket(0, 'preferred', { room: { kind: 'forecast', kw: 0 } }), bucket(1), bucket(2, 'avoid')],
+    };
+    const plan = planDeferredObjectiveHorizon(input);
+    expect(plan.plannedBuckets.map((b) => b.booked)).toEqual(allocationOrder ? [false, false, true] : [true, true, false]);
+    expect(plan.departureHold).toBe(allocationOrder ? 'waiting' : undefined);
+    expect(planDeferredObjectiveHorizon({ ...input, commitment: { kind: 'committed', hours: [] } })).toEqual(plan);
+  });
+
   it.each(['fresh', 'committed', 'expanded'] as const)(
     'keeps the heater claimed in the final second of an equally priced hour (%s allocation)',
     (allocationKind) => {
@@ -276,7 +305,7 @@ describe('planDeferredObjectiveHorizon', () => {
     // An UNCOMMITTED current bucket has no settled budget to protect, so
     // expansion fills it like any other hour rather than leaving the device off
     // while behind target (the production strand fix — see
-    // `bucketAllocation.allocateCommittedEnergyToBuckets`). The cheapest-first sort
+    // `bucketAllocation.prepareAllocation`). The cheapest-first sort
     // still defers an expensive current hour behind cheaper future hours, so
     // "wait for a cheaper hour" is preserved; here all hours are equal price so
     // the current hour (h0) is filled first by the ascending-time tiebreak.
@@ -482,9 +511,9 @@ describe('planDeferredObjectiveHorizon', () => {
       }),
       steps: defaultSteps,
       buckets: [
-        bucket(0, 'preferred', { reservedHeadroomKw: 0.4 }),
-        bucket(1, 'preferred', { reservedHeadroomKw: 4 }),
-        bucket(2, 'preferred', { reservedHeadroomKw: 4 }),
+        bucket(0, 'preferred', { room: { kind: 'forecast', kw: 0.4 } }),
+        bucket(1, 'preferred', { room: { kind: 'forecast', kw: 4 } }),
+        bucket(2, 'preferred', { room: { kind: 'forecast', kw: 4 } }),
       ],
     });
 
@@ -501,11 +530,7 @@ describe('planDeferredObjectiveHorizon', () => {
     expect(plan.plannedUsefulEnergyKWh).toBeCloseTo(1.5);
   });
 
-  it('treats missing reservedHeadroomKw as no headroom cap (back-compat)', () => {
-    // Buckets without a `reservedHeadroomKw` forecast (e.g. no planning ceiling or
-    // backgroundKWh unavailable) must not collapse the per-hour cap to
-    // zero. The allocator falls back to step capacity ∧ daily-budget,
-    // identical to pre-headroom-cap behavior.
+  it('uses step and budget limits when a bucket has no physical ceiling', () => {
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
       commitment: { kind: 'uncommitted' },
@@ -837,7 +862,7 @@ describe('planDeferredObjectiveHorizon', () => {
     // (`ev_charger_1_phase`, max 7360 W) behind a 5 kW hard cap. Its top rung's
     // admission power alone exceeds the cap, so every hour's forecast headroom is
     // below it — and `resolveBucketStepCapacityKWh` zeroes a bucket outright when
-    // the step's admission power exceeds `reservedHeadroomKw`, rather than clamping.
+    // the step's admission power exceeds forecast room, rather than clamping.
     //
     // Both feasibility probes ran at that top rung, so both booked nothing and
     // reported "does not fit" no matter what the budget did. The plan fell through
@@ -857,7 +882,7 @@ describe('planDeferredObjectiveHorizon', () => {
     ];
     const squeezed = (hourOffset: number) => bucket(hourOffset, 'neutral', {
       maxUsefulEnergyKWh: 0.5,
-      reservedHeadroomKw: 2.5,
+      room: { kind: 'forecast', kw: 2.5 },
     });
     const plan = planDeferredObjectiveHorizon({
       powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
@@ -987,12 +1012,12 @@ describe('planDeferredObjectiveHorizon', () => {
   // When the objective is fully reserved (both `exemptFromBudget` and
   // `limitLowerPriorityDevices` set to 'always'), the planner promotes the
   // committed floor from `activeSteps[0]` to the highest step the per-bucket
-  // `reservedHeadroomKw` forecast supports (v1: per-horizon minimum across
+  // forecast supports (v1: per-horizon minimum across
   // buckets). The commitment is still physical — `hard-cap-is-physical` holds.
 
   it('promotes the committed floor to the top step when reserved headroom fits and the task is fully reserved', () => {
     // Need 18 kWh across 8h. Min step = 1 kW → 8 kWh → cannot_meet. Top step
-    // = 3 kW → 24 kWh → fits. reservedHeadroomKw = 4 (≥ top step). With
+    // = 3 kW → 24 kWh → fits. forecast room = 4 (≥ top step). With
     // `fullyReserved`, the floor is promoted to the top step and the plan is
     // on_track. (Without promotion, this is exactly the false `cannot_meet`
     // that motivates Slice 2.)
@@ -1007,7 +1032,7 @@ describe('planDeferredObjectiveHorizon', () => {
         lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
-      buckets: Array.from({ length: 8 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 4 })),
+      buckets: Array.from({ length: 8 }, (_, i) => bucket(i, 'neutral', { room: { kind: 'forecast', kw: 4 } })),
     });
 
     expect(plan.status).toBe('on_track');
@@ -1029,7 +1054,7 @@ describe('planDeferredObjectiveHorizon', () => {
         lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
-      buckets: Array.from({ length: 8 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 2.5 })),
+      buckets: Array.from({ length: 8 }, (_, i) => bucket(i, 'neutral', { room: { kind: 'forecast', kw: 2.5 } })),
     });
 
     expect(plan.status).toBe('on_track');
@@ -1048,7 +1073,7 @@ describe('planDeferredObjectiveHorizon', () => {
         lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
-      buckets: Array.from({ length: 4 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 0.5 })),
+      buckets: Array.from({ length: 4 }, (_, i) => bucket(i, 'neutral', { room: { kind: 'forecast', kw: 0.5 } })),
     });
 
     // 0.5 kW × 1 h = 0.5 kWh per hour, four hours = 2 kWh of the 4 kWh needed. The
@@ -1083,7 +1108,7 @@ describe('planDeferredObjectiveHorizon', () => {
         lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
-      buckets: headrooms.map((h, i) => bucket(i, 'neutral', { reservedHeadroomKw: h })),
+      buckets: headrooms.map((h, i) => bucket(i, 'neutral', { room: { kind: 'forecast', kw: h } })),
     });
 
     expect(plan.status).toBe('on_track');
@@ -1113,9 +1138,9 @@ describe('planDeferredObjectiveHorizon', () => {
       }),
       steps: defaultSteps,
       buckets: [
-        bucket(0, 'neutral', { reservedHeadroomKw: 4 }),
-        bucket(1, 'neutral'), // no reservedHeadroomKw — stays at min step
-        bucket(2, 'neutral', { reservedHeadroomKw: 4 }),
+        bucket(0, 'neutral', { room: { kind: 'forecast', kw: 4 } }),
+        bucket(1, 'neutral'), // no forecast room — stays at min step
+        bucket(2, 'neutral', { room: { kind: 'forecast', kw: 4 } }),
       ],
     });
 
@@ -1183,7 +1208,7 @@ describe('planDeferredObjectiveHorizon', () => {
         objective: objective({ energyNeededKWh: 1, deadlineAtMs: NOW_MS + (4 * HOUR_MS) }),
         steps: twoKwSteps,
         // 1.5 kW grid limit: target 1.425 kW, the whole room in every hour.
-        buckets: Array.from({ length: 4 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 1.425 })),
+        buckets: Array.from({ length: 4 }, (_, i) => bucket(i, 'neutral', { room: { kind: 'forecast', kw: 1.425 } })),
       })
     );
 
@@ -1215,7 +1240,7 @@ describe('planDeferredObjectiveHorizon', () => {
         nowMs: NOW_MS,
         objective: objective({ energyNeededKWh: 2, fullyReserved: true, lowerRankedReserveKw: 0 }),
         steps: defaultSteps,
-        buckets: Array.from({ length: 4 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 4 })),
+        buckets: Array.from({ length: 4 }, (_, i) => bucket(i, 'neutral', { room: { kind: 'forecast', kw: 4 } })),
       });
       // `max` (3 kW) is above the 2.5 kW target; the promoted rung is `medium`.
       expect(Math.max(...plan.plannedBuckets.map((b) => b.plannedAdmissionPowerKw ?? 0))).toBe(2);
@@ -1237,7 +1262,7 @@ describe('planDeferredObjectiveHorizon', () => {
         lowerRankedReserveKw: 0,
       }),
       steps: defaultSteps,
-      buckets: Array.from({ length: 8 }, (_, i) => bucket(i, 'neutral', { reservedHeadroomKw: 4 })),
+      buckets: Array.from({ length: 8 }, (_, i) => bucket(i, 'neutral', { room: { kind: 'forecast', kw: 4 } })),
     });
 
     // The climbed-band probe (Slice 1) still picks up that climbing fits
@@ -1268,8 +1293,8 @@ describe('planDeferredObjectiveHorizon', () => {
       }),
       steps: defaultSteps,
       buckets: [
-        bucket(0, 'preferred', { reservedHeadroomKw: 4 }),
-        bucket(1, 'preferred', { reservedHeadroomKw: 4 }),
+        bucket(0, 'preferred', { room: { kind: 'forecast', kw: 4 } }),
+        bucket(1, 'preferred', { room: { kind: 'forecast', kw: 4 } }),
       ],
     });
 
@@ -1294,7 +1319,7 @@ describe('planDeferredObjectiveHorizon', () => {
         lowerRankedReserveKw: 0,
       }),
       steps: [{ id: 'one', usefulPowerKw: 1, admissionPowerKw: 1 }],
-      buckets: [bucket(0, 'neutral', { reservedHeadroomKw: 4 })],
+      buckets: [bucket(0, 'neutral', { room: { kind: 'forecast', kw: 4 } })],
     });
 
     expect(plan.status).toBe('on_track');
@@ -1553,7 +1578,7 @@ describe('planDeferredObjectiveHorizon', () => {
   });
 });
 
-// Booking is decided by price, not by forecast room (`bookBuckets`).
+// Booking is decided by price, not by forecast room.
 describe('booking hours by price', () => {
   const bookedIds = (plan: ReturnType<typeof planDeferredObjectiveHorizon>): string[] => (
     plan.plannedBuckets.filter((bucket) => bucket.booked).map((bucket) => bucket.sourceBucketId)
@@ -1698,7 +1723,7 @@ describe('EV departure allocation', () => {
     objective: objective({ deadlineAtMs: NOW_MS + 20 * HOUR_MS, deadlineMarginMs: HOUR_MS, energyNeededKWh: 25 }),
     steps: [low, high],
     buckets: Array.from({ length: 20 }, (_, hour) => bucket(hour, hour < 18 ? 'preferred' : 'avoid', {
-      reservedHeadroomKw: 10,
+      room: { kind: 'forecast', kw: 10 },
     })),
     powerLimit: CAPACITY_ONLY_HORIZON_LIMIT,
     commitment: { kind: 'uncommitted' },
@@ -1733,7 +1758,7 @@ describe('EV departure allocation', () => {
       ...input,
       nowMs,
       objective: { ...input.objective, energyNeededKWh: 1, energyExpectedKWh: 1 },
-      buckets: [bucket(19, 'avoid', { reservedHeadroomKw: 0.4 })],
+      buckets: [bucket(19, 'avoid', { room: { kind: 'forecast', kw: 0.4 } })],
     };
     const plan = planDepartureTail(revisedInput, { ...request, prior, currentValue: 88, remainingUnits: 2 });
     expect(plan.departureTail).toEqual(prior);
@@ -1755,7 +1780,7 @@ describe('EV departure allocation', () => {
 
   it('falls back to ordinary charging when the terminal headroom is unknown', () => {
     const buckets = input.buckets.map((entry, index) => index === 19
-      ? { ...entry, reservedHeadroomKw: undefined } : entry);
+      ? { ...entry, room: { kind: 'capacity' as const, kw: 10 } } : entry);
     const plan = planDepartureTail({ ...input, buckets }, request);
     expect(plan.departureTail).toEqual({ kind: 'fallback' });
     expect(plan.plannedUsefulEnergyKWh).toBeCloseTo(25);
