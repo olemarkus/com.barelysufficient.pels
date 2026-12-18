@@ -2,7 +2,8 @@ import { DEADLINE_RESERVE_MS } from './deadline';
 import { actionHours, type CommittedGoalProjection, type DeviceAllocation, type RecordedAllocation }
   from './deviceCommitment';
 import { buildKnownEnergyFields } from './diagnosticFields';
-import { buildFrozenHorizonPlan } from './frozenHorizonPlan';
+import { projectCommittedSchedule } from './frozenHorizonPlan';
+import { finalizeHorizonPlan } from './currentHourClaim';
 import { reportAppliedPermissions } from './completionDiagnostic';
 import type { GroupedDevicePlan } from './groupedDevicePlanning';
 import type { CurrentDeviceAction, GroupedGoalReport, ReadyGoal } from './groupedTaskEvaluation';
@@ -68,20 +69,20 @@ function projectPlan(
   const { allocation, nowMs, fresh } = device;
   const actions = physical ? allocation.actions : projection.actionIndices.map((i) => allocation.actions[i]!);
   const planStatus = status(projection, goal, allocation.optimality);
-  const { frozenRead: _marker, ...plan } = buildFrozenHorizonPlan(nowMs, goal.task, {
+  // The joint solver commits explicit actions. A joint miss does not
+  // authorize the ordinary allocator's unbooked free-capacity claim.
+  const plan = projectCommittedSchedule(nowMs, goal.task, {
     planStatus, drawWindows: actions, hours: actionHours({ ...allocation, actions }),
     floorShortfallCause: 'none', budgetContributedToShortfall: false,
-  }, goal.profileEnergy, []);
-  const current = actions.find(({ startMs, endMs }) => startMs <= nowMs && nowMs < endMs);
-  return {
+  }, goal.profileEnergy, 'device_action');
+  return finalizeHorizonPlan({
     ...plan,
     status: planStatus,
     ...(planStatus === 'satisfied' ? { statusDetail: 'energy_already_met' as const } : {}),
     usesDeadlineReserve: projection.usesDeadlineReserve,
     unplannedUsefulEnergyKWh: projection.shortfallKWh,
-    currentBucket: plan.currentBucket && { ...plan.currentBucket, expectedStepId: current?.stepId ?? null },
     ...(fresh ? { pricesAvailableUpToMs: device.pricedUntil } : { frozenRead: true as const }),
-  };
+  });
 }
 
 function projectGoal(goal: ReadyGoal, device: DeviceProjection, physical = false): GroupedGoalReport {

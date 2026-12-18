@@ -1,4 +1,3 @@
-import { resolveFloorShortfallCause } from './floorShortfallCause';
 import {
   hoursWithPlannedEnergy, scheduledTaskIntervals,
 } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
@@ -10,7 +9,6 @@ import type {
   DeferredObjectivePlanPreviewCandidate,
   DeferredObjectivePlanPreviewEstimate,
   DeferredObjectivePlanPreviewInterval,
-  DeferredObjectivePlanPreviewStatus,
   DeferredObjectivePlanPreviewUnavailableReason,
 } from '../../../packages/contracts/src/deferredObjectivePlanPreview';
 import { priceRateLabelToAmountUnit } from '../../../packages/shared-domain/src/price/priceUnitLabel';
@@ -281,14 +279,9 @@ const buildEstimateFromDiagnostic = (
   // plan exists.
   const priceSeries = buildDeferredObjectivePolicyWindowPrices(priceHorizon, nowMs, deadlineAtMs)
     .map((point) => ({ startsAtMs: point.startMs, endsAtMs: point.endMs, price: point.price }));
-  const floorShortfallCause = resolveFloorShortfallCause(diag.horizonPlan.statusDetail);
-  let budgetRole: DeferredObjectivePlanPreviewEstimate['budgetRole'] = 'none';
-  if (floorShortfallCause === 'budget') budgetRole = 'sole';
-  else if (floorShortfallCause === 'time_capacity' && diag.horizonPlan.budgetContributedToShortfall) {
-    budgetRole = 'contributing';
-  }
+  const { floorShortfallCause, budgetRole } = diag.horizonPlan;
   return {
-    status: resolvePreviewStatus(diag.horizonPlan.status),
+    status: diag.horizonPlan.status,
     ...(diag.horizonPlan.departureTail ? { departureTail: diag.horizonPlan.departureTail } : {}),
     budgetRole,
     ...(floorShortfallCause !== 'none' ? { floorShortfallCause } : {}),
@@ -304,13 +297,6 @@ const buildEstimateFromDiagnostic = (
     ...granted,
   };
 };
-
-// `diag.status` is `'unknown' | DeferredObjectiveHorizonStatus`; the `unknown`
-// case is handled before this is called (no horizonPlan), so the remaining
-// values map 1:1 to the preview status union.
-const resolvePreviewStatus = (
-  status: NonNullable<DeferredObjectiveDiagnostic['horizonPlan']>['status'],
-): DeferredObjectivePlanPreviewStatus => status;
 
 const resolvePreviewUnavailableReason = (
   diag: DeferredObjectiveDiagnostic,

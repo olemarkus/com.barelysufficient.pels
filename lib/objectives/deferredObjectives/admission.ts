@@ -133,7 +133,7 @@ const resolveDecision = (
   return resolveAllocatedDecision(evaluation, evaluation.planning.plan, device);
 };
 
-function resolveReleasedDecision(
+export function resolveReleasedDecision(
   evaluation: TaskEvaluation, horizonPlan: DeferredObjectiveHorizonPlan, device: PlanInputDevice | undefined,
 ): DeferredAdmissionDecision {
   // Released bucket: hold the device in its configured release posture. Besides

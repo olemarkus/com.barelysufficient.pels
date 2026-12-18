@@ -369,7 +369,7 @@ describe('hasMetadataDriftedWithinSchedule — budget contribution', () => {
   });
   const plan = (budgetContributedToShortfall: boolean) => partialDouble<DriftParams[1]>({
     status: 'cannot_meet',
-    statusDetail: 'target_cannot_be_met',
+    statusDetail: 'target_cannot_be_met', floorShortfallCause: 'time_capacity',
     budgetContributedToShortfall,
   });
   // Operational progress remains below the requested target. The forecast and

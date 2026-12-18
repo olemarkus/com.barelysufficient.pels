@@ -25,7 +25,7 @@ import {
 import {
   refreshActivePlanLiveFacts, resolveCarChargeLimitOverlay, resolveDiagnosticReasonCode, resolveLiveCompletion,
 } from './activePlanDiagnosticReason';
-import { resolveFloorShortfallCause } from './floorShortfallCause';
+import { revisionShortfall } from './floorShortfallCause';
 import {
   hasPartialPriceHorizonAdvanced,
   resolveHorizonPriceWatermark,
@@ -420,12 +420,6 @@ export const buildRevision = (
   // null) when the resolver short-circuited or the value isn't usable; see
   // `resolveRateMean`.
   const rateMean = resolveRateMean(diag);
-  // Producer-resolved floor-shortfall verdict. Suppress `none` so steady
-  // on-track plans stay byte-stable. `budget` is now the ONLY budget signal a
-  // consumer gets: the per-hour share either binds or it doesn't, and there is
-  // no separate "the day total was reached" state to report.
-  // — see the contract type for the full mapping.
-  const floorShortfallCause = resolveFloorShortfallCause(horizonPlan.statusDetail);
   const energyNeededKWh = roundKWh(horizonPlan.energyNeededKWh);
   // Mean-based expected energy, rounded to match `energyNeededKWh`. Persisted
   // only when it differs from the buffered figure, so steady devices stay
@@ -464,15 +458,7 @@ export const buildRevision = (
     // we don't persist a misleading `null`.
     ...(source !== null ? { speedMode: resolveSpeedMode(source) } : {}),
     ...(rateMean !== null ? { rateMean } : {}),
-    ...(floorShortfallCause !== 'none' ? { floorShortfallCause } : {}),
-    // Stamped only when it ADDS something: a plan the budget never touched stays
-    // byte-stable, and the `sole` case already says it through
-    // `floorShortfallCause: 'budget'`. What is left is exactly the case this
-    // exists for — a shortfall the budget had a hand in that reports
-    // `time_capacity` — so one field carries one fact.
-    ...(horizonPlan.budgetContributedToShortfall && floorShortfallCause !== 'budget'
-      ? { budgetContributedToShortfall: true as const }
-      : {}),
+    ...revisionShortfall(horizonPlan),
     ...buildRevisionDurationFields(diag.planningSpeedKw, energyNeededKWh),
     ...(diag.allocationRank === undefined ? {} : { allocationRank: diag.allocationRank }),
     ...(diag.allocationContextSignature
@@ -551,20 +537,15 @@ export const hasMetadataDriftedWithinSchedule = (
   horizonPlan: DeferredObjectiveHorizonPlan,
   diag: DeferredObjectiveDiagnostic,
 ): boolean => {
-  const floorShortfallCause = resolveFloorShortfallCause(horizonPlan.statusDetail);
+  const shortfall = revisionShortfall(horizonPlan);
   return diag.heatingDeliveryRateChanged === true
     || (diag.learnedHeatingDeliveryKw !== undefined
       && (latest.learnedHeatingDeliveryKw === undefined
         || diag.learnedHeatingDeliveryKw < latest.learnedHeatingDeliveryKw))
     || latest.planStatus !== reportedPlanStatus(diag, horizonPlan)
     || hasFallbackTimingChanged(latest.partialPriceSchedule, horizonPlan.partialPriceSchedule)
-    || (latest.floorShortfallCause ?? 'none') !== floorShortfallCause
-    // Compared as it would be PERSISTED, not as the plan carries it: the recorder
-    // suppresses the flag on the `sole` case (the cause already says it), so
-    // comparing the raw plan value would re-persist a budget-bound plan on every
-    // single cycle.
-    || (latest.budgetContributedToShortfall === true)
-      !== (horizonPlan.budgetContributedToShortfall && floorShortfallCause !== 'budget');
+    || (latest.floorShortfallCause ?? 'none') !== horizonPlan.floorShortfallCause
+    || (latest.budgetContributedToShortfall === true) !== (shortfall.budgetContributedToShortfall === true);
 };
 
 export const resolveSourceTransition = (params: {

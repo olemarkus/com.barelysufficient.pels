@@ -124,6 +124,14 @@ describe('buildFrozenHorizonPlan', () => {
     expect(plan.currentHourClaim).toBe('released');
   });
 
+  it('uses the settled budget cause even when the frozen status detail is a placeholder', () => {
+    const plan = build({ planStatus: 'at_risk', committedHours: [], floorShortfallCause: 'budget' });
+    expect(plan).toMatchObject({
+      statusDetail: 'planned_using_deadline_reserve', floorShortfallCause: 'budget', budgetRole: 'sole',
+      currentHourClaim: 'claimed', claimReason: 'shortfall',
+    });
+  });
+
   it('claims a saved hour booked at 0 kWh, with nothing promised', () => {
     // Every saved hour is a booking. One the forecast left no room for carries 0 kWh:
     // the task claims it and runs on capacity that turns out to be free.

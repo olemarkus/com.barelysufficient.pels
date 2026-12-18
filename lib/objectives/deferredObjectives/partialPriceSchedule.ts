@@ -1,8 +1,7 @@
 import type {
-  DeferredObjectiveActivePlanFloorShortfallCause, DeferredObjectivePartialPriceSchedule, DeferredObjectivePlanInterval,
+  DeferredObjectivePartialPriceSchedule, DeferredObjectivePlanInterval,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import { resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
-import { resolveFloorShortfallCause } from './floorShortfallCause';
+import { finalizeHorizonPlan } from './currentHourClaim';
 import type { DeferredObjectiveHorizonPlan } from './types';
 
 const HOUR_MS = 3_600_000;
@@ -60,25 +59,6 @@ const buildFallbackWindows = (
   return [...beforeReserve, ...inReserve];
 };
 
-export const servePartialPriceSchedule = (
-  plan: DeferredObjectiveHorizonPlan,
-  partialPriceSchedule: DeferredObjectivePartialPriceSchedule,
-  floorShortfallCause: DeferredObjectiveActivePlanFloorShortfallCause = resolveFloorShortfallCause(plan.statusDetail),
-): DeferredObjectiveHorizonPlan => {
-  const booking = resolveCurrentHourBooking(plan.currentBucket);
-  const hasPricedWorkNow = booking === 'booked_with_energy' || booking === 'booked_continuous';
-  const fallbackStart = partialPriceSchedule.fallbackStartsAtMs;
-  const runsOnAvailablePower = fallbackStart !== undefined && plan.horizonStartMs >= fallbackStart;
-  if (!hasPricedWorkNow && runsOnAvailablePower) {
-    return { ...plan, partialPriceSchedule, currentHourClaim: 'claimed', runsOnAvailablePower: true };
-  }
-  // A shortage of published periods does not claim idle intervals.
-  const currentHourClaim = hasPricedWorkNow
-    ? resolveCurrentHourClaim(booking, floorShortfallCause)
-    : 'released';
-  return { ...plan, partialPriceSchedule, currentHourClaim };
-};
-
 const fallbackEnergyKWh = (windows: readonly DeferredObjectivePlanInterval[]): number => (
   windows.reduce((total, interval) => total + interval.plannedKWh, 0)
 );
@@ -115,8 +95,9 @@ export const withPartialPriceSchedule = (
     ...plan,
     status: usesDeadlineReserve ? 'at_risk' as const : 'on_track' as const,
     statusDetail: usesDeadlineReserve ? 'planned_using_deadline_reserve' as const : 'planned_with_margin' as const,
+    floorShortfallCause: 'none' as const,
     budgetContributedToShortfall: false,
     usesDeadlineReserve,
   } : plan;
-  return servePartialPriceSchedule(resolved, partialPriceSchedule);
+  return finalizeHorizonPlan({ ...resolved, partialPriceSchedule });
 };

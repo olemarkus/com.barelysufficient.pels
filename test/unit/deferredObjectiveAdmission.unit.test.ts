@@ -104,6 +104,7 @@ const buildHorizonPlan = (overrides: Partial<DeferredObjectiveHorizonPlan> = {})
   plannedBuckets: [],
   usesDeadlineReserve: false,
   budgetContributedToShortfall: false,
+  floorShortfallCause: 'none', budgetRole: 'none', claimReason: 'booked_with_energy',
   // Self-consistent with the booked current bucket above. Cases that mean "the task
   // booked nothing here" override the bucket and the claim together — the producer
   // resolves both from the same allocation, so a fixture that moved only one would

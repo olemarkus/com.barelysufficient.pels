@@ -1,9 +1,8 @@
-import { needsEveryHour, resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
+import { finalizeHorizonPlan } from './currentHourClaim';
 import { bookBuckets } from './priceBand';
-import { resolveFloorShortfallCause } from './floorShortfallCause';
 import type { DeferredObjectivePriorityReservation } from './policyHorizon';
 import type { TaskEvaluation } from './taskEvaluation';
-import { remainingUnscheduledEnergyKWh, servePartialPriceSchedule } from './partialPriceSchedule';
+import { remainingUnscheduledEnergyKWh } from './partialPriceSchedule';
 
 const CONTENTION_EPSILON_KWH = 0.001;
 
@@ -28,27 +27,19 @@ export const resolveHigherPriorityContentionEvaluation = (
   // Cause, bookings and claim change together, so the saved hours and the frozen
   // read agree with the fresh answer: short because of a higher-priority task, this
   // task needs every hour it can get.
-  const floorShortfallCause = resolveFloorShortfallCause('limited_by_higher_priority_task');
-  const plannedBuckets = bookBuckets(plan.plannedBuckets, needsEveryHour(floorShortfallCause));
+  const floorShortfallCause = 'higher_priority_load';
+  const plannedBuckets = bookBuckets(plan.plannedBuckets, floorShortfallCause);
   const currentBucket = plan.currentBucket && {
     ...plan.currentBucket,
     booked: plannedBuckets.find((bucket) => bucket.current)?.booked === true,
   };
-  const currentHourClaim = resolveCurrentHourClaim(
-    resolveCurrentHourBooking(currentBucket),
-    floorShortfallCause,
-  );
-  const adjusted = {
+  const adjusted = finalizeHorizonPlan({
     ...plan,
-    status: 'at_risk' as const,
-    statusDetail: 'limited_by_higher_priority_task' as const,
+    status: 'at_risk',
+    statusDetail: 'limited_by_higher_priority_task',
+    floorShortfallCause,
     plannedBuckets,
     currentBucket,
-    currentHourClaim,
-  };
-  return {
-    ...evaluation,
-    planning: { kind: 'allocated', plan: plan.partialPriceSchedule === undefined
-      ? adjusted : servePartialPriceSchedule(adjusted, plan.partialPriceSchedule) },
-  };
+  });
+  return { ...evaluation, planning: { kind: 'allocated', plan: adjusted } };
 };

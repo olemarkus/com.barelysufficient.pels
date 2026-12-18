@@ -41,10 +41,11 @@ describe('operational task contention', () => {
   });
 
   it('attributes competing claims only after the unconstrained control allocation fits', () => {
-    const constrained = evaluation(1);
+    const constrained = evaluation(1, false, { budgetContributedToShortfall: true });
     const result = resolveHigherPriorityContentionEvaluation(constrained, reservations, 0, () => evaluation(0));
     expect(result.planning).toMatchObject({ kind: 'allocated', plan: {
       status: 'at_risk', statusDetail: 'limited_by_higher_priority_task', currentHourClaim: 'claimed',
+      floorShortfallCause: 'higher_priority_load', claimReason: 'shortfall', budgetRole: 'none',
     } });
     expect(result.completion).toEqual({ kind: 'unmet' });
     const misleadingReport = partialDouble<DeferredObjectiveDiagnostic>({
@@ -55,6 +56,14 @@ describe('operational task contention', () => {
       evaluation: result, trajectory: { kind: 'resolved', status: 'at_risk' },
       reasonCode: 'limited_by_higher_priority_task',
     });
+  });
+
+  it('keeps an interim departure hold released when contention needs every hour', () => {
+    const constrained = evaluation(1, false, { departureHold: 'interim' });
+    const result = resolveHigherPriorityContentionEvaluation(constrained, reservations, 0, () => evaluation(0));
+    expect(result.planning).toMatchObject({ kind: 'allocated', plan: {
+      floorShortfallCause: 'higher_priority_load', currentHourClaim: 'released', claimReason: 'departure_interim',
+    } });
   });
 
   it('attributes a shortfall to the maximum step reserved for a device above, with no bookings', () => {

@@ -6,7 +6,7 @@ import type { StoredObjectiveEntry } from './goalIdentity';
 import {
   normalizeHorizonBuckets, resolveBucketStepCapacityKWh, selectBucketsInIntervals,
 } from './bucketAllocation';
-import { resolveCurrentHourBooking } from './currentHourClaim';
+import { adjustCurrentClaim, resolveCurrentHourBooking } from './currentHourClaim';
 import { DEADLINE_RESERVE_MS } from './deadline';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import { admitUnderPowerLimit, ENERGY_EPSILON_KWH } from './horizonPlanner';
@@ -195,11 +195,7 @@ export const withCurrentPeriodNeed = (
     () => fitsInCheaperBookedPeriods({ ...task, device }, plan, snapshot, readers, reservations, fromMs),
   );
   if (!coveredLater) return diagnostic;
-  const yielded: DeferredObjectiveHorizonPlan = {
-    ...plan,
-    coveredByCheaperPeriods: true,
-    ...(lowestStepId === null ? { currentHourClaim: 'released' as const } : { maximumStepId: lowestStepId }),
-  };
+  const yielded = adjustCurrentClaim(plan, { kind: 'cheaper_periods', lowestStepId });
   return {
     ...diagnostic, evaluation: { ...evaluation, planning: { kind: 'allocated', plan: yielded } }, horizonPlan: yielded,
   };

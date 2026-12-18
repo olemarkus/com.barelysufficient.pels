@@ -14,8 +14,7 @@ import {
 } from './stepSelection';
 
 import { bookBuckets } from './priceBand';
-import { needsEveryHour, resolveCurrentHourBooking, resolveCurrentHourClaim } from './currentHourClaim';
-import { resolveFloorShortfallCause } from './floorShortfallCause';
+import { finalizeHorizonPlan } from './currentHourClaim';
 import type {
   DeferredObjectiveCurrentBucketPlan,
   DeferredObjectiveHorizonInput,
@@ -379,22 +378,17 @@ const buildPlanFromAllocation = (
   const statusResult = resolveStatus(
     allocation, ENERGY_EPSILON_KWH, floorFeasibility.feasibleOnClimbedBand, budgetRole, varianceMarginKWh,
   );
-  const floorShortfallCause = resolveFloorShortfallCause(statusResult.statusDetail);
-  const allNeeded = needsEveryHour(floorShortfallCause);
-  const bookings = input.objective.allocationOrder === 'latest'
-    ? allocation.plannedBuckets.map((bucket) => ({ ...bucket,
-      booked: bucket.plannedUsefulEnergyKWh > 0 || (!bucket.reserve && allNeeded),
-    }))
-    : bookBuckets(allocation.plannedBuckets, allNeeded);
+  const bookings = bookBuckets(
+    allocation.plannedBuckets, statusResult.floorShortfallCause, input.objective.allocationOrder,
+  );
   const plannedBuckets = bookings.map((bucket) => ({ ...bucket, keepCharging: false }));
   const currentBucket = resolveCurrentBucketPlan(plannedBuckets, steps, ENERGY_EPSILON_KWH);
 
-  return {
+  return finalizeHorizonPlan({
     objectiveId: input.objective.id,
     kind: input.objective.kind,
     enforcement: input.objective.enforcement,
-    status: statusResult.status,
-    statusDetail: statusResult.statusDetail,
+    ...statusResult,
     horizonStartMs: input.nowMs,
     horizonEndMs: input.objective.deadlineAtMs,
     planningEndMs: resolvePlanningEndMs(input.nowMs, input.objective.deadlineAtMs, deadlineMarginMs),
@@ -407,13 +401,7 @@ const buildPlanFromAllocation = (
     plannedBuckets,
     usesDeadlineReserve: allocation.usesDeadlineReserve,
     ...(input.objective.allocationOrder === 'latest' ? { departureHold: 'waiting' as const } : {}),
-    // The cause is the same signal the recorder persists onto the revision, so the
-    // frozen mid-hour read replays exactly this verdict instead of recomputing one.
-    currentHourClaim: resolveCurrentHourClaim(
-      resolveCurrentHourBooking(currentBucket),
-      floorShortfallCause,
-    ),
-  };
+  });
 };
 
 export const resolveCurrentBucketPlan = (
@@ -446,20 +434,20 @@ const resolveStatus = (
   feasibleOnClimbedBand: boolean,
   budgetRole: BudgetShortfallRole,
   varianceMarginKWh: number,
-): { status: DeferredObjectiveHorizonStatus; statusDetail: DeferredObjectiveHorizonStatusDetail } => {
+): Pick<DeferredObjectiveHorizonPlan, 'status' | 'statusDetail' | 'floorShortfallCause'> => {
   if (allocation.unplannedUsefulEnergyKWh > epsilonKWh) {
     // The guaranteed floor cannot fit the target. Only call it impossible when
     // climbing to a higher step would not fit it either; otherwise the device
     // can likely finish by climbing, which is `at_risk`, not a flat miss.
     if (feasibleOnClimbedBand) {
-      return { status: 'at_risk', statusDetail: 'feasible_above_floor' };
+      return { status: 'at_risk', statusDetail: 'feasible_above_floor', floorShortfallCause: 'step_power' };
     }
     // The same energy fits once the per-bucket daily-budget cap is lifted: the
     // soft daily budget is the binding constraint, not physical capacity/time.
     // Surface it as recoverable `at_risk` (the user can lower the daily budget
     // or exempt the task) rather than a physical `cannot_meet`.
     if (budgetRole === 'sole') {
-      return { status: 'at_risk', statusDetail: 'limited_by_daily_budget' };
+      return { status: 'at_risk', statusDetail: 'limited_by_daily_budget', floorShortfallCause: 'budget' };
     }
     // The shortfall fits within the producer's variance margin (the integrated
     // `k·SE` buffer baked into `energyNeededKWh` on top of the mean-based
@@ -474,14 +462,14 @@ const resolveStatus = (
       varianceMarginKWh > epsilonKWh
       && allocation.unplannedUsefulEnergyKWh <= varianceMarginKWh + epsilonKWh
     ) {
-      return { status: 'at_risk', statusDetail: 'estimate_uncertain' };
+      return { status: 'at_risk', statusDetail: 'estimate_uncertain', floorShortfallCause: 'estimate' };
     }
-    return { status: 'cannot_meet', statusDetail: 'target_cannot_be_met' };
+    return { status: 'cannot_meet', statusDetail: 'target_cannot_be_met', floorShortfallCause: 'time_capacity' };
   }
   if (allocation.usesDeadlineReserve) {
-    return { status: 'at_risk', statusDetail: 'planned_using_deadline_reserve' };
+    return { status: 'at_risk', statusDetail: 'planned_using_deadline_reserve', floorShortfallCause: 'none' };
   }
-  return { status: 'on_track', statusDetail: 'planned_with_margin' };
+  return { status: 'on_track', statusDetail: 'planned_with_margin', floorShortfallCause: 'none' };
 };
 
 const buildEmptyPlan = (
@@ -491,7 +479,7 @@ const buildEmptyPlan = (
   statusDetail: DeferredObjectiveHorizonStatusDetail,
 ): DeferredObjectiveHorizonPlan => {
   const { deadlineMarginMs } = input.objective;
-  return {
+  return finalizeHorizonPlan({
     objectiveId: input.objective.id,
     kind: input.objective.kind,
     enforcement: input.objective.enforcement,
@@ -508,12 +496,8 @@ const buildEmptyPlan = (
     currentBucket: null,
     plannedBuckets: [],
     usesDeadlineReserve: false,
-    // An empty plan has no schedule at all — a passed deadline, or a price window
-    // that failed to cover the horizon. There is nothing demanding this hour and no
-    // allocation whose shortfall could speak for it, so the device keeps its
-    // pre-existing release posture.
-    currentHourClaim: 'released',
-  };
+    floorShortfallCause: 'none',
+  });
 };
 
 const resolveInvalidDetail = (

@@ -1,3 +1,4 @@
+import { adjustCurrentClaim } from './currentHourClaim';
 import { isInDeadlineReserve } from './deadline';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
@@ -85,7 +86,7 @@ export const withDeadlineRecovery = (
   if (plan.currentHourClaim !== 'released' || plan.status === 'invalid' || plan.status === 'satisfied') {
     return diagnostic;
   }
-  const recoveryPlan = { ...plan, currentHourClaim: 'claimed', runsOnAvailablePower: true } as const;
+  const recoveryPlan = adjustCurrentClaim(plan, { kind: 'deadline_recovery' });
   return {
     ...diagnostic,
     horizonPlan: recoveryPlan,

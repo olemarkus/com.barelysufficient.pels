@@ -80,6 +80,10 @@ const makeBucket = (
   ...overrides,
 });
 
+const BUDGET_SHORTFALL = {
+  statusDetail: 'limited_by_daily_budget', floorShortfallCause: 'budget', budgetRole: 'sole',
+} as const;
+
 const makeHorizon = (
   buckets: DeferredObjectivePlannedBucket[],
   overrides: Partial<DeferredObjectiveHorizonPlan> = {},
@@ -102,6 +106,7 @@ const makeHorizon = (
     plannedBuckets: buckets,
     usesDeadlineReserve: false,
     budgetContributedToShortfall: false,
+    floorShortfallCause: 'none', budgetRole: 'none', claimReason: 'unbooked',
     // `currentBucket: null` above, but these fixtures drive the RECORDER, which
     // never reads the claim; keep the plan internally valid and let the specs that
     // exercise admission own the claim semantics.
@@ -653,6 +658,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       kwhPerUnitLastAcceptedAtMs: HOUR_MS,
       horizonPlan: makeHorizon([makeBucket(HOUR_MS, 0.5, { plannedAdmissionPowerKw: 3 })], {
         status: 'cannot_meet', statusDetail: 'target_cannot_be_met',
+        floorShortfallCause: 'time_capacity', budgetRole: 'contributing',
         energyNeededKWh: 4, unplannedUsefulEnergyKWh: 3.5,
         budgetContributedToShortfall: true,
       }),
@@ -676,7 +682,9 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       { energyNeededKWh: latest.energyNeededKWh, energyExpectedKWh: latest.energyNeededKWh },
       [{ id: 'on', usefulPowerKw: 3, admissionPowerKw: 3 }],
     );
-    expect(frozen.budgetContributedToShortfall).toBe(true);
+    expect(frozen).toMatchObject({
+      floorShortfallCause: 'time_capacity', budgetContributedToShortfall: true, budgetRole: 'contributing',
+    });
     expect(frozen.status).toBe('cannot_meet');
   });
 
@@ -3153,7 +3161,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       // shifted. Triggers a metadata-only revision write.
       reasonCode: 'limited_by_daily_budget',
       horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5), makeBucket(3 * HOUR_MS, 1.5),
-        makeBucket(4 * HOUR_MS, 1.5)], { statusDetail: 'limited_by_daily_budget' }),
+        makeBucket(4 * HOUR_MS, 1.5)], BUDGET_SHORTFALL),
     })], 2 * HOUR_MS + SETTLE_OFFSET_MS);
 
     const plan = planOf(recorder, 'dev');
@@ -3323,7 +3331,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         makeBucket(2 * HOUR_MS, 1.5),
         makeBucket(3 * HOUR_MS, 1.5),
         makeBucket(4 * HOUR_MS, 1.5),
-      ], { statusDetail: 'limited_by_daily_budget', pricesAvailableUpToMs: 48 * HOUR_MS }),
+      ], { ...BUDGET_SHORTFALL, pricesAvailableUpToMs: 48 * HOUR_MS }),
     })], 2 * HOUR_MS + SETTLE_OFFSET_MS);
 
     const plan = planOf(recorder, 'dev');
@@ -3361,7 +3369,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         makeBucket(2 * HOUR_MS, 1.5),
         makeBucket(3 * HOUR_MS, 1.5),
         makeBucket(4 * HOUR_MS, 1.5),
-      ], { statusDetail: 'limited_by_daily_budget', pricesAvailableUpToMs: 48 * HOUR_MS }),
+      ], { ...BUDGET_SHORTFALL, pricesAvailableUpToMs: 48 * HOUR_MS }),
     })], 2 * HOUR_MS + SETTLE_OFFSET_MS);
 
     const plan = planOf(recorder, 'dev');
@@ -3403,7 +3411,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         makeBucket(2 * HOUR_MS, 1.5),
         makeBucket(3 * HOUR_MS, 1.5),
         makeBucket(4 * HOUR_MS, 1.5),
-      ], { statusDetail: 'limited_by_daily_budget' }),
+      ], BUDGET_SHORTFALL),
     })], 2 * HOUR_MS + SETTLE_OFFSET_MS);
     expect(planOf(recorder, 'dev')?.latest?.computedFromPricesUpTo).toBe(24 * HOUR_MS);
 
@@ -3427,13 +3435,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(plan?.latest?.revision).toBe(3);
   });
 
-  it('persists floorShortfallCause from the diagnostic reasonCode (squeeze case)', () => {
-    // Prod squeeze repro: the hour's own share is what binds, and the planner
-    // resolves
-    // `limited_by_daily_budget` as the statusDetail because the floor only
-    // fits with the per-bucket cap lifted. The recorder must persist
-    // `floorShortfallCause: 'budget'` so the hero copy routes the recourse
-    // to `Open Budget`, not `Adjust device`.
+  it('persists the settled budget verdict independently of the live diagnostic', () => {
     const { deps, saved } = buildPersistDeps();
     const recorder = new DeferredObjectiveActivePlanRecorder(deps);
 
@@ -3441,10 +3443,10 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       deviceId: 'dev',
       deadlineAtMs: 6 * HOUR_MS,
       trajectory: { kind: 'resolved', status: 'at_risk' },
-      reasonCode: 'limited_by_daily_budget',
+      reasonCode: 'planned_using_deadline_reserve',
       horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1)], {
         status: 'at_risk',
-        statusDetail: 'limited_by_daily_budget',
+        ...BUDGET_SHORTFALL,
         plannedUsefulEnergyKWh: 1,
         unplannedUsefulEnergyKWh: 0.5,
       }),
@@ -3584,7 +3586,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       deadlineAtMs: 6 * HOUR_MS,
       trajectory: { kind: 'resolved', status: 'at_risk' },
       reasonCode: 'feasible_above_floor',
-      horizonPlan: { ...sharedPlan, status: 'at_risk', statusDetail: 'feasible_above_floor' },
+      horizonPlan: { ...sharedPlan, status: 'at_risk', statusDetail: 'feasible_above_floor', floorShortfallCause: 'step_power' },
     })], HOUR_MS);
     expect(planOf(recorder, 'dev')?.latest?.floorShortfallCause).toBe('step_power');
 
@@ -3593,7 +3595,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       deadlineAtMs: 6 * HOUR_MS,
       trajectory: { kind: 'resolved', status: 'at_risk' },
       reasonCode: 'limited_by_daily_budget',
-      horizonPlan: { ...sharedPlan, status: 'at_risk', statusDetail: 'limited_by_daily_budget' },
+      horizonPlan: { ...sharedPlan, status: 'at_risk', ...BUDGET_SHORTFALL },
     })], 2 * HOUR_MS + SETTLE_OFFSET_MS);
 
     const plan = planOf(recorder, 'dev');
@@ -4896,7 +4898,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
         deadlineAtMs,
         reasonCode: 'limited_by_daily_budget',
         horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5), makeBucket(3 * HOUR_MS, 1.5),
-          makeBucket(4 * HOUR_MS, 1.5)], { statusDetail: 'limited_by_daily_budget' }),
+          makeBucket(4 * HOUR_MS, 1.5)], BUDGET_SHORTFALL),
       })], 2 * HOUR_MS + SETTLE_OFFSET_MS);
 
       const writes = events.filter((e) => e.event === 'active_plan_revision_written');
