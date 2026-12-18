@@ -20,7 +20,7 @@ const createService = (timeZone = 'Europe/Stockholm'): PriceService => new Price
   { structuredLog: testLogger },
   () => timeZone,
   noHomeyEnergyPrices,
-  createPriceDataStore(mockHomeyInstance.settings, priceCache),
+  createPriceDataStore(priceCache),
   () => ({}),
   noHomeyWebApi,
 );

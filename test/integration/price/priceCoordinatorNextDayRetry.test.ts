@@ -21,7 +21,7 @@ const createCoordinator = () => new PriceCoordinator({
   structuredLog: testLogger,
   homey: mockHomeyInstance as never,
   priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
-  priceDataStore: createPriceDataStore(mockHomeyInstance.settings, priceCache),
+  priceDataStore: createPriceDataStore(priceCache),
   readSwedishGridCharges: () => ({ kind: 'unavailable', reason: 'not_selected' }),
   getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
   usesHouseholdMeter: () => true,

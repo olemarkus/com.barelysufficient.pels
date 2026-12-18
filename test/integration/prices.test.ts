@@ -8,7 +8,9 @@ import {
   MockDevice,
   MockDriver,
 } from '../mocks/homey';
-import { createApp, cleanupApps, getStoredPriceCacheForTests } from '../utils/appTestUtils';
+import {
+  createApp, cleanupApps, getStoredPriceCacheForTests, seedStoredPriceCacheForTests,
+} from '../utils/appTestUtils';
 import {
   ELECTRICITY_SUPPORT_COVERAGE,
   getRegionalPricingRules,
@@ -537,8 +539,8 @@ describe('Spot price fetching', () => {
 
     // Seed cache for NO1, then switch to NO2
     mockHomeyInstance.settings.set('price_area', 'NO1');
-    mockHomeyInstance.settings.set('electricity_prices_area', 'NO1');
-    mockHomeyInstance.settings.set('electricity_prices', [{
+    seedStoredPriceCacheForTests('spot_price_area', 'NO1');
+    seedStoredPriceCacheForTests('spot_prices', [{
       startsAt: `${todayStr}T00:00:00.000Z`,
       spotPriceExVat: 40,
       currency: 'NOK',
@@ -615,7 +617,7 @@ describe('Spot price fetching', () => {
       spotPriceExVat: p.NOK_per_kWh * 100,
       currency: 'NOK',
     }));
-    mockHomeyInstance.settings.set('electricity_prices', todayPrices);
+    seedStoredPriceCacheForTests('spot_prices', todayPrices);
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
     let fetchCount = 0;
@@ -674,8 +676,8 @@ describe('Spot price fetching', () => {
       spotPriceExVat: p.NOK_per_kWh * 100,
       currency: 'NOK',
     }));
-    mockHomeyInstance.settings.set('electricity_prices', [...todayPrices, ...tomorrowPrices]);
-    mockHomeyInstance.settings.set('electricity_prices_area', 'NO1');
+    seedStoredPriceCacheForTests('spot_prices', [...todayPrices, ...tomorrowPrices]);
+    seedStoredPriceCacheForTests('spot_price_area', 'NO1');
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
     let fetchCount = 0;
@@ -724,8 +726,8 @@ describe('Spot price fetching', () => {
       spotPriceExVat: p.NOK_per_kWh * 100,
       currency: 'NOK',
     }));
-    mockHomeyInstance.settings.set('electricity_prices', todayPrices);
-    mockHomeyInstance.settings.set('electricity_prices_area', 'NO1');
+    seedStoredPriceCacheForTests('spot_prices', todayPrices);
+    seedStoredPriceCacheForTests('spot_price_area', 'NO1');
     mockHomeyInstance.settings.set('price_area', 'NO1');
 
     let fetchCount = 0;
@@ -766,7 +768,7 @@ describe('Spot price fetching', () => {
     const now = new Date();
     now.setUTCHours(10, 0, 0, 0);
     const todayStr = now.toISOString().split('T')[0];
-    mockHomeyInstance.settings.set('electricity_prices', mockHvakosterStrommenResponse.map((p) => ({
+    seedStoredPriceCacheForTests('spot_prices', mockHvakosterStrommenResponse.map((p) => ({
       startsAt: p.time_start.replace(/\d{4}-\d{2}-\d{2}/, todayStr),
       spotPriceExVat: p.NOK_per_kWh * 100,
       currency: 'NOK',
@@ -967,7 +969,7 @@ describe('Grid tariff fetching', () => {
     mockHomeyInstance.settings.set('nettleie_fylke', '03');
     mockHomeyInstance.settings.set('nettleie_orgnr', '999999999');
     mockHomeyInstance.settings.set('nettleie_tariffgruppe', 'Husholdning');
-    mockHomeyInstance.settings.set('nettleie_data', [{
+    seedStoredPriceCacheForTests('grid_tariff', [{
       time: 0,
       energyFeeExVat: 18.56,
       energyFeeIncVat: 23.2,
@@ -1128,7 +1130,7 @@ describe('Grid tariff fetching', () => {
         energyFeeIncVat: time >= 6 && time < 22 ? 33.25 : 18.25,
         dateKey: '2026-10-26T00:00:00',
       }));
-      mockHomeyInstance.settings.set('nettleie_data', cachedMonday);
+      seedStoredPriceCacheForTests('grid_tariff', cachedMonday);
       const rows = await refreshAt(
         new Date(2026, 9, 26, 14, 0, 0),
         (date) => (date === '2026-10-26' ? [] : nveDay(date)),
@@ -1263,7 +1265,7 @@ tariffer:
     // The refresh as the price service runs it, on its own store, with what it
     // logs recorded.
     const createDirectRefresh = () => {
-      const store = createPriceDataStore(mockHomeyInstance.settings, createInMemoryPriceCache());
+      const store = createPriceDataStore(createInMemoryPriceCache());
       const warn = vi.fn();
       const sinks = {
         structuredLog: { info: vi.fn(), warn, error: vi.fn(), debug: vi.fn() },
@@ -1399,7 +1401,7 @@ tariffer:
     });
 
     it('keeps a live tariff cached for today when the live file fails', async () => {
-      mockHomeyInstance.settings.set('nettleie_data', Array.from({ length: 24 }, (_, time) => ({
+      seedStoredPriceCacheForTests('grid_tariff', Array.from({ length: 24 }, (_, time) => ({
         time, energyFeeExVat: 11.11, energyFeeIncVat: 13.89, dateKey: '2026-11-02T00:00:00',
       })));
       const rows = await refreshElviaAt(new Date(2026, 10, 2, 14, 0, 0), () => (
@@ -1432,7 +1434,7 @@ tariffer:
       fixedFeeIncVat: 0,
       dateKey: '2020-01-01T00:00:00',
     }];
-    mockHomeyInstance.settings.set('nettleie_data', realCache);
+    seedStoredPriceCacheForTests('grid_tariff', realCache);
 
     const now = new Date(2026, 0, 3, 12, 0, 0);
     const MockDate = mockDateAt(now);
@@ -1680,7 +1682,7 @@ describe('Price optimization', () => {
     structuredLog: testLogger,
     homey: mockHomeyInstance as never,
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
-    priceDataStore: createPriceDataStore(mockHomeyInstance.settings, priceCache),
+    priceDataStore: createPriceDataStore(priceCache),
     readSwedishGridCharges: () => ({ kind: 'unavailable', reason: 'not_selected' }),
     getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
     usesHouseholdMeter: () => true,
@@ -1764,8 +1766,8 @@ describe('Price optimization', () => {
     }));
     const gridTariffData = generateMockGridTariffFor24Hours();
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', gridTariffData);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', gridTariffData);
 
     // Mock https for the refresh that happens on init
     mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
@@ -1823,9 +1825,9 @@ describe('Price optimization', () => {
     }];
 
     mockHomeyInstance.settings.set('price_area', 'NO1');
-    mockHomeyInstance.settings.set('electricity_prices_area', 'NO1');
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_price_area', 'NO1');
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
     mockHomeyInstance.settings.set('provider_surcharge', 12.5);
 
     mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
@@ -1859,9 +1861,9 @@ describe('Price optimization', () => {
     }];
 
     mockHomeyInstance.settings.set('price_area', 'NO1');
-    mockHomeyInstance.settings.set('electricity_prices_area', 'NO1');
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_price_area', 'NO1');
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
 
     mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
       const response = createMockHttpsResponse(200, []);
@@ -1903,13 +1905,13 @@ describe('Price optimization', () => {
     mockHomeyInstance.settings.set('nettleie_fylke', '03');
     // A stored tariff belongs to a grid company: without one PELS leaves it out.
     mockHomeyInstance.settings.set('nettleie_orgnr', '980489698');
-    mockHomeyInstance.settings.set('electricity_prices_area', 'NO1');
+    seedStoredPriceCacheForTests('spot_price_area', 'NO1');
     mockHomeyInstance.settings.set('provider_surcharge', 0);
-    mockHomeyInstance.settings.set('electricity_prices', [
+    seedStoredPriceCacheForTests('spot_prices', [
       { startsAt: now.toISOString(), spotPriceExVat, currency: 'NOK' },
       { startsAt: tomorrow.toISOString(), spotPriceExVat, currency: 'NOK' },
     ]);
-    mockHomeyInstance.settings.set('nettleie_data', [{
+    seedStoredPriceCacheForTests('grid_tariff', [{
       dateKey: now.toISOString().split('T')[0],
       time: getHourInOslo(now),
       energyFeeExVat: gridTariffExVat,
@@ -1966,7 +1968,7 @@ describe('Price optimization', () => {
 
       // Read back through the persisted-store reader path (the adapter every
       // combined-prices consumer uses), not the in-memory producer.
-      const reader = createCombinedPricesReader(createPriceDataStore(mockHomeyInstance.settings, priceCache), () => {});
+      const reader = createCombinedPricesReader(createPriceDataStore(priceCache), () => {});
       const data = readCombinedPriceData(reader, new Date(), APP_TIME_ZONE);
       const persisted = data?.prices?.find((entry) => entry.startsAt === surplusHourIso);
       expect(persisted?.budgetPrice).toBe(1);
@@ -2062,8 +2064,8 @@ describe('Price optimization', () => {
     }));
     const gridTariffData = generateMockGridTariffFor24Hours();
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', gridTariffData);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', gridTariffData);
 
     // Configure price optimization for the water heater with delta-based settings
     mockHomeyInstance.settings.set('price_optimization_settings', {
@@ -2111,8 +2113,8 @@ describe('Price optimization', () => {
     }));
     const gridTariffData = generateMockGridTariffFor24Hours();
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', gridTariffData);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', gridTariffData);
 
     // Configure price optimization with delta-based settings
     mockHomeyInstance.settings.set('price_optimization_settings', {
@@ -2152,8 +2154,8 @@ describe('Price optimization', () => {
       currency: 'NOK',
     }));
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', generateMockGridTariffFor24Hours());
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', generateMockGridTariffFor24Hours());
 
     // Configure price optimization but DISABLED
     mockHomeyInstance.settings.set('price_optimization_settings', {
@@ -2279,8 +2281,8 @@ describe('Price optimization', () => {
     // Create price data that makes the current hour clearly cheap
     const spotPrices = buildSpotPricesForFixedNonDstAppDay((hour) => (hour === 3 ? 20 : 50));
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
     mockHomeyInstance.settings.set('controllable_devices', { 'water-heater-1': true });
     mockHomeyInstance.settings.set('managed_devices', { 'water-heater-1': true });
     mockHomeyInstance.settings.set('mode_device_targets', { Home: { 'water-heater-1': 55 } });
@@ -2377,8 +2379,8 @@ describe('Price optimization', () => {
     const spotPrices = buildSpotPricesForFixedNonDstAppDay((hour) => (hour === 3 ? 20 : 50));
 
     // No grid tariff to keep prices simple
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
     mockHomeyInstance.settings.set('controllable_devices', { 'water-heater-1': true });
     mockHomeyInstance.settings.set('managed_devices', { 'water-heater-1': true });
 
@@ -2449,8 +2451,8 @@ describe('Price optimization', () => {
     // Create simple controlled prices - hour 8 will be 80 øre, others 50 øre
     const spotPrices = buildSpotPricesForFixedNonDstAppDay((hour) => (hour === 8 ? 80 : 50));
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
     mockHomeyInstance.settings.set('controllable_devices', { 'water-heater-1': true });
     mockHomeyInstance.settings.set('managed_devices', { 'water-heater-1': true });
 
@@ -2517,8 +2519,8 @@ describe('Price optimization', () => {
 
     const spotPrices = buildSpotPricesForFixedNonDstAppDay(() => 50);
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
     mockHomeyInstance.settings.set('controllable_devices', { 'water-heater-1': true });
     mockHomeyInstance.settings.set('managed_devices', { 'water-heater-1': true });
 
@@ -2585,8 +2587,8 @@ describe('Price optimization', () => {
 
     const spotPrices = buildSpotPricesForFixedNonDstAppDay((hour) => (hour === 3 ? 20 : 50));
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
     mockHomeyInstance.settings.set('controllable_devices', { 'water-heater-1': true });
     mockHomeyInstance.settings.set('managed_devices', { 'water-heater-1': true });
 
@@ -2723,8 +2725,8 @@ describe('Price optimization', () => {
     const now = buildFixedNonDstAppDate(3, 30);
     const spotPrices = buildSpotPricesForFixedNonDstAppDay((hour) => (hour === 3 ? 20 : 50));
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
 
     mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
       const response = createMockHttpsResponse(200, []);
@@ -2754,8 +2756,8 @@ describe('Price optimization', () => {
     // Hour 8 at 80 is above threshold
     const spotPrices = buildSpotPricesForFixedNonDstAppDay((hour) => (hour === 8 ? 80 : 50));
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
 
     mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
       const response = createMockHttpsResponse(200, []);
@@ -2782,8 +2784,8 @@ describe('Price optimization', () => {
     const now = buildFixedNonDstAppDate(3, 30);
     const spotPrices = buildSpotPricesForFixedNonDstAppDay((hour) => (hour === 3 ? 40 : 50));
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
 
     mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {
       const response = createMockHttpsResponse(200, []);
@@ -2814,8 +2816,8 @@ describe('Price optimization', () => {
     const now = buildFixedNonDstAppDate(3, 30);
     const spotPrices = buildSpotPricesForFixedNonDstAppDay((hour) => (hour === 3 ? 34 : 50));
 
-    mockHomeyInstance.settings.set('electricity_prices', spotPrices);
-    mockHomeyInstance.settings.set('nettleie_data', []);
+    seedStoredPriceCacheForTests('spot_prices', spotPrices);
+    seedStoredPriceCacheForTests('grid_tariff', []);
     mockHomeyInstance.settings.set('price_threshold_percent', 25);
 
     mockHttpsGet.mockImplementation((url: string, options: unknown, callback: Function) => {

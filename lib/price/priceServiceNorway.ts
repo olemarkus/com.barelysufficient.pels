@@ -389,7 +389,8 @@ export const resolveNorwayHourlyPrices = (
   timeZone: string,
 ): CombinedHourlyPrice[] => {
   const cachedArea = store.readSpotPriceArea();
-  // A new area is chosen before its fetch finishes. Keep legacy unmarked caches usable.
+  // A new area is chosen before its fetch finishes. Prices held without their
+  // area stay usable until the refetch the spot cache decision asks for.
   if (typeof cachedArea === 'string' && cachedArea !== settings.priceArea) return [];
   const { norwayPriceModel } = settings;
   if (norwayPriceModel === 'norgespris' && powerTracker === 'unmetered') return [];

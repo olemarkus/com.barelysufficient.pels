@@ -142,10 +142,8 @@ const mergeRecoveredHistory = (
 /**
  * A state recovered from persistence with a live one laid over it: the
  * history by `mergeRecoveredHistory`, and live irradiance winning per hour.
- * The legacy settings import uses it too, with the userdata store as the live
- * side.
  */
-export const mergeRecoveredPvForecastState = (
+const mergeRecoveredPvForecastState = (
   recovered: PvForecastServiceState,
   live: PvForecastServiceState,
 ): PvForecastServiceState => ({

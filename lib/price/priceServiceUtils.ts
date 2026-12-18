@@ -41,10 +41,9 @@ const shouldFetchTomorrowPrices = (now: Date, hasTomorrowPrices: boolean): boole
 export const getSpotPriceCacheDecision = (params: SpotPriceCacheDecisionParams): SpotPriceCacheDecision => {
   const { cachedArea, priceArea, existingPrices, dates, now } = params;
   // Cached prices are only as good as the area they were fetched for. A fetch
-  // always stores both, but the prices can be held without their area: the
-  // two legacy settings keys import independently, and the two cache writes are
-  // separate. Prices whose area is not recorded are refetched rather than
-  // served to an area they may not be for.
+  // always stores both, but the two cache writes are separate, so the prices
+  // can be held without their area. Prices whose area is not recorded are
+  // refetched rather than served to an area they may not be for.
   const areaKnown = typeof cachedArea === 'string';
   const areaChanged = areaKnown && cachedArea !== priceArea;
   if (!existingPrices || !Array.isArray(existingPrices) || existingPrices.length === 0 || !areaKnown || areaChanged) {
@@ -72,7 +71,7 @@ const shouldUseNorwaySpotCache = (params: SpotPriceCacheDecisionParams): boolean
   return decision.useCache;
 };
 
-/** Norwegian spot has its own legacy area and hourly cache. True means the
+/** Norwegian spot has its own area and hourly cache. True means the
  * caller can rebuild combined prices using a usable cached or fetched series. */
 export async function refreshNorwaySpotPrices(
   forceRefresh: boolean, readArea: () => string, store: PriceDataStore, sinks: PriceServiceLoggingSinks,

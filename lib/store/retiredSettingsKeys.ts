@@ -3,12 +3,11 @@
  *
  * The SDK ships the whole settings object to Homey on every write of any key
  * (`notes/settings-key-ownership.md` § "Which store a key lives in"), so a dead
- * key costs its bytes on every write for as long as it stays. Unlike a key that
- * moves to the store (`legacySettingsImport.ts`), these have nowhere to go: the
- * plan snapshots and the per-device action log stopped persisting to settings,
- * and the rest belong to features since removed. The snapshots and the log alone
- * were 49 kB of a 157 kB production settings object on 2026-09-26. Do not reuse
- * these names.
+ * key costs its bytes on every write for as long as it stays. These have
+ * nowhere to go: the plan snapshots and the per-device action log stopped
+ * persisting to settings, and the rest belong to features since removed. The
+ * snapshots and the log alone were 49 kB of a 157 kB production settings object
+ * on 2026-09-26. Do not reuse these names.
  *
  * Only keys the settings still list are unset, so every boot after the cleanup
  * writes nothing. A key list that cannot be read, or an unset the SDK rejects,

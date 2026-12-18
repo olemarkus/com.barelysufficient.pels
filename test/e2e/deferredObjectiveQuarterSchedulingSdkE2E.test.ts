@@ -143,7 +143,7 @@ const createScenario = (
     { structuredLog: testLogger },
     () => 'UTC',
     noHomeyEnergyPrices,
-    createPriceDataStore(mockHomeyInstance.settings, cache),
+    createPriceDataStore(cache),
     () => ({}),
     noHomeyWebApi,
   );

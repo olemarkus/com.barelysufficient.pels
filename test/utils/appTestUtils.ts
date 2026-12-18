@@ -189,6 +189,33 @@ export function getStoredPvForecastStateForTests(): PvForecastServiceState | nul
 }
 
 /**
+ * Seed the learned solar forecast's state the app under test will read at
+ * boot: the store's rows in the database `createApp` opens, written before
+ * `onInit`.
+ */
+export function seedStoredPvForecastStateForTests(state: PvForecastServiceState): void {
+  const database = openUserdataDatabase(testUserdataDatabase());
+  try {
+    createPvForecastStateStore(database).write(state);
+  } finally {
+    database.close();
+  }
+}
+
+/**
+ * Seed a price cache the app under test will read at boot: the price cache's
+ * row in the database `createApp` opens, written before `onInit`.
+ */
+export function seedStoredPriceCacheForTests(key: PriceCacheKey, value: unknown): void {
+  const database = openUserdataDatabase(testUserdataDatabase());
+  try {
+    createPriceCacheStore(database).write(key, value);
+  } finally {
+    database.close();
+  }
+}
+
+/**
  * A price cache as the app under test has stored it — the price cache's row in
  * the database `createApp` opens, not a settings key. `null` while none is cached.
  */

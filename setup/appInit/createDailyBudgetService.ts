@@ -1,23 +1,9 @@
 import { DailyBudgetService } from '../../lib/dailyBudget/dailyBudgetService';
 import { createDailyBudgetSettingsStore } from '../dailyBudgetSettingsAdapter';
-import {
-  createDailyBudgetStateStore,
-  importLegacyDailyBudgetState,
-  type DailyBudgetStateStore,
-} from '../../lib/dailyBudget/dailyBudgetStateStore';
+import { createDailyBudgetStateStore } from '../../lib/dailyBudget/dailyBudgetStateStore';
 import type { AppContext } from '../../lib/app/appContext';
 import { requirePriceCoordinator } from './contextGuards';
 import { readScheduledPowerLimits } from './scheduledPowerLimits';
-
-/**
- * The daily budget's state repository on the app's userdata database, with the
- * one-shot import of the legacy settings blob run before the service reads it.
- */
-const createDailyBudgetStateStoreForApp = (ctx: AppContext): DailyBudgetStateStore => {
-  const store = createDailyBudgetStateStore(ctx.getUserdataDatabase());
-  importLegacyDailyBudgetState(ctx.homey.settings, store);
-  return store;
-};
 
 /**
  * Constructs the {@link DailyBudgetService} with its collaborators resolved
@@ -36,7 +22,7 @@ export function createDailyBudgetService(ctx: AppContext): DailyBudgetService {
     getCapacitySettings: (nowMs) => readScheduledPowerLimits(ctx, nowMs),
     combinedPricesReader: priceCoordinator.combinedPricesReader,
     dailyBudgetSettingsStore: createDailyBudgetSettingsStore(ctx.homey),
-    dailyBudgetStateStore: createDailyBudgetStateStoreForApp(ctx),
+    dailyBudgetStateStore: createDailyBudgetStateStore(ctx.getUserdataDatabase()),
     structuredLog: ctx.getStructuredLogger('daily_budget'),
   });
 }

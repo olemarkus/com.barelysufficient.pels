@@ -27,7 +27,7 @@ const rates = (fixedPriceExVat = 0.4, fixedPriceIncVat = 0.64, spotMultiplier = 
 });
 
 function build(readGridCharges: () => SwedishGridChargeRead = rates) {
-  const store = createPriceDataStore(mockHomeyInstance.settings, createInMemoryPriceCache());
+  const store = createPriceDataStore(createInMemoryPriceCache());
   const service = new PriceService(
     mockHomeyInstance as never, { structuredLog: testLogger }, () => SWEDEN_TEST_TIME_ZONE,
     noHomeyEnergyPrices, store, () => 'unmetered', noHomeyWebApi,
