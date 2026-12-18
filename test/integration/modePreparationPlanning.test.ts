@@ -1,3 +1,4 @@
+import { allocationContextFixture } from '../helpers/activePlanFixtures';
 import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { taskReaderDefaults, taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
@@ -15,7 +16,7 @@ import {
   type DeferredObjectivePriorityReservation,
 } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import {
-  buildPreparationOrdinaryLoad, buildTaskAllocationContextSignature, narrowPriorityReservations,
+  buildPreparationOrdinaryLoad, withReservationTopology, narrowPriorityReservations,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -394,9 +395,9 @@ describe('price-aware mode preparation', () => {
     expect(at(2.5)?.higherPriorityEnergyReservations).toBeUndefined();
     expect(at(8)).toMatchObject({ reservedHeadroomKw: 1, higherPriorityAdmissionPowerKw: 5 });
     expect(at(8)?.higherPriorityEnergyReservations).toBeUndefined();
-    expect(diagnostic.allocationContextSignature).toBeDefined();
-    expect(readLowerTaskPolicy({ ...input, nowMs: atHour(2.25) }, source).diagnostic.allocationContextSignature)
-      .toBe(diagnostic.allocationContextSignature);
+    expect(diagnostic.allocationContext).toBeDefined();
+    expect(readLowerTaskPolicy({ ...input, nowMs: atHour(2.25) }, source).diagnostic.allocationContext)
+      .toEqual(diagnostic.allocationContext);
   });
 
   it('accounts for preparation with suppressed or empty bookings as ordinary power without an energy claim', () => {
@@ -464,7 +465,7 @@ describe('price-aware mode preparation', () => {
       }).buckets[0]
     );
     const signature = (higherPriorityReservations: readonly DeferredObjectivePriorityReservation[]) => (
-      buildTaskAllocationContextSignature({ rosterSignature: 'same-roster', higherPriorityReservations })
+      withReservationTopology(allocationContextFixture('same-roster'), higherPriorityReservations)
     );
 
     expect(firstBucket(preview)).toMatchObject({ higherPriorityAdmissionPowerKw: 2, reservedHeadroomKw: 2 });
@@ -472,7 +473,7 @@ describe('price-aware mode preparation', () => {
       higherPriorityAdmissionPowerKw: 4, reservedHeadroomKw: 0,
       higherPriorityEnergyReservations: [{ startMs: nowMs, endMs, plannedKWh: 1 }],
     });
-    expect(signature(live)).toBe(signature([booking]));
+    expect(signature(live)).toEqual(signature([booking]));
   });
 
   it('keeps a lower live commitment frozen when higher preparation makes no energy booking', () => {

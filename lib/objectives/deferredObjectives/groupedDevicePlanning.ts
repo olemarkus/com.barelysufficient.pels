@@ -1,3 +1,4 @@
+import type { TaskAllocationRevisionContext } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ObjectiveProgressDirection } from '../types';
 import { DEADLINE_RESERVE_MS } from './deadline';
 import { planningGoalKey, type DeviceAction, type DeviceAllocation } from './deviceCommitment';
@@ -26,7 +27,7 @@ export type GroupedPlanningGoal = {
 };
 
 export type DeviceGoalPortfolio = {
-  context: string;
+  context: TaskAllocationRevisionContext;
   goals: readonly GroupedPlanningGoal[];
   horizonInputs: Omit<DeferredObjectivePolicyHorizonInputs, 'deadlineAtMs' | 'exemptFromBudget'>;
   steps: DeferredObjectiveStep[];

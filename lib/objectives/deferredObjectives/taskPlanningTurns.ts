@@ -1,3 +1,5 @@
+import type { TaskAllocationRevisionContext } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import { sameTaskAllocationContext } from './taskCapacityContext';
 import type { ContextualDeferredObjective } from './priorityAllocation';
 import type { TaskEvaluationReport, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 import { resolveDeadlineBoundFrozenReadInputs } from './frozenDiagnostic';
@@ -67,7 +69,7 @@ const savedHeatingPowerChanged = (
 export class TaskPlanningTurns {
   private readonly waiting = new Set<string>();
   private readonly attempted = new Map<string, {
-    context: string; generation: number; heatingPowerKw: number | null; completed: boolean;
+    context: TaskAllocationRevisionContext; generation: number; heatingPowerKw: number | null; completed: boolean;
   }>();
 
   complete(selected: ReadonlySet<string>, reports: readonly TaskEvaluationReport[]): void {
@@ -106,7 +108,7 @@ export class TaskPlanningTurns {
     const { deviceId } = selected;
     this.waiting.delete(deviceId);
     this.attempted.set(deviceId, {
-      context: selected.planningContextSignature,
+      context: selected.allocationContext,
       generation, heatingPowerKw: this.heatingPowerKw(selected, snapshot), completed: false,
     });
     return new Set([deviceId]);
@@ -119,7 +121,7 @@ export class TaskPlanningTurns {
   private enqueueIfNeeded(
     task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot, generation: number, newPrices: boolean,
   ): void {
-    const { deviceId, planningContextSignature: context } = task;
+    const { deviceId, allocationContext: context } = task;
     const previous = this.attempted.get(deviceId);
     const heatingPowerKw = this.heatingPowerKw(task, snapshot);
     const powerChanged = previous === undefined
@@ -130,6 +132,8 @@ export class TaskPlanningTurns {
       return;
     }
     if (newPrices || powerChanged || !previous?.completed || previous.generation !== generation
-      || previous.context !== context || !hasPlanningCommitment(task, snapshot)) this.waiting.add(deviceId);
+      || !sameTaskAllocationContext(previous.context, context) || !hasPlanningCommitment(task, snapshot)) {
+      this.waiting.add(deviceId);
+    }
   }
 }

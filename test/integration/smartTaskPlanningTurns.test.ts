@@ -466,12 +466,13 @@ describe('bounded smart-task planning turns', () => {
       startMs: START_MS, plannedAdmissionPowerKw: 1, stepId: 'run', sponsor: 0,
     });
     const key = planningGoalKey(home.settings.objectivesByDeviceId[id]!);
-    const context = saved.latest!.allocationContextSignature!;
+    const context = saved.authority!.context;
+    expect(saved.latest?.allocationContext).toEqual(context);
     const steps = [{ id: 'run', admissionPowerKw: 1, usefulPowerKw: 1 }];
     expect(resolveDeviceCommitment(saved, [key], context, steps).kind).toBe('accepted');
     expect(resolveDeviceCommitment(saved, [key], context, []).kind).toBe('accepted');
     expect(resolveDeviceCommitment(saved, ['replacement'], context, steps).kind).toBe('waiting');
-    expect(resolveDeviceCommitment(saved, [key], 'different', steps).kind).toBe('waiting');
+    expect(resolveDeviceCommitment(saved, [key], { ...context, roster: [] }, steps).kind).toBe('waiting');
     expect(resolveDeviceCommitment(saved, [key], context, [{ ...steps[0]!, admissionPowerKw: 2 }]).kind)
       .toBe('waiting');
     const publicView = assembleActivePlansUiView(userPlanReports(recorder.getPlanningSnapshot(), {
@@ -557,8 +558,8 @@ describe('bounded smart-task planning turns', () => {
     // The new target is already represented in the commitment; crossing it
     // isn't a policy revision and grants no extra allocation turn.
     expect(freshIds(home.tick(transition))).toEqual([]);
-    expect(home.recorder.getActivePlan('load-1')?.latest?.allocationContextSignature)
-      .toBe(original?.allocationContextSignature);
+    expect(home.recorder.getActivePlan('load-1')?.latest?.allocationContext)
+      .toEqual(original?.allocationContext);
 
     home.setPowerLimits({
       ...capacityOnlyPowerLimits(9),
@@ -576,7 +577,7 @@ describe('bounded smart-task planning turns', () => {
     expect(waiting?.diagnostic.reasonCode).toBe('objective_waiting_for_plan');
     expect(freshIds(home.tick(afterRefresh))).toEqual(['load-1']);
     const replanned = home.recorder.getActivePlan('load-1')?.latest;
-    expect(replanned?.allocationContextSignature).not.toBe(original?.allocationContextSignature);
+    expect(replanned?.allocationContext).not.toEqual(original?.allocationContext);
     const future = replanned?.hours.filter((hour) => hour.endsAtMs > afterRefresh && hour.plannedKWh > 0);
     expect(future?.length).toBeGreaterThan(0);
     expect(future?.every((hour) => hour.startsAtMs >= recovered)).toBe(true);
@@ -708,7 +709,7 @@ describe('bounded smart-task planning turns', () => {
     home.devices.shift();
     home.setPriceRead(() => []);
     const [reviewed] = home.tick(START_MS + 30_000);
-    expect(reviewed?.diagnostic.allocationContextSignature).toBe(before?.allocationContextSignature);
+    expect(reviewed?.diagnostic.allocationContext).toEqual(before?.allocationContext);
     expect(reviewed?.evaluation.planning).toMatchObject({ kind: 'awaiting_plan', device: 'replanning' });
     expect(home.recorder.getActivePlan('load-2')?.latest).toMatchObject({
       revision: before?.revision, allocationRank: 2,
@@ -1187,7 +1188,7 @@ describe('bounded smart-task planning turns', () => {
     expect(unchangedContext).toMatchObject({
       diagnostic: { reasonCode: 'objective_missing_capacity' }, evaluation: { planning: { kind: 'inactive' } },
     });
-    expect(unchangedContext?.diagnostic.allocationContextSignature).toBe(initial.allocationContextSignature);
+    expect(unchangedContext?.diagnostic.allocationContext).toEqual(initial.allocationContext);
 
     home.settings.objectivesByDeviceId[higherId] = {
       enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 1.2, deadlineAtMs: DEADLINE_MS,
@@ -1200,7 +1201,7 @@ describe('bounded smart-task planning turns', () => {
     });
     expect(home.recorder.getActivePlan(lowerId)?.latest).toMatchObject({
       revision: initial.revision, hours: initial.hours,
-      allocationContextSignature: reviewed?.diagnostic.allocationContextSignature,
+      allocationContext: reviewed?.diagnostic.allocationContext,
     });
 
     const duringBooking = now + 65_000;
@@ -1214,8 +1215,8 @@ describe('bounded smart-task planning turns', () => {
 
     home.powerTracker.objectiveProfiles = { [lowerId]: learnRate(duringBooking) };
     expect(freshIds(home.tick(duringBooking + 30_000))).toEqual([lowerId]);
-    expect(home.recorder.getActivePlan(lowerId)?.latest?.allocationContextSignature)
-      .not.toBe(reviewed?.diagnostic.allocationContextSignature);
+    expect(home.recorder.getActivePlan(lowerId)?.latest?.allocationContext)
+      .not.toEqual(reviewed?.diagnostic.allocationContext);
   });
 
   it('withholds a lower commitment saved before planning turns until its queued turn replans it', () => {
@@ -1224,11 +1225,10 @@ describe('bounded smart-task planning turns', () => {
     before.tick(START_MS + 30_000);
     const saved = structuredClone(before.recorder.getPlanningSnapshot());
     const lowerLatest = saved.plansByDeviceId['load-2']?.latest;
-    const planned = lowerLatest?.allocationContextSignature;
-    if (!lowerLatest || planned === undefined) throw new Error('the lower task did not commit a plan');
+    const planned = lowerLatest?.allocationContext;
+    if (!lowerLatest || planned?.kind !== 'revision') throw new Error('the lower task did not commit a plan');
     // The earlier format: the roster, then each higher claim as a device and topology pair.
-    const [rosterSignature] = JSON.parse(planned) as [string, unknown];
-    lowerLatest.allocationContextSignature = JSON.stringify([rosterSignature, [['load-1', 'main']]]);
+    lowerLatest.allocationContext = { ...planned, kind: 'topology', higherClaims: [['load-1', 'main']] };
     delete lowerLatest.allocationRank;
     const restarted = createHarness(2, () => saved);
     const lowerOf = (reports: readonly TaskEvaluationReport[]) => (
@@ -1241,7 +1241,7 @@ describe('bounded smart-task planning turns', () => {
     restarted.recorder.observe(frozen.map(({ diagnostic }) => diagnostic), START_MS + 60_000);
     expect(restarted.recorder.getActivePlan('load-2')?.latest).not.toHaveProperty('allocationRank');
     expect(freshIds(restarted.tick(START_MS + 60_000))).toEqual(['load-2']);
-    expect(restarted.recorder.getActivePlan('load-2')?.latest?.allocationContextSignature).toBe(planned);
+    expect(restarted.recorder.getActivePlan('load-2')?.latest?.allocationContext).toEqual(planned);
     expect(restarted.recorder.getActivePlan('load-2')?.latest?.allocationRank).toBe(2);
     expect(lowerOf(restarted.evaluate(START_MS + 90_000, SERVING_LANE))?.evaluation.planning.kind).toBe('allocated');
   });

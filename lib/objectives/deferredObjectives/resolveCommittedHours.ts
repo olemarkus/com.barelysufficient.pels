@@ -30,7 +30,7 @@ export const resolveDepartureTailForTask = (
   const plan = activePlans.plansByDeviceId[deviceId];
   if (objective.kind !== 'ev_soc' || objective.departureMode !== 'preheat'
     || !plan?.departureTail) return undefined;
-  if (powerLimits && !matchesTaskCapacityContext(plan.latest?.allocationContextSignature, powerLimits)) {
+  if (powerLimits && !matchesTaskCapacityContext(plan.latest?.allocationContext, powerLimits)) {
     return undefined;
   }
   const diff = compareObjectiveSignatures(plan.objectiveSignature,
@@ -51,7 +51,7 @@ export const resolveActiveCommittedPlan = (
 ): ResolvedActiveCommittedPlan | undefined => {
   const plan = activePlans.plansByDeviceId[deviceId];
   if (!plan || plan.pending || !plan.commitment || plan.latest == null) return undefined;
-  if (powerLimits && !matchesTaskCapacityContext(plan.latest.allocationContextSignature, powerLimits)) {
+  if (powerLimits && !matchesTaskCapacityContext(plan.latest.allocationContext, powerLimits)) {
     return undefined;
   }
   if (plan.deadlineAtMs !== objective.deadlineAtMs) return undefined;

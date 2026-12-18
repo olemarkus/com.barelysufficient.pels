@@ -1,3 +1,4 @@
+import { allocationContextFixture } from '../helpers/activePlanFixtures';
 import { describe, expect, it } from 'vitest';
 import type {
   DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlanRevisionV1,
@@ -47,7 +48,7 @@ function goal(
 }
 
 const portfolio = (goals: GroupedPlanningGoal[], budget = 2): DeviceGoalPortfolio => ({
-  context: 'shared-context', goals,
+  context: allocationContextFixture('shared-context'), goals,
   steps: [{ id: 'heat', usefulPowerKw: 8, admissionPowerKw: 8 }],
   horizonInputs: {
     nowMs: NOW, priceOptimizationEnabled: true,
@@ -150,7 +151,7 @@ describe('fresh grouped planning', () => {
   it('round-trips the exact bound and rejects a different sponsor, grant set or target', () => {
     const { allocation } = allocate(portfolio([goal('user', 6, 22), goal('prepare', 8, 24)]));
     const latest = partialDouble<DeferredObjectiveActivePlanRevisionV1>({
-      revision: 2, revisedAtMs: NOW, allocationContextSignature: allocation.context,
+      revision: 2, revisedAtMs: NOW, allocationContext: allocation.context,
       hours: actionHours(allocation), reservationSegments: actionSegments(allocation),
     });
     const plan = partialDouble<DeferredObjectiveActivePlanV1>({

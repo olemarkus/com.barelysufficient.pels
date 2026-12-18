@@ -9,6 +9,11 @@ import type {
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanReservationSegmentV1,
   DeferredObjectiveActivePlansV2,
+  TaskAllocationRevisionContext,
+  TaskAllocationRevisionClaim,
+  TaskAllocationRosterEntry,
+  TaskAllocationTopologyClaim,
+  TaskAllocationContext,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   resolveObjectiveProgressDirectionRead,
@@ -36,7 +41,7 @@ import { resolveActiveCommittedPlan } from './resolveCommittedHours';
 import type { PlanningCeilingSchedule } from '../../ports/planningCeilingSchedule';
 import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { isTaskSatisfied } from './taskCompletion';
-import { taskCapacityFingerprint, TARIFF_CAPACITY_CONTEXT } from './taskCapacityContext';
+import { taskCapacityContext } from './taskCapacityContext';
 import type { StoredObjectiveEntry } from './goalIdentity';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -229,17 +234,16 @@ const objectiveSignature = (entry: OrderedDeferredObjective): string => buildObj
   }),
 );
 
-const allocationRosterEntry = (entry: OrderedDeferredObjective): string => JSON.stringify([
-  entry.deviceId,
-  entry.priority,
-  objectiveSignature(entry),
-  ...(entry.groupedGoals ? [entry.groupedGoals.map(planningGoalKey)] : []),
-  ...(entry.objective.kind === 'ev_soc' && entry.device?.usableEvBatteryKWh !== undefined
-    ? [entry.device.usableEvBatteryKWh] : []),
-]);
+const allocationRosterEntry = (entry: OrderedDeferredObjective): TaskAllocationRosterEntry => ({
+  deviceId: entry.deviceId,
+  priority: entry.priority,
+  objectiveSignature: objectiveSignature(entry),
+  groupedGoalKeys: entry.groupedGoals?.map(planningGoalKey) ?? null,
+  usableEvBatteryKWh: entry.objective.kind === 'ev_soc' ? entry.device?.usableEvBatteryKWh ?? null : null,
+});
 
 function resolveTaskCommitment(
-  task: OrderedDeferredObjective, activePlans: RecordedDevicePlans, context: string,
+  task: OrderedDeferredObjective, activePlans: RecordedDevicePlans, context: TaskAllocationRevisionContext,
 ): DeviceCommitment {
   const { device, objective } = task;
   const plan = activePlans.plansByDeviceId[task.deviceId];
@@ -258,66 +262,49 @@ function resolveTaskCommitment(
 
 /** An ordered task with the stable context of its complete allocation prefix. */
 export type ContextualDeferredObjective = OrderedDeferredObjective & {
-  rosterSignature: string;
-  planningContextSignature: string;
+  allocationContext: TaskAllocationRevisionContext;
   commitment: DeviceCommitment;
 };
 
-/**
- * Serialize each roster entry and committed revision once per walk. Appending
- * JSON tuples preserves the persisted format, including nulls in revision tuples.
- */
+/** Share entries across every ordered prefix, including the saved identity of each higher task. */
 export const withTaskAllocationContexts = (
   ordered: readonly OrderedDeferredObjective[],
   activePlans: RecordedDevicePlans,
   operatingGeneration = 0, nativePriceRevision?: string, powerLimits?: ScheduledPowerLimits,
 ): ContextualDeferredObjective[] => {
-  // Bookings from a previous operating mode must settle against the new constraints.
-  let roster = operatingGeneration ? `[${JSON.stringify([operatingGeneration, nativePriceRevision])},` : '[';
-  const capacityFingerprint = powerLimits && taskCapacityFingerprint(powerLimits);
-  if (capacityFingerprint !== undefined) {
-    roster += `${JSON.stringify([TARIFF_CAPACITY_CONTEXT, capacityFingerprint])},`;
-  }
-  let quotedRoster = JSON.stringify(roster).slice(0, -1);
-  let higherClaims = '[';
-  return ordered.map((task, index) => {
-    const separator = index === 0 ? '' : ',';
-    const entry = allocationRosterEntry(task);
-    roster += separator + entry;
-    // Escape each entry once rather than re-escaping every complete prefix.
-    quotedRoster += separator + JSON.stringify(entry).slice(1, -1);
-    const plan = activePlans.plansByDeviceId[task.deviceId];
-    const planningContextSignature = `[${quotedRoster}]",${higherClaims}]]`;
-    const contextual = {
-      ...task,
-      rosterSignature: `${roster}]`,
-      planningContextSignature,
-      commitment: resolveTaskCommitment(task, activePlans, planningContextSignature),
-    };
+  const operating = operatingGeneration ? [operatingGeneration, nativePriceRevision ?? null] as const : null;
+  const capacity = powerLimits ? taskCapacityContext(powerLimits) : null;
+  const roster = ordered.map(allocationRosterEntry);
+  const claims = ordered.map(({ deviceId }): TaskAllocationRevisionClaim => {
+    const plan = activePlans.plansByDeviceId[deviceId];
     const identity = plan?.latest?.lowerPriorityContext ?? plan?.latest;
-    higherClaims += separator + JSON.stringify([
-      task.deviceId, plan?.objectiveSignature, identity?.revision, identity?.revisedAtMs,
-    ]);
-    return contextual;
+    return [deviceId, plan?.objectiveSignature ?? null, identity?.revision ?? null, identity?.revisedAtMs ?? null];
+  });
+  return ordered.map((task, index) => {
+    const allocationContext: TaskAllocationRevisionContext = {
+      kind: 'revision', operating, capacity, roster: roster.slice(0, index + 1), higherClaims: claims.slice(0, index),
+    };
+    return { ...task, allocationContext, commitment: resolveTaskCommitment(task, activePlans, allocationContext) };
   });
 };
 
-export const buildTaskAllocationContextSignature = (params: {
-  rosterSignature: string;
-  higherPriorityReservations?: readonly DeferredObjectivePriorityReservation[];
-}): string => {
-  const claimsByKey = new Map<string, readonly [string, string]>();
-  for (const reservation of params.higherPriorityReservations ?? []) {
-    if (reservation.admissionOnly) continue;
-    const claim = [reservation.deviceId, reservation.topologyKey] as const;
-    claimsByKey.set(JSON.stringify(claim), claim);
+export function withReservationTopology(
+  context: TaskAllocationRevisionContext,
+  reservations: readonly DeferredObjectivePriorityReservation[],
+): TaskAllocationContext {
+  const byDevice = new Map<string, Set<string>>();
+  for (const { deviceId, admissionOnly, topologyKey } of reservations) {
+    if (admissionOnly) continue;
+    const keys = byDevice.get(deviceId) ?? new Set<string>();
+    keys.add(topologyKey);
+    byDevice.set(deviceId, keys);
   }
-  return JSON.stringify([
-    params.rosterSignature,
-    [...claimsByKey.values()]
-      .sort((left, right) => compareDeviceIdAsc(left[0], right[0]) || compareDeviceIdAsc(left[1], right[1])),
-  ]);
-};
+  const higherClaims = [...byDevice.keys()].sort(compareDeviceIdAsc).flatMap((deviceId) => (
+    [...byDevice.get(deviceId)!].sort(compareDeviceIdAsc)
+      .map((key): TaskAllocationTopologyClaim => [deviceId, key])
+  ));
+  return { ...context, kind: 'topology', higherClaims };
+}
 
 // A legacy booking without a known rung can draw up to the greatest ceiling
 // across its covered span. With limits off, only its average power is known.

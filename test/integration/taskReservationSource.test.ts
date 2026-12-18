@@ -45,8 +45,8 @@ const limits = { limitKw: 5, marginKw: 0, periodMinutes: 60 as const, capacityEn
 const booking = { startsAtMs: START, endsAtMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 3 };
 const booked = (record: DeferredObjectiveActivePlanV1): RecordedDevicePlan => {
   const latest = record.latest!;
-  const context = latest.allocationContextSignature;
-  if (!context || !latest.reservationSegments) return record;
+  const context = latest.allocationContext;
+  if (context?.kind !== 'revision' || !latest.reservationSegments) return record;
   const actions = latest.reservationSegments.map((segment) => ({
     ...segment, stepId: 'on', sponsor: 0, sourceBucketId: 'price-1',
   }));
@@ -60,9 +60,9 @@ const plan = (latest: Partial<DeferredObjectiveActivePlanRevisionV1> = {}): Defe
     commitment: { committedAtMs: NOW, hours: [booking] }, liveCompletion: { kind: 'unmet', status: 'on_track' },
     latest: partialDouble<DeferredObjectiveActivePlanRevisionV1>({
       revision: 1, revisedAtMs: NOW,
-      allocationContextSignature: withTaskAllocationContexts([{
+      allocationContext: withTaskAllocationContexts([{
         deviceId: device.id, objective, device, priority: 1, reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
-      }], { version: 2, plansByDeviceId: {} }, 0, undefined, limits)[0]!.planningContextSignature,
+      }], { version: 2, plansByDeviceId: {} }, 0, undefined, limits)[0]!.allocationContext,
       hours: [booking], reservationSegments: [{ startMs: START, endMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 3 }],
       ...latest,
     }),
@@ -94,8 +94,8 @@ const withPlanningContexts = (
     const record = tasks.plansByDeviceId[entry.deviceId];
     if (!record?.latest) throw new Error('Expected a committed fixture');
     return [entry.deviceId, booked({ ...record, latest: {
-      ...record.latest, allocationContextSignature:
-        withTaskAllocationContexts(ordered.slice(0, index + 1), tasks, 0, undefined, limits)[index]!.planningContextSignature,
+      ...record.latest, allocationContext:
+        withTaskAllocationContexts(ordered.slice(0, index + 1), tasks, 0, undefined, limits)[index]!.allocationContext,
     } })];
   })) };
 };
@@ -228,7 +228,7 @@ describe('objective-owned battery task reservations', () => {
   });
 
   it('waits for a legacy commitment to receive its coordinated planning context', () => {
-    expect(source(active(plan({ allocationContextSignature: undefined }))).read(NOW, ids))
+    expect(source(active(plan({ allocationContext: undefined }))).read(NOW, ids))
       .toEqual({ kind: 'waiting' });
   });
 
@@ -242,7 +242,7 @@ describe('objective-owned battery task reservations', () => {
       active(), createFixturePriorityQuery([{ id: device.id, priority: 1 }]));
     const signed = withTaskAllocationContexts(ordered, active(), 0, undefined, selected)[0];
     if (!signed) throw new Error('Expected task context');
-    const plans = active(plan({ allocationContextSignature: signed.planningContextSignature }));
+    const plans = active(plan({ allocationContext: signed.allocationContext }));
     let current = selected;
     const read = new ObjectiveTaskReservationSource({
       ...reservationReaders(plans), getCapacitySettings: () => current,
@@ -261,7 +261,7 @@ describe('objective-owned battery task reservations', () => {
       active(), createFixturePriorityQuery([{ id: device.id, priority: 1 }]));
     const signed = withTaskAllocationContexts(ordered, active(), 2, 'price-only-revision')[0];
     if (!signed) throw new Error('Expected task context');
-    const plans = active(plan({ allocationContextSignature: signed.planningContextSignature }));
+    const plans = active(plan({ allocationContext: signed.allocationContext }));
     const read = new ObjectiveTaskReservationSource({
       ...reservationReaders(plans),
       getCapacitySettings: () => ({
@@ -311,20 +311,20 @@ describe('objective-owned battery task reservations', () => {
     // The lower task's own turn could not replan and recorded that it reviewed the new context.
     const lower = changed.plansByDeviceId.lower;
     const current = withPlanningContexts(changed, settings, [device, lowerDevice])
-      .plansByDeviceId.lower.latest?.allocationContextSignature;
+      .plansByDeviceId.lower.latest?.allocationContext;
     if (!lower.latest || current === undefined) throw new Error('Expected lower revision');
     const reviewed: DeferredObjectiveActivePlansV2 = { ...changed, plansByDeviceId: {
       ...changed.plansByDeviceId,
-      lower: { ...lower, latest: { ...lower.latest, allocationContextSignature: JSON.stringify(['reviewed', current]) } },
+      lower: { ...lower, latest: { ...lower.latest, allocationContext: { kind: 'reviewed', capacity: current.capacity } } },
     } };
     expect(source(reviewed, settings, [device, lowerDevice]).read(NOW + 30_000, managedIds).kind).toBe('waiting');
 
     // A revision saved before planning turns: the roster, then device and topology pairs.
-    const [rosterSignature] = JSON.parse(current) as [string, unknown];
+    if (current.kind !== 'revision') throw new Error('Expected revision context');
     const earlier: DeferredObjectiveActivePlansV2 = { ...changed, plansByDeviceId: {
       ...changed.plansByDeviceId,
       lower: { ...lower, latest: {
-        ...lower.latest, allocationContextSignature: JSON.stringify([rosterSignature, [['heater', 'main']]]),
+        ...lower.latest, allocationContext: { ...current, kind: 'topology', higherClaims: [['heater', 'main']] },
       } },
     } };
     expect(source(earlier, settings, [device, lowerDevice]).read(NOW + 30_000, managedIds).kind).toBe('waiting');

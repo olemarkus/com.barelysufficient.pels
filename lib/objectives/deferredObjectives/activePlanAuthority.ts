@@ -1,3 +1,5 @@
+import { readStoredTaskAllocationContext } from './storedTaskAllocationContext';
+import { sameTaskAllocationContext } from './taskCapacityContext';
 import type { DeferredObjectiveActivePlanV1 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
@@ -136,7 +138,8 @@ function isGoalList(value: unknown): value is string[] {
   return Array.isArray(value) && value.length > 0 && value.every(isKey) && new Set(value).size === value.length;
 }
 
-function hasValidActions(actions: unknown[], goals: string[]): actions is DeviceAction[] {
+function hasValidActions(actions: unknown, goals: string[]): actions is DeviceAction[] {
+  if (!Array.isArray(actions)) return false;
   const bounds = goals.length > 1 ? goals.map(readActionGoal) : [];
   return bounds.every((goal) => goal !== undefined)
     && bounds.every((goal, index) => index === 0 || goal.id > bounds[index - 1]!.id)
@@ -193,8 +196,12 @@ export function readDeviceAuthority(
   if (!latest || plan.pending || !plan.commitment || !isUnknownRecord(raw)
     || raw.version !== 1 || raw.deviceId !== plan.deviceId
     || raw.revision !== latest.revision || raw.revisedAtMs !== latest.revisedAtMs
-    || !isKey(raw.context) || raw.context !== latest.allocationContextSignature
-    || !isGoalList(raw.goals) || !Array.isArray(raw.actions)) return undefined;
+    || !isGoalList(raw.goals)) return undefined;
+  const { allocationContext: context } = latest;
+  const savedContext = readStoredTaskAllocationContext(raw.context);
+  if (context?.kind !== 'revision' || !sameTaskAllocationContext(context, savedContext)) {
+    return undefined;
+  }
   const { goals, actions } = raw;
   if (!hasValidActions(actions, goals) || !matchesSchedule(actions, latest, plan.deadlineAtMs)) return undefined;
   const userProjection = readUserProjection(raw.userProjection, goals, actions);
@@ -202,6 +209,6 @@ export function readDeviceAuthority(
   const optimality = readOptimality(raw.optimality);
   return {
     version: 1, deviceId: plan.deviceId, revision: latest.revision, revisedAtMs: latest.revisedAtMs,
-    context: raw.context, goals, actions, optimality, userProjection, preparationProjections,
+    context, goals, actions, optimality, userProjection, preparationProjections,
   };
 }

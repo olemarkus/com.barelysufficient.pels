@@ -1,3 +1,4 @@
+import type { PowerLimitSettings } from './capacitySettings.js';
 import type { DeferredObjectiveRoster } from './deferredObjectiveSettings.js';
 import type { DeferredObjectivePreparationOrigin, DeferredObjectiveSettingsKind } from './deferredObjectiveSettings.js';
 // Type-only file: runtime code must not value-import contracts per the
@@ -140,6 +141,44 @@ export type DeferredObjectiveChargingContinuity = {
   priceUnit: string;
 };
 
+/** Configured capacity policy used by an allocation. Measured peaks are live observations. */
+export type TaskCapacityContext = Readonly<Pick<PowerLimitSettings,
+  'capacityEnabled' | 'limitKw' | 'marginKw' | 'periodMinutes' | 'gridImportLimitKw'
+>> & {
+  readonly monthlyChoice: NonNullable<PowerLimitSettings['monthlyCapacityChoice']> | null;
+  readonly tariffFingerprint: string | null;
+};
+
+export type TaskAllocationRosterEntry = Readonly<{
+  deviceId: string;
+  priority: number;
+  objectiveSignature: string;
+  groupedGoalKeys: readonly string[] | null;
+  usableEvBatteryKWh: number | null;
+}>;
+
+export type TaskAllocationRevisionClaim = readonly [
+  deviceId: string, objectiveSignature: string | null, revision: number | null, revisedAtMs: number | null,
+];
+
+export type TaskAllocationTopologyClaim = readonly [deviceId: string, topologyKey: string];
+
+type TaskAllocationPrefix = Readonly<{
+  operating: readonly [generation: number, nativePriceRevision: string | null] | null;
+  capacity: TaskCapacityContext | null;
+  roster: readonly TaskAllocationRosterEntry[];
+}>;
+
+export type TaskAllocationRevisionContext = TaskAllocationPrefix & Readonly<{
+  kind: 'revision';
+  higherClaims: readonly TaskAllocationRevisionClaim[];
+}>;
+
+export type TaskAllocationContext = TaskAllocationRevisionContext
+  | (TaskAllocationPrefix & Readonly<{ kind: 'topology'; higherClaims: readonly TaskAllocationTopologyClaim[] }>)
+  // Legacy review markers preserve the departure-tail policy read, never authority.
+  | Readonly<{ kind: 'reviewed'; capacity: TaskCapacityContext | null }>;
+
 export type DeferredObjectiveActivePlanRevisionV1 = {
   revision: number;
   revisedAtMs: number;
@@ -236,10 +275,9 @@ export type DeferredObjectiveActivePlanRevisionV1 = {
   // the planner actually used. Optional on the same condition as
   // `planningSpeedKw`: no resolvable speed means no duration to format.
   estimatedDurationText?: string;
-  // Stable signature of the smart-task prefix, order, objective settings, and
-  // higher-task claim topology used for this allocation. A mismatch forces an
-  // immediate coordinated replan; ordinary higher-task energy/rate drift on an
-  // unchanged set of claimed intervals still obeys the hourly settle gate.
+  /** The priority prefix and policy that authorized this allocation. */
+  allocationContext?: TaskAllocationContext;
+  /** Read-only migration input for plans written before typed context. */
   allocationContextSignature?: string;
   /** Identity still valid for lower tasks when this revision frees or takes only unused room. */
   lowerPriorityContext?: { revision: number; revisedAtMs: number };

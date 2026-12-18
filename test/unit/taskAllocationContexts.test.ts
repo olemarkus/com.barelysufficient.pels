@@ -1,112 +1,99 @@
-import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { buildObjectiveSignatureForEntry } from '../../lib/objectives/deferredObjectives/activePlanSignature';
+import { planningGoalKey } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import {
   withTaskAllocationContexts, type OrderedDeferredObjective,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
-import { resolveObjectiveProgressDirectionRead, type ObjectiveDeviceInput } from '../../lib/objectives/types';
-import { matchesTaskCapacityContext, taskCapacityFingerprint } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
+import { readStoredTaskAllocationContext } from '../../lib/objectives/deferredObjectives/storedTaskAllocationContext';
+import {
+  matchesTaskCapacityContext, sameTaskAllocationContext, taskCapacityContext,
+} from '../../lib/objectives/deferredObjectives/taskCapacityContext';
+import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
+import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { partialDouble } from '../helpers/partialDouble';
 
-// The previous full-prefix serialization is deliberately independent of the
-// incremental implementation: these strings are persisted compatibility keys.
-const oldRosterSignature = (entries: readonly OrderedDeferredObjective[]): string => JSON.stringify(
-  entries.map((entry) => [entry.deviceId, entry.priority, buildObjectiveSignatureForEntry(
-    entry.objective,
-    resolveObjectiveProgressDirectionRead({
-      objectiveKind: entry.objective.kind, thermalDirection: entry.device?.thermalDirection ?? 'unknown',
-    }),
-  )]),
-);
-const oldPlanningContext = (
-  prefix: readonly OrderedDeferredObjective[], plans: DeferredObjectiveActivePlansV2,
-): string => JSON.stringify([
-  oldRosterSignature(prefix),
-  prefix.slice(0, -1).map(({ deviceId }) => {
-    const plan = plans.plansByDeviceId[deviceId];
-    return [deviceId, plan?.objectiveSignature, plan?.latest?.revision, plan?.latest?.revisedAtMs];
-  }),
-]);
+const noPlans: DeferredObjectiveActivePlansV2 = { version: 2, plansByDeviceId: {} };
+const tariff = {
+  ...capacityOnlyPowerLimits(9),
+  monthlyCapacityChoice: { startsAtMs: 1_800_000_000_000, endsAtMs: 1_810_000_000_000, limitKw: 7 },
+  tariffSchedule: { at: () => 3, transitions: () => [], fingerprint: 'tariff"\\calendar' },
+};
+const task: OrderedDeferredObjective = {
+  deviceId: 'ev"\\line', priority: 1, reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
+  objective: { enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 70, deadlineAtMs: 1_800_000_000_000 },
+};
 
 it('preserves empty allocation contexts', () => {
-  const plans: DeferredObjectiveActivePlansV2 = { version: 2, plansByDeviceId: {} };
-  expect(withTaskAllocationContexts([], plans)).toEqual([]);
+  expect(withTaskAllocationContexts([], noPlans)).toEqual([]);
 });
 
-it('preserves every persisted prefix byte for randomized task and revision sets', () => {
-  let seed = 0x3127;
-  const random = (bound: number): number => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed % bound;
-  };
-  const escaped = ['plain', 'quote"', 'back\\slash', 'line\nfeed', 'tab\t', 'surrogate\ud800', 'unicode🌡'];
-  for (let trial = 0; trial < 160; trial += 1) {
-    const ordered = Array.from({ length: 1 + random(35) }, (_, index): OrderedDeferredObjective => {
-      const deviceId = `${index}-${escaped[random(escaped.length)]}`;
-      const common = { enabled: true, enforcement: 'soft' as const, deadlineAtMs: 1_800_000_000_000 + random(100000) };
-      const kind = random(3);
-      let objective: DeferredObjectiveSettingsEntry;
-      if (kind === 0) {
-        objective = { ...common, kind: 'energy', targetEnergyKWh: random(100) / 10 + 0.1 };
-      } else if (kind === 1) {
-        objective = { ...common, kind: 'temperature', targetTemperatureC: random(50) + 20 };
-      } else {
-        objective = { ...common, kind: 'ev_soc', targetPercent: random(99) + 1 };
+it('hydrates each optional legacy slot to the exact current context', () => {
+  for (const operating of [[], [[2, 'price"']]]) {
+    for (const capacity of [[], [['tariff_capacity', JSON.stringify([
+      true, 9, tariff.marginKw, tariff.periodMinutes, null,
+      tariff.monthlyCapacityChoice.startsAtMs, tariff.monthlyCapacityChoice.endsAtMs,
+      tariff.monthlyCapacityChoice.limitKw, tariff.tariffSchedule.fingerprint,
+    ])]]]) {
+      for (const grouped of [false, true]) {
+        for (const battery of [undefined, 74]) {
+          const contextual = {
+            ...task,
+            groupedGoals: grouped ? [task.objective] : undefined,
+            device: partialDouble<ObjectiveDeviceInput>({ id: task.deviceId, usableEvBatteryKWh: battery }),
+          };
+          const current = withTaskAllocationContexts([contextual], noPlans,
+            operating.length ? 2 : 0, 'price"', capacity.length ? tariff : undefined)[0]!.allocationContext;
+          const legacy = JSON.stringify([JSON.stringify([
+            ...operating, ...capacity, [
+              task.deviceId, task.priority, buildObjectiveSignatureForEntry(task.objective, 'increasing'),
+              ...(grouped ? [[planningGoalKey(task.objective)]] : []),
+              ...(battery === undefined ? [] : [battery]),
+            ],
+          ]), []]);
+          const restored = readStoredTaskAllocationContext(legacy);
+          expect(sameTaskAllocationContext(restored, current)).toBe(true);
+          const reviewed = readStoredTaskAllocationContext(JSON.stringify(['reviewed', legacy]));
+          expect(reviewed).toEqual({ kind: 'reviewed', capacity: current.capacity });
+          expect(sameTaskAllocationContext(reviewed, current)).toBe(false);
+        }
       }
-      const direction = (['heating', 'cooling'] as const)[random(2)];
-      return {
-        deviceId, priority: index + 1, objective, reservationEligible: random(2) === 0,
-        higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
-        ...(random(3) === 0 ? {} : { device: partialDouble<ObjectiveDeviceInput>({
-          id: deviceId, thermalDirection: direction,
-        }) }),
-      };
-    });
-    const plans: DeferredObjectiveActivePlansV2 = {
-      version: 2,
-      plansByDeviceId: Object.fromEntries(ordered.flatMap((task) => {
-        if (random(3) === 0) return [];
-        return [[task.deviceId, partialDouble<DeferredObjectiveActivePlansV2['plansByDeviceId'][string]>({
-          objectiveSignature: `${escaped[random(escaped.length)]}-${random(20)}`,
-          ...(random(4) === 0 ? {} : { latest: partialDouble<
-            DeferredObjectiveActivePlansV2['plansByDeviceId'][string]['latest']
-          >({ revision: random(500), revisedAtMs: 1_800_000_000_000 + random(50000) }) }),
-        })]];
-      })),
-    };
-    withTaskAllocationContexts(ordered, plans).forEach((task, index) => {
-      const prefix = ordered.slice(0, index + 1);
-      expect(task.rosterSignature).toBe(oldRosterSignature(prefix));
-      expect(task.planningContextSignature).toBe(oldPlanningContext(prefix, plans));
-    });
+    }
   }
 });
 
-it('serializes tariff and operating mode context together without losing escaping or legacy compatibility', () => {
-  const plans: DeferredObjectiveActivePlansV2 = { version: 2, plansByDeviceId: {} };
-  const ordered: OrderedDeferredObjective[] = [{
-    deviceId: 'heater"\\line', priority: 1, reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
-    objective: { enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 1, deadlineAtMs: 1_800_000_000_000 },
-  }];
-  const ordinary = capacityOnlyPowerLimits(9);
-  const tariff = {
-    ...ordinary, tariffSchedule: { at: () => 3, transitions: () => [], fingerprint: 'tariff"\\calendar' },
-  };
-  const contextual = withTaskAllocationContexts(ordered, plans, 1, 'price"', tariff)[0];
-  if (!contextual) throw new Error('Expected task context');
-  expect(JSON.parse(contextual.planningContextSignature)[0]).toBe(contextual.rosterSignature);
-  expect(matchesTaskCapacityContext(contextual.planningContextSignature, tariff)).toBe(true);
-  expect(matchesTaskCapacityContext(JSON.stringify(['reviewed', contextual.planningContextSignature]), tariff)).toBe(true);
-  expect(matchesTaskCapacityContext(contextual.planningContextSignature, ordinary)).toBe(false);
-  expect(matchesTaskCapacityContext(oldPlanningContext(ordered, plans), ordinary)).toBe(false);
-  expect(matchesTaskCapacityContext(oldPlanningContext(ordered, plans), tariff)).toBe(false);
+it('retains the lower-priority identity of a revision that used spare room', () => {
+  const lower = { ...task, deviceId: 'lower', priority: 2 };
+  const make = (revision: number, lowerPriorityContext?: { revision: number; revisedAtMs: number }) => (
+    withTaskAllocationContexts([task, lower], { version: 2, plansByDeviceId: {
+      [task.deviceId]: partialDouble<DeferredObjectiveActivePlansV2['plansByDeviceId'][string]>({
+        objectiveSignature: 'held',
+        latest: partialDouble<NonNullable<DeferredObjectiveActivePlansV2['plansByDeviceId'][string]['latest']>>({
+          revision, revisedAtMs: revision * 1_000, lowerPriorityContext,
+        }),
+      }),
+    } })[1]!.allocationContext
+  );
+  expect(make(1).higherClaims).toEqual([[task.deviceId, 'held', 1, 1_000]]);
+  expect(sameTaskAllocationContext(make(1), make(2, { revision: 1, revisedAtMs: 1_000 }))).toBe(true);
+  expect(sameTaskAllocationContext(make(1), make(2))).toBe(false);
 });
 
-it('tracks configured static power limits independently of measured monthly peaks', () => {
+it('uses dated capacity policy and keeps a measured peak outside the context', () => {
   const limits = capacityOnlyPowerLimits(9);
-  const base = taskCapacityFingerprint(limits);
-  expect(taskCapacityFingerprint({ ...limits, limitKw: 8 })).not.toBe(base);
-  expect(taskCapacityFingerprint({ ...limits, marginKw: 0.75 })).not.toBe(base);
-  expect(taskCapacityFingerprint({ ...limits, monthPeak: { limitKw: 11, endsAtMs: 2000 } })).toBe(base);
+  const contextual = withTaskAllocationContexts([task], noPlans, 0, undefined, tariff)[0]!.allocationContext;
+  expect(matchesTaskCapacityContext(contextual, tariff)).toBe(true);
+  expect(matchesTaskCapacityContext(contextual, limits)).toBe(false);
+  expect(matchesTaskCapacityContext(undefined, limits)).toBe(false);
+  const base = taskCapacityContext(limits);
+  expect(taskCapacityContext({ ...limits, limitKw: 8 })).not.toEqual(base);
+  expect(taskCapacityContext({ ...limits, marginKw: 0.75 })).not.toEqual(base);
+  expect(taskCapacityContext({ ...limits, monthPeak: { limitKw: 11, endsAtMs: 2000 } })).toEqual(base);
+});
+
+it('rejects ambiguous legacy membership rather than guessing an authority', () => {
+  const roster = JSON.stringify([['heater', 1, 'goal', 1, ['other']]]);
+  expect(readStoredTaskAllocationContext(JSON.stringify([roster, []]))).toBeUndefined();
+  const validRoster = JSON.stringify([['heater', 1, 'goal']]);
+  expect(readStoredTaskAllocationContext(JSON.stringify([validRoster, [['other', 'main']]]))?.kind).toBe('topology');
+  expect(readStoredTaskAllocationContext(JSON.stringify([validRoster, [['other', 'goal', 1]]]))).toBeUndefined();
 });

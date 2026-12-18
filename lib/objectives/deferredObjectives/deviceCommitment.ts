@@ -1,6 +1,7 @@
+import { sameTaskAllocationContext } from './taskCapacityContext';
 import type {
   DeferredObjectiveActivePlanV1, DeferredObjectiveActivePlansV2, DeferredObjectiveActivePlanRevisionV1,
-  DeferredObjectivePlanInterval,
+  DeferredObjectivePlanInterval, TaskAllocationRevisionContext,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import type { WitnessOptimality } from './jointWitnessOptimization';
@@ -26,7 +27,7 @@ export type DeviceAction = {
 };
 
 export type DeviceAllocation = {
-  context: string;
+  context: TaskAllocationRevisionContext;
   goals: readonly string[];
   actions: readonly DeviceAction[];
   optimality?: WitnessOptimality;
@@ -86,7 +87,9 @@ export function planningGoalKey(goal: StoredObjectiveEntry): string {
 
 /** A singleton allocation already is the independent witness for its one goal. */
 export function singletonAllocation(
-  goal: StoredObjectiveEntry, context: string, buckets: readonly DeferredObjectivePlannedBucket[],
+  goal: StoredObjectiveEntry,
+  context: TaskAllocationRevisionContext,
+  buckets: readonly DeferredObjectivePlannedBucket[],
 ): DeviceAllocation | undefined {
   const actions = buckets.filter((bucket) => bucket.booked).map((bucket): DeviceAction | undefined => {
     const plannedKWh = bucket.plannedUsefulEnergyKWh;
@@ -136,13 +139,13 @@ export type DeviceCommitment =
 
 /** A missing live ladder can retain a known bound. A contradictory rung cannot. */
 export function resolveDeviceCommitment(
-  plan: RecordedDevicePlan | undefined, goals: readonly string[], context: string,
+  plan: RecordedDevicePlan | undefined, goals: readonly string[], context: TaskAllocationRevisionContext,
   steps: readonly DeferredObjectiveStep[],
 ): DeviceCommitment {
   if (!plan?.latest || plan.pending) return { kind: 'absent' };
   const { latest, authority } = plan;
-  if (!authority || !plan.commitment || authority.context !== context
-    || latest.allocationContextSignature !== context
+  if (!authority || !plan.commitment || !sameTaskAllocationContext(authority.context, context)
+    || !sameTaskAllocationContext(latest.allocationContext, authority.context)
     || authority.revision !== latest.revision || authority.revisedAtMs !== latest.revisedAtMs
     || authority.deviceId !== plan.deviceId || authority.goals.length !== goals.length
     || authority.goals.some((key, index) => key !== goals[index])) return { kind: 'waiting' };
@@ -153,7 +156,8 @@ export function resolveDeviceCommitment(
 }
 
 export function sameDeviceAllocation(held: DevicePlanAuthority | undefined, allocation: DeviceAllocation): boolean {
-  return held !== undefined && held.context === allocation.context && held.optimality === allocation.optimality
+  return held !== undefined && sameTaskAllocationContext(held.context, allocation.context)
+    && held.optimality === allocation.optimality
     && JSON.stringify(held.goals) === JSON.stringify(allocation.goals)
     && JSON.stringify(held.actions) === JSON.stringify(allocation.actions);
 }

@@ -1,3 +1,4 @@
+import { sameTaskAllocationContext } from './taskCapacityContext';
 import type { TaskEvaluation } from './taskEvaluation';
 import type {
   DeferredObjectivePlanInterval,
@@ -367,7 +368,7 @@ export const resolveCoordinatedScheduleUpdate = (
   const coordinatedAllocationChanged = !sameAdmissionAllocation(latest.hours, effectiveHours)
     || ((diag.allocation !== undefined || diag.replaceCommitment === true) && priorityAllocationChanged);
   const metadataDriftedWithinSchedule = !scheduleChanged && [
-    latest.allocationContextSignature !== diag.allocationContextSignature,
+    !sameTaskAllocationContext(latest.allocationContext, diag.allocationContext),
     coordinatedAllocationChanged,
     metadataDrifted,
   ].includes(true);
