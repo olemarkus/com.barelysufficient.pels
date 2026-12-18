@@ -16,9 +16,9 @@ Pausing mode schedules also pauses preparation.
 Preparation applies to managed heating devices in Main with standing command authority
 and saved targets in the relevant modes. A higher target creates a milestone at its
 mode change. Targets are normalized to the heater's supported range and step. A user
-Smart task takes precedence. If it replaces preparation, the heater stays out of the
-rest of that chain even if the user task ends first. A temperature override or
-manual hold takes precedence while active, and preparation can resume when it ends.
+Smart task on the same heater keeps its own goal and ranks first when both cannot be
+met. A temperature override or manual hold takes precedence while active, and
+preparation can resume when it ends.
 
 ## How heating is scheduled
 
@@ -57,8 +57,8 @@ The schedule still changes mode through the ordinary schedule action. When the a
 is resolved, PELS checks the actual mode and queues the next leg. The device follows
 ordinary current-mode control while it waits for that leg's first plan. The planner
 gives one device a fresh allocation per 30-second lifecycle tick, so several heaters
-can take several ticks to hand off. On restart PELS checks the schedule receipts, the
-actual mode and any user takeover before continuing. A schedule receipt prevents
+can take several ticks to hand off. On restart PELS checks the schedule receipts and
+the actual mode before continuing. A schedule receipt prevents
 replaying a mode action. While Smart tasks are paused because their stored tasks
 could not be imported at start, mode preparation pauses with them; the schedules
 still change mode.
