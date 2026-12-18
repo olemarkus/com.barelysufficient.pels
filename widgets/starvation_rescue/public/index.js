@@ -364,6 +364,7 @@
   var bookingStartMs = (interval) => interval.coversFromMs ?? interval.startsAtMs;
 
   // packages/shared-domain/src/smartTaskCopy/pendingReasons.ts
+  var SMART_TASK_TEMPERATURE_HOLD_WHY = "A temperature hold takes priority over this task.";
   var PENDING_REASON_MISSING_CAPACITY_COPY = "Learning energy use \u2014 PELS learns how much energy each degree takes from this device\u2019s power and temperature readings while it runs.";
   var SMART_TASK_DEVICE_UNMANAGED_WHY = "PELS isn\u2019t managing this device.";
   var SMART_TASK_DEVICE_UNMANAGED_RECOURSE = "Turn on Managed by PELS in Setup to resume this task.";
@@ -588,6 +589,7 @@
     unavailable: "Unavailable",
     paused_unplugged: "Paused \u2014 unplugged",
     paused_unmanaged: "Paused \u2014 not managed",
+    paused_temperature_hold: "Paused",
     paused_prices_off: "Paused \u2014 prices off",
     on_track: "On track",
     at_risk: "At risk",
@@ -599,6 +601,7 @@
     ...SMART_TASK_LIST_STATUS_LABELS,
     paused_unplugged: "Unplugged",
     paused_unmanaged: "Not managed",
+    paused_temperature_hold: "Temperature hold",
     paused_prices_off: "Prices off"
   };
   var resolveBuildingPlanChipTone = () => "info";
@@ -613,6 +616,7 @@
     unavailable: "warn",
     paused_unplugged: resolvePausedUnpluggedChipTone(),
     paused_unmanaged: resolvePausedUnmanagedChipTone(),
+    paused_temperature_hold: "warn",
     paused_prices_off: resolvePausedPricesOffChipTone(),
     on_track: "ok",
     at_risk: "warn",
@@ -635,6 +639,7 @@
     // Compressed widget label ('Not managed') for the same double-em-dash reason
     // as paused_unplugged — the full chip label carries its own em-dash.
     paused_unmanaged: SMART_TASK_WIDGET_STATUS_LABELS.paused_unmanaged,
+    paused_temperature_hold: null,
     paused_prices_off: SMART_TASK_WIDGET_STATUS_LABELS.paused_prices_off,
     on_track: null,
     at_risk: SMART_TASK_LIST_STATUS_LABELS.at_risk,
@@ -659,6 +664,12 @@
   var separateMeterUnavailableResolver = () => ({
     headline: SMART_TASK_BANNER_UNAVAILABLE_TITLE,
     body: SMART_TASK_SUB_HOME_UNAVAILABLE,
+    headlineReason: null,
+    recourse: null
+  });
+  var temperatureHoldResolver = () => ({
+    headline: "Smart task paused",
+    body: SMART_TASK_TEMPERATURE_HOLD_WHY,
     headlineReason: null,
     recourse: null
   });
@@ -796,6 +807,7 @@
     queued: "On track",
     unavailable: SMART_TASK_LIST_STATUS_LABELS.unavailable,
     // Reachable on any kind: the owner can stop managing a heater too.
+    paused_temperature_hold: SMART_TASK_LIST_STATUS_LABELS.paused_temperature_hold,
     paused_unmanaged: SMART_TASK_LIST_STATUS_LABELS.paused_unmanaged,
     // Kind-agnostic too: Respond to prices is one switch for the home.
     paused_prices_off: SMART_TASK_LIST_STATUS_LABELS.paused_prices_off,
@@ -856,6 +868,7 @@
         // so a future diagnostic can't leak EV-specific copy onto a heater.
         device_in_sub_home: separateMeterUnavailableResolver,
         device_unmanaged: deviceUnmanagedResolver,
+        temperature_hold: temperatureHoldResolver,
         // Cold-start `missing_capacity` collapses to a single user-facing line —
         // headline + metaLine combined parse as `PENDING_REASON_MISSING_CAPACITY_COPY`
         // ("Learning energy use — PELS learns how much energy each degree takes …").
@@ -937,7 +950,8 @@
         }),
         missing_capacity: EV_DEVICE_DATA_MISSING,
         device_in_sub_home: separateMeterUnavailableResolver,
-        device_unmanaged: deviceUnmanagedResolver
+        device_unmanaged: deviceUnmanagedResolver,
+        temperature_hold: temperatureHoldResolver
       },
       unavailableByReason: {
         no_current_reading: {
@@ -992,7 +1006,8 @@
         invalid_session: ENERGY_DEVICE_DATA_MISSING,
         missing_capacity: ENERGY_DEVICE_DATA_MISSING,
         device_in_sub_home: separateMeterUnavailableResolver,
-        device_unmanaged: deviceUnmanagedResolver
+        device_unmanaged: deviceUnmanagedResolver,
+        temperature_hold: temperatureHoldResolver
       },
       unavailableByReason: {
         no_current_reading: {
