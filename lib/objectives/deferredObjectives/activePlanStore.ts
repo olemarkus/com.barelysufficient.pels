@@ -53,17 +53,13 @@ const envelopeOf = (
 
 /** One row's plan, through the recorder's normaliser; `undefined` when it holds none for its key. */
 const acceptRow = (value: unknown, deviceId: string): StoredActivePlan | undefined => {
-  if (!isUnknownRecord(value)) return undefined;
-  // Rows written before interval scheduling were bare hourly plans. Only
-  // that known legacy shape may acquire an hourly end during normalization.
-  const version = 'version' in value ? value.version : 1;
-  if (version !== 1 && version !== DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION) return undefined;
+  if (!isUnknownRecord(value) || value.version !== DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION) return undefined;
   const plan = normalizeDeferredObjectiveActivePlans({
-    version,
-    plansByDeviceId: { [deviceId]: 'version' in value ? value.plan : value },
+    version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
+    plansByDeviceId: { [deviceId]: value.plan },
   }).plansByDeviceId[deviceId];
   if (!plan || plan.deviceId !== deviceId) return undefined;
-  const authority = version === 2 ? readDeviceAuthority(value.authority, plan) : undefined;
+  const authority = readDeviceAuthority(value.authority, plan);
   return { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION, plan, ...(authority ? { authority } : {}) };
 };
 

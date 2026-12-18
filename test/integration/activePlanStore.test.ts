@@ -58,7 +58,7 @@ const legacyHourlyPlans = () => {
   const plan = bookedPlans().plansByDeviceId.heater!;
   const { endsAtMs: _endsAtMs, ...hour } = plan.latest!.hours[0]!;
   const revision = { ...plan.latest!, hours: [hour] };
-  return { version: 1, plansByDeviceId: { heater: {
+  return { version: 2, plansByDeviceId: { heater: {
     ...plan, original: revision, latest: revision, history: [revision],
     commitment: { committedAtMs: HOUR_MS, hours: [hour] },
   } } };
@@ -112,21 +112,6 @@ describe('activePlanStore', () => {
     expect(restarted.getActivePlansSnapshot()).toEqual(first.getActivePlansSnapshot());
   });
 
-  it('migrates a bare hourly SQL row across every saved revision and commitment', () => {
-    const { db } = open();
-    const legacy = legacyHourlyPlans().plansByDeviceId.heater;
-    db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
-      .run('heater', JSON.stringify(legacy));
-    const snapshot = createActivePlanStore(db).read();
-    expect(snapshot?.version).toBe(2);
-    const plan = snapshot!.plansByDeviceId.heater!;
-    for (const hours of [plan.original!.hours, plan.latest!.hours, plan.history![0]!.hours, plan.commitment!.hours]) {
-      expect(hours[0]).toMatchObject({ startsAtMs: HOUR_MS, endsAtMs: HOUR_MS * 2,
-        coversFromMs: HOUR_MS + 300_000, plannedKWh: 0.5, plannedAdmissionPowerKw: 3 });
-    }
-    expect(plan.latest?.revision).toBe(3);
-  });
-
   it('persists versioned quarter bookings and preserves their exact spans after restart', () => {
     const { db, store } = open();
     const plans = bookedPlans();
@@ -176,13 +161,13 @@ describe('activePlanStore', () => {
       .toEqual(authority.actions);
   });
 
-  it('quarantines a malformed current row without inventing an hourly end or accepting a future version', () => {
+  it('quarantines a row without interval ends, a bare unversioned plan, and a future version', () => {
     const { db } = open();
     const legacy = legacyHourlyPlans().plansByDeviceId.heater;
-    db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
-      .run('heater', JSON.stringify({ version: 2, plan: legacy }));
-    db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
-      .run('future', JSON.stringify({ version: 999, plan: { ...legacy, deviceId: 'future' } }));
+    const insert = db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)');
+    insert.run('heater', JSON.stringify({ version: 2, plan: legacy }));
+    insert.run('bare', JSON.stringify({ ...bookedPlans().plansByDeviceId.heater, deviceId: 'bare' }));
+    insert.run('future', JSON.stringify({ version: 999, plan: { ...legacy, deviceId: 'future' } }));
     expect(createActivePlanStore(db).read()).toBeNull();
     const rows = db.prepare('SELECT COUNT(*) AS n FROM deferred_objective_active_plans').get() as { n: number };
     expect(rows.n).toBe(0);

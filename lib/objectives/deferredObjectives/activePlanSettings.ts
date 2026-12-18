@@ -348,27 +348,15 @@ const isOptionalCarChargeLimit = (value: unknown): boolean => {
   return isFiniteNumber(v.limitValue) && typeof v.reached === 'boolean';
 };
 
-// A plan as stored. One saved before `targetValue` carries its target in its
-// kind's own column instead — `targetTemperatureC` for a temperature task,
-// `targetPercent` for an EV task, the other `null` — which
-// `normalizeDeferredObjectiveActivePlans` moves to `targetValue` once.
-// The guard does not check the three target fields; `readStoredTargetValue`
-// reads them from the raw record, so they stay `unknown` here.
+// A plan as stored. The guard does not check the target, so it stays
+// `unknown` here and the load reads it.
 type StoredActivePlan = Omit<
   DeferredObjectiveActivePlanV1, 'targetValue' | 'liveCompletion' | 'preparation' | 'departureTail'
 > & {
   liveCompletion?: DeferredObjectiveActivePlanV1['liveCompletion'];
   targetValue?: unknown;
-  targetTemperatureC?: unknown;
-  targetPercent?: unknown;
   preparation?: unknown;
   departureTail?: unknown;
-};
-
-const readStoredTargetValue = (v: Record<string, unknown>): number | undefined => {
-  if (isFiniteNumber(v.targetValue)) return v.targetValue;
-  const legacy = v.objectiveKind === 'temperature' ? v.targetTemperatureC : v.targetPercent;
-  return v.objectiveKind !== 'energy' && isFiniteNumber(legacy) ? legacy : undefined;
 };
 
 const isOptionalPricePausePreviousStatus = (value: unknown): boolean => (
@@ -485,12 +473,11 @@ function resolveLoadedDepartureTail(
 }
 
 const toLoadedPlan = (plan: StoredActivePlan): DeferredObjectiveActivePlanV1 | undefined => {
-  const { authority: _untrusted, targetTemperatureC: _legacyC, targetPercent: _legacyPercent,
-    preparation: rawPreparation,
+  const { authority: _untrusted, preparation: rawPreparation,
     departureTail: rawDepartureTail, ...current } = plan as StoredActivePlan & { authority?: unknown };
   const departureTail = resolveLoadedDepartureTail(plan, rawDepartureTail);
-  const targetValue = readStoredTargetValue(plan);
-  if (targetValue === undefined) return undefined;
+  const { targetValue } = plan;
+  if (!isFiniteNumber(targetValue)) return undefined;
   const preparation = normalizeDeferredObjectivePreparationOrigin(rawPreparation);
   if (rawPreparation !== undefined && (!preparation || plan.objectiveKind !== 'temperature'
     || preparation.atMs !== plan.deadlineAtMs)) return undefined;

@@ -54,24 +54,23 @@ export function normalizeDeferredObjectiveActivePlansShape<TPlan, TEmpty>(
   // pseudo-deviceIds instead of degrading to `empty()`.
   if (!isUnknownRecord(raw)) return options.empty();
   const r = raw;
-  if (r.version !== 1 && r.version !== DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION) return options.empty();
+  if (r.version !== DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION) return options.empty();
   if (!isUnknownRecord(r.plansByDeviceId)) {
     return options.empty();
   }
   const entries = Object.entries(r.plansByDeviceId)
-    .map(([id, plan]) => [id, r.version === 1 ? migrateLegacyActivePlanIntervals(plan) : plan] as const)
-    .filter((entry): entry is readonly [string, TPlan] => options.isValidPlan(entry[1]));
+    .filter((entry): entry is [string, TPlan] => options.isValidPlan(entry[1]));
   return {
     version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
     plansByDeviceId: Object.fromEntries(entries),
   };
 }
 
-// Upgrade only known legacy envelopes. Unknown versions never acquire invented
-// interval ends. Values remain untrusted until the caller validates the result.
-// A legacy hour ends at the next hour or at the task's deadline, whichever is
-// first: legacy allocation clipped its last bucket to the deadline, and a live
-// plan's coverage ends there too.
+// A revision saved before interval scheduling holds hourly bookings without an
+// end; the plan history's older entries still do. Values remain untrusted until
+// the caller validates the result. A legacy hour ends at the next hour or at
+// the task's deadline, whichever is first: legacy allocation clipped its last
+// bucket to the deadline, and a live plan's coverage ends there too.
 export function migrateLegacyRevisionIntervals(raw: unknown, deadlineAtMs: unknown): unknown {
   if (!isUnknownRecord(raw) || !Array.isArray(raw.hours)) return raw;
   return {
@@ -90,16 +89,4 @@ function legacyIntervalEnd(startsAtMs: number, rawCoversFromMs: unknown, deadlin
   return typeof deadlineAtMs === 'number' && deadlineAtMs > coversFromMs && deadlineAtMs < hourEndMs
     ? deadlineAtMs
     : hourEndMs;
-}
-
-function migrateLegacyActivePlanIntervals(raw: unknown): unknown {
-  if (!isUnknownRecord(raw)) return raw;
-  const migrate = (revision: unknown): unknown => migrateLegacyRevisionIntervals(revision, raw.deadlineAtMs);
-  return {
-    ...raw,
-    ...(raw.commitment === undefined ? {} : { commitment: migrate(raw.commitment) }),
-    original: migrate(raw.original),
-    latest: migrate(raw.latest),
-    ...(Array.isArray(raw.history) ? { history: raw.history.map(migrate) } : {}),
-  };
 }
