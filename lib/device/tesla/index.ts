@@ -69,7 +69,7 @@ function chargingOverlay(
     kind: 'adapted',
     capabilities: [...new Set([...capabilities, ...derived])],
     capabilityObj: values,
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+    controlAdapter: { activationEnabled: true,
       activationOrder: 'current_before_start', binaryAxis: 'charging_activity', activityOffEvidence: 'other' },
     binaryTarget: { kind: 'capability', writeCapabilityId: 'charging_on',
       observationCapabilityId: 'evcharger_charging' },

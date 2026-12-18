@@ -219,7 +219,7 @@ describe('device manager support helpers', () => {
     expect(resolveCandidateCapabilities(
       { deviceClassKey: 'evcharger', deviceId: 'ev3', deviceLabel: 'EV 3' },
       { capabilities: ['target_power', 'measure_power'], controlAdapter: {
-        kind: 'capability_adapter', activationAvailable: true, activationRequired: false, activationEnabled: true,
+        activationAvailable: true, activationEnabled: true,
       } },
     )).toEqual({ targetCaps: [], hasPower: true });
     expect(logCapture.events).not.toContainEqual(expect.objectContaining({
@@ -519,8 +519,8 @@ describe('device manager support helpers', () => {
       id: 'ev-1',
       name: 'Charger',
       controlModel: 'stepped_load',
-      controlAdapter: { kind: 'capability_adapter', activationAvailable: false,
-        activationRequired: false, activationEnabled: true },
+      controlAdapter: { activationAvailable: false,
+        activationEnabled: true },
       targetPowerConfig: config,
       steppedLoadProfile: resolveEvTargetPowerConfirmedProfile(config, 5750),
       targets: [{ id: 'target_power', value: 5_750, unit: 'W' }],
@@ -537,8 +537,8 @@ describe('device manager support helpers', () => {
         id: 'ev-1',
         name: 'Charger',
         controlModel: 'stepped_load',
-        controlAdapter: { kind: 'capability_adapter', activationAvailable: false,
-          activationRequired: false, activationEnabled: true },
+        controlAdapter: { activationAvailable: false,
+          activationEnabled: true },
         targetPowerConfig: config,
         steppedLoadProfile: resolveEvTargetPowerConfirmedProfile(config, 5520),
         targets: [{ id: 'target_power', value: 5_520, unit: 'W' }],

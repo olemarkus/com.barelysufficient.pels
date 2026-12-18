@@ -183,7 +183,6 @@ export const revealDeviceDetailFocus = (focus: DeviceDetailFocus): void => {
     'control-model': document.getElementById('device-detail-power-control-row')?.hidden === false
       ? 'device-detail-power-control-mode' : 'device-detail-control-model',
     managed: 'device-detail-managed',
-    'native-control': 'device-detail-native-wiring',
     'temperature-policy': 'device-detail-temperature-control-disabled',
     'electrical-connection': 'device-detail-electrical-connection',
   };

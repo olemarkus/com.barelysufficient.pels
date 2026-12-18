@@ -70,7 +70,6 @@ function projectSteppedDeviceControl<T extends DeviceControlProjectionSource>(
       selectedStepId,
     }) },
     lastStepCommandIssuedAt: currentDesired?.lastIssuedAtMs,
-    stepCommandRetryCount: currentDesired?.retryCount,
     nextStepCommandRetryAtMs: currentDesired?.nextRetryAtMs,
     stepCommandStatus: currentDesired?.status ?? 'idle',
   };

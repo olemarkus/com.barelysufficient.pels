@@ -96,7 +96,7 @@ function chargerOverlay(
       target_power: { ...target, min: 0, max: Math.min(declaredMax, MAX_CURRENT_A * step), step,
         excludeMin: 0, excludeMax: MIN_CURRENT_A * step },
     },
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false,
+    controlAdapter: {
       activationAvailable: false, activationEnabled: true },
     binaryTarget: { kind: 'canonical' },
   };

@@ -45,7 +45,6 @@ export type RowDisabledReasons = {
 
 export type DeviceControlAvailabilityState = {
   supportsManage: boolean;
-  nativeWiringRequired: boolean;
   supportsPower: boolean;
   supportsTemperature: boolean;
   isManaged: boolean;
@@ -60,11 +59,9 @@ export type RowDisabledState = {
 export const getManagedDisabledReason = (
   isLoadingComplete: boolean,
   supportsManage: boolean,
-  nativeWiringRequired: boolean,
 ): string | null => {
   if (!isLoadingComplete) return 'Controls are available after device settings load.';
   if (!supportsManage) return DEVICE_POWER_SUPPORT_HINT;
-  if (nativeWiringRequired) return 'Managed requires built-in device control to be enabled in Homey.';
   return null;
 };
 
@@ -110,11 +107,7 @@ export const getRowDisabledReasons = (params: {
   const { isLoadingComplete, manageability, disabled } = params;
   return {
     managed: disabled.managed
-      ? getManagedDisabledReason(
-        isLoadingComplete,
-        manageability.supportsManage,
-        manageability.nativeWiringRequired,
-      )
+      ? getManagedDisabledReason(isLoadingComplete, manageability.supportsManage)
       : null,
     limit: disabled.limit
       ? getLimitDisabledReason({

@@ -5,7 +5,7 @@ import type { DeviceCapabilityMap } from '../../lib/device/managerControl';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
-const control = { kind: 'capability_adapter', activationRequired: false,
+const control = {
   activationAvailable: true, activationEnabled: true } as const;
 const stamp = '2026-11-06T08:00:00.000Z';
 const later = '2026-11-06T08:05:00.000Z';

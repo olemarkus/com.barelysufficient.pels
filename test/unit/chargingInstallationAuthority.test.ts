@@ -4,7 +4,7 @@ import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecorat
 import { buildPlanInputDevice } from '../utils/planTestUtils';
 
 const adapter = {
-  kind: 'capability_adapter' as const, activationRequired: false, activationEnabled: false,
+  activationEnabled: false,
   chargingInstallation: { id: 'installation', mainId: 'main', memberIds: ['main', 'second'] },
 };
 

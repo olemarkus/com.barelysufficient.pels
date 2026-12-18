@@ -647,8 +647,8 @@ describe('recommendation loading', () => {
   it('shows the global banner for disabled built-in control without Flow metadata', async () => {
     const recommendations = await loadSubject([device({
       controlAdapter: {
-        kind: 'capability_adapter', activationAvailable: true,
-        activationRequired: false, activationEnabled: false,
+        activationAvailable: true,
+        activationEnabled: false,
       },
     })]);
     getSetting.mockResolvedValue({});
@@ -667,8 +667,8 @@ describe('recommendation loading', () => {
       deviceClass: 'evcharger',
       isEvCharger: true,
       controlAdapter: {
-        kind: 'capability_adapter', activationAvailable: true,
-        activationRequired: false, activationEnabled: false,
+        activationAvailable: true,
+        activationEnabled: false,
       },
     })]);
     getSetting.mockResolvedValue({});
@@ -912,8 +912,8 @@ describe('recommendation loading', () => {
       available: true,
       flowConflict: { conflictingCapabilities: ['setDynamicChargerCurrent'], flowName: 'Elbillader' },
       controlAdapter: {
-        kind: 'capability_adapter', activationAvailable: true,
-        activationRequired: false, activationEnabled: false,
+        activationAvailable: true,
+        activationEnabled: false,
       },
     });
     const recommendations = await loadSubject([conflictedDevice]);
@@ -1302,9 +1302,7 @@ describe('recommendation loading', () => {
       flowName: 'Elbillader',
     };
     const controlAdapter = {
-      kind: 'capability_adapter' as const,
       activationAvailable: true,
-      activationRequired: false,
       activationEnabled: true,
     };
     const firstDevice = device({ available: true, flowConflict, controlAdapter });
@@ -1401,8 +1399,8 @@ describe('recommendation loading', () => {
       available: true,
       flowConflict: { conflictingCapabilities: ['setDynamicChargerCurrent'], flowName: 'Elbillader' },
       controlAdapter: {
-        kind: 'capability_adapter', activationAvailable: true,
-        activationRequired: false, activationEnabled: true,
+        activationAvailable: true,
+        activationEnabled: true,
       },
     });
     const recommendations = await loadSubject([conflictedDevice]);

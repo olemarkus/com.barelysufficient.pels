@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
             id, name, measuredPowerKw, available: true, deviceClass: 'evcharger', isEvCharger: true,
             capabilities: ['evcharger_charging', 'measure_power'],
             binaryControllable: true, canSetControl: true, powerCapable: true, targets: [],
-            controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+            controlAdapter: { activationEnabled: true,
               chargingInstallation: installation },
           })),
           { id: 'heater', name: 'Hall heater', available: true, deviceType: 'temperature',

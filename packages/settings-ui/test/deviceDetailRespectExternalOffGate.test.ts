@@ -270,7 +270,7 @@ describe('device detail "Leave off until turned on again" gating', () => {
     isEvCharger: true,
     capabilities: ['evcharger_charging', 'evcharger_charging_state'],
     controlAdapter: {
-      kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+      activationEnabled: true,
       binaryAxis: 'charging_activity',
     },
   });

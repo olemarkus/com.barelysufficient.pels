@@ -84,7 +84,7 @@ function chargerOverlay(device: HomeyDeviceLike, capabilities: string[], values:
     },
     // A positive target changes only the limit. Prepare and observe that limit
     // before the switch opens a session, so an old limit cannot start it.
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false,
+    controlAdapter: {
       activationAvailable: false, activationEnabled: true, activationOrder: 'current_before_start' },
     binaryTarget: { kind: 'canonical' },
   };

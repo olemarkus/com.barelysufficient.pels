@@ -3397,8 +3397,6 @@ describe('periodic snapshot refresh scheduling', () => {
           deviceType: 'onoff',
           targets: [],
           controlAdapter: {
-            kind: 'capability_adapter',
-            activationRequired: false,
             activationEnabled: true,
           },
           managed: false,
@@ -3467,8 +3465,6 @@ describe('periodic snapshot refresh scheduling', () => {
           targets: [],
           binaryCapabilityId: 'evcharger_charging',
           controlAdapter: {
-            kind: 'capability_adapter',
-            activationRequired: false,
             activationEnabled: false,
           },
           managed: true,
@@ -3539,8 +3535,6 @@ describe('periodic snapshot refresh scheduling', () => {
           targets: [],
           binaryCapabilityId: 'evcharger_charging',
           controlAdapter: {
-            kind: 'capability_adapter',
-            activationRequired: false,
             activationEnabled: true,
           },
           managed: true,

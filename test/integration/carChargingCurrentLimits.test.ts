@@ -302,8 +302,8 @@ describe('car charging current limits', () => {
     const snapshot = {
       ...charger(), automaticPowerControl: { mode: 'manual' as const, profile: physical },
       evChargingState: 'plugged_in_charging' as const, capabilities: ['target_charger_current'],
-      controlAdapter: { kind: 'capability_adapter' as const, activationAvailable: true,
-        activationRequired: false, activationEnabled: true },
+      controlAdapter: { activationAvailable: true,
+        activationEnabled: true },
     };
     runtime.snapshots.replaceSnapshot([snapshot]);
     runtime.configurations.set(snapshot);
@@ -319,8 +319,8 @@ describe('car charging current limits', () => {
     const snapshot = {
       ...charger(), evChargingState: 'plugged_in_charging' as const,
       capabilities: ['target_charger_current'],
-      controlAdapter: { kind: 'capability_adapter' as const, activationAvailable: true,
-        activationRequired: false, activationEnabled: true },
+      controlAdapter: { activationAvailable: true,
+        activationEnabled: true },
     };
     runtime.links.set('charger', associated('a'));
     const write = resolveEaseeSwitchWrite(runtime.owner.projectSwitchSnapshot(snapshot), true);

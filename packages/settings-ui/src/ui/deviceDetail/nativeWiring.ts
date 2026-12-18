@@ -8,15 +8,12 @@ import {
   deviceDetailFlowConflictNotice,
   deviceDetailFlowConflictTitle,
   deviceDetailNativeWiring,
-  deviceDetailNativeWiringNotice,
-  deviceDetailNativeWiringNoticeAction,
   deviceDetailNativeWiringRow,
   deviceDetailSetupDisclosure,
 } from '../dom.ts';
 import { nativeWiringFlowConflictNotice } from './nativeWiringCopy.ts';
 import {
   isBuiltInControlChosen,
-  requiresNativeWiringForActivation,
   supportsNativeWiringActivation,
   type SettingsUiDeviceDetailItem,
 } from '../deviceUtils.ts';
@@ -62,15 +59,9 @@ const syncFlowConflictNotice = (
   return true;
 };
 
-const syncNativeWiringRequirementSurfaces = (required: boolean) => {
-  if (deviceDetailNativeWiringNotice) {
-    deviceDetailNativeWiringNotice.hidden = !required;
-  }
-};
-
-// Auto-expand the Setup disclosure once per device when it holds a notice the
-// user needs to see (activation required, or a flow conflict — both render
-// inside the collapsed `<details>`). The per-device guard keeps refreshes from
+// Auto-expand the Setup disclosure once per device when it holds a Flow
+// conflict notice the user needs to see (it renders inside the collapsed
+// `<details>`). The per-device guard keeps refreshes from
 // fighting a manual re-close.
 const syncSetupAutoExpand = (device: SettingsUiDeviceDetailItem | null, shouldExpand: boolean) => {
   if (!shouldExpand) {
@@ -94,7 +85,6 @@ export const setDeviceDetailNativeWiringState = (device: SettingsUiDeviceDetailI
   );
   const nativeWiringSupported = supportsNativeWiringActivation(device);
   const builtInChosen = device ? isBuiltInControlChosen(device, state.nativeWiringMap) : false;
-  const nativeWiringRequiredAndMissing = requiresNativeWiringForActivation(device);
 
   if (deviceDetailNativeWiringRow) {
     deviceDetailNativeWiringRow.hidden = !nativeWiringSupported;
@@ -105,9 +95,7 @@ export const setDeviceDetailNativeWiringState = (device: SettingsUiDeviceDetailI
     deviceDetailNativeWiring.disabled = !nativeWiringSupported || nativeWiringSaveInProgress
       || (hasFlowConflict(device) && !builtInChosen);
   }
-  syncNativeWiringRequirementSurfaces(nativeWiringRequiredAndMissing);
-  const showsFlowConflict = syncFlowConflictNotice(device, builtInChosen);
-  syncSetupAutoExpand(device, nativeWiringRequiredAndMissing || showsFlowConflict);
+  syncSetupAutoExpand(device, syncFlowConflictNotice(device, builtInChosen));
 };
 
 export const updateCurrentDeviceNativeWiringSnapshot = (
@@ -117,7 +105,7 @@ export const updateCurrentDeviceNativeWiringSnapshot = (
   if (!device) return;
   const currentDevice = device;
 
-  if (currentDevice.controlAdapter?.kind === 'capability_adapter') {
+  if (currentDevice.controlAdapter) {
     currentDevice.controlAdapter = {
       ...currentDevice.controlAdapter,
       activationEnabled: nativeWiringEnabled,
@@ -182,17 +170,6 @@ export const initDeviceDetailNativeWiringHandler = (params: {
       nativeWiringSaveInProgress = false;
       refreshCurrentDeviceControlStates();
     }
-  });
-
-  deviceDetailNativeWiringNoticeAction?.addEventListener('click', () => {
-    // Explicit user request: always re-expand and reset the auto-expand
-    // tracker so the user-driven open survives subsequent state refreshes.
-    setupAutoExpandedForDeviceId = getCurrentDetailDeviceId();
-    expandSetupDisclosure();
-    if (!deviceDetailNativeWiringRow || deviceDetailNativeWiringRow.hidden) return;
-    // jsdom does not implement scrollIntoView; tolerate it.
-    deviceDetailNativeWiringRow.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-    deviceDetailNativeWiring?.focus?.();
   });
 
   deviceDetailFlowConflictCheck?.addEventListener('click', async () => {

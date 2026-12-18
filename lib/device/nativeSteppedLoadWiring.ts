@@ -281,9 +281,7 @@ export function buildNativeSteppedLoadControlAdapter(params: {
   activationAvailable?: boolean;
 }): DeviceControlAdapterSnapshot {
   return {
-    kind: 'capability_adapter',
     activationAvailable: params.activationAvailable ?? true,
-    activationRequired: false,
     activationEnabled: params.nativeWiringEnabled,
   };
 }

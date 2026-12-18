@@ -416,7 +416,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     const device = buildEvDevice({
       id: 'ev1', controllable: true, controlModel: 'binary_power', surplusTracking,
       controlAdapter: {
-        kind: 'capability_adapter', activationRequired: false, activationEnabled: false,
+        activationEnabled: false,
         chargingInstallation: { id: 'installation', mainId: 'ev2', memberIds: ['ev2', 'ev1'] },
       },
     });

@@ -362,7 +362,7 @@ describe('support report evidence capture', () => {
       // A one-phase car on a charger PELS plans on three phases.
       chargerPhaseCurrentsA: [8, 0, 0],
       controlAdapter: {
-        kind: 'capability_adapter', activationRequired: false, activationAvailable: true, activationEnabled: true,
+        activationAvailable: true, activationEnabled: true,
         currentControl: 'built_in',
       },
       binaryControl: { on: true }, evChargingState: 'plugged_in_charging',
@@ -559,7 +559,7 @@ describe('support report evidence capture', () => {
       ...deviceSnapshot(), password: 'device-secret', data: { key: 'raw-device-secret' },
       targets: [{ id: 'target_temperature', value: 22, unit: '°C', token: 'target-secret' }],
       controlAdapter: {
-        kind: 'capability_adapter' as const, activationRequired: true, activationEnabled: true,
+        activationEnabled: true,
         currentControl: 'built_in' as const, token: 'adapter-secret',
       },
     };

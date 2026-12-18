@@ -309,20 +309,6 @@ describe('device detail "Run on solar surplus" (dump-load) gating', () => {
     expect(dumpLoadRow()?.hidden).toBe(true);
   });
 
-  it('hides the row when the device still needs built-in control activation (canManageDevice gate)', async () => {
-    await openPanel({
-      hasManagedSolarDevice: true,
-      device: buildBinaryDevice({
-        controlAdapter: {
-          kind: 'capability_adapter',
-          activationRequired: true,
-          activationEnabled: false,
-        },
-      } as Partial<SettingsUiDeviceSnapshot>),
-    });
-    expect(dumpLoadRow()?.hidden).toBe(true);
-  });
-
   it('keeps the switch usable while the device has an active smart task', async () => {
     await openPanel({ hasManagedSolarDevice: true, device: buildBinaryDevice(), activeSmartTask: true });
     expect(dumpLoadRow()?.hidden).toBe(false);

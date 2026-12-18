@@ -174,7 +174,6 @@ describe('SteppedCommandStore', () => {
     const native = withDeviceConfiguration({
       ...legacy,
       controlAdapter: {
-        kind: 'capability_adapter' as const, activationRequired: false,
         activationEnabled: true, activationAvailable: true,
       },
     });

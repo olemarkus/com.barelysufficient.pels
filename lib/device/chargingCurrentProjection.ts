@@ -42,7 +42,7 @@ export function withInstallationControl(
   control: DeviceControlAdapterSnapshot | undefined, chargingInstallation: ChargingInstallation | undefined,
 ): DeviceControlAdapterSnapshot | undefined {
   return chargingInstallation ? {
-    kind: 'capability_adapter', activationRequired: false, activationEnabled: false,
+    activationEnabled: false,
     ...control, chargingInstallation,
   } : control;
 }
@@ -59,7 +59,7 @@ export function describeInstallationCurrent(
 export function withCurrentRoute(source: TransportDeviceSnapshot, builtIn: boolean): TransportDeviceSnapshot {
   if (builtIn) {
     return { ...source, controlAdapter: {
-      kind: 'capability_adapter', activationRequired: false, activationEnabled: false,
+      activationEnabled: false,
       ...source.controlAdapter, currentControl: 'built_in',
     } };
   }

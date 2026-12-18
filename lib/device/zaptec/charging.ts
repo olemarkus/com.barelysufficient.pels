@@ -195,8 +195,6 @@ export function applyNativeEvWiringOverlay(
       kind: 'adapted', capabilities, capabilityObj: withZaptecSessionState(device, capabilityObj),
       binaryTarget: { kind: 'canonical' },
       controlAdapter: {
-        kind: 'capability_adapter',
-        activationRequired: false,
         activationEnabled: false,
       },
     };
@@ -240,8 +238,6 @@ export function applyNativeEvWiringOverlay(
   return {
     kind: 'adapted', capabilities: nextCapabilities, capabilityObj: nextCapabilityObj,
     controlAdapter: {
-      kind: 'capability_adapter',
-      activationRequired: false,
       activationEnabled: true,
     },
     binaryTarget,

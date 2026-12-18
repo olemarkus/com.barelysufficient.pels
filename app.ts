@@ -539,7 +539,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     setFlowReportedCapabilities: (state) => { this.flowReportedCapabilities = state; },
     getDeviceManager: () => this.deviceManager,
     getDeviceConfiguration: () => this.deviceConfiguration.getAll(),
-    resolveManagedState: (deviceId) => this.resolveManagedState(deviceId),
     getSteppedLoadProfile: (deviceId) => this.deviceControlHelpers.getSteppedLoadProfile(deviceId),
     getExpectedPowerKwOverrides: () => this.expectedPowerKwOverrides,
     getLearnedPowerPeaks: () => this.lastKnownPowerKw,

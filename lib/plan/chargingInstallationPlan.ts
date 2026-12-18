@@ -95,7 +95,7 @@ function planSwitchOnlyInstallation(device: PlanInputDevice, members: readonly P
     steppedLoadProfile, selectedStepId: _selected, planningPowerKw: _planning, reportedStepId: _reported,
     desiredStepId: _desired, previousStepId: _previous, targetPowerClaimNeeded: _claim,
     lastStepCommandIssuedAt: _issued, nextStepCommandRetryAtMs: _nextRetry,
-    stepCommandStatus: _status, stepCommandRetryCount: _retries, ...base
+    stepCommandStatus: _status, ...base
   } = withoutInstallationDraw;
   const available = members.filter((member) => member.available);
   const draw = available.filter(isMeteredPlanDevice).map(({ currentDrawKw }) => currentDrawKw);

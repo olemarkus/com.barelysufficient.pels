@@ -25,7 +25,6 @@ import { isSteppedLoadControlModel } from './deviceKind.ts';
 import {
   isBuiltInControlChosen,
   isTemperatureDeviceWithoutOnOff,
-  requiresNativeWiringForActivation,
   supportsNativeWiringActivation,
   supportsPowerDevice,
   supportsTemperatureControlDevice,
@@ -386,7 +385,6 @@ export const resolveSmartTaskStartPolicyRecommendations = (
     || managedMap[device.id] !== true
     || device.binaryControllable !== true
     || !(supportsPowerDevice(device) || supportsTemperatureDevice(device))
-    || requiresNativeWiringForActivation(device)
     || controllableMap[device.id] === true
     || resolveDeviceStartPolicy(startPolicyMap, device.id) === 'pels_only') return [];
   return [{

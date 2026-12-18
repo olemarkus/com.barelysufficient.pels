@@ -11,7 +11,7 @@ export function currentBeforeStartOverlay(
     capabilities: [...new Set([...capabilities, ...derived])],
     capabilityObj,
     controlAdapter: {
-      kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+      activationEnabled: true,
       activationOrder: 'current_before_start',
     },
     binaryTarget: { kind: 'capability', writeCapabilityId, observationCapabilityId: 'evcharger_charging' },

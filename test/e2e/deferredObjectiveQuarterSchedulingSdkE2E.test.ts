@@ -87,8 +87,8 @@ const buildDevice = (
       },
     }),
     ...(charger.control === 'preheat' || charger.control === 'ladder_gap' ? {
-      controlAdapter: { kind: 'capability_adapter', currentControl: 'built_in',
-        activationRequired: false, activationEnabled: true },
+      controlAdapter: { currentControl: 'built_in',
+        activationEnabled: true },
     } : {}),
     ...(charger.control === 'ladder_gap' ? { steppedLadderMissing: true as const } : {}),
     ...(charger.automaticPhases ? { chargingPhaseControl: {

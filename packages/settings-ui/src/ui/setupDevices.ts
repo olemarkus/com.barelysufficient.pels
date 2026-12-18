@@ -19,7 +19,7 @@ import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDevic
 import type { SetupDeviceChoices } from './views/SetupJourney.tsx';
 import { DeviceSetupCandidates } from './views/DeviceSetupCandidates.tsx';
 import {
-  requiresNativeWiringForActivation, supportsTemperatureDevice, supportsPowerDevice, type SettingsUiDeviceListItem,
+  supportsTemperatureDevice, supportsPowerDevice, type SettingsUiDeviceListItem,
 } from './deviceUtils.ts';
 import { isEvChargerDevice, resolveDeviceDetailControlMode, resolveDeviceDetailKind } from './deviceKind.ts';
 import { resolveDeviceDetailControlState } from './deviceDetail/controlState.ts';
@@ -63,9 +63,6 @@ type SolarSetupPrerequisite = { hint: string; focus: DeviceDetailFocus };
 
 const solarSetupPrerequisite = (device: SettingsUiDeviceListItem): SolarSetupPrerequisite | null => {
   const control = resolveDeviceDetailControlState(device, device.id);
-  if (requiresNativeWiringForActivation(device)) {
-    return { hint: 'Turn on Use built-in device control in Setup.', focus: 'native-control' };
-  }
   if (!supportsPowerDevice(device)) return { hint: 'This device needs a power reading.', focus: 'top' };
   if (!control.isManaged) return { hint: 'Turn on Managed by PELS first.', focus: 'managed' };
   if (vehicleChargingConsentMissing(device.id)) {
@@ -145,7 +142,6 @@ const setupDeviceHint = (
   device: SettingsUiDeviceListItem,
   manageability: ReturnType<typeof resolveDeviceManageability>,
 ): string | null => {
-  if (manageability.nativeWiringRequired) return 'Enable device control in Setup.';
   // A battery is neither paused nor set to a temperature: say what its device page's Managed says.
   if (isHomeBatteryClassKey(device.deviceClass)) {
     return manageability.supportsPower ? resolveBatteryManagedHint() : BATTERY_WATCH_MANAGED_HINT;
@@ -176,7 +172,7 @@ export const readGuidedDeviceChoices = (devices: SettingsUiDeviceListItem[], fir
     const device = roster.get(entry.id);
     if (!device) return true;
     const manageability = resolveDeviceManageability(device);
-    if (manageability.isManaged || manageability.nativeWiringRequired) return false;
+    if (manageability.isManaged) return false;
     const offersMeterOrLastResort = entry.lastResortAvailable || hasMeteringSocketChoice(entry, true);
     if (needsHomeyEnergySetup(device) && !manageability.supportsTemperature
       && !readLastResortSetup(device.id) && offersMeterOrLastResort) return true;
@@ -257,8 +253,7 @@ const createGuidedManageAction = (
 const guidedManagedDisabledReason = (id: string): string | null => {
   const device = state.latestDevices.find((entry) => entry.id === id);
   if (!device) return 'PELS could not find this device in the refreshed device list.';
-  const { supportsManage, nativeWiringRequired } = resolveDeviceManageability(device);
-  return getManagedDisabledReason(state.initialLoadComplete, supportsManage, nativeWiringRequired);
+  return getManagedDisabledReason(state.initialLoadComplete, resolveDeviceManageability(device).supportsManage);
 };
 
 export const createGuidedSetupActions = (

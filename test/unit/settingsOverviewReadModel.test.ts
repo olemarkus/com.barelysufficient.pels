@@ -66,7 +66,7 @@ const observedTemperature = (currentTarget: number, currentTemperature: number) 
 });
 
 const adapterWithStatus = (status: AdapterUnavailableStatus): DeviceControlAdapterSnapshot => ({
-  kind: 'capability_adapter', activationEnabled: true, activationRequired: false, unavailableStatus: status,
+  activationEnabled: true, unavailableStatus: status,
 });
 
 describe('settingsOverviewReadModel', () => {
@@ -602,7 +602,7 @@ describe('settingsOverviewReadModel', () => {
     expect(unanswered(flowBacked)).toBe('Level change not confirmed — check the Flows that set and report the level');
 
     const builtIn = { ...flowBacked, controlAdapter: {
-      kind: 'capability_adapter' as const, activationRequired: false, activationEnabled: false,
+      activationEnabled: false,
       currentControl: 'built_in' as const,
     } };
     expect(unanswered(builtIn)).toBe('Level change not confirmed by the device');

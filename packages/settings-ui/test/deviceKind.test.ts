@@ -41,7 +41,7 @@ describe('resolveDeviceDetailKind', () => {
     const device = buildDevice({
       deviceClass: 'socket',
       deviceType: 'onoff',
-      controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true },
+      controlAdapter: { activationEnabled: true },
       isEvCharger: true,
     });
     expect(resolveDeviceDetailKind(device)).toBe('ev_charger');

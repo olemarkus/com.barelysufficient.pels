@@ -11,7 +11,6 @@ import {
   supportsPowerDevice,
   supportsTemperatureDevice,
   isGrayStateDevice,
-  requiresNativeWiringForActivation,
   type SettingsUiDeviceListItem,
 } from './deviceUtils.ts';
 import { PLAN_CARD_BUDGET_EXEMPT_CHIP_LABEL } from '../../../shared-domain/src/planCardGrammar.ts';
@@ -158,7 +157,6 @@ export const resolveDeviceManageability = (device: SettingsUiDeviceListItem) => 
       supportsTemperature: false,
       supportsPower: device.batteryControl === 'drivable',
       supportsManage: true,
-      nativeWiringRequired: false,
       canManage,
       isManaged: canManage && resolveManagedState(device.id),
     };
@@ -166,14 +164,12 @@ export const resolveDeviceManageability = (device: SettingsUiDeviceListItem) => 
   const supportsTemperature = supportsTemperatureDevice(device);
   const supportsPower = supportsPowerDevice(device);
   const supportsManage = supportsPower || supportsTemperature || device.binaryControllable;
-  const nativeWiringRequired = requiresNativeWiringForActivation(device);
-  const canManage = supportsManage && !nativeWiringRequired && !isDeviceReservedBySetup(device.id)
+  const canManage = supportsManage && !isDeviceReservedBySetup(device.id)
     && (resolveManagedState(device.id) || devicePowerSetupHint(device.id) === null);
   return {
     supportsTemperature,
     supportsPower,
     supportsManage,
-    nativeWiringRequired,
     canManage,
     isManaged: canManage && resolveManagedState(device.id),
   };

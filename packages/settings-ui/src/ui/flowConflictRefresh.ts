@@ -45,9 +45,7 @@ const hasValidControlAdapter = (
   if (value === undefined) return true;
   if (!isUnknownRecord(value)) return false;
   const adapter = value;
-  return adapter.kind === 'capability_adapter'
-    && typeof adapter.activationRequired === 'boolean'
-    && typeof adapter.activationEnabled === 'boolean'
+  return typeof adapter.activationEnabled === 'boolean'
     && (adapter.activationAvailable === undefined || typeof adapter.activationAvailable === 'boolean');
 };
 

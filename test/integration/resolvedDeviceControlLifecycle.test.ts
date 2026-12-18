@@ -847,10 +847,8 @@ describe('resolved device control composition and command lifecycle', () => {
     const stores = steppedStoresForTest();
     const snapshots = [baseSnapshot({
         controlAdapter: {
-          kind: 'capability_adapter',
           activationAvailable: true,
           activationEnabled: false,
-          activationRequired: false,
         },
         steppedLoadProfile: undefined,
         suggestedSteppedLoadProfile: steppedProfiles['dev-1'],

@@ -53,7 +53,7 @@ describe('OCPP Server charger', () => {
     const device = charger('3');
     expect(getDeviceAdapter(device).overlay(device, device.capabilities, standardDeviceAdapter.observation(device))).toMatchObject({
       kind: 'adapted', binaryTarget: { kind: 'canonical' },
-      controlAdapter: { kind: 'capability_adapter', activationOrder: 'current_before_start' },
+      controlAdapter: { activationOrder: 'current_before_start' },
     });
   });
 

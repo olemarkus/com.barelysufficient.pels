@@ -67,8 +67,7 @@ export const getStoredTargetPowerConfig = (deviceId: string) => state.deviceTarg
 
 export const isNativeSteppedLoadProfileActive = (device?: SettingsUiDeviceView | null): boolean => (
   (!device?.automaticPowerControl || isAutomaticPowerControlActive(device))
-  && device?.controlAdapter?.kind === 'capability_adapter'
-  && device.controlAdapter.activationEnabled === true
+  && device?.controlAdapter?.activationEnabled === true
   && device.suggestedSteppedLoadProfile !== undefined
 );
 

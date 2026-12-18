@@ -16,7 +16,7 @@ const unknownDevice = (plannedState: 'keep' | 'shed' = 'shed', currentDrawKw = 1
   plannedState, selectedStepId: 'low', desiredStepId: 'low', reportedStepId: undefined, currentDrawKw,
   plannedShedTargetKind: plannedState === 'shed' ? 'step' : undefined,
   shedAction: 'set_step', reason: { code: 'shortfall', shortfallKw: 9.7 },
-  controlAdapter: { kind: 'capability_adapter', activationEnabled: true, activationRequired: false,
+  controlAdapter: { activationEnabled: true,
     activationOrder: 'current_before_start' },
 });
 

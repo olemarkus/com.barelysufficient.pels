@@ -862,8 +862,8 @@ describe('previewDeferredObjectivePlan', () => {
     const ctx: PreviewContext = {
       device: {
         ...device,
-        controlAdapter: { kind: 'capability_adapter', currentControl: 'built_in',
-          activationRequired: false, activationEnabled: true },
+        controlAdapter: { currentControl: 'built_in',
+          activationEnabled: true },
         steppedLoadProfile: { steps: [
           { id: 'off', planningPowerW: 0, planningCurrentA: 0 },
           { id: '6a', planningPowerW: 1380, planningCurrentA: 6 },

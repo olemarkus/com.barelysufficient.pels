@@ -111,7 +111,7 @@ function smappeeOverlay(device: HomeyDeviceLike, capabilities: string[], values:
       ...derived.filter((id) => capabilityObj[id] !== undefined),
     ],
     capabilityObj,
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true },
+    controlAdapter: { activationEnabled: true },
     binaryTarget: { kind: 'capability', writeCapabilityId: MODE_CAPABILITY,
       observationCapabilityId: SWITCH_CAPABILITY },
   };

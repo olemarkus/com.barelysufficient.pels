@@ -45,7 +45,7 @@ describe('BuiltInControlFlowConflicts', () => {
   it('requires a native route or an explicit Flow choice while the first scan is unavailable', async () => {
     const device = {
       ...hoiaxCandidate('heater'), controlAdapter: {
-        kind: 'capability_adapter' as const, activationRequired: true, activationAvailable: true, activationEnabled: false,
+        activationAvailable: true, activationEnabled: false,
       },
     };
     const { app } = stubApp([device]);
@@ -63,7 +63,7 @@ describe('BuiltInControlFlowConflicts', () => {
     const deviceId = 'heater';
     const device = {
       ...hoiaxCandidate(deviceId), controlAdapter: {
-        kind: 'capability_adapter' as const, activationRequired: true, activationAvailable: true, activationEnabled: false,
+        activationAvailable: true, activationEnabled: false,
       },
     };
     const args = { device: { id: deviceId } };

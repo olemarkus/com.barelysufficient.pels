@@ -24,7 +24,7 @@ const nativeDevice = (overrides: Partial<SettingsUiDeviceSnapshot> = {}): Settin
     controlModel: 'stepped_load', steppedLoadProfile: nativeProfile,
     automaticPowerControl: { mode: 'automatic', profile: nativeProfile },
     suggestedSteppedLoadProfile: nativeProfile, nativeWriteCapabilities: ['target_power'],
-    controlAdapter: { kind: 'capability_adapter', activationEnabled: true, activationRequired: false },
+    controlAdapter: { activationEnabled: true },
     ...overrides,
   })
 );

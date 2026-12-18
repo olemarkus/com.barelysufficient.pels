@@ -62,7 +62,7 @@ function chargerOverlay(
     } : values,
     // A positive target changes only the limit. Prepare and observe that
     // limit before enabling the session, so an old 32 A limit cannot start it.
-    controlAdapter: { kind: 'capability_adapter', activationRequired: false,
+    controlAdapter: {
       activationAvailable: false, activationEnabled: true, activationOrder: 'current_before_start' },
     binaryTarget: { kind: 'canonical' },
   };

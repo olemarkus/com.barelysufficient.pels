@@ -243,7 +243,7 @@ export const victronEvChargerAdapter: DeviceAdapter = {
       kind: 'adapted',
       capabilities: capabilities.filter((id) => id !== PLUG && id !== CHARGING || capabilityObj[id] !== undefined),
       capabilityObj,
-      controlAdapter: { kind: 'capability_adapter', activationRequired: false, activationEnabled: true },
+      controlAdapter: { activationEnabled: true },
       binaryTarget: { kind: 'canonical' },
     };
   },

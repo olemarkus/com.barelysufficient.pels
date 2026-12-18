@@ -173,7 +173,7 @@ describe('settings script: devices, modes and diagnostics', () => {
     const charger = (id: string, mainId: string, memberIds: string[]) => ({
       id, name: id, isEvCharger: true, powerCapable: true, targets: [],
       controlAdapter: {
-        kind: 'capability_adapter', activationRequired: false, activationEnabled: true,
+        activationEnabled: true,
         chargingInstallation: { id: mainId, mainId, memberIds, role: id === mainId ? 'main' : 'secondary' },
       },
     });

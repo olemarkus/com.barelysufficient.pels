@@ -2,7 +2,7 @@ import { foldChargingInstallations } from '../../lib/planInput/chargingInstallat
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 
 const adapter = {
-  kind: 'capability_adapter' as const, activationRequired: false, activationEnabled: false,
+  activationEnabled: false,
   chargingInstallation: { id: 'inst', mainId: 'main', memberIds: ['main', 'second', 'third'] },
 };
 const member = (id: string, drawKw: number, on: boolean) => ({

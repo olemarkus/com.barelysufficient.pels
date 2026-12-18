@@ -4,7 +4,7 @@
  */
 export type DeviceDetailFocus =
   | 'top' | 'start-policy' | 'power-limit' | 'shed-limit' | 'solar'
-  | 'control-model' | 'managed' | 'native-control' | 'temperature-policy' | 'electrical-connection' | 'car'
+  | 'control-model' | 'managed' | 'temperature-policy' | 'electrical-connection' | 'car'
   | 'control-contest' | 'charging-control' | 'power' | 'levels'
   | 'battery' | 'battery-price-schedule' | 'battery-api-key';
 

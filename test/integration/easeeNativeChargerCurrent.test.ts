@@ -507,9 +507,7 @@ describe('Easee native charger current', () => {
       id: EASEE_ID,
       controlModel: 'stepped_load',
       controlAdapter: {
-        kind: 'capability_adapter',
         activationAvailable: true,
-        activationRequired: false,
         activationEnabled: true,
       },
       reportedStepId: '16a',
@@ -521,9 +519,7 @@ describe('Easee native charger current', () => {
     const [parsed] = await seedTransportDevices(createEaseeTransport(false), [buildEaseeCharger()]);
 
     expect(parsed.controlAdapter).toEqual({
-      kind: 'capability_adapter',
       activationAvailable: true,
-      activationRequired: false,
       activationEnabled: false,
     });
     // Nothing reads `target_charger_current` as the step here: the owner's Flow

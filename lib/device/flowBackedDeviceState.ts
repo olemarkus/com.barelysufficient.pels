@@ -78,8 +78,7 @@ function resolveFlowBackedCapabilityReportOutcome(
  * Dependencies for {@link FlowBackedDeviceState}. Flow-reported capability state stays
  * on `PelsApp` (read by the snapshot/UI seams) and flows in via getter/setter;
  * `expectedPowerKwOverrides` is shared with `DeviceTransport`, so the helper
- * mutates the same object via the getter. The cross-layer read
- * (`resolveManagedState`) is an app callback.
+ * mutates the same object via the getter.
  */
 export type FlowBackedDeviceStateDeps = {
   persistence: DevicePersistencePort;
@@ -97,7 +96,6 @@ export type FlowBackedDeviceStateDeps = {
   setFlowReportedCapabilities: (state: FlowReportedCapabilitiesByDevice) => void;
   getDeviceManager: () => DeviceTransport | undefined;
   getDeviceConfiguration: () => DeviceConfigurationRead[];
-  resolveManagedState: (deviceId: string) => boolean;
   getSteppedLoadProfile: (deviceId: string) => unknown;
   getExpectedPowerKwOverrides: () => DeviceExpectedPowerOverrides;
   getLearnedPowerPeaks: () => LearnedPeaksByDeviceId;
@@ -526,15 +524,7 @@ export class FlowBackedDeviceState {
     const ignoredNativeEvFlowIds = new Set(
       this.deps.getDeviceConfiguration()
         .filter((device) => (
-          device.controlAdapter?.kind === 'capability_adapter'
-          && !flowReportedCapabilities[device.id]?.measure_battery
-          && (
-            device.controlAdapter.activationEnabled === true
-            || (
-            device.controlAdapter.activationRequired !== true
-            || !this.deps.resolveManagedState(device.id)
-            )
-          )
+          device.controlAdapter !== undefined && !flowReportedCapabilities[device.id]?.measure_battery
         ))
         .map((device) => device.id),
     );
