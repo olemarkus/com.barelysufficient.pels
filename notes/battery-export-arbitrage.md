@@ -2,8 +2,7 @@
 
 **Status:** the first version below is implemented: an owner opt-in on the
 battery device page (**Sell stored energy when profitable**, with an export
-limit in kW). Household-only planning remains the default. The hidden economic
-evaluation still runs for household-only batteries under the `plan` debug topic.
+limit in kW). Household-only planning remains the default.
 Extends [`continuous-battery-plan.md`](./continuous-battery-plan.md).
 
 ## Implementation
@@ -24,45 +23,17 @@ Response margin: the storage lane's existing draw margin (`drawMarginWFor`).
 Memo: the export policy is part of the plan memo's exact inputs, so turning
 selling off replans at once.
 
-## Hidden economic evaluation
-
-Continuous planning still returns only the household plan to control and the UI.
-When the existing `plan` debug topic is enabled, the battery owner samples a
-counterfactual export comparison at most once every five minutes, on a fresh
-household solve. No export toggle, settings key, API route or command is added.
-
-The hypothetical Main-meter export ceiling is the battery's current resolved
-delivery ceiling. The diagnostic records that assumption explicitly; it is not
-an owner-authorized export ceiling. Both solves share the accepted horizon and
-represented energy states, and end with identical stored energy. Complete export
-quotes are required even without solar. Missing quotes skip the comparison and
-leave usable household planning intact. Existing baseline waiting policies remain.
-
-`battery_export_shadow_evaluated` records the baseline and candidate energy cost,
-selected alternative, estimated cost reduction, terminal energy, candidate
-battery-added export periods, price unit, horizon bounds and solve duration.
-These are overlapping forecast snapshots: never add their savings together or
-interpret them as realized profit. Candidate periods remain hypothetical even
-when numerical tolerance selects the household plan. No candidate schedule is
-published to planner input or the settings UI, and no money ledger is created.
-
-`battery_export_shadow_skipped` records incomplete quotes, unavailable discharge,
-or a conservative search-work estimate exceeding two million transitions.
-The estimate is owned by the optimizer; the sampling/work policy belongs to the
-battery diagnostic owner. This limits work, not wall-clock time. Diagnostic
-failures are logged and do not replace or prevent the household decision.
+## Comparison cost
 
 `npm run bench:battery-export` evaluates unrestricted 192-period quarter-hour
 horizons. On 2026-10-31, local Linux x64 / Node 22.23.2 measurements (one warm-up,
 three samples) gave extra candidate median/max times of **103/108 ms** for
 10 kWh / 2.5 kW and **622/669 ms** for the 2 kWh / 12 kW stress case. These are
 development-machine measurements, not Homey timing guarantees. The latter
-scenario is excluded from live shadow sampling by the work budget.
+scenario is excluded by the selection's work budget.
 
-Focused validation covers economic fixtures, quote coverage and native period
-bounds, sampling/memo behavior, and a real SDK-boundary path where profitable
-export is logged while the returned schedule and issued commands remain
-household-only. Existing ownership, reserve and simulation checks are retained.
+A household-only battery runs no export comparison: only an owner who
+authorized selling pays for the second solve.
 
 The [evidence assessment](./battery-export-evidence.md) distinguishes supported
 economic arbitrage from strict household/EV-first preferences, minimum trading

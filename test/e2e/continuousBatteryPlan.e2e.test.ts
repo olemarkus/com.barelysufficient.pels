@@ -10,7 +10,7 @@ import { buildSetpointBatteryDevice } from '../helpers/homeBatteryMock';
 import type { HomeyEnergyApi } from '../../lib/utils/homeyEnergy';
 import type { SmartTaskCandidateRequest } from '../../packages/contracts/src/smartTaskEdit';
 import {
-  BATTERY_CONTROL_DEVICES, CAPACITY_DRY_RUN, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, DEBUG_LOGGING_TOPICS,
+  BATTERY_CONTROL_DEVICES, CAPACITY_DRY_RUN, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW,
   OPERATING_MODE_SETTING, PRICE_SCHEME,
 } from '../../lib/utils/settingsKeys';
 
@@ -32,7 +32,6 @@ type Home = {
   app: ReturnType<typeof createApp>;
   battery: MockDevice;
   put: MockInstance<typeof mockHomeyInstance.api.put>;
-  logs: MockInstance<ReturnType<typeof createApp>['log']>;
   advance(polls: number): Promise<void>;
   setHouseW(watts: number): void;
 };
@@ -96,10 +95,9 @@ async function startHome(
   });
   const put = vi.spyOn(mockHomeyInstance.api, 'put');
   const app = createApp();
-  const logs = vi.spyOn(app, 'log');
   await app.onInit();
   return {
-    app, battery, put, logs,
+    app, battery, put,
     setHouseW: watts => { houseW = watts; },
     advance: async polls => {
       for (let poll = 0; poll < polls; poll += 1) {
@@ -350,24 +348,13 @@ describe('continuous battery plan through the Homey SDK', () => {
     expect(home.put.mock.calls.some(([path]) => path.includes('/device/external-ev/'))).toBe(false);
   });
 
-  it('tracks profitable export economics without exposing or executing the export candidate', async () => {
-    mockHomeyInstance.settings.set(DEBUG_LOGGING_TOPICS, ['plan']);
+  it('keeps a household-only battery from selling when export would pay', async () => {
     mockHomeyInstance.settings.set('export_price_enabled', true);
     mockHomeyInstance.settings.set('export_price_source', 'manual');
     mockHomeyInstance.settings.set('export_spot_factor', 0);
     mockHomeyInstance.settings.set('export_fixed', 1);
     const home = await startHome(true, 80);
     await home.advance(8);
-
-    const evaluations = home.logs.mock.calls.flatMap(args => args.flatMap((arg: unknown) => {
-      if (typeof arg !== 'string' || !arg.startsWith('{')) return [];
-      const event = JSON.parse(arg) as Record<string, unknown>;
-      return event.event === 'battery_export_shadow_evaluated' ? [event] : [];
-    }));
-    expect(evaluations).toContainEqual(expect.objectContaining({
-      deviceId: BATTERY, mode: 'shadow', selection: 'export_candidate',
-    }));
-    expect(evaluations.some(event => typeof event.estimatedSavings === 'number' && event.estimatedSavings > 0)).toBe(true);
 
     const read = (await api.ui_devices(context())).continuousBatteryPlans[BATTERY];
     expect(read.status).toBe('planned');

@@ -16,7 +16,6 @@ import {
   estimateActiveValueTransitions, planBatteryEnergy, priceActiveBatteryPeriod,
 } from './planning/planBatteryEnergy';
 import { ENERGY_EPSILON_KWH, periodNetDemandKWh } from './planning/batteryEnergyFlow';
-import { BatteryExportShadow } from './batteryExportShadow';
 import { FleetExportTerms, selectBatteryExportPlan, type BatteryExportSelection } from './batteryExportSelection';
 
 type SettingsRead = { kind: 'resolved'; configs: ContinuousBatteryPlanConfigs } | { kind: 'unavailable' };
@@ -257,7 +256,6 @@ export class ContinuousBatteryPlanService {
   private lastSettings: SettingsRead = { kind: 'unavailable' };
   private fleet: FleetMemo | undefined;
   private readonly standings = new Map<string, ReadStanding>();
-  private readonly exportShadow = new BatteryExportShadow();
   private readonly exportMemos = new Map<string, ExportMemo>();
 
   constructor(private readonly settings: SettingsPort, private readonly source: ContinuousBatteryPlanSource) {}
@@ -473,8 +471,7 @@ export class ContinuousBatteryPlanService {
   }
 
   /**
-   * The executable plan. Household-only planning never sells; its diagnostic
-   * shadow only logs, and never replaces the household plan. An owner who
+   * The executable plan. Household-only planning never sells. An owner who
    * authorized selling gets the complete-plan comparison instead.
    */
   private plannedRead(
@@ -494,7 +491,6 @@ export class ContinuousBatteryPlanService {
     const policy = config.exportPolicy;
     if (policy.kind === 'household_only') {
       this.exportMemos.delete(deviceId);
-      this.exportShadow.observe(deviceId, input, household, nowMs);
       return { ...common, config: { ...config, exportPolicy: policy }, plan: household };
     }
     const selection = this.selectExport(deviceId, input, household, nowMs, exportTerms);
