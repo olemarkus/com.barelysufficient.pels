@@ -388,7 +388,7 @@ describe('smart-task horizon does not bridge gaps in the price feed', () => {
 describe('smart-task per-hour power cap is price-blind', () => {
   it('an expensive hour the plan DOES use is filled to the same per-hour capacity as a cheap one', () => {
     // The smart-task per-hour ceiling is min(step capacity, daily-budget slice,
-    // reservedHeadroomKw) — see resolveBucketStepCapacityKWh. No price term. So an
+    // forecast room) — see resolveBucketStepCapacityKWh. No price term. So an
     // expensive hour that the plan uses is filled to exactly the same per-hour
     // capacity as a cheap hour; price never throttles the magnitude.
     //

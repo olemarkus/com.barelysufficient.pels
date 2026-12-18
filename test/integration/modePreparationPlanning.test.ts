@@ -394,13 +394,13 @@ describe('price-aware mode preparation', () => {
       bucket.startMs <= atHour(hour) && bucket.endMs > atHour(hour)
     ));
     expect(at(2.25)).toMatchObject({
-      reservedHeadroomKw: 3,
+      room: { kind: 'forecast', kw: 3 },
       higherPriorityAdmissionPowerKw: 3,
       higherPriorityEnergyReservations: [{ startMs: atHour(2), endMs: atHour(2.5), plannedKWh: 1 }],
     });
-    expect(at(2.5)).toMatchObject({ reservedHeadroomKw: 1, higherPriorityAdmissionPowerKw: 5 });
+    expect(at(2.5)).toMatchObject({ room: { kind: 'forecast', kw: 1 }, higherPriorityAdmissionPowerKw: 5 });
     expect(at(2.5)?.higherPriorityEnergyReservations).toBeUndefined();
-    expect(at(8)).toMatchObject({ reservedHeadroomKw: 1, higherPriorityAdmissionPowerKw: 5 });
+    expect(at(8)).toMatchObject({ room: { kind: 'forecast', kw: 1 }, higherPriorityAdmissionPowerKw: 5 });
     expect(at(8)?.higherPriorityEnergyReservations).toBeUndefined();
     expect(diagnostic.allocationContext).toBeDefined();
     expect(readLowerTaskPolicy({ ...input, nowMs: atHour(2.25) }, source).diagnostic.allocationContext)
@@ -411,14 +411,14 @@ describe('price-aware mode preparation', () => {
     const settled = snapshot({ higher: { ...first, targetTemperatureC: 19 }, preparation: higherTask });
     const source = readers(1, 100);
     const { horizon } = readLowerTaskPolicy(settled, source);
-    expect(horizon.buckets[0]).toMatchObject({ reservedHeadroomKw: 0, higherPriorityAdmissionPowerKw: 4 });
+    expect(horizon.buckets[0]).toMatchObject({ room: { kind: 'forecast', kw: 0 }, higherPriorityAdmissionPowerKw: 4 });
     expect(horizon.buckets.every((bucket) => bucket.higherPriorityEnergyReservations === undefined)).toBe(true);
 
     const active = snapshot({ higher: { ...first, targetTemperatureC: 20 }, preparation: higherTask });
     const suppressed = readLowerTaskPolicy(active, {
       ...source, isReservationSuppressed: (deviceId) => deviceId === 'higher',
     });
-    expect(suppressed.horizon.buckets[0]).toMatchObject({ reservedHeadroomKw: 0, higherPriorityAdmissionPowerKw: 4 });
+    expect(suppressed.horizon.buckets[0]).toMatchObject({ room: { kind: 'forecast', kw: 0 }, higherPriorityAdmissionPowerKw: 4 });
     expect(suppressed.horizon.buckets.every((bucket) => bucket.higherPriorityEnergyReservations === undefined))
       .toBe(true);
   });
@@ -433,7 +433,7 @@ describe('price-aware mode preparation', () => {
 
     expect(policyInputs.higherPriorityUnbookedPowerKw).toBe(4);
     expect(policyInputs.higherPriorityReservations).toEqual([]);
-    expect(horizon.buckets[0]).toMatchObject({ reservedHeadroomKw: 0, higherPriorityAdmissionPowerKw: 4 });
+    expect(horizon.buckets[0]).toMatchObject({ room: { kind: 'forecast', kw: 0 }, higherPriorityAdmissionPowerKw: 4 });
     expect(horizon.buckets[0]?.higherPriorityEnergyReservations).toBeUndefined();
   });
 
@@ -475,9 +475,9 @@ describe('price-aware mode preparation', () => {
       withReservationTopology(allocationContextFixture('same-roster'), higherPriorityReservations)
     );
 
-    expect(firstBucket(preview)).toMatchObject({ higherPriorityAdmissionPowerKw: 2, reservedHeadroomKw: 2 });
+    expect(firstBucket(preview)).toMatchObject({ higherPriorityAdmissionPowerKw: 2, room: { kind: 'forecast', kw: 2 } });
     expect(firstBucket(live)).toMatchObject({
-      higherPriorityAdmissionPowerKw: 4, reservedHeadroomKw: 0,
+      higherPriorityAdmissionPowerKw: 4, room: { kind: 'forecast', kw: 0 },
       higherPriorityEnergyReservations: [{ startMs: nowMs, endMs, plannedKWh: 1 }],
     });
     expect(signature(live)).toEqual(signature([booking]));

@@ -23,7 +23,7 @@ import type { DeferredObjectiveStep } from './types';
 // consumers now read it flat on that promise, so this is one of the two producers
 // that has to make it true. The stepped-profile caller derives the nameplate as
 // `planningPowerW / 1000`, so junk upstream would otherwise arrive as NaN and
-// poison the priority-reservation sum, publishing `reservedHeadroomKw: NaN` to every
+// poison the priority-reservation sum, publishing a non-finite forecast to every
 // lower-priority task.
 //
 // Substituting 0 would be worse than the NaN, not better: a rung claiming to draw

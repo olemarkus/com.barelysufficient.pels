@@ -1,45 +1,21 @@
 import type {
   DeferredObjectiveCommittedInterval,
   DeferredObjectiveHorizonBucket,
+  BucketRoom,
+  DeferredObjectiveHorizonInput,
   DeferredObjectiveAllocatedBucket,
   DeferredObjectiveStep,
 } from './types';
-import { comparePrice, resolvePriceAnchor } from './priceBand';
+import { bookBucketsByPrice, bookRequiredBuckets, comparePrice, resolvePriceAnchor } from './priceBand';
 import { bookingStartMs, hasPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 
 const HOUR_MS = 60 * 60 * 1000;
 
 type BookedInterval = Pick<DeferredObjectiveCommittedInterval, 'startsAtMs' | 'endsAtMs' | 'coversFromMs'>;
 
-export type NormalizedBucket = Omit<DeferredObjectiveAllocatedBucket,
-| 'plannedUsefulEnergyKWh'
-| 'plannedAdmissionPowerKw'
-| 'usefulEnergyCapacityKWh'
-> & {
-  dailyBudgetCapKWh: number;
-  budgetCapPolicy: 'enforced' | 'lifted';
-  higherPriorityReservedKWh: number;
-  reservedHeadroomKw: number | undefined;
-  capacityHeadroomKw?: number;
-  higherPriorityAdmissionPowerKw: number | undefined;
-};
+export type StepForBucket = (room: BucketRoom) => DeferredObjectiveStep;
 
-// Per-bucket step resolver. Each bucket may commit at a different step when
-// the objective is fully-reserved and the producer's per-bucket
-// `reservedHeadroomKw` forecast varies across the horizon — generous-headroom
-// hours promote to a higher step, tight-headroom hours stay lower. For
-// non-fully-reserved objectives and single-step devices the resolver returns
-// the same `activeSteps[0]` for every bucket. Probes (climbed-band /
-// budget-bound feasibility) supply a uniform `() => climbStep` instead.
-//
-// Signature accepts the minimal structural shape needed — `reservedHeadroomKw`
-// alone — so callers can be the planner (`NormalizedBucket`) or test fixtures
-// without importing the full normalized type.
-export type StepForBucket = (
-  bucket: { reservedHeadroomKw?: number | undefined },
-) => DeferredObjectiveStep;
-
-type BucketSegment = {
+export type NormalizedBucket = {
   id: string;
   sourceBucketId: string;
   physicalSpanStartMs?: number;
@@ -50,21 +26,11 @@ type BucketSegment = {
   reserve: boolean;
   current: boolean;
   dailyBudgetCapKWh: number;
-  budgetCapPolicy: 'enforced' | 'lifted';
   higherPriorityReservedKWh: number;
   // Concurrent draw already claimed by higher-priority tasks in this hour; see the
   // field doc on `DeferredObjectiveHorizonBucket`. Drives the RATE test below.
   higherPriorityAdmissionPowerKw: number | undefined;
-  // Per-bucket physical headroom forecast (hard-cap minus uncontrolled
-  // background, divided across concurrent eligible tasks). Caps the
-  // per-hour kWh the allocator can commit so a hour with low forecast
-  // headroom can't over-promise even when step capacity has more to give.
-  // `undefined` when the producer (`policyHorizon.ts`) could not compute a
-  // forecast — typically `backgroundKWh === null`;
-  // in that case the per-hour cap falls back to step capacity ∧
-  // daily-budget only.
-  reservedHeadroomKw: number | undefined;
-  capacityHeadroomKw?: number;
+  room: BucketRoom;
 };
 
 export type BucketAllocationResult = {
@@ -92,112 +58,65 @@ export const normalizeHorizonBuckets = (
 };
 /* eslint-enable functional/immutable-data */
 
-// Epsilon decides whether the remaining task need is satisfied, not whether a
-// bucket is booked. A positive sliver at hour-end still carries an active claim;
-// dropping it would release the device just before the next booked hour.
-const fillBuckets = (
-  allocationOrder: readonly NormalizedBucket[],
-  stepForBucket: StepForBucket,
-  energyNeededKWh: number,
-  epsilonKWh: number,
-  plannedByBucketId: Map<string, number>,
-  eligible: (bucket: NormalizedBucket) => boolean = () => true,
-): Omit<BucketAllocationResult, 'plannedBuckets'> => {
-  let remainingKWh = Math.max(0, energyNeededKWh);
-  let plannedUsefulEnergyKWh = 0;
-  let usesDeadlineReserve = false;
+type BudgetPolicy = 'enforced' | 'lifted';
 
-  for (const bucket of allocationOrder) {
-    if (remainingKWh <= epsilonKWh) break;
-    if (!eligible(bucket)) continue;
-    const usefulEnergyCapacityKWh = resolveBucketStepCapacityKWh(bucket, stepForBucket(bucket));
-    const plannedKWh = Math.min(remainingKWh, usefulEnergyCapacityKWh);
-    if (plannedKWh <= 0) continue;
-    plannedByBucketId.set(bucket.id, plannedKWh);
-    plannedUsefulEnergyKWh += plannedKWh;
-    remainingKWh -= plannedKWh;
-    usesDeadlineReserve = usesDeadlineReserve || bucket.reserve;
+export const ENERGY_EPSILON_KWH = 0.001;
+
+// Split and order once per solve. Probes change only the step or the budget
+// allowance. A joined run keeps its shape when a commitment shrinks.
+export function prepareAllocation(
+  buckets: NormalizedBucket[],
+  commitment: DeferredObjectiveHorizonInput['commitment'],
+  policy: AllocationPolicy,
+  energyNeededKWh: number,
+) {
+  const held = commitment.kind === 'committed' ? commitment.hours.filter(hasPlannedEnergy) : [];
+  const slices = held.length ? splitAtCommitmentBoundaries(buckets, held) : buckets;
+  const priority = held.length
+    ? policy.committed(slices, held).filter((bucket) => isCommittedBucket(bucket, held)) : [];
+
+  // A plan that fits its commitment never needs the expansion sort.
+  let expansion: NormalizedBucket[] | undefined;
+  function expansionOrder() {
+    const ordered = policy.order(slices);
+    return held.length ? ordered.filter((bucket) => !isCommittedBucket(bucket, held)) : ordered;
   }
 
-  return {
-    plannedUsefulEnergyKWh,
-    unplannedUsefulEnergyKWh: Math.max(0, remainingKWh),
-    usesDeadlineReserve,
+  return (stepForBucket: StepForBucket, budget: BudgetPolicy = 'enforced'): BucketAllocationResult => {
+    const planned = new Map<string, number>();
+    let remainingKWh = energyNeededKWh;
+    let plannedUsefulEnergyKWh = 0;
+    let usesDeadlineReserve = false;
+
+    function fill(order: NormalizedBucket[]): void {
+      for (const bucket of order) {
+        if (remainingKWh <= ENERGY_EPSILON_KWH) break;
+        // A positive sliver at hour-end still carries an active claim.
+        const capacity = resolveBucketStepCapacityKWh(bucket, stepForBucket(bucket.room), budget);
+        const amount = Math.min(remainingKWh, capacity);
+        if (amount <= 0) continue;
+        planned.set(bucket.id, amount);
+        plannedUsefulEnergyKWh += amount;
+        remainingKWh -= amount;
+        usesDeadlineReserve ||= bucket.reserve;
+      }
+    }
+
+    fill(priority);
+    if (remainingKWh > ENERGY_EPSILON_KWH) {
+      expansion ??= expansionOrder();
+      fill(expansion);
+    }
+    return {
+      plannedBuckets: buildPlannedBuckets(slices, stepForBucket, planned, budget),
+      plannedUsefulEnergyKWh,
+      unplannedUsefulEnergyKWh: remainingKWh,
+      usesDeadlineReserve,
+    };
   };
-};
+}
 
-export const allocateEnergyToBuckets = (
-  buckets: NormalizedBucket[],
-  stepForBucket: StepForBucket,
-  energyNeededKWh: number,
-  epsilonKWh: number,
-  latest = false,
-): BucketAllocationResult => {
-  const plannedByBucketId = new Map<string, number>();
-  const totals = fillBuckets(
-    sortBucketsForAllocation(buckets, latest), stepForBucket, energyNeededKWh, epsilonKWh, plannedByBucketId,
-  );
-  return { ...totals, plannedBuckets: buildPlannedBuckets(buckets, stepForBucket, plannedByBucketId) };
-};
-
-// Two-phase committed allocator. The committed hour SET identifies which
-// hours phase-1 may fill (vs phase-2's spill into uncommitted future hours).
-// The committed hour KWH VALUE is a contract FLOOR preserved by
-// `mergeHoursPreservingCommitment` (`Math.max` on overlap) — it is NOT a
-// per-hour ceiling here. The per-hour ceiling is the bucket's step capacity
-// (`step.usefulPowerKw × durationHours`).
-//
-// Treating committed kWh as a floor rather than a ceiling is what gives the
-// allocator hysteresis against slow energy-need drift: a primary bucket
-// committed at 0.71 kWh on rev 1 can absorb growth up to its step capacity
-// (e.g. 1.25 kWh at floor step `low`, 2.75 kWh at promoted `max`) on later
-// cycles WITHOUT spilling slivers into new hours. The recorder's
-// `sameHourSchedule` diff gate suppresses revision writes when the hour-set
-// is unchanged, so this drift absorption is also quiet end-to-end.
-//
-// Phase-2 expansion still adds new future uncommitted hours when even all
-// committed hours filled to step capacity cannot absorb the demand — the
-// genuine "primary's hour cannot deliver enough; we need more hours" case.
-export const allocateCommittedEnergyToBuckets = (
-  buckets: NormalizedBucket[],
-  stepForBucket: StepForBucket,
-  energyNeededKWh: number,
-  epsilonKWh: number,
-  committedHours: readonly DeferredObjectiveCommittedInterval[],
-  latest = false,
-): BucketAllocationResult => {
-  const committedIntervals = committedHours.filter(hasPlannedEnergy);
-  const plannedByBucketId = new Map<string, number>();
-  const splitBuckets = splitAtCommitmentBoundaries(buckets, committedIntervals);
-  const fillOrder = latest
-    ? orderLatestCommitmentBuckets(splitBuckets, committedIntervals)
-    : orderCommitmentBucketsByPrice(splitBuckets, committedIntervals);
-
-  const committed = fillBuckets(
-    fillOrder, stepForBucket, energyNeededKWh, epsilonKWh, plannedByBucketId,
-    (bucket) => isCommittedBucket(bucket, committedIntervals),
-  );
-  if (committed.unplannedUsefulEnergyKWh <= epsilonKWh) {
-    return { ...committed, plannedBuckets: buildPlannedBuckets(splitBuckets, stepForBucket, plannedByBucketId) };
-  }
-
-  // Expand in the ordinary allocation order, including the current interval if
-  // uncommitted. This also covers a task that was satisfied at creation and
-  // now needs energy. The split protects settled coverage across grid changes.
-  const expansion = fillBuckets(
-    sortBucketsForAllocation(splitBuckets, latest), stepForBucket, committed.unplannedUsefulEnergyKWh,
-    epsilonKWh, plannedByBucketId,
-    (bucket) => !plannedByBucketId.has(bucket.id) && !isCommittedBucket(bucket, committedIntervals),
-  );
-  return {
-    plannedBuckets: buildPlannedBuckets(splitBuckets, stepForBucket, plannedByBucketId),
-    plannedUsefulEnergyKWh: committed.plannedUsefulEnergyKWh + expansion.plannedUsefulEnergyKWh,
-    unplannedUsefulEnergyKWh: expansion.unplannedUsefulEnergyKWh,
-    usesDeadlineReserve: committed.usesDeadlineReserve || expansion.usesDeadlineReserve,
-  };
-};
-
-/** The priced buckets that lie inside `intervals`, split where an interval ends mid-bucket. */
+/** Keep priced spans inside the given intervals, splitting at partial overlaps. */
 export const selectBucketsInIntervals = (
   buckets: readonly NormalizedBucket[], intervals: readonly BookedInterval[],
 ): NormalizedBucket[] => splitAtCommitmentBoundaries(buckets, intervals)
@@ -259,7 +178,7 @@ const orderLatestCommitmentBuckets = (
   buckets: NormalizedBucket[],
   intervals: readonly DeferredObjectiveCommittedInterval[],
 ): NormalizedBucket[] => {
-  const latestFirst = sortBucketsForAllocation(buckets, true);
+  const latestFirst = latestFirstOrder(buckets);
   const ordered: NormalizedBucket[] = [];
   let joined: NormalizedBucket[] = [];
   /* eslint-disable functional/immutable-data -- Local ordering accumulators. */
@@ -343,7 +262,7 @@ const buildBucketSegment = (
   reserve: boolean,
   nowMs: number,
   segmentId: string,
-): BucketSegment => {
+): NormalizedBucket => {
   const durationHours = (endMs - startMs) / HOUR_MS;
   const originalDurationMs = Math.max(1, bucket.endMs - bucket.startMs);
   const usefulEnergyCapKWh = resolveSegmentUsefulEnergyCapKWh(
@@ -356,7 +275,7 @@ const buildBucketSegment = (
     startMs,
     endMs,
   );
-  // `reservedHeadroomKw` is a per-source-bucket rate forecast (kW), not an
+  // Room is a per-source-bucket rate bound (kW), not an
   // integral — segment splits inherit the same rate. The per-hour ceiling
   // applies it as `rate × segmentDurationHours` so the primary/reserve
   // split still respects the hour-aligned forecast.
@@ -371,11 +290,9 @@ const buildBucketSegment = (
     reserve,
     current: startMs <= nowMs && endMs > nowMs,
     dailyBudgetCapKWh: usefulEnergyCapKWh,
-    budgetCapPolicy: 'enforced',
     higherPriorityReservedKWh,
-    reservedHeadroomKw: normalizeReservedHeadroomKw(bucket.reservedHeadroomKw),
-    capacityHeadroomKw: bucket.capacityHeadroomKw,
-    higherPriorityAdmissionPowerKw: normalizeReservedHeadroomKw(bucket.higherPriorityAdmissionPowerKw),
+    room: bucket.room,
+    higherPriorityAdmissionPowerKw: bucket.higherPriorityAdmissionPowerKw,
   };
 };
 
@@ -395,18 +312,6 @@ const resolveOverlappingReservedEnergyKWh = (
     reservedKWh += reservation.plannedKWh * (overlapMs / durationMs);
   }
   return reservedKWh;
-};
-
-// Treat non-finite or negative inputs as "no forecast available" so the
-// per-hour cap falls back to step capacity ∧ daily-budget only. A zero
-// reading is meaningful — it forces the per-hour cap to zero, which is
-// what we want when the producer has decided this hour cannot deliver.
-const normalizeReservedHeadroomKw = (
-  reservedHeadroomKw: number | undefined,
-): number | undefined => {
-  if (reservedHeadroomKw === undefined) return undefined;
-  if (!Number.isFinite(reservedHeadroomKw) || reservedHeadroomKw < 0) return undefined;
-  return reservedHeadroomKw;
 };
 
 const isValidBucket = (bucket: DeferredObjectiveHorizonBucket): boolean => (
@@ -429,11 +334,11 @@ const resolveSegmentUsefulEnergyCapKWh = (
   return maxUsefulEnergyKWh * (segmentDurationMs / originalDurationMs);
 };
 
-export const sortBucketsForAllocation = (
-  buckets: NormalizedBucket[],
-  latest = false,
-): NormalizedBucket[] => {
-  if (latest) return [...buckets].sort((a, b) => compareReserve(a, b) || compareBucketsByTime(b, a));
+const latestFirstOrder = (buckets: NormalizedBucket[]): NormalizedBucket[] => (
+  [...buckets].sort((a, b) => compareReserve(a, b) || compareBucketsByTime(b, a))
+);
+
+export const sortBucketsForAllocation = (buckets: NormalizedBucket[]): NormalizedBucket[] => {
   // Resolve the price anchor (set min positive price) ONCE for the whole sort so
   // every bucket bands against the same reference — that keeps `priceFillBand` a
   // pure function of price within the sort, so the induced order stays a
@@ -441,6 +346,28 @@ export const sortBucketsForAllocation = (
   const anchor = resolvePriceAnchor(buckets);
   return [...buckets].sort((left, right) => compareBucketsForAllocation(left, right, anchor));
 };
+
+const pricePolicy = {
+  order: sortBucketsForAllocation,
+  committed: orderCommitmentBucketsByPrice,
+  book: bookBucketsByPrice,
+  hold: {},
+};
+
+const departurePolicy = {
+  order: latestFirstOrder,
+  committed: orderLatestCommitmentBuckets,
+  book: bookRequiredBuckets,
+  hold: { departureHold: 'waiting' as const },
+};
+
+export type AllocationPolicy = typeof pricePolicy | typeof departurePolicy;
+
+export const allocationPolicy = (
+  objective: Pick<DeferredObjectiveHorizonInput['objective'], 'allocationOrder'>,
+): AllocationPolicy => (
+  objective.allocationOrder === 'latest' ? departurePolicy : pricePolicy
+);
 
 const compareBucketsForAllocation = (
   left: NormalizedBucket,
@@ -473,15 +400,12 @@ const compareReserve = (
 //   - `step.usefulPowerKw × durationHours`: device-side step capacity.
 //   - `bucket.dailyBudgetCapKWh`: daily-budget per-bucket pacing slice
 //     (Infinity for `exemptFromBudget` tasks).
-//   - `bucket.reservedHeadroomKw × durationHours`: physical headroom
-//     forecast (hard-cap minus uncontrolled background, divided across
-//     concurrent eligible tasks). Skipped when the forecast is not
-//     available (`undefined`); a value of 0 caps the hour at 0 kWh, which
-//     is the right behavior when the producer's forecast says the
-//     hard-cap room is fully consumed.
+//   - Forecast or capacity multiplied by duration. Zero binds. Only an
+//     unbounded bucket skips this cap.
 export const resolveBucketStepCapacityKWh = (
   bucket: NormalizedBucket,
   step: DeferredObjectiveStep,
+  budget: BudgetPolicy = 'enforced',
 ): number => {
   // Rate test, but ONLY against concurrent contention. A higher-priority task's
   // claim is a real simultaneous draw, so a rung that does not fit the residual
@@ -498,23 +422,23 @@ export const resolveBucketStepCapacityKWh = (
   // time, from a forecast average. A grid import limit is the same trade: the
   // forecast spends its target as an hourly rate, and live admission alone holds
   // measured import under it.
-  const capacityRoomKw = bucket.reservedHeadroomKw ?? bucket.capacityHeadroomKw;
+  const { room } = bucket;
   if (
     bucket.higherPriorityAdmissionPowerKw !== undefined
     && bucket.higherPriorityAdmissionPowerKw > 0
-    && capacityRoomKw !== undefined
-    && step.admissionPowerKw > capacityRoomKw
+    && room.kind !== 'unbounded'
+    && step.admissionPowerKw > room.kw
   ) {
     return 0;
   }
   const stepCapacityKWh = step.usefulPowerKw * bucket.durationHours;
-  const headroomCapKWh = capacityRoomKw === undefined
+  const headroomCapKWh = room.kind === 'unbounded'
     ? Number.POSITIVE_INFINITY
-    : capacityRoomKw * bucket.durationHours;
+    : room.kw * bucket.durationHours;
   // Lift only the raw budget slice, retaining the reservation subtraction.
   // A slice already large enough for this rung was not budget-bound; making
   // that slice infinite would wrongly erase another task's claim as well.
-  const dailyBudgetCapKWh = bucket.budgetCapPolicy === 'lifted'
+  const dailyBudgetCapKWh = budget === 'lifted'
     ? Math.max(bucket.dailyBudgetCapKWh, stepCapacityKWh)
     : bucket.dailyBudgetCapKWh;
   const energyAfterReservationsKWh = Math.max(0, dailyBudgetCapKWh - bucket.higherPriorityReservedKWh);
@@ -525,9 +449,10 @@ const buildPlannedBuckets = (
   buckets: NormalizedBucket[],
   stepForBucket: StepForBucket,
   plannedByBucketId: ReadonlyMap<string, number>,
+  budget: BudgetPolicy,
 ): DeferredObjectiveAllocatedBucket[] => {
   return buckets.map((bucket) => {
-    const step = stepForBucket(bucket);
+    const step = stepForBucket(bucket.room);
     const plannedUsefulEnergyKWh = plannedByBucketId.get(bucket.id) ?? 0;
     return {
       id: bucket.id,
@@ -539,7 +464,7 @@ const buildPlannedBuckets = (
       price: bucket.price,
       reserve: bucket.reserve,
       current: bucket.current,
-      usefulEnergyCapacityKWh: resolveBucketStepCapacityKWh(bucket, step),
+      usefulEnergyCapacityKWh: resolveBucketStepCapacityKWh(bucket, step, budget),
       plannedUsefulEnergyKWh,
       availableStepId: step.id,
       plannedAdmissionPowerKw: plannedUsefulEnergyKWh > 0 ? step.admissionPowerKw : 0,

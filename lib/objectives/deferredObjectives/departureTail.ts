@@ -231,9 +231,10 @@ function planNewTail(
   // Credibility requires a forecast under a physical ceiling, and a terminal
   // run needs residual rate for the whole current setting.
   const primaryBuckets = input.powerLimit.kind === 'limited'
-    ? input.buckets.filter((bucket) => bucket.reservedHeadroomKw !== undefined) : input.buckets;
+    ? input.buckets.filter((bucket) => bucket.room.kind === 'forecast') : input.buckets;
   const tailBuckets = input.powerLimit.kind === 'limited'
-    ? primaryBuckets.filter((bucket) => (bucket.reservedHeadroomKw ?? 0) >= step.admissionPowerKw) : primaryBuckets;
+    ? primaryBuckets.filter((bucket) => bucket.room.kind === 'forecast' && bucket.room.kw >= step.admissionPowerKw)
+    : primaryBuckets;
   const primaryInput = { ...input, buckets: primaryBuckets };
   const terminalInput = terminalAllocationInput({ ...input, buckets: tailBuckets }, step, reserveStart);
   for (const candidate of candidates) {

@@ -69,7 +69,7 @@ function divideBucket(
     .filter((atMs) => atMs > bucket.startMs && atMs < bucket.endMs);
   const ends = [...new Set(boundaries)].sort((left, right) => left - right).concat(bucket.endMs);
   const ordinaryKWh = resolveBucketStepCapacityKWh(bucket, step);
-  const physicalKWh = resolveBucketStepCapacityKWh({ ...bucket, budgetCapPolicy: 'lifted' }, step);
+  const physicalKWh = resolveBucketStepCapacityKWh(bucket, step, 'lifted');
   return ends.map((endMs, index) => {
     const startMs = ends[index - 1] ?? bucket.startMs;
     const durationMs = endMs - startMs;
@@ -113,7 +113,7 @@ export function allocateGoalsOnDeviceHorizon(
   const horizonEndMs = Math.max(objective.deadlineAtMs, ...goalDeadlines);
   const slices = normalizeHorizonBuckets(ordinary.nowMs, horizonEndMs, 0, ordinary.buckets)
     .flatMap((bucket) => divideBucket(bucket, resolveStepForBucket(
-      bucket, active, objective.fullyReserved, objective.lowerRankedReserveKw, powerLimit,
+      bucket.room, active, objective, powerLimit,
     ), witnesses, held));
   return allocateJointDeviceGoals(standalones.map(({ goal }) => goal), slices);
 }

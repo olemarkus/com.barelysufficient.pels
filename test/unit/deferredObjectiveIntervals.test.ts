@@ -26,7 +26,7 @@ const prices = [10, 100, -20, 100].map((price, index) => ({
 }));
 const buckets = prices.map((period) => {
   const id = new Date(period.startMs).toISOString();
-  return { ...period, id, sourceBucketId: id };
+  return { ...period, id, sourceBucketId: id, room: { kind: 'unbounded' as const } };
 });
 const objective: DeferredObjectiveSettingsEntry = {
   enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 2, deadlineAtMs: START + HOUR,
@@ -146,7 +146,7 @@ it('prorates one hourly budget across four quarters and subtracts only overlappi
   });
   expect(horizon.reasonCode).toBeNull();
   expect(horizon.buckets.map((bucket) => bucket.maxUsefulEnergyKWh)).toEqual([1, 1, 1, 1]);
-  expect(horizon.buckets.map((bucket) => bucket.reservedHeadroomKw)).toEqual([4, 8, 8, 8]);
+  expect(horizon.buckets.map(({ room }) => room.kind === 'forecast' && room.kw)).toEqual([4, 8, 8, 8]);
   const plan = planDeferredObjectiveHorizon({
     nowMs: START, objective: { id: 'lower', kind: 'energy', enforcement: 'soft', fullyReserved: false, lowerRankedReserveKw: 0,
       energyNeededKWh: 4, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
@@ -197,7 +197,7 @@ it.each([
     headroom.map(() => new Date(startMs).toISOString()),
   );
   expect(horizon.buckets.map((bucket) => bucket.maxUsefulEnergyKWh)).toEqual(split ? [1, 1] : [2]);
-  expect(horizon.buckets.map((bucket) => bucket.reservedHeadroomKw)).toEqual(
+  expect(horizon.buckets.map(({ room }) => room.kind === 'forecast' && room.kw)).toEqual(
     headroom.map((kw) => expect.closeTo(kw, 5)),
   );
 });
@@ -234,8 +234,10 @@ it('splits every tariff transition and hourly gross forecast, with or without a 
   expect(exempt).toEqual(baseline);
   expect(countDeferredObjectivePolicyHorizonBuckets(inputs)).toBe(4);
   expect(baseline.buckets.map((bucket) => bucket.startMs)).toEqual([startMs, first, startMs + HOUR, second]);
-  expect(baseline.buckets.map((bucket) => bucket.reservedHeadroomKw)).toEqual([0, 3, undefined, 3]);
-  expect(baseline.buckets.map((bucket) => bucket.capacityHeadroomKw)).toEqual([undefined, undefined, 6, undefined]);
+  expect(baseline.buckets.map((bucket) => bucket.room)).toEqual([
+    { kind: 'forecast', kw: 0 }, { kind: 'forecast', kw: 3 },
+    { kind: 'capacity', kw: 6 }, { kind: 'forecast', kw: 3 },
+  ]);
   expect(baseline.buckets.every((bucket) => bucket.maxUsefulEnergyKWh === undefined)).toBe(true);
   const plan = planDeferredObjectiveHorizon({
     nowMs: startMs,
@@ -262,7 +264,7 @@ it('preserves a committed quarter when a new hourly source crosses its edge', ()
       energyNeededKWh: 1, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
     steps, powerLimit: { kind: 'unlimited' },
     commitment: { kind: 'committed', hours: [interval(1, 2, 1)] },
-    buckets: [{ id: 'hour', sourceBucketId: 'hour', startMs: START, endMs: START + HOUR, price: 10 }],
+    buckets: [{ room: { kind: 'unbounded' }, id: 'hour', sourceBucketId: 'hour', startMs: START, endMs: START + HOUR, price: 10 }],
   });
   const positive = plan.plannedBuckets.filter((bucket) => bucket.plannedUsefulEnergyKWh > 0);
   expect(positive).toHaveLength(1);

@@ -1,4 +1,4 @@
-import type { DeferredObjective, DeferredObjectiveAllocatedBucket, DeferredObjectiveHorizonPlan } from './types';
+import type { DeferredObjectiveAllocatedBucket, DeferredObjectiveHorizonPlan } from './types';
 import { needsEveryHour } from './currentHourClaim';
 
 // Relative price bands: when one hour is worth shifting load to from another, and
@@ -105,6 +105,16 @@ export const comparePrice = (
   return a.tier - b.tier || a.key - b.key;
 };
 
+export const bookRequiredBuckets = <Bucket extends DeferredObjectiveAllocatedBucket>(
+  buckets: readonly Bucket[],
+  cause: DeferredObjectiveHorizonPlan['floorShortfallCause'],
+): Array<Bucket & { booked: boolean }> => {
+  const allNeeded = needsEveryHour(cause);
+  return buckets.map((bucket) => ({
+    ...bucket, booked: bucket.plannedUsefulEnergyKWh > 0 || (!bucket.reserve && allNeeded),
+  }));
+};
+
 // Which hours the plan books, decided once the plan knows whether the task needs
 // every hour. Booking is decided by price, not by forecast room: an hour is booked
 // when it carries energy, when it is meaningfully cheaper than the dearest hour
@@ -120,17 +130,11 @@ export const comparePrice = (
 // off for most of them. Same-band hours are not booked either: on a flat price curve
 // that would claim every hour of the horizon. The deadline reserve is booked only
 // when it carries energy, so it stays a fallback.
-export const bookBuckets = <Bucket extends DeferredObjectiveAllocatedBucket>(
+export const bookBucketsByPrice = <Bucket extends DeferredObjectiveAllocatedBucket>(
   buckets: readonly Bucket[],
   cause: DeferredObjectiveHorizonPlan['floorShortfallCause'],
-  order?: DeferredObjective['allocationOrder'],
 ): Array<Bucket & { booked: boolean }> => {
-  const allNeeded = needsEveryHour(cause);
-  if (order === 'latest' || allNeeded) {
-    return buckets.map((bucket) => ({
-      ...bucket, booked: bucket.plannedUsefulEnergyKWh > 0 || (!bucket.reserve && allNeeded),
-    }));
-  }
+  if (needsEveryHour(cause)) return bookRequiredBuckets(buckets, cause);
   const anchor = resolvePriceAnchor(buckets);
   let dearest: DeferredObjectiveAllocatedBucket | null = null;
   for (const bucket of buckets) {

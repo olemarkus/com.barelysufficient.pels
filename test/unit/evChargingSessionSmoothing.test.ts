@@ -64,7 +64,7 @@ const scenario = (
     steps,
     buckets: priceHorizon.map(({ startMs, endMs, price }, index) => {
       const id = new Date(startMs).toISOString();
-      return { id, sourceBucketId: id, startMs, endMs, price, ...options.bucketOverrides?.[index] };
+      return { id, sourceBucketId: id, startMs, endMs, price, room: { kind: 'unbounded' }, ...options.bucketOverrides?.[index] };
     }),
     powerLimit: { kind: 'limited', admissionCeilingKw: null },
     commitment: { kind: 'uncommitted' },
@@ -284,7 +284,7 @@ describe('EV scheduled charging session smoothing', () => {
     const nowMs = START_MS - 1;
     const allowance = manual(1);
     expect(runCount(scenario(prices, { nowMs }).smooth(undefined, allowance))).toBe(1);
-    const fixture = scenario(prices, { nowMs, bucketOverrides: { 1: { reservedHeadroomKw: 1 } } });
+    const fixture = scenario(prices, { nowMs, bucketOverrides: { 1: { room: { kind: 'forecast', kw: 1 } } } });
 
     expect(fixture.plan.plannedBuckets[1]).toMatchObject({
       current: false, availableStepId: 'charge', usefulEnergyCapacityKWh: 0.25,
@@ -300,7 +300,7 @@ describe('EV scheduled charging session smoothing', () => {
       fullyReserved: true,
       steps: [...STEPS, { id: 'fast', usefulPowerKw: 4, admissionPowerKw: 4 }],
       bucketOverrides: {
-        0: { reservedHeadroomKw: 2 }, 1: { reservedHeadroomKw: 2 }, 2: { reservedHeadroomKw: 4 },
+        0: { room: { kind: 'forecast', kw: 2 } }, 1: { room: { kind: 'forecast', kw: 2 } }, 2: { room: { kind: 'forecast', kw: 4 } },
       },
     });
     expect(fixture.smooth()).toEqual(fixture.plan);

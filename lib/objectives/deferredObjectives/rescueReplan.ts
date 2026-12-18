@@ -60,7 +60,7 @@ export function horizonRankReserves(task: ScheduledDeferredObjective, limitLower
 // the margin to zero. `horizonInputs`
 // is what `policyHorizon` was built from; the exempt rebuild reuses it with the
 // cap lifted, so its buckets source price and carry the same per-bucket
-// `reservedHeadroomKw` forecast as the baseline, which a fully-reserved task on
+// room forecast as the baseline, which a fully-reserved task on
 // the exempt rebuild still needs for Slice 2's floor-step promotion.
 export const resolveHorizonPlanWithRescue = (
   task: ScheduledDeferredObjective,

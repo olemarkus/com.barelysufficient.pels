@@ -4,12 +4,12 @@ import type { ObjectiveDeviceInput } from '../types';
 import { planningGoalKey } from './deviceCommitment';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import {
-  normalizeHorizonBuckets, resolveBucketStepCapacityKWh, selectBucketsInIntervals,
+  ENERGY_EPSILON_KWH, normalizeHorizonBuckets, resolveBucketStepCapacityKWh, selectBucketsInIntervals,
 } from './bucketAllocation';
 import { adjustCurrentClaim, resolveCurrentHourBooking } from './currentHourClaim';
 import { DEADLINE_RESERVE_MS } from './deadline';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
-import { admitUnderPowerLimit, ENERGY_EPSILON_KWH } from './horizonPlanner';
+import { admitUnderPowerLimit } from './horizonPlanner';
 import { resolveObjectiveSteps } from './objectiveSteps';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import { buildDeferredObjectivePolicyHorizon, resolveDeferredObjectivePowerLimit } from './policyHorizon';
@@ -119,7 +119,7 @@ const fitsInCheaperBookedPeriods = (
   const reached: [DeferredObjectiveStep, ...DeferredObjectiveStep[]] = [lowest, ...higher];
   let roomKWh = 0;
   for (const bucket of cheaper) {
-    const step = resolveHighestStepWithinHeadroom(reached, bucket.reservedHeadroomKw) ?? highest;
+    const step = resolveHighestStepWithinHeadroom(reached, bucket.room, highest);
     roomKWh += resolveBucketStepCapacityKWh(bucket, step);
     if (plan.energyNeededKWh - roomKWh <= ENERGY_EPSILON_KWH) return true;
   }

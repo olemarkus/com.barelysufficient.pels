@@ -6,9 +6,9 @@ import { normalizeTargetCapabilityValue } from '../../../packages/shared-domain/
 import type { ObjectiveDeviceInput } from '../types';
 import { resolveObjectiveProfileSubject } from '../profileLadder';
 import {
-  normalizeHorizonBuckets, resolveBucketStepCapacityKWh, sortBucketsForAllocation,
+  ENERGY_EPSILON_KWH, normalizeHorizonBuckets, resolveBucketStepCapacityKWh, sortBucketsForAllocation,
 } from './bucketAllocation';
-import { admitUnderPowerLimit, ENERGY_EPSILON_KWH, planDeferredObjectiveHorizon } from './horizonPlanner';
+import { admitUnderPowerLimit, planDeferredObjectiveHorizon } from './horizonPlanner';
 import { resolveObjectiveSteps } from './objectiveSteps';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import {

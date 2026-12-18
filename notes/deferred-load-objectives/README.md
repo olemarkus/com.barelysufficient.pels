@@ -376,7 +376,7 @@ the allocator actually applies stacks three caps via `Math.min`:
 - **Step capacity** — `step.usefulPowerKw × durationHours`, where `step` is the
   per-bucket-resolved floor step. For fully-reserved tasks, each bucket promotes
   independently to the highest active step whose `admissionPowerKw` (its nameplate)
-  fits THAT bucket's own `reservedHeadroomKw` forecast, less the lower-ranked reserve —
+  fits the bucket's forecast room, less the lower-ranked reserve —
   generous-headroom hours commit at a higher step (e.g. `max`); tight-headroom hours stay
   at the lower step (or `activeSteps[0]` if even the min step exceeds the forecast). A task
   is fully reserved when every higher-ranked device's draw is in the forecast and every
@@ -394,13 +394,14 @@ the allocator actually applies stacks three caps via `Math.min`:
   used to unbook the tail of any day whose plan sums past its budget. This term can
   legitimately be 0 for an hour, which is a forecast of no room rather than a physical
   limit; see "Booking is decided by price, not by forecast room" below for what that means downstream.
-- **Forecast hard-cap headroom** — `bucket.reservedHeadroomKw × durationHours`, where
-  `reservedHeadroomKw = planningCeilingKw − grossBackgroundKWh/duration − higherPriorityAdmissionPowerKw`
-  (`planningCeilingKw`: hard cap minus safety margin, or the grid import target when that
-  is lower or Capacity limit is off; with no power limit enabled the forecast is omitted
-  and the hour has no headroom cap)
-  is the per-bucket physical headroom forecast from `policyHorizon.ts`
-  (`resolveReservedHeadroomKw`). The last term combines timed step-power bookings of
+- **Physical room** — `resolveBucketRoom` in `policyHorizon.ts` produces one of
+  three results. Both bounded cases cap energy at `room.kw × durationHours`.
+  The `forecast` value is the planning ceiling less gross background power and
+  higher-priority admission power, clamped to zero. The `capacity` value deducts
+  only higher-priority admission power because background is unknown. A bucket
+  with no ceiling is `unbounded`. The ceiling uses the capacity limit less its
+  safety margin, or the grid import target when lower or when Capacity limit is off.
+  Higher-priority admission power combines timed step-power bookings of
   governing higher-priority tasks with the maximum known steps of higher-ranked devices
   outside task control. A task that has reached its target contributes no booking, but its
   device may resume ordinary control and is reserved at its maximum step. A task that no
@@ -418,9 +419,8 @@ the allocator actually applies stacks three caps via `Math.min`:
   self-consumption from overstating physical room. The house load is learned whether or not
   Daily budget is on: with the budget off, the daily budget owner publishes the same gross
   reserve as `plannedGrossUncontrolledKWh` once its profile has observed every remaining hour
-  of the day, and no budget cap. Without that forecast `reservedHeadroomKw` is absent: the
-  bucket plans its min step and `capacityHeadroomKw` (the planning ceiling less
-  higher-priority admission power) bounds its energy. A forecast of zero correctly caps the
+  of the day, and no budget cap. When only capacity is known, the task commits its
+  minimum step and the capacity bound still limits energy. A forecast of zero correctly caps the
   hour at zero kWh.
 
 The allocator keeps the raw daily-budget slice and higher-priority reserved kWh
@@ -437,7 +437,7 @@ Horizon inputs require the producer's commitment flag, fully-reserved flag and d
 margin. The producer resolves these facts once. The horizon uses
 its fixed 0.001 kWh satisfaction epsilon, with no caller override.
 
-`allocateCommittedEnergyToBuckets` fills each committed hour up to that stacked ceiling,
+`prepareAllocation` splits intervals at commitment edges and fills existing bookings first,
 so slow drift in `energyNeededKWh` is absorbed into the existing committed hours
 instead of spilling sliver allocations into new hours via phase-2 expansion.
 The energy epsilon decides whether the task's remaining need is satisfied; it does
