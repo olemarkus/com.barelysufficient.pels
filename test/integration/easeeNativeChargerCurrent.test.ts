@@ -352,7 +352,7 @@ describe('Easee native charger current', () => {
       },
       nativeWiring: { resolveNativeWiringEnabled: () => builtIn },
     }, undefined, { evCarLinkSnapshotAccess: {
-      isHistoryResolved: () => true, get: () => history, set: next => { history = next; },
+      get: () => history, set: next => { history = next; },
     } });
     const device = buildEaseeCharger({
       charger_status: { value: 'Completed', lastUpdated: READ_AT },

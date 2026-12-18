@@ -108,10 +108,6 @@ export const DEVICE_EXPECTED_POWER_OVERRIDES = 'device_expected_power_overrides'
 // prefix. Only the pending-import repository can write it. The settings UI
 // listens for changes from that repository and the canonical roster event.
 export const PER_DEVICE_OBJECTIVE_KEY_PREFIX = 'deferred_objective.';
-// Legacy key: the smart-task active plans live in the userdata store
-// (`lib/objectives/deferredObjectives/activePlanStore.ts`), which imports this
-// key once at boot and unsets it. Nothing else reads or writes it.
-export const DEFERRED_OBJECTIVE_ACTIVE_PLANS_SETTING = 'deferred_objective_active_plans';
 export const OVERSHOOT_BEHAVIORS = 'overshoot_behaviors';
 export const PRICE_OPTIMIZATION_SETTINGS = 'price_optimization_settings';
 export const PRICE_OPTIMIZATION_ENABLED = 'price_optimization_enabled';

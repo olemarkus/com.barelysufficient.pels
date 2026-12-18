@@ -99,12 +99,6 @@ export const buildEvCarLinkChargerViews = (
  * for the process lifetime.
  */
 export type EvCarLinkSnapshotAccess = {
-    /**
-     * Whether `get` holds the probe's whole history: not while part of it waits
-     * in the legacy settings key for an import that has not answered yet. Until
-     * it has, a call runs that import again.
-     */
-    isHistoryResolved: () => boolean;
     get: () => EvCarLinkSnapshot;
     set: (snapshot: EvCarLinkSnapshot) => void;
 };
@@ -121,7 +115,6 @@ export const createEvCarLinkProducer = (
 ): EvCarLinkProducer => {
     let inMemory: EvCarLinkSnapshot = createEmptyEvCarLinkSnapshot();
     const access: EvCarLinkSnapshotAccess = snapshotAccess ?? {
-        isHistoryResolved: () => true,
         get: () => inMemory,
         set: (snapshot) => { inMemory = snapshot; },
     };
@@ -130,7 +123,6 @@ export const createEvCarLinkProducer = (
         getChargers: () => buildEvCarLinkChargerViews(getSnapshots(), getSelectedCarIds),
         getSnapshot: access.get,
         setSnapshot: access.set,
-        isHistoryResolved: access.isHistoryResolved,
         onAssociatedCarStateOfCharge,
         onAssociationEnded,
         location,

@@ -30,7 +30,6 @@
  *   history, and a blob that is truly garbage costs its bytes, never the key.
  */
 import type { SettingsPort } from '../ports/homeyRuntime';
-import type { TimerRegistry } from '../utils/timerRegistry';
 import type { UserdataDatabase } from './userdataDatabase';
 
 export type LegacyImportTarget = {
@@ -152,26 +151,13 @@ export type ListedLegacyImportResult =
   | { outcome: 'not_listed' }
   | { outcome: 'deferred'; reason: 'key_list_unreadable' };
 
-/** {@link importLegacySettingsKey}, run only while the key list still carries `key`. */
-export const importListedLegacySettingsKey = (
-  settings: SettingsPort,
-  key: string,
-  target: LegacyImportTarget,
-): ListedLegacyImportResult => {
-  const listed = isLegacySettingsKeyListed(settings, key);
-  if (listed === null) return { outcome: 'deferred', reason: 'key_list_unreadable' };
-  if (!listed) return { outcome: 'not_listed' };
-  return importLegacySettingsKey(settings, key, target);
-};
-
 /**
  * Whether a key is still owed to its store after an attempt: `pending` while a
  * later attempt in this process may yet import it, `settled` once it is
  * imported, retired, absent, or holding nothing a retry could change. A family
- * that retries during the run (the learned solar forecast, the learned power
- * peaks, the last-controlled map) does so while its key is `pending`, so one
- * missed read on the upgrade boot does not cost the history for the whole
- * uptime.
+ * that retries during the run (the learned solar forecast) does so while its
+ * key is `pending`, so one missed read on the upgrade boot does not cost the
+ * history for the whole uptime.
  */
 export type LegacyImportStanding = 'settled' | 'pending';
 
@@ -187,24 +173,6 @@ const RETRYABLE_DEFERRALS: ReadonlySet<string> = new Set([
 export const legacyImportStanding = (result: ListedLegacyImportResult): LegacyImportStanding => (
   result.outcome === 'deferred' && RETRYABLE_DEFERRALS.has(result.reason) ? 'pending' : 'settled'
 );
-
-/** How long a family that retries waits between attempts at a `pending` key. */
-const LEGACY_IMPORT_RETRY_MS = 60_000;
-
-/**
- * Run `retry` a minute from now under `timerName`, unless it is already due.
- * The app's teardown clears every registered timer before it closes the
- * userdata database, so a retry never outlives the store it imports into.
- */
-export const scheduleLegacyImportRetry = (timers: TimerRegistry, timerName: string, retry: () => void): void => {
-  if (timers.has(timerName)) return;
-  const handle = setTimeout(() => {
-    timers.clear(timerName);
-    retry();
-  }, LEGACY_IMPORT_RETRY_MS);
-  (handle as { unref?: () => void }).unref?.();
-  timers.registerTimeout(timerName, handle);
-};
 
 /**
  * The keys a legacy family still has in settings; `null` when the list itself

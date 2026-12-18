@@ -4,10 +4,7 @@ import type { FlowBackedDeviceState } from '../../lib/device/flowBackedDeviceSta
 import { createFlowBackedDeviceState } from '../../setup/flowBackedCardAccess';
 import { SettingsRepository } from '../../setup/settingsRepository';
 import { DEVICE_EXPECTED_POWER_OVERRIDES } from '../../lib/utils/settingsKeys';
-import {
-  createImportingLearnedPowerPeakStore,
-  createLearnedPowerPeakRepository,
-} from '../../lib/device/learnedPowerPeakStore';
+import { createLearnedPowerPeakRepository } from '../../lib/device/learnedPowerPeakStore';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { DeviceExpectedPowerOverrides } from '../../packages/contracts/src/types';
@@ -39,9 +36,7 @@ describe('expected power override persistence', () => {
     getSteppedLoadProfile: () => undefined,
     getExpectedPowerKwOverrides: () => overrides,
     getLearnedPowerPeaks: () => ({}),
-    getLearnedPowerPeakStore: () => createImportingLearnedPowerPeakStore(
-      homey.settings, createLearnedPowerPeakRepository(openUserdataDatabase(IN_MEMORY_DATABASE)),
-    ),
+    getLearnedPowerPeakStore: () => createLearnedPowerPeakRepository(openUserdataDatabase(IN_MEMORY_DATABASE)),
     getUserdataDatabase: () => openUserdataDatabase(IN_MEMORY_DATABASE),
     timers: new TimerRegistry(),
     syncHeadroomUsageObservation: () => {},

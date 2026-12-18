@@ -6,7 +6,7 @@
  * `pruneMissingLearnedPeaks` own mutation; `lib/device/devicePowerEstimate`
  * reads it as one rung of the expected-power ladder. Persistence lives in the
  * userdata store (`lib/device/learnedPowerPeakStore.ts`), which validates each
- * row with the same shape and ceiling checks as the legacy settings import.
+ * row's shape and ceiling.
  *
  * WHY A WINDOW. The peak used to be a monotonic max held only in memory, which
  * made a one-off spike survive until the next restart and no longer. Persisting
@@ -308,44 +308,14 @@ export const parseLearnedPeakEntry = (value: unknown, deviceId: string): Learned
   };
 };
 
-/** The plausibility check shared by stored rows and the legacy settings import. */
+/** The plausibility check for a stored row. */
 export const exceedsLearnedPeakCeiling = (peak: LearnedPeak): boolean => peak.kw > MAX_PLAUSIBLE_DEVICE_POWER_KW;
 
 /**
- * Decode the legacy learned-peak settings record using the same entry and ceiling checks as stored rows.
- *
- * Entry-wise, not all-or-nothing: one corrupt device must not discard the
- * learning for every other device. A rejected entry is simply absent, and the
- * ladder falls through for that device alone.
- *
- * An EMPTY device id is rejected with the rest. No Homey device has one, so an
- * entry keyed on `''` is corruption; keeping it would put a peak in the record
- * that nothing can ever look up and that the prune can only drop by expiry.
- *
- * A peak above the plausible device ceiling is rejected too: it was learned from
- * a corrupt reading before those were dropped, and dropping it here lets the
- * device learn its real peak instead of waiting out the window.
- */
-/* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export const parseLearnedPeaks = (raw: unknown): LearnedPeaksByDeviceId => {
-  const record = asUnknownRecord(raw);
-  if (!record) return {};
-  const parsed: LearnedPeaksByDeviceId = {};
-  for (const [deviceId, value] of Object.entries(record)) {
-    const entry = parseLearnedPeakEntry(value, deviceId);
-    if (entry && !exceedsLearnedPeakCeiling(entry)) {
-      parsed[deviceId] = { kw: entry.kw, observedAtMs: entry.observedAtMs };
-    }
-  }
-  return parsed;
-};
-/* eslint-enable functional/immutable-data */
-
-/**
- * Validate a persisted manual-override record at the settings boundary. Same
- * entry-wise rule as `parseLearnedPeaks`, and the same reason: this is the
- * owner's own figure for a device, and one bad neighbour must not erase it.
- * The empty device id is rejected here too, and for the same reason.
+ * Validate a persisted manual-override record at the settings boundary.
+ * Entry-wise, not all-or-nothing: this is the owner's own figure for a device,
+ * and one bad neighbour must not erase it. An empty device id is corruption
+ * and is rejected.
  */
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
 export const parseExpectedPowerOverrides = (raw: unknown): DeviceExpectedPowerOverrides => {
@@ -463,14 +433,14 @@ export const classifyExpectedPowerOverridesSetting = (
 const reconcileLearnedPeaks = (
   persisted: LearnedPeaksByDeviceId,
   held: LearnedPeaksByDeviceId,
-  powerSources: DevicePowerSources | null,
+  powerSources: DevicePowerSources,
 ): LearnedPeaksByDeviceId => {
   const merged: LearnedPeaksByDeviceId = { ...persisted };
   for (const [deviceId, heldPeak] of Object.entries(held)) {
     const stored = merged[deviceId];
-    const resolvedSource = powerSources ? powerSources[deviceId] ?? deviceId : undefined;
+    const resolvedSource = powerSources[deviceId] ?? deviceId;
     const previous = learnedPeakForSource(stored, deviceId, heldPeak.sourceDeviceId ?? deviceId);
-    if (!previous && resolvedSource && learnedPeakForSource(stored, deviceId, resolvedSource)) continue;
+    if (!previous && learnedPeakForSource(stored, deviceId, resolvedSource)) continue;
     const next = nextLearnedPeak(previous, heldPeak.kw, heldPeak.observedAtMs);
     if (next) merged[deviceId] = heldPeak;
   }
@@ -484,9 +454,3 @@ export const adoptPersistedLearnedPeaks = (
   held: LearnedPeaksByDeviceId,
   powerSources: DevicePowerSources,
 ): LearnedPeaksByDeviceId => reconcileLearnedPeaks(persisted, held, powerSources);
-
-/** Legacy import has no runtime source configuration to prefer. */
-export const mergeLegacyLearnedPeaks = (
-  legacy: LearnedPeaksByDeviceId,
-  stored: LearnedPeaksByDeviceId,
-): LearnedPeaksByDeviceId => reconcileLearnedPeaks(legacy, stored, null);

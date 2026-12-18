@@ -22,7 +22,7 @@ export type HomePlanRuntime = {
  * with the other userdata stores, by the composition root that closes them.
  */
 export const createLastControlledStoreForApp = (ctx: AppContext): LastControlledStore => (
-  createLastControlledStore(ctx.homey.settings, createLastControlledRepository(ctx.getUserdataDatabase()), ctx.timers)
+  createLastControlledStore(createLastControlledRepository(ctx.getUserdataDatabase()))
 );
 
 /**
@@ -32,8 +32,7 @@ export const createLastControlledStoreForApp = (ctx: AppContext): LastControlled
  * The main home and every meter area assembled this identically and separately
  * — engine, load the persisted last-controlled map, open the startup restore
  * window, then the service over that engine. Identically down to the arguments:
- * the app's one last-controlled store answers per home id (importing that
- * home's legacy settings key first), and both opened the restore window at
+ * the app's one last-controlled store answers per home id, and both opened the restore window at
  * `Date.now()`.
  * The only reason there were two was that
  * Main's assembly is spread across boot steps while an area's happens in one

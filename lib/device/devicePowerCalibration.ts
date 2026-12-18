@@ -29,22 +29,6 @@ import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
  */
 export const POWER_CALIBRATION_VERSION: PowerCalibrationVersion = 1;
 
-/**
- * A legacy settings value carries `stepFloorApplied: true` when a build that
- * rejects samples below the step floor wrote it.
- *
- * Earlier builds accepted any draw above 10 % of the step's nameplate, and a
- * stepped device's lowest rung has no rung beneath to guard it (their anomaly
- * gate, `|x - mu| > 3 mu`, could only ever reject a high sample). A charger's
- * lowest rung learned its trickle and paused draws: a 6 A rung (1.38 kW)
- * settled at 0.79 kW while the car drew 1.13-1.36 kW. A value without the mark
- * still imports, but every step learned below this share of the nameplate it
- * was learned against is dropped so it relearns from nameplate under the
- * current gates; a legitimately low step, such as a single-phase car on a
- * charger configured three-phase, relearns once too.
- */
-const LEGACY_STEP_RESET_BELOW_NAMEPLATE_RATIO = 0.8;
-
 export function createEmptyPowerCalibrationSnapshot(): PowerCalibrationSnapshot {
   return { version: POWER_CALIBRATION_VERSION, devices: {} };
 }
@@ -115,94 +99,6 @@ export type HasRecentDrawAtParams = {
   minKw?: number;
   nameplateKw?: number;
 };
-
-/** A step the step-floor reset dropped, as it was persisted. */
-export type LegacyStepReset = {
-  deviceId: string;
-  stepId: string;
-  observedKw: number;
-  nameplateAtSampleKw: number;
-};
-
-/**
- * What a legacy settings value read as. `upgraded` is a value without the
- * step-floor mark (see {@link LEGACY_STEP_RESET_BELOW_NAMEPLATE_RATIO}) with
- * the step reset applied; `loaded` is a value carrying it.
- */
-export type PersistedPowerCalibration =
-  | { kind: 'loaded'; snapshot: PowerCalibrationSnapshot }
-  | { kind: 'upgraded'; snapshot: PowerCalibrationSnapshot; resetSteps: LegacyStepReset[] };
-
-/**
- * Read a legacy settings value defensively: partial device and step records
- * are dropped, and a value without the step-floor mark comes back `upgraded`,
- * with the step reset applied. `null` for a value that holds nothing usable:
- * not a calibration of this version at all, or one that carried devices every
- * one of which is malformed. That is a malformed read rather than an empty
- * calibration, so the import leaves the key (`lib/store/legacySettingsImport.ts`).
- * A device whose every step is malformed counts as malformed; one that
- * carried no steps does not. Steps the step-floor reset drops are dropped by
- * rule, so they are counted before it.
- */
-export function normalizePersistedPowerCalibration(value: unknown): PersistedPowerCalibration | null {
-  if (!isUnknownRecord(value)) return null;
-  const versionRaw = (value as { version?: unknown }).version;
-  if (versionRaw !== POWER_CALIBRATION_VERSION) return null;
-  const devicesRaw = (value as { devices?: unknown }).devices;
-  if (!isUnknownRecord(devicesRaw)) return null;
-
-  const entries = Object.entries(devicesRaw).flatMap(([deviceId, deviceRaw]) => {
-    if (typeof deviceId !== 'string' || deviceId.length === 0) return [];
-    const normalized = normalizeDeviceCalibration(deviceRaw);
-    return normalized ? [[deviceId, normalized] as const] : [];
-  });
-  const usable = entries.some(([deviceId, device]) => (
-    Object.keys(device.steps).length > 0 || stepCount(devicesRaw[deviceId]) === 0
-  ));
-  if (Object.keys(devicesRaw).length > 0 && !usable) return null;
-  const snapshot: PowerCalibrationSnapshot = {
-    version: POWER_CALIBRATION_VERSION,
-    devices: Object.fromEntries(entries),
-  };
-  if ((value as { stepFloorApplied?: unknown }).stepFloorApplied !== true) {
-    return resetUnderLearnedLegacySteps(snapshot);
-  }
-  return { kind: 'loaded', snapshot };
-}
-
-/**
- * Drop every step a build without the step floor learned below
- * {@link LEGACY_STEP_RESET_BELOW_NAMEPLATE_RATIO} of its nameplate. Device
- * entries survive with whatever steps remain (possibly none), as the normaliser
- * keeps them, so `lastTouchedMs` retention is unchanged.
- */
-function resetUnderLearnedLegacySteps(snapshot: PowerCalibrationSnapshot): PersistedPowerCalibration {
-  const resetSteps = Object.entries(snapshot.devices).flatMap(([deviceId, device]) => (
-    Object.entries(device.steps)
-      .filter(([, step]) => isUnderLearnedLegacyStep(step))
-      .map(([stepId, step]) => ({
-        deviceId,
-        stepId,
-        observedKw: step.observedKw,
-        nameplateAtSampleKw: step.nameplateAtSampleKw,
-      }))
-  ));
-  const devices = Object.entries(snapshot.devices).map(([deviceId, device]) => [deviceId, {
-    steps: Object.fromEntries(
-      Object.entries(device.steps).filter(([, step]) => !isUnderLearnedLegacyStep(step)),
-    ),
-    lastTouchedMs: device.lastTouchedMs,
-  }] as const);
-  return {
-    kind: 'upgraded',
-    snapshot: { version: POWER_CALIBRATION_VERSION, devices: Object.fromEntries(devices) },
-    resetSteps,
-  };
-}
-
-function isUnderLearnedLegacyStep(step: StepCalibration): boolean {
-  return step.observedKw < LEGACY_STEP_RESET_BELOW_NAMEPLATE_RATIO * step.nameplateAtSampleKw;
-}
 
 export function recordSample(
   snapshot: PowerCalibrationSnapshot,
@@ -325,41 +221,6 @@ export function pruneStale(
   return {
     version: POWER_CALIBRATION_VERSION,
     devices: Object.fromEntries(survivingEntries),
-  };
-}
-
-/**
- * A legacy settings value under what the store already holds. The store fills
- * from an empty boot (a deferred import still lets samples be written), and
- * writing the legacy value alone would overwrite what it learned since, as
- * writing the store's alone would lose everything the legacy value holds.
- *
- * Granularity is per (device, step), not per device: step EMAs are
- * independent, and a device observed since the upgrade has typically only
- * visited one or two of its steps — dropping the legacy EMAs for the others
- * would discard exactly the history the import exists to keep. On a collision
- * the stored step wins (its EMA reflects post-upgrade reality; two EMAs with
- * different anchors cannot be meaningfully averaged).
- */
-export function withLegacyCalibrationUnder(
-  stored: PowerCalibrationSnapshot,
-  legacy: PowerCalibrationSnapshot,
-): PowerCalibrationSnapshot {
-  const overlapping = Object.entries(stored.devices).flatMap(([deviceId, storedDevice]) => {
-    const legacyDevice = legacy.devices[deviceId];
-    if (legacyDevice === undefined) return [];
-    return [[deviceId, {
-      steps: { ...legacyDevice.steps, ...storedDevice.steps },
-      lastTouchedMs: Math.max(legacyDevice.lastTouchedMs, storedDevice.lastTouchedMs),
-    }] as const];
-  });
-  return {
-    version: POWER_CALIBRATION_VERSION,
-    devices: {
-      ...legacy.devices,
-      ...stored.devices,
-      ...Object.fromEntries(overlapping),
-    },
   };
 }
 
@@ -508,11 +369,6 @@ export function normalizeDeviceCalibration(value: unknown): DeviceCalibration | 
     return normalized ? [[stepId, normalized] as const] : [];
   });
   return { steps: Object.fromEntries(stepEntries), lastTouchedMs: lastTouchedRaw };
-}
-
-/** How many step records a raw device record carried, malformed ones included. */
-function stepCount(deviceRaw: unknown): number {
-  return isUnknownRecord(deviceRaw) && isUnknownRecord(deviceRaw.steps) ? Object.keys(deviceRaw.steps).length : 0;
 }
 
 /** `value` carries every field of a `StepCalibration` in a usable range; fields beyond them are dropped. */

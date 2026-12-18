@@ -1,12 +1,9 @@
 import { createLearnedPowerPeakState } from '../../lib/device/learnedPowerPeakState';
 import {
-  createImportingLearnedPowerPeakStore,
   createLearnedPowerPeakRepository,
   type LearnedPowerPeakRepository,
-  type LearnedPowerPeakStore,
 } from '../../lib/device/learnedPowerPeakStore';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
-import { DEVICE_POWER_PEAKS } from '../../lib/utils/settingsKeys';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import {
   PEAK_WINDOW_MS,
@@ -14,7 +11,6 @@ import {
   type LearnedPeaksByDeviceId,
 } from '../../lib/device/devicePowerPeak';
 import { onTestFinished } from 'vitest';
-import { MockSettings } from '../mocks/homey';
 import { captureLogger } from '../utils/loggerCapture';
 import { testLogger } from '../utils/testLogger';
 
@@ -23,13 +19,6 @@ const NOW = Date.UTC(2026, 7, 9, 12, 0, 0);
 const rowCount = (db: UserdataDatabase): number => (
   (db.prepare('SELECT COUNT(*) AS n FROM device_power_peaks').get() as { n: number }).n
 );
-
-/** The settings of an install past its boot migrations, which set their markers first. */
-const installSettings = (): MockSettings => {
-  const settings = new MockSettings();
-  settings.set('boot_migrations_v2_unusable_stepped_config_repaired', true);
-  return settings;
-};
 
 /**
  * The write-through layer for the learned peaks, over the real repository on an
@@ -40,12 +29,12 @@ const installSettings = (): MockSettings => {
 describe('learned power peak persistence', () => {
   let db: UserdataDatabase;
   let repository: LearnedPowerPeakRepository;
-  let store: LearnedPowerPeakStore;
+  let store: LearnedPowerPeakRepository;
   let peaks: LearnedPeaksByDeviceId;
   let timers: TimerRegistry;
   const deviceControl = { devicePowerSources: {} as Record<string, string | null> };
 
-  const buildState = (getStore: () => LearnedPowerPeakStore = () => store) => (
+  const buildState = (getStore: () => LearnedPowerPeakRepository = () => store) => (
     createLearnedPowerPeakState({
       getStructuredLogger: () => testLogger,
       getStore,
@@ -60,7 +49,7 @@ describe('learned power peak persistence', () => {
     vi.setSystemTime(NOW);
     db = openUserdataDatabase(IN_MEMORY_DATABASE);
     repository = createLearnedPowerPeakRepository(db);
-    store = createImportingLearnedPowerPeakStore(installSettings(), repository);
+    store = repository;
     peaks = {};
     deviceControl.devicePowerSources = {};
     timers = new TimerRegistry();
@@ -146,7 +135,7 @@ describe('learned power peak persistence', () => {
     // write would make the store hold exactly that and delete every stored row.
     repository.write({ heater: { kw: 2, observedAtMs: NOW - 1000 } });
     let readable = false;
-    const flaky: LearnedPowerPeakStore = {
+    const flaky: LearnedPowerPeakRepository = {
       ...store,
       read: () => {
         if (!readable) throw new Error('transient read failure');
@@ -203,7 +192,7 @@ describe('learned power peak persistence', () => {
 
   it('carries a peak whose write threw into the next write', () => {
     let failWrite = true;
-    const flaky: LearnedPowerPeakStore = {
+    const flaky: LearnedPowerPeakRepository = {
       ...store,
       write: (next) => {
         if (failWrite) throw new Error('transient write failure');
@@ -275,114 +264,16 @@ describe('learned power peak persistence', () => {
   });
 });
 
-describe('the legacy learned-peaks import', () => {
-  const rig = () => {
-    const settings = installSettings();
-    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
-    return { settings, db, repository: createLearnedPowerPeakRepository(db) };
-  };
-
-  it('imports the blob into an empty store and retires the key; a second boot has nothing to do', () => {
-    const { settings, repository } = rig();
-    settings.set(DEVICE_POWER_PEAKS, { heater: { kw: 2, observedAtMs: NOW - 1000 }, bad: { kw: 'x' } });
-
-    expect(createImportingLearnedPowerPeakStore(settings, repository).settleLegacyImport()).toBe('settled');
-
-    expect(repository.read()).toEqual({ heater: { kw: 2, observedAtMs: NOW - 1000 } });
-    expect(settings.get(DEVICE_POWER_PEAKS)).toBeNull();
-    const get = vi.spyOn(settings, 'get');
-    createImportingLearnedPowerPeakStore(settings, repository).settleLegacyImport();
-    expect(get).not.toHaveBeenCalled();
-  });
-
-  it('merges the blob under what the store already learned', () => {
-    // A deferred import still lets the store fill from an empty boot.
-    const { settings, repository } = rig();
-    repository.write({ heater: { kw: 3, observedAtMs: NOW } });
-    settings.set(DEVICE_POWER_PEAKS, {
-      heater: { kw: 2, observedAtMs: NOW - 1000 },
-      charger: { kw: 7, observedAtMs: NOW - 1000 },
-    });
-
-    createImportingLearnedPowerPeakStore(settings, repository).settleLegacyImport();
-
-    expect(repository.read()).toEqual({
-      heater: { kw: 3, observedAtMs: NOW },
-      charger: { kw: 7, observedAtMs: NOW - 1000 },
-    });
-  });
-
-  it('keeps a blob it can read nothing from for the next boot, and does not retry it this run', () => {
-    const { settings, repository } = rig();
-    settings.set(DEVICE_POWER_PEAKS, { heater: { kw: 'x' } });
-
-    const store = createImportingLearnedPowerPeakStore(settings, repository);
-    expect(store.settleLegacyImport()).toBe('settled');
-
-    expect(settings.get(DEVICE_POWER_PEAKS)).toEqual({ heater: { kw: 'x' } });
-    expect(repository.hasImportedLegacy()).toBe(false);
-    const get = vi.spyOn(settings, 'get');
-    expect(store.settleLegacyImport()).toBe('settled');
-    expect(get).not.toHaveBeenCalled();
-  });
-
-  it('imports an empty record as nothing, since everything aging out is a real answer', () => {
-    const { settings, repository } = rig();
-    settings.set(DEVICE_POWER_PEAKS, {});
-
-    createImportingLearnedPowerPeakStore(settings, repository).settleLegacyImport();
-
-    expect(settings.get(DEVICE_POWER_PEAKS)).toBeNull();
-    expect(repository.hasImportedLegacy()).toBe(true);
-  });
-
-  it('keeps a blob owed while the key list or its read fails, and imports it once both answer', () => {
-    const { settings, repository } = rig();
-    settings.set(DEVICE_POWER_PEAKS, { heater: { kw: 2, observedAtMs: NOW - 1000 } });
-    const getKeys = vi.spyOn(settings, 'getKeys').mockImplementation(() => { throw new Error('sdk unavailable'); });
-    const capture = captureLogger();
-    onTestFinished(() => capture.restore());
-
-    const store = createImportingLearnedPowerPeakStore(settings, repository);
-    expect(store.settleLegacyImport()).toBe('pending');
-    expect(store.settleLegacyImport()).toBe('pending');
-    getKeys.mockRestore();
-    const get = vi.spyOn(settings, 'get').mockImplementationOnce(() => {
-      throw new Error('transient settings read');
-    });
-    expect(store.settleLegacyImport()).toBe('pending');
-    get.mockRestore();
-
-    expect(repository.read()).toEqual({});
-    expect(settings.get(DEVICE_POWER_PEAKS)).not.toBeNull();
-    expect(store.settleLegacyImport()).toBe('settled');
-    expect(repository.read()).toEqual({ heater: { kw: 2, observedAtMs: NOW - 1000 } });
-    expect(settings.get(DEVICE_POWER_PEAKS)).toBeNull();
-    // Each deferral is said once, however often the retry meets it.
-    expect(capture.findEvents('legacy_learned_power_peaks_import_deferred').map((line) => line.reason))
-      .toEqual(['key_list_unreadable', 'read_threw']);
-    expect(capture.findEvent('legacy_learned_power_peaks_imported')).toBeDefined();
-  });
-});
-
-describe('a legacy learned-peaks import the upgrade boot could not finish', () => {
+describe('a learned-peaks boot read that failed', () => {
   let db: UserdataDatabase;
-  let settings: MockSettings;
   let peaks: LearnedPeaksByDeviceId;
   let timers: TimerRegistry;
-  const deviceControl = { devicePowerSources: {} as Record<string, string | null> };
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(NOW);
     db = openUserdataDatabase(IN_MEMORY_DATABASE);
-    settings = installSettings();
-    settings.set(DEVICE_POWER_PEAKS, {
-      heater: { kw: 2, observedAtMs: NOW - 1000 },
-      charger: { kw: 5, observedAtMs: NOW - 1000 },
-    });
     peaks = {};
-    deviceControl.devicePowerSources = {};
     timers = new TimerRegistry();
   });
 
@@ -392,125 +283,32 @@ describe('a legacy learned-peaks import the upgrade boot could not finish', () =
     vi.useRealTimers();
   });
 
-  /**
-   * Boot with the key list answering nothing, as the SDK does on a transient
-   * miss, over a store whose reads fail while `failReads` is set.
-   */
-  const bootWithUnreadableKeyList = () => {
-    const getKeys = vi.spyOn(settings, 'getKeys').mockImplementation(() => { throw new Error('sdk unavailable'); });
+  it('is retried within the minute, and the peaks of the devices that are off reach the ladder', () => {
     const repository = createLearnedPowerPeakRepository(db);
-    const importing = createImportingLearnedPowerPeakStore(settings, repository);
-    const reads = { fail: false };
-    const store: LearnedPowerPeakStore = {
-      ...importing,
+    repository.write({ heater: { kw: 2, observedAtMs: NOW - 1000 } });
+    const reads = { fail: true };
+    const store: LearnedPowerPeakRepository = {
+      ...repository,
       read: () => {
         if (reads.fail) throw new Error('transient read failure');
-        return importing.read();
+        return repository.read();
       },
     };
-    const state = createLearnedPowerPeakState({
+    createLearnedPowerPeakState({
       getStructuredLogger: () => testLogger,
       getStore: () => store,
       getPeaks: () => peaks,
-      deviceControl,
+      deviceControl: { devicePowerSources: {} },
       timers,
-    });
-    state.load();
-    return { state, repository, reads, heal: () => getKeys.mockRestore() };
-  };
-
-  it('is retried within the minute, and the peaks of the devices that are off reach the ladder', () => {
-    const { repository, heal } = bootWithUnreadableKeyList();
+    }).load();
     expect(peaks).toEqual({});
 
-    heal();
     vi.advanceTimersByTime(60_000);
-
-    expect(peaks).toEqual({
-      heater: { kw: 2, observedAtMs: NOW - 1000 },
-      charger: { kw: 5, observedAtMs: NOW - 1000 },
-    });
-    expect(repository.read()).toEqual(peaks);
-    expect(settings.get(DEVICE_POWER_PEAKS)).toBeNull();
-  });
-
-  it('keeps retrying while the key list stays unreadable', () => {
-    const { heal } = bootWithUnreadableKeyList();
-
-    vi.advanceTimersByTime(5 * 60_000);
     expect(peaks).toEqual({});
-
-    heal();
-    vi.advanceTimersByTime(60_000);
-    expect(peaks.heater).toEqual({ kw: 2, observedAtMs: NOW - 1000 });
-  });
-
-  it('keeps reading in an import whose first read after it failed, with nothing written meanwhile', () => {
-    const { repository, reads, heal } = bootWithUnreadableKeyList();
-    heal();
-    reads.fail = true;
-    vi.advanceTimersByTime(60_000);
-    // Imported and retired, but not yet read in.
-    expect(settings.get(DEVICE_POWER_PEAKS)).toBeNull();
-    expect(peaks).toEqual({});
-
     reads.fail = false;
     vi.advanceTimersByTime(60_000);
 
-    expect(peaks).toEqual({
-      heater: { kw: 2, observedAtMs: NOW - 1000 },
-      charger: { kw: 5, observedAtMs: NOW - 1000 },
-    });
-    expect(repository.read()).toEqual(peaks);
-    expect(timers.has('learnedPeakLegacyImportRetry')).toBe(false);
-  });
-
-  it('reads in and writes through an import a write landed while the read failed, with the home idle after', () => {
-    // The minute retry is already queued from the boot when the write lands
-    // the import; that one retry must carry the read and the waiting write.
-    const { state, repository, reads, heal } = bootWithUnreadableKeyList();
-    heal();
-    reads.fail = true;
-    peaks.charger = { kw: 7.5, observedAtMs: NOW };
-    state.persist();
-    expect(settings.get(DEVICE_POWER_PEAKS)).toBeNull();
-    expect(peaks).toEqual({ charger: { kw: 7.5, observedAtMs: NOW } });
-
-    reads.fail = false;
-    vi.advanceTimersByTime(60_000);
-
-    const expected = {
-      heater: { kw: 2, observedAtMs: NOW - 1000 },
-      charger: { kw: 7.5, observedAtMs: NOW },
-    };
-    expect(peaks).toEqual(expected);
-    expect(repository.read()).toEqual(expected);
-    expect(timers.has('learnedPeakLegacyImportRetry')).toBe(false);
-  });
-
-  it('keeps the peaks learned while it was owed, and the next write keeps what it imported', () => {
-    const { state, repository, heal } = bootWithUnreadableKeyList();
-    // Written through while the blob is owed: the import goes under it.
-    peaks.charger = { kw: 7, observedAtMs: NOW };
-    state.persist();
-    expect(repository.read()).toEqual({ charger: { kw: 7, observedAtMs: NOW } });
-
-    // The write itself retries the import, and reads in what it brought before
-    // writing: a write makes the store hold exactly the record.
-    heal();
-    peaks.charger = { kw: 7.5, observedAtMs: NOW + 1000 };
-    state.persist();
-
-    const expected = {
-      heater: { kw: 2, observedAtMs: NOW - 1000 },
-      charger: { kw: 7.5, observedAtMs: NOW + 1000 },
-    };
-    expect(repository.read()).toEqual(expected);
-    expect(peaks).toEqual(expected);
-    expect(settings.get(DEVICE_POWER_PEAKS)).toBeNull();
-    expect(timers.has('learnedPeakLegacyImportRetry')).toBe(true);
-    vi.advanceTimersByTime(60_000);
-    expect(timers.has('learnedPeakLegacyImportRetry')).toBe(false);
-    expect(repository.read()).toEqual(expected);
+    expect(peaks).toEqual({ heater: { kw: 2, observedAtMs: NOW - 1000 } });
+    expect(timers.has('learnedPeakReadRetry')).toBe(false);
   });
 });

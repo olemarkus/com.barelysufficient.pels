@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   PowerCalibrationStore,
   createPowerCalibrationRepository,
-  importLegacyPowerCalibration,
 } from '../../lib/device/devicePowerCalibrationStore';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type {
@@ -13,8 +12,6 @@ import type {
   TargetDeviceSnapshot,
 } from '../../packages/contracts/src/types';
 import { captureLogger } from '../utils/loggerCapture';
-import { POWER_CALIBRATION } from '../../lib/utils/settingsKeys';
-import { MockSettings } from '../mocks/homey';
 
 const CONNECTED_300_PROFILE: SteppedLoadProfile = {
   steps: [
@@ -225,170 +222,5 @@ describe('PowerCalibrationStore persistence', () => {
     expect(rowCount(db)).toBe(0);
     store.ingestDeviceSnapshot(baseDeviceSnapshot({ id: 'hoiax-2' }), 0);
     expect(memoryStore(db).getSnapshot()).toEqual(store.getSnapshot());
-  });
-});
-
-describe('importLegacyPowerCalibration', () => {
-  // Written by a build before the step floor: version 1 and no mark.
-  // Production's 6 A rung learned 0.79 kW against 1.38 kW (57 %); the water
-  // heater's rung sits at 96 % of nameplate and must survive.
-  const legacyBlob = {
-    version: 1,
-    devices: {
-      elbillader: { steps: { '6a': step(0.79, 1.38) }, lastTouchedMs: 1_000 },
-      'hoiax-1': { steps: { max: step(2.87, 3) }, lastTouchedMs: 1_000 },
-    },
-  };
-  const markedBlob = { ...legacyBlob, stepFloorApplied: true };
-  const expectedReset = { deviceId: 'elbillader', stepId: '6a', observedKw: 0.79, nameplateAtSampleKw: 1.38 };
-
-  const rig = () => {
-    const settings = new MockSettings();
-    // An upgrading install lists its keys here. A fresh one's list is empty,
-    // since the userdata stores open before the boot migrations write
-    // anything, and an empty list imports nothing.
-    settings.set('boot_migrations_v2_unusable_stepped_config_repaired', true);
-    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
-    return { settings, db, repository: createPowerCalibrationRepository(db) };
-  };
-
-  it('imports the blob into an empty store and retires the key; a second boot has nothing to do', () => {
-    const { settings, db, repository } = rig();
-    settings.set(POWER_CALIBRATION, markedBlob);
-    importLegacyPowerCalibration(settings, repository);
-    expect(memoryStore(db).getSnapshot()).toEqual({ version: 1, devices: legacyBlob.devices });
-    expect(settings.get(POWER_CALIBRATION)).toBeNull();
-    const get = vi.spyOn(settings, 'get');
-    importLegacyPowerCalibration(settings, repository);
-    expect(get).not.toHaveBeenCalled();
-  });
-
-  it('drops the under-learned steps of a blob without the step-floor mark, naming them once', () => {
-    const { settings, db, repository } = rig();
-    settings.set(POWER_CALIBRATION, legacyBlob);
-    const capture = captureLogger();
-    try {
-      importLegacyPowerCalibration(settings, repository);
-      expect(capture.findEvents('power_calibration_under_learned_steps_reset')).toEqual([
-        expect.objectContaining({ resetCount: 1, resetSteps: [expectedReset] }),
-      ]);
-    } finally {
-      capture.restore();
-    }
-    const devices = memoryStore(db).getSnapshot().devices;
-    expect(devices.elbillader.steps).toEqual({});
-    expect(devices['hoiax-1'].steps.max.observedKw).toBeCloseTo(2.87);
-  });
-
-  // A boot whose import deferred still calibrates; the next boot's import
-  // keeps both, the store's step winning where both learned one.
-  it('imports the blob under what the store already holds, per device and step', () => {
-    const { settings, db, repository } = rig();
-    const store = memoryStore(db);
-    store.ingestDeviceSnapshot(baseDeviceSnapshot({ lastFreshDataMs: 2_000 }), 2_000);
-    settings.set(POWER_CALIBRATION, {
-      ...markedBlob,
-      devices: {
-        ...markedBlob.devices,
-        'hoiax-1': { steps: { max: step(2.87, 3), low: step(1.2, 1.25) }, lastTouchedMs: 1_000 },
-      },
-    });
-    importLegacyPowerCalibration(settings, repository);
-    const devices = memoryStore(db).getSnapshot().devices;
-    expect(devices['hoiax-1'].steps.max.observedKw).toBeCloseTo(2.75);
-    expect(devices['hoiax-1'].steps.low.observedKw).toBeCloseTo(1.2);
-    expect(devices['hoiax-1'].lastTouchedMs).toBe(2_000);
-    expect(devices.elbillader.steps['6a'].observedKw).toBeCloseTo(0.79);
-    expect(settings.get(POWER_CALIBRATION)).toBeNull();
-  });
-
-  // Pruning drops a device on purpose. Merging the blob again on the next boot
-  // would bring it back; the import's mark retires the key instead.
-  it('retires the key of an import whose unset threw, so a device pruned since stays gone', () => {
-    const { settings, db, repository } = rig();
-    settings.set(POWER_CALIBRATION, markedBlob);
-    const unset = vi.spyOn(settings, 'unset').mockImplementationOnce(() => { throw new Error('sdk unavailable'); });
-    importLegacyPowerCalibration(settings, repository);
-    unset.mockRestore();
-    expect(settings.get(POWER_CALIBRATION)).toEqual(markedBlob);
-    const store = memoryStore(db);
-    store.ingestDeviceSnapshot(baseDeviceSnapshot({ lastFreshDataMs: 100_000 }), 100_000);
-    store.prune(100_000, 50_000);
-    expect(Object.keys(store.getSnapshot().devices)).toEqual(['hoiax-1']);
-
-    const capture = captureLogger();
-    try {
-      importLegacyPowerCalibration(settings, repository);
-      expect(capture.findEvent('legacy_power_calibration_key_retired')).toMatchObject({ reason: 'store_already_holds' });
-    } finally {
-      capture.restore();
-    }
-    expect(settings.get(POWER_CALIBRATION)).toBeNull();
-    expect(Object.keys(memoryStore(db).getSnapshot().devices)).toEqual(['hoiax-1']);
-  });
-
-  // The mark retires the key for good, so it must never land without the rows.
-  it('commits the import mark with the rows, or neither', () => {
-    const { settings, db, repository } = rig();
-    settings.set(POWER_CALIBRATION, markedBlob);
-    db.exec("CREATE TRIGGER refuse_mark BEFORE INSERT ON meta BEGIN SELECT RAISE(ABORT, 'disk full'); END");
-    importLegacyPowerCalibration(settings, repository);
-    expect(rowCount(db)).toBe(0);
-    expect(settings.get(POWER_CALIBRATION)).toEqual(markedBlob);
-    expect(repository.hasImportedLegacy()).toBe(false);
-
-    db.exec('DROP TRIGGER refuse_mark');
-    importLegacyPowerCalibration(settings, repository);
-    expect(Object.keys(memoryStore(db).getSnapshot().devices).sort()).toEqual(['elbillader', 'hoiax-1']);
-    expect(settings.get(POWER_CALIBRATION)).toBeNull();
-    expect(repository.hasImportedLegacy()).toBe(true);
-  });
-
-  // A blob whose every device is malformed is a failed read, not an empty
-  // calibration: importing it would unset the key with nothing taken. A device
-  // whose every step is malformed holds nothing either.
-  it('keeps the key of a blob whose every device is malformed', () => {
-    const { settings, db, repository } = rig();
-    const malformed = {
-      ...markedBlob,
-      devices: {
-        broken: { steps: 'oops', lastTouchedMs: 1_000 },
-        partial: { steps: { max: { observedKw: 'oops' } }, lastTouchedMs: 1_000 },
-      },
-    };
-    settings.set(POWER_CALIBRATION, malformed);
-    importLegacyPowerCalibration(settings, repository);
-    expect(settings.get(POWER_CALIBRATION)).toEqual(malformed);
-    expect(rowCount(db)).toBe(0);
-  });
-
-  it('imports an empty blob', () => {
-    const { settings, repository } = rig();
-    settings.set(POWER_CALIBRATION, { ...markedBlob, devices: {} });
-    importLegacyPowerCalibration(settings, repository);
-    expect(settings.get(POWER_CALIBRATION)).toBeNull();
-    expect(repository.hasImportedLegacy()).toBe(true);
-  });
-
-  // One transient must never cost the calibration: a suspect read leaves the
-  // key where it is for the next boot.
-  it('defers on a suspect read, a value with no calibration in it, or a store that cannot answer', () => {
-    const { settings, db, repository } = rig();
-    settings.set(POWER_CALIBRATION, { version: 999, devices: 'garbage' });
-    importLegacyPowerCalibration(settings, repository);
-    expect(settings.get(POWER_CALIBRATION)).toEqual({ version: 999, devices: 'garbage' });
-    settings.set(POWER_CALIBRATION, markedBlob);
-    const originalGet = settings.get.bind(settings);
-    const get = vi.spyOn(settings, 'get').mockImplementation((key) => (key === POWER_CALIBRATION ? undefined : originalGet(key)));
-    importLegacyPowerCalibration(settings, repository);
-    get.mockRestore();
-    const write = vi.spyOn(repository, 'writeLegacyImport').mockImplementation(() => { throw new Error('disk full'); });
-    importLegacyPowerCalibration(settings, repository);
-    write.mockRestore();
-    expect(memoryStore(db).getSnapshot().devices).toEqual({});
-    expect(originalGet(POWER_CALIBRATION)).toEqual(markedBlob);
-    importLegacyPowerCalibration(settings, repository);
-    expect(Object.keys(memoryStore(db).getSnapshot().devices).sort()).toEqual(['elbillader', 'hoiax-1']);
-    expect(settings.get(POWER_CALIBRATION)).toBeNull();
   });
 });

@@ -11,13 +11,13 @@ import {
 import { normalizeError } from '../utils/errorUtils';
 import type { Logger as PinoLogger } from '../logging/logger';
 import type { TimerRegistry } from '../utils/timerRegistry';
-import { scheduleLegacyImportRetry } from '../store/legacySettingsImport';
-import type { LearnedPowerPeakStore } from './learnedPowerPeakStore';
+import type { LearnedPowerPeakRepository } from './learnedPowerPeakStore';
 import type { DeviceControlSettings } from './deviceControlSettings';
 import type { SoleSwitchOffFall } from '../ports/soleSwitchOffFalls';
 
-/** Registry name for the minute retry of an owed legacy import or the read after it. */
-const CATCH_UP_TIMER = 'learnedPeakLegacyImportRetry';
+/** Registry name for the minute retry of a read that failed. */
+const READ_RETRY_TIMER = 'learnedPeakReadRetry';
+const READ_RETRY_MS = 60_000;
 
 export type MeterHistoryPeak = LearnedPeak & { sourceDeviceId: string };
 export type SaveHistoryPeakOutcome = 'imported' | 'already_learned' | 'save_failed';
@@ -46,15 +46,13 @@ export type LearnedPowerPeakState = {
  * Every change is written as it happens: the store diffs one row per device, so
  * a write costs what changed and nothing is buffered for a restart to lose.
  *
- * A legacy settings import the boot could not finish, and a read that failed,
- * are retried on every write and once a minute
- * (`LearnedPowerPeakStore.settleLegacyImport`): a home whose running devices
- * sit steady at their peaks learns nothing new for hours, and until the import
- * is read in the imported peaks of the devices that are off are missing from
+ * A read that failed is retried on every write and once a minute: a home whose
+ * running devices sit steady at their peaks learns nothing new for hours, and
+ * until the read lands the peaks of the devices that are off are missing from
  * the expected-power ladder.
  */
 export function createLearnedPowerPeakState(params: {
-  getStore: () => LearnedPowerPeakStore;
+  getStore: () => LearnedPowerPeakRepository;
   getPeaks: () => LearnedPeaksByDeviceId;
   deviceControl: Pick<DeviceControlSettings, 'devicePowerSources'>;
   timers: TimerRegistry;
@@ -67,8 +65,6 @@ export function createLearnedPowerPeakState(params: {
    * not seen draw power yet — on a cold boot, all of them.
    */
   let read = false;
-  /** True until the store says the legacy import has settled. */
-  let importOwed = true;
   /** A change has not reached the store, because no read had yet told us what it holds. */
   let writeOwed = false;
   /** One error line per run: an unopened store fails every read the same way. */
@@ -87,12 +83,12 @@ export function createLearnedPowerPeakState(params: {
       return false;
     }
     const peaks = getPeaks();
-    // Merged rather than replaced: a failed read is retried from the next write,
-    // and the read after a legacy import also each minute until it lands, by
-    // which point the ingest path holds peaks of its own.
+    // Merged rather than replaced: a failed read is retried from the next write
+    // and each minute until it lands, by which point the ingest path holds
+    // peaks of its own.
     const { devicePowerSources } = deviceControl;
     // An old row has no proof of which meter supplied it. Retire it on a
-    // known external assignment, including an import that finished late.
+    // known external assignment.
     for (const [deviceId, socketId] of Object.entries(devicePowerSources)) {
       if (socketId === null) continue;
       const stored = persisted[deviceId];
@@ -115,24 +111,17 @@ export function createLearnedPowerPeakState(params: {
   /* eslint-enable functional/immutable-data */
 
   /**
-   * One more attempt at an owed legacy import. `false` when the store is not
-   * open (before the boot step that opens it, or after teardown closed it),
-   * which arranges no retry: the next write tries again.
+   * Whether the store is open. Not before the boot step that opens it, nor
+   * after teardown closed it, and then no retry is arranged: the next write
+   * tries again.
    */
-  const settleImport = (): boolean => {
-    let store: LearnedPowerPeakStore;
+  const storeOpen = (): boolean => {
     try {
-      store = getStore();
+      getStore();
+      return true;
     } catch {
       return false;
     }
-    if (importOwed && store.settleLegacyImport() === 'settled') {
-      importOwed = false;
-      // The import may have written peaks this record has not seen, and a
-      // write makes the store hold exactly the record: read them in first.
-      read = false;
-    }
-    return true;
   };
 
   const write = (): void => {
@@ -146,19 +135,28 @@ export function createLearnedPowerPeakState(params: {
   };
 
   /**
-   * Settle an owed import, read in what the store holds, write a change that
-   * waited for that read, and come back in a minute while the import is owed
-   * or the read has not landed. The one retry for every step, so a retry
-   * queued for one never stands in for another.
+   * Read in what the store holds, write a change that waited for that read,
+   * and come back in a minute while the read has not landed.
    */
   const catchUp = (): void => {
-    const reachable = settleImport();
+    const reachable = storeOpen();
     if (!read) readIntoStore();
     if (read && writeOwed) {
       writeOwed = false;
       write();
     }
-    if (reachable && (importOwed || !read)) scheduleLegacyImportRetry(timers, CATCH_UP_TIMER, catchUp);
+    if (reachable && !read) scheduleReadRetry();
+  };
+
+  /** A retry a minute from now, unless one is due. Teardown clears it before it closes the store. */
+  const scheduleReadRetry = (): void => {
+    if (timers.has(READ_RETRY_TIMER)) return;
+    const handle = setTimeout(() => {
+      timers.clear(READ_RETRY_TIMER);
+      catchUp();
+    }, READ_RETRY_MS);
+    (handle as { unref?: () => void }).unref?.();
+    timers.registerTimeout(READ_RETRY_TIMER, handle);
   };
 
   const saveFromHistory = (deviceId: string, peak: MeterHistoryPeak): SaveHistoryPeakOutcome => {
@@ -200,7 +198,6 @@ export function createLearnedPowerPeakState(params: {
   return {
     saveFromHistory,
     learnFromWitnessedSwitchOff,
-    /** The legacy import is settled first, so the boot read sees what it brought. */
     load: catchUp,
 
     /**

@@ -3,10 +3,7 @@ import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
 import { createFlowBackedDeviceState } from '../../setup/flowBackedCardAccess';
 import { SettingsRepository } from '../../setup/settingsRepository';
 import { FLOW_REPORTED_DEVICE_CAPABILITIES } from '../../lib/utils/settingsKeys';
-import {
-  createImportingLearnedPowerPeakStore,
-  createLearnedPowerPeakRepository,
-} from '../../lib/device/learnedPowerPeakStore';
+import { createLearnedPowerPeakRepository } from '../../lib/device/learnedPowerPeakStore';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { FlowReportedCapabilitiesByDevice } from '../../lib/device/transport/flowReportedCapabilities';
@@ -37,9 +34,7 @@ describe('Flow capability persistence reads', () => {
       getSteppedLoadProfile: () => undefined,
       getExpectedPowerKwOverrides: () => ({}),
       getLearnedPowerPeaks: () => ({}),
-      getLearnedPowerPeakStore: () => createImportingLearnedPowerPeakStore(
-        mockHomeyInstance.settings, createLearnedPowerPeakRepository(openUserdataDatabase(IN_MEMORY_DATABASE)),
-      ),
+      getLearnedPowerPeakStore: () => createLearnedPowerPeakRepository(openUserdataDatabase(IN_MEMORY_DATABASE)),
       getUserdataDatabase: () => openUserdataDatabase(IN_MEMORY_DATABASE),
       timers: new TimerRegistry(),
       syncHeadroomUsageObservation: () => {},

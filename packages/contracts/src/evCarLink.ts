@@ -15,10 +15,7 @@
  * smart task's requested target or declaring the task complete.
  */
 
-/**
- * 2 since stop samples must be the car's own (`classifyEvCarSelfStop`); a
- * version-1 blob still loads, without its stop samples.
- */
+/** 2 since stop samples must be the car's own (`classifyEvCarSelfStop`). */
 export type EvCarLinkVersion = 2;
 
 /**
@@ -74,11 +71,6 @@ export type EvCarChargerMatch = {
  * Which chargers a car has been matched to. Matching runs whether or not the
  * user selected the car, so this shows a match before the owner relies on it.
  * No count: a session usually casts one vote on plug-in and another on unplug.
- *
- * `unavailable` while part of the history waits in the legacy settings key (a
- * suspect read at the upgrade boot leaves it for the next boot's import): an
- * empty list then would claim "never matched" for a car that may have matched
- * many times.
  */
 export type EvCarChargerMatchHistory =
     /** Newest match first; empty when no match falls inside the prune window. */

@@ -28,7 +28,6 @@ import { createTemperatureControlFencedActuator, makeFlowBackedBinaryTrigger } f
 import { NativeSteppedLoadCommandAdapters } from '../../lib/device/managerNativeSteppedCommand';
 import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
 import { assertDeviceWriteCurrent } from '../../lib/utils/deviceWriteFence';
-import { DEVICE_LAST_CONTROLLED_MS } from '../../lib/utils/settingsKeys';
 import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
 import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
 import { getCurrentContext } from '../../lib/logging/alsContext';
@@ -307,10 +306,9 @@ const buildExecutor = (
     chargingPhaseOwner: NO_CHARGING_PHASE_OWNER,
     getHomeDisplayName: () => 'Main home',
     homeId: 'main',
-    // Forward the injected persist writer to the same homey.settings.set spy the
-    // production wiring targets (DEVICE_LAST_CONTROLLED_MS), so the existing
-    // persistence assertions keep observing the real write key.
-    persistLastControlledMs: (lastControlledMs) => settingsSet(DEVICE_LAST_CONTROLLED_MS, lastControlledMs),
+    // Forward the injected persist writer to the homey.settings.set spy under
+    // a fixed key, so the persistence assertions observe each write.
+    persistLastControlledMs: (lastControlledMs) => settingsSet(LAST_CONTROLLED_KEY, lastControlledMs),
     homey: {
       settings: { set: settingsSet },
       flow: flowMock,
@@ -404,6 +402,7 @@ beforeEach(() => { logCapture = captureLogger(); });
 afterEach(() => { logCapture.restore(); });
 
 
+const LAST_CONTROLLED_KEY = 'last_controlled';
 const SHORTFALL_RETRY_TIMER = 'shortfallSideEffectRetry';
 let shortfallGateTimers = new TimerRegistry();
 
@@ -4211,7 +4210,7 @@ describe('PlanExecutor stepped loads', () => {
     expect(state.actuation.lastDeviceShedMs['dev-1']).toBeUndefined();
     expect(state.actuation.lastDeviceControlledMs['dev-1']).toBeUndefined();
     expect((deps.homey.settings.set as ReturnType<typeof vi.fn>)).not.toHaveBeenCalledWith(
-      DEVICE_LAST_CONTROLLED_MS,
+      LAST_CONTROLLED_KEY,
       expect.objectContaining({ 'dev-1': expect.any(Number) }),
     );
   });
@@ -4431,7 +4430,7 @@ describe('PlanExecutor stepped loads', () => {
     expect(state.actuation.lastDeviceRestoreMs['dev-1']).toEqual(expect.any(Number));
     expect(state.actuation.lastDeviceControlledMs['dev-1']).toEqual(expect.any(Number));
     expect((deps.homey.settings.set as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith(
-      DEVICE_LAST_CONTROLLED_MS,
+      LAST_CONTROLLED_KEY,
       expect.objectContaining({ 'dev-1': expect.any(Number) }),
     );
     expect(state.activationAttemptByDevice['dev-1']).toEqual(expect.objectContaining({
@@ -4496,7 +4495,7 @@ describe('PlanExecutor stepped loads', () => {
     }));
 
     const settingsCalls = (deps.homey.settings.set as ReturnType<typeof vi.fn>).mock.calls
-      .filter(([key]) => key === DEVICE_LAST_CONTROLLED_MS);
+      .filter(([key]) => key === LAST_CONTROLLED_KEY);
     expect(settingsCalls.length).toBeLessThanOrEqual(1);
     if (settingsCalls[0]) {
       expect(settingsCalls[0][1]).toEqual(expect.objectContaining({

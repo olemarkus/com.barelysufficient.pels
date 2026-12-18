@@ -49,7 +49,7 @@ const startTransport = async (carDevice: HomeyDeviceLike) => {
   const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
     settings: { getEvCarAssociationCarIds: () => [CAR_ID] },
   }, undefined, { evCarLinkSnapshotAccess: {
-    isHistoryResolved: () => true, get: () => history, set: (next) => { history = next; },
+    get: () => history, set: (next) => { history = next; },
   } });
   await initWithLiveFeed(transport);
   await seedTransportDevices(transport, [charger(), carDevice]);

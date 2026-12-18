@@ -44,7 +44,7 @@ import {
 import { createPlanStatusRegistry, type PlanStatusRegistry } from './lib/plan/planStatusRegistry';
 import { createDeviceControlHelpers } from './setup/appDeviceControlHelpers';
 import { createSteppedStores, type SteppedStores } from './setup/appInit/createSteppedStores';
-import type { LearnedPowerPeakStore } from './lib/device/learnedPowerPeakStore';
+import type { LearnedPowerPeakRepository } from './lib/device/learnedPowerPeakStore';
 import { DEFERRED_OBJECTIVE_HOURS_REMAINING_LATCH, MAIN_HOME_ID } from './lib/utils/settingsKeys';
 import type { PlanRebuildThrottle } from './lib/plan/rebuildScheduler/throttle';
 import { createBackgroundTasks, type BackgroundTasks } from './setup/appInit/createBackgroundTasks';
@@ -416,7 +416,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private userdataDatabase?: UserdataDatabase;
   private trackerStore?: TrackerStore;
   private powerCalibrationStore?: PowerCalibrationStore;
-  private learnedPowerPeakStore?: LearnedPowerPeakStore;
+  private learnedPowerPeakStore?: LearnedPowerPeakRepository;
   private lastControlledStore?: LastControlledStore;
   private acceptedFlowStores?: ReturnType<typeof createAcceptedFlowStores>;
   public readUserObjectiveStore = () => this.serviceWiring.readUserObjectiveStore();
@@ -442,7 +442,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   public getPowerCalibrationStore(): PowerCalibrationStore {
     return this.opened(this.powerCalibrationStore);
   }
-  private getLearnedPowerPeakStore(): LearnedPowerPeakStore { return this.opened(this.learnedPowerPeakStore); }
+  private getLearnedPowerPeakStore(): LearnedPowerPeakRepository { return this.opened(this.learnedPowerPeakStore); }
   public getLastControlledStore(): LastControlledStore {
     return this.opened(this.lastControlledStore);
   }

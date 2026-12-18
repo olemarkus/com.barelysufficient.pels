@@ -2,11 +2,9 @@ import {
   PEAK_REANCHOR_INTERVAL_MS,
   PEAK_WINDOW_MS,
   adoptPersistedLearnedPeaks,
-  mergeLegacyLearnedPeaks,
   classifyExpectedPowerOverridesSetting,
   nextLearnedPeak,
   parseExpectedPowerOverrides,
-  parseLearnedPeaks,
   pruneExpiredLearnedPeaks,
   rankedPeakLevelKw,
   recordPeakReading,
@@ -150,42 +148,6 @@ describe('pruneExpiredLearnedPeaks', () => {
   });
 });
 
-describe('parseLearnedPeaks', () => {
-  it('rejects entry-wise rather than all-or-nothing', () => {
-    // One corrupt device must not discard the learning for every other device.
-    expect(parseLearnedPeaks({
-      good: { kw: 2, observedAtMs: NOW },
-      negative: { kw: -1, observedAtMs: NOW },
-      infinite: { kw: Number.POSITIVE_INFINITY, observedAtMs: NOW },
-      noTimestamp: { kw: 2 },
-      notAnObject: 2,
-    })).toEqual({ good: { kw: 2, observedAtMs: NOW } });
-  });
-
-  it('drops a stored peak no device can reach and keeps the rest', () => {
-    expect(parseLearnedPeaks({
-      ceiling: { kw: 25, observedAtMs: NOW },
-      // A stored 88 kW peak held a 0.4 kW floor thermostat off: it goes at the
-      // next start, with no new reading needed from the device.
-      spike: { kw: 88, observedAtMs: NOW },
-      corrupt: { kw: 524.288, observedAtMs: NOW },
-    })).toEqual({ ceiling: { kw: 25, observedAtMs: NOW } });
-  });
-
-  it('answers an empty record for a missing or malformed setting', () => {
-    expect(parseLearnedPeaks(undefined)).toEqual({});
-    expect(parseLearnedPeaks(null)).toEqual({});
-    expect(parseLearnedPeaks('nonsense')).toEqual({});
-    expect(parseLearnedPeaks([{ kw: 2, observedAtMs: NOW }])).toEqual({});
-  });
-
-  it('rejects an entry keyed on the empty device id', () => {
-    // No Homey device has one, so `''` is corruption: the entry could never be
-    // looked up, and the prune could only ever drop it by expiry.
-    expect(parseLearnedPeaks({ '': { kw: 2, observedAtMs: NOW } })).toEqual({});
-  });
-});
-
 describe('parseExpectedPowerOverrides', () => {
   it('rejects entry-wise, keeping the owner-entered figures that are intact', () => {
     expect(parseExpectedPowerOverrides({
@@ -257,17 +219,17 @@ describe('adoptPersistedLearnedPeaks', () => {
     const persisted = { device: { kw: 2, observedAtMs: NOW } };
     const held = { device: { kw: 3, observedAtMs: NOW, sourceDeviceId: 'socket' } };
     expect(adoptPersistedLearnedPeaks(persisted, held, {})).toEqual(persisted);
-    expect(mergeLegacyLearnedPeaks(persisted, held)).toEqual(held);
   });
 });
 
-describe('mergeLegacyLearnedPeaks', () => {
+describe('adoptPersistedLearnedPeaks reconciliation', () => {
   it('keeps the higher figure per device, from either side', () => {
     // The late read has to reconcile: the persisted side carries devices this
     // run has not seen draw power, the held side what it just measured.
-    expect(mergeLegacyLearnedPeaks(
+    expect(adoptPersistedLearnedPeaks(
       { onlyStored: withinWindow, both: { kw: 3, observedAtMs: NOW - 1000 } },
       { onlyHeld: { kw: 1, observedAtMs: NOW }, both: { kw: 1, observedAtMs: NOW } },
+      {},
     )).toEqual({
       onlyStored: withinWindow,
       onlyHeld: { kw: 1, observedAtMs: NOW },
@@ -279,16 +241,18 @@ describe('mergeLegacyLearnedPeaks', () => {
     // Each side matched the same figure; the merge never moves an anchor backward,
     // and moves it forward only as far as the ingest path itself would have.
     const persisted = { kw: 2, observedAtMs: NOW - 1000 };
-    expect(mergeLegacyLearnedPeaks(
+    expect(adoptPersistedLearnedPeaks(
       { older: persisted, newer: persisted },
       { older: { kw: 2, observedAtMs: NOW - 5000 }, newer: { kw: 2, observedAtMs: NOW } },
+      {},
     )).toEqual({ older: persisted, newer: persisted });
   });
 
   it('lets a held reading re-anchor a persisted entry whose window has closed', () => {
-    expect(mergeLegacyLearnedPeaks(
+    expect(adoptPersistedLearnedPeaks(
       { aged: expired },
       { aged: { kw: 0.5, observedAtMs: NOW } },
+      {},
     )).toEqual({ aged: { kw: 0.5, observedAtMs: NOW } });
   });
 });

@@ -26,7 +26,6 @@ import { createTaskDeliveryStore } from '../../lib/objectives/deferredObjectives
 import {
   createActivePlanPersistence,
   createActivePlanStore,
-  importLegacyActivePlans,
 } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import { assembleActivePlansUiView, userPlanReports } from '../../lib/objectives/deferredObjectives/activePlansUiView';
 import { emitDeferredObjectiveActivePlansUpdatedForApp } from '../settingsUiAppRuntime';
@@ -123,7 +122,6 @@ export function createDeferredObjectiveActivePlanRecorder(
   ctx: SmartTaskAppContext,
 ): DeferredObjectiveActivePlanRecorder {
   const store = createActivePlanStore(ctx.getUserdataDatabase());
-  importLegacyActivePlans(ctx.homey.settings, store);
   const recorder = new DeferredObjectiveActivePlanRecorder({
     ...createActivePlanPersistence(store),
     onRevisionWritten: (event) => ctx.deferredObjectivePlanRevisionBus.publish(event),

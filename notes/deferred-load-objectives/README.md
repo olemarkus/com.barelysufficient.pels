@@ -318,8 +318,8 @@ captures the plan that is *being executed right now* so the Settings UI and any
 downstream consumer reads a stable allocation rather than re-deriving one on every load.
 
 Persisted shape (schema v2, one row per device in the userdata store's
-`deferred_objective_active_plans` table, `lib/objectives/deferredObjectives/activePlanStore.ts`,
-which imports legacy v1/v2 settings once at boot; the settings UI hears each save as the
+`deferred_objective_active_plans` table, `lib/objectives/deferredObjectives/activePlanStore.ts`;
+the settings UI hears each save as the
 `deferred_objective_active_plans_updated` push). The shared contract in
 `packages/contracts/src/deferredObjectiveActivePlans.ts` owns the complete shape. Commitments,
 original/latest revisions and revision history all carry the same interval booking:

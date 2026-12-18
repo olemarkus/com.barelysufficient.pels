@@ -3,7 +3,7 @@ import type { RestoreDrawEvidence } from '../ports/actuationHistory';
 /**
  * Executor-owned command history and in-flight work, one per home.
  * Planner consumers receive only ActuationHistoryRead; persistence receives
- * ActuationHydration so a delayed legacy import updates the same live record.
+ * ActuationHydration to load the stored clocks into the same live record.
  * These clocks describe actual writes, independently of planner shed membership.
  */
 export class ActuationRecord {
@@ -49,8 +49,7 @@ export class ActuationRecord {
 
   /**
    * Hydration from the userdata store (`lib/plan/lastControlledStore.ts`),
-   * already validated: at boot, and once more with the stamps a legacy import
-   * brings if it lands later in the run.
+   * already validated, at boot.
    */
   loadLastControlled(stored: Readonly<Record<string, number>>): void {
     this.lastDeviceControlledMs = { ...stored };

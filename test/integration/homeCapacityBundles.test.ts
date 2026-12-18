@@ -50,7 +50,6 @@ import { buildPlanDevice, steppedPlanDevice } from '../utils/planTestUtils';
 import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
-  DEVICE_LAST_CONTROLLED_MS,
   HOMES_CONFIG,
   MAIN_HOME_ID,
   MODE_DEVICE_TARGETS,
@@ -444,24 +443,21 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     expect(diagnosticsFor(rig.registry, 'h_b').capacityScalars.limitKw).toBe(4);
   });
 
-  it('rehydrates the stored tracker + last-controlled state on (re)creation; junk last-controlled resolves empty', async () => {
-    // Pre-seed the tracker store and a legacy suffixed last-controlled key,
-    // then create the bundle: a simulated restart onto this build.
+  it('rehydrates the stored tracker + last-controlled state on (re)creation', async () => {
+    // Pre-seed the tracker and last-controlled stores, then create the
+    // bundle: a simulated restart.
     const seededTracker: PowerTrackerState = {
       meterIdentity: { powerSource: 'homey_energy', meterDeviceId: 'm-a' },
       lastTimestamp: Date.now() - 60_000,
       dailyTotals: { '2026-01-14': 7.5 },
     };
     rig.ctx.getTrackerStore().save('h_a', seededTracker);
-    mockHomeyInstance.settings.set(`${DEVICE_LAST_CONTROLLED_MS}:h_a`, { 'dev-1': 123_456 });
+    createLastControlledRepository(rig.ctx.getUserdataDatabase()).write('h_a', { 'dev-1': 123_456 });
     writeHomesConfig({ subHomes: [HOME_A] });
     rig.registry.reconcile();
     await drainPending();
 
     expect(diagnosticsFor(rig.registry, 'h_a').lastDeviceControlledMs).toEqual({ 'dev-1': 123_456 });
-    // The legacy key was imported into the userdata store and retired.
-    expect(createLastControlledRepository(rig.ctx.getUserdataDatabase()).read('h_a')).toEqual({ 'dev-1': 123_456 });
-    expect(mockHomeyInstance.settings.get(`${DEVICE_LAST_CONTROLLED_MS}:h_a`)).toBeNull();
     // Hydrated tracker survives the next persist round-trip.
     rig.registry.routeMeterReadings({ 'm-a': 800 }, Date.now());
     await drainPending();
@@ -470,9 +466,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     expect(storedTrackerFor(rig.ctx, 'h_a').dailyTotals?.['2026-01-14']).toBe(7.5);
 
     // An area the store holds nothing for starts empty and carries its meter
-    // identity in memory until its first persist establishes it. A legacy
-    // last-controlled key holding junk imports nothing and resolves empty.
-    mockHomeyInstance.settings.set(`${DEVICE_LAST_CONTROLLED_MS}:h_b`, ['not', 'a', 'map']);
+    // identity in memory until its first persist establishes it.
     writeHomesConfig({ subHomes: [HOME_A, HOME_B] });
     rig.registry.reconcile();
     await drainPending();
