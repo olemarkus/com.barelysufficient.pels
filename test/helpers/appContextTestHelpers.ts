@@ -306,6 +306,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     readContinuousBatteryPlan: () => ({ status: 'disabled', config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),
     hasEnabledContinuousBatteryPlan: () => false,
     forecastBatteryBackground: () => undefined,
+    mainDeviceHourlyEnergy: { read: () => ({ kind: 'insufficient_history' }) },
     batterySolarScope: { mainDevices: () => [], allDevices: () => [] },
     getTaskPricePeriodsForUi: () => [],
     deviceManager: partialDouble<NonNullable<AppContext['deviceManager']>>({

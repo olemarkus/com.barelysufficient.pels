@@ -157,6 +157,12 @@ export type HomeTrackerPersistence = {
   readMeterSetup: () => 'unknown' | 'never' | 'received';
   getHistoryForRecovery: () => PowerTrackerState;
   getHistoryRevision: () => number;
+  /**
+   * Whether the history held is the stored one: the boot read has answered, or
+   * the owner replaced the history. `false` before the boot read and while a
+   * failed one is still owed.
+   */
+  isHistoryRead: () => boolean;
   appendMissingHours: (
     hours: Readonly<Record<string, number>>, expectedRevision: number, nowMs: number,
   ) => HourHistoryAppendResult;
@@ -284,6 +290,7 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     return this.state;
   };
   getHistoryRevision = (): number => this.historyRevision;
+  isHistoryRead = (): boolean => this.hydrationAttempted && !this.hydrationOwed;
 
   appendMissingHours = (
     hours: Readonly<Record<string, number>>, expectedRevision: number, nowMs: number,

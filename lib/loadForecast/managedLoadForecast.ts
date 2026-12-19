@@ -1,35 +1,66 @@
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
+import { getLogger } from '../logging/logger';
+import type { DeviceHourlyEnergySource, LearnedHourEnergy } from '../ports/deviceHourlyEnergy';
 import type { ManagedLoadForecast, ManagedLoadForecastSource } from '../ports/managedLoadForecast';
 
 const HOUR_MS = 60 * 60 * 1000;
+const logger = getLogger('load-forecast');
+
+type LearnedDevice = { measuredKW: number; hourAt(atMs: number): LearnedHourEnergy | undefined };
 
 /**
- * Persistence: the ordinary managed loads keep their accepted current draw for
- * every hour. A device without a measured reading adds nothing here; its draw
- * stays in the learned background, which subtracts only measured managed draw.
+ * The ordinary managed-load forecast (`notes/managed-load-forecast.md`). Per
+ * device that is managed, neither storage nor generation, has no active Smart
+ * task and has a measured reading now:
+ * - the span containing now keeps its measured draw;
+ * - a later span takes the device's mean for that local hour when its history
+ *   has enough of that hour, and its measured draw otherwise.
+ * A device without enough history, or whose history cannot be read, keeps its
+ * measured draw throughout. A device without a measured reading adds nothing:
+ * its draw stays in the battery's learned background.
  */
-function standingManagedKW(
-  devices: readonly DeviceSurfaces[],
-  taskDeviceIds: ReadonlySet<string>,
-): number {
-  return devices.reduce((total, device) => (
-    device.managed && !device.isBatteryOrSolar && !taskDeviceIds.has(device.id) && hasObservedMeasuredPower(device)
-      ? total + Math.max(0, device.measuredPowerKw)
-      : total
-  ), 0);
-}
+export class ManagedLoadForecaster implements ManagedLoadForecastSource {
+  /** Whether the current run of unreadable history has been logged. */
+  private unavailableLogged = false;
 
-function persistenceForecast(standingKW: number): ManagedLoadForecast {
-  return {
-    energyKWh: (startMs, endMs) => standingKW * ((endMs - startMs) / HOUR_MS),
-    drawKW: () => standingKW,
-  };
-}
+  constructor(private readonly history: DeviceHourlyEnergySource) {}
 
-/** The ordinary managed-load forecast. See `notes/managed-load-forecast.md`. */
-export function createManagedLoadForecastSource(): ManagedLoadForecastSource {
-  return {
-    read: (devices, taskDeviceIds) => persistenceForecast(standingManagedKW(devices, taskDeviceIds)),
-  };
+  read(nowMs: number, devices: readonly DeviceSurfaces[], taskDeviceIds: ReadonlySet<string>): ManagedLoadForecast {
+    let standingKW = 0;
+    let persistedKW = 0;
+    let unavailableDevices = 0;
+    const learned: LearnedDevice[] = [];
+    for (const device of devices) {
+      if (!device.managed || device.isBatteryOrSolar || taskDeviceIds.has(device.id)
+        || !hasObservedMeasuredPower(device)) continue;
+      const measuredKW = Math.max(0, device.measuredPowerKw);
+      standingKW += measuredKW;
+      const history = this.history.read(device.id, nowMs);
+      if (history.kind === 'learned') {
+        learned.push({ measuredKW, hourAt: history.hourAt });
+        continue;
+      }
+      persistedKW += measuredKW;
+      if (history.kind === 'unavailable') unavailableDevices += 1;
+    }
+    this.noteUnavailable(unavailableDevices);
+    const drawKW = (startMs: number): number => (startMs <= nowMs ? standingKW : learned.reduce(
+      (total, device) => total + (device.hourAt(startMs)?.meanKWh ?? device.measuredKW), persistedKW,
+    ));
+    return {
+      drawKW,
+      energyKWh: (startMs, endMs) => drawKW(startMs) * ((endMs - startMs) / HOUR_MS),
+    };
+  }
+
+  private noteUnavailable(devices: number): void {
+    if (devices === 0) {
+      this.unavailableLogged = false;
+      return;
+    }
+    if (this.unavailableLogged) return;
+    this.unavailableLogged = true;
+    logger.warn({ event: 'managed_load_history_unavailable', devices });
+  }
 }
