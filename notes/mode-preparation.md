@@ -60,8 +60,8 @@ gives one device a fresh allocation per 30-second lifecycle tick, so several hea
 can take several ticks to hand off. On restart PELS checks the schedule receipts and
 the actual mode before continuing. A schedule receipt prevents
 replaying a mode action. While Smart tasks are paused because their stored tasks
-could not be imported at start, mode preparation pauses with them; the schedules
-still change mode.
+could not be imported yet, mode preparation pauses with them; the schedules
+still change mode. Preparation starts once the import completes.
 
 Under **Save as current mode target**, preparation can write its temporary target. An
 external setpoint change during active preparation follows the existing save policy.

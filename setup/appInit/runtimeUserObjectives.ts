@@ -6,9 +6,8 @@ import {
 import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { createModePreparationLifecycleStore }
   from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
-import {
-  resolveUserGoalAuthority, type UserGoalAuthority,
-} from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
+import { resolveUserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
+import { UserGoalAuthorityOwner } from '../../lib/objectives/deferredObjectives/userGoalAuthorityOwner';
 import { emitDeferredObjectiveRosterUpdatedForApp } from '../settingsUiAppRuntime';
 
 export { UNAVAILABLE_USER_OBJECTIVES };
@@ -16,18 +15,18 @@ export { UNAVAILABLE_USER_OBJECTIVES };
 export type UserObjectiveSourceHost = { readUserObjectiveStore: () => UserObjectiveRepository };
 export type SmartTaskAppContext = AppContext & UserObjectiveSourceHost;
 
-type RuntimeUserObjectives = { kind: UserGoalAuthority['kind']; store: UserObjectiveRepository };
-
-export function bindRuntimeUserObjectives(
+/** Build the user goal owner over the open database; its constructor makes the boot import attempt. */
+export function createUserGoalAuthorityOwner(
   ctx: Pick<AppContext, 'homey' | 'getNow' | 'error' | 'deferredObjectiveActivePlanRecorder'>, db: UserdataDatabase,
-): RuntimeUserObjectives {
+): UserGoalAuthorityOwner {
   const preparation = createModePreparationLifecycleStore(db);
-  const authority = resolveUserGoalAuthority(db, ctx.homey.settings, preparation, ctx.getNow().getTime());
-  if (authority.kind === 'unavailable') return { kind: 'unavailable', store: UNAVAILABLE_USER_OBJECTIVES };
   const publish = () => {
     ctx.deferredObjectiveActivePlanRecorder?.liveReports?.request();
     emitDeferredObjectiveRosterUpdatedForApp(ctx.homey, ctx.error.bind(ctx));
   };
-  publish();
-  return { kind: 'canonical', store: bindCanonicalUserObjectiveRepository(authority.goals, publish) };
+  return new UserGoalAuthorityOwner({
+    resolve: (nowMs) => resolveUserGoalAuthority(db, ctx.homey.settings, preparation, nowMs),
+    bindCanonical: (goals) => bindCanonicalUserObjectiveRepository(goals, publish),
+    publish,
+  }, ctx.getNow().getTime());
 }

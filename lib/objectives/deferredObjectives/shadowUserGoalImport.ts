@@ -1,6 +1,4 @@
-import { getLogger } from '../../logging/logger';
 import { AUTHORITY_KEY_PREFIX, type UserdataDatabase } from '../../store/userdataDatabase';
-import { normalizeError } from '../../utils/errorUtils';
 import { samePreparationOrigin } from './activePlanSignature';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
 import type { ModePreparationLifecycleStore, ModePreparationParticipant } from './modePreparationLifecycleStore';
@@ -17,7 +15,6 @@ type LegacyUserGoalRead =
   | { kind: 'accepted'; byDeviceId: ReadonlyMap<string, StoredObjectiveEntry>; contentKey: string }
   | { kind: 'source_unavailable' | 'store_unavailable' };
 
-const logger = getLogger('deferred_objectives');
 const USER_GOAL_AUTHORITY_KEY = `${AUTHORITY_KEY_PREFIX}user_goals`;
 const USER_GOAL_AUTHORITY_VALUE = 'sqlite-v1';
 
@@ -67,14 +64,16 @@ function resolveImportedGoal(entry: StoredObjectiveEntry, sourceFingerprint: str
   };
 }
 
+/** Why the import could not finish; the old source is left in place for a later attempt. */
+export type UserGoalImportPendingReason =
+  | 'clock_unavailable' | 'source_unavailable' | 'source_changed' | 'store_unavailable';
+
 type UserGoalImportResult =
   | { kind: 'ready' }
-  | { kind: 'pending'; reason: 'clock_unavailable' | 'source_unavailable' | 'source_changed' | 'store_unavailable' };
-
-type PendingImportReason = Extract<UserGoalImportResult, { kind: 'pending' }>['reason'];
+  | { kind: 'pending'; reason: UserGoalImportPendingReason; error?: unknown };
 
 class UserGoalImportInterrupted extends Error {
-  constructor(readonly reason: PendingImportReason) {
+  constructor(readonly reason: UserGoalImportPendingReason) {
     super(reason);
   }
 }
@@ -128,37 +127,37 @@ function runUserGoalImport(
     });
   } catch (error) {
     if (error instanceof UserGoalImportInterrupted) return { kind: 'pending', reason: error.reason };
-    logger.error({ event: 'user_goal_import_failed', err: normalizeError(error) });
-    return { kind: 'pending', reason: 'store_unavailable' };
+    return { kind: 'pending', reason: 'store_unavailable', error };
   }
 }
 
 export type UserGoalAuthority =
   | { kind: 'canonical'; goals: CanonicalUserGoals }
-  | { kind: 'unavailable' };
+  | { kind: 'unavailable'; reason: UserGoalImportPendingReason; error?: unknown };
 
 /**
- * Bind this answer once during boot. The canonical writer never consults
- * legacy settings. Until the import has marked the store, Smart tasks are
- * `unavailable`: the store is not continuous yet, or the old settings source
- * could not be read whole, the clock was not usable, or the source changed
- * while it was imported. Nothing is written to the old source, so the next
- * boot imports it again.
+ * Import the old Smart task source once and answer which store owns user
+ * goals. The canonical writer never consults legacy settings. Until the import
+ * has marked the store, Smart tasks are `unavailable`: the store is not
+ * continuous, or the old settings source could not be read whole, the clock
+ * was not usable, or the source changed while it was imported. A failed
+ * attempt writes nothing, and the old source is left in place, so the
+ * attempt can simply be repeated (`UserGoalAuthorityOwner` does).
  */
 export function resolveUserGoalAuthority(
   db: UserdataDatabase | undefined, settings: LegacySettingsReader, preparation: PreparationChainReader, nowMs: number,
 ): UserGoalAuthority {
-  if (!db) return { kind: 'unavailable' };
+  if (!db) return { kind: 'unavailable', reason: 'store_unavailable' };
   try {
     const imported = runUserGoalImport(db, settings, preparation, nowMs);
     if (imported.kind === 'pending') {
-      logger.warn({ event: 'user_goal_import_pending', reason: imported.reason });
-      return { kind: 'unavailable' };
+      const { reason, error } = imported;
+      return { kind: 'unavailable', reason, ...(error === undefined ? {} : { error }) };
     }
     return readAuthority(db) === 'canonical' && userGoalTableExists(db)
-      ? { kind: 'canonical', goals: createUserGoalStore(db).canonical } : { kind: 'unavailable' };
+      ? { kind: 'canonical', goals: createUserGoalStore(db).canonical }
+      : { kind: 'unavailable', reason: 'store_unavailable' };
   } catch (error) {
-    logger.error({ event: 'user_goal_authority_unavailable', err: normalizeError(error) });
-    return { kind: 'unavailable' };
+    return { kind: 'unavailable', reason: 'store_unavailable', error };
   }
 }

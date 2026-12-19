@@ -58,7 +58,7 @@ import type { HomeMembershipWiring } from './homeMembershipWiring';
 import type { AppRuntimeHandles } from './appRuntimeHandles';
 import type { ShutdownLatch } from '../lib/utils/shutdownLatch';
 import {
-  flushDailyBudgetStateOnUninit, readUserGoalAuthorityAfterMigrations, runStartupStep, startAppServices,
+  flushDailyBudgetStateOnUninit, createUserGoalOwnerAfterMigrations, runStartupStep, startAppServices,
 } from './appLifecycleHelpers';
 import { wireHomeMembership } from './appInit/wireHomeMembership';
 import { buildAppHomeMembershipOptions } from './appInit/appHomeMembershipOptions';
@@ -200,7 +200,7 @@ export class AppServiceWiring {
     );
   }
 
-  readUserObjectiveStore = () => this.deps.handles.userObjectives?.store ?? UNAVAILABLE_USER_OBJECTIVES;
+  readUserObjectiveStore = () => this.deps.handles.userGoals?.readStore() ?? UNAVAILABLE_USER_OBJECTIVES;
 
   createObservedTemperatureModeUpdates() {
     return bindMainObservedTemperatureModeUpdates(
@@ -237,7 +237,7 @@ export class AppServiceWiring {
     await runStartupStep('initPriceCoordinator', () => this.initPriceCoordinator(), logStartupStepFailure);
     await runStartupStep(
       'runStartupSettingsMigrations',
-      () => { this.deps.handles.userObjectives = readUserGoalAuthorityAfterMigrations(ctx); },
+      () => { this.deps.handles.userGoals = createUserGoalOwnerAfterMigrations(ctx); },
       logStartupStepFailure,
     );
     await runStartupStep('markSetupMessagePending', () => markSetupMessagePending(installAtBoot, ctx.homey.settings));

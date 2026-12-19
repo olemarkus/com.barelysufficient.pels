@@ -16,7 +16,7 @@ import {
   createModePreparationLifecycleStore,
 } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
-import type { UserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
+import type { UserGoalAuthorityOwner } from '../../lib/objectives/deferredObjectives/userGoalAuthorityOwner';
 import type { ModePreparationOccurrence } from '../../lib/ports/modePreparation';
 import type { ScheduleService } from '../../lib/schedules/scheduleService';
 import type { ModePreparationPlanDevice } from '../../packages/contracts/src/schedules';
@@ -38,9 +38,10 @@ export const createAppModePreparationSchedules = (
   catalog: Parameters<typeof createAppSchedules>[1] & { getModeDeviceTargets: ModePreparationModeReads['modeTargets'] },
   readHold: PreparationGoalProducerDeps['readHold'],
   source: TaskEvaluationSource,
-  authority: UserGoalAuthority['kind'],
-) => {
+  userGoals: UserGoalAuthorityOwner | undefined,
+): ScheduleService => {
   const preview = (occurrence: ModePreparationOccurrence): ModePreparationPlanDevice[] => {
+    const goals = userGoals?.readPreparationGoals();
     if (!goals) return [];
     const nowMs = ctx.getNow().getTime();
     const smart = readSmartModePreparationPreview(
@@ -53,15 +54,15 @@ export const createAppModePreparationSchedules = (
   };
   const schedules = createAppSchedules(ctx, catalog, preview, (occurrence) => formatModePreparationReadiness(
     readModePreparationReadiness(
-      goals?.readReadinessTargets(occurrence) ?? [],
+      userGoals?.readPreparationGoals()?.readReadinessTargets(occurrence) ?? [],
       bindPreparationTemperatureRead((id) => ctx.observer.getObservedTemperature(id)),
     ),
   ));
-  const goals = authority === 'canonical' ? bindAppPreparationGoalProducer(ctx, {
+  // Built now when user goals are canonical, otherwise once their import completes.
+  userGoals?.attachPreparation(() => bindAppPreparationGoalProducer(ctx, {
     currentMode: catalog.getOperatingMode, modeTargets: catalog.getModeDeviceTargets,
-  }, schedules, source, readHold, createModePreparationLifecycleStore(ctx.getUserdataDatabase()))
-    : undefined;
-  return { schedules, goals };
+  }, schedules, source, readHold, createModePreparationLifecycleStore(ctx.getUserdataDatabase())));
+  return schedules;
 };
 
 /** Bind the occurrence producer for the accepted user-goal authority path. */
@@ -98,5 +99,5 @@ export const bindPreparedTemperatureAuthorization = (
 export const bindCurrentPreparedModeTargets = (
   { ctx, handles }: Pick<AppServiceWiringDeps, 'ctx' | 'handles'>,
 ): CreatePlanEngineOptions['getPreparedModeTargets'] => (_devices, holds) => (
-  handles.modePreparationGoals?.readFixedStartTargets(ctx.getNow().getTime(), holds) ?? new Map()
+  handles.userGoals?.readPreparationGoals()?.readFixedStartTargets(ctx.getNow().getTime(), holds) ?? new Map()
 );

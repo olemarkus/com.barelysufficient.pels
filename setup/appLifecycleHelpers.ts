@@ -10,7 +10,7 @@ import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import { unsetRetiredSettingsKeys } from '../lib/store/retiredSettingsKeys';
 import { migrateManagedDevices } from './appManagedDeviceMigration';
 
-import { bindRuntimeUserObjectives } from './appInit/runtimeUserObjectives';
+import { createUserGoalAuthorityOwner } from './appInit/runtimeUserObjectives';
 
 /** The boot's settings migrations, in order, before any step reads the keys they move. */
 export function runStartupSettingsMigrations(homey: AppContext['homey']): void {
@@ -18,9 +18,9 @@ export function runStartupSettingsMigrations(homey: AppContext['homey']): void {
   unsetRetiredSettingsKeys(homey.settings);
 }
 
-export function readUserGoalAuthorityAfterMigrations(ctx: AppContext) {
+export function createUserGoalOwnerAfterMigrations(ctx: AppContext) {
   runStartupSettingsMigrations(ctx.homey);
-  return bindRuntimeUserObjectives(ctx, ctx.getUserdataDatabase());
+  return createUserGoalAuthorityOwner(ctx, ctx.getUserdataDatabase());
 }
 
 /** Shutdown flush for the daily-budget state blob; never throws into `onUninit`. */
