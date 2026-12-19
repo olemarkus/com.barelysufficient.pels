@@ -37,8 +37,13 @@ const bootWithUnreadableTask = async () => {
   settings.set('price_optimization_enabled', true);
   settings.set(MANAGED_DEVICES, { [RELAY]: true });
   settings.set(CONTROLLABLE_DEVICES, { [RELAY]: true });
-  settings.set('capacity_priorities', { Home: { [RELAY]: 1 } });
+  settings.set('capacity_priorities', { Home: { [RELAY]: 1 }, Away: { [RELAY]: 1 } });
   settings.set(TASK_KEY, task);
+  settings.set('schedule.evening', {
+    id: 'evening', name: 'Evening', enabled: true, at: '20:00',
+    repeat: { type: 'once', date: '2026-11-06' }, condition: { type: 'any' },
+    action: { type: 'mode', mode: 'Away', prepare: true },
+  });
   seedHourlyFlowPricesForTests(DAY_MS, Array.from({ length: 24 }, (_, hour) => (hour === 3 ? 1 : 100)));
   const relay = new MockDevice(RELAY, RELAY, ['onoff', 'measure_power'], 'heater');
   relay.setSettings({ load: 2000 });
@@ -72,6 +77,12 @@ const bootWithUnreadableTask = async () => {
   return { app, logged, restoreTaskRead: () => { taskReadable = true; } };
 };
 
+const readPreparationPlan = async () => {
+  const { schedules } = await api.ui_devices({ homey: homey(), query: { modePreparation: 'next' } });
+  if (!schedules?.ok) throw new Error('Expected schedules');
+  return schedules.data.preparationPlan;
+};
+
 const hasActiveDeadline = () => mockHomeyInstance.flow._conditionCardListeners.has_active_deadline({
   device: { id: RELAY },
 });
@@ -97,6 +108,9 @@ describe('user goal import retried while the app runs (SDK boundary)', () => {
     const { app, logged, restoreTaskRead } = await bootWithUnreadableTask();
     await expect(hasActiveDeadline()).rejects.toThrow('Current Smart tasks are unavailable');
     expect((await buildSettingsUiBootstrap({ homey: homey() })).deferredObjectives).toBeNull();
+    expect(await readPreparationPlan()).toEqual({
+      state: 'unavailable', reason: 'Mode preparation waits until PELS can check its Smart tasks.',
+    });
 
     restoreTaskRead();
     await vi.advanceTimersByTimeAsync(60_000);
@@ -105,6 +119,9 @@ describe('user goal import retried while the app runs (SDK boundary)', () => {
     await expect(hasActiveDeadline()).resolves.toBe(true);
     expect((await buildSettingsUiBootstrap({ homey: homey() })).deferredObjectives?.objectivesByDeviceId[RELAY])
       .toMatchObject({ kind: 'energy', targetEnergyKWh: 4 });
+    expect(await readPreparationPlan()).toMatchObject({
+      state: 'ready', scheduleId: 'evening', currentMode: 'Home', destinationMode: 'Away',
+    });
     expect(logged.filter(({ event }) => event === 'user_goal_import_completed')).toHaveLength(1);
     expect(logged.some(({ event, deviceId }) => (
       event === 'deferred_objective_horizon_planned' && deviceId === RELAY

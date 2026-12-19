@@ -17,9 +17,10 @@ import {
 } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import type { UserGoalAuthorityOwner } from '../../lib/objectives/deferredObjectives/userGoalAuthorityOwner';
-import type { ModePreparationOccurrence } from '../../lib/ports/modePreparation';
+import {
+  PAUSED_MODE_PREPARATION, type ModePreparationOccurrence, type ModePreparationPreview,
+} from '../../lib/ports/modePreparation';
 import type { ScheduleService } from '../../lib/schedules/scheduleService';
-import type { ModePreparationPlanDevice } from '../../packages/contracts/src/schedules';
 import { readAcceptedFixedPreparation, requirePlanService } from './contextGuards';
 import { requireDeferredObjectiveActivePlanRecorder } from './deferredRecorders';
 import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
@@ -40,18 +41,18 @@ export const createAppModePreparationSchedules = (
   source: TaskEvaluationSource,
   userGoals: UserGoalAuthorityOwner | undefined,
 ): ScheduleService => {
-  const preview = (occurrence: ModePreparationOccurrence): ModePreparationPlanDevice[] => {
-    const goals = userGoals?.readPreparationGoals();
-    if (!goals) return [];
-    const nowMs = ctx.getNow().getTime();
-    const smart = readSmartModePreparationPreview(
-      goals.readPreviewParticipants(occurrence, nowMs), occurrence,
-      requireDeferredObjectiveActivePlanRecorder(ctx).getPlanningSnapshot(),
-      catalog.getModeDeviceTargets()[catalog.getOperatingMode()] ?? {}, nowMs,
-    );
-    return [...goals.readFixedStartPreview(occurrence, nowMs),
-      ...applySmartPreparationTemperatureHolds(smart, readHold)];
-  };
+  const preview = (occurrence: ModePreparationOccurrence): ModePreparationPreview => (
+    userGoals?.previewPreparation((goals) => {
+      const nowMs = ctx.getNow().getTime();
+      const smart = readSmartModePreparationPreview(
+        goals.readPreviewParticipants(occurrence, nowMs), occurrence,
+        requireDeferredObjectiveActivePlanRecorder(ctx).getPlanningSnapshot(),
+        catalog.getModeDeviceTargets()[catalog.getOperatingMode()] ?? {}, nowMs,
+      );
+      return [...goals.readFixedStartPreview(occurrence, nowMs),
+        ...applySmartPreparationTemperatureHolds(smart, readHold)];
+    }) ?? PAUSED_MODE_PREPARATION
+  );
   const schedules = createAppSchedules(ctx, catalog, preview, (occurrence) => formatModePreparationReadiness(
     readModePreparationReadiness(
       userGoals?.readPreparationGoals()?.readReadinessTargets(occurrence) ?? [],

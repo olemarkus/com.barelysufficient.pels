@@ -380,6 +380,19 @@ describe('schedule owner', () => {
     expect(preview).toHaveBeenCalledTimes(1);
   });
 
+  it('reports mode preparation paused with Smart tasks instead of a plan with no device', () => {
+    const f = fixture();
+    f.setNow('2026-10-28T00:00:00Z');
+    f.values.set('schedule.morning', { ...modeSchedule(), action: { type: 'mode', mode: 'Home', prepare: true } });
+    f.port.previewPreparation = () => 'paused';
+    const service = f.create();
+    service.start();
+
+    expect(service.read(true).preparationPlan).toEqual({
+      state: 'unavailable', reason: 'Mode preparation waits until PELS can check its Smart tasks.',
+    });
+  });
+
   it('respects an intervening mode change, the current mode condition, and pause', () => {
     const f = fixture();
     f.values.set('schedule.morning', { ...modeSchedule(), action: { type: 'mode', mode: 'Home', prepare: true },

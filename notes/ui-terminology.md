@@ -3261,7 +3261,9 @@ temperature.` Waiting reasons: `Mode schedules are paused.`, `Turn on a mode
 schedule that has devices ready to see its plan.`, `No mode schedule that has
 devices ready runs in the current mode.` and `Plans once "Night mode" runs at
 22:00.` When the next prepared schedule's mode is already the current mode, the panel
-says `Home is already the mode. PELS plans again after the mode changes.`
+says `Home is already the mode. PELS plans again after the mode changes.` While
+Smart tasks are paused, it says `Mode preparation waits until PELS can check its
+Smart tasks.` rather than naming no heater.
 
 ## Schedule rows: the last occurrence
 

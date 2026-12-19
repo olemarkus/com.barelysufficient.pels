@@ -1,4 +1,5 @@
 import { getLogger } from '../../logging/logger';
+import { PAUSED_MODE_PREPARATION, type ModePreparationPreview } from '../../ports/modePreparation';
 import { normalizeError } from '../../utils/errorUtils';
 import type { ModePreparationGoalProducer } from './modePreparationGoalProducer';
 import { UNAVAILABLE_USER_OBJECTIVES, type UserObjectiveRepository } from './objectiveStore';
@@ -60,6 +61,14 @@ export class UserGoalAuthorityOwner {
   /** The preparation goal producer, while schedules run and user goals are canonical. */
   readPreparationGoals(): ModePreparationGoalProducer | undefined {
     return this.preparation?.producer;
+  }
+
+  /** Preview a mode change from the preparation goals; mode preparation is paused until user goals are canonical. */
+  previewPreparation(
+    preview: (goals: ModePreparationGoalProducer) => ModePreparationPreview,
+  ): ModePreparationPreview {
+    const goals = this.preparation?.producer;
+    return goals ? preview(goals) : PAUSED_MODE_PREPARATION;
   }
 
   /** Schedules started: build the producer now, or once the import completes. */

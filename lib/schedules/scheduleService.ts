@@ -1,5 +1,5 @@
 import type {
-  ModePreparationPlan, ModePreparationPlanDevice,
+  ModePreparationPlan,
   Schedule, ScheduleCommand, ScheduleControls, ScheduleEntry, SchedulesSnapshot,
 } from '../../packages/contracts/src/schedules';
 import type { SmartTaskCandidateDevice } from '../../packages/contracts/src/smartTaskEdit';
@@ -25,7 +25,7 @@ import { dueScheduleOccurrence, nextScheduleOccurrence, scheduleInstant } from '
 import {
   MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS, type ModePreparationChainLink,
   type ModePreparationChainRead, type ModePreparationOccurrence, type ModePreparationOccurrenceState,
-  type ModePreparationRead, type NotifyModePreparation,
+  type ModePreparationPreview, type ModePreparationRead, type NotifyModePreparation,
 } from '../ports/modePreparation';
 import {
   buildModePreparationChain, firstMatchingModeOccurrence, isModeSchedule, matchesMode,
@@ -57,7 +57,7 @@ export type ScheduleRuntimePort = {
   currentMode(): string;
   listTaskDevices(): SmartTaskCandidateDevice[];
   execute(schedule: Schedule, scheduledAtMs: number): Promise<void>;
-  previewPreparation(occurrence: ModePreparationOccurrence): ModePreparationPlanDevice[];
+  previewPreparation(occurrence: ModePreparationOccurrence): ModePreparationPreview;
   preparationResult(occurrence: ModePreparationOccurrence): string;
   notifyPreparation: NotifyModePreparation;
 };
