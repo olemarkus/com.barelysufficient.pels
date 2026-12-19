@@ -668,14 +668,14 @@ describe('ObservedDeviceStateProjection (stage 4a shadow)', () => {
         h.transport.destroy();
     });
 
-    it('targets aliasing: mutating transport snapshot targets[].value does not change the stored projection', async () => {
+    it('shares transport state by reference: an earlier read keeps its value, a later read sees the change', async () => {
         const h = await buildHarness();
         mockApiGet.mockResolvedValue({
             dev1: device('dev1', {
                 class: 'thermostat',
                 capabilities: ['measure_temperature', 'target_temperature', 'onoff'],
                 capabilitiesObj: {
-                    onoff: { value: true, id: 'onoff', lastUpdated: '2026-03-20T06:00:00.000Z' },
+                    onoff: { value: true, id: 'onoff', lastUpdated: READ_AT },
                     measure_temperature: { value: 20, id: 'measure_temperature', units: '°C', lastUpdated: READ_AT },
                     target_temperature: { value: 21, id: 'target_temperature', units: '°C', lastUpdated: READ_AT },
                 },
@@ -683,19 +683,24 @@ describe('ObservedDeviceStateProjection (stage 4a shadow)', () => {
         });
         await h.transport.refreshSnapshot({ meterDeviceIds: [] });
 
-        const storedBefore = h.projection.getObservedState('dev1');
-        const storedTarget = storedBefore?.targets.find((t) => t.id === 'target_temperature');
-        expect(storedTarget?.value).toBe(21);
+        const earlier = h.projection.getObservedState('dev1')!;
+        const published = h.transport.getSnapshotByDeviceId('dev1')!;
+        // No copy: the record holds transport's own nested objects.
+        expect(earlier.targets).toBe(published.targets);
+        // Published nested state is frozen, so transport cannot write into it.
+        expect(() => { published.targets[0]!.value = 99; }).toThrow(TypeError);
 
-        // Mutate transport's snapshot target value in place (transport does this
-        // during its merge). The projection's deep copy must be unaffected.
-        const liveSnapshot = h.transport.getSnapshotByDeviceId('dev1')!;
-        const liveTarget = liveSnapshot.targets.find((t) => t.id === 'target_temperature');
-        expect(liveTarget).toBeDefined();
-        liveTarget!.value = 99;
+        await emitCapability('dev1', 'target_temperature', 23);
+        await emitCapability('dev1', 'onoff', false);
 
-        expect(h.projection.getObservedState('dev1')?.targets.find((t) => t.id === 'target_temperature')?.value)
-            .toBe(21);
+        const targetOf = (state: ObservedDeviceState) => state.targets.find((t) => t.id === 'target_temperature')?.value;
+        expect(targetOf(earlier)).toBe(21);
+        expect(earlier.binaryControl?.on).toBe(true);
+        const later = h.projection.getObservedState('dev1')!;
+        expect(targetOf(later)).toBe(23);
+        expect(later.binaryControl?.on).toBe(false);
+        expect(later.targets).toBe(h.transport.getSnapshotByDeviceId('dev1')!.targets);
+        assertShadowEquality(h);
         h.transport.destroy();
     });
 });

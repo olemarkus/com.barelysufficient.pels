@@ -1,4 +1,5 @@
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
+import { withTargetValue } from './snapshotTargets';
 import { isEvChargingState } from '../../../packages/shared-domain/src/evPlugState';
 import {
     isStateOfChargeCapabilityId,
@@ -137,10 +138,7 @@ function applyTargetCapabilityObservation(
         return false;
     }
     const targetChanged = !Object.is(target.value, nextValue);
-    if (targetChanged) {
-        if (nextValue === undefined) delete target.value;
-        else target.value = nextValue;
-    }
+    if (targetChanged) snapshot.targets = withTargetValue(snapshot.targets, capabilityId, nextValue);
     const exactObservationChanged = applyExactTargetPowerObservation(
         snapshot,
         capabilityId,

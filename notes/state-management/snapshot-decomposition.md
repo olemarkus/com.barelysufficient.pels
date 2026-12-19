@@ -21,6 +21,19 @@
 > refresh, `RealtimeIngestService` owns pushed events, and `DeviceSnapshotReader`
 > owns parsing and raw-device tracking. `DeviceTransport` composes these owners
 > directly; it no longer assembles or passes a shared context bag.
+>
+> **Observer records share transport's nested state (2026-12-19).**
+> `projectObservedState` builds a new top-level record per event but no longer
+> deep-copies: `targets`, `stateOfCharge`, `temperature`, the battery, inverter
+> and binary-observation bags and the stepped profile are the transport
+> snapshot's own objects. Transport still writes top-level fields in place, which
+> the record does not see, and replaces a nested object to change it
+> (`withTargetValue`, `updateTemperatureTarget`, `withLevel`). The Observer's
+> `freezeObserved` therefore freezes published transport objects, so a write
+> into one throws rather than changing a recorded value. A reader taken before a
+> change keeps the old value; the next dispatch carries the new one
+> (`test/unit/device/observedStateSharing.test.ts`). The "copy" and
+> "deep-frozen" wording below describes the earlier design.
 
 Design-of-record for the last leg of the observer/transport split. **Supersedes
 the deferred PR2b "snapshot store → observer" bullet** (that was the wrong handle —
@@ -543,6 +556,9 @@ decomposition stages, but it is why 6.4's builder sits where it does.
 - Empty/missing-read abandon-grace stays transport-side (`shouldDeferEmptySnapshotCommit`).
 - Realtime in-place mutations must surface to the projection as deltas (not lost
   between full refreshes).
+- Transport writes only a snapshot's top-level fields in place. A nested object
+  reachable from a published snapshot is shared with the Observer and frozen
+  there; a change replaces it.
 - No `observer → device`/`power` edge; descriptor/observed reach observer-side via
   injection/push, never a concrete transport import.
 - The capacity-guard power-sample path stays decoupled (per PR2a — poll return value,
