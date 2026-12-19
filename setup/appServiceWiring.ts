@@ -118,7 +118,6 @@ const SETTINGS_HANDLER_TEARDOWN_KEY = 'settingsHandler';
 
 export type AppServiceWiringDeps = {
   ctx: SmartTaskAppContext;
-  getDailyKwh: Parameters<typeof startPostStartupBackgroundTasks>[6];
   getHomeOperatingMode: () => string;
   getPrioritiesForDevices: (ids: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder;
   getModeDeviceTargets: () => Record<string, Record<string, number>>;
@@ -317,7 +316,7 @@ export class AppServiceWiring {
       this.deps.timers,
       this.deps.handles,
       (listener) => { this.deps.observedStateEmitter.onObservedStateRefresh(listener); },
-      this.deps.getDailyKwh,
+      this.deps.powerTrackerHelpers,
     );
   }
 

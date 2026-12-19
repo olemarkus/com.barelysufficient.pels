@@ -478,10 +478,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     // Main's feed is the whole-home feed the surplus pool is measured on.
     observeExportEvidence: (state) => this.surplusPool.observeExportEvidence(state),
   });
-  /** The Main tracker's per-device energy by local hour, for the managed-load forecast. */
-  public readonly mainDeviceHourlyEnergy = AppPowerTracker.createDeviceHourlyEnergy(
-    this.mainTracker, () => this.getTimeZone(),
-  );
 
   private readonly targetPowerReachabilityWiring = createTargetPowerReachabilityAppWiring(this);
   public readonly snapshotHelpers: AppSnapshotHelpers = new AppSnapshotHelpers({
@@ -595,7 +591,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // Boot/teardown orchestration + per-service construction.
   protected readonly serviceWiring: AppServiceWiring = new AppServiceWiring({
     ctx: this.context,
-    getDailyKwh: (dateKey) => this.powerTrackerHelpers.readDailyKwh(dateKey, this.getTimeZone()),
     getHomeOperatingMode: this.getHomeOperatingMode,
     getPrioritiesForDevices: this.homeModeCatalog.getPrioritiesForDevices,
     getModeDeviceTargets: () => this.homeModeCatalog.getModeDeviceTargets(),
