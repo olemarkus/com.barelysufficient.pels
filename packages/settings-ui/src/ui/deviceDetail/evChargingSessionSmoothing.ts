@@ -192,6 +192,10 @@ const savePreference = (
       const field = document.querySelector<MdFilledTextFieldElement>(`#${ALLOWANCE_FIELD_ID}`);
       if (field) field.value = shownAllowance.value;
     }
+    // Back to what is stored: the switch and the amount field follow the saved entry.
+    if (openDeviceId === deviceId && toggle) {
+      toggle.selected = state.evChargingSessionSmoothingSettings[deviceId] !== undefined;
+    }
     await logSettingsError('Failed to save charging session settings', error, 'device detail');
     await showToastError(error, 'Failed to save charging session settings.');
   } finally {

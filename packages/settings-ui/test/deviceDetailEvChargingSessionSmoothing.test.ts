@@ -150,6 +150,7 @@ describe('per-charger charging session smoothing opt-in', () => {
     expect(setSetting).not.toHaveBeenCalled();
     expect(state.evChargingSessionSmoothingSettings).toEqual({ [DEVICE_ID]: true });
     expect(toggle().selected).toBe(true);
+    expect(allowanceRow().hidden).toBe(false);
   });
 
   it('shows hourly chargers and offers Automatic when opted in', async () => {

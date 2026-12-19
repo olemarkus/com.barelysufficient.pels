@@ -291,10 +291,10 @@ const runRecommendationAction = (recommendation: SetupRecommendation): void => {
 };
 
 const writeDismissal = async (recommendation: SetupRecommendation, dismissed: boolean): Promise<void> => {
+  // A write compares against the stored acknowledgements, so it waits for them.
+  if (!hasLoadedDismissals(dismissalRead)) await loadRecommendationDismissals();
   if (!hasLoadedDismissals(dismissalRead)) return;
-  const { id } = recommendation;
-  const version = dismissed ? recommendation.version : null;
-  const generation = loadGeneration;
+  const { id } = recommendation, version = dismissed ? recommendation.version : null, generation = loadGeneration;
   try {
     const result = await callApi<unknown>('POST', SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, {
       id, version, expectedVersion: dismissalRead.dismissals[id] ?? null,
