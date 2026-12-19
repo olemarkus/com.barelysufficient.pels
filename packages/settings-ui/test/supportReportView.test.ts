@@ -52,7 +52,9 @@ describe('support report view', () => {
   it('shows the description form with one send action and says where the report goes', () => {
     const { surface } = mount();
     expect(surface.querySelector('[data-report-field="problem"]')).not.toBeNull();
-    expect(surface.querySelector('[data-report-action="send"]')?.textContent).toBe('Send report');
+    const send = surface.querySelector('[data-report-action="send"]');
+    expect(send?.textContent).toBe('Send report');
+    expect(send?.previousElementSibling?.textContent).toContain('Homey’s on/off history and any app or Flow names');
     expect(surface.querySelector('[data-report-action="preview"]')).toBeNull();
     expect(surface.textContent).toContain('Sent to the PELS developer through Homey, with the app’s logs.');
     expect(surface.querySelector('.pels-appbar__back')?.getAttribute('data-settings-target')).toBe('activity');
@@ -71,7 +73,8 @@ describe('support report view', () => {
 
   it('offers copying a report that cannot be sent without showing its contents', () => {
     const { surface } = mount({ ...supportReportFixture(), availability: 'app_store_required' });
-    expect(surface.querySelector('[data-report-action="copy"]')).not.toBeNull();
+    const copy = surface.querySelector('[data-report-action="copy"]');
+    expect(copy?.previousElementSibling?.textContent).toContain('Homey’s on/off history and any app or Flow names');
     expect(surface.querySelector('[data-report-field="problem"]')).not.toBeNull();
     expect(surface.textContent).not.toContain('PELS PROBLEM REPORT');
     expect(surface.querySelectorAll('[data-report-device-id]')).toHaveLength(0);
@@ -140,6 +143,7 @@ describe('support report view', () => {
       expect(surface.querySelector(`[data-report-field="${field}"]`)).toBeNull();
     }
     expect(surface.querySelector('[data-report-action="send"]')?.textContent).toBe('Send request');
+    expect(surface.textContent).not.toContain('Homey’s on/off history');
     expect(surface.querySelectorAll('form')).toHaveLength(1);
     expect(surface.querySelectorAll('[data-report-action="send"]')).toHaveLength(1);
     expect(surface.querySelector('[data-report-action="preview"]')).toBeNull();

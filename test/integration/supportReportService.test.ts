@@ -3,6 +3,7 @@ import type {
   PreparedSupportReport, SupportReportEvidence, SupportReportLogSelection, SupportReportRequest, SupportReportResponse,
 } from '../../packages/contracts/src/supportReport';
 import { SUPPORT_REPORT_MAX_BYTES, SupportReportService } from '../../lib/diagnostics/supportReportService';
+import { ON_OFF_HISTORY_REPORT_TITLE } from '../../lib/diagnostics/supportReportOnOffHistory';
 import type { SupportReportDelivery, SupportReportTransport } from '../../lib/diagnostics/homeyReportTransport';
 import {
   decodeReportMessage, incompressibleText, reportActivityFixture,
@@ -148,6 +149,35 @@ describe('manual support reporting', () => {
     const service = new SupportReportService({ capture: async () => live }, delivery);
     expect(await service.prepare(request)).toEqual({ ok: false, code: 'report_too_large' });
     expect(delivery.send).not.toHaveBeenCalled();
+  });
+
+  it('keeps device switch history when it fits and discloses dropping it when needed', async () => {
+    const live = evidence();
+    const history = {
+      title: ON_OFF_HISTORY_REPORT_TITLE,
+      values: {
+        state: 'available',
+        entries: Array.from({ length: 50 }, (_, index) => ({
+          atMs: now - 50 + index, value: index % 2 === 0,
+          originUri: `homey:flow:${incompressibleText(150).replace(/[+/]/g, '-')}`,
+          originName: incompressibleText(160),
+        })),
+      },
+    };
+    live.sections = [...live.sections, history];
+    const service = new SupportReportService({ capture: async () => live }, transport());
+    expect(carried(report(await service.prepare(request))).sections).toContainEqual(history);
+
+    const otherEvidence = {
+      title: 'Ordinary evidence', values: { text: incompressibleText(SUPPORT_REPORT_MAX_BYTES - 11_000) },
+    };
+    live.sections = [otherEvidence, history];
+    const prepared = report(await service.prepare(request));
+    const document = carried(prepared);
+    expect(Buffer.byteLength(prepared.message, 'utf8')).toBeLessThanOrEqual(SUPPORT_REPORT_MAX_BYTES);
+    expect(document.sections).toEqual([otherEvidence]);
+    expect(document.omissions).toContain('Homey on/off history was left out to fit the report size limit.');
+    expect(document.activity).toEqual(live.activity);
   });
 
   it('leaves out the oldest log lines, and says how many, when the log would make it too large', async () => {
