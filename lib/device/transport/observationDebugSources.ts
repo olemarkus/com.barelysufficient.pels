@@ -1,5 +1,5 @@
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
-import type { HandleRealtimeDeviceUpdateResult } from './managerRealtimeHandlers';
+import type { RealtimeDeviceUpdateResult } from './managerRealtimeHandlers';
 import type { DeviceFetchSource } from './managerFetch';
 import type {
     DeviceDebugObservedSource,
@@ -69,7 +69,7 @@ export function recordDeviceUpdateObservation(params: {
     state: DeviceTransportObservationState;
     latestSnapshot: TransportDeviceSnapshot[];
     deviceId: string;
-    result: HandleRealtimeDeviceUpdateResult;
+    result: RealtimeDeviceUpdateResult;
 }): void {
     const {
         state,
