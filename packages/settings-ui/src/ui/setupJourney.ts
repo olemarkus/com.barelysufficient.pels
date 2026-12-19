@@ -564,4 +564,5 @@ export const initSetupJourney = (): void => {
   });
   // Direct links into the review also need the accepted limits/provenance.
   if (currentSetupJourney()) void loadCapacitySettings().then(paintJourney);
+  if (currentSetupJourney() === 'devices') void loadChargingBreaksFacts();
 };
