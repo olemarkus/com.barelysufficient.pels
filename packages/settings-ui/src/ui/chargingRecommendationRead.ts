@@ -43,7 +43,10 @@ export async function loadChargingRecommendations(onChange: () => void, force = 
 
 export const chargingRecommendationStatus = (): 'loading' | 'resolved' | 'unavailable' => {
   if (!needsChargingRead()) return 'resolved';
-  return chargingStatus === 'resolved' ? readChargingBreaksStatus() : chargingStatus;
+  if (chargingStatus !== 'resolved') return chargingStatus;
+  // The charging-breaks card is only a managed charger's, and only on 15-minute prices (inside the status).
+  return state.latestDevices.some((device) => device.isEvCharger && state.managedMap[device.id] === true)
+    ? readChargingBreaksStatus() : 'resolved';
 };
 
 export const currentChargingAdvice = (managed: readonly SettingsUiDeviceDetailItem[]): SetupRecommendation[] => {
