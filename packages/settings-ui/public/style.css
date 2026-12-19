@@ -4594,7 +4594,7 @@ label.pels-text-settings-label {
   overflow-wrap: anywhere;
 }
 
-.mode-row .device-row__name:has(.mode-row__shared-priority) {
+.mode-row .device-row__name:has(.mode-row__shared-priority, .mode-row__last-resort) {
   flex-direction: column;
   align-items: flex-start;
   gap: var(--spacing-1);
@@ -9730,7 +9730,8 @@ md-switch {
 /* Setup reuses the active mode's priority order without its mode/target editor. */
 #modes-panel[data-setup-journey-panel="priorities"] :where(#priority-form) > .field,
 #modes-panel[data-setup-journey-panel="priorities"] .mode-target-input,
-#modes-panel[data-setup-journey-panel="priorities"] .mode-target-placeholder {
+#modes-panel[data-setup-journey-panel="priorities"] .mode-target-placeholder,
+#modes-panel[data-setup-journey-panel="priorities"] .mode-row__last-resort {
   display: none;
 }
 

@@ -220,6 +220,13 @@ const buildModeTargetInput = (device: SettingsUiDeviceListItem, desired: number 
   return tempInput;
 };
 
+const buildModeRowHint = (className: string, text: string): HTMLElement => {
+  const hint = document.createElement('span');
+  hint.className = `field__hint ${className}`;
+  hint.textContent = text;
+  return hint;
+};
+
 const buildPriorityRow = (device: SettingsUiDeviceListItem, sharedPriority: boolean) => {
   const row = document.createElement('li');
   row.className = 'device-row draggable mode-row';
@@ -234,13 +241,18 @@ const buildPriorityRow = (device: SettingsUiDeviceListItem, sharedPriority: bool
   const group = chargingPriorityGroup(device);
   if (group !== undefined) row.dataset.priorityGroup = group;
   if (sharedPriority) {
-    const shared = document.createElement('span');
-    shared.className = 'field__hint mode-row__shared-priority';
-    shared.textContent = 'Shares priority with the other chargers on this installation.';
-    name.appendChild(shared);
+    name.appendChild(buildModeRowHint(
+      'mode-row__shared-priority', 'Shares priority with the other chargers on this installation.',
+    ));
   }
 
-  const input = isLastResortConfigured(device.id) ? buildModeTargetPlaceholder('Last resort')
+  const lastResort = isLastResortConfigured(device.id);
+  const hasTemperature = supportsTemperatureDevice(device);
+  if (lastResort && hasTemperature) {
+    name.appendChild(buildModeRowHint('mode-row__last-resort', 'Last resort'));
+  }
+
+  const input = lastResort && !hasTemperature ? buildModeTargetPlaceholder('Last resort')
     : buildModeTargetInput(device, getDesiredTarget(device));
 
   const badge = document.createElement('span');
