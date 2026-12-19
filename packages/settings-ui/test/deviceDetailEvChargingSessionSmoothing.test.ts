@@ -320,4 +320,23 @@ describe('per-charger charging session smoothing opt-in', () => {
     await subject.renderEvChargingSessionSmoothing(shownDevice);
     expect(toggle().selected).toBe(false);
   });
+
+  it('lands a recommendation on the switch once the row shows, and only on that charger', async () => {
+    const { subject, device: shownDevice } = await load({ candidate: false });
+    expect(row().hidden).toBe(true);
+    const scrolled = vi.fn();
+    row().scrollIntoView = scrolled;
+    const focused = vi.spyOn(toggle(), 'focus');
+    subject.requestChargingBreaksFocus(DEVICE_ID);
+    expect(scrolled).not.toHaveBeenCalled();
+    const { state } = await import('../src/ui/state.ts');
+    state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: true };
+    await subject.renderEvChargingSessionSmoothing(shownDevice);
+    expect(row().hidden).toBe(false);
+    expect(scrolled).toHaveBeenCalledOnce();
+    expect(focused).toHaveBeenCalledOnce();
+    // The landing is used once.
+    await subject.renderEvChargingSessionSmoothing(shownDevice);
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
 });

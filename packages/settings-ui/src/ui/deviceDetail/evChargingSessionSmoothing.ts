@@ -30,12 +30,16 @@ const serialize = createSerializedAsyncRunner();
 let renderGeneration = 0;
 let openDeviceId: string | null = null;
 let shownAllowance: { deviceId: string; priceUnit: string; value: string } | null = null;
+// A recommendation opened this charger at the switch; the row shows only once its
+// Smart task eligibility has been read, so the landing waits for it.
+let focusRequestDeviceId: string | null = null;
 
 export const loadEvChargingSessionSmoothingSettings = async (): Promise<void> => {
   try {
     const raw = await getSetting(EV_CHARGING_SESSION_SMOOTHING);
     if (isUnknownRecord(raw)) {
       state.evChargingSessionSmoothingSettings = normalizeEvChargingSessionSmoothingSettings(raw);
+      state.evChargingSessionSmoothingLoaded = true;
     }
   } catch (error) {
     await logSettingsError('Failed to load charging session settings', error, 'loadEvChargingSessionSmoothingSettings');
@@ -86,9 +90,24 @@ const renderAllowanceField = (next: typeof shownAllowance): void => {
   ), allowanceRow);
 };
 
+const consumeFocusRequest = (): void => {
+  if (!row || !toggle || row.hidden || focusRequestDeviceId !== openDeviceId) return;
+  focusRequestDeviceId = null;
+  row.closest('details')?.setAttribute('open', '');
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  toggle.focus({ preventScroll: true });
+};
+
+/** Land on "Avoid charging breaks" for this charger, now or once its row shows. */
+export const requestChargingBreaksFocus = (deviceId: string): void => {
+  focusRequestDeviceId = deviceId;
+  consumeFocusRequest();
+};
+
 export const renderEvChargingSessionSmoothing = async (device: SettingsUiDeviceView | null): Promise<void> => {
   const generation = ++renderGeneration;
   if (!row || !toggle) return;
+  if (focusRequestDeviceId !== null && focusRequestDeviceId !== device?.id) focusRequestDeviceId = null;
   if (!supportsSessionSmoothing(device)) {
     openDeviceId = null;
     row.hidden = true;
@@ -101,6 +120,7 @@ export const renderEvChargingSessionSmoothing = async (device: SettingsUiDeviceV
   toggle.disabled = false;
   const preference = state.evChargingSessionSmoothingSettings[device.id];
   toggle.selected = preference !== undefined;
+  consumeFocusRequest();
   if (!preference || !allowanceRow) {
     renderAllowanceField(null);
     return;
@@ -130,6 +150,30 @@ type HandlerDeps = {
   refreshOpenDeviceDetail: () => void;
 };
 
+/** Merge one charger's choice into a fresh map and save it; throws when it cannot. */
+const writePreference = async (
+  deviceId: string,
+  toggleValue: EvChargingSessionSmoothingPreference | undefined,
+  changesAllowance: boolean,
+): Promise<boolean> => {
+  const next = await readWritableSettings();
+  if (changesAllowance && !next[deviceId]) return false; // A concurrent opt-out also hides the amount.
+  if (toggleValue === undefined) delete next[deviceId];
+  else next[deviceId] = changesAllowance ? toggleValue : next[deviceId] || toggleValue;
+  await setSetting(EV_CHARGING_SESSION_SMOOTHING, next);
+  state.evChargingSessionSmoothingSettings = normalizeEvChargingSessionSmoothingSettings(next);
+  state.evChargingSessionSmoothingLoaded = true;
+  return true;
+};
+
+/**
+ * The Charging card's switch write, for setup: on keeps a saved amount, off
+ * removes the charger's entry. Rejects when the map cannot be read or saved.
+ */
+export const saveChargingBreaksEnabled = async (deviceId: string, enabled: boolean): Promise<void> => {
+  await serialize(() => writePreference(deviceId, enabled ? true : undefined, false));
+};
+
 const savePreference = (
   deviceId: string,
   toggleValue: EvChargingSessionSmoothingPreference | undefined,
@@ -137,12 +181,7 @@ const savePreference = (
   changesAllowance = false,
 ): Promise<void> => serialize(async () => {
   try {
-    const next = await readWritableSettings();
-    if (changesAllowance && !next[deviceId]) return; // A concurrent opt-out also hides the amount.
-    if (toggleValue === undefined) delete next[deviceId];
-    else next[deviceId] = changesAllowance ? toggleValue : next[deviceId] || toggleValue;
-    await setSetting(EV_CHARGING_SESSION_SMOOTHING, next);
-    state.evChargingSessionSmoothingSettings = normalizeEvChargingSessionSmoothingSettings(next);
+    if (!await writePreference(deviceId, toggleValue, changesAllowance)) return;
     void showToast('Saved', 'ok', { durationMs: 1500 });
   } catch (error) {
     if (changesAllowance && shownAllowance?.deviceId === deviceId) {

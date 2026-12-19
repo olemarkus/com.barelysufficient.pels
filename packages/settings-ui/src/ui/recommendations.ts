@@ -52,6 +52,7 @@ import {
 import {
   loadOutdoorSensorFacts, readOutdoorSensorRecommendations, readOutdoorSensorRecommendationStatus,
 } from './outdoorSensorRecommendation.ts';
+import { readChargingBreaksRecommendations } from './chargingBreaksRecommendation.ts';
 
 export { SETUP_RECOMMENDATION_DISMISSALS };
 
@@ -169,6 +170,7 @@ const resolveCurrentRecommendations = (
       state.nativeWiringMap,
       evSocReporters,
     ), chargingAdvice),
+    ...readChargingBreaksRecommendations(managed),
     ...resolveDeviceSettingRecommendations(),
     ...resolveIgnoredPowerUsageFlowRecommendations(readIgnoredPowerUsageFlows()),
     ...readOutdoorSensorRecommendations(),

@@ -249,9 +249,9 @@ describe('Setup device picker', () => {
     act(() => render(h(SetupDevicePicker, {
       choices: { state: 'ready', devices: [{
         id: 'heater', name: 'Mill', detail: 'Heater · Living room · 0 kW',
-        managed: false, disabled: false, hint: 'PELS may lower or pause this device.',
+        managed: false, disabled: false, hint: 'PELS may lower or pause this device.', chargingBreaks: null,
       }] },
-      onManaged: vi.fn(), onOpen: vi.fn(), onRetry: vi.fn(),
+      onManaged: vi.fn(), onChargingBreaks: vi.fn(), onOpen: vi.fn(), onRetry: vi.fn(),
     }), root));
     expect(root.textContent).toContain('Heater · Living room · 0 kW');
     expect(root.querySelector('md-switch')?.getAttribute('aria-label')).toBe('Manage Mill');
