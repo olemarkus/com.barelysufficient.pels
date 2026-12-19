@@ -16,6 +16,9 @@ import {
   getNextLocalDayStartUtcMs,
 } from '../../packages/shared-domain/src/utils/dateUtils';
 import { buildDayContext } from '../../lib/dailyBudget/dailyBudgetState';
+import { OBSERVED_HOURLY_STATS_FIELDS } from '../../lib/dailyBudget/observedHourlyStats';
+import { recordDailyBudgetCap } from '../../lib/power/sampleIngest';
+import { extractDailyBudgetHourKWh } from '../../lib/plan/planDailyBudgetWindow';
 
 const TZ = 'Europe/Oslo';
 
@@ -2149,5 +2152,169 @@ describe('daily budget default profile shape', () => {
 
   it('observedGrossBackgroundKwh returns undefined when no gross-background profile is learned', () => {
     expect(buildManager().observedGrossBackgroundKwh(12)).toBeUndefined();
+  });
+});
+
+describe('daily budget profile learning with the budget off', () => {
+  const PREVIOUS_DATE_KEY = '2024-01-14';
+  const previousStart = getDateKeyStartMs(PREVIOUS_DATE_KEY, TZ);
+  // 02:00 local on the next day: the first update after the day closed.
+  const rolloverMs = Date.UTC(2024, 0, 15, 1, 0);
+  const onSettings = buildSettings({ dailyBudgetKWh: 20 });
+  // Off with a budget figure still configured, as after a user switches it off.
+  const offSettings = buildSettings({ enabled: false, dailyBudgetKWh: 20 });
+  const LEARNED_FIELDS = [
+    'profileUncontrolled',
+    'profileControlled',
+    'profileControlledShare',
+    'profileSampleCount',
+    'profileSplitSampleCount',
+    ...OBSERVED_HOURLY_STATS_FIELDS,
+  ] as const;
+
+  // The closed day: a flat background with managed load in the small hours.
+  const buildClosedDayTracker = () => {
+    const { bucketStartUtcMs } = buildLocalDayBuckets({
+      dayStartUtcMs: previousStart,
+      nextDayStartUtcMs: getNextLocalDayStartUtcMs(previousStart, TZ),
+      timeZone: TZ,
+    });
+    const buckets: Record<string, number> = {};
+    const controlledBuckets: Record<string, number> = {};
+    bucketStartUtcMs.forEach((ts, hour) => {
+      const key = new Date(ts).toISOString();
+      const controlled = hour >= 2 && hour <= 4 ? 3 : 0;
+      buckets[key] = 0.5 + controlled;
+      controlledBuckets[key] = controlled;
+    });
+    return { buckets, controlledBuckets, lastTimestamp: rolloverMs };
+  };
+
+  // Thirteen days already learned on the default shape, so the closed day
+  // lands at full blend confidence and its shape reaches the plan.
+  const loadClosedDay = (manager: DailyBudgetManager) => manager.loadState({
+    dateKey: PREVIOUS_DATE_KEY,
+    dayStartUtcMs: previousStart,
+    profileUncontrolled: { weights: buildDefaultProfile(), sampleCount: 13 },
+    profileControlled: { weights: buildDefaultProfile(), sampleCount: 13 },
+    profileControlledShare: 0.2,
+    profileSampleCount: 13,
+    profileSplitSampleCount: 13,
+  });
+
+  const update = (manager: DailyBudgetManager, settings: ReturnType<typeof buildSettings>, nowMs = rolloverMs) => (
+    manager.update({
+      planningCeiling: null,
+      nowMs,
+      timeZone: TZ,
+      settings,
+      powerTracker: buildClosedDayTracker(),
+      priceOptimizationEnabled: false,
+    })
+  );
+
+  const learnedFields = (manager: DailyBudgetManager) => {
+    const state = manager.exportState();
+    return Object.fromEntries(LEARNED_FIELDS.map((field) => [field, state[field]]));
+  };
+
+  it('learns the closed day exactly as it does with the budget on', () => {
+    const on = buildManager();
+    const off = buildManager();
+    loadClosedDay(on);
+    loadClosedDay(off);
+
+    update(on, onSettings);
+    update(off, offSettings);
+
+    expect(off.exportState().profileSampleCount).toBe(14);
+    expect(off.exportState().profileSplitSampleCount).toBe(14);
+    expect(learnedFields(off)).toEqual(learnedFields(on));
+  });
+
+  it('builds no plan, cap or freeze for the day while the budget is off', () => {
+    const off = buildManager();
+    loadClosedDay(off);
+
+    const { snapshot } = update(off, offSettings);
+    const tracker = buildClosedDayTracker();
+    const payload = { days: { [snapshot.dateKey]: snapshot }, todayKey: snapshot.dateKey, tomorrowKey: null, yesterdayKey: null };
+    const recorded = recordDailyBudgetCap({ powerTracker: tracker, snapshot: payload });
+
+    expect(snapshot.budget.enabled).toBe(false);
+    expect(snapshot.buckets.plannedKWh.every((kWh) => kWh === 0)).toBe(true);
+    expect(snapshot.buckets.plannedControlledKWh.every((kWh) => kWh === 0)).toBe(true);
+    expect(snapshot.state.allowedNowKWh).toBe(0);
+    expect(snapshot.state.deviationKWh).toBe(0);
+    expect(snapshot.state.exceeded).toBe(false);
+    expect(snapshot.state.frozen).toBe(false);
+    expect(snapshot.state.allocationPressure?.constrained ?? false).toBe(false);
+    expect(snapshot.state.priceShapingActive).toBe(false);
+    expect(recorded).toBe(tracker);
+    // The planner's daily soft limit, the source of a daily limit reason.
+    expect(extractDailyBudgetHourKWh(payload)).toBeUndefined();
+    expect(off.exportState().plannedUncontrolledKWh).toBeUndefined();
+    expect(off.exportState().plannedControlledKWh).toBeUndefined();
+  });
+
+  it('keeps the house-load forecast an off budget publishes', () => {
+    const learning = buildManager();
+    // The same home with today's date already recorded: no day to close.
+    const notLearning = buildManager();
+    loadClosedDay(learning);
+    notLearning.loadState({ ...learning.exportState(), dateKey: '2024-01-15', dayStartUtcMs: getDateKeyStartMs('2024-01-15', TZ) });
+
+    const forecast = update(learning, offSettings).snapshot.buckets.plannedGrossUncontrolledKWh;
+
+    expect(forecast?.some((kWh) => kWh > 0)).toBe(true);
+    expect(forecast).toEqual(update(notLearning, offSettings).snapshot.buckets.plannedGrossUncontrolledKWh);
+  });
+
+  it('plans from the learned profile once the budget is turned on', () => {
+    const on = buildManager();
+    const off = buildManager();
+    // What an off budget used to leave behind: the day closed without learning.
+    const unlearned = buildManager();
+    loadClosedDay(on);
+    loadClosedDay(off);
+    unlearned.loadState({ ...off.exportState(), dateKey: '2024-01-15', dayStartUtcMs: getDateKeyStartMs('2024-01-15', TZ) });
+
+    const onPlan = update(on, onSettings).snapshot.buckets.plannedKWh;
+    update(off, offSettings);
+    const turnedOnPlan = update(off, onSettings).snapshot.buckets.plannedKWh;
+    const unlearnedPlan = update(unlearned, onSettings).snapshot.buckets.plannedKWh;
+
+    expect(turnedOnPlan).toEqual(onPlan);
+    expect(turnedOnPlan).not.toEqual(unlearnedPlan);
+  });
+
+  it('restarts learning from a reset while the budget is off', () => {
+    const off = buildManager();
+    loadClosedDay(off);
+    update(off, offSettings);
+
+    off.resetLearning();
+    expect(off.exportState().profileSampleCount).toBe(0);
+    expect(off.exportState().profileSplitSampleCount).toBe(0);
+
+    // The next day closes: the reset profile learns from it alone.
+    const nextDayMs = rolloverMs + 24 * 60 * 60 * 1000;
+    const { bucketStartUtcMs } = buildLocalDayBuckets({
+      dayStartUtcMs: getDateKeyStartMs('2024-01-15', TZ),
+      nextDayStartUtcMs: getNextLocalDayStartUtcMs(getDateKeyStartMs('2024-01-15', TZ), TZ),
+      timeZone: TZ,
+    });
+    const buckets = Object.fromEntries(bucketStartUtcMs.map((ts) => [new Date(ts).toISOString(), 1]));
+    off.update({
+      planningCeiling: null,
+      nowMs: nextDayMs,
+      timeZone: TZ,
+      settings: offSettings,
+      powerTracker: { buckets, lastTimestamp: nextDayMs },
+      priceOptimizationEnabled: false,
+    });
+
+    expect(off.exportState().profileSampleCount).toBe(1);
+    expect(off.exportState().profileUncontrolled?.sampleCount).toBe(1);
   });
 });
