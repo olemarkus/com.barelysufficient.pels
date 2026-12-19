@@ -29,7 +29,7 @@ export { createDailyBudgetService } from './appInit/createDailyBudgetService';
 export { BATTERY_CONTROL_TEARDOWN_KEY, initMainBatteryControl, mainStorageLane } from './appInit/createBatteryControl';
 export { createPlanEngineComposition } from './appInit/createPlanEngine';
 export { createPlanService } from './appInit/createPlanService';
-export { createPriceCoordinator, createPriceFlowTagPublisher } from './appInit/priceServices';
+export { createPriceCoordinator, createPriceFlowTagPublisher, CurrentPriceLevels } from './appInit/priceServices';
 export { registerAppFlowCards } from './appInit/registerAppFlowCards';
 export { toPlanDevice } from './appInit/toPlanDevice';
 

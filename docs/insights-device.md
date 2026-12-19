@@ -30,7 +30,7 @@ The Insights device exposes these readings. The labels below match the capabilit
 | **Limit reason** | Which limit is holding devices back: `hourly` for the peak demand target, `daily` for the daily budget, `grid` for the grid import limit, `both` for more than one, or `none` |
 | **Managed device usage** | Power currently being drawn by managed devices |
 | **Background usage** | Power currently being drawn outside managed devices |
-| **Price level** | Current price bucket relative to the day average |
+| **Price level** | Current price bucket relative to the day average. Updates when the price period changes, even without a new meter reading. Empty during a price gap. |
 | **Devices active** | Number of managed devices not currently limited |
 | **Devices limited** | Number of managed devices currently limited |
 

@@ -35,12 +35,9 @@ import {
   createSupportReports,
   BATTERY_CONTROL_TEARDOWN_KEY,
   initMainBatteryControl,
-  createPriceCoordinator,
-  createPriceFlowTagPublisher,
+  createPriceCoordinator, createPriceFlowTagPublisher, CurrentPriceLevels,
   mainStorageLane,
-  requireHomeMembership,
-  requirePlanService,
-  resolvePlanService,
+  requireHomeMembership, requirePlanService, resolvePlanService,
   subscribePlanObservedState, UNAVAILABLE_USER_OBJECTIVES,
 } from './appInit';
 import { buildMainHomeScope, type MainHomeScope } from './homeRuntime/homeScope';
@@ -174,6 +171,8 @@ export class AppServiceWiring {
   // capacity-settings store port inside it is constructed a single time at
   // this wiring site) and shared by `initPlanRuntime`.
   private readonly mainHomeScope: MainHomeScope;
+  // Drivers can subscribe before initPriceCoordinator runs.
+  readonly currentPriceLevels = new CurrentPriceLevels();
   private readonly externalOffHoldDetection = new ExternalOffHoldDetection();
 
   constructor(private readonly deps: AppServiceWiringDeps, private readonly gridTariffOwner: GridTariffOwner) {
@@ -324,7 +323,9 @@ export class AppServiceWiring {
 
   async initPriceCoordinator(): Promise<void> {
     const { ctx } = this.deps;
-    ctx.priceCoordinator = createPriceCoordinator(ctx, () => this.gridTariffOwner.readEnergyRates());
+    ctx.priceCoordinator = createPriceCoordinator(
+      ctx, () => this.gridTariffOwner.readEnergyRates(), this.currentPriceLevels,
+    );
     const publisher = createPriceFlowTagPublisher(ctx);
     ctx.priceFlowTagPublisher = publisher;
     await publisher.init();

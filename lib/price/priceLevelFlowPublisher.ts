@@ -1,6 +1,7 @@
 import { getLogger } from '../logging/logger';
 import type { FlowPort } from '../ports/homeyRuntime';
 import { normalizeError } from '../utils/errorUtils';
+import type { CurrentPriceLevels } from './currentPriceLevels';
 import { PriceLevel } from './priceLevels';
 import type { PriceLevelSchedule } from './priceLevelUtils';
 
@@ -20,6 +21,7 @@ export class PriceLevelFlowPublisher {
     private readonly flow: Pick<FlowPort, 'getTriggerCard'>,
     private readonly readSchedule: (nowMs: number) => PriceLevelSchedule,
     private readonly onPricePeriod?: () => void,
+    private readonly currentPriceLevels?: CurrentPriceLevels,
   ) {}
 
   start(): void {
@@ -48,6 +50,9 @@ export class PriceLevelFlowPublisher {
         const delayMs = Math.max(MINIMUM_BOUNDARY_DELAY_MS, nextBoundaryMs - Date.now());
         this.arm(Math.min(delayMs, MAX_TIMEOUT_DELAY_MS));
       }
+      // A schedule can resolve a gap on first boot or change within the
+      // period on a meter update. Neither requires a planner wake or a Flow.
+      this.currentPriceLevels?.publish(level);
       if (notifyPeriod) this.onPricePeriod?.();
       if (level === this.lastLevel) return;
       this.lastLevel = level;
@@ -59,6 +64,7 @@ export class PriceLevelFlowPublisher {
   }
 
   private arm(delayMs: number): void {
+    clearTimeout(this.timer);
     this.timer = setTimeout(() => this.update(), delayMs);
   }
 
