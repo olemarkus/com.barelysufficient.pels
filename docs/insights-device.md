@@ -25,8 +25,8 @@ The Insights device exposes these readings. The labels below match the capabilit
 | **Available power** | Extra power PELS can fit before the current safe pace; empty while every power limit is off |
 | **Current safe pace** | Current effective pace used for power limiting; empty while every power limit is off |
 | **Used this hour** | Energy consumed so far in the current hour |
-| **Daily budget remaining** | Remaining daily budget, when daily pacing is enabled |
-| **Daily budget exceeded** | Whether the daily plan is currently over target |
+| **Daily budget remaining** | Energy left in today’s budget. Empty while daily pacing is inactive. |
+| **Daily budget exceeded** | Whether usage is ahead of today’s budget plan. Empty while daily pacing is inactive. |
 | **Limit reason** | Which limit is holding devices back: `hourly` for the peak demand target, `daily` for the daily budget, `grid` for the grid import limit, `both` for more than one, or `none` |
 | **Managed device usage** | Power currently being drawn by managed devices |
 | **Background usage** | Power currently being drawn outside managed devices |

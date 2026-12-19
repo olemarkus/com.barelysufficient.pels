@@ -1,5 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PelsInsightsDeviceUnderTest } from '../helpers/pelsInsightsDeviceHarness';
+import { buildPelsStatus } from '../../lib/plan/pelsStatus';
+import { PriceLevel } from '../../lib/price/priceLevels';
+import { buildPlanMeta, type PlanMetaOverrides } from '../utils/planTestUtils';
 import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
 
 vi.mock('homey', async () => {
@@ -73,6 +76,40 @@ describe('pels_insights — an unmeasured status clears the measured capabilitie
     await device.updateFromStatus({ ...UNMEASURED_STATUS, powerKnown: undefined });
 
     expect(device.capabilityValues.get('pels_headroom')).toBe(2.4);
+  });
+});
+
+describe('pels_insights — daily budget readings', () => {
+  const statusFor = (overrides: PlanMetaOverrides) => buildPelsStatus({
+    meta: buildPlanMeta(overrides),
+    devices: [],
+    chargingPhaseDecisions: [],
+    inverterDecisions: [],
+    storageReleases: [],
+  }, PriceLevel.NORMAL, MEASURED_STATUS.lastPowerUpdate, false);
+
+  it('clears both readings when daily pacing stops even with a capacity limit still on', async () => {
+    const device = new PelsInsightsDevice();
+    await device.updateFromStatus(statusFor({ dailySoftLimitKw: 8, dailyBudgetRemainingKWh: 12 }));
+    expect(device.capabilityValues.get('pels_daily_budget_remaining_kwh')).toBe(12);
+    expect(device.capabilityValues.get('pels_daily_budget_exceeded')).toBe(false);
+
+    const inactive = statusFor({ dailySoftLimitKw: null });
+    await device.updateFromStatus(inactive);
+    expect(device.capabilityValues.get('pels_daily_budget_remaining_kwh')).toBeNull();
+    expect(device.capabilityValues.get('pels_daily_budget_exceeded')).toBeNull();
+    expect(inactive).not.toHaveProperty('dailyBudgetRemainingKwh');
+    expect(inactive).not.toHaveProperty('dailyBudgetExceeded');
+  });
+
+  it('keeps a real zero and the exceeded indication at a zero daily pace', async () => {
+    const device = new PelsInsightsDevice();
+    await device.updateFromStatus(statusFor({
+      dailySoftLimitKw: 0, softLimitKw: 0, softLimitSource: 'daily',
+      dailyBudgetRemainingKWh: 0, dailyBudgetExceeded: true,
+    }));
+    expect(device.capabilityValues.get('pels_daily_budget_remaining_kwh')).toBe(0);
+    expect(device.capabilityValues.get('pels_daily_budget_exceeded')).toBe(true);
   });
 });
 

@@ -39,6 +39,7 @@ export type PelsStatus = {
    */
   powerLimitKw: number | null;
   hourlyUsageKwh?: number;
+  /** Both budget readings are omitted when this plan has no daily pace. */
   dailyBudgetRemainingKwh?: number;
   dailyBudgetExceeded?: boolean;
   limitReason?: PelsLimitReason;
@@ -125,8 +126,10 @@ export function buildPelsStatus(
     ...resolveMeasuredStatusFields(plan.meta),
     powerLimitKw: plan.meta.softLimitKw,
     hourlyUsageKwh: plan.meta.hourUsedKWh,
-    dailyBudgetRemainingKwh: plan.meta.dailyBudgetRemainingKWh,
-    dailyBudgetExceeded: plan.meta.dailyBudgetExceeded,
+    ...(plan.meta.dailySoftLimitKw === null ? {} : {
+      dailyBudgetRemainingKwh: plan.meta.dailyBudgetRemainingKWh,
+      dailyBudgetExceeded: plan.meta.dailyBudgetExceeded,
+    }),
     limitReason,
     capacityShortfall: plan.meta.capacityShortfall,
     shortfallBudgetThresholdKw: plan.meta.shortfallBudgetThresholdKw,

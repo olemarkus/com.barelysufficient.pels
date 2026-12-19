@@ -106,7 +106,9 @@ const LIMIT_CAPABILITY_IDS: readonly string[] = [
 ];
 
 const shouldClearCapability = (status: PelsStatus, id: string): boolean => (
-  status.operatingMode === 'price_only' || (status.powerKnown === false && MEASURED_CAPABILITY_IDS.includes(id))
+  status.operatingMode === 'price_only'
+  || id === 'pels_daily_budget_remaining_kwh' || id === 'pels_daily_budget_exceeded'
+  || (status.powerKnown === false && MEASURED_CAPABILITY_IDS.includes(id))
   || (status.powerLimitKw === null && LIMIT_CAPABILITY_IDS.includes(id))
 );
 
@@ -353,7 +355,7 @@ class PelsInsightsDevice extends Homey.Device {
         if (shouldSetCapability(value, type)) {
           await this.setCapabilityValue(id, value);
         } else if (shouldClearCapability(status, id)) {
-          // Unmeasured, or no limit enabled: the blob omitted the figure on
+          // Unmeasured or inactive: the status omitted the figure on
           // purpose, so the capability is cleared — a null reads as "no value"
           // on the Insights chart, never as the last measured watts or the
           // last enabled limit.
