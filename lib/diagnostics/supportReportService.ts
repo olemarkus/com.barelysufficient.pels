@@ -10,6 +10,7 @@ import type { SupportReportTransport } from './homeyReportTransport';
 import { gzipSupportReportJson } from './supportReportEncoding';
 import { readSupportReportRequest, SupportReportInputError } from './supportReportInput';
 import { HEATING_SHADOW_REPORT_TITLE } from './heatingShadowReport';
+import { ON_OFF_HISTORY_REPORT_TITLE } from './supportReportOnOffHistory';
 
 type EvidenceSource = {
   capture(
@@ -126,9 +127,16 @@ const leaveOutUntilItFits = async (
   return { ...encoded, document: current };
 };
 
-const isHeatingSection = (section: SupportReportDocument['sections'][number]): boolean => (
-  section.title === HEATING_SHADOW_REPORT_TITLE
-);
+const optionalSectionTitle = ({ trigger, request, sections }: SupportReportDocument): string | undefined => {
+  if (trigger === 'daily' && sections.some(({ title }) => title === HEATING_SHADOW_REPORT_TITLE)) {
+    return HEATING_SHADOW_REPORT_TITLE;
+  }
+  if (trigger === 'owner' && request.subject.kind === 'device'
+    && sections.some(({ title, values }) => title === ON_OFF_HISTORY_REPORT_TITLE && values.state === 'available')) {
+    return ON_OFF_HISTORY_REPORT_TITLE;
+  }
+  return undefined;
+};
 
 /**
  * The document fitted to the message limit, `null` when it cannot be. Compressed,
@@ -137,19 +145,20 @@ const isHeatingSection = (section: SupportReportDocument['sections'][number]): b
  * pressed Send for, the oldest activity: an owner's report keeps all its activity,
  * since the owner can choose one device or a shorter window instead.
  *
- * A daily report's heating observations stay while log lines can make room, and
- * give way before any activity does.
+ * Optional sections stay while log lines can make room, and give way before
+ * any activity does.
  */
 const fitToSize = async (document: SupportReportDocument): Promise<FittedMessage | null> => {
   const whole = await toMessage(document);
   if (whole.bytes <= SUPPORT_REPORT_MAX_BYTES) return { ...whole, document };
-  if (document.trigger !== 'daily' || !document.sections.some(isHeatingSection)) {
+  const optionalTitle = optionalSectionTitle(document);
+  if (!optionalTitle) {
     return leaveOutUntilItFits(document, whole, document.trigger !== 'owner');
   }
   return await leaveOutUntilItFits(document, whole, false) ?? fitToSize({
     ...document,
-    sections: document.sections.filter((section) => !isHeatingSection(section)),
-    omissions: [...document.omissions, 'Daily heating observations was left out to fit the report size limit.'],
+    sections: document.sections.filter(({ title }) => title !== optionalTitle),
+    omissions: [...document.omissions, `${optionalTitle} was left out to fit the report size limit.`],
   });
 };
 

@@ -43,6 +43,7 @@ type SupportReportViewProps = {
 };
 
 const DEVELOPER_EMAIL = 'olemarkus@gmail.com';
+const DEVICE_HISTORY_DISCLOSURE = 'The report may include Homey’s on/off history and any app or Flow names it records.';
 
 const ForumLinks = ({ forums }: { forums: readonly SupportForumTopic[] }) => <>
   {forums.map((forum, index) => <span key={forum.url}>
@@ -166,6 +167,9 @@ const ReportForm = (props: SupportReportViewProps) => {
       {supportDevice ? <DeviceSupportFields {...props} supportDevice={supportDevice} /> : <IncidentFields {...props} />}
       {/* Keep feedback beside the action, including on narrow screens. */}
       <ReportNotice state={state} />
+      {state.draft.subject.kind === 'device' && (
+        <p class="pels-text-supporting muted">{DEVICE_HISTORY_DISCLOSURE}</p>
+      )}
       <MdFilledButton type="submit" disabled={reportIsLocked(state)} data-report-action="send">
         {state.operation === 'sending' ? 'Sending…' : supportDevice ? 'Send request' : 'Send report'}
       </MdFilledButton>
@@ -209,6 +213,9 @@ const ReportCopy = ({ report, actions }: { report: PreparedSupportReport; action
           target="_blank" rel="noopener noreferrer">
           {DEVELOPER_EMAIL}</a>.
       </p>
+      {report.document.request.subject.kind === 'device' && (
+        <p class="pels-text-supporting">{DEVICE_HISTORY_DISCLOSURE}</p>
+      )}
       <MdOutlinedButton type="button" onClick={() => { void copy(); }} data-report-action="copy">Copy report</MdOutlinedButton>
       {manual && <textarea ref={textRef} readOnly rows={6} class="support-report__text" aria-label="Report text"
         value={report.message} />}

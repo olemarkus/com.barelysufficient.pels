@@ -4,7 +4,7 @@ import type {
 import { readHomeyInsightsTimeline, type HomeyInsightsGet } from './homeyInsightsTimeline';
 import { supportReportWindow } from './supportReportHistory';
 
-const TITLE = 'Homey on/off history';
+export const ON_OFF_HISTORY_REPORT_TITLE = 'Homey on/off history';
 const DAY_MS = 24 * 60 * 60_000;
 const MAX_ENTRIES = 50;
 
@@ -16,11 +16,14 @@ export async function readSupportReportOnOffHistory(
   const { fromMs, toMs } = supportReportWindow(request, capturedAtMs);
   const coverageFromMs = Math.max(fromMs, toMs - DAY_MS);
   if (request.occurredAtMs < coverageFromMs) {
-    return [{ title: TITLE, values: { fromMs, toMs, state: 'unavailable', reason: 'incident_outside_history' } }];
+    return [{
+      title: ON_OFF_HISTORY_REPORT_TITLE,
+      values: { fromMs, toMs, state: 'unavailable', reason: 'incident_outside_history' },
+    }];
   }
   const timeline = await readHomeyInsightsTimeline(
     get, deviceId, 'onoff', { fromMs: coverageFromMs, toMs }, MAX_ENTRIES,
   );
   if (timeline.state === 'unavailable' && timeline.reason === 'missing_log') return [];
-  return [{ title: TITLE, values: { fromMs, toMs, coverageFromMs, ...timeline } }];
+  return [{ title: ON_OFF_HISTORY_REPORT_TITLE, values: { fromMs, toMs, coverageFromMs, ...timeline } }];
 }
