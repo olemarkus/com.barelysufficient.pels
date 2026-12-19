@@ -490,22 +490,22 @@ describe('device manager support helpers', () => {
       },
     });
 
-    const result = reconcileRealtimeDeviceUpdate({
+    const result = reconcileRealtimeDeviceUpdate(
       latestSnapshot,
-      observationState: new TransportObservationState(),
-      device: {
+      {
         id: 'dev-1',
         expectedPowerKw: 1,
         capabilitiesObj,
       } as never,
-      parseDevice: () => ({
+      {
         id: 'dev-1',
         expectedPowerKw: 1,
         name: 'Device 1',
         binaryControl: { on: true },
         targets: [],
-      } as never),
-    });
+      } as never,
+      new TransportObservationState(),
+    );
 
     expect(result.observedControlStateChanged).toBe(false);
     expect(capabilityAccesses).not.toContain('');
@@ -529,11 +529,10 @@ describe('device manager support helpers', () => {
       reportedStepObservedAtMs: newerObservedAtMs,
     }]);
 
-    reconcileRealtimeDeviceUpdate({
+    reconcileRealtimeDeviceUpdate(
       latestSnapshot,
-      observationState: new TransportObservationState(),
-      device: { ...HOMEY_DEVICE_FIELDS, id: 'ev-1', name: 'Charger' },
-      parseDevice: () => transportSnapshotFixture({ available: true, expectedPowerKw: 1, expectedPowerSource: 'default',
+      { ...HOMEY_DEVICE_FIELDS, id: 'ev-1', name: 'Charger' },
+      transportSnapshotFixture({ available: true, expectedPowerKw: 1, expectedPowerSource: 'default',
         id: 'ev-1',
         name: 'Charger',
         controlModel: 'stepped_load',
@@ -546,7 +545,8 @@ describe('device manager support helpers', () => {
         reportedStepPowerW: 5_520,
         reportedStepObservedAtMs: olderObservedAtMs,
       }),
-    });
+      new TransportObservationState(),
+    );
 
     expect(latestSnapshot[0]).toMatchObject({
       reportedStepId: '25a',

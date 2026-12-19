@@ -37,7 +37,7 @@ import { diffTemperatureTarget } from './transport/temperatureObservation';
 
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
 
-type RealtimeReconcileResult = {
+export type RealtimeReconcileResult = {
   observedControlStateChanged: boolean;
   changes: ObservedCapabilityChange[];
   observedCapabilityIds: string[];
@@ -191,22 +191,16 @@ export function updateLastKnownPower(params: LastKnownPowerReading): void {
 /* eslint-enable functional/immutable-data */
 
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export function reconcileRealtimeDeviceUpdate(params: {
-  latestSnapshot: TransportDeviceSnapshot[];
-  device: HomeyDeviceLike;
-  parseDevice: (device: HomeyDeviceLike, nowTs: number) => TransportDeviceSnapshot | null;
-  observationState: TransportObservationState;
-}): RealtimeReconcileResult {
-  const {
-    latestSnapshot,
-    device,
-    parseDevice,
-    observationState,
-  } = params;
+/** `parsed` is the caller's parse of `device`, read just before this merge. */
+export function reconcileRealtimeDeviceUpdate(
+  latestSnapshot: TransportDeviceSnapshot[],
+  device: HomeyDeviceLike,
+  parsed: TransportDeviceSnapshot | null,
+  observationState: TransportObservationState,
+): RealtimeReconcileResult {
   const deviceId = device.id;
   if (!deviceId) return noSnapshotEntryResult();
 
-  const parsed = parseDevice(device, Date.now());
   const snapshotIndex = latestSnapshot.findIndex((entry) => entry.id === deviceId);
   const previous = latestSnapshot[snapshotIndex] ?? null;
   if (!parsed) return dropSnapshotEntry(latestSnapshot, snapshotIndex);
@@ -240,6 +234,7 @@ export function reconcileRealtimeDeviceUpdate(params: {
   // The read boundary has already withheld rejected fields. A
   // usable temperature pair carries its accepted source dates into this merge.
   if (snapshotIndex >= 0) {
+    // eslint-disable-next-line no-param-reassign -- The caller hands over the transport's own snapshot list.
     latestSnapshot[snapshotIndex] = parsed;
   } else {
     latestSnapshot.push(parsed);

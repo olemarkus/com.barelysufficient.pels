@@ -21,8 +21,16 @@ import {
   recordSnapshotCapabilityObservations,
 } from './managerObservation';
 import {
-  handleRealtimeDeviceUpdate as runRealtimeDeviceUpdate,
+  UNTRACKED_DEVICE_UPDATE,
+  buildDeviceUpdateProcessedDebugEvent,
+  deviceUpdateObservesState,
+  didMeasurePowerBecomeSignificantlyPositive,
+  extractRawBinaryValue,
+  toRealtimeDeviceUpdateResult,
+  type HandleRealtimeDeviceUpdateResult,
 } from './managerRealtimeHandlers';
+import { reconcileRealtimeDeviceUpdate, type RealtimeReconcileResult } from '../managerRuntime';
+import { TARGET_TEMPERATURE_CAPABILITY_ID } from './temperatureObservation';
 import { buildNativeEvObservationDevice } from '../nativeEvWiring';
 import { MIN_SIGNIFICANT_POWER_W } from './transportTypes';
 import type { RealtimeIngestService } from './transportServices';
@@ -171,41 +179,13 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
         ingest.reader.syncNativeSteppedLoadCommandAdapters();
     }
     const observedDevice = buildNativeEvObservationDevice(effectiveDevice, previousSnapshot);
-    // Defer the observed-state emission until AFTER the snapshot commit
-    // below. `dispatchObservedStateChanged` enriches the event by projecting
-    // `latestSnapshotById`, so emitting inline here would project the
-    // PRE-update snapshot and lag the projection one device-update behind
-    // (Codex P2 on PR-4a). Collect now, dispatch once the committed snapshot
-    // (incl. binary-settle evidence) is in place.
+    // The reconcile builds this update's observed-state events; they are
+    // dispatched only AFTER the snapshot commit below. `dispatchObservedStateChanged`
+    // enriches the event by projecting `latestSnapshotById`, so dispatching
+    // earlier would project the PRE-update snapshot and lag the projection one
+    // device-update behind.
     const retainedTarget = ingest.observationBridge.retainedTemperatureTarget(deviceId);
-    const deferredObservedStateEvents: ObservedStateChangedEvent[] = [];
-    const deferredControlEvents: ObservedControlStateChangedEvent[] = [];
-    const result = runRealtimeDeviceUpdate({
-        device: observedDevice,
-        latestSnapshot: ingest.reader.snapshotStore.getSnapshot(),
-        observationState: ingest.observationBridge.state,
-        shouldTrackRealtimeDevice: (nextDeviceId) => ingest.reader.shouldTrackRealtimeDevice(nextDeviceId),
-        parseDevice: (nextDevice, nowTs) => ingest.reader.parseDevice(nextDevice, nowTs, {}),
-        minSignificantPowerW: MIN_SIGNIFICANT_POWER_W,
-        recordObservedCapabilities: (nextDeviceId, capabilityIds) => {
-            recordSnapshotCapabilityObservations({
-                state: ingest.observationBridge.state.getObservationState(),
-                latestSnapshot: ingest.reader.snapshotStore.getSnapshot(),
-                deviceId: nextDeviceId,
-                source: 'device_update',
-                capabilityIds,
-            });
-        },
-        emitDeviceUpdateProcessed: (event) => {
-          emitDeviceDebug(event);
-        },
-        createObservationCursor: (nextDeviceId) => ingest.observationBridge.nextCursor(nextDeviceId),
-        // Call-local queues defer events until the snapshot commit.
-        /* eslint-disable functional/immutable-data */
-        emitObservedControlStateChanged: (event) => deferredControlEvents.push(event),
-        emitObservedState: (event: ObservedStateChangedEvent) => deferredObservedStateEvents.push(event),
-        /* eslint-enable functional/immutable-data */
-    });
+    const result = reconcileRealtimeView(ingest, observedDevice);
     const currentSnapshot = deviceId
         ? syncRealtimeDeviceUpdateSnapshot(ingest.reader.snapshotStore, deviceId, result.currentSnapshot)
         : null;
@@ -237,11 +217,11 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
     // Snapshot (and binary-settle evidence) is now committed to
     // `latestSnapshotById`, so each enriched observed value projects the
     // post-update state rather than the previous one.
-    flushDeferredObservedState(ingest, deviceId, deferredObservedStateEvents, previousSnapshot, currentSnapshot);
+    flushDeferredObservedState(ingest, deviceId, result.observedState, previousSnapshot, currentSnapshot);
     if (currentSnapshot) ingest.observationBridge.dispatchReadTemperatureReport(
         previousSnapshot, currentSnapshot, observedDevice, retainedTarget, 'device_update',
     );
-    flushDeferredControlChanges(ingest, deferredControlEvents, previousAdapter, currentSnapshot);
+    flushDeferredControlChanges(ingest, result.controlStateChanged, previousAdapter, currentSnapshot);
     // Car-link devices reach us only here and on the device fetch: the live
     // feed pushes `device.update` for EVERY device, while parse drops unsupported
     // classes. Passed every update, not just cars — a charger's own update is what
@@ -254,13 +234,70 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
     ingest.observationProducers.evCarLink.noteDeviceUpdate(effectiveDevice, Date.now());
 }
 
+/**
+ * Reconcile one view's whole-device update against the held snapshot: parse
+ * it, merge it into the snapshot list, record the capabilities it observed at
+ * receipt time, and build the events it observed on one observation cursor.
+ * The caller commits the snapshot and then dispatches those events.
+ */
+function reconcileRealtimeView(
+    ingest: RealtimeIngestService,
+    device: HomeyDeviceLike,
+): HandleRealtimeDeviceUpdateResult {
+    const deviceId = device.id;
+    if (!ingest.reader.shouldTrackRealtimeDevice(deviceId)) return UNTRACKED_DEVICE_UPDATE;
+    const latestSnapshot = ingest.reader.snapshotStore.getSnapshot();
+    const priorSnapshot = latestSnapshot.find((s) => s.id === deviceId);
+    const binaryCapabilityId = priorSnapshot?.binaryObservationCapabilityId ?? priorSnapshot?.binaryCapabilityId;
+    const rawBinaryValue = extractRawBinaryValue(device, binaryCapabilityId);
+    const parsed = deviceId ? ingest.reader.parseDevice(device, Date.now(), {}) : null;
+    const result = reconcileRealtimeDeviceUpdate(latestSnapshot, device, parsed, ingest.observationBridge.state);
+    recordReceiptTimedCapabilities(ingest, deviceId, result);
+    const measurePowerBecameSignificantlyPositive = didMeasurePowerBecomeSignificantlyPositive(
+        priorSnapshot?.measuredPowerKw,
+        result.currentSnapshot?.measuredPowerKw,
+        MIN_SIGNIFICANT_POWER_W,
+    );
+    emitDeviceDebug(buildDeviceUpdateProcessedDebugEvent(
+        device, priorSnapshot, result, binaryCapabilityId, rawBinaryValue, measurePowerBecameSignificantlyPositive,
+    ));
+    const cursor = deviceUpdateObservesState(priorSnapshot, result)
+        ? ingest.observationBridge.nextCursor(deviceId)
+        : null;
+    return toRealtimeDeviceUpdateResult(device, result, cursor, measurePowerBecameSignificantlyPositive);
+}
+
+/**
+ * Setpoints are recorded from the dated read at commit, and a capability the
+ * reconcile already settled at Homey's own timestamps keeps them: a merged
+ * local write can differ from the old snapshot without being a device report.
+ */
+function recordReceiptTimedCapabilities(
+    ingest: RealtimeIngestService,
+    deviceId: string,
+    result: RealtimeReconcileResult,
+): void {
+    const capabilityIds = result.observedCapabilityIds.filter(
+        (capabilityId) => capabilityId !== TARGET_TEMPERATURE_CAPABILITY_ID
+            && !result.sourceDatedCapabilityIds.includes(capabilityId),
+    );
+    if (capabilityIds.length === 0) return;
+    recordSnapshotCapabilityObservations({
+        state: ingest.observationBridge.state.getObservationState(),
+        latestSnapshot: ingest.reader.snapshotStore.getSnapshot(),
+        deviceId,
+        source: 'device_update',
+        capabilityIds,
+    });
+}
+
 function flushDeferredControlChanges(
     ingest: RealtimeIngestService,
-    events: readonly ObservedControlStateChangedEvent[],
+    event: ObservedControlStateChangedEvent | null,
     previous: DeviceControlAdapterSnapshot | undefined,
     current: TransportDeviceSnapshot | null,
 ): void {
-    for (const event of events) ingest.observationBridge.emitControlStateChanged(event);
+    if (event) ingest.observationBridge.emitControlStateChanged(event);
     if (current && previous?.activityOffEvidence !== current.controlAdapter?.activityOffEvidence) {
         ingest.observationBridge.emitControlStateChanged({ deviceId: current.id, pelsEcho: false });
     }
@@ -272,7 +309,7 @@ type ObservedFlushFacets = Pick<TransportDeviceSnapshot,
     | 'externalPowerSocket' | 'measuredPowerKw' | 'measuredPowerObservedAtMs' | 'binarySwitchGeneration'
     | 'stateOfCharge' | 'batteryLevel'>;
 
-// Dispatch the reconcile's deferred observed-state events — and when it emitted
+// Dispatch the reconcile's deferred observed-state event — and when it built
 // none, still dispatch for an availability flip or a reported-step change. Availability is not a
 // capability, so it has no per-capability event of its own: it changes only
 // here, when the re-parsed device replaces the entry, and the reconcile emits an
@@ -291,11 +328,11 @@ type ObservedFlushFacets = Pick<TransportDeviceSnapshot,
 function flushDeferredObservedState(
     ingest: RealtimeIngestService,
     deviceId: string,
-    events: readonly ObservedStateChangedEvent[],
+    event: ObservedStateChangedEvent | null,
     previousSnapshot: ObservedFlushFacets | undefined,
     currentSnapshot: ObservedFlushFacets | null,
 ): void {
-    for (const event of events) ingest.observationBridge.dispatchStateChanged(event);
+    if (event) ingest.observationBridge.dispatchStateChanged(event);
     if (!currentSnapshot) {
         // An untracked update is a no-op. Only committed absence withdraws
         // Observer's record; the transport may still hold the previous row.
@@ -304,7 +341,7 @@ function flushDeferredObservedState(
         }
         return;
     }
-    if (events.length > 0) return;
+    if (event) return;
     if (observedFlushFacetsUnchanged(previousSnapshot, currentSnapshot)
         && !stateOfChargeLevelsDiffer(previousSnapshot?.stateOfCharge?.level, currentSnapshot.stateOfCharge?.level)) {
         return;
