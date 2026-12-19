@@ -188,6 +188,28 @@ it('says so, and shows what is stored, when saving it with Managed fails', async
   expect(smoothingWrites()).toHaveLength(1);
 });
 
+it('saves nothing when the Managed by PELS write fails', async () => {
+  const { state } = await renderStep();
+  debouncedSetSetting.mockRejectedValueOnce(new Error('Homey unavailable'));
+  await flip(MANAGE, true);
+  expect(state.managedMap[charger.id]).not.toBe(true);
+  expect(smoothingWrites()).toEqual([]);
+  expect(switchFor(BREAKS)).toBeNull();
+});
+
+it('saves nothing for a Managed turn-on that a later toggle elsewhere superseded', async () => {
+  const { state } = await renderStep();
+  const { beginManagedControlIntent } = await import('../src/ui/managedControlIntent.ts');
+  // The device page turns Managed off and on again while setup's write is still landing.
+  debouncedSetSetting.mockImplementationOnce(async () => {
+    beginManagedControlIntent(charger.id);
+    state.managedMap[charger.id] = true;
+  });
+  await flip(MANAGE, true);
+  expect(state.managedMap[charger.id]).toBe(true);
+  expect(smoothingWrites()).toEqual([]);
+});
+
 it('shows the stored choice again when switching off a managed charger fails', async () => {
   const { state } = await renderStep({ managed: true, saved: { [charger.id]: true } });
   setSetting.mockRejectedValueOnce(new Error('Homey unavailable'));

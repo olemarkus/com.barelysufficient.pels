@@ -21,8 +21,12 @@ export const readSetupChargingBreaks = (device: SettingsUiDeviceListItem, manage
   return saved || facts.smartTaskDeviceIds.has(device.id) ? saved : null;
 };
 
-// The Charging card's write. A failure is said and logged here; the card then shows what is stored.
-const save = async (deviceId: string, enabled: boolean): Promise<void> => {
+/**
+ * Save the card's switch with the Charging card's write; off removes the entry
+ * and dismisses the recommendation. A failure is said and logged here, and the
+ * card then shows what is stored.
+ */
+export const changeSetupChargingBreaks = async (deviceId: string, enabled: boolean): Promise<void> => {
   try {
     await trackSetupSave(`charging-breaks:${deviceId}`, () => saveChargingBreaksEnabled(deviceId, enabled));
   } catch (error) {
@@ -30,9 +34,6 @@ const save = async (deviceId: string, enabled: boolean): Promise<void> => {
     void showToastError(error, 'Failed to save Avoid charging breaks.');
   }
 };
-
-/** The owner flipped the card's switch. Off removes the entry and dismisses the recommendation. */
-export const changeSetupChargingBreaks = (deviceId: string, enabled: boolean): Promise<void> => save(deviceId, enabled);
 
 /**
  * The card's Managed by PELS switch turned a charger on and the write landed.
@@ -46,5 +47,5 @@ export const saveChargingBreaksWithManaged = async (deviceId: string): Promise<v
   if (readChargingBreaksFacts()?.quarterHourPrices !== true || !state.evChargingSessionSmoothingLoaded
     || state.evChargingSessionSmoothingSettings[deviceId] !== undefined) return;
   if (readRecommendationDismissals()?.read(chargingBreaksCard(deviceId)) !== 'active') return;
-  await save(deviceId, true);
+  await changeSetupChargingBreaks(deviceId, true);
 };

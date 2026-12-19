@@ -321,12 +321,10 @@ describe('recommendation loading', () => {
     const recommendations = await loadSubject([]);
     getSetting.mockRejectedValue(new Error('settings unavailable'));
     getSettingFresh.mockRejectedValue(new Error('settings unavailable'));
-    // The read retries run at once; the error toast stays up to be read.
+    // The read retries run at once; the error toast stays up to be read, and the dismissal does not wait for it.
     sleep.mockImplementation((ms: number) => (ms === ERROR_DURATION_MS ? new Promise(() => {}) : Promise.resolve()));
-    void recommendations.dismissSetupRecommendation({ id: 'charging-breaks:charger-1', version: 1 });
-    await vi.waitFor(() => {
-      expect(document.getElementById('toast')?.textContent).toBe('Saved recommendations could not be read.');
-    });
+    await recommendations.dismissSetupRecommendation({ id: 'charging-breaks:charger-1', version: 1 });
+    expect(document.getElementById('toast')?.textContent).toBe('Saved recommendations could not be read.');
     expect(acknowledgeApi).not.toHaveBeenCalled();
     expect(logSettingsError).toHaveBeenCalledWith('Failed to update recommendation acknowledgement',
       expect.objectContaining({ message: 'Saved recommendations could not be read.' }), 'setup recommendations');
