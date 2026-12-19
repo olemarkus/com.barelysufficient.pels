@@ -22,6 +22,7 @@ const scriptedStore = (reads: CapacityScalarSettingsRead[]) => {
     readHardCapConfiguration: () => ({ state: 'resolved', configured: true }),
     readPeakHours: () => ({ active: null, nextChangeMs: null }),
     mainFuse: () => ({ kind: 'off' }),
+    hasAcceptedScalars: () => true,
     gridImportCeiling: () => ({ kind: 'off' }),
     tariffSchedule: () => undefined,
     tariffStatus: () => ({ kind: 'none' }),

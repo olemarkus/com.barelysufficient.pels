@@ -357,6 +357,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       noteWrite: () => false,
       readPeakHours: () => ({ active: null, nextChangeMs: null }),
       mainFuse: () => ({ kind: 'off' }),
+      hasAcceptedScalars: () => true,
       gridImportCeiling: () => ({ kind: 'off' }),
       tariffSchedule: () => undefined,
       tariffStatus: () => ({ kind: 'none' }),

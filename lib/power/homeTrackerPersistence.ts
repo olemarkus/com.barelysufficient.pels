@@ -154,6 +154,7 @@ export type HomeTrackerPersistence = {
   getState: () => PowerTrackerState;
   hasRecentMeterEvidence: () => boolean;
   hasRestoredMeterReading: () => boolean;
+  readMeterSetup: () => 'unknown' | 'never' | 'received';
   getHistoryForRecovery: () => PowerTrackerState;
   getHistoryRevision: () => number;
   appendMissingHours: (
@@ -268,6 +269,12 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     return this.state;
   };
   hasRecentMeterEvidence = (): boolean => hasRecentMeterEvidence(this.getState(), this.params.deps.nowMs());
+  // The latched reading survives a silent meter and a restart. Missing evidence
+  // only means "never" once the stored tracker has actually been read.
+  readMeterSetup = (): 'unknown' | 'never' | 'received' => {
+    if (hasPowerMeasurement(this.state)) return 'received';
+    return !this.hydrationAttempted || this.hydrationOwed ? 'unknown' : 'never';
+  };
   // State adoption can replace the tracker without admitting a sample.
   hasRestoredMeterReading = (): boolean => hasPowerMeasurement(this.state)
     && this.state.lastTimestamp === this.restoredSampleAtMs;

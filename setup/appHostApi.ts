@@ -1,5 +1,7 @@
 import type { SmartTaskAppContext } from './appInit/runtimeUserObjectives';
 import { readMeteredDailyBudgetUi } from '../lib/dailyBudget/dailyBudgetService';
+import { readInsightsConfiguration, readInsightsSetup, type InsightsHost } from '../lib/app/insightsConfiguration';
+import { createHubMarketRead } from './appInit/hubMarketRead';
 import { usesHouseholdMeter } from '../lib/app/mainControlMode';
 import type { DeviceControlProjectionPurpose } from '../lib/planInput/deviceControlProjection';
 import { PowerHistoryRecoveryOwner } from '../lib/power/powerHistoryRecoveryOwner';
@@ -102,7 +104,7 @@ import type {
 // The callback body is one class declaration; class/file line caps still apply.
 // eslint-disable-next-line max-lines-per-function
 export const withAppHostApi = (Base: typeof Homey.App) => {
-abstract class AppHostApi extends Base implements PelsWidgetHostApi {
+abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHost {
   protected abstract readonly context: SmartTaskAppContext;
   protected abstract readonly getHomeOperatingMode: () => string;
   protected abstract readonly setHomeOperatingMode: (
@@ -134,6 +136,10 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi {
     requestRebuild: () => { void requirePlanService(this.context).rebuildPlanFromCache('settings'); },
   }, this.norwayCapacityChoice);
   public readNorwayMonthlyCapacity = () => this.norwayMonthlyCapacity.read(Date.now());
+  public readInsightsSetup = () => readInsightsSetup(this.context, this);
+  public readInsightsConfiguration = async () => (
+    readInsightsConfiguration(this.context, this, await createHubMarketRead()())
+  );
   public abstract readonly mainTracker: HomeTrackerPersistence;
   protected abstract readonly shutdown: { isStopped(): boolean };
   public readonly powerHistoryRecovery = new PowerHistoryRecoveryOwner(bindPowerHistoryRecoveryPorts(

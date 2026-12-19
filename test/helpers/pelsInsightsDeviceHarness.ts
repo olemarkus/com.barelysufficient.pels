@@ -1,18 +1,5 @@
-/**
- * Shared fake `Homey.Device` base for the `pels_insights` driver specs.
- *
- * The shared `homey` alias mock (test/mocks/homey.ts) only exposes `App`, not a
- * `Device` base class, so the insights device cannot extend it under that
- * alias. This is the SDK surface the driver actually uses — every method here
- * has a call site in drivers/pels_insights/device.ts — capturing capability
- * listeners, capability values and option writes so a spec can drive `onInit`
- * and the registered listeners directly.
- *
- * A spec installs it with
- * `vi.mock('homey', async () => ({ default: { Device: FakeInsightsDeviceBase } }))`
- * — resolved through a dynamic import inside the factory, because `vi.mock` is
- * hoisted above this module's own imports.
- */
+/** Shared Homey.Device base for the Insights driver. The SDK alias exposes
+ * it as Device and isolated driver specs can install just this base. */
 import { createMockImagesManager, type MockImagesManager } from '../mocks/homeyImages';
 
 export type CapabilityListener = (value: unknown) => Promise<void> | void;
@@ -79,8 +66,20 @@ export class FakeInsightsDeviceBase {
 
   public setCapabilityOptionsCalls: unknown[][] = [];
 
-  hasCapability(): boolean {
-    return true;
+  public missingCapabilities = new Set<string>();
+
+  public warning: string | null = null;
+
+  async setWarning(message: string): Promise<void> {
+    this.warning = message;
+  }
+
+  async unsetWarning(): Promise<void> {
+    this.warning = null;
+  }
+
+  hasCapability(id: string): boolean {
+    return !this.missingCapabilities.has(id);
   }
 
   async addCapability(): Promise<void> {
@@ -122,8 +121,7 @@ export class FakeInsightsDeviceBase {
 /**
  * The driver's own type once it is mounted on the fake base: `export =` plus the
  * `homey` alias mock means a spec cannot name the class, so this states the
- * members a spec drives. Loaded dynamically because the class body evaluates
- * `Homey.Device`, which only exists once `vi.mock('homey')` has run.
+ * members a spec drives. Load after a spec installs any SDK overrides.
  */
 export type PelsInsightsDeviceUnderTest = FakeInsightsDeviceBase & {
   onUninit: () => Promise<void>;
