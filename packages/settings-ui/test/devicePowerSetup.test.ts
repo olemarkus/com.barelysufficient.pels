@@ -200,10 +200,10 @@ describe('Guided device setup', () => {
       return true;
     });
     manage.mockResolvedValueOnce(false);
-    actions.managedDisabledReason.mockReturnValue('Managed requires built-in device control to be enabled in Homey.');
+    actions.managedDisabledReason.mockReturnValue('PELS could not find this device in the refreshed device list.');
     save.click();
     await vi.waitFor(() => expect(dialog.querySelector('[data-setup-status]')?.textContent)
-      .toBe('Managed requires built-in device control to be enabled in Homey.'));
+      .toBe('PELS could not find this device in the refreshed device list.'));
     expect(save.textContent).toBe('Add to PELS');
     expect(write).toHaveBeenCalledTimes(2);
     save.click();
