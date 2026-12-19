@@ -113,6 +113,29 @@ describe('per-charger charging session smoothing opt-in', () => {
     expect(row().hidden).toBe(true);
   });
 
+  it('dismisses the charging-breaks recommendation when a saved opt-in is switched off', async () => {
+    const { subject, state, device: shownDevice } = await load();
+    const dismiss = vi.fn().mockResolvedValue(undefined);
+    const { registerRecommendationDismissals } = await import('../src/ui/recommendationDismissalOwner.ts');
+    registerRecommendationDismissals({ read: () => 'active', dismiss });
+    state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: true };
+    await subject.renderEvChargingSessionSmoothing(shownDevice);
+    getSettingFresh.mockResolvedValue({ [DEVICE_ID]: true });
+    await change(false);
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(dismiss.mock.calls[0]?.[0]).toMatchObject({ id: `charging-breaks:${DEVICE_ID}`, version: 1 });
+    expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {});
+  });
+
+  it('still switches off when no dismissal owner has registered', async () => {
+    const { subject, state, device: shownDevice } = await load();
+    state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: true };
+    await subject.renderEvChargingSessionSmoothing(shownDevice);
+    getSettingFresh.mockResolvedValue({ [DEVICE_ID]: true });
+    await change(false);
+    expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {});
+  });
+
   it('shows hourly chargers and offers Automatic when opted in', async () => {
     await load();
     expect(row().hidden).toBe(false);

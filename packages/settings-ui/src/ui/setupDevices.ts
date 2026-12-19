@@ -296,7 +296,7 @@ export const readSetupDeviceChoices = (devices: SettingsUiDeviceListItem[]): Set
         managed: manageability.isManaged,
         disabled: !state.initialLoadComplete || !manageability.canManage || setupSavePending(),
         hint: setupDeviceHint(device, manageability),
-        chargingBreaks: readSetupChargingBreaks(device),
+        chargingBreaks: readSetupChargingBreaks(device, manageability.canManage),
       }];
     }) };
 };
