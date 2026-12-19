@@ -190,10 +190,11 @@ describe('Avoid charging breaks in setup', () => {
   });
 
   it('does not save the shown choice for a charger switched off on its device page after managing it', async () => {
-    const { setup, state } = await load(QUARTER_HOUR);
+    const { setup, state, facts } = await load(QUARTER_HOUR);
     setup.readSetupChargingBreaks(charger(), true);
     state.managedMap[CHARGER] = true;
-    dismissals.set(`charging-breaks:${CHARGER}`, 'dismissed');
+    // Switched on and then off on its device page: the off write dismisses the card.
+    await facts.dismissChargingBreaksRecommendation(CHARGER);
     const onSaved = vi.fn();
     setup.settleSetupChargingBreaks(onSaved);
     await flush();
@@ -215,6 +216,54 @@ describe('Avoid charging breaks in setup', () => {
     await pending;
     setup.settleSetupChargingBreaks(vi.fn());
     await vi.waitFor(() => expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, { [CHARGER]: true }));
+  });
+
+  it('saves the shown choice when an earlier dismissal predates the card', async () => {
+    const { setup, state } = await load(QUARTER_HOUR);
+    dismissals.set(`charging-breaks:${CHARGER}`, 'dismissed');
+    setup.readSetupChargingBreaks(charger(), true);
+    state.managedMap[CHARGER] = true;
+    setup.settleSetupChargingBreaks(vi.fn());
+    await vi.waitFor(() => expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, { [CHARGER]: true }));
+  });
+
+  it('keeps showing the choice while Managed by PELS and its save are landing', async () => {
+    const { setup, state } = await load(QUARTER_HOUR);
+    const { trackSetupSave } = await import('../src/ui/setupJourneyState.ts');
+    const shownNow = () => setup.readSetupChargingBreaks(charger(), true)?.selected;
+    expect(shownNow()).toBe(true);
+    let finish: () => void = () => {};
+    const pending = trackSetupSave('managed', () => new Promise<void>((resolve) => { finish = resolve; }));
+    state.managedMap[CHARGER] = true; // The card's optimistic flip.
+    setup.settleSetupChargingBreaks(vi.fn());
+    await flush();
+    expect(setSetting).not.toHaveBeenCalled();
+    expect(shownNow()).toBe(true);
+    let saved: () => void = () => {};
+    setSetting.mockReturnValueOnce(new Promise<void>((resolve) => { saved = resolve; }));
+    finish();
+    await pending;
+    const onSaved = vi.fn();
+    setup.settleSetupChargingBreaks(onSaved);
+    await vi.waitFor(() => expect(setSetting).toHaveBeenCalledOnce());
+    expect(shownNow()).toBe(true);
+    saved();
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(state.evChargingSessionSmoothingSettings).toEqual({ [CHARGER]: true });
+    expect(shownNow()).toBe(true);
+  });
+
+  it('holds a choice changed while Managed by PELS is landing for the settle', async () => {
+    const { setup, state } = await load(QUARTER_HOUR);
+    setup.readSetupChargingBreaks(charger(), true);
+    state.managedMap[CHARGER] = true; // The card's optimistic flip, its write still pending.
+    await setup.changeSetupChargingBreaks(CHARGER, false);
+    expect(setSetting).not.toHaveBeenCalled();
+    expect(setup.readSetupChargingBreaks(charger(), true)?.selected).toBe(false);
+    setup.settleSetupChargingBreaks(vi.fn());
+    await flush();
+    expect(setSetting).not.toHaveBeenCalled();
+    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: false, savedWithManaged: false });
   });
 
   it('never saves a charger its setup card did not show', async () => {
