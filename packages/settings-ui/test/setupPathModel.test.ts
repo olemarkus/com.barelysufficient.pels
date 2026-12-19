@@ -303,7 +303,7 @@ describe('setup path', () => {
     expect(limits({ ...facts, market: { state: 'resolved', country: 'SE' }, mainFuse: subscription }))
       .toBe('Main fuse 1×39.1 A');
     expect(limits({ ...facts, market: { state: 'resolved', country: 'SE' }, mainFuse: { kind: 'off' } }))
-      .toContain('Set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.');
+      .toContain('Set your main fuse so PELS can keep charging and heating from tripping it.');
     expect(limits({ ...facts, hardCap: { state: 'grid', limitKw: 7, capacity: { state: 'off' } } }))
       .toBe('7 kW grid import limit, main fuse 3×20 A');
     const peakHours = resolveSetupSteps({
@@ -314,16 +314,16 @@ describe('setup path', () => {
       + 'You can turn on Peak demand target, then set a target for peak hours and one for outside peak hours.');
   });
 
-  it('leads the optional Main fuse visit with each market\'s own offer', () => {
+  it('leads the optional Main fuse visit with one offer in every market', () => {
     const path = resolveSetupSteps({
       ...configuredAndSimulating, market: { state: 'resolved', country: 'SE' }, hardCap: { state: 'disabled' },
     });
-    expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'NL' }, path)).toBe('Optional. '
-      + 'Set your main fuse to protect each phase. One phase can overload even when solar on another offsets its draw.');
-    expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'FR' }, path)).toBe('Optional. '
-      + 'Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.');
-    expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'SE' }, path)).toBe('Set your main fuse so '
-      + 'charging and heating at the same time never trip it. PELS lowers or pauses managed devices to stay under it.');
+    const lead = 'Set your main fuse so PELS can keep charging and heating at the same time from tripping it. '
+      + 'PELS lowers or pauses managed devices to stay under it.';
+    expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'SE' }, path)).toBe(lead);
+    expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'NL' }, path)).toBe(lead);
+    expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'FR' }, path))
+      .toBe(`${lead} Enter it as your subscribed power in kVA.`);
     expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'SE' }, { ...path, offersPeakHours: true }))
       .toBe('You can also set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.');
   });

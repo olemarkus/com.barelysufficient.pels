@@ -2860,14 +2860,19 @@ settings. No tour-completed flag is persisted.
   done as `Power limits off`, or `Main fuse 3×20 A` once Main fuse is on. A saved
   peak demand target, a saved grid import limit, or an explicit choice to disable
   both completes that step. Wherever Peak demand target starts off, setup offers
-  Main fuse once on Limits before the review: `Set your main fuse so charging and
-  heating at the same time never trip it. PELS lowers or pauses managed devices to
-  stay under it.`, with a tonal `Set main fuse` on its own row below the step's
+  Main fuse once on Limits before the review: `Set your main fuse so PELS can keep
+  charging and heating at the same time from tripping it. PELS lowers or pauses
+  managed devices to stay under it.`, with a tonal `Set main fuse` on its own row below the step's
   actions; `Continue` skips it. Beside a tariff with peak hours the offer is its
   own line under the peak hours text, and `Set main fuse` sits below `Turn on Peak
   demand target`: `You can also set your main fuse so PELS keeps your home under it
-  by lowering or pausing managed devices.` The Netherlands and France keep their
-  own wording and get the same action.
+  by lowering or pausing managed devices.` Every market gets the same lead and
+  action; France adds `Enter it as your subscribed power in kVA.` Fuse protection
+  is best effort from meter readings, so the offer never promises the fuse cannot
+  trip. With both limits off and no fuse, the Limits step's fact reads
+  `Power limits off. Set your main fuse so PELS can keep charging and heating from
+  tripping it.` before the measured-peak offer. Fuse sizes use the multiplication
+  sign: `3×25 A`, `1×35 A`.
 - **`Prices` appears once something uses prices** (owner ruling 2026-10-11).
   It stays open while PELS prices with a source the owner never chose, a source
   with no prices, or a Norway setting the owner never chose. Its detail names

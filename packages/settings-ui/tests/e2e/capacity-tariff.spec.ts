@@ -370,8 +370,8 @@ test('a Swedish first run without a peak-hours tariff is offered Main fuse and f
   await expect(page).toHaveURL(/setup=hardCap/);
   const limits = page.locator('#limits-panel');
   const limitsStep = limits.locator('.setup-journey');
-  await expect(limitsStep.locator('[data-setup-main-fuse-offer]')).toHaveText('Set your main fuse so charging and heating '
-    + 'at the same time never trip it. PELS lowers or pauses managed devices to stay under it.');
+  await expect(limitsStep.locator('[data-setup-main-fuse-offer]')).toHaveText('Set your main fuse so PELS can keep charging '
+    + 'and heating at the same time from tripping it. PELS lowers or pauses managed devices to stay under it.');
   await expect(limitsStep).not.toContainText('Optional.');
   await expect(limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true })).toHaveCount(0);
   await expect(limitsStep.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
