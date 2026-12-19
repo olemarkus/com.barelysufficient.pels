@@ -1,11 +1,13 @@
+/**
+ * Pure translation for one whole-device realtime update: the result and
+ * observed-state events `deviceUpdateHandling.ts` builds from
+ * `reconcileRealtimeDeviceUpdate`'s merge, and its debug event.
+ */
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { HomeyDeviceLike } from '../../utils/types';
-import type { ObservationCursor, TransportObservationState } from './transportObservationState';
-import {
-  reconcileRealtimeDeviceUpdate,
-} from '../managerRuntime';
+import type { ObservationCursor } from './transportObservationState';
+import type { RealtimeReconcileResult } from '../managerRuntime';
 import { isStateOfChargeCapabilityId } from './stateOfCharge';
-import { TARGET_TEMPERATURE_CAPABILITY_ID } from './temperatureObservation';
 import type {
   ObservedCapabilityChange,
   ObservedControlStateChangedEvent,
@@ -55,102 +57,75 @@ export type HandleRealtimeDeviceUpdateResult = {
   observedControlStateChanged: boolean;
   changes: ObservedCapabilityChange[];
   observedCapabilityIds: string[];
+  /** Undefined for an untracked device; null when the update leaves no snapshot entry. */
   currentSnapshot: TransportDeviceSnapshot | null | undefined;
+  /**
+   * The events this update observed, on one cursor taken before the snapshot
+   * commit; the caller dispatches them after it, so each projects the
+   * committed state.
+   */
+  observedState: ObservedStateChangedEvent | null;
+  controlStateChanged: ObservedControlStateChangedEvent | null;
 };
 
-export function handleRealtimeDeviceUpdate(params: {
-  device: HomeyDeviceLike;
-  latestSnapshot: TransportDeviceSnapshot[];
-  observationState: TransportObservationState;
-  shouldTrackRealtimeDevice: (deviceId: string) => boolean;
-  parseDevice: (device: HomeyDeviceLike, nowTs: number) => TransportDeviceSnapshot | null;
-  minSignificantPowerW?: number;
-  recordObservedCapabilities?: (deviceId: string, capabilityIds: string[]) => void;
-  emitDeviceUpdateProcessed?: (event: DeviceUpdateProcessedDebugEvent) => void;
-  createObservationCursor: (deviceId: string) => ObservationCursor;
-  emitObservedControlStateChanged: (event: ObservedControlStateChangedEvent) => void;
-  emitObservedState: (event: ObservedStateChangedEvent) => void;
-}): HandleRealtimeDeviceUpdateResult {
-  const {
-    device,
-    latestSnapshot,
-    observationState,
-    shouldTrackRealtimeDevice,
-    parseDevice,
-    minSignificantPowerW = 0,
-    recordObservedCapabilities,
-    emitDeviceUpdateProcessed,
-    createObservationCursor,
-    emitObservedControlStateChanged,
-    emitObservedState,
-  } = params;
-  const deviceId = device.id;
-  if (!shouldTrackRealtimeDevice(deviceId)) {
-    return {
-      observedControlStateChanged: false,
-      changes: [],
-      observedCapabilityIds: [],
-      currentSnapshot: undefined,
-    };
-  }
-  const label = device.name;
+/** A device update for a device the transport does not track: nothing observed, the snapshot untouched. */
+export const UNTRACKED_DEVICE_UPDATE: HandleRealtimeDeviceUpdateResult = Object.freeze({
+  observedControlStateChanged: false,
+  changes: [],
+  observedCapabilityIds: [],
+  currentSnapshot: undefined,
+  observedState: null,
+  controlStateChanged: null,
+});
 
-  const priorSnapshot = latestSnapshot.find((s) => s.id === deviceId);
-  const binaryCapabilityId = priorSnapshot?.binaryObservationCapabilityId ?? priorSnapshot?.binaryCapabilityId;
-  const rawBinaryValue = extractRawBinaryValue(device, binaryCapabilityId);
+/** Whether the reconciled update observed anything Observer has to hear about. */
+export function deviceUpdateObservesState(
+  priorSnapshot: TransportDeviceSnapshot | undefined,
+  result: RealtimeReconcileResult,
+): boolean {
+  const relayMeterAdvanced = result.currentSnapshot?.binaryControl?.on === false && hasNewNativeRelayMeter(
+    priorSnapshot?.nativeRelayMeter, result.currentSnapshot.nativeRelayMeter,
+  );
+  return result.changes.length > 0
+    || result.observedCapabilityIds.some(isNonControlObservedFacet)
+    || relayMeterAdvanced;
+}
 
-  const result = reconcileRealtimeDeviceUpdate({
-    latestSnapshot,
-    device,
-    observationState,
-    parseDevice: (nextDevice, nowTs) => parseDevice(nextDevice, nowTs),
-  });
+function isNonControlObservedFacet(capabilityId: string): boolean {
+  return capabilityId === 'measure_temperature' || isStateOfChargeCapabilityId(capabilityId);
+}
+
+/**
+ * The update's result, with the events it observed built on `cursor` (null
+ * when {@link deviceUpdateObservesState} found nothing to report).
+ */
+export function toRealtimeDeviceUpdateResult(
+  device: HomeyDeviceLike,
+  result: RealtimeReconcileResult,
+  cursor: ObservationCursor | null,
+  measurePowerBecameSignificantlyPositive: boolean,
+): HandleRealtimeDeviceUpdateResult {
   const observedControlStateChanged = result.changes.length > 0;
-  // Setpoints are recorded from the dated read at commit. A merged local
-  // write can differ from the old snapshot without being a device report.
-  const receiptTimedCapabilityIds = result.observedCapabilityIds.filter(
-    (capabilityId) => capabilityId !== TARGET_TEMPERATURE_CAPABILITY_ID
-      && !result.sourceDatedCapabilityIds.includes(capabilityId),
-  );
-  if (receiptTimedCapabilityIds.length > 0) {
-    recordObservedCapabilities?.(deviceId, receiptTimedCapabilityIds);
-  }
-  const measurePowerBecameSignificantlyPositive = didMeasurePowerBecomeSignificantlyPositive(
-    priorSnapshot?.measuredPowerKw,
-    result.currentSnapshot?.measuredPowerKw,
-    minSignificantPowerW,
-  );
-  emitDeviceUpdateProcessed?.(buildDeviceUpdateProcessedDebugEvent({
-    deviceId,
-    deviceName: label,
-    priorSnapshot,
-    currentSnapshot: result.currentSnapshot,
-    binaryCapabilityId,
-    rawBinaryValue,
-    observedControlStateChanged,
-    changes: result.changes,
-    observedCapabilityIds: result.observedCapabilityIds,
-    measurePowerBecameSignificantlyPositive,
-  }));
-  emitDeviceObservationEvents({
-    relayMeterAdvanced: result.currentSnapshot?.binaryControl?.on === false && hasNewNativeRelayMeter(
-      priorSnapshot?.nativeRelayMeter, result.currentSnapshot.nativeRelayMeter,
-    ),
-    observedControlStateChanged,
-    deviceId,
-    label,
-    changes: result.changes,
-    observedCapabilityIds: result.observedCapabilityIds,
-    measurePowerBecameSignificantlyPositive,
-    createObservationCursor,
-    emitObservedState,
-    emitObservedControlStateChanged,
-  });
+  const { changes, observedCapabilityIds, currentSnapshot } = result;
   return {
     observedControlStateChanged,
-    changes: result.changes,
-    observedCapabilityIds: result.observedCapabilityIds,
-    currentSnapshot: result.currentSnapshot,
+    changes,
+    observedCapabilityIds,
+    currentSnapshot,
+    observedState: cursor ? {
+      source: 'device_update',
+      deviceId: device.id,
+      ...cursor,
+      observedCapabilityIds,
+      measurePowerBecameSignificantlyPositive,
+    } : null,
+    controlStateChanged: cursor && observedControlStateChanged ? {
+      pelsEcho: false,
+      deviceId: device.id,
+      ...cursor,
+      name: device.name,
+      changes,
+    } : null,
   };
 }
 
@@ -169,52 +144,6 @@ function hasNewNativeRelayMeter(
   return wattsAdvanced || (energy !== undefined && energy.atMs > (before?.energy?.atMs ?? -Infinity));
 }
 
-function emitDeviceObservationEvents(params: {
-  relayMeterAdvanced: boolean;
-  observedControlStateChanged: boolean;
-  deviceId: string;
-  label?: string;
-  changes: ObservedCapabilityChange[];
-  observedCapabilityIds: string[];
-  measurePowerBecameSignificantlyPositive: boolean;
-  createObservationCursor: (deviceId: string) => ObservationCursor;
-  emitObservedControlStateChanged: (event: ObservedControlStateChangedEvent) => void;
-  emitObservedState: (event: ObservedStateChangedEvent) => void;
-}): void {
-  const {
-    relayMeterAdvanced,
-    observedControlStateChanged,
-    deviceId,
-    label,
-    changes,
-    observedCapabilityIds,
-    measurePowerBecameSignificantlyPositive,
-    createObservationCursor,
-    emitObservedState,
-    emitObservedControlStateChanged,
-  } = params;
-  const observedNonControlFacet = observedCapabilityIds.some((capabilityId) => (
-    capabilityId === 'measure_temperature' || isStateOfChargeCapabilityId(capabilityId)
-  ));
-  if (!observedControlStateChanged && !observedNonControlFacet && !relayMeterAdvanced) return;
-  const eventCursor = createObservationCursor(deviceId);
-  emitObservedState({
-    source: 'device_update',
-    deviceId,
-    ...eventCursor,
-    observedCapabilityIds,
-    measurePowerBecameSignificantlyPositive,
-  });
-  if (!observedControlStateChanged) return;
-  emitObservedControlStateChanged({
-        pelsEcho: false,
-    deviceId,
-    ...eventCursor,
-    name: label,
-    changes,
-  });
-}
-
 export function didMeasurePowerBecomeSignificantlyPositive(
   previousPowerKw: number | null | undefined,
   nextPowerKw: number | null | undefined,
@@ -226,35 +155,21 @@ export function didMeasurePowerBecomeSignificantlyPositive(
   return previousKw <= thresholdKw && nextKw > thresholdKw;
 }
 
-function buildDeviceUpdateProcessedDebugEvent(params: {
-  deviceId: string;
-  deviceName?: string;
-  priorSnapshot: TransportDeviceSnapshot | undefined;
-  currentSnapshot: TransportDeviceSnapshot | null;
-  binaryCapabilityId: string | undefined;
-  rawBinaryValue: boolean | undefined;
-  observedControlStateChanged: boolean;
-  changes: ObservedCapabilityChange[];
-  observedCapabilityIds: string[];
-  measurePowerBecameSignificantlyPositive: boolean;
-}): DeviceUpdateProcessedDebugEvent {
-  const {
-    deviceId,
-    deviceName,
-    priorSnapshot,
-    currentSnapshot,
-    binaryCapabilityId,
-    rawBinaryValue,
-    observedControlStateChanged,
-    changes,
-    observedCapabilityIds,
-    measurePowerBecameSignificantlyPositive,
-  } = params;
+export function buildDeviceUpdateProcessedDebugEvent(
+  device: HomeyDeviceLike,
+  priorSnapshot: TransportDeviceSnapshot | undefined,
+  result: RealtimeReconcileResult,
+  binaryCapabilityId: string | undefined,
+  rawBinaryValue: boolean | undefined,
+  measurePowerBecameSignificantlyPositive: boolean,
+): DeviceUpdateProcessedDebugEvent {
+  const { changes, observedCapabilityIds, currentSnapshot } = result;
+  const observedControlStateChanged = changes.length > 0;
   return {
     event: 'device_update_processed',
     source: 'device_update',
-    deviceId,
-    deviceName: deviceName ?? null,
+    deviceId: device.id,
+    deviceName: device.name ?? null,
     reasonCode: observedControlStateChanged ? 'control_state_changed' : 'no_snapshot_change',
     observedControlStateChanged,
     changeCount: changes.length,
@@ -275,7 +190,7 @@ function hasRawBinaryObservation(rawBinaryValue: boolean | undefined): rawBinary
   return rawBinaryValue !== undefined;
 }
 
-function extractRawBinaryValue(device: HomeyDeviceLike, capabilityId: string | undefined): boolean | undefined {
+export function extractRawBinaryValue(device: HomeyDeviceLike, capabilityId: string | undefined): boolean | undefined {
   if (capabilityId === undefined) return undefined;
   const capValue = device.capabilitiesObj[capabilityId]?.value;
   return typeof capValue === 'boolean' ? capValue : undefined;

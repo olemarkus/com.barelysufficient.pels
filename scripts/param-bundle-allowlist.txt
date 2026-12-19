@@ -13,7 +13,7 @@
 # Regenerate with `node scripts/check-param-bundles.mjs --seed` — never by hand,
 # and never with a second script.
 #
-# Seeded 2026-12-18: 142 files, 266 bundles.
+# Seeded 2026-12-19: 140 files, 262 bundles.
 lib/dailyBudget/dailyBudgetBreakdown.ts 1
 lib/dailyBudget/dailyBudgetConfidence.ts 4
 lib/dailyBudget/dailyBudgetHistory.ts 1
@@ -35,7 +35,6 @@ lib/device/learnedPowerPeakState.ts 1
 lib/device/liveFeed.ts 2
 lib/device/managerFlowSupport.ts 3
 lib/device/managerMeasuredPower.ts 1
-lib/device/managerRuntime.ts 1
 lib/device/measuredPowerReader.ts 1
 lib/device/measuredPowerResolver.ts 1
 lib/device/nativeSteppedLoadWiring.ts 8
@@ -48,7 +47,6 @@ lib/device/transport/managerHomeyApi.ts 2
 lib/device/transport/managerManagedFilter.ts 1
 lib/device/transport/managerParse.ts 3
 lib/device/transport/managerParseDeviceFields.ts 2
-lib/device/transport/managerRealtimeHandlers.ts 3
 lib/device/transport/observationDebugSources.ts 2
 lib/device/transport/observationMerge.ts 1
 lib/device/transport/observationRecord.ts 4
