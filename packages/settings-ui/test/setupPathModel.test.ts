@@ -344,12 +344,15 @@ describe('setup path', () => {
   it('offers a French home its subscribed power under Main fuse instead of a measured-peak question', () => {
     const facts: SetupPathFacts = { ...freshInstall, actionableDeviceCount: 1, limitableDeviceCount: 1,
       market: { state: 'resolved', country: 'FR' } };
-    expect(detailOf(facts, 'hardCap')).toContain('Set your subscribed power in kVA under Main fuse');
+    expect(detailOf(facts, 'hardCap')).toContain('Set your main fuse so PELS can keep charging and heating '
+      + 'from tripping it. Enter it as your subscribed power in kVA.');
     expect(detailOf(facts, 'hardCap')).toContain('French household grid charges depend on your subscribed power');
     expect(detailOf(facts, 'hardCap')).not.toContain('Charged for your highest hourly');
     const off: SetupPathFacts = { ...facts, hardCap: { state: 'disabled' } };
-    expect(detailOf(off, 'hardCap')).toBe('Power limits off. '
-      + 'Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.');
+    expect(detailOf(off, 'hardCap')).toBe('Power limits off. Set your main fuse so PELS can keep charging and '
+      + 'heating from tripping it. Enter it as your subscribed power in kVA.');
+    expect(detailOf({ ...off, market: { state: 'resolved', country: 'NL' } }, 'hardCap')).toBe('Power limits off. '
+      + 'Set your main fuse so PELS can keep charging and heating from tripping it.');
     expect(resolveSetupSteps(off).steps.find((step) => step.id === 'hardCap')?.target)
       .toEqual({ panel: 'limits', anchor: '#settings-main-fuse-enabled' });
   });

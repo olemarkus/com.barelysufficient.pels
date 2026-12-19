@@ -80,7 +80,7 @@ describe('main fuse controls', () => {
     const { amps, hint, controls } = await load();
     amps.value = '25';
     controls.refreshMainFuseControls();
-    expect(hint.textContent).toBe('PELS starts reducing loads near 16.5 kW for your home (5.5 kW per phase).');
+    expect(hint.textContent).toBe('PELS starts reducing loads near 16.3 kW for your home (5.43 kW per phase).');
     await flush();
     expect(document.getElementById('settings-main-fuse-phase-source')?.hidden).toBe(true);
   });
@@ -107,7 +107,7 @@ describe('main fuse form sync', () => {
     amps.value = '25';
     controls.refreshMainFuseControls();
     await flush();
-    expect(hint.textContent).toContain('(5.2 kW per phase)');
+    expect(hint.textContent).toContain('(5.16 kW per phase)');
   });
 
   it('shows the stored size while the fuse is off', async () => {
