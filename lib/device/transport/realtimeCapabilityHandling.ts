@@ -273,7 +273,8 @@ function handleReconcileCapabilityUpdate(
             && target.value !== value
         ) {
             const previousValue = target.value;
-            Object.assign(snapshot, { targets: withTargetValue(snapshot.targets, capabilityId, value) });
+            // eslint-disable-next-line no-param-reassign -- The transport's own snapshot entry.
+            snapshot.targets = withTargetValue(snapshot.targets, capabilityId, value);
             changes.push({
                 capabilityId,
                 previousValue: formatTargetValue(previousValue, target.unit),

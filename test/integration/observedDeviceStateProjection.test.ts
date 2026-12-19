@@ -703,6 +703,56 @@ describe('ObservedDeviceStateProjection (stage 4a shadow)', () => {
         assertShadowEquality(h);
         h.transport.destroy();
     });
+
+    it('an earlier read keeps its value when transport replaces the whole snapshot entry', async () => {
+        const h = await buildHarness();
+        mockApiGet.mockResolvedValue({ dev1: temperatureDevice('dev1') });
+        await h.transport.refreshSnapshot({ meterDeviceIds: [] });
+        const targetOf = (state: ObservedDeviceState) => state.targets.find((t) => t.id === 'target_temperature')?.value;
+
+        const seeded = h.projection.getObservedState('dev1')!;
+        expect(targetOf(seeded)).toBe(21);
+        expect(Object.isFrozen(h.transport.getSnapshotByDeviceId('dev1')!.targets)).toBe(true);
+
+        // A whole-device update parses a new entry for the device.
+        const updatedAt = '2026-03-20T06:05:00.000Z';
+        emitDeviceUpdate(device('dev1', {
+            capabilities: ['measure_power', 'onoff', 'measure_temperature', 'target_temperature'],
+            capabilitiesObj: {
+                measure_power: { value: 1000, id: 'measure_power', lastUpdated: updatedAt },
+                onoff: { value: false, id: 'onoff', lastUpdated: updatedAt },
+                measure_temperature: { value: 19, id: 'measure_temperature', units: '°C', lastUpdated: updatedAt },
+                target_temperature: { value: 18, id: 'target_temperature', units: '°C', lastUpdated: updatedAt },
+            },
+        }));
+        const afterUpdate = h.projection.getObservedState('dev1')!;
+        expect(targetOf(seeded)).toBe(21);
+        expect(seeded.binaryControl?.on).toBe(true);
+        expect(targetOf(afterUpdate)).toBe(18);
+        expect(afterUpdate.binaryControl?.on).toBe(false);
+        assertShadowEquality(h);
+
+        // A full refresh parses another.
+        const refreshedAt = '2026-03-20T07:00:00.000Z';
+        mockApiGet.mockResolvedValue({ dev1: device('dev1', {
+            capabilities: ['measure_power', 'onoff', 'measure_temperature', 'target_temperature'],
+            capabilitiesObj: {
+                measure_power: { value: 1000, id: 'measure_power', lastUpdated: refreshedAt },
+                onoff: { value: true, id: 'onoff', lastUpdated: refreshedAt },
+                measure_temperature: { value: 19, id: 'measure_temperature', units: '°C', lastUpdated: refreshedAt },
+                target_temperature: { value: 22, id: 'target_temperature', units: '°C', lastUpdated: refreshedAt },
+            },
+        }) });
+        await h.transport.refreshSnapshot({ meterDeviceIds: [] });
+        const afterRefresh = h.projection.getObservedState('dev1')!;
+        expect(targetOf(seeded)).toBe(21);
+        expect(targetOf(afterUpdate)).toBe(18);
+        expect(afterUpdate.binaryControl?.on).toBe(false);
+        expect(targetOf(afterRefresh)).toBe(22);
+        expect(afterRefresh.binaryControl?.on).toBe(true);
+        assertShadowEquality(h);
+        h.transport.destroy();
+    });
 });
 
 // Unit-level guard tests for the sequenced idempotent apply. These exercise the

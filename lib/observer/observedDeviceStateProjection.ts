@@ -391,6 +391,7 @@ function freezeObserved(value: ProjectedObservedDeviceState): ProjectedObservedD
     if (value.batteryPower) Object.freeze(value.batteryPower);
     if (value.batteryClaim) Object.freeze(value.batteryClaim);
     if (value.batteryLevel) Object.freeze(value.batteryLevel);
+    if (value.acknowledgedStep) Object.freeze(value.acknowledgedStep);
     if (value.binaryControlObservation) {
         Object.freeze(value.binaryControlObservation.observedCapabilityIds);
         Object.freeze(value.binaryControlObservation);

@@ -25,15 +25,14 @@
 > **Observer records share transport's nested state (2026-12-19).**
 > `projectObservedState` builds a new top-level record per event but no longer
 > deep-copies: `targets`, `stateOfCharge`, `temperature`, the battery, inverter
-> and binary-observation bags and the stepped profile are the transport
-> snapshot's own objects. Transport still writes top-level fields in place, which
+> and binary-observation bags, the acknowledged step and the stepped profile are
+> the transport snapshot's own objects. Transport still writes top-level fields in place, which
 > the record does not see, and replaces a nested object to change it
 > (`withTargetValue`, `updateTemperatureTarget`, `withLevel`). The Observer's
 > `freezeObserved` therefore freezes published transport objects, so a write
 > into one throws rather than changing a recorded value. A reader taken before a
 > change keeps the old value; the next dispatch carries the new one
-> (`test/unit/device/observedStateSharing.test.ts`). The "copy" and
-> "deep-frozen" wording below describes the earlier design.
+> (`test/integration/observedDeviceStateProjection.test.ts`).
 
 Design-of-record for the last leg of the observer/transport split. **Supersedes
 the deferred PR2b "snapshot store → observer" bullet** (that was the wrong handle —
@@ -308,8 +307,8 @@ store, because:
      than the transport bag (#2322), and `AppContext` grew one named read per observed
      cluster with `getObservedState` narrowed to carry none of them (#2326). All three
      prereqs below are paid: the epoch hazard by co-creating the projection with the
-     transport, the by-reference hazard by `freezeObserved` (deep-frozen for the nested
-     state-of-charge objects), and the enrichment ordering by deferring the events and
+     transport, the by-reference hazard by `freezeObserved` (it freezes the record and the
+     transport objects it shares, which transport replaces rather than writes into), and the enrichment ordering by deferring the events and
      flushing after the commit. **Historical, superseded:** `toPlanDevice`
      (`setup/appInit.ts`) resolved `observationStale` from `ctx.getObservedState(id)` (the projection's maintained truth)
      instead of the snapshot's freshness fields, falling back to the snapshot only for the
@@ -333,8 +332,8 @@ store, because:
      projection holds high seqs → it would silently drop post-swap deltas. Tie the
      drop-guard to a transport epoch (or co-recreate the projection with the transport).
      Also: `getObservedState` returns the stored value **by
-     reference** — a consumer that mutates it would corrupt the projection; return a copy
-     (or freeze) when the first reader is wired. **Third:** the device-update path enriches
+     reference** — a consumer that mutates it would corrupt the projection; paid by
+     `freezeObserved`. **Third:** the device-update path enriches
      the observed value from `latestSnapshotById` *before* `syncRealtimeDeviceUpdateSnapshot`
      commits the freshly-parsed snapshot, so the projection lags one device-update-only
      change until the next capability event or full refresh re-seeds it (Codex P2 on PR-4a).

@@ -15,8 +15,9 @@ import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
  *
  * It returns a NEW top-level record carrying only the `ObservedDeviceState`
  * fields, and shares every nested object (`targets`, `stateOfCharge`,
- * `temperature`, the battery and inverter bags, the stepped profile) with the
- * transport snapshot by reference. Transport writes a snapshot's top-level
+ * `temperature`, the battery and inverter bags, the acknowledged step, the
+ * stepped profile) with the transport snapshot by reference. Transport writes
+ * a snapshot's top-level
  * fields in place, which this record does not see, but it never writes into a
  * published nested object: a change replaces the object (`withTargetValue`,
  * `updateTemperatureTarget`, `withLevel`). The Observer freezes what it stores,
