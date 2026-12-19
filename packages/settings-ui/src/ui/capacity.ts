@@ -402,7 +402,7 @@ const syncLoadedPowerSourceForGeneration = (
 const syncAcceptedMainFuse = (current: Awaited<ReturnType<typeof readCurrentCapacitySettings>>): void => {
   const mainFuse = resolveSavedMainFuse(current);
   syncMainFuseControls(mainFuse, current.mainFuseAmps);
-  publishSetupMainFuse(mainFuse.kind === 'on');
+  publishSetupMainFuse(mainFuse);
 };
 
 export const loadCapacitySettings = async () => {
@@ -540,7 +540,7 @@ const saveCapacitySettingsCommand = async (
   const dryRunChanged = state.dryRun !== committed.dryRun;
   commitCapacityScalars(committed);
   if (command.kind === 'limits') {
-    publishSetupMainFuse(command.mainFuse.kind === 'on');
+    publishSetupMainFuse(command.mainFuse);
     publishHardCapRead(true, committed);
     syncCapacityLimitControls(committed);
   } else if (command.kind === 'period' || command.kind === 'capacity-enabled' || command.kind === 'follow-month-peak') {
