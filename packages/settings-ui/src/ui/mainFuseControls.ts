@@ -37,7 +37,7 @@ import {
 
 import { bindMainFusePhaseSource, syncMainFusePhaseSource } from './mainFusePhaseSource.ts';
 
-const FUSE_SIZE_PROMPT = 'Use the number on your connection, like the 25 in 3x25 A or the 35 in 1x35 A.';
+const FUSE_SIZE_PROMPT = 'Use the number on your connection, like the 25 in 3×25 A or the 35 in 1×35 A.';
 const FUSE_SIZE_ERROR = 'Enter a size from 6 to 250 A.';
 const KVA_PROMPT = 'The subscribed power in your electricity contract. It is on your bill and your meter.';
 const KVA_NOT_SET = '';

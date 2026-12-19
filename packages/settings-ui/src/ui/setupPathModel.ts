@@ -228,11 +228,11 @@ const MEASURED_PEAK_OFFER = 'Charged for your highest hourly or 15-minute averag
 // Main fuse protection works without a peak demand target, so a home that
 // starts with the target off is offered the fuse. Many homes there pay by fuse
 // size rather than measured peaks.
-const MAIN_FUSE_OFFER = 'Set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.';
+const MAIN_FUSE_OFFER = 'Set your main fuse so PELS can keep charging and heating from tripping it.';
 
-// The optional Limits visit leads with what the fuse saves the owner from.
-const OPTIONAL_MAIN_FUSE_OFFER = 'Set your main fuse so charging and heating at the same time never trip it. '
-  + 'PELS lowers or pauses managed devices to stay under it.';
+// The optional Limits visit, in every market, leads with what the fuse saves the owner from.
+const OPTIONAL_MAIN_FUSE_OFFER = 'Set your main fuse so PELS can keep charging and heating at the same time '
+  + 'from tripping it. PELS lowers or pauses managed devices to stay under it.';
 
 // Beside a tariff with peak hours the fuse offer follows the peak hours text.
 const OPTIONAL_MAIN_FUSE_BESIDE_PEAK_HOURS = 'You can also set your main fuse so PELS keeps your home under it '
@@ -241,21 +241,20 @@ const OPTIONAL_MAIN_FUSE_BESIDE_PEAK_HOURS = 'You can also set your main fuse so
 // Dutch and French homes are offered Main fuse in place of a grid import limit
 // (owner ruling for the Netherlands): what the connection carries, or the power
 // the contract subscribes, is the limit they think in. Each market's offer, why
-// measured peaks do not apply there, and the optional setup visit's lead.
-type MainFuseMarketCopy = { offer: string; tariff: string; optional: string };
+// measured peaks do not apply there, and what the optional setup visit adds to
+// its lead: a French contract states the fuse as a subscribed power.
+type MainFuseMarketCopy = { offer: string; tariff: string; optionalNote?: string };
 const MAIN_FUSE_MARKETS: Readonly<Record<string, MainFuseMarketCopy>> = {
   NL: {
     offer: 'Set your main fuse so PELS keeps the home within what your connection carries.',
     tariff: 'Dutch household grid charges depend on connection size, not measured peaks. '
       + 'You can turn off Peak demand target and still use prices and solar.',
-    optional: 'Optional. Set your main fuse to protect each phase. '
-      + 'One phase can overload even when solar on another offsets its draw.',
   },
   FR: {
     offer: 'Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.',
     tariff: 'French household grid charges depend on your subscribed power, not measured peaks. '
       + 'You can turn off Peak demand target and still use prices and solar.',
-    optional: 'Optional. Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.',
+    optionalNote: 'Enter it as your subscribed power in kVA.',
   },
 };
 
@@ -272,9 +271,9 @@ export const isMainFuseMarket = (market: SettingsUiHubMarketRead): boolean => ma
 
 /** The lead of the optional Main fuse visit (`SetupPath.offersMainFuse`) for this market and path. */
 export const resolveOptionalMainFuseOffer = (market: SettingsUiHubMarketRead, path: SetupPath): string => {
-  const marketOffer = mainFuseMarketCopy(market)?.optional;
-  if (marketOffer !== undefined) return marketOffer;
-  return path.offersPeakHours ? OPTIONAL_MAIN_FUSE_BESIDE_PEAK_HOURS : OPTIONAL_MAIN_FUSE_OFFER;
+  const lead = path.offersPeakHours ? OPTIONAL_MAIN_FUSE_BESIDE_PEAK_HOURS : OPTIONAL_MAIN_FUSE_OFFER;
+  const note = mainFuseMarketCopy(market)?.optionalNote;
+  return note === undefined ? lead : `${lead} ${note}`;
 };
 
 // What an unchosen cap adds after the running default. Every Norwegian household
