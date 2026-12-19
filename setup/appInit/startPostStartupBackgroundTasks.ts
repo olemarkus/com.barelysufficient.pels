@@ -11,6 +11,7 @@ import { wireBudgetPrice } from './wireBudgetPrice';
 import { wireContinuousBatteryPlan } from './wireContinuousBatteryPlan';
 import type { AppPowerTracker } from '../appPowerTracker';
 import { createTaskReservationSource } from './createTaskReservationSource';
+import { createEvChargeEnergySource } from './createEvChargeEnergySource';
 import { wireCurtailmentSurplus } from './wireCurtailmentSurplus';
 import { startSoleMeterAdoption } from '../soleMeterAdoption';
 export { startCapacityMarketDefault } from '../capacityMarketDefault';
@@ -59,6 +60,7 @@ export const startPostStartupBackgroundTasks = (
     getSelectedPvForecast,
     taskEvaluationSource.getPrioritiesForDevices,
     powerTracker.createDeviceHourlyEnergy(() => ctx.getTimeZone()),
+    createEvChargeEnergySource(ctx),
   );
   // Provenance for the settings UI's Solar forecast section — read from the
   // live selector so the UI can never disagree with what planning consumes.

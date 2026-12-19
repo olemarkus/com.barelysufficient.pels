@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DeviceHourlyEnergyHistory, MIN_OBSERVED_HOURS_PER_LOCAL_HOUR, memoizedLocalHours, resolveDeviceHourlyEnergy,
+  DeviceHourlyEnergyHistory, MIN_OBSERVED_HOURS_PER_LOCAL_HOUR, memoizedLocalCalendar, resolveDeviceHourlyEnergy,
 } from '../../lib/power/deviceHourlyEnergy';
 import type { PowerTrackerState } from '../../lib/power/trackerTypes';
 
@@ -24,7 +24,7 @@ describe('device hourly energy', () => {
     const hours = history(14, (hour) => (hour >= 1 && hour < 4 ? 7 : 0));
     // A half day at 02:00 gives one 0 kWh hour against thirteen of 7 kWh.
     hours[new Date(MIDNIGHT - 3 * DAY_MS + 2 * HOUR_MS).toISOString()] = 0;
-    const read = resolveDeviceHourlyEnergy(hours, memoizedLocalHours('UTC'), NOW);
+    const read = resolveDeviceHourlyEnergy(hours, memoizedLocalCalendar('UTC'), NOW);
     if (read.kind !== 'learned') throw new Error('Expected learned history');
     expect(read.hourAt(MIDNIGHT + DAY_MS + HOUR_MS)).toEqual({ meanKWh: 7, observedHours: 14 });
     expect(read.hourAt(MIDNIGHT + DAY_MS + 2.5 * HOUR_MS)).toEqual({ meanKWh: 6.5, observedHours: 14 });
@@ -33,7 +33,7 @@ describe('device hourly energy', () => {
 
   it('names hours by the home time zone', () => {
     const end = Date.parse('2026-11-30T00:00:00Z');
-    const read = resolveDeviceHourlyEnergy(history(14, (hour) => (hour === 1 ? 3 : 0), end), memoizedLocalHours('Europe/Oslo'), end);
+    const read = resolveDeviceHourlyEnergy(history(14, (hour) => (hour === 1 ? 3 : 0), end), memoizedLocalCalendar('Europe/Oslo'), end);
     if (read.kind !== 'learned') throw new Error('Expected learned history');
     // 01:00 UTC is 02:00 in Oslo in winter.
     expect(read.hourAt(Date.parse('2026-12-01T01:00:00Z'))).toEqual({ meanKWh: 3, observedHours: 14 });
@@ -41,10 +41,10 @@ describe('device hourly energy', () => {
   });
 
   it('has too little history until a local hour has been seen on enough days', () => {
-    expect(resolveDeviceHourlyEnergy(history(MIN_OBSERVED_HOURS_PER_LOCAL_HOUR - 1, () => 1), memoizedLocalHours('UTC'), NOW))
+    expect(resolveDeviceHourlyEnergy(history(MIN_OBSERVED_HOURS_PER_LOCAL_HOUR - 1, () => 1), memoizedLocalCalendar('UTC'), NOW))
       .toEqual({ kind: 'insufficient_history' });
-    expect(resolveDeviceHourlyEnergy(undefined, memoizedLocalHours('UTC'), NOW)).toEqual({ kind: 'insufficient_history' });
-    expect(resolveDeviceHourlyEnergy(history(MIN_OBSERVED_HOURS_PER_LOCAL_HOUR, () => 1), memoizedLocalHours('UTC'), NOW).kind)
+    expect(resolveDeviceHourlyEnergy(undefined, memoizedLocalCalendar('UTC'), NOW)).toEqual({ kind: 'insufficient_history' });
+    expect(resolveDeviceHourlyEnergy(history(MIN_OBSERVED_HOURS_PER_LOCAL_HOUR, () => 1), memoizedLocalCalendar('UTC'), NOW).kind)
       .toBe('learned');
   });
 
@@ -59,10 +59,47 @@ describe('device hourly energy', () => {
     delete hours[new Date(MIDNIGHT - DAY_MS + 12 * HOUR_MS).toISOString()];
     delete hours[new Date(MIDNIGHT - 2 * DAY_MS + 13 * HOUR_MS).toISOString()];
     delete hours[new Date(MIDNIGHT - 3 * DAY_MS + 13 * HOUR_MS).toISOString()];
-    const read = resolveDeviceHourlyEnergy(hours, memoizedLocalHours('UTC'), NOW);
+    const read = resolveDeviceHourlyEnergy(hours, memoizedLocalCalendar('UTC'), NOW);
     if (read.kind !== 'learned') throw new Error('Expected learned history');
     expect(read.hourAt(MIDNIGHT + DAY_MS + 12 * HOUR_MS)).toEqual({ meanKWh: 0, observedHours: 7 });
     expect(read.hourAt(MIDNIGHT + DAY_MS + 13 * HOUR_MS)).toBeUndefined();
+  });
+
+  it('learns a day once every local hour has enough history, and what today has drawn so far', () => {
+    // Ten days of 0.5 kWh an hour, and 2 kWh at 10:00 and 11:00 today.
+    const hours = {
+      ...history(10, () => 0.5),
+      [new Date(MIDNIGHT + 10 * HOUR_MS).toISOString()]: 2,
+      [new Date(MIDNIGHT + 11 * HOUR_MS).toISOString()]: 2,
+      // The hour still running does not count.
+      [new Date(MIDNIGHT + 12 * HOUR_MS).toISOString()]: 9,
+    };
+    const read = resolveDeviceHourlyEnergy(hours, memoizedLocalCalendar('UTC'), NOW);
+    if (read.kind !== 'learned' || read.day === undefined) throw new Error('Expected a learned day');
+    expect(read.day.meanKWh).toBeCloseTo(24 * 0.5 + 2 * (2 - 0.5) / 11, 12);
+    expect(read.day.todayKWh).toBe(4);
+    expect(read.day.dayStartAt(NOW)).toBe(MIDNIGHT);
+    expect(read.day.dayStartAt(MIDNIGHT + DAY_MS + HOUR_MS)).toBe(MIDNIGHT + DAY_MS);
+    // One local hour short of history leaves the day unlearned, the hours still learned.
+    delete hours[new Date(MIDNIGHT - 4 * DAY_MS + 5 * HOUR_MS).toISOString()];
+    delete hours[new Date(MIDNIGHT - 5 * DAY_MS + 5 * HOUR_MS).toISOString()];
+    delete hours[new Date(MIDNIGHT - 6 * DAY_MS + 5 * HOUR_MS).toISOString()];
+    delete hours[new Date(MIDNIGHT - 7 * DAY_MS + 5 * HOUR_MS).toISOString()];
+    const short = resolveDeviceHourlyEnergy(hours, memoizedLocalCalendar('UTC'), NOW);
+    if (short.kind !== 'learned') throw new Error('Expected learned history');
+    expect(short.day).toBeUndefined();
+    expect(short.hourAt(MIDNIGHT + DAY_MS + 6 * HOUR_MS)).toEqual({ meanKWh: 0.5, observedHours: 10 });
+  });
+
+  it('starts a day at local midnight', () => {
+    const end = Date.parse('2026-11-30T00:00:00Z');
+    const read = resolveDeviceHourlyEnergy(history(14, () => 1, end), memoizedLocalCalendar('Europe/Oslo'), end);
+    if (read.kind !== 'learned' || read.day === undefined) throw new Error('Expected a learned day');
+    // Midnight in Oslo is 23:00 UTC in winter.
+    expect(read.day.dayStartAt(Date.parse('2026-12-01T22:30:00Z'))).toBe(Date.parse('2026-11-30T23:00:00Z'));
+    expect(read.day.dayStartAt(Date.parse('2026-12-01T23:00:00Z'))).toBe(Date.parse('2026-12-01T23:00:00Z'));
+    // 23:00 UTC on the 29th has started the 30th in Oslo.
+    expect(read.day.todayKWh).toBe(1);
   });
 
   it('is unavailable until the stored history has been read, and follows a replaced history', () => {

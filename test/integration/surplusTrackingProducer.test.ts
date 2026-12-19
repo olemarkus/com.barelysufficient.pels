@@ -15,21 +15,25 @@ import { toPlanDevice } from '../../setup/appInit';
 import { createPlanInputProjectionSource } from '../../setup/appInit/planInputDeviceProjection';
 import { readSurplusOnlyLoads, SurplusOnlyLoadReader } from '../../lib/planInput/surplusOnlyLoads';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
-import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
+import type { EvChargeTargetSettings, TargetDeviceSnapshot } from '../../packages/contracts/src/types';
 import type { SurplusPoolReachability } from '../../lib/power/surplusPoolReachable';
 import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSnapshot';
 import { transportSnapshotFixtures } from '../utils/deviceSnapshotFixture';
+import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
+import type { SurplusOnlyLoad } from '../../lib/ports/managedLoadForecast';
 
 const CHARGER = 'charger-1';
 const SOCKET = 'socket-1';
+const dailyHistory = (drawKW: number): SurplusOnlyLoad => ({ drawKW, fill: { kind: 'daily_history' } });
 
 // The persisted evidence that makes the home's surplus pool reachable — the
 // precondition for either posture being stamped at all.
 const exportedBefore = { exportDailyTotals: { '2026-08-05': 4 } };
 
-const willingCtx = (deviceId: string) => {
+const willingCtx = (deviceId: string, evChargeTargets: EvChargeTargetSettings = {}) => {
   const ctx = createAppContextMock({
     powerTracker: exportedBefore,
+    deviceControlSettings: deviceControlSettingsFixture({ evChargeTargets }),
     priceOptimizationSettings: {
       [deviceId]: {
         enabled: false, cheapDelta: 0, expensiveDelta: 0, surplusWilling: true, surplusDelta: 0,
@@ -205,32 +209,59 @@ describe('toPlanDevice with "Charge from the grid when the panels stop"', () => 
 });
 
 describe('readSurplusOnlyLoads', () => {
-  const ctxFor = (deviceId: string, gridWhenPanelsStop: boolean) => {
-    const ctx = willingCtx(deviceId);
+  const ctxFor = (deviceId: string, gridWhenPanelsStop: boolean, targetPercent?: number) => {
+    const ctx = willingCtx(deviceId, targetPercent === undefined ? {} : {
+      [deviceId]: { targetPercent, chargeBeforeLevelKnown: true },
+    });
     const entry = ctx.priceOptimizationSettings[deviceId];
     if (entry === undefined) throw new Error('Expected a price entry');
     ctx.priceOptimizationSettings[deviceId] = { ...entry, gridWhenPanelsStop };
     return ctx;
   };
-  const read = (deviceId: string, snapshot: TargetDeviceSnapshot, gridWhenPanelsStop = false) => {
-    const ctx = ctxFor(deviceId, gridWhenPanelsStop);
+  const read = (deviceId: string, snapshot: TargetDeviceSnapshot, gridWhenPanelsStop = false, targetPercent?: number) => {
+    const ctx = ctxFor(deviceId, gridWhenPanelsStop, targetPercent);
     return readSurplusOnlyLoads(createPlanInputProjectionSource(ctx), [withDeviceConfiguration(snapshot)]);
   };
+  const plugged = { evChargingState: 'plugged_in' } as Partial<TargetDeviceSnapshot>;
+  /** A car at 55 % on the cable, read off car-1, whose app reports `carChargeLimitPercent`. */
+  const carAt55 = (carChargeLimitPercent?: number): Partial<TargetDeviceSnapshot> => ({
+    ...plugged,
+    stateOfCharge: {
+      level: {
+        kind: 'known', percent: 55, observedAtMs: 0, carId: 'car-1',
+        ...(carChargeLimitPercent === undefined ? {} : { carChargeLimitPercent }),
+      },
+      report: { percent: 55, observedAtMs: 0 },
+    },
+  } as Partial<TargetDeviceSnapshot>);
+  const carCharge = (stopPercent: number): SurplusOnlyLoad => ({
+    drawKW: 3.68, fill: { kind: 'car_charge', charge: { carId: 'car-1', levelPercent: 55, stopPercent } },
+  });
 
-  it('gives a "Run on solar surplus" on/off device its known draw', () => {
-    expect(read(SOCKET, buildSocketSnapshot({ expectedPowerKw: 2 }))).toEqual(new Map([[SOCKET, 2]]));
+  it('gives a "Run on solar surplus" on/off device its known draw, filled by its daily history', () => {
+    expect(read(SOCKET, buildSocketSnapshot({ expectedPowerKw: 2 }))).toEqual(new Map([[SOCKET, dailyHistory(2)]]));
   });
 
   it('gives a "Charge on solar surplus" charger its highest step while a car is plugged in, and 0 without one', () => {
-    const plugged = buildChargerSnapshot({ evChargingState: 'plugged_in' } as Partial<TargetDeviceSnapshot>);
-    expect(read(CHARGER, plugged)).toEqual(new Map([[CHARGER, 3.68]]));
+    expect(read(CHARGER, buildChargerSnapshot(plugged))).toEqual(new Map([[CHARGER, dailyHistory(3.68)]]));
     const unplugged = buildChargerSnapshot({ evChargingState: 'plugged_out' } as Partial<TargetDeviceSnapshot>);
-    expect(read(CHARGER, unplugged)).toEqual(new Map([[CHARGER, 0]]));
+    expect(read(CHARGER, unplugged)).toEqual(new Map([[CHARGER, dailyHistory(0)]]));
+  });
+
+  it('charges a car with a known level to the charger\'s target, else to the limit its app reports', () => {
+    expect(read(CHARGER, buildChargerSnapshot(carAt55()), false, 80)).toEqual(new Map([[CHARGER, carCharge(80)]]));
+    expect(read(CHARGER, buildChargerSnapshot(carAt55(90)))).toEqual(new Map([[CHARGER, carCharge(90)]]));
+    // The car stops at its own limit below the charger's target.
+    expect(read(CHARGER, buildChargerSnapshot(carAt55(70)), false, 80)).toEqual(new Map([[CHARGER, carCharge(70)]]));
+  });
+
+  it('fills a charger by its daily history without a stop level or without a known level', () => {
+    expect(read(CHARGER, buildChargerSnapshot(carAt55()))).toEqual(new Map([[CHARGER, dailyHistory(3.68)]]));
+    expect(read(CHARGER, buildChargerSnapshot(plugged), false, 80)).toEqual(new Map([[CHARGER, dailyHistory(3.68)]]));
   });
 
   it('leaves out a charger that charges from the grid when the panels stop', () => {
-    const plugged = buildChargerSnapshot({ evChargingState: 'plugged_in' } as Partial<TargetDeviceSnapshot>);
-    expect(read(CHARGER, plugged, true)).toEqual(new Map());
+    expect(read(CHARGER, buildChargerSnapshot(plugged), true)).toEqual(new Map());
   });
 });
 
@@ -296,7 +327,9 @@ describe('SurplusOnlyLoadReader', () => {
 
     const loads = reader.read(asked);
 
-    expect(loads).toEqual(new Map([[SOCKET, 2], [CHARGER, 3.68], ['charger-unplugged', 0]]));
+    expect(loads).toEqual(new Map([
+      [SOCKET, dailyHistory(2)], [CHARGER, dailyHistory(3.68)], ['charger-unplugged', dailyHistory(0)],
+    ]));
     expect(loads).toEqual(wholeSnapshot);
     expect(snapshot).not.toHaveBeenCalled();
     expect(deviceRead.mock.calls.map(([id]) => id).sort())

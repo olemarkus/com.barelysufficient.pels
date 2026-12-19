@@ -7,7 +7,8 @@ import type { DeferredObjectiveRoster, DeferredObjectiveSettingsEntry } from '..
 import type { ObjectiveDeviceInput, ObjectiveDeviceSource } from '../../lib/objectives/types';
 import { ObjectiveTaskReservationSource } from '../../lib/objectives/deferredObjectives/taskReservationSource';
 import { buildObjectiveSignatureForEntry } from '../../lib/objectives/deferredObjectives/activePlanSignature';
-import { reservationEnergy, reservationPowerKW } from '../../lib/battery/batteryTaskReservations';
+import { reservationPowerKW } from '../../lib/battery/batteryTaskReservations';
+import { reservationEnergy } from '../../lib/loadForecast/taskBookings';
 import { createContinuousBatteryPlanSource } from '../../lib/battery/continuousBatteryHorizon';
 import { ManagedLoadForecaster } from '../../lib/loadForecast/managedLoadForecast';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
@@ -122,7 +123,7 @@ describe('objective-owned battery task reservations', () => {
   it('keeps economic booking energy separate from a future physical draw window', () => {
     const read = source().read(NOW, ids);
     if (read.kind !== 'ready') throw new Error('Expected reservations');
-    expect(read.energy).toEqual([{ startMs: START, endMs: END, plannedKWh: 0.56 }]);
+    expect(read.energy).toEqual([{ deviceId: 'heater', startMs: START, endMs: END, plannedKWh: 0.56 }]);
     expect(read.admission).toHaveLength(1);
     expect(read.admission[0].endMs).toBeCloseTo(START + 0.56 / 3 * HOUR_MS, 4);
     expect(reservationPowerKW(read.admission, START + HOUR_MS / 2, END)).toBe(0);
@@ -370,6 +371,7 @@ describe('objective-owned battery task reservations', () => {
   });
 
   it('frees future battery charge room after projected drawing while preserving the booked economic energy', () => {
+    const tasks = source();
     const horizon = createContinuousBatteryPlanSource({
       getNowMs: () => NOW,
       getDevices: () => [partialDouble<DeviceSurfaces>({
@@ -383,7 +385,11 @@ describe('objective-owned battery task reservations', () => {
       }) }),
       isBatteryPowerLimitEnabled: () => true, getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => limits.limitKw }),
       getPrioritiesForDevices: () => ({ getPriority: () => 1 }),
-      taskReservations: source(), managedLoad: new ManagedLoadForecaster({ read: () => ({ kind: 'insufficient_history' }) }, { read: () => new Map() }), solarScope: { mainDevices: () => [], allDevices: () => [] },
+      taskReservations: tasks,
+      managedLoad: new ManagedLoadForecaster({ read: () => ({ kind: 'insufficient_history' }) }, tasks, { read: () => new Map() }, {
+        energyKWh: () => 0,
+      }),
+      solarScope: { mainDevices: () => [], allDevices: () => [] },
       getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),
       getSolarForecast: () => ({ forecast: () => [] }),
       getPriceTimeline: () => ({

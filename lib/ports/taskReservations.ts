@@ -1,5 +1,5 @@
 /** Economic delivery over original booking coverage, independent of its physical draw window. */
-export type TaskEnergyReservation = { startMs: number; endMs: number; plannedKWh: number };
+export type TaskEnergyReservation = { deviceId: string; startMs: number; endMs: number; plannedKWh: number };
 
 /** Nameplate room held for projected drawing, not an economic energy forecast. */
 export type TaskAdmissionReservation = { startMs: number; endMs: number; admissionPowerKw: number };

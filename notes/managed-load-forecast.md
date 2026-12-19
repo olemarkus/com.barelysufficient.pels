@@ -2,8 +2,10 @@
 
 Approved design for forecasting the draw of PELS-managed loads over the
 continuous battery plan's horizon. Code: `lib/loadForecast/`, the ports
-`lib/ports/managedLoadForecast.ts` and `lib/ports/deviceHourlyEnergy.ts`, the
-history read `lib/power/deviceHourlyEnergy.ts`, and the consumer
+`lib/ports/managedLoadForecast.ts`, `lib/ports/deviceHourlyEnergy.ts` and
+`lib/ports/evChargeEnergy.ts`, the history read `lib/power/deviceHourlyEnergy.ts`,
+the surplus-only read `lib/planInput/surplusOnlyLoads.ts`, the EV charge sizing
+`lib/objectives/deferredObjectives/evChargeEnergy.ts`, and the consumer
 `lib/battery/continuousBatteryHorizon.ts`. Sibling note:
 `notes/continuous-battery-plan.md`.
 
@@ -20,9 +22,19 @@ counting on solar and import room the heater will use.
 
 ## Decisions
 
-- `lib/loadForecast/` owns the hourly managed-load forecast. It reads other
-  domains only through ports wired in `setup/`, and imports only `lib/ports`,
-  `lib/utils`, `lib/logging`, `packages/contracts` and `packages/shared-domain`
+- OWNER 2026-12-19: `lib/loadForecast/` owns all managed demand the battery
+  plan sees from managed devices that are neither storage nor generation:
+  Smart task bookings until each task's deadline (it reads
+  `TaskReservationSource` itself), each device's hourly history after that, and
+  the devices that run only on solar surplus as surplus takers with an energy
+  budget. The battery horizon owns how each hour's solar is shared among the
+  background, that demand, the surplus takers and the battery. The battery adds
+  no booked energy itself and hands the forecast no solar figure, rank or task
+  deadline. It still reads task admission, the import room a booking holds,
+  which is a power reservation and not demand.
+- `lib/loadForecast/` reads other domains only through ports wired in
+  `setup/`, and imports only `lib/ports`, `lib/utils`, `lib/logging`,
+  `packages/contracts` and `packages/shared-domain`
   (`no-loadForecast-to-peer` in `.dependency-cruiser.cjs`).
 - `lib/battery` may import only `battery|ports|utils|logging`
   (`no-battery-to-peer`), so the battery plan reads the forecast through
@@ -33,7 +45,8 @@ counting on solar and import room the heater will use.
   hourly history, gross draw). Nothing new is persisted.
 - Each device-hour has exactly one source. A device whose Smart task governs it
   takes its bookings before the task's deadline and nothing else; from the
-  deadline on, and for a device without a task, it takes its ordinary forecast.
+  deadline on, and for a device without a task, it takes its history ladder, or
+  its share of the surplus when it runs only on solar surplus.
   The two are never added together, and history is never skipped for the hours
   tasks used to drive.
 - The forecast replaces persistence; it is never added on top of it. A managed
@@ -43,18 +56,20 @@ counting on solar and import room the heater will use.
 
 ## Design
 
-The design has two parts.
+The design has two parts: the fixed demand, which the forecast states for
+every span, and the surplus takers, which the battery horizon shares each
+hour's solar among.
 
-### Ordinary managed draw
+### Fixed demand
 
 For every horizon span, the expected draw of each managed load that is neither
 storage nor generation, from the best available source:
 
 1. A device with a Smart task, before that task's deadline: its exact bookings,
-   and nothing from this forecast. That covers a task with no bookings and a
-   satisfied task, which still governs its device until the deadline and holds
-   it in every hour it did not book (owner ruling 2026-10-17), so history there
-   would forecast draw the task prevents. A span across the deadline counts only
+   and nothing from its history or measured draw. That covers a task with no
+   bookings and a satisfied task, which still governs its device until the
+   deadline and holds it in every hour it did not book (owner ruling
+   2026-10-17), so history there would forecast draw the task prevents. A span across the deadline counts only
    its part after it. A task that hands its device back to normal running, such
    as a charger with no creditable session, governs nothing and is absent.
 2. The device's mean energy for that local hour of the day over its hourly
@@ -107,15 +122,23 @@ each UTC hour is resolved once for all devices.
 
 #### Energy and room
 
-The forecast exposes two figures per span. `energyKWh` feeds the period's
-`otherManagedDemandKWh`. `drawKW` is subtracted from the planning ceiling in
-`chargeRoomKW`, the physical room left for battery charging. Every other term in
-that room is an hourly mean (background `meanKWh`, hourly solar kWh), so a later
-span subtracts the expected mean draw. Every span in the hour that contains now
-subtracts the measured draw instead: that load is drawing now whatever its
-history expects, and live control corrects it within the hour. A price change
-or a booking that cuts the hour does not hand its remainder to the mean. Energy
-uses the same figure as room in every span, so a period's energy and room agree.
+The forecast exposes two figures per span. `energyKWh` is the fixed demand's
+energy, Smart task bookings included, and with what the surplus takers take it
+is the period's `otherManagedDemandKWh`. `drawKW` is the draw that occupies
+import room, and is subtracted from the planning ceiling in `chargeRoomKW`, the
+physical room left for battery charging. Bookings are not in `drawKW`: the room
+a booking occupies is its admission reservation, which the battery reads from
+`TaskReservationSource` and subtracts on its own. The extra background the
+battery may plan for above the median price fits after both, and after any
+booked energy its admission does not hold room for.
+
+Every other term in that room is an hourly mean (background `meanKWh`, hourly
+solar kWh), so a later span subtracts the expected mean draw. Every span in the
+hour that contains now subtracts the measured draw instead: that load is drawing
+now whatever its history expects, and live control corrects it within the hour.
+A price change or a booking that cuts the hour does not hand its remainder to
+the mean. Outside bookings, energy uses the same figure as room in every span,
+so a period's energy and room agree.
 
 #### Smart task hours in the history
 
@@ -141,23 +164,60 @@ surplus-only, resolved by the planner-input owner
   the panels stop" off. Its draw is its highest permitted step while a car is
   plugged in now, and 0 without one. Future plug-ins are not predicted.
 
-Per span after the hour containing now:
+In the hour containing now such a device keeps its measured draw, and under a
+Smart task it takes its bookings until the deadline, as any other device: both
+are fixed demand. From the later of the next hour boundary and its task's
+deadline it is a surplus taker (`SurplusTaker`): its id, that draw, the instant
+it starts taking, and its energy budgets.
 
-- surplus = the hour's solar forecast − the battery background forecast − the
-  ordinary forecast of the other managed devices;
-- the surplus-only devices ranked above the highest-ranked battery in the plan
-  take, in Modes order, the lesser of their draw and the surplus left at their
-  turn. One ranked below it gets only what the battery leaves and counts 0. In
-  a fleet, a device ranked between two batteries counts as below the top one:
-  a deliberate simplification.
+#### Sharing an hour's solar (OWNER 2026-12-19)
 
-Rank never changes. The draw enters the battery solve as other managed draw
-does, through `energyKWh` and `drawKW`; capped by the hour's surplus, it never
-creates grid import. In the hour containing now a surplus-only device keeps its
-measured draw, and under a Smart task it takes its bookings until the deadline,
-as any other device. The surplus does not subtract Smart task bookings. A
-"Match solar surplus" stepped device and a thermostat with "Use solar surplus"
-keep their history.
+The battery horizon shares each span's solar in this order:
+
+1. left = the hour's solar forecast − the battery background forecast − the
+   fixed demand, Smart task bookings included;
+2. the surplus takers ranked above the highest-ranked battery in the plan, in
+   Modes order, each take the lesser of their draw, what is left, and what is
+   left of their energy budget. One ranked below it gets only what the battery
+   leaves and counts 0. In a fleet, a device ranked between two batteries
+   counts as below the top one: a deliberate simplification;
+3. the battery gets the rest.
+
+Rank never changes. What a taker takes enters the battery solve as other
+managed draw, in both energy and room. Capped by the hour's surplus, it never
+creates grid import, and a booking that uses part of a sunny hour leaves a taker
+only the rest.
+
+#### Energy budgets (OWNER 2026-12-19)
+
+A device running on solar surplus runs whenever the surplus allows it, from the
+first surplus hour on, until its budget is spent. Budgets are spent in time
+order across the horizon, each once. What the device draws before it starts
+taking spends from its budget first: the rest of the hour containing now at its
+measured draw, and its own Smart task bookings.
+
+- A car on a surplus-only charger whose charge level is known stops at the
+  charger's own charge target (`ev_charge_target_settings`) when one is set, and
+  at the charge limit its Homey app reports otherwise; with both, at the lower,
+  where the car stops. A limit inferred from where the car stopped before is not
+  used, as a Smart task does not plan from one. Its budget is one for the whole
+  horizon: the energy from its level now to the stop level, sized as a Smart
+  task sizes an EV task (`EvChargeEnergySource`: the configured battery
+  capacity, the learned rate ladder, or the bootstrap rate), at the expected
+  rate without a Smart task's planning buffer. With no car plugged in its draw
+  is 0, so it takes nothing.
+- Every other surplus taker, and a car without a known level or without a stop
+  level, has a budget per local day: its mean daily energy from its own hourly
+  history, reset at each local midnight. The day is the sum of the device's
+  local-hour means, so it needs every local hour to have enough history by the
+  rule above (`LearnedDayEnergy`, resolved by the power owner). Today's budget
+  is less what the device has drawn in today's complete hours. Tank energy is
+  never derived from temperature.
+- A device whose history has no learned day yet has no budget: it takes its
+  draw in every hour with surplus.
+
+A "Match solar surplus" stepped device and a thermostat with "Use solar
+surplus" keep their history.
 
 ## Slices
 
@@ -168,18 +228,22 @@ keep their history.
    carries its typical running on solar surplus.
 4. Weather and energy-signature scaling of the learned means.
 5. A per-task option for Smart tasks.
+6. The forecast owns all managed demand, Smart task bookings included, and the
+   battery horizon shares each hour's solar among the surplus takers, each
+   within its energy budget (OWNER 2026-12-19).
 
 ## What is implemented
 
-Slices 1 and 2. `ManagedLoadForecaster` in `lib/loadForecast/managedLoadForecast.ts`
-runs the ladder over `DeviceHourlyEnergyHistory` in
-`lib/power/deviceHourlyEnergy.ts`, and the battery horizon reads `energyKWh` and
-`drawKW` through the port in place of its former standing draw. Where a
-device's history is too short, the ladder keeps that standing draw.
-`TaskReservationsRead`
-carries each governed device's task deadline, and the forecaster counts a task
-device only from that deadline on. A device that runs only on solar surplus
-takes its draw from the hour's forecast surplus when ranked above the top battery,
-and 0 otherwise. `SurplusOnlyLoadReader` reads and projects only the devices with
-the solar-surplus opt-in both settings require, so a home without one reads no
-device for it.
+Slices 1, 2 and 6. `ManagedLoadForecaster` in
+`lib/loadForecast/managedLoadForecast.ts` reads `TaskReservationSource`, runs the
+ladder over `DeviceHourlyEnergyHistory` in `lib/power/deviceHourlyEnergy.ts`, and
+names the surplus takers with their budgets. Where a device's history is too
+short, the ladder keeps its standing draw. `TaskReservationsRead` carries each
+governed device's task deadline and names the device of each booking. The
+battery horizon reads `energyKWh`, `drawKW` and the surplus takers through the
+port, ranks the takers against its batteries, and shares each span's solar in
+time order. `SurplusOnlyLoadReader` reads and projects only the devices with the
+solar-surplus opt-in both settings require, so a home without one reads no
+device for it. While a Smart task exists, the forecast and the battery each read
+`TaskReservationSource` once per horizon read: the forecast for bookings and
+deadlines, the battery for admission.

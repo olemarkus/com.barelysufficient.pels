@@ -63,14 +63,17 @@ teach how far the forecast fell short. The planner adds that shortfall when
 the import price is above the horizon's duration-weighted median, within the
 room left after physical reservations. If the mean already needs battery
 support to meet a power limit, the fleet uses that mean for the whole schedule.
-The learner starts fresh after restart. Ordinary managed devices come from
-`lib/loadForecast/` through the `ManagedLoadForecastSource` port
-(`notes/managed-load-forecast.md`): each device's mean draw for the local hour
-from its own hourly history, and its current observed draw as a persistence
-forecast for the hour containing now and where history is short; smart-task
-devices use their booked energy until the task's deadline and that forecast
-after it. Missing observations skip learning and retain the accepted
-model. A solar home without a usable forecast waits; resolved absence of solar
+The learner starts fresh after restart. All managed demand of devices that are
+neither storage nor generation comes from `lib/loadForecast/` through the
+`ManagedLoadForecastSource` port (`notes/managed-load-forecast.md`): Smart task
+bookings until each task's deadline, each device's mean draw for the local hour
+from its own hourly history after that, and its current observed draw as a
+persistence forecast for the hour containing now and where history is short. A
+device that runs only on solar surplus is a surplus taker with an energy budget;
+the horizon shares each hour's solar among the background, that demand, the
+takers ranked above the top battery and then the battery. The horizon reads
+Smart task admission itself, for the import room a booking holds. Missing
+observations skip learning and retain the accepted model. A solar home without a usable forecast waits; resolved absence of solar
 means zero production.
 
 Paused tasks outside the current Main-managed roster reserve no energy or power.
