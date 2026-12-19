@@ -227,7 +227,9 @@ describe('manual report through the app API and Homey boundary', () => {
 
     await vi.advanceTimersByTimeAsync(3 * 60 * 60 * 1000);
     expect(posts()).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(21 * 60 * 60 * 1000);
+    // Jump the wall clock, then let the hourly report check run.
+    vi.setSystemTime(Date.now() + 20 * 60 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
     await expectSends(2);
   });
 });
