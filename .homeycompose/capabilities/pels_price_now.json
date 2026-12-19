@@ -1,0 +1,15 @@
+{
+  "type": "number",
+  "title": {
+    "en": "Price now"
+  },
+  "desc": {
+    "en": "Import price for the current period, including the configured grid tariff."
+  },
+  "getable": true,
+  "setable": false,
+  "uiComponent": "sensor",
+  "insights": true,
+  "icon": "/assets/capabilities/pels_price_level.svg",
+  "decimals": 4
+}

@@ -253,8 +253,13 @@ export const resolveHomeyExportPrice = (
   settings: SettingsPort,
   spot: number,
   importPrice: number,
+): number | null => priceFromExportTerms(readMirroredTerms(settings), spot, importPrice);
+
+export const priceFromExportTerms = (
+  terms: MirroredExportTerms | null,
+  spot: number,
+  importPrice: number,
 ): number | null => {
-  const terms = readMirroredTerms(settings);
   if (!terms || 'disabled' in terms) return null;
   if ('fixedAmount' in terms) return terms.fixedAmount;
   const formula = compilePriceFormula(terms.mathExpression);

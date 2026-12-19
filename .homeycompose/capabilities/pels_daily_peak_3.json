@@ -1,0 +1,18 @@
+{
+  "type": "number",
+  "title": {
+    "en": "Monthly peak 3 · hourly average"
+  },
+  "desc": {
+    "en": "Ranked daily peak this month. The current hour contributes its recorded minimum so far."
+  },
+  "getable": true,
+  "setable": false,
+  "uiComponent": "sensor",
+  "insights": true,
+  "icon": "/assets/capabilities/pels_hourly_usage.svg",
+  "decimals": 2,
+  "units": {
+    "en": "kW"
+  }
+}

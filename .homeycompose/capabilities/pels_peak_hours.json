@@ -1,0 +1,20 @@
+{
+  "type": "boolean",
+  "title": {
+    "en": "Peak hours now"
+  },
+  "desc": {
+    "en": "Whether the current hour is a peak hour under the selected tariff."
+  },
+  "getable": true,
+  "setable": false,
+  "uiComponent": "sensor",
+  "insights": true,
+  "icon": "/assets/capabilities/pels_hourly_usage.svg",
+  "insightsTitleTrue": {
+    "en": "Peak hours now · Yes"
+  },
+  "insightsTitleFalse": {
+    "en": "Peak hours now · No"
+  }
+}

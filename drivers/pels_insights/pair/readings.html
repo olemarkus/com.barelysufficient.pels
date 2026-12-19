@@ -1,0 +1,349 @@
+<style>
+  #pels-insights {
+    --primary: #15803d;
+    --on-primary: white;
+    --surface: #f1f5f2;
+    --text: #19221c;
+    --secondary: #48534b;
+    --divider: #d7dfd8;
+    --warning: #fff0cd;
+    --on-warning: #603e00;
+    color-scheme: light;
+    background: white;
+    color: var(--text);
+    font: 400 15px/1.45 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+    max-width: 480px;
+    margin: auto;
+  }
+  @media (prefers-color-scheme: dark) {
+    #pels-insights {
+      --primary: #4ade80;
+      --on-primary: #0c1610;
+      --surface: #222c26;
+      --text: #edf5ef;
+      --secondary: #c0ccc3;
+      --divider: #3c4940;
+      --warning: #493811;
+      --on-warning: #ffe2a2;
+      color-scheme: dark;
+      background: #101713;
+    }
+  }
+  #pels-insights * { box-sizing: border-box; }
+  #pels-insights fieldset { border: 0; min-width: 0; padding: 8px; margin: 0; }
+  #pels-insights legend { padding: 0; max-width: 100%; }
+  #pels-insights h1 { margin: 8px 0 0; font: 600 22px/1.3 system-ui, sans-serif; color: inherit; }
+  #pels-insights p { margin: 0 0 12px; color: var(--secondary); font: inherit; }
+  #pels-insights .notice {
+    padding: 12px;
+    border-radius: 12px;
+    color: var(--on-warning);
+    background: var(--warning);
+  }
+  #pels-insights .list { margin: 12px 0; background: var(--surface); border-radius: 16px; }
+  #pels-insights .item + .item { border-top: 1px solid var(--divider); }
+  #pels-insights .row { display: flex; align-items: center; }
+  #pels-insights label {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-width: 0;
+    gap: 12px;
+    padding: 12px;
+    min-height: 52px;
+    font: 500 16px/1.4 system-ui, sans-serif;
+    color: inherit;
+    cursor: pointer;
+  }
+  #pels-insights small { display: block; font-size: 14px; font-weight: 400; color: var(--secondary); }
+  #pels-insights input {
+    flex: none;
+    appearance: auto;
+    margin: 0;
+    width: 20px;
+    height: 20px;
+    accent-color: var(--primary);
+  }
+  #pels-insights ul { margin: 0; padding: 0 16px 12px 44px; list-style: none; }
+  #pels-insights li { padding: 2px 0; }
+  #pels-insights .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+  #pels-insights button {
+    border: 0;
+    border-radius: 28px;
+    background: transparent;
+    color: var(--primary);
+    font: 600 15px/1.35 system-ui, sans-serif;
+    white-space: normal;
+    min-height: 48px;
+    max-width: 100%;
+    padding: 10px 16px;
+    cursor: pointer;
+  }
+  #pels-insights button.primary { color: var(--on-primary); background: var(--primary); }
+  #pels-insights button:disabled { opacity: .5; cursor: default; }
+  #pels-insights button:active { opacity: .75; }
+  #pels-insights button.expand { flex: none; width: 48px; }
+  #pels-insights .expand::after {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  #pels-insights .expand[aria-expanded="true"]::after { transform: translateY(3px) rotate(225deg); }
+</style>
+
+<div id="pels-insights">
+  <fieldset>
+    <legend><h1 id="pels-title">PELS Insights</h1></legend>
+    <div id="pels-page"></div>
+    <p id="pels-error" role="alert" class="notice" hidden></p>
+    <div id="pels-actions" class="actions"></div>
+  </fieldset>
+</div>
+
+<script>
+(() => {
+  const panel = document.querySelector('#pels-insights fieldset');
+  const page = document.getElementById('pels-page');
+  const error = document.getElementById('pels-error');
+  const actions = document.getElementById('pels-actions');
+  const edits = new Map();
+  let model;
+
+  function element(tag, text = '', className = '') {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = className;
+    return node;
+  }
+
+  async function run(task) {
+    if (panel.disabled) return;
+    panel.disabled = true;
+    error.hidden = true;
+    try {
+      await task();
+    } catch (failure) {
+      error.textContent = failure?.message || String(failure);
+      error.hidden = false;
+      error.scrollIntoView({ block: 'nearest' });
+    } finally {
+      panel.disabled = false;
+    }
+  }
+
+  function button(title, task, style) {
+    const control = element('button', title, style);
+    control.type = 'button';
+    control.onclick = () => run(task);
+    return control;
+  }
+
+  function start(title) {
+    document.getElementById('pels-title').textContent = title;
+    page.replaceChildren();
+    actions.replaceChildren();
+    panel.scrollIntoView({ block: 'start' });
+  }
+
+  function option(type, title, hint, checked) {
+    const input = element('input');
+    input.type = type;
+    input.checked = checked;
+    const label = element('label');
+    const copy = element('span', title);
+    if (hint) copy.append(element('small', hint));
+    label.append(input, copy);
+    return { label, input };
+  }
+
+  function menu() {
+    start('Repair PELS Insights');
+    page.append(element('p', 'Change the readings on this device or the whole-home meter PELS uses.'));
+    actions.append(
+      button('Choose readings', readings, 'primary'),
+      button('Change whole-home meter', loadMeters),
+    );
+  }
+
+  function selected(group) {
+    return group.required || (edits.get(group.id) ?? group.selected);
+  }
+
+  function groupItem(group) {
+    const item = element('div', '', 'item');
+    const row = element('div', '', 'row');
+    const hint = group.required ? 'Always included' : group.reason;
+    const { label, input } = option('checkbox', group.title, hint, selected(group));
+    input.disabled = group.required;
+    input.onchange = () => edits.set(group.id, input.checked);
+
+    const list = element('ul');
+    list.hidden = true;
+    for (const reading of group.readings) list.append(element('li', reading));
+    if (group.id === 'limits') {
+      list.append(element('li', 'Limit reason is for Flows and Insights charts only.'));
+    }
+    const expand = button('', () => {
+      list.hidden = !list.hidden;
+      expand.setAttribute('aria-expanded', String(!list.hidden));
+    }, 'expand');
+    expand.setAttribute('aria-label', group.title + ' readings');
+    expand.setAttribute('aria-expanded', 'false');
+    row.append(label, expand);
+    item.append(row, list);
+    return item;
+  }
+
+  function readings() {
+    start('Choose readings');
+    if (!model.repair) {
+      page.append(element('p', 'PELS Insights shows readings in Homey and lets you change PELS mode.'));
+    }
+    if (model.setup) page.append(element('p', model.setup, 'notice'));
+    if (!model.repair || model.setup) {
+      page.append(element('p', 'Set up your home in More → Apps → PELS → Settings.'));
+    }
+    page.append(element('p', model.repair
+      ? 'Check a group to add its readings. Uncheck it to remove them.'
+      : 'Choose the groups to show. Readings stay empty while their feature is off.'));
+    const list = element('div', '', 'list');
+    for (const group of model.groups) list.append(groupItem(group));
+    page.append(list);
+    if (!model.repair) {
+      page.append(element('p', 'To change readings later, open this device’s settings and choose Repair.'));
+    }
+    if (model.repair) actions.append(button('Back', menu));
+    actions.append(button('Check again', async () => {
+      model = await Homey.emit('read');
+      readings();
+    }));
+    actions.append(model.repair
+      ? button('Save readings', () => saveReadings(selectedIds(), false), 'primary')
+      : button('Next', loadMeters, 'primary'));
+  }
+
+  function selectedIds() {
+    return model.groups.filter(selected).map(group => group.id);
+  }
+
+  async function saveReadings(groups, confirmRemoval) {
+    let result;
+    try {
+      result = await Homey.emit('readings', { groups, confirmRemoval });
+    } catch (failure) {
+      // A stale confirmation needs a fresh preview on the next Save.
+      if (confirmRemoval) readings();
+      throw failure;
+    }
+    const { removed } = result;
+    if (!removed.length) return finish();
+    start('Remove readings?');
+    page.append(element('p',
+      'Flows using these readings will stop working. Homey may delete their Insights history.', 'notice'));
+    const list = element('ul');
+    for (const name of removed) list.append(element('li', name));
+    page.append(list);
+    actions.append(button('Back', readings),
+      button('Remove readings', () => saveReadings(groups, true), 'primary'));
+  }
+
+  async function loadMeters(previousId) {
+    start('Whole-home meter');
+    const loading = element('p', 'Looking for meters…');
+    page.append(loading);
+    actions.append(button('Back', model.repair ? menu : readings), button('Check again', () => loadMeters(previousId)));
+    if (!model.repair) actions.append(button('Skip and add device', () => pair(null), 'primary'));
+    try {
+      const data = await Homey.emit('meters');
+      meters(data, data.meters.find(meter => meter.id === previousId && meter.id !== data.current));
+    } finally {
+      loading.remove();
+    }
+  }
+
+  function meters(data, choice = null) {
+    start('Whole-home meter');
+    if (!model.repair) {
+      page.append(element('p', 'This step is optional. Skip it to keep your current PELS settings.'));
+    }
+    const onlyCurrent = data.meters.length === 1 && data.meters[0].id === data.current;
+    if (onlyCurrent) page.append(element('p', 'There are no other whole-home meters to choose from.'));
+    else if (data.help) page.append(element('p', data.help));
+    if (data.fluvius) {
+      page.append(button('Activate the Fluvius P1 port', () =>
+        Homey.popup('https://www.fluvius.be/nl/meters-en-meterstanden/maak-je-meter-slim')));
+    }
+    const list = element('div', '', 'list');
+    const next = button('', () => choice ? confirmMeter(data, choice) : pair(null), 'primary');
+    function updateAction() {
+      next.textContent = choice || model.repair ? 'Review meter' : 'Skip and add device';
+      next.disabled = model.repair && !choice;
+    }
+    function addOption(meter) {
+      const current = meter && meter.id === data.current;
+      const title = meter ? meter.name : 'Skip meter setup';
+      const { label, input } = option('radio', title, current ? 'Current meter' : '', meter === choice);
+      label.className = 'item';
+      input.name = 'pels-meter';
+      input.disabled = Boolean(current);
+      input.onchange = () => {
+        choice = meter;
+        updateAction();
+      };
+      list.append(label);
+    }
+    if (data.meters.length) {
+      if (!model.repair && !onlyCurrent) addOption(null);
+      for (const meter of data.meters) addOption(meter);
+      page.append(list);
+    }
+    actions.append(button('Back', model.repair ? menu : readings), button('Check again', () => loadMeters(choice?.id)));
+    updateAction();
+    if (!model.repair || (data.meters.length && !onlyCurrent)) actions.append(next);
+  }
+
+  function confirmMeter(data, meter) {
+    start('Use ' + meter.name + '?');
+    page.append(element('p', 'PELS will use this meter for Main. This affects all devices managed in Main.', 'notice'));
+    actions.append(button('Back', () => meters(data, meter)),
+      button(model.repair ? 'Change meter' : 'Use meter and add device', async () => {
+        if (!model.repair) return pair(meter.id);
+        await Homey.emit('meter', { meterId: meter.id });
+        return finish();
+      }, 'primary'));
+  }
+
+  // Once a step has succeeded, a retry must not repeat its writes.
+  async function pair(meterId) {
+    const device = await Homey.emit('pair', { groups: selectedIds(), meterId });
+    start('Adding PELS Insights');
+    async function create() {
+      await Homey.createDevice(device);
+      return finish();
+    }
+    actions.append(button('Retry', create, 'primary'));
+    return create();
+  }
+
+  function finish() {
+    start(model.repair ? 'Changes saved' : 'Device added');
+    actions.append(button('Done', () => Homey.done(), 'primary'));
+    return Homey.done();
+  }
+
+  async function open() {
+    start('PELS Insights');
+    actions.append(button('Check again', open, 'primary'));
+    model = await Homey.emit('read');
+    if (model.repair) menu();
+    else readings();
+  }
+
+  run(open);
+})();
+</script>

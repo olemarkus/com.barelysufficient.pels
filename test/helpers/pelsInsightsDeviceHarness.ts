@@ -17,6 +17,10 @@ export class FakeInsightsSettings {
   // has already started.
   public asyncFailValue: string | null = null;
 
+  getKeys(): string[] {
+    return [...this.store.keys()];
+  }
+
   get(key: string): unknown {
     return this.store.get(key);
   }
@@ -68,6 +72,26 @@ export class FakeInsightsDeviceBase {
 
   public missingCapabilities = new Set<string>();
 
+  public installed?: Set<string>;
+
+  public store = new Map<string, unknown>();
+
+  getStoreValue(key: string): unknown {
+    return this.store.get(key);
+  }
+
+  async setStoreValue(key: string, value: unknown): Promise<void> {
+    this.store.set(key, value);
+  }
+
+  async unsetStoreValue(key: string): Promise<void> {
+    this.store.delete(key);
+  }
+
+  getCapabilities(): string[] {
+    return [...this.installed ?? []];
+  }
+
   public warning: string | null = null;
 
   async setWarning(message: string): Promise<void> {
@@ -79,15 +103,15 @@ export class FakeInsightsDeviceBase {
   }
 
   hasCapability(id: string): boolean {
-    return !this.missingCapabilities.has(id);
+    return this.installed?.has(id) ?? !this.missingCapabilities.has(id);
   }
 
-  async addCapability(): Promise<void> {
-    /* no-op for tests */
+  async addCapability(id: string): Promise<void> {
+    this.installed?.add(id);
   }
 
-  async removeCapability(): Promise<void> {
-    /* no-op for tests */
+  async removeCapability(id: string): Promise<void> {
+    this.installed?.delete(id);
   }
 
   getCapabilityValue(capabilityId: string): unknown {
@@ -96,6 +120,12 @@ export class FakeInsightsDeviceBase {
 
   async setCapabilityValue(capabilityId: string, value: unknown): Promise<void> {
     this.capabilityValues.set(capabilityId, value);
+  }
+
+  getCapabilityOptions(capabilityId: string): unknown {
+    const options = [...this.setCapabilityOptionsCalls].reverse().find(([id]) => id === capabilityId);
+    if (!options) throw new Error(`Invalid Capability: ${capabilityId}`);
+    return options[1];
   }
 
   async setCapabilityOptions(...args: unknown[]): Promise<void> {
@@ -124,8 +154,12 @@ export class FakeInsightsDeviceBase {
  * members a spec drives. Load after a spec installs any SDK overrides.
  */
 export type PelsInsightsDeviceUnderTest = FakeInsightsDeviceBase & {
+  onDeleted: () => Promise<void>;
+  onAdded: () => Promise<void>;
+  meterSaved: () => Promise<void>;
   onUninit: () => Promise<void>;
   refreshModeOptions: () => Promise<void>;
+  refreshPricesAfterRepair: () => Promise<void>;
 };
 
 export const loadPelsInsightsDeviceClass = async (): Promise<

@@ -79,7 +79,7 @@ describe('pels_insights — an unmeasured status clears the measured capabilitie
   });
 });
 
-describe('pels_insights — daily budget readings', () => {
+describe('pels_insights — plan readings', () => {
   const statusFor = (overrides: PlanMetaOverrides) => buildPelsStatus({
     meta: buildPlanMeta(overrides),
     devices: [],
@@ -87,6 +87,25 @@ describe('pels_insights — daily budget readings', () => {
     inverterDecisions: [],
     storageReleases: [],
   }, PriceLevel.NORMAL, MEASURED_STATUS.lastPowerUpdate, false);
+
+  it('uses the held peak demand target and funded solar surplus and clears both when disabled', async () => {
+    const device = new PelsInsightsDevice();
+    for (const target of [6, 8, 4]) {
+      await device.updateFromStatus(statusFor({
+        hardCapLimitKw: target, configuredHardCapLimitKw: 6, hardCapSource: target === 8 ? 'month_peak' : 'configured',
+        capacitySoftLimitKw: 2, solarSurplusKw: 1.25,
+      }));
+      expect(device.capabilityValues.get('pels_peak_demand_target')).toBe(target);
+      expect(device.capabilityValues.get('pels_solar_surplus')).toBe(1.25);
+    }
+    await device.updateFromStatus(statusFor({
+      capacitySoftLimitKw: null, softLimitKw: null, shortfallBudgetThresholdKw: null,
+    }));
+    expect(device.capabilityValues.get('pels_peak_demand_target')).toBeNull();
+    expect(device.capabilityValues.get('pels_solar_surplus')).toBeNull();
+    expect(device.capabilityValues.get('pels_shortfall')).toBeNull();
+    expect(device.capabilityValues.get('pels_limit_reason')).toBeNull();
+  });
 
   it('clears both readings when daily pacing stops even with a capacity limit still on', async () => {
     const device = new PelsInsightsDevice();

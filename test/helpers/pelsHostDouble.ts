@@ -34,6 +34,8 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
   const defaults: PelsHost = {
     readUserObjectiveStore: () => UNAVAILABLE_USER_OBJECTIVES,
     hasLiveMainMeterForControl: () => false,
+    getTimeZone: () => 'UTC',
+    subscribeMeterMonthlyPeak: () => () => undefined,
     readNorwayMonthlyCapacity: () => ({ state: 'hidden' }),
     readPowerHistoryRecovery: () => ({ state: 'idle' }),
     norwayCapacityChoice: partialDouble<PelsHost['norwayCapacityChoice']>({
@@ -88,6 +90,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     } as unknown as PelsHost['capacityGuard'],
     deviceControlSettings: deviceControlSettingsFixture(),
     capacitySettingsStore: {
+      hasAcceptedScalars: () => true,
       readPeakHours: () => ({ active: null, nextChangeMs: null }),
       mainFuse: () => ({ kind: 'off' }), tariffStatus: () => ({ kind: 'none' }),
     } as unknown as PelsHost['capacitySettingsStore'],
