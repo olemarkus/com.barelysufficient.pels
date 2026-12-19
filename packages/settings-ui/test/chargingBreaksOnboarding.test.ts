@@ -161,10 +161,10 @@ describe('Avoid charging breaks in setup', () => {
     expect(dismiss).not.toHaveBeenCalled();
   });
 
-  it('stays off when the dismissal cannot be saved, which its owner says', async () => {
+  it('stays off, with no second toast and no held setup save, when the dismissal does not land', async () => {
     const { setup, state } = await load(QUARTER_HOUR, { managed: true });
     getSettingFresh.mockResolvedValue({ [CHARGER]: true });
-    // The owner reports its own failure and leaves the card active.
+    // The real owner says why itself (`recommendationsLoad.test.ts`) and leaves the card active.
     dismiss.mockResolvedValue(undefined);
     await setup.changeSetupChargingBreaks(CHARGER, false);
     expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {});

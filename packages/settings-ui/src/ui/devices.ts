@@ -65,6 +65,7 @@ import { appendHomeBadge, hasResolvedHomeBadges, refreshHomeBadges } from './hom
 import { applyChargerPhasePresetsRead } from './chargerPhasePresets.ts';
 import {
   beginManagedControlIntent,
+  captureManagedControlIntent,
   isCurrentManagedControlIntent,
 } from './managedControlIntent.ts';
 import {
@@ -408,9 +409,12 @@ const renderSetupDevices = (devices: SettingsUiDeviceListItem[], target: HTMLEle
     deviceSetupAvailable: setupAvailable,
     onManaged: (id, value) => {
       void trackSetupSave(`managed:${id}`, async () => {
-        await buildManagedToggleHandler(id)(value);
+        const managing = buildManagedToggleHandler(id)(value);
+        // The handler opens its intent before its first await; a later toggle anywhere supersedes it.
+        const isCurrent = captureManagedControlIntent(id);
+        await managing;
         // Managed by PELS from this card: a charger it manages now may avoid charging breaks.
-        if (value) await saveChargingBreaksWithManaged(id);
+        if (value && isCurrent()) await saveChargingBreaksWithManaged(id);
       })
         .catch((error) => showToastError(error, 'Could not save the device.'))
         .finally(() => { renderDevices(state.latestDevices); notifySetupPathChange(); });

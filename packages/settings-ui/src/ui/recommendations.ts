@@ -312,7 +312,8 @@ const writeDismissal = async (recommendation: DismissibleRecommendation, dismiss
     if ((result[id] ?? null) !== version) throw new Error('This recommendation changed. Review it again.');
   } catch (error) {
     await logSettingsError('Failed to update recommendation acknowledgement', error, 'setup recommendations');
-    await showToastError(error, 'Failed to update the recommendation.');
+    // The toast stays up on its own: a save waiting on this dismissal need not wait for it.
+    void showToastError(error, 'Failed to update the recommendation.');
   }
 };
 

@@ -45,11 +45,11 @@ const switchRowClass = (device: SetupDeviceChoice): string => (
   device.busy ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'
 );
 
-const ChargingBreaksSwitch = ({ device, selected, onChange }: {
+const ChargingBreaksSwitch = ({ device, onChange }: {
   device: SetupDeviceChoice;
-  selected: boolean;
   onChange: SetupDevicePickerProps['onChargingBreaks'];
 }) => {
+  const selected = device.chargingBreaks === true;
   // Every draw shows the stored choice: after a failed write the prop is unchanged, so
   // Preact would leave the switch where the owner flipped it.
   const toggle = useRef<MdSwitchElement>(null);
@@ -57,7 +57,7 @@ const ChargingBreaksSwitch = ({ device, selected, onChange }: {
     if (toggle.current) toggle.current.selected = selected;
   });
   return <label class={switchRowClass(device)}>
-    <MdSwitch ref={toggle} selected={selected} disabled={device.busy || !device.canManage}
+    <MdSwitch ref={toggle} selected={selected} disabled={device.busy}
       aria-label={`${CHARGING_BREAKS_LABEL} for ${device.name}`}
       onChange={(event: Event) => onChange(device.id, readSwitchSelected(event))} />
     <span class="md-switch-row__content">
@@ -87,8 +87,7 @@ export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
             {device.hint && <small class="field__hint">{device.hint}</small>}
           </span>
         </label>
-        {device.chargingBreaks !== null && <ChargingBreaksSwitch device={device} selected={device.chargingBreaks}
-          onChange={props.onChargingBreaks} />}
+        {device.chargingBreaks !== null && <ChargingBreaksSwitch device={device} onChange={props.onChargingBreaks} />}
         <MdTextButton type="button" onClick={() => props.onOpen(device.id, 'top')}>Device settings</MdTextButton>
       </section>
     ))}
