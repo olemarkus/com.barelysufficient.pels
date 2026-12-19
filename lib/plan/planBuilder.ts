@@ -76,6 +76,7 @@ import {
   withHeldOffOnRelease,
   resolveStorageSurplus,
 } from './planBuilderSurplus';
+import type { SurplusAllocation } from './rankedSurplusAllocation';
 import { resolveSurplusEligibility, selectSurplusCandidates, type StorageSurplusOffer } from './planSurplusAbsorb';
 import { sumBudgetExemptProjectedUsageKw, toMeteredUsageDevices } from './planUsage';
 import { PlanMaterializationStages } from './planBuilderMaterialization';
@@ -378,7 +379,7 @@ export class PlanBuilder {
     // Smart-task precedence for the standing postures, shared by the
     // allocator and the hold so the two can never disagree.
     const postureExcludeIds = resolvePostureExcludeIds(decoration);
-    const surplusOffers = this.allocateSurplus(
+    const allocation = this.allocateSurplus(
       context, power, postureExcludeIds, nowTs, input.storageDischargeObservations,
     );
     // Restore and admission never spend the discharge PELS holds, nor a charge
@@ -386,7 +387,7 @@ export class PlanBuilder {
     // is running, it does not make room for more.
     const {
       sheddingPlan, overshootDecision, storageRelief: limitedStorage, admissionPower,
-    } = await this.decideShedding(context, power, surplusOffers, settings);
+    } = await this.decideShedding(context, power, allocation.storageOffers(), settings);
     // The "Run on solar surplus" dump-load hold + the post-shedding hold
     // merges; returns the dump-load reason map for reason normalization.
     const postureHolds = trackPlanStage('plan_posture_holds_ms', () => runStandingPostureHolds(
@@ -446,7 +447,7 @@ export class PlanBuilder {
       metaFacts, power, overshootDecision, nowTs,
     ));
 
-    const meta = trackPlanStage('plan_meta_ms', () => buildPlanMeta(metaFacts, power));
+    const meta = trackPlanStage('plan_meta_ms', () => buildPlanMeta(metaFacts, power, allocation));
     this.stages.observeDiagnostics(
       heldContext, power, decidedDevices, restoreResult,
       isDailyBudgetBelowPlanningCeiling(input.dailyBudgetSnapshot, settings),
@@ -501,7 +502,7 @@ export class PlanBuilder {
     excludeIds: ReadonlySet<string>,
     nowTs: number,
     storageDischargeObservations: DeferredDecorationInput['storageDischargeObservations'],
-  ): ReadonlyMap<string, StorageSurplusOffer> {
+  ): SurplusAllocation {
     const storage = resolveStorageSurplus(
       context.devices, this.state.storageLeverByDevice, power, storageDischargeObservations, nowTs,
     );

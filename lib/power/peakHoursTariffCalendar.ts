@@ -7,6 +7,8 @@ import { contains, isPeakHour, peakDayBoundarySources, type DateWindow } from '.
 import { describePeakDays } from './peakHoursTariffDescription';
 
 const HOUR_MS = 3_600_000;
+/** Calendar classification is independent of the effective target and its fallback. */
+export type PeakHoursRead = { readonly active: boolean | null; readonly nextChangeMs: number | null };
 type SupportedVersion = Extract<PeakHoursTariffVersion, { state: 'supported' }>;
 
 function supportedAt(versions: readonly PeakHoursTariffVersion[], atMs: number): SupportedVersion | undefined {
@@ -54,10 +56,23 @@ export class PeakHoursTariffSchedule implements TariffCapacitySchedule {
     ])).digest('hex');
   }
 
-  at = (atMs: number): number => {
+  private peakAt(atMs: number): boolean | null {
     const version = supportedAt(this.versions, atMs);
-    return version && !isPeakHour(version.segments, atMs) ? this.ordinaryLimitKw : this.peakLimitKw;
-  };
+    return version ? isPeakHour(version.segments, atMs) : null;
+  }
+
+  at = (atMs: number): number => (
+    this.peakAt(atMs) === false ? this.ordinaryLimitKw : this.peakLimitKw
+  );
+
+  /** Includes entering and leaving calendar coverage, even if neither changes the target. */
+  readPeakHours(atMs: number): PeakHoursRead {
+    const active = this.peakAt(atMs);
+    for (const boundary of this.boundaries(atMs, this.lastEndMs + 1)) {
+      if (this.peakAt(boundary) !== active) return { active, nextChangeMs: boundary };
+    }
+    return { active, nextChangeMs: null };
+  }
 
   private *boundaries(startMs: number, endMs: number): Generator<number> {
     let lastVisitedMs = startMs;

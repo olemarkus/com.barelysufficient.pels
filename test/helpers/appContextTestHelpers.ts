@@ -355,6 +355,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       }),
       readHardCapConfiguration: () => ({ state: 'resolved', configured: true }),
       noteWrite: () => false,
+      readPeakHours: () => ({ active: null, nextChangeMs: null }),
       mainFuse: () => ({ kind: 'off' }),
       gridImportCeiling: () => ({ kind: 'off' }),
       tariffSchedule: () => undefined,

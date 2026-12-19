@@ -4,6 +4,7 @@
  * share one base: the ordinary pipeline composes the measured variant on top
  * of it, the silent-meter pass composes the unmeasured one.
  */
+import type { SurplusAllocation } from './rankedSurplusAllocation';
 import type CapacityGuard from '../power/capacityGuard';
 import type { PowerTrackerState } from '../power/tracker';
 import type { HardCapSource } from '../../packages/contracts/src/capacitySettings';
@@ -122,13 +123,16 @@ export function buildPlanMetaBase(facts: PlanMetaCycleFacts): PlanMetaBase {
 }
 
 /** The measured cycle's meta: the base plus every figure derived from the measurement. */
-export function buildPlanMeta(facts: PlanMetaCycleFacts, power: MeasuredPower): DevicePlan['meta'] {
+export function buildPlanMeta(
+  facts: PlanMetaCycleFacts, power: MeasuredPower, allocation: SurplusAllocation,
+): DevicePlan['meta'] {
   return {
     ...buildPlanMetaBase(facts),
     ...resolveMeasuredMetaFields(
       power, facts.reading, facts.planDevices, facts.capacityLimitKw, facts.context.capacity, facts.unrelievedPhase,
     ),
     exportPhase: facts.exportPhase,
+    solarSurplusKw: allocation.plannedSolarKw(facts.planDevices),
     ...resolveWithControlOn(facts),
   };
 }

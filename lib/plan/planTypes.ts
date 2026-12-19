@@ -897,6 +897,8 @@ export type PlanMeasuredMetaFields = {
   unrelievedPhase: PhaseName | null;
   /** The worst phase exporting past its target this cycle. */
   exportPhase?: PhaseName | null;
+  /** Planned solar allocation to managed loads. Absent when there are no candidates. */
+  solarSurplusKw?: number;
   headroomKw: number | null;
   shortfallBudgetHeadroomKw: number | null;
   hardCapHeadroomKw: number | null;

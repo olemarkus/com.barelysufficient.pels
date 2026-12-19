@@ -50,6 +50,30 @@ describe('Göteborg tariff calendar (Swedish local time)', () => {
     expect(goteborgSchedule().at(ms(date))).toBe(limitKw);
   });
 
+  it('reports the calendar transitions even when the peak and ordinary targets coincide', () => {
+    const schedule = new PeakHoursTariffSchedule(
+      parseGridTariffCatalogue(goteborgTariffFixture(), GOTEBORG_TEST_COMPANY_ORG_NO, 'fetch'),
+      { kind: 'peakHours', companyOrgNo: GOTEBORG_TEST_COMPANY_ORG_NO, tariffName: GOTEBORG_TEST_TARIFF_NAME, peakLimitKw: 3 },
+      3,
+    );
+    const before = ms('2026-12-07T06:59:59+01:00');
+    const start = ms('2026-12-07T07:00:00+01:00');
+    const end = ms('2026-12-07T20:00:00+01:00');
+    expect(schedule.nextTransition(before)).toBeNull();
+    expect(schedule.readPeakHours(before)).toEqual({ active: false, nextChangeMs: start });
+    expect(schedule.readPeakHours(start)).toEqual({ active: true, nextChangeMs: end });
+  });
+
+  it('leaves the reading empty outside calendar coverage even while applying the low target', () => {
+    const schedule = goteborgSchedule();
+    const start = ms('2026-01-01T00:00:00+01:00');
+    const end = ms('2027-01-01T00:00:00+01:00');
+    expect(schedule.readPeakHours(start - 1)).toEqual({ active: null, nextChangeMs: start });
+    expect(schedule.readPeakHours(end - 1)).toEqual({ active: false, nextChangeMs: end });
+    expect(schedule.readPeakHours(end)).toEqual({ active: null, nextChangeMs: null });
+    expect(schedule.at(end)).toBe(3);
+  });
+
   it('keeps 07:00–20:00 local on a weekday after the 2027 spring DST transition', () => {
     // 29 March is Easter Monday. Use Tuesday with a synthetic 2027 calendar.
     const calendar = goteborgSchedule(goteborgTariffFixture(2027));

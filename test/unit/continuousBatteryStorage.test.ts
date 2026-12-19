@@ -337,7 +337,7 @@ describe('continuous battery execution decisions', () => {
         [], createPlanEngineState(nowTs), power.drawKw, 0,
         readStorageSurplus(devices, levers, power, storageDischargeObservationsFixture(devices), nowTs), nowTs, power.phase,
       );
-      return decideStorageRelief(devices, power, levers, eligible, nowTs, 0);
+      return decideStorageRelief(devices, power, levers, eligible.storageOffers(), nowTs, 0);
     };
 
     it('shares a sudden export across continuous batteries in priority order', () => {

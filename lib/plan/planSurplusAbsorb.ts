@@ -39,7 +39,7 @@ import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import type { ContinuousStoragePlan, ObservedStorageInput } from '../../packages/planner-types/src/planInputDevice';
 import type { PhaseFootprint } from '../../packages/planner-types/src/phaseFootprint';
 import type { StorageLeverState } from './planState';
-import { RankedSurplusAllocation, type SurplusBalance } from './rankedSurplusAllocation';
+import { RankedSurplusAllocation, type SurplusAllocation, type SurplusBalance } from './rankedSurplusAllocation';
 import { IDLE_MEASURED_POWER_THRESHOLD_KW } from '../observer/idleDetector';
 
 const emitPlanDebug = getDebugEmitter('plan', 'plan');
@@ -278,13 +278,18 @@ const couldFund = (availableKw: number, runKw: number): boolean => availableKw >
  */
 export type SurplusWant = { kind: 'none' } | { kind: 'running' } | { kind: 'waiting'; runKw: number };
 
-/** One willing device's claim: the kW it reserves from the devices after it, and what it wants. */
-export type SurplusClaim = { claimKw: number; want: SurplusWant; incomingPerPhaseKw?: ChargingPhaseVector };
+/** Reserving a turn can block lower ranks before the device has any funded load. */
+export type SurplusClaim = {
+  claimKw: number;
+  fundedKw: number;
+  want: SurplusWant;
+  incomingPerPhaseKw?: ChargingPhaseVector;
+};
 
 const NO_WANT: SurplusWant = { kind: 'none' };
 
 /** A device that reserves nothing and wants nothing. */
-const NO_CLAIM: SurplusClaim = { claimKw: 0, want: NO_WANT };
+const NO_CLAIM: SurplusClaim = { claimKw: 0, fundedKw: 0, want: NO_WANT };
 
 /** An engaged device's want: `running` while it draws, on surplus that covers its draw. */
 const runningWant = (dev: MeteredPlanInputDevice, availableKw: number): SurplusWant => (
@@ -580,7 +585,7 @@ function claimForTrackingDevice(
     state.surplusTrackingByDevice[dev.id] = {
       kind: 'rung', stepId: paced.id, funded: rungKw <= poolKw,
     };
-    return { claimKw: rungKw, want: runningWant(dev, poolKw) };
+    return { claimKw: rungKw, fundedKw: rungKw <= poolKw ? rungKw : 0, want: runningWant(dev, poolKw) };
   }
 
   // The gate has released: the device stops. THAT is all this module decides —
@@ -589,7 +594,7 @@ function claimForTrackingDevice(
   // stop and a capacity stop park the device in the same place instead of this
   // module inventing a second answer out of the ladder's rungs.
   state.surplusTrackingByDevice[dev.id] = { kind: 'stopped', needKw: floorKw };
-  return { claimKw: positiveOrZero(dev.currentDrawKw), want: waitingWant(poolKw, floorKw) };
+  return { claimKw: positiveOrZero(dev.currentDrawKw), fundedKw: 0, want: waitingWant(poolKw, floorKw) };
 }
 /* eslint-enable functional/immutable-data, no-param-reassign */
 
@@ -756,7 +761,7 @@ export function resolveSurplusEligibility(
   nowTs: number,
   // Solar exported on L2 and L3 is no room on L1: each device claims within its phases.
   phasePower: PhasePower,
-): ReadonlyMap<string, StorageSurplusOffer> {
+): SurplusAllocation {
   const hardOff = isHardOffCondition(signedNetKw, storage.dischargeW / 1000);
 
   const pool = composeSurplusPool(willing, state, signedNetKw, storage, inferredSurplusKw);
@@ -782,7 +787,7 @@ export function resolveSurplusEligibility(
       ?? claimForOrdinaryDevice(dev, state, phaseBudget, poolKw, measuredKw, hardOff, nowTs);
     allocation.reserveDevice(dev, measuredKw, claim);
   }
-  return allocation.storageOffers();
+  return allocation;
 }
 
 function reserveChargingPhasePool(
@@ -832,12 +837,13 @@ function claimForChargingPhase(
     ?? phases.continuationTargetKw(dev.id) ?? floor.planningPowerW / 1000;
   const availableKw = phases.availableSolarKw(dev.id, poolKw);
   const rung = resolvePhaseTrackingRung(dev, state, availableKw, floor, nowTs);
-  const eligible = recordPhaseTrackingRung(state, dev, availableKw, rung, targetKw, nowTs);
+  const { eligible, fundedKw } = recordPhaseTrackingRung(state, dev, availableKw, rung, targetKw, nowTs);
   const ordinaryKw = eligible ? rung.planningPowerW / 1000 : measuredKw;
   const ordinaryIncreaseKw = Math.max(0, ordinaryKw - measuredKw);
   const incoming = proposal?.debit.perPhaseKw ?? { L1: 0, L2: 0, L3: 0 };
   return {
     claimKw: Math.max(ordinaryKw, measuredKw + (proposal?.debit.totalKw ?? 0)),
+    fundedKw,
     want: measuredKw > 0 ? runningWant(dev, availableKw) : waitingWant(availableKw, targetKw),
     incomingPerPhaseKw: {
       L1: Math.max(incoming.L1, ordinaryIncreaseKw * phaseShare(dev.phaseFootprint, 'L1')),
@@ -859,14 +865,16 @@ function resolvePhaseTrackingRung(
 function recordPhaseTrackingRung(
   state: PlanEngineState, dev: MeteredPlanInputDevice, availableKw: number, rung: SteppedLoadStep,
   targetKw: number, nowTs: number,
-): boolean {
+): { eligible: boolean; fundedKw: number } {
   const { eligible } = syncSurplusEligibilityState(state, dev.id, availableKw, targetKw, availableKw <= 0, nowTs);
   if (!eligible) state.chargingPhaseCycle.withdrawSolarOffer(dev.id);
+  const rungKw = rung.planningPowerW / 1000;
+  const funded = eligible && rungKw <= availableKw;
   // eslint-disable-next-line functional/immutable-data, no-param-reassign -- Planner owns this cycle's solar tracker.
   state.surplusTrackingByDevice[dev.id] = eligible
-    ? { kind: 'rung', stepId: rung.id, funded: rung.planningPowerW / 1000 <= availableKw }
+    ? { kind: 'rung', stepId: rung.id, funded }
     : { kind: 'stopped', needKw: targetKw };
-  return eligible;
+  return { eligible, fundedKw: funded ? rungKw : 0 };
 }
 
 /**
@@ -884,9 +892,15 @@ function claimForFixedDevice(
 ): SurplusClaim {
   const expectedDrawKw = getHighestKnownPowerKw(dev).kw;
   const { eligible } = syncSurplusEligibilityState(state, dev.id, poolKw, expectedDrawKw, hardOff, nowTs);
-  if (eligible) return { claimKw: expectedDrawKw, want: runningWant(dev, poolKw) };
+  if (eligible) {
+    return {
+      claimKw: expectedDrawKw,
+      fundedKw: Math.min(expectedDrawKw, Math.max(0, poolKw)),
+      want: runningWant(dev, poolKw),
+    };
+  }
   const want = waitingWant(poolKw, expectedDrawKw);
-  return { claimKw: want.kind === 'waiting' ? expectedDrawKw : 0, want };
+  return { claimKw: want.kind === 'waiting' ? expectedDrawKw : 0, fundedKw: 0, want };
 }
 
 /**

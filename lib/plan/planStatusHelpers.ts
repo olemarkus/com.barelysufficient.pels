@@ -98,6 +98,7 @@ const normalizeMeasuredMetaFields = (
       hardCapHeadroomKw: roundTo(meta.hardCapHeadroomKw, PLAN_META_KW_STEP),
       controlledKw: roundTo(meta.controlledKw, PLAN_META_KW_STEP),
       uncontrolledKw: roundTo(meta.uncontrolledKw, PLAN_META_KW_STEP),
+      solarSurplusKw: roundTo(meta.solarSurplusKw, PLAN_META_KW_STEP),
     }
     : { powerIsMeasured: false, silentMeterDirective: meta.silentMeterDirective }
 );
@@ -157,6 +158,7 @@ export const normalizePelsStatus = (status: PelsStatus): PelsStatus => {
     totalKw: roundTo(status.totalKw, PLAN_META_KW_STEP),
     controlledKw: roundTo(status.controlledKw, PLAN_META_KW_STEP),
     uncontrolledKw: roundTo(status.uncontrolledKw, PLAN_META_KW_STEP),
+    solarSurplusKw: roundTo(status.solarSurplusKw, PLAN_META_KW_STEP),
   };
 };
 

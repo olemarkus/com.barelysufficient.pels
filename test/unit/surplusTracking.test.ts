@@ -7,6 +7,7 @@ import { createPendingBinaryCommandStore } from '../../lib/observer/pendingBinar
 import { describe, expect, it } from 'vitest';
 import { captureLogger } from '../utils/loggerCapture';
 import {
+  resolveSurplusEligibility,
   resolveSurplusTrackingPosture,
 } from '../../lib/plan/planSurplusAbsorb';
 import { applyPostSheddingHolds } from '../../lib/plan/planBuilderSurplus';
@@ -16,7 +17,7 @@ import {
 } from '../../lib/plan/admission/surplusAbsorb';
 import { type PlanEngineState } from '../../lib/plan/planState';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
-import { buildPlanInputDevice, steppedProfile, NO_STORAGE_SURPLUS, resolveSurplusEligibilityForSpec } from '../utils/planTestUtils';
+import { buildPlanDevice, buildPlanInputDevice, steppedProfile, NO_STORAGE_SURPLUS, resolveSurplusEligibilityForSpec } from '../utils/planTestUtils';
 import type { MeteredPlanInputDevice, PlanInputDevice } from '../../lib/plan/planTypes';
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
 
@@ -134,6 +135,23 @@ describe('resolveSurplusTrackingPosture — candidacy', () => {
 });
 
 describe('surplus tracking — the variable claimant', () => {
+  it('caps the funded surplus at the final rung and excludes a later hold', () => {
+    const state = createPlanEngineState();
+    const tracker = buildTracker();
+    const allocate = (now: number) => resolveSurplusEligibility(
+      [tracker], state, -3.3, 0, NO_STORAGE_SURPLUS, now, { kind: 'off' },
+    );
+    allocate(0);
+    const allocation = allocate(SURPLUS_ABSORB_SETTLE_MS + 1);
+    expect(ceiling(state)).toBe('max');
+    const lowered = buildPlanDevice({
+      id: CHARGER_ID, steppedLoadProfile: steppedProfile, selectedStepId: 'max', desiredStepId: 'low',
+      surplusTracking: true, surplusAbsorbActive: true,
+    });
+    expect(allocation.plannedSolarKw([lowered])).toBe(1.25);
+    expect(allocation.plannedSolarKw([{ ...lowered, plannedState: 'shed' }])).toBe(0);
+  });
+
   it('parks the device on the highest rung the pool covers', () => {
     const state = createPlanEngineState();
     // 3.3 kW export − 0.25 reserve = 3.05 kW budget → `max` (3.0 kW) fits.
