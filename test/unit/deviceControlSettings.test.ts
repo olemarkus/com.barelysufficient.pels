@@ -455,7 +455,7 @@ describe('DeviceControlSettings device overrides and target power configs', () =
       [DEVICE_TARGET_POWER_REACHABILITY]: { charger: stale },
     });
     const settings = loaded(port);
-    settings.adoptTargetPowerReachability('charger', current!);
+    settings.updateTargetPowerReachability('charger', current!);
     settings.reload();
 
     expect(settings.getDeviceTargetPowerConfig('charger')?.reachability).toStrictEqual(current);

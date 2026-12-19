@@ -8,7 +8,7 @@
 # Regenerate with `node scripts/check-setup-boundaries.mjs --seed`, never by
 # hand. When the last line goes, DELETE THIS FILE.
 #
-# Seeded at 17 files.
+# Seeded at 16 files.
 
 setup/appHostApi.ts
 setup/appInit/wireDeviceTransport.ts
@@ -25,5 +25,4 @@ setup/settingsUiAppRuntime.ts
 setup/settingsUiHomesApi.ts
 setup/settingsUiStarvationRescueApi.ts
 setup/soleMeterAdoption.ts
-setup/targetPowerReachabilitySettings.ts
 setup/weatherMeterScopeSignature.ts

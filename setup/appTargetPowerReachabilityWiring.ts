@@ -2,7 +2,6 @@ import type { AppContext } from '../lib/app/appContext';
 import { resolveValidTargetPowerReachability } from '../lib/device/targetPowerReachability';
 import { normalizeError } from '../lib/utils/errorUtils';
 import { createTargetPowerReachabilityPersistence } from '../lib/device/targetPowerReachabilityPersistence';
-import { writeTargetPowerReachabilityForApp } from './targetPowerReachabilitySettings';
 import { resolvePlanService } from './appInit/contextGuards';
 import type { PlanRebuildTrigger } from '../lib/plan/planRebuildTrigger';
 
@@ -26,7 +25,7 @@ export const createTargetPowerReachabilityAppWiring = (
 ) => {
   const updateTargetPowerReachability = createTargetPowerReachabilityPersistence(
     ctx.timers,
-    (deviceId, state) => writeTargetPowerReachabilityForApp(ctx, deviceId, state),
+    ctx.deviceControlSettings,
     (deviceId) => {
       ctx.snapshotHelpers.scheduleTargetPowerProbe();
       void rebuildOwningHomePlanForDevice(deviceId, 'target_power_reachability_updated')

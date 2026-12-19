@@ -41,15 +41,12 @@ import {
 import { normalizeDeviceControlProfiles } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { isDevicePowerControlModes } from '../../packages/shared-domain/src/settings/devicePowerControlModes';
 import { isAbsentSetting } from '../utils/settingsKeyList';
-import {
-  normalizeCompleteTargetPowerReachabilityByDevice,
-  normalizeDeviceTargetPowerConfigs,
-} from '../utils/targetPowerConfig';
-import {
-  resolveSavedTargetPowerReachability,
-  type DeviceTargetPowerConfigsWithReachability,
-  type TargetPowerConfigWithReachability,
+import { normalizeDeviceTargetPowerConfigs } from '../utils/targetPowerConfig';
+import type {
+  DeviceTargetPowerConfigsWithReachability,
+  TargetPowerConfigWithReachability,
 } from './targetPowerReachability';
+import { TargetPowerReachabilityStore, type TargetPowerReachabilityApplyResult } from './targetPowerReachabilityStore';
 import {
   isDeviceStartPolicyMap,
   type DeviceStartPolicy,
@@ -67,7 +64,6 @@ import {
   DEVICE_START_POLICIES,
   DEVICE_TARGET_POWER_CONFIGS,
   DEVICE_POWER_CONTROL_MODES,
-  DEVICE_TARGET_POWER_REACHABILITY,
   EV_BOOST_SETTINGS,
   EV_CHARGE_TARGET_SETTINGS,
   EV_CAR_CURRENT_LIMITS,
@@ -81,16 +77,6 @@ import {
   readTemperatureControlDisabledDevicesSetting,
   resolveTemperatureControlDisabled,
 } from './temperatureControlSettings';
-
-/** What became of a probe's reachability (`adoptTargetPowerReachability`). */
-export type TargetPowerReachabilityAdoption =
-  | { state: 'invalid' }
-  | {
-    state: 'adopted' | 'unchanged';
-    /** The candidate config the reachability was resolved against. */
-    config: TargetPowerConfigWithReachability;
-    reachability: TargetPowerReachabilityState;
-  };
 
 /** Whether the temperature-command policy has been read this run. */
 export type TemperatureControlPolicyState = 'unavailable' | 'resolved';
@@ -229,10 +215,12 @@ export class DeviceControlSettings {
 
   private readonly binarySwitchSettings: DeviceBinarySwitchSettings;
   private readonly powerLimitSettings: DevicePowerLimitSettings;
+  private readonly reachabilityStore: TargetPowerReachabilityStore;
 
   constructor(private readonly settings: SetupSettingsPort, journal: DeviceJournal) {
     this.binarySwitchSettings = new DeviceBinarySwitchSettings(settings);
     this.powerLimitSettings = new DevicePowerLimitSettings(settings, journal);
+    this.reachabilityStore = new TargetPowerReachabilityStore(settings);
   }
 
   /** Release the setup choices of devices Homey no longer lists. */
@@ -396,34 +384,31 @@ export class DeviceControlSettings {
   }
 
   /**
-   * Adopt the reachability a probe established for the device's current
-   * candidate config, ahead of its persisted write: operational convergence is
-   * independent of Homey settings availability. `invalid` when the device has
-   * no config or the reachability does not fit it; `unchanged` when the held
-   * reachability already says the same.
+   * Hold the reachability a probe established for the device's current
+   * candidate config, then write it into the saved map. The held config takes
+   * it first: operational convergence is independent of Homey settings
+   * availability. `applied` is false when the held reachability already says
+   * the same.
    */
-  adoptTargetPowerReachability(
+  updateTargetPowerReachability(
     deviceId: string,
     reachability: TargetPowerReachabilityState,
-  ): TargetPowerReachabilityAdoption {
+  ): TargetPowerReachabilityApplyResult {
     const config = this.maps.targetPowerConfigs.configs[deviceId];
-    if (!config) return { state: 'invalid' };
-    const resolved = resolveSavedTargetPowerReachability({ ...config, reachability });
-    if (!resolved) return { state: 'invalid' };
-    const current = resolveSavedTargetPowerReachability(config);
-    const changed = !current
-      || current.profileFingerprint !== resolved.profileFingerprint
-      || current.maxReachedPowerW !== resolved.maxReachedPowerW
-      || current.probeFailureCount !== resolved.probeFailureCount
-      || current.nextProbeAtMs !== resolved.nextProbeAtMs;
-    if (changed) {
+    const resolution = config && this.reachabilityStore.resolve(config, reachability);
+    if (!config || !resolution) return { applied: false, persistence: 'invalid' };
+    if (resolution.changed) {
       this.maps = {
         ...this.maps,
-        targetPowerConfigs: { ...this.maps.targetPowerConfigs,
-          configs: { ...this.maps.targetPowerConfigs.configs, [deviceId]: { ...config, reachability: resolved } } },
+        targetPowerConfigs: { ...this.maps.targetPowerConfigs, configs: {
+          ...this.maps.targetPowerConfigs.configs, [deviceId]: { ...config, reachability: resolution.reachability },
+        } },
       };
     }
-    return { state: changed ? 'adopted' : 'unchanged', config, reachability: resolved };
+    return {
+      applied: resolution.changed,
+      persistence: this.reachabilityStore.write(deviceId, resolution.reachability),
+    };
   }
 
   /**
@@ -547,35 +532,10 @@ export class DeviceControlSettings {
       }
       const configs = normalizeDeviceTargetPowerConfigs(configSetting);
       const authoredDeviceIds = new Set(Object.keys(configSetting).map((id) => id.trim()).filter(Boolean));
-      const reachabilityByDevice = normalizeCompleteTargetPowerReachabilityByDevice(
-        this.settings.get(DEVICE_TARGET_POWER_REACHABILITY),
-      ) ?? {};
-      const currentReachabilityByDevice = Object.fromEntries(
-        Object.entries(current.configs).flatMap(([deviceId, config]) => (
-          config.reachability ? [[deviceId, config.reachability]] : []
-        )),
-      );
-      return { configs: joinTargetPowerReachability(
-        configs, reachabilityByDevice, currentReachabilityByDevice,
-      ), authoredDeviceIds, state: 'resolved' };
+      return { configs: this.reachabilityStore.join(configs, current.configs), authoredDeviceIds, state: 'resolved' };
     } catch { /* Keep the accepted legacy configuration while the read is unavailable. */ }
     return current;
   }
-}
-
-function joinTargetPowerReachability(
-  configs: DeviceTargetPowerConfigsWithReachability,
-  reachabilityByDevice: Record<string, TargetPowerReachabilityState>,
-  currentReachabilityByDevice: Record<string, TargetPowerReachabilityState>,
-): DeviceTargetPowerConfigsWithReachability {
-  return Object.fromEntries(Object.entries(configs).map(([deviceId, config]) => {
-    const reachability = currentReachabilityByDevice[deviceId] ?? reachabilityByDevice[deviceId];
-    if (!reachability) return [deviceId, config];
-    const joined = { ...config, reachability };
-    return resolveSavedTargetPowerReachability(joined)
-      ? [deviceId, joined]
-      : [deviceId, config];
-  }));
 }
 
 function parseRecordSetting(value: unknown): Record<string, unknown> | undefined {
