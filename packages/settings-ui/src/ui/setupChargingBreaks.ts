@@ -1,5 +1,8 @@
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
-import { readChargingBreaksDismissed, readChargingBreaksFacts } from './chargingBreaksRecommendation.ts';
+import {
+  readChargingBreaksDismissal, readChargingBreaksFacts, type ChargingBreaksFacts,
+} from './chargingBreaksRecommendation.ts';
+import type { RecommendationDismissal } from './recommendationDismissalOwner.ts';
 import { saveChargingBreaksEnabled } from './deviceDetail/evChargingSessionSmoothing.ts';
 import { setupSavePending, trackSetupSave } from './setupJourneyState.ts';
 import { state } from './state.ts';
@@ -47,30 +50,42 @@ const writeDrafts = (): void => {
   }
 };
 
-// The unsaved choice each charger's card last showed, and whether its
-// recommendation was dismissed then. A dismissal since means the owner
-// switched it off elsewhere after managing the charger.
-const shown = new Map<string, { selected: boolean; dismissed: boolean }>();
+// The unsaved choice each charger's card shows now, and its recommendation's
+// dismissal then. A dismissal since means the owner switched it off elsewhere
+// after managing the charger.
+const shown = new Map<string, { selected: boolean; dismissal: RecommendationDismissal }>();
+
+const readUnmanagedChoice = (
+  device: SettingsUiDeviceListItem,
+  canManage: boolean,
+  facts: ChargingBreaksFacts,
+): SetupChargingBreaks | null => {
+  if (!facts.quarterHourPrices) return null;
+  if (state.evChargingSessionSmoothingSettings[device.id] !== undefined) {
+    return { selected: true, savedWithManaged: false };
+  }
+  // Only a charger its card can manage gets a choice that Managed by PELS saves.
+  if (!canManage) return null;
+  const selected = readDrafts().get(device.id) ?? true;
+  shown.set(device.id, { selected, dismissal: readChargingBreaksDismissal(device.id) });
+  return { selected, savedWithManaged: true };
+};
 
 export const readSetupChargingBreaks = (
   device: SettingsUiDeviceListItem,
   canManage: boolean,
 ): SetupChargingBreaks | null => {
   const facts = readChargingBreaksFacts();
-  if (!device.isEvCharger || facts === null || !facts.quarterHourPrices
-    || !state.evChargingSessionSmoothingLoaded) return null;
-  const saved = state.evChargingSessionSmoothingSettings[device.id] !== undefined;
-  if (state.managedMap[device.id] === true) {
-    // The Charging card's own rule for showing the switch.
-    return saved || facts.smartTaskDeviceIds.has(device.id) ? { selected: saved, savedWithManaged: false } : null;
+  if (!device.isEvCharger || facts === null || !state.evChargingSessionSmoothingLoaded) return null;
+  if (state.managedMap[device.id] !== true) {
+    // A card that stops offering the unsaved choice no longer holds it.
+    shown.delete(device.id);
+    return readUnmanagedChoice(device, canManage, facts);
   }
-  if (saved) return { selected: true, savedWithManaged: false };
-  // Only a charger its card can manage gets a choice that Managed by PELS saves.
-  if (!canManage) return null;
-  const dismissed = readChargingBreaksDismissed(device.id);
-  const selected = readDrafts().get(device.id) ?? !dismissed;
-  shown.set(device.id, { selected, dismissed });
-  return { selected, savedWithManaged: true };
+  const saved = state.evChargingSessionSmoothingSettings[device.id] !== undefined;
+  // The Charging card's own rule for showing the switch.
+  if (!facts.quarterHourPrices || (!saved && !facts.smartTaskDeviceIds.has(device.id))) return null;
+  return { selected: saved, savedWithManaged: false };
 };
 
 /** The owner flipped the switch: a saved entry changes now, a new choice waits for Managed by PELS. */
@@ -87,13 +102,15 @@ export const changeSetupChargingBreaks = async (deviceId: string, selected: bool
 
 // Save the choice a card showed for each charger that has since become managed;
 // switched off, nothing is saved. `null` when there is nothing to save.
-const saveShownChoices = (): Promise<void> | null => {
+const saveShownChoices = (onlyDeviceId?: string): Promise<void> | null => {
   const saves: Promise<void>[] = [];
   for (const [deviceId, choice] of shown) {
-    if (state.managedMap[deviceId] !== true) continue;
+    if (onlyDeviceId !== undefined && deviceId !== onlyDeviceId) continue;
     shown.delete(deviceId);
+    // A charger still not managed gets its entry back when its card shows the choice again.
+    if (state.managedMap[deviceId] !== true) continue;
     if (readDrafts().delete(deviceId)) writeDrafts();
-    const declinedSince = !choice.dismissed && readChargingBreaksDismissed(deviceId);
+    const declinedSince = choice.dismissal === 'active' && readChargingBreaksDismissal(deviceId) === 'dismissed';
     if (choice.selected && !declinedSince && state.evChargingSessionSmoothingSettings[deviceId] === undefined) {
       saves.push(saveChargingBreaksEnabled(deviceId, true));
     }
@@ -118,9 +135,11 @@ export const settleSetupChargingBreaks = (onSaved: () => void): void => {
 
 /** Managed by PELS on a setup card: once it stuck, the card's choice is saved. */
 export const setManagedWithChargingBreaks = async (
+  deviceId: string,
   managed: boolean,
   setManaged: (managed: boolean) => Promise<void>,
 ): Promise<void> => {
   await setManaged(managed);
-  await saveShownChoices();
+  // Only this charger: another card's Managed write may still be pending.
+  if (state.managedMap[deviceId] === true) await saveShownChoices(deviceId);
 };

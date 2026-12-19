@@ -138,7 +138,7 @@ describe('Avoid charging breaks in setup', () => {
   it('saves the explicit opt-in through the Charging card write when the charger becomes managed', async () => {
     const { setup, state } = await load(QUARTER_HOUR);
     setup.readSetupChargingBreaks(charger(), true);
-    await setup.setManagedWithChargingBreaks(true, manage(state));
+    await setup.setManagedWithChargingBreaks(CHARGER, true, manage(state));
     expect(setSetting).toHaveBeenCalledOnce();
     expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, { [CHARGER]: true });
     expect(state.evChargingSessionSmoothingSettings).toEqual({ [CHARGER]: true });
@@ -151,7 +151,7 @@ describe('Avoid charging breaks in setup', () => {
     await setup.changeSetupChargingBreaks(CHARGER, false);
     const shown = setup.readSetupChargingBreaks(charger(), true);
     expect(shown).toEqual({ selected: false, savedWithManaged: true });
-    await setup.setManagedWithChargingBreaks(true, manage(state));
+    await setup.setManagedWithChargingBreaks(CHARGER, true, manage(state));
     expect(state.managedMap[CHARGER]).toBe(true);
     expect(setSetting).not.toHaveBeenCalled();
     expect(getSettingFresh).not.toHaveBeenCalled();
@@ -162,20 +162,21 @@ describe('Avoid charging breaks in setup', () => {
   it('saves nothing when Managed by PELS did not stick', async () => {
     const { setup, state } = await load(QUARTER_HOUR);
     setup.readSetupChargingBreaks(charger(), true);
-    await setup.setManagedWithChargingBreaks(true, manage(state, false));
+    await setup.setManagedWithChargingBreaks(CHARGER, true, manage(state, false));
     expect(setSetting).not.toHaveBeenCalled();
     // Turning Managed off saves nothing either.
     state.managedMap[CHARGER] = true;
-    await setup.setManagedWithChargingBreaks(false, manage(state));
+    await setup.setManagedWithChargingBreaks(CHARGER, false, manage(state));
     expect(setSetting).not.toHaveBeenCalled();
   });
 
   it('saves the shown choice when the charger is managed from another path', async () => {
     const { setup, state } = await load(QUARTER_HOUR);
     const onSaved = vi.fn();
-    setup.settleSetupChargingBreaks(onSaved);
-    setup.readSetupChargingBreaks(charger(), true);
-    setup.settleSetupChargingBreaks(onSaved);
+    // Each render of the device step settles, then reads the cards.
+    const renderStep = () => { setup.settleSetupChargingBreaks(onSaved); setup.readSetupChargingBreaks(charger(), true); };
+    renderStep();
+    renderStep();
     expect(onSaved).not.toHaveBeenCalled();
     // Managed by PELS from the charger's device page.
     state.managedMap[CHARGER] = true;
@@ -233,12 +234,24 @@ describe('Avoid charging breaks in setup', () => {
     expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: false, savedWithManaged: true });
   });
 
-  it('starts off for a charger whose recommendation was dismissed', async () => {
-    const { setup } = await load(QUARTER_HOUR);
-    dismissals.set(`charging-breaks:${CHARGER}`, 'dismissed');
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: false, savedWithManaged: true });
-    await setup.changeSetupChargingBreaks(CHARGER, true);
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: true, savedWithManaged: true });
+  it('drops the shown choice once the card stops offering it', async () => {
+    const { setup, state, facts } = await load(QUARTER_HOUR);
+    setup.readSetupChargingBreaks(charger(), true);
+    getPrices.mockResolvedValue({ priceTimeline: HOURLY });
+    await facts.loadChargingBreaksFacts();
+    expect(setup.readSetupChargingBreaks(charger(), true)).toBeNull();
+    state.managedMap[CHARGER] = true;
+    setup.settleSetupChargingBreaks(vi.fn());
+    await flush();
+    expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it('keeps a saved opt-in when its dismissal does not land', async () => {
+    const { setup } = await load(QUARTER_HOUR, { managed: true });
+    dismiss.mockResolvedValue(undefined); // The owner could not save it.
+    getSettingFresh.mockResolvedValue({ [CHARGER]: true });
+    await expect(setup.changeSetupChargingBreaks(CHARGER, false)).rejects.toThrow('could not be saved');
+    expect(setSetting).not.toHaveBeenCalled();
   });
 
   it('dismisses the recommendation when a saved opt-in is switched off', async () => {
