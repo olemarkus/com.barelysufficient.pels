@@ -1,5 +1,6 @@
 import type { ChargingAccessStatus, ChargingCurrentRead } from '../../../contracts/src/chargingControl.ts';
 import { chargingRecommendations } from './chargingRecommendations.ts';
+import { loadChargingBreaksFacts, readChargingBreaksStatus } from './chargingBreaksRecommendation.ts';
 import { isReportBackCardForUnroutedCharger, loadChargingSetup } from './chargingSetupFacts.ts';
 import type { SettingsUiDeviceDetailItem } from './deviceUtils.ts';
 import { resolveRefusedHomeyApiKeyRecommendations } from './homeyApiKeyRecommendation.ts';
@@ -24,7 +25,8 @@ export async function loadChargingRecommendations(onChange: () => void, force = 
   chargingReadAt = Date.now();
   const generation = ++chargingReadGeneration;
   try {
-    const { devices, access } = await loadChargingSetup();
+    // The charging-breaks card is a charger card too: its prices and Smart task chargers load beside.
+    const [{ devices, access }] = await Promise.all([loadChargingSetup(), loadChargingBreaksFacts()]);
     if (generation !== chargingReadGeneration) return;
     chargingStatus = 'resolved';
     currentChargingRead = { devices, access };
@@ -39,7 +41,10 @@ export async function loadChargingRecommendations(onChange: () => void, force = 
   }
 }
 
-export const chargingRecommendationStatus = () => needsChargingRead() ? chargingStatus : 'resolved';
+export const chargingRecommendationStatus = (): 'loading' | 'resolved' | 'unavailable' => {
+  if (!needsChargingRead()) return 'resolved';
+  return chargingStatus === 'resolved' ? readChargingBreaksStatus() : chargingStatus;
+};
 
 export const currentChargingAdvice = (managed: readonly SettingsUiDeviceDetailItem[]): SetupRecommendation[] => {
   const verified = chargingStatus === 'resolved' ? currentChargingRecommendations : [];

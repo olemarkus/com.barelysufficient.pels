@@ -10,7 +10,9 @@ import {
   SETTINGS_UI_RECOMMENDATION_CARS_PATH,
   SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH,
   SETTINGS_UI_REFRESH_FLOW_CONFLICTS_PATH,
+  SETTINGS_UI_SMART_TASK_DEVICES_PATH,
 } from '../../contracts/src/settingsUi/paths.ts';
+import type { PriceTimelineRead } from '../../contracts/src/priceTimeline.ts';
 
 const OTHER_MODULES_API_PATH = '/ui_hub_market';
 const callApi = vi.fn();
@@ -18,6 +20,8 @@ const historyApi = vi.fn();
 const chargingApi = vi.fn();
 const acknowledgeApi = vi.fn();
 const refreshFlowConflictsApi = vi.fn();
+const smartTaskDevicesApi = vi.fn();
+let priceTimeline: PriceTimelineRead = { state: 'unavailable', reason: 'no_prices' };
 const getSetting = vi.fn();
 const getSettingFresh = vi.fn();
 const setSetting = vi.fn();
@@ -42,6 +46,7 @@ vi.mock('../src/ui/homey.ts', async () => {
       if (args[1] === OTHER_MODULES_API_PATH) return Promise.resolve({ state: 'unavailable' });
       if (args[1] === SETTINGS_UI_DEFERRED_OBJECTIVE_HISTORY_PATH) return historyApi(...args);
       if (args[1] === SETTINGS_UI_REFRESH_FLOW_CONFLICTS_PATH) return refreshFlowConflictsApi(...args);
+      if (args[1] === SETTINGS_UI_SMART_TASK_DEVICES_PATH) return smartTaskDevicesApi(...args);
       return callApi(...args);
     },
     getSetting: (...args: unknown[]) => getSetting(...args),
@@ -67,6 +72,12 @@ vi.mock('../src/ui/setupPathFacts.ts', () => ({
   onSetupPathChange: () => undefined,
   readSetupMarket: () => ({ state: 'unavailable' }),
   readSetupPath: () => ({ state: 'complete' }),
+}));
+
+// The charging-breaks card reads only the price series from the prices payload.
+vi.mock('../src/ui/prices.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../src/ui/prices.ts')>(),
+  getPricesReadModel: async () => ({ priceTimeline }),
 }));
 
 vi.mock('../src/ui/setupPricesLoad.ts', () => ({
@@ -176,6 +187,9 @@ beforeEach(() => {
   historyApi.mockReset();
   historyApi.mockResolvedValue({ version: 1, entriesByDeviceId: {} });
   refreshFlowConflictsApi.mockReset();
+  smartTaskDevicesApi.mockReset();
+  smartTaskDevicesApi.mockResolvedValue({ state: 'ready', devices: [] });
+  priceTimeline = { state: 'unavailable', reason: 'no_prices' };
   refreshFlowConflictsApi.mockResolvedValue({ devices: [], evSocReporters: [], ignoredPowerUsageFlows: { state: 'none' } });
   getSettingFresh.mockResolvedValue(undefined);
   setSetting.mockResolvedValue(undefined);
@@ -613,6 +627,66 @@ describe('recommendation loading', () => {
         });
       });
       expect(document.getElementById('setup-recommendations-root')?.textContent).not.toContain('Dismissed');
+    } finally {
+      for (const [type, listener, options] of listeners.mock.calls) {
+        document.removeEventListener(type, listener, options);
+      }
+      listeners.mockRestore();
+    }
+  });
+
+  it('offers Avoid charging breaks on 15-minute prices, opens the switch and stays dismissed', async () => {
+    const charger = device({ id: 'charger-1', name: 'Garage charger', isEvCharger: true, deviceClass: 'evcharger' });
+    const recommendations = await loadSubject([charger]);
+    const { state } = await import('../src/ui/state.ts');
+    state.evChargingSessionSmoothingSettings = {};
+    state.evChargingSessionSmoothingLoaded = true;
+    priceTimeline = {
+      state: 'ready', priceUnit: 'kr/kWh', hasExportPrice: false,
+      lines: { average: 1, cheapAtOrBelow: 0.8, expensiveFrom: 1.2 },
+      periods: [0.9, 1.3].map((importPrice, index) => ({
+        startsAt: `2026-12-19T00:${String(index * 15).padStart(2, '0')}:00.000Z`,
+        durationMinutes: 15, importPrice, level: 'normal' as const,
+      })),
+    };
+    smartTaskDevicesApi.mockResolvedValue({ state: 'ready', devices: [{ deviceId: 'charger-1' }] });
+    getSetting.mockResolvedValue({});
+    getSettingFresh.mockResolvedValue({});
+    callApi.mockResolvedValue(resolvedCars());
+    const openDevice = vi.fn();
+    const listeners = vi.spyOn(document, 'addEventListener');
+    recommendations.initRecommendationSurfaces({ useQuarterHour: vi.fn().mockResolvedValue(undefined), openPanel: vi.fn(), openDevice });
+    try {
+      await recommendations.loadRecommendationData();
+      const page = () => document.getElementById('setup-recommendations-root')?.textContent ?? '';
+      expect(page()).toContain('Avoid charging breaks for Garage charger');
+      expect(page()).toContain('Charges in one go where possible instead of in many short sessions on 15-minute prices.');
+      const action = [...document.querySelectorAll('md-filled-tonal-button')]
+        .find((button) => button.textContent?.trim() === 'Review device');
+      action?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(openDevice).toHaveBeenCalledWith('charger-1', 'charging-breaks');
+      expect(setSetting).not.toHaveBeenCalled();
+
+      const dismiss = [...document.querySelectorAll('md-text-button')]
+        .find((button) => button.textContent?.trim() === 'Dismiss');
+      acknowledgeApi.mockResolvedValueOnce({ 'charging-breaks:charger-1': 1 });
+      dismiss?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await vi.waitFor(() => {
+        expect(acknowledgeApi).toHaveBeenCalledWith('POST', SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, {
+          id: 'charging-breaks:charger-1', expectedVersion: null, version: 1,
+        });
+      });
+      expect(document.getElementById('setup-recommendations-banner-root')?.textContent).toBe('');
+      // A later visit reads the saved dismissal and keeps it there.
+      getSetting.mockResolvedValue({ 'charging-breaks:charger-1': 1 });
+      await recommendations.loadRecommendationData();
+      expect(page()).toContain('Dismissed');
+      expect(document.getElementById('setup-recommendations-banner-root')?.textContent).toBe('');
+
+      // Turning it on removes the card.
+      state.evChargingSessionSmoothingSettings = { 'charger-1': true };
+      recommendations.refreshRecommendationSurfaces();
+      expect(page()).not.toContain('Avoid charging breaks for Garage charger');
     } finally {
       for (const [type, listener, options] of listeners.mock.calls) {
         document.removeEventListener(type, listener, options);

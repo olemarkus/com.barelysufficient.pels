@@ -67,7 +67,7 @@ import {
 } from './steppedLoadDraft.ts';
 import { loadEvBoostSettings } from './evBoost.ts';
 import { resetEvSmartTaskSettings } from './evSmartTaskSettings.ts';
-import { loadEvChargingSessionSmoothingSettings } from './evChargingSessionSmoothing.ts';
+import { loadEvChargingSessionSmoothingSettings, requestChargingBreaksFocus } from './evChargingSessionSmoothing.ts';
 import { loadEvChargeTargetSettings } from './evChargeTarget.ts';
 import {
   initChargingCardHandlers,
@@ -443,7 +443,9 @@ export {
 /** Open a device's page and land on the setting a deep link names. */
 export const openDeviceDetailAt = (deviceId: string, focus: DeviceDetailFocus): void => {
   openDeviceDetail(deviceId);
-  if (currentDetailDeviceId === deviceId) revealDeviceDetailFocus(focus);
+  if (currentDetailDeviceId !== deviceId) return;
+  if (focus === 'charging-breaks') requestChargingBreaksFocus(deviceId);
+  else revealDeviceDetailFocus(focus);
 };
 
 export const initDeviceDetailHandlers = () => {
