@@ -1,6 +1,6 @@
-import { getZonedParts, type Hour } from '../../packages/shared-domain/src/utils/dateUtils';
+import { getStartOfDayInTimeZone, getZonedParts, type Hour } from '../../packages/shared-domain/src/utils/dateUtils';
 import type {
-  DeviceHourlyEnergyRead, DeviceHourlyEnergySource, LearnedHourEnergy,
+  DeviceHourlyEnergyRead, DeviceHourlyEnergySource, LearnedDayEnergy, LearnedHourEnergy,
 } from '../ports/deviceHourlyEnergy';
 import type { HomeTrackerPersistence } from './homeTrackerPersistence';
 import { HOURLY_RETENTION_DAYS } from './tracker';
@@ -15,18 +15,35 @@ export const MIN_OBSERVED_HOURS_PER_LOCAL_HOUR = 7;
 
 const UNAVAILABLE: DeviceHourlyEnergyRead = { kind: 'unavailable' };
 
-/** The local hour of the day a UTC hour starts in. */
-export type LocalHourOf = (hourStartMs: number) => Hour;
+const HOURS_PER_DAY = 24;
 
-/** Local hours in `timeZone`, each UTC hour resolved once. */
-export function memoizedLocalHours(timeZone: string): LocalHourOf {
+/** The home's local hours and days. */
+export type LocalCalendar = {
+  /** The local hour of the day a UTC hour starts in. */
+  hourOf(hourStartMs: number): Hour;
+  /** The start of the local day an instant falls in, ms. */
+  dayStartAt(atMs: number): number;
+};
+
+/** Local hours and days in `timeZone`, each instant resolved once. */
+export function memoizedLocalCalendar(timeZone: string): LocalCalendar {
   const hours = new Map<number, Hour>();
-  return (hourStartMs) => {
-    const known = hours.get(hourStartMs);
-    if (known !== undefined) return known;
-    const hour = getZonedParts(new Date(hourStartMs), timeZone).hour;
-    hours.set(hourStartMs, hour);
-    return hour;
+  const dayStarts = new Map<number, number>();
+  return {
+    hourOf: (hourStartMs) => {
+      const known = hours.get(hourStartMs);
+      if (known !== undefined) return known;
+      const hour = getZonedParts(new Date(hourStartMs), timeZone).hour;
+      hours.set(hourStartMs, hour);
+      return hour;
+    },
+    dayStartAt: (atMs) => {
+      const known = dayStarts.get(atMs);
+      if (known !== undefined) return known;
+      const dayStartMs = getStartOfDayInTimeZone(new Date(atMs), timeZone);
+      dayStarts.set(atMs, dayStartMs);
+      return dayStartMs;
+    },
   };
 }
 
@@ -37,21 +54,28 @@ export function memoizedLocalHours(timeZone: string): LocalHourOf {
  * every hour the device was metered in, 0 kWh included, and none for an hour it
  * was not, so the mean is the device's expected draw while it is metered. Local
  * hours follow the time zone, so a DST day adds or drops one sample of an hour.
+ *
+ * Its day is the sum of the local hours' means, so it needs every local hour to
+ * have enough history by the same rule, and what the device drew in the complete
+ * hours of today so far.
  */
 export function resolveDeviceHourlyEnergy(
   hours: Readonly<Record<string, number>> | undefined,
-  localHourOf: LocalHourOf,
+  calendar: LocalCalendar,
   nowMs: number,
 ): Exclude<DeviceHourlyEnergyRead, { kind: 'unavailable' }> {
   const currentHourStartMs = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
   const windowStartMs = currentHourStartMs - HOURLY_RETENTION_DAYS * 24 * HOUR_MS;
+  const todayStartMs = calendar.dayStartAt(nowMs);
   const sums = new Map<Hour, { kWh: number; hours: number }>();
+  let todayKWh = 0;
   for (const [key, kWh] of Object.entries(hours ?? {})) {
     const startMs = Date.parse(key);
     if (!(startMs >= windowStartMs && startMs < currentHourStartMs)) continue;
-    const hour = localHourOf(startMs);
+    const hour = calendar.hourOf(startMs);
     const sum = sums.get(hour);
     sums.set(hour, { kWh: (sum?.kWh ?? 0) + Math.max(0, kWh), hours: (sum?.hours ?? 0) + 1 });
+    if (startMs >= todayStartMs) todayKWh += Math.max(0, kWh);
   }
   const learned = new Map<Hour, LearnedHourEnergy>();
   for (const [hour, sum] of sums) {
@@ -59,11 +83,17 @@ export function resolveDeviceHourlyEnergy(
     learned.set(hour, { meanKWh: sum.kWh / sum.hours, observedHours: sum.hours });
   }
   if (learned.size === 0) return { kind: 'insufficient_history' };
+  const day: LearnedDayEnergy | undefined = learned.size < HOURS_PER_DAY ? undefined : {
+    meanKWh: [...learned.values()].reduce((total, { meanKWh }) => total + meanKWh, 0),
+    todayKWh,
+    dayStartAt: calendar.dayStartAt,
+  };
   // The UTC hour an instant falls in is named by the local hour it starts in,
   // as its history was, which matters only where the offset is not whole hours.
   return {
     kind: 'learned',
-    hourAt: (atMs) => learned.get(localHourOf(Math.floor(atMs / HOUR_MS) * HOUR_MS)),
+    hourAt: (atMs) => learned.get(calendar.hourOf(Math.floor(atMs / HOUR_MS) * HOUR_MS)),
+    day,
   };
 }
 
@@ -71,12 +101,12 @@ export function resolveDeviceHourlyEnergy(
  * The Main home's per-device hourly energy for forecasting. A result changes
  * only when an hour closes, the time zone changes or the history is replaced,
  * so each device's result is kept until then: at most one per device, and the
- * local hours they share are resolved once.
+ * local hours and days they share are resolved once.
  */
 export class DeviceHourlyEnergyHistory implements DeviceHourlyEnergySource {
   private cacheKey: string | undefined;
   private readonly cache = new Map<string, DeviceHourlyEnergyRead>();
-  private localHourOf: LocalHourOf | undefined;
+  private calendar: LocalCalendar | undefined;
 
   constructor(
     private readonly tracker: Pick<HomeTrackerPersistence, 'getState' | 'getHistoryRevision' | 'isHistoryRead'>,
@@ -87,14 +117,14 @@ export class DeviceHourlyEnergyHistory implements DeviceHourlyEnergySource {
     if (!this.tracker.isHistoryRead()) return UNAVAILABLE;
     const timeZone = this.getTimeZone();
     const key = `${Math.floor(nowMs / HOUR_MS)}|${timeZone}|${this.tracker.getHistoryRevision()}`;
-    if (key !== this.cacheKey || this.localHourOf === undefined) {
+    if (key !== this.cacheKey || this.calendar === undefined) {
       this.cache.clear();
       this.cacheKey = key;
-      this.localHourOf = memoizedLocalHours(timeZone);
+      this.calendar = memoizedLocalCalendar(timeZone);
     }
     const cached = this.cache.get(deviceId);
     if (cached !== undefined) return cached;
-    const read = resolveDeviceHourlyEnergy(this.tracker.getState().deviceBuckets?.[deviceId], this.localHourOf, nowMs);
+    const read = resolveDeviceHourlyEnergy(this.tracker.getState().deviceBuckets?.[deviceId], this.calendar, nowMs);
     this.cache.set(deviceId, read);
     return read;
   }

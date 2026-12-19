@@ -3,7 +3,7 @@ import { DeviceControlSettings } from '../../lib/device/deviceControlSettings';
 import type { DeviceTargetPowerConfigsWithReachability } from '../../lib/device/targetPowerReachability';
 import type { DeviceStartPolicy } from '../../packages/shared-domain/src/settings/deviceStartPolicy';
 import type { DevicePhaseConnection } from '../../packages/shared-domain/src/settings/devicePhaseConnections';
-import type { DevicePowerControlModes } from '../../packages/contracts/src/types';
+import type { DevicePowerControlModes, EvChargeTargetSettings } from '../../packages/contracts/src/types';
 import {
   CONTROLLABLE_DEVICES,
   DEVICE_PHASE_CONNECTIONS,
@@ -11,6 +11,7 @@ import {
   DEVICE_TARGET_POWER_CONFIGS,
   DEVICE_POWER_CONTROL_MODES,
   DEVICE_TARGET_POWER_REACHABILITY,
+  EV_CHARGE_TARGET_SETTINGS,
   MANAGED_DEVICES,
   LAST_RESORT_DEVICES,
   TEMPERATURE_CONTROL_DISABLED_DEVICES,
@@ -25,6 +26,7 @@ type DeviceControlSettingsFixture = {
   phaseConnections?: Record<string, DevicePhaseConnection>;
   deviceTargetPowerConfigs?: DeviceTargetPowerConfigsWithReachability;
   devicePowerControlModes?: DevicePowerControlModes;
+  evChargeTargets?: EvChargeTargetSettings;
 };
 
 /**
@@ -40,6 +42,7 @@ export const deviceControlSettingsFixture = (maps: DeviceControlSettingsFixture 
   if (maps.deviceStartPolicies) values.set(DEVICE_START_POLICIES, maps.deviceStartPolicies);
   if (maps.phaseConnections) values.set(DEVICE_PHASE_CONNECTIONS, maps.phaseConnections);
   if (maps.devicePowerControlModes) values.set(DEVICE_POWER_CONTROL_MODES, maps.devicePowerControlModes);
+  if (maps.evChargeTargets) values.set(EV_CHARGE_TARGET_SETTINGS, maps.evChargeTargets);
   if (maps.deviceTargetPowerConfigs) {
     // Stored as the settings UI and the probe store them: the candidate configs
     // and the runtime-owned reachability under their own keys.

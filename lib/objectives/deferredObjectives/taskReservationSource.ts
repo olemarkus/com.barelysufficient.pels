@@ -63,7 +63,8 @@ function readTaskReservations(
   return {
     kind: 'ready', taskDeadlineMsByDeviceId,
     // Economic energy uses the original coverage. Admission uses the projected draw windows.
-    energy: bookings.flatMap((booking) => remainingEnergySegments(booking, nowMs)),
+    energy: bookings.flatMap((booking) => remainingEnergySegments(booking, nowMs)
+      .map(({ startMs, endMs, plannedKWh }) => ({ deviceId, startMs, endMs, plannedKWh }))),
     admission: admission.flatMap((reservation) => remainingEnergySegments(reservation, nowMs)
       .map(({ startMs, endMs }) => ({ startMs, endMs, admissionPowerKw: reservation.admissionPowerKw }))),
   };

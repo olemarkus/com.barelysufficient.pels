@@ -5,6 +5,7 @@ import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
 import { taskPlanningPowerLimits } from './taskCapacityContext';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { collectBudgetOverlays } from './taskBudgetOverlay';
+import { resolveUsableEvBatteryKWh } from './evChargeEnergy';
 import type { TaskAllocationRoster } from './taskAllocationRoster';
 import type { TaskEvaluationSnapshot, TaskEvaluationSource } from './taskEvaluationCoordinator';
 
@@ -32,9 +33,9 @@ export const captureTaskInputs = (
   const futureDevices = withPermittedChargingEnvelopes(devices, envelopes);
   const objectiveDevices = resolveObjectiveDeviceInputs(futureDevices, source.getThermalDirection).map((device) => {
     if (!device.isEvCharger) return device;
-    const carId = device.associatedCar?.carId;
-    const carCapacity = carId === undefined ? undefined : source.evSmartTaskSettings(carId)?.usableBatteryKWh;
-    const usableEvBatteryKWh = carCapacity ?? source.evSmartTaskSettings(device.id)?.usableBatteryKWh;
+    const usableEvBatteryKWh = resolveUsableEvBatteryKWh(
+      source.evSmartTaskSettings, device.id, device.associatedCar?.carId ?? null,
+    );
     return {
       ...device,
       ...(usableEvBatteryKWh === undefined ? {} : { usableEvBatteryKWh }),
