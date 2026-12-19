@@ -4,7 +4,7 @@ import type { PriceTimelineRead } from '../../../contracts/src/priceTimeline.ts'
 import { currentPricePeriod } from './livePriceSignals.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
 import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/continuousBatteryPlan.ts';
-import type { CapacityScalarSettings } from '../../../contracts/src/capacitySettings.ts';
+import type { CapacityScalarSettings, MainFuse } from '../../../contracts/src/capacitySettings.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import type { SettingsUiHubMarketRead } from '../../../contracts/src/settingsUi/webApp.ts';
 import {
@@ -54,7 +54,7 @@ type SetupFactsRead<T> =
 
 let power: SetupFactsRead<SetupPowerReadings> = { state: 'loading' };
 let hardCap: SetupFactsRead<SetupHardCap> = { state: 'loading' };
-let mainFuseOn: boolean | null = null;
+let mainFuse: MainFuse | null = null;
 let peakHoursTariffAvailable = false;
 let swedishCatalogueUnavailable = false;
 // Not part of the `loading` gate: `unavailable` is the market-neutral copy, which
@@ -175,13 +175,13 @@ export const canStartPriceOnlyDuringSetup = (): boolean => (
   state.dryRun && state.devicesLoaded && power.state === 'ready' && power.value.state === 'never'
   && !state.latestDevices.some((device) => resolveManagedState(device.id))
   && hardCap.state === 'ready' && (hardCap.value.state === 'unset' || hardCap.value.state === 'disabled')
-  && mainFuseOn === false && prices.state === 'ready' && prices.value.budgetEnabled === false
+  && mainFuse?.kind === 'off' && prices.state === 'ready' && prices.value.budgetEnabled === false
 );
 
 export const readSetupMarket = (): SettingsUiHubMarketRead => market;
 
-export const publishSetupMainFuse = (enabled: boolean): void => {
-  mainFuseOn = enabled;
+export const publishSetupMainFuse = (fuse: MainFuse): void => {
+  mainFuse = fuse;
   notify();
 };
 
@@ -350,7 +350,7 @@ const readSetupFacts = (): SetupFactsRead<SetupPathFacts> => {
   return { state: 'ready', value: {
     power: power.value,
     hardCap: hardCap.value,
-    mainFuseOn,
+    mainFuse,
     market,
     actionableDeviceCount: actionableIds.length,
     unchosenBesideBatteryCount: countUnchosenBesideBattery(knownIds, actionableIds),

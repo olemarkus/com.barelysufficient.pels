@@ -44,6 +44,28 @@ describe('main fuse controls', () => {
     expect(autoSave).toHaveBeenCalledTimes(3);
   });
 
+  it('turns the fuse on from setup and focuses the size field, saving only a kept size', async () => {
+    const { autoSave, enabled, amps, controls } = await load();
+    enabled.selected = false;
+    controls.refreshMainFuseControls();
+    const fields = document.getElementById('settings-main-fuse-fields')!;
+    expect(fields.hidden).toBe(true);
+    const scrolled = vi.fn();
+    amps.scrollIntoView = scrolled;
+    controls.turnOnMainFuse();
+    expect(enabled.selected).toBe(true);
+    expect(fields.hidden).toBe(false);
+    expect(document.activeElement).toBe(amps);
+    expect(scrolled).toHaveBeenCalledWith({ block: 'center' });
+    expect(autoSave).not.toHaveBeenCalled();
+
+    enabled.selected = false;
+    amps.value = '20';
+    controls.turnOnMainFuse();
+    expect(autoSave).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(amps);
+  });
+
   it('shows the range and does not save an invalid size', async () => {
     const { autoSave, amps, hint } = await load();
     amps.value = '999';
@@ -54,11 +76,11 @@ describe('main fuse controls', () => {
     expect(hint.hidden).toBe(true);
   });
 
-  it('states the per-phase level with the total', async () => {
+  it('states the total with the per-phase level', async () => {
     const { amps, hint, controls } = await load();
     amps.value = '25';
     controls.refreshMainFuseControls();
-    expect(hint.textContent).toBe('PELS starts reducing loads near 5.5 kW per phase (16.4 kW in total).');
+    expect(hint.textContent).toBe('PELS starts reducing loads near 16.4 kW for your home (5.5 kW per phase).');
     await flush();
     expect(document.getElementById('settings-main-fuse-phase-source')?.hidden).toBe(true);
   });
@@ -85,7 +107,7 @@ describe('main fuse form sync', () => {
     amps.value = '25';
     controls.refreshMainFuseControls();
     await flush();
-    expect(hint.textContent).toContain('near 5.2 kW per phase');
+    expect(hint.textContent).toContain('(5.2 kW per phase)');
   });
 
   it('shows the stored size while the fuse is off', async () => {

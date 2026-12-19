@@ -693,16 +693,16 @@
           <md-switch aria-label="Main fuse" id="settings-main-fuse-enabled"></md-switch>
           <span class="md-switch-row__content">
             <span class="md-switch-row__label pels-text-settings-label" id="settings-main-fuse-enabled-label">Main fuse</span>
-            <small class="field__hint">Reduce flexible loads before the home reaches what your main fuse carries.</small>
+            <small class="field__hint">Lower or pause managed devices before the home reaches what your main fuse carries.</small>
           </span>
         </label>
         <div id="settings-main-fuse-fields" class="form-grid" hidden>
           <div class="field">
             <span class="field__label pels-text-settings-label" id="settings-main-fuse-supply-label">Connection</span>
             <md-filled-select id="settings-main-fuse-supply" name="settings_main_fuse_supply" aria-label="Connection">
-              <md-select-option value="three_phase_neutral" selected><div slot="headline">Three phases with neutral (like 3x25 A, 400 V)</div></md-select-option>
-              <md-select-option value="three_phase_no_neutral"><div slot="headline">Three phases without neutral (like 3x25 A, 230 V)</div></md-select-option>
-              <md-select-option value="one_phase"><div slot="headline">One phase (like 1x35 A)</div></md-select-option>
+              <md-select-option value="three_phase_neutral" selected><div slot="headline">Three phases with neutral (like 3×25 A, 400 V)</div></md-select-option>
+              <md-select-option value="three_phase_no_neutral"><div slot="headline">Three phases without neutral (like 3×25 A, 230 V)</div></md-select-option>
+              <md-select-option value="one_phase"><div slot="headline">One phase (like 1×35 A)</div></md-select-option>
             </md-filled-select>
           </div>
           <div class="field">
@@ -825,7 +825,6 @@
           <strong class="settings-result__value" id="settings-capacity-reaction">&mdash;</strong>
           <span class="settings-result__note" id="settings-capacity-reaction-note">The threshold starts at your target minus the safety margin and adjusts as the period progresses.</span>
         </div>
-        </div>
         <div class="settings-result" id="settings-capacity-monthly-peak" role="group" aria-labelledby="settings-capacity-monthly-peak-label" hidden>
           <span class="settings-result__label" id="settings-capacity-monthly-peak-label">Highest completed quarter this month</span>
           <strong class="settings-result__value" id="settings-capacity-monthly-peak-value">Peak unavailable</strong>
@@ -834,7 +833,8 @@
           <span class="settings-result__note" id="settings-capacity-monthly-peak-state" hidden></span>
         </div>
         <!-- Offered with the 15-minute period only, like the readout above
-             (powerLimitControls.ts syncCapacityLimitControls). Same words as
+             (powerLimitControls.ts syncCapacityLimitControls), and only with
+             Peak demand target on, inside its fields. Same words as
              FOLLOW_MONTH_PEAK_LABEL / _HINT in homeLimitsCopy.ts. -->
         <label class="md-switch-row" id="settings-capacity-follow-month-peak-row" hidden>
           <md-switch aria-label="Follow this month’s peak" id="settings-capacity-follow-month-peak"></md-switch>
@@ -843,6 +843,7 @@
             <small class="field__hint">When this month’s highest completed quarter is above the peak demand target, PELS uses that peak, minus the safety margin, until the month ends. Your grid tariff already counts that peak.</small>
           </span>
         </label>
+        </div>
       </form>
       <!-- App-GLOBAL settings, deliberately outside the Main-home cap form:
            neither `power_source` nor the whole-home meter is home-scoped, so

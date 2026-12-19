@@ -8,15 +8,13 @@ export const formatMeterReading = (kw: number, atMs: number): string => (
   `${Number(kw.toFixed(2))} kW · Updated ${formatSampleTime(atMs)}`
 );
 
-const MAIN_FUSE_OFFER = 'Optional. Set your main fuse to protect each phase. '
-  + 'One phase can overload even when solar on another offsets its draw.';
-
-export const formatOptionalMainFuseDetail = (load: SettingsUiPhaseLoad, nowMs: number): string => {
-  if (load.state !== 'none' || load.measuredCurrent === undefined) return MAIN_FUSE_OFFER;
+/** The market's optional Main fuse offer, with the meter's highest phase current while that reading is fresh. */
+export const formatOptionalMainFuseDetail = (offer: string, load: SettingsUiPhaseLoad, nowMs: number): string => {
+  if (load.state !== 'none' || load.measuredCurrent === undefined) return offer;
   const sample = load.measuredCurrent;
   const ageMs = nowMs - sample.atMs;
-  if (ageMs < 0 || ageMs > 30_000) return MAIN_FUSE_OFFER;
+  if (ageMs < 0 || ageMs > 30_000) return offer;
   const amps = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(sample.amps);
-  return `${MAIN_FUSE_OFFER} Your meter reports three phases. Confirm your connection type. `
+  return `${offer} Your meter reports three phases. Confirm your connection type. `
     + `At ${formatSampleTime(sample.atMs)}, ${sample.phase} had the highest measured current (${amps} A).`;
 };

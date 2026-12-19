@@ -30,13 +30,16 @@ import {
   isSetupDeviceLimitable,
 } from './setupPathFacts.ts';
 import { resolveSetupPriorityFraming, setupPriorityDetail, setupPriorityTitle } from './setupPriorityStep.ts';
-import { isMainFuseMarket, nextSetupStep, type SetupStep, type SetupPath } from './setupPathModel.ts';
+import {
+  isMainFuseMarket, nextSetupStep, resolveOptionalMainFuseOffer, type SetupStep, type SetupPath,
+} from './setupPathModel.ts';
 import {
   currentSetupJourney, setupSavePending, waitForSetupSaves, type SetupJourneyStep,
   acknowledgeSetupSaveFailures, TARIFF_DRAFT_ERROR,
 } from './setupJourneyState.ts';
 import {
   REVIEW_DEVICE_NO_JOB, SetupJourneyHeader, SetupReview, type SetupReviewDevice, type SetupJourneyHeaderProps,
+  type SetupMainFuseOffer,
 } from './views/SetupJourney.tsx';
 import { renderDevices } from './devices.ts';
 import { refreshDevicesForUi } from './uiRefreshTasks.ts';
@@ -48,6 +51,7 @@ import {
 } from './capacity.ts';
 import { flushDebouncedSettingSaves } from './utils.ts';
 import { offersPeakHoursSetup, resolveHardCapHeaderChoice } from './setupLimitsActions.ts';
+import { turnOnMainFuse } from './mainFuseControls.ts';
 import { resolveSolarSetupAction, retrySetupDeviceReads } from './setupDevices.ts';
 import { getPowerReadModel } from './power.ts';
 import { formatMeterReading, formatOptionalMainFuseDetail } from './setupPowerCopy.ts';
@@ -319,8 +323,19 @@ const headerDetail = (step: SetupJourneyStep, fact: SetupStep | undefined): stri
   return fact?.detail ?? null;
 };
 
-const optionalMainFuseDetail = (step: SetupJourneyStep, path: SetupPath | null): string | null => (
-  step === 'hardCap' && path?.offersMainFuse ? formatOptionalMainFuseDetail(setupPhaseLoad, Date.now()) : null
+// The optional Main fuse visit. A tariff with peak hours keeps its own detail;
+// the fuse offer is a line of its own below it.
+const readMainFuseOffer = (step: SetupJourneyStep, path: SetupPath | null): SetupMainFuseOffer | null => {
+  if (step !== 'hardCap' || !path?.offersMainFuse) return null;
+  const lead = resolveOptionalMainFuseOffer(readSetupMarket(), path);
+  return { text: formatOptionalMainFuseDetail(lead, setupPhaseLoad, Date.now()), onSet: turnOnMainFuse };
+};
+
+// The plain optional visit says only its offer; beside peak hours the step's detail stays above it.
+const mainFuseVisitDetail = (
+  step: SetupJourneyStep, path: SetupPath | null, fact: SetupStep | undefined,
+): string | null => (
+  step === 'hardCap' && path?.offersMainFuse && !path.offersPeakHours ? null : headerDetail(step, fact)
 );
 
 // Dutch and French households pay by connection or subscription size, so the
@@ -384,11 +399,13 @@ const headerProps = (step: SetupJourneyStep, path: SetupPath | null): SetupJourn
   const market = readSetupMarket();
   const hardCapChoice = resolveHardCapHeaderChoice(step, fact, market);
   const peakHoursSetupAction = readPeakHoursSetupAction(step, path);
+  const mainFuseOffer = readMainFuseOffer(step, path);
   return {
     onReviewBatterySetup: readReviewBatterySetupAction(step),
     title: headerTitle(step),
     progress: headerProgress(step, path),
-    detail: hardCapChoice?.detail ?? optionalMainFuseDetail(step, path) ?? headerDetail(step, fact),
+    detail: hardCapChoice?.detail ?? mainFuseVisitDetail(step, path, fact),
+    mainFuseOffer,
     busy: actionBusy || setupSavePending(),
     // The optional page never holds the journey back.
     canContinue: canContinueSetup(step, fact),

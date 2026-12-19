@@ -241,6 +241,12 @@ export type SetupHardCapChoice = {
   onChange: () => void;
 };
 
+/** The optional Main fuse visit's offer and the action that switches the fuse on. */
+export type SetupMainFuseOffer = {
+  text: string;
+  onSet: () => void;
+};
+
 export type SetupJourneyHeaderProps = {
   title: string;
   /** The required steps done; `null` on the optional page, which is not one of them. */
@@ -264,6 +270,7 @@ export type SetupJourneyHeaderProps = {
   onCapacityOff: () => void;
   onEnablePeakHours: (() => void) | null;
   hardCapChoice: SetupHardCapChoice | null;
+  mainFuseOffer: SetupMainFuseOffer | null;
   /** The setup step still open when the simulation banner sent someone here; `null` hides the way out. */
   simulationExitStep: string | null;
   onOpenSimulation: () => void;
@@ -296,6 +303,7 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
       {props.progress !== null && <span class="plan-chip plan-chip--muted">{props.progress}</span>}
     </div>
     {props.detail && <p class="pels-card-supporting">{props.detail}</p>}
+    {props.mainFuseOffer && <p class="pels-card-supporting" data-setup-main-fuse-offer>{props.mainFuseOffer.text}</p>}
     {/* Tonal, not text: while it shows, Continue is disabled, so this is the
         step's next action and must not read as a peer of Back to setup. */}
     {props.capacityOffAction && (
@@ -339,6 +347,15 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
       </MdTextButton>
     </div>}
     {props.journeyActions && <SetupJourneyActions {...props} />}
+    {/* Tonal, on its own row below the step's actions and any peak action:
+        setting the fuse is the visit's offer, and Continue still skips it. */}
+    {props.mainFuseOffer && (
+      <div class="setup-recommendation-card__actions">
+        <MdFilledTonalButton type="button" disabled={props.busy} onClick={props.mainFuseOffer.onSet}>
+          Set main fuse
+        </MdFilledTonalButton>
+      </div>
+    )}
   </section>
 );
 

@@ -2835,8 +2835,22 @@ settings. No tour-completed flag is persisted.
   runs the capacity limit on a built-in 10 kW. A new install starts with
   Peak demand target off outside Norway and Belgium (owner ruling 2026-10-29: on by
   default only where households pay for measured peaks), so its step is already
-  done as `Power limits off`. A saved peak demand target, a saved grid import limit, or an
-  explicit choice to disable both completes that step.
+  done as `Power limits off`, or `Main fuse 3×20 A` once Main fuse is on. A saved
+  peak demand target, a saved grid import limit, or an explicit choice to disable
+  both completes that step. Wherever Peak demand target starts off, setup offers
+  Main fuse once on Limits before the review: `Set your main fuse so PELS can keep
+  charging and heating at the same time from tripping it. PELS lowers or pauses
+  managed devices to stay under it.`, with a tonal `Set main fuse` on its own row below the step's
+  actions; `Continue` skips it. Beside a tariff with peak hours the offer is its
+  own line under the peak hours text, and `Set main fuse` sits below `Turn on Peak
+  demand target`: `You can also set your main fuse so PELS keeps your home under it
+  by lowering or pausing managed devices.` Every market gets the same lead and
+  action; France adds `Enter it as your subscribed power in kVA.` Fuse protection
+  is best effort from meter readings, so the offer never promises the fuse cannot
+  trip. With both limits off and no fuse, the Limits step's fact reads
+  `Power limits off. Set your main fuse so PELS can keep charging and heating from
+  tripping it.` before the measured-peak offer. Fuse sizes use the multiplication
+  sign: `3×25 A`, `1×35 A`.
 - **`Prices` appears once something uses prices** (owner ruling 2026-10-11).
   It stays open while PELS prices with a source the owner never chose, a source
   with no prices, or a Norway setting the owner never chose. Its detail names
@@ -2869,7 +2883,9 @@ settings. No tour-completed flag is persisted.
 - The Limits detail names each enabled limit. For example,
   `Peak demand target · 8 kW hourly average, 0.4 kW safety margin`. It shows the
   grid import limit first when enabled and names the running default until the
-  owner confirms a target.
+  owner confirms a target. With Main fuse on it names the fuse last, by its size
+  as Limits & safety takes it: `7 kW grid import limit, main fuse 3×20 A`, or
+  `Main fuse 1×25 A` alone; a French subscription reads in kVA (`Main fuse 9 kVA`).
 - Ask about **measured hourly or 15-minute average grid import**, not whether
   the owner has a “capacity tariff”. Connection-capacity charges use that name
   too. `Grid import limit` stays a separate choice. Norway is not asked: every

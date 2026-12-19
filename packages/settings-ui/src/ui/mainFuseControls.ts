@@ -26,6 +26,7 @@ import { showToastError } from './toast.ts';
 import {
   MAIN_FUSE_ENTRY_UNIT_KEY,
   formatMainFuseAmps,
+  formatMainFuseName,
   mainFuseAmpsFromKva,
   mainFuseKva,
   mainFuseKvaSteps,
@@ -36,7 +37,7 @@ import {
 
 import { bindMainFusePhaseSource, syncMainFusePhaseSource } from './mainFusePhaseSource.ts';
 
-const FUSE_SIZE_PROMPT = 'Use the number on your connection, like the 25 in 3x25 A or the 35 in 1x35 A.';
+const FUSE_SIZE_PROMPT = 'Use the number on your connection, like the 25 in 3×25 A or the 35 in 1×35 A.';
 const FUSE_SIZE_ERROR = 'Enter a size from 6 to 250 A.';
 const KVA_PROMPT = 'The subscribed power in your electricity contract. It is on your bill and your meter.';
 const KVA_NOT_SET = '';
@@ -99,17 +100,13 @@ const formatFuseHint = (fuse: OnFuse): string => {
   const totalKw = gridImportTargetKw(mainFuseTotalKw(fuse)).toFixed(1);
   if (fuse.supply !== 'three_phase_neutral') return `PELS starts reducing loads near ${totalKw} kW.`;
   const phaseKw = mainFusePhaseTargetKw(fuse.amps, !phasesPowerOnly).toFixed(1);
-  return `PELS starts reducing loads near ${phaseKw} kW per phase (${totalKw} kW in total).`;
+  return `PELS starts reducing loads near ${totalKw} kW for your home (${phaseKw} kW per phase).`;
 };
-
-const formatFuseName = (fuse: OnFuse): string => (
-  `${fuse.supply === 'one_phase' ? '1' : '3'}x${formatMainFuseAmps(fuse.amps)} A`
-);
 
 // A stored fuse that is no subscription: say what it is and that it still holds.
 const formatUnpickedKvaHint = (fuse: MainFuse | null): string => {
   if (fuse?.kind !== 'on') return KVA_PROMPT;
-  return `Your fuse, ${formatFuseName(fuse)}, is about ${mainFuseKva(fuse).toFixed(1)} kVA. `
+  return `Your fuse, ${formatMainFuseName(fuse)}, is about ${mainFuseKva(fuse).toFixed(1)} kVA. `
     + `PELS keeps using it until you pick your subscribed power. ${formatFuseHint(fuse)}`;
 };
 
@@ -216,26 +213,45 @@ const loadStoredUnit = async (): Promise<void> => {
   refreshMainFuseControls();
 };
 
-/** Saved like the other limits: the moment the form holds a fuse PELS can use. */
+// The field that takes the fuse size in the unit the form shows.
+const sizeField = () => (resolveUnit() === 'kva' ? settingsMainFuseKvaSelect : settingsMainFuseAmpsInput);
+
+// Saved like the other limits: the moment the form holds a fuse PELS can use.
+const refreshAndSave = (autoSave: () => Promise<void>): void => {
+  refreshMainFuseControls();
+  if (readFormFuse() === null) {
+    sizeField()?.focus();
+    return;
+  }
+  void autoSave();
+};
+
+/**
+ * Switch Main fuse on as a tap on the switch does, so every listener on the form
+ * hears it, then bring the size field into view and focus it: a kept size saves
+ * at once, and otherwise the field waits for one.
+ */
+export const turnOnMainFuse = (): void => {
+  if (!settingsMainFuseEnabledInput) return;
+  settingsMainFuseEnabledInput.selected = true;
+  settingsMainFuseEnabledInput.dispatchEvent(new Event('change', { bubbles: true }));
+  const field = sizeField();
+  field?.scrollIntoView({ block: 'center' });
+  field?.focus({ preventScroll: true });
+};
+
 export const bindMainFuseControls = (autoSave: () => Promise<void>): void => {
   bindMainFusePhaseSource();
-  const refreshAndSave = (): void => {
-    refreshMainFuseControls();
-    if (readFormFuse() === null) {
-      (resolveUnit() === 'kva' ? settingsMainFuseKvaSelect : settingsMainFuseAmpsInput)?.focus();
-      return;
-    }
-    void autoSave();
-  };
-  settingsMainFuseEnabledInput?.addEventListener('change', refreshAndSave);
+  const save = (): void => refreshAndSave(autoSave);
+  settingsMainFuseEnabledInput?.addEventListener('change', save);
   settingsMainFuseSupplySelect?.addEventListener('change', () => {
     // The same subscription on the new supply; a size in amps keeps its number.
     if (resolveUnit() === 'kva') renderKvaOptions(readSupply(), settingsMainFuseKvaSelect?.value ?? KVA_NOT_SET);
-    refreshAndSave();
+    save();
   });
   settingsMainFuseAmpsInput?.addEventListener('input', refreshMainFuseControls);
-  settingsMainFuseAmpsInput?.addEventListener('change', refreshAndSave);
-  settingsMainFuseKvaSelect?.addEventListener('change', refreshAndSave);
+  settingsMainFuseAmpsInput?.addEventListener('change', save);
+  settingsMainFuseKvaSelect?.addEventListener('change', save);
   if (settingsMainFuseUnitSegmented && settingsMainFuseUnitSelect) {
     unitSegmented = bindSegmentedToSelect({
       container: settingsMainFuseUnitSegmented,
