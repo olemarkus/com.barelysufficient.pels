@@ -52,7 +52,7 @@ describe('main fuse controls', () => {
     expect(fields.hidden).toBe(true);
     const scrolled = vi.fn();
     amps.scrollIntoView = scrolled;
-    controls.turnOnMainFuse(autoSave);
+    controls.turnOnMainFuse();
     expect(enabled.selected).toBe(true);
     expect(fields.hidden).toBe(false);
     expect(document.activeElement).toBe(amps);
@@ -61,7 +61,7 @@ describe('main fuse controls', () => {
 
     enabled.selected = false;
     amps.value = '20';
-    controls.turnOnMainFuse(autoSave);
+    controls.turnOnMainFuse();
     expect(autoSave).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(amps);
   });

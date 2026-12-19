@@ -51,7 +51,8 @@ import {
   saveCapacityEnabledSettings,
 } from './capacity.ts';
 import { flushDebouncedSettingSaves } from './utils.ts';
-import { offersPeakHoursSetup, openMainFuseEntry, resolveHardCapHeaderChoice } from './setupLimitsActions.ts';
+import { offersPeakHoursSetup, resolveHardCapHeaderChoice } from './setupLimitsActions.ts';
+import { turnOnMainFuse } from './mainFuseControls.ts';
 import { resolveSolarSetupAction, retrySetupDeviceReads } from './setupDevices.ts';
 import { getPowerReadModel } from './power.ts';
 import { formatMeterReading, formatOptionalMainFuseDetail } from './setupPowerCopy.ts';
@@ -328,7 +329,7 @@ const headerDetail = (step: SetupJourneyStep, fact: SetupStep | undefined): stri
 const readMainFuseOffer = (step: SetupJourneyStep, path: SetupPath | null): SetupMainFuseOffer | null => {
   if (step !== 'hardCap' || !path?.offersMainFuse) return null;
   const lead = resolveOptionalMainFuseOffer(readSetupMarket(), path);
-  return { text: formatOptionalMainFuseDetail(lead, setupPhaseLoad, Date.now()), onSet: openMainFuseEntry };
+  return { text: formatOptionalMainFuseDetail(lead, setupPhaseLoad, Date.now()), onSet: turnOnMainFuse };
 };
 
 // The plain optional visit says only its offer; beside peak hours the step's detail stays above it.

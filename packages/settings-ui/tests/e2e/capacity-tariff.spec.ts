@@ -320,10 +320,13 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   const peakAction = limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true });
   const fuseAction = limitsStep.getByRole('button', { name: 'Set main fuse', exact: true });
   await expect(fuseAction).toBeVisible();
-  const [peakBox, fuseBox] = [await peakAction.boundingBox(), await fuseAction.boundingBox()];
-  expect(fuseBox!.y).toBeGreaterThanOrEqual(peakBox!.y + peakBox!.height);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  await page.screenshot({ path: testInfo.outputPath('main-fuse-offer-peak-hours-360.png'), scale: 'css' });
+  for (const width of [480, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [peakBox, fuseBox] = [await peakAction.boundingBox(), await fuseAction.boundingBox()];
+    expect(fuseBox!.y).toBeGreaterThanOrEqual(peakBox!.y + peakBox!.height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.screenshot({ path: testInfo.outputPath(`main-fuse-offer-peak-hours-${width}.png`), scale: 'css' });
+  }
   await limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true }).click();
   await expect.poll(() => stored(page, 'capacity_enabled')).toBe(true);
   expect(await stored(page, 'capacity_limit_kw')).toBeUndefined();
