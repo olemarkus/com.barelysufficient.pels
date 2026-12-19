@@ -170,7 +170,7 @@ Buckets are computed from local midnight to the next local midnight. On DST tran
 ## How the Plan Works (High Level)
 
 - **Default profile**: a safe baseline distribution across the day.
-- **Learned profile**: updated at the end of each day from actual usage.
+- **Learned profile**: updated at the end of each day from actual usage, whether the daily budget is on or off. A budget you turn on plans from the days PELS has already seen.
 - **Profile blending**: ramps from default to learned over time (internal, not shown in UI).
 - **Price shaping** (optional): shifts remaining allowance between the effective floor and cap based on today's prices.
 

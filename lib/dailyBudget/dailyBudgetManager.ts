@@ -148,7 +148,7 @@ export class DailyBudgetManager {
     this.state = profileResult.state;
     this.refreshObservedBackground(context, params);
     this.closeDayBudget(context);
-    this.handleRollover(context, settings, powerTracker);
+    this.handleRollover(context, powerTracker);
     const enabled = isDailyBudgetEnabled(settings);
     this.syncEnabledState(enabled);
     this.recordDayBudget(enabled, settings.dailyBudgetKWh);
@@ -227,8 +227,17 @@ export class DailyBudgetManager {
     this.markDirty('runtime');
   }
 
-  private handleRollover(context: DayContext, settings: DailyBudgetSettings, powerTracker: PowerTrackerState): void {
-    if (!this.state.dateKey || this.state.dateKey === context.dateKey || !settings.enabled) return;
+  /**
+   * At the first update of a new day, learns the closed day into the hourly
+   * usage profile. Runs whether or not the budget is on: the profile describes
+   * the home, not the budget, so a budget turned on later plans from the days
+   * already seen. Its inputs (the closed day's marks, which
+   * `recordRuntimeState` keeps on every update, and the power tracker's hourly
+   * split) are recorded either way. The plan fields it clears belong to the
+   * closed day; off, nothing reads them.
+   */
+  private handleRollover(context: DayContext, powerTracker: PowerTrackerState): void {
+    if (!this.state.dateKey || this.state.dateKey === context.dateKey) return;
     const result = finalizePreviousDayLearning({
       state: this.state,
       timeZone: context.timeZone,
