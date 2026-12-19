@@ -73,8 +73,7 @@ export const CHARGING_BREAKS_LABEL = 'Avoid charging breaks';
 export const CHARGING_BREAKS_HINT = 'Charges in one go where possible. '
   + 'Each break can make the car heat its battery again.';
 
-/** A charger's card; setup dismisses it when the owner turns the switch off there. */
-export const chargingBreaksRecommendation = (device: SettingsUiDeviceListItem): SetupRecommendation => ({
+const chargingBreaksRecommendation = (device: SettingsUiDeviceListItem): SetupRecommendation => ({
   id: `charging-breaks:${encodeURIComponent(device.id)}`,
   version: 1,
   category: 'recommendation',
