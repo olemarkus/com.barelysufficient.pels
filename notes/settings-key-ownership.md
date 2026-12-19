@@ -635,9 +635,10 @@ verified) Smart tasks are paused: creating, editing and cancelling are refused
 and Flow cards report Smart tasks unavailable. `UserGoalAuthorityOwner` retries
 the import on the lifecycle tick, waiting twice as long after each failure up
 to five minutes, and switches the running app to the userdata store once it
-completes. A failed attempt writes nothing. Store continuity is settled when
-the database opens, so a store that is not verified stays paused until the
-app restarts. After acceptance, task commands use the
+completes. A failed attempt writes nothing. Each attempt first finishes a
+pending store continuity by the rules the next open would apply, so a store
+opened beside an old quarantined or lost database file imports in the same
+run; a store found replaced stays paused. After acceptance, task commands use the
 userdata repository and the old keys are inert. The settings UI reads the resolved roster and refreshes it on the
 Smart task roster event.
 

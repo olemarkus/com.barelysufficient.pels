@@ -196,7 +196,7 @@ describe('user goal cutover', () => {
     else fs.writeFileSync(location, damage === 'corrupt' ? 'corrupt database'.repeat(100) : '');
     for (const _boot of [1, 2]) {
       const replacement = h.open();
-      expect(replacement.db.continuity).toBe('unavailable');
+      expect(replacement.db.continuity()).toBe('unavailable');
       expect(replacement.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
       expect(replacement.readMark()).toBeUndefined();
       replacement.db.close();
@@ -228,40 +228,68 @@ describe('user goal cutover', () => {
     fs.rmSync(`${location}.continuity`);
     writeLegacyObjective(h.settings, 'heater', legacy);
     const upgrade = h.open();
-    expect(upgrade.db.continuity).toBe('verified');
+    expect(upgrade.db.continuity()).toBe('verified');
     expect(requireGoals(upgrade.resolve()).readGoal('heater')).toMatchObject({ state: 'present' });
   });
 
-  it.each(['blocked write', 'historical quarantine', 'first quarantine', 'orphaned backup'])(
-    'pauses Smart tasks on a first %s and imports the latest settings on retry', (failure) => {
+  it.each(['historical quarantine', 'deployed database and quarantine', 'first quarantine', 'orphaned backup',
+    'lost primary with WAL'])(
+    'imports Smart tasks in the same run after an upgrade beside a %s', (failure) => {
       const location = filepath();
       const h = fixture(location);
-      if (failure === 'blocked write') fs.mkdirSync(`${location}.continuity.tmp`);
+      if (failure === 'deployed database and quarantine') {
+        const previousVersion = h.open();
+        previousVersion.db.prepare('DELETE FROM meta WHERE key = ?').run(identityKey);
+        previousVersion.db.close();
+        fs.rmSync(`${location}.continuity`);
+        fs.writeFileSync(`${location}.corrupt-old`, 'old quarantine');
+      }
       if (failure === 'historical quarantine') fs.writeFileSync(`${location}.corrupt-old`, 'old quarantine');
       if (failure === 'first quarantine') fs.writeFileSync(location, 'corrupt database'.repeat(100));
       if (failure === 'orphaned backup') fs.writeFileSync(`${location}.backup-b`, 'old backup');
+      if (failure === 'lost primary with WAL') fs.writeFileSync(`${location}-wal`, '');
       writeLegacyObjective(h.settings, 'heater', legacy);
       const first = h.open();
-      expect(first.db.continuity).toBe('pending');
-      expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
-      expect(first.db.rollbacks()).toBe(0);
-      expect(first.db.prepare("SELECT name FROM sqlite_schema WHERE name = 'user_goals'").get()).toBeUndefined();
-      expect(first.readMark()).toBeUndefined();
-      expect(h.settings.getKeys).not.toHaveBeenCalled();
-      expect(h.settings.unset).not.toHaveBeenCalled();
-      writeLegacyObjective(h.settings, 'heater', { ...legacy, targetTemperatureC: 25 });
-      first.db.close();
+      expect(first.db.continuity()).toBe('pending');
+      expect(fs.readFileSync(`${location}.continuity`, 'utf8')).toMatch(/^pending:/);
 
-      if (failure === 'blocked write') fs.rmdirSync(`${location}.continuity.tmp`);
-      const retry = h.open();
-      const goals = requireGoals(retry.resolve());
-      expect(readExpected(goals, 'heater').entry).toMatchObject({ targetTemperatureC: 25 });
-      retry.db.close();
+      const goals = requireGoals(first.resolve());
+      expect(readExpected(goals, 'heater').entry).toMatchObject({ targetTemperatureC: 22 });
+      expect(first.db.continuity()).toBe('verified');
+      expect(fs.readFileSync(`${location}.continuity`, 'utf8')).not.toMatch(/^pending:/);
+      first.db.close();
       h.settings.getKeys.mockClear();
-      expect(h.open().resolve().kind).toBe('canonical');
+      const restart = h.open();
+      expect(restart.db.continuity()).toBe('verified');
+      expect(restart.resolve().kind).toBe('canonical');
       expect(h.settings.getKeys).not.toHaveBeenCalled();
     },
   );
+
+  it('pauses Smart tasks while the first continuity record cannot be written, and imports once it can', () => {
+    const location = filepath();
+    const h = fixture(location);
+    fs.mkdirSync(`${location}.continuity.tmp`);
+    writeLegacyObjective(h.settings, 'heater', legacy);
+    const first = h.open();
+    expect(first.db.continuity()).toBe('pending');
+    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
+    expect(first.db.continuity()).toBe('pending');
+    expect(first.db.rollbacks()).toBe(0);
+    expect(first.db.prepare("SELECT name FROM sqlite_schema WHERE name = 'user_goals'").get()).toBeUndefined();
+    expect(first.readMark()).toBeUndefined();
+    expect(h.settings.getKeys).not.toHaveBeenCalled();
+    expect(h.settings.unset).not.toHaveBeenCalled();
+    writeLegacyObjective(h.settings, 'heater', { ...legacy, targetTemperatureC: 25 });
+
+    fs.rmdirSync(`${location}.continuity.tmp`);
+    const goals = requireGoals(first.resolve());
+    expect(readExpected(goals, 'heater').entry).toMatchObject({ targetTemperatureC: 25 });
+    first.db.close();
+    h.settings.getKeys.mockClear();
+    expect(h.open().resolve().kind).toBe('canonical');
+    expect(h.settings.getKeys).not.toHaveBeenCalled();
+  });
 
   it.each([true, false])('resumes a pending first sidecar with SQLite identity present=%s', (inserted) => {
     const location = filepath();
