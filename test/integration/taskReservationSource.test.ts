@@ -9,6 +9,7 @@ import { ObjectiveTaskReservationSource } from '../../lib/objectives/deferredObj
 import { buildObjectiveSignatureForEntry } from '../../lib/objectives/deferredObjectives/activePlanSignature';
 import { reservationEnergy, reservationPowerKW } from '../../lib/battery/batteryTaskReservations';
 import { createContinuousBatteryPlanSource } from '../../lib/battery/continuousBatteryHorizon';
+import { createManagedLoadForecastSource } from '../../lib/loadForecast/managedLoadForecast';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import type { BatteryControlOwner } from '../../lib/ports/batteryControlOwner';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
@@ -377,7 +378,7 @@ describe('objective-owned battery task reservations', () => {
       }) }),
       isBatteryPowerLimitEnabled: () => true, getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => limits.limitKw }),
       getPrioritiesForDevices: () => ({ getPriority: () => 1 }),
-      taskReservations: source(), solarScope: { mainDevices: () => [], allDevices: () => [] },
+      taskReservations: source(), managedLoad: createManagedLoadForecastSource(), solarScope: { mainDevices: () => [], allDevices: () => [] },
       getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),
       getSolarForecast: () => ({ forecast: () => [] }),
       getPriceTimeline: () => ({
