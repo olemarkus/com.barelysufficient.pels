@@ -91,6 +91,10 @@ export class FakeInsightsDeviceBase {
     /* no-op for tests */
   }
 
+  getCapabilityValue(capabilityId: string): unknown {
+    return this.capabilityValues.get(capabilityId);
+  }
+
   async setCapabilityValue(capabilityId: string, value: unknown): Promise<void> {
     this.capabilityValues.set(capabilityId, value);
   }

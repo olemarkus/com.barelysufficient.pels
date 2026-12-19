@@ -15,6 +15,7 @@ import type { NorwayCapacityTariffRead } from '../../packages/contracts/src/norw
  * store boundaries): `lib/price/AGENTS.md`.
  */
 import type { SettingsPort, ApiPort, FlowPort } from '../ports/homeyRuntime';
+import type { CurrentPriceLevels } from './currentPriceLevels';
 import { PriceLevelFlowPublisher } from './priceLevelFlowPublisher';
 import { PriceLevel } from './priceLevels';
 import type { PriceLevelChangesRead, PriceLevelLookahead } from './priceLevelUtils';
@@ -106,6 +107,7 @@ export type PriceCoordinatorDeps = {
   structuredLog: PinoLogger;
   onCombinedPricesUpdated?: (reason: string) => void;
   onPricePeriod?: () => void;
+  currentPriceLevels?: CurrentPriceLevels;
   flow?: Pick<FlowPort, 'getTriggerCard'>;
 };
 
@@ -162,6 +164,7 @@ export class PriceCoordinator {
     if (deps.flow) {
       this.priceLevelFlow = new PriceLevelFlowPublisher(
         deps.flow, (nowMs) => this.priceService.getPriceLevelSchedule(nowMs), deps.onPricePeriod,
+        deps.currentPriceLevels,
       );
     }
     this.priceService.setOnCombinedPricesUpdated((result) => {

@@ -3,6 +3,7 @@ import { partialDouble } from '../helpers/partialDouble';
 import { PriceLevel, PRICE_LEVEL_OPTIONS } from '../../lib/price/priceLevels';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
 import { createApp, cleanupApps } from '../utils/appTestUtils';
+import { CurrentPriceLevels } from '../../lib/price/currentPriceLevels';
 import { PriceCoordinator } from '../../lib/price/priceCoordinator';
 import { createPriceDataStore } from '../../lib/price/priceDataStore';
 import { createPriceOptimizationSettingsStore } from '../../lib/price/priceOptimizationSettingsStore';
@@ -126,6 +127,7 @@ describe('Price level flow cards', () => {
 
 describe('Price-level publication', () => {
   let coordinator: PriceCoordinator;
+  let currentPriceLevels: CurrentPriceLevels;
   let priceStore: ReturnType<typeof createPriceDataStore>;
   let tracker: PowerTrackerState;
 
@@ -158,7 +160,9 @@ describe('Price-level publication', () => {
     mockHomeyInstance.settings.set(PRICE_SCHEME, 'flow');
     priceStore = createPriceDataStore(createInMemoryPriceCache());
     tracker = {};
+    currentPriceLevels = new CurrentPriceLevels();
     coordinator = new PriceCoordinator({
+      currentPriceLevels,
       homey: mockHomeyInstance,
       flow: mockHomeyInstance.flow,
       priceDataStore: priceStore,
@@ -212,6 +216,8 @@ describe('Price-level publication', () => {
     })));
     const bucket = new Date(start).toISOString();
     tracker = { lastPowerW: 1000, buckets: { [bucket]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1 } };
+    const heard = vi.fn();
+    currentPriceLevels.subscribe(heard);
     const readSetting = vi.spyOn(mockHomeyInstance.settings, 'get');
     coordinator.startPriceRefresh();
     expect(levels()).toEqual([PriceLevel.NORMAL]);
@@ -222,6 +228,8 @@ describe('Price-level publication', () => {
     coordinator.onMeterDrivenRebuild();
     coordinator.onMeterDrivenRebuild();
     expect(levels()).toEqual([PriceLevel.NORMAL, PriceLevel.EXPENSIVE]);
+
+    expect(heard).toHaveBeenLastCalledWith(PriceLevel.EXPENSIVE);
 
     vi.advanceTimersByTime(50 * 60_000);
     expect(levels()).toEqual([PriceLevel.NORMAL, PriceLevel.EXPENSIVE, PriceLevel.UNKNOWN]);
@@ -273,10 +281,14 @@ describe('Price-level publication', () => {
     vi.spyOn(coordinator['priceService'], 'getPriceLevelSchedule').mockImplementationOnce(() => {
       throw new Error('Price settings temporarily unavailable');
     });
+    const heard = vi.fn();
+    currentPriceLevels.subscribe(heard);
 
     vi.advanceTimersByTime(15 * 60_000);
     expect(levels()).toEqual([PriceLevel.CHEAP]);
+    expect(heard.mock.calls).toEqual([[PriceLevel.CHEAP]]);
     vi.advanceTimersByTime(30_000);
+    expect(heard).toHaveBeenLastCalledWith(PriceLevel.EXPENSIVE);
     expect(levels()).toEqual([PriceLevel.CHEAP, PriceLevel.EXPENSIVE]);
   });
 });

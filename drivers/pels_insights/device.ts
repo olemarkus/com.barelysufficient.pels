@@ -9,13 +9,15 @@ import { getLogger } from '../../lib/logging/logger';
 import { normalizeError } from '../../lib/utils/errorUtils';
 import { MAIN_HOME_ID } from '../../lib/utils/settingsKeys';
 import type { PelsStatus } from '../../lib/plan/pelsStatus';
+import { currentPriceLevelsOf } from '../../lib/price/currentPriceLevels';
+import { PriceLevel } from '../../lib/price/priceLevels';
 import { planStatusRegistryOf } from '../../lib/plan/planStatusRegistry';
 import { buildModeEnumValues, type ModeEnumValue } from './modeEnum';
 
 const deviceLogger = getLogger('driver/pels-insights');
 
 /**
- * The capabilities mirror the main home's live status (`PelsStatus`), heard
+ * The mapped capabilities mirror Main's live status (`PelsStatus`), heard
  * from the app's in-memory registry: read once at init, then on every
  * publish. `powerKnown: false` — the silent-meter fail-closed pass — omits
  * every measured figure, and the capabilities that mirror them are CLEARED
@@ -40,7 +42,6 @@ const STATUS_CAPABILITY_MAP: CapabilityEntry[] = [
   { key: 'capacityShortfall', id: 'pels_shortfall', type: 'boolean' },
   { key: 'controlledKw', id: 'pels_controlled_power', type: 'number' },
   { key: 'uncontrolledKw', id: 'pels_uncontrolled_power', type: 'number' },
-  { key: 'priceLevel', id: 'pels_price_level', type: 'string' },
   { key: 'devicesOn', id: 'pels_devices_on', type: 'number' },
   { key: 'devicesOff', id: 'pels_devices_off', type: 'number' },
 ];
@@ -169,6 +170,12 @@ class PelsInsightsDevice extends Homey.Device {
     }
 
     await this.refreshModeOptions();
+    // A plan may predate the current price period. Only the price clock
+    // writes this reading, including the replay for a newly paired device.
+    this.unsubscribePrice = currentPriceLevelsOf(this.homey.app)?.subscribe((level) => {
+      this.statusApplyQueue = this.statusApplyQueue.then(() => this.applyPriceLevel(level));
+    }) ?? null;
+    await this.statusApplyQueue;
     // `homey.app` is the running PELS app; a shell without the registry (a
     // torn-down app) leaves the capabilities at their last values, like a
     // status that has not been published yet. Subscribed BEFORE the initial
@@ -203,6 +210,8 @@ class PelsInsightsDevice extends Homey.Device {
   async onUninit(): Promise<void> {
     // Stop any coalesced refresh from touching the SDK after teardown.
     this.destroyed = true;
+    this.unsubscribePrice?.();
+    this.unsubscribePrice = null;
     this.unsubscribePlanStatus?.();
     this.unsubscribePlanStatus = null;
     if (this.modeOptionsRefreshTimer !== null) {
@@ -213,12 +222,25 @@ class PelsInsightsDevice extends Homey.Device {
 
   private destroyed = false;
 
+  private unsubscribePrice: (() => void) | null = null;
+
   private unsubscribePlanStatus: (() => void) | null = null;
 
   // Statuses are applied one at a time, in publish order: an apply is a chain
   // of awaited capability writes, and two overlapping applies could leave the
   // capabilities showing a mix of an older and a newer status.
   private statusApplyQueue: Promise<void> = Promise.resolve();
+
+  private async applyPriceLevel(level: PriceLevel): Promise<void> {
+    const capability = 'pels_price_level';
+    const value = level === PriceLevel.UNKNOWN ? null : level;
+    try {
+      if (this.destroyed || !this.hasCapability(capability) || this.getCapabilityValue(capability) === value) return;
+      await this.setCapabilityValue(capability, value);
+    } catch (error) {
+      deviceLogger.error({ event: 'pels_insights_update_price_failed', capability, err: normalizeError(error) });
+    }
+  }
 
   private applyStatus(status: PelsStatus): Promise<void> {
     this.statusApplyQueue = this.statusApplyQueue

@@ -617,6 +617,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     reloadMainModeCatalog: () => this.homeModeCatalog.reload(),
     closeUserdataDatabase: () => this.closeUserdataDatabase(),
   }, this.gridTariffOwner);
+  public readonly currentPriceLevels = this.serviceWiring.currentPriceLevels;
   // Smart-task (deferred-objective) preview/create/cancel/rescue + history
   // payload bodies. Declared after `serviceWiring`, which builds the main
   // home's evaluation source the preview shares with the live lanes.

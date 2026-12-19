@@ -1,4 +1,5 @@
 import { usesHouseholdMeter } from '../../lib/app/mainControlMode';
+import { CurrentPriceLevels } from '../../lib/price/currentPriceLevels';
 import { PriceCoordinator } from '../../lib/price/priceCoordinator';
 import type { ReadSwedishGridCharges } from '../../lib/price/swedenGridCharges';
 import { PriceFlowTagPublisher } from '../../lib/price/priceFlowTags';
@@ -11,12 +12,15 @@ import { readHubCoordinates } from '../homeyLocationAdapter';
 import type { AppContext } from '../../lib/app/appContext';
 import { requirePriceCoordinator } from './contextGuards';
 
+export { CurrentPriceLevels };
+
 export function createPriceCoordinator(
-  ctx: AppContext, readSwedishGridCharges: ReadSwedishGridCharges,
+  ctx: AppContext, readSwedishGridCharges: ReadSwedishGridCharges, currentPriceLevels: CurrentPriceLevels,
 ): PriceCoordinator {
   const coordinator = new PriceCoordinator({
     homey: ctx.homey,
     flow: ctx.homey.flow,
+    currentPriceLevels,
     priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(ctx.homey.settings),
     priceDataStore: createPriceDataStore(createPriceCacheStore(ctx.getUserdataDatabase())),
     getTimeZone: () => ctx.getTimeZone(),
