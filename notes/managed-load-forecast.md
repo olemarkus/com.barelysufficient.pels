@@ -198,8 +198,7 @@ measured draw in the hour containing now.
 
 - A car on a surplus-only charger whose charge level is known stops at the
   charger's own charge target (`ev_charge_target_settings`) when one is set, and
-  at the charge limit its Homey app reports otherwise; with both, at the lower,
-  as a Smart task caps its target at the car's limit. A limit inferred from
+  at the charge limit its Homey app reports otherwise. A limit inferred from
   where the car stopped before is not used, as a Smart task does not plan from
   one. Its budget is one for the whole horizon: the energy from its level now to
   the stop level, less the rest of the hour containing now at its measured draw,
