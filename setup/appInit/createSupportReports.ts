@@ -21,6 +21,7 @@ import type { AppContext } from '../../lib/app/appContext';
 import { readMainMeterSelection } from '../mainMeterSettings';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { readPowerSourceChoice } from '../powerSourceChoice';
+import { createHomeyWebApiGet } from '../homeyWebApi';
 import { requireDeviceManager, requireHomeMembership, requirePlanService } from './contextGuards';
 
 export type SupportReportApp = Pick<PelsHost,
@@ -129,6 +130,7 @@ export const createSupportReports = (
       app, homey.settings, readSmartTaskCycle, heatingShadow, appMemory, () => readInstalledAppVersions(homey),
     ),
     homey,
+    createHomeyWebApiGet(),
   ),
   new HomeyReportTransport(homey),
 );

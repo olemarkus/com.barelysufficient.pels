@@ -38,6 +38,8 @@ import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { parseHomeyDevicePayload } from '../../lib/device/transport/homeyDevicePayload';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { httpRequestStub } from '../helpers/httpRequestStub';
+import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
+import type { HomeyInsightsGet } from '../../lib/diagnostics/homeyInsightsTimeline';
 
 const request: SupportReportRequest = {
   subject: { kind: 'device', homeId: 'main', deviceId: 'heater' },
@@ -101,9 +103,11 @@ const appMemoryReading = (usage: typeof appUsage | null = appUsage) => partialDo
   latest: () => usage,
 });
 const noAppVersions = async (): Promise<InstalledAppVersions> => new Map();
+const noInsights = async () => { throw new HomeyHttpStatusError(404, ''); };
 const source = (
   app: SupportReportApp, objectives = objectiveStore(), readCycle: (deviceId: string) => SmartTaskCycleRecord | undefined = noCycle,
   heating: HeatingObservations = noHeating, appMemory = appMemoryReading(), readAppVersions = noAppVersions,
+  getInsights: HomeyInsightsGet = noInsights,
 ) => {
   const repository = bindSettingsUserObjectives(objectives);
   const bound: SupportReportApp = Object.assign(Object.create(app) as SupportReportApp, {
@@ -111,11 +115,70 @@ const source = (
   });
   return new SupportReportEvidenceSource(createSupportReportReads(bound, objectives, readCycle, heating, appMemory, readAppVersions), {
     manifest: { version: '9.8.7-running-build' }, version: '12.4.1-running-homey',
-  });
+  }, getInsights);
 };
 const values = (report: SupportReportEvidence, title: string) => (
   report.sections.find((section) => section.title === title)?.values
 );
+
+describe('manual device on/off Insights', () => {
+  const title = 'Homey on/off history';
+  const timelineRow = (atMs: number, v: boolean) => ({ t: new Date(atMs).toISOString(), v });
+  const withInsights = (get: HomeyInsightsGet, app = currentHost()) => (
+    source(app, objectiveStore(), noCycle, noHeating, appMemoryReading(), noAppVersions, get)
+  );
+
+  it('includes bounded switch history and app or Flow origins without a control contest', async () => {
+    const fromMs = now - 2 * hour;
+    const get = vi.fn(async () => ({ values: [
+      { ...timelineRow(now, true), originUri: 'homey:app:com.example.control', originName: 'Control' },
+      { ...timelineRow(now - 1_000, false), originUri: 'homey:flow:evening', originName: 'Evening',
+        originUserName: 'Private name', originClientId: 'private-client' },
+      { ...timelineRow(now - 2_000, true), originUri: 'homey:user:resident', originName: 'Private name' },
+      ...Array.from({ length: 48 }, (_, index) => timelineRow(fromMs + index, true)),
+      timelineRow(fromMs - 1, false),
+      timelineRow(now + 1, false),
+    ] }));
+    const report = await withInsights(get).capture(request, now);
+    expect(get).toHaveBeenCalledExactlyOnceWith(
+      'manager/insights/log/homey:device:heater/homey:device:heater:onoff/entry?resolution=last24Hours',
+    );
+    expect(values(report, title)).toEqual({
+      state: 'available', fromMs, toMs: now, coverageFromMs: fromMs, leftOut: 1,
+      entries: [
+        ...Array.from({ length: 47 }, (_, index) => ({ atMs: fromMs + index + 1, value: true })),
+        { atMs: now - 2_000, value: true },
+        { atMs: now - 1_000, value: false, originUri: 'homey:flow:evening', originName: 'Evening' },
+        { atMs: now, value: true, originUri: 'homey:app:com.example.control', originName: 'Control' },
+      ],
+    });
+  });
+
+  it('queries only manual reports for an owned device', async () => {
+    const get = vi.fn(async () => ({ values: [] }));
+    const evidence = withInsights(get);
+    const appRequest = { ...request, subject: { kind: 'app' as const, homeId: 'main' } };
+    expect(values(await evidence.capture(request, now, 'event'), title)).toBeUndefined();
+    expect(values(await evidence.capture(appRequest, now, 'daily'), title)).toBeUndefined();
+    expect(values(await evidence.capture(appRequest, now), title)).toBeUndefined();
+    expect(values(await withInsights(get, currentHost('other')).capture(request, now), title)).toBeUndefined();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('reports the available window and preserves capture when Insights fails', async () => {
+    const get = vi.fn(async () => { throw new Error('private Homey error'); });
+    const report = await withInsights(get).capture({ ...request, historyWindow: 'day' }, now);
+    expect(values(report, title)).toEqual({
+      state: 'unavailable', reason: 'read_failed', fromMs: now - 25 * hour, toMs: now,
+      coverageFromMs: now - 24 * hour,
+    });
+    expect(report.subjectName).toBe('Hall heater now');
+    get.mockClear();
+    const older = await withInsights(get).capture({ ...request, occurredAtMs: now - 25 * hour }, now);
+    expect(values(older, title)).toMatchObject({ state: 'unavailable', reason: 'incident_outside_history' });
+    expect(get).not.toHaveBeenCalled();
+  });
+});
 
 describe('configured power source', () => {
   const meter = {
@@ -592,7 +655,7 @@ describe('support report evidence capture', () => {
     host.getDailyBudgetUiPayload = () => ({ kind: 'budget', payload: { todayKey: day.dateKey, days: { [day.dateKey]: day } } });
     const settings = { get: vi.fn(), getKeys: vi.fn(), set: vi.fn() };
     const homey = { app: host, manifest: { version: '3.21.0', apiKey: 'manifest-secret' }, version: '12.0.0', settings };
-    const report = await new SupportReportEvidenceSource(createSupportReportReads(host, objectiveStore(), noCycle, noHeating, appMemoryReading(), noAppVersions), homey)
+    const report = await new SupportReportEvidenceSource(createSupportReportReads(host, objectiveStore(), noCycle, noHeating, appMemoryReading(), noAppVersions), homey, noInsights)
       .capture(request, now);
     expect(values(report, 'Current app-wide prices')).toMatchObject({ importPrice: 42, level: 'cheap' });
     expect(values(report, 'Current app-wide price source')).toEqual({
