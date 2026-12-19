@@ -337,6 +337,11 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   await limits.getByRole('textbox', { name: 'Peak hours target', exact: true }).fill('3');
   await limits.getByRole('button', { name: 'Save peak hours target' }).click();
   await expect.poll(() => stored(page, 'capacity_tariff')).toEqual({ kind: 'peakHours', peakLimitKw: 3 });
+  // With the target on and the fuse still off, the fuse offer and its action stay.
+  await expect(limitsStep.locator('[data-setup-main-fuse-offer]')).toHaveText(
+    'You can also set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.',
+  );
+  await expect(limitsStep.getByRole('button', { name: 'Set main fuse', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 
   await limitsStep.getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
@@ -381,6 +386,8 @@ test('a Swedish first run without a peak-hours tariff is offered Main fuse and f
   await page.screenshot({ path: testInfo.outputPath('main-fuse-offer-360.png'), scale: 'css' });
   await limitsStep.getByRole('button', { name: 'Set main fuse', exact: true }).click();
   await expect(limits.getByRole('switch', { name: 'Main fuse', exact: true })).toBeChecked();
+  // The switch is on, so the form's size field is the way on; the offer's button goes.
+  await expect(limitsStep.getByRole('button', { name: 'Set main fuse', exact: true })).toHaveCount(0);
   const fuse = limits.getByRole('textbox', { name: 'Fuse size per phase', exact: true });
   await expect(fuse).toBeFocused();
   await expect(fuse).toBeInViewport();
@@ -389,7 +396,7 @@ test('a Swedish first run without a peak-hours tariff is offered Main fuse and f
   await fuse.press('Tab');
   await expect.poll(() => stored(page, 'main_fuse_amps')).toBe(20);
   await expect(limits.locator('#settings-main-fuse-hint'))
-    .toHaveText('PELS starts reducing loads near 13.1 kW for your home (4.4 kW per phase).');
+    .toHaveText('PELS starts reducing loads near 13.2 kW for your home (4.4 kW per phase).');
   expect(await stored(page, 'main_fuse_supply')).toBe('three_phase_neutral');
   expect(await stored(page, 'capacity_enabled')).toBe(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -402,6 +409,10 @@ test('a Swedish first run without a peak-hours tariff is offered Main fuse and f
   const review = page.locator('#setup-review-root');
   await expect(review).toContainText('Main fuse 3×20 A');
   await expect(review).not.toContainText('Set your main fuse');
+  // Main fuse alone is a limit PELS holds, so the device has a job.
+  await expect(review).toContainText('Power-limit control on');
+  await expect(review).not.toContainText('Nothing for PELS to do yet');
+  await expect(review).not.toContainText('PELS has nothing to control');
   await expect(review.getByRole('button', { name: 'Start managing', exact: true })).toBeEnabled();
 });
 

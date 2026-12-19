@@ -285,11 +285,12 @@ describe('Modes priority note', () => {
     const drivable = { ...battery, id: 'battery-2', name: 'Thuisbatterij' };
     state.latestDevices = [drivable, heater];
     state.batteryControl = { status: 'resolved', devices: {} };
-    const { publishSetupHardCapRead } = await import('../src/ui/setupPathFacts.ts');
+    const { publishSetupHardCapRead, publishSetupMainFuse } = await import('../src/ui/setupPathFacts.ts');
     publishSetupHardCapRead(true, {
       capacityEnabled: false, gridImportLimitKw: null,
       limitKw: 10, marginKw: 0.2, dryRun: false, periodMinutes: 60, followMonthPeak: false,
     });
+    publishSetupMainFuse({ kind: 'off' });
     const { resolvePriorityBatteryNote } = await import('../src/ui/deviceDetail/batterySection.ts');
     expect(resolvePriorityBatteryNote(['heater-1', 'battery-2']))
       .toBe('Thuisbatterij: last in the list, it stores the spare solar the devices above it leave.');

@@ -123,6 +123,11 @@ export type SetupPath = {
   offersPriceOnly?: 'new' | 'review';
   offersEvCharger: boolean;
   offersMainFuse: boolean;
+  /**
+   * The Main fuse offer follows the Limits step's own detail (peak hours, or
+   * a limit already in force) rather than standing alone in its place.
+   */
+  mainFuseOfferBesideLimit?: true;
   offersPeakHours?: true;
   offersSwedishPrices?: 'source' | 'peakHours';
   swedishCatalogueUnavailable?: true;
@@ -203,8 +208,9 @@ const formatMainFuseSize = (fuse: Extract<MainFuse, { kind: 'on' }>, market: Set
 const formatLimitsFact = (facts: SetupPathFacts): string => {
   if (facts.mainFuse?.kind !== 'on') return formatLimitsSummary(facts.hardCap);
   const size = formatMainFuseSize(facts.mainFuse, facts.market);
+  // The fuse leads so it never reads as a field of the limit before it.
   return facts.hardCap.state === 'disabled'
-    ? `Main fuse ${size}` : `${formatLimitsSummary(facts.hardCap)}, main fuse ${size}`;
+    ? `Main fuse ${size}` : `Main fuse ${size}, ${formatLimitsSummary(facts.hardCap)}`;
 };
 
 /** A Belgian home whose capacity limit, in force, runs on the hourly average. */
@@ -234,8 +240,8 @@ const MAIN_FUSE_OFFER = 'Set your main fuse so PELS can keep charging and heatin
 const OPTIONAL_MAIN_FUSE_OFFER = 'Set your main fuse so PELS can keep charging and heating at the same time '
   + 'from tripping it. PELS lowers or pauses managed devices to stay under it.';
 
-// Beside a tariff with peak hours the fuse offer follows the peak hours text.
-const OPTIONAL_MAIN_FUSE_BESIDE_PEAK_HOURS = 'You can also set your main fuse so PELS keeps your home under it '
+// Beside peak hours or a limit in force the fuse offer follows the step's detail.
+const OPTIONAL_MAIN_FUSE_BESIDE_LIMIT = 'You can also set your main fuse so PELS keeps your home under it '
   + 'by lowering or pausing managed devices.';
 
 // Dutch and French homes are offered Main fuse in place of a grid import limit
@@ -271,7 +277,7 @@ export const isMainFuseMarket = (market: SettingsUiHubMarketRead): boolean => ma
 
 /** The lead of the optional Main fuse visit (`SetupPath.offersMainFuse`) for this market and path. */
 export const resolveOptionalMainFuseOffer = (market: SettingsUiHubMarketRead, path: SetupPath): string => {
-  const lead = path.offersPeakHours ? OPTIONAL_MAIN_FUSE_BESIDE_PEAK_HOURS : OPTIONAL_MAIN_FUSE_OFFER;
+  const lead = path.mainFuseOfferBesideLimit ? OPTIONAL_MAIN_FUSE_BESIDE_LIMIT : OPTIONAL_MAIN_FUSE_OFFER;
   const note = mainFuseMarketCopy(market)?.optionalNote;
   return note === undefined ? lead : `${lead} ${note}`;
 };
@@ -423,14 +429,26 @@ export const resolveSetupSteps = (facts: SetupPathFacts): SetupPath => {
     offersEvCharger: facts.unchosenBesideBatteryCount > 0,
     offersPeakHours: offersPeakHours(facts),
     ...visits,
-    // Wherever the peak demand target starts off, Main fuse is the limit a home
-    // may still need; the Limits page offers it once before the review.
-    offersMainFuse: startsWithCapacityOff(facts.market)
-      && facts.simulating && hardCapApplies && facts.hardCap.state === 'disabled' && facts.mainFuse?.kind === 'off',
+    ...resolveMainFuseOffer(facts),
     doneCount: steps.filter((step) => step.status === 'done').length,
     lede: 'Connect your meter, choose a device, then review your settings.',
     simulating: facts.simulating,
   };
+};
+
+// Wherever the peak demand target starts off, Main fuse is the limit a home may
+// still need; the Limits page offers it until the fuse is on, also once the
+// owner has turned on a target there. A Dutch or French step still open on its
+// running target already offers the fuse in its own detail.
+const resolveMainFuseOffer = (
+  facts: SetupPathFacts,
+): Pick<SetupPath, 'offersMainFuse' | 'mainFuseOfferBesideLimit'> => {
+  const offersMainFuse = startsWithCapacityOff(facts.market)
+    && facts.simulating && facts.limitableDeviceCount > 0 && facts.mainFuse?.kind === 'off'
+    && !(facts.hardCap.state === 'unset' && isMainFuseMarket(facts.market));
+  if (!offersMainFuse) return { offersMainFuse };
+  return offersPeakHours(facts) || facts.hardCap.state !== 'disabled'
+    ? { offersMainFuse, mainFuseOfferBesideLimit: true } : { offersMainFuse };
 };
 
 /** The meter-independent path starts with prices and requires a real device job before Review. */

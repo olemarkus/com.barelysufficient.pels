@@ -232,6 +232,17 @@ describe('setup journey header', () => {
     expect(onSet).toHaveBeenCalledOnce();
   });
 
+  it('keeps the fuse offer but drops Set main fuse while the Main fuse switch is on', () => {
+    const root = mount();
+    act(() => {
+      render(h(SetupJourneyHeader, headerProps({
+        detail: 'Power limits off.', mainFuseOffer: { text: 'You can also set your main fuse.', onSet: null },
+      })), root);
+    });
+    expect(root.querySelector('[data-setup-main-fuse-offer]')?.textContent).toBe('You can also set your main fuse.');
+    expect(root.querySelector('md-filled-tonal-button')).toBeNull();
+  });
+
   it('offers Back to setup and the next step while the journey is open', () => {
     const root = mount();
     act(() => { render(h(SetupJourneyHeader, headerProps()), root); });

@@ -99,8 +99,11 @@ const hasInvalidSize = (): boolean => {
 const formatFuseHint = (fuse: OnFuse): string => {
   const totalKw = gridImportTargetKw(mainFuseTotalKw(fuse)).toFixed(1);
   if (fuse.supply !== 'three_phase_neutral') return `PELS starts reducing loads near ${totalKw} kW.`;
-  const phaseKw = mainFusePhaseTargetKw(fuse.amps, !phasesPowerOnly).toFixed(1);
-  return `PELS starts reducing loads near ${totalKw} kW for your home (${phaseKw} kW per phase).`;
+  // Each phase is held to at most the whole-home share, so three phases bind
+  // first; the home figure is three of the shown phase figure, so the two agree.
+  const phaseKw = Math.round(mainFusePhaseTargetKw(fuse.amps, !phasesPowerOnly) * 10) / 10;
+  return `PELS starts reducing loads near ${(3 * phaseKw).toFixed(1)} kW for your home `
+    + `(${phaseKw.toFixed(1)} kW per phase).`;
 };
 
 // A stored fuse that is no subscription: say what it is and that it still holds.

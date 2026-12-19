@@ -285,7 +285,8 @@ export type SetupHardCapChoice = {
 /** The optional Main fuse visit's offer and the action that switches the fuse on. */
 export type SetupMainFuseOffer = {
   text: string;
-  onSet: () => void;
+  /** `null` while the form's Main fuse switch is already on. */
+  onSet: (() => void) | null;
 };
 
 export type SetupJourneyHeaderProps = {
@@ -335,6 +336,18 @@ const SetupJourneyActions = ({
       </MdFilledButton>
     </>}
   </div>
+);
+
+// Tonal, on its own row below the step's actions and any peak action: setting
+// the fuse is the visit's offer, and Continue still skips it.
+const SetupMainFuseAction = ({ offer, busy }: { offer: SetupMainFuseOffer | null; busy: boolean }) => (
+  offer?.onSet ? (
+    <div class="setup-recommendation-card__actions">
+      <MdFilledTonalButton type="button" disabled={busy} onClick={offer.onSet}>
+        Set main fuse
+      </MdFilledTonalButton>
+    </div>
+  ) : null
 );
 
 export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
@@ -388,15 +401,7 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
       </MdTextButton>
     </div>}
     {props.journeyActions && <SetupJourneyActions {...props} />}
-    {/* Tonal, on its own row below the step's actions and any peak action:
-        setting the fuse is the visit's offer, and Continue still skips it. */}
-    {props.mainFuseOffer && (
-      <div class="setup-recommendation-card__actions">
-        <MdFilledTonalButton type="button" disabled={props.busy} onClick={props.mainFuseOffer.onSet}>
-          Set main fuse
-        </MdFilledTonalButton>
-      </div>
-    )}
+    <SetupMainFuseAction offer={props.mainFuseOffer} busy={props.busy} />
   </section>
 );
 

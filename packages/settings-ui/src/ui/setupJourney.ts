@@ -11,7 +11,7 @@ import {
 import { initOperatingModeSettings } from './operatingModeSettings.ts';
 import { isMainPriceOnly } from './operatingMode.ts';
 import { getChosenWholeHomeMeterName, WHOLE_HOME_METER_CHANGED } from './homeyEnergyMeter.ts';
-import { settingsCapacityLimitInput, settingsPowerSourceSelect } from './dom.ts';
+import { settingsCapacityLimitInput, settingsMainFuseEnabledInput, settingsPowerSourceSelect } from './dom.ts';
 import { h, render } from 'preact';
 import {
   CHARGING_SETUP_UPDATED, FINISH_CHARGING_SETUP, VEHICLE_CHARGING_SETUP_HINT, vehicleChargingConsentMissing,
@@ -325,18 +325,20 @@ const headerDetail = (step: SetupJourneyStep, fact: SetupStep | undefined): stri
 };
 
 // The optional Main fuse visit. A tariff with peak hours keeps its own detail;
-// the fuse offer is a line of its own below it.
+// the fuse offer is a line of its own below it. Its action goes once the form's
+// switch is on: the size field is then where the owner finishes it.
 const readMainFuseOffer = (step: SetupJourneyStep, path: SetupPath | null): SetupMainFuseOffer | null => {
   if (step !== 'hardCap' || !path?.offersMainFuse) return null;
   const lead = resolveOptionalMainFuseOffer(readSetupMarket(), path);
-  return { text: formatOptionalMainFuseDetail(lead, setupPhaseLoad, Date.now()), onSet: turnOnMainFuse };
+  const onSet = settingsMainFuseEnabledInput?.selected === true ? null : turnOnMainFuse;
+  return { text: formatOptionalMainFuseDetail(lead, setupPhaseLoad, Date.now()), onSet };
 };
 
-// The plain optional visit says only its offer; beside peak hours the step's detail stays above it.
+// The plain optional visit says only its offer; beside peak hours or a limit the step's detail stays above it.
 const mainFuseVisitDetail = (
   step: SetupJourneyStep, path: SetupPath | null, fact: SetupStep | undefined,
 ): string | null => (
-  step === 'hardCap' && path?.offersMainFuse && !path.offersPeakHours ? null : headerDetail(step, fact)
+  step === 'hardCap' && path?.offersMainFuse && !path.mainFuseOfferBesideLimit ? null : headerDetail(step, fact)
 );
 
 // Dutch and French households pay by connection or subscription size, so the
@@ -500,6 +502,9 @@ const retrySetupReview = async (): Promise<void> => {
 export const initSetupJourney = (): void => {
   initOperatingModeSettings();
   settingsCapacityLimitInput?.addEventListener('input', () => {
+    if (currentStep() === 'hardCap') paintJourney();
+  });
+  settingsMainFuseEnabledInput?.addEventListener('change', () => {
     if (currentStep() === 'hardCap') paintJourney();
   });
   document.addEventListener(CHARGING_SETUP_UPDATED, repaintJourney);

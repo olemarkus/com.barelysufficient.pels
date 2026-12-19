@@ -225,12 +225,15 @@ const resolveSetupLimits = (
 };
 
 /**
- * Whether a grid import limit or Capacity limit is in force, or `null` until
- * the running limits have been read.
+ * Whether a grid import limit, Capacity limit or Main fuse is in force, or
+ * `null` until the running limits have been read. Main fuse alone sets a
+ * whole-home ceiling the planner holds, so it counts as a limit.
  */
 export const readSetupLimitsInForce = (): boolean | null => {
   if (isMainPriceOnly()) return false;
-  return hardCap.state === 'ready' ? hardCap.value.state !== 'disabled' : null;
+  if (mainFuse?.kind === 'on') return true;
+  if (hardCap.state === 'ready' && hardCap.value.state !== 'disabled') return true;
+  return hardCap.state === 'ready' && mainFuse !== null ? false : null;
 };
 
 /** The accepted active peak-hours policy, independent of grid and fuse limits. */
