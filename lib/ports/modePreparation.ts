@@ -1,6 +1,16 @@
+import type { ModePreparationPlanDevice } from '../../packages/contracts/src/schedules';
 import type { ModePreparationOccurrence } from '../../packages/planner-types/src/temperatureSetpoints';
 
 export type { ModePreparationOccurrence };
+
+/**
+ * The devices a mode change would start early. `paused` means mode preparation
+ * is paused with Smart tasks, so no device is planned to start early.
+ */
+export type ModePreparationPreview = readonly ModePreparationPlanDevice[] | 'paused';
+
+/** Mode preparation is paused with Smart tasks; also the answer when no user goal owner runs. */
+export const PAUSED_MODE_PREPARATION: ModePreparationPreview = 'paused';
 
 export type ModePreparationFlowTransition = 'started' | 'finished';
 export type NotifyModePreparation = (

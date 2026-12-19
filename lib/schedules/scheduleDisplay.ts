@@ -2,11 +2,13 @@ import { nextScheduleOccurrence, scheduleInstant } from './scheduleTime';
 import { formatHourMinute, formatWeekdayDayMonthShort } from '../../packages/shared-domain/src/utils/dateLabels';
 import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
 import type {
-  ModePreparationPlan, ModePreparationPlanDevice, Schedule, ScheduleEntry,
+  ModePreparationPlan, Schedule, ScheduleEntry,
 } from '../../packages/contracts/src/schedules';
 import type { SettingsUiSmartTaskDevicesResponse } from '../../packages/contracts/src/smartTaskEdit';
 import { scheduleConflictOnDate, scheduleEligibilityReason } from '../../packages/shared-domain/src/settings/schedules';
-import type { ModePreparationOccurrence, ModePreparationReadiness } from '../ports/modePreparation';
+import type {
+  ModePreparationOccurrence, ModePreparationPreview, ModePreparationReadiness,
+} from '../ports/modePreparation';
 import type { ScheduleReceiptStore } from './scheduleReceipts';
 import {
   isModeSchedule, resolveScheduleModes, toModePreparationOccurrence, type ScheduledModeOccurrence,
@@ -109,7 +111,7 @@ export const projectModePreparation = (
   next: ScheduledModeOccurrence | undefined,
   readCurrentMode: () => string,
   resolveName: (mode: string) => string,
-  preview: (occurrence: ModePreparationOccurrence) => ModePreparationPlanDevice[],
+  preview: (occurrence: ModePreparationOccurrence) => ModePreparationPreview,
 ): ModePreparationPlan => {
   if (!next) return { state: 'waiting', reason: 'No mode schedule that has devices ready runs in the current mode.' };
   const { schedule, occurrence } = next;
@@ -121,11 +123,18 @@ export const projectModePreparation = (
   if (preparation.mode === currentMode) {
     return { state: 'waiting', reason: `${currentMode} is already the mode. PELS plans again after the mode changes.` };
   }
+  const devices = preview(preparation);
+  if (devices === 'paused') return preparationPausedWithSmartTasks;
   return {
     state: 'ready', scheduleId: schedule.id, scheduleName: schedule.name,
-    currentMode, destinationMode: preparation.mode, atMs: occurrence.atMs, devices: preview(preparation),
+    currentMode, destinationMode: preparation.mode, atMs: occurrence.atMs, devices: [...devices],
   };
 };
+
+/** Mode preparation runs from Smart tasks, so it pauses while they are paused. */
+export const preparationPausedWithSmartTasks = {
+  state: 'unavailable', reason: 'Mode preparation waits until PELS can check its Smart tasks.',
+} as const;
 
 export const preparationPreviewUnavailable = {
   state: 'unavailable', reason: 'Mode preparation is temporarily unavailable.',

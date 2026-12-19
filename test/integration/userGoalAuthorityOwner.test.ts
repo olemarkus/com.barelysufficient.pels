@@ -74,6 +74,7 @@ describe('user goal import retry', () => {
     expect(owner.kind).toBe('unavailable');
     expect(readObjectiveForDeviceState(owner.readStore(), 'heater')).toEqual({ state: 'unavailable' });
     expect(owner.readPreparationGoals()).toBeUndefined();
+    expect(owner.previewPreparation(() => [])).toBe('paused');
     expect(h.createProducer).not.toHaveBeenCalled();
 
     h.failKeys(true);
@@ -91,6 +92,7 @@ describe('user goal import retry', () => {
     expect(h.publish).toHaveBeenCalledOnce();
     expect(h.createProducer).toHaveBeenCalledOnce();
     expect(owner.readPreparationGoals()).toBe(h.producer);
+    expect(owner.previewPreparation((goals) => (goals === h.producer ? [] : 'paused'))).toEqual([]);
     expect(logs.findEvents('user_goal_import_completed')).toHaveLength(1);
     expect(h.settings.set).not.toHaveBeenCalled();
     expect(h.settings.unset).not.toHaveBeenCalled();
