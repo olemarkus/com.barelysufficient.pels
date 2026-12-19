@@ -10,14 +10,16 @@ import { getPricesReadModel } from './prices.ts';
 import { readQuarterHourPriced } from './priceTimelineRead.ts';
 import type { SetupRecommendation } from './recommendationsModel.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
+import { readRecommendationDismissals } from './recommendationDismissalOwner.ts';
 import { state } from './state.ts';
 
 /**
  * "Avoid charging breaks" is a per-charger opt-in, off when a charger has no
  * entry. On 15-minute prices a cheapest-quarters plan splits a charge into
- * short runs, so a new charger's setup starts with it on and an existing
- * charger without an entry is offered it here. Nothing is offered on hourly or
- * flat prices, without prices, or on an unread fact.
+ * short runs, so a new charger's setup starts with it on and a managed charger
+ * where it was never chosen is offered it here. Switching a saved opt-in off
+ * dismisses the card, so it is not offered again. Nothing is offered on hourly
+ * or flat prices, without prices, or on an unread fact.
  */
 export type ChargingBreaksFacts = {
   quarterHourPrices: boolean;
@@ -70,18 +72,34 @@ export const loadChargingBreaksFacts = async (): Promise<void> => {
 };
 
 export const CHARGING_BREAKS_LABEL = 'Avoid charging breaks';
+// Mirrors the first two sentences of the Charging card's hint in public/index.html.
 export const CHARGING_BREAKS_HINT = 'Charges in one go where possible. '
   + 'Each break can make the car heat its battery again.';
 
-const chargingBreaksRecommendation = (device: SettingsUiDeviceListItem): SetupRecommendation => ({
+const chargingBreaksRecommendation = (
+  device: Pick<SettingsUiDeviceListItem, 'id' | 'name'>,
+): SetupRecommendation => ({
   id: `charging-breaks:${encodeURIComponent(device.id)}`,
   version: 1,
   category: 'recommendation',
   title: `Avoid charging breaks for ${formatDisplayDeviceName(device.name)}`,
-  body: 'Charges in one go where possible instead of in many short sessions on 15-minute prices.',
+  body: 'Charges in one go where possible. On 15-minute prices, each break can make the car heat its battery again.',
   actionLabel: 'Review device',
   target: { kind: 'device', deviceId: device.id, focus: 'charging-breaks' },
 });
+
+/** The owner switched a saved opt-in off: dismiss its card so it is not offered again. */
+export const dismissChargingBreaksRecommendation = async (deviceId: string): Promise<void> => {
+  const owner = readRecommendationDismissals();
+  if (!owner) return;
+  const device = state.latestDevices.find(({ id }) => id === deviceId);
+  await owner.dismiss(chargingBreaksRecommendation({ id: deviceId, name: device?.name ?? deviceId }));
+};
+
+/** Whether the owner already turned this charger's card down. */
+export const readChargingBreaksDismissed = (deviceId: string): boolean => (
+  readRecommendationDismissals()?.read(chargingBreaksRecommendation({ id: deviceId, name: deviceId })) === 'dismissed'
+);
 
 /** One card per managed charger the Charging card offers the switch on, while it has no entry. */
 export const resolveChargingBreaksRecommendations = (

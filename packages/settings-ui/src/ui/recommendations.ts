@@ -1,7 +1,7 @@
 import {
   chargingRecommendationStatus, currentChargingAdvice, loadChargingRecommendations, withoutUnroutedReportBack,
 } from './chargingRecommendationRead.ts';
-import { registerOverviewRecommendationDismissals } from './overviewControlWarnings.ts';
+import { registerRecommendationDismissals } from './recommendationDismissalOwner.ts';
 import { type SettingsUiRecommendationCar } from '../../../contracts/src/settingsUi/carLink.ts';
 import {
   SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, SETTINGS_UI_PRICES_PATH,
@@ -525,7 +525,7 @@ export const initRecommendationSurfaces = (
   navigation: RecommendationNavigation, retrySetupPath: () => Promise<void>,
 ): void => {
   navigationRead = { state: 'resolved', navigation, retrySetupPath };
-  registerOverviewRecommendationDismissals({
+  registerRecommendationDismissals({
     read: (recommendation) => {
       if (dismissalRead.state === 'loading') return 'loading';
       if (!hasLoadedDismissals(dismissalRead)) return 'unavailable';
