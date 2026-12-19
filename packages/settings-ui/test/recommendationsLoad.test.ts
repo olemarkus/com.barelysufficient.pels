@@ -300,6 +300,22 @@ describe('recommendation loading', () => {
     }
   });
 
+  it('reads the acknowledgements first when a dismissal is asked for before they loaded', async () => {
+    const recommendations = await loadSubject([]);
+    const card = {
+      id: 'charging-breaks:charger-1', version: 1, category: 'recommendation' as const,
+      title: 'Avoid charging breaks for Garage', body: 'Body', actionLabel: 'Review device',
+      target: { kind: 'device' as const, deviceId: 'charger-1', focus: 'charging-breaks' as const },
+    };
+    getSetting.mockResolvedValue({ other: 3 });
+    acknowledgeApi.mockResolvedValueOnce({ other: 3, [card.id]: 1 });
+    await recommendations.dismissSetupRecommendation(card);
+    expect(getSetting).toHaveBeenCalled();
+    expect(acknowledgeApi).toHaveBeenCalledWith('POST', SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, {
+      id: card.id, expectedVersion: null, version: 1,
+    });
+  });
+
   it('keeps a warning visible when another session has acknowledged a different episode', async () => {
     const recommendations = await loadSubject([device({
       controlContest: { setting: 'temperature', commanded: 22, observed: 28, count: 4, sinceMs: 2000, lastAtMs: 62_000 },
