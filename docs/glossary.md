@@ -67,7 +67,7 @@ demand target is how you hold a step.
 
 In Sweden most homes pay a fixed grid fee by main fuse size. Some grid companies also charge
 a power fee on the average of the month's highest hourly peaks; the peak demand target holds
-those peaks down. Set [Main fuse](#main-fuse) to keep the home within what the fuse carries.
+those peaks down. Set [Main fuse](#main-fuse) to keep the home within what your connection carries.
 
 ### Safety margin
 A buffer (in kW) below the peak demand target. PELS starts easing devices down *before* the
