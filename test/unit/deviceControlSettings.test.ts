@@ -18,6 +18,7 @@ import {
   DEVICE_TARGET_POWER_REACHABILITY,
   TEMPERATURE_CONTROL_DISABLED_DEVICES,
 } from '../../lib/utils/settingsKeys';
+import { TimerRegistry } from '../../lib/utils/timerRegistry';
 
 /**
  * A settings double whose values the spec can change between reads, so the
@@ -38,7 +39,7 @@ const settingsDouble = (initial: Record<string, unknown> = {}, keys?: string[]) 
 };
 
 const loaded = (port: ConstructorParameters<typeof DeviceControlSettings>[0]): DeviceControlSettings => {
-  const settings = new DeviceControlSettings(port, ignoredDeviceJournal);
+  const settings = new DeviceControlSettings(port, ignoredDeviceJournal, new TimerRegistry());
   settings.reload();
   return settings;
 };
@@ -64,7 +65,7 @@ describe('DeviceControlSettings power-limit setting history', () => {
     const journal = { record: vi.fn() };
     const saved = captureLogger();
     onTestFinished(() => saved.restore());
-    const settings = new DeviceControlSettings(port, journal);
+    const settings = new DeviceControlSettings(port, journal, new TimerRegistry());
 
     settings.reload();
     settings.reload();
@@ -100,7 +101,7 @@ describe('DeviceControlSettings power-limit setting history', () => {
   it('treats a verified unset key as the baseline and ignores explicit defaults', () => {
     const { port, values } = settingsDouble();
     const journal = { record: vi.fn() };
-    const settings = new DeviceControlSettings(port, journal);
+    const settings = new DeviceControlSettings(port, journal, new TimerRegistry());
     settings.reload();
 
     values[CONTROLLABLE_DEVICES] = { heater: false };
@@ -127,7 +128,7 @@ describe('DeviceControlSettings power-limit setting history', () => {
       [OVERSHOOT_BEHAVIORS]: [],
     });
     const journal = { record: vi.fn() };
-    const settings = new DeviceControlSettings(port, journal);
+    const settings = new DeviceControlSettings(port, journal, new TimerRegistry());
     settings.reload();
 
     values[CONTROLLABLE_DEVICES] = { heater: true };

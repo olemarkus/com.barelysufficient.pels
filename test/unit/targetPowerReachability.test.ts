@@ -125,6 +125,7 @@ describe('targetPowerReachability', () => {
           stored = { ...stored, reachability };
           return true;
         },
+        () => {},
       );
       expect(owner.observeMaximum('charger', 5_520)).toEqual({ kind: 'not_above_maximum' });
       expect(owner.observeMaximum('charger', 11_040)).toEqual({ kind: 'raised', maxReachedPowerW: 11_040 });

@@ -20,6 +20,7 @@ import {
   PER_DEVICE_EXTERNAL_OFF_HOLD_KEY_PREFIX,
   RESPECT_EXTERNAL_OFF_DEVICES,
 } from '../../lib/utils/settingsKeys';
+import { TimerRegistry } from '../../lib/utils/timerRegistry';
 
 // Unit tier: the policy is a pure function of its injected store and opt-in
 // read — no SDK, no real clock.
@@ -506,7 +507,7 @@ describe('the last-resort upgrade', () => {
 
   it("seeds holds from the device-control owner's accepted map when the stored one turns malformed", () => {
     const store = fakeStore({ [LAST_RESORT_DEVICES]: { relay: 6000 } });
-    const owner = new DeviceControlSettings(store, ignoredDeviceJournal);
+    const owner = new DeviceControlSettings(store, ignoredDeviceJournal, new TimerRegistry());
     owner.reload();
     store.set(LAST_RESORT_DEVICES, 'garbage');
     owner.reload();

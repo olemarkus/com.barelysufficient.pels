@@ -1,5 +1,7 @@
 import type { TargetPowerReachabilityState } from '../../packages/contracts/src/types';
 import type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
+import type { DeviceConfiguration } from './deviceConfiguration';
+import type { DueTargetPowerProbe } from './targetPowerProbeScheduler';
 import type { MarkSteppedLoadDesiredStepIssuedParams } from '../ports/steppedCommand';
 import type {
   IssuedTargetPowerStepPowers,
@@ -15,15 +17,46 @@ import {
   isEvTargetPowerConfig,
   resolveEvTargetPowerPlannerProfile,
   resolveValidTargetPowerReachability,
+  type DeviceTargetPowerConfigsWithReachability,
   type TargetPowerConfigWithReachability,
 } from './targetPowerReachability';
 
-/** Resolves saved EV evidence beside the device's authoritative confirmed ladder. */
+/**
+ * The earliest saved probe due among chargers PELS controls: present in the
+ * device configuration, managed, and under capacity control. Scoped by the
+ * saved target-power configs, so no device inventory scan is needed.
+ */
+export function findNextTargetPowerProbe(
+  configs: DeviceTargetPowerConfigsWithReachability,
+  configuration: Pick<DeviceConfiguration, 'ids'>,
+  isManaged: (deviceId: string) => boolean,
+  isCapacityControlEnabled: (deviceId: string) => boolean,
+): DueTargetPowerProbe | undefined {
+  const targetPowerConfigs = Object.entries(configs);
+  if (targetPowerConfigs.length === 0) return undefined;
+  const eligibleDeviceIds = new Set(configuration.ids()
+    .filter((deviceId) => isManaged(deviceId) && isCapacityControlEnabled(deviceId)));
+  let earliest: DueTargetPowerProbe | undefined;
+  for (const [deviceId, config] of targetPowerConfigs) {
+    if (!eligibleDeviceIds.has(deviceId)) continue;
+    const dueAtMs = resolveValidTargetPowerReachability(config)?.nextProbeAtMs;
+    if (dueAtMs !== undefined && (earliest === undefined || dueAtMs < earliest.dueAtMs)) {
+      earliest = { deviceId, dueAtMs };
+    }
+  }
+  return earliest;
+}
+
+/**
+ * Resolves saved EV evidence beside the device's authoritative confirmed ladder.
+ * `onApplied` hears of each probe result the held config took.
+ */
 export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabilityOwner {
   constructor(
     private readonly getConfig: (deviceId: string) => TargetPowerConfigWithReachability | undefined,
     private readonly getConfiguration: (deviceId: string) => DeviceConfigurationRead | undefined,
     private readonly persist: (deviceId: string, reachability: TargetPowerReachabilityState) => boolean,
+    private readonly onApplied: (deviceId: string) => void,
   ) {}
 
   private activeConfig(deviceId: string): TargetPowerConfigWithReachability | undefined {
@@ -46,7 +79,9 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
       nextProbeAtMs: reachability.nextProbeAtMs,
     });
     if (!resolved) return 'off_saved_ladder';
-    return this.persist(deviceId, resolved) ? 'saved' : 'write_failed';
+    if (!this.persist(deviceId, resolved)) return 'write_failed';
+    this.onApplied(deviceId);
+    return 'saved';
   }
 
   describe(deviceId: string): TargetPowerReachabilityDescription {
