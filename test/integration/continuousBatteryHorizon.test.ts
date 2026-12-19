@@ -80,10 +80,13 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
   ...overrides,
 });
 
-const task = (plannedKWh: number, startMs = NOW, endMs = NOW + HOUR_MS): RecordedDevicePlan => {
-  const objective = taskObjective(endMs);
+const task = (
+  plannedKWh: number, startMs = NOW, endMs = NOW + HOUR_MS,
+  { deviceId = 'ev', deadlineMs = endMs }: { deviceId?: string; deadlineMs?: number } = {},
+): RecordedDevicePlan => {
+  const objective = taskObjective(deadlineMs);
   const [quoted] = withTaskAllocationContexts([{
-    deviceId: 'ev', objective, priority: 1,
+    deviceId, objective, priority: 1,
     reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
   }], { version: 2, plansByDeviceId: {} }, 0, undefined, taskPowerLimits);
   const allocation: DeviceAllocation = {
@@ -97,10 +100,10 @@ const task = (plannedKWh: number, startMs = NOW, endMs = NOW + HOUR_MS): Recorde
     hours, reservationSegments: actionSegments(allocation),
   });
   return partialDouble<RecordedDevicePlan>({
-    deviceId: 'ev', deadlineAtMs: endMs, pending: false, objectiveKind: 'energy',
+    deviceId, deadlineAtMs: deadlineMs, pending: false, objectiveKind: 'energy',
     objectiveSignature: buildObjectiveSignatureForEntry(objective, 'increasing'),
     commitment: { committedAtMs: NOW, hours }, liveCompletion: { kind: 'unmet', status: 'on_track' },
-    latest, authority: bindDeviceAuthority('ev', latest, allocation),
+    latest, authority: bindDeviceAuthority(deviceId, latest, allocation),
   });
 };
 
@@ -415,6 +418,55 @@ describe('continuous battery horizon projection', () => {
     expect(periods.map(period => period.maxChargeKW)).toEqual([2.5, 2.5, 2.5, 2.5, 2.5, 9.5, 9.5]);
   });
 
+  it('takes a Smart task car from its bookings until the deadline and from its history after it', () => {
+    // 22:00: the car's task is due 07:00 tomorrow and books 10.5 kWh from 00:30 to 04:00. Two weeks of
+    // history show it charging 7 kWh at 18:00 and 5 kWh at 02:00, under earlier tasks.
+    const now = NOW - 2 * HOUR_MS;
+    const deadline = NOW + 7 * HOUR_MS;
+    const carHours = Object.fromEntries(Array.from({ length: 14 * 24 }, (_, index) => {
+      const startMs = now - 14 * 24 * HOUR_MS + index * HOUR_MS;
+      const kWhByHour: Record<number, number> = { 2: 5, 18: 7 };
+      return [new Date(startMs).toISOString(), kWhByHour[new Date(startMs).getUTCHours()] ?? 0];
+    }));
+    const history = new DeviceHourlyEnergyHistory({
+      getState: () => ({ deviceBuckets: { car: carHours } }), getHistoryRevision: () => 0, isHistoryRead: () => true,
+    }, () => 'UTC');
+    const base = sources();
+    const result = horizonSource(sources({
+      getNowMs: () => now,
+      getDevices: () => [...base.getDevices(), partialDouble<DeviceSurfaces>({
+        id: 'car', managed: true, isBatteryOrSolar: false, measuredPowerKw: 1,
+      })],
+      getPriceTimeline: () => ({
+        state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
+        lines: { average: 0.2, cheapAtOrBelow: 0.1, expensiveFrom: 0.3 },
+        periods: Array.from({ length: 22 }, (_, hour) => ({
+          startsAt: new Date(now + hour * HOUR_MS).toISOString(), durationMinutes: 60, importPrice: 0.2,
+          level: 'normal' as const,
+        })),
+      }),
+      getActiveTasks: () => ({ version: 2, plansByDeviceId: {
+        car: task(10.5, NOW + HOUR_MS / 2, NOW + 4 * HOUR_MS, { deviceId: 'car', deadlineMs: deadline }),
+      } }),
+      getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 10 }),
+      managedLoad: new ManagedLoadForecaster(history),
+    })).readHorizon('battery', config);
+    if (result.kind !== 'ready') throw new Error('Expected horizon');
+    const demand = new Map(result.horizon.periods.map(period => [
+      new Date(period.startsAtMs).toISOString().slice(11, 16), period.otherManagedDemandKWh,
+    ]));
+    // Before 07:00 only the bookings count: not the car's 1 kW now, nor its 5 kWh at 02:00.
+    expect([...demand].filter(([time]) => time >= '22:00' || time < '07:00')).toEqual([
+      ['22:00', 0], ['23:00', 0], ['00:00', 0], ['00:30', 1.5], ['01:00', 3], ['02:00', 3], ['03:00', 3],
+      ['04:00', 0], ['05:00', 0], ['06:00', 0],
+    ]);
+    // From 07:00 its history: charging at 18:00 tomorrow and nothing else.
+    expect([...demand].filter(([time]) => time >= '07:00' && time < '22:00')).toEqual([
+      ['07:00', 0], ['08:00', 0], ['09:00', 0], ['10:00', 0], ['11:00', 0], ['12:00', 0], ['13:00', 0],
+      ['14:00', 0], ['15:00', 0], ['16:00', 0], ['17:00', 0], ['18:00', 7], ['19:00', 0],
+    ]);
+  });
+
   it.each(['insufficient_history', 'unavailable'] as const)(
     'plans exactly as the flat standing draw did while every load\'s history reads %s',
     (kind) => {
@@ -439,9 +491,9 @@ describe('continuous battery horizon projection', () => {
       };
       // The standing draw the horizon held flat before the forecast existed.
       const standing: ManagedLoadForecastSource = {
-        read: (_nowMs, members, taskDeviceIds) => {
+        read: (_nowMs, members, taskDeadlines) => {
           const standingKW = members.reduce((total, device) => (
-            device.managed && !device.isBatteryOrSolar && !taskDeviceIds.has(device.id) && hasObservedMeasuredPower(device)
+            device.managed && !device.isBatteryOrSolar && !taskDeadlines.has(device.id) && hasObservedMeasuredPower(device)
               ? total + Math.max(0, device.measuredPowerKw) : total
           ), 0);
           return { drawKW: () => standingKW, energyKWh: (startMs, endMs) => standingKW * ((endMs - startMs) / HOUR_MS) };

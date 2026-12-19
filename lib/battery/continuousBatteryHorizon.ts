@@ -248,7 +248,7 @@ function buildEnergyPeriod(
   const reservedKW = reservationPowerKW(tasks.admission, span.startsAtMs, span.endsAtMs);
   // The background forecast excludes batteries and measured managed draw: the
   // ordinary managed loads come from their own forecast, Smart task devices
-  // from their exact bookings.
+  // from their exact bookings until the task's deadline and from that forecast after it.
   const managedKW = managedLoad.drawKW(span.startsAtMs, span.endsAtMs);
   const otherManagedDemandKWh = managedLoad.energyKWh(span.startsAtMs, span.endsAtMs) + scheduledKWh;
   const { meanKWh, positiveErrorKWh } = hour.background;
@@ -290,7 +290,7 @@ function buildEnergyPeriods(
   const solarScope = resolveBatterySolarScope(sources.solarScope);
   if (solarScope === 'shared') return { kind: 'waiting', reason: 'solar_scope_shared' };
   if (tasks.kind === 'waiting') return { kind: 'waiting', reason: 'smart_tasks_planning' };
-  const managedLoad = sources.managedLoad.read(nowMs, devices, tasks.taskDeviceIds);
+  const managedLoad = sources.managedLoad.read(nowMs, devices, tasks.taskDeadlineMsByDeviceId);
   const reservationBounds = [...tasks.energy, ...tasks.admission];
   const ceiling = sources.getPlanningCeiling(nowMs);
   const spans = [...priceSpans(prices.periods, nowMs, reservationBounds, ceiling.transitions)];

@@ -37,7 +37,7 @@ describe('managed load forecast', () => {
     const forecast = new ManagedLoadForecaster(historyOf({ car: carHistory })).read(NOW, [
       device({ id: 'car', measuredPowerKw: 7 }),
       device({ id: 'heater', measuredPowerKw: 1.5 }),
-    ], new Set());
+    ], new Map());
     expect(forecast.drawKW(NOW, NEXT_HOUR)).toBe(8.5);
     expect(forecast.energyKWh(NOW, NEXT_HOUR)).toBeCloseTo(8.5 * 40 / 60, 12);
     // A span cut later in the same hour still keeps what is drawing now.
@@ -52,7 +52,7 @@ describe('managed load forecast', () => {
   it('keeps the measured draw for every span while a device has too little history', () => {
     const forecast = new ManagedLoadForecaster(historyOf({})).read(NOW, [
       device({ id: 'car', measuredPowerKw: 7 }),
-    ], new Set());
+    ], new Map());
     expect(forecast.drawKW(LATER, LATER + HOUR_MS)).toBe(7);
     expect(forecast.energyKWh(LATER, LATER + HOUR_MS)).toBe(7);
     expect(capture.findEvent('managed_load_history_unavailable')).toBeUndefined();
@@ -62,30 +62,72 @@ describe('managed load forecast', () => {
     let reads: Record<string, DeviceHourlyEnergyRead> = { car: { kind: 'unavailable' }, heater: { kind: 'unavailable' } };
     const forecaster = new ManagedLoadForecaster({ read: (deviceId) => reads[deviceId] ?? { kind: 'unavailable' } });
     const devices = [device({ id: 'car', measuredPowerKw: 7 }), device({ id: 'heater', measuredPowerKw: 1 })];
-    expect(forecaster.read(NOW, devices, new Set()).drawKW(LATER, LATER + HOUR_MS)).toBe(8);
-    forecaster.read(NOW, devices, new Set());
+    expect(forecaster.read(NOW, devices, new Map()).drawKW(LATER, LATER + HOUR_MS)).toBe(8);
+    forecaster.read(NOW, devices, new Map());
     expect(capture.findEvents('managed_load_history_unavailable')).toEqual([
       expect.objectContaining({ devices: 2 }),
     ]);
     reads = { car: carHistory, heater: { kind: 'insufficient_history' } };
-    expect(forecaster.read(NOW, devices, new Set()).drawKW(LATER, LATER + HOUR_MS)).toBe(1);
+    expect(forecaster.read(NOW, devices, new Map()).drawKW(LATER, LATER + HOUR_MS)).toBe(1);
     reads = { car: { kind: 'unavailable' } };
-    forecaster.read(NOW, devices, new Set());
+    forecaster.read(NOW, devices, new Map());
     expect(capture.findEvents('managed_load_history_unavailable')).toHaveLength(2);
   });
 
-  it('leaves out storage, generation, unmanaged loads, Smart task devices and unmetered loads', () => {
+  it('leaves out storage, generation, unmanaged loads and unmetered loads', () => {
     const learned: DeviceHourlyEnergyRead = { kind: 'learned', hourAt: () => ({ meanKWh: 5, observedHours: 14 }) };
     const forecast = new ManagedLoadForecaster(historyOf({
-      battery: learned, unmanaged: learned, task: learned, unmetered: learned,
+      battery: learned, unmanaged: learned, unmetered: learned,
     })).read(NOW, [
       device({ id: 'battery', isBatteryOrSolar: true, measuredPowerKw: 3 }),
       device({ id: 'unmanaged', managed: false, measuredPowerKw: 2 }),
-      device({ id: 'task', measuredPowerKw: 7 }),
       device({ id: 'unmetered' }),
       device({ id: 'heater', measuredPowerKw: 1 }),
-    ], new Set(['task']));
+    ], new Map());
     expect(forecast.drawKW(NOW, NEXT_HOUR)).toBe(1);
     expect(forecast.drawKW(LATER, LATER + HOUR_MS)).toBe(1);
+  });
+
+  describe('a Smart task device', () => {
+    // The car's task is due 03:00: its bookings are its draw until then.
+    const DEADLINE = Date.parse('2026-10-27T03:00:00Z');
+    const devices = [device({ id: 'car', measuredPowerKw: 7 }), device({ id: 'heater', measuredPowerKw: 1.5 })];
+    const forecast = () => new ManagedLoadForecaster(historyOf({ car: carHistory }))
+      .read(NOW, devices, new Map([['car', DEADLINE]]));
+
+    it('adds nothing before its deadline, also its measured draw in the hour containing now', () => {
+      expect(forecast().drawKW(NOW, NEXT_HOUR)).toBe(1.5);
+      expect(forecast().energyKWh(NOW, NEXT_HOUR)).toBeCloseTo(1.5 * 40 / 60, 12);
+      // The car's history charges at 7 kW from 01:00; before the deadline that is not counted.
+      expect(forecast().drawKW(NEXT_HOUR, NEXT_HOUR + HOUR_MS)).toBe(1.5);
+      expect(forecast().drawKW(DEADLINE - HOUR_MS / 4, DEADLINE)).toBe(1.5);
+    });
+
+    it('takes its learned mean from its deadline on, and its measured draw where no hour is learned', () => {
+      expect(forecast().drawKW(DEADLINE, DEADLINE + HOUR_MS)).toBe(8.5);
+      expect(forecast().energyKWh(DEADLINE, DEADLINE + HOUR_MS)).toBe(8.5);
+      expect(forecast().drawKW(LATER, LATER + HOUR_MS)).toBe(1.5);
+      expect(forecast().drawKW(LATER + 3 * HOUR_MS, LATER + 4 * HOUR_MS)).toBe(8.5);
+    });
+
+    it('counts only the part of a span after its deadline', () => {
+      const deadline = DEADLINE + HOUR_MS / 4;
+      const split = new ManagedLoadForecaster(historyOf({ car: carHistory }))
+        .read(NOW, devices, new Map([['car', deadline]]));
+      // 03:00-04:00 is a learned 7 kWh hour; only 45 minutes of it are after 03:15.
+      expect(split.energyKWh(DEADLINE, DEADLINE + HOUR_MS)).toBeCloseTo(1.5 + 7 * 0.75, 12);
+      expect(split.drawKW(DEADLINE, DEADLINE + HOUR_MS)).toBeCloseTo(1.5 + 7 * 0.75, 12);
+      expect(split.energyKWh(DEADLINE, deadline)).toBe(0.375);
+    });
+
+    it('leaves the devices without a task as they were', () => {
+      const heaterHistory: DeviceHourlyEnergyRead = { kind: 'learned', hourAt: () => ({ meanKWh: 2, observedHours: 14 }) };
+      const history = historyOf({ car: carHistory, heater: heaterHistory });
+      const alone = new ManagedLoadForecaster(history).read(NOW, [devices[1]], new Map());
+      const beside = new ManagedLoadForecaster(history).read(NOW, devices, new Map([['car', LATER + 6 * HOUR_MS]]));
+      for (const startMs of [NOW, NEXT_HOUR, DEADLINE, LATER]) {
+        expect(beside.drawKW(startMs, startMs + HOUR_MS / 2)).toBe(alone.drawKW(startMs, startMs + HOUR_MS / 2));
+      }
+    });
   });
 });

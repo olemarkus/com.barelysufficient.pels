@@ -8,8 +8,15 @@ export type TaskReservationsRead =
   | { kind: 'waiting' }
   | {
     kind: 'ready';
-    /** Every active unsatisfied task, including a settled task with no bookings. */
-    taskDeviceIds: ReadonlySet<string>;
+    /**
+     * The deadline, in ms, of every task that governs its device's draw now: each
+     * active task, also one with no bookings and one already satisfied (it holds
+     * its device in the hours it did not book). Before that instant the device's
+     * draw is its bookings and nothing else. A task that hands its device back to
+     * normal running, such as a charger with no creditable session, is absent.
+     * A device holds at most one task.
+     */
+    taskDeadlineMsByDeviceId: ReadonlyMap<string, number>;
     energy: readonly TaskEnergyReservation[];
     admission: readonly TaskAdmissionReservation[];
   };
