@@ -377,6 +377,15 @@ module.exports = {
       to: { path: '^lib/', pathNot: '^lib/((battery|ports|utils|logging)/|planContract/storageDecision\\.ts$)' },
     },
     {
+      name: 'no-loadForecast-to-peer',
+      comment: 'lib/loadForecast owns the hourly managed-load forecast (notes/managed-load-forecast.md). '
+        + 'It reads every other domain through ports wired in setup, so it imports only lib/ports, '
+        + 'lib/utils, lib/logging and the shared packages.',
+      severity: 'error',
+      from: { path: '^lib/loadForecast/' },
+      to: { path: '^lib/', pathNot: '^lib/(loadForecast|ports|utils|logging)/' },
+    },
+    {
       name: 'no-plan-to-battery',
       comment: 'The planner decides outcomes from planner input; it never reaches the battery control '
         + 'owner, whose claim records and hand-back are runtime state the planner must not see. When '
