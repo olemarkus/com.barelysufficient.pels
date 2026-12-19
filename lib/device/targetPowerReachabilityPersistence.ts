@@ -1,18 +1,16 @@
 import type { TargetPowerReachabilityState } from '../../packages/contracts/src/types';
 import type { TimerRegistry } from '../utils/timerRegistry';
-
-export type TargetPowerReachabilityPersistenceResult = 'persisted' | 'unchanged' | 'unavailable';
-export type TargetPowerReachabilityApplyResult = {
-  applied: boolean;
-  persistence: TargetPowerReachabilityPersistenceResult | 'invalid';
-};
+import type { DeviceControlSettings } from './deviceControlSettings';
 
 const PERSISTENCE_RETRY_MS = 60 * 1000;
 
-/** Keeps adopted reachability evidence pending until its persistence succeeds. */
+/**
+ * Keeps held reachability evidence pending until the device settings owner
+ * could write it, retrying every minute while the saved map is unreadable.
+ */
 export function createTargetPowerReachabilityPersistence(
   timers: TimerRegistry,
-  write: (deviceId: string, state: TargetPowerReachabilityState) => TargetPowerReachabilityApplyResult,
+  settings: Pick<DeviceControlSettings, 'updateTargetPowerReachability'>,
   onApplied: (deviceId: string) => void,
 ): (deviceId: string, state: TargetPowerReachabilityState) => boolean {
   const pendingPersistenceByDevice = new Map<string, TargetPowerReachabilityState>();
@@ -25,7 +23,7 @@ export function createTargetPowerReachabilityPersistence(
       timers.clear('targetPowerReachabilityPersistence');
       persistenceTimer = undefined;
       for (const [deviceId, reachability] of pendingPersistenceByDevice) {
-        const result = write(deviceId, reachability);
+        const result = settings.updateTargetPowerReachability(deviceId, reachability);
         if (result.persistence !== 'unavailable') {
           pendingPersistenceByDevice.delete(deviceId);
         }
@@ -39,7 +37,7 @@ export function createTargetPowerReachabilityPersistence(
     deviceId: string,
     state: TargetPowerReachabilityState,
   ): boolean => {
-    const result = write(deviceId, state);
+    const result = settings.updateTargetPowerReachability(deviceId, state);
     if (result.persistence === 'unavailable') {
       pendingPersistenceByDevice.set(deviceId, state);
       schedulePersistenceRetry();

@@ -555,6 +555,22 @@ cannot widen. Pausing remains available, including when no active level fits.
 `device_target_power_configs` remains the charger's phase/power model; its
 persisted shape does not include these current ranges.
 
+`device_target_power_reachability` is runtime-only: a map from charger id to
+the EV probe evidence (`profileFingerprint`, `maxReachedPowerW`,
+`probeFailureCount`, `nextProbeAtMs`) for that charger's saved
+`device_target_power_configs` entry. `lib/device/targetPowerReachabilityStore.ts`
+is its only reader and writer, and does the one comparison of those fields.
+`DeviceControlSettings` constructs the store and holds the evidence joined into
+each charger's config. The settings UI never writes it.
+At reload, evidence held in memory wins over the saved map, saved evidence that
+no longer fits the saved config is not joined, a malformed map joins nothing,
+and a read that throws keeps the previous configs. A probe result is held first and then merged into a fresh read
+of the map. The owner does not write while that read throws, reads a listed key
+as empty, or finds any malformed entry. Only an unlisted key reads as an empty
+map. A write that cannot happen is retried every minute
+(`lib/device/targetPowerReachabilityPersistence.ts`) until it succeeds or the
+config no longer accepts the evidence.
+
 ## Charging phases
 
 `charging_phase_control` is a settings-UI-authored map keyed by charger id.

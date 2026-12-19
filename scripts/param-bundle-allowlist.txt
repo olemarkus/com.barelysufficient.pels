@@ -13,7 +13,7 @@
 # Regenerate with `node scripts/check-param-bundles.mjs --seed` — never by hand,
 # and never with a second script.
 #
-# Seeded 2026-12-19: 140 files, 262 bundles.
+# Seeded 2026-12-19: 139 files, 261 bundles.
 lib/dailyBudget/dailyBudgetBreakdown.ts 1
 lib/dailyBudget/dailyBudgetConfidence.ts 4
 lib/dailyBudget/dailyBudgetHistory.ts 1
@@ -147,7 +147,6 @@ setup/appDebugHelpers.ts 2
 setup/appLifecycleHelpers.ts 1
 setup/appSnapshotHelpers.ts 1
 setup/homeRuntime/homeTrackerConfigSafety.ts 4
-setup/targetPowerReachabilitySettings.ts 1
 widgets/_shared/widgetClientLog.ts 1
 widgets/_shared/widgetRuntime.ts 3
 widgets/headroom/src/public/widgetApp.ts 1
