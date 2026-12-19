@@ -1,7 +1,7 @@
 import {
   chargingRecommendationStatus, currentChargingAdvice, loadChargingRecommendations, withoutUnroutedReportBack,
 } from './chargingRecommendationRead.ts';
-import { registerOverviewRecommendationDismissals } from './overviewControlWarnings.ts';
+import { registerRecommendationDismissals } from './recommendationDismissalOwner.ts';
 import { type SettingsUiRecommendationCar } from '../../../contracts/src/settingsUi/carLink.ts';
 import {
   SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, SETTINGS_UI_PRICES_PATH,
@@ -521,8 +521,7 @@ export const clearRecommendationDismissals = (): void => {
   refreshRecommendationSurfaces();
 };
 
-/** Whether this card is dismissed, for surfaces that show it, or what it offers, elsewhere. */
-export const readRecommendationDismissal = (
+const readRecommendationDismissal = (
   recommendation: SetupRecommendation,
 ): 'loading' | 'unavailable' | 'active' | 'dismissed' => {
   if (dismissalRead.state === 'loading') return 'loading';
@@ -534,7 +533,7 @@ export const initRecommendationSurfaces = (
   navigation: RecommendationNavigation, retrySetupPath: () => Promise<void>,
 ): void => {
   navigationRead = { state: 'resolved', navigation, retrySetupPath };
-  registerOverviewRecommendationDismissals({ read: readRecommendationDismissal, dismiss: dismissSetupRecommendation });
+  registerRecommendationDismissals({ read: readRecommendationDismissal, dismiss: dismissSetupRecommendation });
   // Recommendation applicability depends on the identities of Main-home
   // devices, not only on the setup path's aggregate counts.
   subscribeToHomeScope(refreshRecommendationSurfaces);

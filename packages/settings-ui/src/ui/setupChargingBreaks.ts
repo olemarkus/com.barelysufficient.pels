@@ -1,7 +1,7 @@
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
 import { chargingBreaksRecommendation, readChargingBreaksFacts } from './chargingBreaksRecommendation.ts';
 import { saveChargingBreaksEnabled } from './deviceDetail/evChargingSessionSmoothing.ts';
-import { dismissSetupRecommendation, readRecommendationDismissal } from './recommendations.ts';
+import { readRecommendationDismissals } from './recommendationDismissalOwner.ts';
 import { state } from './state.ts';
 
 /**
@@ -32,7 +32,7 @@ export const readSetupChargingBreaks = (device: SettingsUiDeviceListItem): Setup
   }
   // A charger that already has an entry keeps it; only a new choice starts on.
   if (saved) return null;
-  const dismissal = readRecommendationDismissal(chargingBreaksRecommendation(device));
+  const dismissal = readRecommendationDismissals()?.read(chargingBreaksRecommendation(device)) ?? 'loading';
   if (dismissal === 'loading' || dismissal === 'unavailable') return null;
   return { selected: drafts.get(device.id) ?? dismissal === 'active', savedWithManaged: true };
 };
@@ -58,7 +58,7 @@ const saveWithManaged = async (
   if (!shown?.savedWithManaged || state.managedMap[device.id] !== true) return;
   drafts.delete(device.id);
   if (shown.selected) await saveChargingBreaksEnabled(device.id, true);
-  else await dismissSetupRecommendation(chargingBreaksRecommendation(device));
+  else await readRecommendationDismissals()?.dismiss(chargingBreaksRecommendation(device));
 };
 
 /**

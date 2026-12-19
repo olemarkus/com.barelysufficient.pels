@@ -21,9 +21,11 @@ vi.mock('../src/ui/homey.ts', async () => ({
   setSetting: (...args: unknown[]) => setSetting(...args),
   callApi: (...args: unknown[]) => callApi(...args),
 }));
-vi.mock('../src/ui/recommendations.ts', () => ({
-  dismissSetupRecommendation: (...args: unknown[]) => dismissSetupRecommendation(...args),
-  readRecommendationDismissal: (...args: unknown[]) => readRecommendationDismissal(...args),
+vi.mock('../src/ui/recommendationDismissalOwner.ts', () => ({
+  readRecommendationDismissals: () => ({
+    read: (...args: unknown[]) => readRecommendationDismissal(...args),
+    dismiss: (...args: unknown[]) => dismissSetupRecommendation(...args),
+  }),
 }));
 vi.mock('../src/ui/toast.ts', () => ({ showToast: vi.fn(), showToastError: vi.fn() }));
 vi.mock('../src/ui/logging.ts', () => ({ logSettingsError: vi.fn() }));
