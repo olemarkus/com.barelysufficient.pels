@@ -3,8 +3,8 @@ import type { BatteryEnergyPeriod } from '../../packages/contracts/src/batteryPl
 import type { ContinuousBatteryPlanConfig } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import type { TaskReservationsRead, TaskReservationSource } from '../ports/taskReservations';
+import type { ManagedLoadForecast, ManagedLoadForecastSource } from '../ports/managedLoadForecast';
 import type { PriceTimeline, PriceTimelinePeriod, PriceTimelineRead } from '../../packages/contracts/src/priceTimeline';
-import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import type { BatteryControlOwner } from '../ports/batteryControlOwner';
 import { resolveBatterySolarScope, type BatterySolarScopeSource } from './batterySolarScope';
 import type {
@@ -33,25 +33,13 @@ export type ContinuousBatteryHorizonSources = {
   getPriceTimeline(): PriceTimelineRead;
   getPlanningCeiling(nowMs: number): PlanningCeilingSchedule;
   taskReservations: TaskReservationSource;
+  /** Ordinary managed draw; Smart task devices are left to `taskReservations`. */
+  managedLoad: ManagedLoadForecastSource;
   solarScope: BatterySolarScopeSource;
   /** The selected solar forecast source's hourly generation. */
   getSolarForecast(): { forecast(hourStarts: readonly number[]): readonly { generationKwh: number }[] };
   getBackgroundForecast(hourStartMs: number): BatteryBackgroundForecast | undefined;
 };
-
-/** The forecast's gross background excludes batteries and managed loads. Standing managed
- * draw uses the accepted current draw as a persistence forecast; smart-task devices use
- * their exact committed reservations instead. Missing reads never become zero demand. */
-function standingManagedKW(
-  devices: readonly DeviceSurfaces[],
-  activeTaskIds: ReadonlySet<string>,
-): number {
-  return devices.reduce((total, device) => (
-    device.managed && !device.isBatteryOrSolar && !activeTaskIds.has(device.id) && hasObservedMeasuredPower(device)
-      ? total + Math.max(0, device.measuredPowerKw)
-      : total
-  ), 0);
-}
 
 export function createContinuousBatteryPlanSource(
   sources: ContinuousBatteryHorizonSources,
@@ -249,7 +237,7 @@ function buildEnergyPeriod(
   span: PriceSpan,
   hour: ReadyHour,
   tasks: Extract<TaskReservationsRead, { kind: 'ready' }>,
-  standingKW: number,
+  managedLoad: ManagedLoadForecast,
   planningCeiling: number | null,
   hardwareChargeKW: number,
   useHigherForecast: boolean,
@@ -258,10 +246,14 @@ function buildEnergyPeriod(
   const fraction = durationMs / HOUR_MS;
   const scheduledKWh = reservationEnergy(tasks.energy, span.startsAtMs, span.endsAtMs);
   const reservedKW = reservationPowerKW(tasks.admission, span.startsAtMs, span.endsAtMs);
-  const otherManagedDemandKWh = standingKW * fraction + scheduledKWh;
+  // The background forecast excludes batteries and measured managed draw: the
+  // ordinary managed loads come from their own forecast, Smart task devices
+  // from their exact bookings.
+  const managedKW = managedLoad.drawKW(span.startsAtMs, span.endsAtMs);
+  const otherManagedDemandKWh = managedLoad.energyKWh(span.startsAtMs, span.endsAtMs) + scheduledKWh;
   const { meanKWh, positiveErrorKWh } = hour.background;
   const chargeRoomKW = planningCeiling === null ? hardwareChargeKW
-    : planningCeiling + hour.solarKWh - meanKWh - standingKW - reservedKW;
+    : planningCeiling + hour.solarKWh - meanKWh - managedKW - reservedKW;
   // Extra background fits after both booked admission and expected
   // commitments, without changing the physical limits sent to the solve.
   const forecastRoomKW = planningCeiling === null ? hardwareChargeKW
@@ -298,7 +290,7 @@ function buildEnergyPeriods(
   const solarScope = resolveBatterySolarScope(sources.solarScope);
   if (solarScope === 'shared') return { kind: 'waiting', reason: 'solar_scope_shared' };
   if (tasks.kind === 'waiting') return { kind: 'waiting', reason: 'smart_tasks_planning' };
-  const standingKW = standingManagedKW(devices, tasks.taskDeviceIds);
+  const managedLoad = sources.managedLoad.read(devices, tasks.taskDeviceIds);
   const reservationBounds = [...tasks.energy, ...tasks.admission];
   const ceiling = sources.getPlanningCeiling(nowMs);
   const spans = [...priceSpans(prices.periods, nowMs, reservationBounds, ceiling.transitions)];
@@ -320,7 +312,7 @@ function buildEnergyPeriods(
       else if (exportPricing === 'complete') exportPricing = 'incomplete';
     }
     periods = periods.concat(buildEnergyPeriod(
-      span, hour, tasks, standingKW, planningCeiling, hardwareChargeKW, span.price.importPrice > medianPrice,
+      span, hour, tasks, managedLoad, planningCeiling, hardwareChargeKW, span.price.importPrice > medianPrice,
     ));
   }
   const [firstPeriod, ...remainingPeriods] = periods;

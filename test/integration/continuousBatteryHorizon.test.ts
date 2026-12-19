@@ -1,6 +1,7 @@
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { describe, expect, it } from 'vitest';
 import { createContinuousBatteryPlanSource, type ContinuousBatteryHorizonSources } from '../../lib/battery/continuousBatteryHorizon';
+import { createManagedLoadForecastSource } from '../../lib/loadForecast/managedLoadForecast';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import type { BatteryControlOwner, BatteryLeverRead } from '../../lib/ports/batteryControlOwner';
 import type { ContinuousBatteryPlanConfig } from '../../packages/contracts/src/continuousBatteryPlan';
@@ -69,6 +70,7 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
         .map(([deviceId, plan]) => [deviceId, taskObjective(plan.deadlineAtMs)])),
     }),
   }, () => [], (device: ObjectiveDeviceSource) => device),
+  managedLoad: createManagedLoadForecastSource(),
   solarScope: { mainDevices: () => [], allDevices: () => [] },
   getSolarForecast: () => ({ forecast: () => [] }),
   getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),
@@ -348,6 +350,54 @@ describe('continuous battery horizon projection', () => {
     expect(periods.map(period => period.householdDemandKWh)).toEqual([0.25, 0.25, 0.125, 0.125, 0.125]);
     expect(periods.map(period => period.otherManagedDemandKWh)).toEqual([0.125, 0.125, 0.0625, 0.3125, 0.0625]);
     expect(periods.map(period => period.gridImportLimitKW)).toEqual([8, 8, 8, 8, 8]);
+  });
+
+  const threeHours = (): ReturnType<ContinuousBatteryHorizonSources['getPriceTimeline']> => ({
+    state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
+    lines: { average: 0.2, cheapAtOrBelow: 0.1, expensiveFrom: 0.3 },
+    periods: [0, 1, 2].map(hour => ({
+      startsAt: new Date(NOW + hour * HOUR_MS).toISOString(), durationMinutes: 60, importPrice: 0.2, level: 'normal' as const,
+    })),
+  });
+
+  it('keeps a measured managed draw for every hour while the managed-load forecast has nothing better', () => {
+    const base = sources();
+    const result = horizonSource(sources({
+      getDevices: () => [...base.getDevices(), partialDouble<DeviceSurfaces>({
+        id: 'car', managed: true, isBatteryOrSolar: false, measuredPowerKw: 7,
+      })],
+      getPriceTimeline: threeHours,
+      getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 10 }),
+    })).readHorizon('battery', config);
+    if (result.kind !== 'ready') throw new Error('Expected horizon');
+    const periods = result.horizon.periods;
+    expect(periods.map(period => period.otherManagedDemandKWh)).toEqual([7, 7, 7]);
+    expect(periods.map(period => period.maxChargeKW)).toEqual([2.5, 2.5, 2.5]);
+    expect(periods.map(period => period.gridImportLimitKW)).toEqual([10, 10, 10]);
+  });
+
+  it('plans ordinary managed draw from the managed-load forecast, in both its energy and its import room', () => {
+    const base = sources();
+    const result = horizonSource(sources({
+      getDevices: () => [...base.getDevices(), partialDouble<DeviceSurfaces>({
+        id: 'car', managed: true, isBatteryOrSolar: false, measuredPowerKw: 7,
+      })],
+      getPriceTimeline: threeHours,
+      getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 10 }),
+      managedLoad: {
+        read: () => {
+          const kwAt = (startMs: number) => (startMs < NOW + HOUR_MS ? 7 : 0.5);
+          return {
+            drawKW: (startMs) => kwAt(startMs),
+            energyKWh: (startMs, endMs) => kwAt(startMs) * (endMs - startMs) / HOUR_MS,
+          };
+        },
+      },
+    })).readHorizon('battery', config);
+    if (result.kind !== 'ready') throw new Error('Expected horizon');
+    const periods = result.horizon.periods;
+    expect(periods.map(period => period.otherManagedDemandKWh)).toEqual([7, 0.5, 0.5]);
+    expect(periods.map(period => period.maxChargeKW)).toEqual([2.5, 9, 9]);
   });
 
   it('keeps the mean at flat prices even with a learned error', () => {
