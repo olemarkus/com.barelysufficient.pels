@@ -169,6 +169,50 @@ describe('settings script: devices, modes and diagnostics', () => {
     expect(document.querySelector('#priority-list [data-device-id="unmetered"] .mode-target-input')).not.toBeNull();
   });
 
+  it('saves mode temperatures for last-resort thermostats and labels relay-only rows', async () => {
+    installSettingsHomeyMock({
+      target_devices_snapshot: [
+        { id: 'heater', name: 'Heater', targets: [{ id: 'target_temperature', value: 21, unit: '°C' }] },
+        { id: 'relay', name: 'Relay', targets: [] },
+        { id: 'ordinary', name: 'Ordinary heater', targets: [{ id: 'target_temperature', value: 21, unit: '°C' }] },
+      ],
+      managed_devices: { heater: true, relay: true, ordinary: true },
+      capacity_priorities: { Home: { ordinary: 1, heater: 2, relay: 3 } },
+      mode_device_targets: { Home: { heater: 20 } },
+    });
+    const setSpy = vi.spyOn(installedHomeyMock(), 'set');
+    await loadDeviceAndModeSettings();
+
+    const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
+    const { renderPriorities } = await import('../src/ui/modes.ts');
+    const { state } = await import('../src/ui/state.ts');
+    acceptDevicePowerSetup({
+      devices: [
+        { id: 'heater', homeId: 'main', sourceId: null, acceptsMeteringSocket: true, lastResortMaximumW: 1500 },
+        { id: 'relay', homeId: 'main', sourceId: null, acceptsMeteringSocket: true, lastResortMaximumW: 1000 },
+      ],
+      meteringSockets: [],
+      temperatureSensorsByHome: {},
+    });
+    renderPriorities(state.latestDevices);
+
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('#priority-list .mode-row'));
+    expect(rows.map((row) => row.dataset.deviceId)).toEqual(['heater', 'relay', 'ordinary']);
+    const [heater, relay] = rows;
+    const target = heater.querySelector<HTMLInputElement>('.mode-target-input');
+    expect(target?.value).toBe('20');
+    expect(heater.querySelector('.device-row__name')?.textContent).toContain('Last resort');
+    expect(relay.querySelector('.mode-target-placeholder')?.textContent).toBe('Last resort');
+    expect(relay.querySelector('.mode-target-input')).toBeNull();
+
+    if (!target) throw new Error('Missing thermostat mode target');
+    target.value = '22';
+    target.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => {
+      expect(setSpy).toHaveBeenCalledWith('mode_device_targets', { Home: { heater: 22 } }, expect.any(Function));
+    });
+  });
+
   it('numbers charging groups once and explains shared priority only beside listed siblings', async () => {
     const charger = (id: string, mainId: string, memberIds: string[]) => ({
       id, name: id, isEvCharger: true, powerCapable: true, targets: [],
