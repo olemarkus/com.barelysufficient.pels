@@ -64,6 +64,8 @@ export type PelsStatus = {
   totalKw?: number;
   controlledKw?: number;
   uncontrolledKw?: number;
+  /** Planned, funded surplus use by managed loads while the meter is reporting. */
+  solarSurplusKw?: number;
   powerNowKw?: number | null;
   powerKnown?: boolean;
   priceLevel: PriceLevel;
@@ -159,7 +161,7 @@ function resolveMeasuredStatusFields(
   PelsStatus,
   | 'powerNowKw' | 'powerKnown' | 'headroomKw' | 'shortfallBudgetHeadroomKw'
   | 'hardCapHeadroomKw' | 'controlledKw' | 'uncontrolledKw' | 'totalKw'
-  | 'projectedOverHardCap'
+  | 'projectedOverHardCap' | 'solarSurplusKw'
 > {
   // `powerNowKw` is the status's "measured draw or null" and `powerKnown` its
   // backward-compatible twin; the driver and the widget were built against
@@ -193,6 +195,7 @@ function resolveMeasuredStatusFields(
     hardCapHeadroomKw: meta.hardCapHeadroomKw,
     controlledKw: meta.controlledKw,
     uncontrolledKw: meta.uncontrolledKw,
+    ...(meta.solarSurplusKw === undefined ? {} : { solarSurplusKw: meta.solarSurplusKw }),
   };
 }
 

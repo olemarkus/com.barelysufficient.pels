@@ -65,6 +65,7 @@ import type {
   CapacityTariffSelection, CapacityTariffStatus,
 } from '../../packages/contracts/src/capacityTariff';
 import { resolveCapacityTariffSelection } from '../../packages/shared-domain/src/settings/capacityTariff';
+import type { PeakHoursRead } from './peakHoursTariffCalendar';
 import type { PeakHoursTariffPolicy } from './peakHoursTariffPolicy';
 import type { TariffCapacitySchedule } from './heldCapacityLimit';
 import type { SettingsUiHardCapConfigurationRead } from '../../packages/contracts/src/settingsUi/power';
@@ -283,6 +284,7 @@ export type CapacitySettingsStore = {
   /** The whole-home grid ceiling from the same accepted settings as the installed scalars. */
   gridImportCeiling(): GridImportCeiling;
   tariffSchedule(scalars: CapacityScalarSettings): TariffCapacitySchedule | undefined;
+  readPeakHours(scalars: CapacityScalarSettings, atMs: number): PeakHoursRead;
   tariffStatus(scalars: CapacityScalarSettings, atMs: number): CapacityTariffStatus;
 };
 
@@ -330,6 +332,8 @@ export function createCapacitySettingsStore(
   return {
     gridImportCeiling,
     tariffSchedule: (scalars) => tariff?.schedule(scalars),
+    readPeakHours: (scalars, atMs) => tariff?.schedule(scalars)?.readPeakHours(atMs)
+      ?? { active: null, nextChangeMs: null },
     tariffStatus: (scalars, atMs) => tariff?.status(scalars, atMs) ?? { kind: 'none' },
     mainFuse: () => (accepted.mainFuse.state === 'accepted' ? accepted.mainFuse.value : { kind: 'off' }),
     readHardCapConfiguration(): SettingsUiHardCapConfigurationRead {

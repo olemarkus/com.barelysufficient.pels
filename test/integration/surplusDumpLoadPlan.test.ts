@@ -17,6 +17,8 @@ import { hasBinaryCommand } from '../../lib/executor/executablePlan';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import CapacityGuard from '../../lib/power/capacityGuard';
+import { buildPelsStatus } from '../../lib/plan/pelsStatus';
+import { PriceLevel } from '../../lib/price/priceLevels';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
 import { decorateWithoutDeferredObjectives } from '../../lib/plan/planBuilderDecoration';
 import { type PlanEngineState } from '../../lib/plan/planState';
@@ -470,6 +472,18 @@ describe('surplus dump-load standing hold (PlanBuilder integration)', () => {
     const returned = await h.builder.buildDevicePlanSnapshot([buildPump({ on: false })]);
     expect(deviceOf(returned, PUMP)?.plannedState).toBe('shed');
     expect(h.state.shedDecisions.surplusOnlyByDevice[PUMP]).toEqual({ surplus: true, startPolicy: false });
+  });
+
+  it('reports the funded plan, excluding unused export and a reservation still settling', async () => {
+    const h = makeHarness({ totalKw: -2 });
+    const statusOf = (plan: DevicePlan) => buildPelsStatus(plan, PriceLevel.NORMAL, Date.now(), false);
+    const start = await h.builder.buildDevicePlanSnapshot([buildPump({ on: false })]);
+    expect(statusOf(start).solarSurplusKw).toBe(0);
+    await vi.advanceTimersByTimeAsync(SURPLUS_ABSORB_SETTLE_MS);
+    const restored = await h.builder.buildDevicePlanSnapshot([buildPump({ on: false })]);
+    expect(statusOf(restored).solarSurplusKw).toBe(PUMP_DRAW_KW);
+    const removed = await h.builder.buildDevicePlanSnapshot([buildPump({ on: true, surplusOnly: false })]);
+    expect(statusOf(removed)).not.toHaveProperty('solarSurplusKw');
   });
 
   it('flags surplusAbsorbActive only while the pump is eligible, unheld, and observed ON', async () => {

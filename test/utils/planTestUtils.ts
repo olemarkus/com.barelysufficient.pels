@@ -1599,7 +1599,7 @@ export const resolveSurplusEligibilityForSpec = (spec: {
   spec.storage,
   spec.nowTs,
   spec.phase ?? { kind: 'off' },
-);
+).storageOffers();
 
 /**
  * `buildInitialPlanDevices` as a spec drives it, by name: the inputs a spec

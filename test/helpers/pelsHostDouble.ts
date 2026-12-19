@@ -88,6 +88,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     } as unknown as PelsHost['capacityGuard'],
     deviceControlSettings: deviceControlSettingsFixture(),
     capacitySettingsStore: {
+      readPeakHours: () => ({ active: null, nextChangeMs: null }),
       mainFuse: () => ({ kind: 'off' }), tariffStatus: () => ({ kind: 'none' }),
     } as unknown as PelsHost['capacitySettingsStore'],
     gridTariffOwner: {

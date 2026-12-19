@@ -1,9 +1,12 @@
 import type { ObservedStorageInput } from '../../packages/planner-types/src/planInputDevice';
-import type { MeteredPlanInputDevice } from './planTypes';
+import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
+import type { ChargingDrawPhases } from '../../packages/planner-types/src/phaseFootprint';
+import { isSteppedLoadDevice } from './planSteppedLoad';
+import type { DevicePlanDevice, MeteredPlanInputDevice } from './planTypes';
 import type { ContinuousSolarClaim, StorageSolarPolicy, StorageSurplusClaimant, StorageSurplusOffer,
   SurplusClaim, SurplusDemand } from './planSurplusAbsorb';
 import { spendPhaseBudget, spendPhaseBudgetVector, spendPhaseRoom, type PhaseBudget } from './phase/phaseRoom';
-import { surplusDrawShare } from './surplusStepPricing';
+import { surplusDrawShare, surplusStepKw } from './surplusStepPricing';
 import {
   opportunisticChargeRequestW, baselineSolarChargeW, heldChargeW, offeredChargeW,
 } from './battery/storageContinuous';
@@ -32,11 +35,27 @@ function retainedPendingChargeW(
   );
 }
 
+type FundedDevice = { kw: number; phases: ChargingDrawPhases };
+
+/** Only the two results leave the allocator, never its mutable balances. */
+export type SurplusAllocation = Pick<RankedSurplusAllocation, 'plannedSolarKw' | 'storageOffers'>;
+
+function keptSolarKw(device: DevicePlanDevice, funded: FundedDevice): number {
+  if (!device.control.commandAuthority || device.plannedState !== 'keep') return 0;
+  // A dump load can be planned on before the first on report. Other loads
+  // need an actual lift or funded tracking step in the plan.
+  if (!device.surplusOnly && !device.surplusAbsorbActive) return 0;
+  if (!device.surplusTracking || !isSteppedLoadDevice(device)) return funded.kw;
+  const step = getSteppedLoadStep(device.steppedLoadProfile, device.desiredStepId ?? device.selectedStepId);
+  return step ? Math.min(funded.kw, surplusStepKw(step, funded.phases)) : 0;
+}
+
 export class RankedSurplusAllocation {
   poolKw: number;
   phaseBudget: PhaseBudget;
   private storageKw: number;
   private demandAbove: SurplusDemand = 'none';
+  private readonly deviceShares = new Map<string, FundedDevice>();
   private readonly turns = new Map<string, StorageSurplusOffer>();
 
   constructor(
@@ -151,6 +170,7 @@ export class RankedSurplusAllocation {
   }
 
   reserveDevice(dev: MeteredPlanInputDevice, measuredKw: number, claim: SurplusClaim): void {
+    this.deviceShares.set(dev.id, { kw: claim.fundedKw, phases: dev.chargingDrawPhases });
     const increaseKw = Math.max(0, claim.claimKw - measuredKw);
     this.poolKw -= claim.claimKw;
     this.phaseBudget = claim.incomingPerPhaseKw
@@ -160,6 +180,17 @@ export class RankedSurplusAllocation {
     // A tracker can still rise after its present draw was measured.
     this.storageKw -= dev.surplusTracking ? Math.max(waitingKw, increaseKw) : waitingKw;
     if (DEMAND_RANK[claim.want.kind] > DEMAND_RANK[this.demandAbove]) this.demandAbove = claim.want.kind;
+  }
+
+  /** The funded load that survived holds and restore. Storage has its own plan. */
+  plannedSolarKw(devices: readonly DevicePlanDevice[]): number | undefined {
+    if (this.deviceShares.size === 0) return undefined;
+    let total = 0;
+    for (const device of devices) {
+      const share = this.deviceShares.get(device.id);
+      if (share) total += keptSolarKw(device, share);
+    }
+    return total;
   }
 
   storageOffers(): ReadonlyMap<string, StorageSurplusOffer> {
