@@ -19,7 +19,7 @@ export type ManagedLoadForecastSource = {
   /**
    * `devices` are the caller's resolved Main-home members; `taskDeviceIds` are
    * the devices whose draw the caller already forecasts from Smart task bookings.
-   * A span starting at or before `nowMs` is the one containing now.
+   * Spans before the next hour boundary after `nowMs` are in the hour containing now.
    */
   read(nowMs: number, devices: readonly DeviceSurfaces[], taskDeviceIds: ReadonlySet<string>): ManagedLoadForecast;
 };

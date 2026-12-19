@@ -13,9 +13,9 @@ type LearnedDevice = { measuredKW: number; hourAt(atMs: number): LearnedHourEner
  * The ordinary managed-load forecast (`notes/managed-load-forecast.md`). Per
  * device that is managed, neither storage nor generation, has no active Smart
  * task and has a measured reading now:
- * - the span containing now keeps its measured draw;
- * - a later span takes the device's mean for that local hour when its history
- *   has enough of that hour, and its measured draw otherwise.
+ * - spans in the hour containing now keep its measured draw;
+ * - a span in a later hour takes the device's mean for that local hour when its
+ *   history has enough of that hour, and its measured draw otherwise.
  * A device without enough history, or whose history cannot be read, keeps its
  * measured draw throughout. A device without a measured reading adds nothing:
  * its draw stays in the battery's learned background.
@@ -30,6 +30,7 @@ export class ManagedLoadForecaster implements ManagedLoadForecastSource {
     let standingKW = 0;
     let persistedKW = 0;
     let unavailableDevices = 0;
+    let readableDevices = 0;
     const learned: LearnedDevice[] = [];
     for (const device of devices) {
       if (!device.managed || device.isBatteryOrSolar || taskDeviceIds.has(device.id)
@@ -37,6 +38,7 @@ export class ManagedLoadForecaster implements ManagedLoadForecastSource {
       const measuredKW = Math.max(0, device.measuredPowerKw);
       standingKW += measuredKW;
       const history = this.history.read(device.id, nowMs);
+      if (history.kind !== 'unavailable') readableDevices += 1;
       if (history.kind === 'learned') {
         learned.push({ measuredKW, hourAt: history.hourAt });
         continue;
@@ -44,8 +46,10 @@ export class ManagedLoadForecaster implements ManagedLoadForecastSource {
       persistedKW += measuredKW;
       if (history.kind === 'unavailable') unavailableDevices += 1;
     }
-    this.noteUnavailable(unavailableDevices);
-    const drawKW = (startMs: number): number => (startMs <= nowMs ? standingKW : learned.reduce(
+    this.noteUnavailable(unavailableDevices, readableDevices);
+    // The rest of the hour containing now keeps what is drawing now.
+    const nextHourMs = (Math.floor(nowMs / HOUR_MS) + 1) * HOUR_MS;
+    const drawKW = (startMs: number): number => (startMs < nextHourMs ? standingKW : learned.reduce(
       (total, device) => total + (device.hourAt(startMs)?.meanKWh ?? device.measuredKW), persistedKW,
     ));
     return {
@@ -54,9 +58,10 @@ export class ManagedLoadForecaster implements ManagedLoadForecastSource {
     };
   }
 
-  private noteUnavailable(devices: number): void {
+  /** Logs once per outage; an outage ends when a device's history reads again. */
+  private noteUnavailable(devices: number, readableDevices: number): void {
     if (devices === 0) {
-      this.unavailableLogged = false;
+      if (readableDevices > 0) this.unavailableLogged = false;
       return;
     }
     if (this.unavailableLogged) return;

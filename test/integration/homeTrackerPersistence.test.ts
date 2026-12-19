@@ -614,6 +614,8 @@ describe('HomeTrackerPersistence writes', () => {
     const { store } = build(BOUND);
     store.save('main', seeded);
     const { tracker, stored } = build(BOUND, store.load('main') ?? {}, store);
+    // A meter area's tracker is built from the history read for it.
+    expect(tracker.isHistoryRead()).toBe(true);
     tracker.save({ ...seeded, lastTimestamp: 2_000, buckets: { fresh: 2 } });
     await vi.advanceTimersByTimeAsync(61_000);
     expect(stored()?.buckets).toEqual({ fresh: 2 });

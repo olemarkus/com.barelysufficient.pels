@@ -77,7 +77,9 @@ starts, the hour still running and hours past retention never count, a key
 exists for every hour the device was metered in (0 kWh included) and none for an
 hour it was not, and whether the stored history has been read at all. The
 forecast sees only resolved means. An hour's mean is over the hours the device
-was metered, so it is the expected draw while the device is present.
+was metered in, so it is close to the expected draw while the device is present;
+an hour metered for only part of its length counts as a whole one and pulls the
+mean down slightly.
 
 Local hours follow the home time zone, so a DST day adds or drops one sample of
 an hour. A UTC hour is named by the local hour it starts in, for history and
@@ -89,7 +91,8 @@ has had a chance to show before the mean replaces the measured draw.
 
 The result for a device changes only when an hour closes, the time zone changes
 or the history is replaced, so it is kept until then: at most one result per
-device. Each one walks at most 32 days of hourly keys.
+device. Each one walks at most 32 days of hourly keys, and the local hour of
+each UTC hour is resolved once for all devices.
 
 #### Energy and room
 
@@ -97,10 +100,11 @@ The forecast exposes two figures per span. `energyKWh` feeds the period's
 `otherManagedDemandKWh`. `drawKW` is subtracted from the planning ceiling in
 `chargeRoomKW`, the physical room left for battery charging. Every other term in
 that room is an hourly mean (background `meanKWh`, hourly solar kWh), so a later
-span subtracts the expected mean draw. The span that contains now subtracts the
-measured draw: that load is drawing now whatever its history expects, and live
-control corrects the rest of the hour. Its energy uses the same figure, so the
-period's energy and room agree.
+span subtracts the expected mean draw. Every span in the hour that contains now
+subtracts the measured draw instead: that load is drawing now whatever its
+history expects, and live control corrects it within the hour. A price change
+or a booking that cuts the hour does not hand its remainder to the mean. Energy
+uses the same figure as room in every span, so a period's energy and room agree.
 
 #### Known limitation: Smart task runs in the history
 
