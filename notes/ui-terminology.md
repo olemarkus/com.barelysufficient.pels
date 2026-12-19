@@ -2863,9 +2863,10 @@ settings. No tour-completed flag is persisted.
   Main fuse once on Limits before the review: `Set your main fuse so PELS can keep
   charging and heating at the same time from tripping it. PELS lowers or pauses
   managed devices to stay under it.`, with a tonal `Set main fuse` on its own row below the step's
-  actions; `Continue` skips it. Beside a tariff with peak hours the offer is its
-  own line under the peak hours text, and `Set main fuse` sits below `Turn on Peak
-  demand target`: `You can also set your main fuse so PELS keeps your home under it
+  actions; `Continue` skips it. The offer stays while the fuse is off, also once
+  a target is on. Beside a tariff with peak hours or a limit in force the offer is
+  its own line under the step's detail, `Set main fuse` sits below any `Turn on
+  Peak demand target`, and the button hides while the Main fuse switch is on: `You can also set your main fuse so PELS keeps your home under it
   by lowering or pausing managed devices.` Every market gets the same lead and
   action; France adds `Enter it as your subscribed power in kVA.` Fuse protection
   is best effort from meter readings, so the offer never promises the fuse cannot
@@ -2905,9 +2906,9 @@ settings. No tour-completed flag is persisted.
 - The Limits detail names each enabled limit. For example,
   `Peak demand target · 8 kW hourly average, 0.4 kW safety margin`. It shows the
   grid import limit first when enabled and names the running default until the
-  owner confirms a target. With Main fuse on it names the fuse last, by its size
-  as Limits & safety takes it: `7 kW grid import limit, main fuse 3×20 A`, or
-  `Main fuse 1×25 A` alone; a French subscription reads in kVA (`Main fuse 9 kVA`).
+  owner confirms a target. With Main fuse on it names the fuse first, so it never
+  reads as a field of the limit after it, by its size as Limits & safety takes
+  it: `Main fuse 3×20 A, 7 kW grid import limit`, or `Main fuse 1×25 A` alone; a French subscription reads in kVA (`Main fuse 9 kVA`).
 - Ask about **measured hourly or 15-minute average grid import**, not whether
   the owner has a “capacity tariff”. Connection-capacity charges use that name
   too. `Grid import limit` stays a separate choice. Norway is not asked: every

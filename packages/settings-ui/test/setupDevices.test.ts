@@ -108,7 +108,7 @@ describe('Setup device choices', () => {
 
   it('says what PELS does for a charger when no limit is in force', async () => {
     const { state, readSetupDeviceChoices } = await load();
-    const { publishSetupHardCapRead } = await import('../src/ui/setupPathFacts.ts');
+    const { publishSetupHardCapRead, publishSetupMainFuse } = await import('../src/ui/setupPathFacts.ts');
     const charger = device('ev', 'Car charger', { deviceClass: 'evcharger', isEvCharger: true });
     const hint = (): string | null | undefined => {
       const choices = readSetupDeviceChoices([charger]);
@@ -118,9 +118,15 @@ describe('Setup device choices', () => {
     // Until the limits are read the limit line stands.
     expect(hint()).toBe('PELS may lower or pause this device.');
     publishSetupHardCapRead(true, { ...running, capacityEnabled: false });
+    // Until Main fuse is read too, it may still be a limit in force.
+    expect(hint()).toBe('PELS may lower or pause this device.');
+    publishSetupMainFuse({ kind: 'off' });
     expect(hint()).toBe('PELS can charge it by a set time.');
     state.hasExhibitedExport = true;
     expect(hint()).toBe('PELS can charge it on solar surplus or by a set time.');
+    // Main fuse alone is a limit PELS holds.
+    publishSetupMainFuse({ kind: 'on', supply: 'three_phase_neutral', amps: 20 });
+    expect(hint()).toBe('PELS may lower or pause this device.');
   });
 
   it('keeps the limit line for a charger while a limit is in force', async () => {

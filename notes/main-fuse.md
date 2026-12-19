@@ -159,8 +159,8 @@ managed devices drew most at that moment. An episode ends after a minute clear, 
 gap in the samples never stretches one. The Usage page shows them as a compact list.
 
 Setup offers Main fuse once, as an optional Limits visit before the review, wherever a new install starts with the
-peak demand target off (outside Norway and Belgium), while the home is simulating with both limits off, a device
-PELS may limit and the fuse off (`SetupPath.offersMainFuse`). The Limits step itself stays done. Where prices come
+peak demand target off (outside Norway and Belgium), while the home is simulating with a device PELS may limit and
+the fuse off, also once the owner turns on a target (`SetupPath.offersMainFuse`). The Limits step itself stays done. Where prices come
 before limits (Sweden) the visit follows Prices; elsewhere it follows Devices. Every market gets the same lead, which
 promises no absolutes since protection works from meter readings; France adds that the fuse is entered as the
 subscribed power in kVA. The visit offers a tonal `Set main fuse` that switches the fuse on and focuses its size field; Continue
