@@ -7,9 +7,9 @@ import type { ManagedLoadForecast, ManagedLoadForecastSource } from '../ports/ma
 const HOUR_MS = 60 * 60 * 1000;
 const logger = getLogger('load-forecast');
 
-type LearnedDevice = { measuredKW: number; hourAt(atMs: number): LearnedHourEnergy | undefined };
-type TaskDevice = {
-  deadlineMs: number;
+/** One device's ordinary forecast, counted from `countsFromMs` (a Smart task's deadline, or always). */
+type ForecastDevice = {
+  countsFromMs: number;
   measuredKW: number;
   hourAt: ((atMs: number) => LearnedHourEnergy | undefined) | undefined;
 };
@@ -21,14 +21,11 @@ type TaskDevice = {
  * - spans in the hour containing now keep its measured draw;
  * - a span in a later hour takes the device's mean for that local hour when its
  *   history has enough of that hour, and its measured draw otherwise.
- * A device without enough history, or whose history cannot be read, keeps its
- * measured draw throughout. A device without a measured reading adds nothing:
- * its draw stays in the battery's learned background.
+ * A device without a measured reading adds nothing: its draw stays in the
+ * battery's learned background.
  *
- * A device with a Smart task adds nothing before the task's deadline, where its
- * bookings are its draw, and the same forecast from the deadline on; a span
- * across the deadline counts only its part after it. Each device-hour therefore
- * has exactly one source.
+ * A device with a Smart task counts only from the task's deadline: before it,
+ * the task's bookings are its draw. Each device-hour has exactly one source.
  */
 export class ManagedLoadForecaster implements ManagedLoadForecastSource {
   /** Whether the current run of unreadable history has been logged. */
@@ -39,45 +36,29 @@ export class ManagedLoadForecaster implements ManagedLoadForecastSource {
   read(
     nowMs: number, devices: readonly DeviceSurfaces[], taskDeadlineMsByDeviceId: ReadonlyMap<string, number>,
   ): ManagedLoadForecast {
-    let standingKW = 0;
-    let persistedKW = 0;
     let unavailableDevices = 0;
-    let readableDevices = 0;
-    const learned: LearnedDevice[] = [];
-    const tasked: TaskDevice[] = [];
+    const forecast: ForecastDevice[] = [];
     for (const device of devices) {
       if (!device.managed || device.isBatteryOrSolar || !hasObservedMeasuredPower(device)) continue;
-      const measuredKW = Math.max(0, device.measuredPowerKw);
       const history = this.history.read(device.id, nowMs);
-      if (history.kind !== 'unavailable') readableDevices += 1;
-      else unavailableDevices += 1;
-      const deadlineMs = taskDeadlineMsByDeviceId.get(device.id);
-      if (deadlineMs !== undefined) {
-        tasked.push({ deadlineMs, measuredKW, hourAt: history.kind === 'learned' ? history.hourAt : undefined });
-        continue;
-      }
-      standingKW += measuredKW;
-      if (history.kind === 'learned') {
-        learned.push({ measuredKW, hourAt: history.hourAt });
-        continue;
-      }
-      persistedKW += measuredKW;
+      if (history.kind === 'unavailable') unavailableDevices += 1;
+      forecast.push({
+        countsFromMs: taskDeadlineMsByDeviceId.get(device.id) ?? -Infinity,
+        measuredKW: Math.max(0, device.measuredPowerKw),
+        hourAt: history.kind === 'learned' ? history.hourAt : undefined,
+      });
     }
-    this.noteUnavailable(unavailableDevices, readableDevices);
+    this.noteUnavailable(unavailableDevices, forecast.length - unavailableDevices);
     // The rest of the hour containing now keeps what is drawing now.
     const nextHourMs = (Math.floor(nowMs / HOUR_MS) + 1) * HOUR_MS;
-    const ordinaryKW = (startMs: number): number => (startMs < nextHourMs ? standingKW : learned.reduce(
-      (total, device) => total + (device.hourAt(startMs)?.meanKWh ?? device.measuredKW), persistedKW,
-    ));
-    const taskDeviceKW = (device: TaskDevice, startMs: number): number => (
+    const deviceKW = (device: ForecastDevice, startMs: number): number => (
       startMs < nextHourMs ? device.measuredKW : device.hourAt?.(startMs)?.meanKWh ?? device.measuredKW
     );
-    // A task device counts only over the part of the span from its deadline on.
-    const drawKW = (startMs: number, endMs: number): number => tasked.reduce((total, device) => {
-      const afterDeadlineMs = endMs - Math.max(startMs, device.deadlineMs);
-      return afterDeadlineMs <= 0 ? total
-        : total + taskDeviceKW(device, startMs) * (afterDeadlineMs / (endMs - startMs));
-    }, ordinaryKW(startMs));
+    // A device counts over the part of the span from `countsFromMs` on.
+    const drawKW = (startMs: number, endMs: number): number => forecast.reduce((total, device) => {
+      const countedMs = endMs - Math.max(startMs, device.countsFromMs);
+      return countedMs <= 0 ? total : total + deviceKW(device, startMs) * Math.min(1, countedMs / (endMs - startMs));
+    }, 0);
     return {
       drawKW,
       energyKWh: (startMs, endMs) => drawKW(startMs, endMs) * ((endMs - startMs) / HOUR_MS),
