@@ -159,14 +159,14 @@ const writePreference = async (
 ): Promise<boolean> => {
   const next = await readWritableSettings();
   if (changesAllowance && !next[deviceId]) return false; // A concurrent opt-out also hides the amount.
-  if (toggleValue === undefined) {
-    // Switching off a saved opt-in is a choice: its recommendation is not offered again.
-    if (next[deviceId] !== undefined) await dismissChargingBreaksRecommendation(deviceId);
-    delete next[deviceId];
-  } else next[deviceId] = changesAllowance ? toggleValue : next[deviceId] || toggleValue;
+  const optingOut = toggleValue === undefined && next[deviceId] !== undefined;
+  if (toggleValue === undefined) delete next[deviceId];
+  else next[deviceId] = changesAllowance ? toggleValue : next[deviceId] || toggleValue;
   await setSetting(EV_CHARGING_SESSION_SMOOTHING, next);
   state.evChargingSessionSmoothingSettings = normalizeEvChargingSessionSmoothingSettings(next);
   state.evChargingSessionSmoothingLoaded = true;
+  // Switching a saved opt-in off is a choice: its recommendation is not offered again.
+  if (optingOut) await dismissChargingBreaksRecommendation(deviceId);
   return true;
 };
 

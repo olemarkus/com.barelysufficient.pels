@@ -140,14 +140,29 @@ describe('per-charger charging session smoothing opt-in', () => {
     expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {});
   });
 
-  it('keeps a saved opt-in on when its dismissal does not land', async () => {
+  it('switches a saved opt-in off even when its dismissal does not land', async () => {
     const { subject, state, device: shownDevice } = await load();
-    await registerDismissals(false);
+    const dismiss = await registerDismissals(false);
+    dismiss.mockRejectedValueOnce(new Error('Acknowledgements unavailable'));
     state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: true };
     await subject.renderEvChargingSessionSmoothing(shownDevice);
     getSettingFresh.mockResolvedValue({ [DEVICE_ID]: true });
     await change(false);
-    expect(setSetting).not.toHaveBeenCalled();
+    expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {});
+    expect(state.evChargingSessionSmoothingSettings).toEqual({});
+    expect(toggle().selected).toBe(false);
+    expect(allowanceRow().hidden).toBe(true);
+    const { showToastError } = await import('../src/ui/toast.ts');
+    expect(showToastError).not.toHaveBeenCalled();
+  });
+
+  it('returns the switch and the amount to the stored opt-in when switching off fails', async () => {
+    const { subject, state, device: shownDevice } = await load();
+    state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: true };
+    await subject.renderEvChargingSessionSmoothing(shownDevice);
+    getSettingFresh.mockResolvedValue({ [DEVICE_ID]: true });
+    setSetting.mockRejectedValueOnce(new Error('Homey unavailable'));
+    await change(false);
     expect(state.evChargingSessionSmoothingSettings).toEqual({ [DEVICE_ID]: true });
     expect(toggle().selected).toBe(true);
     expect(allowanceRow().hidden).toBe(false);

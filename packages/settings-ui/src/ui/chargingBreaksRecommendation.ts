@@ -27,8 +27,11 @@ export type ChargingBreaksFacts = {
   smartTaskDeviceIds: ReadonlySet<string>;
 };
 
+// An unavailable read says whether the prices it did read are 15-minute ones,
+// so an unrelated failure on hourly prices does not hold the card's page back.
 type FactsRead =
-  | { state: 'loading' | 'unavailable' }
+  | { state: 'loading' }
+  | { state: 'unavailable'; quarterHourPrices: boolean | null }
   | { state: 'resolved'; facts: ChargingBreaksFacts };
 
 /** Dispatched when the facts change, so setup's charger cards redraw. */
@@ -37,36 +40,50 @@ export const CHARGING_BREAKS_FACTS_UPDATED = 'charging-breaks-facts-updated';
 let read: FactsRead = { state: 'loading' };
 let readGeneration = 0;
 
-export const readChargingBreaksStatus = (): FactsRead['state'] => read.state;
+/**
+ * Whether the card's facts are known for the Recommendations page. A read
+ * that failed only matters on 15-minute prices; on hourly or unreadable
+ * prices nothing would be offered anyway.
+ */
+export const readChargingBreaksStatus = (): 'loading' | 'resolved' | 'unavailable' => {
+  if (read.state !== 'unavailable') return read.state;
+  return read.quarterHourPrices === true ? 'unavailable' : 'resolved';
+};
 
 /** The facts, once both reads succeeded; a failed read keeps the last accepted facts. */
 export const readChargingBreaksFacts = (): ChargingBreaksFacts | null => (
   read.state === 'resolved' ? read.facts : null
 );
 
+const accept = (facts: ChargingBreaksFacts): void => {
+  const previous = read.state === 'resolved' ? read.facts : null;
+  const ids = [...facts.smartTaskDeviceIds];
+  const changed = previous?.quarterHourPrices !== facts.quarterHourPrices
+    || previous.smartTaskDeviceIds.size !== ids.length || ids.some((id) => !previous.smartTaskDeviceIds.has(id));
+  read = { state: 'resolved', facts };
+  if (changed) document.dispatchEvent(new Event(CHARGING_BREAKS_FACTS_UPDATED));
+};
+
 export const loadChargingBreaksFacts = async (): Promise<void> => {
   const generation = ++readGeneration;
-  try {
-    const [prices, devices] = await Promise.all([
-      getPricesReadModel(),
-      callApi<SettingsUiSmartTaskDevicesResponse>('GET', SETTINGS_UI_SMART_TASK_DEVICES_PATH),
-    ]);
-    if (generation !== readGeneration) return;
-    const quarterHourPrices = readQuarterHourPriced(prices.priceTimeline);
-    if (quarterHourPrices === null || devices.state !== 'ready') {
-      if (read.state !== 'resolved') read = { state: 'unavailable' };
-      return;
-    }
-    const ids = devices.devices.map(({ deviceId }) => deviceId);
-    const previous = read.state === 'resolved' ? read.facts : null;
-    const changed = previous?.quarterHourPrices !== quarterHourPrices
-      || previous.smartTaskDeviceIds.size !== ids.length || ids.some((id) => !previous.smartTaskDeviceIds.has(id));
-    read = { state: 'resolved', facts: { quarterHourPrices, smartTaskDeviceIds: new Set(ids) } };
-    if (changed) document.dispatchEvent(new Event(CHARGING_BREAKS_FACTS_UPDATED));
-  } catch (error) {
-    if (generation !== readGeneration) return;
-    if (read.state !== 'resolved') read = { state: 'unavailable' };
-    await logSettingsError('Failed to read prices and Smart task chargers for suggestions', error,
+  const [prices, devices] = await Promise.allSettled([
+    getPricesReadModel(),
+    callApi<SettingsUiSmartTaskDevicesResponse>('GET', SETTINGS_UI_SMART_TASK_DEVICES_PATH),
+  ]);
+  if (generation !== readGeneration) return;
+  const quarterHourPrices = prices.status === 'fulfilled' ? readQuarterHourPriced(prices.value.priceTimeline) : null;
+  const ready = devices.status === 'fulfilled' && devices.value.state === 'ready' ? devices.value : null;
+  if (quarterHourPrices === false) {
+    // Nothing is offered on hourly or flat prices, whatever the Smart task chargers are.
+    accept({ quarterHourPrices, smartTaskDeviceIds: new Set(ready?.devices.map(({ deviceId }) => deviceId)) });
+  } else if (quarterHourPrices === true && ready) {
+    accept({ quarterHourPrices, smartTaskDeviceIds: new Set(ready.devices.map(({ deviceId }) => deviceId)) });
+  } else if (read.state !== 'resolved') {
+    read = { state: 'unavailable', quarterHourPrices };
+  }
+  const failure = [prices, devices].find((result) => result.status === 'rejected');
+  if (failure?.status === 'rejected') {
+    await logSettingsError('Failed to read prices and Smart task chargers for suggestions', failure.reason,
       'setup recommendations');
   }
 };
@@ -92,31 +109,17 @@ const dismissalFor = (deviceId: string): SetupRecommendation => chargingBreaksRe
   id: deviceId, name: state.latestDevices.find(({ id }) => id === deviceId)?.name ?? deviceId,
 });
 
-// Each opt-out on this page, in order, so setup can tell whether a charger was
-// switched off after its card showed a choice without reading dismissals.
-let optOutCount = 0;
-const optOuts = new Map<string, number>();
-
-/** A point to compare a later opt-out against. */
-export const readChargingBreaksOptOutMark = (): number => optOutCount;
-
-/** Whether this charger's saved opt-in was switched off after `mark`. */
-export const chargingBreaksOptedOutSince = (deviceId: string, mark: number): boolean => (
-  (optOuts.get(deviceId) ?? -1) >= mark
-);
-
 /**
  * The owner switched a saved opt-in off: dismiss its card so it is not offered
- * again. The owner waits for unread dismissals before writing. Rejects when the
- * dismissal did not land, so the opt-in stays.
+ * again. Best effort: the setting is already off, and the dismissal owner
+ * reports its own failure.
  */
 export const dismissChargingBreaksRecommendation = async (deviceId: string): Promise<void> => {
-  const owner = readRecommendationDismissals();
-  const card = dismissalFor(deviceId);
-  if (owner) await owner.dismiss(card);
-  if (owner?.read(card) !== 'dismissed') throw new Error('The choice could not be saved. Try again.');
-  optOuts.set(deviceId, optOutCount);
-  optOutCount += 1;
+  try {
+    await readRecommendationDismissals()?.dismiss(dismissalFor(deviceId));
+  } catch (error) {
+    await logSettingsError('Failed to dismiss the charging-breaks recommendation', error, 'setup recommendations');
+  }
 };
 
 /** One card per managed charger the Charging card offers the switch on, while it has no entry. */

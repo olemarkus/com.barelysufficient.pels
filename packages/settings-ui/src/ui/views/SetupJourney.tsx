@@ -3,7 +3,8 @@ import { nextSetupStep, type SetupPath } from '../setupPathModel.ts';
 import type { SolarSetupAction } from '../setupDevices.ts';
 import type { SetupChargingBreaks } from '../setupChargingBreaks.ts';
 import { CHARGING_BREAKS_HINT, CHARGING_BREAKS_LABEL } from '../chargingBreaksRecommendation.ts';
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { MdSwitchElement } from '../dom.ts';
 import type { SetupGoalChoices } from '../setupGoals.ts';
 import type { SetupBatteryGoal } from '../setupBatteryPlan.ts';
 import { BATTERY_PLAN_ORDER_LINE } from './ContinuousBatteryPlan.tsx';
@@ -40,9 +41,15 @@ type SetupDevicePickerProps = {
 const ChargingBreaksSwitch = ({ device, onChange }: {
   device: SetupDeviceChoice & { chargingBreaks: SetupChargingBreaks };
   onChange: SetupDevicePickerProps['onChargingBreaks'];
-}) => (
-  <label class={device.disabled ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'}>
-    <MdSwitch selected={device.chargingBreaks.selected} disabled={device.disabled}
+}) => {
+  // Every draw shows the stored choice: after a failed write the prop is unchanged, so
+  // Preact would leave the switch where the owner flipped it.
+  const toggle = useRef<MdSwitchElement>(null);
+  useLayoutEffect(() => {
+    if (toggle.current) toggle.current.selected = device.chargingBreaks.selected;
+  });
+  return <label class={device.disabled ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'}>
+    <MdSwitch ref={toggle} selected={device.chargingBreaks.selected} disabled={device.disabled}
       aria-label={`${CHARGING_BREAKS_LABEL} for ${device.name}`}
       onChange={(event: Event) => onChange(device.id, readSwitchSelected(event))} />
     <span class="md-switch-row__content">
@@ -52,8 +59,8 @@ const ChargingBreaksSwitch = ({ device, onChange }: {
         {device.chargingBreaks.savedWithManaged ? ' Saved when you turn on Managed by PELS.' : ''}
       </small>
     </span>
-  </label>
-);
+  </label>;
+};
 
 export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
   <div class="setup-journey__devices">
