@@ -7,6 +7,8 @@ import {
 import type { TaskReservationSource } from '../../lib/ports/taskReservations';
 import { ManagedLoadForecaster } from '../../lib/loadForecast/managedLoadForecast';
 import type { DeviceHourlyEnergySource } from '../../lib/ports/deviceHourlyEnergy';
+import { readSurplusOnlyLoads } from '../../lib/planInput/surplusOnlyLoads';
+import { createPlanInputProjectionSource } from './planInputDeviceProjection';
 import { requireBatteryControl, requireHomeMembership } from './contextGuards';
 import { readPlanningCeilingSchedule } from './scheduledPowerLimits';
 
@@ -37,7 +39,12 @@ export function wireContinuousBatteryPlan(
     getPriceTimeline: () => ctx.priceCoordinator.getPriceTimeline(),
     getPlanningCeiling: (nowMs) => readPlanningCeilingSchedule(ctx, nowMs),
     taskReservations,
-    managedLoad: new ManagedLoadForecaster(deviceHourlyEnergy),
+    managedLoad: new ManagedLoadForecaster(deviceHourlyEnergy, {
+      read: (deviceIds) => readSurplusOnlyLoads(
+        createPlanInputProjectionSource(ctx),
+        ctx.getPlanInputSnapshot('runtime_control').filter(({ id }) => deviceIds.has(id)),
+      ),
+    }),
     solarScope: ctx.batterySolarScope,
     getSolarForecast,
     getBackgroundForecast: (hourStartMs) => ctx.forecastBatteryBackground(hourStartMs),

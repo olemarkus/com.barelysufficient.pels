@@ -20,6 +20,11 @@ executor-input exceptions; anything that reads the
 plan's own output (a planned step, a decision) belongs to `lib/plan` and reaches
 the executor through a setup-wired port.
 
+`surplusOnlyLoads.ts` serves the managed-load forecast the same way: it names
+the devices that run only on solar surplus from their resolved posture
+(`notes/managed-load-forecast.md`), and setup hands it to `lib/loadForecast`
+through a port.
+
 This is a deliberate integration layer above the peer domains, not another
 peer. It may read the device, observer, plan, and other domain owners needed to
 form the planner's input. Peer domains must never import this layer. Setup may

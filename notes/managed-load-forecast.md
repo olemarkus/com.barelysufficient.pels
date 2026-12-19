@@ -125,42 +125,57 @@ it should hold. A recurring task exists only once its schedule fires
 the only predictor of the run it will make. While a task exists, its bookings
 replace the history up to the deadline, so the two never count the same hour.
 
-### Solar uptake by Modes rank
+### Devices that run only on solar surplus
 
-Devices that take solar surplus and are ranked above a battery in Modes take
-that surplus before the battery does. Per hour:
+History already carries a device's typical running on solar surplus, so a
+device that also runs from the grid keeps its history. A device that runs ONLY
+on solar surplus does not: its mean blends sunny and cloudy days, so it is too
+low on a sunny day and on a cloudy day it is draw that will not happen, which
+would give the battery fake grid demand. Two settings make a device
+surplus-only, resolved by the planner-input owner
+(`lib/planInput/surplusOnlyLoads.ts`, read through `SurplusOnlyLoadSource`):
 
-- surplus = PV forecast − background − ordinary managed draw;
-- walk the devices ranked above each battery in Modes order; each takes the
-  lesser of what is left and its own cap;
-- the result enters the battery solve as reduced battery solar, capped by the
-  hour's surplus. It is never unconditional demand.
+- an on/off device with "Run on solar surplus" (the `surplusOnly` posture). Its
+  draw is its known draw, the figure the surplus allocator reserves for it;
+- an EV charger with "Charge on solar surplus" and "Charge from the grid when
+  the panels stop" off. Its draw is its highest permitted step while a car is
+  plugged in now, and 0 without one. Future plug-ins are not predicted.
 
-Device caps:
+Per span after the hour containing now:
 
-- On/off with "Run on solar surplus": its rated draw, in hours where the surplus
-  covers it.
-- EV charger with "Charge on solar surplus": only while the car is plugged in now,
-  up to its charge rate and its remaining need.
-- Thermostat with "Use solar surplus": a new lift-energy learner.
-- Water heater: excluded until an energy source that does not come from
-  temperature exists.
+- surplus = the hour's solar forecast − the battery background forecast − the
+  ordinary forecast of the other managed devices;
+- the surplus-only devices ranked above the highest-ranked battery in the plan
+  take, in Modes order, the lesser of their draw and the surplus left at their
+  turn. One ranked below it gets only what the battery leaves and counts 0. In
+  a fleet, a device ranked between two batteries counts as below the top one:
+  a deliberate simplification.
+
+Rank never changes. The draw enters the battery solve as other managed draw
+does, through `energyKWh` and `drawKW`; capped by the hour's surplus, it never
+creates grid import. In the hour containing now a surplus-only device keeps its
+measured draw, and under a Smart task it takes its bookings until the deadline,
+as any other device. The surplus does not subtract Smart task bookings. A
+"Match solar surplus" stepped device and a thermostat with "Use solar surplus"
+keep their history.
 
 ## Slices
 
 1. Ordinary managed draw: `lib/loadForecast/`, the port, persistence behind it,
    and each device's hourly history as the better source.
-2. Solar uptake of solar-surplus devices ranked above a battery.
+2. Devices that run only on solar surplus, forecast from the solar forecast.
 3. Thermostat lift-energy learner.
 4. Weather and energy-signature scaling of the learned means.
 5. A per-task option for Smart tasks.
 
 ## What is implemented
 
-Slice 1. `ManagedLoadForecaster` in `lib/loadForecast/managedLoadForecast.ts`
+Slices 1 and 2. `ManagedLoadForecaster` in `lib/loadForecast/managedLoadForecast.ts`
 runs the ladder over `DeviceHourlyEnergyHistory` in
 `lib/power/deviceHourlyEnergy.ts`, and the battery horizon reads `energyKWh` and
 `drawKW` through the port in place of its former standing draw. A home where no
 device has enough history plans exactly as before. `TaskReservationsRead`
 carries each governed device's task deadline, and the forecaster counts a task
-device only from that deadline on.
+device only from that deadline on. A device that runs only on solar surplus
+takes its draw from the hour's forecast surplus when ranked above the top battery,
+and 0 otherwise.
