@@ -10,6 +10,7 @@ import {
 } from '../lib/power/homeTrackerPersistence';
 import { createTrackerStore, type TrackerStore } from '../lib/power/trackerStore';
 import { SurplusPoolReachability } from '../lib/power/surplusPoolReachable';
+import { DeviceHourlyEnergyHistory } from '../lib/power/deviceHourlyEnergy';
 import type { SettingsPort } from '../lib/ports/homeyRuntime';
 import { MAIN_HOME_ID } from '../lib/utils/settingsKeys';
 import {
@@ -90,6 +91,13 @@ export class AppPowerTracker {
       meterBinding: { kind: 'unbound' },
       timerKey: (suffix) => suffix,
     });
+  }
+
+  /** A tracker's per-device energy by local hour, read by the managed-load forecast. */
+  static createDeviceHourlyEnergy(
+    tracker: HomeTrackerPersistence, getTimeZone: () => string,
+  ): DeviceHourlyEnergyHistory {
+    return new DeviceHourlyEnergyHistory(tracker, getTimeZone);
   }
 
   /**
