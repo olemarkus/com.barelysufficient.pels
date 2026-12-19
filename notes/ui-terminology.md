@@ -2868,7 +2868,11 @@ settings. No tour-completed flag is persisted.
   its own line under the step's detail, `Set main fuse` sits below any `Turn on
   Peak demand target`, and the button hides while the Main fuse switch is on: `You can also set your main fuse so PELS keeps your home under it
   by lowering or pausing managed devices.` Every market gets the same lead and
-  action; France adds `Enter it as your subscribed power in kVA.` Fuse protection
+  action; France adds `Enter it as your subscribed power in kVA.` While the meter's
+  phase current is fresh (30 s), the offer adds `Your meter reports three phases,
+  so check Connection. The highest phase current at 18:00 was 9.1 A on L2.` The
+  Main fuse switch hint reads `PELS lowers or pauses managed devices before your
+  home reaches what your main fuse carries.` Fuse protection
   is best effort from meter readings, so the offer never promises the fuse cannot
   trip. With both limits off and no fuse, the Limits step's fact reads
   `Power limits off. Set your main fuse so PELS can keep charging and heating from
