@@ -41,7 +41,7 @@ const ChargingBreaksSwitch = ({ device, onChange }: {
   device: SetupDeviceChoice & { chargingBreaks: SetupChargingBreaks };
   onChange: SetupDevicePickerProps['onChargingBreaks'];
 }) => (
-  <label class="md-switch-row">
+  <label class={device.disabled ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'}>
     <MdSwitch selected={device.chargingBreaks.selected} disabled={device.disabled}
       aria-label={`${CHARGING_BREAKS_LABEL} for ${device.name}`}
       onChange={(event: Event) => onChange(device.id, readSwitchSelected(event))} />

@@ -660,7 +660,7 @@ describe('recommendation loading', () => {
       await recommendations.loadRecommendationData();
       const page = () => document.getElementById('setup-recommendations-root')?.textContent ?? '';
       expect(page()).toContain('Avoid charging breaks for Garage charger');
-      expect(page()).toContain('Charges in one go where possible instead of in many short sessions on 15-minute prices.');
+      expect(page()).toContain('Charges in one go where possible. On 15-minute prices, each break can make the car heat its battery again.');
       const action = [...document.querySelectorAll('md-filled-tonal-button')]
         .find((button) => button.textContent?.trim() === 'Review device');
       action?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
