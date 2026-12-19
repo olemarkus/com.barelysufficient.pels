@@ -383,7 +383,7 @@ describe('objective-owned battery task reservations', () => {
       }) }),
       isBatteryPowerLimitEnabled: () => true, getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => limits.limitKw }),
       getPrioritiesForDevices: () => ({ getPriority: () => 1 }),
-      taskReservations: source(), managedLoad: new ManagedLoadForecaster({ read: () => ({ kind: 'insufficient_history' }) }), solarScope: { mainDevices: () => [], allDevices: () => [] },
+      taskReservations: source(), managedLoad: new ManagedLoadForecaster({ read: () => ({ kind: 'insufficient_history' }) }, { read: () => new Map() }), solarScope: { mainDevices: () => [], allDevices: () => [] },
       getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),
       getSolarForecast: () => ({ forecast: () => [] }),
       getPriceTimeline: () => ({

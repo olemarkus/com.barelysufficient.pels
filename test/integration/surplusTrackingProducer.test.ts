@@ -12,6 +12,8 @@ import { withDeviceConfiguration } from '../utils/planTestUtils';
 import { describe, expect, it, vi } from 'vitest';
 import { POWER_SOURCE } from '../../lib/utils/settingsKeys';
 import { toPlanDevice } from '../../setup/appInit';
+import { createPlanInputProjectionSource } from '../../setup/appInit/planInputDeviceProjection';
+import { readSurplusOnlyLoads } from '../../lib/planInput/surplusOnlyLoads';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
 import type { SurplusPoolReachability } from '../../lib/power/surplusPoolReachable';
@@ -197,5 +199,35 @@ describe('toPlanDevice with "Charge from the grid when the panels stop"', () => 
     const { ctx, pool } = gridAfterSunCtx(false);
     stopPanels(pool);
     expect(toPlanDevice(ctx, withDeviceConfiguration(buildChargerSnapshot())).surplusTracking).toBe(true);
+  });
+});
+
+describe('readSurplusOnlyLoads', () => {
+  const ctxFor = (deviceId: string, gridWhenPanelsStop: boolean) => {
+    const ctx = willingCtx(deviceId);
+    const entry = ctx.priceOptimizationSettings[deviceId];
+    if (entry === undefined) throw new Error('Expected a price entry');
+    ctx.priceOptimizationSettings[deviceId] = { ...entry, gridWhenPanelsStop };
+    return ctx;
+  };
+  const read = (deviceId: string, snapshot: TargetDeviceSnapshot, gridWhenPanelsStop = false) => {
+    const ctx = ctxFor(deviceId, gridWhenPanelsStop);
+    return readSurplusOnlyLoads(createPlanInputProjectionSource(ctx), [withDeviceConfiguration(snapshot)]);
+  };
+
+  it('gives a "Run on solar surplus" on/off device its known draw', () => {
+    expect(read(SOCKET, buildSocketSnapshot({ expectedPowerKw: 2 }))).toEqual(new Map([[SOCKET, 2]]));
+  });
+
+  it('gives a "Charge on solar surplus" charger its highest step while a car is plugged in, and 0 without one', () => {
+    const plugged = buildChargerSnapshot({ evChargingState: 'plugged_in' } as Partial<TargetDeviceSnapshot>);
+    expect(read(CHARGER, plugged)).toEqual(new Map([[CHARGER, 3.68]]));
+    const unplugged = buildChargerSnapshot({ evChargingState: 'plugged_out' } as Partial<TargetDeviceSnapshot>);
+    expect(read(CHARGER, unplugged)).toEqual(new Map([[CHARGER, 0]]));
+  });
+
+  it('leaves out a charger that charges from the grid when the panels stop', () => {
+    const plugged = buildChargerSnapshot({ evChargingState: 'plugged_in' } as Partial<TargetDeviceSnapshot>);
+    expect(read(CHARGER, plugged, true)).toEqual(new Map());
   });
 });
