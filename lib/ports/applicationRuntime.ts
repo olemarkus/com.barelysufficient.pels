@@ -12,7 +12,11 @@ export type DeviceControlHelpers = Pick<SteppedDeviceControl,
   | 'hasPendingTargetPowerProbe'
   | 'reconcileTargetPowerReachability'
   | 'reportSteppedLoadActualStep'
-> & Pick<DeviceControlProjection, 'decorateTargetSnapshotList' | 'getLifecycleFallbackDevice'> & {
+> & Pick<DeviceControlProjection,
+  | 'decorateTargetSnapshotList'
+  | 'getLifecycleFallbackDevice'
+  | 'getRuntimeControlDevice'
+> & {
   /** The reachability owner's learned-maximum facts for a diagnostics report. */
   describeTargetPowerReachability(deviceId: string): TargetPowerReachabilityDescription;
 };

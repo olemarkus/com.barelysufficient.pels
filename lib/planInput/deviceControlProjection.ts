@@ -14,7 +14,7 @@ import { resolveCurrentOn, resolveSelectedStepId } from '../observer/observedSta
 import { resolveTemperatureDeniedControlModel } from './temperatureControlDenial';
 import type { DeviceConfiguration } from '../device/deviceConfiguration';
 import type { ProjectedObservedDeviceState } from '../../packages/contracts/src/types';
-import { readRuntimeDevice, type DeviceControlDecoration } from './runtimeDeviceRead';
+import { readRuntimeDevice, type DeviceControlDecoration, type PlanInputSnapshotDevice } from './runtimeDeviceRead';
 import { projectLifecycleFallbackDevice } from './lifecycleFallbackDeviceProjection';
 
 /**
@@ -87,10 +87,19 @@ export class DeviceControlProjection {
   ) {}
 
   getLifecycleFallbackDevice(deviceId: string) {
+    const device = this.getRuntimeControlDevice(deviceId);
+    return device && projectLifecycleFallbackDevice(device);
+  }
+
+  /**
+   * One device's runtime-control planner input: the entry
+   * `decorateTargetSnapshotList(runtimeDevices, 'runtime_control')` would hold
+   * for it, without reading or decorating the rest of the list.
+   */
+  getRuntimeControlDevice(deviceId: string): PlanInputSnapshotDevice | undefined {
     const device = readRuntimeDevice(this.configuration.get(deviceId), this.getObservedRecord(deviceId));
-    if (!device) return undefined;
-    return projectLifecycleFallbackDevice(decorateSnapshotWithDeviceControl(device, this.store,
-      this.isTemperatureControlDisabled(deviceId), false));
+    return device && decorateSnapshotWithDeviceControl(device, this.store,
+      this.isTemperatureControlDisabled(deviceId), false);
   }
 
   decorateTargetSnapshotList<T extends DeviceControlProjectionSource>(

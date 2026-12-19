@@ -33,7 +33,7 @@ export type ContinuousBatteryHorizonSources = {
   getPriceTimeline(): PriceTimelineRead;
   getPlanningCeiling(nowMs: number): PlanningCeilingSchedule;
   taskReservations: TaskReservationSource;
-  /** Ordinary managed draw; Smart task devices are left to `taskReservations`. */
+  /** Ordinary managed draw. A Smart task device counts from its task's deadline; `taskReservations` books it before. */
   managedLoad: ManagedLoadForecastSource;
   solarScope: BatterySolarScopeSource;
   /** The selected solar forecast source's hourly generation. */

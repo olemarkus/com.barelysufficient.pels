@@ -22,8 +22,9 @@ the executor through a setup-wired port.
 
 `surplusOnlyLoads.ts` serves the managed-load forecast the same way: it names
 the devices that run only on solar surplus from their resolved posture
-(`notes/managed-load-forecast.md`), and setup hands it to `lib/loadForecast`
-through a port.
+(`notes/managed-load-forecast.md`). Its `SurplusOnlyLoadReader` reads and
+projects only the devices with the solar-surplus opt-in, one at a time, and
+setup hands it to `lib/loadForecast` through a port.
 
 This is a deliberate integration layer above the peer domains, not another
 peer. It may read the device, observer, plan, and other domain owners needed to

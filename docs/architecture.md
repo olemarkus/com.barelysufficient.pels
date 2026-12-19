@@ -29,7 +29,7 @@ This page is the public contributor reference. Use it when you are deciding wher
 │   lib/dailyBudget · lib/battery · lib/thermostat            │
 │   lib/solar · lib/weather · lib/home · lib/diagnostics      │
 │   lib/flowApi · lib/chargingPhases · lib/phaseFootprint     │
-│   lib/schedules · lib/overrides                             │
+│   lib/schedules · lib/overrides · lib/loadForecast          │
 ├─────────────────────────────────────────────────────────────┤
 │ Shared utilities and contracts                              │
 │   lib/utils · lib/logging · lib/store · lib/ports           │
@@ -206,6 +206,7 @@ device → actuator   (type-only: command and outcome types)
 objectives → {power, home}   (home is a pure leaf; smart-task Main-home scope reads the membership port)
 diagnostics → {plan, power, home, device, objectives, observer, price, flowApi}
 planInput → {plan, observer, device, executor, objectives, home, battery, phaseFootprint, planContract}
+loadForecast ↛ any peer   (no-loadForecast-to-peer: it reads peers through lib/ports, wired in setup)
 schedules → {objectives, overrides}   (never planner, device control or setup: no-schedules-to-control-or-wiring)
 leaves: tariff, price, observer, actuator, battery, weather, solar, home, phaseFootprint, chargingPhases
          (phase-footprint-is-a-leaf, charging-phase-control-is-a-leaf; only setup reaches chargingPhases)
