@@ -191,6 +191,13 @@ const formatLimitsSummary = (hardCap: SetupHardCap): string => {
   return hardCap.capacity.state === 'off' ? grid : `${grid}, ${formatCapacityDetail(hardCap.capacity)}`;
 };
 
+// Main fuse is a limit of its own beside the two `SetupHardCap` holds, so the
+// fact names it with them.
+const formatLimitsFact = (facts: SetupPathFacts): string => {
+  if (facts.mainFuseOn !== true) return formatLimitsSummary(facts.hardCap);
+  return facts.hardCap.state === 'disabled' ? 'Main fuse on' : `${formatLimitsSummary(facts.hardCap)}, main fuse on`;
+};
+
 /** A Belgian home whose capacity limit, in force, runs on the hourly average. */
 export const isBelgianHourlySetup = (market: SettingsUiHubMarketRead, hardCap: SetupHardCap): boolean => {
   const capacity = resolveSetupCapacityLimit(hardCap);
@@ -212,9 +219,7 @@ const MEASURED_PEAK_OFFER = 'Charged for your highest hourly or 15-minute averag
 // Main fuse protection works without a peak demand target, so a home that
 // starts with the target off is offered the fuse. Many homes there pay by fuse
 // size rather than measured peaks.
-const MAIN_FUSE_OFFER = 'Set your main fuse so PELS keeps each phase under it by lowering or pausing managed devices.';
-
-const MAIN_FUSE_ON = 'Main fuse on';
+const MAIN_FUSE_OFFER = 'Set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.';
 
 // Dutch and French homes are offered Main fuse in place of a grid import limit
 // (owner ruling for the Netherlands): what the connection carries, or the power
@@ -273,8 +278,7 @@ const resolveHardCapDetail = (facts: SetupPathFacts): string => {
     const running = formatCapacityDetail(hardCap);
     return guidance === null ? running : `${running}. ${guidance}`;
   }
-  if (hardCap.state !== 'disabled') return formatLimitsSummary(hardCap);
-  if (facts.mainFuseOn === true) return MAIN_FUSE_ON;
+  if (hardCap.state !== 'disabled' || facts.mainFuseOn === true) return formatLimitsFact(facts);
   // A fresh install outside Norway and Belgium has both limits off, so the offer belongs here too.
   const copy = mainFuseMarketCopy(market);
   if (copy) return `${formatLimitsSummary(hardCap)}. ${copy.offer}`;
@@ -283,11 +287,6 @@ const resolveHardCapDetail = (facts: SetupPathFacts): string => {
   }
   return formatLimitsSummary(hardCap);
 };
-
-// Main fuse is a limit of its own beside the two `SetupHardCap` holds.
-const formatLimitsFact = (facts: SetupPathFacts): string => (
-  facts.hardCap.state === 'disabled' && facts.mainFuseOn === true ? MAIN_FUSE_ON : formatLimitsSummary(facts.hardCap)
-);
 
 const BATTERY_ONLY_DEVICES_DETAIL = 'Your home battery is managed. You can also choose an EV charger.';
 
@@ -310,7 +309,7 @@ const offersPeakHours = (facts: SetupPathFacts): true | undefined => (
 
 const resolveLimitsStageDetail = (facts: SetupPathFacts): string => {
   if (resolveSetupCapacityLimit(facts.hardCap)?.peakHoursTargetKw !== undefined)
-    return formatLimitsSummary(facts.hardCap);
+    return formatLimitsFact(facts);
   if (facts.actionableDeviceCount === 0) return 'Depends on the devices you choose';
   if (facts.limitableDeviceCount === 0) return 'Not needed for your devices';
   if (offersPeakHours(facts)) {

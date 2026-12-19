@@ -284,7 +284,7 @@ describe('setup path', () => {
     expect(optionalLimitsComeNext(germany, 'prices')).toBe(false);
   });
 
-  it('names Main fuse as the limit in force once it is on', () => {
+  it('names Main fuse with the other limits in force once it is on', () => {
     const facts: SetupPathFacts = {
       ...configuredAndSimulating, hardCap: { state: 'disabled' }, mainFuseOn: true,
     };
@@ -294,7 +294,9 @@ describe('setup path', () => {
       expect(limits({ ...facts, market: { state: 'resolved', country } })).toBe('Main fuse on');
     }
     expect(limits({ ...facts, market: { state: 'resolved', country: 'SE' }, mainFuseOn: false }))
-      .toContain('Set your main fuse so PELS keeps each phase under it by lowering or pausing managed devices.');
+      .toContain('Set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.');
+    expect(limits({ ...facts, hardCap: { state: 'grid', limitKw: 7, capacity: { state: 'off' } } }))
+      .toBe('7 kW grid import limit, main fuse on');
     const peakHours = resolveSetupSteps({
       ...facts, market: { state: 'resolved', country: 'SE' }, swedishPriceSetup: 'configured',
       peakHoursTariffAvailable: true,
@@ -309,7 +311,7 @@ describe('setup path', () => {
     expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'FR' })).toBe('Optional. '
       + 'Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.');
     expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'SE' })).toBe('Optional. '
-      + 'Set your main fuse so PELS keeps each phase under it by lowering or pausing managed devices.');
+      + 'Set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.');
   });
 
   it('offers a French home its subscribed power under Main fuse instead of a measured-peak question', () => {

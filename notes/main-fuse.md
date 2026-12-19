@@ -162,4 +162,4 @@ Setup offers Main fuse once, as an optional Limits visit before the review, wher
 peak demand target off (outside Norway and Belgium), while the home is simulating with both limits off, a device
 PELS may limit and the fuse off (`SetupPath.offersMainFuse`). The Limits step itself stays done. Where prices come
 before limits (Sweden) the visit follows Prices; elsewhere it follows Devices. The Netherlands and France keep their
-own wording; Main fuse on reads as the Limits step's fact.
+own wording. Once the fuse is on, the Limits step's fact names it beside any other limit in force.
