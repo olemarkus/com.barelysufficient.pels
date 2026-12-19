@@ -5,18 +5,15 @@ import {
   getSteppedLoadStep,
   isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
-import { PLAN_REASON_CODES, type PlanReasonCode } from '../../packages/shared-domain/src/planReasonSemantics';
 import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
+import { PLAN_REASON_CODES_BY_CLASS } from '../planContract/planReasonCodeDescriptors';
 
 // The reasons a lasting wait to step up carries once the cut and the restore lane's
 // countdowns are over: `keep` while the shedding latch stops a step-up from being
 // tried, `insufficientHeadroom` once a tried step-up is refused. Every other reason
 // keeps its own line: the shed and restore cooldowns, the restore queue and a meter
 // settle are transitional, and the remaining holds name a cause other than room.
-const STEP_UP_WAIT_REASON_CODES: ReadonlySet<PlanReasonCode> = new Set([
-  PLAN_REASON_CODES.keep,
-  PLAN_REASON_CODES.insufficientHeadroom,
-]);
+const STEP_UP_WAIT_REASON_CODES = PLAN_REASON_CODES_BY_CLASS.steppedStepUpWait;
 
 // Settled where PELS last put it, below its top step: the step it commanded,
 // confirmed by the device, with no move planned this cycle. A device its owner left

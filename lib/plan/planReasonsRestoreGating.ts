@@ -186,7 +186,7 @@ export function resolveRestoreDecision(
     //
     // Unless the device has not actually reached its shed floor yet: then the
     // original shed must keep asserting (an ACTUATING reason), because
-    // `reservedForStart` is in `RESTORE_ADMISSION_HOLD_REASON_CODES` and
+    // `reservedForStart` is in the `restoreAdmissionHold` class and
     // builds no intent — swapping it in early would stop the pending floor
     // command's retry while the device keeps drawing inside the reserved
     // block.

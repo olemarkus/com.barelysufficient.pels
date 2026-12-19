@@ -35,7 +35,7 @@ import { buildRestoreAdmissionMetrics, isRestoreAdmitted, type RestoreAdmissionM
  * 2026-08-08; the reserve is bounded, but boundedness is a property of the mechanism, not
  * something the held device feels). What makes that acceptable is mechanical rather than causal —
  * nothing is added to `shedSet`, no other device's `plannedState` is set from here, and no
- * actuation intent is produced (`reservedForStart` is in `RESTORE_ADMISSION_HOLD_REASON_CODES`).
+ * actuation intent is produced (`reservedForStart` is in the `restoreAdmissionHold` class).
  * See `lib/plan/AGENTS.md`, `notes/starvation/README.md`, and
  * `notes/deferred-load-objectives/preemptive-power-reservation.md`.
  *

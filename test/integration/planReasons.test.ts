@@ -831,7 +831,7 @@ describe('normalizeShedReasons — uniform ceiling shortfall', () => {
   // attached instead and the card names who it is waiting for.
   //
   // The reason CODE must stay `capacity`. `reservedForStart` — the honest code —
-  // is in `RESTORE_ADMISSION_HOLD_REASON_CODES` and builds no actuation intent;
+  // is in the `restoreAdmissionHold` class and builds no actuation intent;
   // only the restore lane may switch to it, because only that lane knows the shed
   // has materialized (`planHeadroomReserve.test.ts` § "keeps asserting the floor
   // while the shed has not materialized" is the guard). This stage runs on every
@@ -1436,7 +1436,7 @@ describe('applyShedTemperatureHold', () => {
       expect(plannedTargetOf(result.planDevices[0])).toBe(16);
     });
 
-    // `cooldownRestore` is in `RESTORE_ADMISSION_HOLD_REASON_CODES`, so
+    // `cooldownRestore` is in the `restoreAdmissionHold` class, so
     // `buildPlannedTargetCommand` builds NO write for a device carrying it.
     // Harmless once the device sits at its floor — there is nothing left to
     // write — but fatal while the shed is still in flight: the thermostat would

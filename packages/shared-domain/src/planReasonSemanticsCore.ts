@@ -132,7 +132,7 @@ type AdmissionShortfall = { shortfallKw?: number };
 // or the other, never both.
 //
 // DISPLAY-ONLY, and the distinction matters. The honest reason CODE here is
-// `reservedForStart`, but that code is in `RESTORE_ADMISSION_HOLD_REASON_CODES`
+// `reservedForStart`, but that code is in the `restoreAdmissionHold` class
 // — it builds no actuation intent. Only the restore/hold lane may switch to it,
 // because only that lane knows whether the shed has actually materialized
 // (`observedAtShedFloor`, `lib/plan/planReasonsRestoreGating.ts`); swapping it in

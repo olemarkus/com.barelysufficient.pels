@@ -7,7 +7,8 @@ import {
   getSteppedLoadLowestActiveStep,
   isSteppedLoadOffStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
-import { PLAN_REASON_CODES, type PlanReasonCode } from '../../packages/shared-domain/src/planReasonSemantics';
+import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
+import { PLAN_REASON_CODES_BY_CLASS } from '../planContract/planReasonCodeDescriptors';
 
 // The reasons the fairness hold explains better than they do. Each is a power hold
 // whose line states this device's own gap ("6.0 kW more needed": what it needs to
@@ -26,12 +27,7 @@ import { PLAN_REASON_CODES, type PlanReasonCode } from '../../packages/shared-do
 // `waitingForOtherDevices`, `restoreThrottled`, `activationBackoff`) keep their
 // lines too: while the restore cooldown runs, its countdown and the cohort queue
 // line say what holds every device (notes/ui-terminology.md).
-const FAIRNESS_EXPLAINS_OTHER_REASON_CODES: ReadonlySet<PlanReasonCode> = new Set([
-  PLAN_REASON_CODES.keep,
-  PLAN_REASON_CODES.shedInvariant,
-  PLAN_REASON_CODES.cooldownShedding,
-  PLAN_REASON_CODES.meterSettling,
-]);
+const FAIRNESS_EXPLAINS_OTHER_REASON_CODES = PLAN_REASON_CODES_BY_CLASS.steppedFairnessExplainsOther;
 
 // An off device at its lowest step is starting, not being held there. One resting
 // on its off rung (a car that paused its own charge) is not at the step the line
