@@ -844,26 +844,21 @@ ready-by time changes; the hint stays short. Changing the setting does not re-pl
 run of setting changes cannot churn its schedule. A saved opt-in remains visible on a managed charger
 while Smart task eligibility is unavailable.
 An absent entry stays off. On 15-minute prices that differ (the newest published period is
-15 minutes and the series is not flat), setup's device step shows the same switch on a charger's card
-with the first two sentences of the Charging card's hint. For a charger not yet managed that its card
-can manage, it starts on and, while on, adds `Saved when you turn on Managed by PELS.` The card holds the choice
-it drew (`chargingBreaksDrafts.ts`, for the browser tab, so a reload during setup keeps it). Turning on
-**Managed by PELS**, from the card or any other path such as the device page, runs the managed opt-in,
-which saves an on choice through the Charging card's write when the charger has no entry; the switch
-stays on while that lands. Switched off, nothing is saved and the recommendation below still appears
-afterwards (owner ruling 2026-12-19). Any off in setup is held, so turning Managed off and on again
-keeps it off. A charger whose card cannot manage it gets no unsaved choice. A charger with a saved
-entry, managed or not, shows its saved state there and saves on change; on a charger not managed it
-adds `Applies while Managed by PELS is on.` instead; a write that
-fails leaves the switch on the stored state. For a managed charger the Charging card offers it on and
-where it was never chosen, Setup & recommendations shows `Avoid charging breaks for {charger}` with
-`Charges in one go where possible. On 15‑minute prices, each break can make the car heat its battery
-again.` (a non-breaking hyphen in 15‑minute) and `Review device`, which opens the charger with the switch focused
-(`chargingBreaksRecommendation.ts`). Advice never changes the setting; dismissal is retained.
-Switching a saved opt-in off, on the device page or in setup, removes the entry and then dismisses
-the card, so it does not come back (owner ruling 2026-12-19). The dismissal is best effort: the entry is
-removed first, and a failed dismissal never undoes the switch-off. Neither appears on hourly or flat prices, without prices, or before the setting
-has been read. A failed read of the Smart task chargers marks Setup & recommendations incomplete only
+15 minutes and the series is not flat), setup's device step follows the owner ruling of 2026-12-19
+(`setupChargingBreaks.ts`). A charger not managed shows only **Managed by PELS**. Once the card's own
+Managed switch has saved a charger as managed, setup saves the opt-in on with the Charging card's
+write, only when the charger has no entry and its recommendation is read and not dismissed; a failed
+save is logged and toasted. A managed charger with an entry, or one its Charging card offers the
+switch on, shows the saved state with the first two sentences of the Charging card's hint and saves a
+change at once. Every off is final: switching a saved opt-in off removes the entry and dismisses the
+recommendation, and a dismissal that cannot be saved is toasted and logged. Managed by PELS turned on
+anywhere else saves nothing; the recommendation covers that charger. For a managed
+charger the Charging card offers it on and where it was never chosen, Setup & recommendations shows
+`Avoid charging breaks for {charger}` with `Charges in one go where possible. On 15‑minute prices,
+each break can make the car heat its battery again.` (a non-breaking hyphen in 15‑minute) and
+`Review device`, which opens the charger with the switch focused (`chargingBreaksRecommendation.ts`).
+Advice never changes the setting; dismissal is retained. Neither appears on hourly or flat prices,
+without prices, or before the setting has been read. A failed read of the Smart task chargers marks Setup & recommendations incomplete only
 for a managed charger on 15-minute prices.
 When PELS can derive usable power levels from the integration, **Control model**
 offers **Automatic** and **Manual**. Automatic says `PELS determines the power

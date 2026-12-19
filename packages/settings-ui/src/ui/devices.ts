@@ -7,7 +7,7 @@ import {
   createGuidedSetupActions, renderGuidedDeviceChoices, readSetupDeviceChoices, retrySetupDeviceReads,
 } from './setupDevices.ts';
 import { renderSetupGoals } from './setupGoalsRender.ts';
-import { changeSetupChargingBreaks, holdSetupChargingBreaks } from './setupChargingBreaks.ts';
+import { changeSetupChargingBreaks, saveChargingBreaksWithManaged } from './setupChargingBreaks.ts';
 import { notifySetupPathChange } from './setupPathFacts.ts';
 import { dispatchOpenDeviceDetail } from './cardActivation.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
@@ -403,20 +403,20 @@ const buildDeviceClassCard = (group: DeviceGroup): HTMLElement => {
 
 const renderSetupDevices = (devices: SettingsUiDeviceListItem[], target: HTMLElement, setupAvailable: boolean) => {
   if (!target.querySelector('.setup-journey__devices')) target.replaceChildren();
-  const choices = readSetupDeviceChoices(devices);
-  holdSetupChargingBreaks(choices);
   render(SetupDevicePicker({
-    choices,
+    choices: readSetupDeviceChoices(devices),
     deviceSetupAvailable: setupAvailable,
     onManaged: (id, value) => {
-      void trackSetupSave(`managed:${id}`, () => buildManagedToggleHandler(id)(value))
+      void trackSetupSave(`managed:${id}`, async () => {
+        await buildManagedToggleHandler(id)(value);
+        // Managed by PELS from this card: a charger it manages now may avoid charging breaks.
+        if (value) await saveChargingBreaksWithManaged(id);
+      })
         .catch((error) => showToastError(error, 'Could not save the device.'))
         .finally(() => { renderDevices(state.latestDevices); notifySetupPathChange(); });
     },
     onChargingBreaks: (id, value) => {
-      void trackSetupSave(`charging-breaks:${id}`, () => changeSetupChargingBreaks(id, value))
-        .catch((error) => showToastError(error, 'Failed to save charging session settings.'))
-        .finally(() => { renderDevices(state.latestDevices); });
+      void changeSetupChargingBreaks(id, value).finally(() => { renderDevices(state.latestDevices); });
     },
     onOpen: dispatchOpenDeviceDetail,
     onRetry: retrySetupDeviceReads,

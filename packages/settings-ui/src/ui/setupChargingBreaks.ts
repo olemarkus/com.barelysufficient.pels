@@ -1,68 +1,50 @@
-import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
-import type { SetupDeviceChoices } from './views/SetupJourney.tsx';
-import { readChargingBreaksFacts } from './chargingBreaksRecommendation.ts';
-import { readChargingBreaksDraft, writeChargingBreaksDraft } from './chargingBreaksDrafts.ts';
+import { chargingBreaksCard, readChargingBreaksFacts } from './chargingBreaksRecommendation.ts';
 import { saveChargingBreaksEnabled } from './deviceDetail/evChargingSessionSmoothing.ts';
+import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
+import { logSettingsError } from './logging.ts';
+import { readRecommendationDismissals } from './recommendationDismissalOwner.ts';
+import { trackSetupSave } from './setupJourneyState.ts';
 import { state } from './state.ts';
+import { showToastError } from './toast.ts';
 
 /**
- * "Avoid charging breaks" on a charger's card in setup's device step, on
- * 15-minute prices. A charger not yet managed that its card can manage starts
- * with it on, as a choice held in `chargingBreaksDrafts.ts`; the managed
- * opt-in saves it once Managed by PELS is on. Switched off, nothing is saved, so
- * Setup & recommendations can still offer it. A charger with a saved entry,
- * managed or not, shows it and saves on change.
+ * "Avoid charging breaks" on a managed charger's card in setup's device step,
+ * on 15-minute prices: the saved state (an entry is on), shown where the
+ * charger has an entry or its Charging card offers the switch. `null` where the
+ * card does not show it.
  */
-export type SetupChargingBreaks = {
-  selected: boolean;
-  /** Not saved yet: turning on Managed by PELS saves an on choice. */
-  savedWithManaged: boolean;
-};
-
-export const readSetupChargingBreaks = (
-  device: SettingsUiDeviceListItem,
-  canManage: boolean,
-): SetupChargingBreaks | null => {
+export const readSetupChargingBreaks = (device: SettingsUiDeviceListItem, managed: boolean): boolean | null => {
   const facts = readChargingBreaksFacts();
-  if (!device.isEvCharger || facts === null || !facts.quarterHourPrices
+  if (!device.isEvCharger || !managed || facts?.quarterHourPrices !== true
     || !state.evChargingSessionSmoothingLoaded) return null;
   const saved = state.evChargingSessionSmoothingSettings[device.id] !== undefined;
-  if (saved) return { selected: true, savedWithManaged: false };
-  const draft = readChargingBreaksDraft(device.id);
-  if (state.managedMap[device.id] === true) {
-    // An on choice shows until the managed opt-in has saved it, so the switch does not flicker.
-    if (draft === true) return { selected: true, savedWithManaged: false };
-    // The Charging card's own rule for showing the switch.
-    return facts.smartTaskDeviceIds.has(device.id) ? { selected: false, savedWithManaged: false } : null;
-  }
-  // Only a charger its card can manage gets a choice that Managed by PELS saves.
-  if (!canManage) return null;
-  return { selected: draft ?? true, savedWithManaged: true };
+  return saved || facts.smartTaskDeviceIds.has(device.id) ? saved : null;
 };
 
-/**
- * The device step drew its cards: hold each choice not saved yet, so Managed
- * by PELS from any path saves what the card showed.
- */
-export const holdSetupChargingBreaks = (choices: SetupDeviceChoices): void => {
-  if (choices.state !== 'ready') return;
-  for (const { id, chargingBreaks } of choices.devices) {
-    if (chargingBreaks?.savedWithManaged && readChargingBreaksDraft(id) === undefined) {
-      writeChargingBreaksDraft(id, chargingBreaks.selected);
-    }
+// The Charging card's write. A failure is said and logged here; the card then shows what is stored.
+const save = async (deviceId: string, enabled: boolean): Promise<void> => {
+  try {
+    await trackSetupSave(`charging-breaks:${deviceId}`, () => saveChargingBreaksEnabled(deviceId, enabled));
+  } catch (error) {
+    await logSettingsError('Failed to save Avoid charging breaks', error, 'setup devices');
+    void showToastError(error, 'Failed to save Avoid charging breaks.');
   }
 };
 
+/** The owner flipped the card's switch. Off removes the entry and dismisses the recommendation. */
+export const changeSetupChargingBreaks = (deviceId: string, enabled: boolean): Promise<void> => save(deviceId, enabled);
+
 /**
- * The owner flipped the switch: a saved entry or a managed charger changes now,
- * a new choice waits for Managed by PELS. Off is remembered either way, so
- * turning Managed off and on again keeps it off.
+ * The card's Managed by PELS switch turned a charger on and the write landed.
+ * On 15-minute prices, a charger with no entry whose recommendation is not
+ * dismissed avoids charging breaks. A fact not read yet saves nothing; the
+ * recommendation offers it later.
  */
-export const changeSetupChargingBreaks = async (deviceId: string, selected: boolean): Promise<void> => {
-  const managed = state.managedMap[deviceId] === true;
-  if (managed || state.evChargingSessionSmoothingSettings[deviceId] !== undefined) {
-    await saveChargingBreaksEnabled(deviceId, selected);
-  }
-  // Only a change that stuck reaches here.
-  if (!selected || !managed) writeChargingBreaksDraft(deviceId, selected);
+export const saveChargingBreaksWithManaged = async (deviceId: string): Promise<void> => {
+  const device = state.latestDevices.find(({ id }) => id === deviceId);
+  if (!device?.isEvCharger || state.managedMap[deviceId] !== true) return;
+  if (readChargingBreaksFacts()?.quarterHourPrices !== true || !state.evChargingSessionSmoothingLoaded
+    || state.evChargingSessionSmoothingSettings[deviceId] !== undefined) return;
+  if (readRecommendationDismissals()?.read(chargingBreaksCard(deviceId)) !== 'active') return;
+  await save(deviceId, true);
 };

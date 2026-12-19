@@ -1,7 +1,7 @@
 import {
   chargingRecommendationStatus, currentChargingAdvice, loadChargingRecommendations, withoutUnroutedReportBack,
 } from './chargingRecommendationRead.ts';
-import { registerRecommendationDismissals } from './recommendationDismissalOwner.ts';
+import { registerRecommendationDismissals, type DismissibleRecommendation } from './recommendationDismissalOwner.ts';
 import { type SettingsUiRecommendationCar } from '../../../contracts/src/settingsUi/carLink.ts';
 import {
   SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, SETTINGS_UI_PRICES_PATH,
@@ -290,12 +290,13 @@ const runRecommendationAction = (recommendation: SetupRecommendation): void => {
   if (target.kind === 'device-control-model') navigationRead.navigation.openDevice(target.deviceId, 'control-model');
 };
 
-const writeDismissal = async (recommendation: SetupRecommendation, dismissed: boolean): Promise<void> => {
-  // A write compares against the stored acknowledgements, so it waits for them.
-  if (!hasLoadedDismissals(dismissalRead)) await loadRecommendationDismissals();
-  if (!hasLoadedDismissals(dismissalRead)) return;
-  const { id } = recommendation, version = dismissed ? recommendation.version : null, generation = loadGeneration;
+const writeDismissal = async (recommendation: DismissibleRecommendation, dismissed: boolean): Promise<void> => {
+  const { id } = recommendation, version = dismissed ? recommendation.version : null;
   try {
+    // A write compares against the stored acknowledgements, so it waits for them.
+    if (!hasLoadedDismissals(dismissalRead)) await loadRecommendationDismissals();
+    if (!hasLoadedDismissals(dismissalRead)) throw new Error('Saved recommendations could not be read.');
+    const generation = loadGeneration;
     const result = await callApi<unknown>('POST', SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, {
       id, version, expectedVersion: dismissalRead.dismissals[id] ?? null,
     });
@@ -576,6 +577,6 @@ export const readActiveRecommendation = (id: string): SetupRecommendation | null
     .active.find((recommendation) => recommendation.id === id) ?? null;
 };
 
-export const dismissSetupRecommendation = (recommendation: SetupRecommendation): Promise<void> => (
+export const dismissSetupRecommendation = (recommendation: DismissibleRecommendation): Promise<void> => (
   runSerializedDismissalWrite(() => writeDismissal(recommendation, true))
 );

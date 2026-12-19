@@ -45,7 +45,7 @@ describe('Setup device choices', () => {
     ]);
     if (choices.state !== 'ready') throw new Error('Choices unavailable');
     expect(choices.devices).toHaveLength(1);
-    expect(choices.devices[0]).toMatchObject({ id: 'plug', disabled: false });
+    expect(choices.devices[0]).toMatchObject({ id: 'plug', canManage: true, busy: false });
     expect(choices.devices[0].hint).toContain('Advanced settings in Homey');
     expect(choices.devices[0].hint).not.toContain('temperature');
   });
@@ -69,7 +69,7 @@ describe('Setup device choices', () => {
         + 'reporting, and turns it back on when there is room.',
       'Check Power-limit control under Power.',
     ]);
-    expect(choices.devices.every(({ disabled }) => !disabled)).toBe(true);
+    expect(choices.devices.every(({ canManage, busy }) => canManage && !busy)).toBe(true);
   });
 
   it('keeps the same order when a newly managed device moves first in the API payload', async () => {

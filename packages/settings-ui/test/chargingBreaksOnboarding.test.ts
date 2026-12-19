@@ -6,7 +6,8 @@ import { EV_CHARGING_SESSION_SMOOTHING } from '../../shared-domain/src/settings/
 import type { SettingsUiDeviceListItem } from '../src/ui/deviceUtils.ts';
 import { groupSetupRecommendations } from '../src/ui/recommendationsModel.ts';
 import { readQuarterHourPriced } from '../src/ui/priceTimelineRead.ts';
-import { SetupDevicePicker } from '../src/ui/views/SetupJourney.tsx';
+import { CHARGING_BREAKS_HINT } from '../src/ui/chargingBreaksRecommendation.ts';
+import { SetupDevicePicker, type SetupDeviceChoice } from '../src/ui/views/SetupJourney.tsx';
 
 const getSettingFresh = vi.fn();
 const setSetting = vi.fn();
@@ -27,10 +28,6 @@ vi.mock('../src/ui/chargingSetupFacts.ts', () => ({
   isReportBackCardForUnroutedCharger: () => false,
 }));
 vi.mock('../src/ui/chargingRecommendations.ts', () => ({ chargingRecommendations: () => [] }));
-// The managed opt-in's other steps have their own specs.
-vi.mock('../src/ui/deviceDetail/targetPowerConfig.ts', () => ({ applyManagedOptInControlMode: vi.fn() }));
-vi.mock('../src/ui/deviceDetail/managedOptInLimit.ts', () => ({ applyManagedOptInLimit: vi.fn() }));
-vi.mock('../src/ui/deviceDetail/managedOptInSolarCharging.ts', () => ({ applyManagedOptInSolarCharging: vi.fn() }));
 
 const CHARGER = 'garage-charger';
 
@@ -100,160 +97,51 @@ describe('Avoid charging breaks in setup', () => {
     getSettingFresh.mockResolvedValue({});
     setSetting.mockResolvedValue(undefined);
     dismissals.clear();
-    window.sessionStorage.clear();
   });
 
-  // The device step drew the charger's card.
-  const draw = async (canManage = true) => {
-    const setup = await import('../src/ui/setupChargingBreaks.ts');
-    const shown = setup.readSetupChargingBreaks(charger(), canManage);
-    setup.holdSetupChargingBreaks({ state: 'ready', devices: [{
-      id: CHARGER, name: 'Garage charger', detail: '', managed: false, disabled: false, hint: null, chargingBreaks: shown,
-    }] });
-    return shown;
-  };
-
-  // Managed by PELS landed, from any surface: the managed opt-in runs with that write's intent.
-  const optIn = async (state: { managedMap: Record<string, boolean>; latestDevices: unknown[] }) => {
-    const [{ beginManagedControlIntent }, { applyManagedOptIn }] = await Promise.all([
-      import('../src/ui/managedControlIntent.ts'), import('../src/ui/deviceDetail/managedOptIn.ts'),
-    ]);
-    state.latestDevices = [charger()];
-    state.managedMap[CHARGER] = true;
-    const refresh = vi.fn();
-    await applyManagedOptIn(CHARGER, beginManagedControlIntent(CHARGER), {}, refresh, vi.fn());
-    return refresh;
-  };
-
-  it('starts switched on for a new charger on 15-minute prices', async () => {
-    const { setup } = await load(QUARTER_HOUR);
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: true, savedWithManaged: true });
+  it('shows the saved state on a managed Smart task charger on 15-minute prices', async () => {
+    const { setup, state } = await load(QUARTER_HOUR, { managed: true });
+    expect(setup.readSetupChargingBreaks(charger(), true)).toBe(false);
+    state.evChargingSessionSmoothingSettings = { [CHARGER]: { maxExtraCostPerBreak: 2, priceUnit: 'kr' } };
+    expect(setup.readSetupChargingBreaks(charger(), true)).toBe(true);
     expect(setSetting).not.toHaveBeenCalled();
+  });
+
+  it('shows nothing on a charger that is not managed, saved or not', async () => {
+    const { setup, state } = await load(QUARTER_HOUR);
+    expect(setup.readSetupChargingBreaks(charger(), false)).toBeNull();
+    state.evChargingSessionSmoothingSettings = { [CHARGER]: true };
+    expect(setup.readSetupChargingBreaks(charger(), false)).toBeNull();
+  });
+
+  it('shows a saved entry where the Charging card does not offer the switch, and nothing without one', async () => {
+    const { setup, state } = await load(QUARTER_HOUR, { managed: true, candidate: false });
+    expect(setup.readSetupChargingBreaks(charger(), true)).toBeNull();
+    state.evChargingSessionSmoothingSettings = { [CHARGER]: true };
+    expect(setup.readSetupChargingBreaks(charger(), true)).toBe(true);
   });
 
   it.each([
     ['hourly', HOURLY], ['flat', FLAT_QUARTER_HOUR],
     ['no', { state: 'unavailable', reason: 'no_prices' } as const],
     ['unreadable', { state: 'unavailable', reason: 'read_failed' } as const],
-  ])('offers nothing on %s prices', async (_name, prices) => {
-    const { setup } = await load(prices);
+  ])('shows nothing on %s prices', async (_name, prices) => {
+    const { setup } = await load(prices, { managed: true });
     expect(setup.readSetupChargingBreaks(charger(), true)).toBeNull();
   });
 
-  it('offers nothing before the setting is read, or for a charger its card cannot manage', async () => {
-    const { setup, state } = await load(QUARTER_HOUR);
-    expect(setup.readSetupChargingBreaks(charger(), false)).toBeNull();
+  it('shows nothing before the setting is read, or on a device that is not a charger', async () => {
+    const { setup, state } = await load(QUARTER_HOUR, { managed: true });
     state.evChargingSessionSmoothingLoaded = false;
     expect(setup.readSetupChargingBreaks(charger(), true)).toBeNull();
     state.evChargingSessionSmoothingLoaded = true;
     expect(setup.readSetupChargingBreaks(charger({ isEvCharger: false, deviceClass: 'socket' }), true)).toBeNull();
   });
 
-  it('shows a saved entry on a charger that is no longer managed, and saves its change', async () => {
-    const { setup, state } = await load(QUARTER_HOUR);
-    state.evChargingSessionSmoothingSettings = { [CHARGER]: { maxExtraCostPerBreak: 2, priceUnit: 'kr' } };
-    getSettingFresh.mockResolvedValue({ [CHARGER]: { maxExtraCostPerBreak: 2, priceUnit: 'kr' } });
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: true, savedWithManaged: false });
-    expect(setup.readSetupChargingBreaks(charger(), false)).toEqual({ selected: true, savedWithManaged: false });
-    await setup.changeSetupChargingBreaks(CHARGER, false);
-    expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {});
-    // Switched off, it stays off as an unsaved choice instead of starting on again.
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: false, savedWithManaged: true });
-  });
-
-  it('reads without holding anything', async () => {
-    const { setup } = await load(QUARTER_HOUR);
-    const drafts = await import('../src/ui/chargingBreaksDrafts.ts');
-    setup.readSetupChargingBreaks(charger(), true);
-    expect(drafts.readChargingBreaksDraft(CHARGER)).toBeUndefined();
-    expect(window.sessionStorage.length).toBe(0);
-  });
-
-  it('saves the drawn choice through the Charging card write once the managed opt-in runs', async () => {
-    const { state } = await load(QUARTER_HOUR);
-    expect(await draw()).toEqual({ selected: true, savedWithManaged: true });
-    expect(setSetting).not.toHaveBeenCalled();
-    const refresh = await optIn(state);
-    expect(setSetting).toHaveBeenCalledOnce();
+  it('saves a managed charger’s switch at once', async () => {
+    const { setup } = await load(QUARTER_HOUR, { managed: true });
+    await setup.changeSetupChargingBreaks(CHARGER, true);
     expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, { [CHARGER]: true });
-    expect(state.evChargingSessionSmoothingSettings).toEqual({ [CHARGER]: true });
-    // The surface that turned Managed on, such as the open device page, redraws.
-    expect(refresh).toHaveBeenCalled();
-    const { readChargingBreaksDraft } = await import('../src/ui/chargingBreaksDrafts.ts');
-    expect(readChargingBreaksDraft(CHARGER)).toBeUndefined();
-  });
-
-  it('keeps the switch on while Managed by PELS and the opt-in are landing', async () => {
-    const { setup, state } = await load(QUARTER_HOUR);
-    await draw();
-    state.managedMap[CHARGER] = true; // The card's optimistic flip, before anything is saved.
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: true, savedWithManaged: false });
-  });
-
-  it('writes nothing when the owner switches it off, and still recommends it afterwards', async () => {
-    const { setup, state, facts } = await load(QUARTER_HOUR);
-    await draw();
-    await setup.changeSetupChargingBreaks(CHARGER, false);
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: false, savedWithManaged: true });
-    await optIn(state);
-    expect(setSetting).not.toHaveBeenCalled();
-    expect(getSettingFresh).not.toHaveBeenCalled();
-    expect(facts.readChargingBreaksRecommendations([charger()]).map(({ id }) => id))
-      .toEqual([`charging-breaks:${CHARGER}`]);
-  });
-
-  it('keeps an off choice made on a managed charger through turning Managed off and on', async () => {
-    const { setup, state } = await load(QUARTER_HOUR);
-    await draw();
-    await optIn(state);
-    getSettingFresh.mockResolvedValue({ [CHARGER]: true });
-    await setup.changeSetupChargingBreaks(CHARGER, false);
-    expect(state.evChargingSessionSmoothingSettings).toEqual({});
-    setSetting.mockClear();
-    state.managedMap[CHARGER] = false;
-    expect(await draw()).toEqual({ selected: false, savedWithManaged: true });
-    await optIn(state);
-    expect(setSetting).not.toHaveBeenCalled();
-  });
-
-  it('saves nothing when Managed by PELS was switched off again before the opt-in', async () => {
-    const { state } = await load(QUARTER_HOUR);
-    await draw();
-    const [{ beginManagedControlIntent }, { applyManagedOptIn }] = await Promise.all([
-      import('../src/ui/managedControlIntent.ts'), import('../src/ui/deviceDetail/managedOptIn.ts'),
-    ]);
-    state.latestDevices = [charger()];
-    const generation = beginManagedControlIntent(CHARGER);
-    beginManagedControlIntent(CHARGER); // A later click on either surface.
-    await applyManagedOptIn(CHARGER, generation, {}, vi.fn(), vi.fn());
-    expect(setSetting).not.toHaveBeenCalled();
-  });
-
-  it('never saves a charger its setup card did not draw, or could not manage', async () => {
-    const { state } = await load(QUARTER_HOUR);
-    expect(await draw(false)).toBeNull();
-    await optIn(state);
-    expect(setSetting).not.toHaveBeenCalled();
-  });
-
-  it('keeps a declined choice across a reload', async () => {
-    const first = await load(QUARTER_HOUR);
-    await draw();
-    await first.setup.changeSetupChargingBreaks(CHARGER, false);
-    vi.resetModules();
-    const { setup } = await load(QUARTER_HOUR);
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: false, savedWithManaged: true });
-  });
-
-  it('clears the held choice and says so when the opt-in save fails', async () => {
-    const { setup, state } = await load(QUARTER_HOUR);
-    await draw();
-    setSetting.mockRejectedValueOnce(new Error('Homey unavailable'));
-    await optIn(state);
-    const { showToastError } = await import('../src/ui/toast.ts');
-    expect(showToastError).toHaveBeenCalledOnce();
-    // The card now shows what is stored.
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: false, savedWithManaged: false });
   });
 
   it('switches a saved opt-in off first, then dismisses its recommendation', async () => {
@@ -262,7 +150,7 @@ describe('Avoid charging breaks in setup', () => {
     await setup.changeSetupChargingBreaks(CHARGER, false);
     expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {});
     expect(dismiss).toHaveBeenCalledOnce();
-    expect(dismiss.mock.calls[0]?.[0]).toMatchObject({ id: `charging-breaks:${CHARGER}`, version: 1 });
+    expect(dismiss.mock.calls[0]?.[0]).toEqual({ id: `charging-breaks:${CHARGER}`, version: 1 });
     expect(setSetting.mock.invocationCallOrder[0]).toBeLessThan(dismiss.mock.invocationCallOrder[0]!);
     const cards = facts.readChargingBreaksRecommendations([charger()]);
     expect(groupSetupRecommendations(cards, { [`charging-breaks:${CHARGER}`]: 1 }).active).toEqual([]);
@@ -273,102 +161,97 @@ describe('Avoid charging breaks in setup', () => {
     expect(dismiss).not.toHaveBeenCalled();
   });
 
-  it('still switches off when the dismissal fails', async () => {
+  it('stays off when the dismissal cannot be saved, which its owner says', async () => {
     const { setup, state } = await load(QUARTER_HOUR, { managed: true });
     getSettingFresh.mockResolvedValue({ [CHARGER]: true });
-    dismiss.mockRejectedValue(new Error('Acknowledgements unavailable'));
-    await expect(setup.changeSetupChargingBreaks(CHARGER, false)).resolves.toBeUndefined();
+    // The owner reports its own failure and leaves the card active.
+    dismiss.mockResolvedValue(undefined);
+    await setup.changeSetupChargingBreaks(CHARGER, false);
     expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {});
     expect(state.evChargingSessionSmoothingSettings).toEqual({});
+    const { showToastError } = await import('../src/ui/toast.ts');
+    expect(showToastError).not.toHaveBeenCalled();
+    const { setupSavePending, waitForSetupSaves } = await import('../src/ui/setupJourneyState.ts');
+    expect(setupSavePending()).toBe(false);
+    await expect(waitForSetupSaves()).resolves.toBeUndefined();
   });
 
-  it('saves a managed charger’s switch at once', async () => {
-    const { setup } = await load(QUARTER_HOUR, { managed: true });
-    expect(setup.readSetupChargingBreaks(charger(), true)).toEqual({ selected: false, savedWithManaged: false });
+  it('says so and keeps the stored state when the switch cannot be saved', async () => {
+    const { setup, state } = await load(QUARTER_HOUR, { managed: true });
+    setSetting.mockRejectedValueOnce(new Error('Homey unavailable'));
     await setup.changeSetupChargingBreaks(CHARGER, true);
-    expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, { [CHARGER]: true });
-  });
-
-  it('shows the switch on the charger card and says when it is saved', () => {
-    const root = document.createElement('div');
-    document.body.replaceChildren(root);
-    const onChargingBreaks = vi.fn();
-    act(() => render(h(SetupDevicePicker, {
-      choices: { state: 'ready', devices: [{
-        id: CHARGER, name: 'Garage charger', detail: 'EV charger', managed: false, disabled: false, hint: null,
-        chargingBreaks: { selected: true, savedWithManaged: true },
-      }] },
-      onManaged: vi.fn(), onChargingBreaks, onOpen: vi.fn(), onRetry: vi.fn(),
-    }), root));
-    const toggle = root.querySelector<HTMLElement & { selected: boolean }>(
-      'md-switch[aria-label="Avoid charging breaks for Garage charger"]',
-    );
-    expect(toggle?.selected).toBe(true);
-    expect(root.textContent).toContain('Charges in one go where possible. '
-      + 'Each break can make the car heat its battery again. Saved when you turn on Managed by PELS.');
-    toggle!.selected = false;
-    act(() => { toggle!.dispatchEvent(new Event('change')); });
-    expect(onChargingBreaks).toHaveBeenCalledWith(CHARGER, false);
+    const [{ showToastError }, { logSettingsError }] = await Promise.all([
+      import('../src/ui/toast.ts'), import('../src/ui/logging.ts'),
+    ]);
+    expect(showToastError).toHaveBeenCalledOnce();
+    expect(logSettingsError).toHaveBeenCalledWith('Failed to save Avoid charging breaks', expect.any(Error), 'setup devices');
+    expect(state.evChargingSessionSmoothingSettings).toEqual({});
+    expect(setup.readSetupChargingBreaks(charger(), true)).toBe(false);
   });
 });
 
 describe('Avoid charging breaks switch on a setup card', () => {
-  it('shows a saved state without the note, greyed while the card is disabled', () => {
-    const root = document.createElement('div');
+  const choice = (extra: Partial<SetupDeviceChoice> = {}): SetupDeviceChoice => ({
+    id: CHARGER, name: 'Garage charger', detail: 'EV charger', managed: true, canManage: true, busy: false,
+    hint: 'PELS may lower or pause this device.', chargingBreaks: false, ...extra,
+  });
+  const draw = (root: HTMLElement, device: SetupDeviceChoice, onChargingBreaks = vi.fn()) => act(() => render(
+    h(SetupDevicePicker, {
+      choices: { state: 'ready', devices: [device] },
+      onManaged: vi.fn(), onChargingBreaks, onOpen: vi.fn(), onRetry: vi.fn(),
+    }), root,
+  ));
+  const breaksSwitch = (root: HTMLElement) => root.querySelector<HTMLElement & { selected: boolean; disabled: boolean }>(
+    'md-switch[aria-label="Avoid charging breaks for Garage charger"]',
+  );
+  let root: HTMLElement;
+  beforeEach(() => {
+    root = document.createElement('div');
     document.body.replaceChildren(root);
-    act(() => render(h(SetupDevicePicker, {
-      choices: { state: 'ready', devices: [{
-        id: CHARGER, name: 'Garage charger', detail: 'EV charger', managed: false, disabled: true, hint: null,
-        chargingBreaks: { selected: true, savedWithManaged: false },
-      }] },
-      onManaged: vi.fn(), onChargingBreaks: vi.fn(), onOpen: vi.fn(), onRetry: vi.fn(),
-    }), root));
-    const toggle = root.querySelector<HTMLElement & { selected: boolean; disabled: boolean }>(
-      'md-switch[aria-label="Avoid charging breaks for Garage charger"]',
-    );
-    expect(toggle?.selected).toBe(true);
-    expect(toggle?.disabled).toBe(true);
-    expect(toggle?.closest('label')?.classList.contains('md-switch-row--disabled')).toBe(true);
-    expect(root.textContent).not.toContain('Saved when you turn on Managed by PELS.');
-    expect(root.textContent).toContain('Applies while Managed by PELS is on.');
+  });
+
+  it('shows only Managed by PELS on a charger that is not managed', () => {
+    draw(root, choice({ managed: false, chargingBreaks: null }));
+    expect(breaksSwitch(root)).toBeNull();
+    expect(root.textContent).not.toContain('Avoid charging breaks');
+    expect(root.querySelectorAll('md-switch')).toHaveLength(1);
+  });
+
+  it('shows the saved state with the Charging card’s first two sentences, and saves a flip', () => {
+    const onChargingBreaks = vi.fn();
+    draw(root, choice({ chargingBreaks: true }), onChargingBreaks);
+    const toggle = breaksSwitch(root)!;
+    expect(toggle.selected).toBe(true);
+    expect(toggle.closest('label')?.querySelector('small.field__hint')?.textContent).toBe(CHARGING_BREAKS_HINT);
+    expect(CHARGING_BREAKS_HINT).toBe('Charges in one go where possible. Each break can make the car heat its battery again.');
+    toggle.selected = false;
+    act(() => { toggle.dispatchEvent(new Event('change')); });
+    expect(onChargingBreaks).toHaveBeenCalledWith(CHARGER, false);
+  });
+
+  it('dims both rows only while setup is busy', () => {
+    draw(root, choice({ busy: true }));
+    expect(breaksSwitch(root)?.disabled).toBe(true);
     expect(root.querySelectorAll('.md-switch-row--disabled')).toHaveLength(2);
   });
 
-  it('says nothing about saving an unsaved choice that is off', () => {
-    const root = document.createElement('div');
-    document.body.replaceChildren(root);
-    act(() => render(h(SetupDevicePicker, {
-      choices: { state: 'ready', devices: [{
-        id: CHARGER, name: 'Garage charger', detail: 'EV charger', managed: false, disabled: false,
-        hint: 'Needs a power reading.', chargingBreaks: { selected: false, savedWithManaged: true },
-      }] },
-      onManaged: vi.fn(), onChargingBreaks: vi.fn(), onOpen: vi.fn(), onRetry: vi.fn(),
-    }), root));
-    expect(root.textContent).not.toContain('Saved when you turn on Managed by PELS.');
-    expect(root.textContent).not.toContain('Applies while Managed by PELS is on.');
-    // The Managed row carries its hint in the row, as the charging-breaks row does.
-    const managed = root.querySelector('md-switch[aria-label="Manage Garage charger"]')!.closest('label')!;
-    expect(managed.querySelector('.md-switch-row__content small.field__hint')?.textContent)
-      .toBe('Needs a power reading.');
-    expect(root.querySelector('.md-switch-row--disabled')).toBeNull();
+  it('keeps the reason a device cannot be managed legible', () => {
+    draw(root, choice({
+      managed: false, canManage: false, chargingBreaks: null, hint: 'PELS needs a power reading to limit this device.',
+    }));
+    const managed = root.querySelector<HTMLElement & { disabled: boolean }>('md-switch[aria-label="Manage Garage charger"]')!;
+    expect(managed.disabled).toBe(true);
+    const row = managed.closest('label')!;
+    expect(row.classList.contains('md-switch-row--disabled')).toBe(false);
+    expect(row.querySelector('.md-switch-row__content small.field__hint')?.textContent)
+      .toBe('PELS needs a power reading to limit this device.');
   });
-});
 
-describe('Avoid charging breaks switch rollback', () => {
   it('shows the stored choice again after a write that did not stick', () => {
-    const root = document.createElement('div');
-    document.body.replaceChildren(root);
-    const draw = () => act(() => render(h(SetupDevicePicker, {
-      choices: { state: 'ready', devices: [{
-        id: CHARGER, name: 'Garage charger', detail: 'EV charger', managed: true, disabled: false, hint: null,
-        chargingBreaks: { selected: true, savedWithManaged: false },
-      }] },
-      onManaged: vi.fn(), onChargingBreaks: vi.fn(), onOpen: vi.fn(), onRetry: vi.fn(),
-    }), root));
-    draw();
-    const toggle = root.querySelector<HTMLElement & { selected: boolean }>('md-switch[aria-label^="Avoid charging breaks"]')!;
+    draw(root, choice({ chargingBreaks: true }));
+    const toggle = breaksSwitch(root)!;
     toggle.selected = false; // The owner flipped it; the write failed, so the stored choice is still on.
-    draw();
+    draw(root, choice({ chargingBreaks: true }));
     expect(toggle.selected).toBe(true);
   });
 });

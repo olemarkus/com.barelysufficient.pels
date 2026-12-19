@@ -460,6 +460,67 @@ test('setup offers what PELS can do before the review, and the review names it',
   await page.screenshot({ path: testInfo.outputPath('review.png'), scale: 'css', fullPage: true });
 });
 
+// Varying 15-minute prices, and the charger as a Smart task charger once it is managed.
+const seedQuarterHourCharger = async (page: Page) => {
+  await seedHeatPumpAndCharger(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as {
+      __PELS_HOMEY_STUB__: { settings: Record<string, unknown>; apiHandlers: Record<string, () => unknown> };
+      Homey: { __stub: { getSetting: (key: string) => unknown } };
+    };
+    const startsAt = Date.now() - 60_000;
+    Object.assign(w.__PELS_HOMEY_STUB__.settings, {
+      ev_charging_session_smoothing: {},
+      setup_recommendation_dismissals: {},
+      ui_price_timeline: { state: 'ready', priceUnit: 'kr/kWh', hasExportPrice: false,
+        lines: { average: 1, cheapAtOrBelow: 0.8, expensiveFrom: 1.2 },
+        periods: [1.1, 0.7, 1.3, 0.9].map((importPrice, index) => ({
+          startsAt: new Date(startsAt + index * 15 * 60_000).toISOString(),
+          durationMinutes: 15, importPrice, level: 'normal',
+        })) },
+    });
+    w.__PELS_HOMEY_STUB__.apiHandlers['GET /ui_smart_task_devices'] = () => {
+      const managed = (w.Homey.__stub.getSetting('managed_devices') ?? {}) as Record<string, boolean>;
+      return { state: 'ready', devices: managed['setup-charger'] ? [{
+        deviceId: 'setup-charger', deviceName: 'Car charger', group: 'ev_charger', kind: 'ev_soc',
+        unitSymbol: '%', goalMin: 1, goalMax: 100, goalStep: 1, otherGoals: [],
+        defaultGoal: 80, currentValue: 40, offersQuickTargets: true, supportsLimitLowerPriority: true,
+      }] : [] };
+    };
+  });
+};
+
+test('managing a charger in setup on 15-minute prices avoids charging breaks until switched off', async ({ page }) => {
+  await seedQuarterHourCharger(page);
+  await page.goto('/?page=settings/devices&setup=devices');
+  const card = page.locator('#device-card-list [data-device-id="setup-charger"]');
+  const breaks = page.getByRole('switch', { name: 'Avoid charging breaks for Car charger', exact: true });
+  const manage = page.getByRole('switch', { name: 'Manage Car charger', exact: true });
+  await expect(manage).toBeEnabled();
+  await expect(card).not.toContainText('Avoid charging breaks');
+
+  await manage.click();
+  await expect.poll(() => stored(page, 'ev_charging_session_smoothing')).toEqual({ 'setup-charger': true });
+  await expect(breaks).toBeChecked();
+  await expect(card).toContainText('Charges in one go where possible. Each break can make the car heat its battery again.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+  await breaks.click();
+  await expect.poll(() => stored(page, 'ev_charging_session_smoothing')).toEqual({});
+  await expect.poll(() => stored(page, 'setup_recommendation_dismissals')).toEqual({ 'charging-breaks:setup-charger': 1 });
+  await expect(breaks).not.toBeChecked();
+
+  // Off is final: managing the charger again does not turn it back on.
+  await manage.click();
+  await expect.poll(() => stored(page, 'managed_devices')).toEqual({ 'setup-charger': false });
+  await expect(breaks).toBeHidden();
+  await manage.click();
+  await expect.poll(() => stored(page, 'managed_devices')).toEqual({ 'setup-charger': true });
+  await expect(breaks).toBeVisible();
+  await expect(breaks).not.toBeChecked();
+  expect(await stored(page, 'ev_charging_session_smoothing')).toEqual({});
+});
+
 const seedModeReview = async (page: Page, temperatureControlMode: 'mode' | 'external' = 'mode') => {
   await seedHeatPumpAndCharger(page, true);
   await page.addInitScript((temperatureControlMode) => {

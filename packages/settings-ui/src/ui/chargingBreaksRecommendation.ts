@@ -10,16 +10,17 @@ import { getPricesReadModel } from './prices.ts';
 import { readQuarterHourPriced } from './priceTimelineRead.ts';
 import type { SetupRecommendation } from './recommendationsModel.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
-import { readRecommendationDismissals } from './recommendationDismissalOwner.ts';
+import { readRecommendationDismissals, type DismissibleRecommendation } from './recommendationDismissalOwner.ts';
 import { state } from './state.ts';
 
 /**
  * "Avoid charging breaks" is a per-charger opt-in, off when a charger has no
  * entry. On 15-minute prices a cheapest-quarters plan splits a charge into
- * short runs, so a new charger's setup starts with it on and a managed charger
- * where it was never chosen is offered it here. Switching a saved opt-in off
- * dismisses the card, so it is not offered again. Nothing is offered on hourly
- * or flat prices, without prices, or on an unread fact.
+ * short runs, so turning Managed by PELS on in setup saves it on
+ * (`setupChargingBreaks.ts`), and a managed charger where it was never chosen
+ * is offered it here. Switching a saved opt-in off dismisses the card, so
+ * neither offers it again. Nothing is offered on hourly or flat prices, without
+ * prices, or on an unread fact.
  */
 export type ChargingBreaksFacts = {
   quarterHourPrices: boolean;
@@ -93,11 +94,16 @@ export const CHARGING_BREAKS_LABEL = 'Avoid charging breaks';
 export const CHARGING_BREAKS_HINT = 'Charges in one go where possible. '
   + 'Each break can make the car heat its battery again.';
 
+/** The card a charger's dismissal is stored under. */
+export const chargingBreaksCard = (deviceId: string): DismissibleRecommendation => ({
+  id: `charging-breaks:${encodeURIComponent(deviceId)}`,
+  version: 1,
+});
+
 const chargingBreaksRecommendation = (
   device: Pick<SettingsUiDeviceListItem, 'id' | 'name'>,
 ): SetupRecommendation => ({
-  id: `charging-breaks:${encodeURIComponent(device.id)}`,
-  version: 1,
+  ...chargingBreaksCard(device.id),
   category: 'recommendation',
   title: `Avoid charging breaks for ${formatDisplayDeviceName(device.name)}`,
   body: 'Charges in one go where possible. On 15‑minute prices, each break can make the car heat its battery again.',
@@ -105,21 +111,17 @@ const chargingBreaksRecommendation = (
   target: { kind: 'device', deviceId: device.id, focus: 'charging-breaks' },
 });
 
-const dismissalFor = (deviceId: string): SetupRecommendation => chargingBreaksRecommendation({
-  id: deviceId, name: state.latestDevices.find(({ id }) => id === deviceId)?.name ?? deviceId,
-});
-
 /**
  * The owner switched a saved opt-in off: dismiss its card so it is not offered
- * again. Best effort: the setting is already off, and the dismissal owner
- * reports its own failure.
+ * again. The setting is already off; the dismissal owner tells the owner when
+ * the dismissal cannot be saved. Resolves whether the card is dismissed.
  */
-export const dismissChargingBreaksRecommendation = async (deviceId: string): Promise<void> => {
-  try {
-    await readRecommendationDismissals()?.dismiss(dismissalFor(deviceId));
-  } catch (error) {
-    await logSettingsError('Failed to dismiss the charging-breaks recommendation', error, 'setup recommendations');
-  }
+export const dismissChargingBreaksRecommendation = async (deviceId: string): Promise<boolean> => {
+  // Boot registers the owner before any switch is wired.
+  const owner = readRecommendationDismissals();
+  const card = chargingBreaksCard(deviceId);
+  await owner?.dismiss(card);
+  return owner?.read(card) === 'dismissed';
 };
 
 /** One card per managed charger the Charging card offers the switch on, while it has no entry. */

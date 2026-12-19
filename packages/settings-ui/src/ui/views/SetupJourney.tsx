@@ -1,7 +1,6 @@
 import type { DeviceDetailFocus } from '../cardActivation.ts';
 import { nextSetupStep, type SetupPath } from '../setupPathModel.ts';
 import type { SolarSetupAction } from '../setupDevices.ts';
-import type { SetupChargingBreaks } from '../setupChargingBreaks.ts';
 import { CHARGING_BREAKS_HINT, CHARGING_BREAKS_LABEL } from '../chargingBreaksRecommendation.ts';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { MdSwitchElement } from '../dom.ts';
@@ -19,10 +18,13 @@ export type SetupDeviceChoice = {
   name: string;
   detail: string;
   managed: boolean;
-  disabled: boolean;
+  /** The card can turn Managed by PELS on or off; where it cannot, the hint says why. */
+  canManage: boolean;
+  /** Setup is loading or saving: the switches wait and their rows dim until it settles. */
+  busy: boolean;
   hint: string | null;
-  /** "Avoid charging breaks" on 15-minute prices; `null` where it is not offered. */
-  chargingBreaks: SetupChargingBreaks | null;
+  /** "Avoid charging breaks" as saved, on a managed charger on 15-minute prices; `null` where it is not shown. */
+  chargingBreaks: boolean | null;
 };
 
 export type SetupDeviceChoices =
@@ -38,33 +40,29 @@ type SetupDevicePickerProps = {
   onRetry: () => void;
 };
 
-// An unsaved on choice is saved with Managed by PELS; a saved one on an unmanaged charger waits for it.
-const chargingBreaksNote = (device: SetupDeviceChoice & { chargingBreaks: SetupChargingBreaks }): string => {
-  const { savedWithManaged, selected } = device.chargingBreaks;
-  if (savedWithManaged) return selected ? ' Saved when you turn on Managed by PELS.' : '';
-  return device.managed ? '' : ' Applies while Managed by PELS is on.';
-};
+// Only a wait dims a row: a device the card cannot manage keeps the hint that says why legible.
+const switchRowClass = (device: SetupDeviceChoice): string => (
+  device.busy ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'
+);
 
-const ChargingBreaksSwitch = ({ device, onChange }: {
-  device: SetupDeviceChoice & { chargingBreaks: SetupChargingBreaks };
+const ChargingBreaksSwitch = ({ device, selected, onChange }: {
+  device: SetupDeviceChoice;
+  selected: boolean;
   onChange: SetupDevicePickerProps['onChargingBreaks'];
 }) => {
   // Every draw shows the stored choice: after a failed write the prop is unchanged, so
   // Preact would leave the switch where the owner flipped it.
   const toggle = useRef<MdSwitchElement>(null);
   useLayoutEffect(() => {
-    if (toggle.current) toggle.current.selected = device.chargingBreaks.selected;
+    if (toggle.current) toggle.current.selected = selected;
   });
-  return <label class={device.disabled ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'}>
-    <MdSwitch ref={toggle} selected={device.chargingBreaks.selected} disabled={device.disabled}
+  return <label class={switchRowClass(device)}>
+    <MdSwitch ref={toggle} selected={selected} disabled={device.busy || !device.canManage}
       aria-label={`${CHARGING_BREAKS_LABEL} for ${device.name}`}
       onChange={(event: Event) => onChange(device.id, readSwitchSelected(event))} />
     <span class="md-switch-row__content">
       <span class="md-switch-row__label pels-text-settings-label">{CHARGING_BREAKS_LABEL}</span>
-      <small class="field__hint">
-        {CHARGING_BREAKS_HINT}
-        {chargingBreaksNote(device)}
-      </small>
+      <small class="field__hint">{CHARGING_BREAKS_HINT}</small>
     </span>
   </label>;
 };
@@ -80,8 +78,8 @@ export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
       <section class="pels-surface-card setup-journey__device" key={device.id} data-device-id={device.id}>
         <h3 class="plan-card__title">{device.name}</h3>
         <p class="pels-card-supporting">{device.detail}</p>
-        <label class={device.disabled ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'}>
-          <MdSwitch selected={device.managed} disabled={device.disabled}
+        <label class={switchRowClass(device)}>
+          <MdSwitch selected={device.managed} disabled={device.busy || !device.canManage}
             aria-label={`Manage ${device.name}`}
             onChange={(event: Event) => props.onManaged(device.id, readSwitchSelected(event))} />
           <span class="md-switch-row__content">
@@ -89,7 +87,7 @@ export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
             {device.hint && <small class="field__hint">{device.hint}</small>}
           </span>
         </label>
-        {device.chargingBreaks && <ChargingBreaksSwitch device={{ ...device, chargingBreaks: device.chargingBreaks }}
+        {device.chargingBreaks !== null && <ChargingBreaksSwitch device={device} selected={device.chargingBreaks}
           onChange={props.onChargingBreaks} />}
         <MdTextButton type="button" onClick={() => props.onOpen(device.id, 'top')}>Device settings</MdTextButton>
       </section>
