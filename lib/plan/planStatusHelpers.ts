@@ -11,12 +11,6 @@ import type {
 const PLAN_META_KW_STEP = 0.1;
 const PLAN_META_KWH_STEP = 0.01;
 
-export type PlanStatusInputChanges = {
-  actionSignature?: string;
-  detailSignature?: string;
-  metaSignature?: string;
-};
-
 /**
  * ONE rounding helper, overloaded to preserve its input's nullish-ness.
  *
@@ -170,8 +164,6 @@ export const normalizeLastPowerUpdate = (
   return Math.floor(lastPowerUpdate / safeBucketMs) * safeBucketMs;
 };
 
-const resolveDryRunKey = (dryRunEffective: boolean): string => (dryRunEffective ? 'sim' : 'live');
-
 /**
  * The facts whose change publishes a status at once, inside the volatile
  * throttle. Each is something a reader acts on as soon as it flips:
@@ -196,37 +188,36 @@ export type StatusPublishFacts = {
   capacityShortfall: boolean;
 };
 
-export const buildPelsStatusInputKey = (
-  changes: PlanStatusInputChanges | undefined,
-  // The RESOLVED level, which is what the status actually depends on. Keying on
-  // the two raw flags plus a shape check of the price blob re-derived it here,
-  // in a second copy of the precedence the status itself applied.
-  priceLevel: PriceLevel,
-  lastPowerUpdate: number | null,
-  facts: StatusPublishFacts,
-): string => {
-  const actionSignature = changes?.actionSignature ?? '';
-  const detailSignature = changes?.detailSignature ?? '';
-  const metaSignature = changes?.metaSignature ?? '';
-  const lastPowerUpdateKey = String(lastPowerUpdate);
-  // The FLAG, not the figure: the figure moves every sample and would bust
-  // the status cache on each one. What must bust it is the transition between
-  // having a measurement and not.
-  const powerNowKey = facts.powerIsMeasured ? 'known' : 'unknown';
-  // Fold the effective dry-run in so a posture flip (membership becoming ready,
-  // or the persisted flag toggled) busts the cache and forces a status write.
-  const dryRunKey = resolveDryRunKey(facts.dryRunEffective);
-  // And the shortfall, which a publish forced by its change must carry.
-  const shortfallKey = facts.capacityShortfall ? 'shortfall' : 'ok';
-  return [
-    actionSignature,
-    detailSignature,
-    metaSignature,
-    priceLevel,
-    lastPowerUpdateKey,
-    powerNowKey,
-    dryRunKey,
-    shortfallKey,
-    facts.priceOnlyLevel,
-  ].join('|');
+/**
+ * What a computed status depends on, for `PlanStatusWriter`'s cache. Equal
+ * inputs reuse the last status instead of summarizing the plan again.
+ *
+ * - `changeGeneration`: the plan content (`PlanChangeSet.changeGeneration`).
+ * - `priceLevel`: the RESOLVED level, which is what the status depends on.
+ * - `lastPowerUpdate`: already bucketed (`STATUS_POWER_BUCKET_MS`).
+ * - `facts`: every publish fact. `powerIsMeasured` is the FLAG, not the figure:
+ *   the figure moves every sample and would bust the cache on each one, while
+ *   the transition between having a measurement and not must bust it. The
+ *   effective dry-run makes a posture flip recompute, and the shortfall is one
+ *   a publish forced by its change must carry.
+ */
+export type PelsStatusInputs = {
+  changeGeneration: number;
+  priceLevel: PriceLevel;
+  lastPowerUpdate: number | null;
+  facts: StatusPublishFacts;
 };
+
+export const publishFactsEqual = (left: StatusPublishFacts, right: StatusPublishFacts): boolean => (
+  left.priceOnlyLevel === right.priceOnlyLevel
+  && left.dryRunEffective === right.dryRunEffective
+  && left.powerIsMeasured === right.powerIsMeasured
+  && left.capacityShortfall === right.capacityShortfall
+);
+
+export const pelsStatusInputsEqual = (left: PelsStatusInputs, right: PelsStatusInputs): boolean => (
+  left.changeGeneration === right.changeGeneration
+  && left.priceLevel === right.priceLevel
+  && left.lastPowerUpdate === right.lastPowerUpdate
+  && publishFactsEqual(left.facts, right.facts)
+);

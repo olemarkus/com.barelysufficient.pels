@@ -939,9 +939,12 @@ export type DevicePlan = {
 };
 
 export type PlanChangeSet = {
-  actionSignature: string;
-  detailSignature: string;
-  metaSignature: string;
+  /**
+   * `PlanChangeTracker`'s count of builds that changed the plan's actions,
+   * details or meta. Two builds with the same value decided the same plan
+   * content, which is what the status writer's cache keys on.
+   */
+  changeGeneration: number;
   actionChanged: boolean;
   detailChanged: boolean;
   metaChanged: boolean;
@@ -949,10 +952,7 @@ export type PlanChangeSet = {
 
 export type PelsStatusWriteReason = 'initial' | 'action_changed' | 'posture_flip' | 'shortfall_changed' | 'throttle';
 
-export type StatusPlanChanges = Pick<
-  PlanChangeSet,
-  'actionChanged' | 'actionSignature' | 'detailSignature' | 'metaSignature'
->;
+export type StatusPlanChanges = Pick<PlanChangeSet, 'actionChanged' | 'changeGeneration'>;
 
 // `PlanInputDevice` (the planner's input contract) now lives in the
 // `@pels/planner-types` workspace, below the domain peer layer alongside

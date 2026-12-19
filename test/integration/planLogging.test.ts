@@ -3,9 +3,8 @@ import {
   buildPublishedPlanCapacityStateSummary,
   buildPlanDebugSummaryEvent,
   buildPlanDebugSummarySignatureFromEvent,
-  buildPlanSignature,
-  buildPlanDetailSignature,
 } from '../../lib/plan/planLogging';
+import { planActionsEqual, planDetailsEqual } from '../../lib/plan/planChangeComparison';
 import type { DevicePlan } from '../../lib/plan/planTypes';
 import { fixtureDeviceReason, insufficientHeadroomFixtureReason } from '../utils/deviceReasonTestUtils';
 import { buildPlanDevice, buildPlanMeta, buildUnmeasuredPlanMeta, fixtureControlPosture } from '../utils/planTestUtils';
@@ -22,17 +21,17 @@ describe('plan logging helpers', () => {
     [{ kind: 'target_value', target: 15 }, { kind: 'target_value', target: 18 }],
     [{ kind: 'binary_off' }, { kind: 'target_value', target: 15 }],
     [{ kind: 'step', stepId: 'low' }, { kind: 'step', stepId: 'mid' }],
-  ])('changes the action signature when only the release posture changes', (before, after) => {
+  ])('changes the planned actions when only the release posture changes', (before, after) => {
     const device = buildPlanDevice({ deferredReleaseIntent: { kind: 'shed_release', posture: before } });
     const plan: DevicePlan = { meta: buildPlanMeta(), devices: [device], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] };
     const changed: DevicePlan = {
       ...plan,
       devices: [{ ...device, deferredReleaseIntent: { kind: 'shed_release', posture: after } }],
     };
-    expect(buildPlanSignature(changed)).not.toBe(buildPlanSignature(plan));
+    expect(planActionsEqual(changed, plan)).toBe(false);
   });
 
-  it('keeps the action signature when only the observed setpoint behind a target command moves', () => {
+  it('keeps the planned actions when only the observed setpoint behind a target command moves', () => {
     const heater = {
       id: 'dev-1', deviceType: 'temperature' as const, currentTarget: 18, currentTemperature: 18, plannedTarget: 21,
     };
@@ -46,11 +45,11 @@ describe('plan logging helpers', () => {
       ...plan,
       devices: [buildPlanDevice({ ...heater, plannedTarget: 22 })],
     };
-    expect(buildPlanSignature(observedMoved)).toBe(buildPlanSignature(plan));
-    expect(buildPlanSignature(desiredMoved)).not.toBe(buildPlanSignature(plan));
+    expect(planActionsEqual(observedMoved, plan)).toBe(true);
+    expect(planActionsEqual(desiredMoved, plan)).toBe(false);
   });
 
-  it('keeps the action signature when only the hold reason over the same planned setpoint changes', () => {
+  it('keeps the planned actions when only the hold reason over the same planned setpoint changes', () => {
     // A thermostat held at its shed setpoint: under a restore cooldown the planner
     // emits no target command, under insufficient headroom it does, and nothing
     // about the decision moved. Whether a lifted hold still has a drifted setpoint
@@ -66,18 +65,18 @@ describe('plan logging helpers', () => {
     const planWith = (device: DevicePlan['devices'][number]): DevicePlan => ({
       meta: buildPlanMeta(), devices: [device], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [],
     });
-    expect(buildPlanSignature(planWith(headroom))).toBe(buildPlanSignature(planWith(cooldown)));
+    expect(planActionsEqual(planWith(headroom), planWith(cooldown))).toBe(true);
   });
 
-  it('includes an absent battery release in both signatures even for an empty plan', () => {
+  it('counts an absent battery release as a change of actions and details even for an empty plan', () => {
     const empty = { devices: [], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] } as unknown as DevicePlan;
     const released: DevicePlan = {
       ...empty, chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [{ deviceId: 'battery', reason: 'not_admissible' }],
     };
-    expect(buildPlanSignature(released)).not.toBe(buildPlanSignature(empty));
-    expect(buildPlanDetailSignature(released)).not.toBe(buildPlanDetailSignature(empty));
+    expect(planActionsEqual(released, empty)).toBe(false);
+    expect(planDetailsEqual(released, empty)).toBe(false);
   });
-  it('builds a deterministic plan signature', () => {
+  it('reads a rebuilt copy of the same plan as unchanged', () => {
     const plan = {
       meta: { headroomKw: 0 },
       chargingPhaseDecisions: [],
@@ -96,9 +95,12 @@ describe('plan logging helpers', () => {
       ],
     } as unknown as DevicePlan;
 
-    const signature = buildPlanSignature(plan);
-    expect(signature).toContain('dev-1');
-    expect(signature).toContain('plannedState');
+    const copy = structuredClone(plan);
+    expect(planActionsEqual(copy, plan)).toBe(true);
+    expect(planDetailsEqual(copy, plan)).toBe(true);
+    const shed = { ...plan, devices: [{ ...plan.devices[0]!, plannedState: 'shed' as const }] };
+    expect(planActionsEqual(shed, plan)).toBe(false);
+    expect(planDetailsEqual(shed, plan)).toBe(false);
   });
 
   it('builds capacity state summary counts with stable zero fields', () => {

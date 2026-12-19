@@ -2597,9 +2597,7 @@ describe('PlanService', () => {
     };
     const changes = {
       actionChanged: false,
-      actionSignature: 'a',
-      detailSignature: 'd',
-      metaSignature: 'm',
+      changeGeneration: 1,
     };
 
     planService.updatePelsStatus(plan, changes);
