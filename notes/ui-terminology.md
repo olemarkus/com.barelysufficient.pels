@@ -848,8 +848,8 @@ An absent entry stays off. On 15-minute prices that differ (the newest published
 on for a charger not yet managed, with the Charging card's hint and `Saved when you turn on Managed by
 PELS.` Turning on **Managed by PELS** saves the explicit opt-in through the Charging card's write;
 switched off, nothing is saved and the charger's recommendation below is dismissed, so the owner is not
-asked again. A managed charger's switch there shows the saved state and saves on change. A charger that
-already has an entry is not pre-selected. For a managed charger the Charging card offers it on and that
+asked again. A charger whose recommendation was dismissed starts off. A managed charger's switch there
+shows the saved state and saves on change. A charger that already has an entry is not pre-selected. For a managed charger the Charging card offers it on and that
 has no entry, Setup & recommendations shows `Avoid charging breaks for {charger}` with
 `Charges in one go where possible instead of in many short sessions on 15-minute prices.` and
 `Review device`, which opens the charger with the switch focused

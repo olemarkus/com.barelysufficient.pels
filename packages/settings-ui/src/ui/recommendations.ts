@@ -521,18 +521,20 @@ export const clearRecommendationDismissals = (): void => {
   refreshRecommendationSurfaces();
 };
 
+/** Whether this card is dismissed, for surfaces that show it, or what it offers, elsewhere. */
+export const readRecommendationDismissal = (
+  recommendation: SetupRecommendation,
+): 'loading' | 'unavailable' | 'active' | 'dismissed' => {
+  if (dismissalRead.state === 'loading') return 'loading';
+  if (!hasLoadedDismissals(dismissalRead)) return 'unavailable';
+  return dismissalRead.dismissals[recommendation.id] === recommendation.version ? 'dismissed' : 'active';
+};
+
 export const initRecommendationSurfaces = (
   navigation: RecommendationNavigation, retrySetupPath: () => Promise<void>,
 ): void => {
   navigationRead = { state: 'resolved', navigation, retrySetupPath };
-  registerOverviewRecommendationDismissals({
-    read: (recommendation) => {
-      if (dismissalRead.state === 'loading') return 'loading';
-      if (!hasLoadedDismissals(dismissalRead)) return 'unavailable';
-      return dismissalRead.dismissals[recommendation.id] === recommendation.version ? 'dismissed' : 'active';
-    },
-    dismiss: dismissSetupRecommendation,
-  });
+  registerOverviewRecommendationDismissals({ read: readRecommendationDismissal, dismiss: dismissSetupRecommendation });
   // Recommendation applicability depends on the identities of Main-home
   // devices, not only on the setup path's aggregate counts.
   subscribeToHomeScope(refreshRecommendationSurfaces);

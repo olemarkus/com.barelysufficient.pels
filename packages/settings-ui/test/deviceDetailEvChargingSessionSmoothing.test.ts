@@ -339,4 +339,17 @@ describe('per-charger charging session smoothing opt-in', () => {
     await subject.renderEvChargingSessionSmoothing(shownDevice);
     expect(scrolled).toHaveBeenCalledOnce();
   });
+
+  it('counts the setting as read only when the read holds a map', async () => {
+    const { subject, state } = await load();
+    state.evChargingSessionSmoothingLoaded = false;
+    getSetting.mockResolvedValueOnce(null);
+    await subject.loadEvChargingSessionSmoothingSettings();
+    expect(state.evChargingSessionSmoothingLoaded).toBe(false);
+    // The bootstrap serves an empty map for a key never saved.
+    getSetting.mockResolvedValueOnce({});
+    await subject.loadEvChargingSessionSmoothingSettings();
+    expect(state.evChargingSessionSmoothingLoaded).toBe(true);
+    expect(state.evChargingSessionSmoothingSettings).toEqual({});
+  });
 });
