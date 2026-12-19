@@ -10,7 +10,9 @@ export type LearnedHourEnergy = {
 export type LearnedDayEnergy = {
   /** Mean energy over a local day, kWh: the sum of every local hour's mean. */
   meanKWh: number;
-  /** Energy over the complete hours of the local day containing now, kWh. */
+  /** The start of the local day containing now, ms. */
+  todayStartMs: number;
+  /** Energy over the complete hours of that day, kWh. */
   todayKWh: number;
   /** The start of the local day an instant falls in, ms. */
   dayStartAt(atMs: number): number;

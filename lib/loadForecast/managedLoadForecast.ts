@@ -111,12 +111,13 @@ const counted = (device: ForecastDevice, startMs: number, endMs: number): number
 /**
  * The surplus taker a device that runs only on solar surplus becomes after the
  * hour containing now and its Smart task's deadline. What it draws before then
- * spends from its energy budget first: the rest of the hour containing now at
- * its measured draw, and its Smart task's bookings.
+ * spends from its energy budget first: the hour containing now at its measured
+ * draw, and its Smart task's bookings.
  * - A car charging to a known stop level: one budget, the energy from its level
- *   now to the stop level.
+ *   now to the stop level, less the rest of the hour containing now.
  * - Every other device with a learned day: its mean daily energy per local day,
- *   reset at each local midnight; today's is less what it has drawn today.
+ *   reset at each local midnight; today's is less what it drew in today's
+ *   complete hours and the hour containing now.
  * - A device whose history has no learned day yet: no bound but the surplus.
  */
 function resolveSurplusTaker(
@@ -126,13 +127,14 @@ function resolveSurplusTaker(
   allBookings: readonly TaskEnergyReservation[],
   evChargeEnergy: EvChargeEnergySource,
 ): SurplusTaker {
-  const nextHourMs = (Math.floor(nowMs / HOUR_MS) + 1) * HOUR_MS;
+  const hourStartMs = Math.floor(nowMs / HOUR_MS) * HOUR_MS;
+  const nextHourMs = hourStartMs + HOUR_MS;
   const takesFromMs = Math.max(device.countsFromMs, nextHourMs);
-  const restOfHourKWh = device.measuredKW * counted(device, nowMs, nextHourMs)
-    * ((nextHourMs - nowMs) / HOUR_MS);
   const bookings = allBookings.filter(({ deviceId }) => deviceId === device.id);
   const taker = { deviceId: device.id, maxDrawKW: load.drawKW, takesFromMs };
   if (load.fill.kind === 'car_charge') {
+    // Its level already counts what it charged so far this hour.
+    const restOfHourKWh = device.measuredKW * counted(device, nowMs, nextHourMs) * ((nextHourMs - nowMs) / HOUR_MS);
     const budget: SurplusEnergyBudget = {
       startsAtMs: takesFromMs,
       energyKWh: Math.max(0, evChargeEnergy.energyKWh(device.id, load.fill.charge)
@@ -145,7 +147,9 @@ function resolveSurplusTaker(
     const unbounded: SurplusEnergyBudget = { startsAtMs: takesFromMs, energyKWh: Infinity };
     return { ...taker, budgetAt: () => unbounded };
   }
-  const todayStartMs = day.dayStartAt(nowMs);
+  // The hour containing now is its measured draw, here as in the fixed demand.
+  const thisHourKWh = device.measuredKW * counted(device, hourStartMs, nextHourMs);
+  const thisHourDayStartMs = day.dayStartAt(hourStartMs);
   return {
     ...taker,
     budgetAt: (atMs) => {
@@ -153,7 +157,8 @@ function resolveSurplusTaker(
       const bookedKWh = bookings.reduce((total, booking) => (
         day.dayStartAt(booking.startMs) === dayStartMs ? total + booking.plannedKWh : total
       ), 0);
-      const drawnKWh = dayStartMs === todayStartMs ? day.todayKWh + restOfHourKWh : 0;
+      const drawnKWh = (dayStartMs === day.todayStartMs ? day.todayKWh : 0)
+        + (dayStartMs === thisHourDayStartMs ? thisHourKWh : 0);
       return { startsAtMs: dayStartMs, energyKWh: Math.max(0, day.meanKWh - drawnKWh - bookedKWh) };
     },
   };

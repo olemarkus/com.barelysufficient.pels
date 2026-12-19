@@ -601,7 +601,7 @@ describe('continuous battery horizon projection', () => {
     });
 
     describe('an EV charger on solar surplus', () => {
-      const charge = { carId: 'car-1', levelPercent: 60, stopPercent: 80 };
+      const charge = { carId: 'car-1', associatedCarId: 'car-1', levelPercent: 60, stopPercent: 80 };
       const charger = (fill: SurplusOnlyLoad['fill'], drawKW = 3) => {
         const base = sources();
         const sized: string[] = [];
@@ -632,6 +632,48 @@ describe('continuous battery horizon projection', () => {
         expect(charger({ kind: 'daily_history' }).demand).toEqual([0, 3, 3, 3, 3, 0]);
         expect(charger({ kind: 'daily_history' }, 0).demand).toEqual([0, 0, 0, 0, 0, 0]);
       });
+    });
+
+    it('shares quarter-hour spans in Modes order, each taker within its budget and from its deadline on', () => {
+      // 15-minute prices. The dryer's Smart task books 1 kWh at 10:00-10:30 and is due 10:40;
+      // the pump drew 1 kWh at 10:00 every day: a 1 kWh day.
+      const base = sources();
+      const quarterPrices = (): ReturnType<ContinuousBatteryHorizonSources['getPriceTimeline']> => ({
+        state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
+        lines: { average: 0.2, cheapAtOrBelow: 0.1, expensiveFrom: 0.3 },
+        periods: Array.from({ length: 14 * 4 }, (_, quarter) => ({
+          startsAt: new Date(NOW + quarter * HOUR_MS / 4).toISOString(), durationMinutes: 15, importPrice: 0.2,
+          level: 'normal' as const,
+        })),
+      });
+      const quarters = (order: readonly string[]) => {
+        const periods = periodsOf(solarScenario(sunny, {
+          getDevices: () => [...base.getDevices(), load('dryer'), load('pump')],
+          getPrioritiesForDevices: () => ({ getPriority: (deviceId) => [...order, 'battery'].indexOf(deviceId) }),
+          getPriceTimeline: quarterPrices,
+          getActiveTasks: () => ({ version: 2, plansByDeviceId: {
+            dryer: task(1, NOW + 10 * HOUR_MS, NOW + 10.5 * HOUR_MS, {
+              deviceId: 'dryer', deadlineMs: NOW + 10 * HOUR_MS + 40 * 60_000,
+            }),
+          } }),
+          history: historyOf({ pump: hourlyHistory((hour) => (hour === 10 ? 1 : 0)) }),
+          surplusOnly: surplusOnlyOf({ dryer: dailyHistory(3), pump: dailyHistory(2) }),
+        }));
+        // Admission cuts a quarter, so each quarter is the sum of its periods.
+        return [0, 1, 2, 3, 4].map((quarter) => {
+          const startMs = NOW + 10 * HOUR_MS + quarter * HOUR_MS / 4;
+          return periods.filter(period => period.startsAtMs >= startMs && period.startsAtMs < startMs + HOUR_MS / 4)
+            .reduce((total, period) => total + period.otherManagedDemandKWh, 0);
+        });
+      };
+      // 3.5 kW of sun over the background. Until 10:30 the booking takes 2 kW of it and the pump 1.5 kW.
+      // 10:30-10:45: the dryer takes 3 kW for the third of it after 10:40; the pump only the 0.25 kWh
+      // left of its day. From 10:45 the dryer takes 3 kW and the pump nothing.
+      const dryerFirst = quarters(['dryer', 'pump']);
+      expect(dryerFirst.map(kWh => Number(kWh.toFixed(9)))).toEqual([0.875, 0.875, 0.5, 0.75, 0.75]);
+      // The pump first: its last 0.25 kWh, then the dryer 2.5 kW of what is left, for a third of the quarter.
+      const pumpFirst = quarters(['pump', 'dryer']);
+      expect(pumpFirst.map(kWh => Number(kWh.toFixed(9)))).toEqual([0.875, 0.875, Number((0.25 + 2.5 / 3 * 0.25).toFixed(9)), 0.75, 0.75]);
     });
 
     it('counts a taker ranked between two batteries as below the top one', () => {

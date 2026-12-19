@@ -193,26 +193,29 @@ only the rest.
 A device running on solar surplus runs whenever the surplus allows it, from the
 first surplus hour on, until its budget is spent. Budgets are spent in time
 order across the horizon, each once. What the device draws before it starts
-taking spends from its budget first: the rest of the hour containing now at its
-measured draw, and its own Smart task bookings.
+taking spends from its budget first: its own Smart task bookings, and its
+measured draw in the hour containing now.
 
 - A car on a surplus-only charger whose charge level is known stops at the
   charger's own charge target (`ev_charge_target_settings`) when one is set, and
   at the charge limit its Homey app reports otherwise; with both, at the lower,
-  where the car stops. A limit inferred from where the car stopped before is not
-  used, as a Smart task does not plan from one. Its budget is one for the whole
-  horizon: the energy from its level now to the stop level, sized as a Smart
-  task sizes an EV task (`EvChargeEnergySource`: the configured battery
-  capacity, the learned rate ladder, or the bootstrap rate), at the expected
-  rate without a Smart task's planning buffer. With no car plugged in its draw
-  is 0, so it takes nothing.
+  as a Smart task caps its target at the car's limit. A limit inferred from
+  where the car stopped before is not used, as a Smart task does not plan from
+  one. Its budget is one for the whole horizon: the energy from its level now to
+  the stop level, less the rest of the hour containing now at its measured draw,
+  sized as a Smart task sizes an EV task (`EvChargeEnergySource`: the configured
+  battery capacity of the car linked to the charger, else of the charger, the
+  learned rate ladder, or the bootstrap rate), at the expected rate without a
+  Smart task's planning buffer. With no car plugged in its draw is 0, so it
+  takes nothing.
 - Every other surplus taker, and a car without a known level or without a stop
   level, has a budget per local day: its mean daily energy from its own hourly
   history, reset at each local midnight. The day is the sum of the device's
   local-hour means, so it needs every local hour to have enough history by the
   rule above (`LearnedDayEnergy`, resolved by the power owner). Today's budget
-  is less what the device has drawn in today's complete hours. Tank energy is
-  never derived from temperature.
+  is less what the device has drawn in today's complete hours and the whole
+  hour containing now at its measured draw. Tank energy is never derived from
+  temperature.
 - A device whose history has no learned day yet has no budget: it takes its
   draw in every hour with surplus.
 
