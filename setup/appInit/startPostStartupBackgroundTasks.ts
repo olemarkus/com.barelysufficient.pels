@@ -9,6 +9,7 @@ import { createDeferredObjectiveLifecycleEmitter } from './deferredObjectiveLife
 import { startBackgroundCollectors } from './startBackgroundCollectors';
 import { wireBudgetPrice } from './wireBudgetPrice';
 import { wireContinuousBatteryPlan } from './wireContinuousBatteryPlan';
+import type { AppPowerTracker } from '../appPowerTracker';
 import { createTaskReservationSource } from './createTaskReservationSource';
 import { wireCurtailmentSurplus } from './wireCurtailmentSurplus';
 import { startSoleMeterAdoption } from '../soleMeterAdoption';
@@ -30,7 +31,7 @@ export const startPostStartupBackgroundTasks = (
   timers: TimerRegistry,
   handles: AppRuntimeHandles,
   subscribeDeviceSnapshotCommitted: (listener: () => void) => void,
-  getDailyKwh: Parameters<typeof startBackgroundCollectors>[2],
+  powerTracker: AppPowerTracker,
 ): void => {
   // Name the whole-home meter for an install that has none chosen, when Homey
   // Energy lists exactly one. Self-delaying, so it runs after the settings
@@ -39,7 +40,7 @@ export const startPostStartupBackgroundTasks = (
   const collectors = startBackgroundCollectors(
     ctx,
     (collectorCtx) => backgroundTasks.startWeatherCollector(collectorCtx),
-    getDailyKwh,
+    (dateKey) => powerTracker.readDailyKwh(dateKey, ctx.getTimeZone()),
   );
   // eslint-disable-next-line functional/immutable-data, no-param-reassign -- the composition root's handles
   handles.backgroundCollectors = collectors;
@@ -57,6 +58,7 @@ export const startPostStartupBackgroundTasks = (
     createTaskReservationSource(ctx, taskEvaluationSource),
     getSelectedPvForecast,
     taskEvaluationSource.getPrioritiesForDevices,
+    powerTracker.createDeviceHourlyEnergy(() => ctx.getTimeZone()),
   );
   // Provenance for the settings UI's Solar forecast section — read from the
   // live selector so the UI can never disagree with what planning consumes.

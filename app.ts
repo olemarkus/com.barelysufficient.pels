@@ -591,7 +591,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // Boot/teardown orchestration + per-service construction.
   protected readonly serviceWiring: AppServiceWiring = new AppServiceWiring({
     ctx: this.context,
-    getDailyKwh: (dateKey) => this.powerTrackerHelpers.readDailyKwh(dateKey, this.getTimeZone()),
     getHomeOperatingMode: this.getHomeOperatingMode,
     getPrioritiesForDevices: this.homeModeCatalog.getPrioritiesForDevices,
     getModeDeviceTargets: () => this.homeModeCatalog.getModeDeviceTargets(),

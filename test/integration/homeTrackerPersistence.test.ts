@@ -338,7 +338,9 @@ describe('HomeTrackerPersistence additive hourly recovery', () => {
   it('refuses before hydration, fences replacements and meter freshness resets', () => {
     const { tracker } = build(UNBOUND, initial);
     expect(tracker.appendMissingHours({ [oldHour]: 3.2 }, tracker.getHistoryRevision(), nowMs)).toEqual({ state: 'failed' });
+    expect(tracker.isHistoryRead()).toBe(false);
     tracker.hydrate();
+    expect(tracker.isHistoryRead()).toBe(true);
     const revision = tracker.getHistoryRevision();
     tracker.replace(initial);
     expect(tracker.appendMissingHours({ [oldHour]: 3.2 }, revision, nowMs)).toEqual({ state: 'stale' });
@@ -471,9 +473,11 @@ describe('HomeTrackerPersistence boot hydration', () => {
       return originalLoad(homeId);
     });
     const saves = vi.spyOn(store, 'save');
+    expect(tracker.isHistoryRead()).toBe(false);
     tracker.hydrate();
     expect(has('home_power_tracker_hydrate_failed')).toBe(true);
     expect(tracker.getState()).toEqual({});
+    expect(tracker.isHistoryRead()).toBe(false);
     // The first persist finds the store still unreadable: no write, retried later.
     tracker.save({ lastPowerW: 700, lastTimestamp: 5_000, buckets: { now: 1 } });
     await vi.advanceTimersByTimeAsync(61_000);
@@ -488,6 +492,7 @@ describe('HomeTrackerPersistence boot hydration', () => {
     tracker.save({ lastPowerW: 800, lastTimestamp: 6_000, buckets: { now: 1.5 } });
     await vi.advanceTimersByTimeAsync(61_000);
     expect(has('home_power_tracker_hydrated_late')).toBe(true);
+    expect(tracker.isHistoryRead()).toBe(true);
     expect(saves).toHaveBeenCalledTimes(1);
     expect(stored()).toEqual({
       lastPowerW: 800, lastTimestamp: 6_000, buckets: { old: 2, now: 1.5 }, dailyTotals: { yesterday: 9 },
@@ -609,6 +614,8 @@ describe('HomeTrackerPersistence writes', () => {
     const { store } = build(BOUND);
     store.save('main', seeded);
     const { tracker, stored } = build(BOUND, store.load('main') ?? {}, store);
+    // A meter area's tracker is built from the history read for it.
+    expect(tracker.isHistoryRead()).toBe(true);
     tracker.save({ ...seeded, lastTimestamp: 2_000, buckets: { fresh: 2 } });
     await vi.advanceTimersByTimeAsync(61_000);
     expect(stored()?.buckets).toEqual({ fresh: 2 });

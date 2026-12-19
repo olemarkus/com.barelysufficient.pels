@@ -157,6 +157,13 @@ export type HomeTrackerPersistence = {
   readMeterSetup: () => 'unknown' | 'never' | 'received';
   getHistoryForRecovery: () => PowerTrackerState;
   getHistoryRevision: () => number;
+  /**
+   * Whether the history held is the stored one. A meter area's tracker is
+   * hydrated before construction, so it always is. The Main tracker is once its
+   * boot read has answered, or a failed one was settled by a later read or by
+   * the owner replacing the history: `false` until then.
+   */
+  isHistoryRead: () => boolean;
   appendMissingHours: (
     hours: Readonly<Record<string, number>>, expectedRevision: number, nowMs: number,
   ) => HourHistoryAppendResult;
@@ -284,6 +291,9 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
     return this.state;
   };
   getHistoryRevision = (): number => this.historyRevision;
+  isHistoryRead = (): boolean => (
+    this.params.meterBinding.kind === 'bound' || this.hydrationAttempted
+  ) && !this.hydrationOwed;
 
   appendMissingHours = (
     hours: Readonly<Record<string, number>>, expectedRevision: number, nowMs: number,

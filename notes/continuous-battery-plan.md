@@ -63,9 +63,12 @@ teach how far the forecast fell short. The planner adds that shortfall when
 the import price is above the horizon's duration-weighted median, within the
 room left after physical reservations. If the mean already needs battery
 support to meet a power limit, the fleet uses that mean for the whole schedule.
-The learner starts fresh after restart. Standing managed devices
-use their current observed draw as a persistence forecast; smart-task devices use
-their booked energy. Missing observations skip learning and retain the accepted
+The learner starts fresh after restart. Ordinary managed devices come from
+`lib/loadForecast/` through the `ManagedLoadForecastSource` port
+(`notes/managed-load-forecast.md`): each device's mean draw for the local hour
+from its own hourly history, and its current observed draw as a persistence
+forecast for the hour containing now and where history is short; smart-task
+devices use their booked energy. Missing observations skip learning and retain the accepted
 model. A solar home without a usable forecast waits; resolved absence of solar
 means zero production.
 
