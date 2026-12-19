@@ -1048,5 +1048,8 @@
   },
   "3.60.2": {
     "en": "A Smart task's card now shows a live pause and its measured progress separately from the saved schedule, including while a temperature you keep holds the device. Smart task history now updates when the settings page reconnects, and an edit always applies to the Smart task you opened.\n\nPELS uses less memory and plans faster in homes with many devices."
+  },
+  "3.60.3": {
+    "en": "A Smart task on a heater that is getting ready for a mode now keeps its own goal, and comes first when both cannot be met. If PELS cannot check its Smart tasks right after an update, it tries again by itself, and the Getting ready panel says that mode preparation waits for them instead of saying no heater needs to start early.\n\nPELS uses less memory for stored prices."
   }
 }
