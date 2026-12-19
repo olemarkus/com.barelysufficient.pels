@@ -857,6 +857,7 @@ setRestClient({
 const homeyModule = {
   App: MockApp,
   Device: FakeInsightsDeviceBase,
+  Driver: MockDriver,
   __mock: {
     mockHomeyInstance,
     MockDevice,

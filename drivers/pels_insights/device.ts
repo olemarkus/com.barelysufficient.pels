@@ -1,6 +1,9 @@
 import Homey from 'homey';
 import {
   OPERATING_MODE_SETTING,
+  CAPACITY_ENABLED, CAPACITY_TARIFF, CAPACITY_PERIOD_MINUTES, CAPACITY_FOLLOW_MONTH_PEAK,
+  CAPACITY_LIMIT_KW, CAPACITY_TARIFF_CATALOGUE_CACHE, MAIN_POWER_CONTROL_MODE, NORWAY_PRICE_MODEL,
+  PRICE_SCHEME, SWEDEN_TARIFF,
   CAPACITY_PRIORITIES,
   MODE_DEVICE_TARGETS,
 } from '../../lib/utils/settingsKeys';
@@ -10,8 +13,15 @@ import { normalizeError } from '../../lib/utils/errorUtils';
 import { MAIN_HOME_ID } from '../../lib/utils/settingsKeys';
 import type { PelsStatus } from '../../lib/plan/pelsStatus';
 import { currentPriceLevelsOf } from '../../lib/price/currentPriceLevels';
+import type { CurrentPriceSample } from '../../lib/price/priceLevelUtils';
 import { PriceLevel } from '../../lib/price/priceLevels';
 import { planStatusRegistryOf } from '../../lib/plan/planStatusRegistry';
+import { readPelsHost } from '../../lib/app/pelsHost';
+import type { InsightsGroup } from '../../lib/app/insightsConfiguration';
+import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
+import { METER_FAILED, PENDING_METER, saveMeter } from './meter';
+import { groupIds, readSelection, removedReadings, SELECTION, selectedReadings, SUGGESTIONS } from './readings';
+import { TariffReadings } from './tariffReadings';
 import { InsightsSetupWarning } from './setupWarning';
 import { buildModeEnumValues, type ModeEnumValue } from './modeEnum';
 
@@ -34,6 +44,8 @@ type CapabilityEntry = {
 };
 
 const STATUS_CAPABILITY_MAP: CapabilityEntry[] = [
+  { key: 'peakDemandTargetKw', id: 'pels_peak_demand_target', type: 'number' },
+  { key: 'solarSurplusKw', id: 'pels_solar_surplus', type: 'number' },
   { key: 'headroomKw', id: 'pels_headroom', type: 'number' },
   { key: 'powerLimitKw', id: 'pels_hourly_limit_kw', type: 'number' },
   { key: 'hourlyUsageKwh', id: 'pels_hourly_usage', type: 'number' },
@@ -47,7 +59,13 @@ const STATUS_CAPABILITY_MAP: CapabilityEntry[] = [
   { key: 'devicesOff', id: 'pels_devices_off', type: 'number' },
 ];
 
-const REQUIRED_CAPABILITIES = [
+const TARIFF_SETTINGS = new Set<string>([
+  CAPACITY_ENABLED, CAPACITY_TARIFF, CAPACITY_PERIOD_MINUTES, CAPACITY_FOLLOW_MONTH_PEAK,
+  CAPACITY_LIMIT_KW, CAPACITY_TARIFF_CATALOGUE_CACHE, MAIN_POWER_CONTROL_MODE, NORWAY_PRICE_MODEL,
+  PRICE_SCHEME, SWEDEN_TARIFF,
+]);
+
+const LEGACY_CAPABILITIES = [
   'mode_indicator',
   'pels_shortfall',
   'pels_headroom',
@@ -109,6 +127,7 @@ const LIMIT_CAPABILITY_IDS: readonly string[] = [
 
 const shouldClearCapability = (status: PelsStatus, id: string): boolean => (
   status.operatingMode === 'price_only'
+  || id === 'pels_peak_demand_target' || id === 'pels_solar_surplus'
   || id === 'pels_daily_budget_remaining_kwh' || id === 'pels_daily_budget_exceeded'
   || (status.powerKnown === false && MEASURED_CAPABILITY_IDS.includes(id))
   || (status.powerLimitKw === null && LIMIT_CAPABILITY_IDS.includes(id))
@@ -127,10 +146,97 @@ const isMissingRetiredPlanImageError = (error: unknown): boolean => (
 class PelsInsightsDevice extends Homey.Device {
   private readonly setupWarning = new InsightsSetupWarning(this);
 
-  private async ensureRequiredCapabilities(): Promise<void> {
-    for (const capability of REQUIRED_CAPABILITIES) {
-      if (this.hasCapability(capability)) continue;
-      await this.addCapability(capability);
+  private tariffs?: TariffReadings;
+  private tariffsQueued = false;
+  private retryTariffsAt = 0;
+
+  private startupCapabilities(): string[] {
+    const selection: unknown = this.getStoreValue(SELECTION);
+    if (selection == null) return LEGACY_CAPABILITIES;
+    try {
+      return selectedReadings(readSelection(selection, groupIds));
+    } catch {
+      // A damaged or newer marker must not expand the owner's selection.
+      return ['mode_indicator'];
+    }
+  }
+
+  private async addReadings(readings: string[]): Promise<void> {
+    for (const capability of readings) {
+      if (this.destroyed) throw new Error('The device is restarting. Try again.');
+      if (!this.hasCapability(capability)) await this.addCapability(capability);
+    }
+  }
+
+  async changeReadings(groups: InsightsGroup[], installed: string[], seen: InsightsGroup[]): Promise<void> {
+    const repair = this.statusApplyQueue.then(async () => {
+      if (this.destroyed || JSON.stringify(this.getCapabilities()) !== JSON.stringify(installed)) {
+        throw new Error('The readings changed. Check again.');
+      }
+      // Restart can resume additions. Only this confirmed operation can delete history.
+      await this.setStoreValue(SELECTION, groups);
+      await this.addReadings(selectedReadings(groups));
+      for (const id of removedReadings(installed, groups)) {
+        if (this.destroyed) throw new Error('The device is restarting. Try again.');
+        await this.removeCapability(id);
+      }
+      await this.setStoreValue(SUGGESTIONS, seen);
+      const status = planStatusRegistryOf(this.homey.app)?.read(MAIN_HOME_ID);
+      if (status?.state === 'resolved') await this.updateFromStatus(status.status);
+      await this.refreshPricesAfterRepair();
+      await this.refreshTariffReadings();
+      await this.setupWarning.recheck();
+    });
+    // Report failure to the open session without blocking future publications.
+    this.statusApplyQueue = repair.catch(() => undefined);
+    return repair;
+  }
+
+  async onAdded(): Promise<void> {
+    const pending: unknown = this.getStoreValue(PENDING_METER);
+    if (pending == null) return;
+    try {
+      await this.unsetStoreValue(PENDING_METER);
+      await saveMeter(this.homey, pending);
+      await this.meterSaved();
+    } catch (error) {
+      deviceLogger.error({ event: 'pels_insights_meter_setup_failed', err: normalizeError(error) });
+      await this.setStoreValue(METER_FAILED, true);
+      await this.setupWarning.recheck();
+    }
+  }
+
+  async meterSaved(): Promise<void> {
+    if (this.getStoreValue(METER_FAILED)) await this.unsetStoreValue(METER_FAILED);
+    await this.setupWarning.recheck();
+  }
+
+  private startTariffs(): void {
+    const host = readPelsHost(this.homey);
+    if (!host?.subscribeMeterMonthlyPeak) return;
+    this.tariffs = new TariffReadings(host, (id) => this.hasCapability(id), async (id, value) => {
+      if (this.destroyed || !this.hasCapability(id) || this.getCapabilityValue(id) === value) return;
+      await this.setCapabilityValue(id, value);
+    }, () => this.enqueueTariffs(), () => readHomeOperatingMode(this.homey.settings)?.mode);
+  }
+
+  private enqueueTariffs(): void {
+    if (this.tariffsQueued || this.destroyed) return;
+    this.tariffsQueued = true;
+    void this.enqueueUpdate(() => {
+      this.tariffsQueued = false;
+      return this.refreshTariffReadings();
+    });
+  }
+
+  private async refreshTariffReadings(): Promise<void> {
+    if (this.destroyed) return;
+    try {
+      if (!this.tariffs) this.startTariffs();
+      await this.tariffs?.refresh();
+    } catch (error) {
+      this.retryTariffsAt = Date.now() + 30_000;
+      deviceLogger.error({ event: 'pels_insights_tariff_refresh_failed', err: normalizeError(error) });
     }
   }
 
@@ -166,7 +272,7 @@ class PelsInsightsDevice extends Homey.Device {
   }
 
   async onInit(): Promise<void> {
-    await this.ensureRequiredCapabilities();
+    await this.addReadings(this.startupCapabilities());
 
     for (const capability of RETIRED_CAPABILITIES) {
       await this.removeDeprecatedCapability(capability);
@@ -174,9 +280,9 @@ class PelsInsightsDevice extends Homey.Device {
 
     await this.refreshModeOptions();
     // A plan may predate the current price period. Only the price clock
-    // writes this reading, including the replay for a newly paired device.
-    this.unsubscribePrice = currentPriceLevelsOf(this.homey.app)?.subscribe((level) => {
-      this.statusApplyQueue = this.statusApplyQueue.then(() => this.applyPriceLevel(level));
+    // writes these readings, including the replay for a newly paired device.
+    this.unsubscribePrice = currentPriceLevelsOf(this.homey.app)?.subscribe((sample) => {
+      void this.enqueueUpdate(() => this.applyPrices(sample));
     }) ?? null;
     await this.statusApplyQueue;
     // `homey.app` is the running PELS app; a shell without the registry (a
@@ -194,6 +300,8 @@ class PelsInsightsDevice extends Homey.Device {
     }) ?? null;
     const status = planStatuses?.read(MAIN_HOME_ID);
     if (status?.state === 'resolved') await this.applyStatus(status.status);
+    else this.enqueueTariffs();
+    await this.statusApplyQueue;
     await this.removeRetiredPlanImagesFromDevice();
 
     this.registerCapabilityListener('mode_indicator', async (value: unknown) => {
@@ -206,6 +314,10 @@ class PelsInsightsDevice extends Homey.Device {
     await this.setupWarning.start();
   }
 
+  async onDeleted(): Promise<void> {
+    await this.onUninit();
+  }
+
   async onUninit(): Promise<void> {
     // Stop any coalesced refresh from touching the SDK after teardown.
     this.destroyed = true;
@@ -213,6 +325,7 @@ class PelsInsightsDevice extends Homey.Device {
     this.unsubscribePrice?.();
     this.unsubscribePrice = null;
     this.setupWarning.stop();
+    this.tariffs?.destroy();
     this.unsubscribePlanStatus?.();
     this.unsubscribePlanStatus = null;
     if (this.modeOptionsRefreshTimer !== null) {
@@ -226,6 +339,7 @@ class PelsInsightsDevice extends Homey.Device {
   private readonly onSettingChanged = (key: string): void => {
     if (this.destroyed) return;
     this.setupWarning.settingChanged(key);
+    if (TARIFF_SETTINGS.has(key)) this.enqueueTariffs();
     if (MODE_SOURCE_SETTING_KEYS.has(key)) {
       // A single priority reorder can fire many `set` events in one tick;
       // coalesce them into one refresh instead of one SDK roundtrip each.
@@ -242,21 +356,64 @@ class PelsInsightsDevice extends Homey.Device {
   // capabilities showing a mix of an older and a newer status.
   private statusApplyQueue: Promise<void> = Promise.resolve();
 
-  private async applyPriceLevel(level: PriceLevel): Promise<void> {
-    const capability = 'pels_price_level';
-    const value = level === PriceLevel.UNKNOWN ? null : level;
+  private enqueueUpdate(update: () => Promise<void>): Promise<void> {
+    this.statusApplyQueue = this.statusApplyQueue.then(update).catch((error: unknown) => {
+      deviceLogger.error({ event: 'pels_insights_refresh_failed', err: normalizeError(error) });
+    });
+    return this.statusApplyQueue;
+  }
+
+  /** Called within the serialized Repair after adding the selected capabilities. */
+  async refreshPricesAfterRepair(): Promise<void> {
+    const sample = currentPriceLevelsOf(this.homey.app)?.read();
+    if (sample) await this.applyPrices(sample);
+  }
+
+  private async applyPrices({ level, prices }: CurrentPriceSample): Promise<void> {
+    await this.writePrice('pels_price_level', level === PriceLevel.UNKNOWN ? null : level);
+    await this.writePrice('pels_price_now', prices?.importPrice ?? null, prices?.unit);
+    await this.writePrice('pels_export_price_now', prices?.exportPrice ?? null, prices?.unit);
+  }
+
+  private async writePrice(capability: string, value: string | number | null, unit?: string): Promise<void> {
     try {
-      if (this.destroyed || !this.hasCapability(capability) || this.getCapabilityValue(capability) === value) return;
-      await this.setCapabilityValue(capability, value);
+      if (this.destroyed || !this.hasCapability(capability)) return;
+      const previous: unknown = this.getCapabilityValue(capability);
+      if (unit !== undefined && value !== null && !this.hasPriceUnit(capability, unit)) {
+        // Never relabel a value left behind by a different price source.
+        if (previous != null) await this.setCapabilityValue(capability, null);
+        if (this.destroyed) return;
+        await this.setCapabilityOptions(capability, { units: { en: unit } });
+      } else if (previous === value) {
+        return;
+      }
+      if (!this.destroyed) await this.setCapabilityValue(capability, value);
     } catch (error) {
       deviceLogger.error({ event: 'pels_insights_update_price_failed', capability, err: normalizeError(error) });
     }
   }
 
+  private hasPriceUnit(capability: string, unit: string): boolean {
+    let options: unknown;
+    try {
+      options = this.getCapabilityOptions(capability);
+    } catch (error) {
+      // Homey can throw for an installed reading until its first options write.
+      if (normalizeError(error).message !== `Invalid Capability: ${capability}`) throw error;
+      return unit === '';
+    }
+    if (!options || typeof options !== 'object' || !('units' in options)) return unit === '';
+    const units = options.units;
+    if (typeof units === 'string') return units === unit;
+    return units !== null && typeof units === 'object' && 'en' in units && units.en === unit;
+  }
+
   private applyStatus(status: PelsStatus): Promise<void> {
-    this.statusApplyQueue = this.statusApplyQueue
-      .then(() => (this.destroyed ? undefined : this.updateFromStatus(status)));
-    return this.statusApplyQueue;
+    return this.enqueueUpdate(async () => {
+      if (this.destroyed) return;
+      await this.updateFromStatus(status);
+      if (Date.now() >= this.retryTariffsAt) await this.refreshTariffReadings();
+    });
   }
 
   private modeOptionsRefreshTimer: ReturnType<typeof setImmediate> | null = null;
@@ -386,7 +543,10 @@ class PelsInsightsDevice extends Homey.Device {
       // rest, Manual action needed among them, showing an older status.
       try {
         if (!this.hasCapability(id)) continue;
-        if (shouldSetCapability(value, type)) {
+        if ((key === 'capacityShortfall' && status.shortfallBudgetThresholdKw === null)
+          || (key === 'limitReason' && status.powerLimitKw === null)) {
+          await this.setCapabilityValue(id, null);
+        } else if (shouldSetCapability(value, type)) {
           await this.setCapabilityValue(id, value);
         } else if (shouldClearCapability(status, id)) {
           // Unmeasured or inactive: the status omitted the figure on

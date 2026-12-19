@@ -1,4 +1,6 @@
-import type { PriceTimeline } from '../../packages/contracts/src/priceTimeline';
+import type { PriceTimeline, PriceTimelineRead } from '../../packages/contracts/src/priceTimeline';
+import type { PriceLevelSummaryRead } from '../../packages/contracts/src/settingsUi/prices';
+import { summarizePriceLevels } from './priceLevelSummary';
 import { applyExportPrices, type ExportPriceConfig } from './exportPrice';
 import { resolvePriceLevelTimeline, type PriceLevelBand } from './priceLevelUtils';
 import type { CombinedPricePeriod } from './priceTypes';
@@ -32,4 +34,12 @@ export const buildPriceTimeline = (
     lines: timeline.lines,
     hasExportPrice: periods.some((period) => typeof period.exportPrice === 'number'),
   };
+};
+
+export const readPriceLevelSummary = (
+  timeline: PriceTimelineRead,
+  readBand: () => PriceLevelBand,
+): PriceLevelSummaryRead => {
+  if (timeline.state !== 'ready') return { state: 'unavailable' };
+  return { state: 'ready', ...summarizePriceLevels(timeline, readBand()) };
 };

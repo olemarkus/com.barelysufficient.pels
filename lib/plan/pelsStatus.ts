@@ -33,6 +33,8 @@ export type PelsStatus = {
    * `pels_hourly_limit_kw` (which mirrors this field) and `pels_headroom`.
    */
   powerLimitKw: number | null;
+  /** Held target only while the plan has an active capacity constraint. */
+  peakDemandTargetKw?: number;
   hourlyUsageKwh?: number;
   /** Both budget readings are omitted when this plan has no daily pace. */
   dailyBudgetRemainingKwh?: number;
@@ -122,6 +124,7 @@ export function buildPelsStatus(
   return {
     ...resolveMeasuredStatusFields(plan.meta),
     powerLimitKw: plan.meta.softLimitKw,
+    ...(plan.meta.capacitySoftLimitKw === null ? {} : { peakDemandTargetKw: plan.meta.hardCapLimitKw }),
     hourlyUsageKwh: plan.meta.hourUsedKWh,
     ...(plan.meta.dailySoftLimitKw === null ? {} : {
       dailyBudgetRemainingKwh: plan.meta.dailyBudgetRemainingKWh,

@@ -51,6 +51,21 @@ describe('MeterMonthlyPeaks', () => {
   const nowMs = Date.parse('2026-09-17T10:00:00.000Z');
   const read = (peakKw: number): MeterMonthlyPeakRead => ({ state: 'read', peakKw, observedAtMs: Date.parse(STAMP) });
 
+  it('notifies subscribers only for Main changes, including an asynchronous meter peak', async () => {
+    const peaks = new MeterMonthlyPeaks();
+    const seen: (number | null)[] = [];
+    const stop = peaks.subscribeMain(() => seen.push(peaks.currentMain()?.peakKw ?? null));
+    await peaks.refresh(['a', 'b'], 'a', async () => read(5), nowMs);
+    peaks.admit('a', read(5));
+    peaks.admit('a', { state: 'unavailable' });
+    peaks.admit('b', read(9));
+    peaks.admit('a', { state: 'none' });
+    await peaks.refresh(['a', 'b'], 'b', async () => read(2), nowMs);
+    stop();
+    peaks.admit('b', read(10));
+    expect(seen).toEqual([null, 5, null, 9]);
+  });
+
   it('keeps the last accepted peak through a failed or malformed read', () => {
     const peaks = new MeterMonthlyPeaks();
     peaks.admit('p1', read(6.45));

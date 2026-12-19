@@ -51,8 +51,8 @@ import type { BudgetPriceInputs } from './budgetPrice';
 import {
   applyPlanningPriceDecorations, readExportCostAt, ReusedPlanningSeries, type PlanningPricePeriods,
 } from './pricePlanningSeries';
-import { buildPriceTimeline } from './priceTimeline';
-import { summarizePriceLevels } from './priceLevelSummary';
+import { buildPriceTimeline, readPriceLevelSummary } from './priceTimeline';
+import { buildPriceLevelSchedule } from './priceServiceClock';
 import {
   keepsSwedenCombinedPrices, projectSwedenPriceHours, SwedenPriceSource, SWEDEN_PRICE_UNIT,
   swedenCombinedIdentityMatches, swedenCombinedProvenance,
@@ -64,7 +64,7 @@ import {
   type PriceLevelBand,
   type PriceLevelChangesRead,
   type PriceLevelLookahead,
-  resolvePriceLevelSchedule, type PriceLevelSchedule,
+  type PriceLevelSchedule,
 } from './priceLevelUtils';
 import type { PriceLevel } from './priceLevels';
 import { PriceSchemeResolver, type PriceSourceSwitch } from './priceSchemeResolution';
@@ -204,17 +204,15 @@ export default class PriceService {
   // Public so app-level callers (e.g. the deferred-objective plan-preview cost
   // estimate) can label a currency without re-deriving the scheme→unit mapping.
   getPriceUnitLabel(): string {
-    const scheme = this.getPriceScheme();
-    if (scheme === 'norway') return 'øre/kWh';
-    if (scheme === 'sweden') return SWEDEN_PRICE_UNIT;
-    if (scheme === 'homey') return this.currencyLabel(this.priceDataStore.readHomeyPricesCurrency());
-    if (scheme === 'powerhour') return this.currencyLabel(this.priceDataStore.readPowerhourCurrency());
-    return 'price units';
+    return this.priceUnitFor(this.getPriceScheme()) ?? 'price units';
   }
 
-  /** A mirrored currency label, or the unit-less fallback when none was stored. */
-  private currencyLabel(currency: string | null): string {
-    return currency ?? 'price units';
+  private priceUnitFor(scheme: PriceScheme): string | null {
+    if (scheme === 'norway') return 'øre/kWh';
+    if (scheme === 'sweden') return SWEDEN_PRICE_UNIT;
+    if (scheme === 'homey') return this.priceDataStore.readHomeyPricesCurrency();
+    if (scheme === 'powerhour') return this.priceDataStore.readPowerhourCurrency();
+    return null;
   }
 
   getPlanPriceCostDisplay() { return resolvePriceCostDisplay(this.getPriceScheme(), this.getPriceUnitLabel()); }
@@ -588,7 +586,25 @@ export default class PriceService {
   }
 
   getPriceLevelSchedule(nowMs: number): PriceLevelSchedule {
-    return resolvePriceLevelSchedule(this.getCombinedPricePeriods(), this.priceLevelBand, nowMs);
+    const scheme = this.getPriceScheme();
+    return buildPriceLevelSchedule(
+      this.getClockPricePeriods(scheme), this.priceLevelBand, nowMs, scheme,
+      this.homey.settings, () => this.priceUnitFor(scheme),
+    );
+  }
+
+  // Read these two sources before their optional export settings are applied.
+  // An unreadable export setting must never cost us the import level.
+  private getClockPricePeriods(scheme: PriceScheme): CombinedPricePeriod[] {
+    if (scheme === 'homey') {
+      return this.getPricePeriodsFromPayloads(HOMEY_PRICES_TODAY, HOMEY_PRICES_TOMORROW, 'Homey prices');
+    }
+    if (scheme === 'powerhour') {
+      return this.getPricePeriodsFromPayloads(
+        POWERHOUR_PRICES_TODAY, POWERHOUR_PRICES_TOMORROW, 'Power by the Hour prices',
+      );
+    }
+    return this.getCombinedPricePeriods();
   }
 
   /**
@@ -616,9 +632,7 @@ export default class PriceService {
   }
   /** The band's lines over the known prices, for the threshold form; see `summarizePriceLevels`. */
   getPriceLevelSummary(): PriceLevelSummaryRead {
-    const timeline = this.getPriceTimeline();
-    if (timeline.state !== 'ready') return { state: 'unavailable' };
-    return { state: 'ready', ...summarizePriceLevels(timeline, this.priceLevelBand) };
+    return readPriceLevelSummary(this.getPriceTimeline(), () => this.priceLevelBand);
   }
 
 

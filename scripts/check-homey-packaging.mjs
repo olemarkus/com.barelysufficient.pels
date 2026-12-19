@@ -100,6 +100,19 @@ try {
 
 await walk(homeyBuildDir);
 
+const insights = path.join('drivers', 'pels_insights');
+const readings = await fs.readFile(path.join(rootDir, insights, 'pair', 'readings.html'));
+for (const session of ['pair', 'repair']) {
+  const relative = path.join(insights, session, 'readings.html');
+  const view = path.join(homeyBuildDir, relative);
+  try {
+    if ((await fs.lstat(view)).isFile() && readings.equals(await fs.readFile(view))) continue;
+  } catch (error) {
+    if (!isNotFoundError(error)) throw error;
+  }
+  failures.push(`${relative} must contain the current Insights view as a regular file.`);
+}
+
 try {
   const packageJson = JSON.parse(await fs.readFile(homeyBuildPackageJsonPath, 'utf8'));
   if (Object.hasOwn(packageJson, 'workspaces')) {

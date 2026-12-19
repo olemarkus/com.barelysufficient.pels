@@ -8,7 +8,8 @@ import { PriceCoordinator } from '../../lib/price/priceCoordinator';
 import { createPriceDataStore } from '../../lib/price/priceDataStore';
 import { createPriceOptimizationSettingsStore } from '../../lib/price/priceOptimizationSettingsStore';
 import {
-  FLOW_PRICES_TODAY, FLOW_PRICES_TOMORROW, NORWAY_PRICE_MODEL, PRICE_SCHEME, PRICE_THRESHOLD_PERCENT,
+  EXPORT_FIXED, EXPORT_PRICE_ENABLED, FLOW_PRICES_TODAY, FLOW_PRICES_TOMORROW, NORWAY_PRICE_MODEL,
+  PRICE_SCHEME, PRICE_THRESHOLD_PERCENT,
 } from '../../lib/utils/settingsKeys';
 import { NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH } from '../../lib/price/norwayPriceDefaults';
 import type { PowerTrackerState } from '../../packages/contracts/src/powerTrackerTypes';
@@ -205,6 +206,21 @@ describe('Price-level publication', () => {
     expect(levels()).toEqual([PriceLevel.EXPENSIVE, PriceLevel.CHEAP, PriceLevel.EXPENSIVE, PriceLevel.UNKNOWN]);
   });
 
+  it('updates signed prices each quarter even when the level stays the same', () => {
+    const start = Date.parse('2026-06-01T08:00:00Z');
+    vi.setSystemTime(start);
+    mockHomeyInstance.settings.set(EXPORT_PRICE_ENABLED, true);
+    mockHomeyInstance.settings.set(EXPORT_FIXED, -0.12);
+    setPrices('2026-06-01', start, 15, [1, 1.1]);
+    coordinator.startPriceRefresh();
+    expect(currentPriceLevels.read()?.prices).toEqual({ importPrice: 1, exportPrice: -0.12, unit: '' });
+    vi.advanceTimersByTime(15 * 60_000);
+    expect(currentPriceLevels.read()?.prices).toEqual({ importPrice: 1.1, exportPrice: -0.12, unit: '' });
+    expect(levels()).toEqual([PriceLevel.NORMAL]);
+    vi.advanceTimersByTime(15 * 60_000);
+    expect(currentPriceLevels.read()?.prices).toBeNull();
+  });
+
   it('holds the Norgespris level for the hour as usage crosses the cap, and moves at the next hour', () => {
     const start = Date.parse('2026-06-20T08:00:00Z');
     const hourMs = 60 * 60_000;
@@ -233,7 +249,7 @@ describe('Price-level publication', () => {
 
     vi.advanceTimersByTime(50 * 60_000);
     expect(levels()).toEqual([PriceLevel.NORMAL, PriceLevel.EXPENSIVE]);
-    expect(heard).toHaveBeenLastCalledWith(PriceLevel.EXPENSIVE);
+    expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ level: PriceLevel.EXPENSIVE }));
   });
 
   it('rebuilds the stored prices onto the next hour\'s Norgespris answer before waking the planner', () => {
@@ -396,9 +412,9 @@ describe('Price-level publication', () => {
 
     vi.advanceTimersByTime(15 * 60_000);
     expect(levels()).toEqual([PriceLevel.CHEAP]);
-    expect(heard.mock.calls).toEqual([[PriceLevel.CHEAP]]);
+    expect(heard.mock.calls).toEqual([[expect.objectContaining({ level: PriceLevel.CHEAP })]]);
     vi.advanceTimersByTime(30_000);
-    expect(heard).toHaveBeenLastCalledWith(PriceLevel.EXPENSIVE);
+    expect(heard).toHaveBeenLastCalledWith(expect.objectContaining({ level: PriceLevel.EXPENSIVE }));
     expect(levels()).toEqual([PriceLevel.CHEAP, PriceLevel.EXPENSIVE]);
   });
 });

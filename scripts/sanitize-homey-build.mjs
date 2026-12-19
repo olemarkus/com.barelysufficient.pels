@@ -54,6 +54,15 @@ for (const moduleName of prunedNodeModules) {
 
 await removeDeadWeightFrom(homeyBuildDir);
 
+// Homey serves Repair from its own directory. Both sessions share one
+// self-contained view, and the package must contain regular files.
+const insights = path.join('drivers', 'pels_insights');
+const repairDir = path.join(homeyBuildDir, insights, 'repair');
+await fs.mkdir(repairDir, { recursive: true });
+const repairView = path.join(repairDir, 'readings.html');
+await fs.rm(repairView, { force: true });
+await fs.copyFile(path.join(rootDir, insights, 'pair', 'readings.html'), repairView);
+
 await removePath(path.join(homeyBuildDir, 'packages', 'contracts'));
 await removePath(path.join(homeyBuildDir, 'package-lock.json'));
 

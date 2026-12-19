@@ -3019,7 +3019,20 @@
         "pels_uncontrolled_power",
         "pels_price_level",
         "pels_devices_on",
-        "pels_devices_off"
+        "pels_devices_off",
+        "pels_price_now",
+        "pels_export_price_now",
+        "pels_solar_surplus",
+        "pels_peak_demand_target",
+        "pels_month_peak",
+        "pels_following_month_peak",
+        "pels_peak_hours",
+        "pels_monthly_average",
+        "pels_tier_lower",
+        "pels_tier_upper",
+        "pels_daily_peak_1",
+        "pels_daily_peak_2",
+        "pels_daily_peak_3"
       ],
       "icon": "/drivers/pels_insights/assets/icon.svg",
       "images": {
@@ -3029,15 +3042,12 @@
       },
       "pair": [
         {
-          "id": "list_devices",
-          "template": "list_devices",
-          "navigation": {
-            "next": "add_devices"
-          }
-        },
+          "id": "readings"
+        }
+      ],
+      "repair": [
         {
-          "id": "add_devices",
-          "template": "add_devices"
+          "id": "readings"
         }
       ]
     }
@@ -3395,6 +3405,60 @@
       "decimals": 2,
       "icon": "/assets/capabilities/pels_daily_budget_used_kwh.svg"
     },
+    "pels_daily_peak_1": {
+      "type": "number",
+      "title": {
+        "en": "Monthly peak 1 · hourly average"
+      },
+      "desc": {
+        "en": "Ranked daily peak this month. The current hour contributes its recorded minimum so far."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_usage.svg",
+      "decimals": 2,
+      "units": {
+        "en": "kW"
+      }
+    },
+    "pels_daily_peak_2": {
+      "type": "number",
+      "title": {
+        "en": "Monthly peak 2 · hourly average"
+      },
+      "desc": {
+        "en": "Ranked daily peak this month. The current hour contributes its recorded minimum so far."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_usage.svg",
+      "decimals": 2,
+      "units": {
+        "en": "kW"
+      }
+    },
+    "pels_daily_peak_3": {
+      "type": "number",
+      "title": {
+        "en": "Monthly peak 3 · hourly average"
+      },
+      "desc": {
+        "en": "Ranked daily peak this month. The current hour contributes its recorded minimum so far."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_usage.svg",
+      "decimals": 2,
+      "units": {
+        "en": "kW"
+      }
+    },
     "pels_devices_off": {
       "type": "number",
       "title": {
@@ -3424,6 +3488,41 @@
       "insights": true,
       "decimals": 0,
       "icon": "/assets/capabilities/pels_devices_on.svg"
+    },
+    "pels_export_price_now": {
+      "type": "number",
+      "title": {
+        "en": "Export price now"
+      },
+      "desc": {
+        "en": "Feed-in price for the current period."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_price_level.svg",
+      "decimals": 4
+    },
+    "pels_following_month_peak": {
+      "type": "boolean",
+      "title": {
+        "en": "Following this month’s peak"
+      },
+      "desc": {
+        "en": "Whether this month’s peak sets the current target."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_limit_kw.svg",
+      "insightsTitleTrue": {
+        "en": "Following this month’s peak · Yes"
+      },
+      "insightsTitleFalse": {
+        "en": "Following this month’s peak · No"
+      }
     },
     "pels_headroom": {
       "type": "number",
@@ -3503,6 +3602,80 @@
       "setable": false,
       "icon": "/assets/capabilities/pels_limit_reason.svg"
     },
+    "pels_month_peak": {
+      "type": "number",
+      "title": {
+        "en": "This month’s highest quarter"
+      },
+      "desc": {
+        "en": "Highest 15-minute average import recorded this month."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_usage.svg",
+      "decimals": 2,
+      "units": {
+        "en": "kW"
+      }
+    },
+    "pels_monthly_average": {
+      "type": "number",
+      "title": {
+        "en": "Top three daily peaks · average"
+      },
+      "desc": {
+        "en": "Average of the three highest recorded hourly averages on different days this month."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_usage.svg",
+      "decimals": 2,
+      "units": {
+        "en": "kW"
+      }
+    },
+    "pels_peak_demand_target": {
+      "type": "number",
+      "title": {
+        "en": "Peak demand target now"
+      },
+      "desc": {
+        "en": "The peak demand target in effect, before the safety margin."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_limit_kw.svg",
+      "decimals": 2,
+      "units": {
+        "en": "kW"
+      }
+    },
+    "pels_peak_hours": {
+      "type": "boolean",
+      "title": {
+        "en": "Peak hours now"
+      },
+      "desc": {
+        "en": "Whether the current hour is a peak hour under the selected tariff."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_usage.svg",
+      "insightsTitleTrue": {
+        "en": "Peak hours now · Yes"
+      },
+      "insightsTitleFalse": {
+        "en": "Peak hours now · No"
+      }
+    },
     "pels_price_level": {
       "type": "enum",
       "title": {
@@ -3542,6 +3715,21 @@
       ],
       "icon": "/assets/capabilities/pels_price_level.svg"
     },
+    "pels_price_now": {
+      "type": "number",
+      "title": {
+        "en": "Price now"
+      },
+      "desc": {
+        "en": "Import price for the current period, including the configured grid tariff."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_price_level.svg",
+      "decimals": 4
+    },
     "pels_shedding": {
       "type": "boolean",
       "title": {
@@ -3575,6 +3763,60 @@
       "uiComponent": "sensor",
       "insights": true,
       "icon": "/assets/capabilities/pels_shortfall.svg"
+    },
+    "pels_solar_surplus": {
+      "type": "number",
+      "title": {
+        "en": "Solar surplus now"
+      },
+      "desc": {
+        "en": "Surplus power PELS allocates to managed loads in the current plan."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_controlled_power.svg",
+      "decimals": 2,
+      "units": {
+        "en": "kW"
+      }
+    },
+    "pels_tier_lower": {
+      "type": "number",
+      "title": {
+        "en": "Estimated tier · lower bound"
+      },
+      "desc": {
+        "en": "Lower bound of the estimated monthly capacity tier from recorded import."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_limit_kw.svg",
+      "decimals": 2,
+      "units": {
+        "en": "kW"
+      }
+    },
+    "pels_tier_upper": {
+      "type": "number",
+      "title": {
+        "en": "Estimated tier · upper bound"
+      },
+      "desc": {
+        "en": "Upper bound of the estimated monthly capacity tier. Empty for the highest tier."
+      },
+      "getable": true,
+      "setable": false,
+      "uiComponent": "sensor",
+      "insights": true,
+      "icon": "/assets/capabilities/pels_hourly_limit_kw.svg",
+      "decimals": 2,
+      "units": {
+        "en": "kW"
+      }
     },
     "pels_uncontrolled_power": {
       "type": "number",
