@@ -15,7 +15,7 @@ import { state } from './state.ts';
  */
 export type SetupChargingBreaks = {
   selected: boolean;
-  /** Not saved yet: turning on Managed by PELS saves it. */
+  /** Not saved yet: turning on Managed by PELS saves an on choice. */
   savedWithManaged: boolean;
 };
 

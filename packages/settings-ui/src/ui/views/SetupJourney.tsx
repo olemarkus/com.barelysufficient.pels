@@ -38,6 +38,13 @@ type SetupDevicePickerProps = {
   onRetry: () => void;
 };
 
+// An unsaved on choice is saved with Managed by PELS; a saved one on an unmanaged charger waits for it.
+const chargingBreaksNote = (device: SetupDeviceChoice & { chargingBreaks: SetupChargingBreaks }): string => {
+  const { savedWithManaged, selected } = device.chargingBreaks;
+  if (savedWithManaged) return selected ? ' Saved when you turn on Managed by PELS.' : '';
+  return device.managed ? '' : ' Applies while Managed by PELS is on.';
+};
+
 const ChargingBreaksSwitch = ({ device, onChange }: {
   device: SetupDeviceChoice & { chargingBreaks: SetupChargingBreaks };
   onChange: SetupDevicePickerProps['onChargingBreaks'];
@@ -56,7 +63,7 @@ const ChargingBreaksSwitch = ({ device, onChange }: {
       <span class="md-switch-row__label pels-text-settings-label">{CHARGING_BREAKS_LABEL}</span>
       <small class="field__hint">
         {CHARGING_BREAKS_HINT}
-        {device.chargingBreaks.savedWithManaged ? ' Saved when you turn on Managed by PELS.' : ''}
+        {chargingBreaksNote(device)}
       </small>
     </span>
   </label>;
@@ -73,13 +80,15 @@ export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
       <section class="pels-surface-card setup-journey__device" key={device.id} data-device-id={device.id}>
         <h3 class="plan-card__title">{device.name}</h3>
         <p class="pels-card-supporting">{device.detail}</p>
-        <label class="md-switch-row">
+        <label class={device.disabled ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'}>
           <MdSwitch selected={device.managed} disabled={device.disabled}
             aria-label={`Manage ${device.name}`}
             onChange={(event: Event) => props.onManaged(device.id, readSwitchSelected(event))} />
-          <span class="md-switch-row__label pels-text-settings-label">Managed by PELS</span>
+          <span class="md-switch-row__content">
+            <span class="md-switch-row__label pels-text-settings-label">Managed by PELS</span>
+            {device.hint && <small class="field__hint">{device.hint}</small>}
+          </span>
         </label>
-        {device.hint && <p class="pels-card-supporting">{device.hint}</p>}
         {device.chargingBreaks && <ChargingBreaksSwitch device={{ ...device, chargingBreaks: device.chargingBreaks }}
           onChange={props.onChargingBreaks} />}
         <MdTextButton type="button" onClick={() => props.onOpen(device.id, 'top')}>Device settings</MdTextButton>
