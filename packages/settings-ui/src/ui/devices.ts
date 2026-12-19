@@ -7,9 +7,7 @@ import {
   createGuidedSetupActions, renderGuidedDeviceChoices, readSetupDeviceChoices, retrySetupDeviceReads,
 } from './setupDevices.ts';
 import { renderSetupGoals } from './setupGoalsRender.ts';
-import {
-  changeSetupChargingBreaks, readSetupChargingBreaks, saveSetupChargingBreaksWithManaged,
-} from './setupChargingBreaks.ts';
+import { changeSetupChargingBreaks, setManagedWithChargingBreaks } from './setupChargingBreaks.ts';
 import { notifySetupPathChange } from './setupPathFacts.ts';
 import { dispatchOpenDeviceDetail } from './cardActivation.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
@@ -409,13 +407,10 @@ const renderSetupDevices = (devices: SettingsUiDeviceListItem[], target: HTMLEle
     choices: readSetupDeviceChoices(devices),
     deviceSetupAvailable: setupAvailable,
     onManaged: (id, value) => {
-      // The card's charging-breaks choice as shown, before Managed changes what it reads.
       const device = devices.find((entry) => entry.id === id);
-      const chargingBreaks = value && device ? readSetupChargingBreaks(device) : null;
-      void trackSetupSave(`managed:${id}`, async () => {
-        await buildManagedToggleHandler(id)(value);
-        if (device) await saveSetupChargingBreaksWithManaged(device, chargingBreaks);
-      })
+      const setManaged = buildManagedToggleHandler(id);
+      void trackSetupSave(`managed:${id}`, () => (device
+        ? setManagedWithChargingBreaks(device, value, setManaged) : setManaged(value)))
         .catch((error) => showToastError(error, 'Could not save the device.'))
         .finally(() => { renderDevices(state.latestDevices); notifySetupPathChange(); });
     },
