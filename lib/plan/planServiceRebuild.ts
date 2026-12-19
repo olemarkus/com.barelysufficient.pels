@@ -28,7 +28,6 @@ import {
   shouldLogPlanRebuildAtInfo,
   recordPlanRebuildMetrics,
 } from './planRebuildMetrics';
-import { normalizePlanMeta } from './planStatusHelpers';
 import { describePlanRebuildTrigger, type PlanRebuildTrigger } from './planRebuildTrigger';
 import type { PlanServiceDeps } from './planServiceDeps';
 import type {
@@ -55,9 +54,9 @@ export type PlanRebuildHost = {
   publishPlan: (plan: DevicePlan, publishedAtMs: number) => void;
   settleDevices: () => PendingBinaryLiveDevice[];
   steppedSettleDevices: () => readonly SteppedSettleDevice[];
-  trackChanges: (plan: DevicePlan, metaSignature: string) => PlanChangeSet;
+  trackChanges: (plan: DevicePlan) => PlanChangeSet;
   updatePlanSnapshot: (plan: DevicePlan, changes: PlanChangeSet) => void;
-  updatePelsStatus: (plan: DevicePlan, changes?: StatusPlanChanges) => number;
+  updatePelsStatus: (plan: DevicePlan, changes: StatusPlanChanges) => number;
   stampPlanGeneratedAt: (plan: DevicePlan, nowMs?: number) => DevicePlan;
   applyPlanActions: PlanServiceDeps['planEngine']['applyPlanActions'];
 };
@@ -220,9 +219,8 @@ function measurePlanChanges(host: PlanRebuildHost, plan: DevicePlan): {
   changes: PlanChangeSet;
   changeMs: number;
 } {
-  const metaSignature = JSON.stringify(normalizePlanMeta(plan.meta));
   const changeStart = Date.now();
-  const changes = host.trackChanges(plan, metaSignature);
+  const changes = host.trackChanges(plan);
   return {
     changes,
     changeMs: Date.now() - changeStart,

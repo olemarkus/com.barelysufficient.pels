@@ -4,7 +4,7 @@ import type { TaskDeliveryControl } from '../../packages/contracts/src/taskDeliv
 import { addPerfDuration, incPerfCounter } from '../utils/perfCounters';
 import { normalizeError } from '../utils/errorUtils';
 import { PLAN_STATUS_PUBLISHED_EVENT } from '../utils/settingsKeys';
-import { buildPlanDetailSignature } from './planLogging';
+import { planDetailsEqual } from './planChangeComparison';
 import { createPlanRebuildOutcome } from './planRebuildMetrics';
 import { runWithContext } from '../logging/alsContext';
 import type { SettingsUiDeviceLogPayload } from '../../packages/contracts/src/settingsUi/devices';
@@ -200,7 +200,7 @@ export class PlanService {
       },
       settleDevices: () => this.settleDevices(),
       steppedSettleDevices: () => this.deps.getSteppedSettleDevices(),
-      trackChanges: (plan, metaSignature) => this.changeTracker.track(plan, metaSignature),
+      trackChanges: (plan) => this.changeTracker.track(plan),
       updatePlanSnapshot: (plan, changes) => this.updatePlanSnapshot(plan, changes),
       updatePelsStatus: (plan, changes) => this.updatePelsStatus(plan, changes),
       stampPlanGeneratedAt: (plan, nowMs) => this.stampPlanGeneratedAt(plan, nowMs),
@@ -424,7 +424,7 @@ export class PlanService {
 
   private publishPendingTargetChanges(current: DevicePlan): boolean {
     const nextPlan = this.decoratePlanWithPendingTargetCommands(current);
-    if (buildPlanDetailSignature(nextPlan) === buildPlanDetailSignature(current)) return false;
+    if (planDetailsEqual(nextPlan, current)) return false;
     const refreshedPlan = this.preservePlanGeneratedAt(nextPlan, current);
     this.rebuildHost.publishPlan(refreshedPlan, Date.now());
     this.emitPlanUpdated(refreshedPlan);
@@ -708,7 +708,7 @@ export class PlanService {
     );
   }
 
-  updatePelsStatus(plan: DevicePlan, changes?: StatusPlanChanges): number {
+  updatePelsStatus(plan: DevicePlan, changes: StatusPlanChanges): number {
     return this.planStatusWriter.update(plan, changes);
   }
 

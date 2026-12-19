@@ -27,9 +27,7 @@ const plan = (totalKw: number): DevicePlan => ({
 
 const CHANGES: StatusPlanChanges = {
   actionChanged: false,
-  actionSignature: 'sig',
-  detailSignature: 'sig',
-  metaSignature: 'sig',
+  changeGeneration: 1,
 };
 
 type Harness = {

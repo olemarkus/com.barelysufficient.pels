@@ -3,9 +3,11 @@ import type { PriceLevel } from '../price/priceLevels';
 import { incPerfCounter } from '../utils/perfCounters';
 import { VOLATILE_WRITE_THROTTLE_MS } from '../utils/timingConstants';
 import {
-  buildPelsStatusInputKey,
   normalizeLastPowerUpdate,
   normalizePelsStatus,
+  pelsStatusInputsEqual,
+  publishFactsEqual,
+  type PelsStatusInputs,
   type StatusPublishFacts,
 } from './planStatusHelpers';
 import {
@@ -21,13 +23,6 @@ type PelsStatusComputation = {
   status: PelsStatus;
   statusJson: string;
 };
-
-const publishFactsChanged = (current: StatusPublishFacts, written: StatusPublishFacts): boolean => (
-  current.priceOnlyLevel !== written.priceOnlyLevel
-  || current.dryRunEffective !== written.dryRunEffective
-  || current.powerIsMeasured !== written.powerIsMeasured
-  || current.capacityShortfall !== written.capacityShortfall
-);
 
 type PlanStatusWriterDeps = {
   /** Publish this home's status into the app's in-memory registry (`lib/plan/planStatusRegistry.ts`). */
@@ -52,14 +47,14 @@ type PlanStatusWriterDeps = {
 
 export class PlanStatusWriter {
   private lastPelsStatusWrittenJson = '';
-  private lastPelsStatusInputKey = '';
-  private lastPelsStatusResult: PelsStatus | null = null;
+  /** The inputs and result of the last status computed; `null` until the first. */
+  private lastPelsStatus: { inputs: PelsStatusInputs; result: PelsStatus } | null = null;
   private lastPelsStatusWriteMs = 0;
   /** The publish facts of the last write; `null` until the first one. */
   private lastWrittenPublishFacts: StatusPublishFacts | null = null;
   constructor(private deps: PlanStatusWriterDeps) {}
 
-  update(plan: DevicePlan, changes?: StatusPlanChanges): number {
+  update(plan: DevicePlan, changes: StatusPlanChanges): number {
     const now = Date.now();
     const facts: StatusPublishFacts = {
       ...(plan.meta.operatingMode === 'price_only' ? { priceOnlyLevel: this.deps.getCurrentHourPriceLevel() } : {}),
@@ -67,7 +62,7 @@ export class PlanStatusWriter {
       powerIsMeasured: plan.meta.powerIsMeasured,
       capacityShortfall: plan.meta.capacityShortfall === true,
     };
-    if (this.computationIsDeadWork(changes?.actionChanged === true, facts, now)) {
+    if (this.computationIsDeadWork(changes.actionChanged, facts, now)) {
       incPerfCounter('plan_status_skipped_throttle_total');
       incPerfCounter('plan_status_compute_skipped_total');
       return 0;
@@ -75,7 +70,7 @@ export class PlanStatusWriter {
     const priceLevel = facts.priceOnlyLevel ?? this.deps.getCurrentHourPriceLevel();
     const computation = this.compute(plan, priceLevel, facts, changes);
 
-    return this.maybeWriteStatus(computation, changes?.actionChanged === true, facts, now);
+    return this.maybeWriteStatus(computation, changes.actionChanged, facts, now);
   }
 
   /**
@@ -98,7 +93,7 @@ export class PlanStatusWriter {
     const written = this.lastWrittenPublishFacts;
     if (written === null) return false;
     if (actionChanged) return false;
-    if (publishFactsChanged(facts, written)) return false;
+    if (!publishFactsEqual(facts, written)) return false;
     return now - this.lastPelsStatusWriteMs <= VOLATILE_WRITE_THROTTLE_MS;
   }
 
@@ -106,12 +101,13 @@ export class PlanStatusWriter {
     plan: DevicePlan,
     priceLevel: PriceLevel,
     facts: StatusPublishFacts,
-    changes?: StatusPlanChanges,
+    changes: StatusPlanChanges,
   ): PelsStatusComputation {
     const lastPowerUpdate = plan.meta.operatingMode === 'price_only' ? null
       : normalizeLastPowerUpdate(this.deps.getLastPowerUpdate(), STATUS_POWER_BUCKET_MS);
-    const inputKey = buildPelsStatusInputKey(changes, priceLevel, lastPowerUpdate, facts);
-    const status = this.resolveStatusResult(inputKey, plan, priceLevel, lastPowerUpdate, facts.dryRunEffective);
+    const status = this.resolveStatusResult(plan, {
+      changeGeneration: changes.changeGeneration, priceLevel, lastPowerUpdate, facts,
+    });
 
     return {
       status,
@@ -119,20 +115,12 @@ export class PlanStatusWriter {
     };
   }
 
-  private resolveStatusResult(
-    inputKey: string,
-    plan: DevicePlan,
-    priceLevel: PriceLevel,
-    lastPowerUpdate: number | null,
-    dryRunEffective: boolean,
-  ): PelsStatus {
-    if (this.lastPelsStatusInputKey === inputKey && this.lastPelsStatusResult) {
-      return this.lastPelsStatusResult;
-    }
+  private resolveStatusResult(plan: DevicePlan, inputs: PelsStatusInputs): PelsStatus {
+    const last = this.lastPelsStatus;
+    if (last && pelsStatusInputsEqual(last.inputs, inputs)) return last.result;
 
-    const result = buildPelsStatus(plan, priceLevel, lastPowerUpdate, dryRunEffective);
-    this.lastPelsStatusInputKey = inputKey;
-    this.lastPelsStatusResult = result;
+    const result = buildPelsStatus(plan, inputs.priceLevel, inputs.lastPowerUpdate, inputs.facts.dryRunEffective);
+    this.lastPelsStatus = { inputs, result };
     return result;
   }
 
@@ -158,7 +146,7 @@ export class PlanStatusWriter {
     if (written === null) return 'initial';
     if (actionChanged) return 'action_changed';
     if (facts.capacityShortfall !== written.capacityShortfall) return 'shortfall_changed';
-    if (publishFactsChanged(facts, written)) return 'posture_flip';
+    if (!publishFactsEqual(facts, written)) return 'posture_flip';
     if (now - this.lastPelsStatusWriteMs > VOLATILE_WRITE_THROTTLE_MS) return 'throttle';
 
     incPerfCounter('plan_status_skipped_throttle_total');

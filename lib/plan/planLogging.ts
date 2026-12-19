@@ -1,5 +1,4 @@
 import type { PlanLimitSource } from './planContext';
-import { hasStorageDecision } from '../planContract/storageDecision';
 import { isMeteredPlanDevice } from './planMeteredDevice';
 import {
   buildEmptyCapacityStateSummary,
@@ -7,15 +6,11 @@ import {
   type PlanInputCapacityStateSummary,
   type PlanCapacityStateSummary,
 } from '../power/capacityStateSummary';
-import {
-  buildComparableDeviceReason,
-  PLAN_REASON_CODES,
-} from '../../packages/shared-domain/src/planReasonSemantics';
+import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import { isBinaryPlanDevice } from './planBinaryDevice';
 import type { PublishedPlan } from './publishedPlan';
 import type { SoftLimitSource } from '../../packages/contracts/src/settingsUi/plan';
-import { isPlanDeviceObservedOn, isSteppedLoadDevice } from './planSteppedLoad';
-import { isTemperaturePlanDevice } from './planTemperatureDevice';
+import { isPlanDeviceObservedOn } from './planSteppedLoad';
 import type {
   DevicePlan,
   DevicePlanDevice,
@@ -251,48 +246,6 @@ function resolvePlanRemainingSheddableContext(
   };
 }
 
-function buildPlanSignatureDevice(device: DevicePlanDevice): Record<string, unknown> {
-  return {
-    id: device.id,
-    controlKind: isSteppedLoadDevice(device) ? 'stepped_load' : undefined,
-    plannedState: device.plannedState,
-    plannedTarget: isTemperaturePlanDevice(device) ? device.plannedTarget : undefined,
-    desiredStepId: device.desiredStepId,
-    shedAction: device.shedAction,
-    deferredReleaseIntent: device.deferredReleaseIntent,
-    // No `targetCommand`: its `desired` is `plannedTarget` and its `purpose`
-    // follows from `plannedState` and `shedAction`, all signed above. What it adds
-    // is only whether the command exists, and `buildPlannedTargetCommand` leaves
-    // it out under a restore-admission hold or a swap waiting for its target. A
-    // device held at the same setpoint whose hold reason flips (restore cooldown,
-    // then insufficient headroom) made no new decision; signing the command's
-    // presence turned that into an action change, which bypasses the
-    // observation-revision gate in `shouldApplyPlan`. A lifted hold against a
-    // drifted setpoint is still applied: the target-drift predicate in
-    // `hasExecutionWorkOutstanding` sees the command and the observed setpoint.
-    // `restoreFromTarget` and the restore classification are read from the
-    // observed setpoint, so they never belonged here either.
-    commandAuthority: device.control.commandAuthority,
-    // A home battery's setpoint, own mode or hand-back is an action like any other: a
-    // changed one must reach the executor (`lib/executor/batteryExecutor.ts`).
-    storageDecision: hasStorageDecision(device) ? device.storageDecision : undefined,
-  };
-}
-
-export function buildPlanSignature(plan: DevicePlan): string {
-  return JSON.stringify(
-    [
-      ...(plan.activeEvTask ? [{ activeEvTask: true }] : []),
-      ...plan.devices.map((device) => buildPlanSignatureDevice(device)),
-      ...plan.inverterDecisions.map((decision) => decision.kind === 'limit'
-        ? { kind: decision.kind, deviceId: decision.deviceId, limitW: decision.limitW } : decision),
-      ...plan.storageReleases.map((intent) => ({
-        id: intent.deviceId, storageDecision: { kind: 'release', reason: intent.reason },
-      })),
-    ],
-  );
-}
-
 // "Active" = on (`isPlanDeviceObservedOn`), in both summaries. Kind-aware: a
 // binary device via `currentOn`, a step-only stepper via its (active) step — so
 // step-only steppers are counted too.
@@ -336,51 +289,6 @@ function isBlockedByPenalty(device: DevicePlanDevice): boolean {
 
 function isBlockedByInvariant(device: DevicePlanDevice): boolean {
   return isShedInvariantBlockedReason(device.reason);
-}
-
-// The kind-cluster slices of the comparable record, split out so the signature
-// mapper stays under the complexity cap.
-function buildComparableKindFields(d: DevicePlan['devices'][number]): {
-  controlKind: 'stepped_load' | undefined;
-  selectedStepId: string | undefined;
-  planningPowerKw: number | undefined;
-  plannedTarget: number | undefined;
-  currentTarget: number | null;
-} {
-  return {
-    controlKind: isSteppedLoadDevice(d) ? 'stepped_load' : undefined,
-    selectedStepId: isSteppedLoadDevice(d) ? d.selectedStepId : undefined,
-    planningPowerKw: isSteppedLoadDevice(d) ? d.planningPowerKw : undefined,
-    plannedTarget: isTemperaturePlanDevice(d) ? d.plannedTarget : undefined,
-    currentTarget: isTemperaturePlanDevice(d) ? d.currentTarget : null,
-  };
-}
-
-export function buildPlanDetailSignature(plan: DevicePlan): string {
-  return JSON.stringify(
-    [...plan.devices.map((d) => ({
-      id: d.id,
-      priority: d.priority,
-      ...buildComparableKindFields(d),
-      plannedState: d.plannedState,
-      surplusAbsorbActive: d.surplusAbsorbActive === true,
-      desiredStepId: d.desiredStepId,
-      lastDesiredStepId: d.lastDesiredStepId,
-      currentState: d.currentState,
-      reason: buildComparableDeviceReason(d.reason),
-      manualTemperatureHold: d.manualTemperatureHold,
-      modePreparation: d.modePreparation,
-      shedAction: d.shedAction,
-      commandAuthority: d.control.commandAuthority,
-      stepCommandStatus: d.stepCommandStatus ?? null,
-      pendingTargetDesired: d.pendingTargetCommand?.desired ?? null,
-      pendingTargetRetryCount: d.pendingTargetCommand?.retryCount ?? null,
-      pendingTargetNextRetryAtMs: d.pendingTargetCommand?.nextRetryAtMs ?? null,
-      pendingTargetStatus: d.pendingTargetCommand?.status ?? null,
-      storageDecision: hasStorageDecision(d) ? d.storageDecision : null,
-      storageHold: d.storageHold,
-    })), ...plan.storageReleases],
-  );
 }
 
 export type PlanReasonGroup = {
