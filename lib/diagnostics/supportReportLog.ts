@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import type {
-  SupportReportLogLine, SupportReportLogSelection, SupportReportRequest,
+  SupportReportLog, SupportReportLogLine, SupportReportLogSelection, SupportReportRequest,
 } from '../../packages/contracts/src/supportReport';
+import type { LogTailRead } from './logTailStore';
+import { supportReportWindow } from './supportReportHistory';
 
 /**
  * What a day's report about the whole app leaves out of its log: each command
@@ -84,3 +86,33 @@ export function foldSupportReportLog(lines: readonly SupportReportLogLine[]): Su
   /* eslint-enable functional/immutable-data */
   return folded;
 }
+
+/**
+ * The most kept log one report reads, newest first, so the app never builds more
+ * in memory than this. A busy home's day is about 1 MiB, and compressed it fits
+ * the report's size limit with the rest of the evidence.
+ */
+const SUPPORT_REPORT_LOG_BUDGET_BYTES = 2 * 1024 * 1024;
+
+export type SupportReportLogReader = (
+  fromMs: number, toMs: number, maxBytes: number, selection: SupportReportLogSelection,
+) => LogTailRead;
+
+/** The kept log, within the log budget. */
+export const readSupportReportLog = (
+  read: SupportReportLogReader, request: SupportReportRequest, capturedAtMs: number,
+): SupportReportLog => {
+  const { fromMs, toMs } = supportReportWindow(request, capturedAtMs);
+  const selection = supportReportLogSelection(request);
+  let tail: LogTailRead;
+  try {
+    tail = read(fromMs, toMs, SUPPORT_REPORT_LOG_BUDGET_BYTES, selection);
+  } catch {
+    return { state: 'unavailable', reason: 'The kept log could not be read.' };
+  }
+  return {
+    state: 'available', lines: foldSupportReportLog(tail.lines), overflow: tail.overflow,
+    fromMs, toMs, leftOutForSize: tail.leftOut,
+    ...selection,
+  };
+};

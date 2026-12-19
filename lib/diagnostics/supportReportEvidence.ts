@@ -19,8 +19,8 @@ import type { SettingsUiPlanSnapshot } from '../../packages/contracts/src/settin
 import type { PriceSetupRead } from '../../packages/contracts/src/settingsUi/prices';
 import type { SchedulesSnapshot } from '../../packages/contracts/src/schedules';
 import type {
-  SupportReportDeviceEvent, SupportReportDeviceEvents, SupportReportEvidence, SupportReportLog,
-  SupportReportLogSelection, SupportReportRequest, SupportReportSection, SupportReportSubject, SupportReportTrigger,
+  SupportReportDeviceEvent, SupportReportDeviceEvents, SupportReportEvidence,
+  SupportReportRequest, SupportReportSection, SupportReportSubject, SupportReportTrigger,
 } from '../../packages/contracts/src/supportReport';
 import type { CarLinkDiagnostics } from '../ports/carLinkDiagnostics';
 import type { EvChargingCurrentDiagnostics } from '../ports/evChargingCurrentDiagnostics';
@@ -38,8 +38,7 @@ import {
   captureDeviceDiagnosticConfiguration, captureDevicePriceSettings,
   type DeviceDiagnosticConfiguration, type DeviceDiagnosticConfigurationRead,
 } from './deviceDiagnosticConfiguration';
-import type { LogTailRead } from './logTailStore';
-import { foldSupportReportLog, supportReportLogSelection } from './supportReportLog';
+import { readSupportReportLog, type SupportReportLogReader } from './supportReportLog';
 import type { AppMemorySnapshot } from './appMemoryFootprint';
 import { MAIN_HOME_ID } from '../home/homeConfig';
 import type { HomeRuntimeReadPort, HomeRuntimeReading } from '../home/homeRuntimeRead';
@@ -47,6 +46,8 @@ import type { DevicePlan } from '../plan/planTypes';
 import type { PowerSourceChoiceRead } from '../power/powerSource';
 import { selectSupportReportActivity, supportReportWindow } from './supportReportHistory';
 import { SupportReportInputError } from './supportReportInput';
+import type { HomeyInsightsGet } from './homeyInsightsTimeline';
+import { readSupportReportOnOffHistory } from './supportReportOnOffHistory';
 import { LEARNED_RATES_REPORT_TITLE, reportLearnedRates } from './supportReportLearnedRates';
 import { type AppDataSizeReads, reportAppDataSizes } from './supportReportAppData';
 import { reportAreaPowerSource, reportMainPowerSource } from './supportReportPowerSource';
@@ -114,7 +115,7 @@ export type SupportReportReads = AppDataSizeReads & CarLinkReportReads & {
   /** Kept device events about any of `deviceIds` in the window, oldest first; every device without ids. */
   readDeviceEvents(deviceIds: readonly string[] | 'all', fromMs: number, toMs: number): SupportReportDeviceEvent[];
   /** PELS's kept log lines in the window that `selection` keeps (`logTailStore.ts`). */
-  readLogTail(fromMs: number, toMs: number, maxBytes: number, selection: SupportReportLogSelection): LogTailRead;
+  readLogTail: SupportReportLogReader;
   /** Retained passive completed-day evidence; no sampling or refresh. */
   readHeatingShadowDaily(capturedAtMs: number): SupportReportSection | undefined;
   /** The app's memory now: Homey's fresh reading (or the last one, with its age) and V8's. */
@@ -465,27 +466,6 @@ const readDeviceEvents = (
   };
 };
 
-/**
- * The most kept log one report reads, newest first, so the app never builds more
- * in memory than this. A busy home's day is about 1 MiB, and compressed it fits
- * the report's size limit with the rest of the evidence.
- */
-export const SUPPORT_REPORT_LOG_BUDGET_BYTES = 2 * 1024 * 1024;
-
-/** The kept log, within the log budget. */
-const readLog = (
-  host: SupportReportReads, request: SupportReportRequest, capturedAtMs: number,
-): SupportReportLog => {
-  const { fromMs, toMs } = supportReportWindow(request, capturedAtMs);
-  const selection = supportReportLogSelection(request);
-  const read = readOptional(() => host.readLogTail(fromMs, toMs, SUPPORT_REPORT_LOG_BUDGET_BYTES, selection));
-  return read ? {
-    state: 'available', lines: foldSupportReportLog(read.lines), overflow: read.overflow,
-    fromMs, toMs, leftOutForSize: read.leftOut,
-    ...selection,
-  } : { state: 'unavailable', reason: 'The kept log could not be read.' };
-};
-
 const readCarLinkSection = (carLink: CarLinkRead): SectionRead[] => {
   if (carLink.state === 'failed') return [{ state: 'unavailable', reason: 'Current car link is unavailable.' }];
   return carLink.link ? [{ state: 'available', section: reportCarLink(carLink.link) }] : [];
@@ -520,7 +500,11 @@ const readAppDevicesSection = (
 
 /** Captures Homey and existing owner readouts without changing runtime state. */
 export class SupportReportEvidenceSource {
-  constructor(private readonly host: SupportReportReads, private readonly homey: SupportReportHomey) {}
+  constructor(
+    private readonly host: SupportReportReads,
+    private readonly homey: SupportReportHomey,
+    private readonly getInsights: HomeyInsightsGet,
+  ) {}
 
   async capture(
     request: SupportReportRequest, capturedAtMs: number, trigger: SupportReportTrigger = 'owner',
@@ -537,10 +521,11 @@ export class SupportReportEvidenceSource {
       ? readOptional(() => host.getLatestPlanSnapshotForUi()) : area?.plan;
     // Read before the log, which gives up the room these take.
     const heating = readHeatingShadowSection(host, request, capturedAtMs, trigger);
-    const [inventory, installedApps, appMemory] = await Promise.all([
+    const [inventory, installedApps, appMemory, onOffHistory] = await Promise.all([
       inventoryRead,
       readInstalledAppVersionsSection(() => host.readInstalledAppVersions()),
       readAppMemorySection(() => host.readAppMemory()),
+      readSupportReportOnOffHistory(this.getInsights, subject.currentDevice?.id, request, capturedAtMs, trigger),
     ]);
     const priceSettings: PriceOptimizationConfigMapRead = request.subject.kind === 'device_support'
       ? { state: 'unavailable' }
@@ -584,8 +569,8 @@ export class SupportReportEvidenceSource {
           ? 'Retained device activity could not be read.' : 'Retained device activity is available only for Main.',
       },
       deviceEvents: readDeviceEvents(host, request, carLink, capturedAtMs),
-      log: readLog(host, request, capturedAtMs),
-      sections: sectionReads.flatMap((read) => read.state === 'available' ? [read.section] : []),
+      log: readSupportReportLog((...args) => host.readLogTail(...args), request, capturedAtMs),
+      sections: [...sectionReads.flatMap((read) => read.state === 'available' ? [read.section] : []), ...onOffHistory],
       omissions: [
         ...subject.omissions,
         ...sectionReads.flatMap((read) => read.state === 'unavailable' ? [read.reason] : []),
