@@ -3,13 +3,14 @@ import { DeviceControlSettings } from '../../lib/device/deviceControlSettings';
 import {
   DEVICE_POWER_CONTROL_MODES, DEVICE_TARGET_POWER_CONFIGS, DEVICE_CONTROL_PROFILES, NATIVE_EV_WIRING_DEVICES,
 } from '../../lib/utils/settingsKeys';
+import { TimerRegistry } from '../../lib/utils/timerRegistry';
 
 function fixture(entries: [string, unknown][] = []) {
   const values = new Map(entries);
   const settings = new DeviceControlSettings({
     get: (key) => values.get(key) ?? null,
     getKeys: () => [...values.keys()],
-  }, ignoredDeviceJournal);
+  }, ignoredDeviceJournal, new TimerRegistry());
   settings.reload();
   return { settings, values };
 }

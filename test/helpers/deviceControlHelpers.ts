@@ -41,7 +41,7 @@ export function createDeviceControlHelpersForTest(
     return snapshot ? projectObservedState(snapshot) : undefined;
   };
   const targetPowerOwner = new DeviceTargetPowerReachabilityOwner(
-    readTargetPowerConfig, readConfiguration, updateReachability,
+    readTargetPowerConfig, readConfiguration, updateReachability, () => {},
   );
   const targetPower = new TargetPowerCommandLifecycle(stores.store, targetPowerOwner, scheduleSettlement, structuredLog);
   const control = new SteppedDeviceControl(stores.store, stores.reportedStore, {

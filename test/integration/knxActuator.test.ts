@@ -9,6 +9,7 @@ import { emitCapability } from '../helpers/liveFeedSocketHarness';
 import { mockHomeyInstance } from '../mocks/homey';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { TimerRegistry } from '../../lib/utils/timerRegistry';
 
 const logger: Logger = { log: vi.fn(), error: vi.fn(), structuredLog: getLogger('devices') };
 
@@ -34,7 +35,7 @@ test.each([false, true])('requires explicit management when another device is ma
   const owner = new DeviceControlSettings({
     get: (key) => saved.get(key),
     getKeys: () => [...saved.keys()],
-  }, ignoredDeviceJournal);
+  }, ignoredDeviceJournal, new TimerRegistry());
   owner.reload();
   const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
     settings: {

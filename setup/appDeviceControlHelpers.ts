@@ -10,13 +10,15 @@ import { requireDeviceManager, requirePlanService } from './appInit/contextGuard
 /** Bind owner reads, executor lifecycle and pure runtime projection. */
 export const createDeviceControlHelpers = (
   ctx: AppContext,
-  persistReachability: ConstructorParameters<typeof DeviceTargetPowerReachabilityOwner>[2],
+  onReachabilityApplied: (deviceId: string) => void,
   scheduleSettlement: (dueAtMs: number) => void,
 ): DeviceControlHelpers => {
   const structuredLog = getLogger('devices');
   const reachabilityOwner = new DeviceTargetPowerReachabilityOwner(
     (deviceId) => ctx.deviceControlSettings.getDeviceTargetPowerConfig(deviceId),
-    (deviceId) => ctx.deviceConfiguration.get(deviceId), persistReachability,
+    (deviceId) => ctx.deviceConfiguration.get(deviceId),
+    (deviceId, reachability) => ctx.deviceControlSettings.updateTargetPowerReachability(deviceId, reachability).applied,
+    onReachabilityApplied,
   );
   const targetPower = new TargetPowerCommandLifecycle(ctx.steppedCommandStore, reachabilityOwner,
     scheduleSettlement, structuredLog);

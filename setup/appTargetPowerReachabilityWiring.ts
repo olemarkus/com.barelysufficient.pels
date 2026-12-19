@@ -1,7 +1,6 @@
 import type { AppContext } from '../lib/app/appContext';
-import { resolveValidTargetPowerReachability } from '../lib/device/targetPowerReachability';
+import { findNextTargetPowerProbe } from '../lib/device/deviceTargetPowerReachabilityOwner';
 import { normalizeError } from '../lib/utils/errorUtils';
-import { createTargetPowerReachabilityPersistence } from '../lib/device/targetPowerReachabilityPersistence';
 import { resolvePlanService } from './appInit/contextGuards';
 import type { PlanRebuildTrigger } from '../lib/plan/planRebuildTrigger';
 
@@ -22,47 +21,27 @@ export const createTargetPowerReachabilityAppWiring = (
     if (resolved.state !== 'ready') return Promise.resolve();
     return resolved.planService.rebuildPlanFromCache(trigger);
   },
-) => {
-  const updateTargetPowerReachability = createTargetPowerReachabilityPersistence(
-    ctx.timers,
-    ctx.deviceControlSettings,
-    (deviceId) => {
-      ctx.snapshotHelpers.scheduleTargetPowerProbe();
-      void rebuildOwningHomePlanForDevice(deviceId, 'target_power_reachability_updated')
-        .catch((error: unknown) => ctx.getStructuredLogger('devices').error({
-          event: 'target_power_reachability_rebuild_failed', deviceId, err: normalizeError(error),
-        }));
-    },
-  );
-
-  return {
-    snapshotDeps: {
-      reconcileTargetPowerReachability: (snapshot: Parameters<
-        AppContext['deviceControlHelpers']['reconcileTargetPowerReachability']
-      >[0], nowMs: number) => ctx.deviceControlHelpers.reconcileTargetPowerReachability(snapshot, nowMs),
-      getNextTargetPowerProbe: () => {
-      // This probe is scoped by resolved configuration and per-device settings;
-      // it does not need a DeviceReads inventory scan.
-        const targetPowerConfigs = Object.entries(ctx.deviceControlSettings.deviceTargetPowerConfigs);
-        if (targetPowerConfigs.length === 0) return undefined;
-        const eligibleDeviceIds = new Set(ctx.deviceConfiguration.ids()
-          .filter((deviceId) => ctx.resolveManagedState(deviceId) && ctx.isCapacityControlEnabled(deviceId)));
-        const dueProbes = targetPowerConfigs.flatMap(([deviceId, config]) => {
-          if (!eligibleDeviceIds.has(deviceId)) return [];
-          const dueAtMs = resolveValidTargetPowerReachability(config)?.nextProbeAtMs;
-          return dueAtMs === undefined ? [] : [{ deviceId, dueAtMs }];
-        });
-        return dueProbes.length === 0
-          ? undefined
-          : dueProbes.reduce((earliest, candidate) => (
-            candidate.dueAtMs < earliest.dueAtMs ? candidate : earliest
-          ));
-      },
-      rebuildOwningHomePlanForDevice,
-      hasPendingTargetPowerProbe: (): boolean => (
-        ctx.deviceControlHelpers.hasPendingTargetPowerProbe()
-      ),
-    },
-    updateTargetPowerReachability,
-  };
-};
+) => ({
+  snapshotDeps: {
+    reconcileTargetPowerReachability: (snapshot: Parameters<
+      AppContext['deviceControlHelpers']['reconcileTargetPowerReachability']
+    >[0], nowMs: number) => ctx.deviceControlHelpers.reconcileTargetPowerReachability(snapshot, nowMs),
+    getNextTargetPowerProbe: () => findNextTargetPowerProbe(
+      ctx.deviceControlSettings.deviceTargetPowerConfigs,
+      ctx.deviceConfiguration,
+      (deviceId) => ctx.resolveManagedState(deviceId),
+      (deviceId) => ctx.isCapacityControlEnabled(deviceId),
+    ),
+    rebuildOwningHomePlanForDevice,
+    hasPendingTargetPowerProbe: (): boolean => (
+      ctx.deviceControlHelpers.hasPendingTargetPowerProbe()
+    ),
+  },
+  onTargetPowerReachabilityApplied: (deviceId: string): void => {
+    ctx.snapshotHelpers.scheduleTargetPowerProbe();
+    void rebuildOwningHomePlanForDevice(deviceId, 'target_power_reachability_updated')
+      .catch((error: unknown) => ctx.getStructuredLogger('devices').error({
+        event: 'target_power_reachability_rebuild_failed', deviceId, err: normalizeError(error),
+      }));
+  },
+});

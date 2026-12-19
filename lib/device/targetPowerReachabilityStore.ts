@@ -3,6 +3,7 @@ import { getComponentLogger } from '../logging/logger';
 import { isAbsentSetting } from '../utils/settingsKeyList';
 import { DEVICE_TARGET_POWER_REACHABILITY } from '../utils/settingsKeys';
 import { normalizeCompleteTargetPowerReachabilityByDevice } from '../utils/targetPowerConfig';
+import type { TimerRegistry } from '../utils/timerRegistry';
 import type { SetupSettingsPort } from './deviceSetupSettings';
 import {
   resolveSavedTargetPowerReachability,
@@ -32,14 +33,27 @@ export type TargetPowerReachabilityResolution = {
 
 const logger = getComponentLogger('devices');
 
+const PERSISTENCE_RETRY_MS = 60 * 1000;
+const PERSISTENCE_RETRY_TIMER = 'targetPowerReachabilityPersistence';
+
 /**
  * The runtime-owned `device_target_power_reachability` map: EV probe evidence
  * by charger, for that charger's saved `device_target_power_configs` entry.
  * This store is the key's only reader and writer; `DeviceControlSettings`
  * constructs it and holds the evidence joined into each charger's config.
+ * Evidence it could not write stays pending, and every minute the store hands
+ * it back to `reapply`, which resolves it against the held config again and
+ * writes it or discards it.
  */
 export class TargetPowerReachabilityStore {
-  constructor(private readonly settings: SetupSettingsPort) {}
+  private readonly pending = new Map<string, TargetPowerReachabilityState>();
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    private readonly settings: SetupSettingsPort,
+    private readonly timers: TimerRegistry,
+    private readonly reapply: (deviceId: string, reachability: TargetPowerReachabilityState) => void,
+  ) {}
 
   /**
    * Join the saved evidence into freshly read configs. Evidence already held
@@ -76,9 +90,43 @@ export class TargetPowerReachabilityStore {
   /**
    * Merge one charger's resolved reachability into a fresh read of the saved
    * map, so another charger's evidence is never lost. A map that cannot be
-   * read is not written over: the write is `unavailable` and the caller retries.
+   * read is not written over: the write is `unavailable`, and the store keeps
+   * the evidence pending and retries it every minute until a write answers.
    */
   write(deviceId: string, reachability: TargetPowerReachabilityState): TargetPowerReachabilityPersistenceResult {
+    const result = this.writeOnce(deviceId, reachability);
+    if (result === 'unavailable') {
+      this.pending.set(deviceId, reachability);
+      this.scheduleRetry();
+    } else {
+      this.pending.delete(deviceId);
+    }
+    return result;
+  }
+
+  /** Drop pending evidence that no longer fits the device's held config. */
+  discard(deviceId: string): void {
+    this.pending.delete(deviceId);
+  }
+
+  private scheduleRetry(): void {
+    if (this.retryTimer || this.pending.size === 0) return;
+    const timer = setTimeout(() => {
+      if (this.retryTimer !== timer) return;
+      this.timers.clear(PERSISTENCE_RETRY_TIMER);
+      this.retryTimer = undefined;
+      // A copy: each reapply writes again and may re-queue its device.
+      const pending = Array.from(this.pending);
+      for (const [deviceId, reachability] of pending) this.reapply(deviceId, reachability);
+      this.scheduleRetry();
+    }, PERSISTENCE_RETRY_MS);
+    this.retryTimer = this.timers.registerTimeout(PERSISTENCE_RETRY_TIMER, timer);
+  }
+
+  private writeOnce(
+    deviceId: string,
+    reachability: TargetPowerReachabilityState,
+  ): TargetPowerReachabilityPersistenceResult {
     let saved: Record<string, TargetPowerReachabilityState> | undefined;
     try {
       saved = this.read();

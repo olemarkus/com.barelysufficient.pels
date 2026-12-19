@@ -149,7 +149,13 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   protected capacityFollowMonthPeak = false;
   public readonly gridTariffOwner = createGridTariffOwner(this.homey.settings);
   public readonly capacitySettingsStore = createMainCapacityStore(this, this.gridTariffOwner);
-  public readonly deviceControlSettings = createDeviceSettings(this.homey.settings, () => this.getUserdataDatabase());
+  // Declared before every field that arms a timer. It depends on nothing, and
+  // a field initializer that reaches it must run after this line — TypeScript
+  // rejects the forward read rather than handing over an `undefined` registry.
+  public readonly timers = new TimerRegistry();
+  public readonly deviceControlSettings = createDeviceSettings(
+    this.homey.settings, () => this.getUserdataDatabase(), this.timers,
+  );
   public readonly batteryManaged = new BatteryManagedSettings(this.homey.settings);
   public readonly homeModeCatalog = createHomeModeCatalog(
     MAIN_HOME_ID,
@@ -258,10 +264,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   protected overheadToken?: Homey.FlowToken;
   public lastNotifiedOperatingMode = 'Home';
   private readonly settingsRepository = new SettingsRepository(this.homey);
-  // Declared before every field that arms a timer. It depends on nothing, and
-  // a field initializer that reaches it must run after this line — TypeScript
-  // rejects the forward read rather than handing over an `undefined` registry.
-  public readonly timers = new TimerRegistry();
   /** When the main home re-reads its capacity block and whether the read rebuilds (`lib/power`). */
   protected readonly capacitySettingsReloader = createCapacitySettingsReloader({
     store: this.capacitySettingsStore,
@@ -531,7 +533,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
    */
   public readonly controlContests = this.steppedStores.controlContests;
   public readonly deviceControlHelpers = createDeviceControlHelpers(
-    this, this.targetPowerReachabilityWiring.updateTargetPowerReachability,
+    this, this.targetPowerReachabilityWiring.onTargetPowerReachabilityApplied,
     (dueAtMs) => this.snapshotHelpers.scheduleTargetPowerProbeSettlement(dueAtMs),
   );
   public readonly flowBacked = createFlowBackedDeviceState(this.homey, this.deviceControlSettings, {

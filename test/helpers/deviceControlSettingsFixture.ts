@@ -15,6 +15,7 @@ import {
   LAST_RESORT_DEVICES,
   TEMPERATURE_CONTROL_DISABLED_DEVICES,
 } from '../../lib/utils/settingsKeys';
+import { TimerRegistry } from '../../lib/utils/timerRegistry';
 
 type DeviceControlSettingsFixture = {
   controllableDevices?: Record<string, boolean>;
@@ -53,7 +54,7 @@ export const deviceControlSettingsFixture = (maps: DeviceControlSettingsFixture 
   const settings = new DeviceControlSettings({
     get: (key) => values.get(key) ?? null,
     getKeys: () => [...values.keys()],
-  }, ignoredDeviceJournal);
+  }, ignoredDeviceJournal, new TimerRegistry());
   settings.reload();
   return settings;
 };

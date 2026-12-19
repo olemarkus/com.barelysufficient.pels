@@ -1,6 +1,6 @@
 import { onTestFinished } from 'vitest';
 import { buildTargetPowerReachabilityState } from '../../lib/device/targetPowerReachability';
-import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
+import { findNextTargetPowerProbe } from '../../lib/device/deviceTargetPowerReachabilityOwner';
 import { ignoredDeviceJournal } from '../helpers/deviceJournalStub';
 import { DEVICE_TARGET_POWER_CONFIGS, DEVICE_TARGET_POWER_REACHABILITY } from '../../lib/utils/settingsKeys';
 import { DeviceControlSettings } from '../../lib/device/deviceControlSettings';
@@ -63,7 +63,9 @@ const settingsStore = (initial: Record<string, unknown> = {}) => {
 const LISTED_KEYS = [DEVICE_TARGET_POWER_CONFIGS, DEVICE_TARGET_POWER_REACHABILITY];
 
 const ownerOver = (store: ReturnType<typeof settingsStore>): DeviceControlSettings => {
-  const owner = new DeviceControlSettings(store, ignoredDeviceJournal);
+  const timers = new TimerRegistry();
+  onTestFinished(() => timers.clearAll());
+  const owner = new DeviceControlSettings(store, ignoredDeviceJournal, timers);
   owner.reload();
   return owner;
 };
@@ -188,87 +190,83 @@ describe('target-power reachability persistence', () => {
     expect(store.set).toHaveBeenCalledWith(DEVICE_TARGET_POWER_REACHABILITY, { charger: next });
   });
 
-  it('applies learned reachability immediately and retries unavailable persistence', async () => {
+  it('holds learned reachability immediately and retries unavailable persistence every minute', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000);
     const store = settingsStore();
-    const deviceControlSettings = ownerOver(store);
+    const owner = ownerOver(store);
     store.keys = LISTED_KEYS;
+    const reachability = chargerReachability();
+
+    expect(owner.updateTargetPowerReachability('charger', reachability))
+      .toEqual({ applied: true, persistence: 'unavailable' });
+    expect(owner.getDeviceTargetPowerConfig('charger')?.reachability).toEqual(reachability);
+    expect(store.set).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(store.set).not.toHaveBeenCalled();
+
+    store.values.set(DEVICE_TARGET_POWER_REACHABILITY, {});
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(store.set).toHaveBeenCalledWith(DEVICE_TARGET_POWER_REACHABILITY, {
+      charger: reachability,
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(store.set).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a pending write once the config no longer accepts the evidence', async () => {
+    vi.useFakeTimers();
+    const store = settingsStore();
+    const owner = ownerOver(store);
+    store.keys = LISTED_KEYS;
+    expect(owner.updateTargetPowerReachability('charger', chargerReachability()).persistence).toBe('unavailable');
+
+    store.values.set(DEVICE_TARGET_POWER_CONFIGS, { charger: { ...baseConfigs.charger, max: 5_750 } });
+    owner.reload();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    // The evidence would fit again, but the retry that found it unfit dropped it.
+    store.values.set(DEVICE_TARGET_POWER_CONFIGS, baseConfigs);
+    owner.reload();
+    store.values.set(DEVICE_TARGET_POWER_REACHABILITY, {});
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(store.set).not.toHaveBeenCalled();
+  });
+
+  it('schedules the next probe and rebuilds the owning plan when reachability is applied', () => {
     const scheduleTargetPowerProbe = vi.fn();
-    const timers = new TimerRegistry();
     const ctx = {
-      deviceControlSettings,
-      timers,
-      snapshotHelpers: {
-        scheduleTargetPowerProbe,
-      },
-      deviceControlHelpers: {
-        reconcileTargetPowerReachability: vi.fn(),
-        hasPendingTargetPowerProbe: vi.fn(() => false),
-      },
+      snapshotHelpers: { scheduleTargetPowerProbe },
     } as unknown as AppContext;
     const rebuildOwningHomePlanForDevice = vi.fn().mockResolvedValue(undefined);
     const wiring = createTargetPowerReachabilityAppWiring(ctx, rebuildOwningHomePlanForDevice);
-    const reachability = chargerReachability();
 
-    expect(wiring.updateTargetPowerReachability('charger', reachability)).toBe(true);
-    expect(deviceControlSettings.getDeviceTargetPowerConfig('charger')?.reachability).toEqual(reachability);
+    wiring.onTargetPowerReachabilityApplied('charger');
     expect(scheduleTargetPowerProbe).toHaveBeenCalledTimes(1);
     expect(rebuildOwningHomePlanForDevice).toHaveBeenCalledWith(
       'charger',
       'target_power_reachability_updated',
     );
-    expect(store.set).not.toHaveBeenCalled();
-
-    store.values.set(DEVICE_TARGET_POWER_REACHABILITY, {});
-    await vi.advanceTimersByTimeAsync(60_000);
-
-    expect(store.set).toHaveBeenCalledWith(DEVICE_TARGET_POWER_REACHABILITY, {
-      charger: reachability,
-    });
-    // The retry writes what is already held; it does not apply it again.
-    expect(scheduleTargetPowerProbe).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(60_000);
-    expect(store.set).toHaveBeenCalledTimes(1);
-    timers.clearAll();
   });
 
-  it('schedules retries only for present managed devices', () => {
+  it('finds the next probe only for present managed devices', () => {
     const reachability = buildTargetPowerReachabilityState({
       config: baseConfigs.charger,
       maxReachedPowerW: 5_750,
       probeFailureCount: 1,
       nextProbeAtMs: 901_000,
     });
-    let snapshots: Array<{ id: string }> = [];
+    let presentIds: string[] = [];
     let managed = true;
-    const ctx = {
-      deviceControlSettings: deviceControlSettingsFixture({
-        deviceTargetPowerConfigs: { charger: { ...baseConfigs.charger, reachability } },
-      }),
-      deviceManager: { getSnapshot: () => snapshots },
-      deviceConfiguration: { ids: () => snapshots.map(({ id }) => id) },
-      // The probe scheduler asks an identity/config question, so it reads
-      // descriptors; same devices, narrower declared surface.
-      getDeviceDescriptors: () => snapshots,
-      resolveManagedState: () => managed,
-      isCapacityControlEnabled: () => true,
-      timers: new TimerRegistry(),
-      snapshotHelpers: { scheduleTargetPowerProbe: vi.fn() },
-      deviceControlHelpers: {
-        reconcileTargetPowerReachability: vi.fn(),
-        hasPendingTargetPowerProbe: vi.fn(() => false),
-      },
-    } as unknown as AppContext;
-    const wiring = createTargetPowerReachabilityAppWiring(ctx, vi.fn().mockResolvedValue(undefined));
+    const configs = { charger: { ...baseConfigs.charger, reachability } };
+    const configuration = { ids: () => presentIds };
+    const next = () => findNextTargetPowerProbe(configs, configuration, () => managed, () => true);
 
-    expect(wiring.snapshotDeps.getNextTargetPowerProbe()).toBeUndefined();
-    snapshots = [{ id: 'charger' }];
-    expect(wiring.snapshotDeps.getNextTargetPowerProbe()).toEqual({
-      deviceId: 'charger',
-      dueAtMs: 901_000,
-    });
+    expect(next()).toBeUndefined();
+    presentIds = ['charger'];
+    expect(next()).toEqual({ deviceId: 'charger', dueAtMs: 901_000 });
     managed = false;
-    expect(wiring.snapshotDeps.getNextTargetPowerProbe()).toBeUndefined();
+    expect(next()).toBeUndefined();
   });
 });

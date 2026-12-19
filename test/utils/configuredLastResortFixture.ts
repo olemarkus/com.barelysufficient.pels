@@ -2,6 +2,7 @@ import { ignoredDeviceJournal } from '../helpers/deviceJournalStub';
 import { DeviceControlSettings } from '../../lib/device/deviceControlSettings';
 import type { ConfiguredLastResortDevices } from '../../lib/ports/configuredLastResortDevices';
 import type { SettingsPort } from '../../lib/ports/homeyRuntime';
+import { TimerRegistry } from '../../lib/utils/timerRegistry';
 
 /**
  * The device-control owner over the same settings store, loaded the way the
@@ -10,7 +11,7 @@ import type { SettingsPort } from '../../lib/ports/homeyRuntime';
 export function configuredLastResortFrom(
   settings: Pick<SettingsPort, 'get' | 'getKeys'>,
 ): ConfiguredLastResortDevices {
-  const owner = new DeviceControlSettings(settings, ignoredDeviceJournal);
+  const owner = new DeviceControlSettings(settings, ignoredDeviceJournal, new TimerRegistry());
   try {
     owner.reload();
   } catch {

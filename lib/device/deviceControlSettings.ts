@@ -47,6 +47,7 @@ import type {
   TargetPowerConfigWithReachability,
 } from './targetPowerReachability';
 import { TargetPowerReachabilityStore, type TargetPowerReachabilityApplyResult } from './targetPowerReachabilityStore';
+import type { TimerRegistry } from '../utils/timerRegistry';
 import {
   isDeviceStartPolicyMap,
   type DeviceStartPolicy,
@@ -217,10 +218,12 @@ export class DeviceControlSettings {
   private readonly powerLimitSettings: DevicePowerLimitSettings;
   private readonly reachabilityStore: TargetPowerReachabilityStore;
 
-  constructor(private readonly settings: SetupSettingsPort, journal: DeviceJournal) {
+  constructor(private readonly settings: SetupSettingsPort, journal: DeviceJournal, timers: TimerRegistry) {
     this.binarySwitchSettings = new DeviceBinarySwitchSettings(settings);
     this.powerLimitSettings = new DevicePowerLimitSettings(settings, journal);
-    this.reachabilityStore = new TargetPowerReachabilityStore(settings);
+    this.reachabilityStore = new TargetPowerReachabilityStore(settings, timers, (deviceId, reachability) => {
+      this.updateTargetPowerReachability(deviceId, reachability);
+    });
   }
 
   /** Release the setup choices of devices Homey no longer lists. */
@@ -388,7 +391,8 @@ export class DeviceControlSettings {
    * candidate config, then write it into the saved map. The held config takes
    * it first: operational convergence is independent of Homey settings
    * availability. `applied` is false when the held reachability already says
-   * the same.
+   * the same. Reachability that no longer fits the config is not held, and the
+   * store drops any write still pending for the device.
    */
   updateTargetPowerReachability(
     deviceId: string,
@@ -396,7 +400,10 @@ export class DeviceControlSettings {
   ): TargetPowerReachabilityApplyResult {
     const config = this.maps.targetPowerConfigs.configs[deviceId];
     const resolution = config && this.reachabilityStore.resolve(config, reachability);
-    if (!config || !resolution) return { applied: false, persistence: 'invalid' };
+    if (!config || !resolution) {
+      this.reachabilityStore.discard(deviceId);
+      return { applied: false, persistence: 'invalid' };
+    }
     if (resolution.changed) {
       this.maps = {
         ...this.maps,

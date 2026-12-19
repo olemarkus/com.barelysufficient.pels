@@ -13,6 +13,7 @@ import { emitCapability, emitDeviceUpdate } from '../helpers/liveFeedSocketHarne
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
+import { TimerRegistry } from '../../lib/utils/timerRegistry';
 
 const ID = 'spa';
 const HEATING = 'onoff.heating';
@@ -45,7 +46,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(BASE);
   mockHomeyInstance.settings.set(MANAGED_DEVICES, { [ID]: true });
-  settings = new DeviceControlSettings(mockHomeyInstance.settings, ignoredDeviceJournal);
+  settings = new DeviceControlSettings(mockHomeyInstance.settings, ignoredDeviceJournal, new TimerRegistry());
   lastResortDevices = {};
   transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, {
     log: vi.fn(), error: vi.fn(), structuredLog: getLogger('test/configured-binary-switch'),
