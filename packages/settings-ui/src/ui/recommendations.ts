@@ -1,7 +1,7 @@
 import {
   chargingRecommendationStatus, currentChargingAdvice, loadChargingRecommendations, withoutUnroutedReportBack,
 } from './chargingRecommendationRead.ts';
-import { registerOverviewRecommendationDismissals } from './overviewControlWarnings.ts';
+import { registerRecommendationDismissals } from './recommendationDismissalOwner.ts';
 import { type SettingsUiRecommendationCar } from '../../../contracts/src/settingsUi/carLink.ts';
 import {
   SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, SETTINGS_UI_PRICES_PATH,
@@ -52,6 +52,7 @@ import {
 import {
   loadOutdoorSensorFacts, readOutdoorSensorRecommendations, readOutdoorSensorRecommendationStatus,
 } from './outdoorSensorRecommendation.ts';
+import { readChargingBreaksRecommendations } from './chargingBreaksRecommendation.ts';
 
 export { SETUP_RECOMMENDATION_DISMISSALS };
 
@@ -169,6 +170,7 @@ const resolveCurrentRecommendations = (
       state.nativeWiringMap,
       evSocReporters,
     ), chargingAdvice),
+    ...readChargingBreaksRecommendations(managed),
     ...resolveDeviceSettingRecommendations(),
     ...resolveIgnoredPowerUsageFlowRecommendations(readIgnoredPowerUsageFlows()),
     ...readOutdoorSensorRecommendations(),
@@ -289,10 +291,10 @@ const runRecommendationAction = (recommendation: SetupRecommendation): void => {
 };
 
 const writeDismissal = async (recommendation: SetupRecommendation, dismissed: boolean): Promise<void> => {
+  // A write compares against the stored acknowledgements, so it waits for them.
+  if (!hasLoadedDismissals(dismissalRead)) await loadRecommendationDismissals();
   if (!hasLoadedDismissals(dismissalRead)) return;
-  const { id } = recommendation;
-  const version = dismissed ? recommendation.version : null;
-  const generation = loadGeneration;
+  const { id } = recommendation, version = dismissed ? recommendation.version : null, generation = loadGeneration;
   try {
     const result = await callApi<unknown>('POST', SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, {
       id, version, expectedVersion: dismissalRead.dismissals[id] ?? null,
@@ -523,7 +525,7 @@ export const initRecommendationSurfaces = (
   navigation: RecommendationNavigation, retrySetupPath: () => Promise<void>,
 ): void => {
   navigationRead = { state: 'resolved', navigation, retrySetupPath };
-  registerOverviewRecommendationDismissals({
+  registerRecommendationDismissals({
     read: (recommendation) => {
       if (dismissalRead.state === 'loading') return 'loading';
       if (!hasLoadedDismissals(dismissalRead)) return 'unavailable';

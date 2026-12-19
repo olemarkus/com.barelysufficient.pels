@@ -37,6 +37,7 @@ import { resolveBatteryManagedHint, BATTERY_WATCH_MANAGED_HINT } from './deviceD
 import {
   FINISH_CHARGING_SETUP, VEHICLE_CHARGING_SETUP_HINT, vehicleChargingConsentMissing,
 } from './chargingSetupFacts.ts';
+import { readSetupChargingBreaks } from './setupChargingBreaks.ts';
 
 export type SolarSetupAction = {
   label: string;
@@ -295,6 +296,7 @@ export const readSetupDeviceChoices = (devices: SettingsUiDeviceListItem[]): Set
         managed: manageability.isManaged,
         disabled: !state.initialLoadComplete || !manageability.canManage || setupSavePending(),
         hint: setupDeviceHint(device, manageability),
+        chargingBreaks: readSetupChargingBreaks(device, manageability.canManage),
       }];
     }) };
 };

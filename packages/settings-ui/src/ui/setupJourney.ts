@@ -39,6 +39,7 @@ import {
   REVIEW_DEVICE_NO_JOB, SetupJourneyHeader, SetupReview, type SetupReviewDevice, type SetupJourneyHeaderProps,
 } from './views/SetupJourney.tsx';
 import { renderDevices } from './devices.ts';
+import { CHARGING_BREAKS_FACTS_UPDATED, loadChargingBreaksFacts } from './chargingBreaksRecommendation.ts';
 import { refreshDevicesForUi } from './uiRefreshTasks.ts';
 import { setEditingMode } from './modes.ts';
 import { chargingPriorityGroup, orderModePriorityDevices, rankDisplayedModePriorities } from './modePriorityDisplay.ts';
@@ -502,6 +503,7 @@ export const initSetupJourney = (): void => {
       selectHomeScope(MAIN_HOME_ID);
       window.scrollTo(0, 0);
       if (step === 'goals' || step === 'review') void loadSetupBatteryPlans();
+      if (step === 'devices') void loadChargingBreaksFacts();
     } else {
       simulationExitOffered = false;
       acknowledgeSetupSaveFailures();
@@ -518,6 +520,13 @@ export const initSetupJourney = (): void => {
     if (currentStep() === 'hardCap') paintJourney();
   });
   document.addEventListener('pels:recommendations-updated', paintJourney);
+  // Whether a charger's card offers "Avoid charging breaks" follows the prices.
+  document.addEventListener('prices-updated', () => {
+    if (currentStep() === 'devices') void loadChargingBreaksFacts();
+  });
+  document.addEventListener(CHARGING_BREAKS_FACTS_UPDATED, () => {
+    if (currentStep() === 'devices') renderDevices(state.latestDevices);
+  });
   document.addEventListener('modes-loaded', () => { notifySetupPathChange(); paintJourney(); });
   document.addEventListener('devices-updated', () => {
     void retrySetupBatteryPlans();
@@ -555,4 +564,5 @@ export const initSetupJourney = (): void => {
   });
   // Direct links into the review also need the accepted limits/provenance.
   if (currentSetupJourney()) void loadCapacitySettings().then(paintJourney);
+  if (currentSetupJourney() === 'devices') void loadChargingBreaksFacts();
 };

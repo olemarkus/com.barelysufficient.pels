@@ -7,6 +7,9 @@ import {
   createGuidedSetupActions, renderGuidedDeviceChoices, readSetupDeviceChoices, retrySetupDeviceReads,
 } from './setupDevices.ts';
 import { renderSetupGoals } from './setupGoalsRender.ts';
+import {
+  changeSetupChargingBreaks, setManagedWithChargingBreaks, settleSetupChargingBreaks,
+} from './setupChargingBreaks.ts';
 import { notifySetupPathChange } from './setupPathFacts.ts';
 import { dispatchOpenDeviceDetail } from './cardActivation.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
@@ -402,13 +405,19 @@ const buildDeviceClassCard = (group: DeviceGroup): HTMLElement => {
 
 const renderSetupDevices = (devices: SettingsUiDeviceListItem[], target: HTMLElement, setupAvailable: boolean) => {
   if (!target.querySelector('.setup-journey__devices')) target.replaceChildren();
+  settleSetupChargingBreaks(() => renderDevices(state.latestDevices));
   render(SetupDevicePicker({
     choices: readSetupDeviceChoices(devices),
     deviceSetupAvailable: setupAvailable,
     onManaged: (id, value) => {
-      void trackSetupSave(`managed:${id}`, () => buildManagedToggleHandler(id)(value))
+      void trackSetupSave(`managed:${id}`, () => setManagedWithChargingBreaks(id, value, buildManagedToggleHandler(id)))
         .catch((error) => showToastError(error, 'Could not save the device.'))
         .finally(() => { renderDevices(state.latestDevices); notifySetupPathChange(); });
+    },
+    onChargingBreaks: (id, value) => {
+      void trackSetupSave(`charging-breaks:${id}`, () => changeSetupChargingBreaks(id, value))
+        .catch((error) => showToastError(error, 'Failed to save charging session settings.'))
+        .finally(() => { renderDevices(state.latestDevices); });
     },
     onOpen: dispatchOpenDeviceDetail,
     onRetry: retrySetupDeviceReads,

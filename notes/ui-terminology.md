@@ -843,6 +843,24 @@ still apply. The docs explain that a planned task keeps its schedule until its g
 ready-by time changes; the hint stays short. Changing the setting does not re-plan a saved task, so a
 run of setting changes cannot churn its schedule. A saved opt-in remains visible on a managed charger
 while Smart task eligibility is unavailable.
+An absent entry stays off. On 15-minute prices that differ (the newest published period is
+15 minutes and the series is not flat), setup's device step shows the same switch on a charger's card
+with the first two sentences of the Charging card's hint. For a charger not yet managed that its card
+can manage, it starts on and adds `Saved when you turn on Managed by PELS.` Once the charger is
+managed, from its card or any other path such as its device page, the choice the card showed is saved
+through the Charging card's write, and the card keeps showing that choice until the save lands.
+Switched off, nothing is saved and the recommendation below still appears afterwards (owner ruling
+2026-12-19). That unsaved choice lasts the browser tab, so a reload during setup keeps it. A charger
+whose card cannot manage it gets no unsaved choice. A charger with a saved entry, managed or not, shows
+its saved state there without the note and saves on change. For a managed charger the Charging card
+offers it on and where it was never chosen, Setup & recommendations shows
+`Avoid charging breaks for {charger}` with `Charges in one go where possible. On 15-minute prices, each
+break can make the car heat its battery again.` and `Review device`, which opens the charger with the
+switch focused (`chargingBreaksRecommendation.ts`). Advice never changes the setting; dismissal is
+retained. Switching a saved opt-in off, on the device page or in setup, dismisses the card, so it does
+not come back (owner ruling 2026-12-19). The dismissal waits for the stored acknowledgements to load;
+when it cannot be saved, the opt-in stays on and the switch returns to on. Neither appears on hourly or
+flat prices, without prices, or before the setting has been read.
 When PELS can derive usable power levels from the integration, **Control model**
 offers **Automatic** and **Manual**. Automatic says `PELS determines the power
 levels from your charger’s settings.` and shows **Charging range**; a non-charger
