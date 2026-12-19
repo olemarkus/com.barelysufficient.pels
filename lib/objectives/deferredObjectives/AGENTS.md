@@ -74,7 +74,11 @@ Energy checkpoints carry goal identity and the last credited boundary. A target 
 
 ## Goal and device-plan ownership
 
-The accepted user repository owns commands and revisions. The preparation producer
+The accepted user repository owns commands and revisions. `UserGoalAuthorityOwner`
+answers which repository that is: the userdata store once the import of the old
+settings source completes, and unavailable until then, retrying on the lifecycle
+tick. It also holds the preparation producer, which exists only beside the
+userdata store. The preparation producer
 owns scheduled occurrence goals and their start conditions. Each goal has a
 half-open window, independently assessed completion and a separate report. A mode
 schedule consumes its occurrence and runs its configured action on its own clock.

@@ -120,7 +120,7 @@ describe('user goal cutover', () => {
     writeLegacyObjective(h.settings, 'heater', legacy);
     db.exec(`CREATE TRIGGER reject_goal_authority BEFORE INSERT ON meta WHEN NEW.key = '${mark}'
       BEGIN SELECT RAISE(ABORT, 'authority mark failed'); END;`);
-    expect(resolve()).toEqual({ kind: 'unavailable' });
+    expect(resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
     expect(readMark()).toBeUndefined();
     expect(createUserGoalStore(db).read('heater')).toEqual({ kind: 'absent' });
     expect(db.rollbacks()).toBe(1);
@@ -134,11 +134,11 @@ describe('user goal cutover', () => {
     writeLegacyObjective(h.settings, 'heater', legacy);
     h.settings.set.mockClear();
     first.db.exec("INSERT INTO mode_preparation_chain (id, state) VALUES (1, '{}')");
-    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'source_unavailable' });
     expect(first.readMark()).toBeUndefined();
     first.db.exec('DELETE FROM mode_preparation_chain');
     h.settings.getKeys.mockReturnValueOnce([`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}other`]);
-    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'source_unavailable' });
     expect(first.readMark()).toBeUndefined();
     expect(h.settings.set).not.toHaveBeenCalled();
     expect(h.settings.unset).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe('user goal cutover', () => {
     const first = h.open();
     writeLegacyObjective(h.settings, 'heater', legacy);
     h.settings.getKeys.mockClear();
-    expect(first.resolve(now)).toEqual({ kind: 'unavailable' });
+    expect(first.resolve(now)).toMatchObject({ kind: 'unavailable', reason: 'clock_unavailable' });
     expect(first.readMark()).toBeUndefined();
     expect(h.settings.getKeys).not.toHaveBeenCalled();
     expect(readExpected(requireGoals(first.resolve()), 'heater').entry).toMatchObject({ targetTemperatureC: 22 });
@@ -162,7 +162,7 @@ describe('user goal cutover', () => {
     writeLegacyObjective(h.settings, 'heater', legacy);
     h.settings.set.mockClear();
     h.settings.getKeys.mockReturnValueOnce([`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater`]).mockReturnValueOnce([]);
-    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'source_changed' });
     expect(first.readMark()).toBeUndefined();
     expect(createUserGoalStore(first.db).read('heater')).toEqual({ kind: 'absent' });
     expect(first.db.rollbacks()).toBe(1);
@@ -174,14 +174,15 @@ describe('user goal cutover', () => {
   it('refuses authority with an unreadable mark, closed store or missing canonical table', () => {
     const h = fixture();
     const first = h.open();
-    expect(resolveUserGoalAuthority(undefined, h.settings, first.preparation, NOW)).toEqual({ kind: 'unavailable' });
+    expect(resolveUserGoalAuthority(undefined, h.settings, first.preparation, NOW))
+      .toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
     first.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(mark, 'unrecognized');
-    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
     first.db.prepare('UPDATE meta SET value = ? WHERE key = ?').run('sqlite-v1', mark);
-    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
     expect(first.db.prepare("SELECT name FROM sqlite_schema WHERE name = 'user_goals'").get()).toBeUndefined();
     first.db.close();
-    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
   });
 
   it.each(['missing', 'truncated', 'corrupt'])('stays unavailable after a %s canonical database across multiple boots', (damage) => {
@@ -196,7 +197,7 @@ describe('user goal cutover', () => {
     for (const _boot of [1, 2]) {
       const replacement = h.open();
       expect(replacement.db.continuity).toBe('unavailable');
-      expect(replacement.resolve()).toEqual({ kind: 'unavailable' });
+      expect(replacement.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
       expect(replacement.readMark()).toBeUndefined();
       replacement.db.close();
     }
@@ -214,7 +215,7 @@ describe('user goal cutover', () => {
     unrelated.db.close();
     fs.copyFileSync(unrelated.db.location, location);
     const reopened = h.open();
-    expect(reopened.resolve()).toEqual({ kind: 'unavailable' });
+    expect(reopened.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
     expect(reopened.readMark()).toEqual(marked ? { value: 'sqlite-v1' } : undefined);
   });
 
@@ -242,7 +243,7 @@ describe('user goal cutover', () => {
       writeLegacyObjective(h.settings, 'heater', legacy);
       const first = h.open();
       expect(first.db.continuity).toBe('pending');
-      expect(first.resolve()).toEqual({ kind: 'unavailable' });
+      expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
       expect(first.db.rollbacks()).toBe(0);
       expect(first.db.prepare("SELECT name FROM sqlite_schema WHERE name = 'user_goals'").get()).toBeUndefined();
       expect(first.readMark()).toBeUndefined();
@@ -281,9 +282,9 @@ describe('user goal cutover', () => {
     fs.mkdirSync(`${location}.continuity.tmp`);
     const first = h.open();
     first.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(mark, 'sqlite-v1');
-    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
     first.db.close();
-    expect(first.resolve()).toEqual({ kind: 'unavailable' });
+    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
   });
 
   it.each(['missing', 'different pending identity'])(
@@ -298,7 +299,7 @@ describe('user goal cutover', () => {
       else fs.writeFileSync(marker, 'pending:12345678-1234-4234-8234-123456789abc');
       for (const _boot of [1, 2]) {
         const retry = h.open();
-        expect(retry.resolve()).toEqual({ kind: 'unavailable' });
+        expect(retry.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
         retry.db.close();
       }
       expect(h.settings.getKeys).not.toHaveBeenCalled();
@@ -323,7 +324,7 @@ describe('user goal cutover', () => {
       h.settings.getKeys.mockClear();
       for (const _boot of [1, 2]) {
         const retry = h.open();
-        expect(retry.resolve()).toEqual({ kind: 'unavailable' });
+        expect(retry.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
         retry.db.close();
       }
       expect(h.settings.getKeys).not.toHaveBeenCalled();
@@ -341,7 +342,7 @@ describe('user goal cutover', () => {
     expect(() => h.open()).toThrow();
     expect(fs.existsSync(location)).toBe(false);
     fs.rmdirSync(`${location}.continuity.tmp`);
-    expect(h.open().resolve()).toEqual({ kind: 'unavailable' });
+    expect(h.open().resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
   });
 });
 
@@ -410,7 +411,7 @@ describe('canonical user goal compare-and-write', () => {
     };
     expect(goals.compareWrite('heater', { state: 'none' }, entry)).toBe('applied');
     boot.db.prepare('DELETE FROM meta WHERE key = ?').run(mark);
-    expect(boot.resolve()).toEqual({ kind: 'unavailable' });
+    expect(boot.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
     expect(goals.readGoal('heater')).toEqual({ state: 'present', entry });
   });
 });

@@ -452,7 +452,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     return this.opened(this.userdataDatabase);
   }
   private closeUserdataDatabase(): void {
-    this.runtime.userObjectives = undefined;
+    this.runtime.userGoals = undefined;
     this.userdataDatabase?.close();
     this.userdataDatabase = undefined;
     this.trackerStore = undefined;
@@ -637,12 +637,11 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private readonly scheduleSettingsChanged = (key: string): void => { this.scheduleService?.onSettingsChanged(key); };
 
   protected startSchedules(): void {
-    const { schedules, goals } = createAppModePreparationSchedules(
+    const schedules = createAppModePreparationSchedules(
       this.context, this.homeModeCatalog, bindAppPreparationTemperatureHold(this.context),
-      this.serviceWiring.taskEvaluationSource, this.runtime.userObjectives?.kind ?? 'unavailable',
+      this.serviceWiring.taskEvaluationSource, this.runtime.userGoals,
     );
     this.scheduleService = schedules;
-    this.runtime.modePreparationGoals = goals;
     for (const owner of [this.norwayMonthlyCapacity, this.powerHistoryRecovery]) owner.attach(this.homey.settings);
     this.homey.settings.on('set', this.scheduleSettingsChanged);
     this.homey.settings.on('unset', this.scheduleSettingsChanged);
@@ -655,7 +654,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     this.homey.settings.removeListener('set', this.scheduleSettingsChanged);
     this.homey.settings.removeListener('unset', this.scheduleSettingsChanged);
     await this.scheduleService?.stop();
-    this.runtime.modePreparationGoals = undefined;
+    this.runtime.userGoals?.detachPreparation();
   }
 
   public readonly observedTemperatureModeUpdates = this.serviceWiring.createObservedTemperatureModeUpdates();

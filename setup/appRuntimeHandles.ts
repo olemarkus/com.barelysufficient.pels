@@ -1,11 +1,10 @@
-import type { bindRuntimeUserObjectives } from './appInit/runtimeUserObjectives';
 import type { Logger as PinoLogger } from '../lib/logging/logger';
 import type { HomeMembershipWiring } from './homeMembershipWiring';
 import type { HomeRuntimeRegistry } from './homeRuntime/homeRuntimeRegistry';
 import type { createHomeCapacityGuard } from './homeRuntime/createHomeCapacityGuard';
 import type { BackgroundCollectors } from './appInit/startBackgroundCollectors';
 import type { LogTailRecorder } from '../lib/diagnostics/logTailRecorder';
-import type { ModePreparationGoalProducer } from '../lib/objectives/deferredObjectives/modePreparationGoalProducer';
+import type { UserGoalAuthorityOwner } from '../lib/objectives/deferredObjectives/userGoalAuthorityOwner';
 
 /**
  * Handles to the services ordered startup constructs, held by `PelsApp` — the
@@ -29,6 +28,6 @@ export type AppRuntimeHandles = {
    * the power pipeline and the uninit sweep are all wired before it.
    */
   backgroundCollectors?: BackgroundCollectors;
-  modePreparationGoals?: ModePreparationGoalProducer;
-  userObjectives?: ReturnType<typeof bindRuntimeUserObjectives>;
+  /** Which store answers for user goals, and the preparation goals that follow it. Set once the database opens. */
+  userGoals?: UserGoalAuthorityOwner;
 };

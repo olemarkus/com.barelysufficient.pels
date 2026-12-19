@@ -629,10 +629,15 @@ created task carries its source schedule ID/name independently of later edits.
 The Smart task owner stores accepted user goals in the userdata `user_goals`
 table. The verified forward import reads the old `deferred_objective.<deviceId>`
 keys and any user goal displaced into `mode_preparation_chain`, and leaves both
-in place. A boot whose import cannot finish (an unreadable source, an untrusted
-clock, or a store that is not yet verified) pauses Smart tasks: creating,
-editing and cancelling are refused, Flow cards report Smart tasks unavailable,
-and the next boot retries the import. After acceptance, task commands use the
+in place. While the import cannot finish (an unreadable source, an untrusted
+clock, a source that changes during the import, or a store that is not
+verified) Smart tasks are paused: creating, editing and cancelling are refused
+and Flow cards report Smart tasks unavailable. `UserGoalAuthorityOwner` retries
+the import on the lifecycle tick, waiting twice as long after each failure up
+to five minutes, and switches the running app to the userdata store once it
+completes. A failed attempt writes nothing. Store continuity is settled when
+the database opens, so a store that is not verified stays paused until the
+app restarts. After acceptance, task commands use the
 userdata repository and the old keys are inert. The settings UI reads the resolved roster and refreshes it on the
 Smart task roster event.
 

@@ -38,7 +38,8 @@ export function bindMainObservedTemperatureModeUpdates(
 ): ObservedTemperatureModeUpdates {
   const { ctx, handles } = deps;
   const readPreparedTemperatureC = (deviceId: string): number | null => (
-    handles.modePreparationGoals?.readFixedStartTargets(ctx.getNow().getTime()).get(deviceId)?.targetC ?? null
+    handles.userGoals?.readPreparationGoals()?.readFixedStartTargets(ctx.getNow().getTime())
+      .get(deviceId)?.targetC ?? null
   );
   return createObservedTemperatureModeUpdates(
     deps.ctx, deps.resolveOperatingModeForDevice, () => deps.handles.homeRuntimeRegistry?.getLiveBundles() ?? [],
