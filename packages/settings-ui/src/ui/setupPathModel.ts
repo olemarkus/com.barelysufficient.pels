@@ -209,21 +209,31 @@ const MEASURED_PEAK_QUESTION = 'Charged for your highest hourly or 15-minute ave
 const MEASURED_PEAK_OFFER = 'Charged for your highest hourly or 15-minute average grid import? '
   + 'Turn on Peak demand target and choose a value for your tariff.';
 
+// Main fuse protection works without a peak demand target, so a home that
+// starts with the target off is offered the fuse. Many homes there pay by fuse
+// size rather than measured peaks.
+const MAIN_FUSE_OFFER = 'Set your main fuse so PELS keeps each phase under it by lowering or pausing managed devices.';
+
+const MAIN_FUSE_ON = 'Main fuse on';
+
 // Dutch and French homes are offered Main fuse in place of a grid import limit
 // (owner ruling for the Netherlands): what the connection carries, or the power
-// the contract subscribes, is the limit they think in. Each market's offer and
-// why measured peaks do not apply there.
-type MainFuseMarketCopy = { offer: string; tariff: string };
+// the contract subscribes, is the limit they think in. Each market's offer, why
+// measured peaks do not apply there, and the optional setup visit's lead.
+type MainFuseMarketCopy = { offer: string; tariff: string; optional: string };
 const MAIN_FUSE_MARKETS: Readonly<Record<string, MainFuseMarketCopy>> = {
   NL: {
     offer: 'Set your main fuse so PELS keeps the home within what your connection carries.',
     tariff: 'Dutch household grid charges depend on connection size, not measured peaks. '
       + 'You can turn off Peak demand target and still use prices and solar.',
+    optional: 'Optional. Set your main fuse to protect each phase. '
+      + 'One phase can overload even when solar on another offsets its draw.',
   },
   FR: {
     offer: 'Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.',
     tariff: 'French household grid charges depend on your subscribed power, not measured peaks. '
       + 'You can turn off Peak demand target and still use prices and solar.',
+    optional: 'Optional. Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.',
   },
 };
 
@@ -237,6 +247,11 @@ const mainFuseMarketCopy = (market: SettingsUiHubMarketRead): MainFuseMarketCopy
 
 /** A market whose homes think in their connection or subscription, and are offered Main fuse. */
 export const isMainFuseMarket = (market: SettingsUiHubMarketRead): boolean => mainFuseMarketCopy(market) !== null;
+
+/** The lead of the optional Main fuse visit (`SetupPath.offersMainFuse`) for this market. */
+export const resolveOptionalMainFuseOffer = (market: SettingsUiHubMarketRead): string => (
+  mainFuseMarketCopy(market)?.optional ?? `Optional. ${MAIN_FUSE_OFFER}`
+);
 
 // What an unchosen cap adds after the running default. Every Norwegian household
 // pays for its measured hourly peaks, so asking would only make the owner answer
@@ -258,14 +273,21 @@ const resolveHardCapDetail = (facts: SetupPathFacts): string => {
     const running = formatCapacityDetail(hardCap);
     return guidance === null ? running : `${running}. ${guidance}`;
   }
-  // A fresh Dutch or French install has both limits off, so the offer belongs here too.
+  if (hardCap.state !== 'disabled') return formatLimitsSummary(hardCap);
+  if (facts.mainFuseOn === true) return MAIN_FUSE_ON;
+  // A fresh install outside Norway and Belgium has both limits off, so the offer belongs here too.
   const copy = mainFuseMarketCopy(market);
-  if (hardCap.state === 'disabled' && copy) return `${formatLimitsSummary(hardCap)}. ${copy.offer}`;
-  if (hardCap.state === 'disabled' && startsWithCapacityOff(market)) {
-    return `${formatLimitsSummary(hardCap)}. ${MEASURED_PEAK_OFFER}`;
+  if (copy) return `${formatLimitsSummary(hardCap)}. ${copy.offer}`;
+  if (startsWithCapacityOff(market)) {
+    return `${formatLimitsSummary(hardCap)}. ${MAIN_FUSE_OFFER} ${MEASURED_PEAK_OFFER}`;
   }
   return formatLimitsSummary(hardCap);
 };
+
+// Main fuse is a limit of its own beside the two `SetupHardCap` holds.
+const formatLimitsFact = (facts: SetupPathFacts): string => (
+  facts.hardCap.state === 'disabled' && facts.mainFuseOn === true ? MAIN_FUSE_ON : formatLimitsSummary(facts.hardCap)
+);
 
 const BATTERY_ONLY_DEVICES_DETAIL = 'Your home battery is managed. You can also choose an EV charger.';
 
@@ -293,7 +315,7 @@ const resolveLimitsStageDetail = (facts: SetupPathFacts): string => {
   if (facts.limitableDeviceCount === 0) return 'Not needed for your devices';
   if (offersPeakHours(facts)) {
     const action = resolveSetupCapacityLimit(facts.hardCap) === null ? 'turn on Peak demand target, then set' : 'set';
-    return `${formatLimitsSummary(facts.hardCap)}. Your tariff has peak hours. You can ${action}`
+    return `${formatLimitsFact(facts)}. Your tariff has peak hours. You can ${action}`
       + ' a target for peak hours and one for outside peak hours.';
   }
   return resolveHardCapDetail(facts);
@@ -384,7 +406,9 @@ export const resolveSetupSteps = (facts: SetupPathFacts): SetupPath => {
     offersEvCharger: facts.unchosenBesideBatteryCount > 0,
     offersPeakHours: offersPeakHours(facts),
     ...visits,
-    offersMainFuse: facts.market.state === 'resolved' && facts.market.country === 'NL'
+    // Wherever the peak demand target starts off, Main fuse is the limit a home
+    // may still need; the Limits page offers it once before the review.
+    offersMainFuse: startsWithCapacityOff(facts.market)
       && facts.simulating && hardCapApplies && facts.hardCap.state === 'disabled' && facts.mainFuseOn === false,
     doneCount: steps.filter((step) => step.status === 'done').length,
     lede: 'Connect your meter, choose a device, then review your settings.',

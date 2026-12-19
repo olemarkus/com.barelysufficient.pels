@@ -158,4 +158,8 @@ Each episode of a phase past its share of the fuse, in either direction, is kept
 managed devices drew most at that moment. An episode ends after a minute clear, a blip under 30 s is not kept, and a
 gap in the samples never stretches one. The Usage page shows them as a compact list.
 
-Setup offers Main fuse to homes in the Netherlands in place of a grid import limit; other markets are unchanged.
+Setup offers Main fuse once, as an optional Limits visit before the review, wherever a new install starts with the
+peak demand target off (outside Norway and Belgium), while the home is simulating with both limits off, a device
+PELS may limit and the fuse off (`SetupPath.offersMainFuse`). The Limits step itself stays done. Where prices come
+before limits (Sweden) the visit follows Prices; elsewhere it follows Devices. The Netherlands and France keep their
+own wording; Main fuse on reads as the Limits step's fact.

@@ -27,7 +27,8 @@ export const optionalLimitsComeNext = (path: SetupPath, step: SetupJourneyStep |
   !limitsShown && (path.offersPeakHours === true
     || (step === 'prices' && (swedishPeakSetupShown || (path.offersSwedishManualTarget
       && (swedishTariffFallbackChosen || path.swedishCatalogueUnavailable))))
-    || (path.offersMainFuse && (step === 'power' || step === 'devices')))
+    || (path.offersMainFuse && (step === 'power' || step === 'devices'
+      || (step === 'prices' && path.pricesBeforeLimits === true))))
 );
 
 const optionalSwedishPricesContinueLabel = (

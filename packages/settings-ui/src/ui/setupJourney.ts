@@ -30,7 +30,9 @@ import {
   isSetupDeviceLimitable,
 } from './setupPathFacts.ts';
 import { resolveSetupPriorityFraming, setupPriorityDetail, setupPriorityTitle } from './setupPriorityStep.ts';
-import { isMainFuseMarket, nextSetupStep, type SetupStep, type SetupPath } from './setupPathModel.ts';
+import {
+  isMainFuseMarket, nextSetupStep, resolveOptionalMainFuseOffer, type SetupStep, type SetupPath,
+} from './setupPathModel.ts';
 import {
   currentSetupJourney, setupSavePending, waitForSetupSaves, type SetupJourneyStep,
   acknowledgeSetupSaveFailures, TARIFF_DRAFT_ERROR,
@@ -319,9 +321,15 @@ const headerDetail = (step: SetupJourneyStep, fact: SetupStep | undefined): stri
   return fact?.detail ?? null;
 };
 
-const optionalMainFuseDetail = (step: SetupJourneyStep, path: SetupPath | null): string | null => (
-  step === 'hardCap' && path?.offersMainFuse ? formatOptionalMainFuseDetail(setupPhaseLoad, Date.now()) : null
-);
+// A tariff with peak hours keeps its own sentence; the fuse offer follows it.
+const optionalMainFuseDetail = (
+  step: SetupJourneyStep, path: SetupPath | null, fact: SetupStep | undefined,
+): string | null => {
+  if (step !== 'hardCap' || !path?.offersMainFuse) return null;
+  const lead = resolveOptionalMainFuseOffer(readSetupMarket());
+  const offer = formatOptionalMainFuseDetail(lead, setupPhaseLoad, Date.now());
+  return path.offersPeakHours && fact ? `${fact.detail} ${offer}` : offer;
+};
 
 // Dutch and French households pay by connection or subscription size, so the
 // open Limits step offers the way out its detail explains, in one tap. A new
@@ -388,7 +396,7 @@ const headerProps = (step: SetupJourneyStep, path: SetupPath | null): SetupJourn
     onReviewBatterySetup: readReviewBatterySetupAction(step),
     title: headerTitle(step),
     progress: headerProgress(step, path),
-    detail: hardCapChoice?.detail ?? optionalMainFuseDetail(step, path) ?? headerDetail(step, fact),
+    detail: hardCapChoice?.detail ?? optionalMainFuseDetail(step, path, fact) ?? headerDetail(step, fact),
     busy: actionBusy || setupSavePending(),
     // The optional page never holds the journey back.
     canContinue: canContinueSetup(step, fact),
