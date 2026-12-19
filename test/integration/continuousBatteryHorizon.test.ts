@@ -1,7 +1,10 @@
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { describe, expect, it } from 'vitest';
 import { createContinuousBatteryPlanSource, type ContinuousBatteryHorizonSources } from '../../lib/battery/continuousBatteryHorizon';
-import { createManagedLoadForecastSource } from '../../lib/loadForecast/managedLoadForecast';
+import { ManagedLoadForecaster } from '../../lib/loadForecast/managedLoadForecast';
+import { DeviceHourlyEnergyHistory } from '../../lib/power/deviceHourlyEnergy';
+import type { ManagedLoadForecastSource } from '../../lib/ports/managedLoadForecast';
+import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import type { BatteryControlOwner, BatteryLeverRead } from '../../lib/ports/batteryControlOwner';
 import type { ContinuousBatteryPlanConfig } from '../../packages/contracts/src/continuousBatteryPlan';
@@ -70,7 +73,7 @@ const sources = (overrides: Partial<ContinuousBatteryHorizonSources> & {
         .map(([deviceId, plan]) => [deviceId, taskObjective(plan.deadlineAtMs)])),
     }),
   }, () => [], (device: ObjectiveDeviceSource) => device),
-  managedLoad: createManagedLoadForecastSource(),
+  managedLoad: new ManagedLoadForecaster({ read: () => ({ kind: 'insufficient_history' }) }),
   solarScope: { mainDevices: () => [], allDevices: () => [] },
   getSolarForecast: () => ({ forecast: () => [] }),
   getBackgroundForecast: () => ({ meanKWh: 0.5, positiveErrorKWh: 0 }),
@@ -352,21 +355,22 @@ describe('continuous battery horizon projection', () => {
     expect(periods.map(period => period.gridImportLimitKW)).toEqual([8, 8, 8, 8, 8]);
   });
 
-  const threeHours = (): ReturnType<ContinuousBatteryHorizonSources['getPriceTimeline']> => ({
+  const hourlyPrices = (hours: number): ReturnType<ContinuousBatteryHorizonSources['getPriceTimeline']> => ({
     state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
     lines: { average: 0.2, cheapAtOrBelow: 0.1, expensiveFrom: 0.3 },
-    periods: [0, 1, 2].map(hour => ({
+    periods: Array.from({ length: hours }, (_, hour) => ({
       startsAt: new Date(NOW + hour * HOUR_MS).toISOString(), durationMinutes: 60, importPrice: 0.2, level: 'normal' as const,
     })),
   });
+  const withCar = (base: ContinuousBatteryHorizonSources) => [...base.getDevices(), partialDouble<DeviceSurfaces>({
+    id: 'car', managed: true, isBatteryOrSolar: false, measuredPowerKw: 7,
+  })];
 
-  it('keeps a measured managed draw for every hour while the managed-load forecast has nothing better', () => {
+  it('keeps a measured managed draw for every hour while the load has too little history', () => {
     const base = sources();
     const result = horizonSource(sources({
-      getDevices: () => [...base.getDevices(), partialDouble<DeviceSurfaces>({
-        id: 'car', managed: true, isBatteryOrSolar: false, measuredPowerKw: 7,
-      })],
-      getPriceTimeline: threeHours,
+      getDevices: () => withCar(base),
+      getPriceTimeline: () => hourlyPrices(3),
       getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 10 }),
     })).readHorizon('battery', config);
     if (result.kind !== 'ready') throw new Error('Expected horizon');
@@ -376,29 +380,70 @@ describe('continuous battery horizon projection', () => {
     expect(periods.map(period => period.gridImportLimitKW)).toEqual([10, 10, 10]);
   });
 
-  it('plans ordinary managed draw from the managed-load forecast, in both its energy and its import room', () => {
+  it('plans a car charging now at 7 kW only in the hours its history says it charges', () => {
+    // Two weeks of a car charging at 7 kW from 01:00 to 04:00 and drawing nothing otherwise.
+    const carHours = Object.fromEntries(Array.from({ length: 14 * 24 }, (_, index) => {
+      const startMs = NOW - 14 * 24 * HOUR_MS + index * HOUR_MS;
+      const hour = new Date(startMs).getUTCHours();
+      return [new Date(startMs).toISOString(), hour >= 1 && hour < 4 ? 7 : 0];
+    }));
+    const history = new DeviceHourlyEnergyHistory({
+      getState: () => ({ deviceBuckets: { car: carHours } }), getHistoryRevision: () => 0, isHistoryRead: () => true,
+    }, () => 'UTC');
     const base = sources();
     const result = horizonSource(sources({
-      getDevices: () => [...base.getDevices(), partialDouble<DeviceSurfaces>({
-        id: 'car', managed: true, isBatteryOrSolar: false, measuredPowerKw: 7,
-      })],
-      getPriceTimeline: threeHours,
+      getDevices: () => withCar(base),
+      getPriceTimeline: () => hourlyPrices(6),
       getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 10 }),
-      managedLoad: {
-        read: () => {
-          const kwAt = (startMs: number) => (startMs < NOW + HOUR_MS ? 7 : 0.5);
-          return {
-            drawKW: (startMs) => kwAt(startMs),
-            energyKWh: (startMs, endMs) => kwAt(startMs) * (endMs - startMs) / HOUR_MS,
-          };
-        },
-      },
+      managedLoad: new ManagedLoadForecaster(history),
     })).readHorizon('battery', config);
     if (result.kind !== 'ready') throw new Error('Expected horizon');
     const periods = result.horizon.periods;
-    expect(periods.map(period => period.otherManagedDemandKWh)).toEqual([7, 0.5, 0.5]);
-    expect(periods.map(period => period.maxChargeKW)).toEqual([2.5, 9, 9]);
+    // The hour containing now keeps the car's measured draw; later hours follow its history.
+    expect(periods.map(period => period.otherManagedDemandKWh)).toEqual([7, 7, 7, 7, 0, 0]);
+    expect(periods.map(period => period.maxChargeKW)).toEqual([2.5, 2.5, 2.5, 2.5, 9.5, 9.5]);
   });
+
+  it.each(['insufficient_history', 'unavailable'] as const)(
+    'plans exactly as the flat standing draw did while every load\'s history reads %s',
+    (kind) => {
+      const base = sources();
+      const devices = [...base.getDevices(), ...[0.7, 1.3, 0.1, 2.9].map((measuredPowerKw, index) => (
+        partialDouble<DeviceSurfaces>({ id: `load${index}`, managed: true, isBatteryOrSolar: false, measuredPowerKw })
+      ))];
+      const scenario: Parameters<typeof sources>[0] = {
+        getNowMs: () => NOW + HOUR_MS / 3,
+        getDevices: () => devices,
+        getPriceTimeline: () => ({
+          state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
+          lines: { average: 0.35, cheapAtOrBelow: 0.2, expensiveFrom: 0.6 },
+          periods: [
+            { startsAt: new Date(NOW).toISOString(), durationMinutes: 90, importPrice: 0.2, level: 'cheap' },
+            { startsAt: new Date(NOW + 1.5 * HOUR_MS).toISOString(), durationMinutes: 45, importPrice: 0.6, level: 'expensive' },
+          ],
+        }),
+        getActiveTasks: () => ({ version: 2, plansByDeviceId: { ev: task(0.25, NOW + 1.75 * HOUR_MS, NOW + 2 * HOUR_MS) } }),
+        getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 7.3 }),
+        getBackgroundForecast: () => ({ meanKWh: 0.45, positiveErrorKWh: 0.3 }),
+      };
+      // The standing draw the horizon held flat before the forecast existed.
+      const standing: ManagedLoadForecastSource = {
+        read: (_nowMs, members, taskDeviceIds) => {
+          const standingKW = members.reduce((total, device) => (
+            device.managed && !device.isBatteryOrSolar && !taskDeviceIds.has(device.id) && hasObservedMeasuredPower(device)
+              ? total + Math.max(0, device.measuredPowerKw) : total
+          ), 0);
+          return { drawKW: () => standingKW, energyKWh: (startMs, endMs) => standingKW * ((endMs - startMs) / HOUR_MS) };
+        },
+      };
+      const before = horizonSource(sources({ ...scenario, managedLoad: standing })).readHorizon('battery', config);
+      const after = horizonSource(sources({
+        ...scenario, managedLoad: new ManagedLoadForecaster({ read: () => ({ kind }) }),
+      })).readHorizon('battery', config);
+      expect(before.kind).toBe('ready');
+      expect(after).toStrictEqual(before);
+    },
+  );
 
   it('keeps the mean at flat prices even with a learned error', () => {
     const result = horizonSource(sources({

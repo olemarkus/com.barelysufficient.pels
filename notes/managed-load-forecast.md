@@ -1,8 +1,9 @@
 # Managed load forecast
 
 Approved design for forecasting the draw of PELS-managed loads over the
-continuous battery plan's horizon. Code: `lib/loadForecast/`, the port
-`lib/ports/managedLoadForecast.ts`, and its consumer
+continuous battery plan's horizon. Code: `lib/loadForecast/`, the ports
+`lib/ports/managedLoadForecast.ts` and `lib/ports/deviceHourlyEnergy.ts`, the
+history read `lib/power/deviceHourlyEnergy.ts`, and the consumer
 `lib/battery/continuousBatteryHorizon.ts`. Sibling note:
 `notes/continuous-battery-plan.md`.
 
@@ -27,6 +28,9 @@ counting on solar and import room the heater will use.
   (`no-battery-to-peer`), so the battery plan reads the forecast through
   `ManagedLoadForecastSource` in `lib/ports/`.
 - Priority rank never changes, anywhere in this design.
+- The learned source is each device's own measured hourly energy, which the
+  power owner keeps per device (`PowerTrackerState.deviceBuckets`, 32 days of
+  hourly history, gross draw). Nothing new is persisted.
 - The forecast replaces persistence; it is never added on top of it. A managed
   load without a measured reading stays in the battery's learned background
   (`lib/battery/batteryDemandForecast.ts` subtracts only measured managed draw),
@@ -38,29 +42,78 @@ The design has two parts.
 
 ### Ordinary managed draw
 
-For every horizon hour, the expected draw of the managed loads that are neither
+For every horizon span, the expected draw of each managed load that is neither
 storage nor generation, from the best available source:
 
 1. Smart task devices: their exact bookings, as today. They are outside this
    forecast.
-2. The daily budget's learned hourly profile of managed usage, as an absolute kWh
-   per local hour. A later slice scales it by the weather forecast and the
-   home's energy signature.
-3. Otherwise, persistence: the accepted current draw, flat.
+2. The device's mean energy for that local hour of the day over its hourly
+   history, when that hour has enough history. A later slice scales it by the
+   weather forecast and the home's energy signature.
+3. Otherwise, persistence: the device's accepted current draw, flat.
 
-A home with no learned profile is genuine absence and uses persistence. A
-profile that cannot be read is unavailable; it also uses persistence, but the
-typed result names it separately and the forecast logs it once through
-structured logging.
+The ladder runs per device and per local hour, so a device with a learned
+evening and too little history at night keeps its measured draw only at night.
+
+A device with too little history is genuine absence and uses persistence. A
+history that cannot be read (the power tracker's boot read failed and is still
+owed) is unavailable; it also uses persistence, but the read names it
+separately and the forecast logs `managed_load_history_unavailable` once per
+outage.
+
+A device takes part only while it has a measured reading now, as before. Without
+one, its draw is in the battery's learned background, which subtracts only
+measured managed draw. A managed device with Power-limit control off is in the
+per-device history (every metered Main-home device except solar panels is) and
+in the background's subtraction (managed and metered, whatever its control), so
+the forecast counts it once.
+
+#### Where the mean is computed
+
+The power owner resolves the history to a per-device result: `learned` with a
+mean kWh and an observed-hour count per local hour, `insufficient_history`, or
+`unavailable`. The bucket semantics stay with their owner: keys are UTC hour
+starts, the hour still running and hours past retention never count, a key
+exists for every hour the device was metered in (0 kWh included) and none for an
+hour it was not, and whether the stored history has been read at all. The
+forecast sees only resolved means. An hour's mean is over the hours the device
+was metered, so it is the expected draw while the device is present.
+
+Local hours follow the home time zone, so a DST day adds or drops one sample of
+an hour. A UTC hour is named by the local hour it starts in, for history and
+forecast alike.
+
+A local hour needs at least 7 observed hours in the window
+(`MIN_OBSERVED_HOURS_PER_LOCAL_HOUR`): a week of that hour, so a weekly routine
+has had a chance to show before the mean replaces the measured draw.
+
+The result for a device changes only when an hour closes, the time zone changes
+or the history is replaced, so it is kept until then: at most one result per
+device. Each one walks at most 32 days of hourly keys.
+
+#### Energy and room
 
 The forecast exposes two figures per span. `energyKWh` feeds the period's
 `otherManagedDemandKWh`. `drawKW` is subtracted from the planning ceiling in
 `chargeRoomKW`, the physical room left for battery charging. Every other term in
 that room is an hourly mean (background `meanKWh`, hourly solar kWh), so a later
-hour subtracts the expected mean draw. The span that contains now subtracts the
-measured draw: that load is drawing now whatever the profile expects, and live
+span subtracts the expected mean draw. The span that contains now subtracts the
+measured draw: that load is drawing now whatever its history expects, and live
 control corrects the rest of the hour. Its energy uses the same figure, so the
 period's energy and room agree.
+
+#### Known limitation: Smart task runs in the history
+
+A device's history includes the hours a Smart task drove it. A device that
+Smart tasks often drive carries task energy in its ordinary mean, and a device
+whose task has ended may be forecast to charge in the hours its tasks used to.
+The power tracker cannot tell those hours apart per device: its exemption
+families cover only budget-exempt tasks, summed over the home. A later step can
+exclude them using the finalized Smart task runs the objectives owner keeps
+(device id, start and finalization time, up to 30 runs per origin), exposed
+through a port as each device's task-run windows and skipped when the mean is
+taken. The window record exists but holds a bounded number of runs, so a home
+with many tasks may not cover the whole 32 days.
 
 ### Solar uptake by Modes rank
 
@@ -85,51 +138,18 @@ Device caps:
 
 ## Slices
 
-1. Ordinary managed draw: `lib/loadForecast/`, the port, persistence behind
-   it, and the daily budget's learned profile as the better source.
+1. Ordinary managed draw: `lib/loadForecast/`, the port, persistence behind it,
+   and each device's hourly history as the better source.
 2. Solar uptake of solar-surplus devices ranked above a battery.
 3. Thermostat lift-energy learner.
-4. Weather and energy-signature scaling of the learned profile.
+4. Weather and energy-signature scaling of the learned means.
 5. A per-task option for Smart tasks.
-
-Daily-budget learning with the budget off is separate work in
-`lib/dailyBudget/` learning.
 
 ## What is implemented
 
-The foundation of slice 1. `createManagedLoadForecastSource` in
-`lib/loadForecast/managedLoadForecast.ts` answers with persistence for every
-span, and the battery horizon reads `energyKWh` and `drawKW` through the port in
-place of its former standing draw. Plans are identical to before.
-
-The learned-profile source of slice 1 is not implemented. It needs the daily
-budget to give an expected managed kWh per local hour for the same loads the
-horizon forecasts. Against that:
-
-- Magnitude. The stored profile is weights summing to one, blended by
-  confidence and scaled by the planning weight for managed usage; the stored
-  hourly series are a high and a low quantile. None is an expected kWh per hour.
-  A per-hour mean can be derived in `lib/dailyBudget/` from the in-memory power
-  tracker window it already reads for its observed hourly series, without a new
-  stored value.
-- Axis. The learned profile reads the net split, where managed energy is capped
-  at the hour's net import, so an hour where solar covers a managed load records
-  less than the load drew. The horizon models managed demand gross and subtracts
-  solar separately. The tracker's gross managed energy per hour gives the right
-  axis for the derived mean.
-- Population. This decides the source. The daily budget's managed usage sums
-  managed Main-home devices with Power-limit control on, storage and generation
-  excluded. It includes Smart task devices, so their past energy would be
-  counted again on top of their bookings. It excludes managed devices with
-  Power-limit control off, which the battery's background also excludes, so
-  their draw would be in neither. The aggregate cannot be split by device.
-
-Two sources resolve the population, and the choice is the owner's:
-
-- the daily budget's aggregate, accepting the Smart task overlap and the gap for
-  managed loads with Power-limit control off; or
-- the power owner's per-device hourly energy (32 days of hourly history),
-  filtered by id to the ordinary set. It is measured gross and per device, so it
-  can leave out batteries, unmanaged loads and current Smart task devices. It
-  still holds a device's past draw from earlier Smart tasks, and it is power
-  state rather than daily-budget state.
+Slice 1. `ManagedLoadForecaster` in `lib/loadForecast/managedLoadForecast.ts`
+runs the ladder over `DeviceHourlyEnergyHistory` in
+`lib/power/deviceHourlyEnergy.ts`, and the battery horizon reads `energyKWh` and
+`drawKW` through the port in place of its former standing draw. A home where no
+device has enough history plans exactly as before. Excluding Smart task run
+hours from the history is not implemented.

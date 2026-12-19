@@ -290,7 +290,7 @@ function buildEnergyPeriods(
   const solarScope = resolveBatterySolarScope(sources.solarScope);
   if (solarScope === 'shared') return { kind: 'waiting', reason: 'solar_scope_shared' };
   if (tasks.kind === 'waiting') return { kind: 'waiting', reason: 'smart_tasks_planning' };
-  const managedLoad = sources.managedLoad.read(devices, tasks.taskDeviceIds);
+  const managedLoad = sources.managedLoad.read(nowMs, devices, tasks.taskDeviceIds);
   const reservationBounds = [...tasks.energy, ...tasks.admission];
   const ceiling = sources.getPlanningCeiling(nowMs);
   const spans = [...priceSpans(prices.periods, nowMs, reservationBounds, ceiling.transitions)];

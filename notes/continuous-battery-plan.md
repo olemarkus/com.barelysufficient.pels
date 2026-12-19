@@ -65,8 +65,10 @@ room left after physical reservations. If the mean already needs battery
 support to meet a power limit, the fleet uses that mean for the whole schedule.
 The learner starts fresh after restart. Ordinary managed devices come from
 `lib/loadForecast/` through the `ManagedLoadForecastSource` port
-(`notes/managed-load-forecast.md`), which today keeps their current observed
-draw as a persistence forecast; smart-task devices use their booked energy. Missing observations skip learning and retain the accepted
+(`notes/managed-load-forecast.md`): each device's mean draw for the local hour
+from its own hourly history, and its current observed draw as a persistence
+forecast for the span containing now and where history is short; smart-task
+devices use their booked energy. Missing observations skip learning and retain the accepted
 model. A solar home without a usable forecast waits; resolved absence of solar
 means zero production.
 
