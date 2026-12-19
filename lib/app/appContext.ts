@@ -2,7 +2,6 @@ import type { SettingsUiTaskPricePeriod } from '../../packages/contracts/src/set
 import type { AcceptedFlowConflictSlice } from '../flowApi/acceptedFlowConflictStore';
 import type { BatterySolarScopeSource } from '../battery/batterySolarScope';
 import type { BatteryBackgroundForecast } from '../battery/batteryDemandForecast';
-import type { DeviceHourlyEnergySource } from '../ports/deviceHourlyEnergy';
 import type {
   ContinuousBatteryPlanRead,
 } from '../../packages/contracts/src/continuousBatteryPlan';
@@ -357,8 +356,6 @@ export type AppContext = {
   getPvForecastSourceUiStatus: () => PvForecastSourceUiStatus;
   /** Battery-neutral background forecast; no prediction before the first accepted observation. */
   forecastBatteryBackground: (hourStartMs: number) => BatteryBackgroundForecast | undefined;
-  /** The Main home's per-device energy by local hour, from the Main power tracker's history. */
-  readonly mainDeviceHourlyEnergy: DeviceHourlyEnergySource;
   readonly batterySolarScope: BatterySolarScopeSource;
   /** Why a Homey-priced home has no prices, for the settings UI to explain. */
   getHomeyPriceFormulaUiStatus: () => HomeyPriceFormulaUiStatus;

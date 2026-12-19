@@ -93,13 +93,6 @@ export class AppPowerTracker {
     });
   }
 
-  /** A tracker's per-device energy by local hour, read by the managed-load forecast. */
-  static createDeviceHourlyEnergy(
-    tracker: HomeTrackerPersistence, getTimeZone: () => string,
-  ): DeviceHourlyEnergyHistory {
-    return new DeviceHourlyEnergyHistory(tracker, getTimeZone);
-  }
-
   /**
    * The home's solar-surplus reachability, whose export latch the Main tracker
    * observes into. Built beside the Main tracker because the two are wired
@@ -113,6 +106,11 @@ export class AppPowerTracker {
   }
 
   constructor(private readonly deps: AppPowerTrackerDeps) {}
+
+  /** The Main tracker's per-device energy by local hour, read by the managed-load forecast. */
+  createDeviceHourlyEnergy(getTimeZone: () => string): DeviceHourlyEnergyHistory {
+    return new DeviceHourlyEnergyHistory(this.deps.getTracker(), getTimeZone);
+  }
 
   readDailyKwh(dateKey: string, timeZone: string): ReturnType<typeof resolveDailyKwh> {
     return resolveDailyKwh(this.deps.getTracker().getState(), dateKey, timeZone);
