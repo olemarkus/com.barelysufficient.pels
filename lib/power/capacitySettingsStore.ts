@@ -270,6 +270,8 @@ function resolveCarriedFields(read: CarriedFields<'read'>, accepted: CarriedFiel
  */
 export type CapacitySettingsStore = {
   read(): CapacityScalarSettingsRead;
+  /** A failed first read leaves the app's initial scalar defaults unconfirmed. */
+  hasAcceptedScalars(): boolean;
   /**
    * An explicit settings write of `baseKey` landed. A write of the period or a
    * Main-home control key opens a fresh retry window for a malformed read of
@@ -331,6 +333,7 @@ export function createCapacitySettingsStore(
   };
   return {
     gridImportCeiling,
+    hasAcceptedScalars: () => accepted.periodMinutes.state === 'accepted',
     tariffSchedule: (scalars) => tariff?.schedule(scalars),
     readPeakHours: (scalars, atMs) => tariff?.schedule(scalars)?.readPeakHours(atMs)
       ?? { active: null, nextChangeMs: null },

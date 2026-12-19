@@ -12,6 +12,7 @@ import type { PelsStatus } from '../../lib/plan/pelsStatus';
 import { currentPriceLevelsOf } from '../../lib/price/currentPriceLevels';
 import { PriceLevel } from '../../lib/price/priceLevels';
 import { planStatusRegistryOf } from '../../lib/plan/planStatusRegistry';
+import { InsightsSetupWarning } from './setupWarning';
 import { buildModeEnumValues, type ModeEnumValue } from './modeEnum';
 
 const deviceLogger = getLogger('driver/pels-insights');
@@ -124,6 +125,8 @@ const isMissingRetiredPlanImageError = (error: unknown): boolean => (
 );
 
 class PelsInsightsDevice extends Homey.Device {
+  private readonly setupWarning = new InsightsSetupWarning(this);
+
   private async ensureRequiredCapabilities(): Promise<void> {
     for (const capability of REQUIRED_CAPABILITIES) {
       if (this.hasCapability(capability)) continue;
@@ -186,6 +189,7 @@ class PelsInsightsDevice extends Homey.Device {
     const planStatuses = planStatusRegistryOf(this.homey.app);
     this.unsubscribePlanStatus = planStatuses?.subscribe((homeId, published) => {
       if (homeId !== MAIN_HOME_ID) return;
+      void this.setupWarning.refresh();
       void this.applyStatus(published);
     }) ?? null;
     const status = planStatuses?.read(MAIN_HOME_ID);
@@ -199,12 +203,14 @@ class PelsInsightsDevice extends Homey.Device {
 
     this.homey.settings.on('set', async (key: string) => {
       if (this.destroyed) return;
+      this.setupWarning.settingChanged(key);
       if (MODE_SOURCE_SETTING_KEYS.has(key)) {
         // A single priority reorder can fire many `set` events in one tick;
         // coalesce them into one refresh instead of one SDK roundtrip each.
         this.scheduleModeOptionsRefresh();
       }
     });
+    await this.setupWarning.start();
   }
 
   async onUninit(): Promise<void> {
@@ -212,6 +218,7 @@ class PelsInsightsDevice extends Homey.Device {
     this.destroyed = true;
     this.unsubscribePrice?.();
     this.unsubscribePrice = null;
+    this.setupWarning.stop();
     this.unsubscribePlanStatus?.();
     this.unsubscribePlanStatus = null;
     if (this.modeOptionsRefreshTimer !== null) {
@@ -374,6 +381,7 @@ class PelsInsightsDevice extends Homey.Device {
       // Each write stands alone: one rejected capability must not leave the
       // rest, Manual action needed among them, showing an older status.
       try {
+        if (!this.hasCapability(id)) continue;
         if (shouldSetCapability(value, type)) {
           await this.setCapabilityValue(id, value);
         } else if (shouldClearCapability(status, id)) {

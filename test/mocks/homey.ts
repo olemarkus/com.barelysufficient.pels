@@ -1,3 +1,4 @@
+import { FakeInsightsDeviceBase } from '../helpers/pelsInsightsDeviceHarness';
 import { createMockImagesManager } from './homeyImages';
 import { EventEmitter } from 'events';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
@@ -855,6 +856,7 @@ setRestClient({
 
 const homeyModule = {
   App: MockApp,
+  Device: FakeInsightsDeviceBase,
   __mock: {
     mockHomeyInstance,
     MockDevice,

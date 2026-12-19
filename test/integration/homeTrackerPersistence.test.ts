@@ -402,16 +402,27 @@ describe('HomeTrackerPersistence boot hydration', () => {
     expect(tracker.hasRestoredMeterReading()).toBe(false);
   });
 
+  it('counts an old reading after restart and while the selected meter stays silent', () => {
+    const { tracker, store } = build(UNBOUND);
+    store.save('main', { lastPowerW: 0, lastTimestamp: 1_000 });
+    tracker.hydrate();
+    expect(tracker.hasRecentMeterEvidence()).toBe(false);
+    expect(tracker.readMeterSetup()).toBe('received');
+  });
+
   it('recognizes a restored reading from a late store read before the first sample', () => {
     const { tracker, store } = build(UNBOUND);
     store.save('main', { lastPowerW: 900, lastTimestamp: 1_000 });
     vi.spyOn(store, 'load').mockImplementationOnce(() => { throw new Error('disk busy'); });
+    expect(tracker.readMeterSetup()).toBe('unknown');
     tracker.hydrate();
-
+    expect(tracker.readMeterSetup()).toBe('unknown');
     expect(tracker.hasRestoredMeterReading()).toBe(false);
     expect(tracker.getHistoryForRecovery().lastPowerW).toBe(900);
+    expect(tracker.readMeterSetup()).toBe('received');
     expect(tracker.hasRestoredMeterReading()).toBe(true);
     tracker.resetFreshness();
+    expect(tracker.readMeterSetup()).toBe('never');
     expect(tracker.hasRestoredMeterReading()).toBe(false);
   });
 

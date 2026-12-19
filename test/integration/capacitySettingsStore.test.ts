@@ -127,7 +127,9 @@ describe('createCapacitySettingsStore', () => {
       settings.set(GRID_IMPORT_ENABLED, true);
       settings.set(GRID_IMPORT_LIMIT_KW, configuredKw);
     }
+    expect(store.hasAcceptedScalars()).toBe(false);
     expect(resolvedValue(store.read()).gridImportLimitKw).toBe(limitKw);
+    expect(store.hasAcceptedScalars()).toBe(true);
     expect(store.gridImportCeiling()).toEqual({ kind: 'on', limitKw, source });
   });
 
