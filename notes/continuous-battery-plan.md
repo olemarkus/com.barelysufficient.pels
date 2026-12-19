@@ -42,13 +42,8 @@ slows near full starts charging earlier.
 Battery-driven export is excluded unless the owner opted in to selling; see
 [battery export](./battery-export-arbitrage.md#implementation).
 
-The hidden [export economics evaluation](./battery-export-arbitrage.md#hidden-economic-evaluation)
-compares a hypothetical export schedule with the household plan at equal terminal
-energy for a household-only battery. It emits sampled diagnostics under the
-existing `plan` debug topic; for that battery the household plan remains the only
-public and executable schedule. Quote coverage,
-sampling and a conservative search-work budget govern whether a comparison runs.
-These estimates are independent forecast snapshots, not accumulated profit.
+A household-only battery runs no export comparison; see
+[comparison cost](./battery-export-arbitrage.md#comparison-cost).
 
 `lib/battery/continuousBatteryHorizon.ts` builds the horizon from published
 import/export price periods, selected solar forecasts, battery observations, the
