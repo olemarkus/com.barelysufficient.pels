@@ -55,8 +55,8 @@ Review the choices PELS shows for this home:
 
 - **Peak demand target** applies to measured hourly or 15-minute average grid import. A new install starts with it on in Norway and Belgium, where households pay for measured peaks, and off everywhere else. Turn it on if your grid charges for measured peaks. Then choose the **Averaging period**, **Target** in kW, and **Safety margin**.
   Dutch household grid charges depend on connection size. When **Peak demand target** is on in the Netherlands, setup offers **Turn off Peak demand target** in one tap. Prices and solar keep working.
-  French household grid charges depend on the subscribed power in kVA. In France, setup points to **Main fuse**, where you enter your subscription in kVA, and offers **Turn off Peak demand target** the same way.
-- **Main fuse** keeps the home under what your main fuse carries by lowering or pausing managed devices. On three phases with neutral, when the meter reports phases, it keeps each phase under the fuse too. It works without **Peak demand target**. Where that target starts off, setup offers **Main fuse** on Limits & safety before the review. You can skip it.
+  French household grid charges depend on the subscribed power in kVA. In France, setup points to **Main fuse**, where you enter your subscribed power in kVA, and offers **Turn off Peak demand target** the same way.
+- **Main fuse** keeps your home under what your main fuse carries by lowering or pausing managed devices. On three phases with neutral, when the meter reports phases, it keeps each phase under the fuse too. It works without **Peak demand target**. Where that target starts off, setup offers **Main fuse** on Limits & safety before the review. You can skip it.
 - **Grid import limit** is a separate choice for limiting current grid import. Use either limit, both, or neither.
 - **Prices** appears in setup only when an enabled feature uses them.
 

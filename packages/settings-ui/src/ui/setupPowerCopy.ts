@@ -15,6 +15,6 @@ export const formatOptionalMainFuseDetail = (offer: string, load: SettingsUiPhas
   const ageMs = nowMs - sample.atMs;
   if (ageMs < 0 || ageMs > 30_000) return offer;
   const amps = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }).format(sample.amps);
-  return `${offer} Your meter reports three phases. Confirm your connection type. `
-    + `At ${formatSampleTime(sample.atMs)}, ${sample.phase} had the highest measured current (${amps} A).`;
+  return `${offer} Your meter reports three phases, so check Connection. `
+    + `The highest phase current at ${formatSampleTime(sample.atMs)} was ${amps} A on ${sample.phase}.`;
 };
