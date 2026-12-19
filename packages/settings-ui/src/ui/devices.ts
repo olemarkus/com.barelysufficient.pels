@@ -410,7 +410,7 @@ const renderSetupDevices = (devices: SettingsUiDeviceListItem[], target: HTMLEle
     choices: readSetupDeviceChoices(devices),
     deviceSetupAvailable: setupAvailable,
     onManaged: (id, value) => {
-      void trackSetupSave(`managed:${id}`, () => setManagedWithChargingBreaks(value, buildManagedToggleHandler(id)))
+      void trackSetupSave(`managed:${id}`, () => setManagedWithChargingBreaks(id, value, buildManagedToggleHandler(id)))
         .catch((error) => showToastError(error, 'Could not save the device.'))
         .finally(() => { renderDevices(state.latestDevices); notifySetupPathChange(); });
     },
