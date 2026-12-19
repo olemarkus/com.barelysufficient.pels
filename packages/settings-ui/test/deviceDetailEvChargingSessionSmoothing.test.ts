@@ -138,12 +138,14 @@ describe('per-charger charging session smoothing opt-in', () => {
     expect(dismiss).toHaveBeenCalledOnce();
     expect(dismiss.mock.calls[0]?.[0]).toMatchObject({ id: `charging-breaks:${DEVICE_ID}`, version: 1 });
     expect(setSetting).toHaveBeenCalledWith(EV_CHARGING_SESSION_SMOOTHING, {});
+    const { showToast } = await import('../src/ui/toast.ts');
+    expect(showToast).toHaveBeenCalledWith('Saved', 'ok', { durationMs: 1500 });
   });
 
-  it('switches a saved opt-in off even when its dismissal does not land', async () => {
+  it('switches a saved opt-in off even when its dismissal does not land, and claims no save', async () => {
     const { subject, state, device: shownDevice } = await load();
+    // The dismissal owner says why itself and leaves the card active.
     const dismiss = await registerDismissals(false);
-    dismiss.mockRejectedValueOnce(new Error('Acknowledgements unavailable'));
     state.evChargingSessionSmoothingSettings = { [DEVICE_ID]: true };
     await subject.renderEvChargingSessionSmoothing(shownDevice);
     getSettingFresh.mockResolvedValue({ [DEVICE_ID]: true });
@@ -152,8 +154,10 @@ describe('per-charger charging session smoothing opt-in', () => {
     expect(state.evChargingSessionSmoothingSettings).toEqual({});
     expect(toggle().selected).toBe(false);
     expect(allowanceRow().hidden).toBe(true);
-    const { showToastError } = await import('../src/ui/toast.ts');
+    expect(dismiss).toHaveBeenCalledOnce();
+    const { showToast, showToastError } = await import('../src/ui/toast.ts');
     expect(showToastError).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it('returns the switch and the amount to the stored opt-in when switching off fails', async () => {

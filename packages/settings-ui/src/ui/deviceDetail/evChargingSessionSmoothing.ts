@@ -151,7 +151,11 @@ type HandlerDeps = {
   refreshOpenDeviceDetail: () => void;
 };
 
-/** Merge one charger's choice into a fresh map and save it; throws when it cannot. */
+/**
+ * Merge one charger's choice into a fresh map and save it; throws when it
+ * cannot. Resolves false when there is nothing to confirm: a concurrent opt-out
+ * left no amount to change, or the recommendation's dismissal failed and said so.
+ */
 const writePreference = async (
   deviceId: string,
   toggleValue: EvChargingSessionSmoothingPreference | undefined,
@@ -165,9 +169,9 @@ const writePreference = async (
   await setSetting(EV_CHARGING_SESSION_SMOOTHING, next);
   state.evChargingSessionSmoothingSettings = normalizeEvChargingSessionSmoothingSettings(next);
   state.evChargingSessionSmoothingLoaded = true;
+  if (!optingOut) return true;
   // Switching a saved opt-in off is a choice: its recommendation is not offered again.
-  if (optingOut) await dismissChargingBreaksRecommendation(deviceId);
-  return true;
+  return dismissChargingBreaksRecommendation(deviceId);
 };
 
 /**

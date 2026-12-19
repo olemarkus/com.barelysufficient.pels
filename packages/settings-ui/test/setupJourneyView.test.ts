@@ -282,7 +282,8 @@ describe('Setup device picker', () => {
     act(() => render(h(SetupDevicePicker, {
       choices: { state: 'ready', devices: [{
         id: 'heater', name: 'Mill', detail: 'Heater · Living room · 0 kW',
-        managed: false, disabled: false, hint: 'PELS may lower or pause this device.', chargingBreaks: null,
+        managed: false, canManage: true, busy: false, hint: 'PELS may lower or pause this device.',
+        chargingBreaks: null,
       }] },
       onManaged: vi.fn(), onChargingBreaks: vi.fn(), onOpen: vi.fn(), onRetry: vi.fn(),
     }), root));

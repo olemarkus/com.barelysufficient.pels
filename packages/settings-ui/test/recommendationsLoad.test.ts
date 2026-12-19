@@ -2,6 +2,7 @@ import { smartTaskReportFixture } from './helpers/smartTaskReportFixture.ts';
 import { withDescriptorIdentity } from './helpers/deviceSnapshotFixture.ts';
 import type { SettingsUiDeviceDetailItem } from '../src/ui/deviceUtils.ts';
 import { buildOverviewDeviceRows } from '../src/ui/overviewDeviceRows.ts';
+import { ERROR_DURATION_MS } from '../src/ui/toast.ts';
 import type { AfterSetupFactsRead } from '../src/ui/afterSetupFacts.ts';
 import {
   SETTINGS_UI_DEVICES_PATH,
@@ -314,6 +315,21 @@ describe('recommendation loading', () => {
     expect(acknowledgeApi).toHaveBeenCalledWith('POST', SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, {
       id: card.id, expectedVersion: null, version: 1,
     });
+  });
+
+  it('says so when a dismissal cannot read the acknowledgements', async () => {
+    const recommendations = await loadSubject([]);
+    getSetting.mockRejectedValue(new Error('settings unavailable'));
+    getSettingFresh.mockRejectedValue(new Error('settings unavailable'));
+    // The read retries run at once; the error toast stays up to be read.
+    sleep.mockImplementation((ms: number) => (ms === ERROR_DURATION_MS ? new Promise(() => {}) : Promise.resolve()));
+    void recommendations.dismissSetupRecommendation({ id: 'charging-breaks:charger-1', version: 1 });
+    await vi.waitFor(() => {
+      expect(document.getElementById('toast')?.textContent).toBe('Saved recommendations could not be read.');
+    });
+    expect(acknowledgeApi).not.toHaveBeenCalled();
+    expect(logSettingsError).toHaveBeenCalledWith('Failed to update recommendation acknowledgement',
+      expect.objectContaining({ message: 'Saved recommendations could not be read.' }), 'setup recommendations');
   });
 
   it('keeps a warning visible when another session has acknowledged a different episode', async () => {

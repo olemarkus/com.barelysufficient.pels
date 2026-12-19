@@ -279,6 +279,7 @@ export const readSetupDeviceChoices = (devices: SettingsUiDeviceListItem[]): Set
   const heaterRank = (device: SettingsUiDeviceListItem): number => (
     heatersFirst && supportsTemperatureDevice(device) ? 0 : 1
   );
+  const busy = !state.initialLoadComplete || setupSavePending();
   return { state: 'ready', devices: devices
     .filter((device) => (membership.membershipByDeviceId[device.id] ?? 'main') === 'main')
     .sort((a, b) => heaterRank(a) - heaterRank(b) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
@@ -294,9 +295,10 @@ export const readSetupDeviceChoices = (devices: SettingsUiDeviceListItem[]): Set
           hasObservedMeasuredPower(device) ? formatSetupPower(device.measuredPowerKw) : null,
         ].filter(Boolean).join(' · '),
         managed: manageability.isManaged,
-        disabled: !state.initialLoadComplete || !manageability.canManage || setupSavePending(),
+        canManage: manageability.canManage,
+        busy,
         hint: setupDeviceHint(device, manageability),
-        chargingBreaks: readSetupChargingBreaks(device, manageability.canManage),
+        chargingBreaks: readSetupChargingBreaks(device, manageability.isManaged),
       }];
     }) };
 };

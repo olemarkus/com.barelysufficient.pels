@@ -5,7 +5,6 @@ import { state } from '../state.ts';
 import { applyManagedOptInControlMode } from './targetPowerConfig.ts';
 import { applyManagedOptInLimit } from './managedOptInLimit.ts';
 import { applyManagedOptInSolarCharging } from './managedOptInSolarCharging.ts';
-import { applyManagedOptInChargingBreaks } from './managedOptInChargingBreaks.ts';
 
 // Keep other toggles synchronous until their save, including turning Managed back off.
 export function readManagedOptInWiring(
@@ -30,5 +29,9 @@ export async function applyManagedOptIn(
   if (!isCurrent()) return;
   await applyManagedOptInLimit(deviceId, refreshLimit, isCurrent);
   await applyManagedOptInSolarCharging(deviceId, refreshDevice, isCurrent);
-  await applyManagedOptInChargingBreaks(deviceId, refreshDevice, isCurrent);
+  // A managed charger can be a Smart task charger now: the charger checks read again,
+  // so its Avoid charging breaks switch and suggestion follow.
+  if (state.latestDevices.find(({ id }) => id === deviceId)?.isEvCharger) {
+    document.dispatchEvent(new Event('charging-control-changed'));
+  }
 }

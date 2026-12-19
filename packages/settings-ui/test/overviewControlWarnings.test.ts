@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveOverviewControlWarnings } from '../src/ui/overviewControlWarnings.ts';
-import { registerRecommendationDismissals } from '../src/ui/recommendationDismissalOwner.ts';
-import type { SetupRecommendation } from '../src/ui/recommendationsModel.ts';
+import {
+  registerRecommendationDismissals, type DismissibleRecommendation,
+} from '../src/ui/recommendationDismissalOwner.ts';
 import type { SettingsUiDeviceListItem } from '../src/ui/deviceUtils.ts';
 import { withDescriptorIdentity } from './helpers/deviceSnapshotFixture.ts';
 import { buildOverviewDeviceRows } from '../src/ui/overviewDeviceRows.ts';
@@ -22,7 +23,7 @@ const warningsFor = (devices: readonly SettingsUiDeviceListItem[]) => (
 );
 
 describe('Overview control warnings', () => {
-  const dismiss = vi.fn<(recommendation: SetupRecommendation) => Promise<void>>().mockResolvedValue(undefined);
+  const dismiss = vi.fn<(recommendation: DismissibleRecommendation) => Promise<void>>().mockResolvedValue(undefined);
   beforeEach(() => {
     dismiss.mockClear();
     registerRecommendationDismissals({ read: () => 'active', dismiss });
