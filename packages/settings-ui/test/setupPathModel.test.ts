@@ -2,6 +2,7 @@ import { optionalLimitsComeNext, setSwedishTariffFallbackChosen, setupContinueLa
 import {
   formatSetupProgress,
   isSetupStepOpen,
+  resolveOptionalMainFuseOffer,
   resolveSetupPath,
   resolveSetupSteps,
   type SetupPathFacts,
@@ -129,8 +130,10 @@ describe('setup path', () => {
   });
 
   it('offers Limits directly after using Homey Energy instead of an unlisted tariff', () => {
+    // Main fuse already on, so only the tariff fallback leads to Limits.
     const path = resolveSetupSteps({
       ...configuredAndSimulating, market: { state: 'resolved', country: 'SE' }, hardCap: { state: 'disabled' },
+      mainFuseOn: true,
     });
     expect(optionalLimitsComeNext(path, 'prices')).toBe(false);
     setSwedishTariffFallbackChosen(true);
@@ -242,7 +245,71 @@ describe('setup path', () => {
     expect(resolveSetupSteps({ ...facts, mainFuseOn: null }).offersMainFuse).toBe(false);
     expect(resolveSetupSteps({ ...facts, limitableDeviceCount: 0 }).offersMainFuse).toBe(false);
     expect(resolveSetupSteps({ ...facts, simulating: false }).offersMainFuse).toBe(false);
-    expect(resolveSetupSteps({ ...facts, market: { state: 'resolved', country: 'FR' } }).offersMainFuse).toBe(false);
+  });
+
+  it.each(['SE', 'DE', 'FR'])('offers Main fuse wherever Peak demand target starts off, here %s', (country) => {
+    const facts: SetupPathFacts = {
+      ...configuredAndSimulating, market: { state: 'resolved', country }, hardCap: { state: 'disabled' },
+    };
+    expect(resolveSetupSteps(facts).offersMainFuse).toBe(true);
+    expect(resolveSetupPath(facts)).toEqual({ state: 'complete' });
+    expect(resolveSetupSteps({ ...facts, mainFuseOn: true }).offersMainFuse).toBe(false);
+    expect(resolveSetupSteps({ ...facts, limitableDeviceCount: 0 }).offersMainFuse).toBe(false);
+    expect(resolveSetupSteps({ ...facts, hardCap: { state: 'saved', limitKw: 8, marginKw: 0.4, periodMinutes: 60 } })
+      .offersMainFuse).toBe(false);
+  });
+
+  it.each(['NO', 'BE'])('leaves Main fuse out of setup in %s, where Peak demand target starts on', (country) => {
+    const facts: SetupPathFacts = {
+      ...configuredAndSimulating, market: { state: 'resolved', country }, hardCap: { state: 'disabled' },
+    };
+    expect(resolveSetupSteps(facts).offersMainFuse).toBe(false);
+    expect(resolveSetupSteps({ ...facts, market: { state: 'unavailable' } }).offersMainFuse).toBe(false);
+  });
+
+  it('visits Main fuse after Prices where prices come before limits, and after Devices elsewhere', () => {
+    const facts: SetupPathFacts = {
+      ...configuredAndSimulating, market: { state: 'resolved', country: 'SE' }, hardCap: { state: 'disabled' },
+    };
+    const sweden = resolveSetupSteps(facts);
+    expect(sweden.pricesBeforeLimits).toBe(true);
+    expect(sweden.steps.map(({ id }) => id)).toEqual(['power', 'devices', 'prices', 'hardCap']);
+    expect(optionalLimitsComeNext(sweden, 'prices')).toBe(true);
+    expect(optionalLimitsComeNext(sweden, 'devices')).toBe(true);
+    expect(optionalLimitsComeNext(sweden, 'goals')).toBe(false);
+    expect(setupContinueLabel(sweden, undefined, 'prices', false)).toBe('Continue');
+    const germany = resolveSetupSteps({ ...facts, market: { state: 'resolved', country: 'DE' } });
+    expect(germany.pricesBeforeLimits).toBeUndefined();
+    expect(optionalLimitsComeNext(germany, 'devices')).toBe(true);
+    expect(optionalLimitsComeNext(germany, 'prices')).toBe(false);
+  });
+
+  it('names Main fuse as the limit in force once it is on', () => {
+    const facts: SetupPathFacts = {
+      ...configuredAndSimulating, hardCap: { state: 'disabled' }, mainFuseOn: true,
+    };
+    // The step is done, so read it from the steps kept for the review.
+    const limits = (read: SetupPathFacts) => resolveSetupSteps(read).steps.find(({ id }) => id === 'hardCap')?.detail;
+    for (const country of ['SE', 'NL', 'FR', 'NO']) {
+      expect(limits({ ...facts, market: { state: 'resolved', country } })).toBe('Main fuse on');
+    }
+    expect(limits({ ...facts, market: { state: 'resolved', country: 'SE' }, mainFuseOn: false }))
+      .toContain('Set your main fuse so PELS keeps each phase under it by lowering or pausing managed devices.');
+    const peakHours = resolveSetupSteps({
+      ...facts, market: { state: 'resolved', country: 'SE' }, swedishPriceSetup: 'configured',
+      peakHoursTariffAvailable: true,
+    });
+    expect(peakHours.steps.find(({ id }) => id === 'hardCap')?.detail).toBe('Main fuse on. Your tariff has peak hours. '
+      + 'You can turn on Peak demand target, then set a target for peak hours and one for outside peak hours.');
+  });
+
+  it('leads the optional Main fuse visit with each market\'s own offer', () => {
+    expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'NL' })).toBe('Optional. '
+      + 'Set your main fuse to protect each phase. One phase can overload even when solar on another offsets its draw.');
+    expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'FR' })).toBe('Optional. '
+      + 'Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.');
+    expect(resolveOptionalMainFuseOffer({ state: 'resolved', country: 'SE' })).toBe('Optional. '
+      + 'Set your main fuse so PELS keeps each phase under it by lowering or pausing managed devices.');
   });
 
   it('offers a French home its subscribed power under Main fuse instead of a measured-peak question', () => {
