@@ -51,7 +51,7 @@ describe('plan decision semantics', () => {
 
   // Pins the classifier the `insufficientHeadroom` → `dailyBudget` re-attribution
   // in `normalizeShedReasons` changes exposure to: budget reason codes are absent
-  // from DEFERRED_RESTORE_BLOCK_REASON_CODES while capacity/headroom stay blocked.
+  // from the `blocksDeferredRestore` class while capacity/headroom stay blocked.
   // The coupling is LATENT today — `buildExecutableReleaseIntent` requires
   // `plannedState === 'keep'` before consulting the reason, and every
   // re-attributed hold is a shed device, so no binary_restore actually lifts a

@@ -1,18 +1,10 @@
 import type { PlanInputDevice, SteppedPlanDevice } from './planTypes';
 import { PLAN_REASON_CODES, type PlanReasonCode } from '../../packages/shared-domain/src/planReasonSemantics';
+import { PLAN_REASON_CODES_BY_CLASS } from '../planContract/planReasonCodeDescriptors';
 
 type FairnessDevice = Pick<PlanInputDevice, 'id' | 'priority' | 'usesAvailablePower'>;
 
-const POWER_HOLD_REASON_CODES: ReadonlySet<PlanReasonCode> = new Set([
-  PLAN_REASON_CODES.capacity,
-  PLAN_REASON_CODES.gridImport,
-  PLAN_REASON_CODES.phaseLimit,
-  PLAN_REASON_CODES.dailyBudget,
-  PLAN_REASON_CODES.insufficientHeadroom,
-  PLAN_REASON_CODES.shortfall,
-  PLAN_REASON_CODES.swapPending,
-  PLAN_REASON_CODES.swappedOut,
-]);
+const POWER_HOLD_REASON_CODES = PLAN_REASON_CODES_BY_CLASS.steppedPowerHold;
 
 // A plain keep while awaiting a task plan leaves the step alone. No increase
 // was refused for lack of power or for the sake of another device.

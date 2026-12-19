@@ -2,9 +2,10 @@ import { buildPlannedTargetCommand } from './planTargetCommand';
 import { isTemperaturePlanDevice } from './planTemperatureDevice';
 import type { DevicePlanDevice } from './planTypes';
 import {
-  PLAN_REASON_CODES,
-  type PlanReasonCode,
-} from '../../packages/shared-domain/src/planReasonSemantics';
+  PLAN_REASON_CODE_DESCRIPTORS,
+  PLAN_REASON_CODES_BY_PLANNED_STATE,
+  type PlanReasonPostureFlag,
+} from '../planContract/planReasonCodeDescriptors';
 import { sortByPriorityAsc } from './planSort';
 import { resolvePlannedShedTargetKind } from './planActionMaterialization';
 import { resolveNormalizedShedFloors, shedFloorCFor } from './normalizedShedFloor';
@@ -23,150 +24,14 @@ export type PlanReasonPairValidationIssue = {
   requiredFlags?: readonly string[];
 };
 
-type ReasonCodeRule = {
-  code: PlanReasonCode;
-};
-
-const KEEP_REASON_RULES: readonly ReasonCodeRule[] = [
-  { code: PLAN_REASON_CODES.keep },
-  // The silent-meter hold: a device left on as it is (`planBuilderSilentMeter.ts`).
-  { code: PLAN_REASON_CODES.meterSilentHold },
-  { code: PLAN_REASON_CODES.restoreNeed },
-  { code: PLAN_REASON_CODES.cooldownShedding },
-  { code: PLAN_REASON_CODES.cooldownRestore },
-  { code: PLAN_REASON_CODES.meterSettling },
-  { code: PLAN_REASON_CODES.restoreThrottled },
-  { code: PLAN_REASON_CODES.waitingForOtherDevices },
-  { code: PLAN_REASON_CODES.activationBackoff },
-  { code: PLAN_REASON_CODES.insufficientHeadroom },
-  { code: PLAN_REASON_CODES.endOfHourDrain },
-  { code: PLAN_REASON_CODES.restorePending },
-  { code: PLAN_REASON_CODES.swapPending },
-  { code: PLAN_REASON_CODES.shedInvariant },
-  { code: PLAN_REASON_CODES.reservedForStart },
-  { code: PLAN_REASON_CODES.startupStabilization },
-  { code: PLAN_REASON_CODES.capacityControlOff },
-  { code: PLAN_REASON_CODES.deferredObjectiveWaitingForPlan },
-] as const;
-
-const SHED_REASON_RULES: readonly ReasonCodeRule[] = [
-  { code: PLAN_REASON_CODES.gridImport },
-  { code: PLAN_REASON_CODES.phaseLimit },
-  { code: PLAN_REASON_CODES.capacity },
-  // The silent-meter fail-closed pass's directive: `shed` and nothing else.
-  { code: PLAN_REASON_CODES.meterSilent },
-  { code: PLAN_REASON_CODES.hourlyBudget },
-  { code: PLAN_REASON_CODES.dailyBudget },
-  { code: PLAN_REASON_CODES.deferredObjectiveAvoid },
-  { code: PLAN_REASON_CODES.deferredObjectiveDeparture },
-  { code: PLAN_REASON_CODES.deferredObjectiveSatisfied },
-  { code: PLAN_REASON_CODES.deferredObjectiveBatteryDischarge },
-  { code: PLAN_REASON_CODES.awaitingSolarSurplus },
-  // The "Only PELS starts this device" hold. Legal for `shed` and nothing else:
-  // the posture's whole expression IS a standing shed intent, and it is
-  // PERMANENT by design — a device with no smart task carries it on every build,
-  // forever. An earlier draft of this feature shipped the hold without this
-  // line, so every affected device logged `plan_reason_pair_invalid` on every
-  // rebuild; the lesson is that a new reason is not landed until a full build
-  // has produced it (`test/integration/startPolicyPlanBuild.test.ts`).
-  { code: PLAN_REASON_CODES.awaitingPelsStart },
-  // The charge target hold, legal for `shed` for the same reason: the hold is a
-  // standing shed intent while the charger still runs.
-  { code: PLAN_REASON_CODES.chargeTargetReached },
-  { code: PLAN_REASON_CODES.awaitingBatteryLevel },
-  { code: PLAN_REASON_CODES.carCurrentRangeUnavailable },
-  { code: PLAN_REASON_CODES.neutralStartupHold },
-  { code: PLAN_REASON_CODES.shortfall },
-  { code: PLAN_REASON_CODES.cooldownShedding },
-  { code: PLAN_REASON_CODES.cooldownRestore },
-  { code: PLAN_REASON_CODES.meterSettling },
-  { code: PLAN_REASON_CODES.restoreThrottled },
-  { code: PLAN_REASON_CODES.restorePending },
-  { code: PLAN_REASON_CODES.waitingForOtherDevices },
-  { code: PLAN_REASON_CODES.activationBackoff },
-  { code: PLAN_REASON_CODES.insufficientHeadroom },
-  { code: PLAN_REASON_CODES.endOfHourDrain },
-  { code: PLAN_REASON_CODES.swapPending },
-  { code: PLAN_REASON_CODES.swappedOut },
-  { code: PLAN_REASON_CODES.reservedForStart },
-  // A last-resort relay whose maximum never fits the limit stays off.
-  { code: PLAN_REASON_CODES.lastResortAboveLimit },
-  { code: PLAN_REASON_CODES.startupStabilization },
-] as const;
-
-/**
- * Reasons that require a producer-resolved posture flag on the same device.
- * See the cross-field invariant in `validatePlanReasonPair`.
- */
-const REASON_REQUIRED_FLAGS = [
-  {
-    code: PLAN_REASON_CODES.awaitingSolarSurplus,
-    // Either surplus posture that can hold a device OFF earns the reason: the
-    // binary dump load, and a tracking device whose allocation clamped it to an
-    // off rung. A tracking device under the `'minimum'` floor is limited rather
-    // than held, so it never carries this code in the first place.
-    flags: ['surplusOnly', 'surplusTracking'],
-  },
-  {
-    code: PLAN_REASON_CODES.externalOffHold,
-    flags: ['externalOffHoldActive'],
-  },
-  {
-    // `awaitingPelsStart` can be paired now, and could not be before: the plan
-    // device used to carry the owner's raw `startPolicy` enum, which cannot see
-    // the smart-task lift, so a device whose task was driving it still looked
-    // held. `startPolicyHoldActive` is the derived per-cycle answer
-    // `buildBasePlanDevice` stamps from the one shared predicate, so the reason
-    // and the posture now come from the same place and this pairing keeps them
-    // there.
-    code: PLAN_REASON_CODES.awaitingPelsStart,
-    flags: ['startPolicyHoldActive'],
-  },
-  // The charge target's two reasons pair with the hold `buildBasePlanDevice`
-  // stamps from `resolveHeldChargeTarget`, so the reason and the posture come
-  // from the same place.
-  {
-    code: PLAN_REASON_CODES.chargeTargetReached,
-    flags: ['chargeTargetHeld'],
-  },
-  {
-    code: PLAN_REASON_CODES.awaitingBatteryLevel,
-    flags: ['chargeTargetHeld'],
-  },
-  {
-    code: PLAN_REASON_CODES.carCurrentRangeUnavailable,
-    flags: ['carCurrentRangeHeld'],
-  },
-] as const satisfies readonly {
-  code: PlanReasonCode;
-  flags: readonly (keyof DevicePlanDevice)[];
-}[];
-
-const INACTIVE_REASON_RULES: readonly ReasonCodeRule[] = [
-  { code: PLAN_REASON_CODES.inactive },
-  // The silent-meter hold: a device left off as it is.
-  { code: PLAN_REASON_CODES.meterSilentHold },
-  { code: PLAN_REASON_CODES.externalOffHold },
-  // The start-policy hold is legal in BOTH states, and the pair is the whole
-  // lifecycle: `shed` while the device is still running (which is what actuates
-  // the turn-off), `inactive` once it is off (which is what makes the card read
-  // `Off`). See `getInactiveReason`.
-  { code: PLAN_REASON_CODES.awaitingPelsStart },
-  // The charge target hold has the same lifecycle: `shed` while the charger
-  // runs, `inactive` once it is off.
-  { code: PLAN_REASON_CODES.chargeTargetReached },
-  { code: PLAN_REASON_CODES.awaitingBatteryLevel },
-  { code: PLAN_REASON_CODES.carCurrentRangeUnavailable },
-] as const;
-
-function getAllowedReasonRules(plannedState: string): readonly ReasonCodeRule[] {
+// The codes each planned state may carry, from each code's `plannedStates`
+// (`planReasonCodeDescriptors.ts`). An unknown state allows none.
+function getAllowedReasonCodes(plannedState: string): readonly string[] {
   switch (plannedState) {
     case 'keep':
-      return KEEP_REASON_RULES;
     case 'shed':
-      return SHED_REASON_RULES;
     case 'inactive':
-      return INACTIVE_REASON_RULES;
+      return PLAN_REASON_CODES_BY_PLANNED_STATE[plannedState];
     default:
       return [];
   }
@@ -175,14 +40,8 @@ function getAllowedReasonRules(plannedState: string): readonly ReasonCodeRule[] 
 // Listed only on a failure: every device on every build passes through the
 // validator, and building the list (or a closure that would) for the passing
 // case was an allocation for nobody.
-const listReasonCodes = (rules: readonly ReasonCodeRule[]): string[] => rules.map((rule) => rule.code);
+const listReasonCodes = (codes: readonly string[]): string[] => [...codes];
 
-/**
- * The rule whose reason `dev` carries without the posture flag it requires, or
- * null when the reason needs no flag or the flag is set. Plain loops, not
- * `find`/`some`: this runs for every device on every build, and each closure was
- * an allocation for a lookup over two rules.
- */
 // A boolean posture is set when `true`. A posture that carries its own payload
 // (`chargeTargetHeld`, which names the held target) is set by its presence: it
 // is stamped only when it holds, and absent otherwise.
@@ -190,40 +49,41 @@ const isPostureFlagSet = (value: unknown): boolean => (
   value === true || (typeof value === 'object' && value !== null)
 );
 
-function resolveUnsatisfiedRequiredFlag(
-  dev: DevicePlanDevice,
-  reasonCode: string,
-): (typeof REASON_REQUIRED_FLAGS)[number] | null {
-  for (const rule of REASON_REQUIRED_FLAGS) {
-    if (rule.code !== reasonCode) continue;
-    for (const flag of rule.flags) {
-      if (isPostureFlagSet(dev[flag])) return null;
-    }
-    return rule;
+/**
+ * The posture flags `dev`'s reason requires when the device carries none of
+ * them (the cross-field invariant in `validatePlanReasonPair`), or null when
+ * the reason needs no flag or one is set. A plain loop, not `some`: this runs
+ * for every device on every build.
+ */
+function resolveUnsatisfiedRequiredFlags(dev: DevicePlanDevice): readonly PlanReasonPostureFlag[] | null {
+  const flags = PLAN_REASON_CODE_DESCRIPTORS[dev.reason.code].postureFlags;
+  if (flags.length === 0) return null;
+  for (const flag of flags) {
+    if (isPostureFlagSet(dev[flag])) return null;
   }
-  return null;
+  return flags;
 }
 
 function validatePlanReasonPair(dev: DevicePlanDevice): PlanReasonPairValidationIssue | null {
   const plannedState = typeof dev.plannedState === 'string' ? dev.plannedState.trim() : '';
   const reasonCode = dev.reason.code;
-  const allowedReasonRules = getAllowedReasonRules(plannedState);
+  const allowedReasonCodes = getAllowedReasonCodes(plannedState);
 
-  if (!plannedState || allowedReasonRules.length === 0) {
+  if (!plannedState || allowedReasonCodes.length === 0) {
     return {
       deviceId: dev.id,
       deviceName: dev.name,
       plannedState: plannedState || '<empty>',
       reasonCode,
-      allowedReasonCodes: listReasonCodes(allowedReasonRules),
+      allowedReasonCodes: listReasonCodes(allowedReasonCodes),
     };
   }
 
   // Plain loops, not `some`/`find`: this runs for every device on every build,
   // and each closure was an allocation for a lookup over a handful of rules.
   let allowed = false;
-  for (const rule of allowedReasonRules) {
-    if (rule.code === reasonCode) { allowed = true; break; }
+  for (const code of allowedReasonCodes) {
+    if (code === reasonCode) { allowed = true; break; }
   }
   if (!allowed) {
     return {
@@ -231,7 +91,7 @@ function validatePlanReasonPair(dev: DevicePlanDevice): PlanReasonPairValidation
       deviceName: dev.name,
       plannedState,
       reasonCode,
-      allowedReasonCodes: listReasonCodes(allowedReasonRules),
+      allowedReasonCodes: listReasonCodes(allowedReasonCodes),
     };
   }
 
@@ -241,15 +101,15 @@ function validatePlanReasonPair(dev: DevicePlanDevice): PlanReasonPairValidation
   // hide a real capacity/budget hold behind a deliberate-posture classification,
   // and `externalOffHold` would claim PELS is respecting an off action it never
   // observed. Cheap to check at finalization; a violation is a planner bug.
-  const requiredFlag = resolveUnsatisfiedRequiredFlag(dev, reasonCode);
-  if (requiredFlag) {
+  const requiredFlags = resolveUnsatisfiedRequiredFlags(dev);
+  if (requiredFlags) {
     return {
       deviceId: dev.id,
       deviceName: dev.name,
       plannedState,
       reasonCode,
-      allowedReasonCodes: listReasonCodes(allowedReasonRules),
-      requiredFlags: requiredFlag.flags,
+      allowedReasonCodes: listReasonCodes(allowedReasonCodes),
+      requiredFlags,
     };
   }
 

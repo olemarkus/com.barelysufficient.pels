@@ -477,9 +477,9 @@ function normalizeDeviceReason(ctx: ReasonContext, dev: DevicePlanDevice): Devic
 //   closed downstream by `finalizeCeilingReason`, which computes the device's own
 //   admission gap every cycle when no producer number exists.
 //
-// Note on `DEFERRED_RESTORE_BLOCK_REASON_CODES`
-// (`lib/planContract/planDecisionSemantics.ts`): `dailyBudget` is absent from that
-// set, but the coupling is LATENT today — `buildExecutableReleaseIntent` requires
+// Note on the `blocksDeferredRestore` reason class
+// (`lib/planContract/planReasonCodeDescriptors.ts`): `dailyBudget` is absent from that
+// class, but the coupling is LATENT today — `buildExecutableReleaseIntent` requires
 // `plannedState === 'keep'` before it consults the reason, and every re-attributed
 // hold is a shed device, so a smart-task binary_restore cannot lift these holds
 // through this fold. Pinned in `test/unit/planDecisionSemantics.test.ts`; if

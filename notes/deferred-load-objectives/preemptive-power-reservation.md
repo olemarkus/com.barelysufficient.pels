@@ -127,7 +127,7 @@ What is actually different is the mechanism, and it is checkable:
 - the binary path can only reach a candidate that is **observed off**
   (`resolveRestoreObservedState === 'off'`), so it structurally cannot turn a running device off.
   `pauseHold` could, and did — that is the falsifiable difference;
-- no write is issued: `reservedForStart` is in `RESTORE_ADMISSION_HOLD_REASON_CODES`, so the
+- no write is issued: `reservedForStart` is in the `restoreAdmissionHold` class, so the
   executor builds no intent for it at all (pinned by `test/unit/planDecisionSemantics.test.ts`);
 - the affected device's cooldown and backoff state machines are never disturbed — `lastDeviceShedMs`
   is written by the executor on actuation only, and no actuation occurs;

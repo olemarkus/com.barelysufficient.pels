@@ -29,7 +29,7 @@ import { configuredHardCap } from '../helpers/configuredHardCap';
  * unit tests on the hold resolver and by `buildInitialPlanDevices` in isolation.
  * Both bypass `finalizePlanDevices`, and therefore bypassed
  * `validatePlanReasonPair` — which rejects any reason code not listed as legal
- * for the device's planned state. The reason was missing from `SHED_REASON_RULES`,
+ * for the device's planned state. The reason was missing from the codes legal for `shed`,
  * so every `pels_only` device threw in test and would have logged
  * `plan_reason_pair_invalid` on every production build, forever, for a state that
  * is permanent by design.

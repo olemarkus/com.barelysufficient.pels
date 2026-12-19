@@ -1,9 +1,9 @@
 /** What the activity log records of a card: its state changes, never a countdown or a drifting figure. */
 import type { SettingsUiDeviceLogEntry } from '../../packages/contracts/src/settingsUi/devices';
 import type { SettingsUiPlanDeviceSnapshot } from '../../packages/contracts/src/settingsUi/plan';
-import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemanticsCore';
 import type { DeviceExecutionState } from '../planContract/deviceExecutionState';
 import type { DevicePlanDevice } from './planTypes';
+import { PLAN_REASON_CODES_BY_CLASS } from '../planContract/planReasonCodeDescriptors';
 
 export type OverviewLogDevice = SettingsUiPlanDeviceSnapshot;
 
@@ -51,8 +51,6 @@ const withoutCountdown = (prefix: string, suffix: string): string => [
   suffix.replace(/^\s*\)/u, '').trim(),
 ].filter((part) => part !== '').join(' ').trim();
 
-type PlanReasonCode = DevicePlanDevice['reason']['code'];
-
 /**
  * Every way of saying a device waits for power to resume or step up: a
  * shortfall, other devices ahead, the hour ending, a new reading, a swap. The
@@ -61,25 +59,7 @@ type PlanReasonCode = DevicePlanDevice['reason']['code'];
  * still names the current one. A silent meter and a failed start are not waits
  * for power, and neither is a smart task's or the owner's own hold.
  */
-const WAITING_FOR_POWER_REASON_CODES: ReadonlySet<PlanReasonCode> = new Set<PlanReasonCode>([
-  PLAN_REASON_CODES.swapPending,
-  PLAN_REASON_CODES.swappedOut,
-  PLAN_REASON_CODES.hourlyBudget,
-  PLAN_REASON_CODES.dailyBudget,
-  PLAN_REASON_CODES.endOfHourDrain,
-  PLAN_REASON_CODES.shortfall,
-  PLAN_REASON_CODES.cooldownShedding,
-  PLAN_REASON_CODES.cooldownRestore,
-  PLAN_REASON_CODES.meterSettling,
-  PLAN_REASON_CODES.restorePending,
-  PLAN_REASON_CODES.restoreThrottled,
-  PLAN_REASON_CODES.waitingForOtherDevices,
-  PLAN_REASON_CODES.insufficientHeadroom,
-  PLAN_REASON_CODES.capacity,
-  PLAN_REASON_CODES.gridImport,
-  PLAN_REASON_CODES.phaseLimit,
-  PLAN_REASON_CODES.reservedForStart,
-]);
+const WAITING_FOR_POWER_REASON_CODES = PLAN_REASON_CODES_BY_CLASS.waitingForPower;
 
 const WAITING_FOR_POWER_SHAPE = JSON.stringify({ waitingForPower: true });
 
