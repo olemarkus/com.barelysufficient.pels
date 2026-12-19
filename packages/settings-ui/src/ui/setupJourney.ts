@@ -14,20 +14,18 @@ import { getChosenWholeHomeMeterName, WHOLE_HOME_METER_CHANGED } from './homeyEn
 import { settingsCapacityLimitInput, settingsMainFuseEnabledInput, settingsPowerSourceSelect } from './dom.ts';
 import { h, render } from 'preact';
 import {
-  CHARGING_SETUP_UPDATED, FINISH_CHARGING_SETUP, VEHICLE_CHARGING_SETUP_HINT, vehicleChargingConsentMissing,
+  CHARGING_SETUP_UPDATED,
 } from './chargingSetupFacts.ts';
 import { dispatchOpenDeviceDetail } from './cardActivation.ts';
 import {
-  hasOpenSmartTask, resolveHomeHasSolar, resolveSolarSurplusPending,
+  resolveHomeHasSolar, resolveSolarSurplusPending,
   resolveSolarSurplusPendingNote, state,
 } from './state.ts';
-import { supportsTemperatureControlDevice, type SettingsUiDeviceListItem } from './deviceUtils.ts';
 import { showTab } from './tabNavigation.ts';
 import { selectHomeScope, subscribeToHomeScope, getHomeScope } from './homeScope.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import {
   readSetupReview, readSetupMarket, onSetupPathChange, notifySetupPathChange, readSetupLimitsInForce,
-  isSetupDeviceLimitable,
 } from './setupPathFacts.ts';
 import { resolveSetupPriorityFraming, setupPriorityDetail, setupPriorityTitle } from './setupPriorityStep.ts';
 import {
@@ -38,14 +36,13 @@ import {
   acknowledgeSetupSaveFailures, TARIFF_DRAFT_ERROR,
 } from './setupJourneyState.ts';
 import {
-  REVIEW_DEVICE_NO_JOB, SetupJourneyHeader, SetupReview, type SetupReviewDevice, type SetupJourneyHeaderProps,
+  SetupJourneyHeader, SetupReview, type SetupReviewDevice, type SetupJourneyHeaderProps,
   type SetupMainFuseOffer,
 } from './views/SetupJourney.tsx';
 import { renderDevices } from './devices.ts';
 import { CHARGING_BREAKS_FACTS_UPDATED, loadChargingBreaksFacts } from './chargingBreaksRecommendation.ts';
 import { refreshDevicesForUi } from './uiRefreshTasks.ts';
 import { setEditingMode } from './modes.ts';
-import { chargingPriorityGroup, orderModePriorityDevices, rankDisplayedModePriorities } from './modePriorityDisplay.ts';
 import {
   loadCapacitySettings, loadStaleDataStatus, saveSimulationModeSettings, saveCapacityPeriodSettings,
   saveCapacityEnabledSettings,
@@ -53,7 +50,7 @@ import {
 import { flushDebouncedSettingSaves } from './utils.ts';
 import { offersPeakHoursSetup, resolveHardCapHeaderChoice } from './setupLimitsActions.ts';
 import { turnOnMainFuse } from './mainFuseControls.ts';
-import { resolveSolarSetupAction, retrySetupDeviceReads } from './setupDevices.ts';
+import { retrySetupDeviceReads } from './setupDevices.ts';
 import { getPowerReadModel } from './power.ts';
 import { formatMeterReading, formatOptionalMainFuseDetail } from './setupPowerCopy.ts';
 import { invalidateApiCache } from './homey.ts';
@@ -63,20 +60,19 @@ import {
 import { loadDeferredObjectiveSettings, waitForDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
 import { logSettingsError } from './logging.ts';
 import {
-  canStartFromPreview, loadFreshSetupPreview, loadSetupPreview, previewPrices, previewStatuses, priceJobPreviews,
-  readReviewTarget, requireReviewedPricePeriod, reviewedPricePeriod, type SetupPreview,
+  canStartFromPreview, loadFreshSetupPreview, loadSetupPreview, previewPrices, priceJobPreviews,
+  requireReviewedPricePeriod, reviewedPricePeriod, type SetupPreview,
 } from './setupPreview.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';
-import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { readSetupQuarterHourAdvice } from './setupQuarterHourAdvice.ts';
+import { readReviewDevices } from './setupReviewDevices.ts';
 import { resolveSetupGoalChoices } from './setupGoals.ts';
 import { setupGoalsHeaderDetail } from './setupGoalsRender.ts';
 import { loadSetupIntent, readSetupIntent, SETUP_INTENT_CHANGED, SETUP_INTENT_LABELS } from './setupIntent.ts';
 import { paintSetupIntentQuestion, saveAndContinueSetupIntent } from './setupIntentNavigation.ts';
-import { followsPrices, readMainHomeManagedDevices } from './mainHomeDevices.ts';
-import { isHomeBatteryClassKey } from '../../../shared-domain/src/batteryOrSolarRole.ts';
+import { readMainHomeManagedDevices } from './mainHomeDevices.ts';
 import {
-  acceptSetupBatteryPlans, countSetupBatteryPlansOn, describeSetupBatteryJob, loadSetupBatteryPlans,
+  acceptSetupBatteryPlans, countSetupBatteryPlansOn, loadSetupBatteryPlans,
   onSetupBatteryPlansChange, retrySetupBatteryPlans,
 } from './setupBatteryPlan.ts';
 
@@ -199,58 +195,6 @@ const startManaging = (): void => {
   });
 };
 
-// Power-limit control has something to act on while a limit is in force, and
-// a battery's also while there is solar to store. Until the limits have been
-// read it is named as saved.
-const limitControlActs = (device: SettingsUiDeviceListItem): boolean => !isMainPriceOnly() && (
-  readSetupLimitsInForce() !== false || (isHomeBatteryClassKey(device.deviceClass) && resolveHomeHasSolar())
-);
-
-const solarChargingSetupMissing = (deviceId: string): boolean => (
-  state.priceOptimizationSettings[deviceId]?.surplusWilling === true && vehicleChargingConsentMissing(deviceId)
-);
-
-// What PELS will do with the device once it manages it: each saved control
-// that has something to act on. Price-based control acts while PELS responds to
-// prices, as Power-limit control does while a limit is in force.
-const describeDeviceJobs = (device: SettingsUiDeviceListItem): string | null => {
-  if (state.loadedModeHomeId !== MAIN_HOME_ID) return null;
-  if (!isMainPriceOnly() && solarChargingSetupMissing(device.id)) return REVIEW_DEVICE_NO_JOB;
-  const solar = isMainPriceOnly() ? null : resolveSolarSetupAction(device);
-  const jobs = [
-    supportsTemperatureControlDevice(device) ? 'Follows mode temperatures' : null,
-    isSetupDeviceLimitable(device.id) && limitControlActs(device) ? 'Power-limit control on' : null,
-    describeSetupBatteryJob(device, isSetupDeviceLimitable(device.id)),
-    followsPrices(device) ? 'Price-based control on' : null,
-    hasOpenSmartTask(device.id) ? 'Smart task set' : null,
-    solar?.configured ? solar.label : null,
-  ].filter((job): job is string => job !== null);
-  return jobs.length > 0 ? jobs.join(' · ') : REVIEW_DEVICE_NO_JOB;
-};
-
-const readReviewDevices = (): SetupReviewDevice[] => {
-  const managed = readMainHomeManagedDevices();
-  if (managed.state !== 'ready') return [];
-  const mode = state.loadedModeHomeId === MAIN_HOME_ID ? state.activeMode : null;
-  const statuses = previewStatuses(preview);
-  const ordered = mode === null ? managed.devices
-    : orderModePriorityDevices(state.modePriorityCatalog, mode, managed.devices);
-  return rankDisplayedModePriorities(ordered, chargingPriorityGroup)
-    .map(({ item: device, rank }) => ({
-      id: device.id,
-      name: formatDisplayDeviceName(device.name),
-      control: describeDeviceJobs(device),
-      status: statuses.get(device.id) ?? null,
-      ...(!isMainPriceOnly() && solarChargingSetupMissing(device.id) ? {
-        setupAction: { label: FINISH_CHARGING_SETUP, focus: 'charging-control' as const,
-          hint: VEHICLE_CHARGING_SETUP_HINT },
-      } : {}),
-      configuration: [
-        ...(mode === null || isMainPriceOnly() ? [] : [`Priority ${rank}`]),
-        ...readReviewTarget(device, mode),
-      ],
-    }));
-};
 
 // Solar control on its way: the review and `Choose what PELS does` say so.
 const solarPending = (): boolean => !isMainPriceOnly() && resolveSolarSurplusPending();
@@ -264,7 +208,7 @@ const paintReview = (): void => {
   const root = document.getElementById('setup-review-root');
   if (!root) return;
   const path = readSetupReview();
-  const devices = readReviewDevices();
+  const devices = readReviewDevices(preview);
   const goals = resolveSetupGoalChoices();
   const intent = readSetupIntent();
   const retryAvailable = state.devicesReadState === 'unavailable'
