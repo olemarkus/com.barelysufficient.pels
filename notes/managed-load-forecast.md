@@ -164,7 +164,8 @@ keep their history.
 1. Ordinary managed draw: `lib/loadForecast/`, the port, persistence behind it,
    and each device's hourly history as the better source.
 2. Devices that run only on solar surplus, forecast from the solar forecast.
-3. Thermostat lift-energy learner.
+3. Thermostat lift-energy learner. Dropped: a thermostat's history already
+   carries its typical running on solar surplus.
 4. Weather and energy-signature scaling of the learned means.
 5. A per-task option for Smart tasks.
 
@@ -173,9 +174,12 @@ keep their history.
 Slices 1 and 2. `ManagedLoadForecaster` in `lib/loadForecast/managedLoadForecast.ts`
 runs the ladder over `DeviceHourlyEnergyHistory` in
 `lib/power/deviceHourlyEnergy.ts`, and the battery horizon reads `energyKWh` and
-`drawKW` through the port in place of its former standing draw. A home where no
-device has enough history plans exactly as before. `TaskReservationsRead`
+`drawKW` through the port in place of its former standing draw. Where a
+device's history is too short, the ladder keeps that standing draw.
+`TaskReservationsRead`
 carries each governed device's task deadline, and the forecaster counts a task
 device only from that deadline on. A device that runs only on solar surplus
 takes its draw from the hour's forecast surplus when ranked above the top battery,
-and 0 otherwise.
+and 0 otherwise. `SurplusOnlyLoadReader` reads and projects only the devices with
+the solar-surplus opt-in both settings require, so a home without one reads no
+device for it.

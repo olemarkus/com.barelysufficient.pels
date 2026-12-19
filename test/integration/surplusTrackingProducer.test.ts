@@ -13,10 +13,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { POWER_SOURCE } from '../../lib/utils/settingsKeys';
 import { toPlanDevice } from '../../setup/appInit';
 import { createPlanInputProjectionSource } from '../../setup/appInit/planInputDeviceProjection';
-import { readSurplusOnlyLoads } from '../../lib/planInput/surplusOnlyLoads';
+import { readSurplusOnlyLoads, SurplusOnlyLoadReader } from '../../lib/planInput/surplusOnlyLoads';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
 import type { SurplusPoolReachability } from '../../lib/power/surplusPoolReachable';
+import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSnapshot';
+import { transportSnapshotFixtures } from '../utils/deviceSnapshotFixture';
 
 const CHARGER = 'charger-1';
 const SOCKET = 'socket-1';
@@ -229,5 +231,75 @@ describe('readSurplusOnlyLoads', () => {
   it('leaves out a charger that charges from the grid when the panels stop', () => {
     const plugged = buildChargerSnapshot({ evChargingState: 'plugged_in' } as Partial<TargetDeviceSnapshot>);
     expect(read(CHARGER, plugged, true)).toEqual(new Map());
+  });
+});
+
+describe('SurplusOnlyLoadReader', () => {
+  const surplusSettings = (surplusWilling: boolean, gridWhenPanelsStop = false) => ({
+    enabled: false, cheapDelta: 0, expensiveDelta: 0, surplusWilling, surplusDelta: 0, gridWhenPanelsStop,
+  });
+  const plugged = { evChargingState: 'plugged_in' } as Partial<TargetDeviceSnapshot>;
+  const devices = [
+    buildSocketSnapshot({ expectedPowerKw: 2 }),
+    buildSocketSnapshot({ id: 'socket-unwilling', expectedPowerKw: 1 }),
+    buildSocketSnapshot({ id: 'socket-not-asked', expectedPowerKw: 3 }),
+    buildChargerSnapshot(plugged),
+    buildChargerSnapshot({ id: 'charger-unplugged', evChargingState: 'plugged_out' } as Partial<TargetDeviceSnapshot>),
+    buildChargerSnapshot({ id: 'charger-grid-after-sun', ...plugged }),
+  ];
+  const ctxWith = (settings: Record<string, ReturnType<typeof surplusSettings>>) => {
+    const ctx = createAppContextMock({
+      powerTracker: exportedBefore,
+      latestTargetSnapshot: transportSnapshotFixtures(devices as unknown as TransportDeviceSnapshot[]),
+      priceOptimizationSettings: settings,
+    });
+    (ctx as unknown as { resolveManagedState: () => boolean }).resolveManagedState = () => true;
+    (ctx as unknown as { isCapacityControlEnabled: () => boolean }).isCapacityControlEnabled = vi.fn(() => true);
+    // Composed as `wireContinuousBatteryPlan` composes it.
+    const reader = new SurplusOnlyLoadReader(
+      createPlanInputProjectionSource(ctx), () => ctx.priceOptimizationSettings, ctx.deviceControlHelpers,
+    );
+    return { ctx, reader };
+  };
+  const asked = new Set(devices.map(({ id }) => id).filter((id) => id !== 'socket-not-asked'));
+
+  it('reads and projects no device when none has the solar-surplus opt-in', () => {
+    const { ctx, reader } = ctxWith({ [SOCKET]: surplusSettings(false), [CHARGER]: surplusSettings(false) });
+    const snapshot = vi.spyOn(ctx, 'getPlanInputSnapshot');
+    const deviceRead = vi.spyOn(ctx.deviceControlHelpers, 'getRuntimeControlDevice');
+    const decorate = vi.spyOn(ctx.deviceControlHelpers, 'decorateTargetSnapshotList');
+
+    expect(reader.read(asked)).toEqual(new Map());
+    expect(snapshot).not.toHaveBeenCalled();
+    expect(deviceRead).not.toHaveBeenCalled();
+    expect(decorate).not.toHaveBeenCalled();
+    // `isCapacityControlEnabled` is one of the reads every device projection makes.
+    expect(ctx.isCapacityControlEnabled).not.toHaveBeenCalled();
+  });
+
+  it('gives the willing devices the values the whole runtime snapshot gave, reading only them', () => {
+    const { ctx, reader } = ctxWith({
+      [SOCKET]: surplusSettings(true),
+      'socket-unwilling': surplusSettings(false),
+      'socket-not-asked': surplusSettings(true),
+      [CHARGER]: surplusSettings(true),
+      'charger-unplugged': surplusSettings(true),
+      'charger-grid-after-sun': surplusSettings(true, true),
+    });
+    // The composition the forecast read before: every runtime-control device, projected.
+    const wholeSnapshot = readSurplusOnlyLoads(
+      createPlanInputProjectionSource(ctx),
+      ctx.getPlanInputSnapshot('runtime_control').filter(({ id }) => asked.has(id)),
+    );
+    const deviceRead = vi.spyOn(ctx.deviceControlHelpers, 'getRuntimeControlDevice');
+    const snapshot = vi.spyOn(ctx, 'getPlanInputSnapshot');
+
+    const loads = reader.read(asked);
+
+    expect(loads).toEqual(new Map([[SOCKET, 2], [CHARGER, 3.68], ['charger-unplugged', 0]]));
+    expect(loads).toEqual(wholeSnapshot);
+    expect(snapshot).not.toHaveBeenCalled();
+    expect(deviceRead.mock.calls.map(([id]) => id).sort())
+      .toEqual([CHARGER, 'charger-grid-after-sun', 'charger-unplugged', SOCKET].sort());
   });
 });

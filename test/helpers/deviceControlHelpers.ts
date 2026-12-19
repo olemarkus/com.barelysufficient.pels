@@ -67,5 +67,6 @@ export function createDeviceControlHelpersForTest(
     reportSteppedLoadActualStep: control.reportSteppedLoadActualStep.bind(control),
     decorateTargetSnapshotList: projection.decorateTargetSnapshotList.bind(projection),
     getLifecycleFallbackDevice: projection.getLifecycleFallbackDevice.bind(projection),
+    getRuntimeControlDevice: projection.getRuntimeControlDevice.bind(projection),
   };
 }

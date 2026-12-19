@@ -19,11 +19,7 @@ import {
   resolveTemperaturePolicyShedLimitsC,
 } from '../lib/device/temperatureControlPosture';
 import type Homey from 'homey';
-import {
-  readRuntimeDevice,
-  readRuntimeDevices,
-  type PlanInputSnapshotDevice,
-} from '../lib/planInput/runtimeDeviceRead';
+import { readRuntimeDevices, type PlanInputSnapshotDevice } from '../lib/planInput/runtimeDeviceRead';
 import { readFlowDevices } from '../lib/device/deviceFlowRead';
 import type { FlowCardDeps } from '../flowCards/registerFlowCards';
 import { registerDeviceWidgetSettings } from './appInit/registerDeviceWidgetSettings';
@@ -324,13 +320,7 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
   }
 
   protected getRuntimeDevice(deviceId: string): PlanInputSnapshotDevice | undefined {
-    const device = readRuntimeDevice(
-      this.context.deviceConfiguration.get(deviceId),
-      this.context.observer.getObservedRecord(deviceId),
-    );
-    return device
-      ? this.context.deviceControlHelpers.decorateTargetSnapshotList([device], 'runtime_control')[0]
-      : undefined;
+    return this.context.deviceControlHelpers.getRuntimeControlDevice(deviceId);
   }
 
   /** Picker view for unmanaged devices; runtime planning reads from Observer. */
