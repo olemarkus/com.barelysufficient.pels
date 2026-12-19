@@ -6,7 +6,7 @@ import type { EvSmartTaskSettings } from '../../packages/shared-domain/src/setti
 import { BOOTSTRAP_EV_SOC_KWH_PER_PERCENT } from '../../packages/shared-domain/src/objectiveProfileBootstrap';
 import { partialDouble } from '../helpers/partialDouble';
 
-const charge = { carId: 'car-1', levelPercent: 40, stopPercent: 80 };
+const charge = { carId: 'car-1', associatedCarId: 'car-1', levelPercent: 40, stopPercent: 80 };
 
 const sizing = (
   profiles: ObjectiveProfiles, capacities: Record<string, number> = {},
@@ -22,11 +22,14 @@ describe('EV charge energy sized as a Smart task sizes it', () => {
     expect(sizing({}).energyKWh('charger', charge)).toBe(40 * BOOTSTRAP_EV_SOC_KWH_PER_PERCENT);
   });
 
-  it('takes the configured capacity of the car, else of the charger', () => {
+  it('takes the configured capacity of the car linked to the charger, else of the charger', () => {
     // 72 kWh usable, charged at 90 % efficiency: 0.8 kWh per percent.
     expect(sizing({}, { 'car-1': 72, charger: 36 }).energyKWh('charger', charge)).toBeCloseTo(32, 12);
     expect(sizing({}, { charger: 36 }).energyKWh('charger', charge)).toBeCloseTo(16, 12);
-    expect(sizing({}, { 'car-1': 72, charger: 36 }).energyKWh('charger', { ...charge, carId: null })).toBeCloseTo(16, 12);
+    // A level that arrived on the charger still charges the linked car.
+    expect(sizing({}, { 'car-1': 72, charger: 36 }).energyKWh('charger', { ...charge, carId: null })).toBeCloseTo(32, 12);
+    expect(sizing({}, { 'car-1': 72, charger: 36 }).energyKWh('charger', { ...charge, associatedCarId: null }))
+      .toBeCloseTo(16, 12);
   });
 
   it('takes the charger\'s learned rate', () => {

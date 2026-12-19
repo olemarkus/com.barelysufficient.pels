@@ -235,7 +235,8 @@ describe('readSurplusOnlyLoads', () => {
     },
   } as Partial<TargetDeviceSnapshot>);
   const carCharge = (stopPercent: number): SurplusOnlyLoad => ({
-    drawKW: 3.68, fill: { kind: 'car_charge', charge: { carId: 'car-1', levelPercent: 55, stopPercent } },
+    drawKW: 3.68,
+    fill: { kind: 'car_charge', charge: { carId: 'car-1', associatedCarId: null, levelPercent: 55, stopPercent } },
   });
 
   it('gives a "Run on solar surplus" on/off device its known draw, filled by its daily history', () => {

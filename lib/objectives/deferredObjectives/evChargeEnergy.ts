@@ -25,10 +25,10 @@ export class SmartTaskEvChargeEnergy implements EvChargeEnergySource {
     private readonly evSmartTaskSettings: (deviceId: string) => EvSmartTaskSettings | undefined,
   ) {}
 
-  energyKWh(chargerId: string, { carId, levelPercent, stopPercent }: CarChargeRange): number {
+  energyKWh(chargerId: string, { carId, associatedCarId, levelPercent, stopPercent }: CarChargeRange): number {
     const percent = stopPercent - levelPercent;
     if (percent <= 0) return 0;
-    const usableEvBatteryKWh = resolveUsableEvBatteryKWh(this.evSmartTaskSettings, chargerId, carId);
+    const usableEvBatteryKWh = resolveUsableEvBatteryKWh(this.evSmartTaskSettings, chargerId, associatedCarId);
     const { energyExpectedKWh } = resolveProfileEnergy(
       this.getProfiles(),
       { deviceId: chargerId, carId, ...(usableEvBatteryKWh === undefined ? {} : { usableEvBatteryKWh }) },

@@ -78,6 +78,7 @@ describe('device hourly energy', () => {
     if (read.kind !== 'learned' || read.day === undefined) throw new Error('Expected a learned day');
     expect(read.day.meanKWh).toBeCloseTo(24 * 0.5 + 2 * (2 - 0.5) / 11, 12);
     expect(read.day.todayKWh).toBe(4);
+    expect(read.day.todayStartMs).toBe(MIDNIGHT);
     expect(read.day.dayStartAt(NOW)).toBe(MIDNIGHT);
     expect(read.day.dayStartAt(MIDNIGHT + DAY_MS + HOUR_MS)).toBe(MIDNIGHT + DAY_MS);
     // One local hour short of history leaves the day unlearned, the hours still learned.
@@ -99,6 +100,7 @@ describe('device hourly energy', () => {
     expect(read.day.dayStartAt(Date.parse('2026-12-01T22:30:00Z'))).toBe(Date.parse('2026-11-30T23:00:00Z'));
     expect(read.day.dayStartAt(Date.parse('2026-12-01T23:00:00Z'))).toBe(Date.parse('2026-12-01T23:00:00Z'));
     // 23:00 UTC on the 29th has started the 30th in Oslo.
+    expect(read.day.todayStartMs).toBe(Date.parse('2026-11-29T23:00:00Z'));
     expect(read.day.todayKWh).toBe(1);
   });
 

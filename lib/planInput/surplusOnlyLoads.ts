@@ -60,7 +60,12 @@ const resolveCarFill = (source: PlanInputProjectionSource, device: ToPlanDeviceI
   if (stops.length === 0) return DAILY_HISTORY;
   return {
     kind: 'car_charge',
-    charge: { carId: level.carId, levelPercent: level.percent, stopPercent: Math.min(...stops) },
+    charge: {
+      carId: level.carId,
+      associatedCarId: device.associatedCar?.carId ?? null,
+      levelPercent: level.percent,
+      stopPercent: Math.min(...stops),
+    },
   };
 };
 

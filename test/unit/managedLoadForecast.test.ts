@@ -187,9 +187,8 @@ describe('managed load forecast', () => {
     });
     const dailyHistory = (drawKW: number): SurplusOnlyLoad => ({ drawKW, fill: { kind: 'daily_history' } });
     /** A tank that draws 6 kWh a day, 0.5 kWh of it in the complete hours of today. */
-    const tankDay: LearnedDayEnergy = {
-      meanKWh: 6, todayKWh: 0.5, dayStartAt: (atMs) => Math.floor(atMs / (24 * HOUR_MS)) * 24 * HOUR_MS,
-    };
+    const dayStartAt = (atMs: number) => Math.floor(atMs / (24 * HOUR_MS)) * 24 * HOUR_MS;
+    const tankDay: LearnedDayEnergy = { meanKWh: 6, todayStartMs: dayStartAt(NOW), todayKWh: 0.5, dayStartAt };
     const tankHistory: DeviceHourlyEnergyRead = {
       kind: 'learned', hourAt: () => ({ meanKWh: 0.25, observedHours: 14 }), day: tankDay,
     };
@@ -210,8 +209,8 @@ describe('managed load forecast', () => {
         historyOf({ tank: tankHistory }), tasksOf(), surplusOnly({ tank: dailyHistory(2) }), noEvCharge,
       ), [device({ id: 'tank', measuredPowerKw: 0.3 })]);
       const [tank] = forecast.surplusTakers;
-      // Today: 6 kWh less 0.5 drawn and 0.2 still to draw at 0.3 kW until 01:00.
-      expect(tank?.budgetAt(LATER)).toEqual({ startsAtMs: Date.parse('2026-10-27T00:00:00Z'), energyKWh: expect.closeTo(5.3, 12) });
+      // Today: 6 kWh less 0.5 drawn and the hour containing now at its measured 0.3 kW.
+      expect(tank?.budgetAt(LATER)).toEqual({ startsAtMs: Date.parse('2026-10-27T00:00:00Z'), energyKWh: expect.closeTo(5.2, 12) });
       expect(tank?.budgetAt(LATER + 20 * HOUR_MS)).toEqual({ startsAtMs: Date.parse('2026-10-28T00:00:00Z'), energyKWh: 6 });
     });
 
@@ -223,7 +222,7 @@ describe('managed load forecast', () => {
     });
 
     it('charges a car to its stop level: one budget, less what it draws before it takes surplus', () => {
-      const charge = { carId: 'car-1', levelPercent: 40, stopPercent: 80 };
+      const charge = { carId: 'car-1', associatedCarId: 'car-1', levelPercent: 40, stopPercent: 80 };
       const sized: Parameters<EvChargeEnergySource['energyKWh']>[] = [];
       const evCharge: EvChargeEnergySource = { energyKWh: (...args) => { sized.push(args); return 30; } };
       // A Smart task books 4 kWh for it before its 03:00 deadline.

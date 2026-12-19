@@ -85,6 +85,7 @@ export function resolveDeviceHourlyEnergy(
   if (learned.size === 0) return { kind: 'insufficient_history' };
   const day: LearnedDayEnergy | undefined = learned.size < HOURS_PER_DAY ? undefined : {
     meanKWh: [...learned.values()].reduce((total, { meanKWh }) => total + meanKWh, 0),
+    todayStartMs,
     todayKWh,
     dayStartAt: calendar.dayStartAt,
   };
