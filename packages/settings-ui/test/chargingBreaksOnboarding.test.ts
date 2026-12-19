@@ -330,6 +330,27 @@ describe('Avoid charging breaks switch on a setup card', () => {
     expect(toggle?.disabled).toBe(true);
     expect(toggle?.closest('label')?.classList.contains('md-switch-row--disabled')).toBe(true);
     expect(root.textContent).not.toContain('Saved when you turn on Managed by PELS.');
+    expect(root.textContent).toContain('Applies while Managed by PELS is on.');
+    expect(root.querySelectorAll('.md-switch-row--disabled')).toHaveLength(2);
+  });
+
+  it('says nothing about saving an unsaved choice that is off', () => {
+    const root = document.createElement('div');
+    document.body.replaceChildren(root);
+    act(() => render(h(SetupDevicePicker, {
+      choices: { state: 'ready', devices: [{
+        id: CHARGER, name: 'Garage charger', detail: 'EV charger', managed: false, disabled: false,
+        hint: 'Needs a power reading.', chargingBreaks: { selected: false, savedWithManaged: true },
+      }] },
+      onManaged: vi.fn(), onChargingBreaks: vi.fn(), onOpen: vi.fn(), onRetry: vi.fn(),
+    }), root));
+    expect(root.textContent).not.toContain('Saved when you turn on Managed by PELS.');
+    expect(root.textContent).not.toContain('Applies while Managed by PELS is on.');
+    // The Managed row carries its hint in the row, as the charging-breaks row does.
+    const managed = root.querySelector('md-switch[aria-label="Manage Garage charger"]')!.closest('label')!;
+    expect(managed.querySelector('.md-switch-row__content small.field__hint')?.textContent)
+      .toBe('Needs a power reading.');
+    expect(root.querySelector('.md-switch-row--disabled')).toBeNull();
   });
 });
 
@@ -403,7 +424,7 @@ describe('Avoid charging breaks recommendation', () => {
     expect(cards).toEqual([{
       id: `charging-breaks:${CHARGER}`, version: 1, category: 'recommendation',
       title: 'Avoid charging breaks for Garage charger',
-      body: 'Charges in one go where possible. On 15-minute prices, each break can make the car heat its battery again.',
+      body: 'Charges in one go where possible. On 15‑minute prices, each break can make the car heat its battery again.',
       actionLabel: 'Review device',
       target: { kind: 'device', deviceId: CHARGER, focus: 'charging-breaks' },
     }]);

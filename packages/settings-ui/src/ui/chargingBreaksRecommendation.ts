@@ -100,7 +100,7 @@ const chargingBreaksRecommendation = (
   version: 1,
   category: 'recommendation',
   title: `Avoid charging breaks for ${formatDisplayDeviceName(device.name)}`,
-  body: 'Charges in one go where possible. On 15-minute prices, each break can make the car heat its battery again.',
+  body: 'Charges in one go where possible. On 15‑minute prices, each break can make the car heat its battery again.',
   actionLabel: 'Review device',
   target: { kind: 'device', deviceId: device.id, focus: 'charging-breaks' },
 });
