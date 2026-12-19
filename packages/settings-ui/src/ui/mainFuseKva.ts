@@ -44,3 +44,8 @@ export const matchingMainFuseKvaStep = (fuse: Extract<MainFuse, { kind: 'on' }>)
 export const formatMainFuseAmps = (amps: number): string => (
   Number.isInteger(amps) ? String(amps) : amps.toFixed(1)
 );
+
+/** The fuse as its connection reads, like `3×25 A` or `1×35 A`. */
+export const formatMainFuseName = (fuse: Extract<MainFuse, { kind: 'on' }>): string => (
+  `${fuse.supply === 'one_phase' ? '1' : '3'}×${formatMainFuseAmps(fuse.amps)} A`
+);

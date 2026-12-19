@@ -186,6 +186,7 @@ const headerProps = (overrides: Partial<SetupJourneyHeaderProps> = {}): SetupJou
   onCapacityOff: vi.fn(),
   onEnablePeakHours: null,
   hardCapChoice: null,
+  mainFuseOffer: null,
   simulationExitStep: null,
   onOpenSimulation: vi.fn(),
   ...overrides,
@@ -210,6 +211,27 @@ describe('setup journey header', () => {
     expect(onEnablePeakHours).toHaveBeenCalledOnce();
     expect(onContinue).toHaveBeenCalledOnce();
   });
+  it('offers Set main fuse as a tonal action beside Continue, after any peak action', () => {
+    const root = mount();
+    const onSet = vi.fn();
+    const offer = { text: 'You can also set your main fuse.', onSet };
+    act(() => {
+      render(h(SetupJourneyHeader, headerProps({
+        detail: 'Power limits off.', mainFuseOffer: offer, onEnablePeakHours: vi.fn(), continueLabel: 'Continue',
+      })), root);
+    });
+    const lines = [...root.querySelectorAll('p.pels-card-supporting')].map((line) => line.textContent);
+    expect(lines).toEqual(['Power limits off.', 'You can also set your main fuse.']);
+    const actions = [...root.querySelectorAll('.setup-recommendation-card__actions > *')]
+      .map((button) => `${button.tagName.toLowerCase()}:${button.textContent?.trim()}`);
+    expect(actions).toEqual([
+      'md-text-button:Back to setup', 'md-text-button:Continue', 'md-filled-button:Turn on Peak demand target',
+      'md-filled-tonal-button:Set main fuse',
+    ]);
+    act(() => { root.querySelector<HTMLElement>('md-filled-tonal-button')?.click(); });
+    expect(onSet).toHaveBeenCalledOnce();
+  });
+
   it('offers Back to setup and the next step while the journey is open', () => {
     const root = mount();
     act(() => { render(h(SetupJourneyHeader, headerProps()), root); });

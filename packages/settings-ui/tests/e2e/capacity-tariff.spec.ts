@@ -277,7 +277,7 @@ test('confirms a switch to Homey Energy and clears the scheduled target without 
   await expect(limits.locator('#settings-capacity-period')).toHaveJSProperty('disabled', false);
 });
 
-test('a Swedish first run sets up prices and peak hours at 360 px', async ({ page }) => {
+test('a Swedish first run sets up prices and peak hours at 360 px', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 900 });
   await page.clock.setFixedTime(NOW);
   await seedTariff(page, false, 'SE', false, { firstRun: true, unselected: true, scheme: 'automatic' });
@@ -311,8 +311,19 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   await expect(limits.locator('#settings-capacity-tariff-peak-hours')).toHaveText('Weekdays, 07:00–20:00');
   expect(await stored(page, 'capacity_tariff')).toEqual({ kind: 'none' });
   await expect(limitsStep).toContainText('Your tariff has peak hours.');
-  await expect(limitsStep).toContainText('Optional. Set your main fuse so PELS keeps your home under it');
+  // The fuse offer is its own line under the peak hours text, its action after the peak action.
+  await expect(limitsStep.locator('[data-setup-main-fuse-offer]')).toHaveText(
+    'You can also set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.',
+  );
+  await expect(limitsStep.locator('p.pels-card-supporting').first()).not.toContainText('main fuse');
   await expect(limitsStep.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+  const peakAction = limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true });
+  const fuseAction = limitsStep.getByRole('button', { name: 'Set main fuse', exact: true });
+  await expect(fuseAction).toBeVisible();
+  const [peakBox, fuseBox] = [await peakAction.boundingBox(), await fuseAction.boundingBox()];
+  expect(fuseBox!.y).toBeGreaterThanOrEqual(peakBox!.y + peakBox!.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.screenshot({ path: testInfo.outputPath('main-fuse-offer-peak-hours-360.png'), scale: 'css' });
   await limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true }).click();
   await expect.poll(() => stored(page, 'capacity_enabled')).toBe(true);
   expect(await stored(page, 'capacity_limit_kw')).toBeUndefined();
@@ -336,7 +347,7 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   await expect(review.getByRole('button', { name: 'Start managing', exact: true })).toBeEnabled();
 });
 
-test('a Swedish first run without a peak-hours tariff is offered Main fuse and finishes with it set', async ({ page }) => {
+test('a Swedish first run without a peak-hours tariff is offered Main fuse and finishes with it set', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 900 });
   await page.clock.setFixedTime(NOW);
   await seedTariff(page, false, 'SE', false, { firstRun: true, unselected: true, scheme: 'automatic' });
@@ -356,15 +367,26 @@ test('a Swedish first run without a peak-hours tariff is offered Main fuse and f
   await expect(page).toHaveURL(/setup=hardCap/);
   const limits = page.locator('#limits-panel');
   const limitsStep = limits.locator('.setup-journey');
-  await expect(limitsStep).toContainText(
-    'Optional. Set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.',
-  );
+  await expect(limitsStep.locator('[data-setup-main-fuse-offer]')).toHaveText('Set your main fuse so charging and heating '
+    + 'at the same time never trip it. PELS lowers or pauses managed devices to stay under it.');
+  await expect(limitsStep).not.toContainText('Optional.');
   await expect(limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true })).toHaveCount(0);
-  await limits.getByRole('switch', { name: 'Main fuse', exact: true }).click();
+  await expect(limitsStep.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
+  // Peak demand target is off, so its quarter readout and month-peak switch stay hidden.
+  await expect(limits.locator('#settings-capacity-monthly-peak')).toBeHidden();
+  await expect(limits.getByRole('switch', { name: 'Follow this month’s peak' })).toBeHidden();
+  await page.screenshot({ path: testInfo.outputPath('main-fuse-offer-360.png'), scale: 'css' });
+  await limitsStep.getByRole('button', { name: 'Set main fuse', exact: true }).click();
+  await expect(limits.getByRole('switch', { name: 'Main fuse', exact: true })).toBeChecked();
   const fuse = limits.getByRole('textbox', { name: 'Fuse size per phase', exact: true });
+  await expect(fuse).toBeFocused();
+  await expect(fuse).toBeInViewport();
+  expect(await stored(page, 'main_fuse_amps')).toBeUndefined();
   await fuse.fill('20');
   await fuse.press('Tab');
   await expect.poll(() => stored(page, 'main_fuse_amps')).toBe(20);
+  await expect(limits.locator('#settings-main-fuse-hint'))
+    .toHaveText('PELS starts reducing loads near 13.1 kW for your home (4.4 kW per phase).');
   expect(await stored(page, 'main_fuse_supply')).toBe('three_phase_neutral');
   expect(await stored(page, 'capacity_enabled')).toBe(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -375,9 +397,30 @@ test('a Swedish first run without a peak-hours tariff is offered Main fuse and f
   if (/setup=goals/.test(page.url())) await goals.getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
   await expect(page).toHaveURL(/setup=review/);
   const review = page.locator('#setup-review-root');
-  await expect(review).toContainText('Main fuse on');
+  await expect(review).toContainText('Main fuse 3×20 A');
   await expect(review).not.toContainText('Set your main fuse');
   await expect(review.getByRole('button', { name: 'Start managing', exact: true })).toBeEnabled();
+});
+
+test('Limits shows the month\'s quarter peak and its switch only with Peak demand target on', async ({ page }) => {
+  await page.clock.setFixedTime(NOW);
+  await seedTariff(page, false, 'SE', false);
+  await page.goto('/?page=settings/limits');
+  const limits = page.locator('#limits-panel');
+  const peak = limits.locator('#settings-capacity-monthly-peak');
+  const follow = limits.getByRole('switch', { name: 'Follow this month’s peak' });
+  await expect(limits.getByRole('switch', { name: 'Peak demand target', exact: true })).not.toBeChecked();
+  await expect(peak).toBeHidden();
+  await expect(follow).toBeHidden();
+  await limits.getByRole('switch', { name: 'Peak demand target', exact: true }).click();
+  await expect.poll(() => stored(page, 'capacity_enabled')).toBe(true);
+  await expect(peak).toBeVisible();
+  await expect(follow).toBeVisible();
+  await expect(follow).toBeChecked();
+  await limits.getByRole('switch', { name: 'Peak demand target', exact: true }).click();
+  await expect.poll(() => stored(page, 'capacity_enabled')).toBe(false);
+  await expect(follow).toBeHidden();
+  expect(await stored(page, 'capacity_follow_month_peak')).toBe(true);
 });
 
 test('guided Swedish setup can continue with the ordinary target when the catalogue is unavailable', async ({ page }) => {

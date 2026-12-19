@@ -241,6 +241,12 @@ export type SetupHardCapChoice = {
   onChange: () => void;
 };
 
+/** The optional Main fuse visit's offer and the action that switches the fuse on. */
+export type SetupMainFuseOffer = {
+  text: string;
+  onSet: () => void;
+};
+
 export type SetupJourneyHeaderProps = {
   title: string;
   /** The required steps done; `null` on the optional page, which is not one of them. */
@@ -264,14 +270,16 @@ export type SetupJourneyHeaderProps = {
   onCapacityOff: () => void;
   onEnablePeakHours: (() => void) | null;
   hardCapChoice: SetupHardCapChoice | null;
+  mainFuseOffer: SetupMainFuseOffer | null;
   /** The setup step still open when the simulation banner sent someone here; `null` hides the way out. */
   simulationExitStep: string | null;
   onOpenSimulation: () => void;
 };
 
 const SetupJourneyActions = ({
-  busy, canContinue, continueLabel, onContinue, onEnablePeakHours,
-}: Pick<SetupJourneyHeaderProps, 'busy' | 'canContinue' | 'continueLabel' | 'onContinue' | 'onEnablePeakHours'>) => (
+  busy, canContinue, continueLabel, onContinue, onEnablePeakHours, mainFuseOffer,
+}: Pick<SetupJourneyHeaderProps,
+  'busy' | 'canContinue' | 'continueLabel' | 'onContinue' | 'onEnablePeakHours' | 'mainFuseOffer'>) => (
   <div class="setup-recommendation-card__actions">
     <MdTextButton type="button" data-settings-target="recommendations">Back to setup</MdTextButton>
     {onEnablePeakHours === null ? (
@@ -286,6 +294,10 @@ const SetupJourneyActions = ({
         {busy ? 'Saving…' : 'Turn on Peak demand target'}
       </MdFilledButton>
     </>}
+    {/* Tonal beside Continue: setting the fuse is the step's offer, skipping it stays one tap. */}
+    {mainFuseOffer && (
+      <MdFilledTonalButton type="button" disabled={busy} onClick={mainFuseOffer.onSet}>Set main fuse</MdFilledTonalButton>
+    )}
   </div>
 );
 
@@ -296,6 +308,7 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
       {props.progress !== null && <span class="plan-chip plan-chip--muted">{props.progress}</span>}
     </div>
     {props.detail && <p class="pels-card-supporting">{props.detail}</p>}
+    {props.mainFuseOffer && <p class="pels-card-supporting" data-setup-main-fuse-offer>{props.mainFuseOffer.text}</p>}
     {/* Tonal, not text: while it shows, Continue is disabled, so this is the
         step's next action and must not read as a peer of Back to setup. */}
     {props.capacityOffAction && (
