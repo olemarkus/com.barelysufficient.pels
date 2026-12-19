@@ -6,6 +6,7 @@ import { AVAILABLE_INSTALLATION_CURRENT_CAPABILITY_ID } from '../nativeSteppedLo
 import type { HomeyDeviceLike } from '../../utils/types';
 import { WATT_CONTROL_CAPABILITIES } from '../targetPowerControlClaims';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
+import { withTargetValue } from './snapshotTargets';
 import type { SteppedLoadProfile, TargetPowerSteppedLoadConfig } from '../../../packages/contracts/src/types';
 
 /** Keep step evidence, including a dated invalidation, atomic across older reads. */
@@ -38,9 +39,8 @@ export function preserveNewerReportedStepObservation(
     if (previous.reportedStepPowerW === undefined) delete next.reportedStepPowerW;
     else next.reportedStepPowerW = previous.reportedStepPowerW;
     next.reportedStepObservedAtMs = previousObservedAtMs;
-    const targetPower = next.targets.find((target) => target.id === 'target_power');
-    if (targetPower && previous.reportedStepPowerW !== undefined) {
-        targetPower.value = previous.reportedStepPowerW;
+    if (previous.reportedStepPowerW !== undefined) {
+        next.targets = withTargetValue(next.targets, 'target_power', previous.reportedStepPowerW);
     }
 }
 /* eslint-enable functional/immutable-data */

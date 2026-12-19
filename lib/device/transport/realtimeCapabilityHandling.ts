@@ -10,6 +10,7 @@ import {
 import { normalizeCapabilityUpdate } from '../nativeEvWiring';
 import { MIN_SIGNIFICANT_POWER_W } from './transportTypes';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
+import { withTargetValue } from './snapshotTargets';
 import {
   dispatchRealtimeDrift,
   dispatchRealtimeObservation,
@@ -272,7 +273,7 @@ function handleReconcileCapabilityUpdate(
             && target.value !== value
         ) {
             const previousValue = target.value;
-            target.value = value;
+            Object.assign(snapshot, { targets: withTargetValue(snapshot.targets, capabilityId, value) });
             changes.push({
                 capabilityId,
                 previousValue: formatTargetValue(previousValue, target.unit),

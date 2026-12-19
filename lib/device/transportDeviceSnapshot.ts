@@ -33,7 +33,9 @@ export type TransportBinaryControlObservation = BinaryControlObservation;
 /**
  * Owner-side snapshot shape (discriminated-types refactor). The transport stores
  * ONE mutable snapshot object per device across kinds and writes the observed
- * cluster fields in place during the fresher-wins merge, so its internal
+ * cluster fields in place during the fresher-wins merge (top-level fields only:
+ * nested objects are shared with the Observer's records and are replaced, never
+ * written into; see `projectObservedState`), so its internal
  * carriers widen the consumer-facing `TargetDeviceSnapshot` (which omits those
  * fields) with the matching optional probes:
  * - `EvObservedProbe` for `evChargingState` (see `EvObservedFields`).

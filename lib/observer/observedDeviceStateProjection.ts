@@ -31,7 +31,7 @@ import { hasLiveMeasuredPower } from '../../packages/shared-domain/src/measuredP
  * `PlanServiceDeps.observed`). `evChargingState` is
  * omitted from `ObservedDeviceState` (EV-observed slice; see `EvObservedFields`
  * in `packages/contracts/src/types.ts`) so consumers cannot read it
- * un-narrowed; the projection's stored values physically carry it (copied by
+ * un-narrowed; the projection's stored values physically carry it (set by
  * transport's `projectObservedState`), and this helper accepts the
  * probe-widened shape — a plain `ObservedDeviceState` is assignable — to hand
  * the raw value to the one sanctioned seam. Everything else narrows through
@@ -361,10 +361,11 @@ const MAX_DRAW_LEVELS = 64;
  * `observedCapabilityIds` array). The state-of-charge bag needs the inner three
  * named explicitly: they are objects, so the outer freeze leaves them writable,
  * and `report.percent` / `source.carId` would still be assignable through a
- * getter's return value. `projectObservedState` already builds the value
- * fresh per event with spread-copied bags, so freezing them here is safe (it
- * aliases no producer state) and closes the last by-reference mutation vector —
- * e.g. `getObservedState(id).binaryControl.on = false`. Idempotent and cheap.
+ * getter's return value. The record is transport's own top-level projection,
+ * but its nested objects are the transport snapshot's, shared by reference
+ * (`projectObservedState`): transport replaces a nested object to change it, so
+ * freezing them here also makes a stray write into published state throw.
+ * Idempotent and cheap.
  */
 function freezeObserved(value: ProjectedObservedDeviceState): ProjectedObservedDeviceState {
     for (const target of value.targets) Object.freeze(target);
