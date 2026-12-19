@@ -252,8 +252,8 @@ describe('readSurplusOnlyLoads', () => {
   it('charges a car with a known level to the charger\'s target, else to the limit its app reports', () => {
     expect(read(CHARGER, buildChargerSnapshot(carAt55()), false, 80)).toEqual(new Map([[CHARGER, carCharge(80)]]));
     expect(read(CHARGER, buildChargerSnapshot(carAt55(90)))).toEqual(new Map([[CHARGER, carCharge(90)]]));
-    // The car stops at its own limit below the charger's target.
-    expect(read(CHARGER, buildChargerSnapshot(carAt55(70)), false, 80)).toEqual(new Map([[CHARGER, carCharge(70)]]));
+    // The charger's target applies whatever limit the car reports.
+    expect(read(CHARGER, buildChargerSnapshot(carAt55(70)), false, 80)).toEqual(new Map([[CHARGER, carCharge(80)]]));
   });
 
   it('fills a charger by its daily history without a stop level or without a known level', () => {

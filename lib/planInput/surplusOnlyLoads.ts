@@ -47,24 +47,24 @@ export function readSurplusOnlyLoads(
 
 /**
  * A plugged-in car stops at the charger's own charge target when one is set,
- * and at the limit its Homey app reports otherwise; with both, at the lower,
- * where the car stops. A limit inferred from where the car stopped before is
- * not used, as a Smart task does not plan from one. Without a known level, or
- * without either stop level, the charger fills by its daily history.
+ * and at the limit its Homey app reports otherwise. A limit inferred from where
+ * the car stopped before is not used, as a Smart task does not plan from one.
+ * Without a known level, or without either stop level, the charger fills by its
+ * daily history.
  */
 const resolveCarFill = (source: PlanInputProjectionSource, device: ToPlanDeviceInput): SurplusOnlyFill => {
   const level = hasObservedStateOfCharge(device) ? device.stateOfCharge.level : undefined;
   if (level?.kind !== 'known') return DAILY_HISTORY;
-  const stops = [source.deviceControl.getEvChargeTargetConfig(device.id)?.targetPercent, level.carChargeLimitPercent]
-    .filter((percent) => percent !== undefined);
-  if (stops.length === 0) return DAILY_HISTORY;
+  const stopPercent = source.deviceControl.getEvChargeTargetConfig(device.id)?.targetPercent
+    ?? level.carChargeLimitPercent;
+  if (stopPercent === undefined) return DAILY_HISTORY;
   return {
     kind: 'car_charge',
     charge: {
       carId: level.carId,
       associatedCarId: device.associatedCar?.carId ?? null,
       levelPercent: level.percent,
-      stopPercent: Math.min(...stops),
+      stopPercent,
     },
   };
 };
