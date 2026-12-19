@@ -311,7 +311,7 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   await expect(limits.locator('#settings-capacity-tariff-peak-hours')).toHaveText('Weekdays, 07:00–20:00');
   expect(await stored(page, 'capacity_tariff')).toEqual({ kind: 'none' });
   await expect(limitsStep).toContainText('Your tariff has peak hours.');
-  await expect(limitsStep).toContainText('Optional. Set your main fuse so PELS keeps each phase under it');
+  await expect(limitsStep).toContainText('Optional. Set your main fuse so PELS keeps your home under it');
   await expect(limitsStep.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
   await limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true }).click();
   await expect.poll(() => stored(page, 'capacity_enabled')).toBe(true);
@@ -357,7 +357,7 @@ test('a Swedish first run without a peak-hours tariff is offered Main fuse and f
   const limits = page.locator('#limits-panel');
   const limitsStep = limits.locator('.setup-journey');
   await expect(limitsStep).toContainText(
-    'Optional. Set your main fuse so PELS keeps each phase under it by lowering or pausing managed devices.',
+    'Optional. Set your main fuse so PELS keeps your home under it by lowering or pausing managed devices.',
   );
   await expect(limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true })).toHaveCount(0);
   await limits.getByRole('switch', { name: 'Main fuse', exact: true }).click();
