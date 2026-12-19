@@ -52,3 +52,16 @@ export const classifyPriceTimelineRead = (value: unknown): PriceTimelineRead => 
 export const readExportPriced = (payload: Pick<SettingsUiPricesPayload, 'priceTimeline'>): boolean | null => (
   payload.priceTimeline.state === 'ready' ? payload.priceTimeline.hasExportPrice : null
 );
+
+/**
+ * Whether the source in force publishes 15-minute prices that differ, so a
+ * cheapest-quarters plan can split a charge into short runs. The newest period
+ * is what the source publishes now; a series with one price is flat. `null`
+ * while the series could not be read; a home without prices has none.
+ */
+export const readQuarterHourPriced = (timeline: PriceTimelineRead): boolean | null => {
+  if (timeline.state !== 'ready') return timeline.reason === 'no_prices' ? false : null;
+  const newest = timeline.periods[timeline.periods.length - 1];
+  if (newest === undefined || newest.durationMinutes > 15) return false;
+  return new Set(timeline.periods.map(({ importPrice }) => importPrice)).size > 1;
+};

@@ -1,6 +1,8 @@
 import type { DeviceDetailFocus } from '../cardActivation.ts';
 import { nextSetupStep, type SetupPath } from '../setupPathModel.ts';
 import type { SolarSetupAction } from '../setupDevices.ts';
+import type { SetupChargingBreaks } from '../setupChargingBreaks.ts';
+import { CHARGING_BREAKS_HINT, CHARGING_BREAKS_LABEL } from '../chargingBreaksRecommendation.ts';
 import { useState } from 'preact/hooks';
 import type { SetupGoalChoices } from '../setupGoals.ts';
 import type { SetupBatteryGoal } from '../setupBatteryPlan.ts';
@@ -18,6 +20,8 @@ export type SetupDeviceChoice = {
   managed: boolean;
   disabled: boolean;
   hint: string | null;
+  /** "Avoid charging breaks" on 15-minute prices; `null` where it is not offered. */
+  chargingBreaks: SetupChargingBreaks | null;
 };
 
 export type SetupDeviceChoices =
@@ -28,9 +32,28 @@ type SetupDevicePickerProps = {
   choices: SetupDeviceChoices;
   deviceSetupAvailable?: boolean;
   onManaged: (id: string, value: boolean) => void;
+  onChargingBreaks: (id: string, value: boolean) => void;
   onOpen: (id: string, focus: DeviceDetailFocus) => void;
   onRetry: () => void;
 };
+
+const ChargingBreaksSwitch = ({ device, onChange }: {
+  device: SetupDeviceChoice & { chargingBreaks: SetupChargingBreaks };
+  onChange: SetupDevicePickerProps['onChargingBreaks'];
+}) => (
+  <label class="md-switch-row">
+    <MdSwitch selected={device.chargingBreaks.selected} disabled={device.disabled}
+      aria-label={`${CHARGING_BREAKS_LABEL} for ${device.name}`}
+      onChange={(event: Event) => onChange(device.id, readSwitchSelected(event))} />
+    <span class="md-switch-row__content">
+      <span class="md-switch-row__label pels-text-settings-label">{CHARGING_BREAKS_LABEL}</span>
+      <small class="field__hint">
+        {CHARGING_BREAKS_HINT}
+        {device.chargingBreaks.savedWithManaged ? ' Saved when you turn on Managed by PELS.' : ''}
+      </small>
+    </span>
+  </label>
+);
 
 export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
   <div class="setup-journey__devices">
@@ -50,6 +73,8 @@ export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
           <span class="md-switch-row__label pels-text-settings-label">Managed by PELS</span>
         </label>
         {device.hint && <p class="pels-card-supporting">{device.hint}</p>}
+        {device.chargingBreaks && <ChargingBreaksSwitch device={{ ...device, chargingBreaks: device.chargingBreaks }}
+          onChange={props.onChargingBreaks} />}
         <MdTextButton type="button" onClick={() => props.onOpen(device.id, 'top')}>Device settings</MdTextButton>
       </section>
     ))}
