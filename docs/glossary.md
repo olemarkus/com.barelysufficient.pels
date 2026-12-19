@@ -60,10 +60,14 @@ Solar export counts as available power. A short overshoot is possible while the 
 and devices respond, so it is not a circuit breaker.
 
 ### Capacity tariff (effekttrinn)
-A grid pricing model — common in Norway, Sweden and Finland — where your monthly
-grid fee depends on your **highest power use**, sorted into steps. In Norway the
-charge is the *kapasitetsledd* and the steps are *effekttrinn*; staying under a
-step keeps you in a cheaper band. PELS's peak demand target is how you hold a step.
+A grid pricing model where your monthly grid fee depends on your **highest power use**.
+In Norway the charge is the *kapasitetsledd*: your highest hourly peaks are sorted into
+steps (*effekttrinn*), and staying under a step keeps you in a cheaper band. PELS's peak
+demand target is how you hold a step.
+
+In Sweden most homes pay a fixed grid fee by main fuse size. Some grid companies also charge
+a power fee on the average of the month's highest hourly peaks; the peak demand target holds
+those peaks down. Set [Main fuse](#main-fuse) to keep the home within what the fuse carries.
 
 ### Safety margin
 A buffer (in kW) below the peak demand target. PELS starts easing devices down *before* the

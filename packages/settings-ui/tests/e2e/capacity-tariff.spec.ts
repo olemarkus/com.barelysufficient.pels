@@ -310,6 +310,8 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   await expect(limits.locator('#settings-capacity-tariff-peak-hours')).toBeVisible();
   await expect(limits.locator('#settings-capacity-tariff-peak-hours')).toHaveText('Weekdays, 07:00–20:00');
   expect(await stored(page, 'capacity_tariff')).toEqual({ kind: 'none' });
+  await expect(limitsStep).toContainText('Your tariff has peak hours.');
+  await expect(limitsStep).toContainText('Optional. Set your main fuse so PELS keeps each phase under it');
   await expect(limitsStep.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
   await limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true }).click();
   await expect.poll(() => stored(page, 'capacity_enabled')).toBe(true);
@@ -331,6 +333,50 @@ test('a Swedish first run sets up prices and peak hours at 360 px', async ({ pag
   await expect(page).toHaveURL(/setup=review/);
   const review = page.locator('#setup-review-root');
   await expect(review).toContainText(`Sweden · SE3 · ${selection.tariffName}`);
+  await expect(review.getByRole('button', { name: 'Start managing', exact: true })).toBeEnabled();
+});
+
+test('a Swedish first run without a peak-hours tariff is offered Main fuse and finishes with it set', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.clock.setFixedTime(NOW);
+  await seedTariff(page, false, 'SE', false, { firstRun: true, unselected: true, scheme: 'automatic' });
+  await page.goto('/');
+  await page.locator('#overview-setup-path').getByText('Devices', { exact: true }).click();
+  await expect(page).toHaveURL(/setup=devices/);
+  await page.getByRole('switch', { name: 'Manage Hall heater', exact: true }).click();
+  await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await expect(page).toHaveURL(/setup=prices/);
+  const prices = page.locator('#electricity-prices-panel');
+  await prices.getByRole('button', { name: 'Use this', exact: true }).click();
+  await expect.poll(() => stored(page, 'sweden_price_area')).toBe('SE3');
+  await expect(prices.getByRole('switch', { name: 'Include grid tariff' })).not.toBeChecked();
+  await prices.locator('.setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
+
+  await expect(page).toHaveURL(/setup=hardCap/);
+  const limits = page.locator('#limits-panel');
+  const limitsStep = limits.locator('.setup-journey');
+  await expect(limitsStep).toContainText(
+    'Optional. Set your main fuse so PELS keeps each phase under it by lowering or pausing managed devices.',
+  );
+  await expect(limitsStep.getByRole('button', { name: 'Turn on Peak demand target', exact: true })).toHaveCount(0);
+  await limits.getByRole('switch', { name: 'Main fuse', exact: true }).click();
+  const fuse = limits.getByRole('textbox', { name: 'Fuse size per phase', exact: true });
+  await fuse.fill('20');
+  await fuse.press('Tab');
+  await expect.poll(() => stored(page, 'main_fuse_amps')).toBe(20);
+  expect(await stored(page, 'main_fuse_supply')).toBe('three_phase_neutral');
+  expect(await stored(page, 'capacity_enabled')).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+
+  await limitsStep.getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
+  await expect(page).toHaveURL(/setup=(goals|review)/);
+  const goals = page.locator('#devices-panel .setup-journey');
+  if (/setup=goals/.test(page.url())) await goals.getByRole('button', { name: /^(Continue|Review setup)$/ }).click();
+  await expect(page).toHaveURL(/setup=review/);
+  const review = page.locator('#setup-review-root');
+  await expect(review).toContainText('Main fuse on');
+  await expect(review).not.toContainText('Set your main fuse');
   await expect(review.getByRole('button', { name: 'Start managing', exact: true })).toBeEnabled();
 });
 
