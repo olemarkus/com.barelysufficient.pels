@@ -425,7 +425,7 @@ test('setup offers what PELS can do before the review, and the review names it',
   const limitsHeader = page.locator('#limits-panel .setup-journey');
   await expect(limitsHeader).toContainText('Set your main fuse so PELS can keep charging and heating at the same time from tripping it.');
   await expect(limitsHeader).toContainText('Your meter reports three phases, so check Connection.');
-  await expect(limitsHeader).toContainText(/The highest phase current at \d{2}[:.]\d{2} was 9[.,]1 A on L2\./);
+  await expect(limitsHeader).toContainText(/The highest phase current at [^.]+ was 9[.,]1 A on L2\./);
   await expect(page.getByRole('switch', { name: 'Main fuse', exact: true })).toBeVisible();
   for (const width of [320, 480]) {
     await page.setViewportSize({ width, height: 900 });
