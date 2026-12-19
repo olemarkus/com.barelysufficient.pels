@@ -2840,11 +2840,12 @@ settings. No tour-completed flag is persisted.
   both completes that step. Wherever Peak demand target starts off, setup offers
   Main fuse once on Limits before the review: `Set your main fuse so charging and
   heating at the same time never trip it. PELS lowers or pauses managed devices to
-  stay under it.`, with a tonal `Set main fuse` beside `Continue`, which skips it.
-  Beside a tariff with peak hours the offer is its own line under the peak hours
-  text: `You can also set your main fuse so PELS keeps your home under it by
-  lowering or pausing managed devices.` The Netherlands and France keep their own
-  wording.
+  stay under it.`, with a tonal `Set main fuse` on its own row below the step's
+  actions; `Continue` skips it. Beside a tariff with peak hours the offer is its
+  own line under the peak hours text, and `Set main fuse` sits below `Turn on Peak
+  demand target`: `You can also set your main fuse so PELS keeps your home under it
+  by lowering or pausing managed devices.` The Netherlands and France keep their
+  own wording and get the same action.
 - **`Prices` appears once something uses prices** (owner ruling 2026-10-11).
   It stays open while PELS prices with a source the owner never chose, a source
   with no prices, or a Norway setting the owner never chose. Its detail names

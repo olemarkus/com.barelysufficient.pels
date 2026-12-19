@@ -211,7 +211,7 @@ describe('setup journey header', () => {
     expect(onEnablePeakHours).toHaveBeenCalledOnce();
     expect(onContinue).toHaveBeenCalledOnce();
   });
-  it('offers Set main fuse as a tonal action beside Continue, after any peak action', () => {
+  it('offers Set main fuse as a tonal action on its own row below any peak action', () => {
     const root = mount();
     const onSet = vi.fn();
     const offer = { text: 'You can also set your main fuse.', onSet };
@@ -222,11 +222,11 @@ describe('setup journey header', () => {
     });
     const lines = [...root.querySelectorAll('p.pels-card-supporting')].map((line) => line.textContent);
     expect(lines).toEqual(['Power limits off.', 'You can also set your main fuse.']);
-    const actions = [...root.querySelectorAll('.setup-recommendation-card__actions > *')]
-      .map((button) => `${button.tagName.toLowerCase()}:${button.textContent?.trim()}`);
-    expect(actions).toEqual([
-      'md-text-button:Back to setup', 'md-text-button:Continue', 'md-filled-button:Turn on Peak demand target',
-      'md-filled-tonal-button:Set main fuse',
+    const rows = [...root.querySelectorAll('.setup-recommendation-card__actions')].map((row) => [...row.children]
+      .map((button) => `${button.tagName.toLowerCase()}:${button.textContent?.trim()}`));
+    expect(rows).toEqual([
+      ['md-text-button:Back to setup', 'md-text-button:Continue', 'md-filled-button:Turn on Peak demand target'],
+      ['md-filled-tonal-button:Set main fuse'],
     ]);
     act(() => { root.querySelector<HTMLElement>('md-filled-tonal-button')?.click(); });
     expect(onSet).toHaveBeenCalledOnce();

@@ -277,9 +277,8 @@ export type SetupJourneyHeaderProps = {
 };
 
 const SetupJourneyActions = ({
-  busy, canContinue, continueLabel, onContinue, onEnablePeakHours, mainFuseOffer,
-}: Pick<SetupJourneyHeaderProps,
-  'busy' | 'canContinue' | 'continueLabel' | 'onContinue' | 'onEnablePeakHours' | 'mainFuseOffer'>) => (
+  busy, canContinue, continueLabel, onContinue, onEnablePeakHours,
+}: Pick<SetupJourneyHeaderProps, 'busy' | 'canContinue' | 'continueLabel' | 'onContinue' | 'onEnablePeakHours'>) => (
   <div class="setup-recommendation-card__actions">
     <MdTextButton type="button" data-settings-target="recommendations">Back to setup</MdTextButton>
     {onEnablePeakHours === null ? (
@@ -294,10 +293,6 @@ const SetupJourneyActions = ({
         {busy ? 'Saving…' : 'Turn on Peak demand target'}
       </MdFilledButton>
     </>}
-    {/* Tonal beside Continue: setting the fuse is the step's offer, skipping it stays one tap. */}
-    {mainFuseOffer && (
-      <MdFilledTonalButton type="button" disabled={busy} onClick={mainFuseOffer.onSet}>Set main fuse</MdFilledTonalButton>
-    )}
   </div>
 );
 
@@ -352,6 +347,15 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
       </MdTextButton>
     </div>}
     {props.journeyActions && <SetupJourneyActions {...props} />}
+    {/* Tonal, on its own row below the step's actions and any peak action:
+        setting the fuse is the visit's offer, and Continue still skips it. */}
+    {props.mainFuseOffer && (
+      <div class="setup-recommendation-card__actions">
+        <MdFilledTonalButton type="button" disabled={props.busy} onClick={props.mainFuseOffer.onSet}>
+          Set main fuse
+        </MdFilledTonalButton>
+      </div>
+    )}
   </section>
 );
 

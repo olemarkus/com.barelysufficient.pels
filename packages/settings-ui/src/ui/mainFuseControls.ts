@@ -227,13 +227,14 @@ const refreshAndSave = (autoSave: () => Promise<void>): void => {
 };
 
 /**
- * Switch Main fuse on as the switch does, then bring the size field into view
- * and focus it: a kept size saves at once, and otherwise the field waits for one.
+ * Switch Main fuse on as a tap on the switch does, so every listener on the form
+ * hears it, then bring the size field into view and focus it: a kept size saves
+ * at once, and otherwise the field waits for one.
  */
-export const turnOnMainFuse = (autoSave: () => Promise<void>): void => {
+export const turnOnMainFuse = (): void => {
   if (!settingsMainFuseEnabledInput) return;
   settingsMainFuseEnabledInput.selected = true;
-  refreshAndSave(autoSave);
+  settingsMainFuseEnabledInput.dispatchEvent(new Event('change', { bubbles: true }));
   const field = sizeField();
   field?.scrollIntoView({ block: 'center' });
   field?.focus({ preventScroll: true });
