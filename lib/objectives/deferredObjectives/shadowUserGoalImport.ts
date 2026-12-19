@@ -83,7 +83,7 @@ function readAuthorityMark(db: UserdataDatabase) {
 }
 
 function readAuthority(db: UserdataDatabase): 'unmarked' | 'canonical' | 'unavailable' {
-  if (db.continuity !== 'verified') return 'unavailable';
+  if (db.continuity() !== 'verified') return 'unavailable';
   const marker = readAuthorityMark(db);
   if (marker?.value === USER_GOAL_AUTHORITY_VALUE) return 'canonical';
   return marker === undefined ? 'unmarked' : 'unavailable';
@@ -93,6 +93,9 @@ function runUserGoalImport(
   db: UserdataDatabase, settings: LegacySettingsReader, preparation: PreparationChainReader, nowMs: number,
 ): UserGoalImportResult {
   try {
+    // A store opened beside an old quarantined or lost file can finish its
+    // continuity in this run; never inside the import's transaction.
+    db.settleContinuity();
     const authority = readAuthority(db);
     if (authority === 'canonical') return { kind: 'ready' };
     if (authority === 'unavailable') return { kind: 'pending', reason: 'store_unavailable' };

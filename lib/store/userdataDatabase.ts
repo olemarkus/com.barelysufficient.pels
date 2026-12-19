@@ -61,10 +61,19 @@ const BACKUP_CACHE_PRAGMA = 'PRAGMA cache_size = -128';
 /** SQLite's in-memory database, for tests and for the harnesses. */
 export const IN_MEMORY_DATABASE = ':memory:';
 
+/** Pending means the first identity is not yet durable and no authority mark was observed. */
+export type UserdataContinuity = 'verified' | 'pending' | 'unavailable';
+
 export type UserdataDatabase = {
   readonly location: string;
-  /** Pending means the first identity is not yet durable and no authority mark was observed. */
-  readonly continuity: 'verified' | 'pending' | 'unavailable';
+  /** A family may accept authority only while this is `verified`. */
+  continuity(): UserdataContinuity;
+  /**
+   * Finish a pending continuity on the open file by the same rules the next
+   * open applies, and answer the result. Call it outside any transaction, before
+   * a family takes authority; verified and unavailable are final for the run.
+   */
+  settleContinuity(): UserdataContinuity;
   prepare(sql: string): PreparedStatement;
   exec(sql: string): void;
   /** Run `work` inside one transaction; a throw rolls it back and rethrows. */
@@ -232,7 +241,7 @@ function publishIdentity(location: string, value: string): boolean {
   }
 }
 
-function finishIdentity(location: string, identity: string): UserdataDatabase['continuity'] {
+function finishIdentity(location: string, identity: string): UserdataContinuity {
   if (publishIdentity(location, identity)) return 'verified';
   // A directory sync can fail after the rename. Only the original pending file proves no acceptance.
   const current = fs.readFileSync(`${location}${CONTINUITY_SUFFIX}`, 'utf8');
@@ -241,7 +250,7 @@ function finishIdentity(location: string, identity: string): UserdataDatabase['c
 
 function verifyContinuity(
   db: DatabaseSync, location: string, record: ContinuityRecord,
-): UserdataDatabase['continuity'] {
+): UserdataContinuity {
   if (record.kind === 'unavailable') return 'unavailable';
   try {
     const row = readIdentity(db);
@@ -293,7 +302,8 @@ export const openUserdataDatabase = (location: string): UserdataDatabase => {
     });
     db = openWithPragmas(location);
   }
-  const continuity = location === IN_MEMORY_DATABASE ? 'verified' : verifyContinuity(db, location, provenance);
+  let continuity: UserdataContinuity = location === IN_MEMORY_DATABASE
+    ? 'verified' : verifyContinuity(db, location, provenance);
   let closed = false;
   let rollbacks = 0;
   let transactionOpen = false;
@@ -317,9 +327,21 @@ export const openUserdataDatabase = (location: string): UserdataDatabase => {
       transactionOpen = false;
     }
   };
+  // A pending record resumes exactly as on the next open: the sidecar is read
+  // again and the same identity and authority checks run on this connection.
+  const settleContinuity = (): UserdataContinuity => {
+    if (continuity !== 'pending' || closed || transactionOpen) return continuity;
+    try {
+      continuity = verifyContinuity(db, location, inspectContinuity(location));
+    } catch (error) {
+      storeLogger.error({ event: 'userdata_database_continuity_unavailable', err: normalizeError(error) });
+    }
+    return continuity;
+  };
   return {
     location,
-    continuity,
+    continuity: () => continuity,
+    settleContinuity,
     prepare: (sql) => open().prepare(sql),
     exec: (sql) => open().exec(sql),
     transaction,
