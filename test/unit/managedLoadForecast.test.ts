@@ -14,13 +14,13 @@ const device = (fields: Partial<DeviceSurfaces> & { measuredPowerKw?: number }):
   partialDouble<DeviceSurfaces>({ managed: true, isBatteryOrSolar: false, ...fields })
 );
 
-/** A car that has charged at 7 kW from 01:00 to 04:00 and drawn nothing at 05:00-07:00; other hours unknown. */
+/** A car that has charged at 7 kW from 01:00 to 04:00 and drawn nothing at 00:00 and 05:00-07:00; other hours unknown. */
 const carHistory: DeviceHourlyEnergyRead = {
   kind: 'learned',
   hourAt: (atMs) => {
     const hour = new Date(atMs).getUTCHours();
     if (hour >= 1 && hour < 4) return { meanKWh: 7, observedHours: 14 };
-    return hour >= 5 && hour < 8 ? { meanKWh: 0, observedHours: 14 } : undefined;
+    return hour === 0 || (hour >= 5 && hour < 8) ? { meanKWh: 0, observedHours: 14 } : undefined;
   },
 };
 
@@ -33,13 +33,15 @@ describe('managed load forecast', () => {
   beforeEach(() => { capture = captureLogger('info'); });
   afterEach(() => { capture.restore(); });
 
-  it('takes a learned local hour for a later span and the measured draw for the span containing now', () => {
+  it('takes a learned local hour for a later hour and the measured draw for the rest of the hour containing now', () => {
     const forecast = new ManagedLoadForecaster(historyOf({ car: carHistory })).read(NOW, [
       device({ id: 'car', measuredPowerKw: 7 }),
       device({ id: 'heater', measuredPowerKw: 1.5 }),
     ], new Set());
     expect(forecast.drawKW(NOW, NEXT_HOUR)).toBe(8.5);
     expect(forecast.energyKWh(NOW, NEXT_HOUR)).toBeCloseTo(8.5 * 40 / 60, 12);
+    // A span cut later in the same hour still keeps what is drawing now.
+    expect(forecast.drawKW(NEXT_HOUR - HOUR_MS / 4, NEXT_HOUR)).toBe(8.5);
     expect(forecast.drawKW(NEXT_HOUR, NEXT_HOUR + HOUR_MS)).toBe(8.5);
     expect(forecast.drawKW(LATER, LATER + HOUR_MS)).toBe(1.5);
     expect(forecast.energyKWh(LATER, LATER + HOUR_MS / 4)).toBe(0.375);

@@ -381,7 +381,8 @@ describe('continuous battery horizon projection', () => {
   });
 
   it('plans a car charging now at 7 kW only in the hours its history says it charges', () => {
-    // Two weeks of a car charging at 7 kW from 01:00 to 04:00 and drawing nothing otherwise.
+    // Two weeks of a car charging at 7 kW from 01:00 to 04:00 and drawing nothing otherwise,
+    // and a price change at 00:30 that cuts the hour containing now.
     const carHours = Object.fromEntries(Array.from({ length: 14 * 24 }, (_, index) => {
       const startMs = NOW - 14 * 24 * HOUR_MS + index * HOUR_MS;
       const hour = new Date(startMs).getUTCHours();
@@ -393,15 +394,25 @@ describe('continuous battery horizon projection', () => {
     const base = sources();
     const result = horizonSource(sources({
       getDevices: () => withCar(base),
-      getPriceTimeline: () => hourlyPrices(6),
+      getPriceTimeline: () => {
+        const hourly = hourlyPrices(6);
+        if (hourly.state !== 'ready') throw new Error('Expected prices');
+        const [first, ...rest] = hourly.periods;
+        if (first === undefined) throw new Error('Expected prices');
+        return { ...hourly, periods: [
+          { ...first, durationMinutes: 30 },
+          { ...first, startsAt: new Date(NOW + HOUR_MS / 2).toISOString(), durationMinutes: 30, importPrice: 0.25 },
+          ...rest,
+        ] };
+      },
       getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 10 }),
       managedLoad: new ManagedLoadForecaster(history),
     })).readHorizon('battery', config);
     if (result.kind !== 'ready') throw new Error('Expected horizon');
     const periods = result.horizon.periods;
     // The hour containing now keeps the car's measured draw; later hours follow its history.
-    expect(periods.map(period => period.otherManagedDemandKWh)).toEqual([7, 7, 7, 7, 0, 0]);
-    expect(periods.map(period => period.maxChargeKW)).toEqual([2.5, 2.5, 2.5, 2.5, 9.5, 9.5]);
+    expect(periods.map(period => period.otherManagedDemandKWh)).toEqual([3.5, 3.5, 7, 7, 7, 0, 0]);
+    expect(periods.map(period => period.maxChargeKW)).toEqual([2.5, 2.5, 2.5, 2.5, 2.5, 9.5, 9.5]);
   });
 
   it.each(['insufficient_history', 'unavailable'] as const)(

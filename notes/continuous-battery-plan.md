@@ -67,7 +67,7 @@ The learner starts fresh after restart. Ordinary managed devices come from
 `lib/loadForecast/` through the `ManagedLoadForecastSource` port
 (`notes/managed-load-forecast.md`): each device's mean draw for the local hour
 from its own hourly history, and its current observed draw as a persistence
-forecast for the span containing now and where history is short; smart-task
+forecast for the hour containing now and where history is short; smart-task
 devices use their booked energy. Missing observations skip learning and retain the accepted
 model. A solar home without a usable forecast waits; resolved absence of solar
 means zero production.
