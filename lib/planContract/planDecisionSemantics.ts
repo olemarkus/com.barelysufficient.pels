@@ -72,7 +72,9 @@ export const isShedInvariantBlockedReason = (reason: DeviceReason): boolean => (
  * pure reason-code lookup: no planner state, no timing, no device shape.
  */
 export function resolveStarvationSuppressionSemantics(reason: DeviceReason): PlanStarvationSuppressionSemantics {
-  const starvation = PLAN_REASON_CODE_DESCRIPTORS[reason.code].starvation;
+  // A code outside the table (a diagnostics read of an unknown reason) has no starvation rule.
+  const descriptors: Partial<typeof PLAN_REASON_CODE_DESCRIPTORS> = PLAN_REASON_CODE_DESCRIPTORS;
+  const starvation = descriptors[reason.code]?.starvation ?? 'none';
   if (starvation === 'none') return { state: 'none', countingCause: null, pauseReason: null };
   if ('paused' in starvation) return { state: 'paused', countingCause: null, pauseReason: starvation.paused };
   return { state: 'counting', countingCause: starvation.counting, pauseReason: null };
