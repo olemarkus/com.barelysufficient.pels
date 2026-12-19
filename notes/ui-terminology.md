@@ -857,8 +857,8 @@ recommendations shows `Avoid charging breaks for {charger}` with `Charges in one
 On 15-minute prices, each break can make the car heat its battery again.` and `Review device`, which
 opens the charger with the switch focused (`chargingBreaksRecommendation.ts`). Advice never changes the
 setting; dismissal is retained. Switching a saved opt-in off, on the device page or in setup, dismisses
-the card, so it does not come back (owner ruling 2026-12-19). A dismissed card also starts setup's
-unsaved choice off. Neither appears on hourly or flat prices, without prices, or before the setting has
+the card, so it does not come back (owner ruling 2026-12-19); when the dismissal cannot
+be saved, the opt-in stays on and the switch says it failed. Neither appears on hourly or flat prices, without prices, or before the setting has
 been read.
 When PELS can derive usable power levels from the integration, **Control model**
 offers **Automatic** and **Manual**. Automatic says `PELS determines the power

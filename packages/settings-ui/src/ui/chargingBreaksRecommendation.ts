@@ -10,7 +10,7 @@ import { getPricesReadModel } from './prices.ts';
 import { readQuarterHourPriced } from './priceTimelineRead.ts';
 import type { SetupRecommendation } from './recommendationsModel.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
-import { readRecommendationDismissals } from './recommendationDismissalOwner.ts';
+import { readRecommendationDismissals, type RecommendationDismissal } from './recommendationDismissalOwner.ts';
 import { state } from './state.ts';
 
 /**
@@ -88,17 +88,24 @@ const chargingBreaksRecommendation = (
   target: { kind: 'device', deviceId: device.id, focus: 'charging-breaks' },
 });
 
-/** The owner switched a saved opt-in off: dismiss its card so it is not offered again. */
+const dismissalFor = (deviceId: string): SetupRecommendation => chargingBreaksRecommendation({
+  id: deviceId, name: state.latestDevices.find(({ id }) => id === deviceId)?.name ?? deviceId,
+});
+
+/**
+ * The owner switched a saved opt-in off: dismiss its card so it is not offered
+ * again. Rejects when the dismissal did not land, so the opt-in stays.
+ */
 export const dismissChargingBreaksRecommendation = async (deviceId: string): Promise<void> => {
   const owner = readRecommendationDismissals();
-  if (!owner) return;
-  const device = state.latestDevices.find(({ id }) => id === deviceId);
-  await owner.dismiss(chargingBreaksRecommendation({ id: deviceId, name: device?.name ?? deviceId }));
+  const card = dismissalFor(deviceId);
+  if (owner) await owner.dismiss(card);
+  if (owner?.read(card) !== 'dismissed') throw new Error('The choice could not be saved. Try again.');
 };
 
-/** Whether the owner already turned this charger's card down. */
-export const readChargingBreaksDismissed = (deviceId: string): boolean => (
-  readRecommendationDismissals()?.read(chargingBreaksRecommendation({ id: deviceId, name: deviceId })) === 'dismissed'
+/** Whether the owner turned this charger's card down; `loading` until known. */
+export const readChargingBreaksDismissal = (deviceId: string): RecommendationDismissal => (
+  readRecommendationDismissals()?.read(dismissalFor(deviceId)) ?? 'loading'
 );
 
 /** One card per managed charger the Charging card offers the switch on, while it has no entry. */
