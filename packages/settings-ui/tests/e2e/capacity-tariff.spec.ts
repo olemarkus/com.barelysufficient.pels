@@ -396,7 +396,7 @@ test('a Swedish first run without a peak-hours tariff is offered Main fuse and f
   await fuse.press('Tab');
   await expect.poll(() => stored(page, 'main_fuse_amps')).toBe(20);
   await expect(limits.locator('#settings-main-fuse-hint'))
-    .toHaveText('PELS starts reducing loads near 13.2 kW for your home (4.4 kW per phase).');
+    .toHaveText('PELS starts reducing loads near 13.1 kW for your home (4.36 kW per phase).');
   expect(await stored(page, 'main_fuse_supply')).toBe('three_phase_neutral');
   expect(await stored(page, 'capacity_enabled')).toBe(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);

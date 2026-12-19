@@ -2872,7 +2872,9 @@ settings. No tour-completed flag is persisted.
   is best effort from meter readings, so the offer never promises the fuse cannot
   trip. With both limits off and no fuse, the Limits step's fact reads
   `Power limits off. Set your main fuse so PELS can keep charging and heating from
-  tripping it.` before the measured-peak offer. Fuse sizes use the multiplication
+  tripping it.` before the measured-peak offer, in every market (owner ruling
+  2026-12-19). The Netherlands and France skip the measured-peak offer, and
+  France adds `Enter it as your subscribed power in kVA.` Fuse sizes use the multiplication
   sign: `3×25 A`, `1×35 A`.
 - **`Prices` appears once something uses prices** (owner ruling 2026-10-11).
   It stays open while PELS prices with a source the owner never chose, a source

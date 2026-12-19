@@ -246,21 +246,19 @@ const OPTIONAL_MAIN_FUSE_BESIDE_LIMIT = 'You can also set your main fuse so PELS
 
 // Dutch and French homes are offered Main fuse in place of a grid import limit
 // (owner ruling for the Netherlands): what the connection carries, or the power
-// the contract subscribes, is the limit they think in. Each market's offer, why
-// measured peaks do not apply there, and what the optional setup visit adds to
-// its lead: a French contract states the fuse as a subscribed power.
-type MainFuseMarketCopy = { offer: string; tariff: string; optionalNote?: string };
+// the contract subscribes, is the limit they think in. They get the same fuse
+// offer as everyone; each market says why measured peaks do not apply there,
+// and France adds that its contracts state the fuse as a subscribed power.
+type MainFuseMarketCopy = { tariff: string; fuseNote?: string };
 const MAIN_FUSE_MARKETS: Readonly<Record<string, MainFuseMarketCopy>> = {
   NL: {
-    offer: 'Set your main fuse so PELS keeps the home within what your connection carries.',
     tariff: 'Dutch household grid charges depend on connection size, not measured peaks. '
       + 'You can turn off Peak demand target and still use prices and solar.',
   },
   FR: {
-    offer: 'Set your subscribed power in kVA under Main fuse so PELS keeps the home within your contract.',
     tariff: 'French household grid charges depend on your subscribed power, not measured peaks. '
       + 'You can turn off Peak demand target and still use prices and solar.',
-    optionalNote: 'Enter it as your subscribed power in kVA.',
+    fuseNote: 'Enter it as your subscribed power in kVA.',
   },
 };
 
@@ -275,11 +273,14 @@ const mainFuseMarketCopy = (market: SettingsUiHubMarketRead): MainFuseMarketCopy
 /** A market whose homes think in their connection or subscription, and are offered Main fuse. */
 export const isMainFuseMarket = (market: SettingsUiHubMarketRead): boolean => mainFuseMarketCopy(market) !== null;
 
+const withFuseNote = (offer: string, copy: MainFuseMarketCopy | null): string => (
+  copy?.fuseNote === undefined ? offer : `${offer} ${copy.fuseNote}`
+);
+
 /** The lead of the optional Main fuse visit (`SetupPath.offersMainFuse`) for this market and path. */
 export const resolveOptionalMainFuseOffer = (market: SettingsUiHubMarketRead, path: SetupPath): string => {
   const lead = path.mainFuseOfferBesideLimit ? OPTIONAL_MAIN_FUSE_BESIDE_LIMIT : OPTIONAL_MAIN_FUSE_OFFER;
-  const note = mainFuseMarketCopy(market)?.optionalNote;
-  return note === undefined ? lead : `${lead} ${note}`;
+  return withFuseNote(lead, mainFuseMarketCopy(market));
 };
 
 // What an unchosen cap adds after the running default. Every Norwegian household
@@ -291,7 +292,7 @@ const resolveUnsetCapacityGuidance = (market: SettingsUiHubMarketRead): string |
   if (market.state !== 'resolved') return MEASURED_PEAK_QUESTION;
   if (market.country === 'NO') return null;
   const copy = mainFuseMarketCopy(market);
-  return copy ? `${copy.offer} ${copy.tariff}` : MEASURED_PEAK_QUESTION;
+  return copy ? `${withFuseNote(MAIN_FUSE_OFFER, copy)} ${copy.tariff}` : MEASURED_PEAK_QUESTION;
 };
 
 const resolveHardCapDetail = (facts: SetupPathFacts): string => {
@@ -305,7 +306,7 @@ const resolveHardCapDetail = (facts: SetupPathFacts): string => {
   if (hardCap.state !== 'disabled' || facts.mainFuse?.kind === 'on') return formatLimitsFact(facts);
   // A fresh install outside Norway and Belgium has both limits off, so the offer belongs here too.
   const copy = mainFuseMarketCopy(market);
-  if (copy) return `${formatLimitsSummary(hardCap)}. ${copy.offer}`;
+  if (copy) return `${formatLimitsSummary(hardCap)}. ${withFuseNote(MAIN_FUSE_OFFER, copy)}`;
   if (startsWithCapacityOff(market)) {
     return `${formatLimitsSummary(hardCap)}. ${MAIN_FUSE_OFFER} ${MEASURED_PEAK_OFFER}`;
   }
