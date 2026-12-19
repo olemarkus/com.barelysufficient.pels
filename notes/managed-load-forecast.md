@@ -11,8 +11,8 @@ history read `lib/power/deviceHourlyEnergy.ts`, and the consumer
 
 The battery plan needs, for every period of its horizon, the energy the managed
 loads will draw and the import room they will occupy. Smart task devices are
-forecast exactly from their bookings (`TaskReservationSource`). Every other
-managed load used to be forecast by persistence: its measured draw now, flat for
+forecast exactly from their bookings (`TaskReservationSource`) until the task's
+deadline. Every other managed load used to be forecast by persistence: its measured draw now, flat for
 the whole horizon. A car charging at 7 kW now was planned at 7 kW for every hour
 of the night, which hides cheap charge room from the battery. An idle water
 heater at 06:00 was planned at 0 kW for the whole day, which leaves the battery
@@ -31,6 +31,11 @@ counting on solar and import room the heater will use.
 - The learned source is each device's own measured hourly energy, which the
   power owner keeps per device (`PowerTrackerState.deviceBuckets`, 32 days of
   hourly history, gross draw). Nothing new is persisted.
+- Each device-hour has exactly one source. A device whose Smart task governs it
+  takes its bookings before the task's deadline and nothing else; from the
+  deadline on, and for a device without a task, it takes its ordinary forecast.
+  The two are never added together, and history is never skipped for the hours
+  tasks used to drive.
 - The forecast replaces persistence; it is never added on top of it. A managed
   load without a measured reading stays in the battery's learned background
   (`lib/battery/batteryDemandForecast.ts` subtracts only measured managed draw),
@@ -45,8 +50,13 @@ The design has two parts.
 For every horizon span, the expected draw of each managed load that is neither
 storage nor generation, from the best available source:
 
-1. Smart task devices: their exact bookings, as today. They are outside this
-   forecast.
+1. A device with a Smart task, before that task's deadline: its exact bookings,
+   and nothing from this forecast. That covers a task with no bookings and a
+   satisfied task, which still governs its device until the deadline and holds
+   it in every hour it did not book (owner ruling 2026-10-17), so history there
+   would forecast draw the task prevents. A span across the deadline counts only
+   its part after it. A task that hands its device back to normal running, such
+   as a charger with no creditable session, governs nothing and is absent.
 2. The device's mean energy for that local hour of the day over its hourly
    history, when that hour has enough history. A later slice scales it by the
    weather forecast and the home's energy signature.
@@ -54,6 +64,7 @@ storage nor generation, from the best available source:
 
 The ladder runs per device and per local hour, so a device with a learned
 evening and too little history at night keeps its measured draw only at night.
+From its task's deadline on, a task device runs the same ladder as any other.
 
 A device with too little history is genuine absence and uses persistence. A
 history that cannot be read (the power tracker's boot read failed and is still
@@ -106,18 +117,13 @@ history expects, and live control corrects it within the hour. A price change
 or a booking that cuts the hour does not hand its remainder to the mean. Energy
 uses the same figure as room in every span, so a period's energy and room agree.
 
-#### Known limitation: Smart task runs in the history
+#### Smart task hours in the history
 
-A device's history includes the hours a Smart task drove it. A device that
-Smart tasks often drive carries task energy in its ordinary mean, and a device
-whose task has ended may be forecast to charge in the hours its tasks used to.
-The power tracker cannot tell those hours apart per device: its exemption
-families cover only budget-exempt tasks, summed over the home. A later step can
-exclude them using the finalized Smart task runs the objectives owner keeps
-(device id, start and finalization time, up to 30 runs per origin), exposed
-through a port as each device's task-run windows and skipped when the mean is
-taken. The window record exists but holds a bounded number of runs, so a home
-with many tasks may not cover the whole 32 days.
+A device's history includes the hours a Smart task drove it, and that is what
+it should hold. A recurring task exists only once its schedule fires
+(`lib/schedules/scheduleActions.ts`), so before then the device's own history is
+the only predictor of the run it will make. While a task exists, its bookings
+replace the history up to the deadline, so the two never count the same hour.
 
 ### Solar uptake by Modes rank
 
@@ -155,5 +161,6 @@ Slice 1. `ManagedLoadForecaster` in `lib/loadForecast/managedLoadForecast.ts`
 runs the ladder over `DeviceHourlyEnergyHistory` in
 `lib/power/deviceHourlyEnergy.ts`, and the battery horizon reads `energyKWh` and
 `drawKW` through the port in place of its former standing draw. A home where no
-device has enough history plans exactly as before. Excluding Smart task run
-hours from the history is not implemented.
+device has enough history plans exactly as before. `TaskReservationsRead`
+carries each governed device's task deadline, and the forecaster counts a task
+device only from that deadline on.

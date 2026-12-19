@@ -41,24 +41,27 @@ function readTaskReservations(
   powerLimits: ScheduledPowerLimits,
   nowMs: number,
 ): TaskReservationsRead {
-  const { deviceId, commitment } = task;
+  const { deviceId, commitment, objective } = task;
   const plan = activePlans.plansByDeviceId[deviceId];
   if (plan === undefined) return { kind: 'waiting' };
   // A charger with no creditable session (no car plugged in, or an EV state
   // that cannot be read) has nothing to plan until it has one: its task books
   // nothing for battery planning, and whatever the charger draws counts as
-  // standing load.
+  // standing load. Its task hands the device back to normal running.
   if (plan.diagnosticReasonCode === 'objective_invalid_session') {
-    return { kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] };
+    return { kind: 'ready', taskDeadlineMsByDeviceId: new Map(), energy: [], admission: [] };
   }
   if (commitment.kind !== 'accepted'
     || plan.diagnosticReasonCode === 'objective_waiting_for_plan') return { kind: 'waiting' };
+  const taskDeadlineMsByDeviceId = new Map([[deviceId, objective.deadlineAtMs]]);
+  // A satisfied task books nothing more but still governs its device until the
+  // deadline: every hour it did not book holds the device off.
   if (plan.liveCompletion.kind === 'satisfied') {
-    return { kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] };
+    return { kind: 'ready', taskDeadlineMsByDeviceId, energy: [], admission: [] };
   }
   const { bookings, admission } = readCommittedTaskReservations(task, commitment.latest, powerLimits, nowMs, false);
   return {
-    kind: 'ready', taskDeviceIds: new Set([deviceId]),
+    kind: 'ready', taskDeadlineMsByDeviceId,
     // Economic energy uses the original coverage. Admission uses the projected draw windows.
     energy: bookings.flatMap((booking) => remainingEnergySegments(booking, nowMs)),
     admission: admission.flatMap((reservation) => remainingEnergySegments(reservation, nowMs)
@@ -86,8 +89,7 @@ export class ObjectiveTaskReservationSource<Device extends { id: string }> imple
     const tasks = Object.entries(roster.objectivesByDeviceId).filter(([deviceId, objective]) => (
       managedMainDeviceIds.has(deviceId) && objective.enabled && objective.deadlineAtMs > nowMs
     ));
-    const taskIds = new Set(tasks.map(([deviceId]) => deviceId));
-    if (taskIds.size === 0) return { kind: 'ready', taskDeviceIds: taskIds, energy: [], admission: [] };
+    if (tasks.length === 0) return { kind: 'ready', taskDeadlineMsByDeviceId: new Map(), energy: [], admission: [] };
     const operating = this.readers.getOperatingMode();
     if (operating === null) return { kind: 'waiting' };
     const devices = resolveObjectiveDeviceInputs(
@@ -115,7 +117,7 @@ export class ObjectiveTaskReservationSource<Device extends { id: string }> imple
     if (ready.length !== tasks.length) return { kind: 'waiting' };
     return {
       kind: 'ready',
-      taskDeviceIds: new Set(ready.flatMap((task) => Array.from(task.taskDeviceIds))),
+      taskDeadlineMsByDeviceId: new Map(ready.flatMap((task) => Array.from(task.taskDeadlineMsByDeviceId))),
       energy: ready.flatMap((task) => task.energy),
       admission: ready.flatMap((task) => task.admission),
     };

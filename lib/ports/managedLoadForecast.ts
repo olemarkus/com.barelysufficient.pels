@@ -2,11 +2,11 @@ import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces
 
 /**
  * The expected draw of the Main home's ordinary managed loads: managed devices
- * that are neither storage nor generation and have no active Smart task. A
- * Smart task device is forecast by its own bookings (`TaskReservationSource`),
- * and unmetered draw stays in the battery's learned background, so neither is
- * part of this forecast. Owned by `lib/loadForecast/`; see
- * `notes/managed-load-forecast.md`.
+ * that are neither storage nor generation, outside the hours a Smart task
+ * governs them. Before its task's deadline a device is forecast by its own
+ * bookings (`TaskReservationSource`), and unmetered draw stays in the battery's
+ * learned background, so neither is part of this forecast. Owned by
+ * `lib/loadForecast/`; see `notes/managed-load-forecast.md`.
  */
 export type ManagedLoadForecast = {
   /** Expected energy over `[startMs, endMs)`, kWh. */
@@ -17,9 +17,14 @@ export type ManagedLoadForecast = {
 
 export type ManagedLoadForecastSource = {
   /**
-   * `devices` are the caller's resolved Main-home members; `taskDeviceIds` are
-   * the devices whose draw the caller already forecasts from Smart task bookings.
-   * Spans before the next hour boundary after `nowMs` are in the hour containing now.
+   * `devices` are the caller's resolved Main-home members.
+   * `taskDeadlineMsByDeviceId` holds, per device, the instant until which the
+   * caller forecasts its draw from Smart task bookings
+   * (`TaskReservationsRead.taskDeadlineMsByDeviceId`); this forecast covers it only from
+   * that instant on. Spans before the next hour boundary after `nowMs` are in the
+   * hour containing now.
    */
-  read(nowMs: number, devices: readonly DeviceSurfaces[], taskDeviceIds: ReadonlySet<string>): ManagedLoadForecast;
+  read(
+    nowMs: number, devices: readonly DeviceSurfaces[], taskDeadlineMsByDeviceId: ReadonlyMap<string, number>,
+  ): ManagedLoadForecast;
 };

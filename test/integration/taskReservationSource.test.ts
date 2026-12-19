@@ -292,7 +292,7 @@ describe('objective-owned battery task reservations', () => {
       diagnosticReasonCode: 'objective_invalid_session' as const,
     };
     expect(source(active(unplugged)).read(NOW, ids))
-      .toEqual({ kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] });
+      .toEqual({ kind: 'ready', taskDeadlineMsByDeviceId: new Map(), energy: [], admission: [] });
   });
 
   it('detects an incompatible higher revision before the waiting overlay is recorded', () => {
@@ -346,22 +346,27 @@ describe('objective-owned battery task reservations', () => {
       .toBe('ready');
   });
 
-  it('waits for unavailable settings and excludes paused, cleared, out-of-scope and satisfied tasks', () => {
+  it('waits for unavailable settings and excludes paused, cleared and out-of-scope tasks', () => {
     const readers = reservationReaders(active());
     expect(new ObjectiveTaskReservationSource(
       { ...readers, readTrustedObjectiveSettings: () => undefined }, () => [device], input => input,
     ).read(NOW, ids))
       .toEqual({ kind: 'waiting' });
-    const empty = { kind: 'ready', taskDeviceIds: new Set(), energy: [], admission: [] };
+    const empty = { kind: 'ready', taskDeadlineMsByDeviceId: new Map(), energy: [], admission: [] };
     expect(source(active(), roster({ ...objective, enabled: false })).read(NOW, ids)).toEqual(empty);
     expect(source(active(), { objectivesByDeviceId: {} }).read(NOW, ids)).toEqual(empty);
     expect(source().read(NOW, new Set())).toEqual(empty);
-    expect(source(active({ ...plan(), liveCompletion: { kind: 'satisfied' } })).read(NOW, ids)).toEqual(empty);
+  });
+
+  it('books nothing for a satisfied task but keeps its device under the task until the deadline', () => {
+    // The task holds its device in the hours it did not book, so its draw there is zero, not its history.
+    expect(source(active({ ...plan(), liveCompletion: { kind: 'satisfied' } })).read(NOW, ids))
+      .toEqual({ kind: 'ready', taskDeadlineMsByDeviceId: new Map([['heater', END]]), energy: [], admission: [] });
   });
 
   it('retains task ownership with zero bookings so standing draw is not counted twice', () => {
     const read = source(active(plan({ hours: [], reservationSegments: [] }))).read(NOW, ids);
-    expect(read).toEqual({ kind: 'ready', taskDeviceIds: ids, energy: [], admission: [] });
+    expect(read).toEqual({ kind: 'ready', taskDeadlineMsByDeviceId: new Map([['heater', END]]), energy: [], admission: [] });
   });
 
   it('frees future battery charge room after projected drawing while preserving the booked economic energy', () => {
