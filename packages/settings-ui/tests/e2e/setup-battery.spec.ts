@@ -206,7 +206,7 @@ test('a battery home can leave its charger unmanaged through review, activation 
   await header.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page).toHaveURL(/setup=hardCap/);
   const limitsHeader = page.locator('#limits-panel .setup-journey');
-  await expect(limitsHeader).toContainText('Optional. Set your main fuse to protect each phase.');
+  await expect(limitsHeader).toContainText('Set your main fuse so PELS can keep charging and heating at the same time from tripping it.');
   await limitsHeader.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page).toHaveURL(/setup=goals/);
   await header.getByRole('button', { name: 'Review setup', exact: true }).click();

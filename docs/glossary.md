@@ -34,7 +34,7 @@ To stay under what the connection carries, set [Main fuse](#main-fuse). See
 
 ### Main fuse {#main-fuse}
 The size of your main fuse and how the connection is wired. PELS works out what the whole
-connection carries, for example 17.3 kW on 3x25 A with neutral, and starts reducing loads near
+connection carries, for example 17.3 kW on 3×25 A with neutral, and starts reducing loads near
 95% of it. It works from meter readings, so a short overshoot is possible while the meter
 updates and devices respond.
 

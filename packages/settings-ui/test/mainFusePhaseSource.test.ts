@@ -69,7 +69,7 @@ describe('setup Limits step by market', () => {
       ...facts({ state: 'resolved', country }) as object, hardCap: { state: 'disabled' },
     } as never).steps.find((entry) => entry.id === 'hardCap')!;
     expect(limits('SE').detail).toBe('Power limits off. '
-      + 'Set your main fuse so PELS keeps your home under it by lowering or pausing managed devices. '
+      + 'Set your main fuse so PELS can keep charging and heating from tripping it. '
       + 'Charged for your highest hourly or 15-minute average grid import? '
       + 'Turn on Peak demand target and choose a value for your tariff.');
     // Norway and Belgium start with Capacity limit on; a home there with it off turned it off itself.
