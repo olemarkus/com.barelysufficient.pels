@@ -27,7 +27,7 @@ import {
   didMeasurePowerBecomeSignificantlyPositive,
   extractRawBinaryValue,
   toRealtimeDeviceUpdateResult,
-  type HandleRealtimeDeviceUpdateResult,
+  type RealtimeDeviceUpdateResult,
 } from './managerRealtimeHandlers';
 import { reconcileRealtimeDeviceUpdate, type RealtimeReconcileResult } from '../managerRuntime';
 import { TARGET_TEMPERATURE_CAPABILITY_ID } from './temperatureObservation';
@@ -243,7 +243,7 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
 function reconcileRealtimeView(
     ingest: RealtimeIngestService,
     device: HomeyDeviceLike,
-): HandleRealtimeDeviceUpdateResult {
+): RealtimeDeviceUpdateResult {
     const deviceId = device.id;
     if (!ingest.reader.shouldTrackRealtimeDevice(deviceId)) return UNTRACKED_DEVICE_UPDATE;
     const latestSnapshot = ingest.reader.snapshotStore.getSnapshot();

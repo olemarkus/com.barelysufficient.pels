@@ -34,7 +34,7 @@ export type DeviceUpdateProcessedDebugEvent = {
   measurePowerBecameSignificantlyPositive: boolean;
 };
 
-export type HandleRealtimeDeviceUpdateResult = {
+export type RealtimeDeviceUpdateResult = {
   /**
    * At least one control-relevant capability moved in this event.
    *
@@ -69,7 +69,7 @@ export type HandleRealtimeDeviceUpdateResult = {
 };
 
 /** A device update for a device the transport does not track: nothing observed, the snapshot untouched. */
-export const UNTRACKED_DEVICE_UPDATE: HandleRealtimeDeviceUpdateResult = Object.freeze({
+export const UNTRACKED_DEVICE_UPDATE: RealtimeDeviceUpdateResult = Object.freeze({
   observedControlStateChanged: false,
   changes: [],
   observedCapabilityIds: [],
@@ -104,7 +104,7 @@ export function toRealtimeDeviceUpdateResult(
   result: RealtimeReconcileResult,
   cursor: ObservationCursor | null,
   measurePowerBecameSignificantlyPositive: boolean,
-): HandleRealtimeDeviceUpdateResult {
+): RealtimeDeviceUpdateResult {
   const observedControlStateChanged = result.changes.length > 0;
   const { changes, observedCapabilityIds, currentSnapshot } = result;
   return {
