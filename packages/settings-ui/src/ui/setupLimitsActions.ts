@@ -4,6 +4,7 @@ import {
   getShownCapacityTariffStatus, hasBlockingTariffDraft, isCapacityTariffStatusFresh,
 } from './capacityTariffControls.ts';
 import { settingsCapacityEnabledInput, settingsCapacityLimitInput } from './dom.ts';
+import { turnOnMainFuse } from './mainFuseControls.ts';
 import { formatHardCapKw } from './monthPeakHoldCopy.ts';
 import type { SetupJourneyStep } from './setupJourneyState.ts';
 import { readUnchosenSetupHardCap } from './setupPathFacts.ts';
@@ -18,6 +19,9 @@ const canKeepHardCap = (limitKw: number): boolean => {
   const value = settingsCapacityLimitInput?.value.trim();
   return Boolean(value) && Number(value) === limitKw;
 };
+
+/** The optional Main fuse visit's action: the fuse on, its size field in view. */
+export const openMainFuseEntry = (): void => turnOnMainFuse(autoSaveSettingsLimits);
 
 const focusHardCap = (): void => {
   settingsCapacityLimitInput?.scrollIntoView({ block: 'center' });

@@ -88,7 +88,7 @@ describe('switching how the main fuse is entered', () => {
     controls.syncMainFuseControls({ kind: 'on', supply: 'three_phase_neutral', amps: 25 }, 25);
     switchUnit('kva');
     expect(kva.value).toBe('');
-    expect(hint.textContent).toContain('Your fuse, 3x25 A, is about 17.3 kVA.');
+    expect(hint.textContent).toContain('Your fuse, 3×25 A, is about 17.3 kVA.');
     expect(controls.readMainFuseForm()).toEqual({ kind: 'on', supply: 'three_phase_neutral', amps: 25 });
     expect(autoSave).not.toHaveBeenCalled();
     expect(setSetting).toHaveBeenCalledWith('main_fuse_entry_unit', 'kva');
