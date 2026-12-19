@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { resolveOverviewControlWarnings } from '../src/ui/overviewControlWarnings.ts';
-import { registerRecommendationDismissals } from '../src/ui/recommendationDismissalOwner.ts';
+import {
+  registerOverviewRecommendationDismissals,
+  resolveOverviewControlWarnings,
+} from '../src/ui/overviewControlWarnings.ts';
 import type { SetupRecommendation } from '../src/ui/recommendationsModel.ts';
 import type { SettingsUiDeviceListItem } from '../src/ui/deviceUtils.ts';
 import { withDescriptorIdentity } from './helpers/deviceSnapshotFixture.ts';
@@ -25,7 +27,7 @@ describe('Overview control warnings', () => {
   const dismiss = vi.fn<(recommendation: SetupRecommendation) => Promise<void>>().mockResolvedValue(undefined);
   beforeEach(() => {
     dismiss.mockClear();
-    registerRecommendationDismissals({ read: () => 'active', dismiss });
+    registerOverviewRecommendationDismissals({ read: () => 'active', dismiss });
   });
 
   it('uses only the displayed managed roster, including a device without a plan', () => {
@@ -44,7 +46,7 @@ describe('Overview control warnings', () => {
   });
 
   it('hides dismissed episodes and shows the next one', () => {
-    registerRecommendationDismissals({
+    registerOverviewRecommendationDismissals({
       read: (recommendation) => recommendation.version === 1000 ? 'dismissed' : 'active', dismiss,
     });
     expect(warningsFor([device()]).size).toBe(0);
@@ -52,12 +54,12 @@ describe('Overview control warnings', () => {
   });
 
   it('does not flash a dismissed warning while acknowledgements are loading', () => {
-    registerRecommendationDismissals({ read: () => 'loading', dismiss });
+    registerOverviewRecommendationDismissals({ read: () => 'loading', dismiss });
     expect(warningsFor([device()]).size).toBe(0);
   });
 
   it('shows the warning without a dismiss action when acknowledgements cannot be read', () => {
-    registerRecommendationDismissals({ read: () => 'unavailable', dismiss });
+    registerOverviewRecommendationDismissals({ read: () => 'unavailable', dismiss });
     const warning = warningsFor([device()]).get('heater');
     expect(warning?.recommendation.version).toBe(1000);
     expect(warning?.onDismiss).toBeUndefined();

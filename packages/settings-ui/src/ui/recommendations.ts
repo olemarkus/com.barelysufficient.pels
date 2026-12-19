@@ -1,7 +1,7 @@
 import {
   chargingRecommendationStatus, currentChargingAdvice, loadChargingRecommendations, withoutUnroutedReportBack,
 } from './chargingRecommendationRead.ts';
-import { registerRecommendationDismissals } from './recommendationDismissalOwner.ts';
+import { registerOverviewRecommendationDismissals } from './overviewControlWarnings.ts';
 import { type SettingsUiRecommendationCar } from '../../../contracts/src/settingsUi/carLink.ts';
 import {
   SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, SETTINGS_UI_PRICES_PATH,
@@ -521,19 +521,18 @@ export const clearRecommendationDismissals = (): void => {
   refreshRecommendationSurfaces();
 };
 
-const readRecommendationDismissal = (
-  recommendation: SetupRecommendation,
-): 'loading' | 'unavailable' | 'active' | 'dismissed' => {
-  if (dismissalRead.state === 'loading') return 'loading';
-  if (!hasLoadedDismissals(dismissalRead)) return 'unavailable';
-  return dismissalRead.dismissals[recommendation.id] === recommendation.version ? 'dismissed' : 'active';
-};
-
 export const initRecommendationSurfaces = (
   navigation: RecommendationNavigation, retrySetupPath: () => Promise<void>,
 ): void => {
   navigationRead = { state: 'resolved', navigation, retrySetupPath };
-  registerRecommendationDismissals({ read: readRecommendationDismissal, dismiss: dismissSetupRecommendation });
+  registerOverviewRecommendationDismissals({
+    read: (recommendation) => {
+      if (dismissalRead.state === 'loading') return 'loading';
+      if (!hasLoadedDismissals(dismissalRead)) return 'unavailable';
+      return dismissalRead.dismissals[recommendation.id] === recommendation.version ? 'dismissed' : 'active';
+    },
+    dismiss: dismissSetupRecommendation,
+  });
   // Recommendation applicability depends on the identities of Main-home
   // devices, not only on the setup path's aggregate counts.
   subscribeToHomeScope(refreshRecommendationSurfaces);
