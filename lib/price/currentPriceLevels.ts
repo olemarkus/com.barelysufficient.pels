@@ -1,9 +1,9 @@
 import { getLogger } from '../logging/logger';
 import { normalizeError } from '../utils/errorUtils';
-import type { PriceLevel } from './priceLevels';
+import type { CurrentPriceSample } from './priceLevelUtils';
 
 const logger = getLogger('price/levels');
-type Listener = (level: PriceLevel) => void;
+type Listener = (sample: CurrentPriceSample) => void;
 
 /**
  * Main's last successful price-clock read, shared by every Insights device.
@@ -11,8 +11,12 @@ type Listener = (level: PriceLevel) => void;
  * gap in the series and must reach both early and late subscribers.
  */
 export class CurrentPriceLevels {
-  private latest?: PriceLevel;
+  private latest?: CurrentPriceSample;
   private readonly listeners = new Set<Listener>();
+
+  read(): CurrentPriceSample | undefined {
+    return this.latest;
+  }
 
   subscribe(listener: Listener): () => void {
     this.listeners.add(listener);
@@ -20,14 +24,14 @@ export class CurrentPriceLevels {
     return () => { this.listeners.delete(listener); };
   }
 
-  publish(level: PriceLevel): void {
-    this.latest = level;
-    for (const listener of this.listeners) this.notify(listener, level);
+  publish(sample: CurrentPriceSample): void {
+    this.latest = sample;
+    for (const listener of this.listeners) this.notify(listener, sample);
   }
 
-  private notify(listener: Listener, level: PriceLevel): void {
+  private notify(listener: Listener, sample: CurrentPriceSample): void {
     try {
-      listener(level);
+      listener(sample);
     } catch (error) {
       logger.warn({ event: 'price_level_listener_failed', err: normalizeError(error) });
     }
@@ -35,7 +39,7 @@ export class CurrentPriceLevels {
 }
 
 /** A driver can start before the price coordinator or outlive the app. */
-export function currentPriceLevelsOf(app: unknown): Pick<CurrentPriceLevels, 'subscribe'> | null {
+export function currentPriceLevelsOf(app: unknown): Pick<CurrentPriceLevels, 'subscribe' | 'read'> | null {
   if (!app || typeof app !== 'object' || !('currentPriceLevels' in app)) return null;
   const source = app.currentPriceLevels;
   return source instanceof CurrentPriceLevels ? source : null;

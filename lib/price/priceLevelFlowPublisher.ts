@@ -39,14 +39,14 @@ export class PriceLevelFlowPublisher {
     clearTimeout(this.timer);
     this.timer = undefined;
     try {
-      const { level, nextBoundaryMs } = this.readSchedule(Date.now());
+      const { level, prices, nextBoundaryMs } = this.readSchedule(Date.now());
       if (nextBoundaryMs !== null) {
         const delayMs = Math.max(MINIMUM_BOUNDARY_DELAY_MS, nextBoundaryMs - Date.now());
         this.arm(Math.min(delayMs, MAX_TIMEOUT_DELAY_MS));
       }
       // A schedule can resolve a gap on first boot, or an unchanged series can
       // be republished. Neither requires a planner wake or a Flow.
-      this.currentPriceLevels?.publish(level);
+      this.currentPriceLevels?.publish({ level, prices });
       if (notifyPeriod) this.onPricePeriod?.();
       if (level === this.lastLevel) return;
       this.lastLevel = level;

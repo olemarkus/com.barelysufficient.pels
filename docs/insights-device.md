@@ -9,14 +9,23 @@ PELS includes a virtual device called **PELS Insights**. It is the easiest way t
 
 ## Add the device
 
-1. Open **Devices -> Add Device**
-2. Select **PELS**
-3. Choose **PELS Insights**
-4. Add the device
+1. In Homey, open **Devices → Add Device → PELS → PELS Insights**.
+2. On **Choose readings**, review the groups PELS selected from your home settings. Expand a group to see its readings. **Mode and devices** is always included.
+3. Choose **Next**. You can select and confirm a whole-home meter for Main, or choose **Skip and add device** to keep your current power source. Changing the meter affects all devices managed in Main.
+
+You can add the device before setup. Open **More → Apps → PELS → Settings** to choose managed devices and finish setting up your home. A warning on the device shows the next step. Changing **Mode** keeps Simulation and activation checks in place.
+
+## Change the readings or meter
+
+Open the device settings and choose **Repair**. Choose **Change whole-home meter** to change the meter without replacing the device. For price-only control or a Flow that supplies power readings, change the power source in PELS settings.
+
+Select **Choose readings** to add or remove groups. Review the list before confirming a removal. Flows that use those readings will stop working and Homey may delete their Insights history.
+
+Each Insights device keeps its own selection. Upgrading keeps the original 13 readings. When you enable another feature, the device can suggest adding its readings through Repair. Save the selection with that group unchecked to dismiss the suggestion. Readings for an inactive feature stay empty.
 
 ## What it shows
 
-The Insights device exposes these readings. The labels below match the capability titles shown in Homey.
+The available groups depend on your settings and tariff. **Limit reason** appears in Flows and Insights charts only.
 
 | Reading | Meaning |
 | --- | --- |
@@ -31,6 +40,16 @@ The Insights device exposes these readings. The labels below match the capabilit
 | **Managed device usage** | Power currently being drawn by managed devices |
 | **Background usage** | Power currently being drawn outside managed devices |
 | **Price level** | Current price bucket relative to the day average. Updates when the price period changes, even without a new meter reading. Empty during a price gap. |
+| **Price now** | Import price for the current period, including the configured grid tariff. |
+| **Export price now** | Current feed-in price. Both price readings use the price unit in PELS settings and stay empty during gaps. |
+| **Solar surplus now** | Surplus power allocated to managed devices in this plan. |
+| **Peak demand target now** | The target PELS currently uses, including adjustments for peak hours or the month peak. |
+| **This month’s highest quarter** | Highest 15-minute average import this month, including the meter’s own peak. |
+| **Following this month’s peak** | Whether the month peak raises the target. Empty when following is off. |
+| **Peak hours now** | Whether the Swedish tariff calendar marks this hour as a peak hour. Empty outside calendar coverage. |
+| **Top three daily peaks · average** | Average of the three highest daily peaks in the Norwegian billing month. Available after three distinct days. |
+| **Estimated tier · lower bound** and **Estimated tier · upper bound** | Capacity tier based on the recorded peaks divided by three, starting on day one. The top tier has no upper bound. |
+| **Monthly peak 1 · hourly average** through **Monthly peak 3 · hourly average** | Highest hourly averages on three different days, in descending order. The current hour can appear with the minimum reached so far. |
 | **Devices active** | Number of managed devices not currently limited |
 | **Devices limited** | Number of managed devices currently limited |
 

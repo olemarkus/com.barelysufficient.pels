@@ -1,0 +1,18 @@
+{
+  "type": "number",
+  "title": {
+    "en": "Estimated tier · upper bound"
+  },
+  "desc": {
+    "en": "Upper bound of the estimated monthly capacity tier. Empty for the highest tier."
+  },
+  "getable": true,
+  "setable": false,
+  "uiComponent": "sensor",
+  "insights": true,
+  "icon": "/assets/capabilities/pels_hourly_limit_kw.svg",
+  "decimals": 2,
+  "units": {
+    "en": "kW"
+  }
+}

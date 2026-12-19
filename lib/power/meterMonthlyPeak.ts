@@ -27,6 +27,17 @@ export const METER_MONTHLY_PEAK_READ_INTERVAL_MS = 60 * 1000;
  * in place; a meter that reports none, or is no longer read, has none.
  */
 export class MeterMonthlyPeaks {
+  private readonly mainListeners = new Set<() => void>();
+
+  subscribeMain(listener: () => void): () => void {
+    this.mainListeners.add(listener);
+    return () => this.mainListeners.delete(listener);
+  }
+
+  private notifyMain(): void {
+    for (const listener of this.mainListeners) listener();
+  }
+
   private readonly accepted = new Map<string, MeterMonthlyPeak>();
   private lastReadAtMs: number | null = null;
   /** The read under way, so a slow meter device never has two. */
@@ -61,7 +72,10 @@ export class MeterMonthlyPeaks {
     read: (meterDeviceId: string) => Promise<MeterMonthlyPeakRead>,
     nowMs: number,
   ): Promise<void> {
-    this.mainMeterDeviceId = mainMeterDeviceId;
+    if (this.mainMeterDeviceId !== mainMeterDeviceId) {
+      this.mainMeterDeviceId = mainMeterDeviceId;
+      this.notifyMain();
+    }
     if (this.inFlight !== null) return this.inFlight;
     if (this.lastReadAtMs !== null && nowMs - this.lastReadAtMs < METER_MONTHLY_PEAK_READ_INTERVAL_MS) {
       return Promise.resolve();
@@ -79,7 +93,7 @@ export class MeterMonthlyPeaks {
     read: (meterDeviceId: string) => Promise<MeterMonthlyPeakRead>,
   ): Promise<void> {
     const forgotten = Array.from(this.accepted.keys()).filter((id) => !meterDeviceIds.includes(id));
-    for (const meterDeviceId of forgotten) this.accepted.delete(meterDeviceId);
+    for (const id of forgotten) this.admit(id, { state: 'none' });
     for (const meterDeviceId of meterDeviceIds) {
       this.admit(meterDeviceId, await read(meterDeviceId));
     }
@@ -88,12 +102,13 @@ export class MeterMonthlyPeaks {
   admit(meterDeviceId: string, read: MeterMonthlyPeakRead): void {
     if (read.state === 'unavailable') return;
     if (read.state === 'none') {
-      this.accepted.delete(meterDeviceId);
+      if (this.accepted.delete(meterDeviceId) && meterDeviceId === this.mainMeterDeviceId) this.notifyMain();
       return;
     }
     const previous = this.accepted.get(meterDeviceId);
     this.accepted.set(meterDeviceId, { peakKw: read.peakKw, observedAtMs: read.observedAtMs });
     if (previous?.peakKw !== read.peakKw || previous.observedAtMs !== read.observedAtMs) {
+      if (meterDeviceId === this.mainMeterDeviceId) this.notifyMain();
       emitDebug({
         event: 'meter_monthly_peak_accepted',
         meterDeviceId,

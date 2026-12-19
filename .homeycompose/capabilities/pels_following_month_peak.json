@@ -1,0 +1,20 @@
+{
+  "type": "boolean",
+  "title": {
+    "en": "Following this month’s peak"
+  },
+  "desc": {
+    "en": "Whether this month’s peak sets the current target."
+  },
+  "getable": true,
+  "setable": false,
+  "uiComponent": "sensor",
+  "insights": true,
+  "icon": "/assets/capabilities/pels_hourly_limit_kw.svg",
+  "insightsTitleTrue": {
+    "en": "Following this month’s peak · Yes"
+  },
+  "insightsTitleFalse": {
+    "en": "Following this month’s peak · No"
+  }
+}

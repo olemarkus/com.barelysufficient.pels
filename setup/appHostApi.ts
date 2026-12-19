@@ -133,8 +133,10 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
   }, this.norwayCapacityChoice);
   public readNorwayMonthlyCapacity = () => this.norwayMonthlyCapacity.read(Date.now());
   public readInsightsSetup = () => readInsightsSetup(this.context, this);
-  public readInsightsConfiguration = async () => (
-    readInsightsConfiguration(this.context, this, await createHubMarketRead()())
+  public readInsightsConfiguration = async (purpose?: 'suggestions') => (
+    // Only the pairing screen needs country-specific wording for disabled limits.
+    readInsightsConfiguration(this.context, this,
+      purpose === 'suggestions' ? { state: 'unavailable' } : await createHubMarketRead()())
   );
   public abstract readonly mainTracker: HomeTrackerPersistence;
   protected abstract readonly shutdown: { isStopped(): boolean };
@@ -208,6 +210,8 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
     this.getCurrentMonthCapacityPeak(),
     this.context.capacitySettingsStore.tariffSchedule(this.getCapacityScalars()),
   );
+
+  public subscribeMeterMonthlyPeak = (listener: () => void) => this.meterMonthlyPeaks.subscribeMain(listener);
 
   /** Main's month peak: its tracker against its selected meter's own peak. */
   public getCurrentMonthCapacityPeak = (nowMs = Date.now()): CapacityMonthPeak => resolveCurrentMonthCapacityPeak(
