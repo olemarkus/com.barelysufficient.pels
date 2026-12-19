@@ -4,6 +4,7 @@ import {
   buildTargetPowerReachabilityState,
   resolveEvTargetPowerConfirmedProfile,
   resolveEvTargetPowerPlannerProfile,
+  resolveSavedTargetPowerReachability,
   resolveValidTargetPowerReachability,
   type TargetPowerConfigWithReachability,
 } from '../../lib/device/targetPowerReachability';
@@ -62,6 +63,18 @@ describe('targetPowerReachability', () => {
       preset: 'ev_charger_1_phase', currentLimits: { minA: 25, maxA: 25 },
     };
     expect(resolveEvTargetPowerConfirmedProfile(config).steps.map((step) => step.id)).toEqual(['off', '25a']);
+  });
+
+  // The owner writes the evidence it resolved against the held config without
+  // resolving it again, so resolving it must not change it.
+  it.each([
+    ['the saved ladder', buildConfig()],
+    ['a car range narrower than the charger ladder', { ...buildConfig(), currentLimits: { minA: 8, maxA: 25 } }],
+    ['a car range that ends below the reached maximum', { ...buildConfig(), currentLimits: { minA: 6, maxA: 16 } }],
+  ])('resolves saved evidence on %s to evidence that resolves to itself', (_label, config) => {
+    const resolved = resolveSavedTargetPowerReachability(config);
+    expect(resolved).toBeDefined();
+    expect(resolveSavedTargetPowerReachability({ ...config, reachability: resolved })).toEqual(resolved);
   });
 
   it('reuses charger reachability within the matched car range', () => {
