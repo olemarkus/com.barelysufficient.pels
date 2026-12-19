@@ -92,6 +92,18 @@ describe('current-hour price level resolves from a single series build', () => {
     expect(buildSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('publishes the all-in timeline price and level from one build', () => {
+    const service = createService();
+    const timeline = service.getPriceTimeline();
+    if (timeline.state !== 'ready') throw new Error('expected a price timeline');
+    const period = timeline.periods.find(({ startsAt }) => Date.parse(startsAt) === Date.UTC(2026, 2, 11, 10));
+    const build = vi.spyOn(service, 'getCombinedPricePeriods');
+    const sample = service.getPriceLevelSchedule(NOW.getTime());
+    expect(sample.level).toBe(PriceLevel.CHEAP);
+    expect(sample.prices).toEqual({ importPrice: period?.importPrice, exportPrice: null, unit: 'øre/kWh' });
+    expect(build).toHaveBeenCalledTimes(1);
+  });
+
   it('answers the look-ahead from one build, against the same series', () => {
     const service = createService();
     const buildSpy = vi.spyOn(service, 'getCombinedPricePeriods');

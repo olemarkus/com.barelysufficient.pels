@@ -1,0 +1,15 @@
+{
+  "type": "number",
+  "title": {
+    "en": "Export price now"
+  },
+  "desc": {
+    "en": "Feed-in price for the current period."
+  },
+  "getable": true,
+  "setable": false,
+  "uiComponent": "sensor",
+  "insights": true,
+  "icon": "/assets/capabilities/pels_price_level.svg",
+  "decimals": 4
+}

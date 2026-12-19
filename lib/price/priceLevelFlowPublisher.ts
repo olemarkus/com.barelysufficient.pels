@@ -44,7 +44,7 @@ export class PriceLevelFlowPublisher {
     clearTimeout(this.timer);
     this.timer = undefined;
     try {
-      const { level, nextBoundaryMs, usesLiveMeter } = this.readSchedule(Date.now());
+      const { level, prices, nextBoundaryMs, usesLiveMeter } = this.readSchedule(Date.now());
       this.usesLiveMeter = usesLiveMeter;
       if (nextBoundaryMs !== null) {
         const delayMs = Math.max(MINIMUM_BOUNDARY_DELAY_MS, nextBoundaryMs - Date.now());
@@ -52,7 +52,7 @@ export class PriceLevelFlowPublisher {
       }
       // A schedule can resolve a gap on first boot or change within the
       // period on a meter update. Neither requires a planner wake or a Flow.
-      this.currentPriceLevels?.publish(level);
+      this.currentPriceLevels?.publish({ level, prices });
       if (notifyPeriod) this.onPricePeriod?.();
       if (level === this.lastLevel) return;
       this.lastLevel = level;

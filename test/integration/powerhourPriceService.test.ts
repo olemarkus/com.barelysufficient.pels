@@ -166,6 +166,26 @@ describe('Power by the Hour price service', () => {
       expect(timeline.state === 'ready' && timeline.hasExportPrice).toBe(true);
     });
 
+    it('keeps the import clock running when export settings cannot be read', async () => {
+      mockHomeyInstance.settings.set(EXPORT_PRICE_SOURCE, 'power_by_the_hour');
+      const service = await refreshed();
+      const now = fixedNow.getTime();
+      const schedule = service.getPriceLevelSchedule(now);
+      expect(schedule.prices).toEqual({ importPrice: 1.5, exportPrice: 0.14, unit: '€/kWh' });
+      const get = mockHomeyInstance.settings.get.bind(mockHomeyInstance.settings);
+      const spy = vi.spyOn(mockHomeyInstance.settings, 'get').mockImplementation((key) => {
+        if (key === EXPORT_PRICE_ENABLED) throw new Error('export setting unavailable');
+        return get(key);
+      });
+      try {
+        expect(service.getPriceLevelSchedule(now)).toEqual({
+          ...schedule, prices: { importPrice: 1.5, exportPrice: null, unit: '€/kWh' },
+        });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
     it('leaves the owner’s own amounts in force while they have not chosen it', async () => {
       const service = await refreshed();
       expect(service.getCombinedHourlyPrices().every((entry) => entry.exportPrice === 0.05)).toBe(true);

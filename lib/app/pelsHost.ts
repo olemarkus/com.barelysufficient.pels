@@ -77,6 +77,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'capacityGuard'
   | 'capacitySettingsStore'
   | 'deviceControlSettings'
+  | 'getTimeZone'
   | 'getCurrentMonthCapacityPeak'
   | 'getPriceSourcePayloadsForUi'
   | 'getTaskPricePeriodsForUi'
@@ -108,6 +109,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   replacePowerTrackerForUi(nextState: AppContext['powerTracker']): void;
   hasLiveMainMeterForControl(): boolean;
   readHardCapConfiguration(): SettingsUiHardCapConfigurationRead;
+  subscribeMeterMonthlyPeak(listener: () => void): () => void;
   readNorwayMonthlyCapacity(): NorwayMonthlyCapacityRead;
   readPowerHistoryRecovery(): import('../../packages/contracts/src/powerHistoryRecovery').PowerHistoryRecoveryRead;
   readonly norwayCapacityChoice: NorwayCapacityChoice;

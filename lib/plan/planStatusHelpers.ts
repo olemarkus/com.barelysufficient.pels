@@ -149,6 +149,7 @@ export const normalizePelsStatus = (status: PelsStatus): PelsStatus => {
   return {
     ...status,
     headroomKw: roundTo(status.headroomKw, PLAN_META_KW_STEP),
+    peakDemandTargetKw: roundTo(status.peakDemandTargetKw, PLAN_META_KW_STEP),
     powerLimitKw: roundTo(status.powerLimitKw, PLAN_META_KW_STEP),
     hourlyUsageKwh: roundTo(status.hourlyUsageKwh, PLAN_META_KWH_STEP) ?? status.hourlyUsageKwh,
     dailyBudgetRemainingKwh: roundTo(status.dailyBudgetRemainingKwh, PLAN_META_KWH_STEP),

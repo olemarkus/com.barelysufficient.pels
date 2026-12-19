@@ -1,0 +1,18 @@
+{
+  "type": "number",
+  "title": {
+    "en": "Estimated tier · lower bound"
+  },
+  "desc": {
+    "en": "Lower bound of the estimated monthly capacity tier from recorded import."
+  },
+  "getable": true,
+  "setable": false,
+  "uiComponent": "sensor",
+  "insights": true,
+  "icon": "/assets/capabilities/pels_hourly_limit_kw.svg",
+  "decimals": 2,
+  "units": {
+    "en": "kW"
+  }
+}

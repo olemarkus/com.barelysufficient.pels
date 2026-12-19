@@ -24,7 +24,7 @@ export type InsightsConfiguration = {
 
 export type InsightsHost = {
   readInsightsSetup(): InsightsSetup;
-  readInsightsConfiguration(): Promise<InsightsConfiguration>;
+  readInsightsConfiguration(purpose?: 'suggestions'): Promise<InsightsConfiguration>;
 };
 
 export function insightsHostOf(app: unknown): InsightsHost | null {

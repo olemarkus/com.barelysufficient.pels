@@ -29,7 +29,7 @@ type PriceEntry = {
  * inside one hour have been seen to differ from that hour's average by a fifth
  * of the whole day's range.
  */
-export const getCurrentPricePeriod = (prices: PriceEntry[], nowMs: number = Date.now()): PriceEntry | null => {
+export const getCurrentPricePeriod = <T extends PriceEntry>(prices: T[], nowMs: number = Date.now()): T | null => {
   if (prices.length === 0) return null;
   return prices.find((price) => {
     const startMs = new Date(price.startsAt).getTime();
@@ -73,14 +73,23 @@ const classifyCurrentPeriod = (prices: PriceEntry[], band: PriceLevelBand, curre
   current === null ? PriceLevel.UNKNOWN : createPricePeriodClassifier(prices, band)(current)
 );
 
-/** The current level, its next UTC boundary and whether metered usage can change it in between. */
-export type PriceLevelSchedule = { level: PriceLevel; nextBoundaryMs: number | null; usesLiveMeter: boolean };
+export type CurrentPriceSample = {
+  readonly level: PriceLevel;
+  readonly prices: {
+    readonly importPrice: number;
+    readonly exportPrice: number | null;
+    readonly unit: string;
+  } | null;
+};
 
+export type PriceLevelSchedule = CurrentPriceSample & { nextBoundaryMs: number | null; usesLiveMeter: boolean };
+
+/** The current level, its next UTC boundary and whether metered usage can change it in between. */
 export const resolvePriceLevelSchedule = (
   prices: CombinedPricePeriod[],
   band: PriceLevelBand,
   nowMs: number,
-): PriceLevelSchedule => {
+) => {
   const current = getCurrentPricePeriod(prices, nowMs);
   let nextBoundaryMs = current === null ? Infinity : periodStartMs(current) + current.durationMinutes * MINUTE_MS;
   for (const period of prices) {
@@ -88,6 +97,7 @@ export const resolvePriceLevelSchedule = (
     if (startsAtMs > nowMs) nextBoundaryMs = Math.min(nextBoundaryMs, startsAtMs);
   }
   return {
+    current,
     level: classifyCurrentPeriod(prices, band, current),
     nextBoundaryMs: Number.isFinite(nextBoundaryMs) ? nextBoundaryMs : null,
     // Norway's resolved Norgespris periods carry the adjustment, including zero when the cap is spent.
