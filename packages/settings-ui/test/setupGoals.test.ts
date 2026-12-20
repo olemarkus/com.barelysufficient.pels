@@ -272,7 +272,7 @@ describe('Choose what PELS does', () => {
       manageBattery(state);
       facts.publishSetupPower({ state: 'received' });
       facts.publishSetupHardCapRead(true, {
-        capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
+        capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2,
         dryRun: true, periodMinutes: 60, followMonthPeak: false,
       });
       facts.publishSetupPrices({
@@ -306,7 +306,7 @@ describe('Choose what PELS does', () => {
       manageBattery(state);
       facts.publishSetupPower({ state: 'received' });
       facts.publishSetupHardCapRead(true, {
-        capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
+        capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2,
         dryRun: true, periodMinutes: 60, followMonthPeak: false,
       });
       facts.publishSetupPrices({
@@ -346,7 +346,7 @@ describe('Choose what PELS does', () => {
       manageBattery(state);
       facts.publishSetupPower({ state: 'received' });
       facts.publishSetupHardCapRead(true, {
-        capacityEnabled: false, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
+        capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2,
         dryRun: true, periodMinutes: 60, followMonthPeak: false,
       });
       facts.publishSetupPrices({

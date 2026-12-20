@@ -167,7 +167,7 @@ describe('Belgian battery-only setup', () => {
     setup.publishSetupMarket({ state: 'resolved', country: 'BE' });
     setup.publishSetupPower({ state: 'received' });
     setup.publishSetupHardCapRead(false, {
-      capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
     });
     setup.publishSetupPrices({
       priceTimeline: { state: 'unavailable', reason: 'no_prices' },

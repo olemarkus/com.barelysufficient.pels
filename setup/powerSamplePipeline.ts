@@ -1,5 +1,5 @@
 import type { ReadTaskBudgetExemptions } from '../lib/ports/taskBudgetExemption';
-import type { GridImportCeiling } from '../lib/power/gridImportCeiling';
+import type { GridImportCeiling } from '../packages/contracts/src/capacitySettings';
 import type CapacityGuard from '../lib/power/capacityGuard';
 import type { PlanEngine } from '../lib/plan/planEngine';
 import type { PlanService } from '../lib/plan/planService';

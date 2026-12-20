@@ -40,7 +40,7 @@ const seedMonthlyCapacity = async (page: Page, active: boolean, historyOnly = fa
       phaseLoad: { state: 'none' }, capacityPeak: { state: 'no_completed_quarter' },
       capacityScalars: { state: 'resolved', scalars: {
         limitKw: 5, marginKw: historical ? 0.3 : 0.2, periodMinutes: 60, capacityEnabled: true,
-        gridImportLimitKw: null, dryRun: true, followMonthPeak: false,
+        gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, dryRun: true, followMonthPeak: false,
       } },
       hardCapConfiguration: { state: 'resolved', configured: true },
       norwayMonthlyCapacity: read,

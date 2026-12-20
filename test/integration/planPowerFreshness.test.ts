@@ -204,7 +204,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
     settings?: PowerLimitSettings;
   }): PlanBuilder {
     const settings: PowerLimitSettings = params.settings
-      ?? { capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 };
+      ?? { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0.2, periodMinutes: 60 };
     return new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
@@ -302,8 +302,8 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
   // log and device detail read "Limited by the hard cap" even with Capacity
   // limit off. With no limit on at all the pass holds instead (below).
   it.each([
-    ['Capacity limit on', { capacityEnabled: true, gridImportLimitKw: null }],
-    ['grid import limit only', { capacityEnabled: false, gridImportLimitKw: 3.3 }],
+    ['Capacity limit on', { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' } }],
+    ['grid import limit only', { capacityEnabled: false, gridImportLimitKw: 3.3, gridImportCeiling: { kind: 'on', limitKw: 3.3, source: 'grid_import_limit' } }],
   ] as const)('names the silent meter, not a ceiling, with %s', async (_label, controls) => {
     const tracker = { lastTimestamp: Date.now() - POWER_SAMPLE_STALE_SHED_TIMEOUT_MS, lastPowerW: 2_000 };
     const structuredLog = { info: vi.fn(), warn: vi.fn() };
@@ -365,7 +365,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
       getPowerTracker: () => tracker,
       // A daily budget that binds: 0.3 kWh planned for this hour under a 6 kW cap.
       getDailyBudgetSnapshot: () => ({
@@ -420,7 +420,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
       prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getModeDeviceTargets: () => ({ Home: { thermo: 21 } }),
         getShedBehavior: () => ({ action: 'set_temperature', temperature: 16 }),
@@ -459,7 +459,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
       prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getModeDeviceTargets: () => ({ Home: { unit: modeTargetC } }),
         getThermalDirection: () => direction,
@@ -496,7 +496,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
       getPowerTracker: () => tracker,
       decorateDeferredObjectives: (input) => ({
         admittedDevices: input.devices,
@@ -524,7 +524,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0.2, periodMinutes: 60 }),
       getPowerTracker: () => tracker,
       decorateDeferredObjectives: (input) => ({
         admittedDevices: input.devices,
@@ -550,7 +550,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
   // nothing a missing reading can breach, so the pass leaves devices as they are.
   describe('with no limit on', () => {
     const NO_LIMITS: PowerLimitSettings = {
-      capacityEnabled: false, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60,
+      capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0.2, periodMinutes: 60,
     };
     const silentTracker = () => ({ lastTimestamp: Date.now() - POWER_SAMPLE_STALE_SHED_TIMEOUT_MS, lastPowerW: 2_000 });
     const onAndOff = () => [

@@ -15,7 +15,7 @@ import {
 export { refreshLimitsValidationHints } from './powerLimitControls.ts';
 export { isGridImportLimitIncomplete, refreshPowerLimitControls } from './powerLimitControls.ts';
 import { syncSettingsHubChips } from './settingsHubChips.ts';
-import { readMainFuseForm, syncMainFuseControls } from './mainFuseControls.ts';
+import { readMainFuseForm, readSavedMainFuse, syncMainFuseControls } from './mainFuseControls.ts';
 import { allowLimitsSave, publishLimitUsagePower } from './limitUsageAlerts.ts';
 import {
   settingsGridImportLimitInput,
@@ -28,6 +28,7 @@ import {
   type MdSwitchElement,
 } from './dom.ts';
 import { isValidGridImportLimitKw } from '../../../shared-domain/src/settings/powerLimits.ts';
+import { resolveGridImportCeiling } from '../../../shared-domain/src/settings/mainFuse.ts';
 import { resolveCapacityTariffPowerRead } from './capacityTariffRead.ts';
 import { getSetting, invalidateApiCache, invalidateApiCacheForAllHomes } from './homey.ts';
 import { state } from './state.ts';
@@ -41,7 +42,6 @@ import {
 } from './meterAreaPosture.ts';
 import {
   CAPACITY_DRY_RUN,
-  DEBUG_LOGGING_TOPICS,
   HOMEY_ENERGY_METER_DEVICE_ID,
   HOMES_CONFIG,
   HOMES_CONFIG_INITIALIZED,
@@ -53,15 +53,7 @@ import {
   syncHomeyEnergyMeterSelection,
   syncHomeyEnergyMeterVisibility,
 } from './homeyEnergyMeter.ts';
-import {
-  ALL_DEBUG_LOGGING_TOPICS,
-  type DebugLoggingScenarioId,
-  isDebugLoggingScenarioId,
-  normalizeDebugLoggingTopics,
-  topicsToScenarioIds,
-} from '../../../shared-domain/src/utils/debugLogging.ts';
 import { renderPowerReadingsBanner } from './powerReadingsBanner.ts';
-import { renderLegacyTopicsHint } from './debugLoggingHint.ts';
 import { DEFAULT_CAPACITY_PERIOD_MINUTES } from '../../../shared-domain/src/settings/capacityPeriod.ts';
 import type {
   CapacityScalarSettings,
@@ -104,6 +96,7 @@ export type PowerSource = 'flow' | 'homey_energy';
 let lastGoodCapacityScalars: CapacityScalarSettings = {
   capacityEnabled: true,
   gridImportLimitKw: null,
+  gridImportCeiling: { kind: 'off' },
   limitKw: 10,
   marginKw: 0.2,
   dryRun: true,
@@ -125,6 +118,9 @@ const commitCapacityScalars = (scalars: CapacityScalarSettings): void => {
   lastGoodCapacityScalars = scalars;
   state.dryRun = scalars.dryRun;
 };
+
+/** The capacity block the page last accepted, read or saved. */
+export const readAcceptedCapacityScalars = (): CapacityScalarSettings => lastGoodCapacityScalars;
 
 export const normalizePowerSource = (raw: unknown): PowerSource => (
   raw === 'homey_energy' ? 'homey_energy' : 'flow'
@@ -279,9 +275,18 @@ const resolveCapacitySettingsCommand = (
     ...stored,
     capacityEnabled: command.capacityEnabled,
     gridImportLimitKw: command.gridImportLimitKw,
+    gridImportCeiling: command.gridImportCeiling,
     limitKw: command.limitKw,
     marginKw: command.marginKw,
     periodMinutes: command.periodMinutes,
+  };
+  if (command.kind === 'main-fuse') {
+    return { ...stored, gridImportCeiling: resolveGridImportCeiling(stored.gridImportLimitKw, command.mainFuse) };
+  }
+  if (command.kind === 'grid-import-limit') return {
+    ...stored,
+    gridImportLimitKw: command.gridImportLimitKw,
+    gridImportCeiling: resolveGridImportCeiling(command.gridImportLimitKw, readSavedMainFuse()),
   };
   if (command.kind === 'period') return { ...stored, periodMinutes: command.periodMinutes };
   if (command.kind === 'follow-month-peak') return { ...stored, followMonthPeak: command.followMonthPeak };
@@ -543,7 +548,9 @@ const saveCapacitySettingsCommand = async (
     publishSetupMainFuse(command.mainFuse);
     publishHardCapRead(true, committed);
     syncCapacityLimitControls(committed);
-  } else if (command.kind === 'period' || command.kind === 'capacity-enabled' || command.kind === 'follow-month-peak') {
+  } else if (command.kind === 'main-fuse') {
+    publishSetupMainFuse(command.mainFuse);
+  } else if (command.kind !== 'simulation') {
     if (lastHardCapConfigured !== undefined) publishHardCapRead(lastHardCapConfigured, committed);
     syncCapacityLimitControls(committed);
   } else {
@@ -559,20 +566,26 @@ const saveCapacitySettingsCommand = async (
 
 let limitsSaveQueue: Promise<void> = Promise.resolve();
 
+// Each save of the block waits for the one before it, so their writes never interleave.
+const queueCapacitySave = (command: CapacitySettingsCommand, successMessage: string): Promise<void> => {
+  const previous = limitsSaveQueue;
+  const save = trackSetupSave(command.kind, () => previous.then(
+    () => saveCapacitySettingsCommand(command, successMessage),
+  ));
+  limitsSaveQueue = save.catch(() => undefined);
+  return save;
+};
+
 export const saveSettingsLimitsSettings = async () => {
   try {
+    const mainFuse = readMainFuseForm();
     const command: CapacitySettingsCommand = {
       kind: 'limits',
-      mainFuse: readMainFuseForm(),
-      ...readPowerLimitSettings(lastGoodCapacityScalars),
+      mainFuse,
+      ...readPowerLimitSettings(lastGoodCapacityScalars, mainFuse),
     };
     if (!(await allowLimitsSave(command, lastGoodCapacityScalars))) return;
-    const previous = limitsSaveQueue;
-    const save = trackSetupSave('limits', () => previous.then(
-      () => saveCapacitySettingsCommand(command, 'Limits & safety saved.'),
-    ));
-    limitsSaveQueue = save.catch(() => undefined);
-    await save;
+    await queueCapacitySave(command, 'Limits & safety saved.');
   } catch (caught) {
     // A failed save must not leave a switch claiming a different control posture.
     syncPowerLimitSwitches(lastGoodCapacityScalars);
@@ -591,19 +604,18 @@ export const autoSaveSettingsLimits = async (): Promise<void> => {
   }
 };
 
-// One-tap setup actions: queued behind any form save, each writing only its own
-// field, so neither confirms the built-in hard cap.
-const saveCapacityFieldCommand = async (
-  command: Extract<CapacitySettingsCommand, { kind: 'period' | 'capacity-enabled' | 'follow-month-peak' }>,
+/**
+ * A save of one field of the block, queued behind any form save. It writes only
+ * that field, so it never records the built-in peak demand target as the
+ * owner's, as a form save does (`writeLimitsSettings`): one-tap setup actions
+ * and the Limits controls that save alone (`limitsControlSaves.ts`).
+ */
+export const saveCapacityFieldCommand = async (
+  command: Exclude<CapacitySettingsCommand, { kind: 'limits' | 'simulation' }>,
   successMessage: string,
 ): Promise<void> => {
-  const previous = limitsSaveQueue;
-  const save = trackSetupSave(command.kind, () => previous.then(
-    () => saveCapacitySettingsCommand(command, successMessage),
-  ));
-  limitsSaveQueue = save.catch(() => undefined);
   try {
-    await save;
+    await queueCapacitySave(command, successMessage);
   } catch (error) {
     syncCapacityLimitControls(lastGoodCapacityScalars);
     throw error;
@@ -637,24 +649,4 @@ export const saveSimulationModeSettings = async (
   }
   validatePreview?.();
   await saveCapacitySettingsCommand({ kind: 'simulation', dryRun: enabled }, 'Simulation mode updated.');
-};
-
-export const loadAdvancedSettings = async () => {
-  const [topicsRaw, legacyEnabled] = await Promise.all([
-    getSetting(DEBUG_LOGGING_TOPICS),
-    getSetting('debug_logging_enabled'),
-  ]);
-  let enabledTopics = normalizeDebugLoggingTopics(topicsRaw);
-  if (enabledTopics.length === 0 && legacyEnabled === true) {
-    enabledTopics = [...ALL_DEBUG_LOGGING_TOPICS];
-  }
-  const { matched, unmatched } = topicsToScenarioIds(enabledTopics);
-  const matchedSet = new Set<DebugLoggingScenarioId>(matched);
-  document.querySelectorAll<MdSwitchElement>('[data-debug-scenario]').forEach((input) => {
-    const el = input;
-    const scenarioId = el.dataset.debugScenario;
-    el.selected = isDebugLoggingScenarioId(scenarioId) && matchedSet.has(scenarioId);
-  });
-  const mount = document.getElementById('debug-logging-checkboxes');
-  if (mount) renderLegacyTopicsHint(mount, unmatched);
 };

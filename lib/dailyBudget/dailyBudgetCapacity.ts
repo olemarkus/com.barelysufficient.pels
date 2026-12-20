@@ -15,8 +15,10 @@ export function ceilingForBucket(ceiling: DailyCapacityCeiling, index: number): 
 export function dailyCapacityKWh(context: DayContext, ceiling: DailyCapacityCeiling) {
   if (ceiling === null) return null;
   if (Array.isArray(ceiling)) {
-    const limit = ceiling.every((entry) => entry.limit === 'grid') ? 'grid' : 'capacity';
-    return { limit, maxFittingDailyBudgetKWh: ceiling.reduce((sum, entry) => sum + entry.kw, 0) } as const;
+    // A schedule moves the hard cap, never the grid ceiling, so every grid hour names the same limit.
+    const gridLimit = ceiling.every((entry) => entry.limit !== 'capacity') ? ceiling[0]?.limit : undefined;
+    const maxFittingDailyBudgetKWh = ceiling.reduce((sum, entry) => sum + entry.kw, 0);
+    return { limit: gridLimit ?? 'capacity', maxFittingDailyBudgetKWh };
   }
   return { limit: ceiling.limit, maxFittingDailyBudgetKWh: ceiling.kw * context.bucketStartUtcMs.length };
 }

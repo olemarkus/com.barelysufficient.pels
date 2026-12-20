@@ -1,5 +1,5 @@
 import { vi, type MockInstance } from 'vitest';
-import type { GridImportCeiling } from '../../lib/power/gridImportCeiling';
+import type { GridImportCeiling } from '../../packages/contracts/src/capacitySettings';
 import type CapacityGuard from '../../lib/power/capacityGuard';
 import type { RebuildOutcome } from '../../lib/plan/rebuildScheduler/policy';
 import { PlanRebuildScheduler } from '../../lib/plan/rebuildScheduler/scheduler';

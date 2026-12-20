@@ -1,7 +1,7 @@
 import type CapacityGuard from '../../power/capacityGuard';
 import { addPerfDuration, incPerfCounter, incPerfCounters } from '../../utils/perfCounters';
 import type { PlanRebuildRequestOptions, PlanRebuildTrigger, PowerSampleRebuildTrigger } from '../planRebuildTrigger';
-import { resolveGridImportTargetKw } from '../powerLimitMath';
+import { gridImportCeilingTargetKw } from '../../../packages/shared-domain/src/settings/powerLimits';
 import {
   isTightReason,
   POWER_SAMPLE_REBUILD_CADENCE,
@@ -146,7 +146,7 @@ export class PlanRebuildThrottle {
     const rebuildStart = Date.now();
     const phaseBreach: LimitBreach = { breached: reading.phaseDeficitKw > 0, deficitKw: reading.phaseDeficitKw };
     const gridImportCeiling = reading.gridImportCeiling;
-    const gridTargetKw = resolveGridImportTargetKw(gridImportCeiling.kind === 'on' ? gridImportCeiling.limitKw : null);
+    const gridTargetKw = gridImportCeilingTargetKw(gridImportCeiling);
     const gridBreach = resolveLimitBreach(reading.totalKw, gridTargetKw);
     const hardCapBreach = resolveLimitBreach(reading.totalKw, reading.shortfallThresholdKw);
     // Only the phase has nothing left: a home over another limit may still have work to do.

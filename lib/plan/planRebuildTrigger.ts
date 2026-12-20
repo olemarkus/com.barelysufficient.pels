@@ -1,4 +1,4 @@
-import type { ActiveGridImportCeiling } from '../power/gridImportCeiling';
+import type { ActiveGridImportCeiling } from '../../packages/contracts/src/capacitySettings';
 
 /**
  * The complete set of things that may cause PELS to re-decide.

@@ -354,7 +354,7 @@ describe('current limits card read from the Limits form', () => {
     vi.resetModules();
     const { readPowerLimitFormSettings, readPowerLimitFormView } = await import('../src/ui/powerLimitControls.ts');
 
-    expect(readPowerLimitFormSettings()).toBeNull();
+    expect(readPowerLimitFormSettings({ kind: 'off' })).toBeNull();
     renderWithLimits(readPowerLimitFormView(), null);
 
     expect(limitsCardRows()).toEqual(['Grid import limit-- kW']);

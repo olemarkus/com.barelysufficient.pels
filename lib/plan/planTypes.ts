@@ -4,7 +4,9 @@ import type { PhaseName } from '../../packages/planner-types/src/phaseFootprint'
 import type { PlannedTargetCommand } from '../planContract/targetCommand';
 import type { StepDownRetirement } from '../planContract/executionPlan';
 import type { PlannedReleaseIntent } from '../planContract/releaseIntent';
-import type { CapacityPeriodMinutes, HardCapSource } from '../../packages/contracts/src/capacitySettings';
+import type {
+  CapacityPeriodMinutes, GridImportCeiling, HardCapSource,
+} from '../../packages/contracts/src/capacitySettings';
 import type { SoftLimitSource } from '../../packages/contracts/src/settingsUi/plan';
 import type { SilentMeterDirective } from '../../packages/contracts/src/meterOutage';
 import type { DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
@@ -810,7 +812,8 @@ export type PlanMetaBase = {
   totalKw: number;
   softLimitKw: number | null;
   capacitySoftLimitKw: number | null;
-  gridImportLimitKw: number | null;
+  /** The whole-home grid import ceiling this cycle held, and which setting set it. */
+  gridImportCeiling: GridImportCeiling;
   gridImportTargetKw: number | null;
   // `null` = no daily budget configured. Always written (`?? null`).
   dailySoftLimitKw: number | null;

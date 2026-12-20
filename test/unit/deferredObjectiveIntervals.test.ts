@@ -15,7 +15,7 @@ import type { DailyBudgetUiPayload, DailyBudgetDayPayload } from '../../packages
 import type { DeferredObjectivePlanInterval } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import { partialDouble } from '../helpers/partialDouble';
-import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
+import { capacityOnlyPowerLimits, gridLimitCeiling } from '../helpers/powerLimitSettings';
 
 const HOUR = 3_600_000;
 const QUARTER = HOUR / 4;
@@ -180,6 +180,7 @@ it.each([
     exemptFromBudget: false,
     powerLimits: {
       ...capacityOnlyPowerLimits(4), periodMinutes: 15 as const, gridImportLimitKw,
+      gridImportCeiling: gridLimitCeiling(gridImportLimitKw),
       monthPeak: { limitKw: 7, endsAtMs: monthEndMs },
     },
     hasSolarProduction: false, higherPriorityReservations: [], higherPriorityUnbookedPowerKw: 0,

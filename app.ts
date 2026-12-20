@@ -143,6 +143,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     });
   public capacitySettings: AppContext['capacitySettings'] = {
     limitKw: 10, marginKw: 0.2, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null,
+    gridImportCeiling: { kind: 'off' },
   };
   public capacityDryRun = true;
   /** Main's `capacity_follow_month_peak`, as the store last resolved it. */
@@ -330,7 +331,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     // so the home it serves says where its state lives.
     getPowerTracker: () => this.powerTracker,
     getHeldPowerLimits: () => this.readHeldPowerLimits(),
-    getGridImportCeiling: this.capacitySettingsStore.gridImportCeiling,
+    getGridImportCeiling: () => this.capacitySettings.gridImportCeiling,
     getCapacityGuard: () => this.capacityGuard,
     // Main's meter IS the whole-home meter, so Main is the home that feeds
     // membership's sampled-meter ownership fence. Lazy: membership is wired

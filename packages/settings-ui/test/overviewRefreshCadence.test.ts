@@ -23,7 +23,7 @@ const POLL_MS = 30 * 1000;
 
 const PLAN_SNAPSHOT = {
   meta: buildPlanMeta({
-    gridImportLimitKw: null,
+    gridImportCeiling: { kind: 'off' },
     gridImportTargetKw: null,
     totalKw: 1.2,
     softLimitKw: 5,

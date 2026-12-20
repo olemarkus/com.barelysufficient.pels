@@ -73,7 +73,7 @@ const inactiveDecision: DeferredAdmissionDecision = { kind: 'inactive', budgetEx
 
 /** 0.8 kW usable: a 1 kW charger does not fit. */
 const TIGHT_CAPACITY = {
-  capacityEnabled: true, gridImportLimitKw: null, limitKw: 1, marginKw: 0.2, periodMinutes: 60,
+  capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 1, marginKw: 0.2, periodMinutes: 60,
 } as const;
 
 const buildBuilder = (
@@ -83,7 +83,7 @@ const buildBuilder = (
   capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
   // Deliberately roomy: no capacity pressure anywhere, so the only thing that can
   // put a device in the shed set is the posture under test.
-  getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 50, marginKw: 0.2, periodMinutes: 60 }),
+  getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 50, marginKw: 0.2, periodMinutes: 60 }),
   getPowerTracker: () => ({ lastTimestamp: Date.now(), lastPowerW: 500 }),
   // Default: no smart tasks, so the policy acts on its own. The cases that need
   // one override this with `decorateWithDecision`, which drives real admission.
@@ -558,8 +558,8 @@ describe('start policy through a whole plan build', () => {
     });
     let powerW = 4000;
     const builder = buildBuilder({
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
-      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now(), lastPowerW: powerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), 5),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
+      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now(), lastPowerW: powerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), 5),
       getShedBehavior: (deviceId: string) => (
         deviceId === 'heater' ? { action: 'set_step' } : { action: 'turn_off' }
       ),
@@ -639,7 +639,7 @@ describe('start policy through a whole plan build', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 50, marginKw: 0.2, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 50, marginKw: 0.2, periodMinutes: 60 }),
       getPowerTracker: () => ({ lastTimestamp: Date.now(), lastPowerW: 500 }),
       decorateDeferredObjectives: decorateWithDecision('heater', { ...idleDecision, deadlineFloorTargetC: 65 }),
       getShedBehavior: () => setback,

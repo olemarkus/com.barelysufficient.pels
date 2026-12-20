@@ -117,7 +117,7 @@ const makeHarness = (params: {
 }): Harness => {
   const limitKw = params.limitKw ?? 10;
   const capacitySettings = {
-    capacityEnabled: true, gridImportLimitKw: null, limitKw, marginKw: 0.2, periodMinutes: 60,
+    capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw, marginKw: 0.2, periodMinutes: 60,
   } as const;
   const guard = createTestCapacityGuard({ homeId: 'main' });
   let lastPowerW = params.totalKw * 1000;

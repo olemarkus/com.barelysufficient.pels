@@ -27,7 +27,7 @@ const SOLAR_TRACKER = {
 // Minimal but numerically consistent hero meta (net export → negative total).
 const PLAN_SNAPSHOT = {
   meta: buildPlanMeta({
-    gridImportLimitKw: null,
+    gridImportCeiling: { kind: 'off' },
     gridImportTargetKw: null,
     totalKw: -2.1,
     softLimitKw: 2.3,

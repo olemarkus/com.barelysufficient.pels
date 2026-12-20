@@ -13,7 +13,7 @@
 import { getHourStartInTimeZone } from '../utils/hourBuckets';
 import type { CombinedPriceFields } from './priceTypes';
 import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
-import { configuredPowerCeiling } from '../../packages/shared-domain/src/settings/powerLimits';
+import { configuredPowerCeiling, gridImportCeilingKw } from '../../packages/shared-domain/src/settings/powerLimits';
 
 const clampUnit = (value: number): number => Math.min(1, Math.max(0, value));
 
@@ -174,7 +174,7 @@ export const readBudgetPriceInputs = (
     // must not change this key, but a future calendar revision must.
     return [
       powerLimits.tariffSchedule.fingerprint, powerLimits.capacityEnabled,
-      powerLimits.limitKw, powerLimits.gridImportLimitKw,
+      powerLimits.limitKw, gridImportCeilingKw(powerLimits.gridImportCeiling),
       ...hoursMs.map((hourMs) => inputs.getSurplusKwh(hourMs)),
     ];
   }

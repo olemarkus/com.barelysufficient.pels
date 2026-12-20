@@ -1,4 +1,6 @@
-import type { PowerLimitCeiling, PowerLimitSettings } from '../../../contracts/src/capacitySettings';
+import type {
+  ActiveGridImportCeiling, GridImportCeiling, PowerLimitAxis, PowerLimitCeiling, PowerLimitSettings,
+} from '../../../contracts/src/capacitySettings';
 import { usableCapacityKw } from '../capacityAllowance';
 import { isFiniteNumber } from '../numberGuards';
 
@@ -51,13 +53,33 @@ export const isValidGridImportLimitKw = (value: unknown): value is number => (
 /** Automatic live-control margin; independent of the capacity-period safety margin. */
 export const gridImportTargetKw = (limitKw: number): number => limitKw * 0.95;
 
+/** The whole-home grid import ceiling, kW; `null` while it is off. */
+export const gridImportCeilingKw = (ceiling: GridImportCeiling): number | null => (
+  ceiling.kind === 'on' ? ceiling.limitKw : null
+);
+
+/** The import rate live control holds under the whole-home ceiling; `null` while it is off. */
+export const gridImportCeilingTargetKw = (ceiling: GridImportCeiling): number | null => (
+  ceiling.kind === 'on' ? gridImportTargetKw(ceiling.limitKw) : null
+);
+
+/** The grid ceiling's limit, named by the setting that sets it (`PowerLimitAxis`). */
+export const gridImportCeilingAxis = (ceiling: ActiveGridImportCeiling): Exclude<PowerLimitAxis, 'capacity'> => (
+  ceiling.source === 'main_fuse' ? 'main_fuse' : 'grid'
+);
+
 // The lower of two enabled limits; grid wins an exact tie, as it does for the live
 // binding source (`resolveSoftLimitSource`, `lib/plan/planContext.ts`).
-const lowerLimit = (capacityKw: number | null, gridKw: number | null): PowerLimitCeiling | null => {
-  if (gridKw === null) return capacityKw === null ? null : { limit: 'capacity', kw: capacityKw };
-  return capacityKw !== null && capacityKw < gridKw
+const lowerLimit = (
+  capacityKw: number | null,
+  grid: GridImportCeiling,
+  gridKw: (limitKw: number) => number,
+): PowerLimitCeiling | null => {
+  if (grid.kind === 'off') return capacityKw === null ? null : { limit: 'capacity', kw: capacityKw };
+  const kw = gridKw(grid.limitKw);
+  return capacityKw !== null && capacityKw < kw
     ? { limit: 'capacity', kw: capacityKw }
-    : { limit: 'grid', kw: gridKw };
+    : { limit: gridImportCeilingAxis(grid), kw };
 };
 
 /** Resolve an explicit monthly capacity choice for the instant being planned. */
@@ -69,7 +91,8 @@ export function capacityLimitKwAt(settings: PowerLimitSettings, atMs: number): n
 /**
  * The planning ceiling: the import rate planning forecasts against. It is the
  * hard cap minus its safety margin while Capacity limit is on, the grid import
- * target while Grid import limit is on, and the lower of the two when both are.
+ * target while the whole-home grid ceiling is on (Grid import limit, Main fuse
+ * or both, `gridImportCeiling`), and the lower of the two when both are.
  * `null` when neither is enabled: nothing caps the house, so nothing is planned
  * against. A home with only Capacity limit on (every install before the grid
  * limit existed) gets exactly `usableCapacityKw(limitKw, marginKw)`.
@@ -87,18 +110,23 @@ export function capacityLimitKwAt(settings: PowerLimitSettings, atMs: number): n
 export function planningPowerCeiling(settings: PowerLimitSettings, atMs = Date.now()): PowerLimitCeiling | null {
   return lowerLimit(
     settings.capacityEnabled ? usableCapacityKw(capacityLimitKwAt(settings, atMs), settings.marginKw) : null,
-    settings.gridImportLimitKw === null ? null : gridImportTargetKw(settings.gridImportLimitKw),
+    settings.gridImportCeiling,
+    gridImportTargetKw,
   );
 }
 
 /**
  * The configured ceiling: the lower enabled limit as the owner configured it,
- * the hard cap or the grid import limit, before the safety margin or the grid
- * target. `null` when neither is enabled. With only Capacity limit on it is
+ * the hard cap or the whole-home grid ceiling, before the safety margin or the
+ * grid target. `null` when neither is enabled. With only Capacity limit on it is
  * exactly `limitKw`, so readings that measured against the hard cap itself keep
  * doing so. Its consumer is the price domain (`resolveExpectedManagedDrawKwh`),
  * which may not import `lib/power`.
  */
 export function configuredPowerCeiling(settings: PowerLimitSettings, atMs = Date.now()): PowerLimitCeiling | null {
-  return lowerLimit(settings.capacityEnabled ? capacityLimitKwAt(settings, atMs) : null, settings.gridImportLimitKw);
+  return lowerLimit(
+    settings.capacityEnabled ? capacityLimitKwAt(settings, atMs) : null,
+    settings.gridImportCeiling,
+    (limitKw) => limitKw,
+  );
 }

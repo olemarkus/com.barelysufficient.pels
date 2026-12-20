@@ -17,7 +17,9 @@
 import type CapacityGuard from '../power/capacityGuard';
 import { resolveLastTotalPowerKw } from '../power/lastTotalPower';
 import type { PowerLimitCeiling, PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
-import { capacityLimitKwAt, gridImportTargetKw } from '../../packages/shared-domain/src/settings/powerLimits';
+import {
+  capacityLimitKwAt, gridImportCeilingAxis, gridImportCeilingTargetKw,
+} from '../../packages/shared-domain/src/settings/powerLimits';
 import type { PowerTrackerState } from '../power/tracker';
 import type { CapacityPeriodMinutes, CapacitySettings } from '../../packages/contracts/src/capacitySettings';
 import { spendLimitHeadroom, type LimitHeadroom, type PlanContext } from './planContext';
@@ -183,8 +185,11 @@ export function resolveAdmissionPowerCeiling(settings: PowerLimitSettings, atMs:
   const capacityKw = settings.capacityEnabled && settings.periodMinutes === 15
     ? resolveUsableCapacityKw({ limitKw: capacityLimitKwAt(settings, atMs), marginKw: settings.marginKw })
     : null;
-  const gridKw = settings.gridImportLimitKw === null ? null : gridImportTargetKw(settings.gridImportLimitKw);
-  if (gridKw !== null && (capacityKw === null || gridKw <= capacityKw)) return { limit: 'grid', kw: gridKw };
+  const grid = settings.gridImportCeiling;
+  const gridKw = gridImportCeilingTargetKw(grid);
+  if (grid.kind === 'on' && gridKw !== null && (capacityKw === null || gridKw <= capacityKw)) {
+    return { limit: gridImportCeilingAxis(grid), kw: gridKw };
+  }
   return capacityKw === null ? null : { limit: 'capacity', kw: capacityKw };
 }
 

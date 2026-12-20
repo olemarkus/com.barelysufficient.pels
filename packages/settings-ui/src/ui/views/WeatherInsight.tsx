@@ -69,6 +69,8 @@ import {
   WEATHER_VALUE_NOT_CLEAR_YET,
   WEATHER_WARN_OVER_GRID_LIMIT_BODY,
   WEATHER_WARN_OVER_GRID_LIMIT_TITLE,
+  WEATHER_WARN_OVER_MAIN_FUSE_BODY,
+  WEATHER_WARN_OVER_MAIN_FUSE_TITLE,
   WEATHER_WARN_OVER_HARDCAP_BODY,
   WEATHER_WARN_OVER_HARDCAP_TITLE,
 } from '../../../../shared-domain/src/weatherInsightCopy.ts';
@@ -112,13 +114,14 @@ const StateCard = ({ id, title, body, children }: {
 const OVER_LIMIT_COPY: Record<PowerLimitAxis, { title: string; body: string }> = {
   capacity: { title: WEATHER_WARN_OVER_HARDCAP_TITLE, body: WEATHER_WARN_OVER_HARDCAP_BODY },
   grid: { title: WEATHER_WARN_OVER_GRID_LIMIT_TITLE, body: WEATHER_WARN_OVER_GRID_LIMIT_BODY },
+  main_fuse: { title: WEATHER_WARN_OVER_MAIN_FUSE_TITLE, body: WEATHER_WARN_OVER_MAIN_FUSE_BODY },
 };
 
 /**
  * Shown when the suggestion was capped by an enabled power limit — i.e.
  * tomorrow's expected usage is more than that limit can physically deliver in a
- * day. Names the limit that sets the ceiling (the hard cap, or the grid import
- * limit), never a hard cap that is switched off. Reuses the shared
+ * day. Names the limit that sets the ceiling (the hard cap, the grid import
+ * limit or the main fuse), never a hard cap that is switched off. Reuses the shared
  * `.banner banner--warning` primitive. The cap is physical: copy never suggests
  * raising it.
  */

@@ -16,7 +16,7 @@ const BASE = 'https://api.provider.example/gridtariff/v0';
 const URL = `${BASE}/tariffs`;
 const DIRECTORY = [{ companyOrgNo: ORG, companyName: 'Göteborg Energi Nät AB', apiUrl: BASE }];
 const SCALARS: CapacityScalarSettings = {
-  capacityEnabled: true, gridImportLimitKw: null,
+  capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
   limitKw: 9, marginKw: 0.3, periodMinutes: 60, dryRun: false, followMonthPeak: false,
   capacityTariff: { kind: 'peakHours', companyOrgNo: ORG, tariffName: NAME, peakLimitKw: 3 },
 };

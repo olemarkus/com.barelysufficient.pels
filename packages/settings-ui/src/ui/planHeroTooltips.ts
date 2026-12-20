@@ -5,8 +5,18 @@
 // sources" and § "Hero bar vocabulary".
 
 import type { PlanMetaSnapshot } from './planTypes.ts';
-import type { CapacityPeriodMinutes } from '../../../contracts/src/capacitySettings.ts';
+import type {
+  ActiveGridImportCeiling, CapacityPeriodMinutes, GridImportCeiling,
+} from '../../../contracts/src/capacitySettings.ts';
 import { capacityPeriodNoun } from './capacityPeriodCopy.ts';
+import { POWER_LIMIT_NAME } from '../../../shared-domain/src/powerLimitNames.ts';
+import { gridImportCeilingAxis } from '../../../shared-domain/src/settings/powerLimits.ts';
+
+/** The setting that holds the whole-home grid import ceiling, as a label: `Main fuse` or `Grid import limit`. */
+export const formatGridImportCeilingName = (ceiling: ActiveGridImportCeiling): string => {
+  const name = POWER_LIMIT_NAME[gridImportCeilingAxis(ceiling)];
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
 
 // The pacing sources that put a safe-pace marker and source clause on the hero.
 // `softLimitSource` (`lib/plan/planContext.ts`) can also answer `'grid'`, when
@@ -30,10 +40,10 @@ export const HERO_INFO_TOOLTIP_TEXT = [
 export const formatHeroInfoTooltip = (
   periodMinutes: CapacityPeriodMinutes,
   capacityEnabled: boolean,
-  gridEnabled: boolean,
+  gridCeiling: GridImportCeiling,
 ): string => {
-  const gridText = gridEnabled
-    ? 'Grid import limit applies to the latest observed net power from the grid. '
+  const gridText = gridCeiling.kind === 'on'
+    ? `${formatGridImportCeilingName(gridCeiling)} applies to the latest observed net power from the grid. `
       + 'PELS leaves an automatic margin and reduces flexible loads when import rises. '
       + 'Temporary overshoot is possible while meter readings and devices catch up.'
     : '';

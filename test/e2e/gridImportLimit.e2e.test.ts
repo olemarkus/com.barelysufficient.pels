@@ -193,7 +193,8 @@ describe('grid import control through Homey', () => {
     missLimit = false;
     for (let i = 0; i < 2; i += 1) await poll();
     expect(home.shedCalls().length).toBeGreaterThan(0);
-    expect(home.app.getLatestPlanSnapshotForUi()?.meta?.gridImportLimitKw).toBe(3.3);
+    expect(home.app.getLatestPlanSnapshotForUi()?.meta?.gridImportCeiling)
+      .toEqual({ kind: 'on', limitKw: 3.3, source: 'grid_import_limit' });
   });
 
   // After a well-formed read, a malformed external write keeps the accepted
@@ -203,7 +204,8 @@ describe('grid import control through Homey', () => {
     mockHomeyInstance.settings.set(GRID_IMPORT_LIMIT_KW, 'junk');
     await drainPending();
     for (let i = 0; i < 5; i += 1) await poll();
-    expect(home.app.getLatestPlanSnapshotForUi()?.meta?.gridImportLimitKw).toBe(3.3);
+    expect(home.app.getLatestPlanSnapshotForUi()?.meta?.gridImportCeiling)
+      .toEqual({ kind: 'on', limitKw: 3.3, source: 'grid_import_limit' });
     const recovered = home.records.filter((record) => (
       (record as { reasonCode?: string }).reasonCode === 'settings:capacity_settings_read_recovered'
     ));
@@ -212,7 +214,8 @@ describe('grid import control through Homey', () => {
     mockHomeyInstance.settings.set(GRID_IMPORT_LIMIT_KW, 4);
     await drainPending();
     await poll();
-    expect(home.app.getLatestPlanSnapshotForUi()?.meta?.gridImportLimitKw).toBe(4);
+    expect(home.app.getLatestPlanSnapshotForUi()?.meta?.gridImportCeiling)
+      .toEqual({ kind: 'on', limitKw: 4, source: 'grid_import_limit' });
   });
 
   it('keeps grid pressure independent of an under-used 15-minute capacity budget', async () => {
@@ -259,7 +262,7 @@ describe('grid import control through Homey', () => {
     for (let i = 0; i < 48; i += 1) await poll();
     expect(await home.ev.getCapabilityValue('onoff')).toBe(true);
     const meta = home.app.getLatestPlanSnapshotForUi()?.meta;
-    expect(meta?.gridImportLimitKw).toBeNull();
+    expect(meta?.gridImportCeiling).toEqual({ kind: 'off' });
     expect(meta?.softLimitKw).toBeNull();
     expect(meta?.capacityPeriodMinutes).toBe(15);
   });

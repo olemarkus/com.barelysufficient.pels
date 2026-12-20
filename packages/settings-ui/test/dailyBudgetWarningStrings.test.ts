@@ -1,6 +1,7 @@
 import {
   DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT,
   formatDailyBudgetAllocationWarningBody,
+  formatRecommendedMaxHint,
 } from '../src/ui/dailyBudgetWarningStrings';
 
 describe('dailyBudgetWarningStrings', () => {
@@ -16,6 +17,26 @@ describe('dailyBudgetWarningStrings', () => {
       'Daily budget exceeds what your grid import limit can deliver',
     );
     expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.grid).not.toMatch(/peak demand target/i);
+  });
+
+  it('titles the warning around the main fuse when its total sets the ceiling', () => {
+    expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.main_fuse).toBe(
+      'Daily budget exceeds what your main fuse can deliver',
+    );
+    for (const text of [
+      formatDailyBudgetAllocationWarningBody('main_fuse', '400.0 kWh', '331.2 kWh'),
+      formatDailyBudgetAllocationWarningBody('main_fuse', '400.0 kWh', null),
+    ]) {
+      expect(text).toContain('main fuse');
+      expect(text).not.toMatch(/grid import limit|peak demand target/i);
+    }
+  });
+
+  it('names the limit that sets the recommended maximum', () => {
+    expect(formatRecommendedMaxHint('main_fuse', '331.2 kWh', 24))
+      .toBe(' Recommended up to 331.2 kWh, what your main fuse allows in a day.');
+    expect(formatRecommendedMaxHint('grid', '168.7 kWh', 24))
+      .toBe(' Recommended up to 168.7 kWh, what your grid import limit allows in a day.');
   });
 
   it('names the peak demand target in both body branches', () => {
@@ -37,7 +58,7 @@ describe('dailyBudgetWarningStrings', () => {
   });
 
   it('recommends lowering the daily budget — never raising the limit', () => {
-    for (const limit of ['capacity', 'grid'] as const) {
+    for (const limit of ['capacity', 'grid', 'main_fuse'] as const) {
       const withCeiling = formatDailyBudgetAllocationWarningBody(limit, '60.0 kWh', '48.0 kWh');
       const withoutCeiling = formatDailyBudgetAllocationWarningBody(limit, '60.0 kWh', null);
       for (const text of [withCeiling, withoutCeiling]) {
@@ -61,7 +82,7 @@ describe('dailyBudgetWarningStrings', () => {
   });
 
   it('uses no em-dashes in any branch', () => {
-    for (const limit of ['capacity', 'grid'] as const) {
+    for (const limit of ['capacity', 'grid', 'main_fuse'] as const) {
       expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT[limit]).not.toContain('—');
       expect(formatDailyBudgetAllocationWarningBody(limit, '60.0 kWh', '48.0 kWh')).not.toContain('—');
       expect(formatDailyBudgetAllocationWarningBody(limit, '60.0 kWh', null)).not.toContain('—');

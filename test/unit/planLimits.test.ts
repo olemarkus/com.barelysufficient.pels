@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildPlanLimits, type CapacityPlanLimit } from '../../lib/plan/planContext';
 import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
+import { withGridImportLimit } from '../helpers/powerLimitSettings';
 
 const settings: PowerLimitSettings = {
-  capacityEnabled: true, limitKw: 10, marginKw: 0.2, periodMinutes: 60, gridImportLimitKw: null,
+  capacityEnabled: true, limitKw: 10, marginKw: 0.2, periodMinutes: 60, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
 };
 
 const capacity = (paceKw: number): CapacityPlanLimit => ({ kind: 'on', paceKw, shortfallThresholdKw: 10 });
@@ -24,9 +25,9 @@ describe('resolved planning limits', () => {
   });
 
   it('uses the grid working target and gives it an exact tie', () => {
-    const limits = buildPlanLimits({ ...settings, gridImportLimitKw: 10 }, capacity(9.5),
+    const limits = buildPlanLimits(withGridImportLimit(settings, 10), capacity(9.5),
       { budgetPaceKw: 9.5, projectedExemptKw: 0 });
-    expect(limits.grid).toEqual({ kind: 'on', limitKw: 10, targetKw: 9.5 });
+    expect(limits.grid).toEqual({ kind: 'on', limitKw: 10, source: 'grid_import_limit', targetKw: 9.5 });
     expect(limits.binding).toEqual({ kind: 'bound', source: 'grid', kw: 9.5 });
   });
 

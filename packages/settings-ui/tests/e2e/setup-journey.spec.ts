@@ -290,7 +290,7 @@ const seedHeatPumpAndCharger = async (
               capacityScalars: {
                 state: 'resolved',
                 scalars: {
-                  capacityEnabled: false, gridImportLimitKw: null, limitKw: 10,
+                  capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10,
                   marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
                 },
               },
@@ -731,6 +731,27 @@ test('the power peaks goal in Belgium offers the 15-minute average, shows the me
   await expect(header.getByRole('button', { name: 'Continue', exact: true })).toBeDisabled();
   await keep.click();
   await expect.poll(() => stored(page, 'capacity_limit_kw')).toBe(10);
+});
+
+test('Set main fuse beside an unchosen peak demand target leaves Keep / Change for the owner', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await seed(page, 'DE', false, false, null, { capacity_enabled: true });
+  await page.goto('/?page=settings/devices&setup=devices');
+  await choosePump(page);
+  await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page).toHaveURL(/setup=hardCap/);
+  const header = page.locator('#limits-panel .setup-journey');
+  await expect(header.getByRole('button', { name: 'Keep 10 kW', exact: true })).toBeVisible();
+  await header.getByRole('button', { name: 'Set main fuse', exact: true }).click();
+  const fuse = page.locator('#limits-panel').getByRole('textbox', { name: 'Fuse size per phase', exact: true });
+  await expect(fuse).toBeFocused();
+  await fuse.fill('20');
+  await fuse.press('Tab');
+  await expect.poll(() => stored(page, 'main_fuse_amps')).toBe(20);
+  expect(await stored(page, 'main_fuse_supply')).toBe('three_phase_neutral');
+  expect(await stored(page, 'capacity_limit_kw')).toBeUndefined();
+  await expect(header.getByRole('button', { name: 'Keep 10 kW', exact: true })).toBeVisible();
+  await expect(header).not.toContainText('grid import limit');
 });
 
 test('the Dutch Limits step turns off Peak demand target in one tap without confirming the peak demand target', async ({ page }) => {

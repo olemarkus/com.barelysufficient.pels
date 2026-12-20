@@ -185,7 +185,7 @@ describe('capacity shortfall alert dispatch', () => {
       getStructuredLogger: () => testLogger,
     });
     const held = resolveHeldPowerLimits(
-      { capacityEnabled: true, limitKw: 5, gridImportLimitKw: null, marginKw: 0.2,
+      { capacityEnabled: true, limitKw: 5, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, marginKw: 0.2,
         dryRun: false, periodMinutes: 15, followMonthPeak: true },
       { state: 'recorded', peakKw: 8, source: 'tracked' },
     );

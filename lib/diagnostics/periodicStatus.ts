@@ -1,12 +1,14 @@
 import type CapacityGuard from '../power/capacityGuard';
-import type { HardCapSource, PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
+import type {
+  GridImportCeiling, HardCapSource, PowerLimitSettings,
+} from '../../packages/contracts/src/capacitySettings';
 import type { HeldPowerLimitSettings } from '../power/heldCapacityLimit';
 import { resolveUsableCapacityKw } from '../power/capacityModel';
 import { resolveLastTotalPowerKw } from '../power/lastTotalPower';
 import { resolveShortfallThresholdKw } from '../plan/planBudget';
 import type { PowerTrackerState } from '../power/tracker';
 import { getCurrentHourContext } from '../plan/planHourContext';
-import { resolveGridImportTargetKw } from '../plan/powerLimitMath';
+import { gridImportCeilingTargetKw } from '../../packages/shared-domain/src/settings/powerLimits';
 import { MAIN_HOME_ID, type HomeId } from '../utils/settingsKeys';
 
 type CapacityGuardView = Pick<
@@ -28,7 +30,11 @@ export type PeriodicStatusLogFields = {
   homeId: HomeId;
   powerKw: number | null;
   capacityPaceKw: number | null;
+  /** The owner's Grid import limit; `null` while it is off. */
   gridImportLimitKw: number | null;
+  /** The whole-home ceiling live control holds import under, and which setting sets it. */
+  gridImportCeiling: GridImportCeiling;
+  /** Headroom against the ceiling's grid import target. */
   gridImportHeadroomKw: number | null;
   /**
    * Headroom against `capacityPaceKw`, raw. Deliberately NOT
@@ -98,13 +104,15 @@ export function buildPeriodicStatusLogFields(params: {
   // independent of the period selected for capacity control.
   const usage = getCurrentHourContext(powerTracker, nowMs);
   const hourRemainingKWh = Math.max(0, hourCapKWh - usage.usedKWh);
-  const gridTargetKw = resolveGridImportTargetKw(capacitySettings.gridImportLimitKw);
+  const { gridImportCeiling } = capacitySettings;
+  const gridTargetKw = gridImportCeilingTargetKw(gridImportCeiling);
   return {
     event: 'periodic_status',
     homeId: MAIN_HOME_ID,
     powerKw: metrics.total,
     capacityPaceKw: metrics.capacityPace,
     gridImportLimitKw: capacitySettings.gridImportLimitKw,
+    gridImportCeiling,
     gridImportHeadroomKw: gridTargetKw !== null && metrics.total !== null ? gridTargetKw - metrics.total : null,
     capacityPaceHeadroomKw: metrics.capacityPaceHeadroom,
     shortfallBudgetThresholdKw: metrics.shortfallBudgetThreshold,

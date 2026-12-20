@@ -143,8 +143,15 @@ export type DeferredObjectiveChargingContinuity = {
 
 /** Configured capacity policy used by an allocation. Measured peaks are live observations. */
 export type TaskCapacityContext = Readonly<Pick<PowerLimitSettings,
-  'capacityEnabled' | 'limitKw' | 'marginKw' | 'periodMinutes' | 'gridImportLimitKw'
+  'capacityEnabled' | 'limitKw' | 'marginKw' | 'periodMinutes'
 >> & {
+  /**
+   * The whole-home grid import ceiling the allocation planned under, kW
+   * (`PowerLimitSettings.gridImportCeiling`), `null` while it is off. Saved
+   * allocations hold it under this key, which predates Main fuse, so a plan
+   * saved before an update still matches; a fuse or grid limit change does not.
+   */
+  readonly gridImportLimitKw: number | null;
   readonly monthlyChoice: NonNullable<PowerLimitSettings['monthlyCapacityChoice']> | null;
   readonly tariffFingerprint: string | null;
 };

@@ -7,7 +7,7 @@ import type { CapacityScalarSettings } from '../../packages/contracts/src/capaci
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 
 const SCALARS: CapacityScalarSettings = {
-  capacityEnabled: true, gridImportLimitKw: null, limitKw: 8, marginKw: 0.3, dryRun: false, periodMinutes: 60, followMonthPeak: false,
+  capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 8, marginKw: 0.3, dryRun: false, periodMinutes: 60, followMonthPeak: false,
 };
 const RESOLVED: CapacityScalarSettingsRead = { state: 'resolved', value: SCALARS };
 const RETAINED: CapacityScalarSettingsRead = { state: 'retained', value: SCALARS, askAgain: true };
@@ -23,7 +23,6 @@ const scriptedStore = (reads: CapacityScalarSettingsRead[]) => {
     readPeakHours: () => ({ active: null, nextChangeMs: null }),
     mainFuse: () => ({ kind: 'off' }),
     hasAcceptedScalars: () => true,
-    gridImportCeiling: () => ({ kind: 'off' }),
     tariffSchedule: () => undefined,
     tariffStatus: () => ({ kind: 'none' }),
   };

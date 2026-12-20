@@ -60,7 +60,7 @@ const buildPipeline = (
     ingestQueue: createSampleIngestQueue(),
     getPowerTracker: () => powerTracker,
     getCapacityGuard: () => capacityGuard,
-    getHeldPowerLimits: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.5, periodMinutes }),
+    getHeldPowerLimits: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5, periodMinutes }),
     getGridImportCeiling: () => ({ kind: 'off' }),
     getTimeZone: () => 'UTC',
     getPlanEngine: () => ({

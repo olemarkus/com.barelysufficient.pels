@@ -1,4 +1,4 @@
-import type { CapacityPeriodMinutes, HardCapSource } from '../capacitySettings.js';
+import type { CapacityPeriodMinutes, GridImportCeiling, HardCapSource } from '../capacitySettings.js';
 import type { DeviceOverviewSnapshot } from '../deviceOverview.js';
 import type { DeviceStatus } from '../deviceStatus.js';
 import type { SettingsUiHomeScope } from '../homeScopedRead.js';
@@ -48,7 +48,12 @@ export type SettingsUiPlanMetaSnapshotBase = {
   totalKw: number;
   softLimitKw: number | null;
   capacitySoftLimitKw: number | null;
-  gridImportLimitKw: number | null;
+  /**
+   * The whole-home grid import ceiling the plan held: the lower of the Grid
+   * import limit and the Main fuse total, and which setting sets it, so a
+   * reader names the right one. Off while neither is set.
+   */
+  gridImportCeiling: GridImportCeiling;
   gridImportTargetKw: number | null;
   /** `null` = no daily budget axis this cycle. Always emitted. */
   budgetPaceKw: number | null;

@@ -168,7 +168,7 @@ function recoveryTimeline(kind: LoadKind) {
   if (kind === 'binary') state.shedDecisions.lastPlannedShedIds = new Set(['load']);
   else state.shedDecisions.lastPlannedKeptIds = new Set(['load']);
   const settings = {
-    capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0, periodMinutes: 60 as const,
+    capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' as const }, limitKw: 5, marginKw: 0, periodMinutes: 60 as const,
   };
   let headroom = 4;
   const builder = new PlanBuilder({

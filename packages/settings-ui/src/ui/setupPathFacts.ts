@@ -188,7 +188,8 @@ export const publishSetupMainFuse = (fuse: MainFuse): void => {
 /**
  * `configured` is the capacity owner's verdict from the SDK settings key list,
  * not an inference from a nullable value in the browser. `running` is the
- * independently resolved scalar block the app is actually enforcing.
+ * independently resolved scalar block the app is actually enforcing, with the
+ * owner's own grid import limit: Main fuse is its own fact (`publishSetupMainFuse`).
  */
 export const publishSetupHardCapRead = (
   configured: boolean,

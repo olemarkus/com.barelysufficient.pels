@@ -40,7 +40,7 @@ const seedTariff = async (
     capacityScalars: {
       state: 'resolved',
       scalars: {
-        capacityEnabled, gridImportLimitKw: null, limitKw: options.firstRun ? 10 : 9, marginKw: 0.2, dryRun: true,
+        capacityEnabled, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: options.firstRun ? 10 : 9, marginKw: 0.2, dryRun: true,
         periodMinutes: active ? 60 : 15, followMonthPeak: !active,
         ...(active && { capacityTariff: selection }),
       },

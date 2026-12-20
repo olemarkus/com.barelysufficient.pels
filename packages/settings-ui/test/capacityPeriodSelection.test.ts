@@ -32,7 +32,7 @@ describe('explicit capacity-period selection', () => {
 
 describe('explicit Peak demand target switch', () => {
   const running: CapacityScalarSettings = {
-    capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
+    capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
   };
 
   it('writes only the switch, so the built-in hard cap stays unchosen', async () => {
@@ -59,7 +59,7 @@ describe('explicit Peak demand target switch', () => {
 describe('tariff averaging policy', () => {
   it('does not overwrite the ordinary averaging-period choice when saving other limits', async () => {
     const selected: CapacityScalarSettings = {
-      capacityEnabled: true, gridImportLimitKw: null, limitKw: 9, marginKw: 0.2,
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 9, marginKw: 0.2,
       dryRun: true, periodMinutes: 60, followMonthPeak: false,
       capacityTariff: { kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3 },
     };

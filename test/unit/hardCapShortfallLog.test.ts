@@ -33,7 +33,7 @@ describe('HardCapShortfallLog', () => {
   it('records each tariff incident against the effective configured target at the incident time', () => {
     const scalars: CapacityScalarSettings = {
       capacityEnabled: true, limitKw: 9, marginKw: 0.3, periodMinutes: 60,
-      gridImportLimitKw: null, dryRun: false, followMonthPeak: false,
+      gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, dryRun: false, followMonthPeak: false,
     };
     const transition = 3600000;
     const tariffSchedule = {
@@ -56,7 +56,7 @@ describe('HardCapShortfallLog', () => {
   it('keeps the configured target in Belgian peak-following incident history', () => {
     const held = resolveHeldPowerLimits({
       capacityEnabled: true, limitKw: 5, marginKw: 0.3, periodMinutes: 15,
-      gridImportLimitKw: null, dryRun: false, followMonthPeak: true,
+      gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, dryRun: false, followMonthPeak: true,
     }, { state: 'recorded', peakKw: 7, source: 'tracked' });
     const log = new HardCapShortfallLog();
     const store = memoryStore(undefined);

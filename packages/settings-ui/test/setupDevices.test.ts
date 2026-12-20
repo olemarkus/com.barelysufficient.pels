@@ -26,7 +26,7 @@ const load = async () => {
 };
 
 const running: CapacityScalarSettings = {
-  capacityEnabled: true, gridImportLimitKw: null,
+  capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
   limitKw: 10, marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
 };
 

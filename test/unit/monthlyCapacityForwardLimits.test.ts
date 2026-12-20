@@ -5,7 +5,7 @@ import { resolvePlanningCeilingKw } from '../../lib/power/capacityModel';
 import { applyBudgetPrices } from '../../lib/price/budgetPrice';
 
 const settings: PowerLimitSettings = {
-  limitKw: 5, marginKw: 0.2, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null,
+  limitKw: 5, marginKw: 0.2, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
   monthlyCapacityChoice: { startsAtMs: Date.parse('2026-10-31T23:00:00Z'), endsAtMs: Date.parse('2026-11-30T23:00:00Z'), limitKw: 9.9 },
 };
 const novemberEnd = Date.parse('2026-11-30T22:00:00Z');
@@ -21,7 +21,7 @@ describe('monthly capacity forward limits', () => {
   });
 
   it('retains grid-import precedence and disabled capacity behaviour', () => {
-    expect(planningPowerCeiling({ ...settings, gridImportLimitKw: 6 }, novemberEnd)?.kw).toBeCloseTo(5.7);
+    expect(planningPowerCeiling({ ...settings, gridImportLimitKw: 6, gridImportCeiling: { kind: 'on', limitKw: 6, source: 'grid_import_limit' } }, novemberEnd)?.kw).toBeCloseTo(5.7);
     expect(planningPowerCeiling({ ...settings, capacityEnabled: false }, novemberEnd)).toBeNull();
   });
 

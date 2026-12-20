@@ -194,7 +194,7 @@
         totalKw: 1.5,
         lastPowerUpdateMs: Date.now() - 5 * 1000,
         softLimitKw: 2.3,
-        gridImportLimitKw: null,
+        gridImportCeiling: { kind: 'off' },
         gridImportTargetKw: null,
         capacitySoftLimitKw: 2.3,
         hardCapLimitKw: 8.0,
@@ -987,6 +987,22 @@
   // `lastPowerW` latch is a home whose measurement gate is shut, and its
   // status is NEVER served as live — the union arm says why instead. Keep in
   // sync with the producer.
+  // Mirrors the runtime's ceiling: the lower of the owner's Grid import limit
+  // and the saved Main fuse total, and which of them sets it.
+  const MAIN_FUSE_WIRES = { one_phase: 1, three_phase_neutral: 3, three_phase_no_neutral: Math.sqrt(3) };
+  const stubGridImportCeiling = (settings) => {
+    const configuredKw = settings.grid_import_enabled === true && Number.isFinite(settings.grid_import_limit_kw)
+      ? settings.grid_import_limit_kw
+      : null;
+    const wires = MAIN_FUSE_WIRES[settings.main_fuse_supply];
+    const fuseKw = wires && Number.isFinite(settings.main_fuse_amps) ? wires * 230 * settings.main_fuse_amps / 1000 : null;
+    if (fuseKw === null) {
+      return configuredKw === null ? { kind: 'off' } : { kind: 'on', limitKw: configuredKw, source: 'grid_import_limit' };
+    }
+    if (configuredKw === null || fuseKw < configuredKw) return { kind: 'on', limitKw: fuseKw, source: 'main_fuse' };
+    return { kind: 'on', limitKw: configuredKw, source: configuredKw === fuseKw ? 'both' : 'grid_import_limit' };
+  };
+
   const classifyPowerStatus = (tracker, statusBlob) => {
     const lastPowerW = tracker && typeof tracker === 'object' ? tracker.lastPowerW : undefined;
     if (typeof lastPowerW !== 'number' || !Number.isFinite(lastPowerW)) {
@@ -1022,6 +1038,7 @@
         scalars: {
           capacityEnabled: settings.capacity_enabled !== false,
           gridImportLimitKw: settings.grid_import_enabled === true ? settings.grid_import_limit_kw : null,
+          gridImportCeiling: stubGridImportCeiling(settings),
           limitKw: Number.isFinite(settings.capacity_limit_kw) ? settings.capacity_limit_kw : 10,
           marginKw: Number.isFinite(settings.capacity_margin_kw) ? settings.capacity_margin_kw : 0.2,
           dryRun: typeof settings.capacity_dry_run === 'boolean' ? settings.capacity_dry_run : true,
@@ -1982,6 +1999,7 @@
         scalars: {
           capacityEnabled: true,
           gridImportLimitKw: null,
+          gridImportCeiling: { kind: 'off' },
           limitKw: Number.isFinite(settings[`capacity_limit_kw:${scope.homeId}`])
             ? settings[`capacity_limit_kw:${scope.homeId}`]
             : 10,
@@ -2365,7 +2383,7 @@
       totalKw: 8.6,
       lastPowerUpdateMs: Date.now() - 5 * 1000,
       softLimitKw: 8.0,
-      gridImportLimitKw: null,
+      gridImportCeiling: { kind: 'off' },
       gridImportTargetKw: null,
       capacitySoftLimitKw: 8.0,
       budgetPaceKw: null,
@@ -2479,7 +2497,7 @@
         totalKw: 4.7,
         lastPowerUpdateMs: Date.now() - 5 * 1000,
         softLimitKw: 8.0,
-        gridImportLimitKw: null,
+        gridImportCeiling: { kind: 'off' },
         gridImportTargetKw: null,
         capacitySoftLimitKw: 8.0,
         budgetPaceKw: null,
@@ -2519,7 +2537,7 @@
           totalKw: 12.5,
           lastPowerUpdateMs: Date.now() - 5 * 1000,
           softLimitKw: 12,
-          gridImportLimitKw: null,
+          gridImportCeiling: { kind: 'off' },
         gridImportTargetKw: null,
         capacitySoftLimitKw: 14,
           budgetPaceKw: 5,

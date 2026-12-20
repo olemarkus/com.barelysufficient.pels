@@ -75,7 +75,7 @@ describe('parsePlanSnapshot resolved status boundary', () => {
 describe('parsePlanSnapshot meta guard', () => {
   // The fields both variants carry; `validMeta` is the measured variant on top.
   const baseMeta = {
-    gridImportLimitKw: null,
+    gridImportCeiling: { kind: 'off' },
     gridImportTargetKw: null,
     totalKw: 4.2,
     softLimitKw: 9.5,
@@ -107,8 +107,36 @@ describe('parsePlanSnapshot meta guard', () => {
       rescuableDeviceIds: [],
     };
     expect(parsePlanSnapshot(disabled)).toBe(disabled);
-    const grid = { meta: { ...validMeta, capacitySoftLimitKw: null, gridImportLimitKw: 3.3, gridImportTargetKw: 3.135, softLimitKw: 3.135, softLimitSource: 'grid' }, devices: [], rescuableDeviceIds: [] };
+    const grid = {
+      meta: {
+        ...validMeta,
+        capacitySoftLimitKw: null,
+        gridImportCeiling: { kind: 'on', limitKw: 3.3, source: 'grid_import_limit' },
+        gridImportTargetKw: 3.135,
+        softLimitKw: 3.135,
+        softLimitSource: 'grid',
+      },
+      devices: [],
+      rescuableDeviceIds: [],
+    };
     expect(parsePlanSnapshot(grid)).toBe(grid);
+    const fuse = {
+      ...grid,
+      meta: { ...grid.meta, gridImportCeiling: { kind: 'on', limitKw: 13.8, source: 'main_fuse' } },
+    };
+    expect(parsePlanSnapshot(fuse)).toBe(fuse);
+  });
+
+  it.each([
+    ['missing', undefined],
+    ['the old bare number', 3.3],
+    ['an unknown source', { kind: 'on', limitKw: 3.3, source: 'meter' }],
+    ['a non-finite limit', { kind: 'on', limitKw: Number.NaN, source: 'main_fuse' }],
+    ['an unknown kind', { kind: 'maybe' }],
+  ])('rejects a meta whose grid import ceiling is %s', (_label, gridImportCeiling) => {
+    const meta: Record<string, unknown> = { ...validMeta, gridImportCeiling };
+    if (gridImportCeiling === undefined) delete meta.gridImportCeiling;
+    expect(parsePlanSnapshot({ meta, devices: [], rescuableDeviceIds: [] })).toBeNull();
   });
 
   it('passes a complete meta through identity-preserving', () => {

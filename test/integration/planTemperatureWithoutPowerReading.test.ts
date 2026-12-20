@@ -41,12 +41,12 @@ describe('temperature device without a power reading', () => {
   const buildBuilder = (shedBehavior: ShedBehavior = { action: 'turn_off' }): PlanBuilder => new PlanBuilder({
     ...planBuilderWiring(),
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-    getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0, periodMinutes: 60 }),
+    getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0, periodMinutes: 60 }),
     prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getModeDeviceTargets: () => MODE_TARGETS,
       getShedBehavior: () => shedBehavior,
     }),
-    getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now(), lastPowerW: 5400 }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0, periodMinutes: 60 }), 1.84),
+    getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now(), lastPowerW: 5400 }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0, periodMinutes: 60 }), 1.84),
     // Far under what the house draws: a real deficit, so the power-limiting
     // logic runs and chooses what to limit.
     getShedBehavior: () => shedBehavior,

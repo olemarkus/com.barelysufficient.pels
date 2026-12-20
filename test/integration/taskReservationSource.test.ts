@@ -42,7 +42,7 @@ const device: ReservationDevice = {
   objectiveSessionInactive: false, waitingForCarAssociation: false, thermalDirection: 'heating',
   steppedLoadProfile: { steps: [{ id: 'off', planningPowerW: 0 }, { id: 'on', planningPowerW: 3000 }] },
 };
-const limits = { limitKw: 5, marginKw: 0, periodMinutes: 60 as const, capacityEnabled: true, gridImportLimitKw: null };
+const limits = { limitKw: 5, marginKw: 0, periodMinutes: 60 as const, capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' as const } };
 const booking = { startsAtMs: START, endsAtMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 3 };
 const booked = (record: DeferredObjectiveActivePlanV1): RecordedDevicePlan => {
   const latest = record.latest!;

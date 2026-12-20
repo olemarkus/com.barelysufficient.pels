@@ -4,10 +4,11 @@ import {
 } from '../../lib/power/heldCapacityLimit';
 import type { CapacityMonthPeak } from '../../lib/power/capacityPeak';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
+import { gridLimitCeiling } from '../helpers/powerLimitSettings';
 
 const SCALARS: CapacityScalarSettings = {
   capacityEnabled: true,
-  gridImportLimitKw: 11,
+  gridImportLimitKw: 11, gridImportCeiling: { kind: 'on', limitKw: 11, source: 'grid_import_limit' },
   limitKw: 5,
   marginKw: 0.3,
   periodMinutes: 15,
@@ -18,7 +19,7 @@ const PEAK_ABOVE: CapacityMonthPeak = { state: 'recorded', peakKw: 7.5, source: 
 
 const configured = (scalars: CapacityScalarSettings) => ({
   capacityEnabled: scalars.capacityEnabled,
-  gridImportLimitKw: scalars.gridImportLimitKw,
+  gridImportLimitKw: scalars.gridImportLimitKw, gridImportCeiling: gridLimitCeiling(scalars.gridImportLimitKw),
   limitKw: scalars.limitKw,
   marginKw: scalars.marginKw,
   periodMinutes: scalars.periodMinutes,
@@ -30,7 +31,7 @@ describe('resolveHeldPowerLimits', () => {
   it('holds this month\'s peak once it is above the configured hard cap', () => {
     expect(resolveHeldPowerLimits(SCALARS, PEAK_ABOVE)).toEqual({
       capacityEnabled: true,
-      gridImportLimitKw: 11,
+      gridImportLimitKw: 11, gridImportCeiling: { kind: 'on', limitKw: 11, source: 'grid_import_limit' },
       limitKw: 7.5,
       marginKw: 0.3,
       periodMinutes: 15,
@@ -73,7 +74,7 @@ describe('resolveScheduledPowerLimits', () => {
 
     expect(readPeak).toHaveBeenCalledWith(nowMs);
     expect(limits).toMatchObject({ limitKw: 5, monthPeak: { limitKw: 7.5, endsAtMs } });
-    expect(powerLimitsAt(limits, endsAtMs - 1)).toMatchObject({ limitKw: 7.5, marginKw: 0.3, gridImportLimitKw: 11 });
+    expect(powerLimitsAt(limits, endsAtMs - 1)).toMatchObject({ limitKw: 7.5, marginKw: 0.3, gridImportLimitKw: 11, gridImportCeiling: { kind: 'on', limitKw: 11, source: 'grid_import_limit' } });
     expect(powerLimitsAt(limits, endsAtMs).limitKw).toBe(5);
   });
 });

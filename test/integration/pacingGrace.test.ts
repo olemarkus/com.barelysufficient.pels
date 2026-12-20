@@ -6,6 +6,7 @@ import { buildPlanContext, buildPlanLimits, resolveMeasuredPower } from '../../l
 import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { buildPlanInputDevice } from '../utils/planTestUtils';
+import { withGridImportLimit } from '../helpers/powerLimitSettings';
 
 const START_MS = Date.UTC(2026, 0, 15, 12);
 
@@ -14,7 +15,7 @@ class GraceHome {
   readonly grace = new PacingGrace();
 
   settings: PowerLimitSettings = {
-    capacityEnabled: true, limitKw: 10, marginKw: 0.2, periodMinutes: 60, gridImportLimitKw: null,
+    capacityEnabled: true, limitKw: 10, marginKw: 0.2, periodMinutes: 60, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
   };
 
   powerKw = 0;
@@ -252,9 +253,9 @@ describe('period-funded pressure patience', () => {
 
   it('withdraws patience for grid pressure, actual-cap pressure and an exhausted period', () => {
     const home = new GraceHome().prime();
-    home.settings.gridImportLimitKw = 8;
+    home.settings = withGridImportLimit(home.settings, 8);
     expect(home.read(START_MS + 10_000).shedActionable).toBe(true);
-    home.settings.gridImportLimitKw = null;
+    home.settings = withGridImportLimit(home.settings, null);
     home.powerKw = 0;
     home.read(START_MS + 20_000);
     home.powerKw = 8;
@@ -289,7 +290,7 @@ describe('period-funded pressure patience', () => {
     home.powerKw = 8;
     expect(home.read(START_MS).shedActionable).toBe(false);
     expect(home.read(START_MS + 60_000).shedActionable).toBe(true);
-    home.settings.gridImportLimitKw = 8;
+    home.settings = withGridImportLimit(home.settings, 8);
     expect(home.read(START_MS + 70_000).shedActionable).toBe(true);
   });
 });

@@ -209,7 +209,7 @@ const buildBuilder = (
   overrides: BuilderOverrides = {},
 ) => {
   const capacityGuard = overrides.capacityGuard ?? createTestCapacityGuard({ homeId: 'main' });
-  const capacitySettings = overrides.capacitySettings ?? { capacityEnabled: true, gridImportLimitKw: null, limitKw: 100, marginKw: 0, periodMinutes: 60 };
+  const capacitySettings = overrides.capacitySettings ?? { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 100, marginKw: 0, periodMinutes: 60 };
   const committedPlanning = createCommittedTaskPlanning({
     evSmartTaskSettings: () => undefined,
     prefersContinuousCharging: () => false,
@@ -384,7 +384,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       getPriceOptimizationEnabled: () => true,
       buildPriceHorizon: (nowMs, deadlineAtMs) => priceHorizonFromStore(buildCombinedPrices(), nowMs, deadlineAtMs),
       getGrossBackgroundKwh: () => undefined,
-      getCapacitySettings: () => ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
+      getCapacitySettings: () => ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
       getDeferredObjectiveActivePlans: createEmptyActivePlans,
       resolveDeviceExclusion: noDeviceExclusion,
       getStallClassification: noStallEvidence,
@@ -396,7 +396,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
       prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getOperatingMode: () => modeRef.current,
         getModeDeviceTargets: () => ({ [modeRef.current]: { [DEVICE_ID]: TARGET_C - 3 } }),
@@ -511,7 +511,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
     const builder = buildBuilder(powerTrackerRef, {
       modeRef,
       priorityByModeRef,
-      capacitySettings: { capacityEnabled: true, gridImportLimitKw: null, limitKw: 2.5, marginKw: 0, periodMinutes: 60 },
+      capacitySettings: { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 2.5, marginKw: 0, periodMinutes: 60 },
     });
 
     let deferTemp = 50;
@@ -647,7 +647,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       getPriceOptimizationEnabled: () => true,
       buildPriceHorizon: (nowMs, deadlineAtMs) => priceHorizonFromStore(buildCombinedPrices(), nowMs, deadlineAtMs),
       getGrossBackgroundKwh: () => undefined,
-      getCapacitySettings: () => ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
+      getCapacitySettings: () => ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
       getDeferredObjectiveActivePlans: createEmptyActivePlans,
       resolveDeviceExclusion: noDeviceExclusion,
       getStallClassification: noStallEvidence,
@@ -668,7 +668,7 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: capacityGuard,
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
       prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getPriceOptimizationEnabled: () => true }),
       getPowerTracker: () => powerTracker,
       getDailyBudgetSnapshot: () => buildDailyBudgetSnapshot(),
