@@ -38,6 +38,12 @@ The executor (`lib/executor/**`) keeps its existing mandate — *issue / retry /
 wait / skip + drift* — but on the write side it now hands a `DeviceCommand` to
 the actuator instead of poking transport directly.
 
+One transport-owned write sits outside this loop by owner ruling: a capability
+value an integration keeps on a managed device (`DeviceAdapter.keptCapabilityValues`,
+today only the Thermia heat pump's `onoff` = true). Transport writes the kept value
+back on a contrary reading (`lib/device/transport/keptCapabilityValues.ts`); the
+planner never sees that capability and no other value is written through it.
+
 ---
 
 ## The loop is an overlay, not a directory map

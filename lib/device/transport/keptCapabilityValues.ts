@@ -10,10 +10,12 @@ const logger = getLogger('device/transport');
 /**
  * Owner: transport, at the Homey edge. Keeps the capability values an
  * integration declares (`DeviceAdapter.keptCapabilityValues`) on each managed
- * Homey device. A whole-device read or a live report of another value of the
- * same type sends the kept value through the device write service, once per
- * reading: no second write while one is on its way, and a later reading of
- * another value sends it again. A missing or malformed reading sends nothing.
+ * Homey device. A reading of another value of the same type sends the kept
+ * value through the device write service, once per reading: no second write
+ * while one is on its way, none for a whole-device read whose reading is dated
+ * no later than the last write sent (or is undated after one), and none while
+ * Homey reports the device unavailable. A later reading of another value sends it again. A
+ * missing or malformed reading sends nothing.
  *
  * This is no plan decision: the planner never sees these capabilities, and
  * only the kept value is ever written.
@@ -22,6 +24,8 @@ export class KeptCapabilityValues {
   /** The kept values of each Homey device, as its last whole-device read declared them. */
   private readonly keptByDevice = new Map<string, readonly CapabilityWrite[]>();
   private readonly sending = new Set<string>();
+  /** When each kept value was last sent, until a reading shows it again. */
+  private readonly sentAtMs = new Map<string, number>();
 
   constructor(
     private readonly isManaged: (deviceId: string) => boolean,
@@ -37,9 +41,21 @@ export class KeptCapabilityValues {
       return;
     }
     this.keptByDevice.set(device.id, kept);
+    if (identified.available === false) return;
     for (const value of kept) {
-      this.observe(device.id, value, identified.capabilitiesObj[value.capabilityId]?.value);
+      const reading = identified.capabilitiesObj[value.capabilityId];
+      const key = keyOf(device.id, value);
+      if (reading?.value === value.value) this.sentAtMs.delete(key);
+      else if (!this.isAnswered(key, reading?.lastUpdated)) this.observe(device.id, value, reading?.value);
     }
+  }
+
+  /** Whether a whole-device reading predates the last write sent for it. */
+  private isAnswered(key: string, lastUpdated: string | number | Date | null | undefined): boolean {
+    const sentAtMs = this.sentAtMs.get(key);
+    if (sentAtMs === undefined) return false;
+    const readAtMs = lastUpdated === null || lastUpdated === undefined ? Number.NaN : new Date(lastUpdated).getTime();
+    return !Number.isFinite(readAtMs) || readAtMs <= sentAtMs;
   }
 
   /** A live report on a Homey device, under the capability Homey reported. */
@@ -48,12 +64,14 @@ export class KeptCapabilityValues {
     if (kept) this.observe(deviceId, kept, value);
   }
 
+  /** Sends the kept value for a contrary reading. */
   private observe(deviceId: string, kept: CapabilityWrite, reading: unknown): void {
     if (typeof reading !== typeof kept.value || reading === kept.value) return;
     if (!this.isManaged(deviceId)) return;
-    const key = `${deviceId}\u0000${kept.capabilityId}`;
+    const key = keyOf(deviceId, kept);
     if (this.sending.has(key)) return;
     this.sending.add(key);
+    this.sentAtMs.set(key, Date.now());
     logger.info({
       event: 'kept_capability_value_write', deviceId, capabilityId: kept.capabilityId,
       observedValue: reading, value: kept.value,
@@ -68,3 +86,5 @@ export class KeptCapabilityValues {
       .finally(() => this.sending.delete(key));
   }
 }
+
+const keyOf = (deviceId: string, kept: CapabilityWrite): string => `${deviceId}\u0000${kept.capabilityId}`;
