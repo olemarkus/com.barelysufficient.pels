@@ -39,6 +39,9 @@ rename them to the standard ones with `meterPhaseNames.ts`. A home
 battery's control binding (claim, setpoint sign, range defaults, or its app's Flow actions) is the adapter's
 `homeBatteryBinding`; see `notes/battery-vendor-bindings.md`. Battery app actions run through the common host
 `homeBatteryAppActions.ts` on the shared Homey API key (`transport/homeyActionAccess.ts`).
+A value an integration must keep on a managed device outside planning, such as the Thermia heat
+pump's main switch, is its `keptCapabilityValues`; transport writes it back on a contrary reading
+(`transport/keptCapabilityValues.ts`) and never writes any other value through that path.
 Each implements the common `DeviceAdapter` interface;
 only `deviceAdapterRegistry.ts` imports their entrypoints. Integrations do not
 import each other. Common transport dispatches adapter operations and publishes

@@ -339,7 +339,7 @@ export class DeviceTransport {
             this.retainedPower,
             this.logger,
             this.chargingCurrentControl,
-            this.batteryAppActions,
+            this.batteryAppActions, this.writeService,
         );
         this.refreshService = new SnapshotRefreshService(
             this.refreshState,

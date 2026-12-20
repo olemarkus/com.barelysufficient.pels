@@ -8,7 +8,16 @@ The SDK write goes to the standard heating setpoint.
 
 The heat pump's `onoff` powers the whole unit, including hot water. It is
 excluded from the control view, including when a binary switch was previously
-selected. The hot-water switch and setpoints stay out of the heating view.
+selected, so the planner never sheds the heat pump through it. The hot-water
+switch and setpoints stay out of the heating view.
+
+PELS keeps a managed heat pump switched on. The adapter declares `onoff` = true
+as a kept value (`DeviceAdapter.keptCapabilityValues`). When a whole-device
+read or a live report shows `onoff` = false on a managed heat pump, transport
+writes `onoff` = true through the device write service
+(`transport/keptCapabilityValues.ts`). It sends no second write while one is on
+its way, and writes again when a later reading is off. PELS never writes
+`onoff` = false. An unmanaged heat pump's switch is left alone.
 Without a valid indoor temperature the temperature pair is withheld. Power-limit
 control needs an observed power reading. Indoor temperature and power can come
 from the heat pump or be supplied through the Thermia app's Flow cards.

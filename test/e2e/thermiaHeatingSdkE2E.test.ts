@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
+import { connectLiveFeed, settleLiveFeed } from '../helpers/liveFeedSocketHarness';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { seedHourlyFlowPricesForTests } from '../helpers/smartTaskPriceSourceFixture';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
@@ -40,6 +40,25 @@ function expectOnlyHeatingWrites(put: { mock: { calls: unknown[][] } }): void {
   )).every(([path]) => path === cap(TARGET))).toBe(true);
 }
 
+async function createHeatPump(onoff: boolean): Promise<MockDevice> {
+  const device = new MockDevice(DEVICE_ID, 'Thermia Heat Pump', [
+    TARGET, 'measure_temperature', 'measure_power', 'onoff', 'onoff.warmwater',
+  ], 'heatpump');
+  device.setDriverIdentity({ ownerUri: 'homey:app:com.thermia', driverId: 'heatpump' });
+  device.setCapabilityMetadata(TARGET, { min: 5, max: 30, step: 0.5 });
+  await device.setCapabilityValue(TARGET, BASELINE_C);
+  await device.setCapabilityValue('measure_temperature', 20);
+  await device.setCapabilityValue('measure_power', 2400);
+  await device.setCapabilityValue('onoff', onoff);
+  await device.setCapabilityValue('onoff.warmwater', true);
+  setMockDrivers({ heatpump: new MockDriver('heatpump', [device]) });
+  return device;
+}
+
+const switchWrites = (put: { mock: { calls: unknown[][] } }) => put.mock.calls
+  .filter(([path]) => path === cap('onoff'))
+  .map(([, body]) => (body as { value?: unknown }).value);
+
 describe('Thermia heating (SDK boundary)', () => {
   beforeEach(() => {
     vi.useFakeTimers({
@@ -62,7 +81,7 @@ describe('Thermia heating (SDK boundary)', () => {
       'target_temperature.tapwater_start', 'target_temperature.tapwater_stop',
       'measure_temperature.tapwater_top',
     ], 'heatpump');
-    device.setDriverIdentity({ driverUri: 'homey:app:com.thermia', driverId: 'heatpump' });
+    device.setDriverIdentity({ ownerUri: 'homey:app:com.thermia', driverId: 'heatpump' });
     device.setCapabilityMetadata(TARGET, { min: 5, max: 30, step: 0.5 });
     await device.setCapabilityValue(TARGET, BASELINE_C);
     await device.setCapabilityValue('measure_temperature', 20);
@@ -95,6 +114,62 @@ describe('Thermia heating (SDK boundary)', () => {
     await vi.advanceTimersByTimeAsync(90_000);
     await drainUntilCalledWith(put, cap(TARGET), pelsCapabilityWrite(BASELINE_C));
     expectOnlyHeatingWrites(put);
+  });
+
+  it('switches a managed heat pump back on and still limits heating through the setpoint', async () => {
+    const device = await createHeatPump(false);
+    seedSettings(3);
+    const settings = mockHomeyInstance.settings;
+    settings.set('controllable_devices', { [DEVICE_ID]: true });
+    settings.set('overshoot_behaviors', { [DEVICE_ID]: { action: 'turn_off' } });
+    reportHomePower(() => 5000);
+    const originalPut = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);
+    const heldSwitchWrites: (() => Promise<void>)[] = [];
+    const put = vi.spyOn(mockHomeyInstance.api, 'put').mockImplementation((path: string, body?: unknown) => (
+      path === cap('onoff')
+        ? new Promise<void>((resolve) => { heldSwitchWrites.push(() => originalPut(path, body).then(resolve)); })
+        : originalPut(path, body)
+    ));
+
+    connectLiveFeed();
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settleLiveFeed();
+    await drainUntilCalledWith(put, cap(TARGET), pelsCapabilityWrite(5));
+    expect(put).toHaveBeenCalledWith(cap('onoff'), pelsCapabilityWrite(true));
+    expect(switchWrites(put)).toEqual([true]);
+
+    // Another off report while the write is on its way sends nothing more.
+    device.setActualCapabilityValue('onoff', false, { emitCapabilityEvent: true });
+    await drainPending();
+    expect(switchWrites(put)).toEqual([true]);
+
+    for (const answer of heldSwitchWrites.splice(0)) await answer();
+    await drainPending();
+    expect(await device.getCapabilityValue('onoff')).toBe(true);
+
+    // Switched off again after the write landed: PELS switches it on again.
+    device.setActualCapabilityValue('onoff', false, { emitCapabilityEvent: true });
+    await drainPending();
+    expect(switchWrites(put)).toEqual([true, true]);
+    for (const answer of heldSwitchWrites.splice(0)) await answer();
+    await vi.advanceTimersByTimeAsync(70_000);
+    expect(switchWrites(put).every((value) => value === true)).toBe(true);
+    expect(put.mock.calls.some(([path]) => path === cap('onoff.warmwater'))).toBe(false);
+  });
+
+  it('leaves the switch of an unmanaged heat pump alone', async () => {
+    await createHeatPump(false);
+    seedSettings(3);
+    mockHomeyInstance.settings.set('managed_devices', { [DEVICE_ID]: false });
+    reportHomePower(() => 5000);
+    const put = vi.spyOn(mockHomeyInstance.api, 'put');
+
+    connectLiveFeed();
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(70_000);
+    await drainPending();
+    expect(switchWrites(put)).toEqual([]);
   });
 
   it('uses the generic heating setpoint on Thermia Online without a device power reading', async () => {
