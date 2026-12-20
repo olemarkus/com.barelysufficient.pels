@@ -311,7 +311,9 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     deviceManager: partialDouble<NonNullable<AppContext['deviceManager']>>({
       isWaitingForCarAssociation: () => false,
       isCarNotTakingPower: () => false,
-      chargerHandoffs: { read: () => undefined },
+      chargerHandoffs: partialDouble<NonNullable<AppContext['deviceManager']>['chargerHandoffs']>({
+        read: () => undefined,
+      }),
       readChargerConnectedAtMs: () => undefined,
       getTargetPowerControlClaim: () => undefined,
       isTargetPowerControlRefused: () => false,

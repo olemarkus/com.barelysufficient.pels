@@ -67,7 +67,7 @@ test('holds the handoff while another previously kept device is waiting to resum
   const { device, cycle } = setup('available');
   const relay = buildPlanDevice({ id: 'relay', currentState: 'off', plannedState: 'keep', controllable: true });
   cycle.deviceMap.set(relay.id, relay);
-  cycle.state.shedDecisions.lastPlannedKeptIds.add(relay.id);
+  cycle.state.shedDecisions.lastPlannedKeptIds = new Set([relay.id]);
   const ledger = room(4);
   expect(admitChargerCurrentHandoff(cycle, ledger)).toBe(false);
   expect(ledger.availableFor(device)).toBe(4);
