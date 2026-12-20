@@ -77,7 +77,9 @@ import { BinarySettleEvidenceService } from './transport/binarySettleEvidence';
 import {
     buildBinaryCommandConfirmationSnapshot, readNativeRelayBinding, requestBinaryControl, resolveTemperatureTarget,
 } from './transport/semanticControlResolution';
-import { ChargerCurrentHandoffDelivery, DeviceWriteService } from './transport/deviceWrites';
+import {
+    ChargerCurrentHandoffDelivery, ChargerCurrentHandoffState, DeviceWriteService,
+} from './transport/deviceWrites';
 import type { ZoneTree } from './transport/managerZones';
 import { type RetainedRawDevices, TransportSnapshotStore } from './transport/transportSnapshotStore';
 import { RuntimeDeviceConfiguration } from './runtimeDeviceConfiguration';
@@ -179,6 +181,7 @@ export class DeviceTransport {
         this.realtimeIngest.handleCapabilityUpdate(deviceId, capabilityId, value, transactionId);
         this.refreshChargingPhaseProfile(deviceId);
         this.carAssociationControl.observe(Date.now());
+        this.chargerHandoffs.observeVehicleReport(deviceId, capabilityId);
     };
 
     /** Heartbeat for the EV car-link probe's elapsed-time decisions. */
@@ -282,6 +285,7 @@ export class DeviceTransport {
                 this.dispatchObservedStateForDevice(reading.chargerId, 'measure_battery');
             },
             (chargerId) => {
+                this.chargerHandoffs.endAssociation(chargerId);
                 if (!clearAssociatedCarStateOfCharge(this.snapshotStore, chargerId)) return;
                 this.dispatchObservedStateForDevice(chargerId, 'measure_battery');
             },
@@ -293,14 +297,13 @@ export class DeviceTransport {
             this.getFlowTriggerCard, this.observationProducers.carLinkEvents,
         );
         this.observationBridge = new ObservationBridge(
-            this.snapshotStore,
-            options.observedStateDispatcher,
-            this.observationProducers.temperature,
+            this.snapshotStore, options.observedStateDispatcher, this.observationProducers.temperature,
         );
         this.writeService = this.createWriteService();
         this.chargerHandoffs = new ChargerCurrentHandoffDelivery(this.snapshotStore, this.chargingCurrentControl,
             this.observationProducers.evCarLink, this.runtimeConfiguration.currentLimits, this.sources,
-            this.observationBridge.state, this.logger);
+            this.observationBridge.state,
+            new ChargerCurrentHandoffState(this.deviceSdk.runtime.settings, options.controlContests));
         this.powerState = {
             ...powerState,
             lastEstimateDecisionLogByDevice: createEstimateDecisionLogState(),

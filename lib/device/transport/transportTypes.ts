@@ -1,3 +1,4 @@
+import type { ControlContestRecording } from '../../ports/controlContest';
 import type {
     DeviceParseSettings,
     FlowBackedRead,
@@ -137,6 +138,7 @@ export type DeviceTransportOptions = {
      * it through `test/helpers/deviceTransportHarness.ts`.
      */
     observedStateDispatcher: ObservedStateEmitterDispatcher;
+    controlContests: ControlContestRecording;
     /**
      * Where the transport keeps its last trusted power readings and meter
      * anchors across a restart (`retainedPowerStore.ts`). REQUIRED: without it a

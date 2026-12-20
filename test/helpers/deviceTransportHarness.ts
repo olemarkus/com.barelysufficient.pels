@@ -1,3 +1,4 @@
+import { ControlContestRecord } from '../../lib/executor/controlContest';
 /**
  * Construct a `DeviceTransport` the way production does — with an
  * observer-owned `ObservedStateEmitter` injected — and subscribe to it through
@@ -194,7 +195,7 @@ export function createTestDeviceTransport(
   // dispatch AND a subscribe helper attached to an emitter nothing reaches.
   const {
     observedStateDispatcher: injected, retainedPowerStore, acceptedFlowWrites, deviceJournal,
-    virtualThermostatStore, ...rest
+    virtualThermostatStore, controlContests, ...rest
   } = options ?? {};
   const onDeviceInventoryRefreshed = options?.onDeviceInventoryRefreshed ?? (() => undefined);
   const onSnapshotMutated = options?.onSnapshotMutated ?? (() => undefined);
@@ -204,6 +205,7 @@ export function createTestDeviceTransport(
   const flowWrites = acceptedFlowWrites
     ?? createChargingFlowWritesStore(openUserdataDatabase(IN_MEMORY_DATABASE));
   const journal = deviceJournal ?? createDeviceEventStore(openUserdataDatabase(IN_MEMORY_DATABASE));
+  const contests = controlContests ?? new ControlContestRecord(journal, () => undefined);
   const thermostats = virtualThermostatStore
     ?? createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE));
   const owners = testTransportOwners(inputs);
@@ -224,6 +226,7 @@ export function createTestDeviceTransport(
       retainedPowerStore: store,
       acceptedFlowWrites: flowWrites,
       deviceJournal: journal,
+      controlContests: contests,
       virtualThermostatStore: thermostats,
     });
   }
@@ -238,6 +241,7 @@ export function createTestDeviceTransport(
     retainedPowerStore: store,
     acceptedFlowWrites: flowWrites,
     deviceJournal: journal,
+    controlContests: contests,
     virtualThermostatStore: thermostats,
   });
   emitterByTransport.set(transport, emitter);

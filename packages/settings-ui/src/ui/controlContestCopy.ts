@@ -47,6 +47,13 @@ export const controlContestNotice = (
         + 'or choose Leave to charger under Charging phases.',
     };
   }
+  if (setting === 'charging_current') {
+    return {
+      title,
+      body: `${span}, ${name} reported another charging current ${count} times after PELS set it to ${commanded}, `
+        + `most recently ${observed}. Check for a Flow or another app that changes the car’s charging current.`,
+    };
+  }
   if (setting === 'temperature') {
     return {
       title,

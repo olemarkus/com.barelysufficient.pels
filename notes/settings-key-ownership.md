@@ -587,6 +587,14 @@ switch history and conservative transition reservation before its first physical
 write. Restart recovery returns that setting before admitting another claim.
 The UI never authors these records.
 
+## Charger current handoff
+
+`charger_current_handoff.<chargerId>` belongs to
+`lib/device/transport/chargerCurrentHandoffStore.ts`. It keeps the reserved
+charger step from before a vehicle current write until the settlement deadline.
+On restart an interrupted write gets a persisted settlement deadline before
+the reservation can expire. The settings UI never writes these records.
+
 ## Inverter curtailment
 
 `inverter_curtailment_devices` is an explicit opt-in map owned by
