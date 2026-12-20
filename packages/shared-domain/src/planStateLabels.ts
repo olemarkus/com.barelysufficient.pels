@@ -55,11 +55,13 @@ export const PLAN_STATE_TONE: Record<PlanStateKind, PlanStateTone> = {
 // only, for the runtime logs; device detail shows the card's own reason.
 export const PLAN_STATE_CAPACITY_STATUS = 'Limited to stay within the peak demand target';
 
-// The same log/device-detail role for a `gridImport` hold: the live grid import
-// limit, not the period hard cap, is what the device is held against. The two
-// must stay apart: the hard cap is a period average and can be switched off
-// while the grid import limit holds devices.
-export const PLAN_STATE_GRID_IMPORT_STATUS = 'Limited by the grid import limit';
+// The same log/device-detail role for a `gridImport` hold: live grid import,
+// not the period hard cap, is what the device is held against. The two must
+// stay apart: the hard cap is a period average and can be switched off while
+// grid import holds devices. It names no setting: the ceiling is the Grid import
+// limit or the Main fuse total, whichever is lower, and like the card's reason
+// line it leaves naming that house-level fact to the hero.
+export const PLAN_STATE_GRID_IMPORT_STATUS = 'Limited to keep grid import down';
 
 // Held card with no known constraint to name. It must NOT claim the hard cap:
 // that is the most alarming limit PELS has and a physical one the owner cannot

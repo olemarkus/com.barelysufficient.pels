@@ -146,10 +146,12 @@ export type TaskCapacityContext = Readonly<Pick<PowerLimitSettings,
   'capacityEnabled' | 'limitKw' | 'marginKw' | 'periodMinutes'
 >> & {
   /**
-   * The whole-home grid import ceiling the allocation planned under, kW
-   * (`PowerLimitSettings.gridImportCeiling`), `null` while it is off. Saved
-   * allocations hold it under this key, which predates Main fuse, so a plan
-   * saved before an update still matches; a fuse or grid limit change does not.
+   * The whole-home grid import ceiling kW the allocation planned under
+   * (`PowerLimitSettings.gridImportCeiling`), `null` while it is off; NOT the
+   * owner's Grid import limit, despite the name. Saved plans carry this key
+   * from before the ceiling had its own field, and earlier builds stored the
+   * ceiling here too, so the key keeps its name and a saved plan still matches.
+   * A fuse or Grid import limit change that moves the ceiling does not match.
    */
   readonly gridImportLimitKw: number | null;
   readonly monthlyChoice: NonNullable<PowerLimitSettings['monthlyCapacityChoice']> | null;

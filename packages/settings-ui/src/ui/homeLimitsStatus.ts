@@ -220,8 +220,10 @@ export const composeHomeLimitsStateLine = (status: HomeLimitsStatus): string => 
   if (status.limitReason === 'daily') {
     return `Limiting ${formatHomeDeviceCount(count)} to stay within today’s daily budget.`;
   }
+  // Names no setting: the Grid import limit or the Main fuse total can set the
+  // ceiling, as the shared grid hold status says (`PLAN_STATE_GRID_IMPORT_STATUS`).
   if (status.limitReason === 'grid') {
-    return `Limiting ${formatHomeDeviceCount(count)} to stay under the grid import limit.`;
+    return `Limiting ${formatHomeDeviceCount(count)} to keep grid import down.`;
   }
   return `Holding ${formatHomeDeviceCount(count)} for a moment — resuming shortly.`;
 };

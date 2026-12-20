@@ -71,7 +71,7 @@ The raw plan still uses older internal identifiers. These are implementation ter
 | `shedAction: "set_temperature"` | The limit this device may go down to: its minimum target temperature. |
 | `reason: "staying off until turned on again"` | Off — the device was turned off elsewhere and PELS was asked to leave it off. |
 | `reason: "shed due to capacity"` | Limited; the card shows the power the device still needs. |
-| `reason: "shed due to grid import limit"` | Limited to keep import under the grid import limit; the card shows the power the device still needs. |
+| `reason: "shed due to grid import limit"` | Limited to keep import under the grid import limit or the main fuse, whichever is lower; the card shows the power the device still needs. |
 | `reason: "shed while the meter is silent"` | Limited because the whole-home meter stopped reporting; the card shows **Waiting for a new power reading**. |
 | `reason: "shed due to daily budget"` | Limited by today's budget pacing; the card shows the power the device still needs, or offers **Let it run now**. |
 | `reason: "restore (...)"` | Waiting to resume, with the required and available power shown internally. |

@@ -229,10 +229,10 @@ describe('posture chip + state line copy', () => {
     )).toBe('Limiting 1 device to stay within today’s daily budget.');
   });
 
-  it('names the grid import limit for a grid-limit reason', () => {
+  it('names no setting for a grid-limit reason, since the main fuse can set the ceiling', () => {
     expect(composeHomeLimitsStateLine(
       resolveHomeLimitsStatus({ limitReason: 'grid', devicesOff: 2 }, { dryRun: false, hardCapKw: 8 }),
-    )).toBe('Limiting 2 devices to stay under the grid import limit.');
+    )).toBe('Limiting 2 devices to keep grid import down.');
   });
 
   it('keeps simulation idle for a transient hold, would-limit only for a real reason', () => {
