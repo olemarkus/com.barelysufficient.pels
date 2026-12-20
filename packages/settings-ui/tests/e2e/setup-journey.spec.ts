@@ -502,7 +502,7 @@ test('managing a charger in setup on 15-minute prices avoids charging breaks unt
   await manage.click();
   await expect.poll(() => stored(page, 'ev_charging_session_smoothing')).toEqual({ 'setup-charger': true });
   await expect(breaks).toBeChecked();
-  await expect(card).toContainText('Charges in one go where possible. Each break can make the car heat its battery again.');
+  await expect(card).toContainText('Charges in one go when that costs little extra. Each break can make the car heat its battery again.');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   await breaks.click();

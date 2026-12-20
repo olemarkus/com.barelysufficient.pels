@@ -295,12 +295,12 @@ const writeDismissal = async (recommendation: DismissibleRecommendation, dismiss
   try {
     // A write compares against the stored acknowledgements, so it waits for them.
     if (!hasLoadedDismissals(dismissalRead)) await loadRecommendationDismissals();
-    if (!hasLoadedDismissals(dismissalRead)) throw new Error('Saved recommendations could not be read.');
+    if (!hasLoadedDismissals(dismissalRead)) throw new Error('Could not update the recommendation. Try again.');
     const generation = loadGeneration;
     const result = await callApi<unknown>('POST', SETTINGS_UI_RECOMMENDATION_ACKNOWLEDGE_PATH, {
       id, version, expectedVersion: dismissalRead.dismissals[id] ?? null,
     });
-    if (!isUnknownRecord(result)) throw new Error('Saved recommendations could not be read.');
+    if (!isUnknownRecord(result)) throw new Error('Could not update the recommendation. Try again.');
     invalidateSettingCache(SETUP_RECOMMENDATION_DISMISSALS);
     if (generation !== loadGeneration) {
       await loadRecommendationDismissals();

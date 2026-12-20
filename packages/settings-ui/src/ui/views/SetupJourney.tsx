@@ -18,7 +18,7 @@ export type SetupDeviceChoice = {
   name: string;
   detail: string;
   managed: boolean;
-  /** The card can turn Managed by PELS on or off; where it cannot, the hint says why. */
+  /** The card can turn Managed by PELS on or off; where it cannot, its row is locked and the hint says why. */
   canManage: boolean;
   /** Setup is loading or saving: the switches wait and their rows dim until it settles. */
   busy: boolean;
@@ -40,9 +40,10 @@ type SetupDevicePickerProps = {
   onRetry: () => void;
 };
 
-// Only a wait dims a row: a device the card cannot manage keeps the hint that says why legible.
-const switchRowClass = (device: SetupDeviceChoice): string => (
-  device.busy ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'
+// A locked switch's row reads as locked, as on the device page. The Managed hint sits
+// below the row rather than in it, so the reason a device cannot be managed stays legible.
+const switchRowClass = (locked: boolean): string => (
+  locked ? 'md-switch-row md-switch-row--disabled' : 'md-switch-row'
 );
 
 const ChargingBreaksSwitch = ({ device, onChange }: {
@@ -56,7 +57,7 @@ const ChargingBreaksSwitch = ({ device, onChange }: {
   useLayoutEffect(() => {
     if (toggle.current) toggle.current.selected = selected;
   });
-  return <label class={switchRowClass(device)}>
+  return <label class={switchRowClass(device.busy)}>
     <MdSwitch ref={toggle} selected={selected} disabled={device.busy}
       aria-label={`${CHARGING_BREAKS_LABEL} for ${device.name}`}
       onChange={(event: Event) => onChange(device.id, readSwitchSelected(event))} />
@@ -78,16 +79,18 @@ export const SetupDevicePicker = (props: SetupDevicePickerProps) => (
       <section class="pels-surface-card setup-journey__device" key={device.id} data-device-id={device.id}>
         <h3 class="plan-card__title">{device.name}</h3>
         <p class="pels-card-supporting">{device.detail}</p>
-        <label class={switchRowClass(device)}>
-          <MdSwitch selected={device.managed} disabled={device.busy || !device.canManage}
-            aria-label={`Manage ${device.name}`}
-            onChange={(event: Event) => props.onManaged(device.id, readSwitchSelected(event))} />
-          <span class="md-switch-row__content">
-            <span class="md-switch-row__label pels-text-settings-label">Managed by PELS</span>
-            {device.hint && <small class="field__hint">{device.hint}</small>}
-          </span>
-        </label>
-        {device.chargingBreaks !== null && <ChargingBreaksSwitch device={device} onChange={props.onChargingBreaks} />}
+        <div>
+          <label class={switchRowClass(device.busy || !device.canManage)}>
+            <MdSwitch selected={device.managed} disabled={device.busy || !device.canManage}
+              aria-label={`Manage ${device.name}`}
+              onChange={(event: Event) => props.onManaged(device.id, readSwitchSelected(event))} />
+            <span class="md-switch-row__content">
+              <span class="md-switch-row__label pels-text-settings-label">Managed by PELS</span>
+            </span>
+          </label>
+          {device.hint && <small class="field__hint">{device.hint}</small>}
+          {device.chargingBreaks !== null && <ChargingBreaksSwitch device={device} onChange={props.onChargingBreaks} />}
+        </div>
         <MdTextButton type="button" onClick={() => props.onOpen(device.id, 'top')}>Device settings</MdTextButton>
       </section>
     ))}
