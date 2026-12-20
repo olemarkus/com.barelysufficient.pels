@@ -1,8 +1,10 @@
 import {
+  formatMainFuseSize,
   mainFuseAmpsFromKva,
   mainFuseKva,
   mainFuseKvaSteps,
   matchingMainFuseKvaStep,
+  resolveMainFuseFormUnit,
 } from '../src/ui/mainFuseKva.ts';
 
 const flush = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
@@ -196,5 +198,31 @@ describe('switching how the main fuse is entered', () => {
     controls.syncMainFuseControls({ kind: 'off' }, null);
     facts.publishSetupMarket({ state: 'resolved', country: 'FR' });
     expect(kva.hidden).toBe(true);
+  });
+
+  it('names the fuse in the unit the owner entered it in', async () => {
+    const subscription = { kind: 'on', supply: 'one_phase', amps: mainFuseAmpsFromKva(9, 'one_phase') } as const;
+    const { controls, facts, switchUnit } = await load(null);
+    controls.syncMainFuseControls(subscription, null);
+    facts.publishSetupMarket({ state: 'resolved', country: 'SE' });
+    expect(formatMainFuseSize(subscription, facts.readMainFuseFormUnit())).toBe('1×39.1 A');
+    switchUnit('kva');
+    expect(formatMainFuseSize(subscription, facts.readMainFuseFormUnit())).toBe('9 kVA');
+
+    const french = await load('amps');
+    french.controls.syncMainFuseControls(subscription, null);
+    french.facts.publishSetupMarket({ state: 'resolved', country: 'FR' });
+    expect(formatMainFuseSize(subscription, french.facts.readMainFuseFormUnit())).toBe('1×39.1 A');
+  });
+});
+
+describe('the unit the fuse is entered in', () => {
+  it('is the owner choice, else kVA in France and amps everywhere else', () => {
+    const market = (country: string) => ({ state: 'resolved', country }) as const;
+    expect(resolveMainFuseFormUnit(null, market('FR'))).toBe('kva');
+    expect(resolveMainFuseFormUnit(null, market('SE'))).toBe('amps');
+    expect(resolveMainFuseFormUnit(null, { state: 'unavailable' })).toBe('amps');
+    expect(resolveMainFuseFormUnit('amps', market('FR'))).toBe('amps');
+    expect(resolveMainFuseFormUnit('kva', market('SE'))).toBe('kva');
   });
 });

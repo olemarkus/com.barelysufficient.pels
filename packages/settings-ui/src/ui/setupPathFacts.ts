@@ -7,6 +7,7 @@ import type { ContinuousBatteryPlanConfigs } from '../../../contracts/src/contin
 import type { CapacityScalarSettings, MainFuse } from '../../../contracts/src/capacitySettings.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import type { SettingsUiHubMarketRead } from '../../../contracts/src/settingsUi/webApp.ts';
+import { resolveMainFuseFormUnit, type MainFuseEntryUnit } from './mainFuseKva.ts';
 import {
   isBelgianHourlySetup,
   isSetupStepOpen,
@@ -55,6 +56,9 @@ type SetupFactsRead<T> =
 let power: SetupFactsRead<SetupPowerReadings> = { state: 'loading' };
 let hardCap: SetupFactsRead<SetupHardCap> = { state: 'loading' };
 let mainFuse: MainFuse | null = null;
+// How the owner enters the fuse on Limits & safety (`main_fuse_entry_unit`),
+// `null` until they pick a unit. The form and setup both read it here.
+let chosenMainFuseUnit: MainFuseEntryUnit | null = null;
 let peakHoursTariffAvailable = false;
 let swedishCatalogueUnavailable = false;
 // Not part of the `loading` gate: `unavailable` is the market-neutral copy, which
@@ -184,6 +188,18 @@ export const publishSetupMainFuse = (fuse: MainFuse): void => {
   mainFuse = fuse;
   notify();
 };
+
+/** The unit the owner picked for Main fuse, read or just chosen. */
+export const publishSetupMainFuseUnit = (unit: MainFuseEntryUnit): void => {
+  chosenMainFuseUnit = unit;
+  notify();
+};
+
+/** The unit the owner picked for Main fuse, or `null` while they have not. */
+export const readChosenMainFuseUnit = (): MainFuseEntryUnit | null => chosenMainFuseUnit;
+
+/** The unit the fuse is entered and named in (`resolveMainFuseFormUnit`). */
+export const readMainFuseFormUnit = (): MainFuseEntryUnit => resolveMainFuseFormUnit(chosenMainFuseUnit, market);
 
 /**
  * `configured` is the capacity owner's verdict from the SDK settings key list,
@@ -355,6 +371,7 @@ const readSetupFacts = (): SetupFactsRead<SetupPathFacts> => {
     power: power.value,
     hardCap: hardCap.value,
     mainFuse,
+    mainFuseUnit: readMainFuseFormUnit(),
     market,
     actionableDeviceCount: actionableIds.length,
     unchosenBesideBatteryCount: countUnchosenBesideBattery(knownIds, actionableIds),

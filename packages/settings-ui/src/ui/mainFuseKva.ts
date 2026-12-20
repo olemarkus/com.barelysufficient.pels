@@ -17,6 +17,17 @@ export const resolveMainFuseEntryUnit = (raw: unknown): MainFuseEntryUnit | null
   raw === 'amps' || raw === 'kva' ? raw : null
 );
 
+/**
+ * The unit the fuse is entered in: the owner's choice, else the form's default,
+ * a subscribed power where French contracts state one and a fuse everywhere
+ * else. Limits & safety shows the form in it, and setup Review and the Budget
+ * page's "Current limits" card name the fuse in it (`formatMainFuseSize`).
+ */
+export const resolveMainFuseFormUnit = (
+  chosen: MainFuseEntryUnit | null,
+  market: SettingsUiHubMarketRead,
+): MainFuseEntryUnit => chosen ?? (market.state === 'resolved' && market.country === 'FR' ? 'kva' : 'amps');
+
 /** Subscribed powers offered in France. */
 const KVA_STEPS = [3, 6, 9, 12, 15, 18, 24, 30, 36] as const;
 
@@ -52,14 +63,12 @@ export const formatMainFuseName = (fuse: Extract<MainFuse, { kind: 'on' }>): str
 );
 
 /**
- * The fuse by its size as Limits & safety takes it: the subscription in kVA where
- * French contracts state one, the connection otherwise. Setup Review and the
- * Budget page's "Current limits" card name the fuse with it.
+ * The fuse by its size as the owner entered it (`resolveMainFuseFormUnit`): the
+ * subscription in kVA, or the connection for a fuse entered in amps or a kVA
+ * form whose subscription was never picked. Setup Review and the Budget page's
+ * "Current limits" card name the fuse with it.
  */
-export const formatMainFuseSize = (
-  fuse: Extract<MainFuse, { kind: 'on' }>,
-  market: SettingsUiHubMarketRead,
-): string => {
-  const kva = market.state === 'resolved' && market.country === 'FR' ? matchingMainFuseKvaStep(fuse) : null;
+export const formatMainFuseSize = (fuse: Extract<MainFuse, { kind: 'on' }>, unit: MainFuseEntryUnit): string => {
+  const kva = unit === 'kva' ? matchingMainFuseKvaStep(fuse) : null;
   return kva === null ? formatMainFuseName(fuse) : `${kva} kVA`;
 };

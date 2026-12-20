@@ -29,7 +29,7 @@ import {
 } from './setupPathFacts.ts';
 import { resolveSetupPriorityFraming, setupPriorityDetail, setupPriorityTitle } from './setupPriorityStep.ts';
 import {
-  isMainFuseMarket, nextSetupStep, resolveOptionalMainFuseOffer, type SetupStep, type SetupPath,
+  hasConnectionChargeCopy, nextSetupStep, resolveOptionalMainFuseOffer, type SetupStep, type SetupPath,
 } from './setupPathModel.ts';
 import {
   currentSetupJourney, setupSavePending, waitForSetupSaves, type SetupJourneyStep,
@@ -292,7 +292,7 @@ const mainFuseVisitDetail = (
 // owner taps.
 const offersCapacityOff = (step: SetupJourneyStep, fact: SetupStep | undefined): boolean => {
   if (step !== 'hardCap' || fact === undefined || fact.status === 'done') return false;
-  return isMainFuseMarket(readSetupMarket());
+  return hasConnectionChargeCopy(readSetupMarket());
 };
 
 // Optional choices are outside the four setup stages, so they show no count.
