@@ -6,7 +6,7 @@ import { MAIN_HOME_ID, MANAGED_DEVICES } from '../../lib/utils/settingsKeys';
 import { partialDouble } from '../helpers/partialDouble';
 import { loadPelsInsightsDeviceClass } from '../helpers/pelsInsightsDeviceHarness';
 
-async function start(initial: InsightsSetup) {
+async function create(initial: InsightsSetup) {
   const Device = await loadPelsInsightsDeviceClass();
   const device = new Device();
   const planStatuses = createPlanStatusRegistry();
@@ -14,8 +14,13 @@ async function start(initial: InsightsSetup) {
   device.homey.app = { planStatuses, readInsightsSetup, readInsightsConfiguration: vi.fn() };
   const setWarning = vi.spyOn(device, 'setWarning');
   const unsetWarning = vi.spyOn(device, 'unsetWarning');
-  await device.onInit();
   return { device, planStatuses, readInsightsSetup, setWarning, unsetWarning };
+}
+
+async function start(initial: InsightsSetup) {
+  const created = await create(initial);
+  await created.device.onInit();
+  return created;
 }
 
 describe('Insights setup warning', () => {
@@ -43,6 +48,27 @@ describe('Insights setup warning', () => {
     readInsightsSetup.mockClear();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(readInsightsSetup).not.toHaveBeenCalled();
+  });
+
+  it('clears its recheck timer on uninit', async () => {
+    const { device, readInsightsSetup } = await start('no_meter_reading');
+    expect(vi.getTimerCount()).toBe(1);
+    await device.onUninit();
+    expect(vi.getTimerCount()).toBe(0);
+    readInsightsSetup.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(readInsightsSetup).not.toHaveBeenCalled();
+  });
+
+  it('never starts its recheck timer when uninit lands while the device is still starting', async () => {
+    const { device, readInsightsSetup, setWarning } = await create('no_meter_reading');
+    const init = device.onInit();
+    await device.onUninit();
+    await init;
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(readInsightsSetup).not.toHaveBeenCalled();
+    expect(setWarning).not.toHaveBeenCalled();
   });
 
   it('rechecks after startup and skips absent readings on the first plan publication', async () => {
