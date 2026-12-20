@@ -239,14 +239,15 @@ export type BasePlanDeviceInputs = {
   surplusCeilingStepId: string | undefined;
 };
 
-function resolveGoalControlFields(
+function resolveOptionalPlanFields(
   dev: PlanInputDevice,
-): Pick<DevicePlanDevice, 'maximumStepId' | 'maximumStepPowerW' | 'temperatureGoalControl'> {
-  const { maximumStepId, maximumStepPowerW, goalTemperatureIntent } = dev;
+): Pick<DevicePlanDevice, 'maximumStepId' | 'maximumStepPowerW' | 'temperatureGoalControl' | 'chargerCurrentHandoff'> {
+  const { maximumStepId, maximumStepPowerW, goalTemperatureIntent, chargerCurrentHandoff } = dev;
   return {
     ...(maximumStepId === undefined ? {} : { maximumStepId }),
     ...(maximumStepPowerW === undefined ? {} : { maximumStepPowerW }),
     ...(goalTemperatureIntent ? { temperatureGoalControl: goalTemperatureIntent.authority } : {}),
+    ...(chargerCurrentHandoff ? { chargerCurrentHandoff } : {}),
   };
 }
 
@@ -292,7 +293,7 @@ export function buildBasePlanDevice(inputs: BasePlanDeviceInputs): DevicePlanDev
     plannedState,
     reportedStepId: dev.reportedStepId,
     desiredStepId: effectiveDesiredStepId,
-    ...resolveGoalControlFields(dev),
+    ...resolveOptionalPlanFields(dev),
     previousStepId: dev.previousStepId,
     lastDesiredStepId: dev.desiredStepId,
     lastStepCommandIssuedAt: dev.lastStepCommandIssuedAt,
@@ -353,7 +354,6 @@ export function buildBasePlanDevice(inputs: BasePlanDeviceInputs): DevicePlanDev
   // says "absent" by omission the way the spread literals did.
   if (dev.surplusOnly === true) loose.surplusOnly = true;
   if (dev.externalOffHoldActive === true) loose.externalOffHoldActive = true;
-  loose.chargerCurrentHandoff = dev.chargerCurrentHandoff;
   if (dev.targetPowerClaimNeeded === true) loose.targetPowerClaimNeeded = true;
   if (dev.reservesStartupPower === true) loose.reservesStartupPower = true;
   if (dev.usesAvailablePower === true) loose.usesAvailablePower = true;
