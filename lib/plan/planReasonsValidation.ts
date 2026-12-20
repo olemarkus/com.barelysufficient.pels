@@ -56,10 +56,8 @@ const isPostureFlagSet = (value: unknown): boolean => (
  * for every device on every build.
  */
 function resolveUnsatisfiedRequiredFlags(dev: DevicePlanDevice): readonly PlanReasonPostureFlag[] | null {
-  // A code outside the table requires no posture flag, as before the table existed.
-  const descriptors: Partial<typeof PLAN_REASON_CODE_DESCRIPTORS> = PLAN_REASON_CODE_DESCRIPTORS;
-  const flags = descriptors[dev.reason.code]?.postureFlags;
-  if (flags === undefined || flags.length === 0) return null;
+  const flags = PLAN_REASON_CODE_DESCRIPTORS[dev.reason.code].postureFlags;
+  if (flags.length === 0) return null;
   for (const flag of flags) {
     if (isPostureFlagSet(dev[flag])) return null;
   }
