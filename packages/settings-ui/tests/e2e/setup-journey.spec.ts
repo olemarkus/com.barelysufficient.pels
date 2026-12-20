@@ -408,56 +408,61 @@ test('a returning metered home reviews protections and keeps simulation while en
   expect(await stored(page, 'capacity_dry_run')).toBe(true);
 });
 
-test('setup offers what PELS can do before the review, and the review names it', async ({ page }, testInfo) => {
-  await seedHeatPumpAndCharger(page, false, false, true);
-  await page.goto('/?page=settings/devices&setup=devices');
-  await expect(page.locator('#devices-panel .setup-journey')).toContainText('Step 2 of 4');
-  const deviceCards = page.locator('#device-card-list .setup-journey__device');
-  await expect(deviceCards).toHaveText([/Car charger.*EV Charger · Garage · 0 kW/, /Heat pump.*Heater · Hall · 0 kW/]);
-  await page.getByRole('switch', { name: 'Manage Heat pump', exact: true }).click();
-  await expect(deviceCards).toHaveText([/Car charger/, /Heat pump/]);
-  await page.getByRole('switch', { name: 'Manage Car charger', exact: true }).click();
-  await expect.poll(() => stored(page, 'managed_devices')).toEqual({ 'setup-heatpump': true, 'setup-charger': true });
-  const devicesHeader = page.locator('#devices-panel .setup-journey');
-  await devicesHeader.getByRole('button', { name: 'Continue', exact: true }).click();
+// The phase reading names its time in the browser's locale, so this test pins one.
+test.describe('in a pinned locale', () => {
+  test.use({ locale: 'en-GB', timezoneId: 'Europe/Oslo' });
 
-  await expect(page).toHaveURL(/setup=hardCap/);
-  const limitsHeader = page.locator('#limits-panel .setup-journey');
-  await expect(limitsHeader).toContainText('Set your main fuse so PELS can keep charging and heating at the same time from tripping it.');
-  await expect(limitsHeader).toContainText('Your meter reports three phases, so check Connection.');
-  await expect(limitsHeader).toContainText(/The highest phase current at [^.]+ was 9[.,]1 A on L2\./);
-  await expect(page.getByRole('switch', { name: 'Main fuse', exact: true })).toBeVisible();
-  for (const width of [320, 480]) {
-    await page.setViewportSize({ width, height: 900 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`optional-main-fuse-${width}.png`), scale: 'css', fullPage: true });
-  }
-  await limitsHeader.getByRole('button', { name: 'Continue', exact: true }).click();
+  test('setup offers what PELS can do before the review, and the review names it', async ({ page }, testInfo) => {
+    await seedHeatPumpAndCharger(page, false, false, true);
+    await page.goto('/?page=settings/devices&setup=devices');
+    await expect(page.locator('#devices-panel .setup-journey')).toContainText('Step 2 of 4');
+    const deviceCards = page.locator('#device-card-list .setup-journey__device');
+    await expect(deviceCards).toHaveText([/Car charger.*EV Charger · Garage · 0 kW/, /Heat pump.*Heater · Hall · 0 kW/]);
+    await page.getByRole('switch', { name: 'Manage Heat pump', exact: true }).click();
+    await expect(deviceCards).toHaveText([/Car charger/, /Heat pump/]);
+    await page.getByRole('switch', { name: 'Manage Car charger', exact: true }).click();
+    await expect.poll(() => stored(page, 'managed_devices')).toEqual({ 'setup-heatpump': true, 'setup-charger': true });
+    const devicesHeader = page.locator('#devices-panel .setup-journey');
+    await devicesHeader.getByRole('button', { name: 'Continue', exact: true }).click();
 
-  await expect(page).toHaveURL(/setup=goals/);
-  const header = page.locator('#devices-panel .setup-journey');
-  await expect(header).toContainText('Choose what PELS does');
-  await expect(header.getByRole('button', { name: 'Review setup', exact: true })).toBeEnabled();
-  const picker = page.locator('#device-card-list');
-  await expect(picker.locator('[data-device-id="setup-charger"]').getByText('New smart task', { exact: true })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath('goals.png'), scale: 'css', fullPage: true });
-  await page.getByRole('switch', { name: 'Price-based control for Heat pump', exact: true }).click();
-  await expect.poll(async () => {
-    const map = await stored(page, 'price_optimization_settings') as Record<string, { enabled?: boolean }>;
-    return map['setup-heatpump']?.enabled;
-  }).toBe(true);
+    await expect(page).toHaveURL(/setup=hardCap/);
+    const limitsHeader = page.locator('#limits-panel .setup-journey');
+    await expect(limitsHeader).toContainText('Set your main fuse so PELS can keep charging and heating at the same time from tripping it.');
+    await expect(limitsHeader).toContainText('Your meter reports three phases, so check Connection.');
+    await expect(limitsHeader).toContainText(/The highest phase current at \d{2}:\d{2} was 9\.1 A on L2\./);
+    await expect(page.getByRole('switch', { name: 'Main fuse', exact: true })).toBeVisible();
+    for (const width of [320, 480]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: testInfo.outputPath(`optional-main-fuse-${width}.png`), scale: 'css', fullPage: true });
+    }
+    await limitsHeader.getByRole('button', { name: 'Continue', exact: true }).click();
 
-  // With Power limits off and no solar the order decides nothing yet, so setup
-  // skips the priority step and goes on to the review; the order stays in Modes.
-  await header.getByRole('button', { name: 'Review setup', exact: true }).click();
-  await expect(page).not.toHaveURL(/setup=priorities/);
-  const review = page.locator('#setup-review-root');
-  await expect(review).toContainText('Power limits off');
-  await expect(review).toContainText('Price-based control on');
-  await expect(review).toContainText('Nothing for PELS to do yet');
-  await expect(review).not.toContainText('Power-limit control on');
-  await page.screenshot({ path: testInfo.outputPath('review.png'), scale: 'css', fullPage: true });
+    await expect(page).toHaveURL(/setup=goals/);
+    const header = page.locator('#devices-panel .setup-journey');
+    await expect(header).toContainText('Choose what PELS does');
+    await expect(header.getByRole('button', { name: 'Review setup', exact: true })).toBeEnabled();
+    const picker = page.locator('#device-card-list');
+    await expect(picker.locator('[data-device-id="setup-charger"]').getByText('New smart task', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('goals.png'), scale: 'css', fullPage: true });
+    await page.getByRole('switch', { name: 'Price-based control for Heat pump', exact: true }).click();
+    await expect.poll(async () => {
+      const map = await stored(page, 'price_optimization_settings') as Record<string, { enabled?: boolean }>;
+      return map['setup-heatpump']?.enabled;
+    }).toBe(true);
+
+    // With Power limits off and no solar the order decides nothing yet, so setup
+    // skips the priority step and goes on to the review; the order stays in Modes.
+    await header.getByRole('button', { name: 'Review setup', exact: true }).click();
+    await expect(page).not.toHaveURL(/setup=priorities/);
+    const review = page.locator('#setup-review-root');
+    await expect(review).toContainText('Power limits off');
+    await expect(review).toContainText('Price-based control on');
+    await expect(review).toContainText('Nothing for PELS to do yet');
+    await expect(review).not.toContainText('Power-limit control on');
+    await page.screenshot({ path: testInfo.outputPath('review.png'), scale: 'css', fullPage: true });
+  });
 });
 
 // Varying 15-minute prices, and the charger as a Smart task charger once it is managed.
