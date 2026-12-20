@@ -1,6 +1,6 @@
 import type { ExecutorCommandContext } from './executorCommandContext';
 import type { Actuator } from '../actuator/deviceActuator';
-import type { ChargerCurrentHandoff } from '../ports/chargerCurrentHandoff';
+import type { ChargerCurrentHandoff } from '../../packages/planner-types/src/chargerCurrentHandoff';
 import { hasPlannedStep, type ExecutionPlan, type PlannedDeviceExecution } from '../planContract/executionPlan';
 import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { hasBinaryCommand, hasReleaseCommand } from './executablePlan';

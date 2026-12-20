@@ -1,4 +1,4 @@
-import type { SteppedLoadStep } from '../../packages/contracts/src/types';
+import type { SteppedLoadStep } from '../../contracts/src/types.js';
 
 /** Let the physical charger hold a car's charging limit at an already decided step. */
 export type ChargerCurrentHandoff = {

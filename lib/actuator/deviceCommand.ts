@@ -1,4 +1,4 @@
-import type { ChargerCurrentHandoff } from '../ports/chargerCurrentHandoff';
+import type { ChargerCurrentHandoff } from '../../packages/planner-types/src/chargerCurrentHandoff';
 import type { CarWakeCommand } from '../ports/carWake';
 import type { NativeRelayBinding, NativeRelayOffResult } from '../ports/nativeRelay';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';

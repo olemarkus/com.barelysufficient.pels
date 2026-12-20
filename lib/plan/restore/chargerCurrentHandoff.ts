@@ -8,7 +8,7 @@ import { computeRestoreRequirementKw } from './accounting';
 import { drawIncludedInMeter } from './availablePowerDevices';
 import type { RestoreHeadroomLedger } from './headroomLedger';
 import type { RestoreCycle, RestoreDeps } from './types';
-import type { ChargerCurrentHandoff } from '../../ports/chargerCurrentHandoff';
+import type { ChargerCurrentHandoff } from '../../../packages/planner-types/src/chargerCurrentHandoff';
 import type { DevicePlanDevice } from '../planTypes';
 
 export function reservePendingChargerHandoffs(
