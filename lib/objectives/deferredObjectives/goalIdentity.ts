@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { LegacyEnergyCredit } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
@@ -11,6 +12,7 @@ export type GoalIdentity = Readonly<{
   revision: number;
   runRevision?: number;
   startsAtMs: number;
+  legacyEnergyCredit?: LegacyEnergyCredit;
 }>;
 
 /** Older rows can lack a recorded start and identity. */
@@ -39,10 +41,36 @@ export function readGoalIdentity(raw: unknown, deadlineAtMs: number): GoalIdenti
     || typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1
     || !isGoalStart(startsAtMs, deadlineAtMs)) return undefined;
   const { runRevision } = raw;
-  if (runRevision === undefined) return { version, id, revision, startsAtMs };
-  if (typeof runRevision !== 'number' || !Number.isSafeInteger(runRevision)
-    || runRevision < 1 || runRevision > revision) return undefined;
-  return { version, id, revision, runRevision, startsAtMs };
+  if (runRevision !== undefined && !isGoalRunRevision(runRevision, revision)) return undefined;
+  const extras = readGoalImportCredit(raw, startsAtMs, deadlineAtMs);
+  if (!extras) return undefined;
+  return {
+    version, id, revision, ...(runRevision === undefined ? {} : { runRevision }), startsAtMs,
+    ...extras,
+  };
+}
+
+const isGoalRunRevision = (value: unknown, revision: number): value is number => (
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= revision
+);
+
+function readGoalImportCredit(
+  raw: Record<string, unknown>, startsAtMs: number, deadlineAtMs: number,
+): Pick<GoalIdentity, 'legacyEnergyCredit'> | undefined {
+  if (raw.legacyEnergyCredit === undefined) return {};
+  const legacyEnergyCredit = readLegacyEnergyCredit(raw.legacyEnergyCredit, startsAtMs, deadlineAtMs);
+  return legacyEnergyCredit === undefined ? undefined : { legacyEnergyCredit };
+}
+
+function readLegacyEnergyCredit(
+  raw: unknown, cutoverMs: number, deadlineAtMs: number,
+): LegacyEnergyCredit | undefined {
+  if (!isUnknownRecord(raw)) return undefined;
+  if (raw.kind === 'start_fresh') return { kind: raw.kind };
+  if (raw.kind === 'verified' && isGoalStart(raw.startedAtMs, deadlineAtMs) && raw.startedAtMs <= cutoverMs) {
+    return { kind: raw.kind, startedAtMs: raw.startedAtMs };
+  }
+  return undefined;
 }
 
 export const isSameGoalObligation = (

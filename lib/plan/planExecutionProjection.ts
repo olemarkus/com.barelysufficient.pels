@@ -96,12 +96,13 @@ function installationStepOnly(
 function buildDeviceLimitAttribution(
   device: PlanDevice,
   planMeta: PlanMeta,
-): Pick<PlannedDeviceCommands, 'deviceLimit'> {
+): Pick<PlannedDeviceCommands, 'deviceLimit' | 'independentCapacityReduction'> {
   const reason = resolveDeviceLimitReason(device);
   if (!reason) return {};
   const availablePowerKw = planMeta.powerIsMeasured ? planMeta.headroomKw : null;
   return {
     deviceLimit: { reason, ...(availablePowerKw !== null ? { availablePowerKw } : {}) },
+    ...(device.independentCapacityReduction ? { independentCapacityReduction: true as const } : {}),
   };
 }
 

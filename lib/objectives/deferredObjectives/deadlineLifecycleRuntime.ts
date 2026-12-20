@@ -2,7 +2,8 @@ import type { SmartTaskHomeScope } from '../../../packages/contracts/src/smartTa
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { ObjectiveForDeviceRead } from './objectiveStore';
 import {
-  isEndingUserGoal, resolveDeadlineAction, resolveDeadlineFallbackResult, type DeadlineFallbackResult,
+  isEndingUserGoal, resolveDeadlineAction, resolveDeadlineFallbackResult,
+  type DeadlineControl, type DeadlineFallbackResult,
 } from './deadlineLifecycle';
 
 /** Bind the goal store and the device owners to the deadline policy. */
@@ -32,15 +33,9 @@ export function createDeadlineLifecycle(ports: DeadlineLifecyclePorts) {
       if (previousFallback && isEndingUserGoal(expected, previousFallback, nowMs)) onFallbackInactive(deviceId);
       return;
     }
-    const preparation = ports.readPreparationContinuation?.(deviceId, nowMs);
-    if (preparation === 'continues' || preparation === 'unavailable') {
-      onFallbackInactive(deviceId);
-      ports.expireGoal(deviceId, expected, nowMs);
-      return;
-    }
     const scope = ports.readScope(deviceId);
     const managed = scope === 'main' && ports.isManaged(deviceId);
-    const control = resolveFallbackControl(ports, deviceId, managed);
+    const control = resolveFallbackControl(ports, deviceId, managed, nowMs);
     const action = resolveDeadlineAction(current.entry, { scope, managed, control }, nowMs);
     if (action.kind === 'attempt_fallback') {
       if (previousFallback && !isEndingUserGoal(expected, previousFallback, nowMs)) onFallbackInactive(deviceId);
@@ -59,13 +54,17 @@ export function createDeadlineLifecycle(ports: DeadlineLifecyclePorts) {
 }
 
 function resolveFallbackControl(
-  ports: Pick<DeadlineLifecyclePorts, 'hasManualControl' | 'hasStandingControl'>,
+  ports: DeadlineLifecyclePorts,
   deviceId: string,
   managed: boolean,
-): 'standing' | 'manual' | 'needs_fallback' | 'unavailable' {
+  nowMs: number,
+): DeadlineControl {
   if (!managed) return 'unavailable';
   if (ports.hasManualControl(deviceId)) return 'manual';
   const standing = ports.hasStandingControl(deviceId);
   if (standing === undefined) return 'unavailable';
-  return standing ? 'standing' : 'needs_fallback';
+  if (standing) return 'standing';
+  const preparation = ports.readPreparationContinuation?.(deviceId, nowMs);
+  if (preparation === 'unavailable') return 'unavailable';
+  return preparation === 'continues' ? 'preparation' : 'needs_fallback';
 }

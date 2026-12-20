@@ -98,6 +98,8 @@ export type PlannedDeviceCommands = {
   commandAuthority: boolean;
   /** A live temperature hold revokes this goal's pending writes on any device axis. */
   temperatureGoalControl?: 'standing' | 'borrowed';
+  /** This measured physical limit's reductions survive temporary task expiry. */
+  independentCapacityReduction?: true;
   /** Public attribution for actuation that implements this limit. */
   deviceLimit?: DeviceLimitDecision;
 } & (

@@ -129,20 +129,17 @@ describe('user goal cutover', () => {
   // Until the store is marked, Smart tasks pause rather than run from the old
   // settings: nothing writes that source, so a later boot imports it whole.
   it('pauses Smart tasks while the settings source is unresolved, and imports it on a later boot', () => {
-    const h = fixture();
+    const h = fixture(filepath());
     const first = h.open();
     writeLegacyObjective(h.settings, 'heater', legacy);
     h.settings.set.mockClear();
-    first.db.exec("INSERT INTO mode_preparation_chain (id, state) VALUES (1, '{}')");
-    expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'source_unavailable' });
-    expect(first.readMark()).toBeUndefined();
-    first.db.exec('DELETE FROM mode_preparation_chain');
     h.settings.getKeys.mockReturnValueOnce([`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}other`]);
     expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'source_unavailable' });
     expect(first.readMark()).toBeUndefined();
     expect(h.settings.set).not.toHaveBeenCalled();
     expect(h.settings.unset).not.toHaveBeenCalled();
-    expect(readExpected(requireGoals(first.resolve()), 'heater').entry).toMatchObject({ targetTemperatureC: 22 });
+    first.db.close();
+    expect(readExpected(requireGoals(h.open().resolve()), 'heater').entry).toMatchObject({ targetTemperatureC: 22 });
   });
 
   it.each([Number.NaN, -1])('pauses Smart tasks on an unusable clock (%s), and imports on a later boot', (now) => {
@@ -371,6 +368,41 @@ describe('user goal cutover', () => {
     expect(fs.existsSync(location)).toBe(false);
     fs.rmdirSync(`${location}.continuity.tmp`);
     expect(h.open().resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
+  });
+
+  it('opens a healthy database while its continuity marker is unreadable and retries authority', () => {
+    const location = filepath();
+    const h = fixture(location);
+    const first = h.open();
+    writeLegacyObjective(h.settings, 'heater', legacy);
+    expect(first.resolve().kind).toBe('canonical');
+    first.db.exec('CREATE TABLE other_state (value INTEGER); INSERT INTO other_state VALUES (42)');
+    first.db.close();
+
+    const marker = `${location}.continuity`;
+    const savedMarker = fs.readFileSync(marker);
+    fs.rmSync(marker);
+    fs.mkdirSync(marker);
+    h.settings.getKeys.mockClear();
+
+    const reopened = h.open();
+    expect(reopened.db.prepare('SELECT value FROM other_state').get()).toEqual({ value: 42 });
+    expect(reopened.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
+    expect(h.settings.getKeys).not.toHaveBeenCalled();
+
+    fs.rmdirSync(marker);
+    fs.writeFileSync(marker, savedMarker);
+    expect(requireGoals(reopened.resolve()).readGoal('heater').state).toBe('present');
+    expect(h.settings.getKeys).not.toHaveBeenCalled();
+  });
+
+  it('does not initialize an empty primary while its continuity marker is unreadable', () => {
+    const location = filepath();
+    fs.writeFileSync(location, '');
+    fs.mkdirSync(`${location}.continuity`);
+
+    expect(() => openUserdataDatabase(location)).toThrow('uninitialized userdata database');
+    expect(fs.statSync(location).size).toBe(0);
   });
 });
 

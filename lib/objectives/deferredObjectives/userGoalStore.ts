@@ -63,11 +63,18 @@ function parseImportReceipt(
   }
   if (kind !== 'migration' || !isFiniteNumber(firstImportedAtMs) || firstImportedAtMs < 0
     || legacyGoalFingerprint(deviceId, legacy) !== sourceFingerprint) return undefined;
-  const validStart = firstImportedAtMs < entry.deadlineAtMs
-    ? stamp?.id === migratedUserGoalId(sourceFingerprint) && stamp.revision === 1
-      && stamp.startsAtMs === firstImportedAtMs
-    : stamp === undefined;
-  return validStart ? { kind, sourceFingerprint, firstImportedAtMs } : undefined;
+  return hasValidImportedStart(entry, sourceFingerprint, firstImportedAtMs)
+    ? { kind, sourceFingerprint, firstImportedAtMs } : undefined;
+}
+
+function hasValidImportedStart(
+  entry: StoredObjectiveEntry, sourceFingerprint: string, firstImportedAtMs: number,
+): boolean {
+  const stamp = entry.goalIdentity;
+  if (firstImportedAtMs >= entry.deadlineAtMs) return stamp === undefined;
+  return stamp?.id === migratedUserGoalId(sourceFingerprint) && stamp.revision === 1
+    && stamp.startsAtMs === firstImportedAtMs
+    && (stamp.legacyEnergyCredit === undefined || entry.kind === 'energy');
 }
 
 function parseImportedUserGoal(raw: unknown, deviceId: string): ImportedUserGoal | undefined {
@@ -83,7 +90,13 @@ function matchesImportObligation(imported: ImportedUserGoal, entry: StoredObject
   const next = entry.goalIdentity;
   return isSameGoalObligation(imported.entry, entry)
     && next?.id === prior?.id && next?.startsAtMs === prior?.startsAtMs
+    && sameJson(next?.legacyEnergyCredit, prior?.legacyEnergyCredit)
     && (prior === undefined || (next !== undefined && next.revision >= prior.revision));
+}
+
+function hasValidNativeProvenance(entry: StoredObjectiveEntry, carriedImport: ImportedUserGoal | undefined): boolean {
+  if (!entry.goalIdentity) return carriedImport !== undefined && !entry.enabled;
+  return entry.goalIdentity.legacyEnergyCredit === undefined || carriedImport !== undefined;
 }
 
 function parseUserGoalRecord(raw: unknown, deviceId: string): UserGoalRecord | undefined {
@@ -95,7 +108,7 @@ function parseUserGoalRecord(raw: unknown, deviceId: string): UserGoalRecord | u
   if (Object.hasOwn(raw, 'carriedImport') && (!carriedImport || !matchesImportObligation(carriedImport, entry))) {
     return undefined;
   }
-  if (!entry.goalIdentity && (!carriedImport || entry.enabled)) return undefined;
+  if (!hasValidNativeProvenance(entry, carriedImport)) return undefined;
   return { version: 1, kind: 'native', deviceId, entry, ...(carriedImport ? { carriedImport } : {}) };
 }
 
@@ -123,7 +136,8 @@ function preservesRevision(previous: StoredObjectiveEntry, next: StoredObjective
   const oldStamp = previous.goalIdentity;
   const stamp = next.goalIdentity;
   if (!oldStamp || !stamp || oldStamp.id !== stamp.id) return true;
-  if (oldStamp.startsAtMs !== stamp.startsAtMs || !isSameGoalObligation(previous, next)) return false;
+  if (oldStamp.startsAtMs !== stamp.startsAtMs || !sameJson(oldStamp.legacyEnergyCredit, stamp.legacyEnergyCredit)
+    || !isSameGoalObligation(previous, next)) return false;
   if (stamp.revision !== oldStamp.revision) return stamp.revision > oldStamp.revision;
   return previous.enabled === next.enabled
     && buildObjectiveSignatureForEntry(previous, 'unknown') === buildObjectiveSignatureForEntry(next, 'unknown');
@@ -197,7 +211,7 @@ export function createUserGoalStore(db: UserdataDatabase) {
           if (!preservesRevision(previous.value.entry, entry)) return 'invalid';
         }
         const carriedImport = carriedImportFor(previous, entry);
-        if (!entry.goalIdentity && (!carriedImport || entry.enabled)) return 'invalid';
+        if (!hasValidNativeProvenance(entry, carriedImport)) return 'invalid';
         rows.upsert(deviceId, {
           version: 1, kind: 'native', deviceId, entry, ...(carriedImport ? { carriedImport } : {}),
         });

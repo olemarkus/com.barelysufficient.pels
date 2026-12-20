@@ -486,6 +486,51 @@ describe('PlanExecutor EV discharge hold', () => {
 });
 
 describe('PlanExecutor temporary authority', () => {
+  it.each([
+    { independent: true, expiresWhileQueued: false, writes: [false] },
+    { independent: true, expiresWhileQueued: true, writes: [false] },
+    { independent: false, expiresWhileQueued: false, writes: [] },
+    { independent: false, expiresWhileQueued: true, writes: [] },
+  ])('preserves independent grid reductions after expiry ($independent, $expiresWhileQueued)', async ({
+    independent, expiresWhileQueued, writes,
+  }) => {
+    const nowMs = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(nowMs);
+    onTestFinished(() => { clock.mockRestore(); });
+    const endsAtMs = expiresWhileQueued ? nowMs + 1_000 : nowMs;
+    const relayWrites: boolean[] = [];
+    const actuator = partialDouble<Actuator>({
+      apply: async (command) => {
+        await Promise.resolve();
+        clock.mockReturnValue(endsAtMs);
+        assertDeviceWriteCurrent();
+        if (command.kind !== 'binary') throw new Error('Expected a binary command');
+        relayWrites.push(command.desired);
+        return { requested: true, kind: 'binary', acknowledged: true };
+      },
+    });
+    const { executor } = buildExecutor(undefined, [{
+      id: 'dev-1', name: 'Relay', available: true, targets: [],
+      binaryCapabilityId: 'onoff', binaryControl: { on: true }, binaryControlObservation: onoffObservation(true),
+    }], { actuator });
+    const plan = buildPlan();
+    const relay = pd({
+      id: 'dev-1', name: 'Relay', controllable: true, available: true, currentState: 'on',
+      currentDrawKw: 1,
+      binaryCapabilityId: 'onoff', binaryControl: { on: true }, plannedState: 'shed', shedAction: 'turn_off',
+      reason: { code: PLAN_REASON_CODES.gridImport },
+      ...(independent ? { independentCapacityReduction: true as const } : {}),
+    });
+
+    const execution = buildExecutionPlan({
+      ...plan, devices: [relay], authorityValidUntilMs: endsAtMs,
+    });
+    expect(execution.devices[0].commands).toMatchObject({ binary: { desiredOn: false } });
+    await executor.applyPlanActions(execution);
+
+    expect(relayWrites).toEqual(writes);
+  });
+
   it('skips an expired target while still handing back the battery', async () => {
     const releaseClaim = vi.fn(async () => 'released' as const);
     const { executor, deviceManager } = buildExecutor(undefined, [
