@@ -19,6 +19,13 @@ export function targetsBinarySwitch(snapshot: TransportDeviceSnapshot | undefine
   return id === 'evcharger_charging' || isBinarySwitchCapability(id) || id === snapshot?.binaryCapabilityId;
 }
 
+export function isPhysicalChargerStart(
+  snapshot: TransportDeviceSnapshot | undefined, write: CapabilityWrite,
+): boolean {
+  return snapshot?.isEvCharger === true && write.value === true
+    && write.capabilityId === (snapshot.binaryWriteCapabilityId ?? snapshot.binaryCapabilityId);
+}
+
 export function captureBinaryWriteAuthority(
   snapshot: TransportDeviceSnapshot | undefined, id: string,
 ): OwnCapabilityWrite['binaryAuthority'] {

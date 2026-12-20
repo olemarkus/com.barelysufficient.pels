@@ -44,13 +44,15 @@ function charger(): HomeyDeviceLike {
       measure_power: { ...reading(0), value: 0 } } };
 }
 
-async function start(devices: HomeyDeviceLike[], physicalControl = false, sessionSinceMs?: number) {
+async function start(devices: HomeyDeviceLike[], physicalControl = false, sessionSinceMs?: number, manageCar = true) {
   let link: ReturnType<typeof createEmptyEvCarLinkSnapshot> = createEmptyEvCarLinkSnapshot();
   if (sessionSinceMs !== undefined) link = { ...link, sessions: { [chargerId]: { carId, sinceMs: sessionSinceMs } } };
   const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
     settings: {
       getDeviceTargetPowerConfig: () => ({ enabled: true, preset: 'ev_charger_1_phase' }),
       getEvCarAssociationCarIds: (id) => id === chargerId ? [carId] : [],
+      isManaged: (id) => id !== carId || manageCar,
+      isManagedFilterActive: () => true,
       isControllable: (id) => id === carId || physicalControl,
     },
     nativeWiring: { resolveNativeWiringEnabled: () => physicalControl },
@@ -225,13 +227,44 @@ test('raises the manually low Tessie limit only after the matched Easee reports 
   await expect(transport.setCapability(carId, 'evcharger_charging', true)).rejects.toThrow('Wall charger');
 });
 
-test('withholds the Tessie handoff on a stale physical limit or a withdrawn link', async () => {
+test('keeps an unchanged charger limit eligible after manual car confirmation', async () => {
   const device = currentLimitedCharger();
   device.capabilitiesObj.target_charger_current = { ...writable(6), min: 0, max: 32, step: 1 };
-  const transport = await start([car(), device], true, Date.parse(at) + 1000);
-  await expect(transport.chargerHandoffs.deliver(handoff)).resolves.toBe(false);
-  await emitCapability(chargerId, 'target_charger_current', 6);
+  const transport = await start([car(), device], true, Date.parse(at) - 1000);
+  transport.confirmCarAssociation(chargerId, carId);
   expect(transport.chargerHandoffs.hasWork(handoff)).toBe(true);
   await emitCapability(carId, 'charging_status', 'Disconnected');
   await expect(transport.chargerHandoffs.deliver(handoff)).resolves.toBe(false);
+});
+
+test('withholds the handoff until the charger reports its current after a physical start', async () => {
+  const device = currentLimitedCharger();
+  device.capabilitiesObj.target_charger_current = { ...writable(6), min: 0, max: 32, step: 1 };
+  device.capabilitiesObj.evcharger_charging_state = {
+    ...reading('plugged_in_awaiting_start'), value: 'plugged_in_awaiting_start',
+  };
+  const transport = await start([car(), device], true, Date.parse(at) - 1000);
+  const put = vi.fn().mockResolvedValue(undefined);
+  setRestClient({ get: (path) => mockHomeyInstance.api.get(path), put });
+  await transport.setCapability(chargerId, 'evcharger_charging', true);
+  expect(put.mock.calls[0]![0]).toContain('/capability/evcharger_charging');
+  await emitCapability(chargerId, 'evcharger_charging_state', 'plugged_in_charging');
+  await expect(transport.chargerHandoffs.deliver(handoff)).resolves.toBe(false);
+  await emitCapability(chargerId, 'target_charger_current', 6);
+  expect(transport.chargerHandoffs.hasWork(handoff)).toBe(true);
+});
+
+test('uses plug changes from an unmanaged Tessie car for matching', async () => {
+  const vehicle = car();
+  vehicle.capabilitiesObj.charging_status = reading('Disconnected');
+  const wall = charger();
+  wall.capabilitiesObj.evcharger_charging_state = { ...reading('plugged_out'), value: 'plugged_out' };
+  const transport = await start([vehicle, wall], true, undefined, false);
+  expect(transport.getSnapshotByDeviceId(carId)).toBeUndefined();
+
+  await emitCapability(chargerId, 'evcharger_charging_state', 'plugged_in_paused');
+  await emitCapability(carId, 'charging_status', 'Stopped');
+  expect(transport.getAssociatedCar(chargerId)?.carId).toBe(carId);
+  await emitCapability(carId, 'charging_status', 'Disconnected');
+  expect(transport.getAssociatedCar(chargerId)).toBeUndefined();
 });

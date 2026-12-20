@@ -1,5 +1,6 @@
 import {
-  captureBinaryWriteAuthority, normalizeCapabilityValue, readBackFromSnapshot, resolveSdkWrite, targetsBinarySwitch,
+  captureBinaryWriteAuthority, isPhysicalChargerStart, normalizeCapabilityValue, readBackFromSnapshot,
+  resolveSdkWrite, targetsBinarySwitch,
 } from './capabilityWriteResolution';
 import { resolveCommandableNow } from '../../../packages/shared-domain/src/commandableNow';
 import type { ChargingCurrentControl } from '../chargingCurrentControl';
@@ -557,8 +558,7 @@ export class DeviceWriteService {
   private async sendCapabilityWrite(
     deviceId: string, homeyDeviceId: string, write: CapabilityWrite, transactionId: string, kind: WriteAnswerKind,
   ): Promise<void> {
-    const startsCharger = kind === 'switch_on' && write.value === true
-      && this.snapshotStore.getSnapshotByDeviceId(deviceId)?.isEvCharger;
+    const startsCharger = isPhysicalChargerStart(this.snapshotStore.getSnapshotByDeviceId(deviceId), write);
     if (startsCharger) this.observationState.noteChargerStart(deviceId, Date.now());
     // A thermostat on an external sensor takes its own setpoint and switch.
     const send = this.externalTemperature.takesWrite(homeyDeviceId, write.capabilityId)

@@ -2,14 +2,14 @@ import { expect, test } from 'vitest';
 import { admitChargerCurrentHandoff, reservePendingChargerHandoffs } from '../../lib/plan/restore/chargerCurrentHandoff';
 import { buildRestoreHeadroomLedger } from '../../lib/plan/restore/headroomLedger';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
-import { restoreCycleFixture, steppedPlanDevice } from '../utils/planTestUtils';
+import { buildPlanDevice, restoreCycleFixture, steppedPlanDevice } from '../utils/planTestUtils';
 import { partialDouble } from '../helpers/partialDouble';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 
 const step = { id: '16a', planningCurrentA: 16, planningPowerW: 3680 };
 const charger = (state: 'available' | 'pending') => steppedPlanDevice({
   id: 'wall-charger', isEvCharger: true, isBatteryOrSolar: false, plannedState: 'keep', currentState: 'on',
-  currentDrawKw: 1.15, selectedStepId: step.id, reportedStepId: step.id,
+  currentDrawKw: 1.15, phaseFootprint: { kind: 'single', phase: 'L1' }, selectedStepId: step.id, reportedStepId: step.id,
   steppedLoadProfile: { steps: [step] },
   chargerCurrentHandoff: { state, step },
 });
@@ -50,4 +50,25 @@ test('keeps reserving the unarrived draw while the raised vehicle current is pen
   const ledger = room(4);
   reservePendingChargerHandoffs(ledger, [device], cycle.deps);
   expect(ledger.availableFor(device)).toBeCloseTo(4 - 2.53);
+});
+
+
+test('withholds the handoff if L1 cannot cover the full charger load independently of the total meter', () => {
+  const { device, cycle } = setup('available');
+  const ledger = buildRestoreHeadroomLedger({
+    grid: { kind: 'on', kw: 5 }, capacity: { kind: 'on', kw: 5 }, budget: { kind: 'off' },
+    phase: { kind: 'on', roomKw: { L1: 3.2, L2: 5, L3: 5 } },
+  });
+  expect(admitChargerCurrentHandoff(cycle, ledger)).toBe(false);
+  expect(ledger.availableFor(device)).toBe(3.2);
+});
+
+test('holds the handoff while another previously kept device is waiting to resume', () => {
+  const { device, cycle } = setup('available');
+  const relay = buildPlanDevice({ id: 'relay', currentState: 'off', plannedState: 'keep', controllable: true });
+  cycle.deviceMap.set(relay.id, relay);
+  cycle.state.shedDecisions.lastPlannedKeptIds.add(relay.id);
+  const ledger = room(4);
+  expect(admitChargerCurrentHandoff(cycle, ledger)).toBe(false);
+  expect(ledger.availableFor(device)).toBe(4);
 });

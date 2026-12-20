@@ -220,8 +220,11 @@ export class DeviceAdapterSessions {
   ): boolean {
     return this.sessions.some((session) => session.reconcileCurrentAction(deviceId, receipt, power));
   }
-  controlEvents(snapshot: TransportDeviceSnapshot, capabilityId: string, value: unknown) {
-    return this.sessions.find((session) => session.controls(snapshot))?.controlEvents(snapshot.id, capabilityId, value)
-      ?? [{ capabilityId, value }];
+  controlEvents(target: TransportDeviceSnapshot | string, capabilityId: string, value: unknown) {
+    const deviceId = typeof target === 'string' ? target : target.id;
+    const session = this.sessions.find((candidate) => (
+      typeof target === 'string' ? candidate.observes(deviceId) : candidate.controls(target)
+    ));
+    return session?.controlEvents(deviceId, capabilityId, value) ?? [{ capabilityId, value }];
   }
 }

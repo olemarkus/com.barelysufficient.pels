@@ -34,7 +34,7 @@ sets the car's amps or charging switch also holds the Tessie route.
 
 When both devices have control authority and the matcher has settled their link,
 the executor can request a current handoff on a steady charging plan. The
-transport validates the charger's exact native current against the plan, waits
-for a reading from the current session, and then raises the car's requested
-amps to its reported ceiling. The charger owns the live charging limit.
+transport validates the charger's exact native current against the plan. A physical
+start command requires fresh current evidence because it can reset the charger's
+limit. PELS then raises the car's requested amps to its reported ceiling. The charger owns the live charging limit.
 No switching commands go to the Tessie device during that session.
