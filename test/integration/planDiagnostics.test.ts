@@ -903,7 +903,7 @@ describe('plan diagnostics observations', () => {
     expect(observation.starvation.countingCause).toBe('capacity');
   });
 
-  it('keeps unknown shed reasons explicitly attributed instead of mapping them to a known cause', () => {
+  it('pauses a shed device whose reason has no starvation rule as an unknown suppression reason', () => {
     const observation = buildObservation({
       inputDevice: {
         id: 'heater-1',
@@ -923,10 +923,8 @@ describe('plan diagnostics observations', () => {
         plannedState: 'shed',
         currentTarget: 18,
         plannedTarget: 18,
-        // A code this build does not know — the whole point of the test. Cast at
-        // the boundary rather than routed through the fixture grammar, which now
-        // rejects labels it cannot parse into a complete reason.
-        reason: { code: 'waiting_for_moon_phase_alignment' } as unknown as DeviceReason,
+        // A shed reason with no starvation rule of its own.
+        reason: { code: PLAN_REASON_CODES.neutralStartupHold },
         controllable: true,
         available: true,
         currentTemperature: 18,
