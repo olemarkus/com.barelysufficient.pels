@@ -30,6 +30,7 @@ import { knxAdapter } from './knx';
 import { philipsAirHeaterAdapter } from './philipsAir';
 import { sensiboAdapter } from './sensibo';
 import { nibeLiveMainAdapter, nibeMyUplinkAdapter } from './nibe';
+import { thermiaHeatPumpAdapter } from './thermia';
 import { stiebelHeatPumpAdapter } from './stiebel';
 import { sessyAdapter } from './sessy';
 import { ankerSolixAdapter } from './anker';
@@ -71,6 +72,7 @@ const adapters: readonly DeviceAdapter[] = [
   smappeeAdapter, ocppServerAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter, philipsAirHeaterAdapter,
   sensiboAdapter, heatitTfThermostatAdapter, heatitFloorThermostatAdapter,
   nibeMyUplinkAdapter,
+  thermiaHeatPumpAdapter,
   stiebelHeatPumpAdapter, sessyAdapter, ankerSolixAdapter, zinvoltAdapter, marstekConnectorAdapter, sigenergyAdapter,
   zendureLocalAdapter, huaweiLuna2000Adapter, solaxBatteryAdapter, froniusGen24Adapter,
   homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter, nousEnergyMonitorAdapter, evaMeterReaderAdapter,
