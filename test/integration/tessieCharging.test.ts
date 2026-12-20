@@ -1,4 +1,4 @@
-import type { ChargerCurrentHandoff } from '../../lib/ports/chargerCurrentHandoff';
+import type { ChargerCurrentHandoff } from '../../packages/planner-types/src/chargerCurrentHandoff';
 import { createEmptyEvCarLinkSnapshot } from '../../lib/device/evCarLinkSnapshot';
 import type Homey from 'homey';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';

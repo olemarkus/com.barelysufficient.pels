@@ -1,5 +1,5 @@
 import type { ChargerCurrentHandoffEvidence } from '../../../packages/planner-types/src/planInputDevice';
-import type { ChargerCurrentHandoff } from '../../ports/chargerCurrentHandoff';
+import type { ChargerCurrentHandoff } from '../../../packages/planner-types/src/chargerCurrentHandoff';
 import type { ChargingCurrentControl } from '../chargingCurrentControl';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import type { EvCarLinkProducer } from '../evCarLinkProducer';

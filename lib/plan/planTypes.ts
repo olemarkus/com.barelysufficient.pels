@@ -1,3 +1,4 @@
+import type { ChargerCurrentHandoff } from '../../packages/planner-types/src/chargerCurrentHandoff';
 import type { BatteryPriceScheduleState } from '../../packages/contracts/src/batteryPriceSchedule';
 import type { PhasePower } from './phase/phasePower';
 import type { PhaseName } from '../../packages/planner-types/src/phaseFootprint';
@@ -564,7 +565,7 @@ type DevicePlanDeviceBase = Pick<PlanInputDeviceBase, CarriedInputKey> & {
   temperatureGoalControl?: 'standing' | 'borrowed';
   /** A measured physical shed made under standing device authority. */
   independentCapacityReduction?: true;
-  admittedChargerCurrentHandoff?: import('../ports/chargerCurrentHandoff').ChargerCurrentHandoff;
+  admittedChargerCurrentHandoff?: ChargerCurrentHandoff;
   lastResortCommand?: 'off' | 'on';
   lastResortOwnedOffAtMs?: number;
   relayShedDecision?: import('../planContract/executionPlan').RelayShedDecision;
