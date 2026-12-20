@@ -117,7 +117,7 @@ export function handleRealtimeDeviceUpdateEvent(ingest: RealtimeIngestService, d
     // continue through the device update path.
     const views = resolveDeviceViews(
         ingest.reader.snapshotStore,
-        ingest.reader.applyDeviceDriverOverride(device),
+        ingest.reader.observeKeptValues(ingest.reader.applyDeviceDriverOverride(device)),
         'device_update',
         moduleLogger,
         ingest.reader.snapshotStore.getLastAcceptedRawDevice,

@@ -24,6 +24,8 @@ import { isHomeBatterySnapshot, toBatteryControlRead } from './homeBatteryObserv
 import type { BatteryControlRead } from '../../ports/batteryControlOwner';
 import { DeviceManagement, type DeviceRoleMembership } from '../deviceRoleReads';
 import type { DeviceTransportOptions } from './transportTypes';
+import { KeptCapabilityValues } from './keptCapabilityValues';
+import type { DeviceWriteService } from './deviceWrites';
 
 
 /**
@@ -48,6 +50,10 @@ export function createDeviceParseSources(
 
 /** Parses Homey device reads and maintains the raw-device tracking indexes. */
 export class DeviceSnapshotReader {
+  /** The values integrations keep on their devices, seen in every whole-device read. */
+  readonly keptValues: KeptCapabilityValues;
+
+  // eslint-disable-next-line max-params -- Direct transport owners, not a parameter bundle.
   constructor(
     readonly snapshotStore: TransportSnapshotStore,
     readonly sources: DeviceParseSources,
@@ -57,7 +63,13 @@ export class DeviceSnapshotReader {
     readonly chargingCurrentControl: ChargingCurrentControl,
     /** The host of every battery driven through its app's Flow actions (`homeBatteryAppActions.ts`). */
     readonly batteryAppActions: HomeBatteryAppActions,
-  ) {}
+    writes: Pick<DeviceWriteService, 'keepCapabilityValue'>,
+  ) {
+    this.keptValues = new KeptCapabilityValues(
+      (deviceId) => sources.management.isManaged(deviceId),
+      (deviceId, write) => writes.keepCapabilityValue(deviceId, write),
+    );
+  }
 
   get externalPower() { return this.snapshotStore.externalPower; }
 
@@ -165,11 +177,17 @@ export class DeviceSnapshotReader {
   resolveAcceptedReads(devices: readonly HomeyDeviceLike[], start: number): HomeyDeviceLike[] {
     return devices.flatMap((device) => resolveDeviceViews(
         this.snapshotStore,
-        this.applyDeviceDriverOverride(device),
+        this.observeKeptValues(this.applyDeviceDriverOverride(device)),
         'device_fetch',
         this.logger.structuredLog,
         this.snapshotStore.getLastAcceptedRawDevice,
     ).map((source) => this.mergeRefreshedBindingReads(source, start)));
+  }
+
+  /** The Homey device as read, after its kept values have seen it. */
+  observeKeptValues(device: HomeyDeviceLike): HomeyDeviceLike {
+    this.keptValues.observeDevice(device);
+    return device;
   }
 
   mergeRefreshedBindingReads(device: HomeyDeviceLike, startedAtMs: number): HomeyDeviceLike {

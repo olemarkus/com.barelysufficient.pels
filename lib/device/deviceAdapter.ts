@@ -368,6 +368,14 @@ export type DeviceAdapter = {
    */
   routeReport(device: HomeyDeviceLike, capabilityId: string, value: unknown): CapabilityRoute;
   /**
+   * Capability values the integration keeps on the Homey device while PELS
+   * manages it, outside planning: a whole-device read or a live report of
+   * another value sends the kept value again (`transport/keptCapabilityValues.ts`).
+   * `device` is the Homey device as read, before `projectRead`. Empty for an
+   * integration that keeps none.
+   */
+  keptCapabilityValues(device: HomeyDeviceLike): readonly CapabilityWrite[];
+  /**
    * The device's own capability for a write PELS requests on a view by its
    * standard name, for every write that is not the binary switch: the inverse
    * of `projectRead`.

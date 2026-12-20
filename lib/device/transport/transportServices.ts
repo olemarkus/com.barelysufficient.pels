@@ -243,6 +243,7 @@ export class RealtimeIngestService {
     // wrote: whatever the adapter derives from PELS's echo is PELS's echo too.
     const echoed = this.observationBridge.state.ownWrites.takeEcho(homeyDeviceId, reportedCapabilityId, transactionId);
     const pelsEcho = echoed !== undefined;
+    this.reader.keptValues.observeReport(homeyDeviceId, reportedCapabilityId, reportedValue);
     // The view the report belongs to, and the capability and value as it reads them (`projectRead`).
     const source = this.reader.snapshotStore.getLastAcceptedRawDevice(homeyDeviceId);
     const { deviceId, capabilityId, value } = source

@@ -5,6 +5,9 @@ import { resolveHomeyHttpStatusCode } from '../../utils/homeyHttpStatusError';
 import { HOME_BATTERY_SETPOINT_CAPABILITY_ID } from '../batteryControlWiring';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { isHomeBatterySnapshot } from './homeBatteryObservation';
+import { getDeviceAdapter } from '../deviceAdapterRegistry';
+import type { HomeBatteryCapabilityBinding } from '../deviceAdapter';
+import type { TransportSnapshotStore } from './transportSnapshotStore';
 
 type WriteCapability = (capabilityId: string, value: unknown) => Promise<unknown>;
 
@@ -27,6 +30,23 @@ export function requireDrivableSurface(
         throw new Error(`Home battery ${deviceId} is observe-only (${surface.reason})`);
     }
     return surface;
+}
+
+/**
+ * The battery's binding, from its integration, read off the raw device the
+ * surface was parsed from. A home battery is always tracked
+ * (`isRuntimeTrackedDevice`), so a missing raw read is metadata lost, and the
+ * intent is refused rather than written in a sign nobody resolved.
+ */
+export function requireHomeBatteryBinding(
+  snapshotStore: TransportSnapshotStore,
+  deviceId: string,
+): HomeBatteryCapabilityBinding {
+  const raw = snapshotStore.getTrackedRawDevice(deviceId);
+  if (raw === undefined) throw new Error(`Home battery ${deviceId} control metadata is unavailable`);
+  const binding = getDeviceAdapter(raw).homeBatteryBinding(raw);
+  if (binding.kind !== 'capability') throw new Error(`Home battery ${deviceId} control binding changed`);
+  return binding;
 }
 
 /**

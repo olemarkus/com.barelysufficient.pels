@@ -33,7 +33,6 @@ import type { ExternalTemperatureSensors } from './externalTemperatureSensors';
 import { recordLocalWriteObservation } from './managerObservation';
 import { isNativeSteppedLoadControlEnabled, type CapabilityWrite } from '../nativeSteppedLoadWiring';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
-import type { HomeBatteryCapabilityBinding } from '../deviceAdapter';
 import type { SteppedLoadFlowTriggerCard } from './transportTypes';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { HomeyDeviceLike, Logger } from '../../utils/types';
@@ -45,7 +44,9 @@ import {
   toBatterySetpointCapabilityValue,
   toTargetPowerCapabilityValue,
 } from '../batteryControlWiring';
-import { requireDrivableSurface, writeBatteryClaim, writeBatteryTarget } from './homeBatteryCapabilityWrites';
+import {
+  requireDrivableSurface, requireHomeBatteryBinding, writeBatteryClaim, writeBatteryTarget,
+} from './homeBatteryCapabilityWrites';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
 import type { NativeWiringRead } from './managerParseDevice';
 import type { TransportObservationState } from './transportObservationState';
@@ -76,23 +77,6 @@ function emitCapabilityWriteDebug(
         valueType: typeof value,
         writeValue: write.value,
     });
-}
-
-/**
- * The battery's binding, from its integration, read off the raw device the
- * surface was parsed from. A home battery is always tracked
- * (`isRuntimeTrackedDevice`), so a missing raw read is metadata lost, and the
- * intent is refused rather than written in a sign nobody resolved.
- */
-function requireHomeBatteryBinding(
-    snapshotStore: TransportSnapshotStore,
-    deviceId: string,
-): HomeBatteryCapabilityBinding {
-    const raw = snapshotStore.getTrackedRawDevice(deviceId);
-    if (raw === undefined) throw new Error(`Home battery ${deviceId} control metadata is unavailable`);
-    const binding = getDeviceAdapter(raw).homeBatteryBinding(raw);
-    if (binding.kind !== 'capability') throw new Error(`Home battery ${deviceId} control binding changed`);
-    return binding;
 }
 
 export class DeviceWriteService {
@@ -216,7 +200,6 @@ export class DeviceWriteService {
     }
     const { write, readBackAsWritten } = sdkWrite;
 
-
     incPerfCounter('device_action_total');
     incPerfCounter(`device_action.capability.${capabilityId}`);
     // The Homey device behind the view: the write and its echo are the Homey device's.
@@ -265,6 +248,19 @@ export class DeviceWriteService {
     logEvCapabilityAccepted(deviceId, capabilityId, normalizedValue,
       this.snapshotStore.getSnapshotByDeviceId(deviceId));
     return normalizedValue;
+  }
+
+  /**
+   * A value the device's integration keeps on it (`KeptCapabilityValues`),
+   * sent as PELS's own write. It is no binary control of the device: the
+   * planner's switch gates and settle evidence do not apply.
+   */
+  async keepCapabilityValue(deviceId: string, write: CapabilityWrite): Promise<void> {
+    const snapshot = this.snapshotStore.getSnapshotByDeviceId(deviceId);
+    const homeyDeviceId = this.snapshotStore.sourceDeviceId(deviceId);
+    const sent = this.observationState.ownWrites.begin(homeyDeviceId, write.capabilityId, Date.now());
+    await this.sendCapabilityWrite(deviceId, write, sent, 'other')
+      .finally(() => this.observationState.noteWriteAnswered(deviceId, sent, snapshot, write.capabilityId));
   }
 
   /**

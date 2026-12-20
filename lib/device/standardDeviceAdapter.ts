@@ -40,6 +40,7 @@ export const standardDeviceAdapter: DeviceAdapter = {
   readBackAfterWrite: true, supportsProductionLimits: true,
   projectRead: (device) => [device],
   routeReport: (device, capabilityId, value) => ({ deviceId: device.id, capabilityId, value }),
+  keptCapabilityValues: () => [],
   capabilityWrite: (_view, request) => request,
   sourceDeviceId: (view) => view.id,
   switchWrite: (snapshot, request): SwitchWrite => ({
