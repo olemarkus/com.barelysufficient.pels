@@ -556,7 +556,7 @@ export function resolveCandidateCapabilities(
 function isCapabilityAdapterEvCandidate(
   controlAdapter?: DeviceControlAdapterSnapshot,
 ): boolean {
-  return controlAdapter?.activationAvailable === true;
+  return controlAdapter?.activationAvailable === true || controlAdapter?.unavailableStatus !== undefined;
 }
 
 function hasAnyPowerCapability(capabilities: readonly string[]): boolean {

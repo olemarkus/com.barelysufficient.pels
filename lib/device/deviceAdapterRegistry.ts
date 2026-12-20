@@ -20,6 +20,7 @@ import { futurehomeAdapter } from './futurehome';
 import { aminaAdapter } from './amina';
 import { goeAdapter } from './goe';
 import { kebaAdapter } from './keba';
+import { garoAdapter } from './garo';
 import { chargeAmpsAdapter } from './chargeAmps';
 import { smappeeAdapter } from './smappee';
 import { ocppServerAdapter } from './ocppServer';
@@ -70,6 +71,7 @@ const adapters: readonly DeviceAdapter[] = [
   zappiAdapter,
   wallboxAdapter, warpAdapter, victronEvChargerAdapter, zaptecAdapter, futurehomeAdapter, aminaAdapter, goeAdapter,
   kebaAdapter,
+  garoAdapter,
   chargeAmpsAdapter,
   smappeeAdapter, ocppServerAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter, philipsAirHeaterAdapter,
   sensiboAdapter, heatitTfThermostatAdapter, heatitFloorThermostatAdapter,
