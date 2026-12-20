@@ -223,7 +223,7 @@ describe('Avoid charging breaks switch on a setup card', () => {
     const toggle = breaksSwitch(root)!;
     expect(toggle.selected).toBe(true);
     expect(toggle.closest('label')?.querySelector('small.field__hint')?.textContent).toBe(CHARGING_BREAKS_HINT);
-    expect(CHARGING_BREAKS_HINT).toBe('Charges in one go where possible. Each break can make the car heat its battery again.');
+    expect(CHARGING_BREAKS_HINT).toBe('Charges in one go when that costs little extra. Each break can make the car heat its battery again.');
     toggle.selected = false;
     act(() => { toggle.dispatchEvent(new Event('change')); });
     expect(onChargingBreaks).toHaveBeenCalledWith(CHARGER, false);
@@ -235,16 +235,25 @@ describe('Avoid charging breaks switch on a setup card', () => {
     expect(root.querySelectorAll('.md-switch-row--disabled')).toHaveLength(2);
   });
 
-  it('keeps the reason a device cannot be managed legible', () => {
+  it('locks the Managed row of a device it cannot manage and keeps the reason legible below it', () => {
     draw(root, choice({
-      managed: false, canManage: false, chargingBreaks: null, hint: 'PELS needs a power reading to limit this device.',
+      managed: false, canManage: false, chargingBreaks: null, hint: 'Used to measure Heat pump.',
     }));
     const managed = root.querySelector<HTMLElement & { disabled: boolean }>('md-switch[aria-label="Manage Garage charger"]')!;
     expect(managed.disabled).toBe(true);
     const row = managed.closest('label')!;
-    expect(row.classList.contains('md-switch-row--disabled')).toBe(false);
-    expect(row.querySelector('.md-switch-row__content small.field__hint')?.textContent)
-      .toBe('PELS needs a power reading to limit this device.');
+    expect(row.classList.contains('md-switch-row--disabled')).toBe(true);
+    expect(row.querySelector('small.field__hint')).toBeNull();
+    expect(row.nextElementSibling?.matches('small.field__hint')).toBe(true);
+    expect(row.nextElementSibling?.textContent).toBe('Used to measure Heat pump.');
+  });
+
+  it('keeps Managed by PELS and Avoid charging breaks together, apart from Device settings', () => {
+    draw(root, choice({ chargingBreaks: true }));
+    const group = root.querySelector('md-switch[aria-label="Manage Garage charger"]')!.closest('label')!.parentElement!;
+    expect(group.tagName).toBe('DIV');
+    expect(group.contains(breaksSwitch(root))).toBe(true);
+    expect(group.textContent).not.toContain('Device settings');
   });
 
   it('shows the stored choice again after a write that did not stick', () => {
@@ -307,7 +316,7 @@ describe('Avoid charging breaks recommendation', () => {
     expect(cards).toEqual([{
       id: `charging-breaks:${CHARGER}`, version: 1, category: 'recommendation',
       title: 'Avoid charging breaks for Garage charger',
-      body: 'Charges in one go where possible. On 15‑minute prices, each break can make the car heat its battery again.',
+      body: 'Charges in one go when that costs little extra. On 15‑minute prices, each break can make the car heat its battery again.',
       actionLabel: 'Review device',
       target: { kind: 'device', deviceId: CHARGER, focus: 'charging-breaks' },
     }]);

@@ -143,6 +143,13 @@ const setupDeviceHint = (
   device: SettingsUiDeviceListItem,
   manageability: ReturnType<typeof resolveDeviceManageability>,
 ): string | null => {
+  // A locked Managed switch says why: a battery's saved Managed settings do not
+  // parse, or the device is a meter for another device or waits for its socket.
+  if (!manageability.canManage) {
+    if (isHomeBatteryClassKey(device.deviceClass)) return 'Battery settings could not be read.';
+    const reason = devicePowerSetupHint(device.id);
+    if (reason) return reason;
+  }
   // A battery is neither paused nor set to a temperature: say what its device page's Managed says.
   if (isHomeBatteryClassKey(device.deviceClass)) {
     return manageability.supportsPower ? resolveBatteryManagedHint() : BATTERY_WATCH_MANAGED_HINT;

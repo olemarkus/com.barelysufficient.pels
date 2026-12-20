@@ -91,7 +91,7 @@ export const loadChargingBreaksFacts = async (): Promise<void> => {
 
 export const CHARGING_BREAKS_LABEL = 'Avoid charging breaks';
 // Mirrors the first two sentences of the Charging card's hint in public/index.html.
-export const CHARGING_BREAKS_HINT = 'Charges in one go where possible. '
+export const CHARGING_BREAKS_HINT = 'Charges in one go when that costs little extra. '
   + 'Each break can make the car heat its battery again.';
 
 /** The card a charger's dismissal is stored under. */
@@ -106,7 +106,8 @@ const chargingBreaksRecommendation = (
   ...chargingBreaksCard(device.id),
   category: 'recommendation',
   title: `Avoid charging breaks for ${formatDisplayDeviceName(device.name)}`,
-  body: 'Charges in one go where possible. On 15‑minute prices, each break can make the car heat its battery again.',
+  body: 'Charges in one go when that costs little extra. '
+    + 'On 15‑minute prices, each break can make the car heat its battery again.',
   actionLabel: 'Review device',
   target: { kind: 'device', deviceId: device.id, focus: 'charging-breaks' },
 });

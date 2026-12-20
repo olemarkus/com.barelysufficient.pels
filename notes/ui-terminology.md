@@ -837,7 +837,8 @@ The Charging card on a managed charger eligible for Smart tasks offers
 **Avoid charging breaks**, off by default, with hourly and 15-minute prices.
 When enabled it shows **Extra cost allowed per avoided break**. An empty field
 means **Automatic**, which values each avoided break at 1 kWh at the plan’s
-average price. The switch hint explains that charging breaks can make the car
+average price. The switch hint says it `Charges in one go when that costs little extra.`
+(up to **Extra cost allowed per avoided break**), that charging breaks can make the car
 heat its battery again, that it takes effect on the next plan, and that power limits
 still apply. The docs explain that a planned task keeps its schedule until its goal or
 ready-by time changes; the hint stays short. Changing the setting does not re-plan a saved task, so a
@@ -853,8 +854,8 @@ switch on, shows the saved state with the first two sentences of the Charging ca
 change at once. Every off is final: switching a saved opt-in off removes the entry and dismisses the
 recommendation, and a dismissal that cannot be saved is toasted and logged. Managed by PELS turned on
 anywhere else saves nothing; the recommendation covers that charger. For a managed
-charger the Charging card offers it on and where it was never chosen, Setup & recommendations shows
-`Avoid charging breaks for {charger}` with `Charges in one go where possible. On 15‑minute prices,
+charger whose Charging card offers the switch and where it was never chosen, Setup & recommendations shows
+`Avoid charging breaks for {charger}` with `Charges in one go when that costs little extra. On 15‑minute prices,
 each break can make the car heat its battery again.` (a non-breaking hyphen in 15‑minute) and
 `Review device`, which opens the charger with the switch focused (`chargingBreaksRecommendation.ts`).
 Advice never changes the setting; dismissal is retained. Neither appears on hourly or flat prices,
@@ -2893,7 +2894,11 @@ settings. No tour-completed flag is persisted.
   device is `PELS may lower or pause this device.`; for an EV charger with
   Power limits off, where nothing lowers it, `PELS can charge it on solar
   surplus or by a set time.` (without solar, `PELS can charge it by a set
-  time.`). The optional priority step reads `Choose what stays on longest`
+  time.`). A device setup cannot manage shows its Managed row dimmed and
+  locked, with the reason below it: the device page's power-setup line
+  (`Used to measure {device}.`, `Waiting for a power reading from the metering
+  socket.`) or, for a battery, `Battery settings could not be read.`. The
+  optional priority step reads `Choose what stays on longest`
   while a limit is in force; with Power limits off in a home with solar,
   `Choose what gets spare solar first` / `Optional. In Home, the top device
   gets spare solar first. …`; with neither, setup skips it and the order

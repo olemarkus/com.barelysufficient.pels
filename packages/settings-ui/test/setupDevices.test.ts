@@ -72,6 +72,27 @@ describe('Setup device choices', () => {
     expect(choices.devices.every(({ canManage, busy }) => canManage && !busy)).toBe(true);
   });
 
+  it('says why a device it cannot manage is locked', async () => {
+    const { state, readSetupDeviceChoices } = await load();
+    const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
+    const entry = { homeId: 'main', configured: true, sourceId: null, sourceReady: false, usedBy: null,
+      acceptsMeteringSocket: true };
+    acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
+      { ...entry, id: 'heat-pump', name: 'Heat pump', sourceId: 'socket' },
+      { ...entry, id: 'socket', name: 'Garage socket', usedBy: 'heat-pump' },
+    ] });
+    state.batteryControl = { status: 'unreadable' };
+    const choices = readSetupDeviceChoices([
+      device('battery', 'Home battery', { deviceClass: 'battery', batteryControl: 'drivable' }),
+      device('socket', 'Garage socket', { deviceClass: 'socket' }),
+    ]);
+    if (choices.state !== 'ready') throw new Error('Choices unavailable');
+    expect(choices.devices.map(({ id, canManage, hint }) => ({ id, canManage, hint }))).toEqual([
+      { id: 'socket', canManage: false, hint: 'Used to measure Heat pump.' },
+      { id: 'battery', canManage: false, hint: 'Battery settings could not be read.' },
+    ]);
+  });
+
   it('keeps the same order when a newly managed device moves first in the API payload', async () => {
     const { state, readSetupDeviceChoices } = await load();
     const alpha = device('a', 'Alpha');
