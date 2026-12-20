@@ -12,6 +12,14 @@ const NO_HOLD: ChargeTargetHold = { kind: 'none' };
 const FULL_PERCENT = 100;
 
 /**
+ * The level a charger's own charge target stops its car at, or `undefined` when
+ * it sets none: no target, or a 100 % target, which is the car's own limit.
+ */
+export const resolveChargerStopPercent = (config: EvChargeTargetConfig | undefined): number | undefined => (
+  config !== undefined && config.targetPercent < FULL_PERCENT ? config.targetPercent : undefined
+);
+
+/**
  * Resolve a charger's target battery level into the hold it asks of the planner
  * (`PlanInputDeviceBase.chargeTargetHold`). The one place the setting, the
  * observed level and the plug state meet; the planner reads only the answer.
@@ -51,7 +59,7 @@ export const projectChargeTargetHold = (
   const level = hasObservedStateOfCharge(device) ? device.stateOfCharge.level : undefined;
   if (level?.kind === 'known') {
     if (level.percent < config.targetPercent) return { kind: 'below_target', targetPercent: config.targetPercent };
-    return config.targetPercent < FULL_PERCENT
+    return resolveChargerStopPercent(config) !== undefined
       ? { kind: 'target_reached', targetPercent: config.targetPercent }
       : { kind: 'at_full_target', targetPercent: config.targetPercent };
   }

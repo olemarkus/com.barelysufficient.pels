@@ -1,6 +1,7 @@
 import { getCurrentDrawKw, getHighestKnownPowerKw } from '../observer/observedPower';
 import { resolveHighestPermittedStep } from '../plan/planSteppedLoad';
 import type { ChargerTargetEvCharge } from '../objectives/deferredObjectives/chargerTargetEvCharge';
+import { resolveChargerStopPercent } from './chargeTargetHold';
 import { isSteppedLoadSnapshot } from '../../packages/shared-domain/src/steppedLoadObservedState';
 import type { PriceOptimizationConfig } from '../../packages/contracts/src/priceOptimizationSettings';
 import type { SurplusOnlyLoad, SurplusOnlyLoadSource } from '../ports/managedLoadForecast';
@@ -22,8 +23,8 @@ export type SurplusChargerSizing = Pick<ChargerTargetEvCharge, 'towardChargerTar
  *   the panels stop" off: its draw is its highest permitted step while a car is
  *   plugged in, and 0 without one.
  * A plugged-in car stops where the objective owner says it does, toward the
- * charger's own charge target (`ChargerTargetEvCharge`), from the charger as
- * projected here.
+ * level the charger's own charge target stops it at (`resolveChargerStopPercent`),
+ * from the charger as projected here (`ChargerTargetEvCharge`).
  */
 export function readSurplusOnlyLoads(
   source: PlanInputProjectionSource,
@@ -44,11 +45,11 @@ export function readSurplusOnlyLoads(
     const step = resolveHighestPermittedStep({
       steppedLoadProfile: device.steppedLoadProfile, maximumStepId, maximumStepPowerW,
     });
-    const chargerTargetPercent = source.deviceControl.getEvChargeTargetConfig(device.id)?.targetPercent;
+    const stopPercent = resolveChargerStopPercent(source.deviceControl.getEvChargeTargetConfig(device.id));
     return [[device.id, {
       kind: 'car',
       drawKW: (step?.planningPowerW ?? 0) / 1000,
-      charge: evCharge.towardChargerTarget(planDevice, chargerTargetPercent),
+      charge: evCharge.towardChargerTarget(planDevice, stopPercent),
     }]];
   }));
 }

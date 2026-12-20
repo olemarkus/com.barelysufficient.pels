@@ -174,8 +174,9 @@ surplus-only, resolved by the planner-input owner
 In the hour containing now such a device keeps its measured draw, and under a
 Smart task it takes its bookings until the deadline, as any other device: both
 are fixed demand. From the later of the next hour boundary and its task's
-deadline it is a surplus taker (`SurplusTaker`): its id, that draw, the instant
-it starts taking, and its energy budgets.
+deadline it is a surplus taker (`SurplusTaker`): the battery asks it what it
+takes of the surplus left in a span, and it answers from that draw and its
+energy budgets.
 
 #### Sharing an hour's solar (OWNER 2026-12-19)
 
@@ -207,8 +208,8 @@ measured draw in the hour containing now.
   2026-12-20): at the lower of the charger's own charge target
   (`ev_charge_target_settings`) and the charge limit the car's Homey app
   reports, when both are known, and at the one that is known otherwise. A
-  target of 100 % is the car's own limit, as the charger's hold reads it, so
-  with no limit reported it knows no stop. A limit inferred from where the car
+  target of 100 % is the car's own limit, as the charger's hold reads it
+  (`resolveChargerStopPercent`), so with no limit reported it knows no stop. A limit inferred from where the car
   stopped before is not used, as a Smart task does not plan from one. Smart
   tasks and the forecast share one answer, `resolveEvChargeTowardTarget` in
   `lib/objectives/deferredObjectives/evChargeTowardTarget.ts`: the stop, and the

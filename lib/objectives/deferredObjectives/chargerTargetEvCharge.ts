@@ -12,10 +12,10 @@ const NO_STOP: EvChargeRead = { kind: 'no_stop' };
  * (`ev_charge_target_settings`), for the managed-load forecast
  * (`notes/managed-load-forecast.md`). The charger's Smart task input comes
  * from the producer Smart tasks use (`resolveTaskDeviceInputs`), over the
- * charger as planner input projected it. A target of 100 %, like no target, is
- * the car's own limit (`projectChargeTargetHold`), so it stops at the limit the
- * car reports, and has no known stop when the car reports none. The energy is
- * the expected one: a forecast books nothing, so it carries no planning buffer.
+ * charger as planner input projected it. Without a stop from the charger's
+ * target (none set, or 100 %, the car's own limit) the car stops at the limit it
+ * reports, and has no known stop when it reports none. The energy is the
+ * expected one: a forecast books nothing, so it carries no planning buffer.
  */
 export class ChargerTargetEvCharge {
   constructor(
@@ -26,16 +26,18 @@ export class ChargerTargetEvCharge {
   ) {}
 
   /** Sized when read, so a charger the forecast never asks is never sized. */
-  towardChargerTarget(charger: ObjectiveDeviceSource, chargerTargetPercent: number | undefined): EvChargeToStop {
-    return { read: () => this.read(charger, chargerTargetPercent ?? FULL_PERCENT) };
+  towardChargerTarget(charger: ObjectiveDeviceSource, chargerStopPercent: number | undefined): EvChargeToStop {
+    return { read: () => this.read(charger, chargerStopPercent) };
   }
 
-  private read(charger: ObjectiveDeviceSource, targetPercent: number): EvChargeRead {
+  private read(charger: ObjectiveDeviceSource, chargerStopPercent: number | undefined): EvChargeRead {
     const [device] = resolveTaskDeviceInputs(this.source, [charger]);
     if (device === undefined) return NO_STOP;
-    const charge = resolveEvChargeTowardTarget(this.source.getPowerTracker(), device, targetPercent, 'soft');
+    const charge = resolveEvChargeTowardTarget(
+      this.source.getPowerTracker(), device, chargerStopPercent ?? FULL_PERCENT, 'soft',
+    );
     if (charge.reasonCode !== null) return NO_STOP;
-    if (charge.stop.percent >= FULL_PERCENT && !charge.stop.atCarLimit) return NO_STOP;
+    if (chargerStopPercent === undefined && !charge.stop.atCarLimit) return NO_STOP;
     if (charge.remainingPercent <= 0) return { kind: 'toward_stop', energyKWh: 0 };
     // An EV charge is always sized (the bootstrap rate is the last rung); the
     // type still admits no rate, which knows no stop.
