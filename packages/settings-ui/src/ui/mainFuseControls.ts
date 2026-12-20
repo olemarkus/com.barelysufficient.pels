@@ -21,7 +21,9 @@ import { createSelectOption } from './advanced.ts';
 import { getSetting, setSetting } from './homey.ts';
 import { logSettingsError } from './logging.ts';
 import { bindSegmentedToSelect } from './segmentedControl.ts';
-import { onSetupPathChange, readSetupMarket } from './setupPathFacts.ts';
+import {
+  onSetupPathChange, publishSetupMainFuseUnit, readChosenMainFuseUnit, readMainFuseFormUnit,
+} from './setupPathFacts.ts';
 import { showToastError } from './toast.ts';
 import {
   MAIN_FUSE_ENTRY_UNIT_KEY,
@@ -51,15 +53,7 @@ let phasesPowerOnly = false;
 // exact amps: switching units never rewrites the fuse.
 let savedFuse: MainFuse = { kind: 'off' };
 let savedAmps: number | null = null;
-let storedUnit: MainFuseEntryUnit | null = null;
 let unitSegmented: { refresh: () => void } | null = null;
-
-// France states the connection as a subscribed power; everyone else reads a fuse.
-const resolveUnit = (): MainFuseEntryUnit => {
-  if (storedUnit) return storedUnit;
-  const market = readSetupMarket();
-  return market.state === 'resolved' && market.country === 'FR' ? 'kva' : 'amps';
-};
 
 const readSupply = (): MainFuseSupply | null => {
   const supply = settingsMainFuseSupplySelect?.value;
@@ -85,13 +79,13 @@ const readFormFuse = (): MainFuse | null => {
   if (settingsMainFuseEnabledInput?.selected !== true) return { kind: 'off' };
   const supply = readSupply();
   if (!supply) return null;
-  if (resolveUnit() === 'kva') return readKvaFuse(supply);
+  if (readMainFuseFormUnit() === 'kva') return readKvaFuse(supply);
   const amps = readFormAmps();
   return isValidMainFuseAmps(amps) ? { kind: 'on', supply, amps } : null;
 };
 
 const hasInvalidSize = (): boolean => {
-  if (resolveUnit() === 'kva') return false;
+  if (readMainFuseFormUnit() === 'kva') return false;
   const raw = settingsMainFuseAmpsInput?.value ?? '';
   return settingsMainFuseEnabledInput?.selected === true && raw !== '' && !isValidMainFuseAmps(readFormAmps());
 };
@@ -127,7 +121,7 @@ const formatUnpickedKvaHint = (fuse: MainFuse | null): string => {
 };
 
 const formatHint = (fuse: MainFuse | null): string => {
-  const kva = resolveUnit() === 'kva';
+  const kva = readMainFuseFormUnit() === 'kva';
   if (kva && settingsMainFuseKvaSelect?.value === KVA_NOT_SET) return formatUnpickedKvaHint(fuse);
   if (fuse === null || fuse.kind === 'off') return kva ? KVA_PROMPT : FUSE_SIZE_PROMPT;
   return formatFuseHint(fuse);
@@ -168,7 +162,7 @@ const shownFuse = (fuse: MainFuse | null): OnFuse | null => {
 
 // Each unit shows the same fuse, the other one converted; nothing here saves.
 const renderUnit = (fuse: MainFuse | null): void => {
-  const unit = resolveUnit();
+  const unit = readMainFuseFormUnit();
   const shown = shownFuse(fuse);
   if (settingsMainFuseUnitSelect) settingsMainFuseUnitSelect.value = unit;
   if (settingsMainFuseSizeLabel) {
@@ -208,10 +202,10 @@ const saveUnit = async (unit: MainFuseEntryUnit): Promise<void> => {
 
 // Switching units changes the form only: the fuse saves when a size or subscription is chosen.
 const switchUnit = (unit: MainFuseEntryUnit): void => {
-  if (storedUnit === unit) return;
+  if (readChosenMainFuseUnit() === unit) return;
   // Read in the outgoing unit, so the incoming one shows the same fuse.
   const fuse = readFormFuse() ?? savedFuse;
-  storedUnit = unit;
+  publishSetupMainFuseUnit(unit);
   renderUnit(fuse);
   refreshMainFuseControls();
   void saveUnit(unit);
@@ -221,7 +215,7 @@ const loadStoredUnit = async (): Promise<void> => {
   try {
     const read = resolveMainFuseEntryUnit(await getSetting(MAIN_FUSE_ENTRY_UNIT_KEY));
     // A unit the owner picked while this read was pending is newer.
-    if (storedUnit === null) storedUnit = read;
+    if (read !== null && readChosenMainFuseUnit() === null) publishSetupMainFuseUnit(read);
   } catch (error) {
     await logSettingsError('Failed to read the main fuse unit', error, 'mainFuseUnit');
   }
@@ -229,18 +223,10 @@ const loadStoredUnit = async (): Promise<void> => {
   refreshMainFuseControls();
 };
 
-// The field that takes the fuse size in the unit the form shows.
-const sizeField = () => (resolveUnit() === 'kva' ? settingsMainFuseKvaSelect : settingsMainFuseAmpsInput);
-
-// Saved like the other limits: the moment the form holds a fuse PELS can use.
-const refreshAndSave = (autoSave: () => Promise<void>): void => {
-  refreshMainFuseControls();
-  if (readFormFuse() === null) {
-    sizeField()?.focus();
-    return;
-  }
-  void autoSave();
-};
+// The size field on screen: `renderUnit` hides the one for the other unit.
+const shownSizeField = (): HTMLElement | null => (
+  settingsMainFuseKvaSelect?.hidden === false ? settingsMainFuseKvaSelect : settingsMainFuseAmpsInput
+);
 
 /**
  * Switch Main fuse on as a tap on the switch does, so every listener on the form
@@ -251,18 +237,28 @@ export const turnOnMainFuse = (): void => {
   if (!settingsMainFuseEnabledInput) return;
   settingsMainFuseEnabledInput.selected = true;
   settingsMainFuseEnabledInput.dispatchEvent(new Event('change', { bubbles: true }));
-  const field = sizeField();
+  const field = shownSizeField();
   field?.scrollIntoView({ block: 'center' });
   field?.focus({ preventScroll: true });
 };
 
 export const bindMainFuseControls = (autoSave: () => Promise<void>): void => {
   bindMainFusePhaseSource();
-  const save = (): void => refreshAndSave(autoSave);
+  // Saved like the other limits: the moment the form holds a fuse PELS can use.
+  const save = (): void => {
+    refreshMainFuseControls();
+    if (readFormFuse() === null) {
+      shownSizeField()?.focus();
+      return;
+    }
+    void autoSave();
+  };
   settingsMainFuseEnabledInput?.addEventListener('change', save);
   settingsMainFuseSupplySelect?.addEventListener('change', () => {
     // The same subscription on the new supply; a size in amps keeps its number.
-    if (resolveUnit() === 'kva') renderKvaOptions(readSupply(), settingsMainFuseKvaSelect?.value ?? KVA_NOT_SET);
+    if (readMainFuseFormUnit() === 'kva') {
+      renderKvaOptions(readSupply(), settingsMainFuseKvaSelect?.value ?? KVA_NOT_SET);
+    }
     save();
   });
   settingsMainFuseAmpsInput?.addEventListener('input', refreshMainFuseControls);
@@ -280,7 +276,7 @@ export const bindMainFuseControls = (autoSave: () => Promise<void>): void => {
   });
   // The market lands after the first paint; it only picks the unit nobody chose.
   onSetupPathChange(() => {
-    if (storedUnit !== null) return;
+    if (readChosenMainFuseUnit() !== null) return;
     renderUnit(savedFuse);
     refreshMainFuseControls();
   });
@@ -303,7 +299,7 @@ export const syncMainFuseControls = (fuse: MainFuse, storedAmps: unknown): void 
 export const readMainFuseForm = (): MainFuse => {
   const fuse = readFormFuse();
   if (fuse !== null) return fuse;
-  throw new Error(resolveUnit() === 'kva'
+  throw new Error(readMainFuseFormUnit() === 'kva'
     ? 'Pick your subscribed power for the main fuse.'
     : 'Main fuse size must be between 6 and 250 A.');
 };

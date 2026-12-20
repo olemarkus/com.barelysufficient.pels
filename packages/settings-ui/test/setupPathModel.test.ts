@@ -22,6 +22,7 @@ const freshInstall: SetupPathFacts = {
   power: NEVER,
   hardCap: { state: 'unset', runningLimitKw: 10, periodMinutes: 60 },
   mainFuse: { kind: 'off' },
+  mainFuseUnit: 'amps',
   actionableDeviceCount: 0,
   unchosenBesideBatteryCount: 0,
   limitableDeviceCount: 0,
@@ -38,6 +39,7 @@ const configuredAndSimulating: SetupPathFacts = {
   power: { state: 'received' },
   hardCap: { state: 'saved', limitKw: 8, marginKw: 0.4, periodMinutes: 60 },
   mainFuse: { kind: 'off' },
+  mainFuseUnit: 'amps',
   actionableDeviceCount: 3,
   unchosenBesideBatteryCount: 0,
   limitableDeviceCount: 1,
@@ -54,6 +56,7 @@ const priceOnlyOwner: SetupPathFacts = {
   power: { state: 'received' },
   hardCap: { state: 'unset', runningLimitKw: 10, periodMinutes: 60 },
   mainFuse: { kind: 'off' },
+  mainFuseUnit: 'amps',
   actionableDeviceCount: 2,
   unchosenBesideBatteryCount: 0,
   limitableDeviceCount: 0,
@@ -309,12 +312,15 @@ describe('setup path', () => {
       expect(limits({ ...facts, market: { state: 'resolved', country } })).toBe('Main fuse 3×20 A');
     }
     expect(limits({ ...facts, mainFuse: { kind: 'on', supply: 'one_phase', amps: 25 } })).toBe('Main fuse 1×25 A');
-    // A French subscription reads in kVA, as Limits & safety takes it there.
+    // The size reads in the unit the owner entered it in, whatever the market.
     const subscription = { kind: 'on' as const, supply: 'one_phase' as const, amps: 9000 / 230 };
-    expect(limits({ ...facts, market: { state: 'resolved', country: 'FR' }, mainFuse: subscription }))
-      .toBe('Main fuse 9 kVA');
-    expect(limits({ ...facts, market: { state: 'resolved', country: 'SE' }, mainFuse: subscription }))
-      .toBe('Main fuse 1×39.1 A');
+    for (const country of ['FR', 'SE']) {
+      const market = { state: 'resolved' as const, country };
+      expect(limits({ ...facts, market, mainFuse: subscription, mainFuseUnit: 'kva' })).toBe('Main fuse 9 kVA');
+      expect(limits({ ...facts, market, mainFuse: subscription, mainFuseUnit: 'amps' })).toBe('Main fuse 1×39.1 A');
+    }
+    // A kVA form whose subscription was never picked names the fuse it still holds.
+    expect(limits({ ...facts, mainFuse: FUSE_3X20, mainFuseUnit: 'kva' })).toBe('Main fuse 3×20 A');
     expect(limits({ ...facts, market: { state: 'resolved', country: 'SE' }, mainFuse: { kind: 'off' } }))
       .toContain('Set your main fuse so PELS can keep charging and heating from tripping it.');
     expect(limits({ ...facts, hardCap: { state: 'grid', limitKw: 7, capacity: { state: 'off' } } }))

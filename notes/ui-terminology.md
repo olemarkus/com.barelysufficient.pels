@@ -60,7 +60,7 @@ limit does not render. The grid and main fuse variants are:
 - Budget page "Current limits" card: only the limits that are on. Peak demand target
   shows `Peak demand target`, `Safety margin` and the safe-pace row; Grid import limit
   shows a `Grid import limit N kW` row; Main fuse shows a `Main fuse` row with its size as
-  setup Review names it (`3×20 A`, or the subscription in kVA in France). `Power limits
+  setup Review names it (`3×20 A`, or the subscription in kVA when it was entered in kVA). `Power limits
   off` shows only when none of the three is on.
 
 The settings hint says PELS starts reducing flexible loads when current grid
@@ -2929,8 +2929,9 @@ settings. No tour-completed flag is persisted.
   `Peak demand target · 8 kW hourly average, 0.4 kW safety margin`. It shows the
   grid import limit first when enabled and names the running default until the
   owner confirms a target. With Main fuse on it names the fuse first, so it never
-  reads as a field of the limit after it, by its size as Limits & safety takes
-  it: `Main fuse 3×20 A, 7 kW grid import limit`, or `Main fuse 1×25 A` alone; a French subscription reads in kVA (`Main fuse 9 kVA`).
+  reads as a field of the limit after it, by its size in the unit the owner
+  entered it in on Limits & safety (kVA by default in France, amps elsewhere):
+  `Main fuse 3×20 A, 7 kW grid import limit`, or `Main fuse 1×25 A` alone; a subscription entered in kVA reads in kVA (`Main fuse 9 kVA`).
 - Ask about **measured hourly or 15-minute average grid import**, not whether
   the owner has a “capacity tariff”. Connection-capacity charges use that name
   too. `Grid import limit` stays a separate choice. Norway is not asked: every

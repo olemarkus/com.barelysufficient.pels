@@ -1,6 +1,6 @@
 import type { CapacityPeriodMinutes, MainFuse } from '../../../contracts/src/capacitySettings.ts';
 import type { SettingsUiHubMarketRead } from '../../../contracts/src/settingsUi/webApp.ts';
-import { formatMainFuseSize } from './mainFuseKva.ts';
+import { formatMainFuseSize, type MainFuseEntryUnit } from './mainFuseKva.ts';
 
 /**
  * The first-run setup path: what must be true before PELS manages a home's
@@ -87,6 +87,8 @@ export type SetupPathFacts = {
   hardCap: SetupHardCap;
   /** The saved fuse, or null until it is read. */
   mainFuse: MainFuse | null;
+  /** The unit the owner enters the fuse in (`resolveMainFuseFormUnit`), which names its size. */
+  mainFuseUnit: MainFuseEntryUnit;
   /**
    * Managed devices PELS can act on: every managed load, and a home battery
    * only while PELS can drive it. A battery PELS can only watch stays managed
@@ -201,7 +203,7 @@ const formatLimitsSummary = (hardCap: SetupHardCap): string => {
 // fact names it with them, by its size (`formatMainFuseSize`).
 const formatLimitsFact = (facts: SetupPathFacts): string => {
   if (facts.mainFuse?.kind !== 'on') return formatLimitsSummary(facts.hardCap);
-  const size = formatMainFuseSize(facts.mainFuse, facts.market);
+  const size = formatMainFuseSize(facts.mainFuse, facts.mainFuseUnit);
   // The fuse leads so it never reads as a field of the limit before it.
   return facts.hardCap.state === 'disabled'
     ? `Main fuse ${size}` : `Main fuse ${size}, ${formatLimitsSummary(facts.hardCap)}`;
@@ -244,8 +246,8 @@ const OPTIONAL_MAIN_FUSE_BESIDE_LIMIT = 'You can also set your main fuse so PELS
 // the contract subscribes, is the limit they think in. They get the same fuse
 // offer as everyone; each market says why measured peaks do not apply there,
 // and France adds that its contracts state the fuse as a subscribed power.
-type MainFuseMarketCopy = { tariff: string; fuseNote?: string };
-const MAIN_FUSE_MARKETS: Readonly<Record<string, MainFuseMarketCopy>> = {
+type ConnectionChargeCopy = { tariff: string; fuseNote?: string };
+const CONNECTION_CHARGE_COPY: Readonly<Record<string, ConnectionChargeCopy>> = {
   NL: {
     tariff: 'Dutch household grid charges depend on connection size, not measured peaks. '
       + 'You can turn off Peak demand target and still use prices and solar.',
@@ -261,21 +263,29 @@ const startsWithCapacityOff = (market: SettingsUiHubMarketRead): boolean => (
   market.state === 'resolved' && market.country !== 'NO' && market.country !== 'BE'
 );
 
-const mainFuseMarketCopy = (market: SettingsUiHubMarketRead): MainFuseMarketCopy | null => (
-  market.state === 'resolved' ? MAIN_FUSE_MARKETS[market.country] ?? null : null
+const connectionChargeCopy = (market: SettingsUiHubMarketRead): ConnectionChargeCopy | null => (
+  market.state === 'resolved' ? CONNECTION_CHARGE_COPY[market.country] ?? null : null
 );
 
-/** A market whose homes think in their connection or subscription, and are offered Main fuse. */
-export const isMainFuseMarket = (market: SettingsUiHubMarketRead): boolean => mainFuseMarketCopy(market) !== null;
+/**
+ * A market whose Limits step says household grid charges follow the connection
+ * or subscribed power, not measured peaks: the Netherlands and France. Main fuse
+ * is offered wherever Peak demand target starts off; this decides only that
+ * copy and what goes with it (the step opens on the Main fuse switch and offers
+ * turning Peak demand target off rather than keeping the running target).
+ */
+export const hasConnectionChargeCopy = (market: SettingsUiHubMarketRead): boolean => (
+  connectionChargeCopy(market) !== null
+);
 
-const withFuseNote = (offer: string, copy: MainFuseMarketCopy | null): string => (
+const withFuseNote = (offer: string, copy: ConnectionChargeCopy | null): string => (
   copy?.fuseNote === undefined ? offer : `${offer} ${copy.fuseNote}`
 );
 
 /** The lead of the optional Main fuse visit (`SetupPath.offersMainFuse`) for this market and path. */
 export const resolveOptionalMainFuseOffer = (market: SettingsUiHubMarketRead, path: SetupPath): string => {
   const lead = path.mainFuseOfferBesideLimit ? OPTIONAL_MAIN_FUSE_BESIDE_LIMIT : OPTIONAL_MAIN_FUSE_OFFER;
-  return withFuseNote(lead, mainFuseMarketCopy(market));
+  return withFuseNote(lead, connectionChargeCopy(market));
 };
 
 // What an unchosen cap adds after the running default. Every Norwegian household
@@ -286,7 +296,7 @@ export const resolveOptionalMainFuseOffer = (market: SettingsUiHubMarketRead, pa
 const resolveUnsetCapacityGuidance = (market: SettingsUiHubMarketRead): string | null => {
   if (market.state !== 'resolved') return MEASURED_PEAK_QUESTION;
   if (market.country === 'NO') return null;
-  const copy = mainFuseMarketCopy(market);
+  const copy = connectionChargeCopy(market);
   return copy ? `${withFuseNote(MAIN_FUSE_OFFER, copy)} ${copy.tariff}` : MEASURED_PEAK_QUESTION;
 };
 
@@ -300,7 +310,7 @@ const resolveHardCapDetail = (facts: SetupPathFacts): string => {
   }
   if (hardCap.state !== 'disabled' || facts.mainFuse?.kind === 'on') return formatLimitsFact(facts);
   // A fresh install outside Norway and Belgium has both limits off, so the offer belongs here too.
-  const copy = mainFuseMarketCopy(market);
+  const copy = connectionChargeCopy(market);
   if (copy) return `${formatLimitsSummary(hardCap)}. ${withFuseNote(MAIN_FUSE_OFFER, copy)}`;
   if (startsWithCapacityOff(market)) {
     return `${formatLimitsSummary(hardCap)}. ${MAIN_FUSE_OFFER} ${MEASURED_PEAK_OFFER}`;
@@ -402,7 +412,7 @@ export const resolveSetupSteps = (facts: SetupPathFacts): SetupPath => {
       status: devicesChosen && (!hardCapApplies || facts.hardCap.state !== 'unset') ? 'done' : 'later',
       title: 'Limits',
       detail: resolveLimitsStageDetail(facts),
-      target: isMainFuseMarket(facts.market)
+      target: hasConnectionChargeCopy(facts.market)
         ? { panel: 'limits', anchor: '#settings-main-fuse-enabled' }
         : { panel: 'limits' },
     },
@@ -441,7 +451,7 @@ const resolveMainFuseOffer = (
 ): Pick<SetupPath, 'offersMainFuse' | 'mainFuseOfferBesideLimit'> => {
   const offersMainFuse = startsWithCapacityOff(facts.market)
     && facts.simulating && facts.limitableDeviceCount > 0 && facts.mainFuse?.kind === 'off'
-    && !(facts.hardCap.state === 'unset' && isMainFuseMarket(facts.market));
+    && !(facts.hardCap.state === 'unset' && hasConnectionChargeCopy(facts.market));
   if (!offersMainFuse) return { offersMainFuse };
   return offersPeakHours(facts) || facts.hardCap.state !== 'disabled'
     ? { offersMainFuse, mainFuseOfferBesideLimit: true } : { offersMainFuse };

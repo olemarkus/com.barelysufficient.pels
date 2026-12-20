@@ -9,7 +9,7 @@ import { getHomeyTimezone } from './homey.ts';
 import { readPowerLimitFormSettings, readPowerLimitFormView } from './powerLimitControls.ts';
 import { peekMainFuseForm } from './mainFuseControls.ts';
 import { formatMainFuseSize } from './mainFuseKva.ts';
-import { readSetupMarket } from './setupPathFacts.ts';
+import { readMainFuseFormUnit } from './setupPathFacts.ts';
 import { planningPowerCeiling } from '../../../shared-domain/src/settings/powerLimits.ts';
 import { type CostDisplay } from './dailyBudgetCost.ts';
 import {
@@ -170,7 +170,7 @@ const resolveFormPlanningCeiling = (): PowerLimitCeiling | null => {
 const resolveAdjustMainFuse = (): BudgetAdjustMainFuse => {
   const fuse = peekMainFuseForm();
   if (fuse === null) return { kind: 'on', size: null };
-  return fuse.kind === 'off' ? fuse : { kind: 'on', size: formatMainFuseSize(fuse, readSetupMarket()) };
+  return fuse.kind === 'off' ? fuse : { kind: 'on', size: formatMainFuseSize(fuse, readMainFuseFormUnit()) };
 };
 
 const resolveAdjustLimits = (): Pick<

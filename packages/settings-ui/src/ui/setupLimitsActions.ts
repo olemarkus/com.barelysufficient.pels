@@ -7,7 +7,7 @@ import { settingsCapacityEnabledInput, settingsCapacityLimitInput } from './dom.
 import { formatHardCapKw } from './monthPeakHoldCopy.ts';
 import type { SetupJourneyStep } from './setupJourneyState.ts';
 import { readUnchosenSetupHardCap } from './setupPathFacts.ts';
-import { isMainFuseMarket, type SetupPath, type SetupStep } from './setupPathModel.ts';
+import { hasConnectionChargeCopy, type SetupPath, type SetupStep } from './setupPathModel.ts';
 import type { SetupHardCapChoice } from './views/SetupJourney.tsx';
 
 export const offersPeakHoursSetup = (path: SetupPath | null): boolean => (
@@ -27,7 +27,7 @@ const focusHardCap = (): void => {
 export const resolveHardCapHeaderChoice = (
   step: SetupJourneyStep, fact: SetupStep | undefined, market: SettingsUiHubMarketRead,
 ): SetupHardCapChoice | null => {
-  if (step !== 'hardCap' || (fact?.status !== 'next' && fact?.status !== 'later') || isMainFuseMarket(market)) {
+  if (step !== 'hardCap' || (fact?.status !== 'next' && fact?.status !== 'later') || hasConnectionChargeCopy(market)) {
     return null;
   }
   const hardCap = readUnchosenSetupHardCap();
