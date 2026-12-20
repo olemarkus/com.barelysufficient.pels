@@ -10,12 +10,22 @@ import type {
 } from '../../../contracts/src/capacitySettings.ts';
 import { capacityPeriodNoun } from './capacityPeriodCopy.ts';
 import { POWER_LIMIT_NAME } from '../../../shared-domain/src/powerLimitNames.ts';
-import { gridImportCeilingAxis } from '../../../shared-domain/src/settings/powerLimits.ts';
+import { formatGridImportTargetKw, gridImportCeilingAxis } from '../../../shared-domain/src/settings/powerLimits.ts';
 
 /** The setting that holds the whole-home grid import ceiling, as a label: `Main fuse` or `Grid import limit`. */
 export const formatGridImportCeilingName = (ceiling: ActiveGridImportCeiling): string => {
   const name = POWER_LIMIT_NAME[gridImportCeilingAxis(ceiling)];
   return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
+// When the grid target binds, the Power-now subline names the setting that sets
+// the ceiling (Grid import limit or Main fuse) and the level where PELS starts
+// acting. "Starts" keeps it conditional: it shows the threshold whether or not
+// import has reached it.
+export const formatGridImportSubline = (ceiling: GridImportCeiling, targetKw: number): string => {
+  const threshold = `PELS starts reducing loads near ${formatGridImportTargetKw(targetKw)}`;
+  return ceiling.kind === 'off'
+    ? threshold : `${formatGridImportCeilingName(ceiling)} ${ceiling.limitKw.toFixed(1)} kW · ${threshold}`;
 };
 
 // The pacing sources that put a safe-pace marker and source clause on the hero.

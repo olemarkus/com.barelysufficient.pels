@@ -8,7 +8,9 @@ import type {
 } from '../../../contracts/src/capacitySettings.ts';
 import { resolveGridImportCeiling } from '../../../shared-domain/src/settings/mainFuse.ts';
 import { usableCapacityKw } from '../../../shared-domain/src/capacityAllowance.ts';
-import { isValidGridImportLimitKw, gridImportTargetKw } from '../../../shared-domain/src/settings/powerLimits.ts';
+import {
+  formatGridImportTargetKw, gridImportTargetKw, isValidGridImportLimitKw,
+} from '../../../shared-domain/src/settings/powerLimits.ts';
 import {
   settingsGridImportEnabledInput,
   settingsGridImportLimitInput,
@@ -165,7 +167,7 @@ export const refreshPowerLimitControls = (): void => {
   settingsGridImportHint.classList.toggle('field__hint--alert', rejected);
   const promptText = rejected ? GRID_IMPORT_LIMIT_REJECTED : GRID_IMPORT_LIMIT_PROMPT;
   settingsGridImportHint.textContent = valid
-    ? `PELS starts reducing loads near ${gridImportTargetKw(limit).toFixed(2)} kW.`
+    ? `PELS starts reducing loads near ${formatGridImportTargetKw(gridImportTargetKw(limit))}.`
     : promptText;
 };
 

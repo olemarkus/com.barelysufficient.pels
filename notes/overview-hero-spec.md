@@ -148,7 +148,8 @@ touch. Above safe pace it rides inside the existing parenthetical rather than
 adding a second separator, which pushed the line to three rows at 320 px.
 
 Two more sublines cover the other sources. When the grid target binds:
-`Grid import limit 11.0 kW · PELS starts reducing loads near 10.45 kW`. With no
+`Grid import limit 11.0 kW · PELS starts reducing loads near 10.4 kW` (the target
+rounded down to 0.1 kW, as the Main fuse hint and device lines name it). With no
 limit on: `Power limits off`. There is deliberately NO above-hard-cap subline:
 instantaneous kW above the cap is not a breach, so the subline only ever compares
 against the safe pace or the grid import limit, the one instantaneous limit.

@@ -53,6 +53,21 @@ export const isValidGridImportLimitKw = (value: unknown): value is number => (
 /** Automatic live-control margin; independent of the capacity-period safety margin. */
 export const gridImportTargetKw = (limitKw: number): number => limitKw * 0.95;
 
+/**
+ * A safety figure rounded down to `decimals`, so it never reads above what PELS
+ * holds. The epsilon keeps an exact figure such as 3.8 from flooring to 3.79.
+ */
+export const floorSafetyKw = (kw: number, decimals: number): number => {
+  const scale = 10 ** decimals;
+  return Math.floor(kw * scale + 1e-6) / scale;
+};
+
+/**
+ * Where PELS starts reducing loads under the Grid import limit or Main fuse, as
+ * every sentence names it: one decimal, rounded down (`floorSafetyKw`).
+ */
+export const formatGridImportTargetKw = (kw: number): string => `${floorSafetyKw(kw, 1).toFixed(1)} kW`;
+
 /** The whole-home grid import ceiling, kW; `null` while it is off. */
 export const gridImportCeilingKw = (ceiling: GridImportCeiling): number | null => (
   ceiling.kind === 'on' ? ceiling.limitKw : null

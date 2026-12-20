@@ -385,7 +385,7 @@ describe('Redesign plan UI', () => {
         ],
       });
       expect((document.querySelector('.plan-hero .plan-hero__subline:not(.plan-hero__subline--muted)') as HTMLElement | null)
-        ?.textContent?.trim()).toBe('Grid import limit 4.0 kW · PELS starts reducing loads near 3.80 kW');
+        ?.textContent?.trim()).toBe('Grid import limit 4.0 kW · PELS starts reducing loads near 3.8 kW');
       const decision = (document.querySelector('.plan-hero__decision') as HTMLElement | null)?.textContent?.trim();
       expect(decision?.startsWith('Grid import is high.')).toBe(true);
       expect(decision).toContain('Turn off other appliances to stay under your limit.');

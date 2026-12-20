@@ -5,7 +5,9 @@ import {
   resolveUsableCapacityKw,
 } from '../../lib/power/capacityModel';
 import { resolveDeferredObjectivePowerLimit } from '../../lib/objectives/deferredObjectives/policyHorizon';
-import { configuredPowerCeiling } from '../../packages/shared-domain/src/settings/powerLimits';
+import {
+  configuredPowerCeiling, formatGridImportTargetKw, gridImportTargetKw,
+} from '../../packages/shared-domain/src/settings/powerLimits';
 import { capacityOnlyPowerLimits, powerLimits } from '../helpers/powerLimitSettings';
 
 // The power owner resolves one house ceiling from the enabled limits, so planning
@@ -96,5 +98,17 @@ describe('smart-task horizon power limit', () => {
   it('keeps the whole ladder in a home with solar production, where export can make room', () => {
     expect(resolveDeferredObjectivePowerLimit(powerLimits({ enabled: false, limitKw: 10, marginKw: 0.2 }, 1.5), true))
       .toEqual({ kind: 'limited', admissionCeilingKw: null });
+  });
+});
+
+// Every sentence that says where PELS starts reducing loads under the Grid import
+// limit or Main fuse uses this figure: the Overview subline, the Limits hints and
+// a last-resort device's line.
+describe('where PELS starts reducing loads under the grid ceiling', () => {
+  it('reads one decimal, rounded down so it never reads above what PELS holds', () => {
+    expect(formatGridImportTargetKw(gridImportTargetKw(13.8))).toBe('13.1 kW');
+    expect(formatGridImportTargetKw(13.17)).toBe('13.1 kW');
+    expect(formatGridImportTargetKw(gridImportTargetKw(11))).toBe('10.4 kW');
+    expect(formatGridImportTargetKw(gridImportTargetKw(4))).toBe('3.8 kW');
   });
 });
