@@ -4,7 +4,7 @@ import { createContinuousBatteryPlanSource, type ContinuousBatteryHorizonSources
 import { ManagedLoadForecaster } from '../../lib/loadForecast/managedLoadForecast';
 import { DeviceHourlyEnergyHistory } from '../../lib/power/deviceHourlyEnergy';
 import type { DeviceHourlyEnergySource } from '../../lib/ports/deviceHourlyEnergy';
-import type { EvChargeEnergySource } from '../../lib/ports/evChargeEnergy';
+import type { EvChargeRead } from '../../lib/ports/evChargeEnergy';
 import type { SurplusOnlyLoad, SurplusOnlyLoadSource } from '../../lib/ports/managedLoadForecast';
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
 import type { BatteryControlOwner, BatteryLeverRead } from '../../lib/ports/batteryControlOwner';
@@ -21,6 +21,7 @@ import { ObjectiveTaskReservationSource } from '../../lib/objectives/deferredObj
 import { buildObjectiveSignatureForEntry } from '../../lib/objectives/deferredObjectives/activePlanSignature';
 import type { ObjectiveDeviceSource } from '../../lib/objectives/types';
 import { partialDouble } from '../helpers/partialDouble';
+import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { noDeviceExclusion } from '../helpers/deferredObjectiveWiringFixtures';
 
@@ -45,13 +46,16 @@ const taskPowerLimits: ScheduledPowerLimits = { limitKw: 5, marginKw: 0, periodM
 
 type ScenarioOverrides = Partial<ContinuousBatteryHorizonSources> & {
   getActiveTasks?: () => RecordedDevicePlans;
-  /** The forecast's per-device history, devices that run only on solar surplus and EV charge sizing. */
+  /** The forecast's per-device history and the devices that run only on solar surplus. */
   history?: DeviceHourlyEnergySource;
   surplusOnly?: SurplusOnlyLoadSource;
-  evCharge?: EvChargeEnergySource;
+  /** Called on each read of the Smart task reservations. */
+  onTaskRead?: () => void;
 };
 
-const sources = ({ history, surplusOnly, evCharge, ...overrides }: ScenarioOverrides = {}): ContinuousBatteryHorizonSources => {
+const UTC_DAY_MS = 24 * HOUR_MS;
+
+const sources = ({ history, surplusOnly, onTaskRead, ...overrides }: ScenarioOverrides = {}): ContinuousBatteryHorizonSources => {
   const taskReservations = new ObjectiveTaskReservationSource({
     ...taskSourceDefaults,
     getChargingPhaseEnvelopes: () => new Map(),
@@ -81,12 +85,13 @@ const sources = ({ history, surplusOnly, evCharge, ...overrides }: ScenarioOverr
       periods: [{ startsAt: new Date(NOW).toISOString(), durationMinutes: 60, importPrice: 0.2, level: 'normal' }],
     }),
     getPlanningCeiling: () => ({ fingerprint: undefined, transitions: () => [], at: () => 5 }),
-    taskReservations,
     managedLoad: new ManagedLoadForecaster(
-      history ?? { read: () => ({ kind: 'insufficient_history' }) },
-      taskReservations,
+      history ?? {
+        read: () => ({ kind: 'insufficient_history' }),
+        dayStartAt: (atMs) => Math.floor(atMs / UTC_DAY_MS) * UTC_DAY_MS,
+      },
+      { read: (nowMs, deviceIds) => { onTaskRead?.(); return taskReservations.read(nowMs, deviceIds); } },
       surplusOnly ?? { read: () => new Map() },
-      evCharge ?? { energyKWh: () => { throw new Error('No car charges here'); } },
     ),
     solarScope: { mainDevices: () => [], allDevices: () => [] },
     getSolarForecast: () => ({ forecast: () => [] }),
@@ -287,6 +292,23 @@ describe('continuous battery horizon projection', () => {
     expect(result.horizon.periods[0].otherManagedDemandKWh).toBe(0.5);
     expect(result.horizon.periods[0].maxChargeKW).toBe(0);
     expect(result.horizon.periods[0].gridImportLimitKW).toBe(5);
+  });
+
+  it('reads the Smart task reservations once for the horizons of every battery at an instant', () => {
+    let taskReads = 0;
+    const base = sources();
+    const second = partialDouble<DeviceSurfaces>({
+      id: 'battery-2', managed: true, available: true, isBatteryOrSolar: true,
+      batteryLevel: { percent: 40, observedAtMs: NOW }, batteryPower: { signedW: 0, observedAtMs: NOW },
+    });
+    const source = createContinuousBatteryPlanSource(sources({
+      getDevices: () => [...base.getDevices(), second],
+      getActiveTasks: () => ({ version: 2, plansByDeviceId: { ev: task(0.5, NOW + HOUR_MS / 4, NOW + HOUR_MS / 2) } }),
+      onTaskRead: () => { taskReads += 1; },
+    }));
+    const reads = source.readHorizons(NOW, [{ deviceId: 'battery', config }, { deviceId: 'battery-2', config }]);
+    expect([...reads.values()].map(read => read.kind)).toEqual(['ready', 'ready']);
+    expect(taskReads).toBe(1);
   });
 
   it('waits for a legacy booking without exact reservation evidence', () => {
@@ -490,13 +512,15 @@ describe('continuous battery horizon projection', () => {
         return [new Date(startMs).toISOString(), kWhAt(new Date(startMs).getUTCHours(), Math.floor(index / 24))];
       }),
     );
-    const historyOf = (deviceBuckets: Record<string, Record<string, number>>) => new DeviceHourlyEnergyHistory({
+    const historyOf = (
+      deviceBuckets: Record<string, Record<string, number>>, timeZone = 'UTC',
+    ) => new DeviceHourlyEnergyHistory({
       getState: () => ({ deviceBuckets }), getHistoryRevision: () => 0, isHistoryRead: () => true,
-    }, () => 'UTC');
+    }, () => timeZone);
     const surplusOnlyOf = (loads: Record<string, SurplusOnlyLoad>): SurplusOnlyLoadSource => ({
       read: (deviceIds) => new Map(Object.entries(loads).filter(([id]) => deviceIds.has(id))),
     });
-    const dailyHistory = (drawKW: number): SurplusOnlyLoad => ({ drawKW, fill: { kind: 'daily_history' } });
+    const dailyHistory = (drawKW: number): SurplusOnlyLoad => ({ kind: 'daily_history', drawKW });
     const load = (id: string, measuredPowerKw = 0) => partialDouble<DeviceSurfaces>({
       id, managed: true, isBatteryOrSolar: false, measuredPowerKw,
     });
@@ -601,42 +625,44 @@ describe('continuous battery horizon projection', () => {
     });
 
     describe('an EV charger on solar surplus', () => {
-      const charge = { carId: 'car-1', associatedCarId: 'car-1', levelPercent: 60, stopPercent: 80 };
-      const charger = (fill: SurplusOnlyLoad['fill'], drawKW = 3) => {
+      const charger = (charge: EvChargeRead, drawKW = 3) => {
         const base = sources();
-        const sized: string[] = [];
-        return {
-          sized,
-          demand: demandAt(solarScenario(sunny, {
-            getDevices: () => [...base.getDevices(), load('charger')],
-            getPrioritiesForDevices: () => ({ getPriority: (deviceId) => (deviceId === 'charger' ? 1 : 2) }),
-            // The charger's history has it charging 3 kWh at every sunny hour: 12 kWh a day.
-            history: historyOf({ charger: hourlyHistory((hour) => (hour >= 10 && hour < 14 ? 3 : 0)) }),
-            surplusOnly: surplusOnlyOf({ charger: { drawKW, fill } }),
-            // 20 % of a car charged at 0.25 kWh per percent.
-            evCharge: { energyKWh: (chargerId, range) => {
-              sized.push(`${chargerId} ${range.levelPercent}-${range.stopPercent}`);
-              return (range.stopPercent - range.levelPercent) * 0.25;
-            } },
-          }), 9, 15),
-        };
+        let reads = 0;
+        const demand = demandAt(solarScenario(sunny, {
+          getDevices: () => [...base.getDevices(), load('charger')],
+          getPrioritiesForDevices: () => ({ getPriority: (deviceId) => (deviceId === 'charger' ? 1 : 2) }),
+          // The charger's history has it charging 3 kWh at every sunny hour: 12 kWh a day.
+          history: historyOf({ charger: hourlyHistory((hour) => (hour >= 10 && hour < 14 ? 3 : 0)) }),
+          surplusOnly: surplusOnlyOf({
+            charger: { kind: 'car', drawKW, charge: { read: () => { reads += 1; return charge; } } },
+          }),
+        }), 9, 15);
+        return { demand, reads };
       };
 
-      it('charges the car from its level to its stop level once over the horizon', () => {
-        const { demand, sized } = charger({ kind: 'car_charge', charge });
-        expect(demand).toEqual([0, 3, 2, 0, 0, 0]);
-        expect(sized).toEqual(['charger 60-80']);
+      it('charges the car to its stop once over the horizon', () => {
+        // The objective owner sizes 5 kWh from the car's level to its stop.
+        expect(charger({ kind: 'toward_stop', energyKWh: 5 })).toEqual({ demand: [0, 3, 2, 0, 0, 0], reads: 1 });
       });
 
-      it('falls back to its daily history without a known stop level, and takes nothing with no car plugged in', () => {
-        expect(charger({ kind: 'daily_history' }).demand).toEqual([0, 3, 3, 3, 3, 0]);
-        expect(charger({ kind: 'daily_history' }, 0).demand).toEqual([0, 0, 0, 0, 0, 0]);
+      it('falls back to its daily history without a known stop', () => {
+        expect(charger({ kind: 'no_stop' }).demand).toEqual([0, 3, 3, 3, 3, 0]);
+      });
+
+      it('takes nothing with no car plugged in', () => {
+        const base = sources();
+        expect(demandAt(solarScenario(sunny, {
+          getDevices: () => [...base.getDevices(), load('charger')],
+          getPrioritiesForDevices: () => ({ getPriority: (deviceId) => (deviceId === 'charger' ? 1 : 2) }),
+          history: historyOf({}),
+          surplusOnly: surplusOnlyOf({ charger: dailyHistory(0) }),
+        }), 9, 15)).toEqual([0, 0, 0, 0, 0, 0]);
       });
     });
 
     it('shares quarter-hour spans in Modes order, each taker within its budget and from its deadline on', () => {
-      // 15-minute prices. The dryer's Smart task books 1 kWh at 10:00-10:30 and is due 10:40;
-      // the pump drew 1 kWh at 10:00 every day: a 1 kWh day.
+      // 15-minute prices. The dryer's Smart task books 1 kWh at 10:00-10:30 and is due 10:40, which
+      // cuts its quarter; the dryer has no learned day. The pump drew 1 kWh at 10:00 and 11:00: a 2 kWh day.
       const base = sources();
       const quarterPrices = (): ReturnType<ContinuousBatteryHorizonSources['getPriceTimeline']> => ({
         state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
@@ -656,24 +682,91 @@ describe('continuous battery horizon projection', () => {
               deviceId: 'dryer', deadlineMs: NOW + 10 * HOUR_MS + 40 * 60_000,
             }),
           } }),
-          history: historyOf({ pump: hourlyHistory((hour) => (hour === 10 ? 1 : 0)) }),
+          history: historyOf({ pump: hourlyHistory((hour) => (hour === 10 || hour === 11 ? 1 : 0)) }),
           surplusOnly: surplusOnlyOf({ dryer: dailyHistory(3), pump: dailyHistory(2) }),
         }));
-        // Admission cuts a quarter, so each quarter is the sum of its periods.
-        return [0, 1, 2, 3, 4].map((quarter) => {
+        // Each quarter is the sum of its periods.
+        return Array.from({ length: 6 }, (_, quarter) => {
           const startMs = NOW + 10 * HOUR_MS + quarter * HOUR_MS / 4;
-          return periods.filter(period => period.startsAtMs >= startMs && period.startsAtMs < startMs + HOUR_MS / 4)
-            .reduce((total, period) => total + period.otherManagedDemandKWh, 0);
+          return Number(periods.filter(period => period.startsAtMs >= startMs && period.startsAtMs < startMs + HOUR_MS / 4)
+            .reduce((total, period) => total + period.otherManagedDemandKWh, 0).toFixed(9));
         });
       };
-      // 3.5 kW of sun over the background. Until 10:30 the booking takes 2 kW of it and the pump 1.5 kW.
-      // 10:30-10:45: the dryer takes 3 kW for the third of it after 10:40; the pump only the 0.25 kWh
-      // left of its day. From 10:45 the dryer takes 3 kW and the pump nothing.
-      const dryerFirst = quarters(['dryer', 'pump']);
-      expect(dryerFirst.map(kWh => Number(kWh.toFixed(9)))).toEqual([0.875, 0.875, 0.5, 0.75, 0.75]);
-      // The pump first: its last 0.25 kWh, then the dryer 2.5 kW of what is left, for a third of the quarter.
-      const pumpFirst = quarters(['pump', 'dryer']);
-      expect(pumpFirst.map(kWh => Number(kWh.toFixed(9)))).toEqual([0.875, 0.875, Number((0.25 + 2.5 / 3 * 0.25).toFixed(9)), 0.75, 0.75]);
+      // 3.5 kW of sun over the background. Until 10:30 the booking takes 2 kW of it and the pump 1.5 kW;
+      // until 10:40 the pump takes 2 kW. From 10:40 both take, 3.5 kW between them, until the pump's day is spent.
+      // The dryer first: it takes 3 kW and the pump the 0.5 kW left, so the pump lasts past 11:30.
+      expect(quarters(['dryer', 'pump'])).toEqual([0.875, 0.875, 0.625, 0.875, 0.875, 0.875]);
+      // The pump first: it takes 2 kW and spends its day by 11:15; then the dryer takes its 3 kW alone.
+      expect(quarters(['pump', 'dryer'])).toEqual([0.875, 0.875, 0.625, 0.875, 0.875, 0.75]);
+    });
+
+    it('resets a daily budget at each local midnight, also on a day of 25 hours', () => {
+      // Oslo, the Sunday summer time ends: local midnight is 22:00 UTC before it and 23:00 UTC after.
+      const now = Date.parse('2026-10-25T08:00:00Z');
+      const localHour = (atMs: number) => getZonedParts(new Date(atMs), 'Europe/Oslo').hour;
+      // The pump draws 1 kWh at 01:00 and at 12:00 local time: a 2 kWh day. It drew today's 01:00 kWh
+      // at 23:00 UTC yesterday, so today has 1 kWh left; a UTC day would still have 2.
+      const pumpHours = Object.fromEntries(Array.from({ length: 14 * 24 }, (_, index) => {
+        const startMs = now - 14 * 24 * HOUR_MS + index * HOUR_MS;
+        return [new Date(startMs).toISOString(), localHour(startMs) === 1 || localHour(startMs) === 12 ? 1 : 0];
+      }));
+      // Sun from 09:00 to 13:00 UTC both days, and at 22:00 UTC: still the 25th in Oslo.
+      const sunAt = (hourStartMs: number) => (
+        [9, 10, 11, 12].includes(new Date(hourStartMs).getUTCHours())
+          || hourStartMs === Date.parse('2026-10-25T22:00:00Z') ? 4 : 0
+      );
+      const base = sources();
+      const periods = periodsOf({
+        ...solarScenario(() => 0, {
+          getNowMs: () => now,
+          getDevices: () => [...base.getDevices(), load('pump')],
+          getPrioritiesForDevices: () => ({ getPriority: (deviceId) => (deviceId === 'pump' ? 1 : 2) }),
+          history: historyOf({ pump: pumpHours }, 'Europe/Oslo'),
+          surplusOnly: surplusOnlyOf({ pump: dailyHistory(2) }),
+        }),
+        getSolarForecast: () => ({ forecast: starts => starts.map(hourStartMs => ({
+          hourStartMs, generationKwh: sunAt(hourStartMs),
+        })) }),
+        getPriceTimeline: () => ({
+          state: 'ready', priceUnit: 'EUR/kWh', hasExportPrice: false,
+          lines: { average: 0.2, cheapAtOrBelow: 0.1, expensiveFrom: 0.3 },
+          periods: Array.from({ length: 30 }, (_, hour) => ({
+            startsAt: new Date(now + hour * HOUR_MS).toISOString(), durationMinutes: 60, importPrice: 0.2,
+            level: 'normal' as const,
+          })),
+        }),
+      });
+      const demandFrom = (startsAt: string, hours: number) => {
+        const index = periods.findIndex(period => period.startsAtMs === Date.parse(startsAt));
+        return periods.slice(index, index + hours).map(period => period.otherManagedDemandKWh);
+      };
+      expect(demandFrom('2026-10-25T09:00:00Z', 4)).toEqual([1, 0, 0, 0]);
+      expect(demandFrom('2026-10-25T22:00:00Z', 1)).toEqual([0]);
+      expect(demandFrom('2026-10-26T09:00:00Z', 4)).toEqual([2, 0, 0, 0]);
+    });
+
+    it('starts both of two competing takers on new budgets at midnight', () => {
+      // The pump (2 kW, a 2 kWh day) ranks above the heater (3 kW, a 3 kWh day). Synthetic sun from
+      // 22:00 to 02:00 UTC leaves 3.5 kW over the background.
+      const sunFrom = Date.parse('2026-10-27T22:00:00Z');
+      const base = sources();
+      const periods = periodsOf({
+        ...solarScenario(() => 0, {
+          getDevices: () => [...base.getDevices(), load('pump'), load('heater')],
+          getPrioritiesForDevices: () => ({ getPriority: (deviceId) => ['pump', 'heater', 'battery'].indexOf(deviceId) }),
+          history: historyOf({
+            pump: hourlyHistory((hour) => (hour === 5 || hour === 6 ? 1 : 0)),
+            heater: hourlyHistory((hour) => (hour === 5 || hour === 6 ? 1.5 : 0)),
+          }),
+          surplusOnly: surplusOnlyOf({ pump: dailyHistory(2), heater: dailyHistory(3) }),
+        }, 27),
+        getSolarForecast: () => ({ forecast: starts => starts.map(hourStartMs => ({
+          hourStartMs, generationKwh: hourStartMs >= sunFrom && hourStartMs < sunFrom + 4 * HOUR_MS ? 4 : 0,
+        })) }),
+      });
+      // 22:00: the pump its 2 kWh, the heater the 1.5 left. 23:00: the heater the rest of its day.
+      // Midnight starts both again.
+      expect(periods.slice(22, 26).map(period => period.otherManagedDemandKWh)).toEqual([3.5, 1.5, 3.5, 1.5]);
     });
 
     it('counts a taker ranked between two batteries as below the top one', () => {
@@ -781,20 +874,14 @@ describe('continuous battery horizon projection', () => {
     };
     const unreadable: DeviceHourlyEnergySource = {
       read: (deviceId, nowMs) => (deviceId === 'load0' ? pinnedHistory.read(deviceId, nowMs) : { kind: 'unavailable' }),
+      dayStartAt: (atMs) => pinnedHistory.dayStartAt(atMs),
     };
 
     it.each([
       ['a planning ceiling', true, pinnedHistory], ['no planning ceiling', false, pinnedHistory],
       ['unreadable history', true, unreadable],
     ] as const)('plans as before with %s', (_name, ceiling, history) => {
-      const periods = pinned(ceiling, history);
-      const want = ceiling ? expected.ceiling : expected.noCeiling;
-      expect(periods.map(period => Object.keys(period))).toEqual(want.map(period => Object.keys(period)));
-      periods.forEach((period, index) => {
-        for (const [key, value] of Object.entries(want[index] ?? {})) {
-          expect(period[key as keyof typeof period], `${index} ${key}`).toBeCloseTo(value, 12);
-        }
-      });
+      expect(pinned(ceiling, history)).toEqual(ceiling ? expected.ceiling : expected.noCeiling);
     });
   });
 

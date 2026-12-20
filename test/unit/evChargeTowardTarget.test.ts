@@ -5,9 +5,11 @@ import {
 } from '../../lib/objectives/deferredObjectives/diagnosticProgress';
 import { resolveProgressEnergy } from '../../lib/objectives/deferredObjectives/diagnosticFields';
 import { resolveEvChargeTowardTarget } from '../../lib/objectives/deferredObjectives/evChargeTowardTarget';
+import { ChargerTargetEvCharge } from '../../lib/objectives/deferredObjectives/chargerTargetEvCharge';
 import type {
   DeviceObjectiveProfile,
   ObjectiveDeviceInput,
+  ObjectiveDeviceSource,
   ObjectiveProfileStat,
   ObjectiveStateOfCharge,
 } from '../../lib/objectives/types';
@@ -84,5 +86,56 @@ describe('resolveEvChargeTowardTarget', () => {
       const { reasonCode } = resolveObjectiveProgress(task, device, () => 0);
       expect(resolveEvChargeTowardTarget({}, device, 80, 'soft')).toMatchObject({ reasonCode });
     }
+  });
+});
+
+describe('ChargerTargetEvCharge', () => {
+  const chargerSource = (level: Level): ObjectiveDeviceSource & Pick<ObjectiveDeviceInput, 'currentDrawKw'> => ({
+    id: CHARGER,
+    name: 'Charger',
+    isEvCharger: true,
+    deviceType: 'onoff',
+    currentDrawKw: 0,
+    expectedPowerKw: 7,
+    expectedPowerSource: 'manual',
+    control: { managed: true, commandAuthority: true },
+    objectiveSessionInactive: false,
+    waitingForCarAssociation: false,
+    stateOfCharge: { level },
+    associatedCar: { carId: CAR },
+  });
+  // 64 kWh usable over 90 % AC efficiency: 64 / 90 kWh per percent.
+  const PER_PERCENT = 64 / 90;
+  const evCharge = new ChargerTargetEvCharge({
+    getPowerTracker: () => ({}),
+    getThermalDirection: () => 'heating',
+    evSmartTaskSettings: (id) => (id === CAR ? { usableBatteryKWh: 64 } : undefined),
+    getChargingPhaseControl: () => ({ kind: 'unsupported' }),
+  });
+  const read = (level: Level, chargerTargetPercent: number | undefined) => (
+    evCharge.towardChargerTarget(chargerSource(level), chargerTargetPercent).read()
+  );
+  const towardStop = (percent: number) => ({ kind: 'toward_stop', energyKWh: expect.closeTo(percent * PER_PERCENT, 9) });
+
+  it('stops at the lower of the charger\'s target and the car\'s limit, sized by the linked car', () => {
+    expect(read(known(40, 70), 80)).toEqual(towardStop(30));
+    expect(read(known(40, 90), 80)).toEqual(towardStop(40));
+    expect(read(known(40), 80)).toEqual(towardStop(40));
+  });
+
+  it('reads a 100 % target, like no target, as the car\'s own limit', () => {
+    expect(read(known(40, 70), 100)).toEqual(towardStop(30));
+    expect(read(known(40, 70), undefined)).toEqual(towardStop(30));
+    expect(read(known(40, 100), 100)).toEqual(towardStop(60));
+  });
+
+  it('knows no stop with a 100 % target or none and no limit from the car, or no usable level', () => {
+    expect(read(known(40), 100)).toEqual({ kind: 'no_stop' });
+    expect(read(known(40), undefined)).toEqual({ kind: 'no_stop' });
+    expect(read({ kind: 'unavailable', reasonCode: 'not_connected' }, 80)).toEqual({ kind: 'no_stop' });
+  });
+
+  it('has nothing left to take once the car is at its stop', () => {
+    expect(read(known(75, 70), 80)).toEqual({ kind: 'toward_stop', energyKWh: 0 });
   });
 });

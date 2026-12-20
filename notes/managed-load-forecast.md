@@ -5,7 +5,8 @@ continuous battery plan's horizon. Code: `lib/loadForecast/`, the ports
 `lib/ports/managedLoadForecast.ts`, `lib/ports/deviceHourlyEnergy.ts` and
 `lib/ports/evChargeEnergy.ts`, the history read `lib/power/deviceHourlyEnergy.ts`,
 the surplus-only read `lib/planInput/surplusOnlyLoads.ts`, the EV charge sizing
-`lib/objectives/deferredObjectives/evChargeEnergy.ts`, and the consumer
+`lib/objectives/deferredObjectives/evChargeTowardTarget.ts` (through
+`chargerTargetEvCharge.ts`), and the consumer
 `lib/battery/continuousBatteryHorizon.ts`. Sibling note:
 `notes/continuous-battery-plan.md`.
 
@@ -30,8 +31,10 @@ counting on solar and import room the heater will use.
   budget. The battery horizon owns how each hour's solar is shared among the
   background, that demand, the surplus takers and the battery. The battery adds
   no booked energy itself and hands the forecast no solar figure, rank or task
-  deadline. It still reads task admission, the import room a booking holds,
-  which is a power reservation and not demand.
+  deadline. It reads no task source: the forecast reads `TaskReservationSource`
+  once per horizon read and hands the battery, with the forecast, the task
+  admission it read, the import room a booking holds, which is a power
+  reservation and not demand.
 - `lib/loadForecast/` reads other domains only through ports wired in
   `setup/`, and imports only `lib/ports`, `lib/utils`, `lib/logging`,
   `packages/contracts` and `packages/shared-domain`
@@ -96,9 +99,10 @@ the forecast counts it once.
 
 #### Where the mean is computed
 
-The power owner resolves the history to a per-device result: `learned` with a
-mean kWh and an observed-hour count per local hour, `insufficient_history`, or
-`unavailable`. The bucket semantics stay with their owner: keys are UTC hour
+The power owner resolves the history to a per-device result: `learned_hours`
+with a mean kWh and an observed-hour count per local hour, `learned_day` when
+every local hour has enough history (the same hours, and the day's energy below),
+`insufficient_history`, or `unavailable`. The bucket semantics stay with their owner: keys are UTC hour
 starts, the hour still running and hours past retention never count, a key
 exists for every hour the device was metered in (0 kWh included) and none for an
 hour it was not, and whether the stored history has been read at all. The
@@ -122,15 +126,18 @@ each UTC hour is resolved once for all devices.
 
 #### Energy and room
 
-The forecast exposes two figures per span. `energyKWh` is the fixed demand's
-energy, Smart task bookings included, and with what the surplus takers take it
-is the period's `otherManagedDemandKWh`. `drawKW` is the draw that occupies
-import room, and is subtracted from the planning ceiling in `chargeRoomKW`, the
-physical room left for battery charging. Bookings are not in `drawKW`: the room
-a booking occupies is its admission reservation, which the battery reads from
-`TaskReservationSource` and subtracts on its own. The extra background the
-battery may plan for above the median price fits after both, and after any
-booked energy its admission does not hold room for.
+The forecast states the fixed demand of each span in two parts
+(`ManagedSpanLoad`), and the battery computes neither back from the other.
+`drawKW` is the draw of the loads outside Smart task bookings, which occupies
+import room and is subtracted from the planning ceiling in `chargeRoomKW`, the
+physical room left for battery charging. `bookedKWh` is the energy Smart task
+bookings put in the span. With what the surplus takers take added to the draw,
+`drawKW` over the span plus `bookedKWh` is the period's `otherManagedDemandKWh`.
+The room a booking occupies is its admission reservation, which the battery
+subtracts on its own. The extra background the battery may plan for above the
+median price fits after both, and after any booked energy its admission does not
+hold room for. The forecast also names the instants where its spans must be cut
+(`cutsAtMs`): each booking's bounds and each task's deadline.
 
 Every other term in that room is an hourly mean (background `meanKWh`, hourly
 solar kWh), so a later span subtracts the expected mean draw. Every span in the
@@ -196,27 +203,39 @@ order across the horizon, each once. What the device draws before it starts
 taking spends from its budget first: its own Smart task bookings, and its
 measured draw in the hour containing now.
 
-- A car on a surplus-only charger whose charge level is known stops at the
-  charger's own charge target (`ev_charge_target_settings`) when one is set, and
-  at the charge limit its Homey app reports otherwise. A limit inferred from
-  where the car stopped before is not used, as a Smart task does not plan from
-  one. Its budget is one for the whole horizon: the energy from its level now to
-  the stop level, less the rest of the hour containing now at its measured draw,
-  sized as a Smart task sizes an EV task (`EvChargeEnergySource`: the configured
-  battery capacity of the car linked to the charger, else of the charger, the
-  learned rate ladder, or the bootstrap rate), at the expected rate without a
-  Smart task's planning buffer. With no car plugged in its draw is 0, so it
-  takes nothing.
-- Every other surplus taker, and a car without a known level or without a stop
-  level, has a budget per local day: its mean daily energy from its own hourly
+- A car on a surplus-only charger stops where a Smart task's car stops (OWNER
+  2026-12-20): at the lower of the charger's own charge target
+  (`ev_charge_target_settings`) and the charge limit the car's Homey app
+  reports, when both are known, and at the one that is known otherwise. A
+  target of 100 % is the car's own limit, as the charger's hold reads it, so
+  with no limit reported it knows no stop. A limit inferred from where the car
+  stopped before is not used, as a Smart task does not plan from one. Smart
+  tasks and the forecast share one answer, `resolveEvChargeTowardTarget` in
+  `lib/objectives/deferredObjectives/evChargeTowardTarget.ts`: the stop, and the
+  energy from the car's level now to it, from the same Smart task device input
+  (the configured battery capacity of the car linked to the charger, else of the
+  charger, the learned rate ladder, or the bootstrap rate). A Smart task passes
+  its own target and plans with the buffered energy; the forecast passes the
+  charger's target (`ChargerTargetEvCharge`) and takes the expected energy,
+  without a planning buffer. The car's budget is one for the whole horizon: that
+  energy, less the rest of the hour containing now at its measured draw and the
+  energy its Smart task bookings hold from now on. With no car plugged in its
+  draw is 0, so it takes nothing.
+- Every other surplus taker, and a car with no usable level or no known stop,
+  has a budget per local day: its mean daily energy from its own hourly
   history, reset at each local midnight. The day is the sum of the device's
   local-hour means, so it needs every local hour to have enough history by the
-  rule above (`LearnedDayEnergy`, resolved by the power owner). Today's budget
-  is less what the device has drawn in today's complete hours and the whole
-  hour containing now at its measured draw. Tank energy is never derived from
-  temperature.
+  rule above (`LearnedDayEnergy`, resolved by the power owner). Today is the
+  local day the hour containing now starts in. Today's budget is less what the
+  device has drawn in today's complete hours, the whole hour containing now at
+  its measured draw, and the energy its Smart task bookings hold in the rest of
+  the day. Tank energy is never derived from temperature.
 - A device whose history has no learned day yet has no budget: it takes its
   draw in every hour with surplus.
+
+The taker keeps its own spend: the battery only asks it how much it takes in a
+span (`SurplusTaker.take`). It sizes its budget on the first span it can take in,
+so a car that never sees surplus is never sized.
 
 A "Match solar surplus" stepped device and a thermostat with "Use solar
 surplus" keep their history.
@@ -237,15 +256,16 @@ surplus" keep their history.
 ## What is implemented
 
 Slices 1, 2 and 6. `ManagedLoadForecaster` in
-`lib/loadForecast/managedLoadForecast.ts` reads `TaskReservationSource`, runs the
-ladder over `DeviceHourlyEnergyHistory` in `lib/power/deviceHourlyEnergy.ts`, and
-names the surplus takers with their budgets. Where a device's history is too
-short, the ladder keeps its standing draw. `TaskReservationsRead` carries each
-governed device's task deadline and names the device of each booking. The
-battery horizon reads `energyKWh`, `drawKW` and the surplus takers through the
-port, ranks the takers against its batteries, and shares each span's solar in
-time order. `SurplusOnlyLoadReader` reads and projects only the devices with the
-solar-surplus opt-in both settings require, so a home without one reads no
-device for it. While a Smart task exists, the forecast and the battery each read
-`TaskReservationSource` once per horizon read: the forecast for bookings and
-deadlines, the battery for admission.
+`lib/loadForecast/managedLoadForecast.ts` reads `TaskReservationSource` once per
+horizon read, runs the ladder over `DeviceHourlyEnergyHistory` in
+`lib/power/deviceHourlyEnergy.ts`, and names the surplus takers
+(`lib/loadForecast/surplusTaker.ts`). Where a device's history is too short, the
+ladder keeps its standing draw. `TaskReservationsRead` carries each governed
+device's task deadline and names the device of each booking. The read returns
+the forecast (`cutsAtMs`, `span()` and `surplusTakers`) and the task admission
+it read. The battery horizon cuts its spans at the forecast's instants and the
+admission bounds, reads each span's parts once, ranks the takers against its
+batteries, and shares each span's solar in time order. `SurplusOnlyLoadReader`
+reads and projects only the devices with the solar-surplus opt-in both settings
+require, so a home without one reads no device for it, and hands each plugged-in
+car's charger to `ChargerTargetEvCharge`, which sizes it only when read.

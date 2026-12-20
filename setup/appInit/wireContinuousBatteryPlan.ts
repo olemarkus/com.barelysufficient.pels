@@ -7,8 +7,7 @@ import {
 import type { TaskReservationSource } from '../../lib/ports/taskReservations';
 import { ManagedLoadForecaster } from '../../lib/loadForecast/managedLoadForecast';
 import type { DeviceHourlyEnergySource } from '../../lib/ports/deviceHourlyEnergy';
-import { SurplusOnlyLoadReader } from '../../lib/planInput/surplusOnlyLoads';
-import type { EvChargeEnergySource } from '../../lib/ports/evChargeEnergy';
+import { SurplusOnlyLoadReader, type SurplusChargerSizing } from '../../lib/planInput/surplusOnlyLoads';
 import { createPlanInputProjectionSource } from './planInputDeviceProjection';
 import { requireBatteryControl, requireHomeMembership } from './contextGuards';
 import { readPlanningCeilingSchedule } from './scheduledPowerLimits';
@@ -20,7 +19,7 @@ export function wireContinuousBatteryPlan(
   getSolarForecast: ContinuousBatteryHorizonSources['getSolarForecast'],
   getPrioritiesForDevices: ContinuousBatteryHorizonSources['getPrioritiesForDevices'],
   deviceHourlyEnergy: DeviceHourlyEnergySource,
-  evChargeEnergy: EvChargeEnergySource,
+  chargerSizing: SurplusChargerSizing,
 ): void {
   requireHomeMembership(ctx);
   const source = createContinuousBatteryPlanSource({
@@ -40,12 +39,12 @@ export function wireContinuousBatteryPlan(
     getPrioritiesForDevices,
     getPriceTimeline: () => ctx.priceCoordinator.getPriceTimeline(),
     getPlanningCeiling: (nowMs) => readPlanningCeilingSchedule(ctx, nowMs),
-    taskReservations,
     managedLoad: new ManagedLoadForecaster(deviceHourlyEnergy, taskReservations, new SurplusOnlyLoadReader(
       createPlanInputProjectionSource(ctx),
       () => ctx.priceOptimizationSettings,
       ctx.deviceControlHelpers,
-    ), evChargeEnergy),
+      chargerSizing,
+    )),
     solarScope: ctx.batterySolarScope,
     getSolarForecast,
     getBackgroundForecast: (hourStartMs) => ctx.forecastBatteryBackground(hourStartMs),
