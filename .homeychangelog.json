@@ -1054,5 +1054,8 @@
   },
   "3.60.4": {
     "en": "Setup now offers Main fuse beside the other power limits, and PELS names the main fuse wherever it is what limits the home. Turning on an EV charger in setup on 15-minute prices also turns on \"Avoid charging breaks\", which you can switch off with one tap. A home battery now plans around what managed devices and solar-surplus devices such as a charging car are expected to use.\n\nProblem reports about a device include its on/off history. The daily budget keeps learning while it is off, Insights shows an empty price level instead of \"unknown\", and the Insights device no longer warns a home that manages no devices."
+  },
+  "3.60.5": {
+    "en": "After an update, Smart tasks keep the energy they have already delivered and show their active plans, and earlier activity appears in Smart task history as \"Recorded before upgrade\". A Flow that updates an energy task at the same deadline keeps its schedule and progress. When a Smart task ends, PELS still reduces devices to stay within your limits, and a home battery plans around Smart tasks in the same order as the Smart task planner.\n\nSaving a new peak demand target also saves its corrected safety margin, and an unfinished grid import edit is kept."
   }
 }
