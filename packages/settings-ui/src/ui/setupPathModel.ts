@@ -227,8 +227,9 @@ const MEASURED_PEAK_OFFER = 'Charged for your highest hourly or 15-minute averag
 
 // Main fuse protection works without a peak demand target, so a home that
 // starts with the target off is offered the fuse. Many homes there pay by fuse
-// size rather than measured peaks.
-const MAIN_FUSE_OFFER = 'Set your main fuse so PELS can keep charging and heating from tripping it.';
+// size rather than measured peaks. The Dutch Overview names the same next step
+// in these words.
+export const MAIN_FUSE_OFFER = 'Set your main fuse so PELS can keep charging and heating from tripping it.';
 
 // The optional Limits visit, in every market, leads with what the fuse saves the owner from.
 const OPTIONAL_MAIN_FUSE_OFFER = 'Set your main fuse so PELS can keep charging and heating at the same time '

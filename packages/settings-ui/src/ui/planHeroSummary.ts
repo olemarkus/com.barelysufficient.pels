@@ -2,6 +2,7 @@ import type { CapacityPeriodMinutes, HardCapSource } from '../../../contracts/sr
 import { capacityPeriodNoun } from './capacityPeriodCopy.ts';
 import type { SettingsUiPlanDeviceSnapshot } from '../../../contracts/src/settingsUi/plan.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
+import { MAIN_FUSE_OFFER } from './setupPathModel.ts';
 
 /**
  * The hero's input, resolved. Every power figure is a plain number: the caller
@@ -777,7 +778,8 @@ const resolveDutchNoLimitSentence = (input: DecisionSentenceInput): DecisionSent
   const nextStep = input.dutchSetupNextStep;
   if (nextStep === 'setup') return { text: 'Continue with Set up PELS.', positive: false };
   if (nextStep === 'goals') return { text: 'Choose what PELS does with your devices.', positive: false };
-  if (nextStep === 'fuse') return { text: 'Set Main fuse to protect each phase.', positive: false };
+  // Setup's own offer, so the Overview and Limits name the fuse the same way.
+  if (nextStep === 'fuse') return { text: MAIN_FUSE_OFFER, positive: false };
   return resolveNoLimitSentence(input.jobs);
 };
 
