@@ -408,6 +408,11 @@ The **"Is there available power for device?"** Flow condition answers "Can this 
 
 PELS is purpose-built for devices with thermal mass — rooms, tanks, floor loops — where short pauses do not move the temperature. That is exactly the load profile that dominates a winter peak hour, which is why PELS makes the biggest difference here.
 
+| Homey app | PELS control |
+| --- | --- |
+| Thermia Heat Pump (local Modbus) | Adjusts the heating setpoint. Power-limit control uses a power reading from the heat pump or a meter. The Thermia app can receive both indoor temperature and power through Flow. |
+| Thermia Online | Adjusts the heating setpoint through standard thermostat control. |
+
 ### Power Meter Behavior
 
 PELS reacts to your power meter in real time. With a fast, steady meter you can run tight safety margins; with a slower meter, widen the margin and PELS will pace accordingly.
