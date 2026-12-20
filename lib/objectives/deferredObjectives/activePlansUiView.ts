@@ -12,12 +12,10 @@ import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 import type { DeferredObjectiveRosterRead } from './objectiveStore';
 import { goalRunFor, type GoalRun } from './goalRun';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
-import {
-  planningGoalKey, publicDevicePlan, type RecordedDevicePlan, type RecordedDevicePlans,
-} from './deviceCommitment';
+import { planningGoalKey, type RecordedDevicePlan, type RecordedDevicePlans } from './deviceCommitment';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import { refreshActivePlanLiveFacts } from './activePlanDiagnosticReason';
-import { readCommittedUserRevision } from './committedUserRevision';
+import { readCommittedUserRevision, readSingletonCommittedPlan } from './committedUserRevision';
 import type { ActivePlanObservation } from './diagnosticTypes';
 
 type UserPlanReport = Readonly<{
@@ -81,11 +79,11 @@ export function userPlanReports(
     if (record.authority && record.authority.goals.length > 1) {
       return groupedUserReport(record, entry, readUserGoalDiagnostic);
     }
-    const plan = publicDevicePlan(record);
-    if (plan.preparation || plan.objectiveKind !== entry.kind
-      || plan.deadlineAtMs !== entry.deadlineAtMs || plan.targetValue !== resolveObjectiveTargetValue(entry)
-      || (record.authority && record.authority.goals[0] !== planningGoalKey(entry))
-      || (entry.goalIdentity && plan.startedAtMs < entry.goalIdentity.startsAtMs)) return [];
+    if (record.preparation || record.objectiveKind !== entry.kind
+      || record.deadlineAtMs !== entry.deadlineAtMs
+      || record.targetValue !== resolveObjectiveTargetValue(entry)) return [];
+    const plan = readSingletonCommittedPlan(record, planningGoalKey(entry), entry.goalIdentity?.startsAtMs);
+    if (!plan) return [];
     const current = currentLabels(plan, readPreference(deviceId));
     return [{ plan: current, identity: entry.goalIdentity, run: goalRunFor(entry) }];
   });

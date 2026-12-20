@@ -1,7 +1,7 @@
 import type {
   DeferredObjectiveActivePlanRevisionV1, DeferredObjectiveActivePlanV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import { actionHours, type RecordedDevicePlan } from './deviceCommitment';
+import { actionHours, publicDevicePlan, type RecordedDevicePlan } from './deviceCommitment';
 import { formatEstimatedDuration } from './activePlanDuration';
 import { samePreparationOrigin } from './activePlanSignature';
 import type { TaskHistoryObservation } from './diagnosticTypes';
@@ -12,7 +12,8 @@ export function readObservedPlan(
 ): DeferredObjectiveActivePlanV1 | undefined {
   if (!plan) return undefined;
   if (!plan.authority || plan.authority.goals.length <= 1) {
-    return matchesCommittedGoalRevision(plan, observation) ? plan : undefined;
+    if (!matchesObservedObligation(plan, observation)) return undefined;
+    return readSingletonCommittedPlan(plan, observation.goalRevision?.key, observation.goalRevision?.startsAtMs);
   }
   const { evaluation, goalRevision, run, preparation, objectiveKind } = observation;
   if (preparation || !goalRevision || !run) return undefined;
@@ -26,18 +27,29 @@ export function readObservedPlan(
   };
 }
 
-/** Compatibility check for singleton and legacy commitments. */
-function matchesCommittedGoalRevision(
+function matchesObservedObligation(
   plan: RecordedDevicePlan, diagnostic: TaskHistoryObservation,
 ): boolean {
-  const { goalRevision } = diagnostic;
-  if (plan.deadlineAtMs !== diagnostic.evaluation.deadlineAtMs || plan.objectiveKind !== diagnostic.objectiveKind
-    || plan.targetValue !== diagnostic.evaluation.requestedTarget
-    || !samePreparationOrigin(plan.preparation, diagnostic.preparation)) {
-    return false;
-  }
-  if (!goalRevision) return true;
-  return plan.authority ? plan.authority.goals[0] === goalRevision.key : plan.startedAtMs >= goalRevision.startsAtMs;
+  return plan.deadlineAtMs === diagnostic.evaluation.deadlineAtMs && plan.objectiveKind === diagnostic.objectiveKind
+    && plan.targetValue === diagnostic.evaluation.requestedTarget
+    && samePreparationOrigin(plan.preparation, diagnostic.preparation);
+}
+
+/** An accepted goal can inherit a device's commitment across a storage cutover. */
+export function readSingletonCommittedPlan(
+  record: RecordedDevicePlan, goalKey?: string, startsAtMs?: number,
+): DeferredObjectiveActivePlanV1 | undefined {
+  const { authority } = record;
+  if (goalKey !== undefined && authority && authority.goals[0] !== goalKey) return undefined;
+  const plan = publicDevicePlan(record);
+  if (startsAtMs === undefined || plan.startedAtMs >= startsAtMs) return plan;
+  if (!authority || !plan.latest || plan.latest.revisedAtMs < startsAtMs) return undefined;
+
+  // The committed action can continue. Revision history belongs to the run that observed it.
+  const history = plan.history?.filter((revision) => revision.revisedAtMs >= startsAtMs);
+  const original = plan.original && plan.original.revisedAtMs >= startsAtMs
+    ? plan.original : history?.at(-1) ?? plan.latest;
+  return { ...plan, startedAtMs: startsAtMs, original, ...(history === undefined ? {} : { history }) };
 }
 
 /** A grouped commitment only credits the actions selected for this exact user goal revision. */
