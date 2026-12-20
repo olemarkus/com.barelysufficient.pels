@@ -132,6 +132,7 @@ export type StableExecutionOperation = 'uncontrolled_restore' | 'binary_release'
 /** Identity of the unresolved descent this plan no longer needs. */
 export type StepDownRetirement = { stepId: string; issuedAtMs: number };
 export type PlannedDeviceExecution = {
+  chargerCurrentHandoff?: import('../ports/chargerCurrentHandoff').ChargerCurrentHandoff;
   stepDownToRetire?: StepDownRetirement;
   commands: PlannedDeviceCommands;
   stableOperations: StableExecutionOperation[];

@@ -54,6 +54,8 @@ import { FLOW_TRIGGER_ACCEPTANCE_TIMEOUT_MS, awaitFlowTriggerAcceptance } from '
 import { sendWithTemperatureWriteEvidence } from './temperatureCapabilityWrite';
 import type { WriteAnswerKind, WriteAnswerTimes } from './writeAnswerTimes';
 
+export { ChargerCurrentHandoffDelivery } from './chargerCurrentHandoff';
+
 const emitTransportDebug = getDebugEmitter('devices', 'devices');
 
 function emitCapabilityWriteDebug(
@@ -211,6 +213,7 @@ export class DeviceWriteService {
         return normalizedValue;
     }
     const { write, readBackAsWritten } = sdkWrite;
+
 
     incPerfCounter('device_action_total');
     incPerfCounter(`device_action.capability.${capabilityId}`);
@@ -554,6 +557,9 @@ export class DeviceWriteService {
   private async sendCapabilityWrite(
     deviceId: string, homeyDeviceId: string, write: CapabilityWrite, transactionId: string, kind: WriteAnswerKind,
   ): Promise<void> {
+    const startsCharger = kind === 'switch_on' && write.value === true
+      && this.snapshotStore.getSnapshotByDeviceId(deviceId)?.isEvCharger;
+    if (startsCharger) this.observationState.noteChargerStart(deviceId, Date.now());
     // A thermostat on an external sensor takes its own setpoint and switch.
     const send = this.externalTemperature.takesWrite(homeyDeviceId, write.capabilityId)
       ? this.externalTemperature.write.bind(this.externalTemperature) : setRawCapabilityValue;

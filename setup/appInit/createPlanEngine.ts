@@ -73,6 +73,7 @@ export const createFencedActuator = (
   base: Actuator,
   isFenced: (deviceId: string) => boolean,
 ): Actuator => ({
+  hasChargerCurrentHandoff: base.hasChargerCurrentHandoff?.bind(base),
   getNativeRelayBinding: base.getNativeRelayBinding?.bind(base),
   canTurnOnDevice: base.canTurnOnDevice.bind(base),
   resolveTemperatureTarget: base.resolveTemperatureTarget.bind(base),

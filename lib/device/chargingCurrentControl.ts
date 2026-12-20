@@ -41,6 +41,7 @@ import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { hasNativeTargetPowerLadder, resolveTargetPowerSteppedControl } from './nativeSteppedLoadWiring';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import { WATT_CONTROL_CAPABILITIES } from './targetPowerControlClaims';
+import { resolveVehicleControlHold, withVehicleControlHold } from './vehicleChargingAuthority';
 import { resolveDeviceCompatibilityTargetPowerConfig } from './compatibility';
 
 const SETTINGS_KEY = 'charging_current_control';
@@ -87,7 +88,7 @@ export class ChargingCurrentControl {
     private readonly flowWritesStore: AcceptedFlowConflictSlice<FlowCapabilityWrites>,
     private readonly deviceSettings: Pick<
       DeviceControlSettings, 'resolveDevicePowerControlMode' | 'getDeviceTargetPowerConfig'
-      | 'isManaged' | 'isControllable' | 'deviceStartPolicies'
+      | 'isManaged' | 'isControllable' | 'deviceStartPolicies' | 'getEvCarAssociationCarIds'
     >,
     resolveHome: PowerSourceHome = () => undefined,
     private readonly hasBinaryControl: (deviceId: string) => boolean = () => false,
@@ -160,6 +161,9 @@ export class ChargingCurrentControl {
     const hold = stopsCharging ? undefined
       : actionControlHoldReason(adapter, this.keyConfigured, this.flowInventoryReady, this.flowWrites);
     if (hold !== undefined) throw new Error(hold);
+    const conflict = adapter?.scope.kind === 'vehicle'
+      ? this.vehicleControlHold(device, adapter, readSetup()) : undefined;
+    if (conflict) throw new Error(conflict);
     this.sessions.assertAllowed(device, readSetup, connected);
   }
 
@@ -307,6 +311,11 @@ export class ChargingCurrentControl {
     return this.sessions.observeRefusedWrite(deviceId, write, normalizeError(failure.error).message, Date.now());
   }
 
+  private vehicleControlHold(device: HomeyDeviceLike, binding: ChargingCurrentBinding, setup: ChargingCurrentSetup) {
+    return resolveVehicleControlHold(device, setup, currentSettingFlows(binding, this.flowWrites),
+      this.getDevices(), this.deviceSettings);
+  }
+
   projectControl(source: TransportDeviceSnapshot): TransportDeviceSnapshot {
     const device = this.findDevice(source.id);
     const installation = device && this.installations.project(device);
@@ -316,6 +325,9 @@ export class ChargingCurrentControl {
     const builtIn = this.routesBuiltInFor(device, installation?.access, readSetup);
     const projected = this.sessions.project(withCurrentRoute(source, builtIn), readSetup);
     const adapter = device && resolveChargingCurrentAdapter(device);
+    const conflict = device && adapter?.scope.kind === 'vehicle'
+      ? this.vehicleControlHold(device, adapter, readSetup()) : undefined;
+    if (conflict) return withVehicleControlHold(projected, conflict);
     const reason = actionControlHoldReason(adapter, this.keyConfigured, this.flowInventoryReady, this.flowWrites);
     return withChargingInstallation(withCurrentActionHold(projected, reason), installation?.installation);
   }

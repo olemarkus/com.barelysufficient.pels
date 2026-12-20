@@ -82,13 +82,15 @@ export const resolveAssociatedCarSnapshot = (params: {
 
 /** The car linked to a charger, and whether it is at its configured or learned charge limit. */
 export const resolveFinalLinkedCar = (
-    carId: string | undefined, cars: ReadonlyMap<string, CarObservation>, snapshot: EvCarLinkSnapshot,
-): NoDrawLinkedCar | undefined => {
-    const car = carId === undefined ? undefined : cars.get(carId);
-    if (carId === undefined || car === undefined) return undefined;
+    link: ActiveLink | undefined, cars: ReadonlyMap<string, CarObservation>, snapshot: EvCarLinkSnapshot,
+): (NoDrawLinkedCar & { sinceMs: number }) | undefined => {
+    if (!link || link.provisional) return undefined;
+    const { carId, sinceMs } = link;
+    const car = cars.get(carId);
+    if (!car) return undefined;
     const limitPct = car.configuredLimit?.percent ?? resolveEvCarChargeLimit(snapshot, carId);
     const atChargeLimit = limitPct !== null && car.socPct !== undefined && car.socPct >= limitPct;
-    return { carId, carName: car.name, chargingState: car.state, atChargeLimit };
+    return { carId, sinceMs, carName: car.name, chargingState: car.state, atChargeLimit };
 };
 
 /**

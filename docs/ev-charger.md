@@ -20,6 +20,7 @@ For most supported chargers PELS controls charging through the charger's Homey a
 | **Enua** (Enua) | Directly through the charger's charging power, in whole amps from 6 A, no key or Flow. PELS converts amps to watts from the charger's grid type. |
 | **Zaptec** (Zaptec) | Directly, without an API key, including shared current when all chargers on an installation are managed and each has **Power-limit control** or **Only PELS starts this device** enabled. Update the Zaptec app if writable control is unavailable, or keep using a Flow. See the [Zaptec guide](/zaptec-ev-charger). |
 | **Tesla** (Tesla Car & Energy) | Directly through the car. See [Tesla vehicle charging](/tesla-charging). |
+| **Tesla** (Tessie) | Directly through the car, with no Homey API key or Flow. See [Tessie vehicle charging](/tesla-charging#tessie). |
 | **Futurehome Charge** (Futurehome) | Directly, with a Homey API key. See the [Futurehome guide](/futurehome-ev-charger). |
 | **Wallbox** (Wallbox Charger) | Directly, with a Homey API key under **Setup → Charging current**. |
 | **WARP Charger** (WARP Charger) | Directly, with a Homey API key under **Setup → Charging current**. Keep **Current limit** shown on the charger's device in Homey: PELS reads the charger's current from it. |

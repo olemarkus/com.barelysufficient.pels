@@ -77,7 +77,7 @@ import { BinarySettleEvidenceService } from './transport/binarySettleEvidence';
 import {
     buildBinaryCommandConfirmationSnapshot, readNativeRelayBinding, requestBinaryControl, resolveTemperatureTarget,
 } from './transport/semanticControlResolution';
-import { DeviceWriteService } from './transport/deviceWrites';
+import { ChargerCurrentHandoffDelivery, DeviceWriteService } from './transport/deviceWrites';
 import type { ZoneTree } from './transport/managerZones';
 import { type RetainedRawDevices, TransportSnapshotStore } from './transport/transportSnapshotStore';
 import { RuntimeDeviceConfiguration } from './runtimeDeviceConfiguration';
@@ -158,6 +158,7 @@ export class DeviceTransport {
     readonly carWake: CarWakeHost;
     private readonly carAssociationControl: ReturnType<typeof createEvCarAssociationControl>;
     private readonly writeService: DeviceWriteService;
+    readonly chargerHandoffs: ChargerCurrentHandoffDelivery;
     // Read-only PV / solar production awareness producer. Holds the detected solar-id
     // set (the authoritative role-membership set the app's managed/controllable
     // resolution consults) and emits `solar_production_observed`; never feeds the
@@ -297,6 +298,9 @@ export class DeviceTransport {
             this.observationProducers.temperature,
         );
         this.writeService = this.createWriteService();
+        this.chargerHandoffs = new ChargerCurrentHandoffDelivery(this.snapshotStore, this.chargingCurrentControl,
+            this.observationProducers.evCarLink, this.runtimeConfiguration.currentLimits, this.sources,
+            this.observationBridge.state, this.logger);
         this.powerState = {
             ...powerState,
             lastEstimateDecisionLogByDevice: createEstimateDecisionLogState(),

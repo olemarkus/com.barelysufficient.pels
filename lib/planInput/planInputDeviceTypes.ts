@@ -8,6 +8,7 @@ import type { PriceOptimizationConfig } from '../../packages/contracts/src/price
 import type { PowerCalibrationSnapshot } from '../../packages/contracts/src/powerCalibration';
 import type { AssociatedCarDecoration } from '../../packages/contracts/src/types';
 import type {
+  ChargerCurrentHandoffEvidence,
   PlanInputDeviceBase,
   StoragePlanInputKind,
 } from '../../packages/planner-types/src/planInputDevice';
@@ -24,6 +25,7 @@ export type PlanInputProjectionSource = {
   isWaitingForCarAssociation: (deviceId: string) => boolean;
   /** Whether a charger's car has left its running offer unanswered (`DeviceTransport.isCarNotTakingPower`). */
   isCarNotTakingPower: (deviceId: string) => boolean;
+  readChargerCurrentHandoff: (deviceId: string) => ChargerCurrentHandoffEvidence | undefined;
   /** When an EV charger's current connection started; absent when it is not plugged in. */
   readChargerConnectedAtMs: (deviceId: string) => number | undefined;
   /** Homey's control of a watt-stepped device, from its owner (`DeviceTransport.getTargetPowerControlClaim`). */
@@ -82,6 +84,7 @@ export type ResolvedPlanInputFacts = Pick<PlanInputDeviceBase,
   | 'canSetControlResolved' | 'startPolicy' | 'control' | 'startPolicyInForce' | 'chargeTargetHold'
   | 'surplusOnly' | 'surplusTracking' | 'externalOffHoldActive' | 'steppedLadderMissing'
   | 'highestReachedPowerKw' | 'bookingLoadProfile'
+  | 'chargerCurrentHandoff'
   | 'carCurrentRangeUnavailable' | 'targetPowerClaimNeeded' | 'phaseFootprint' | 'chargingDrawPhases'
   | 'stepPowerCalibration' | 'hasStandingDemand' | 'residualKw' | 'budgetExempt' | 'lastResort'>
   & SteppedClusterFields

@@ -51,6 +51,7 @@ export type DeviceParseSettings = Pick<
     DeviceControlSettings,
     | 'isManaged'
     | 'isControllable'
+    | 'deviceStartPolicies'
     | 'isManagedFilterActive'
     | 'isBudgetExempt'
     | 'getDeviceDriverIdOverride'

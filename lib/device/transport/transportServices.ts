@@ -256,7 +256,7 @@ export class RealtimeIngestService {
     if (this.handleExternalPowerReport(deviceId, capabilityId)) return;
     const session = this.reader.chargingCurrentControl.sessions;
     this.reader.chargingCurrentControl.synchronizeTrust();
-    session.observeCapability(deviceId, capabilityId, value);
+    session.observeCapability(deviceId, capabilityId, value, pelsEcho);
     this.synchronizeAdapterState();
     const snapshot = this.reader.snapshotStore.getSnapshotByDeviceId(deviceId);
     if (snapshot) {

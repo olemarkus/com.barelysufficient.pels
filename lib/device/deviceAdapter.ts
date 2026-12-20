@@ -72,7 +72,7 @@ export type CapabilityUpdate = CapabilityWrite;
 export type CapabilityRoute = { deviceId: string; capabilityId: string; value: unknown };
 export type AdapterSnapshot = Pick<TransportDeviceSnapshot,
   'controlAdapter' | 'capabilities' | 'binaryControl' | 'evChargingState' | 'reportedStepId' | 'steppedLoadProfile'
-  | 'automaticPowerControl'>;
+  | 'automaticPowerControl' | 'targetPowerConfig'>;
 export type AdapterObservation = Pick<TransportDeviceSnapshot, 'controlAdapter' | 'capabilities'>;
 /** A parsed device a session may claim, by its surface or by the identity it has observed. */
 export type AdapterControlTarget = AdapterObservation & Pick<TransportDeviceSnapshot, 'id'>;
@@ -99,6 +99,8 @@ export type SwitchWrite =
  * `acknowledgedStep`; it never confirms a step on its own.
  */
 export const ACKNOWLEDGED_CURRENT_CAPABILITY_ID = 'pels_acknowledged_current';
+
+export const AVAILABLE_INSTALLATION_CURRENT_CAPABILITY_ID = 'available_installation_current';
 
 /** A native current control is a real device capability, not a vendor identity. */
 export type NativeCurrentControl = {
@@ -331,6 +333,8 @@ export type DeviceAdapter = {
   nativeLevelControls: readonly NativeLevelControl[];
   /** How PELS drives this device when it is a home battery; read only for a battery. */
   homeBatteryBinding(device: HomeyDeviceLike): HomeBatteryBinding;
+  /** The vehicle limit write that lets a matched charger set the actual rate. */
+  vehicleCurrentHandoff(device: HomeyDeviceLike): CapabilityWrite | undefined;
   /** How this device is woken when it is a car (`carWakeHost.ts`). */
   carWakeAction(device: HomeyDeviceLike): CarWakeAction;
   /**
@@ -406,7 +410,7 @@ export type DeviceAdapterSession = {
   sharedChargingMemberIds?(device: HomeyDeviceLike): readonly string[] | undefined;
   /** `readAtMs`: when the read that produced `device` started. */
   observeDevice(device: HomeyDeviceLike, readAtMs: number): void;
-  observeCapability(deviceId: string, capabilityId: string, value: unknown): void;
+  observeCapability(deviceId: string, capabilityId: string, value: unknown, pelsEcho: boolean): void;
   /** A full inventory: every device Homey lists, as last accepted. */
   /**
    * `inventory`: `complete` when the list proves a device it lacks is absent: read under the

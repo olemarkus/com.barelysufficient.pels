@@ -28,7 +28,7 @@ import {
   resolveConfirmedBinaryCommandReasonCode,
 } from './planExecutorPredicates';
 import { selectShedActuationRecorder } from './lifecycleReleaseRecording';
-import { dispatchPlanActions, isPlanAuthorityCurrent } from './planExecutorDispatch';
+import { dispatchPlanActions, hasChargerCurrentHandoffWork, isPlanAuthorityCurrent } from './planExecutorDispatch';
 import { ShortfallExecutor, type ShortfallExecutorDeps } from './shortfallExecutor';
 import {
   LifecycleFallbackDispatcher,
@@ -472,7 +472,7 @@ export class PlanExecutor {
    * here; see `hasStableDeviceActuation`.
    */
   public hasStablePlanActuation(plan: ExecutionPlan): boolean {
-    if (plan.chargingPhaseDecisions.length > 0) return true;
+    if (plan.chargingPhaseDecisions.length > 0 || hasChargerCurrentHandoffWork(plan, this.ctx.actuator)) return true;
     return plan.devices.some((device) => hasStableDeviceActuation(
       device,
       this.deps.getSteppedLoadCommandSession(device.commands.id),
@@ -500,6 +500,7 @@ export class PlanExecutor {
       || plan.chargingPhaseDecisions.length > 0
       || plan.devices.some(({ commands }) => hasBinaryCommand(commands)
         && (this.relayShed.allowsRepeat(commands.binary) || this.relayShed.allowsReleaseRepeat(commands.binary)))
+      || hasChargerCurrentHandoffWork(plan, this.ctx.actuator)
       || hasPlanExecutionDriftAgainstIntent(plan, this.driftObservationDeps());
   }
 

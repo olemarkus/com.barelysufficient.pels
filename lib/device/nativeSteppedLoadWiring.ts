@@ -1,3 +1,4 @@
+import { AVAILABLE_INSTALLATION_CURRENT_CAPABILITY_ID } from './deviceAdapter';
 import { getDeviceAdapter, getCapabilityAdapter } from './deviceAdapterRegistry';
 export { isNativeSteppedLoadControlEnabled } from './deviceAdapter';
 export type { CapabilityWrite } from './deviceAdapter';
@@ -48,7 +49,7 @@ const TARGET_POWER_PRESET_SETTING_KEYS = [
 ] as const;
 
 /** Canonical amp observation used by EV target-power profiles. */
-export const AVAILABLE_INSTALLATION_CURRENT_CAPABILITY_ID = 'available_installation_current';
+export { AVAILABLE_INSTALLATION_CURRENT_CAPABILITY_ID };
 
 const NATIVE_VALUES_BY_RANK = {
   low: ['low_power', '1', 1],
