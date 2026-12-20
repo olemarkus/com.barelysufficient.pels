@@ -25,11 +25,14 @@ export const resolveTessiePlugState = (value: unknown): string | null => {
   }
 };
 
+export const isTessieChargingPower = (value: unknown): value is number => (
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 400
+);
+
 export const tessieChargingRules = {
   [TESSIE_SWITCH]: 'boolean',
   [TESSIE_CURRENT]: (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 0,
-  [TESSIE_POWER]: (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
-    && value >= 0 && value <= 400,
+  [TESSIE_POWER]: isTessieChargingPower,
   [TESSIE_STATE]: (value: unknown) => typeof value === 'string'
     && ['Disconnected', 'Starting', 'Charging', 'Stopped', 'Complete', 'NoPower'].includes(value),
   shift_state: 'string',
