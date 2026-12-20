@@ -14,14 +14,14 @@ describe('dailyBudgetWarningStrings', () => {
 
   it('titles the warning around the grid import limit when that limit sets the ceiling', () => {
     expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.grid).toBe(
-      'Daily budget exceeds what your grid import limit can deliver',
+      'Daily budget exceeds what your grid import limit allows',
     );
     expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.grid).not.toMatch(/peak demand target/i);
   });
 
   it('titles the warning around the main fuse when its total sets the ceiling', () => {
     expect(DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT.main_fuse).toBe(
-      'Daily budget exceeds what your main fuse can deliver',
+      'Daily budget exceeds what your main fuse allows',
     );
     for (const text of [
       formatDailyBudgetAllocationWarningBody('main_fuse', '400.0 kWh', '331.2 kWh'),
@@ -30,6 +30,15 @@ describe('dailyBudgetWarningStrings', () => {
       expect(text).toContain('main fuse');
       expect(text).not.toMatch(/grid import limit|peak demand target/i);
     }
+    // A fuse neither delivers nor plans energy: the day does not fit under it.
+    expect(formatDailyBudgetAllocationWarningBody('main_fuse', '400.0 kWh', '331.2 kWh')).toBe(
+      "You've set 400.0 kWh, but at most 331.2 kWh fits under your main fuse. Lower the daily budget to that "
+        + 'or below so PELS can shift usage to cheaper hours.',
+    );
+    expect(formatDailyBudgetAllocationWarningBody('main_fuse', '400.0 kWh', null)).toBe(
+      "You've set a daily budget of 400.0 kWh, which does not fit under your main fuse in a day. "
+        + 'Lower the daily budget so PELS can shift usage to cheaper hours.',
+    );
   });
 
   it('names the limit that sets the recommended maximum', () => {

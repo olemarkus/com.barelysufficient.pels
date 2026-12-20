@@ -242,7 +242,7 @@ const WEB_HTTP_GLOBALS = [
 // so each is held at its current worst value. Lower a ceiling when a view
 // shrinks, delete the entry once it is within the limits, and never raise one.
 const TSX_SIZE_CEILINGS = {
-  'BudgetOverview.tsx': { lines: 1113, functionLines: 311, complexity: 43, cognitive: 29 },
+  'BudgetOverview.tsx': { lines: 1103, functionLines: 295, complexity: 43, cognitive: 29 },
   'ChargingCurrentSetup.tsx': { complexity: 47, cognitive: 20 },
   'ContinuousBatteryPlan.tsx': { complexity: 31 },
   'DeadlinePlan.tsx': { lines: 1275, functionLines: 163, complexity: 43 },

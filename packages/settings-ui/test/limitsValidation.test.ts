@@ -923,6 +923,35 @@ describe('readPowerLimitFormSettings', () => {
     expect(readUnchosenSetupHardCap()).toEqual({ state: 'unset', runningLimitKw: 10, periodMinutes: 60 });
   });
 
+  it('keeps a typed safety margin and grid import limit for correction when their writes fail', async () => {
+    const dom = buildLimitsDom();
+    const { capacity, settingsStore } = await loadCapacityModuleWithWriter(
+      { grid_import_enabled: true, grid_import_limit_kw: 9 },
+      undefined,
+      { state: 'recorded', peakKw: 4.75, source: 'tracked' },
+      async (key, value, store) => {
+        if (key === 'capacity_margin_kw' || key === 'grid_import_limit_kw') throw new Error(`${key} write failed`);
+        store[key] = value;
+      },
+    );
+    const { autoSaveCapacityMargin, autoSaveGridImportLimit } = await import('../src/ui/limitsControlSaves.ts');
+    await capacity.loadCapacitySettings();
+    const grid = document.querySelector('#settings-grid-import-enabled') as HTMLElement & { selected: boolean };
+    const gridInput = document.querySelector('#settings-grid-import-limit') as HTMLElement & { value: string };
+    expect(grid.selected).toBe(true);
+
+    dom.margin.value = '0.8';
+    await autoSaveCapacityMargin();
+    gridInput.value = '12';
+    await autoSaveGridImportLimit();
+
+    expect(settingsStore.capacity_margin_kw).toBe(0.5);
+    expect(settingsStore.grid_import_limit_kw).toBe(9);
+    expect(dom.margin.value).toBe('0.8');
+    expect(gridInput.value).toBe('12');
+    expect(grid.selected).toBe(true);
+  });
+
   it('refuses a safety margin at or above the peak demand target without writing it', async () => {
     const dom = buildLimitsDom();
     const { capacity, settingsStore, setSetting } = await loadCapacityModule({ capacity_limit_kw: undefined });

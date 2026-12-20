@@ -8,8 +8,8 @@ const BUDGET_REMEDY = 'Lower the daily budget so PELS can shift usage to cheaper
 
 export const DAILY_BUDGET_ALLOCATION_WARNING_TITLE_BY_LIMIT: Record<PowerLimitAxis, string> = {
   capacity: 'Daily budget is too high for your peak demand target',
-  grid: 'Daily budget exceeds what your grid import limit can deliver',
-  main_fuse: 'Daily budget exceeds what your main fuse can deliver',
+  grid: 'Daily budget exceeds what your grid import limit allows',
+  main_fuse: 'Daily budget exceeds what your main fuse allows',
 };
 
 export const formatDailyBudgetAllocationWarningBody = (
@@ -20,13 +20,13 @@ export const formatDailyBudgetAllocationWarningBody = (
   const limitName = POWER_LIMIT_NAME[limit];
   if (ceilingKWhText !== null) {
     return (
-      `You've set ${configuredKWhText}, but at most ${ceilingKWhText} fits within your `
+      `You've set ${configuredKWhText}, but at most ${ceilingKWhText} fits under your `
       + `${limitName}. Lower the daily budget to that or below so PELS can shift usage `
       + 'to cheaper hours.'
     );
   }
   return (
-    `You've set a daily budget of ${configuredKWhText}, which PELS cannot plan within your ${limitName} `
+    `You've set a daily budget of ${configuredKWhText}, which does not fit under your ${limitName} `
     + `in a day. ${BUDGET_REMEDY}`
   );
 };

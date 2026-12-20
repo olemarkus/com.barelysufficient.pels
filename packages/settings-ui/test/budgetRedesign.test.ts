@@ -997,7 +997,7 @@ describe('resolveAllocationWarning', () => {
       powerLimitCeiling: { limit: 'grid', maxFittingDailyBudgetKWh: 168 },
     };
     const result = resolveAllocationWarning(payload);
-    expect(result?.title).toBe('Daily budget exceeds what your grid import limit can deliver');
+    expect(result?.title).toBe('Daily budget exceeds what your grid import limit allows');
     expect(result?.body).toContain('grid import limit');
     expect(result?.body).toContain('168.0 kWh');
     expect(`${result?.title} ${result?.body}`).not.toMatch(/peak demand target/i);

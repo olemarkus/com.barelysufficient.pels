@@ -179,18 +179,18 @@ The plan is a cumulative curve. The current bucket's planned kWh is turned into 
 ## Interaction With Other Features
 
 - **Peak demand target** applies whenever it is on. The daily budget respects this target. Urgent manual-action Flows apply when PELS projects that the current period will exceed the target and has no more load it can limit.
-- **Planned hours**: No hour of the plan is planned above the lower enabled limit: the peak demand target minus the safety margin, or the level where PELS starts reducing loads under the grid import limit. When both are off, PELS plans the hours from observed usage.
+- **Planned hours**: No hour of the plan is planned above the lower enabled limit: the peak demand target minus the safety margin, or the level where PELS starts reducing loads under the grid import limit or main fuse, whichever is lower. When all are off, PELS plans the hours from observed usage.
 - **Daily pace**: Combined with the hourly pace by taking the tighter limit. Never triggers emergency alarms.
-- **Grid import limit**: Enforced whenever it is on. Daily budget never bypasses it.
-- **Budget-exempt devices**: Skipped by daily-budget control, but still visible in real usage and still count toward the grid import limit and the peak demand target.
+- **Grid import limit and main fuse**: Enforced whenever they are on. Daily budget never bypasses them.
+- **Budget-exempt devices**: Skipped by daily-budget control, but still visible in real usage and still count toward the grid import limit, the main fuse and the peak demand target.
 - **Price optimization**: Can reshape the daily plan if price shaping is enabled.
-- **Smart tasks**: Still respect the grid import limit and the peak demand target. Daily budget can make a task more conservative when the day is already over plan.
+- **Smart tasks**: Still respect the grid import limit, the main fuse and the peak demand target. Daily budget can make a task more conservative when the day is already over plan.
 
 ## Insights
 
 These are exposed on the PELS Insights device:
 
-- `pels_hourly_limit_kw` (the current effective safe pace in kW; the capability keeps its historical name, but the value is the lowest enabled limit: the capacity-period pace, the daily budget pace, or the level where PELS starts reducing loads under the Grid import limit; empty while every power limit is off)
+- `pels_hourly_limit_kw` (the current effective safe pace in kW; the capability keeps its historical name, but the value is the lowest enabled limit: the capacity-period pace, the daily budget pace, or the level where PELS starts reducing loads under the Grid import limit or Main fuse; empty while every power limit is off)
 - `pels_daily_budget_remaining_kwh`
 - `pels_daily_budget_exceeded`
-- `pels_limit_reason` (which limit is holding devices back: `hourly` for the peak demand target, `daily` for the daily budget, `grid` for the grid import limit, `both` for more than one, or `none`)
+- `pels_limit_reason` (which limit is holding devices back: `hourly` for the peak demand target, `daily` for the daily budget, `grid` for the grid import limit or main fuse, `both` for more than one, or `none`)

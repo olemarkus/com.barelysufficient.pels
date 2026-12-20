@@ -127,11 +127,12 @@ card → `Choose temperature device` → Settings, Weather insight section.
   the limit that sets it), a warn-tone over-cap banner (`.banner banner--warning
   banner--stacked`) renders before the verdict: `Tomorrow may need more than your hard
   cap allows`, or `Tomorrow may need more than your grid import limit allows` when the
-  grid import limit sets the ceiling. The cap is the tariff step — copy never suggests
-  raising it; it states PELS will hold the cap (for the grid limit, that PELS reduces
-  flexible loads near it). In that state the ok-tone verdicts are suppressed (a capped
-  day is never an "ok" landing). With no power limit enabled nothing clamps the
-  suggestion and the banner never shows.
+  grid import limit sets the ceiling, or `Tomorrow may need more than your main fuse
+  allows` when the main fuse total sets it, below any grid import limit. The cap is the
+  tariff step, so copy never suggests raising it; it states PELS will hold the cap (for
+  the grid limit and the main fuse, that PELS reduces flexible loads near it). In that
+  state the ok-tone verdicts are suppressed (a capped day is never an "ok" landing).
+  With no power limit enabled nothing clamps the suggestion and the banner never shows.
 - Verdict line (exactly one, current budget vs prediction quantiles):
   - current ≥ q90: `Your budget covers tomorrow with room to spare.` (ok)
   - q80 ≤ current < q90: `Your budget should cover tomorrow.` (ok)

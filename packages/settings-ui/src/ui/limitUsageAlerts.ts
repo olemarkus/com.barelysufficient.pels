@@ -13,7 +13,7 @@ import {
   type LimitUsageEvidence,
 } from './limitUsageGuard.ts';
 import { peekMainFuseForm, readSavedMainFuse, restoreSavedMainFuseForm } from './mainFuseControls.ts';
-import { readPowerLimitFormView, syncCapacityLimitControls } from './powerLimitControls.ts';
+import { getMarginVsLimitError, readPowerLimitFormView, syncCapacityLimitControls } from './powerLimitControls.ts';
 
 /**
  * Warns, beside each limit on Limits & safety, when the home's own usage is
@@ -41,7 +41,8 @@ const describeInstant = (targetKw: number | null): string | null => {
 };
 
 const describeHardCap = (limitKw: number | null, marginKw: number | null): string | null => {
-  if (limitKw === null || marginKw === null) return null;
+  // A margin the target cannot take leaves no level to compare usage with; its own alert says why.
+  if (limitKw === null || marginKw === null || getMarginVsLimitError(limitKw, marginKw) !== null) return null;
   const finding = checkHardCap(limitKw - marginKw, evidence, Date.now());
   return finding ? formatHardCapFinding(finding) : null;
 };

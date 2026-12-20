@@ -1,4 +1,5 @@
 import type { MainFuse, MainFuseSupply } from '../../../contracts/src/capacitySettings.ts';
+import type { SettingsUiHubMarketRead } from '../../../contracts/src/settingsUi/webApp.ts';
 import { isValidMainFuseAmps, mainFuseTotalKw } from '../../../shared-domain/src/settings/mainFuse.ts';
 
 /**
@@ -49,3 +50,16 @@ export const formatMainFuseAmps = (amps: number): string => (
 export const formatMainFuseName = (fuse: Extract<MainFuse, { kind: 'on' }>): string => (
   `${fuse.supply === 'one_phase' ? '1' : '3'}×${formatMainFuseAmps(fuse.amps)} A`
 );
+
+/**
+ * The fuse by its size as Limits & safety takes it: the subscription in kVA where
+ * French contracts state one, the connection otherwise. Setup Review and the
+ * Budget page's "Current limits" card name the fuse with it.
+ */
+export const formatMainFuseSize = (
+  fuse: Extract<MainFuse, { kind: 'on' }>,
+  market: SettingsUiHubMarketRead,
+): string => {
+  const kva = market.state === 'resolved' && market.country === 'FR' ? matchingMainFuseKvaStep(fuse) : null;
+  return kva === null ? formatMainFuseName(fuse) : `${kva} kVA`;
+};

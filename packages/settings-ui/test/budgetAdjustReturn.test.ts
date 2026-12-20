@@ -242,12 +242,20 @@ describe.each(['dirty', 'pending'] as const)('Done with unsaved changes (%s)', (
 
 type PowerLimitForm = NonNullable<BudgetOverviewProps['adjust']['powerLimitForm']>;
 type PlanningCeiling = BudgetOverviewProps['adjust']['planningCeiling'];
+type MainFuseRow = BudgetOverviewProps['adjust']['mainFuse'];
 const capacityOnly: PowerLimitForm = {
   capacityEnabled: true, gridImportEnabled: false, limitKw: 12, marginKw: 1, gridImportLimitKw: null,
 };
-const renderWithLimits = (form: PowerLimitForm | null, planningCeiling: PlanningCeiling = null, dayHours = 24) => {
+const renderWithLimits = (
+  form: PowerLimitForm | null,
+  planningCeiling: PlanningCeiling = null,
+  dayHours = 24,
+  mainFuse: MainFuseRow = { kind: 'off' },
+) => {
   const base = buildProps();
-  renderBudgetOverview(mount, { ...base, adjust: { ...base.adjust, powerLimitForm: form, planningCeiling, dayHours } });
+  renderBudgetOverview(mount, {
+    ...base, adjust: { ...base.adjust, powerLimitForm: form, planningCeiling, mainFuse, dayHours },
+  });
 };
 
 // The recommended maximum is sized from, and names, the planning ceiling: never a
@@ -310,6 +318,20 @@ describe('current limits card', () => {
   it('adds the grid import limit row beside the capacity rows when both are on', () => {
     renderWithLimits({ ...capacityOnly, gridImportEnabled: true, gridImportLimitKw: 17 });
     expect(limitsCardRows()).toEqual(['Peak demand target12.0 kW', 'Safety margin1.0 kW', 'Grid import limit17.0 kW']);
+  });
+
+  it('shows the main fuse by its size, and never says power limits are off, with only Main fuse on', () => {
+    const peakOff = { ...capacityOnly, capacityEnabled: false };
+    renderWithLimits(peakOff, { limit: 'main_fuse', kw: 13.11 }, 24, { kind: 'on', size: '3×20 A' });
+    expect(limitsCardRows()).toEqual(['Main fuse3×20 A']);
+    expect(limitsCard().textContent).not.toContain('Power limits off');
+    expect(limitsCard().textContent).not.toMatch(/peak demand target|safety margin|safe pace|grid import limit/i);
+  });
+
+  it('adds the main fuse row after the grid import limit, and shows an unreadable size as unknown', () => {
+    const gridOn = { ...capacityOnly, capacityEnabled: false, gridImportEnabled: true, gridImportLimitKw: 11 };
+    renderWithLimits(gridOn, null, 24, { kind: 'on', size: null });
+    expect(limitsCardRows()).toEqual(['Grid import limit11.0 kW', 'Main fuse--']);
   });
 
   it('states that power limits are off when neither is on', () => {

@@ -184,13 +184,13 @@ export const WEATHER_WARN_OVER_HARDCAP_BODY = 'PELS may need to limit some devic
 // reduces flexible loads rather than promising to hold import under the limit.
 export const WEATHER_WARN_OVER_GRID_LIMIT_TITLE = 'Tomorrow may need more than your grid import limit allows';
 export const WEATHER_WARN_OVER_GRID_LIMIT_BODY = 'Tomorrow’s expected usage is higher than your grid import '
-  + 'limit can deliver in a day. PELS will reduce flexible loads near the limit, so some managed usage may be '
+  + 'limit allows in a day. PELS will reduce flexible loads near the limit, so some managed usage may be '
   + 'limited in the coldest hours.';
 
 // The same warning when Main fuse sets the grid ceiling, below any Grid import limit.
 export const WEATHER_WARN_OVER_MAIN_FUSE_TITLE = 'Tomorrow may need more than your main fuse allows';
 export const WEATHER_WARN_OVER_MAIN_FUSE_BODY = 'Tomorrow’s expected usage is higher than your main fuse '
-  + 'can deliver in a day. PELS will reduce flexible loads near the limit, so some managed usage may be '
+  + 'allows in a day. PELS will reduce flexible loads near the limit, so some managed usage may be '
   + 'limited in the coldest hours.';
 
 export type WeatherVerdictTone = 'ok' | 'warn';
