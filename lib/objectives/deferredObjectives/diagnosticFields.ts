@@ -17,6 +17,7 @@ import { resolvePlanningSpeedKw } from './planningSpeed';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 import { resolveReachableTargetValue, type DeferredObjectiveProgressResolution } from './diagnosticProgress';
+import { resolveEvChargeEnergy } from './evChargeTowardTarget';
 import type { DeferredObjectiveKind } from './types';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
@@ -82,6 +83,10 @@ export const resolveProgressEnergy = (
   progress: ResolvedProgress,
 ): DeferredObjectiveEnergyResolution => {
   const input = progressCurrentValue({ progress, objectiveKind: objective.kind });
+  const fromValue = input.kind === 'level' ? input.value : undefined;
+  if (objective.kind === 'ev_soc') {
+    return resolveEvChargeEnergy(profiles, device, objective.enforcement, remainingUnits, fromValue);
+  }
   return resolveProfileEnergy(
     profiles,
     resolveObjectiveProfileSubject(device),
@@ -89,7 +94,7 @@ export const resolveProgressEnergy = (
     objective.enforcement,
     remainingUnits,
     progress.progressDirection,
-    input.kind === 'level' ? input.value : undefined,
+    fromValue,
   );
 };
 
