@@ -37,7 +37,7 @@ for (const theme of ['light', 'dark'] as const) {
         (window as unknown as StubWindow).Homey.get('capacity_enabled', (_error, value) => resolve(value));
       }))).toBe(false);
       await expect(grid).toHaveJSProperty('selected', true);
-      await expect(page.locator('#settings-grid-import-hint')).toContainText('3.13 kW');
+      await expect(page.locator('#settings-grid-import-hint')).toHaveText('PELS starts reducing loads near 3.1 kW.');
       await expect(page.locator('#limits-panel')).toContainText('Temporary overshoot');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
       expect(overflow).toBe(false);

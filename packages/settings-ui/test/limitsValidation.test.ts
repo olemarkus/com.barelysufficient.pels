@@ -208,7 +208,7 @@ describe('Limits & safety inline validation', () => {
     input.value = '3.3';
     capacity.refreshPowerLimitControls();
     expect(document.querySelector('#settings-capacity-fields')?.hasAttribute('hidden')).toBe(true);
-    expect(document.querySelector('#settings-grid-import-hint')?.textContent).toContain('3.13 kW');
+    expect(document.querySelector('#settings-grid-import-hint')?.textContent).toBe('PELS starts reducing loads near 3.1 kW.');
     await capacity.saveSettingsLimitsSettings();
     const keys = setSetting.mock.calls.map(([key]) => key);
     expect(keys.indexOf('grid_import_limit_kw')).toBeGreaterThanOrEqual(0);

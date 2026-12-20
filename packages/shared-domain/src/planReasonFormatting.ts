@@ -24,6 +24,7 @@ import {
 import { resolveCommandabilityNextStep } from './commandableNowReason';
 import { formatStepDisplayLabel } from './steppedStepLabel';
 import { POWER_LIMIT_NAME } from './powerLimitNames';
+import { formatGridImportTargetKw } from './settings/powerLimits';
 
 // The two reasons that still carry free text. The five ceiling/hold codes that
 // used to sit here (`hourlyBudget`, `dailyBudget`, `capacity`,
@@ -601,10 +602,10 @@ export function formatSteppedFairnessHoldLine(stepId: string | null, limitedDevi
 export function formatLastResortAboveLimitStatus(
   reason: Extract<DeviceReason, { code: typeof PLAN_REASON_CODES.lastResortAboveLimit }>,
 ): string {
-  const limitKw = reason.limitKw.toFixed(1);
   const limit = reason.limit === 'capacity'
-    ? `your peak demand target (${limitKw} kW after the safety margin)`
-    : `your ${POWER_LIMIT_NAME[reason.limit]} (PELS starts reducing loads near ${limitKw} kW)`;
+    ? `your peak demand target (${reason.limitKw.toFixed(1)} kW after the safety margin)`
+    : `your ${POWER_LIMIT_NAME[reason.limit]} `
+      + `(PELS starts reducing loads near ${formatGridImportTargetKw(reason.limitKw)})`;
   return `Maximum power ${reason.maximumKw.toFixed(1)} kW plus room for its start does not fit under ${limit}, `
     + 'so PELS turns it on only while solar or a battery makes room. Lower it under Power.';
 }

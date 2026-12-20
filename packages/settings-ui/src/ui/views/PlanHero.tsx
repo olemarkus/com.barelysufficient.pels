@@ -25,7 +25,7 @@ import {
   type HeroContext,
 } from '../planHeroSummary.ts';
 import {
-  formatGridImportCeilingName, formatHeroInfoTooltip,
+  formatGridImportCeilingName, formatGridImportSubline, formatHeroInfoTooltip,
   formatHourlyPaceExplanation,
   formatHardCapEnergyTooltip,
   type HeroHardCap,
@@ -497,15 +497,8 @@ const PowerMeter = ({ scale, isLimiting }: { scale: BarScale; isLimiting: boolea
 // the ceiling limiting the HOUSE, device cards state what each device needs.
 // Since the cards stopped repeating it, this is where the owner learns it — so
 // it is visible text, not the hover tooltip it used to be (nothing hovers in the
-// Homey WebView).
-// When the grid target binds, the subline names the setting that sets the ceiling
-// (Grid import limit or Main fuse) and the level where PELS starts acting.
-// "Starts" keeps it conditional: it shows the threshold whether or not import has reached it.
-const formatGridImportSubline = (ceiling: GridImportCeiling, targetKw: number): string => {
-  const threshold = `PELS starts reducing loads near ${targetKw.toFixed(2)} kW`;
-  return ceiling.kind === 'off' ? threshold : `${formatGridImportCeilingName(ceiling)} ${ceiling.limitKw.toFixed(1)} kW · ${threshold}`;
-};
-
+// Homey WebView). When the grid target binds, `formatGridImportSubline` names
+// the setting that sets the ceiling instead.
 const resolvePowerSubline = (headline: HeroHeadline, meta: PlanMetaSnapshot): string => {
   const source = meta.softLimitSource;
   if (headline.softLimitKw === null || source === null) return 'Power limits off';

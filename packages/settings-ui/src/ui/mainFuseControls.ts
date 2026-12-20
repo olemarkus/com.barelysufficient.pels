@@ -1,5 +1,7 @@
 import type { MainFuse, MainFuseSupply } from '../../../contracts/src/capacitySettings.ts';
-import { gridImportTargetKw } from '../../../shared-domain/src/settings/powerLimits.ts';
+import {
+  floorSafetyKw, formatGridImportTargetKw, gridImportTargetKw,
+} from '../../../shared-domain/src/settings/powerLimits.ts';
 import {
   isMainFuseSupply,
   isValidMainFuseAmps,
@@ -90,27 +92,20 @@ const hasInvalidSize = (): boolean => {
   return settingsMainFuseEnabledInput?.selected === true && raw !== '' && !isValidMainFuseAmps(readFormAmps());
 };
 
-// A safety figure never reads above what PELS holds, so it rounds down. The
-// epsilon keeps an exact figure such as 3.8 from flooring to 3.79.
-const floorTo = (kw: number, decimals: number): number => {
-  const scale = 10 ** decimals;
-  return Math.floor(kw * scale + 1e-6) / scale;
-};
-
 // Up to two decimals, without a trailing zero: 4.36, 3.8.
 const formatPhaseKw = (kw: number): string => String(Number(kw.toFixed(2)));
 
 const formatFuseHint = (fuse: OnFuse): string => {
   const totalKw = gridImportTargetKw(mainFuseTotalKw(fuse));
   if (fuse.supply !== 'three_phase_neutral') {
-    return `PELS starts reducing loads near ${floorTo(totalKw, 1).toFixed(1)} kW.`;
+    return `PELS starts reducing loads near ${formatGridImportTargetKw(totalKw)}.`;
   }
   // Each phase is held to at most the whole-home share, so three full phases
   // bind first. The home figure is that, rounded down; the phase figure is a
   // third of the home figure, rounded down, so three of it never exceed it.
-  const homeKw = floorTo(Math.min(totalKw, 3 * mainFusePhaseTargetKw(fuse.amps, !phasesPowerOnly)), 1);
-  return `PELS starts reducing loads near ${homeKw.toFixed(1)} kW for your home `
-    + `(${formatPhaseKw(floorTo(homeKw / 3, 2))} kW per phase).`;
+  const homeKw = floorSafetyKw(Math.min(totalKw, 3 * mainFusePhaseTargetKw(fuse.amps, !phasesPowerOnly)), 1);
+  return `PELS starts reducing loads near ${formatGridImportTargetKw(homeKw)} for your home `
+    + `(${formatPhaseKw(floorSafetyKw(homeKw / 3, 2))} kW per phase).`;
 };
 
 // A stored fuse that is no subscription: say what it is and that it still holds.
