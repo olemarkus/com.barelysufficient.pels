@@ -274,6 +274,9 @@ describe('readSurplusOnlyLoads', () => {
     }]);
     read(CHARGER, buildChargerSnapshot(carAt55()));
     expect(sizing.asked).toEqual([expect.objectContaining({ chargerTargetPercent: undefined })]);
+    // A 100 % target is the car's own limit: the charger sets no stop of its own.
+    read(CHARGER, buildChargerSnapshot(carAt55(70)), false, 100);
+    expect(sizing.asked).toEqual([expect.objectContaining({ chargerTargetPercent: undefined })]);
   });
 
   it('leaves out a charger that charges from the grid when the panels stop', () => {

@@ -37,11 +37,25 @@ const learnedProfile = (mean: number): DeviceObjectiveProfile => ({
 });
 
 /** Each rung of the EV rate ladder: configured capacity, a learned rate, the bootstrap rate. */
-const RUNGS: { name: string; profiles: PowerTrackerState; usableEvBatteryKWh?: number }[] = [
-  { name: 'configured capacity', profiles: {}, usableEvBatteryKWh: 64 },
-  { name: 'learned on this charger', profiles: { objectiveProfiles: { [CHARGER]: learnedProfile(0.7) } } },
-  { name: 'learned for the car', profiles: { carObjectiveProfiles: { [CAR]: { [CHARGER]: learnedProfile(0.6) } } } },
-  { name: 'bootstrap rate', profiles: {} },
+const RUNGS: {
+  name: string;
+  profiles: PowerTrackerState;
+  usableEvBatteryKWh?: number;
+  sizedBy: { kwhPerUnitSource: string; evRateRung: string | null };
+}[] = [
+  {
+    name: 'configured capacity', profiles: {}, usableEvBatteryKWh: 64,
+    sizedBy: { kwhPerUnitSource: 'configured', evRateRung: null },
+  },
+  {
+    name: 'learned on this charger', profiles: { objectiveProfiles: { [CHARGER]: learnedProfile(0.7) } },
+    sizedBy: { kwhPerUnitSource: 'learned', evRateRung: 'charger' },
+  },
+  {
+    name: 'learned for the car', profiles: { carObjectiveProfiles: { [CAR]: { [CHARGER]: learnedProfile(0.6) } } },
+    sizedBy: { kwhPerUnitSource: 'learned', evRateRung: 'car_on_charger' },
+  },
+  { name: 'bootstrap rate', profiles: {}, sizedBy: { kwhPerUnitSource: 'bootstrap', evRateRung: 'bootstrap' } },
 ];
 
 const chargerInput = (level: Level, usableEvBatteryKWh?: number): ObjectiveDeviceInput => partialDouble<ObjectiveDeviceInput>({
@@ -67,7 +81,10 @@ describe('resolveEvChargeTowardTarget', () => {
     const progress = resolveObjectiveProgress(task, device, () => 0);
     if (progress.reasonCode !== null) throw new Error('Expected EV progress');
 
-    expect(resolveEvChargeTowardTarget(rung.profiles, device, 80, enforcement)).toEqual({
+    const charge = resolveEvChargeTowardTarget(rung.profiles, device, 80, enforcement);
+    if (charge.reasonCode !== null) throw new Error('Expected an EV charge');
+    expect(charge.energy).toMatchObject(rung.sizedBy);
+    expect(charge).toEqual({
       reasonCode: null,
       levelPercent: progress.currentValue,
       stop: { percent: resolveReachableTargetValue(task, device), atCarLimit: limit !== undefined && limit <= 80 },
@@ -123,14 +140,12 @@ describe('ChargerTargetEvCharge', () => {
     expect(read(known(40), 80)).toEqual(towardStop(40));
   });
 
-  it('reads a 100 % target, like no target, as the car\'s own limit', () => {
-    expect(read(known(40, 70), 100)).toEqual(towardStop(30));
+  it('stops at the car\'s own limit when the charger sets no stop', () => {
     expect(read(known(40, 70), undefined)).toEqual(towardStop(30));
-    expect(read(known(40, 100), 100)).toEqual(towardStop(60));
+    expect(read(known(40, 100), undefined)).toEqual(towardStop(60));
   });
 
-  it('knows no stop with a 100 % target or none and no limit from the car, or no usable level', () => {
-    expect(read(known(40), 100)).toEqual({ kind: 'no_stop' });
+  it('knows no stop when neither the charger nor the car sets one, or with no usable level', () => {
     expect(read(known(40), undefined)).toEqual({ kind: 'no_stop' });
     expect(read({ kind: 'unavailable', reasonCode: 'not_connected' }, 80)).toEqual({ kind: 'no_stop' });
   });
