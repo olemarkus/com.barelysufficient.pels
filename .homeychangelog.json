@@ -1051,5 +1051,8 @@
   },
   "3.60.3": {
     "en": "A Smart task on a heater that is getting ready for a mode now keeps its own goal, and comes first when both cannot be met. If PELS cannot check its Smart tasks right after an update, it tries again by itself, and the Getting ready panel says that mode preparation waits for them instead of saying no heater needs to start early.\n\nPELS uses less memory for stored prices."
+  },
+  "3.60.4": {
+    "en": "Setup now offers Main fuse beside the other power limits, and PELS names the main fuse wherever it is what limits the home. Turning on an EV charger in setup on 15-minute prices also turns on \"Avoid charging breaks\", which you can switch off with one tap. A home battery now plans around what managed devices and solar-surplus devices such as a charging car are expected to use.\n\nProblem reports about a device include its on/off history. The daily budget keeps learning while it is off, Insights shows an empty price level instead of \"unknown\", and the Insights device no longer warns a home that manages no devices."
   }
 }
