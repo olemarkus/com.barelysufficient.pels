@@ -373,7 +373,7 @@ export class DeviceTransport {
             this.runtimeConfiguration.currentLimits,
             this.observationProducers,
             (cardId) => this.getFlowTriggerCard?.(cardId),
-            (deviceId, capabilityId) => this.dispatchObservedStateForDevice(deviceId, capabilityId),
+            (id, cap) => this.realtimeIngest.dispatchWriteObservation(id, cap),
             this.writeAnswerTimes, this.deviceSdk.externalTemperature,
         );
     }

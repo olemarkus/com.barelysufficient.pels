@@ -49,6 +49,7 @@ import { requireDrivableSurface, writeBatteryClaim, writeBatteryTarget } from '.
 import type { TransportSnapshotStore } from './transportSnapshotStore';
 import type { NativeWiringRead } from './managerParseDevice';
 import type { TransportObservationState } from './transportObservationState';
+import type { OwnCapabilityWrite } from './ownCapabilityWrites';
 import { resolveInverterControl } from './solarInverterObservation';
 import { inverterBindingsMatch, inverterRestorationLimitW } from '../../planContract/inverterDecision';
 import { FLOW_TRIGGER_ACCEPTANCE_TIMEOUT_MS, awaitFlowTriggerAcceptance } from './flowTriggerAcceptance';
@@ -234,7 +235,7 @@ export class DeviceWriteService {
     // read started while the write was on its way does not take it.
     await sendWithTemperatureWriteEvidence(
       this.observationProducers.temperature, this.snapshotStore, deviceId, requested, ownWrite,
-      () => this.sendCapabilityWrite(deviceId, homeyDeviceId, write, ownWrite.transactionId,
+      () => this.sendCapabilityWrite(deviceId, write, ownWrite,
         this.answerTimes.kindOf(snapshotBefore, requested, write, readBackAsWritten)),
     ).finally(() => this.observationState.noteWriteAnswered(deviceId, ownWrite, snapshotBefore, capabilityId));
     emitCapabilityWriteDebug('device_capability_write_accepted', deviceId, capabilityId, normalizedValue, write);
@@ -261,8 +262,8 @@ export class DeviceWriteService {
         this.dispatchObservedStateForDevice(deviceId, capabilityId);
     }
 
-    const snapshotAfter = this.snapshotStore.getSnapshotByDeviceId(deviceId);
-    logEvCapabilityAccepted(deviceId, capabilityId, normalizedValue, snapshotAfter);
+    logEvCapabilityAccepted(deviceId, capabilityId, normalizedValue,
+      this.snapshotStore.getSnapshotByDeviceId(deviceId));
     return normalizedValue;
   }
 
@@ -555,20 +556,19 @@ export class DeviceWriteService {
   }
 
   /** Send `write`; a session that reads the device differently after the answer has it published again. */
-  private async sendCapabilityWrite(
-    deviceId: string, homeyDeviceId: string, write: CapabilityWrite, transactionId: string, kind: WriteAnswerKind,
-  ): Promise<void> {
-    const startsCharger = isPhysicalChargerStart(this.snapshotStore.getSnapshotByDeviceId(deviceId), write);
-    if (startsCharger) this.observationState.noteChargerStart(deviceId, Date.now());
+  private async sendCapabilityWrite(deviceId: string, write: CapabilityWrite, sent: OwnCapabilityWrite,
+    kind: WriteAnswerKind): Promise<void> {
+    const before = this.snapshotStore.getSnapshotByDeviceId(deviceId);
+    if (isPhysicalChargerStart(before, write)) this.observationState.noteChargerStart(deviceId, sent.sentAtMs);
     // A thermostat on an external sensor takes its own setpoint and switch.
-    const send = this.externalTemperature.takesWrite(homeyDeviceId, write.capabilityId)
+    const send = this.externalTemperature.takesWrite(sent.deviceId, write.capabilityId)
       ? this.externalTemperature.write.bind(this.externalTemperature) : setRawCapabilityValue;
     const failure = await this.answerTimes.timeWrite(deviceId, kind, () => send(
-      homeyDeviceId, write.capabilityId, write.value, transactionId,
+      sent.deviceId, write.capabilityId, write.value, sent.transactionId,
     )).then(() => null, (error: unknown) => ({ error }));
     try {
       const snapshot = this.snapshotStore.getSnapshotByDeviceId(deviceId);
-      if (this.chargingCurrentControl.observeWriteOutcome(deviceId, write, failure) && snapshot) {
+      if (this.chargingCurrentControl.observeWriteOutcome(deviceId, write, failure, sent.sentAtMs) && snapshot) {
         this.snapshotStore.replaceSnapshotEntry(deviceId, this.chargingCurrentControl.projectControl(snapshot));
         this.dispatchObservedStateForDevice(deviceId);
       }

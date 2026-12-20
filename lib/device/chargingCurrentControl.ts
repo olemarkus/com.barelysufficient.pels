@@ -305,10 +305,10 @@ export class ChargingCurrentControl {
    * (a timeout) may still land and says nothing about the device. Returns whether
    * a session now reads the device differently, so the transport projects it again.
    */
-  observeWriteOutcome(deviceId: string, write: CapabilityWrite, failure: { error: unknown } | null): boolean {
-    if (failure === null) return this.sessions.observeAcceptedWrite(deviceId, write);
-    if (resolveHomeyHttpStatusCode(failure.error) === undefined) return false;
-    return this.sessions.observeRefusedWrite(deviceId, write, normalizeError(failure.error).message, Date.now());
+  observeWriteOutcome(id: string, write: CapabilityWrite, failure: { error: unknown } | null, startedAtMs: number) {
+    if (failure === null) return this.sessions.observeAcceptedWrite(id, write, startedAtMs);
+    return resolveHomeyHttpStatusCode(failure.error) !== undefined
+      && this.sessions.observeRefusedWrite(id, write, normalizeError(failure.error).message, Date.now());
   }
 
   private vehicleControlHold(device: HomeyDeviceLike, binding: ChargingCurrentBinding, setup: ChargingCurrentSetup) {

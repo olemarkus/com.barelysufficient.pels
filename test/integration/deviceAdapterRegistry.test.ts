@@ -579,3 +579,41 @@ test('a late Garo mode write echo cannot take over a charger in scheduled mode',
   expect(sessions.project(observed, () => setup).controlAdapter?.unavailableStatus).toMatchObject({ kind: 'manual' });
   expect(() => sessions.assertAllowed(garo, () => setup, true)).toThrow('Garo charging control requires');
 });
+
+test('the Monta registry revokes start ownership on disconnect and cable release', () => {
+  const monta: HomeyDeviceLike = { ...HOMEY_DEVICE_FIELDS, id: 'monta', name: 'Monta', class: 'evcharger',
+    driverId: 'homey:app:se.oxiecloud.monta:monta-ev-charger',
+    capabilities: ['connected', 'charger_state', 'evcharger_charging', 'charging_state'],
+    capabilitiesObj: { connected: cap(true), charger_state: cap('available'), evcharger_charging: cap(false) } };
+  const sessions = new DeviceAdapterSessions(partialDouble<HubHomeLocation>({}));
+  const observed = { ...snapshot(monta), controlAdapter: { activationEnabled: true } };
+  sessions.setTrustEpoch('connected:1');
+  sessions.observeDevice(monta, Date.now());
+  const status = () => sessions.project(observed, () => setup).controlAdapter?.unavailableStatus;
+  expect(status()).toBeUndefined();
+
+  sessions.observeCapability(monta.id, 'charger_state', 'busy-charging');
+  expect(status()?.kind).toBe('manual');
+  expect(() => sessions.assertAllowed(monta, () => setup, true)).toThrow('Monta must be ready');
+  sessions.observeCapability(monta.id, 'charger_state', 'available');
+  expect(sessions.observeAcceptedWrite(monta.id, { capabilityId: 'evcharger_charging', value: true }, Date.now())).toBe(true);
+  sessions.observeCapability(monta.id, 'charger_state', 'busy-charging');
+  expect(status()).toBeUndefined();
+
+  const delayedStart = Date.now();
+  vi.advanceTimersByTime(1);
+  sessions.observeCapability(monta.id, 'connected', false);
+  sessions.observeCapability(monta.id, 'connected', true);
+  expect(sessions.observeAcceptedWrite(monta.id, { capabilityId: 'evcharger_charging', value: true }, delayedStart))
+    .toBe(false);
+  expect(status()?.kind).toBe('manual');
+  vi.advanceTimersByTime(1);
+  sessions.observeCapability(monta.id, 'charger_state', 'available');
+  sessions.observeAcceptedWrite(monta.id, { capabilityId: 'evcharger_charging', value: true }, Date.now());
+  sessions.observeCapability(monta.id, 'charger_state', 'busy-charging');
+  sessions.setTrustEpoch('disconnected:2');
+  sessions.setTrustEpoch('connected:3');
+  sessions.observeDevice({ ...monta, capabilitiesObj: { ...monta.capabilitiesObj, charger_state: cap('busy-charging') } },
+    Date.now());
+  expect(status()?.kind).toBe('manual');
+});
