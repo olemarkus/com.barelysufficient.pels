@@ -21,10 +21,22 @@ import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSn
 import { transportSnapshotFixtures } from '../utils/deviceSnapshotFixture';
 import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
 import type { SurplusOnlyLoad } from '../../lib/ports/managedLoadForecast';
+import type { EvChargeToStop } from '../../lib/ports/evChargeEnergy';
+import type { SurplusChargerSizing } from '../../lib/planInput/surplusOnlyLoads';
+import type { ObjectiveDeviceSource } from '../../lib/objectives/types';
 
 const CHARGER = 'charger-1';
 const SOCKET = 'socket-1';
-const dailyHistory = (drawKW: number): SurplusOnlyLoad => ({ drawKW, fill: { kind: 'daily_history' } });
+const dailyHistory = (drawKW: number): SurplusOnlyLoad => ({ kind: 'daily_history', drawKW });
+/** The objective owner's answer for a car, recording the charger and target it was asked about. */
+const CAR_CHARGE: EvChargeToStop = { read: () => ({ kind: 'no_stop' }) };
+const recordingSizing = () => {
+  const asked: { charger: ObjectiveDeviceSource; chargerTargetPercent: number | undefined }[] = [];
+  const sizing: SurplusChargerSizing = {
+    towardChargerTarget: (charger, chargerTargetPercent) => { asked.push({ charger, chargerTargetPercent }); return CAR_CHARGE; },
+  };
+  return { asked, sizing };
+};
 
 // The persisted evidence that makes the home's surplus pool reachable — the
 // precondition for either posture being stamped at all.
@@ -218,9 +230,11 @@ describe('readSurplusOnlyLoads', () => {
     ctx.priceOptimizationSettings[deviceId] = { ...entry, gridWhenPanelsStop };
     return ctx;
   };
+  let sizing = recordingSizing();
   const read = (deviceId: string, snapshot: TargetDeviceSnapshot, gridWhenPanelsStop = false, targetPercent?: number) => {
     const ctx = ctxFor(deviceId, gridWhenPanelsStop, targetPercent);
-    return readSurplusOnlyLoads(createPlanInputProjectionSource(ctx), [withDeviceConfiguration(snapshot)]);
+    sizing = recordingSizing();
+    return readSurplusOnlyLoads(createPlanInputProjectionSource(ctx), [withDeviceConfiguration(snapshot)], sizing.sizing);
   };
   const plugged = { evChargingState: 'plugged_in' } as Partial<TargetDeviceSnapshot>;
   /** A car at 55 % on the cable, read off car-1, whose app reports `carChargeLimitPercent`. */
@@ -234,31 +248,32 @@ describe('readSurplusOnlyLoads', () => {
       report: { percent: 55, observedAtMs: 0 },
     },
   } as Partial<TargetDeviceSnapshot>);
-  const carCharge = (stopPercent: number): SurplusOnlyLoad => ({
-    drawKW: 3.68,
-    fill: { kind: 'car_charge', charge: { carId: 'car-1', associatedCarId: null, levelPercent: 55, stopPercent } },
-  });
+  const car: SurplusOnlyLoad = { kind: 'car', drawKW: 3.68, charge: CAR_CHARGE };
 
   it('gives a "Run on solar surplus" on/off device its known draw, filled by its daily history', () => {
     expect(read(SOCKET, buildSocketSnapshot({ expectedPowerKw: 2 }))).toEqual(new Map([[SOCKET, dailyHistory(2)]]));
   });
 
   it('gives a "Charge on solar surplus" charger its highest step while a car is plugged in, and 0 without one', () => {
-    expect(read(CHARGER, buildChargerSnapshot(plugged))).toEqual(new Map([[CHARGER, dailyHistory(3.68)]]));
+    expect(read(CHARGER, buildChargerSnapshot(plugged))).toEqual(new Map([[CHARGER, car]]));
     const unplugged = buildChargerSnapshot({ evChargingState: 'plugged_out' } as Partial<TargetDeviceSnapshot>);
     expect(read(CHARGER, unplugged)).toEqual(new Map([[CHARGER, dailyHistory(0)]]));
+    expect(sizing.asked).toEqual([]);
   });
 
-  it('charges a car with a known level to the charger\'s target, else to the limit its app reports', () => {
-    expect(read(CHARGER, buildChargerSnapshot(carAt55()), false, 80)).toEqual(new Map([[CHARGER, carCharge(80)]]));
-    expect(read(CHARGER, buildChargerSnapshot(carAt55(90)))).toEqual(new Map([[CHARGER, carCharge(90)]]));
-    // The charger's target applies whatever limit the car reports.
-    expect(read(CHARGER, buildChargerSnapshot(carAt55(70)), false, 80)).toEqual(new Map([[CHARGER, carCharge(80)]]));
-  });
-
-  it('fills a charger by its daily history without a stop level or without a known level', () => {
-    expect(read(CHARGER, buildChargerSnapshot(carAt55()))).toEqual(new Map([[CHARGER, dailyHistory(3.68)]]));
-    expect(read(CHARGER, buildChargerSnapshot(plugged), false, 80)).toEqual(new Map([[CHARGER, dailyHistory(3.68)]]));
+  it('asks the objective owner about the car toward the charger\'s own target, from the charger it projected', () => {
+    expect(read(CHARGER, buildChargerSnapshot(carAt55(70)), false, 80)).toEqual(new Map([[CHARGER, car]]));
+    expect(sizing.asked).toEqual([{
+      chargerTargetPercent: 80,
+      charger: expect.objectContaining({
+        id: CHARGER,
+        stateOfCharge: expect.objectContaining({
+          level: expect.objectContaining({ percent: 55, carChargeLimitPercent: 70 }),
+        }),
+      }),
+    }]);
+    read(CHARGER, buildChargerSnapshot(carAt55()));
+    expect(sizing.asked).toEqual([expect.objectContaining({ chargerTargetPercent: undefined })]);
   });
 
   it('leaves out a charger that charges from the grid when the panels stop', () => {
@@ -290,6 +305,7 @@ describe('SurplusOnlyLoadReader', () => {
     // Composed as `wireContinuousBatteryPlan` composes it.
     const reader = new SurplusOnlyLoadReader(
       createPlanInputProjectionSource(ctx), () => ctx.priceOptimizationSettings, ctx.deviceControlHelpers,
+      recordingSizing().sizing,
     );
     return { ctx, reader };
   };
@@ -322,6 +338,7 @@ describe('SurplusOnlyLoadReader', () => {
     const wholeSnapshot = readSurplusOnlyLoads(
       createPlanInputProjectionSource(ctx),
       ctx.getPlanInputSnapshot('runtime_control').filter(({ id }) => asked.has(id)),
+      recordingSizing().sizing,
     );
     const deviceRead = vi.spyOn(ctx.deviceControlHelpers, 'getRuntimeControlDevice');
     const snapshot = vi.spyOn(ctx, 'getPlanInputSnapshot');
@@ -329,7 +346,8 @@ describe('SurplusOnlyLoadReader', () => {
     const loads = reader.read(asked);
 
     expect(loads).toEqual(new Map([
-      [SOCKET, dailyHistory(2)], [CHARGER, dailyHistory(3.68)], ['charger-unplugged', dailyHistory(0)],
+      [SOCKET, dailyHistory(2)], [CHARGER, { kind: 'car', drawKW: 3.68, charge: CAR_CHARGE }],
+      ['charger-unplugged', dailyHistory(0)],
     ]));
     expect(loads).toEqual(wholeSnapshot);
     expect(snapshot).not.toHaveBeenCalled();

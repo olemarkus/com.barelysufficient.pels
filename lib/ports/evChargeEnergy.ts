@@ -1,23 +1,13 @@
 /**
- * A car's charge from its level now to the level it stops at: the charger's own
- * charge target when set, otherwise the limit the car's Homey app reports.
- * `carId` is the car the level was read off, `null` when the level arrived on
- * the charger (`ObservedStateOfCharge` `level.carId`): its learned rate sizes
- * the charge. `associatedCarId` is the car linked to the charger, `null` without
- * one: its configured battery capacity sizes the charge, as a Smart task's does.
+ * What a charger's car can still take before it stops, toward the charger's
+ * own charge target. Owned by `lib/objectives/` (`resolveEvChargeTowardTarget`,
+ * the answer an EV Smart task plans from). Sized when read, so a charger the
+ * reader never asks is never sized.
  */
-export type CarChargeRange = {
-  carId: string | null;
-  associatedCarId: string | null;
-  levelPercent: number;
-  stopPercent: number;
-};
+export type EvChargeToStop = { read(): EvChargeRead };
 
-/**
- * The energy a car takes on a charger to charge across a range, kWh, sized as
- * a Smart task sizes an EV task: the configured battery capacity, the learned
- * rate ladder, or the bootstrap rate. Owned by `lib/objectives/`.
- */
-export type EvChargeEnergySource = {
-  energyKWh(chargerId: string, charge: CarChargeRange): number;
-};
+export type EvChargeRead =
+  /** The energy from the car's level now to its stop, kWh, at the expected rate. */
+  | { kind: 'toward_stop'; energyKWh: number }
+  /** No usable level, or neither a charger target below 100 % nor a limit the car reports. */
+  | { kind: 'no_stop' };

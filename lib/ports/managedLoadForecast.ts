@@ -1,5 +1,6 @@
 import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces';
-import type { CarChargeRange } from './evChargeEnergy';
+import type { EvChargeToStop } from './evChargeEnergy';
+import type { TaskAdmissionReservation } from './taskReservations';
 
 /**
  * The managed demand the battery plan sees from the Main home's managed loads
@@ -14,69 +15,66 @@ import type { CarChargeRange } from './evChargeEnergy';
  * stays in the battery's learned background, so it is in neither.
  */
 export type ManagedLoadForecast = {
-  /** Expected energy of the fixed demand over `[startMs, endMs)`, kWh, Smart task bookings included. */
-  energyKWh(startMs: number, endMs: number): number;
+  /** Instants a span is cut at: each Smart task booking's start and end, and each task's deadline. */
+  cutsAtMs: readonly number[];
+  /** The fixed demand over `[startMs, endMs)`, in its parts. */
+  span(startMs: number, endMs: number): ManagedSpanLoad;
   /**
-   * Draw of the fixed demand that occupies import room over `[startMs, endMs)`,
-   * kW. Smart task bookings are not in it: the room a booking occupies is its
-   * admission reservation (`TaskReservationsRead.admission`).
+   * The devices that run only on solar surplus. Each read returns new takers,
+   * and each keeps what it has taken: ask them span by span, in time order,
+   * each span once.
    */
-  drawKW(startMs: number, endMs: number): number;
-  /** The devices that run only on solar surplus. */
   surplusTakers: readonly SurplusTaker[];
 };
 
+export type ManagedSpanLoad = {
+  /** Draw of the devices on their measured draw or their history, kW: it occupies import room. */
+  drawKW: number;
+  /** Energy of the Smart task bookings, kWh. The room a booking occupies is its admission reservation. */
+  bookedKWh: number;
+};
+
 /**
- * A device that runs only on solar surplus. From `takesFromMs` on it takes the
- * lesser of `maxDrawKW` and the surplus left at its turn, until the budget the
- * instant falls in is spent. Before `takesFromMs` its draw is fixed demand.
+ * A device that runs only on solar surplus. Before the later of its Smart
+ * task's deadline and the end of the hour containing now its draw is fixed
+ * demand; from then on it takes the lesser of its draw and the surplus left at
+ * its turn, until its energy budget is spent (`notes/managed-load-forecast.md`).
  */
 export type SurplusTaker = {
   deviceId: string;
-  /** The draw it takes while the surplus covers it, kW. */
-  maxDrawKW: number;
-  /** The later of its Smart task's deadline and the end of the hour containing now. */
-  takesFromMs: number;
-  /**
-   * The energy budget an instant from `takesFromMs` on falls in. Budgets are
-   * spent in time order, each once; the next one starts when `startsAtMs` changes.
-   */
-  budgetAt(atMs: number): SurplusEnergyBudget;
+  /** What it takes of `surplusKW` over `[startMs, endMs)`, kW over the whole span; spent from its budget. */
+  take(startMs: number, endMs: number, surplusKW: number): number;
 };
-
-/** Energy a surplus taker takes before it stops, kWh; `Infinity` when nothing bounds it but the surplus. */
-export type SurplusEnergyBudget = { startsAtMs: number; energyKWh: number };
 
 export type ManagedLoadForecastRead =
   /** A Smart task has not settled its bookings yet (`TaskReservationsRead`). */
   | { kind: 'waiting' }
-  | { kind: 'ready'; forecast: ManagedLoadForecast };
+  | {
+    kind: 'ready';
+    forecast: ManagedLoadForecast;
+    /** The import room each Smart task booking holds, from the same task read as the bookings. */
+    admission: readonly TaskAdmissionReservation[];
+  };
 
 export type ManagedLoadForecastSource = {
   /**
-   * `devices` are the caller's resolved Main-home members. Spans before the next
-   * hour boundary after `nowMs` are in the hour containing now.
+   * `devices` are the caller's resolved Main-home members. Reads the Smart
+   * task reservations once. Spans before the next hour boundary after `nowMs`
+   * are in the hour containing now.
    */
   read(nowMs: number, devices: readonly DeviceSurfaces[]): ManagedLoadForecastRead;
 };
 
 /** A device that runs only on solar surplus, as its planner input resolves it. */
-export type SurplusOnlyLoad = {
-  /** The draw it takes while the surplus covers it, kW. */
-  drawKW: number;
-  /** What ends its run before the panels do. */
-  fill: SurplusOnlyFill;
-};
-
-export type SurplusOnlyFill =
-  /** A car whose charge level and stop level are known: it charges from one to the other. */
-  | { kind: 'car_charge'; charge: CarChargeRange }
-  /** Every other device: its own history says how much it takes in a day. */
-  | { kind: 'daily_history' };
+export type SurplusOnlyLoad =
+  /** Its own history says how much it takes in a day. */
+  | { kind: 'daily_history'; drawKW: number }
+  /** A charger with a car plugged in: the car stops when charged, else its daily history applies. */
+  | { kind: 'car'; drawKW: number; charge: EvChargeToStop };
 
 /**
- * Those of `deviceIds` that run only on solar surplus. Owned by
- * `lib/planInput/surplusOnlyLoads.ts`.
+ * Those of `deviceIds` that run only on solar surplus, with the draw they take
+ * while the surplus covers it, kW. Owned by `lib/planInput/surplusOnlyLoads.ts`.
  */
 export type SurplusOnlyLoadSource = {
   read(deviceIds: ReadonlySet<string>): ReadonlyMap<string, SurplusOnlyLoad>;

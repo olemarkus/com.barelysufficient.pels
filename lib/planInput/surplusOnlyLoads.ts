@@ -1,16 +1,17 @@
 import { getCurrentDrawKw, getHighestKnownPowerKw } from '../observer/observedPower';
 import { resolveHighestPermittedStep } from '../plan/planSteppedLoad';
+import type { ChargerTargetEvCharge } from '../objectives/deferredObjectives/chargerTargetEvCharge';
 import { isSteppedLoadSnapshot } from '../../packages/shared-domain/src/steppedLoadObservedState';
-import { hasObservedStateOfCharge } from '../../packages/shared-domain/src/stateOfChargeObservedState';
 import type { PriceOptimizationConfig } from '../../packages/contracts/src/priceOptimizationSettings';
-import type { SurplusOnlyFill, SurplusOnlyLoad, SurplusOnlyLoadSource } from '../ports/managedLoadForecast';
+import type { SurplusOnlyLoad, SurplusOnlyLoadSource } from '../ports/managedLoadForecast';
 import {
   createDefaultToPlanDeviceOptions, projectPlanInputDevice,
   type PlanInputProjectionSource, type ToPlanDeviceInput,
 } from './projectPlanInputDevice';
 import type { DeviceControlProjection } from './deviceControlProjection';
 
-const DAILY_HISTORY: SurplusOnlyFill = { kind: 'daily_history' };
+/** The objective owner's answer for a charger's car (`ChargerTargetEvCharge`). */
+export type SurplusChargerSizing = Pick<ChargerTargetEvCharge, 'towardChargerTarget'>;
 
 /**
  * Those of `devices` that run only on solar surplus (`SurplusOnlyLoadSource`,
@@ -20,54 +21,37 @@ const DAILY_HISTORY: SurplusOnlyFill = { kind: 'daily_history' };
  * - "Charge on solar surplus" on an EV charger with "Charge from the grid when
  *   the panels stop" off: its draw is its highest permitted step while a car is
  *   plugged in, and 0 without one.
- * A car whose level and stop level are known fills by charging to its stop
- * level (`resolveCarFill`); every other device by its own daily history.
+ * A plugged-in car stops where the objective owner says it does, toward the
+ * charger's own charge target (`ChargerTargetEvCharge`), from the charger as
+ * projected here.
  */
 export function readSurplusOnlyLoads(
   source: PlanInputProjectionSource,
   devices: readonly ToPlanDeviceInput[],
+  evCharge: SurplusChargerSizing,
 ): ReadonlyMap<string, SurplusOnlyLoad> {
   const options = createDefaultToPlanDeviceOptions();
   return new Map(devices.flatMap((device): [string, SurplusOnlyLoad][] => {
     const planDevice = projectPlanInputDevice(source, device, options);
     if (planDevice.surplusOnly === true) {
       const drawKW = getHighestKnownPowerKw({ ...planDevice, currentDrawKw: getCurrentDrawKw(device) }).kw;
-      return [[device.id, { drawKW, fill: DAILY_HISTORY }]];
+      return [[device.id, { kind: 'daily_history', drawKW }]];
     }
     if (!planDevice.surplusTracking || !planDevice.isEvCharger || !isSteppedLoadSnapshot(device)
       || source.getPriceOptimizationSettings(device.id)?.gridWhenPanelsStop !== false) return [];
-    if (planDevice.objectiveSessionInactive) return [[device.id, { drawKW: 0, fill: DAILY_HISTORY }]];
+    if (planDevice.objectiveSessionInactive) return [[device.id, { kind: 'daily_history', drawKW: 0 }]];
     const { maximumStepId, maximumStepPowerW } = planDevice;
     const step = resolveHighestPermittedStep({
       steppedLoadProfile: device.steppedLoadProfile, maximumStepId, maximumStepPowerW,
     });
-    return [[device.id, { drawKW: (step?.planningPowerW ?? 0) / 1000, fill: resolveCarFill(source, device) }]];
+    const chargerTargetPercent = source.deviceControl.getEvChargeTargetConfig(device.id)?.targetPercent;
+    return [[device.id, {
+      kind: 'car',
+      drawKW: (step?.planningPowerW ?? 0) / 1000,
+      charge: evCharge.towardChargerTarget(planDevice, chargerTargetPercent),
+    }]];
   }));
 }
-
-/**
- * A plugged-in car stops at the charger's own charge target when one is set,
- * and at the limit its Homey app reports otherwise. A limit inferred from where
- * the car stopped before is not used, as a Smart task does not plan from one.
- * Without a known level, or without either stop level, the charger fills by its
- * daily history.
- */
-const resolveCarFill = (source: PlanInputProjectionSource, device: ToPlanDeviceInput): SurplusOnlyFill => {
-  const level = hasObservedStateOfCharge(device) ? device.stateOfCharge.level : undefined;
-  if (level?.kind !== 'known') return DAILY_HISTORY;
-  const stopPercent = source.deviceControl.getEvChargeTargetConfig(device.id)?.targetPercent
-    ?? level.carChargeLimitPercent;
-  if (stopPercent === undefined) return DAILY_HISTORY;
-  return {
-    kind: 'car_charge',
-    charge: {
-      carId: level.carId,
-      associatedCarId: device.associatedCar?.carId ?? null,
-      levelPercent: level.percent,
-      stopPercent,
-    },
-  };
-};
 
 /**
  * The `SurplusOnlyLoadSource` the managed-load forecast reads on every battery
@@ -82,6 +66,7 @@ export class SurplusOnlyLoadReader implements SurplusOnlyLoadSource {
     /** The whole map `source.getPriceOptimizationSettings` answers from, read once per call. */
     private readonly readPriceOptimizationSettings: () => Readonly<Record<string, PriceOptimizationConfig>>,
     private readonly devices: Pick<DeviceControlProjection, 'getRuntimeControlDevice'>,
+    private readonly evCharge: SurplusChargerSizing,
   ) {}
 
   read(deviceIds: ReadonlySet<string>): ReadonlyMap<string, SurplusOnlyLoad> {
@@ -89,6 +74,8 @@ export class SurplusOnlyLoadReader implements SurplusOnlyLoadSource {
     const settings = this.readPriceOptimizationSettings();
     const willing = [...deviceIds].filter((id) => settings[id]?.surplusWilling === true);
     if (willing.length === 0) return new Map();
-    return readSurplusOnlyLoads(this.source, willing.flatMap((id) => this.devices.getRuntimeControlDevice(id) ?? []));
+    return readSurplusOnlyLoads(
+      this.source, willing.flatMap((id) => this.devices.getRuntimeControlDevice(id) ?? []), this.evCharge,
+    );
   }
 }

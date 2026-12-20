@@ -71,8 +71,9 @@ from its own hourly history after that, and its current observed draw as a
 persistence forecast for the hour containing now and where history is short. A
 device that runs only on solar surplus is a surplus taker with an energy budget;
 the horizon shares each hour's solar among the background, that demand, the
-takers ranked above the top battery and then the battery. The horizon reads
-Smart task admission itself, for the import room a booking holds. Missing
+takers ranked above the top battery and then the battery. The forecast hands
+the horizon the Smart task admission it read, for the import room a booking
+holds; the horizon reads no task source itself. Missing
 observations skip learning and retain the accepted model. A solar home without a usable forecast waits; resolved absence of solar
 means zero production.
 
