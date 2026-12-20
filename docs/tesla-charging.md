@@ -33,4 +33,6 @@ PELS sends the car a requested current in whole amps from 6 A, up to the lower o
 
 If PELS already controls a charger such as an Easee, select the Tessie car in that charger's **Car** section. Tessie supplies battery level and the configured battery charge limit. With control enabled on both devices, PELS waits for a settled match, for the charger to report the planned current, and for enough metered headroom to cover the increase in draw. It then raises Tessie's amp setting to the maximum reported by the car, even if it was set lower in the Tesla app. From there the physical charger sets the charging rate and pauses or resumes the session. This handoff uses a charger with direct, per-device current control.
 
+If charging was paused in the car, resume it there once. The wall charger controls the current it offers, and the car decides when to take it.
+
 Save a lower **Charging current limit** for the car under **Car** if you want PELS to enforce that limit through the charger. A Tesla Power Connect device can monitor the Wall Connector while PELS controls the car through Tessie.

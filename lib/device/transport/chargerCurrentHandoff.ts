@@ -41,25 +41,28 @@ export class ChargerCurrentHandoffDelivery {
 
   read(deviceId: string): ChargerCurrentHandoffEvidence | undefined {
     const view = this.snapshots.getSnapshotByDeviceId(deviceId);
-    if (!view?.steppedLoadProfile) return undefined;
-    const step = getSteppedLoadStep(view.steppedLoadProfile, view.reportedStepId);
-    if (!step || !step.planningCurrentA) return undefined;
+    const step = view?.steppedLoadProfile ? getSteppedLoadStep(view.steppedLoadProfile, view.reportedStepId) : null;
     const pending = this.pending.get(deviceId);
-    if (pending && Date.now() < pending.untilMs && pending.step.id === step.id
-      && this.carLinks.getFinalLinkedCar(deviceId)?.carId === pending.carId) {
-      return { state: 'pending', step };
+    if (pending && this.isPending(pending) && view?.evChargingState !== 'plugged_out') {
+      const reservedStep = step && step.planningPowerW > pending.step.planningPowerW ? step : pending.step;
+      return { state: 'pending', step: reservedStep };
     }
+    if (!step || !step.planningCurrentA) return undefined;
     return this.resolve({ kind: 'charger_current_handoff', deviceId, step, accountedDrawKw: 0 })
       ? { state: 'available', step } : undefined;
   }
 
   hasWork(request: ChargerCurrentHandoff): boolean { return this.resolve(request) !== undefined; }
 
+  private isPending(attempt: { carId: string; untilMs: number }): boolean {
+    return this.inFlight.has(attempt.carId) || Date.now() < attempt.untilMs;
+  }
+
   private resolve(request: ChargerCurrentHandoff) {
     const { deviceId, step } = request;
     const link = this.carLinks.getFinalLinkedCar(deviceId);
     const pending = this.pending.get(deviceId);
-    if (!link || this.inFlight.has(link.carId) || (pending && Date.now() < pending.untilMs)) return undefined;
+    if (!link || this.inFlight.has(link.carId) || (pending && this.isPending(pending))) return undefined;
     const charger = this.snapshots.getTrackedRawDevice(deviceId);
     const car = this.snapshots.getLastAcceptedRawDevice(link.carId);
     const view = this.snapshots.getSnapshotByDeviceId(deviceId);
@@ -121,10 +124,11 @@ export class ChargerCurrentHandoffDelivery {
     if (!delivery) return false;
     const id = delivery.car.id;
     for (const [chargerId, pending] of this.pending) {
-      if (pending.untilMs <= Date.now()) this.pending.delete(chargerId);
+      if (!this.isPending(pending)) this.pending.delete(chargerId);
     }
     this.inFlight.add(id);
-    this.pending.set(request.deviceId, { carId: id, step: request.step, untilMs: Date.now() + HANDOFF_SETTLE_MS });
+    const pending = { carId: id, step: request.step, untilMs: Date.now() + HANDOFF_SETTLE_MS };
+    this.pending.set(request.deviceId, pending);
     try {
       const { write } = delivery;
       const ownWrite = this.state.ownWrites.begin(id, write.capabilityId, Date.now());
@@ -134,6 +138,7 @@ export class ChargerCurrentHandoffDelivery {
       });
       return true;
     } finally {
+      this.pending.set(request.deviceId, { ...pending, untilMs: Date.now() + HANDOFF_SETTLE_MS });
       this.inFlight.delete(id);
       this.state.requestReadAfterWrite(id);
     }

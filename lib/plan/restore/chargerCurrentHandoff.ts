@@ -17,8 +17,9 @@ export function reservePendingChargerHandoffs(
   const meteredDraw = drawIncludedInMeter(deps);
   for (const device of devices) {
     const handoff = device.chargerCurrentHandoff;
-    if (handoff?.state !== 'pending' || !isMeteredPlanDevice(device)) continue;
-    const accountedDrawKw = Math.max(0, Math.min(device.currentDrawKw, meteredDraw(device.id) ?? 0));
+    if (handoff?.state !== 'pending') continue;
+    const accountedDrawKw = isMeteredPlanDevice(device)
+      ? Math.max(0, Math.min(device.currentDrawKw, meteredDraw(device.id) ?? 0)) : 0;
     const offeredKw = handoff.step.planningPowerW / 1000;
     ledger.commit(device, Math.max(0, offeredKw - accountedDrawKw), offeredKw);
   }
@@ -65,6 +66,7 @@ export function admitChargerCurrentHandoff(cycle: RestoreCycle, ledger: RestoreH
     const phaseNeedKw = neededKw + accountedDrawKw;
     if (!admitHandoffPower(cycle, ledger, device, neededKw, phaseNeedKw)) continue;
     ledger.commit(device, neededKw, phaseNeedKw);
+    cycle.restoredThisCycle.add(device.id);
     recordHandoff(cycle, device, {
       kind: 'charger_current_handoff', deviceId: device.id, step: handoff.step, accountedDrawKw,
     });

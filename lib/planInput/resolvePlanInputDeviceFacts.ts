@@ -252,7 +252,7 @@ function canCommandPhysicalDevice(device: ToPlanDeviceInput): boolean {
 }
 
 const readChargerCurrentHandoff = (source: PlanInputProjectionSource, device: ToPlanDeviceInput) => (
-  device.isEvCharger && isSteppedLoadSnapshot(device) ? source.readChargerCurrentHandoff(device.id) : undefined
+  device.isEvCharger ? source.readChargerCurrentHandoff(device.id) : undefined
 );
 
 export const resolvePlanInputDeviceFacts = (
