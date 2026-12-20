@@ -16,8 +16,11 @@ as a kept value (`DeviceAdapter.keptCapabilityValues`). When a whole-device
 read or a live report shows `onoff` = false on a managed heat pump, transport
 writes `onoff` = true through the device write service
 (`transport/keptCapabilityValues.ts`). It sends no second write while one is on
-its way, and writes again when a later reading is off. PELS never writes
-`onoff` = false. An unmanaged heat pump's switch is left alone.
+its way, none for a whole-device read whose reading is no newer than the last
+write, and none while Homey reports the heat pump unavailable, so a refused
+write is not repeated until the switch reports off again. A later off reading
+sends it again. PELS never writes `onoff` = false. An unmanaged heat pump's
+switch is left alone.
 Without a valid indoor temperature the temperature pair is withheld. Power-limit
 control needs an observed power reading. Indoor temperature and power can come
 from the heat pump or be supplied through the Thermia app's Flow cards.

@@ -158,6 +158,23 @@ describe('Thermia heating (SDK boundary)', () => {
     expect(put.mock.calls.some(([path]) => path === cap('onoff.warmwater'))).toBe(false);
   });
 
+  it('sends one switch-on per off reading when the heat pump refuses it', async () => {
+    const device = await createHeatPump(false);
+    device.configureCapabilityBehavior('onoff', { onApiWrite: { accept: false } });
+    seedSettings(10);
+    reportHomePower(() => 200);
+    const put = vi.spyOn(mockHomeyInstance.api, 'put');
+
+    connectLiveFeed();
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(switchWrites(put)).toEqual([true]);
+
+    device.setActualCapabilityValue('onoff', false, { emitCapabilityEvent: true });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(switchWrites(put)).toEqual([true, true]);
+  });
+
   it('leaves the switch of an unmanaged heat pump alone', async () => {
     await createHeatPump(false);
     seedSettings(3);
