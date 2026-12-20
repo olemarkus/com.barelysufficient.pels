@@ -80,6 +80,40 @@ describe('terminal fallback', () => {
 });
 
 describe('deadline lifecycle authority', () => {
+  it.each([
+    { afterOutage: 'none', fallbackRequests: 1, elapsedMs: 30_000 },
+    { afterOutage: 'continues', fallbackRequests: 0, elapsedMs: 30_000 },
+    { afterOutage: 'unavailable', fallbackRequests: 0, elapsedMs: TERMINAL_RELEASE_DISARM_GRACE_MS },
+  ] as const)(
+    'defers fallback during an unavailable preparation read, then handles $afterOutage',
+    ({ afterOutage, fallbackRequests, elapsedMs }) => {
+      const convergeFallback = vi.fn(() => 'settled' as const);
+      const expireGoal = vi.fn();
+      const readPreparationContinuation = vi.fn<() => 'none' | 'continues' | 'unavailable'>()
+        .mockReturnValueOnce('unavailable').mockReturnValue(afterOutage);
+      const lifecycle = createDeadlineLifecycle({
+        readGoal: () => ({ state: 'present', entry: stamped }),
+        readScope: () => 'main',
+        isManaged: () => true,
+        hasManualControl: () => false,
+        hasStandingControl: () => false,
+        readPreparationContinuation,
+        convergeFallback,
+        abandonFallback: vi.fn(),
+        expireGoal,
+      });
+
+      lifecycle.onDeadlineReached('heater', stamped, deadlineAtMs);
+      expect(convergeFallback).not.toHaveBeenCalled();
+      expect(expireGoal).not.toHaveBeenCalled();
+
+      const retryAtMs = deadlineAtMs + elapsedMs;
+      lifecycle.onDeadlineReached('heater', stamped, retryAtMs);
+      expect(convergeFallback).toHaveBeenCalledTimes(fallbackRequests);
+      expect(expireGoal).toHaveBeenCalledExactlyOnceWith('heater', stamped, retryAtMs);
+    },
+  );
+
   it('does not request fallback or disarm for a replaced goal with the same deadline', () => {
     const current = {
       ...stamped, goalIdentity: { ...stamped.goalIdentity, id: 'new' },

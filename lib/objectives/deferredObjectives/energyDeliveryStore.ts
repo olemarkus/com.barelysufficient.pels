@@ -10,7 +10,8 @@
  * run's count (the task then re-counts from 0 — it asks for more energy, never
  * less than it needs).
  */
-import { createJsonRowTable } from '../../store/jsonRowTable';
+import type { LegacyEnergyCredit } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import { createJsonRowAccess, createJsonRowTable } from '../../store/jsonRowTable';
 import type { UserdataDatabase } from '../../store/userdataDatabase';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { energyDeliveryRunKey, type EnergyDeliveryRun, type EnergyDeliveryStore } from './energyDelivery';
@@ -34,10 +35,27 @@ const isEnergyDeliveryRun = (value: unknown): value is EnergyDeliveryRun => {
       && candidate.startedAtMs >= 0 && candidate.startedAtMs < candidate.deadlineAtMs));
 };
 
+const DELIVERY_TABLE = 'deferred_objective_energy_delivery';
+const DELIVERY_COLUMNS = ['run_key', 'state_json'] as const;
+const readDeliveryRow = (value: unknown, key: string): EnergyDeliveryRun | undefined => (
+  isEnergyDeliveryRun(value) && energyDeliveryRunKey(value) === key ? value : undefined
+);
+
+/** A legacy energy checkpoint proves when the device/deadline run had already begun. */
+export function createLegacyEnergyDeliveryReader(db: UserdataDatabase) {
+  const runs = createJsonRowAccess(db, DELIVERY_TABLE, DELIVERY_COLUMNS, readDeliveryRow);
+  return (deviceId: string, deadlineAtMs: number, cutoverMs: number): LegacyEnergyCredit => {
+    const row = runs.readRetained(energyDeliveryRunKey({ deviceId, deadlineAtMs }));
+    if (row.kind !== 'present') return { kind: 'start_fresh' };
+    const { startedAtMs, creditedThroughMs } = row.value;
+    if (startedAtMs < 0 || startedAtMs > cutoverMs
+      || (creditedThroughMs !== undefined && creditedThroughMs > cutoverMs)) return { kind: 'start_fresh' };
+    return { kind: 'verified', startedAtMs };
+  };
+}
+
 export const createEnergyDeliveryStore = (db: UserdataDatabase): EnergyDeliveryStore => {
-  const runs = createJsonRowTable(db, 'deferred_objective_energy_delivery', ['run_key', 'state_json'], (value, key) => (
-    isEnergyDeliveryRun(value) && energyDeliveryRunKey(value) === key ? value : undefined
-  ));
+  const runs = createJsonRowTable(db, DELIVERY_TABLE, DELIVERY_COLUMNS, readDeliveryRow);
   return {
     read: () => db.transaction(() => [...runs.read().values()]),
     write: (next) => db.transaction(() => runs.write(new Map(next.map((run) => [energyDeliveryRunKey(run), run])))),

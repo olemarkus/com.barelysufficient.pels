@@ -12,7 +12,9 @@ import type {
   TemperatureSetpoints, TemperatureSetpointsByDevice,
 } from '../../packages/planner-types/src/temperatureSetpoints';
 import type { ShedReleasePosture } from '../planContract/releaseIntent';
+import type { MeasuredPower } from './planContext';
 import { getDebugEmitter } from '../logging/logger';
+import { PLAN_REASON_CODES, type DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import type {
   DeferredDecorationBundle,
   DeferredDecorationInput,
@@ -40,6 +42,37 @@ export function decorateWithoutDeferredObjectives(input: DeferredDecorationInput
 export { ChargingInstallationPlan } from './chargingInstallationPlan';
 
 const emitPlanDebug = getDebugEmitter('plan', 'plan');
+
+/** Capture measured sheds before posture holds, swaps or task admission change the decision. */
+export function readIndependentCapacitySheds(
+  shedReasons: ReadonlyMap<string, DeviceReason>,
+  power: MeasuredPower,
+  decoration: DeferredDecorationBundle,
+): ReadonlyMap<string, DeviceReason['code']> | undefined {
+  if (decoration.authorityValidUntilMs === undefined || !power.physicalLimitBreached) return undefined;
+  const independent = new Map<string, DeviceReason['code']>();
+  for (const [id, { code }] of shedReasons) {
+    if (decoration.decisionsByDeviceId.get(id)?.lentAuthority) continue;
+    if ((code === PLAN_REASON_CODES.gridImport && power.gridBreached)
+      || (code === PLAN_REASON_CODES.capacity && power.capacityBreached)) {
+      independent.set(id, code);
+    }
+  }
+  return independent;
+}
+
+export function markIndependentCapacitySheds(
+  devices: DevicePlanDevice[],
+  independentSheds: ReadonlyMap<string, DeviceReason['code']> | undefined,
+): DevicePlanDevice[] {
+  if (!independentSheds?.size) return devices;
+  return devices.map((device) => (
+    device.plannedState === 'shed' && !device.nonCapacityHoldShed
+      && device.temperatureGoalControl !== 'borrowed' && independentSheds.get(device.id) === device.reason.code
+      ? { ...device, independentCapacityReduction: true as const }
+      : device
+  ));
+}
 
 /**
  * `binaryRestoreAllowed` is the seam between the two passes: `binary_restore`

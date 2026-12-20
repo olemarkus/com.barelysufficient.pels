@@ -29,6 +29,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { pathToFileURL } from 'node:url';
 import { getLogger } from '../logging/logger';
 import { normalizeError } from '../utils/errorUtils';
 
@@ -61,7 +62,7 @@ const BACKUP_CACHE_PRAGMA = 'PRAGMA cache_size = -128';
 /** SQLite's in-memory database, for tests and for the harnesses. */
 export const IN_MEMORY_DATABASE = ':memory:';
 
-/** Pending means the first identity is not yet durable and no authority mark was observed. */
+/** Pending means continuity can be checked again on the open database. */
 export type UserdataContinuity = 'verified' | 'pending' | 'unavailable';
 
 export type UserdataDatabase = {
@@ -105,9 +106,14 @@ const isDamagedFileError = (error: unknown): boolean => {
   return typeof errcode === 'number' && DAMAGED_FILE_RESULT_CODES.has(errcode & 0xff);
 };
 
-const openWithPragmas = (location: string): DatabaseSync => {
-  const db = new DatabaseSync(location);
+const openWithPragmas = (location: string, existingOnly = false): DatabaseSync => {
+  const uri = existingOnly ? pathToFileURL(location) : undefined;
+  uri?.searchParams.set('mode', 'rw');
+  const db = new DatabaseSync(uri?.href ?? location);
   try {
+    if (existingOnly && !db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").get()) {
+      throw new Error('Cannot open an uninitialized userdata database while continuity inspection is pending');
+    }
     // WAL so a power cut mid-commit leaves the last committed state, and a
     // `NORMAL` sync so the eMMC is not fsynced on every row. That pairing is
     // only safe IN WAL mode — in rollback mode `NORMAL` is the combination
@@ -154,6 +160,7 @@ type ContinuityRecord =
   | { kind: 'new'; defer: boolean }
   | { kind: 'open' | 'pending'; identity: string }
   | { kind: 'unavailable' };
+type OpenContinuityRecord = ContinuityRecord | { kind: 'inspection_pending' };
 
 function writeContinuity(location: string, value: string): void {
   const marker = `${location}${CONTINUITY_SUFFIX}`;
@@ -215,6 +222,18 @@ function inspectContinuity(location: string): ContinuityRecord {
   const lostPrimary = !names.has(basename) && (backups.length > 0
     || names.has(`${basename}-wal`) || names.has(`${basename}-shm`) || names.has(`${basename}-journal`));
   return { kind: 'new', defer: hasQuarantine || lostPrimary };
+}
+
+function inspectContinuityForOpen(location: string): OpenContinuityRecord {
+  try {
+    return inspectContinuity(location);
+  } catch (error) {
+    // Keep an existing database usable while authority is fenced. Creating a
+    // replacement requires the continuity inspection to have succeeded.
+    if (!fs.statSync(location, { throwIfNoEntry: false })?.isFile()) throw error;
+    storeLogger.error({ event: 'userdata_database_continuity_unavailable', err: normalizeError(error) });
+    return { kind: 'inspection_pending' };
+  }
 }
 
 function withDurableWrites<T>(db: DatabaseSync, work: () => T): T {
@@ -284,12 +303,13 @@ function verifyContinuity(
  * cannot be created at all throws.
  */
 export const openUserdataDatabase = (location: string): UserdataDatabase => {
-  let provenance: ContinuityRecord = location === IN_MEMORY_DATABASE
-    ? { kind: 'new', defer: false } : inspectContinuity(location);
+  let provenance: OpenContinuityRecord = location === IN_MEMORY_DATABASE
+    ? { kind: 'new', defer: false } : inspectContinuityForOpen(location);
   let db: DatabaseSync;
   try {
-    db = openWithPragmas(location);
+    db = openWithPragmas(location, provenance.kind === 'inspection_pending');
   } catch (error) {
+    if (provenance.kind === 'inspection_pending') throw error;
     if (location === IN_MEMORY_DATABASE || !fs.existsSync(location) || !isDamagedFileError(error)) throw error;
     if (provenance.kind === 'open') provenance = recordReplacement(location);
     else if (provenance.kind === 'new') provenance = { kind: 'new', defer: true };
@@ -302,8 +322,10 @@ export const openUserdataDatabase = (location: string): UserdataDatabase => {
     });
     db = openWithPragmas(location);
   }
-  let continuity: UserdataContinuity = location === IN_MEMORY_DATABASE
-    ? 'verified' : verifyContinuity(db, location, provenance);
+  let continuity: UserdataContinuity = 'verified';
+  if (location !== IN_MEMORY_DATABASE) {
+    continuity = provenance.kind === 'inspection_pending' ? 'pending' : verifyContinuity(db, location, provenance);
+  }
   let closed = false;
   let rollbacks = 0;
   let transactionOpen = false;

@@ -347,8 +347,9 @@ export type SharedChargingPauses = {
   acknowledge: (command: PlannedBinaryCommand, issuedAtMs: number) => void;
 };
 
-const hasIndependentSafetyLimit = ({ deviceLimit }: PlannedDeviceCommands): boolean => (
-  deviceLimit?.reason === 'main_fuse' || deviceLimit?.reason === 'meter_unavailable'
+const hasIndependentSafetyLimit = ({ deviceLimit, independentCapacityReduction }: PlannedDeviceCommands): boolean => (
+  independentCapacityReduction === true
+  || deviceLimit?.reason === 'main_fuse' || deviceLimit?.reason === 'meter_unavailable'
 );
 
 function isSafetyReduction(

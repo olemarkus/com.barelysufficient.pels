@@ -1,5 +1,7 @@
 import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
+import { createEnergyDeliveryStore } from '../../lib/objectives/deferredObjectives/energyDeliveryStore';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
@@ -91,6 +93,88 @@ describe('user goal import', () => {
     expect(writes.get()).toEqual({ n: before + 1 });
   });
 
+  it('retains the old energy checkpoint before the first tick and after a restart', () => {
+    const { db, settings, resolve, store } = fixture();
+    const entry: StoredObjectiveEntry = {
+      enabled: true, kind: 'energy', enforcement: 'soft', deadlineAtMs: NOW + 2 * HOUR_MS, targetEnergyKWh: 10,
+    };
+    writeLegacyObjective(settings, 'heater', entry);
+    const energyStore = createEnergyDeliveryStore(db);
+    const startedAtMs = NOW - HOUR_MS;
+    energyStore.write([{
+      deviceId: 'heater', deadlineAtMs: entry.deadlineAtMs, startedAtMs, deliveredKWh: 6,
+      creditedThroughMs: NOW - 1,
+    }]);
+
+    const runningTracker = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true);
+    expect(runningTracker.getDeliveredKWh('heater', entry.deadlineAtMs)).toBe(6);
+    expect(resolve()).toBe('canonical');
+    const imported = store.read('heater');
+    if (imported.kind !== 'present') throw Error('Expected the imported goal');
+    const goal = imported.value.entry;
+    expect(goal.goalIdentity).toMatchObject({ startsAtMs: NOW, legacyEnergyCredit: { kind: 'verified', startedAtMs } });
+    const readEnergy = (tracker: EnergyTaskDeliveryTracker) => (
+      tracker.getDeliveredKWh('heater', entry.deadlineAtMs, goal.goalIdentity)
+    );
+    expect(readEnergy(runningTracker)).toBe(6);
+    expect(readEnergy(new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true))).toBe(6);
+
+    const roster = { objectivesByDeviceId: { heater: goal } };
+    runningTracker.observe([], roster, NOW);
+    expect(energyStore.read()).toEqual([{
+      deviceId: 'heater', deadlineAtMs: entry.deadlineAtMs, deliveredKWh: 6,
+      goalId: goal.goalIdentity?.id, startedAtMs: NOW, creditedThroughMs: NOW,
+    }]);
+    const restarted = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true);
+    restarted.observe([], roster, NOW + HOUR_MS);
+    expect(readEnergy(restarted)).toBe(6);
+  });
+
+  it('clips an edit before the first tick to the imported goal window', () => {
+    const { db, settings, resolve, store } = fixture();
+    const entry: StoredObjectiveEntry = {
+      enabled: true, kind: 'energy', enforcement: 'soft', deadlineAtMs: NOW + 2 * HOUR_MS, targetEnergyKWh: 10,
+    };
+    writeLegacyObjective(settings, 'heater', entry);
+    const energyStore = createEnergyDeliveryStore(db);
+    energyStore.write([{
+      deviceId: 'heater', deadlineAtMs: entry.deadlineAtMs, startedAtMs: NOW - 2 * HOUR_MS, deliveredKWh: 6,
+    }]);
+
+    const tracker = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true);
+    tracker.deviceDelivery.observe([{ id: 'heater', currentDrawKw: 2 }], NOW - HOUR_MS);
+    expect(resolve()).toBe('canonical');
+    const imported = store.read('heater');
+    if (imported.kind !== 'present') throw Error('Expected the imported goal');
+    const goal = imported.value.entry;
+    const endingAtMs = NOW + HOUR_MS / 2;
+    expect(tracker.readEndingEnergy('heater', entry.deadlineAtMs, goal.goalIdentity, endingAtMs)).toBe(7);
+    expect(tracker.closeEnergySpan('heater', goal, endingAtMs))
+      .toMatchObject({ startsAtMs: NOW, endsAtMs: endingAtMs });
+    expect(energyStore.read()).toEqual([{
+      deviceId: 'heater', deadlineAtMs: entry.deadlineAtMs, deliveredKWh: 7,
+      goalId: goal.goalIdentity?.id, startedAtMs: NOW, creditedThroughMs: endingAtMs,
+    }]);
+  });
+
+  it('ignores a legacy energy checkpoint from after the import time', () => {
+    const { db, settings, resolve, store } = fixture();
+    const entry: StoredObjectiveEntry = {
+      enabled: true, kind: 'energy', enforcement: 'soft', deadlineAtMs: NOW + 2 * HOUR_MS, targetEnergyKWh: 10,
+    };
+    writeLegacyObjective(settings, 'heater', entry);
+    createEnergyDeliveryStore(db).write([{
+      deviceId: 'heater', deadlineAtMs: entry.deadlineAtMs, startedAtMs: NOW + 1,
+      deliveredKWh: 6, creditedThroughMs: NOW + 2,
+    }]);
+    expect(resolve()).toBe('canonical');
+    const imported = store.read('heater');
+    if (imported.kind !== 'present') throw Error('Expected the imported goal');
+    expect(imported.value.entry.goalIdentity?.legacyEnergyCredit).toEqual({ kind: 'start_fresh' });
+    const tracker = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true);
+    expect(tracker.getDeliveredKWh('heater', entry.deadlineAtMs, imported.value.entry.goalIdentity)).toBe(0);
+  });
+
   it('replaces a row written before the store took over with the live settings', () => {
     const { settings, store, resolve, unmark, holdDisplaced } = fixture();
     writeLegacyObjective(settings, 'heater', target);
@@ -163,8 +247,8 @@ describe('user goal import', () => {
     expect(readMark()).toBeUndefined();
   });
 
-  it('defers a damaged preparation chain even when it could recover a displaced entry', () => {
-    const { db, preparation, settings, store, resolve, holdDisplaced } = fixture();
+  it('recovers matching displaced entries and retires a damaged chain atomically', () => {
+    const { db, preparation, settings, store, resolve, holdDisplaced, readMark } = fixture();
     holdDisplaced();
     writeLegacyObjective(settings, 'heater', preparationEntry);
     const accepted = preparation.read();
@@ -172,9 +256,23 @@ describe('user goal import', () => {
     if (accepted.kind !== 'accepted') throw Error('Expected the accepted preparation fixture');
     const damaged = { ...accepted.chain, participants: [...accepted.chain.participants, {}] };
     db.prepare('UPDATE mode_preparation_chain SET state = ? WHERE id = 1').run(JSON.stringify(damaged));
-    expect(preparation.read()).toMatchObject({ kind: 'damaged', recoverableParticipants: [{ deviceId: 'heater' }] });
+    writeLegacyObjective(settings, 'another-heater', target);
+    const damagedRead = preparation.read();
+    expect(damagedRead).toMatchObject({ kind: 'damaged', recoverableParticipants: [{ deviceId: 'heater' }] });
+
+    db.exec(`CREATE TRIGGER reject_authority BEFORE INSERT ON meta WHEN NEW.key = 'authority:user_goals'
+      BEGIN SELECT RAISE(ABORT, 'authority write refused'); END;`);
     expect(resolve()).toBe('unavailable');
+    expect(readMark()).toBeUndefined();
     expect(store.read('heater')).toEqual({ kind: 'absent' });
+    expect(store.read('another-heater')).toEqual({ kind: 'absent' });
+    expect(preparation.read()).toEqual(damagedRead);
+
+    db.exec('DROP TRIGGER reject_authority');
+    expect(resolve()).toBe('canonical');
+    expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry: displaced } });
+    expect(store.read('another-heater')).toMatchObject({ kind: 'present', value: { entry: target } });
+    expect(preparation.read()).toEqual({ kind: 'empty' });
   });
 
   it('preserves unreadable rows and neither overwrites nor drops them', () => {

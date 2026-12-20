@@ -41,12 +41,14 @@ type ModePreparationStoredChain =
 
 /**
  * The preparation chain and user takeovers the earlier preparation runtime
- * stored. Nothing writes them now: the user goal import reads the chain for
- * the user goals it displaced, and the preparation goal producer adopts the
- * chain and its takeovers once.
+ * stored. The user goal import recovers displaced goals and retires a damaged
+ * chain. The preparation goal producer adopts a healthy chain and its
+ * takeovers once.
  */
 export type ModePreparationLifecycleStore = {
   read(): ModePreparationStoredChain;
+  /** Retire the row after the caller has recovered its displaced goals in the same transaction. */
+  clear(): void;
   readTakeovers(anchor: ModePreparationChainLink): ReadonlySet<string>;
 };
 
@@ -131,6 +133,7 @@ export const createModePreparationLifecycleStore = (db: UserdataDatabase): ModeP
     ) WITHOUT ROWID;
   `);
   const read = db.prepare('SELECT state FROM mode_preparation_chain WHERE id = 1');
+  const clear = db.prepare('DELETE FROM mode_preparation_chain WHERE id = 1');
   const takeovers = db.prepare('SELECT device_id FROM mode_preparation_takeovers WHERE anchor = ?');
   return {
     read: () => {
@@ -142,6 +145,7 @@ export const createModePreparationLifecycleStore = (db: UserdataDatabase): ModeP
         ? { kind: 'accepted', chain }
         : { kind: 'damaged', recoverableParticipants: recoverParticipants(raw) };
     },
+    clear: () => { clear.run(); },
     readTakeovers: (anchor) => new Set(takeovers.all(anchorKey(anchor)).flatMap(({ device_id: id }) => (
       typeof id === 'string' ? [id] : []
     ))),

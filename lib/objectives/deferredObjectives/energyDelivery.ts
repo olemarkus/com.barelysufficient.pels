@@ -1,6 +1,8 @@
 /** Maintain cumulative energy credits for each accepted goal window across restarts. */
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { DeliveredEnergyReader } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import type {
+  DeliveredEnergyReader, LegacyEnergyCredit,
+} from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { getLogger } from '../../logging/logger';
 import { normalizeError } from '../../utils/errorUtils';
 import { TaskDeliveryTracker, type TaskDeliveryStore } from './taskDeliveryTracker';
@@ -31,7 +33,13 @@ export type EnergyDeliveryStore = {
   write(runs: readonly EnergyDeliveryRun[]): void;
 };
 
-type GoalWindow = { deviceId: string; deadlineAtMs: number; goalId?: string; startedAtMs?: number };
+type GoalWindow = {
+  deviceId: string;
+  deadlineAtMs: number;
+  goalId?: string;
+  startedAtMs?: number;
+  legacyEnergyCredit?: LegacyEnergyCredit;
+};
 
 export function energyDeliveryRunKey(goal: GoalWindow): string {
   return goal.goalId === undefined
@@ -43,13 +51,21 @@ export type { DeliveredEnergyReader };
 type DeliveryIdentity = Parameters<DeliveredEnergyReader>[2];
 
 function goalWindow(deviceId: string, entry: StoredObjectiveEntry): GoalWindow {
-  const { deadlineAtMs, goalIdentity } = entry;
-  return goalIdentity === undefined ? { deviceId, deadlineAtMs }
-    : { deviceId, deadlineAtMs, goalId: goalIdentity.id, startedAtMs: goalIdentity.startsAtMs };
+  return deliveryWindow(deviceId, entry.deadlineAtMs, entry.goalIdentity);
+}
+
+function deliveryWindow(deviceId: string, deadlineAtMs: number, identity: DeliveryIdentity): GoalWindow {
+  if (identity === undefined) return { deviceId, deadlineAtMs };
+  const { id: goalId, startsAtMs: startedAtMs, legacyEnergyCredit } = identity;
+  return { deviceId, deadlineAtMs, goalId, startedAtMs, legacyEnergyCredit };
 }
 
 function canImportLegacyRun(goal: GoalWindow, run: EnergyDeliveryRun): boolean {
-  return goal.startedAtMs !== undefined && goal.startedAtMs <= run.startedAtMs && run.startedAtMs < run.deadlineAtMs;
+  if (goal.startedAtMs === undefined || run.startedAtMs >= run.deadlineAtMs) return false;
+  if (goal.legacyEnergyCredit === undefined) return goal.startedAtMs <= run.startedAtMs;
+  return goal.legacyEnergyCredit.kind === 'verified'
+    && run.startedAtMs === goal.legacyEnergyCredit.startedAtMs
+    && (run.creditedThroughMs === undefined || run.creditedThroughMs <= goal.startedAtMs);
 }
 
 function latestCredit(first: EnergyDeliveryRun | undefined, second: EnergyDeliveryRun | undefined): number | undefined {
@@ -112,20 +128,29 @@ export class EnergyTaskDeliveryTracker {
   ): number {
     const run = this.readRun(deviceId, deadlineAtMs, identity);
     if (!run) return 0;
-    const credit = this.resolveCredit(run, this.deviceDelivery.heldInterval(deviceId, nowMs));
+    const credit = this.resolveCredit(run, this.deviceDelivery.heldInterval(deviceId, nowMs), identity?.startsAtMs);
     return run.deliveredKWh + (credit ? deliveredEnergyKWh(credit) : 0);
   }
 
   /** Close the old goal's covered span and keep its checkpoint through a target edit. */
   closeEnergySpan(deviceId: string, ending: StoredObjectiveEntry, nowMs: number): DeviceDeliveryInterval | undefined {
-    const run = this.readRun(deviceId, ending.deadlineAtMs, ending.goalIdentity);
+    const { goalIdentity } = ending;
+    const run = this.readRun(deviceId, ending.deadlineAtMs, goalIdentity);
     if (!run) return undefined;
-    const credit = this.resolveCredit(run, this.deviceDelivery.heldInterval(deviceId, nowMs));
+    const credit = this.resolveCredit(run, this.deviceDelivery.heldInterval(deviceId, nowMs), goalIdentity?.startsAtMs);
     if (credit) {
-      this.bookCredit(energyDeliveryRunKey(run), run, credit);
+      const endingRun = this.bindLegacyRun(run, goalIdentity);
+      this.bookCredit(energyDeliveryRunKey(endingRun), endingRun, credit);
       this.flushIfDirty();
     }
     return credit;
+  }
+
+  private bindLegacyRun(run: EnergyDeliveryRun, identity: DeliveryIdentity): EnergyDeliveryRun {
+    if (run.goalId !== undefined || identity === undefined) return run;
+    this.runs.delete(energyDeliveryRunKey(run));
+    this.runsChanged = true;
+    return { ...run, goalId: identity.id, startedAtMs: identity.startsAtMs };
   }
 
   private readRun(deviceId: string, deadlineAtMs: number, identity: DeliveryIdentity): EnergyDeliveryRun | undefined {
@@ -133,7 +158,7 @@ export class EnergyTaskDeliveryTracker {
     const legacy = { deviceId, deadlineAtMs };
     const old = this.runs.get(energyDeliveryRunKey(legacy));
     if (identity === undefined) return old;
-    const goal = { ...legacy, goalId: identity.id, startedAtMs: identity.startsAtMs };
+    const goal = deliveryWindow(deviceId, deadlineAtMs, identity);
     return this.runs.get(energyDeliveryRunKey(goal)) ?? (old && canImportLegacyRun(goal, old) ? old : undefined);
   }
 
@@ -262,10 +287,11 @@ export class EnergyTaskDeliveryTracker {
       const imported = candidates.get(legacyKey) === 1 ? this.takeCompatibleLegacyRun(goal, legacyKey) : undefined;
       const current = this.runs.get(key);
       if (current && !imported) continue;
+      const creditedThroughMs = latestCredit(current, imported);
       this.runs.set(key, {
         deviceId, deadlineAtMs, startedAtMs, goalId,
         deliveredKWh: (current?.deliveredKWh ?? 0) + (imported?.deliveredKWh ?? 0),
-        creditedThroughMs: latestCredit(current, imported),
+        creditedThroughMs: creditedThroughMs === undefined ? undefined : Math.max(startedAtMs, creditedThroughMs),
       });
       this.dirty = true;
       this.runsChanged = true;
@@ -303,10 +329,12 @@ export class EnergyTaskDeliveryTracker {
     }
   }
 
-  private resolveCredit(run: EnergyDeliveryRun, span: DeviceDeliveryInterval | undefined) {
+  private resolveCredit(
+    run: EnergyDeliveryRun, span: DeviceDeliveryInterval | undefined, goalStartMs = run.startedAtMs,
+  ) {
     if (!span?.creditable) return undefined;
     return clipDeviceDelivery(span, {
-      startsAtMs: run.creditedThroughMs ?? run.startedAtMs, endsAtMs: run.deadlineAtMs,
+      startsAtMs: Math.max(goalStartMs, run.creditedThroughMs ?? run.startedAtMs), endsAtMs: run.deadlineAtMs,
     });
   }
 

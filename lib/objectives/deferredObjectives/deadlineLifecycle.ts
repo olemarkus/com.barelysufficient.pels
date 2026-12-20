@@ -28,10 +28,12 @@ export function isEndingUserGoal(
   return expectedIdentity.id === currentIdentity.id && expectedIdentity.revision === currentIdentity.revision;
 }
 
+export type DeadlineControl = 'standing' | 'manual' | 'preparation' | 'needs_fallback' | 'unavailable';
+
 type DeadlineControlFacts = {
   scope: SmartTaskHomeScope;
   managed: boolean;
-  control: 'standing' | 'manual' | 'needs_fallback' | 'unavailable';
+  control: DeadlineControl;
 };
 
 type DeadlineAction =

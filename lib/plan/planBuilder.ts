@@ -91,7 +91,7 @@ import type { SoftOvershootDecision } from './planOvershoot';
 import { OvershootTracker } from './planBuilderOvershoot';
 import { buildPlanMeta, type PlanMetaCycleFacts } from './planBuilderMeta';
 import {
-  ChargingInstallationPlan, attachDeferredReleaseIntents,
+  ChargingInstallationPlan, attachDeferredReleaseIntents, markIndependentCapacitySheds, readIndependentCapacitySheds,
 } from './planBuilderDecoration';
 import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
 import type { HeldPowerLimitSettings } from '../power/heldCapacityLimit';
@@ -386,8 +386,8 @@ export class PlanBuilder {
     // increase not measured yet (`admissionPower`): the battery protects what
     // is running, it does not make room for more.
     const {
-      sheddingPlan, overshootDecision, storageRelief: limitedStorage, admissionPower,
-    } = await this.decideShedding(context, power, allocation.storageOffers(), settings);
+      sheddingPlan, overshootDecision, storageRelief: limitedStorage, admissionPower, independentSheds,
+    } = await this.decideShedding(context, power, allocation.storageOffers(), settings, decoration);
     // The "Run on solar surplus" dump-load hold + the post-shedding hold
     // merges; returns the dump-load reason map for reason normalization.
     const postureHolds = trackPlanStage('plan_posture_holds_ms', () => runStandingPostureHolds(
@@ -424,9 +424,9 @@ export class PlanBuilder {
       reasoned.planDevices, decoration.decisionsByDeviceId, true, this.deps.getShedBehavior,
       heldContext.temperatureSetpoints,
     );
-    const decidedDevices = attachStorageDecisions(
-      this.stages.finalizePlan(planDevices, heldContext.temperatureSetpoints, nowTs).planDevices, storageRelief,
-    );
+    const decidedDevices = attachStorageDecisions(markIndependentCapacitySheds(
+      this.stages.finalizePlan(planDevices, heldContext.temperatureSetpoints, nowTs).planDevices, independentSheds,
+    ), storageRelief);
     this.recordPlannedShed(decidedDevices, decoration, storageRelief, heldContext.devices);
     const metaFacts: PlanMetaCycleFacts = {
       context: heldContext,
@@ -526,11 +526,13 @@ export class PlanBuilder {
     power: MeasuredPower,
     surplusOffers: ReadonlyMap<string, StorageSurplusOffer>,
     settings: PowerLimitSettings,
+    decoration: DeferredDecorationBundle,
   ): Promise<{
     sheddingPlan: SheddingPlan;
     overshootDecision: SoftOvershootDecision;
     storageRelief: StorageRelief;
     admissionPower: MeasuredPower;
+    independentSheds: ReturnType<typeof readIndependentCapacitySheds>;
   }> {
     // In simulation a held battery is read as if it followed its hold
     // (`simulateFollowedHolds`); the reading's missing relief is credited.
@@ -583,6 +585,7 @@ export class PlanBuilder {
       overshootDecision,
       storageRelief,
       admissionPower: withoutStorageWithheld(power, storageRelief, context.devices, followed.undeliveredW),
+      independentSheds: readIndependentCapacitySheds(sheddingPlan.shedReasons, power, decoration),
     };
   }
 

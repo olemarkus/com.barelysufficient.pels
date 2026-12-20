@@ -565,9 +565,15 @@ export type ResolvedDeferredObjectiveActivePlanV1 =
     observedValue?: number | null;
   });
 
+/** The legacy energy meter evidence accepted when a goal moves into the canonical store. */
+export type LegacyEnergyCredit =
+  | { kind: 'verified'; startedAtMs: number }
+  | { kind: 'start_fresh' };
+
 /** Energy fed to `deviceId` under its task ending at `deadlineAtMs`, in kWh. */
 export type DeliveredEnergyReader = (
-  deviceId: string, deadlineAtMs: number, identity?: Readonly<{ id: string; startsAtMs: number }>,
+  deviceId: string, deadlineAtMs: number,
+  identity?: Readonly<{ id: string; startsAtMs: number; legacyEnergyCredit?: LegacyEnergyCredit }>,
 ) => number;
 
 /** Orders complete live projections within one app runtime. */

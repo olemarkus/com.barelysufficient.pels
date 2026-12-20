@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
+import { buildExecutionPlan } from '../../lib/plan/planExecutionProjection';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import {
   applyDeferredAdmissionToInput,
@@ -111,6 +112,35 @@ describe('a smart task’s deferred hour', () => {
 
     const device = plan.devices.find((entry) => entry.id === 'charger');
     expect(device?.plannedState).toBe('keep');
+  });
+
+  it.each([
+    { standing: true, reason: 'grid_import', independent: true },
+    { standing: false, reason: 'grid_import', independent: undefined },
+    { standing: true, reason: 'capacity', independent: true },
+    { standing: false, reason: 'capacity', independent: undefined },
+  ])('qualifies the measured $reason reduction with $standing standing authority', async ({
+    standing, reason, independent,
+  }) => {
+    const deps = buildBuilderDeps(plannedDecision);
+    const grid = reason === 'grid_import';
+    const authorityValidUntilMs = Date.now() + 1_000;
+    const builder = new PlanBuilder({
+      ...deps,
+      getCapacitySettings: () => configuredHardCap({
+        capacityEnabled: !grid, limitKw: 2, marginKw: 0.2, periodMinutes: 60,
+        gridImportLimitKw: grid ? 2 : null,
+        gridImportCeiling: grid ? { kind: 'on', limitKw: 2, source: 'grid_import_limit' } : { kind: 'off' },
+      }),
+      getPowerTracker: () => ({ lastTimestamp: Date.now(), lastPowerW: 6000 }),
+      decorateDeferredObjectives: (input, measured) => ({
+        ...deps.decorateDeferredObjectives(input, measured), authorityValidUntilMs,
+      }),
+    }, createPlanEngineState());
+
+    const plan = await builder.buildDevicePlanSnapshot([steppedCharger(standing)]);
+    expect(plan.devices[0]).toMatchObject({ plannedState: 'shed', reason: { code: reason } });
+    expect(buildExecutionPlan(plan).devices[0].commands.independentCapacityReduction).toBe(independent);
   });
 
   it('keeps an off binary device off instead of starting it on spare capacity', async () => {

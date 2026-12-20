@@ -562,6 +562,8 @@ type CarriedInputKey =
 type DevicePlanDeviceBase = Pick<PlanInputDeviceBase, CarriedInputKey> & {
   /** Non-safety writes in this decision depend on a thermal goal staying in control. */
   temperatureGoalControl?: 'standing' | 'borrowed';
+  /** A measured physical shed made under standing device authority. */
+  independentCapacityReduction?: true;
   lastResortCommand?: 'off' | 'on';
   lastResortOwnedOffAtMs?: number;
   relayShedDecision?: import('../planContract/executionPlan').RelayShedDecision;
