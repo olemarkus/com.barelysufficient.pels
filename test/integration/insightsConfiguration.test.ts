@@ -72,23 +72,27 @@ describe('Insights configuration for Main', () => {
       dailyBudget: { state: 'optional' }, prices: { state: 'selected' }, solar: { state: 'optional' },
       monthlyCapacity: { state: 'hidden' }, monthPeak: { state: 'hidden' }, peakHours: { state: 'hidden' },
     });
-    expect(setup()).toBe('no_devices');
+    // A home that manages nothing is not incomplete: its device readings are a true 0.
+    expect(setup()).toBe('ready');
     source.mainTracker.readMeterSetup = () => 'unknown';
     expect(read()).toEqual({ groups, setup: 'unknown' });
     source.mainTracker.readMeterSetup = () => 'never';
     expect(read()).toEqual({ groups, setup: 'no_meter_reading' });
     source.mainTracker.readMeterSetup = () => 'received';
-    managed.add('load');
     expect(read()).toEqual({ groups, setup: 'ready' });
   });
 
   it('does not count another home, a production meter or a read-only battery as a managed load', () => {
-    const { context, managed, setup } = home();
+    const { context, source, managed, read } = home();
     managed.clear();
-    for (const id of ['panel', 'area', 'battery']) managed.add(id);
-    expect(setup()).toBe('no_devices');
+    const ids = ['panel', 'area', 'battery'];
+    for (const id of ids) managed.add(id);
+    source.readPriceOptimizationSetup = () => ({
+      state: 'resolved', setup: { enabled: true, configuredDeviceIds: ids, solarSurplusDeviceIds: ids },
+    });
+    expect(read().groups.solar.state).toBe('optional');
     context.homeMembership = undefined;
-    expect(setup()).toBe('unknown');
+    expect(read()).toMatchObject({ setup: 'ready', groups: { solar: { state: 'unknown' } } });
   });
 
   it('offers metered groups in price-only mode without using meter or price observations', () => {

@@ -16,7 +16,7 @@ export type InsightsApplicability =
   | { readonly state: 'selected' }
   | { readonly state: 'optional' | 'hidden' | 'unknown'; readonly reason: string };
 
-export type InsightsSetup = 'ready' | 'no_devices' | 'no_meter_reading' | 'no_price_source' | 'unknown';
+export type InsightsSetup = 'ready' | 'no_meter_reading' | 'no_price_source' | 'unknown';
 export type InsightsConfiguration = {
   readonly groups: Readonly<Record<InsightsGroup, InsightsApplicability>>;
   readonly setup: InsightsSetup;
@@ -65,9 +65,13 @@ function mainDevices(context: InsightsContext): Set<string> | undefined {
 
 type Mode = HomeOperatingMode | undefined;
 
+/**
+ * What the device still needs from setup: a meter reading in a metered home,
+ * a confirmed price source in a price-only one. A home that manages no devices
+ * is not incomplete: its managed-device readings are a true 0.
+ */
 function setupStep(
   mode: Mode, meter: HomeTrackerPersistence['readMeterSetup'], price: PriceSetupRead | undefined,
-  devices: Set<string> | undefined,
 ): InsightsSetup {
   if (!mode) return 'unknown';
   if (mode === 'metered') {
@@ -82,15 +86,14 @@ function setupStep(
     const configured = source.scheme === 'sweden' ? sweden?.priceArea : source.basis.kind === 'chosen';
     if (!configured) return 'no_price_source';
   }
-  if (!devices) return 'unknown';
-  return devices.size ? 'ready' : 'no_devices';
+  return 'ready';
 }
 
 /** The live warning needs neither a plan nor a market or tariff lookup. */
 export function readInsightsSetup(context: InsightsContext, source: InsightsSource): InsightsSetup {
   const mode = readHomeOperatingMode(context.homey.settings)?.mode;
   const price = mode === 'price_only' ? source.readPriceSetup() : undefined;
-  return setupStep(mode, source.mainTracker.readMeterSetup, price, mainDevices(context));
+  return setupStep(mode, source.mainTracker.readMeterSetup, price);
 }
 
 function monthlyCapacity(read: NorwayMonthlyCapacityRead): InsightsApplicability {
@@ -170,7 +173,7 @@ export function readInsightsConfiguration(
   const price = source.readPriceSetup();
   const devices = mainDevices(context);
   return {
-    setup: setupStep(mode, source.mainTracker.readMeterSetup, price, devices),
+    setup: setupStep(mode, source.mainTracker.readMeterSetup, price),
     groups: {
       modeDevices: selected,
       power: whenEnabled(mode && mode === 'metered', priceOnly),

@@ -3,17 +3,16 @@ import { insightsHostOf, type InsightsSetup } from '../../lib/app/insightsConfig
 import { getLogger } from '../../lib/logging/logger';
 import { normalizeError } from '../../lib/utils/errorUtils';
 import {
-  BATTERY_CONTROL_DEVICES, DEVICE_HOME_ASSIGNMENTS, HOMES_CONFIG, HOMEY_ENERGY_METER_DEVICE_ID,
-  MAIN_POWER_CONTROL_MODE, MANAGED_DEVICES, POWER_SOURCE, PRICE_SCHEME, SWEDEN_PRICE_AREA,
+  HOMES_CONFIG, HOMEY_ENERGY_METER_DEVICE_ID, MAIN_POWER_CONTROL_MODE, POWER_SOURCE, PRICE_SCHEME,
+  SWEDEN_PRICE_AREA,
 } from '../../lib/utils/settingsKeys';
 
 const setupKeys = new Set<string>([
-  BATTERY_CONTROL_DEVICES, DEVICE_HOME_ASSIGNMENTS, HOMES_CONFIG, HOMEY_ENERGY_METER_DEVICE_ID,
-  MAIN_POWER_CONTROL_MODE, MANAGED_DEVICES, POWER_SOURCE, PRICE_SCHEME, SWEDEN_PRICE_AREA,
+  HOMES_CONFIG, HOMEY_ENERGY_METER_DEVICE_ID, MAIN_POWER_CONTROL_MODE, POWER_SOURCE, PRICE_SCHEME,
+  SWEDEN_PRICE_AREA,
 ]);
 
 const warnings = {
-  no_devices: 'Choose devices in PELS settings.',
   no_meter_reading: 'Waiting for the first power reading. Check the selected meter in PELS settings.',
   no_price_source: 'Choose a price source in PELS settings.',
 };
@@ -35,7 +34,7 @@ export class InsightsSetupWarning {
     if (this.lifecycle !== 'idle') return this.refreshQueue;
     this.lifecycle = 'running';
     // A home waiting for its first meter reading has no plan publications.
-    // Inventory and tracker hydration may also finish after device startup.
+    // Tracker hydration may also finish after device startup.
     this.timer = setInterval(() => { void this.refresh(); }, 30_000);
     this.timer.unref();
     return this.refresh();
