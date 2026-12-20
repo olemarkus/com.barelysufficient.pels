@@ -1057,5 +1057,8 @@
   },
   "3.60.5": {
     "en": "After an update, Smart tasks keep the energy they have already delivered and show their active plans, and earlier activity appears in Smart task history as \"Recorded before upgrade\". A Flow that updates an energy task at the same deadline keeps its schedule and progress. When a Smart task ends, PELS still reduces devices to stay within your limits, and a home battery plans around Smart tasks in the same order as the Smart task planner.\n\nSaving a new peak demand target also saves its corrected safety margin, and an unfinished grid import edit is kept."
+  },
+  "3.61.0": {
+    "en": "PELS now controls charging on more chargers and cars: charging power on Charge Amps chargers, charging and current on Garo GLB chargers, and charging sessions it starts on Monta chargers. A Tessie car can now be charged directly by PELS, or hand the charging current over to your home charger while it charges.\n\nPELS now limits a Thermia heat pump through its room setpoint and keeps the heat pump switched on, so hot water is never turned off."
   }
 }
