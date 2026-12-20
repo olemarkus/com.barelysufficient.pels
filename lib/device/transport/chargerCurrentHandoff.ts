@@ -65,7 +65,8 @@ export class ChargerCurrentHandoffDelivery {
     const view = this.snapshots.getSnapshotByDeviceId(deviceId);
     if (!charger || !car || !view?.steppedLoadProfile || !step.planningCurrentA) return undefined;
     if (!this.hasAccountedDraw(view, request)) return undefined;
-    const after = Math.max(link.sinceMs, this.state.lastChargerStart(deviceId) ?? 0);
+    // An actual switch start can reset the charger's current. Match confirmation cannot.
+    const after = this.state.lastChargerStart(deviceId) ?? 0;
     if (!this.chargerHoldsCurrent(charger, view, step, after)) return undefined;
     const write = this.resolveVehicleWrite(car, charger);
     if (!write) return undefined;

@@ -259,12 +259,8 @@ export class RealtimeIngestService {
     session.observeCapability(deviceId, capabilityId, value, pelsEcho);
     this.synchronizeAdapterState();
     const snapshot = this.reader.snapshotStore.getSnapshotByDeviceId(deviceId);
-    if (snapshot) {
-      for (const event of this.reader.chargingCurrentControl.sessions.controlEvents(snapshot, capabilityId, value)) {
-        handleRealtimeCapabilityUpdateWithProbe(this, deviceId, event.capabilityId, event.value, pelsEcho);
-      }
-    } else {
-      handleRealtimeCapabilityUpdateWithProbe(this, deviceId, capabilityId, value, pelsEcho);
+    for (const event of session.controlEvents(snapshot ?? deviceId, capabilityId, value)) {
+      handleRealtimeCapabilityUpdateWithProbe(this, deviceId, event.capabilityId, event.value, pelsEcho);
     }
     if (!this.reader.snapshotStore.getSnapshotByDeviceId(deviceId)) this.deviceConfiguration.remove(deviceId);
   }

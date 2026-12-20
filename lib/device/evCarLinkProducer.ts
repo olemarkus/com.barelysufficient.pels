@@ -172,9 +172,8 @@ export class EvCarLinkProducer {
 
     getCarConfirmation(chargerId: string): CarConfirmation | undefined {
         const session = this.deps.getSnapshot().sessions[chargerId];
-        return session?.confirmed
-            ? { carId: session.carId, carName: this.carName(session.carId), available: this.observes(session.carId) }
-            : undefined;
+        if (!session?.confirmed) return undefined;
+        return { carId: session.carId, carName: this.carName(session.carId), available: this.observes(session.carId) };
     }
 
     /** Whether the car is observed now; only an observed car can be confirmed on a charger. */
@@ -516,7 +515,7 @@ export class EvCarLinkProducer {
 
     /** The car of a final link, for the watch on cars that do not start (`evNoDrawWatch.ts`). */
     getFinalLinkedCar = (chargerId: string) => resolveFinalLinkedCar(
-        this.activeLinks.get(chargerId), this.cars.observed, this.deps.getSnapshot());
+        finalLinks(this.activeLinks).get(chargerId)?.carId, this.cars.observed, this.deps.getSnapshot());
 
     noteStopCommand(chargerId: string, nowMs: number): void { this.selfStop.noteStopCommand(chargerId, nowMs); }
 
