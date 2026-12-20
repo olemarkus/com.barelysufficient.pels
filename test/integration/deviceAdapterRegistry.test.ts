@@ -551,3 +551,15 @@ test('Victron owns accepted current until a contrary reading or control session 
   expect(sessions.readCurrentAction(charger.id, reselected, undefined)).toBe(false);
   expect(sessions.recordCurrentAction(charger.id, reselected)).toBe(false);
 });
+
+test('Charge Amps bounds a saved 1-phase model to the accessible Aura outlets', () => {
+  const aura: HomeyDeviceLike = { ...HOMEY_DEVICE_FIELDS, id: 'aura', name: 'Aura', class: 'evcharger',
+    driverId: 'homey:app:com.chargeamps.halo:aura', capabilities: ['target_power', 'evcharger_charging'],
+    capabilitiesObj: { target_power: { ...cap(0), min: 0, max: 22_080, step: 230, excludeMax: 1_380, setable: true } } };
+  const saved = { preset: 'ev_charger_1_phase', max: 11_040 } as const;
+  const adapter = getDeviceAdapter(aura);
+  expect(adapter.configureTargetPower(aura, saved)).toMatchObject({ max: 11_040, step: 230, excludeMax: 9_108 });
+  expect(adapter.configureTargetPower({ ...aura, settings: { portAccess: 'port2' } }, saved))
+    .toMatchObject({ max: 11_040, step: 230, excludeMax: 4_554 });
+  expect(adapter.configureTargetPower({ ...aura, capabilitiesObj: {} }, saved)).toEqual({ enabled: false });
+});
