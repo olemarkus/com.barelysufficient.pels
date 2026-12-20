@@ -5918,3 +5918,33 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     });
   });
 });
+
+test('applies an admitted vehicle handoff on a stable charger step', async () => {
+  const step = { id: '6a', planningCurrentA: 6, planningPowerW: 1380 };
+  const profile = { steps: [{ id: 'off', planningPowerW: 0 }, step] };
+  const handoff = { kind: 'charger_current_handoff' as const, deviceId: 'charger',
+    step, accountedDrawKw: 1.15 };
+  const apply = vi.fn<Actuator['apply']>().mockResolvedValue({ kind: handoff.kind, requested: true });
+  const state = createPlanEngineState();
+  const { executor } = buildExecutor(state, [{
+    id: 'charger', name: 'Charger', isEvCharger: true, available: true, canSetControl: true,
+    evChargingState: 'plugged_in_charging', binaryCapabilityId: 'evcharger_charging', binaryControl: { on: true },
+    steppedLoadProfile: profile, reportedStepId: step.id, reportedStepPowerW: step.planningPowerW,
+  }], {
+    actuator: { canTurnOnDevice: () => true, resolveTemperatureTarget: (_id, value) => value, apply,
+      hasChargerCurrentHandoff: () => true },
+  });
+  const device = steppedPlanDevice({
+    id: 'charger', name: 'Charger', isEvCharger: true, currentState: 'on', plannedState: 'keep',
+    controllable: true, binaryControl: { on: true }, binaryCapabilityId: 'evcharger_charging',
+    steppedLoadProfile: profile, selectedStepId: step.id, desiredStepId: step.id, reportedStepId: step.id,
+  });
+  const plan = buildExecutionPlan({
+    meta: buildPlanMeta({ totalKw: 3, softLimitKw: 5, headroomKw: 2 }),
+    devices: [{ ...device, admittedChargerCurrentHandoff: handoff }],
+    chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [],
+  });
+  expect(executor.hasStablePlanActuation(plan)).toBe(true);
+  await expect(executor.applyPlanActions(plan)).resolves.toMatchObject({ commandRequestCount: 1 });
+  expect(apply).toHaveBeenCalledExactlyOnceWith(handoff);
+});

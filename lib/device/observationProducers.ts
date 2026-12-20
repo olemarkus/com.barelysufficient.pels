@@ -28,6 +28,7 @@ import {
     createEvCarLinkProducer,
     type ChargerViewInput,
 } from './evCarLinkWiring';
+import { isEvCarDeviceClass } from './evCarDeviceClass';
 import type { CarLocationSource } from './evCarLinkLocation';
 
 export type ObservationProducers = {
@@ -47,7 +48,7 @@ export type ObservationProducers = {
 /** The device store as these producers read it: committed snapshots, and the devices as Homey reports them. */
 type CommittedDevices = {
     getSnapshot: () => readonly ChargerViewInput[];
-    getLatestRawDevices: () => readonly Pick<HomeyDeviceLike, 'id' | 'driverId'>[];
+    getLatestRawDevices: () => readonly Pick<HomeyDeviceLike, 'id' | 'driverId' | 'class'>[];
 };
 
 /**
@@ -95,7 +96,10 @@ export const createObservationProducers = (
     // contract in `observationEmitGate.ts`.
     const observationEmit = createObservationEmitGate({ emit });
     const carLinkEvents = createCarLinkEventEmitter(emit, options.deviceJournal);
-    const getSnapshots = () => snapshots.getSnapshot();
+    const getSnapshots = () => {
+        const cars = new Set(snapshots.getLatestRawDevices().filter(isEvCarDeviceClass).map(({ id }) => id));
+        return snapshots.getSnapshot().filter(({ id }) => !cars.has(id));
+    };
     const evCarLink = createEvCarLinkProducer(
         carLinkEvents,
         getSnapshots,

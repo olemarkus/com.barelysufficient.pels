@@ -1,3 +1,4 @@
+import type { ChargerCurrentHandoff } from '../ports/chargerCurrentHandoff';
 import type { CarWakeCommand } from '../ports/carWake';
 import type { NativeRelayBinding, NativeRelayOffResult } from '../ports/nativeRelay';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
@@ -30,6 +31,7 @@ export type DeviceCommand = { requiresTemperatureGoalControl?: true } & (
   | import('../ports/chargingPhases').ChargingPhaseCommand
   | import('../ports/inverterControl').InverterCommand
   | CarWakeCommand
+  | ChargerCurrentHandoff
   | {
     kind: 'binary';
     deviceId: string;
@@ -74,6 +76,8 @@ export type ActuatorTransport = {
   requestProductionControl: (command: import('../ports/inverterControl').InverterCommand) => Promise<void>;
   /** Run the wake card of a car's app; false when the app offers none now. */
   requestCarWake: (carId: string) => Promise<boolean>;
+  hasChargerCurrentHandoff?: (command: ChargerCurrentHandoff) => boolean;
+  requestChargerCurrentHandoff?: (command: ChargerCurrentHandoff) => Promise<boolean>;
   canTurnOnDevice: (deviceId: string) => boolean;
   getNativeRelayBinding?: (deviceId: string) => NativeRelayBinding | undefined;
   requestBinaryControl: (
@@ -105,7 +109,7 @@ export type ActuatorTransport = {
 export type ActuatorOutcome =
   | { requested: true; kind: 'charging_phase' | 'charging_phase_release' | 'charging_phase_prepare' }
   | { requested: true; kind: 'production_limit' | 'production_release' }
-  | { requested: true; kind: 'car_wake' }
+  | { requested: true; kind: 'car_wake' | 'charger_current_handoff' }
   | { requested: false; reason: 'command_unavailable' }
   | { requested: false; reason: 'flow_trigger_rejected' }
   /** The device's app explicitly rejected a native level write. */

@@ -17,6 +17,7 @@ import type { ActuatorOutcome, ActuatorTransport, DeviceCommand } from './device
  * See `notes/state-management/actuator-write-seam.md`.
  */
 export type Actuator = {
+  hasChargerCurrentHandoff?: ActuatorTransport['hasChargerCurrentHandoff'];
   getNativeRelayBinding?: ActuatorTransport['getNativeRelayBinding'];
   canTurnOnDevice: (deviceId: string) => boolean;
   apply: (command: DeviceCommand) => Promise<ActuatorOutcome>;
@@ -97,7 +98,9 @@ const applyStorageRelease = async (
   return { requested: true, kind: 'storage_release' };
 };
 
-const applyCommand = (transport: ActuatorTransport, command: DeviceCommand): Promise<ActuatorOutcome> => {
+const applyCommand = (
+  transport: ActuatorTransport, command: Exclude<DeviceCommand, { kind: 'charger_current_handoff' }>,
+): Promise<ActuatorOutcome> => {
   switch (command.kind) {
     case 'charging_phase':
     case 'charging_phase_prepare':
@@ -145,10 +148,15 @@ const applyCommand = (transport: ActuatorTransport, command: DeviceCommand): Pro
  */
 export const createDeviceActuator = (transport: ActuatorTransport): Actuator => ({
   getNativeRelayBinding: transport.getNativeRelayBinding,
+  hasChargerCurrentHandoff: transport.hasChargerCurrentHandoff,
   canTurnOnDevice: (deviceId) => transport.canTurnOnDevice(deviceId),
   apply: async (command) => {
     try {
       assertDeviceWriteCurrent();
+      if (command.kind === 'charger_current_handoff') {
+        return await transport.requestChargerCurrentHandoff?.(command)
+          ? { requested: true, kind: command.kind } : { requested: false, reason: 'command_unavailable' };
+      }
       return await applyCommand(transport, command);
     } catch (error) {
       const cause = error instanceof SteppedLoadTransportError ? error.cause : error;

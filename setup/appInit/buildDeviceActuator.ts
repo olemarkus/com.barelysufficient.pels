@@ -44,6 +44,7 @@ export const createTemperatureControlFencedActuator = (
   shouldFence: (command: DeviceCommand) => boolean,
   hasTemperatureHold: (deviceId: string) => boolean,
 ): Actuator => ({
+  hasChargerCurrentHandoff: base.hasChargerCurrentHandoff?.bind(base),
   getNativeRelayBinding: base.getNativeRelayBinding,
   canTurnOnDevice: base.canTurnOnDevice.bind(base),
   resolveTemperatureTarget: base.resolveTemperatureTarget.bind(base),
@@ -84,6 +85,8 @@ export const buildDeviceActuator = (ctx: AppContext): Actuator | null => {
   const actuatorTransport: ActuatorTransport = {
     requestChargingPhaseControl: (command) => transport.requestChargingPhaseControl(command),
     requestProductionControl: (command) => transport.requestProductionControl(command),
+    hasChargerCurrentHandoff: (command) => transport.chargerHandoffs.hasWork(command),
+    requestChargerCurrentHandoff: (command) => transport.chargerHandoffs.deliver(command),
     requestCarWake: (carId) => transport.carWake.request(carId),
     getNativeRelayBinding: (deviceId) => transport.getNativeRelayBinding(deviceId),
     canTurnOnDevice: (deviceId) => transport.canTurnOnDevice(deviceId),

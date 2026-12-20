@@ -556,7 +556,7 @@ type CarriedInputKey =
   | 'commandableNow' | 'commandabilityReason' | 'objectiveKind' | 'hasStandingDemand'
   | 'priority' | 'expectedPowerSource' | 'control' | 'budgetExempt' | 'available'
   | 'maximumStepId' | 'maximumStepPowerW' | 'surplusOnly' | 'surplusTracking' | 'externalOffHoldActive'
-  | 'targetPowerClaimNeeded' | 'residualKw'
+  | 'targetPowerClaimNeeded' | 'residualKw' | 'chargerCurrentHandoff'
   | 'phaseFootprint' | 'binarySwitchGeneration' | 'lastResort' | 'usesAvailablePower';
 
 type DevicePlanDeviceBase = Pick<PlanInputDeviceBase, CarriedInputKey> & {
@@ -564,6 +564,7 @@ type DevicePlanDeviceBase = Pick<PlanInputDeviceBase, CarriedInputKey> & {
   temperatureGoalControl?: 'standing' | 'borrowed';
   /** A measured physical shed made under standing device authority. */
   independentCapacityReduction?: true;
+  admittedChargerCurrentHandoff?: import('../ports/chargerCurrentHandoff').ChargerCurrentHandoff;
   lastResortCommand?: 'off' | 'on';
   lastResortOwnedOffAtMs?: number;
   relayShedDecision?: import('../planContract/executionPlan').RelayShedDecision;

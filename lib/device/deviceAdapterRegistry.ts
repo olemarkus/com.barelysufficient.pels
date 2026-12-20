@@ -148,8 +148,8 @@ export class DeviceAdapterSessions {
   observeDevice(device: HomeyDeviceLike, readAtMs: number): void {
     for (const session of this.sessions) session.observeDevice(device, readAtMs);
   }
-  observeCapability(id: string, capability: string, value: unknown): void {
-    for (const session of this.sessions) session.observeCapability(id, capability, value);
+  observeCapability(id: string, capability: string, value: unknown, pelsEcho = false): void {
+    for (const session of this.sessions) session.observeCapability(id, capability, value, pelsEcho);
   }
   retainDevices(devices: readonly HomeyDeviceLike[], inventory: InventoryCompleteness, readAtMs: number): void {
     for (const session of this.sessions) session.retainDevices(devices, inventory, readAtMs);

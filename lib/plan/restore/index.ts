@@ -1,3 +1,4 @@
+import { admitChargerCurrentHandoff, reservePendingChargerHandoffs } from './chargerCurrentHandoff';
 import {
   applyLastResortRestorePass, applyOpportunisticLastResortRestore, getNextLastResortRestores, markUnrestoredLastResort,
   type LastResortRestoreCandidate,
@@ -133,6 +134,7 @@ export function applyRestorePlan(
   const ledger = buildCycleHeadroomLedger(power, context);
   reservePendingChargingPhases(ledger, state, deviceMap);
   reserveAuthorizedPower(ledger, planDevices);
+  reservePendingChargerHandoffs(ledger, planDevices, deps);
   reserveOutstandingRestoreDraws(ledger, state, deps, planDevices, context.nowTs);
   const availablePowerDevices = accountForAvailablePowerDevices(deviceMap, ledger, drawIncludedInMeter(deps));
   const batchState = context.grid.kind === 'on'
@@ -159,7 +161,8 @@ export function applyRestorePlan(
   };
 
   const rankedSetpointDecisions = new Set<string>();
-  const restoredOneThisCycle = applyResolvedRestorePass(pass, cycle, ledger, sheddingPlan, rankedSetpointDecisions);
+  const restoredOneThisCycle = applyResolvedRestorePass(pass, cycle, ledger, sheddingPlan, rankedSetpointDecisions)
+    || (pass.kind === 'full' && admitChargerCurrentHandoff(cycle, ledger));
   markUnrestoredLastResort(cycle, guardInShortfall || sheddingActive);
   yieldAvailablePower(deviceMap, availablePowerDevices, ledger);
   return {

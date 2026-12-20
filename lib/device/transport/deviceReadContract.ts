@@ -53,11 +53,9 @@ const DEVICE_MODEL_CAPABILITY_TYPES: Readonly<Record<string, ModelValueType>> = 
 const MODEL_ENTRIES = Object.entries(DEVICE_MODEL_CAPABILITY_TYPES);
 
 /**
- * Classes `car` and `vehicle` never survive parse: PELS's whole model of a car is what the
- * EV car-link probe reads from it (`evCarLinkObservation.ts`). The rest of a
- * car's capabilities are none of PELS's business — a Polestar that has never
- * reported its interior `measure_temperature` must not cost the charger the
- * car's state of charge.
+ * The standard readings of a Homey car support the EV car-link probe
+ * (`evCarLinkObservation.ts`). An integration adapter adds the rules for the
+ * vehicle's other supported roles.
  */
 const CAR_MODEL_CAPABILITY_TYPES: Readonly<Record<string, ModelValueType>> = {
     ev_charging_state: 'string',

@@ -9,6 +9,7 @@ import type {
   ObservedCurrentState,
   SteppedLoadCommandStatus,
   SteppedLoadProfile,
+  SteppedLoadStep,
   TargetCapabilitySnapshot,
   TargetPowerSteppedLoadConfig,
 } from '../../contracts/src/types.js';
@@ -337,6 +338,11 @@ export type ChargingInstallationLoad = {
   running: boolean;
 };
 
+export type ChargerCurrentHandoffEvidence = {
+  state: 'available' | 'pending';
+  step: SteppedLoadStep;
+};
+
 export type PlanInputDeviceBase = {
   /** An exact delivery failure on this home's native shed, until the executor clears the episode. */
   relayShedNoAck?: { decisionAtMs?: number; retryAtMs: number };
@@ -442,6 +448,8 @@ export type PlanInputDeviceBase = {
    * (`lib/device/targetPowerControlClaims.ts`); absent, never `false`, otherwise.
    */
   targetPowerClaimNeeded?: true;
+  /** A matched vehicle can start taking the current already offered by this charger. */
+  chargerCurrentHandoff?: ChargerCurrentHandoffEvidence;
   /**
    * This device's rank in the home's active mode: unique, gap-free `1..N`, lower
    * wins. REQUIRED — the producer (`buildHomePlanDevices`) ranks the whole planned

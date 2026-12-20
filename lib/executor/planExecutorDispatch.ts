@@ -1,3 +1,4 @@
+import { applyChargerCurrentHandoff, resolveChargerCurrentHandoff } from './chargerCurrentHandoff';
 import {
   hasPlannedStep, hasTargetPowerClaim, type ExecutionPlan, type PlannedDeviceCommands, type PlannedDeviceExecution,
   type PlannedBinaryCommand, type PlannedStepBaseline,
@@ -391,6 +392,8 @@ export function isPlanAuthorityCurrent(plan: ExecutionPlan): boolean {
   return plan.authorityValidUntilMs === undefined || Date.now() < plan.authorityValidUntilMs;
 }
 
+export { hasChargerCurrentHandoffWork } from './chargerCurrentHandoff';
+
 export const dispatchPlanActions = async (
   ctx: ExecutorCommandContext,
   plan: ExecutionPlan,
@@ -429,16 +432,20 @@ export const dispatchPlanActions = async (
       },
     } : fencedContext;
     try {
-      const applied = await withChargingPhaseControl(chargingPhases, device.commands,
-        observedMap.get(device.commands.id),
-        phaseIntents.get(device.commands.id), () => applyDeviceIntent(
-        device.commands.deviceLimit
-          ? { ...commandContext, deviceLimit: device.commands.deviceLimit } : commandContext,
-        device.commands,
-        observedMap.get(device.commands.id),
-        plan.hasShedDevices,
-        device.stepBaseline,
-      ), ZERO_DELTA);
+      const phaseIntent = phaseIntents.get(commands.id);
+      const handoff = phaseIntent || plan.meterSilenceStamp !== undefined ? undefined
+        : resolveChargerCurrentHandoff(device, commandContext.actuator);
+      const applied = await withChargingPhaseControl(chargingPhases, commands,
+        observedMap.get(commands.id), phaseIntent, () => {
+          const outcome = applyDeviceIntent(
+            commands.deviceLimit ? { ...commandContext, deviceLimit: commands.deviceLimit } : commandContext,
+            commands, observedMap.get(commands.id), plan.hasShedDevices, device.stepBaseline,
+          );
+          return handoff
+            ? outcome.then(async (result) => result.commandRequestCount === 0 && result.deviceWriteCount === 0
+              && await applyChargerCurrentHandoff(commandContext, commands.name, handoff) ? delta(0, 1) : result)
+            : outcome;
+        }, ZERO_DELTA);
       return { ok: true as const, delta: applied };
     } catch (error) {
       logger.error({

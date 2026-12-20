@@ -251,6 +251,10 @@ function canCommandPhysicalDevice(device: ToPlanDeviceInput): boolean {
   return !installationCarFinished && resolveCommandableNow(device);
 }
 
+const readChargerCurrentHandoff = (source: PlanInputProjectionSource, device: ToPlanDeviceInput) => (
+  device.isEvCharger && isSteppedLoadSnapshot(device) ? source.readChargerCurrentHandoff(device.id) : undefined
+);
+
 export const resolvePlanInputDeviceFacts = (
   source: PlanInputProjectionSource,
   device: ToPlanDeviceInput,
@@ -332,6 +336,7 @@ export const resolvePlanInputDeviceFacts = (
     ...objective,
     waitingForCarAssociation: source.isWaitingForCarAssociation(device.id),
     ...resolveTargetPowerClaim(source, device, control.managed),
+    chargerCurrentHandoff: readChargerCurrentHandoff(source, device),
     ...resolvePlanBoostFields(boostInput),
     canSetControlResolved,
     startPolicy,

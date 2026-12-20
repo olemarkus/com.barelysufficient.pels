@@ -196,6 +196,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       getAssociatedCar: () => undefined,
       isWaitingForCarAssociation: () => false,
       isCarNotTakingPower: () => false,
+      chargerHandoffs: { read: () => undefined },
       readChargerConnectedAtMs: () => undefined,
       getTargetPowerControlClaim: () => undefined,
       isTargetPowerControlRefused: () => false,

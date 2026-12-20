@@ -15,6 +15,26 @@ elsewhere: `Disconnected` is `plugged_out`, `Charging` is `plugged_in_charging`,
 `plugged_in_finished`. `NoPower` and any other value say nothing about the plug,
 so the read carries no value and car matching keeps the last accepted state.
 
-The car is then offered in the charger's **Car** section and matched to the
-charger it is plugged into like any other car. PELS sends it nothing but the app's
-`wake` Flow action card (`notes/ev-car-link/README.md` § Waking a car). The adapter also converts `charge_limit` from a fraction to a percentage.
+The car is offered in the charger's **Car** section for matching. The adapter converts
+`charge_limit` from a fraction to a percentage and exposes the app's `wake` action
+for a matched car (`notes/ev-car-link/README.md` § Waking a car).
+
+A Tessie car can also be the charging endpoint. With vehicle consent, PELS writes
+`charging_amps` and uses `charging_control` for start and stop. It converts
+`charger_power` from kW to W and uses the dated charging state, Park, availability
+and home coordinates for session eligibility. The installation is configured for
+home AC charging. The amp setting is evidence of preparation while stopped at
+zero power. While charging, it needs a subsequent measured-power reading
+consistent with the limit before it can settle the step.
+
+The vehicle never participates as a physical charger in car matching. A physical
+charger with standing PELS control and this car selected, or with an empty car
+selection, takes precedence over the vehicle control route. A Homey Flow that
+sets the car's amps or charging switch also holds the Tessie route.
+
+When both devices have control authority and the matcher has settled their link,
+the executor can request a current handoff on a steady charging plan. The
+transport validates the charger's exact native current against the plan, waits
+for a reading from the current session, and then raises the car's requested
+amps to its reported ceiling. The charger owns the live charging limit.
+No switching commands go to the Tessie device during that session.

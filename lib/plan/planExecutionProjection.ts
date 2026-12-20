@@ -326,6 +326,7 @@ export function buildExecutionPlan(plan: DevicePlan): ExecutionPlan {
       const stepDownToRetire = device.stepDownToRetire;
       const stillRequested = hasPlannedStep(intent) && intent.steppedLoad.desired.stepId === stepDownToRetire?.stepId;
       return {
+        chargerCurrentHandoff: device.admittedChargerCurrentHandoff,
         commands: intent,
         ...(stepDownToRetire && !stillRequested ? { stepDownToRetire } : {}),
         stableOperations: plan.meta.operatingMode === 'price_only' && device.priceOnlyControl !== 'task'

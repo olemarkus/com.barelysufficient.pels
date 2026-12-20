@@ -37,6 +37,7 @@ export class TransportObservationState {
     evidence: BinaryControlObservation;
   }>();
   private readonly pendingTemperatureRecoveryDeviceIds = new Set<string>();
+  private readonly chargerStarts = new Map<string, number>();
   private readonly writtenDeviceIdsSinceRead = new Set<string>();
   private commandOnUnnamedDevicesSinceRead = false;
 
@@ -82,7 +83,14 @@ export class TransportObservationState {
     return this.binarySettleEvidenceByDeviceId.delete(deviceId);
   }
 
+  noteChargerStart(id: string, atMs: number): void { this.chargerStarts.set(id, atMs); }
+
+  lastChargerStart(id: string): number | undefined { return this.chargerStarts.get(id); }
+
   retainBinarySettleEvidenceFor(deviceIds: ReadonlySet<string>): void {
+    for (const deviceId of this.chargerStarts.keys()) {
+      if (!deviceIds.has(deviceId)) this.chargerStarts.delete(deviceId);
+    }
     for (const deviceId of this.binarySettleEvidenceByDeviceId.keys()) {
       if (!deviceIds.has(deviceId)) this.binarySettleEvidenceByDeviceId.delete(deviceId);
     }
