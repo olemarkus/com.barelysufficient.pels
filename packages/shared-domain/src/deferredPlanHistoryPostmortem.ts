@@ -458,6 +458,9 @@ export const formatPlanHistoryPostmortem = (
   if (entry.outcome === 'met') return resolveMetPostmortem(entry, timeZone);
   if (entry.outcome === 'device_idle') return { variant: 'device-idle', sentence: DEVICE_IDLE_HISTORY_REASON };
   if (entry.outcome === 'missed') return resolveMissedPostmortem(entry, timeZone);
+  if (entry.outcome === 'recorded_before_upgrade') {
+    return { variant: 'unknown', sentence: 'PELS recorded this activity before the upgrade.' };
+  }
   if (entry.outcome === 'abandoned' || entry.outcome === 'replaced') {
     return resolveAbandonedPostmortem(entry, timeZone);
   }

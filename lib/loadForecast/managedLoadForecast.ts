@@ -30,7 +30,8 @@ const learnedHourKWh = (history: DeviceHourlyEnergyRead, atMs: number): number |
  * battery's learned background.
  *
  * A device with a Smart task counts only from the task's deadline: before it,
- * the task's bookings are its draw. Each device-hour has exactly one source.
+ * the task's bookings are its draw. Later preparation bookings also replace
+ * ordinary draw while that committed action runs.
  *
  * A device that runs only on solar surplus takes no history: after the hour
  * containing now and its task's deadline it is a surplus taker
@@ -57,6 +58,7 @@ export class ManagedLoadForecaster implements ManagedLoadForecastSource {
       countsFromMs: tasks.taskDeadlineMsByDeviceId.get(device.id) ?? -Infinity,
       measuredKW: Math.max(0, device.measuredPowerKw),
       history: this.history.read(device.id, nowMs),
+      bookings: tasks.energy.filter(({ deviceId }) => deviceId === device.id),
     }));
     this.noteUnavailable(forecast);
     const ordinary = forecast.filter((device) => !surplusOnly.has(device.id));
@@ -85,8 +87,7 @@ export class ManagedLoadForecaster implements ManagedLoadForecastSource {
         surplusTakers: forecast.flatMap((device) => {
           const load = surplusOnly.get(device.id);
           if (load === undefined) return [];
-          const bookings = tasks.energy.filter(({ deviceId }) => deviceId === device.id);
-          return [new ForecastSurplusTaker(device, load, nowMs, bookings, this.history)];
+          return [new ForecastSurplusTaker(device, load, nowMs, this.history)];
         }),
       },
     };

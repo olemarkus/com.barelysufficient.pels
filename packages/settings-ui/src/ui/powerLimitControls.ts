@@ -171,19 +171,21 @@ export const refreshPowerLimitControls = (): void => {
     : promptText;
 };
 
-export const syncPowerLimitSwitches = (scalars: CapacityScalarSettings): void => {
+export const syncPowerLimitSwitches = (scalars: CapacityScalarSettings, preserveGridDraft = false): void => {
   if (settingsCapacityEnabledInput) settingsCapacityEnabledInput.selected = scalars.capacityEnabled;
-  if (settingsGridImportEnabledInput) settingsGridImportEnabledInput.selected = scalars.gridImportLimitKw !== null;
+  if (!preserveGridDraft && settingsGridImportEnabledInput) {
+    settingsGridImportEnabledInput.selected = scalars.gridImportLimitKw !== null;
+  }
   refreshPowerLimitControls();
 };
 
-export const syncCapacityLimitControls = (scalars: CapacityScalarSettings): void => {
+export const syncCapacityLimitControls = (scalars: CapacityScalarSettings, preserveGridDraft = false): void => {
   const { limitKw, marginKw } = scalars;
   // The threshold first: the switch sync refreshes the hint from it.
-  if (settingsGridImportLimitInput && scalars.gridImportLimitKw !== null) {
+  if (!preserveGridDraft && settingsGridImportLimitInput && scalars.gridImportLimitKw !== null) {
     settingsGridImportLimitInput.value = String(scalars.gridImportLimitKw);
   }
-  syncPowerLimitSwitches(scalars);
+  syncPowerLimitSwitches(scalars, preserveGridDraft);
   // An independent period write or refresh must not erase a cap or margin the
   // owner is still editing in guided setup. A newly accepted value wins.
   const editingHardCap = currentSetupJourney() === 'hardCap';
@@ -300,6 +302,8 @@ export const isGridImportLimitIncomplete = (): boolean => (
 /** The safety margin the form holds for a save. */
 export const readCapacityMarginForm = (): number => readNumberInput(settingsCapacityMarginInput, 'Safety margin');
 
+export const readCapacityTargetForm = (): number => readNumberInput(settingsCapacityLimitInput, 'Peak demand target');
+
 /** The Grid import limit the form holds for a save; `null` while its switch is off. */
 export const readGridImportLimitForm = (): number | null => (
   isGridImportSwitchOn() ? readNumberInput(settingsGridImportLimitInput, 'Grid import limit') : null
@@ -313,8 +317,8 @@ export const readPowerLimitSettings = (fallback: CapacityScalarSettings, mainFus
     capacityEnabled,
     gridImportLimitKw,
     gridImportCeiling: resolveGridImportCeiling(gridImportLimitKw, mainFuse),
-    limitKw: capacityEnabled ? readNumberInput(settingsCapacityLimitInput, 'Peak demand target') : fallback.limitKw,
-    marginKw: capacityEnabled ? readNumberInput(settingsCapacityMarginInput, 'Safety margin') : fallback.marginKw,
+    limitKw: capacityEnabled ? readCapacityTargetForm() : fallback.limitKw,
+    marginKw: capacityEnabled ? readCapacityMarginForm() : fallback.marginKw,
     periodMinutes: settingsCapacityPeriodSelect?.disabled
       ? fallback.periodMinutes
       : resolveCapacityPeriodMinutes(Number(settingsCapacityPeriodSelect?.value), fallback.periodMinutes),

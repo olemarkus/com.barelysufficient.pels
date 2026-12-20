@@ -7,6 +7,7 @@ import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/sr
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { resolveObjectiveTargetValue } from '../../packages/shared-domain/src/deferredObjectiveValues';
 import { resolveActivePlanFixtures } from '../helpers/activePlanFixtures';
+import { assembleActivePlansUiView } from '../../lib/objectives/deferredObjectives/activePlansUiView';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { registerDeadlineObjectiveCards } from '../../flowCards/deadlineObjectiveCards';
 import {
@@ -823,6 +824,34 @@ describe('deadline objective flow cards', () => {
     expect(await condition.run!({ device: 'heater-1', status: 'at_risk' })).toBe(true);
     expect(await condition.run!({ device: 'heater-1', status: 'on_track' })).toBe(false);
     expect(await condition.run!({ device: 'heater-1', status: 'unachievable' })).toBe(false);
+  });
+
+  it('deadline_status_is suppresses the retained verdict during a temperature hold', async () => {
+    const plan = buildActivePlan({ planStatus: 'on_track' });
+    const { deps, mock } = buildDeps({
+      snapshot: [buildDevice({ id: plan.deviceId, name: 'Boiler', deviceType: 'temperature' })],
+    });
+    let held = false;
+    deps.getDeferredObjectiveActivePlans = () => assembleActivePlansUiView(
+      [{ plan }], undefined, () => 0, () => held,
+    );
+    seedObjectives(mock.settings, {
+      [plan.deviceId]: {
+        enabled: true, kind: 'temperature', enforcement: 'soft',
+        targetTemperatureC: 55, deadlineAtMs: plan.deadlineAtMs,
+      },
+    });
+    registerDeadlineObjectiveCards(deps);
+    const condition = mock.conditions.get('deadline_status_is')!;
+    const args = { device: plan.deviceId, status: 'on_track' };
+    expect(await condition.run!(args)).toBe(true);
+
+    held = true;
+    expect(await condition.run!(args)).toBe(false);
+    expect(await condition.run!({ ...args, status: 'waiting' })).toBe(false);
+
+    held = false;
+    expect(await condition.run!(args)).toBe(true);
   });
 
   it('reports device idle as the provisional Flow status and fires again when the task reopens', async () => {

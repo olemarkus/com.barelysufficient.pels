@@ -65,7 +65,7 @@ import {
 } from './capacity.ts';
 import { loadAdvancedSettings } from './debugLoggingSettings.ts';
 import {
-  autoSaveCapacityEnabled, autoSaveCapacityMargin, autoSaveGridImportLimit, autoSaveMainFuse,
+  autoSaveCapacityEnabled, autoSaveCapacityMargin, autoSaveCapacityTarget, autoSaveGridImportLimit, autoSaveMainFuse,
 } from './limitsControlSaves.ts';
 import { initHomeScope, selectHomeScope } from './homeScope.ts';
 import { initCurrentModes } from './currentModes.ts';
@@ -277,7 +277,7 @@ const initLimitsAndSimulationHandlers = () => {
   });
   settingsCapacityLimitInput?.addEventListener('input', refreshLimitsValidationHints);
   settingsCapacityMarginInput?.addEventListener('input', refreshLimitsValidationHints);
-  settingsCapacityLimitInput?.addEventListener('change', () => autoSaveSettingsLimits());
+  settingsCapacityLimitInput?.addEventListener('change', () => autoSaveCapacityTarget());
   settingsCapacityMarginInput?.addEventListener('change', () => autoSaveCapacityMargin());
   settingsCapacityPeriodSelect?.addEventListener('change', () => {
     const period = settingsCapacityPeriodSelect?.value;

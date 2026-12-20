@@ -145,10 +145,11 @@ export const confirmLimitsAgainstUsage = async (
 export const allowLimitsSave = async (
   next: LimitsToSave & { mainFuse: MainFuse },
   stored: CapacityScalarSettings,
+  preserveGridDraft = false,
 ): Promise<boolean> => {
   const decision = await confirmLimitsAgainstUsage(next, next.mainFuse, stored, readSavedMainFuse());
   if (decision === 'cancel') {
-    syncCapacityLimitControls(stored);
+    syncCapacityLimitControls(stored, preserveGridDraft);
     restoreSavedMainFuseForm();
     refreshLimitUsageAlerts();
   }

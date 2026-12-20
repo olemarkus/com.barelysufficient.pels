@@ -28,7 +28,7 @@ export function flowTaskAssessment(
   plan: Pick<DeferredObjectiveActivePlanV1, 'latest' | 'diagnosticReasonCode'>,
   { pause, status }: SmartTaskAssessment,
 ): FlowTaskAssessment | null {
-  if (pause === 'device_in_sub_home' || pause === 'device_unmanaged') return null;
+  if (pause === 'device_in_sub_home' || pause === 'device_unmanaged' || pause === 'temperature_hold') return null;
   if (pause === 'price_feature_disabled' && plan.latest !== null) return null;
   if (isWaitingForSmartTaskPlan(plan)) return 'waiting';
   return status ?? 'waiting';

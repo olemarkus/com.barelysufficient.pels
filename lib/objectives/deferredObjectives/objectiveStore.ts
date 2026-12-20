@@ -203,6 +203,8 @@ export function requireUserObjectiveRoster(store: ObjectiveGoalReadSource): Defe
 export type DeferredObjectiveRosterRead = {
   status: 'resolved';
   settings: { objectivesByDeviceId: Record<string, StoredObjectiveEntry> };
+  /** Read the verified cutover for the current history run from this roster snapshot. */
+  readImportedHistoryCutover?(deviceId: string): number | undefined;
 } | {
   status: 'unavailable';
 };

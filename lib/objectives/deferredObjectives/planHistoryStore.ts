@@ -57,6 +57,23 @@ const heldOf = (history: DeferredObjectivePlanHistoryV7): Held => (
   new Map(history.entries.map((entry) => [entry.id, entry]))
 );
 
+// Keep v7 readable by earlier builds, whose history read deletes unrecognized outcomes.
+function encodeHistoryEntry(entry: DeferredObjectivePlanHistoryRecord) {
+  return entry.outcome === 'recorded_before_upgrade'
+    ? { ...entry, outcome: 'abandoned' as const, recordedBeforeUpgrade: true }
+    : entry;
+}
+
+function decodeHistoryEntry(entry: DeferredObjectivePlanHistoryRecord): DeferredObjectivePlanHistoryRecord {
+  if (!('recordedBeforeUpgrade' in entry)) return entry;
+  const { recordedBeforeUpgrade, ...record } = entry;
+  if (recordedBeforeUpgrade === true && record.outcome === 'abandoned' && record.discoveredFrom === 'observation'
+    && record.preparation === undefined && !('run' in record)) {
+    return { ...record, outcome: 'recorded_before_upgrade' };
+  }
+  return record;
+}
+
 export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryStore => {
   db.exec(SCHEMA);
   const s = prepareStatements(db);
@@ -69,7 +86,7 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryStore =
   );
 
   const writeEntry = (entry: DeferredObjectivePlanHistoryRecord): void => {
-    const envelope = { version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION, entries: [entry] };
+    const envelope = { version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION, entries: [encodeHistoryEntry(entry)] };
     s.upsert.run(entry.id, entry.finalizedAtMs, JSON.stringify(envelope));
   };
 
@@ -88,8 +105,9 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryStore =
       const entry = parsed.state === 'resolved' && parsed.snapshot.entries.length === 1
         ? parsed.snapshot.entries[0] : undefined;
       if (entry !== undefined && entry.id === row.id && entry.finalizedAtMs === row.finalized_at_ms) {
-        if (envelope.version !== DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION) writeEntry(entry);
-        return [entry];
+        const record = decodeHistoryEntry(entry);
+        if (envelope.version !== DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION) writeEntry(record);
+        return [record];
       }
       storeLogger.error({ event: 'deferred_objective_plan_history_row_quarantined', id: row.id });
       s.remove.run(row.id);

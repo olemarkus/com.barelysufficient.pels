@@ -16,6 +16,7 @@ import type { DeferredObjectiveDeviceWriteDeps } from '../../lib/objectives/defe
 import type { SmartTaskCommandPort } from '../../lib/objectives/deferredObjectives/smartTaskCommands';
 import { buildSmartTaskCandidateDevices } from '../../lib/objectives/deferredObjectives/smartTaskCandidateDevices';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
+import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import { ScheduleActionExecutor } from '../../lib/schedules/scheduleActions';
 import { ScheduleService } from '../../lib/schedules/scheduleService';
 import type { ScheduleReceipt } from '../../lib/schedules/scheduleReceipts';
@@ -33,6 +34,7 @@ import type { CreateSmartTaskCandidateDevice } from '../../packages/contracts/sr
 import { resolveObjectiveTargetValue } from '../../packages/shared-domain/src/deferredObjectiveValues';
 import { normalizeDeferredObjectiveSettingsEntry } from '../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import { partialDouble } from '../helpers/partialDouble';
+import { createMemoryEnergyDeliveryStore, everyReadingLive } from '../helpers/deferredObjectiveWiringFixtures';
 import { MockSettings } from '../mocks/homey';
 import { decoratedSnapshotFixture } from '../utils/deviceSnapshotFixture';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
@@ -290,6 +292,31 @@ describe('scheduled task and Flow command equivalence', () => {
     expect(readObjectiveForDevice(flow.settings, DEVICE_ID)).toMatchObject({
       kind: 'ev_soc', targetPercent: 80, deadlineAtMs: DEADLINE_MS, departureMode: 'latest',
     });
+  });
+
+  it('keeps delivered energy when a Flow updates a scheduled task at the same deadline', async () => {
+    const f = fixture('energy');
+    const schedule = scheduleFor({ deviceId: DEVICE_ID, kind: 'energy', target: 12, readyByLocalTime: '06:00' });
+    f.settings.set(`schedule.${schedule.id}`, schedule);
+    f.service.start();
+    vi.setSystemTime(OCCURRENCE_MS + 10_000);
+    await f.service.tick();
+    const goal = readObjectiveForDevice(f.settings, DEVICE_ID);
+    if (!goal?.goalIdentity) throw new Error('Expected the schedule to create an energy goal');
+    const { id, startsAtMs } = goal.goalIdentity;
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore([{
+      deviceId: DEVICE_ID, deadlineAtMs: DEADLINE_MS, goalId: id, startedAtMs: startsAtMs, deliveredKWh: 6,
+    }]), everyReadingLive);
+
+    await f.run('set_energy_deadline', { device: DEVICE_ID, target_kwh: 10, ready_by: '06:00' });
+    const revised = readObjectiveForDevice(f.settings, DEVICE_ID);
+    expect(revised).toMatchObject({ targetEnergyKWh: 10, scheduleSource: { id: schedule.id }, goalIdentity: { id } });
+    expect(tracker.getDeliveredKWh(DEVICE_ID, DEADLINE_MS, revised?.goalIdentity)).toBe(6);
+
+    await f.run('set_energy_deadline', { device: DEVICE_ID, target_kwh: 10, ready_by: '07:00' });
+    const newGoal = readObjectiveForDevice(f.settings, DEVICE_ID);
+    expect(newGoal?.goalIdentity?.id).not.toBe(id);
+    expect(tracker.getDeliveredKWh(DEVICE_ID, DEADLINE_MS + 3_600_000, newGoal?.goalIdentity)).toBe(0);
   });
 
   it.each([

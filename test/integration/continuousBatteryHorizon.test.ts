@@ -23,7 +23,7 @@ import type { ObjectiveDeviceSource } from '../../lib/objectives/types';
 import { partialDouble } from '../helpers/partialDouble';
 import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
-import { noDeviceExclusion } from '../helpers/deferredObjectiveWiringFixtures';
+import { noDeliveredEnergy, noDeviceExclusion, noStallEvidence } from '../helpers/deferredObjectiveWiringFixtures';
 
 const NOW = Date.parse('2026-10-27T00:00:00Z');
 const HOUR_MS = 3_600_000;
@@ -62,6 +62,12 @@ const sources = ({ history, surplusOnly, onTaskRead, ...overrides }: ScenarioOve
     getDeferredObjectiveActivePlans: () => overrides.getActiveTasks?.() ?? { version: 2, plansByDeviceId: {} },
     getCapacitySettings: () => taskPowerLimits,
     getThermalDirection: () => 'heating',
+    getPowerTracker: () => ({}),
+    evSmartTaskSettings: () => undefined,
+    getDeliveredEnergyKWh: noDeliveredEnergy,
+    hasObservedTask: () => false,
+    getStallClassification: noStallEvidence,
+    getPriceOptimizationEnabled: () => true,
     resolveDeviceExclusion: noDeviceExclusion,
     getPrioritiesForDevices: (deviceIds) => ({ getPriority: (deviceId) => deviceIds.indexOf(deviceId) + 1 }),
     state: { allocationRoster: new TaskAllocationRoster(() => new Date(NOW)) },

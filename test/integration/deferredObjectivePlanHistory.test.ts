@@ -42,7 +42,9 @@ import {
   resolveDeferredPlanHistoryMissAttribution,
 } from '../../packages/shared-domain/src/deferredPlanHistoryAttribution';
 import { toResolvedPlanHistoryEntry } from '../../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
-import { formatPlanHistoryObservedCoverage } from '../../packages/shared-domain/src/deferredPlanHistory';
+import {
+  formatMissStreakAggregateLine, formatPlanHistoryObservedCoverage, formatPlanHistoryPostmortem, getPlanHistoryOutcomeLabel,
+} from '../../packages/shared-domain/src/deferredPlanHistory';
 import {
   parsePersistedMeteredDeliveryState, type PersistedMeteredDeliveryState,
 } from '../../lib/objectives/deferredObjectives/planHistoryMeteredState';
@@ -245,18 +247,25 @@ describe('goal-scoped history', () => {
     expect(ended).not.toHaveBeenCalled();
   });
 
-  it('archives delivery before a canonical import once without firing a completion or resuming the old row', () => {
+  it.each(['captured history', '3.59.1 metering'])('archives %s before the upgrade without ending the task', (format) => {
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     const settings = new MockSettings();
     writeLegacyObjective(settings, deviceId, { ...goal, goalIdentity: undefined });
     const first = buildPersistDeps();
     const recorder = new DeferredObjectivePlanHistoryRecorder({ ...first.deps, getMeteredPricePeriods: hourlyTestPrices });
+    const legacyStartedAtMs = HOUR_MS;
+    const cutoverMs = legacyStartedAtMs + HOUR_MS / 2;
     const legacy = { ...diag, run: undefined };
-    recorder.observe([legacy], 0, plans);
-    recorder.observe([legacy], HOUR_MS / 4, plans);
+    recorder.observe([legacy], legacyStartedAtMs, plans);
+    recorder.observe([legacy], legacyStartedAtMs + HOUR_MS / 4, plans);
     recorder.flushIfDirty();
-    const checkpoint = first.savedMeteredDelivery();
-    const authority = resolveUserGoalAuthority(db, settings, createModePreparationLifecycleStore(db), HOUR_MS);
+    const checkpoint = first.savedMeteredDelivery().map((row) => {
+      if (format === 'captured history') return row;
+      const { capture: _capture, completion: _completion, ...metering } = row;
+      return metering;
+    });
+    first.deps.save({ version: 7, entries: [] }, checkpoint);
+    const authority = resolveUserGoalAuthority(db, settings, createModePreparationLifecycleStore(db), cutoverMs);
     if (authority.kind !== 'canonical') throw Error('Expected the user goal to migrate');
     const imported = authority.goals.readGoal(deviceId);
     if (imported.state !== 'present' || !imported.entry.goalIdentity) throw Error('Expected a stamped goal');
@@ -264,20 +273,65 @@ describe('goal-scoped history', () => {
       ...imported.entry, rescue: { exemptFromBudget: 'always' },
       goalIdentity: { ...imported.entry.goalIdentity, revision: 2 },
     })).toBe('applied');
-    const offlineRecovery = { ...first.deps.offlineRecovery, readFreshRoster: authority.goals.readRoster, bootAtMs: HOUR_MS };
+    const offlineRecovery = { ...first.deps.offlineRecovery, readFreshRoster: authority.goals.readRoster, bootAtMs: cutoverMs };
     const ended = vi.fn();
     first.deps.endedBus.onEnded(ended);
     const restarted = new DeferredObjectivePlanHistoryRecorder({ ...first.deps, offlineRecovery });
     restarted.flushIfDirty();
     expect(first.savedMeteredDelivery()).toEqual([]);
-    expect(first.saved()?.entries).toMatchObject([{ finalizedAtMs: HOUR_MS / 4, totalCost: 0.25, deliveredKWh: 0.25 }]);
+    const archived = first.saved()!;
+    expect(archived.entries).toMatchObject([{
+      outcome: 'recorded_before_upgrade', finalizedAtMs: cutoverMs, totalCost: 0.25, deliveredKWh: 0.25,
+      targetValue: format === 'captured history' ? 65 : null,
+    }]);
     expect(ended).not.toHaveBeenCalled();
+    const historyStore = createPlanHistoryStore(db);
+    historyStore.write(archived);
+    const archivedId = archived.entries[0]!.id;
+    const row = db.prepare('SELECT entry_json FROM deferred_objective_plan_history WHERE id = ?').get(archivedId);
+    if (typeof row?.entry_json !== 'string') throw Error('Expected the persisted archive');
+    // Earlier v7 readers accept the ordinary outcome and preserve the private marker.
+    const envelope: unknown = JSON.parse(row.entry_json);
+    expect(envelope).toMatchObject({
+      version: 7,
+      entries: [{
+        outcome: 'abandoned', recordedBeforeUpgrade: true, totalCost: 0.25, deliveredKWh: 0.25,
+      }],
+    });
+    expect(parseDeferredObjectivePlanHistory(envelope)).toMatchObject({
+      state: 'resolved', snapshot: { entries: [{ outcome: 'abandoned', recordedBeforeUpgrade: true }] },
+    });
+    const reopened = createPlanHistoryStore(db);
+    const restored = reopened.read();
+    expect(restored).toEqual(archived);
+    expect(restored?.entries[0]).not.toHaveProperty('recordedBeforeUpgrade');
+    const boundary = toResolvedPlanHistoryEntry(restored!.entries[0]!, {
+      name: 'Water Heater', objectiveKind: 'temperature',
+    });
+    expect(getPlanHistoryOutcomeLabel(boundary.outcome)).toBe('Recorded before upgrade');
+    expect(formatPlanHistoryPostmortem(boundary).sentence).toBe('PELS recorded this activity before the upgrade.');
+    expect(formatMissStreakAggregateLine([
+      boundary, ...Array.from({ length: 4 }, () => ({ deviceId, outcome: 'missed' as const })),
+    ], deviceId)).toBe('4 of last 4 runs missed');
 
-    const interrupted = buildPersistDeps(first.saved()!, checkpoint);
+    const interrupted = buildPersistDeps(archived, checkpoint);
     const retry = new DeferredObjectivePlanHistoryRecorder({ ...interrupted.deps, offlineRecovery });
     retry.flushIfDirty();
-    expect(interrupted.saved()?.entries).toEqual(first.saved()?.entries);
+    expect(interrupted.saved()?.entries).toEqual(archived.entries);
     expect(interrupted.savedMeteredDelivery()).toEqual([]);
+
+    const current = authority.goals.readGoal(deviceId);
+    if (current.state !== 'present') throw Error('Expected the current goal after the upgrade');
+    const currentRun = goalRunFor(current.entry);
+    expect(currentRun?.goalId).toBe(imported.entry.goalIdentity.id);
+    restarted.observe([{ ...diag, run: currentRun }], cutoverMs, plans);
+    restarted.flushIfDirty();
+    expect(first.savedMeteredDelivery()).toMatchObject([{
+      run: currentRun, startedAtMs: cutoverMs, deliveredKWh: 0,
+    }]);
+    expect(first.saved()?.entries).toEqual(archived.entries);
+    expect(ended).not.toHaveBeenCalled();
+    db.close();
   });
 
   it('keeps an imported ending separate from its pre-import history on delayed recovery', () => {

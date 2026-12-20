@@ -47,6 +47,7 @@ const isOutcome = (value: unknown): value is DeferredObjectivePlanOutcome => (
     || value === 'device_idle'
     || value === 'abandoned'
     || value === 'replaced'
+    || value === 'recorded_before_upgrade'
     || value === 'unknown'
 );
 
@@ -396,6 +397,11 @@ const hasValidDeviceIdleOutcome = (v: Record<string, unknown>): boolean => (
   )
 );
 
+const hasValidArchiveBoundary = (v: Record<string, unknown>): boolean => (
+  v.outcome !== 'recorded_before_upgrade'
+    || (v.run === undefined && v.preparation === undefined && v.discoveredFrom === 'observation')
+);
+
 const isPlanHistoryRecord = (
   value: unknown,
 ): value is Omit<DeferredObjectivePlanHistoryRecord, 'preparation'> & { preparation?: unknown } => {
@@ -404,7 +410,7 @@ const isPlanHistoryRecord = (
   if (!hasValidRecordValues(v)) return false;
   if (!hasValidTimestamps(v) || !hasValidRecordProgress(v)) return false;
   if (!hasValidOutcome(v) || v.outcome === 'unknown') return false;
-  if (!hasValidCoverage(v) || !hasValidPlanSnapshots(v)) return false;
+  if (!hasValidArchiveBoundary(v) || !hasValidCoverage(v) || !hasValidPlanSnapshots(v)) return false;
   return hasValidRecordExtensions(v) && hasValidDeviceIdleOutcome(v)
     && isTaskDeliveryExplanation(v.deliveryExplanation);
 };

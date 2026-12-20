@@ -26,9 +26,7 @@ export function registerSetEnergyDeadlineCard(deps: FlowCardDeps): void {
         MIN_TARGET_ENERGY_KWH,
         MAX_TARGET_ENERGY_KWH,
       );
-      // Re-running the card for the deadline already set keeps the energy fed so
-      // far (the delivery count is keyed by device and deadline); a new deadline
-      // starts a new count.
+      // The goal writer keeps delivery credit when the ready-by time stays the same.
       return (deadlineAtMs) => ({ enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh, deadlineAtMs });
     },
   );

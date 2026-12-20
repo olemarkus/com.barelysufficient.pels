@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { historyKey } from './goalRun';
 import { samePreparationOrigin } from './activePlanSignature';
 import { appendHourlyContribution, precedesResumption } from './planHistoryEntries';
@@ -8,7 +9,8 @@ import {
 } from './planHistoryProgressSamples';
 import type { MeteredPricePeriod } from '../../../packages/planner-types/src/priceHorizon';
 import type { MeteredRunCommitment, PersistedMeteredDeliveryState } from './planHistoryMeteredState';
-import type { InProgressCommitment, InProgressRecord } from './planHistoryInProgressState';
+import { archiveObservedHistoryBeforeUpgrade, type InProgressCommitment, type InProgressRecord }
+  from './planHistoryInProgressState';
 import { mergeHourStartBookings } from './planHistoryHourStartBookings';
 import { restoreDeliveryEvidence } from './taskDeliveryTracker';
 import type { TaskEvaluation } from './taskEvaluation';
@@ -150,6 +152,42 @@ export const restoreRecordedRun = (
     hourStartBookings: state.hourStartBookings.slice(),
   };
 };
+
+/** Keep the checkpoint separate: a settings import proves no history-run identity. */
+export function archiveMeteredDeliveryBeforeUpgrade(
+  saved: PersistedMeteredDeliveryState, cutoverMs: number,
+): DeferredObjectivePlanHistoryRecord | undefined {
+  if (saved.startedAtMs >= cutoverMs || (saved.completion?.metAtMs ?? 0) > cutoverMs
+    || saved.capture?.observedIntervals.some(({ toMs }) => toMs > cutoverMs)) return undefined;
+  const observed = restoreRecordedRun(saved);
+  if (observed) return archiveObservedHistoryBeforeUpgrade(observed, cutoverMs);
+
+  // The earlier format can carry metered activity without the task's kind or target.
+  return {
+    id: randomUUID(),
+    deliveryExplanation: saved.deliveryEvidence.explanation,
+    deviceId: saved.deviceId,
+    targetValue: null,
+    deadlineAtMs: saved.deadlineAtMs,
+    startedAtMs: saved.startedAtMs,
+    finalizedAtMs: cutoverMs,
+    startProgressValue: null,
+    finalProgressValue: null,
+    initialEnergyNeededKWh: 0,
+    outcome: 'recorded_before_upgrade',
+    metAtMs: null,
+    usedDeadlineReserve: false,
+    observedIntervals: [],
+    discoveredFrom: 'observation',
+    originalPlan: null,
+    finalPlan: null,
+    deliveredKWh: saved.deliveredKWh,
+    ...(saved.deliveryPriceComplete ? { totalCost: saved.totalCost } : {}),
+    ...(saved.costDisplay === null ? {} : { costDisplay: saved.costDisplay }),
+    ...(saved.hourlyContributions.length === 0 ? {} : { hourlyContributions: saved.hourlyContributions }),
+    ...(saved.hourStartBookings.length === 0 ? {} : { hourStartBookings: saved.hourStartBookings }),
+  };
+}
 
 // A device runs one user task at a time, so a saved user run that began
 // before another recorded run of the same device began cannot still be open:
