@@ -10,7 +10,7 @@ import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import {
   configureTessieTargetPower, hasTessieChargingSurface, TESSIE_CURRENT, TESSIE_POWER, TESSIE_STATE,
   TESSIE_SWITCH, tessieChargingObservations, tessieChargingOverlay, tessieChargingRules, tessieMaximumCurrent,
-  resolveTessiePlugState, tessieRunningCurrent,
+  isTessieChargingPower, resolveTessiePlugState, tessieRunningCurrent,
 } from './charging';
 import { createTessieSession } from './session';
 
@@ -99,7 +99,7 @@ export const tessieCarAdapter: DeviceAdapter = {
       return state ? [{ capabilityId: 'evcharger_charging_state', value: state }] : [];
     }
     if (id === TESSIE_POWER) {
-      if (!tessieChargingRules[TESSIE_POWER](value) || snapshot.controlAdapter?.unavailableStatus) return [];
+      if (!isTessieChargingPower(value) || snapshot.controlAdapter?.unavailableStatus) return [];
       const current = tessieRunningCurrent(device.capabilitiesObj, snapshot.targetPowerConfig);
       return [{ capabilityId: 'measure_power', value: value * 1000 },
         ...(current ? [{ capabilityId: AVAILABLE_INSTALLATION_CURRENT_CAPABILITY_ID, value: current.amps }] : [])];
