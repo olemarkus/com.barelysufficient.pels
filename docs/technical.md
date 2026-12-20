@@ -413,6 +413,8 @@ PELS is purpose-built for devices with thermal mass — rooms, tanks, floor loop
 | Thermia Heat Pump (local Modbus) | Adjusts the heating setpoint. Power-limit control uses a power reading from the heat pump or a meter. The Thermia app can receive both indoor temperature and power through Flow. |
 | Thermia Online | Adjusts the heating setpoint through standard thermostat control. |
 
+If an earlier version of PELS left the local heat pump or hot water switched off, use the Thermia device in Homey to return it to the state you want. PELS now controls heating through the setpoint.
+
 ### Power Meter Behavior
 
 PELS reacts to your power meter in real time. With a fast, steady meter you can run tight safety margins; with a slower meter, widen the margin and PELS will pace accordingly.
