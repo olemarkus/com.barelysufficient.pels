@@ -1,6 +1,6 @@
 import type { CapacityPeriodMinutes, MainFuse } from '../../../contracts/src/capacitySettings.ts';
 import type { SettingsUiHubMarketRead } from '../../../contracts/src/settingsUi/webApp.ts';
-import { formatMainFuseName, matchingMainFuseKvaStep } from './mainFuseKva.ts';
+import { formatMainFuseSize } from './mainFuseKva.ts';
 
 /**
  * The first-run setup path: what must be true before PELS manages a home's
@@ -198,13 +198,7 @@ const formatLimitsSummary = (hardCap: SetupHardCap): string => {
 };
 
 // Main fuse is a limit of its own beside the two `SetupHardCap` holds, so the
-// fact names it with them, by its size as Limits & safety takes it: the
-// subscription in kVA where French contracts state one, the fuse otherwise.
-const formatMainFuseSize = (fuse: Extract<MainFuse, { kind: 'on' }>, market: SettingsUiHubMarketRead): string => {
-  const kva = market.state === 'resolved' && market.country === 'FR' ? matchingMainFuseKvaStep(fuse) : null;
-  return kva === null ? formatMainFuseName(fuse) : `${kva} kVA`;
-};
-
+// fact names it with them, by its size (`formatMainFuseSize`).
 const formatLimitsFact = (facts: SetupPathFacts): string => {
   if (facts.mainFuse?.kind !== 'on') return formatLimitsSummary(facts.hardCap);
   const size = formatMainFuseSize(facts.mainFuse, facts.market);

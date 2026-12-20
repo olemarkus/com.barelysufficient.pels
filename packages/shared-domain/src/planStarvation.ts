@@ -147,8 +147,8 @@ export const STARVATION_RESCUE_WIDGET_COPY = {
   atPowerLimitNote: {
     capacity: 'Your home’s current draw is high compared with your peak demand target, '
       + 'so the device may wait for room before running.',
-    grid: 'Import is at your grid import limit right now, so it may wait for room before running.',
-    main_fuse: 'Import is at what your main fuse carries right now, so it may wait for room before running.',
+    grid: 'Import is at your grid import limit right now, so the device may wait for room before running.',
+    main_fuse: 'Import is close to your main fuse right now, so the device may wait for room before running.',
   },
   // Preview couldn't be projected (no prices yet, missing reading, price
   // optimisation off). Distinct from a hard error.

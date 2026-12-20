@@ -8,11 +8,14 @@ import { resolveBudgetDayHours } from './budgetLimitSummary.ts';
 import { getHomeyTimezone } from './homey.ts';
 import { readPowerLimitFormSettings, readPowerLimitFormView } from './powerLimitControls.ts';
 import { peekMainFuseForm } from './mainFuseControls.ts';
+import { formatMainFuseSize } from './mainFuseKva.ts';
+import { readSetupMarket } from './setupPathFacts.ts';
 import { planningPowerCeiling } from '../../../shared-domain/src/settings/powerLimits.ts';
 import { type CostDisplay } from './dailyBudgetCost.ts';
 import {
   renderBudgetOverview,
   type BudgetAdjustData,
+  type BudgetAdjustMainFuse,
   type BudgetLocalView,
   type BudgetOverviewProps,
 } from './views/BudgetOverview.tsx';
@@ -162,8 +165,16 @@ const resolveFormPlanningCeiling = (): PowerLimitCeiling | null => {
   return settings === null ? null : planningPowerCeiling(settings);
 };
 
+// The switch decides the row, as for the other limits: a fuse switched on without
+// a usable size still shows, with its size unknown.
+const resolveAdjustMainFuse = (): BudgetAdjustMainFuse => {
+  const fuse = peekMainFuseForm();
+  if (fuse === null) return { kind: 'on', size: null };
+  return fuse.kind === 'off' ? fuse : { kind: 'on', size: formatMainFuseSize(fuse, readSetupMarket()) };
+};
+
 const resolveAdjustLimits = (): Pick<
-  BudgetAdjustData, 'powerLimitForm' | 'planningCeiling' | 'scheduledDailyCeiling' | 'dayHours'
+  BudgetAdjustData, 'powerLimitForm' | 'planningCeiling' | 'mainFuse' | 'scheduledDailyCeiling' | 'dayHours'
 > => {
   const form = readPowerLimitFormView();
   const tariff = getShownCapacityTariffStatus();
@@ -173,6 +184,7 @@ const resolveAdjustLimits = (): Pick<
   return {
     powerLimitForm: tariffActive ? { ...form, limitKw: tariffReadFresh ? tariff.currentLimitKw : null } : form,
     planningCeiling: tariffActive ? null : resolveFormPlanningCeiling(),
+    mainFuse: resolveAdjustMainFuse(),
     dayHours: resolveBudgetDayHours(latestRenderState.view, Date.now(), getHomeyTimezone()),
     ...(tariffActive && {
       scheduledDailyCeiling: tariffReadFresh ? selectedDay?.state.allocationPressure?.powerLimitCeiling ?? null : null,

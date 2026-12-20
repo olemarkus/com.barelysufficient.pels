@@ -142,6 +142,13 @@ export type BudgetComparisonChart = {
   dataMaxOverride?: number;
 };
 
+/**
+ * The Main fuse as the "Current limits" card shows it: `off`, or `on` with its size
+ * named as setup Review names it (`formatMainFuseSize`), `null` while the form
+ * holds no usable size.
+ */
+export type BudgetAdjustMainFuse = { kind: 'off' } | { kind: 'on'; size: string | null };
+
 export type BudgetAdjustData = {
   draft: BudgetAdjustDraft;
   active: BudgetAdjustDraft;
@@ -167,6 +174,11 @@ export type BudgetAdjustData = {
    * limit on or a value unreadable: no recommendation then.
    */
   planningCeiling: PowerLimitCeiling | null;
+  /**
+   * The Limits form's Main fuse, which sets the planning ceiling with the Grid
+   * import limit: the card shows it as a row while its switch is on.
+   */
+  mainFuse: BudgetAdjustMainFuse;
   dayHours: number | null;
   /** For a selected time-dependent tariff, use the runtime's integrated daily ceiling (if available). */
   scheduledDailyCeiling?: DailyBudgetPowerLimitCeiling | null;
@@ -574,12 +586,7 @@ const BudgetConfidenceCard = ({ confidence }: { confidence: BudgetConfidenceData
         </p>
         {confidence.details.length > 0 && (
           <div class="budget-settings-list budget-settings-list--compact">
-            {confidence.details.map((row) => (
-              <div key={row.label} class="budget-setting-row">
-                <span class="budget-setting-row__label">{row.label}</span>
-                <span class="budget-setting-row__value">{row.value}</span>
-              </div>
-            ))}
+            {confidence.details.map((row) => <SettingRow key={row.label} label={row.label} value={row.value} />)}
           </div>
         )}
       </details>
@@ -607,6 +614,13 @@ const onOff = (value: boolean): string => (value ? 'On' : 'Off');
 
 // A Limits form value the form cannot answer yet (not rendered, or not a valid
 // number) renders as unknown.
+const SettingRow = ({ label, value }: { label: string; value: string }) => (
+  <div class="budget-setting-row">
+    <span class="budget-setting-row__label">{label}</span>
+    <span class="budget-setting-row__value">{value}</span>
+  </div>
+);
+
 const formatFormKw = (value: number | null | undefined): string => (
   value === null || value === undefined ? '-- kW' : formatKw(value)
 );
@@ -725,6 +739,8 @@ const BudgetAdjustView = ({
   // brings back one that is off.
   const showCapacity = form === null || form.capacityEnabled;
   const showGridImport = form !== null && form.gridImportEnabled;
+  const mainFuseSize = adjust.mainFuse.kind === 'on' ? adjust.mainFuse.size ?? '--' : null;
+  const showLimitRows = showCapacity || showGridImport || mainFuseSize !== null;
   const hourStartPaceKw = form !== null && form.capacityEnabled && form.limitKw !== null && form.marginKw !== null
     ? usableCapacityKw(form.limitKw, form.marginKw)
     : null;
@@ -980,7 +996,7 @@ const BudgetAdjustView = ({
             {showCapacity && hourStartPaceKw === null ? (
               <p class="pels-card-supporting">PELS adjusts when it starts reducing loads to stay within the peak demand target.</p>
             ) : null}
-            {!showCapacity && !showGridImport ? (
+            {!showLimitRows ? (
               <p class="pels-card-supporting">Power limits off</p>
             ) : null}
           </div>
@@ -988,26 +1004,16 @@ const BudgetAdjustView = ({
         <MdOutlinedButton class="budget-context-action" data-settings-target="limits">
           Open Limits &amp; safety
         </MdOutlinedButton>
-        {showCapacity || showGridImport ? (
+        {showLimitRows ? (
           <div class="budget-settings-list budget-settings-list--compact">
             {showCapacity ? (
               <>
-                <div class="budget-setting-row">
-                  <span class="budget-setting-row__label">{targetCopy.label}</span>
-                  <span class="budget-setting-row__value">{formatFormKw(form?.limitKw)}</span>
-                </div>
-                <div class="budget-setting-row">
-                  <span class="budget-setting-row__label">Safety margin</span>
-                  <span class="budget-setting-row__value">{formatFormKw(form?.marginKw)}</span>
-                </div>
+                <SettingRow label={targetCopy.label} value={formatFormKw(form?.limitKw)} />
+                <SettingRow label="Safety margin" value={formatFormKw(form?.marginKw)} />
               </>
             ) : null}
-            {showGridImport ? (
-              <div class="budget-setting-row">
-                <span class="budget-setting-row__label">Grid import limit</span>
-                <span class="budget-setting-row__value">{formatFormKw(form?.gridImportLimitKw)}</span>
-              </div>
-            ) : null}
+            {showGridImport ? <SettingRow label="Grid import limit" value={formatFormKw(form?.gridImportLimitKw)} /> : null}
+            {mainFuseSize !== null ? <SettingRow label="Main fuse" value={mainFuseSize} /> : null}
           </div>
         ) : null}
       </section>

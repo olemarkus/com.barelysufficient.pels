@@ -125,6 +125,14 @@ describe('saving a limit below the home usage', () => {
     expect(dialog.show).not.toHaveBeenCalled();
   });
 
+  it('names no usage level for a safety margin the peak demand target cannot take', async () => {
+    const { alerts, dialog } = await load();
+    const capacityOn = { ...stored, capacityEnabled: true, limitKw: 2 };
+    await expect(alerts.allowLimitsSave({ ...capacityOn, marginKw: 2, mainFuse: off }, capacityOn))
+      .resolves.toBe(true);
+    expect(dialog.show).not.toHaveBeenCalled();
+  });
+
   it('asks for a main fuse turned on below past hours', async () => {
     const { alerts, dialog, close } = await load();
     const decision = alerts.allowLimitsSave(

@@ -24,7 +24,7 @@ The Overview page shows the current plan: what PELS wants each managed device to
 | Field | What it shows |
 | --- | --- |
 | **Power now** | Current whole-home power draw. |
-| **Reduction threshold** | The power reading near which PELS starts reducing loads. Overview explains whether the peak demand target, daily budget, or grid import limit sets this level. |
+| **Reduction threshold** | The power reading near which PELS starts reducing loads. Overview explains whether the peak demand target, daily budget, or grid import limit or main fuse sets this level. |
 | **Peak demand target** | The average grid import you aim to stay below in each hour or 15-minute period. |
 | **Device cards** | Running, Idle, Off, Limited, Resuming, Manual, or Unavailable. |
 | **Status line** | Short explanation of why PELS is waiting, limiting, or resuming. |

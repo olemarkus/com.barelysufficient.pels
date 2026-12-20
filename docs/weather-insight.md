@@ -64,7 +64,7 @@ The suggestion follows the forecast, but it also learns from how recent days wen
 
 When the correction is at least 1 kWh, the line names it: *"… 6.0 kWh of the suggestion covers recent demand beyond your budget."*, or for the second case *"The suggestion includes 6.0 kWh of extra room based on recent demand."* The number is the part of the suggestion the correction accounts for, not the whole difference from your current budget, since the suggestion also includes ordinary headroom.
 
-Only usage counted toward your daily budget can count as going over it. Energy used by devices allowed beyond today's budget still shows in your real usage, but it never counts as going over the budget. The correction grows by at most 10 kWh per day and never goes past what your power limit can deliver in a day: the peak demand target minus its safety margin, or the grid import limit's reduction level when that is lower or Peak demand target is off. With no power limit on, nothing caps it. It fades on days that bring no new evidence, and fades faster when usage stays under the budget.
+Only usage counted toward your daily budget can count as going over it. Energy used by devices allowed beyond today's budget still shows in your real usage, but it never counts as going over the budget. The correction grows by at most 10 kWh per day and never goes past what your power limits allow in a day: the peak demand target minus its safety margin, or the level where PELS starts reducing loads under the grid import limit or main fuse when that is lower or Peak demand target is off. With no power limit on, nothing caps it. It fades on days that bring no new evidence, and fades faster when usage stays under the budget.
 
 ## What PELS learned about your home
 

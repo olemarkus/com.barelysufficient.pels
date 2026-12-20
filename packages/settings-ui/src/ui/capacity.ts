@@ -605,6 +605,9 @@ export const autoSaveSettingsLimits = async (): Promise<void> => {
   }
 };
 
+// The field commands whose value the owner typed, rather than picked with a switch or select.
+const TYPED_FIELD_SAVES: ReadonlySet<CapacitySettingsCommand['kind']> = new Set(['margin', 'grid-import-limit']);
+
 /**
  * A save of one field of the block, queued behind any form save. It writes only
  * that field, so it never records the built-in peak demand target as the
@@ -618,7 +621,10 @@ export const saveCapacityFieldCommand = async (
   try {
     await queueCapacitySave(command, successMessage);
   } catch (error) {
-    syncCapacityLimitControls(lastGoodCapacityScalars);
+    // A typed field keeps its value for correction, as a form save leaves it;
+    // only the switches go back to the posture in force.
+    if (TYPED_FIELD_SAVES.has(command.kind)) syncPowerLimitSwitches(lastGoodCapacityScalars);
+    else syncCapacityLimitControls(lastGoodCapacityScalars);
     throw error;
   }
 };
