@@ -358,6 +358,7 @@ export class AppServiceWiring {
       this.deps.homeyApp,
       handles.structuredLogger ?? this.installStructuredLogger().logger,
       observedStateEmitter.asDispatcher(this.deps.observedHomePower),
+      this.deps.controlContests,
     );
     subscribeObservedStateProjection(observedStateEmitter, this.deps.observedDeviceStateProjection);
     // Areas not built yet reload their own catalogs when they are.

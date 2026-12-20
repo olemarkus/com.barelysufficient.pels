@@ -4,7 +4,7 @@ import type {
 } from '../../packages/contracts/src/controlContest';
 import { getLogger } from '../logging/logger';
 import type {
-  ControlCommandSent,
+  ControlCommandOwner, ControlCommandSent,
   ControlContestOccurrence,
   ControlContestReading,
   ControlContestRecording,
@@ -32,7 +32,7 @@ export const CONTEST_WINDOW_MS = 60 * 60 * 1000;
 export const CONTEST_SHOWN_MS = 24 * 60 * 60 * 1000;
 /** The rounds the journalled event carries, newest last. */
 const CONTEST_EVENT_MAX_ROUNDS = 8;
-const SETTINGS: readonly ContestedSetting[] = ['temperature', 'on_off', 'level', 'charging_phases'];
+const SETTINGS: readonly ContestedSetting[] = ['temperature', 'on_off', 'level', 'charging_phases', 'charging_current'];
 
 /**
  * `homeId`: the home whose executor sent it latest. `contradiction`: the
@@ -40,10 +40,8 @@ const SETTINGS: readonly ContestedSetting[] = ['temperature', 'on_off', 'level',
  * was another value. `undone`: how many re-sends of `value` in a row the
  * device has reported away from, which picks the wait before the next one.
  */
-type StandingCommand = {
-  homeId: HomeId;
+type StandingCommand = ControlCommandOwner & {
   deviceId: string;
-  setting: ContestedSetting;
   value: ControlValue;
   sentAtMs: number;
   undone: number;
@@ -160,8 +158,10 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     if (reasserted) this.noteRound(sent, contradiction.value);
     const sameValue = standing !== undefined && Object.is(standing.value, sent.value);
     const undone = sameValue ? standing.undone + (reasserted ? 1 : 0) : 0;
+    const owner: ControlCommandOwner = sent.setting === 'charging_current'
+      ? { setting: sent.setting } : { setting: sent.setting, homeId: sent.homeId };
     this.commands.set(key, {
-      homeId: sent.homeId, deviceId: sent.deviceId, setting: sent.setting, value: sent.value,
+      ...owner, deviceId: sent.deviceId, value: sent.value,
       sentAtMs: sent.atMs, undone,
     });
     return reasserted;
@@ -180,6 +180,7 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
 
   retainPlanned(homeId: HomeId, planned: ReadonlyMap<string, PlannedControls>): void {
     for (const [key, standing] of this.commands) {
+      if (standing.setting === 'charging_current') continue;
       const controls = planned.get(standing.deviceId);
       const released = controls === undefined
         ? standing.homeId === homeId

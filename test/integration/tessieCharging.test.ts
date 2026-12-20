@@ -1,3 +1,4 @@
+import { CHARGER_HANDOFF_RECORD_PREFIX } from '../../lib/device/transport/chargerCurrentHandoffStore';
 import type { ChargerCurrentHandoff } from '../../packages/planner-types/src/chargerCurrentHandoff';
 import { createEmptyEvCarLinkSnapshot } from '../../lib/device/evCarLinkSnapshot';
 import type Homey from 'homey';
@@ -73,6 +74,8 @@ beforeEach(() => {
 
 afterEach(() => {
   mockHomeyInstance.settings.unset('charging_current_control');
+  mockHomeyInstance.settings.unset(`${CHARGER_HANDOFF_RECORD_PREFIX}${chargerId}`);
+  vi.restoreAllMocks();
   setMockGeolocation(59.91, 10.75);
 });
 
@@ -238,6 +241,57 @@ test('raises the manually low Tessie limit only after the matched Easee reports 
   await expect(transport.setCapability(carId, 'evcharger_charging', false)).rejects.toThrow('Wall charger');
   await emitCapability(chargerId, 'target_charger_current', 8);
   expect(transport.chargerHandoffs.read(chargerId)).toMatchObject({ state: 'pending', step: { id: '8a' } });
+});
+
+test('backs off a ceiling write when the car repeatedly reports a lower current', async () => {
+  const startedAt = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(startedAt);
+  const device = currentLimitedCharger();
+  device.capabilitiesObj.target_charger_current = { ...writable(6), min: 0, max: 32, step: 1 };
+  const transport = await start([car(), device], true, Date.parse(at) - 1000);
+  const put = vi.fn().mockResolvedValue(undefined);
+  setRestClient({ get: (path) => mockHomeyInstance.api.get(path), put });
+
+  await expect(transport.chargerHandoffs.deliver(handoff)).resolves.toBe(true);
+  clock.mockReturnValue(startedAt + 1);
+  await emitCapability(carId, 'charging_amps', 5);
+  clock.mockReturnValue(startedAt + 120_000);
+  await expect(transport.chargerHandoffs.deliver(handoff)).resolves.toBe(true);
+
+  clock.mockReturnValue(startedAt + 120_001);
+  await emitCapability(carId, 'charging_amps', 5, put.mock.calls[1]![1].transactionId);
+  clock.mockReturnValue(startedAt + 120_002);
+  await emitCapability(carId, 'charging_amps', 5);
+  clock.mockReturnValue(startedAt + 180_000);
+  await emitCapability(carId, 'charging_amps', 5);
+  clock.mockReturnValue(startedAt + 240_001);
+  await expect(transport.chargerHandoffs.deliver(handoff)).resolves.toBe(false);
+  clock.mockReturnValue(startedAt + 240_002);
+  await expect(transport.chargerHandoffs.deliver(handoff)).resolves.toBe(true);
+
+  clock.mockReturnValue(startedAt + 240_003);
+  await emitCapability(carId, 'charging_amps', 5);
+  transport.tickEvCarLink(Date.now());
+  clock.mockReturnValue(startedAt + 360_003);
+  expect(transport.chargerHandoffs.hasWork(handoff)).toBe(false);
+  expect(put).toHaveBeenCalledTimes(3);
+  clock.mockReturnValue(startedAt + 540_003);
+  expect(transport.chargerHandoffs.hasWork(handoff)).toBe(true);
+});
+
+test('exposes unsettled handoff power to planning after transport restarts', async () => {
+  const device = currentLimitedCharger();
+  device.capabilitiesObj.target_charger_current = { ...writable(6), min: 0, max: 32, step: 1 };
+  const linkedSinceMs = Date.parse(at) - 1000;
+  const transport = await start([car(), device], true, linkedSinceMs);
+  const put = vi.fn().mockResolvedValue(undefined);
+  setRestClient({ get: (path) => mockHomeyInstance.api.get(path), put });
+  await expect(transport.chargerHandoffs.deliver(handoff)).resolves.toBe(true);
+
+  const restarted = await start([car(), device], true, linkedSinceMs);
+  expect(restarted.chargerHandoffs.read(chargerId)).toEqual({ state: 'pending', step: handoff.step });
+  await expect(restarted.chargerHandoffs.deliver(handoff)).resolves.toBe(false);
+  expect(put).toHaveBeenCalledOnce();
 });
 
 test('keeps an unchanged charger limit eligible after manual car confirmation', async () => {

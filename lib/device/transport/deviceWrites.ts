@@ -55,7 +55,7 @@ import { FLOW_TRIGGER_ACCEPTANCE_TIMEOUT_MS, awaitFlowTriggerAcceptance } from '
 import { sendWithTemperatureWriteEvidence } from './temperatureCapabilityWrite';
 import type { WriteAnswerKind, WriteAnswerTimes } from './writeAnswerTimes';
 
-export { ChargerCurrentHandoffDelivery } from './chargerCurrentHandoff';
+export { ChargerCurrentHandoffDelivery, ChargerCurrentHandoffState } from './chargerCurrentHandoff';
 
 const emitTransportDebug = getDebugEmitter('devices', 'devices');
 

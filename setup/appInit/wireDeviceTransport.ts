@@ -1,3 +1,4 @@
+import type { ControlContestRecording } from '../../lib/ports/controlContest';
 /**
  * Construction and event wiring of the app's single `DeviceTransport`, sliced
  * out of `setup/appServiceWiring.ts` to keep that entry point under the line
@@ -71,6 +72,7 @@ export function buildDeviceTransport(
   homeyApp: Homey.App,
   structuredLogger: PinoLogger,
   observedStateDispatcher: ObservedStateEmitterDispatcher,
+  controlContests: ControlContestRecording,
 ): DeviceTransport {
   const structuredLog = structuredLogger.child({ component: 'devices' });
   // "Leave off until turned on again". Constructed here so the persisted holds
@@ -101,6 +103,7 @@ export function buildDeviceTransport(
       ctx.deviceControlHelpers.reconcileTargetPowerReachability([snapshot], nowMs);
     },
     observedStateDispatcher,
+    controlContests,
     evCarLinkSnapshotAccess: createEvCarLinkAccessForApp(ctx),
     retainedPowerStore: createRetainedPowerStore(ctx.getUserdataDatabase()),
     virtualThermostatStore: createVirtualThermostatStore(ctx.getUserdataDatabase()),

@@ -6,16 +6,20 @@ import type { HomeId } from '../utils/settingsKeys';
 /** A setpoint, an on/off state or a step id. */
 export type ControlValue = ContestedValue;
 
+type PlannedContestedSetting = Exclude<ContestedSetting, 'charging_current'>;
+
 /** What the plan just built asks of each setting; `null` where it asks nothing. */
-export type PlannedControls = Readonly<Record<ContestedSetting, ControlValue | null>>;
+export type PlannedControls = Readonly<Record<PlannedContestedSetting, ControlValue | null>>;
+
+/** Handoff current stays with the linked charging session rather than a home's planned device axes. */
+export type ControlCommandOwner =
+  | { setting: PlannedContestedSetting; homeId: HomeId }
+  | { setting: 'charging_current' };
 
 /** One command PELS sent. */
-export type ControlCommandSent = {
-  /** The home whose executor sent it: only that home's plans let it go when the device leaves. */
-  homeId: HomeId;
+export type ControlCommandSent = ControlCommandOwner & {
   deviceId: string;
   deviceName: string;
-  setting: ContestedSetting;
   value: ControlValue;
   atMs: number;
 };
