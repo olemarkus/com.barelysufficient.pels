@@ -563,3 +563,19 @@ test('Charge Amps bounds a saved 1-phase model to the accessible Aura outlets', 
     .toMatchObject({ max: 11_040, step: 230, excludeMax: 4_554 });
   expect(adapter.configureTargetPower({ ...aura, capabilitiesObj: {} }, saved)).toEqual({ enabled: false });
 });
+
+test('a late Garo mode write echo cannot take over a charger in scheduled mode', () => {
+  const garo: HomeyDeviceLike = { ...HOMEY_DEVICE_FIELDS, id: 'garo', name: 'Garo',
+    driverId: 'homey:app:com.softblockrefinery.garo-charger-meter:glbdc',
+    capabilities: ['mode', 'connector', 'current_limit'],
+    capabilitiesObj: { mode: cap('ALWAYS_OFF'), connector: cap('CONNECTED'), current_limit: cap(6) } };
+  const sessions = new DeviceAdapterSessions(partialDouble<HubHomeLocation>({}));
+  sessions.setTrustEpoch('connected:1');
+  sessions.observeDevice(garo, Date.now());
+  const observed = { ...snapshot(garo), controlAdapter: { activationEnabled: true } };
+  sessions.assertAllowed(garo, () => setup, true);
+  sessions.observeCapability(garo.id, 'mode', 'SCHEMA');
+  sessions.observeCapability(garo.id, 'mode', 'ALWAYS_ON', true);
+  expect(sessions.project(observed, () => setup).controlAdapter?.unavailableStatus).toMatchObject({ kind: 'manual' });
+  expect(() => sessions.assertAllowed(garo, () => setup, true)).toThrow('Garo charging control requires');
+});
