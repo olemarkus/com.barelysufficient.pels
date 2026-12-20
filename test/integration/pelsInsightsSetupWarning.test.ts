@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InsightsSetup } from '../../lib/app/insightsConfiguration';
 import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
 import type { PelsStatus } from '../../lib/plan/pelsStatus';
-import { MAIN_HOME_ID, MANAGED_DEVICES } from '../../lib/utils/settingsKeys';
+import { MAIN_HOME_ID, PRICE_SCHEME } from '../../lib/utils/settingsKeys';
 import { partialDouble } from '../helpers/partialDouble';
 import { loadPelsInsightsDeviceClass } from '../helpers/pelsInsightsDeviceHarness';
 
@@ -29,7 +29,6 @@ describe('Insights setup warning', () => {
 
   it.each([
     ['no_meter_reading', 'first power reading'],
-    ['no_devices', 'Choose devices'],
     ['no_price_source', 'Choose a price source'],
   ] as const)('shows %s without a plan and clears when setup completes', async (step, text) => {
     const { device, readInsightsSetup, setWarning, unsetWarning } = await start(step);
@@ -40,7 +39,7 @@ describe('Insights setup warning', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(device.warning).toContain(text);
     readInsightsSetup.mockReturnValue('ready');
-    device.homey.settings.set(MANAGED_DEVICES, { load: true });
+    device.homey.settings.set(PRICE_SCHEME, 'norway');
     await vi.advanceTimersByTimeAsync(0);
     expect(device.warning).toBeNull();
     expect(unsetWarning).toHaveBeenCalledTimes(1);
