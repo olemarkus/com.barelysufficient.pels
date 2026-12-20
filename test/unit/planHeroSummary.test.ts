@@ -469,8 +469,14 @@ describe('buildDecisionSentence', () => {
 
     it('names one available setup action and stays neutral while jobs are unknown', () => {
       expect(noLimit()).toEqual({ text: 'Choose what PELS does with your devices.', positive: false });
-      expect(noLimit({ dutchSetupNextStep: 'fuse' }).text).toBe('Set Main fuse to protect each phase.');
       expect(noLimit({ jobs: { state: 'uncounted' } }).text).toBe('No limit to hold.');
+    });
+
+    it('offers Main fuse in the words setup uses for it', () => {
+      expect(noLimit({ dutchSetupNextStep: 'fuse' })).toEqual({
+        text: 'Set your main fuse so PELS can keep charging and heating from tripping it.',
+        positive: false,
+      });
     });
   });
 
