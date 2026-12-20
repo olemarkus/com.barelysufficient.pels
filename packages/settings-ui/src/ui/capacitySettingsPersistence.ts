@@ -3,7 +3,9 @@ import { pushSettingWriteIfChanged, settleSettingWrites } from './settingWrites.
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';
 import { resolveCapacityPeriodMinutes } from '../../../shared-domain/src/settings/capacityPeriod.ts';
 import { resolvePowerLimitSettings } from '../../../shared-domain/src/settings/powerLimits.ts';
-import { MAIN_FUSE_OFF, resolveMainFuseSetting } from '../../../shared-domain/src/settings/mainFuse.ts';
+import {
+  MAIN_FUSE_OFF, resolveGridImportCeiling, resolveMainFuseSetting,
+} from '../../../shared-domain/src/settings/mainFuse.ts';
 import {
   assertCapacityFollowMonthPeakWrite,
   resolveCapacityFollowMonthPeakSetting,
@@ -62,6 +64,12 @@ export const readCurrentCapacitySettings = async (): Promise<CurrentCapacitySett
   };
 };
 
+/** The saved main fuse; a never-written or unreadable pair is off in the form. */
+export const resolveSavedMainFuse = (current: CurrentCapacitySettings): MainFuse => {
+  const read = resolveMainFuseSetting(current.mainFuseSupply ?? MAIN_FUSE_OFF, current.mainFuseAmps);
+  return read.state === 'resolved' ? read.value : { kind: 'off' };
+};
+
 /**
  * A persisted scalar wins; a missing or malformed one takes `fallback`'s. The
  * runtime retains its validated in-memory posture when a persisted key is
@@ -74,23 +82,16 @@ export const readCurrentCapacitySettings = async (): Promise<CurrentCapacitySett
  * never-written key is the legacy one. The switches and the grid threshold
  * resolve as one posture, as the runtime store does: a malformed member (grid on
  * without a valid threshold) takes `fallback`'s posture whole rather than mixing
- * a saved switch with a running one.
+ * a saved switch with a running one. The grid import ceiling follows the
+ * resolved grid import limit and the saved fuse.
  */
-/** The saved main fuse; a never-written or unreadable pair is off in the form. */
-export const resolveSavedMainFuse = (current: CurrentCapacitySettings): MainFuse => {
-  const read = resolveMainFuseSetting(current.mainFuseSupply ?? MAIN_FUSE_OFF, current.mainFuseAmps);
-  return read.state === 'resolved' ? read.value : { kind: 'off' };
-};
-
 export const resolveCapacityScalars = (
   current: CurrentCapacitySettings,
   fallback: CapacityScalarSettings,
 ): CapacityScalarSettings => {
   const controls = resolvePowerLimitSettings(
     current.capacityEnabled ?? fallback.capacityEnabled,
-    // The running limit includes the fuse's total, so with a fuse set it says
-    // nothing about a grid import switch the owner never wrote.
-    current.gridImportEnabled ?? (fallback.gridImportLimitKw !== null && resolveSavedMainFuse(current).kind === 'off'),
+    current.gridImportEnabled ?? (fallback.gridImportLimitKw !== null),
     current.gridImportLimitKw,
   ) ?? fallback;
   const tariff = fallback.capacityTariff;
@@ -98,6 +99,7 @@ export const resolveCapacityScalars = (
     ...(tariff?.kind === 'peakHours' && { capacityTariff: tariff }),
     capacityEnabled: controls.capacityEnabled,
     gridImportLimitKw: controls.gridImportLimitKw,
+    gridImportCeiling: resolveGridImportCeiling(controls.gridImportLimitKw, resolveSavedMainFuse(current)),
     limitKw: isFiniteNumber(current.limit) ? current.limit : fallback.limitKw,
     marginKw: isFiniteNumber(current.margin) ? current.margin : fallback.marginKw,
     dryRun: typeof current.dryRun === 'boolean' ? current.dryRun : fallback.dryRun,
@@ -144,6 +146,26 @@ export const writeLimitsSettings = async (
   ].filter((change) => change.stored !== change.next);
   await settleSettingWrites(switches.filter((change) => change.next).map((change) => setSetting(change.key, true)));
   await settleSettingWrites(switches.filter((change) => !change.next).map((change) => setSetting(change.key, false)));
+};
+
+/**
+ * The Grid import limit alone: the threshold lands before the switch, so the
+ * switch never turns on without a valid limit, and switching off writes only
+ * the switch. The switch compares against the posture the page resolved, as
+ * `writeLimitsSettings` does.
+ */
+export const writeGridImportLimitSettings = async (
+  current: CurrentCapacitySettings,
+  stored: CapacityScalarSettings,
+  next: CapacityScalarSettings,
+): Promise<void> => {
+  if (next.gridImportLimitKw !== null) {
+    const threshold: Array<Promise<void>> = [];
+    pushSettingWriteIfChanged(threshold, GRID_IMPORT_LIMIT_KW, current.gridImportLimitKw, next.gridImportLimitKw);
+    await settleSettingWrites(threshold);
+  }
+  const enabled = next.gridImportLimitKw !== null;
+  if ((stored.gridImportLimitKw !== null) !== enabled) await setSetting(GRID_IMPORT_ENABLED, enabled);
 };
 
 /** The size first, so a supply never lands without a valid one. */
@@ -202,6 +224,8 @@ export const writeCapacityEnabledSetting = async (
 
 export type CapacitySettingsCommand =
   | ({ kind: 'limits'; mainFuse: MainFuse } & PowerLimitSettings)
+  | { kind: 'main-fuse'; mainFuse: MainFuse }
+  | { kind: 'grid-import-limit'; gridImportLimitKw: number | null }
   | { kind: 'simulation'; dryRun: boolean }
   | { kind: 'period'; periodMinutes: 15 | 60 }
   | { kind: 'follow-month-peak'; followMonthPeak: boolean }
@@ -214,6 +238,8 @@ export const writeCapacityCommand = async (
   resolved: CapacityScalarSettings,
 ): Promise<void> => {
   if (command.kind === 'limits') await writeLimitsAndFuseSettings(current, stored, resolved, command.mainFuse);
+  else if (command.kind === 'main-fuse') await writeMainFuseSettings(current, command.mainFuse);
+  else if (command.kind === 'grid-import-limit') await writeGridImportLimitSettings(current, stored, resolved);
   else if (command.kind === 'period') await writeCapacityPeriodSetting(current, resolved.periodMinutes);
   else if (command.kind === 'capacity-enabled') await writeCapacityEnabledSetting(stored, command.capacityEnabled);
   else if (command.kind === 'follow-month-peak') await writeFollowMonthPeakSetting(stored, resolved.followMonthPeak);

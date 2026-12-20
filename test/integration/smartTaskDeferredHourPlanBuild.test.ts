@@ -61,7 +61,7 @@ const buildBuilderDeps = (
   ...planBuilderWiring(),
   capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
   // Roomy: nothing presses on capacity, so only the task can hold the device off.
-  getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 50, marginKw: 0.2, periodMinutes: 60 }),
+  getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 50, marginKw: 0.2, periodMinutes: 60 }),
   prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getShedBehavior: () => ({ action: 'set_step' }) }),
   getPowerTracker: () => ({ lastTimestamp: Date.now(), lastPowerW: 500 }),
   // The owner's limiting floor is a rung, which is what the hold must NOT stop at.
@@ -219,8 +219,8 @@ describe('a smart task’s deferred hour', () => {
     let powerW = 4000;
     const builder = new PlanBuilder({
       ...buildBuilderDeps(idleDecision),
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
-      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now(), lastPowerW: powerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), 5),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
+      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now(), lastPowerW: powerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), 5),
     }, createPlanEngineState());
 
     // The task's deferred hour begins: the running charger is held off, with room to spare.
@@ -240,8 +240,8 @@ describe('a smart task’s deferred hour', () => {
     // A fresh capacity reason is pressure: the hold alone is what is excluded.
     const tight = new PlanBuilder({
       ...buildBuilderDeps(idleDecision),
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 1, marginKw: 0.2, periodMinutes: 60 }),
-      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now(), lastPowerW: 4500 }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 1, marginKw: 0.2, periodMinutes: 60 }), 0.8),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 1, marginKw: 0.2, periodMinutes: 60 }),
+      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now(), lastPowerW: 4500 }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 1, marginKw: 0.2, periodMinutes: 60 }), 0.8),
     }, createPlanEngineState());
     const plan = await tight.buildDevicePlanSnapshot([steppedCharger(controllable)]);
 

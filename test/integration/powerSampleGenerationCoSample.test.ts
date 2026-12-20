@@ -73,7 +73,7 @@ const buildPipeline = (
     noteResolvedHomeMeter: taps.meterAuthority,
     getPowerTracker: () => powerTracker,
     getCapacityGuard: () => createTestCapacityGuard({ homeId: 'main' }),
-    getHeldPowerLimits: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.5, periodMinutes: 60 }),
+    getHeldPowerLimits: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5, periodMinutes: 60 }),
     getGridImportCeiling: () => ({ kind: 'off' }),
     getTimeZone: () => 'UTC',
     getPlanEngine: () => ({

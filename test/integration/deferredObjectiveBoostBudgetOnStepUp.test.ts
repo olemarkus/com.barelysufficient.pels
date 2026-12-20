@@ -292,7 +292,7 @@ const runCycleAtHour = async (hour: number): Promise<CycleResult> => {
     getPriceOptimizationEnabled: () => true,
     buildPriceHorizon: (start, deadline) => priceHorizonFromStore(buildCombinedPrices(), start, deadline),
     getGrossBackgroundKwh: () => undefined,
-    getCapacitySettings: () => ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: LIMIT_KW, marginKw: 0, periodMinutes: 60 }),
+    getCapacitySettings: () => ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: LIMIT_KW, marginKw: 0, periodMinutes: 60 }),
     getDeferredObjectiveActivePlans: createEmptyActivePlans,
     resolveDeviceExclusion: noDeviceExclusion,
     getStallClassification: noStallEvidence,
@@ -317,7 +317,7 @@ const runCycleAtHour = async (hour: number): Promise<CycleResult> => {
   const builder = new PlanBuilder({
     ...planBuilderWiring(),
     capacityGuard: capacityGuard,
-    getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: LIMIT_KW, marginKw: 0, periodMinutes: 60 }),
+    getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: LIMIT_KW, marginKw: 0, periodMinutes: 60 }),
     prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getPriceOptimizationEnabled: () => true }),
     getPowerTracker: () => powerTracker,
     // Daily budget ON: the per-hour budget slice is the binding soft limit.

@@ -10,6 +10,7 @@ import type { HomeId, SubHomeConfig } from './homeConfig';
 const SUB_HOME_CAPACITY_DEFAULTS: CapacityScalarSettings = {
   capacityEnabled: true,
   gridImportLimitKw: null,
+  gridImportCeiling: { kind: 'off' },
   limitKw: 10,
   marginKw: 0.2,
   dryRun: true,

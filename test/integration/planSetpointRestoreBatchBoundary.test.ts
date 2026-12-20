@@ -10,12 +10,13 @@ import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
 import { withCapacityPace } from '../helpers/capacityPaceFixture';
 import { configuredHardCap } from '../helpers/configuredHardCap';
+import { withGridImportLimit } from '../helpers/powerLimitSettings';
 
 const NOW_MS = Date.UTC(2026, 0, 15, 12, 30);
 const LIMITED_TARGET = 19;
 const REQUESTED_TARGET = 22;
 const SETTINGS = {
-  capacityEnabled: true, gridImportLimitKw: null, limitKw: 20, marginKw: 0.2, periodMinutes: 60 as const,
+  capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' as const }, limitKw: 20, marginKw: 0.2, periodMinutes: 60 as const,
 };
 const LIMIT = { action: 'set_temperature' as const, temperature: LIMITED_TARGET };
 
@@ -41,7 +42,7 @@ async function recoveryPlan(
   else state.shedDecisions.lastPlannedKeptIds = new Set(devices.map(({ id }) => id));
   const temperatureIds = new Set(devices.filter(isTemperaturePlanDevice).map(({ id }) => id));
   const getShedBehavior = (id: string) => temperatureIds.has(id) ? LIMIT : { action: 'turn_off' as const };
-  const settings = { ...SETTINGS, gridImportLimitKw };
+  const settings = withGridImportLimit(SETTINGS, gridImportLimitKw);
   const builder = new PlanBuilder({
     ...planBuilderWiring(),
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),

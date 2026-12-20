@@ -31,12 +31,12 @@ const SOFT_LIMIT_KW = 8;
 const buildPlanner = (availableKw: number): PlanBuilder => new PlanBuilder({
   ...planBuilderWiring(),
   capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-  getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
+  getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
   getPowerTracker: () => withCapacityPace(({
     buckets: {},
     lastTimestamp: Date.now(),
     lastPowerW: (SOFT_LIMIT_KW - availableKw) * 1000,
-  }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), SOFT_LIMIT_KW),
+  }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), SOFT_LIMIT_KW),
 }, createPlanEngineState());
 
 // Running at 6 A, last commanded to 6 A, with room to climb.

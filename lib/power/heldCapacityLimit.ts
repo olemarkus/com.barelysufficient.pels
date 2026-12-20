@@ -10,7 +10,7 @@ import { resolveCurrentMonthCapacityPeak, type CapacityMonthPeak } from './capac
 import type { MeterMonthlyPeak } from './meterMonthlyPeak';
 import { nextCapacityMonthStartMs } from './capacityQuarterTracking';
 import { resolvePlanningCeilingKw, resolvePlanningPowerCeiling } from './capacityModel';
-import { capacityLimitKwAt } from '../../packages/shared-domain/src/settings/powerLimits';
+import { capacityLimitKwAt, gridImportCeilingKw } from '../../packages/shared-domain/src/settings/powerLimits';
 
 export type { HardCapSource } from '../../packages/contracts/src/capacitySettings';
 
@@ -144,7 +144,8 @@ export function planningPowerCeilingOver(
     cursor = boundary;
   }
   weightedKw += current.kw * (endMs - cursor) / (endMs - startMs);
-  return { limit: capacityBinds ? 'capacity' : 'grid', kw: weightedKw };
+  // With capacity never binding, every piece is the grid ceiling, which a schedule never changes.
+  return { limit: capacityBinds ? 'capacity' : current.limit, kw: weightedKw };
 }
 
 /** Daily budget and its weather advice do not follow a Belgian billed peak. */
@@ -162,7 +163,8 @@ export function planningCeilingSchedule(limits: ScheduledPowerLimits): PlanningC
     at,
     fingerprint: limits.tariffSchedule
       ? JSON.stringify([
-        limits.tariffSchedule.fingerprint, limits.capacityEnabled, limits.marginKw, limits.gridImportLimitKw,
+        limits.tariffSchedule.fingerprint, limits.capacityEnabled, limits.marginKw,
+        gridImportCeilingKw(limits.gridImportCeiling),
       ])
       : undefined,
     transitions: (startMs: number, endMs: number): number[] => {

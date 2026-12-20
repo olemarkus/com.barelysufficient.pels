@@ -104,7 +104,7 @@ const buildBuilder = (params: {
   return new PlanBuilder({
     ...planBuilderWiring(),
     capacityGuard: capacityGuard,
-    getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
+    getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
     prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getModeDeviceTargets: () => ({
         Home: Object.fromEntries(params.deviceIds.map((id) => [id, 20])),
@@ -123,7 +123,7 @@ const buildBuilder = (params: {
         enabled: true, cheapDelta: 2, expensiveDelta: -2, surplusWilling: false, surplusDelta: 0,
       }]),
     ),
-    getPowerTracker: params.withoutMeter ? () => { throw new Error('Unexpected meter read'); } : () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), 10),
+    getPowerTracker: params.withoutMeter ? () => { throw new Error('Unexpected meter read'); } : () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }), 10),
     deviceDiagnostics: params.deviceDiagnostics,
   }, createPlanEngineState());
 };

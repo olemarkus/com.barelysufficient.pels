@@ -11,9 +11,11 @@ and **Safety margin**. Connect the setting to tariffs based on measured peaks.
 uses the connection's current or subscribed power. Setup calls the step
 **Limits** because the owner can choose which controls apply to their home.
 
-On **Power now**, show **Grid import limit N kW** at the configured grid threshold.
-When grid control binds, the subline names the configured limit and the reduction
-threshold. Use **Grid import pressure** for the warning chip. For capacity and
+On **Power now**, show the whole-home ceiling by what sets it: **Main fuse N kW**
+when the main fuse total is lower than the Grid import limit or no Grid import
+limit is on, and **Grid import limit N kW** when the Grid import limit sets it or
+equals the fuse total. When grid control binds, the subline names that limit and
+the reduction threshold, and the hero's info tooltip names it the same way. Use **Grid import pressure** for the warning chip. For capacity and
 daily pacing, say where PELS starts reducing loads and what sets that level. If no axis is enabled, show **Power limits off**. Hide
 capacity energy projections when capacity control is off; keep historical usage
 and peak measurements. The Available-power widget keeps **Safe pace now** for the
@@ -33,18 +35,24 @@ surface falls back to the shared reason formatter, a grid hold reads `Limited by
 the grid import limit`, never the peak demand target.
 
 Copy about a plan that looks ahead names the limit that sets the planning ceiling
-(peak demand target minus safety margin, or the grid import target, whichever enabled limit is
-lower), never a peak demand target that is switched off. With no limit enabled, the copy that
-blames a limit does not render. The grid variants are:
+(peak demand target minus safety margin, or the whole-home ceiling's target, whichever enabled
+limit is lower), never a peak demand target that is switched off. The whole-home ceiling is named
+by what sets it, as on **Power now**: the main fuse when its total is lower than the Grid import
+limit or none is on, otherwise the grid import limit. With no limit enabled, the copy that blames a
+limit does not render. The grid and main fuse variants are:
 
 - Daily budget warning: `Daily budget exceeds what your grid import limit can deliver`,
-  body `… at most N kWh fits within your grid import limit …` (`dailyBudgetWarningStrings.ts`).
+  body `… at most N kWh fits within your grid import limit …` (`dailyBudgetWarningStrings.ts`);
+  `Daily budget exceeds what your main fuse can deliver`, body `… fits within your main fuse …`.
 - Daily budget field hint: `Recommended up to N kWh, what your grid import limit allows
-  in a day.` The peak demand target keeps `(safe pace × 24h)`.
+  in a day.`, or `… what your main fuse allows in a day.` The peak demand target keeps
+  `(safe pace × 24h)`.
 - Smart-task preview note: `Import is at your grid import limit right now, so it may
-  wait for room before running.` (`planStarvation.ts`, `atPowerLimitNote`).
-- Weather card: `Tomorrow may need more than your grid import limit allows`, body
-  `… PELS will reduce flexible loads near the limit …` (`weatherInsightCopy.ts`).
+  wait for room before running.`, or `Import is at what your main fuse carries right now, so
+  it may wait for room before running.` (`planStarvation.ts`, `atPowerLimitNote`).
+- Weather card: `Tomorrow may need more than your grid import limit allows`, or `Tomorrow
+  may need more than your main fuse allows`, body `… PELS will reduce flexible loads near the
+  limit …` (`weatherInsightCopy.ts`).
 - Budget page "Current limits" card: only the limits that are on. Peak demand target
   shows `Peak demand target`, `Safety margin` and the safe-pace row; Grid import limit
   shows a `Grid import limit N kW` row; neither shows `Power limits off`.
@@ -1174,7 +1182,8 @@ Its card shows a warning that names the limit, for example `Maximum power
 6.0 kW plus room for its start does not fit under your peak demand target (4.8 kW after
 the safety margin), so PELS turns it on only while solar or a battery makes
 room. Lower it under Power.`, or `… under your grid import limit,
-which PELS keeps at 4.8 kW, …` (`lastResortAboveLimit`). An hourly capacity
+which PELS keeps at 4.8 kW, …`, or `… under your main fuse, which PELS keeps at
+4.8 kW, …` when the fuse total sets the ceiling (`lastResortAboveLimit`). An hourly capacity
 period sets no such ceiling: its pace rises in an under-used hour.
 For an on/off device without power information, the Managed hint gives the ways
 forward above.

@@ -15,15 +15,28 @@ const blank = {
   followMonthPeak: null, capacityTariff: null,
 };
 const running = {
-  capacityEnabled: true, gridImportLimitKw: 17.25, limitKw: 10, marginKw: 0.2, dryRun: false, periodMinutes: 60, followMonthPeak: false,
+  capacityEnabled: true, gridImportLimitKw: 17.25,
+  gridImportCeiling: { kind: 'on', limitKw: 17.25, source: 'both' },
+  limitKw: 10, marginKw: 0.2, dryRun: false, periodMinutes: 60, followMonthPeak: false,
 } as const;
 
 describe('main fuse persistence', () => {
   beforeEach(() => setSetting.mockClear());
 
+  // gridImportLimitKw is the owner's own Grid import limit; the fuse total
+  // reaches the planner only through gridImportCeiling.
   it('does not show the fuse total as an owner grid import limit', () => {
     const current = { ...blank, mainFuseSupply: 'three_phase_neutral', mainFuseAmps: 25 };
-    expect(resolveCapacityScalars(current, running).gridImportLimitKw).toBeNull();
+    const resolved = resolveCapacityScalars(current, { ...running, gridImportLimitKw: null });
+    expect(resolved.gridImportLimitKw).toBeNull();
+    expect(resolved.gridImportCeiling).toEqual({ kind: 'on', limitKw: 17.25, source: 'main_fuse' });
+  });
+
+  it('keeps the owner\'s running grid import limit beside a fuse when the switch reads back null', () => {
+    const current = { ...blank, mainFuseSupply: 'three_phase_neutral', mainFuseAmps: 25 };
+    const resolved = resolveCapacityScalars(current, running);
+    expect(resolved.gridImportLimitKw).toBe(17.25);
+    expect(resolved.gridImportCeiling).toEqual({ kind: 'on', limitKw: 17.25, source: 'both' });
   });
 
   it('treats a never-written fuse as off', () => {

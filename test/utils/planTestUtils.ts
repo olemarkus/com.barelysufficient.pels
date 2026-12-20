@@ -1347,7 +1347,7 @@ export const buildUnmeasuredPlanMeta = (
 const buildPlanMetaBase = (
   overrides: Partial<PlanMetaBase>,
 ): PlanMetaBase => ({
-  gridImportLimitKw: null,
+  gridImportCeiling: { kind: 'off' },
   gridImportTargetKw: null,
   totalKw: 5,
   softLimitKw: 6,
@@ -1397,7 +1397,7 @@ export const buildSettingsUiPlanMeta = (
 const buildSettingsUiPlanMetaBase = (
   overrides: Partial<SettingsUiPlanMetaSnapshotBase>,
 ): SettingsUiPlanMetaSnapshotBase => ({
-  gridImportLimitKw: null,
+  gridImportCeiling: { kind: 'off' },
   gridImportTargetKw: null,
   totalKw: 5,
   softLimitKw: 6,

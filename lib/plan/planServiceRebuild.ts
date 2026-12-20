@@ -11,7 +11,7 @@
  * helpers; the intent-queue serialization stays in `PlanService`.
  */
 import { randomUUID } from 'node:crypto';
-import type { ActiveGridImportCeiling } from '../power/gridImportCeiling';
+import type { ActiveGridImportCeiling } from '../../packages/contracts/src/capacitySettings';
 import type { SteppedSettleDevice } from '../observer/steppedSettleSnapshot';
 import { incPerfCounter } from '../utils/perfCounters';
 import { recordOpRssDelta, safeRss } from '../utils/opRssTracker';

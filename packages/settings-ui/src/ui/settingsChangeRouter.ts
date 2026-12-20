@@ -83,7 +83,8 @@ import {
 } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { refreshCurrentModes } from './currentModes.ts';
 import { loadSetupPrices } from './setupPricesLoad.ts';
-import { loadAdvancedSettings, loadCapacitySettings, notifyAreaSimulationSettingChanged } from './capacity.ts';
+import { loadCapacitySettings, notifyAreaSimulationSettingChanged } from './capacity.ts';
+import { loadAdvancedSettings } from './debugLoggingSettings.ts';
 import { DIAGNOSTICS_REPORT_SWITCHES, loadDiagnosticsReportSwitch } from './diagnosticsReportSwitches.ts';
 import { notifyHomeLimitsSettingChanged, notifyHomeLimitsStatusPublished } from './homeLimits.ts';
 import { getHomeScope, notifyHomeScopeSettingChanged } from './homeScope.ts';

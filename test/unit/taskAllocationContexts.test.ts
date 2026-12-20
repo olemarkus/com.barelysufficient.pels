@@ -90,6 +90,27 @@ it('uses dated capacity policy and keeps a measured peak outside the context', (
   expect(taskCapacityContext({ ...limits, monthPeak: { limitKw: 11, endsAtMs: 2000 } })).toEqual(base);
 });
 
+// The context keeps the key saved plans already carry: gridImportLimitKw holds
+// the whole-home ceiling, so a fuse-bound home's saved plan still matches, and a
+// fuse change revises it as a ceiling change would.
+it('fingerprints the whole-home ceiling under the saved grid import key', () => {
+  const fuseBound = {
+    ...capacityOnlyPowerLimits(9),
+    gridImportCeiling: { kind: 'on', limitKw: 17.25, source: 'main_fuse' },
+  } as const;
+  const saved = { ...taskCapacityContext(capacityOnlyPowerLimits(9))!, gridImportLimitKw: 17.25 };
+  expect(taskCapacityContext(fuseBound)).toEqual(saved);
+  expect(matchesTaskCapacityContext({ kind: 'reviewed', capacity: saved }, fuseBound)).toBe(true);
+  const smallerFuse = { ...fuseBound, gridImportCeiling: { ...fuseBound.gridImportCeiling, limitKw: 13.8 } };
+  expect(matchesTaskCapacityContext({ kind: 'reviewed', capacity: saved }, smallerFuse)).toBe(false);
+  const configured = {
+    ...fuseBound,
+    gridImportLimitKw: 17.25,
+    gridImportCeiling: { kind: 'on', limitKw: 17.25, source: 'grid_import_limit' },
+  } as const;
+  expect(taskCapacityContext(configured)).toEqual(saved);
+});
+
 it('rejects ambiguous legacy membership rather than guessing an authority', () => {
   const roster = JSON.stringify([['heater', 1, 'goal', 1, ['other']]]);
   expect(readStoredTaskAllocationContext(JSON.stringify([roster, []]))).toBeUndefined();

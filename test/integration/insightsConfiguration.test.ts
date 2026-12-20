@@ -22,7 +22,7 @@ type Context = Parameters<typeof readInsightsConfiguration>[0];
 function home() {
   const { appHomey: homey } = createHomeyMock();
   const scalars: CapacityScalarSettings = {
-    capacityEnabled: true, gridImportLimitKw: null, periodMinutes: 60, limitKw: 10, marginKw: 1,
+    capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, periodMinutes: 60, limitKw: 10, marginKw: 1,
     dryRun: false, followMonthPeak: false,
   };
   const managed = new Set(['load']);

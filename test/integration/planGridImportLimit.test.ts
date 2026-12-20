@@ -19,7 +19,7 @@ const buildPlanner = (
   totalKw: number,
   state: PlanEngineState = createPlanEngineState(),
   limits: PowerLimitSettings = {
-    capacityEnabled: false, gridImportLimitKw: 3.3, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
+    capacityEnabled: false, gridImportLimitKw: 3.3, gridImportCeiling: { kind: 'on', limitKw: 3.3, source: 'grid_import_limit' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
   },
 ): PlanBuilder => new PlanBuilder({
   ...planBuilderWiring(),
@@ -51,7 +51,7 @@ describe('grid import constraint in the planner', () => {
       id, name: id, targets: [], currentDrawKw: 0, expectedPowerKw: 1, binaryControl: { on: false },
     });
     const plan = await buildPlanner(5, createPlanEngineState(), {
-      capacityEnabled: false, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
+      capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
     }).buildDevicePlanSnapshot([off('first'), off('second')]);
     expect(plan.devices.filter((device) => device.plannedState === 'keep')).toHaveLength(1);
     expect(plan.devices.find((device) => device.id === 'second')).toMatchObject({
@@ -62,7 +62,7 @@ describe('grid import constraint in the planner', () => {
   it('clears grid shedding at a small supported limit without requiring export', async () => {
     const state = createPlanEngineState();
     const limits: PowerLimitSettings = {
-      capacityEnabled: false, gridImportLimitKw: 0.3, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
+      capacityEnabled: false, gridImportLimitKw: 0.3, gridImportCeiling: { kind: 'on', limitKw: 0.3, source: 'grid_import_limit' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
     };
     await buildPlanner(0.32, state, limits).buildDevicePlanSnapshot([binaryLoad('small', 0.05)]);
     expect(state.sheddingActive).toBe(true);

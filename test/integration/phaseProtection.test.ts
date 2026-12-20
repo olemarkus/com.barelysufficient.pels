@@ -15,11 +15,12 @@ import type { PhaseFootprint } from '../../packages/planner-types/src/phaseFootp
 import type { MainFuse, PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
 import type { DevicePlan } from '../../lib/plan/planTypes';
 import { configuredHardCap } from '../helpers/configuredHardCap';
+import { withGridImportLimit } from '../helpers/powerLimitSettings';
 
 const FUSE: MainFuse = { kind: 'on', supply: 'three_phase_neutral', amps: 25 };
 // The fuse's total, as the settings store applies it to the grid axis.
 const LIMITS: PowerLimitSettings = {
-  capacityEnabled: false, gridImportLimitKw: 17.25, limitKw: 30, marginKw: 0.2, periodMinutes: 60,
+  capacityEnabled: false, gridImportLimitKw: 17.25, gridImportCeiling: { kind: 'on', limitKw: 17.25, source: 'grid_import_limit' }, limitKw: 30, marginKw: 0.2, periodMinutes: 60,
 };
 
 type PhasesKw = readonly [number, number, number];
@@ -316,7 +317,7 @@ describe('main fuse phase protection in the planner', () => {
   });
 
   it('counts relief the scalar pass took on this phase', async () => {
-    const limits = { ...LIMITS, gridImportLimitKw: 8 };
+    const limits = withGridImportLimit(LIMITS, 8);
     const plan = await buildCycle(createPlanEngineState(), [6.2, 1.5, 1.5], FUSE, limits).buildDevicePlanSnapshot([
       load('scalar_choice', 2, L1, 3),
       load('next_on_l1', 2, L1, 2),
@@ -330,7 +331,7 @@ describe('main fuse phase protection in the planner', () => {
     const devices = [load('first', 2, L1, 3)];
     await buildCycle(state, [6.2, 1, 1]).buildDevicePlanSnapshot(devices);
     vi.setSystemTime(Date.now() + 2_000);
-    const limits = { ...LIMITS, gridImportLimitKw: 7 };
+    const limits = withGridImportLimit(LIMITS, 7);
     const plan = await buildCycle(state, [6.2, 1, 1], FUSE, limits).buildDevicePlanSnapshot(devices);
     expect(planned(plan, 'first')).toMatchObject({ plannedState: 'shed', reason: { code: 'grid_import' } });
     expect(state.phaseShed.decisions.has('first')).toBe(true);

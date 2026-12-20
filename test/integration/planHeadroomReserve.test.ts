@@ -68,7 +68,7 @@ const makeBuilder = (params: {
   // away again; `null` leaves the real, roomy pace.
   let softLimitKw = params.softLimitKw ?? null;
   const capacitySettings = {
-    capacityEnabled: true, gridImportLimitKw: null, limitKw: params.limitKw, marginKw: 0.2, periodMinutes: 60,
+    capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: params.limitKw, marginKw: 0.2, periodMinutes: 60,
   } as const;
   const builder = new PlanBuilder({
     ...planBuilderWiring(),

@@ -17,9 +17,30 @@ export type PowerLimitSettings = CapacitySettings & {
   /** Explicit Main-home time-differentiated tariff; absent for ordinary capacity control. */
   capacityTariff?: ActiveCapacityTariffSelection;
   capacityEnabled: boolean;
-  /** Signed net grid import is constrained when this is non-null. */
+  /** The owner's Grid import limit, kW; `null` while its switch is off. */
   gridImportLimitKw: number | null;
+  /**
+   * The whole-home ceiling on signed net grid import: the lower of the Grid
+   * import limit and the Main fuse total, and which one sets it. Resolved from
+   * the same accepted settings as `gridImportLimitKw` (`resolveGridImportCeiling`).
+   */
+  gridImportCeiling: GridImportCeiling;
 };
+
+/**
+ * Which setting holds the whole-home grid import ceiling: the owner's Grid
+ * import limit, the Main fuse total, or both when they are equal.
+ */
+export type GridImportCeilingSource = 'grid_import_limit' | 'main_fuse' | 'both';
+
+export type ActiveGridImportCeiling = {
+  kind: 'on';
+  limitKw: number;
+  source: GridImportCeilingSource;
+};
+
+/** Off while neither the Grid import limit nor Main fuse is set. */
+export type GridImportCeiling = { kind: 'off' } | ActiveGridImportCeiling;
 
 /**
  * Which hard cap live control holds: the configured one, or this month's
@@ -35,8 +56,13 @@ export type MainFuseSupply = 'one_phase' | 'three_phase_neutral' | 'three_phase_
 /** The owner's main fuse, resolved by the power owner. Main home only. */
 export type MainFuse = { kind: 'off' } | { kind: 'on'; supply: MainFuseSupply; amps: number };
 
-/** Which enabled power limit a ceiling comes from: the hard cap's capacity control, or grid import control. */
-export type PowerLimitAxis = 'capacity' | 'grid';
+/**
+ * Which enabled power limit a ceiling comes from: the hard cap's capacity
+ * control, or grid import control named by the setting that sets the whole-home
+ * grid ceiling (`GridImportCeiling`): `grid` for the Grid import limit, also when
+ * it equals the Main fuse total, and `main_fuse` when the fuse total is lower.
+ */
+export type PowerLimitAxis = 'capacity' | 'grid' | 'main_fuse';
 
 /**
  * The lowest enabled power limit, in kW, and which limit it is. The power owner

@@ -12,6 +12,7 @@ import {
   type SimulatedPressureReading,
   type SlowResponseScenario,
 } from '../helpers/slowResponseSimulation';
+import { gridLimitCeiling } from '../helpers/powerLimitSettings';
 
 const SHIPPED = referenceGracePolicy(false);
 const ORIGINAL_PROPOSAL = referenceGracePolicy(true);
@@ -20,7 +21,7 @@ const RUNTIME_CANDIDATE: SimulatedPressurePolicyFactory = () => {
   return (reading) => {
     const settings = {
       ...reading.settings, capacityEnabled: true,
-      gridImportLimitKw: reading.gridTargetKw === null ? null : reading.gridTargetKw / 0.95,
+      gridImportLimitKw: reading.gridTargetKw === null ? null : reading.gridTargetKw / 0.95, gridImportCeiling: gridLimitCeiling(reading.gridTargetKw === null ? null : reading.gridTargetKw / 0.95),
     };
     const devices = [buildPlanInputDevice({ id: 'managed', currentDrawKw: reading.managedKw })];
     const tracker = {

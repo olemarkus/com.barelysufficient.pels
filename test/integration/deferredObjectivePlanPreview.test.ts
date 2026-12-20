@@ -52,6 +52,7 @@ import {
 import type {
   DeferredObjectiveActivePlansV2,
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
+import { gridLimitCeiling } from '../helpers/powerLimitSettings';
 
 const HOUR_MS = 60 * 60 * 1000;
 const NOW_MS = Date.UTC(2026, 0, 1, 17, 0, 0);
@@ -342,7 +343,8 @@ type PreviewContext = {
   // grid import limit off unless a case says otherwise.
   capacitySettings: Pick<PowerLimitSettings, 'limitKw' | 'marginKw'>
     & Partial<Pick<ScheduledPowerLimits,
-      'capacityEnabled' | 'gridImportLimitKw' | 'periodMinutes' | 'monthPeak' | 'monthlyCapacityChoice' | 'tariffSchedule'>>;
+      'capacityEnabled' | 'gridImportLimitKw' | 'gridImportCeiling' | 'periodMinutes' | 'monthPeak'
+      | 'monthlyCapacityChoice' | 'tariffSchedule'>>;
   // No solar production unless a case says otherwise.
   hasSolarProduction?: boolean;
   // Optional override for the price-RATE label fed into the preview. Defaults
@@ -354,9 +356,11 @@ type PreviewContext = {
   planningPriceScale?: number;
 };
 
-// Capacity limit on and grid import limit off unless the case says otherwise.
+// Capacity limit on and grid import limit off unless the case says otherwise;
+// no Main fuse, so the grid import limit alone sets the grid ceiling.
 const previewPowerLimits = (capacitySettings: PreviewContext['capacitySettings']): ScheduledPowerLimits => ({
   capacityEnabled: true, gridImportLimitKw: null, periodMinutes: 60, ...capacitySettings,
+  gridImportCeiling: capacitySettings.gridImportCeiling ?? gridLimitCeiling(capacitySettings.gridImportLimitKw ?? null),
 });
 
 const runPreview = (params: {
@@ -1085,6 +1089,18 @@ describe('previewDeferredObjectivePlan', () => {
     expect(atLimitFor(10_000, {
       limitKw: 10, marginKw: 0.2, capacityEnabled: true, gridImportLimitKw: 17,
     })).toBe('capacity');
+  });
+
+  // A 3x20 A fuse carries 13.8 kW: with no Grid import limit set, the note names
+  // the main fuse, never a grid import limit the owner did not set.
+  it('names the main fuse when its total sets the ceiling', () => {
+    const fuse = { kind: 'on', limitKw: 13.8, source: 'main_fuse' } as const;
+    expect(atLimitFor(13_200, {
+      limitKw: 20, marginKw: 0.2, capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: fuse,
+    })).toBe('main_fuse');
+    expect(atLimitFor(13_000, {
+      limitKw: 20, marginKw: 0.2, capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: fuse,
+    })).toBeUndefined();
   });
 
   // ── Granted rescue permissions (honest "Extra permissions" summary) ────────

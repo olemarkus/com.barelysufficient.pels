@@ -6,12 +6,12 @@ import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 
 /** Policy configured for the commitment. Live month-peak changes do not revise it. */
 export function taskCapacityContext(limits: ScheduledPowerLimits): TaskCapacityContext | null {
-  const { capacityEnabled, limitKw, marginKw, periodMinutes, gridImportLimitKw, monthlyCapacityChoice } = limits;
-  if (!capacityEnabled && gridImportLimitKw === null) return null;
+  const { capacityEnabled, limitKw, marginKw, periodMinutes, gridImportCeiling, monthlyCapacityChoice } = limits;
+  if (!capacityEnabled && gridImportCeiling.kind === 'off') return null;
   // Match JSON's canonical representation of a configured zero after restart.
   return {
     capacityEnabled, limitKw: limitKw + 0, marginKw: marginKw + 0, periodMinutes,
-    gridImportLimitKw: gridImportLimitKw === null ? null : gridImportLimitKw + 0,
+    gridImportLimitKw: gridImportCeiling.kind === 'on' ? gridImportCeiling.limitKw + 0 : null,
     monthlyChoice: monthlyCapacityChoice ? {
       startsAtMs: monthlyCapacityChoice.startsAtMs + 0,
       endsAtMs: monthlyCapacityChoice.endsAtMs + 0,
@@ -37,5 +37,5 @@ export const taskPlanningPowerLimits = (
   priceOnly: boolean,
 ): ScheduledPowerLimits => priceOnly ? {
   limitKw: limits.limitKw, marginKw: limits.marginKw, periodMinutes: limits.periodMinutes,
-  capacityEnabled: false, gridImportLimitKw: null,
+  capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
 } : limits;

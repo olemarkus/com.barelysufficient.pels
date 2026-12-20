@@ -498,7 +498,7 @@ describe('MyApp initialization', () => {
 
     expect(app.deviceControlSettings.getDeviceControlProfile('dev-1')).toEqual(profiles['dev-1']);
     expect(app.capacitySettings).toEqual({
-      capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
     });
     expect(app.timers.has('capacitySettingsLoadRetry')).toBe(true);
   });

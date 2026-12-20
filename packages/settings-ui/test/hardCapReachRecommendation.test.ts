@@ -23,6 +23,7 @@ const scalars = {
   marginKw: 0,
   periodMinutes: 60 as const,
   gridImportLimitKw: null,
+  gridImportCeiling: { kind: 'off' } as const,
   dryRun: false,
   followMonthPeak: false,
 };

@@ -13,8 +13,14 @@ exporting on L2 and L3 can hide an overloaded L1.
 - `lib/plan/phase/` holds the shares, the phase shed pass and the phase room used by restore.
   Nothing else computes a phase.
 
-The fuse's total is applied through the grid import limit (the lower of the owner's limit and the
-fuse total), so a meter with no phase data and a supply without neutral need no planner change.
+The fuse's total is applied through the whole-home ceiling, `GridImportCeiling`: the lower of the
+owner's Grid import limit and the fuse total, with the one that sets it (`grid_import_limit`,
+`main_fuse`, or `both` when they are equal). A meter with no phase data and a supply without neutral
+need no planner change. Each field has one meaning on both sides: `gridImportLimitKw` is the owner's
+Grid import limit, `null` while its switch is off, and `gridImportCeiling` is the ceiling. The
+planner, plan meta and every reader of the whole-home ceiling take the ceiling; the Limits form,
+setup and usage alerts take the configured limit. Copy names the Main fuse when the fuse sets the
+ceiling (`PowerLimitAxis` `main_fuse`), and setup names the fuse by its size.
 
 ## Reading
 
@@ -147,7 +153,7 @@ home as a whole imports.
 ## Forecasting scope
 
 The battery plan and smart tasks plan against the effective ceiling (`planningPowerCeiling`,
-`resolvePlanningCeilingKw`), which includes the fuse total through the grid import limit, so the car and batteries
+`resolvePlanningCeilingKw`), which includes the fuse total through the whole-home ceiling, so the car and batteries
 share a cheap hour in priority order under what the connection carries. Neither forecasts per phase; phases are held
 live by the shed pass, the phase room and the export pass above.
 
@@ -164,4 +170,7 @@ the fuse off, also once the owner turns on a target (`SetupPath.offersMainFuse`)
 before limits (Sweden) the visit follows Prices; elsewhere it follows Devices. Every market gets the same lead, which
 promises no absolutes since protection works from meter readings; France adds that the fuse is entered as the
 subscribed power in kVA. The visit offers a tonal `Set main fuse` that switches the fuse on and focuses its size field; Continue
-skips it. Once the fuse is on, the Limits step's fact names it by size beside any other limit in force.
+skips it. The fuse controls, the Grid import limit switch and field, and the Peak demand target switch each save
+their own setting alone (`limitsControlSaves.ts`), so none records the built-in peak demand target as the owner's:
+a Keep / Change question beside the offer stays open. Once the fuse is on, the Limits step's fact
+names it by size beside any other limit in force.

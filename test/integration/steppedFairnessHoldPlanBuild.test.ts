@@ -17,7 +17,7 @@ import { configuredHardCap } from '../helpers/configuredHardCap';
  * say the fairness rule holds it there, on the cycle of the cut, whatever reason
  * that cycle wrote.
  */
-const CAPACITY = { capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 } as const;
+const CAPACITY = { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 } as const;
 
 const heater = (on: boolean): PlanInputDevice => inputDevice({
   id: 'heater',

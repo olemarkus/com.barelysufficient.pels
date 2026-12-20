@@ -491,7 +491,7 @@ describe('starvation rescue widget browser', () => {
 
   // The note names the limit the backend reports as pressed, so a switched-off
   // peak demand target is never blamed when the grid import limit is the one reached.
-  test.each(['capacity', 'grid'] as const)('an at-limit (%s) preview surfaces the factual honesty note', async (limit) => {
+  test.each(['capacity', 'grid', 'main_fuse'] as const)('an at-limit (%s) preview surfaces the factual honesty note', async (limit) => {
     const homey = buildHomey({
       api: vi.fn(async (_method: string, path: string) => {
         if (path === '/devices') return READY_PAYLOAD;
@@ -513,6 +513,7 @@ describe('starvation rescue widget browser', () => {
     expect(atCap.hidden).toBe(false);
     expect(atCap.textContent).toBe(STARVATION_RESCUE_WIDGET_COPY.atPowerLimitNote[limit]);
     if (limit === 'grid') expect(atCap.textContent).not.toMatch(/peak demand target/i);
+    if (limit === 'main_fuse') expect(atCap.textContent).not.toMatch(/peak demand target|grid import limit/i);
   });
 
   test('a preview that is NOT at cap hides the at-cap note', async () => {

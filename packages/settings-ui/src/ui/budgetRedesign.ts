@@ -7,6 +7,7 @@ import {
 import { resolveBudgetDayHours } from './budgetLimitSummary.ts';
 import { getHomeyTimezone } from './homey.ts';
 import { readPowerLimitFormSettings, readPowerLimitFormView } from './powerLimitControls.ts';
+import { peekMainFuseForm } from './mainFuseControls.ts';
 import { planningPowerCeiling } from '../../../shared-domain/src/settings/powerLimits.ts';
 import { type CostDisplay } from './dailyBudgetCost.ts';
 import {
@@ -155,7 +156,9 @@ const getBudgetSurface = (): HTMLElement | null => (
 );
 
 const resolveFormPlanningCeiling = (): PowerLimitCeiling | null => {
-  const settings = readPowerLimitFormSettings();
+  // A fuse switched on without a usable size leaves the form unable to answer.
+  const mainFuse = peekMainFuseForm();
+  const settings = mainFuse === null ? null : readPowerLimitFormSettings(mainFuse);
   return settings === null ? null : planningPowerCeiling(settings);
 };
 

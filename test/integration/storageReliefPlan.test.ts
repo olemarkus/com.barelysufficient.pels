@@ -33,6 +33,7 @@ import type { StorageLeverState } from '../../lib/plan/planState';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { withCapacityPace } from '../helpers/capacityPaceFixture';
 import { configuredHardCap } from '../helpers/configuredHardCap';
+import { gridLimitCeiling } from '../helpers/powerLimitSettings';
 
 const HOUR_MS = 60 * 60 * 1000;
 const START_MS = Date.UTC(2026, 9, 5, 12, 10, 0);
@@ -239,7 +240,7 @@ const buildHarness = (scenario: Scenario) => {
     ...(scenario.hourUsedKWh !== undefined ? { buckets: { [HOUR_KEY]: scenario.hourUsedKWh } } : {}),
   };
   const capacitySettings = {
-    capacityEnabled: scenario.capacityEnabled ?? true, gridImportLimitKw: scenario.gridImportLimitKw ?? null,
+    capacityEnabled: scenario.capacityEnabled ?? true, gridImportLimitKw: scenario.gridImportLimitKw ?? null, gridImportCeiling: gridLimitCeiling(scenario.gridImportLimitKw ?? null),
     limitKw: scenario.limitKw ?? 10, marginKw: 0, periodMinutes: 60,
   } as const;
   const getStorageDischargeObservations = vi.fn(() => storageDischargeObservationsFixture(observedDevices));

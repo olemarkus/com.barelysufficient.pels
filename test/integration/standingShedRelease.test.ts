@@ -54,7 +54,7 @@ type Harness = {
 type ShedBehavior = { action: 'turn_off' } | { action: 'set_temperature'; temperature: number };
 
 const CAPACITY = {
-  capacityEnabled: true, gridImportLimitKw: null, limitKw: 50, marginKw: 0.2, periodMinutes: 60,
+  capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 50, marginKw: 0.2, periodMinutes: 60,
 } as const;
 
 const makeHarness = (shedBehavior: ShedBehavior = { action: 'turn_off' }): Harness => {

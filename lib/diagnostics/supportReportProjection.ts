@@ -239,7 +239,7 @@ const homePlanEvidence = (meta: SettingsUiPlanSnapshot['meta']): SupportReportSe
     powerObservedAtMs: meta.lastPowerUpdateMs,
     capacityPaceKw: meta.capacitySoftLimitKw,
     budgetPaceKw: meta.budgetPaceKw,
-    gridImportLimitKw: meta.gridImportLimitKw,
+    gridImportCeiling: meta.gridImportCeiling,
     gridImportTargetKw: meta.gridImportTargetKw,
     limitingConstraint: meta.softLimitSource,
     usedKWh: meta.usedKWh,
@@ -258,7 +258,8 @@ export const reportCapacitySettings = (settings: CapacityScalarSettings): Suppor
   values: {
     capacityEnabled: settings.capacityEnabled, hardCapKw: settings.limitKw,
     safetyMarginKw: settings.marginKw, capacityPeriodMinutes: settings.periodMinutes,
-    gridImportLimitKw: settings.gridImportLimitKw, simulation: settings.dryRun,
+    gridImportLimitKw: settings.gridImportLimitKw, gridImportCeiling: settings.gridImportCeiling,
+    simulation: settings.dryRun,
   },
 });
 

@@ -12,7 +12,7 @@ const monthStartMs = (atMs: number): number => norwayMonthWindowMs(norwayMonthKe
 const tariff = { identity: 'grid:2026', boundariesKw: [0, 2, 5, 10, 15, 20], thresholdIncluded: true };
 const settings: CapacityScalarSettings = {
   limitKw: 5, marginKw: 0.2, periodMinutes: 60, capacityEnabled: true,
-  gridImportLimitKw: null, followMonthPeak: false, dryRun: false,
+  gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, followMonthPeak: false, dryRun: false,
 };
 const now = Date.parse('2026-11-04T12:00:00+01:00');
 const monthWith = (values: number[], complete = true): NorwayMonthHistory => ({

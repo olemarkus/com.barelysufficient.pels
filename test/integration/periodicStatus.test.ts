@@ -10,7 +10,7 @@ describe('periodic status used kWh', () => {
       sheddingActive: true,
       capacityPaceKw: null,
       powerTracker: { lastPowerW: 3500 },
-      capacitySettings: configuredHardCap({ capacityEnabled: false, gridImportLimitKw: 3.3, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
+      capacitySettings: configuredHardCap({ capacityEnabled: false, gridImportLimitKw: 3.3, gridImportCeiling: { kind: 'on', limitKw: 3.3, source: 'grid_import_limit' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
       operatingMode: 'Home',
       capacityDryRun: false,
     });
@@ -55,7 +55,7 @@ describe('periodic status used kWh', () => {
       sheddingActive: false,
       capacityPaceKw: 6.5,
       powerTracker: state,
-      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 7, marginKw: 0.5, periodMinutes: 60 }),
+      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 7, marginKw: 0.5, periodMinutes: 60 }),
       operatingMode: 'Home',
       capacityDryRun: false,
     });
@@ -88,7 +88,7 @@ describe('periodic status used kWh', () => {
           [getHourBucketKey(nowMs)]: 2.52,
         },
       },
-      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 1, periodMinutes: 60 }),
+      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 1, periodMinutes: 60 }),
       operatingMode: 'Home',
       capacityDryRun: false,
     });
@@ -116,7 +116,7 @@ describe('periodic status used kWh', () => {
         isInShortfall: () => false,
       },
       powerTracker: { lastPowerW: 3000 },
-      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 1, periodMinutes: 60 }),
+      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 1, periodMinutes: 60 }),
       operatingMode: 'Home',
       capacityDryRun: false,
     });
@@ -134,7 +134,7 @@ describe('periodic status used kWh', () => {
         isInShortfall: () => false,
       },
       powerTracker: { lastPowerW: 7400 },
-      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 1.2, periodMinutes: 60 }),
+      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 1.2, periodMinutes: 60 }),
       operatingMode: 'Home',
       capacityDryRun: false,
     });
@@ -159,7 +159,7 @@ describe('periodic status used kWh', () => {
         isInShortfall: () => false,
       },
       powerTracker: { lastPowerW: 5200 },
-      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 1.2, periodMinutes: 60 }),
+      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 1.2, periodMinutes: 60 }),
       operatingMode: 'Home',
       capacityDryRun: false,
     });
@@ -182,7 +182,7 @@ describe('periodic status used kWh', () => {
         isInShortfall: () => false,
       },
       powerTracker: { lastPowerW: 3000 },
-      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 1, periodMinutes: 60 }),
+      capacitySettings: configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 1, periodMinutes: 60 }),
       operatingMode: 'Home',
       capacityDryRun: false,
       starvedDeviceCount: 2,

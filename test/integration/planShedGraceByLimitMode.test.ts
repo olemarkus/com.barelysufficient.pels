@@ -157,7 +157,7 @@ describe('shed grace by power-limit mode', () => {
   // daily pace is 0 and the whole draw is its deficit.
   describe('Capacity limit off, daily budget binding', () => {
     const scenario: Scenario = {
-      settings: { capacityEnabled: false, gridImportLimitKw: null, limitKw: 10, marginKw: 0, periodMinutes: 60 },
+      settings: { capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0, periodMinutes: 60 },
       dailyBudget: true,
       capacityPaceKw: null,
       hourUsedKWh: 12,
@@ -204,7 +204,7 @@ describe('shed grace by power-limit mode', () => {
 
   it('waits for ordinary daily pressure but acts on a projected actual-cap breach', async () => {
     const { build, warm } = buildHarness({
-      settings: { capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
+      settings: { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
       dailyBudget: true,
       capacityPaceKw: 5,
       hourUsedKWh: 0,
@@ -220,7 +220,7 @@ describe('shed grace by power-limit mode', () => {
 
   it('keeps devices running when a short daily-only background spike clears', async () => {
     const { build, warm } = buildHarness({
-      settings: { capacityEnabled: true, gridImportLimitKw: 10, limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
+      settings: { capacityEnabled: true, gridImportLimitKw: 10, gridImportCeiling: { kind: 'on', limitKw: 10, source: 'grid_import_limit' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
       dailyBudget: true,
       capacityPaceKw: 5,
       hourUsedKWh: 0,
@@ -235,7 +235,7 @@ describe('shed grace by power-limit mode', () => {
 
   it('holds an already limited device through daily grace and bypasses it for a new grid breach', async () => {
     const { build, warm } = buildHarness({
-      settings: { capacityEnabled: true, gridImportLimitKw: 4, limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
+      settings: { capacityEnabled: true, gridImportLimitKw: 4, gridImportCeiling: { kind: 'on', limitKw: 4, source: 'grid_import_limit' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
       dailyBudget: true,
       capacityPaceKw: 5,
       hourUsedKWh: 0,
@@ -257,7 +257,7 @@ describe('shed grace by power-limit mode', () => {
   // publishes no spent period, exactly as before the facts were stamped.
   it('Capacity limit off: a spent tracked period sheds, holds and labels nothing', async () => {
     const { build, state, warm } = buildHarness({
-      settings: { capacityEnabled: false, gridImportLimitKw: null, limitKw: 10, marginKw: 0, periodMinutes: 60 },
+      settings: { capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0, periodMinutes: 60 },
       dailyBudget: false,
       capacityPaceKw: null,
       hourUsedKWh: 12,
@@ -274,7 +274,7 @@ describe('shed grace by power-limit mode', () => {
 
   it('Capacity limit on: the same spent period sheds everything and publishes it', async () => {
     const { build, state, warm } = buildHarness({
-      settings: { capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0, periodMinutes: 60 },
+      settings: { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0, periodMinutes: 60 },
       dailyBudget: false,
       capacityPaceKw: null,
       hourUsedKWh: 12,
@@ -289,7 +289,7 @@ describe('shed grace by power-limit mode', () => {
 
   it('does not buy capacity grace from a recent restore when no configured margin remains', async () => {
     const { build, state, warm } = buildHarness({
-      settings: { capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0, periodMinutes: 60 },
+      settings: { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0, periodMinutes: 60 },
       dailyBudget: false,
       capacityPaceKw: null,
       hourUsedKWh: 9.95,
@@ -305,7 +305,7 @@ describe('shed grace by power-limit mode', () => {
   it('a grid breach ends the soft-deficit clock, so a capacity deficit after it gets its own grace', async () => {
     const { build, state, warm } = buildHarness({
       // A 3.5 kW capacity pace under a 3.8 kW grid target (4 kW limit).
-      settings: { capacityEnabled: true, gridImportLimitKw: 4, limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
+      settings: { capacityEnabled: true, gridImportLimitKw: 4, gridImportCeiling: { kind: 'on', limitKw: 4, source: 'grid_import_limit' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
       dailyBudget: false,
       capacityPaceKw: 3.5,
       hourUsedKWh: 0,

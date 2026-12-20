@@ -12,7 +12,7 @@ const monthStartMs = (atMs: number): number => norwayMonthWindowMs(norwayMonthKe
 const now = Date.parse('2026-11-04T12:00:00+01:00');
 const scalars: CapacityScalarSettings = {
   limitKw: 5, marginKw: 0.2, periodMinutes: 60, capacityEnabled: true,
-  gridImportLimitKw: null, dryRun: false, followMonthPeak: false,
+  gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, dryRun: false, followMonthPeak: false,
 };
 const fixture = (partial = false, peaks: readonly number[] = [5.5, 5.3, 5.1]) => {
   const data = new Map<string, unknown>([['capacity_limit_kw', scalars.limitKw], ['capacity_margin_kw', scalars.marginKw]]);

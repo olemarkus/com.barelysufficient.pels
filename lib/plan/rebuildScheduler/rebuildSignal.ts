@@ -1,4 +1,4 @@
-import type { GridImportCeiling } from '../../power/gridImportCeiling';
+import type { GridImportCeiling } from '../../../packages/contracts/src/capacitySettings';
 
 /**
  * What one admitted whole-home reading says about whether to rebuild.

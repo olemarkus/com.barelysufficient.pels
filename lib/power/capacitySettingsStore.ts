@@ -59,6 +59,7 @@ import type { HomeId } from '../utils/settingsKeys';
 import type {
   CapacityPeriodMinutes,
   CapacityScalarSettings,
+  GridImportCeiling,
   MainFuse,
 } from '../../packages/contracts/src/capacitySettings';
 import type {
@@ -83,9 +84,9 @@ import {
 } from '../../packages/shared-domain/src/settings/capacityFollowMonthPeak';
 import {
   MAIN_FUSE_OFF,
+  resolveGridImportCeiling,
   resolveMainFuseSetting,
 } from '../../packages/shared-domain/src/settings/mainFuse';
-import { resolveGridImportCeiling, type GridImportCeiling } from './gridImportCeiling';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
@@ -283,8 +284,6 @@ export type CapacitySettingsStore = {
   readHardCapConfiguration(): SettingsUiHardCapConfigurationRead;
   /** The main fuse this store last accepted; off before any read. */
   mainFuse(): MainFuse;
-  /** The whole-home grid ceiling from the same accepted settings as the installed scalars. */
-  gridImportCeiling(): GridImportCeiling;
   tariffSchedule(scalars: CapacityScalarSettings): TariffCapacitySchedule | undefined;
   readPeakHours(scalars: CapacityScalarSettings, atMs: number): PeakHoursRead;
   tariffStatus(scalars: CapacityScalarSettings, atMs: number): CapacityTariffStatus;
@@ -332,7 +331,6 @@ export function createCapacitySettingsStore(
     return resolveGridImportCeiling(gridImportLimitKw.value, mainFuse.value);
   };
   return {
-    gridImportCeiling,
     hasAcceptedScalars: () => accepted.periodMinutes.state === 'accepted',
     tariffSchedule: (scalars) => tariff?.schedule(scalars),
     readPeakHours: (scalars, atMs) => tariff?.schedule(scalars)?.readPeakHours(atMs)
@@ -375,12 +373,12 @@ export function createCapacitySettingsStore(
         const carried = resolveCarriedFields(read, accepted);
         if (!carried) return { state: 'unavailable' };
         accepted = carried;
-        const { capacityEnabled, periodMinutes, followMonthPeak, capacityTariff } = carried;
+        const { capacityEnabled, gridImportLimitKw, periodMinutes, followMonthPeak, capacityTariff } = carried;
         const selectedTariff = tariff?.resolveSelection(capacityTariff.value);
-        const ceiling = gridImportCeiling();
         const value: CapacityScalarSettings = {
           capacityEnabled: capacityEnabled.value,
-          gridImportLimitKw: ceiling.kind === 'on' ? ceiling.limitKw : null,
+          gridImportLimitKw: gridImportLimitKw.value,
+          gridImportCeiling: gridImportCeiling(),
           limitKw: isFiniteNumber(limit) ? limit : fallback.limitKw,
           marginKw: isFiniteNumber(margin) ? margin : fallback.marginKw,
           dryRun: typeof dryRun === 'boolean' ? dryRun : fallback.dryRun,

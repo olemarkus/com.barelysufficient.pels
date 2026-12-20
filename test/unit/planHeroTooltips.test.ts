@@ -3,12 +3,15 @@ import type { PlanMetaSnapshot } from '../../packages/settings-ui/src/ui/planTyp
 import {
   HERO_INFO_TOOLTIP_TEXT,
   SAFE_PACE_TOOLTIP_BY_SOURCE,
+  formatGridImportCeilingName,
   formatHardCapEnergyTooltip,
   formatHeroInfoTooltip,
   formatHourlyPaceExplanation,
   formatSafePaceComposition,
   formatSafePaceTooltip,
 } from '../../packages/settings-ui/src/ui/planHeroTooltips';
+
+const GRID_LIMIT = { kind: 'on', limitKw: 3.3, source: 'grid_import_limit' } as const;
 
 describe('planHeroTooltips', () => {
   describe('HERO_INFO_TOOLTIP_TEXT', () => {
@@ -21,7 +24,7 @@ describe('planHeroTooltips', () => {
 
   describe('formatHeroInfoTooltip', () => {
     it('explains power and the daily budget, without the hard cap, when Capacity limit is off', () => {
-      const text = formatHeroInfoTooltip(60, false, true);
+      const text = formatHeroInfoTooltip(60, false, GRID_LIMIT);
       expect(text).toContain('Power now is how fast the home draws from the grid right now, in kW.');
       expect(text).toContain('Grid import limit applies to the latest observed net power');
       expect(text).toContain('your daily budget can still set a reduction threshold');
@@ -30,10 +33,26 @@ describe('planHeroTooltips', () => {
     });
 
     it('keeps the capacity explanation and adds the grid one when both limits are on', () => {
-      const text = formatHeroInfoTooltip(60, true, true);
+      const text = formatHeroInfoTooltip(60, true, GRID_LIMIT);
       expect(text.startsWith(HERO_INFO_TOOLTIP_TEXT)).toBe(true);
       expect(text).toContain('Grid import limit applies');
-      expect(formatHeroInfoTooltip(60, true, false)).toBe(HERO_INFO_TOOLTIP_TEXT);
+      expect(formatHeroInfoTooltip(60, true, { kind: 'off' })).toBe(HERO_INFO_TOOLTIP_TEXT);
+    });
+
+    it('names the main fuse when the fuse total sets the ceiling', () => {
+      const text = formatHeroInfoTooltip(60, false, { kind: 'on', limitKw: 13.8, source: 'main_fuse' });
+      expect(text).toContain('Main fuse applies to the latest observed net power');
+      expect(text).not.toContain('Grid import limit');
+    });
+  });
+
+  describe('formatGridImportCeilingName', () => {
+    it.each([
+      ['grid_import_limit', 'Grid import limit'],
+      ['both', 'Grid import limit'],
+      ['main_fuse', 'Main fuse'],
+    ] as const)('names a ceiling set by %s as %s', (source, name) => {
+      expect(formatGridImportCeilingName({ kind: 'on', limitKw: 10, source })).toBe(name);
     });
   });
 

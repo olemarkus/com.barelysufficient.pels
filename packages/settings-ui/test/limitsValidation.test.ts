@@ -5,6 +5,7 @@
 
 import { installHomeyMock } from './helpers/homeyApiMock.ts';
 import { resolvePowerLimitSettings } from '../../shared-domain/src/settings/powerLimits';
+import { resolveGridImportCeiling, resolveMainFuseSetting } from '../../shared-domain/src/settings/mainFuse.ts';
 import type { SettingsUiCapacityPeak } from '../../contracts/src/settingsUi/power.ts';
 import { MARGIN_NOT_BELOW_LIMIT_MESSAGE } from '../src/ui/powerLimitControls.ts';
 
@@ -58,6 +59,24 @@ const buildLimitsDom = () => {
   };
 };
 
+// The running scalars the power read model hands the WebView: the owner's
+// Grid import limit, and the ceiling it and the saved Main fuse set.
+const runningPowerLimits = (settingsStore: Record<string, unknown>) => {
+  const limits = resolvePowerLimitSettings(
+    settingsStore.capacity_enabled ?? true,
+    settingsStore.grid_import_enabled ?? false,
+    settingsStore.grid_import_limit_kw,
+  );
+  const fuse = resolveMainFuseSetting(settingsStore.main_fuse_supply ?? 'off', settingsStore.main_fuse_amps);
+  return limits && {
+    ...limits,
+    gridImportCeiling: resolveGridImportCeiling(
+      limits.gridImportLimitKw,
+      fuse.state === 'resolved' ? fuse.value : { kind: 'off' },
+    ),
+  };
+};
+
 const loadCapacityModuleWithWriter = async (
   settings: Record<string, unknown>,
   powerReadError: Error | undefined,
@@ -104,11 +123,7 @@ const loadCapacityModuleWithWriter = async (
             periodMinutes: settingsStore.capacity_period_minutes ?? 60,
             dryRun: settingsStore.capacity_dry_run,
             followMonthPeak: settingsStore.capacity_follow_month_peak === true,
-            ...resolvePowerLimitSettings(
-              settingsStore.capacity_enabled ?? true,
-              settingsStore.grid_import_enabled ?? false,
-              settingsStore.grid_import_limit_kw,
-            ),
+            ...runningPowerLimits(settingsStore),
           },
         },
         hardCapConfiguration: { state: 'resolved', configured: settingsStore.capacity_limit_kw !== undefined },
@@ -279,7 +294,8 @@ describe('Limits & safety inline validation', () => {
       capacityScalars: {
         state: 'resolved',
         scalars: { limitKw: 8, marginKw: 0.5, periodMinutes: 60, dryRun: true, followMonthPeak: false,
-          capacityEnabled: false, gridImportLimitKw: 3.3 },
+          capacityEnabled: false, gridImportLimitKw: 3.3,
+          gridImportCeiling: { kind: 'on', limitKw: 3.3, source: 'grid_import_limit' } },
       },
       hardCapConfiguration: { state: 'resolved', configured: true },
     });
@@ -399,7 +415,8 @@ describe('Limits & safety inline validation', () => {
       capacityScalars: {
         state: 'resolved',
         scalars: { limitKw: 8, marginKw: 0.5, periodMinutes: 60, dryRun: true, followMonthPeak: false,
-          capacityEnabled: true, gridImportLimitKw: 3.3 },
+          capacityEnabled: true, gridImportLimitKw: 3.3,
+          gridImportCeiling: { kind: 'on', limitKw: 3.3, source: 'grid_import_limit' } },
       },
       hardCapConfiguration: { state: 'resolved', configured: true },
     });
@@ -814,23 +831,34 @@ describe('readPowerLimitFormSettings', () => {
     const form = await loadReader();
     form.limit.value = '10';
     form.margin.value = '0.2';
-    expect(form.readPowerLimitFormSettings()).toEqual({
-      capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
+    expect(form.readPowerLimitFormSettings({ kind: 'off' })).toEqual({
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
+      limitKw: 10, marginKw: 0.2, periodMinutes: 60,
     });
     form.capacitySwitch.selected = false;
     form.gridSwitch.selected = true;
     form.gridLimit.value = '7.4';
-    expect(form.readPowerLimitFormSettings()).toMatchObject({ capacityEnabled: false, gridImportLimitKw: 7.4 });
+    expect(form.readPowerLimitFormSettings({ kind: 'off' })).toMatchObject({ capacityEnabled: false, gridImportLimitKw: 7.4 });
+    // A 3x25 A fuse carries 17.25 kW, so the 7.4 kW limit still sets the ceiling.
+    expect(form.readPowerLimitFormSettings({ kind: 'on', supply: 'three_phase_neutral', amps: 25 })).toMatchObject({
+      gridImportLimitKw: 7.4,
+      gridImportCeiling: { kind: 'on', limitKw: 7.4, source: 'grid_import_limit' },
+    });
+    // A 1x10 A fuse carries 2.3 kW and sets the ceiling below the configured limit.
+    expect(form.readPowerLimitFormSettings({ kind: 'on', supply: 'one_phase', amps: 10 })).toMatchObject({
+      gridImportLimitKw: 7.4,
+      gridImportCeiling: { kind: 'on', limitKw: 2.3, source: 'main_fuse' },
+    });
   });
 
   it('answers null, never throws, while a value the settings carry is unreadable', async () => {
     const form = await loadReader();
-    expect(form.readPowerLimitFormSettings()).toBeNull();
+    expect(form.readPowerLimitFormSettings({ kind: 'off' })).toBeNull();
     form.limit.value = '10';
     form.margin.value = '0.2';
     form.gridSwitch.selected = true;
     form.gridLimit.value = '';
-    expect(form.readPowerLimitFormSettings()).toBeNull();
+    expect(form.readPowerLimitFormSettings({ kind: 'off' })).toBeNull();
   });
 
   it('keeps the switch states when a value is unreadable, so a display hides no limit that is on', async () => {
@@ -843,6 +871,65 @@ describe('readPowerLimitFormSettings', () => {
     expect(form.readPowerLimitFormView()).toEqual({
       capacityEnabled: false, gridImportEnabled: true, limitKw: 10, marginKw: 0.2, gridImportLimitKw: null,
     });
+  });
+
+  // Setup asks Keep / Change target for the built-in peak demand target; the
+  // switches beside it save their own setting and leave that question open.
+  it('saves the grid import limit and the peak demand target switch without choosing the built-in target', async () => {
+    buildLimitsDom();
+    const { capacity, settingsStore } = await loadCapacityModule({ capacity_limit_kw: undefined });
+    const { readUnchosenSetupHardCap } = await import('../src/ui/setupPathFacts.ts');
+    const { autoSaveCapacityEnabled, autoSaveGridImportLimit } = await import('../src/ui/limitsControlSaves.ts');
+    await capacity.loadCapacitySettings();
+    const field = (id: string) => document.querySelector(id) as HTMLElement & { value: string; selected: boolean };
+
+    field('#settings-grid-import-enabled').selected = true;
+    field('#settings-grid-import-limit').value = '7.4';
+    await autoSaveGridImportLimit();
+    expect(settingsStore).toMatchObject({ grid_import_enabled: true, grid_import_limit_kw: 7.4 });
+    field('#settings-grid-import-enabled').selected = false;
+    await autoSaveGridImportLimit();
+    expect(settingsStore).toMatchObject({ grid_import_enabled: false, grid_import_limit_kw: 7.4 });
+
+    field('#settings-capacity-enabled').selected = false;
+    await autoSaveCapacityEnabled();
+    expect(settingsStore.capacity_enabled).toBe(false);
+    field('#settings-capacity-enabled').selected = true;
+    await autoSaveCapacityEnabled();
+    expect(settingsStore.capacity_enabled).toBe(true);
+
+    await capacity.loadStaleDataStatus();
+    expect(settingsStore.capacity_limit_kw).toBeUndefined();
+    expect(settingsStore.capacity_margin_kw).toBe(0.5);
+    expect((document.querySelector('#settings-capacity-choice') as HTMLElement).hidden).toBe(false);
+    expect(readUnchosenSetupHardCap()).toEqual({ state: 'unset', runningLimitKw: 10, periodMinutes: 60 });
+  });
+
+  it('saves the main fuse without choosing the built-in peak demand target', async () => {
+    // Setup offers Set main fuse beside Keep / Change for the built-in target;
+    // sizing the fuse must leave that question for the owner to answer.
+    buildLimitsDom();
+    document.querySelector('form')!.insertAdjacentHTML('beforeend', [
+      '<md-switch id="settings-main-fuse-enabled"></md-switch>',
+      '<md-filled-select id="settings-main-fuse-supply"></md-filled-select>',
+      '<md-filled-text-field id="settings-main-fuse-amps"></md-filled-text-field>',
+    ].join(''));
+    const { capacity, settingsStore } = await loadCapacityModule({ capacity_limit_kw: undefined });
+    const { readUnchosenSetupHardCap } = await import('../src/ui/setupPathFacts.ts');
+    await capacity.loadCapacitySettings();
+    const field = (id: string) => document.querySelector(id) as HTMLElement & { value: string; selected: boolean };
+    field('#settings-main-fuse-enabled').selected = true;
+    field('#settings-main-fuse-supply').value = 'three_phase_neutral';
+    field('#settings-main-fuse-amps').value = '25';
+
+    const { autoSaveMainFuse } = await import('../src/ui/limitsControlSaves.ts');
+    await autoSaveMainFuse();
+    await capacity.loadStaleDataStatus();
+
+    expect(settingsStore).toMatchObject({ main_fuse_supply: 'three_phase_neutral', main_fuse_amps: 25 });
+    expect(settingsStore.capacity_limit_kw).toBeUndefined();
+    expect((document.querySelector('#settings-capacity-choice') as HTMLElement).hidden).toBe(false);
+    expect(readUnchosenSetupHardCap()).toEqual({ state: 'unset', runningLimitKw: 10, periodMinutes: 60 });
   });
 
   it('does not repaint the switch from a half-written fuse while its save is landing', async () => {

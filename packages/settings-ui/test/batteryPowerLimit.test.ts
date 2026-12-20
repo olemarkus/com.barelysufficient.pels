@@ -287,7 +287,7 @@ describe('Modes priority note', () => {
     state.batteryControl = { status: 'resolved', devices: {} };
     const { publishSetupHardCapRead, publishSetupMainFuse } = await import('../src/ui/setupPathFacts.ts');
     publishSetupHardCapRead(true, {
-      capacityEnabled: false, gridImportLimitKw: null,
+      capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
       limitKw: 10, marginKw: 0.2, dryRun: false, periodMinutes: 60, followMonthPeak: false,
     });
     publishSetupMainFuse({ kind: 'off' });

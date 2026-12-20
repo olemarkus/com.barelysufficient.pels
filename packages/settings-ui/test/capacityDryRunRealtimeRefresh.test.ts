@@ -103,7 +103,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
   });
 
   it('uses the running Main posture after a reload when the persisted key is absent', async () => {
-    setup(undefined, true, { capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60, dryRun: false, followMonthPeak: false });
+    setup(undefined, true, { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60, dryRun: false, followMonthPeak: false });
 
     await loadCapacitySettings();
 
@@ -112,7 +112,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
   });
 
   it('does not materialize retained Main limits during a simulation-only save', async () => {
-    setup(undefined, true, { capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.4, periodMinutes: 60, dryRun: false, followMonthPeak: false });
+    setup(undefined, true, { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.4, periodMinutes: 60, dryRun: false, followMonthPeak: false });
     delete homey.__settingsStore[CAPACITY_LIMIT_KW];
     delete homey.__settingsStore[CAPACITY_MARGIN_KW];
 
@@ -125,7 +125,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
   });
 
   it('does not materialize the runtime Belgian period during a simulation-only save', async () => {
-    setup(undefined, true, { capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.4, periodMinutes: 15, dryRun: false, followMonthPeak: false });
+    setup(undefined, true, { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.4, periodMinutes: 15, dryRun: false, followMonthPeak: false });
     delete homey.__settingsStore[CAPACITY_PERIOD_MINUTES];
 
     await loadCapacitySettings();
@@ -137,7 +137,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
 
   it('rejects a stale 15-minute action after a tariff is saved', async () => {
     const runtimeScalars: CapacityScalarSettings = {
-      capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2,
       periodMinutes: 60, dryRun: true, followMonthPeak: false,
     };
     setup(true, true, runtimeScalars);
@@ -155,7 +155,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
 
   it('allows an hourly period save with a saved peak-hours tariff', async () => {
     setup(true, true, {
-      capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2,
       periodMinutes: 60, dryRun: true, followMonthPeak: false,
       capacityTariff: { kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3 },
     });
@@ -171,7 +171,7 @@ describe('external capacity_dry_run settings.set refreshes the plan surface', ()
       kind: 'peakHours', companyOrgNo: '123456-7890', tariffName: 'Peak tariff', peakLimitKw: 3,
     } as const;
     setup(true, true, {
-      capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2,
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2,
       periodMinutes: 60, dryRun: true, followMonthPeak: false, capacityTariff: selection,
     }, {
       kind: 'peakHours', selection, currentLimitKw: 3, nextTransition: null,

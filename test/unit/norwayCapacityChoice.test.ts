@@ -7,7 +7,7 @@ import type { CapacityScalarSettings } from '../../packages/contracts/src/capaci
 
 const scalars: CapacityScalarSettings = {
   limitKw: 5, marginKw: 0.2, periodMinutes: 60, capacityEnabled: true,
-  gridImportLimitKw: null, dryRun: false, followMonthPeak: false,
+  gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, dryRun: false, followMonthPeak: false,
 };
 const now = Date.parse('2026-11-18T12:00:00Z');
 const offer = { monthKey: '2026-11', tariffIdentity: 'operator:group', limitKw: 9.9, revision: 'v1' };

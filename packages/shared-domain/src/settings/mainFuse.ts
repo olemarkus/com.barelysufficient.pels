@@ -1,4 +1,4 @@
-import type { MainFuse, MainFuseSupply } from '../../../contracts/src/capacitySettings';
+import type { GridImportCeiling, MainFuse, MainFuseSupply } from '../../../contracts/src/capacitySettings';
 import { isFiniteNumber } from '../numberGuards';
 import type { PowerLimitControlRead } from './powerLimits';
 
@@ -37,6 +37,23 @@ export function resolveMainFuseSetting(supply: unknown, amps: unknown): PowerLim
 export const mainFuseTotalKw = (fuse: Extract<MainFuse, { kind: 'on' }>): number => (
   WIRE_FACTOR[fuse.supply] * NOMINAL_PHASE_VOLTAGE_V * fuse.amps / 1000
 );
+
+/**
+ * The lower enabled whole-home ceiling on grid import, from the owner's Grid
+ * import limit (`null` while off) and Main fuse. Both bind when they are equal.
+ */
+export function resolveGridImportCeiling(configuredKw: number | null, fuse: MainFuse): GridImportCeiling {
+  if (fuse.kind === 'off') {
+    return configuredKw === null
+      ? { kind: 'off' }
+      : { kind: 'on', limitKw: configuredKw, source: 'grid_import_limit' };
+  }
+  const fuseKw = mainFuseTotalKw(fuse);
+  if (configuredKw === null || fuseKw < configuredKw) {
+    return { kind: 'on', limitKw: fuseKw, source: 'main_fuse' };
+  }
+  return { kind: 'on', limitKw: configuredKw, source: configuredKw === fuseKw ? 'both' : 'grid_import_limit' };
+}
 
 /** Share of the fuse a phase is held to: closer with measured current, since power alone understates it. */
 const PHASE_TARGET_SHARE_WITH_CURRENT = 0.95;

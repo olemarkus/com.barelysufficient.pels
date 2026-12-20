@@ -48,7 +48,7 @@ const request: SupportReportRequest = {
 };
 const capacity = {
   capacityEnabled: true, limitKw: 10, marginKw: 0.5, periodMinutes: 60 as const,
-  gridImportLimitKw: 8, dryRun: false,
+  gridImportLimitKw: 8, gridImportCeiling: { kind: 'on' as const, limitKw: 8, source: 'grid_import_limit' as const }, dryRun: false,
 };
 const deviceSnapshot = () => transportSnapshotFixture({
   id: 'heater', name: 'Hall heater now', available: true,

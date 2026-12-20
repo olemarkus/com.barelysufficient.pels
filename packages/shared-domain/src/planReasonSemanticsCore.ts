@@ -1,3 +1,5 @@
+import type { PowerLimitAxis } from '../../contracts/src/capacitySettings';
+
 export const PLAN_REASON_CODES = {
   none: 'none',
   keep: 'keep',
@@ -304,7 +306,7 @@ export type DeviceReason =
     code: typeof PLAN_REASON_CODES.lastResortAboveLimit;
     maximumKw: number;
     limitKw: number;
-    limit: 'capacity' | 'grid';
+    limit: PowerLimitAxis;
   };
 
 

@@ -1,3 +1,4 @@
+import type { PowerLimitAxis } from '../../contracts/src/capacitySettings';
 import {
   PLAN_REASON_CODES,
   type DeviceReason,
@@ -54,7 +55,7 @@ export type ComparablePlanReason =
   // on a real transition. Absent for a binary dump load, keeping its shape.
   | (ComparablePlanReasonBase & { needW?: number })
   // The relay's maximum and the ceiling it does not fit: configuration only.
-  | (ComparablePlanReasonBase & { maximumW: number; limitW: number; limit: 'capacity' | 'grid' })
+  | (ComparablePlanReasonBase & { maximumW: number; limitW: number; limit: PowerLimitAxis })
   | (ComparablePlanReasonBase & {
     fromStep: string;
     toStep: string;

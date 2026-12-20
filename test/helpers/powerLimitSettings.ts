@@ -1,5 +1,15 @@
-import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
+import type { GridImportCeiling, PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
 import type { DeferredObjectivePowerLimit } from '../../lib/objectives/deferredObjectives/types';
+
+/** The whole-home grid ceiling a Grid import limit sets alone, with no Main fuse: on at `limitKw`, or off. */
+export const gridLimitCeiling = (limitKw: number | null): GridImportCeiling => (
+  limitKw === null ? { kind: 'off' } : { kind: 'on', limitKw, source: 'grid_import_limit' }
+);
+
+/** `settings` with the Grid import limit changed, and the ceiling it sets with no Main fuse. */
+export const withGridImportLimit = <T extends PowerLimitSettings>(settings: T, limitKw: number | null): T => ({
+  ...settings, gridImportLimitKw: limitKw, gridImportCeiling: gridLimitCeiling(limitKw),
+});
 
 /**
  * Capacity limit on, grid import limit off, hourly period: every install before
@@ -8,6 +18,7 @@ import type { DeferredObjectivePowerLimit } from '../../lib/objectives/deferredO
 export const capacityOnlyPowerLimits = (limitKw: number, marginKw = 0): PowerLimitSettings => ({
   capacityEnabled: true,
   gridImportLimitKw: null,
+  gridImportCeiling: { kind: 'off' },
   limitKw,
   marginKw,
   periodMinutes: 60,
@@ -24,6 +35,7 @@ export const powerLimits = (
 ): PowerLimitSettings => ({
   capacityEnabled: capacity.enabled,
   gridImportLimitKw,
+  gridImportCeiling: gridLimitCeiling(gridImportLimitKw),
   limitKw: capacity.limitKw,
   marginKw: capacity.marginKw,
   periodMinutes: 60,

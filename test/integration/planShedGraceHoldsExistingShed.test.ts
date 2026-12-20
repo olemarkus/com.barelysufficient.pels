@@ -14,7 +14,7 @@ import { withCapacityPace } from '../helpers/capacityPaceFixture';
 import { configuredHardCap } from '../helpers/configuredHardCap';
 
 const CAPACITY_SETTINGS = {
-  capacityEnabled: true, gridImportLimitKw: null, limitKw: 6, marginKw: 0.2, periodMinutes: 60 as const,
+  capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' as const }, limitKw: 6, marginKw: 0.2, periodMinutes: 60 as const,
 };
 
 const buildDevice = (

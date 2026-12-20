@@ -467,6 +467,20 @@ describe('settingsUiApi', () => {
     });
   });
 
+  it('serves the owner\'s grid import limit beside the ceiling Main fuse sets', () => {
+    const homey = createHomey();
+    // A 3×25 A fuse binds with Grid import limit off: the planner holds 17.25 kW.
+    const gridImportCeiling = { kind: 'on', limitKw: 17.25, source: 'main_fuse' } as const;
+    Object.assign(homey.app, {
+      getCapacityScalars: () => ({
+        capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling, limitKw: 10, marginKw: 0.2,
+        periodMinutes: 60, dryRun: true, followMonthPeak: false,
+      }),
+    });
+    const { capacityScalars } = getSettingsUiPowerPayload({ homey: homey as never });
+    expect(capacityScalars).toMatchObject({ state: 'resolved', scalars: { gridImportLimitKw: null, gridImportCeiling } });
+  });
+
   it('requests tariff options only through the exact unscoped Main power query', async () => {
     const homey = createHomey();
     const readTariffOptions = vi.fn().mockResolvedValue({ kind: 'directory', companies: [] });

@@ -3,7 +3,10 @@ import {
   isCapacityPeriodMinutes,
   resolveCapacityPeriodMinutes,
 } from '../../../shared-domain/src/settings/capacityPeriod.ts';
-import type { CapacityScalarSettings, PowerLimitSettings } from '../../../contracts/src/capacitySettings.ts';
+import type {
+  CapacityScalarSettings, MainFuse, PowerLimitSettings,
+} from '../../../contracts/src/capacitySettings.ts';
+import { resolveGridImportCeiling } from '../../../shared-domain/src/settings/mainFuse.ts';
 import { usableCapacityKw } from '../../../shared-domain/src/capacityAllowance.ts';
 import { isValidGridImportLimitKw, gridImportTargetKw } from '../../../shared-domain/src/settings/powerLimits.ts';
 import {
@@ -292,12 +295,19 @@ export const isGridImportLimitIncomplete = (): boolean => (
 );
 
 
-export const readPowerLimitSettings = (fallback: CapacityScalarSettings): PowerLimitSettings => {
+/** The Grid import limit the form holds for a save; `null` while its switch is off. */
+export const readGridImportLimitForm = (): number | null => (
+  isGridImportSwitchOn() ? readNumberInput(settingsGridImportLimitInput, 'Grid import limit') : null
+);
+
+/** The Limits form's settings for a save, under the fuse the form holds. */
+export const readPowerLimitSettings = (fallback: CapacityScalarSettings, mainFuse: MainFuse): PowerLimitSettings => {
   const capacityEnabled = settingsCapacityEnabledInput?.selected ?? fallback.capacityEnabled;
+  const gridImportLimitKw = readGridImportLimitForm();
   return {
     capacityEnabled,
-    gridImportLimitKw: isGridImportSwitchOn()
-      ? readNumberInput(settingsGridImportLimitInput, 'Grid import limit') : null,
+    gridImportLimitKw,
+    gridImportCeiling: resolveGridImportCeiling(gridImportLimitKw, mainFuse),
     limitKw: capacityEnabled ? readNumberInput(settingsCapacityLimitInput, 'Peak demand target') : fallback.limitKw,
     marginKw: capacityEnabled ? readNumberInput(settingsCapacityMarginInput, 'Safety margin') : fallback.marginKw,
     periodMinutes: settingsCapacityPeriodSelect?.disabled
@@ -347,18 +357,21 @@ export const readPowerLimitFormView = (): PowerLimitFormView | null => {
  * recommended daily maximum. `null` when the form cannot answer: the Capacity
  * limit switch is not rendered yet, or a value the settings carry is not a valid
  * number. Unlike `readPowerLimitSettings` it has no persisted fallback to fill in
- * with, so it never mixes saved values into the form's.
+ * with, so it never mixes saved values into the form's. `mainFuse` is the fuse
+ * the form holds, which sets the grid import ceiling with the Grid import limit.
  */
-export const readPowerLimitFormSettings = (): PowerLimitSettings | null => {
+export const readPowerLimitFormSettings = (mainFuse: MainFuse): PowerLimitSettings | null => {
   const view = readPowerLimitFormView();
   const periodMinutes = Number(settingsCapacityPeriodSelect?.value);
   if (view === null || view.limitKw === null || view.marginKw === null || !isCapacityPeriodMinutes(periodMinutes)) {
     return null;
   }
   if (view.gridImportEnabled && view.gridImportLimitKw === null) return null;
+  const gridImportLimitKw = view.gridImportEnabled ? view.gridImportLimitKw : null;
   return {
     capacityEnabled: view.capacityEnabled,
-    gridImportLimitKw: view.gridImportEnabled ? view.gridImportLimitKw : null,
+    gridImportLimitKw,
+    gridImportCeiling: resolveGridImportCeiling(gridImportLimitKw, mainFuse),
     limitKw: view.limitKw,
     marginKw: view.marginKw,
     periodMinutes,

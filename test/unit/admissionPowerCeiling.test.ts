@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { resolveAdmissionPowerCeiling } from '../../lib/plan/planBudget';
 import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
+import { gridLimitCeiling } from '../helpers/powerLimitSettings';
 
 const limits = (overrides: Partial<PowerLimitSettings> = {}): PowerLimitSettings => ({
-  limitKw: 5, marginKw: 0.3, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null, ...overrides,
+  limitKw: 5,
+  marginKw: 0.3,
+  periodMinutes: 60,
+  capacityEnabled: true,
+  gridImportLimitKw: null,
+  gridImportCeiling: { kind: 'off' },
+  ...overrides,
+});
+const grid = (limitKw: number): Partial<PowerLimitSettings> => ({
+  gridImportLimitKw: limitKw, gridImportCeiling: gridLimitCeiling(limitKw),
 });
 
 describe('resolveAdmissionPowerCeiling', () => {
@@ -18,11 +28,21 @@ describe('resolveAdmissionPowerCeiling', () => {
   });
 
   it('uses the grid import target, and the lower limit when both bound admission', () => {
-    expect(resolveAdmissionPowerCeiling(limits({ gridImportLimitKw: 8 }), now))
+    expect(resolveAdmissionPowerCeiling(limits(grid(8)), now))
       .toEqual({ limit: 'grid', kw: 7.6 });
-    expect(resolveAdmissionPowerCeiling(limits({ periodMinutes: 15, gridImportLimitKw: 8 }), now))
+    expect(resolveAdmissionPowerCeiling(limits({ periodMinutes: 15, ...grid(8) }), now))
       .toEqual({ limit: 'capacity', kw: 4.7 });
-    expect(resolveAdmissionPowerCeiling(limits({ periodMinutes: 15, gridImportLimitKw: 4 }), now))
+    expect(resolveAdmissionPowerCeiling(limits({ periodMinutes: 15, ...grid(4) }), now))
+      .toEqual({ limit: 'grid', kw: 3.8 });
+  });
+
+  // The ceiling names what sets it: a Main fuse below the Grid import limit, or
+  // with none, is never called a grid import limit.
+  it('names the main fuse when its total sets the ceiling', () => {
+    const fuse = { kind: 'on', limitKw: 4, source: 'main_fuse' } as const;
+    expect(resolveAdmissionPowerCeiling(limits({ gridImportCeiling: fuse }), now))
+      .toEqual({ limit: 'main_fuse', kw: 3.8 });
+    expect(resolveAdmissionPowerCeiling(limits({ gridImportLimitKw: 4, gridImportCeiling: { ...fuse, source: 'both' } }), now))
       .toEqual({ limit: 'grid', kw: 3.8 });
   });
 

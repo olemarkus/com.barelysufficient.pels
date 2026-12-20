@@ -16,7 +16,7 @@ import { configuredHardCap } from '../helpers/configuredHardCap';
  * step. Once the cut and its cooldown are over the plan keeps the heater at Low,
  * and must say it waits there for room for as long as no step-up is admitted.
  */
-const CAPACITY = { capacityEnabled: true, gridImportLimitKw: null, limitKw: 10, marginKw: 0.2, periodMinutes: 60 } as const;
+const CAPACITY = { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 } as const;
 
 const STEP_KW: Record<string, number> = { off: 0, low: 1.3, medium: 2, max: 3 };
 

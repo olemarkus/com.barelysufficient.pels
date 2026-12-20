@@ -26,7 +26,7 @@ const RENTAL_AREA_CONFIG = {
 
 const buildPlanFixture = (totalKw: number, device: { id: string; name: string }) => ({
   meta: {
-    gridImportLimitKw: null,
+    gridImportCeiling: { kind: 'off' },
     gridImportTargetKw: null,
     totalKw,
     lastPowerUpdateMs: Date.now() - 5 * 1000,

@@ -13,6 +13,7 @@ import { isOperatingModeGeneration } from './homesEnvelope.ts';
 import type { PlanDeviceSnapshot, PlanSnapshot } from './planTypes.ts';
 import { isCapacityPeriodMinutes } from '../../../shared-domain/src/settings/capacityPeriod.ts';
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards.ts';
+import { isGridImportCeiling } from './capacityScalarsRead.ts';
 
 
 const STATUS_KINDS: ReadonlySet<unknown> = new Set([
@@ -168,8 +169,7 @@ const SILENT_METER_DIRECTIVES: ReadonlySet<unknown> = new Set(['shed', 'hold']);
 
 // Required, but `null` is a real value: no daily-budget axis (the pace pair).
 const REQUIRED_META_NULLABLE_NUMBERS = [
-  'budgetPaceKw', 'projectedExemptKw', 'softLimitKw', 'capacitySoftLimitKw',
-  'gridImportLimitKw', 'gridImportTargetKw',
+  'budgetPaceKw', 'projectedExemptKw', 'softLimitKw', 'capacitySoftLimitKw', 'gridImportTargetKw',
 ] as const;
 
 const SOFT_LIMIT_SOURCES: ReadonlySet<unknown> = new Set(['capacity', 'daily', 'grid', null]);
@@ -188,6 +188,7 @@ const isValidMeteredMeta = (meta: Record<string, unknown>): boolean => {
     && REQUIRED_META_NULLABLE_NUMBERS.every(
       (key) => meta[key] === null || isFiniteNumber(meta[key]),
     )
+    && isGridImportCeiling(meta.gridImportCeiling)
     && SOFT_LIMIT_SOURCES.has(meta.softLimitSource)
     && HARD_CAP_SOURCES.has(meta.hardCapSource)
     && ((meta.softLimitKw === null) === (meta.softLimitSource === null))

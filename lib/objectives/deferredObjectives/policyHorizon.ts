@@ -3,7 +3,7 @@ import type { PriceHorizonEntry } from '../../../packages/planner-types/src/pric
 import type { BucketRoom, DeferredObjectiveHorizonBucket, DeferredObjectivePowerLimit } from './types';
 import type { PowerLimitSettings } from '../../../packages/contracts/src/capacitySettings';
 import { getZonedParts } from '../../../packages/shared-domain/src/utils/dateUtils';
-import { gridImportTargetKw } from '../../../packages/shared-domain/src/settings/powerLimits';
+import { gridImportCeilingTargetKw } from '../../../packages/shared-domain/src/settings/powerLimits';
 import { resolvePlanningCeilingKw } from '../../power/capacityModel';
 import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { PriorityReservationIndex } from './policyReservationIndex';
@@ -131,7 +131,8 @@ export type DeferredObjectivePolicyHorizonInputs = {
  * How the house's enabled power limits bound a smart task's horizon plan
  * (`DeferredObjectivePowerLimit`): unlimited with no power limit enabled, and
  * otherwise limited. The grid import target is the admission ceiling only while
- * Grid import limit is on in a home with no solar production: live admission
+ * the whole-home grid ceiling is on (Grid import limit, Main fuse or both) in a
+ * home with no solar production: live admission
  * spends signed net headroom, so solar export lets a rung above the target run,
  * and with no per-hour solar forecast the plan keeps the whole ladder there and
  * leaves the rung to live admission. A capacity-only home is limited with no
@@ -142,10 +143,7 @@ export const resolveDeferredObjectivePowerLimit = (
   hasSolarProduction: boolean,
 ): DeferredObjectivePowerLimit => {
   if (resolvePlanningCeilingKw(powerLimits) === null) return { kind: 'unlimited' };
-  const { gridImportLimitKw } = powerLimits;
-  const admissionCeilingKw = gridImportLimitKw === null || hasSolarProduction
-    ? null
-    : gridImportTargetKw(gridImportLimitKw);
+  const admissionCeilingKw = hasSolarProduction ? null : gridImportCeilingTargetKw(powerLimits.gridImportCeiling);
   return { kind: 'limited', admissionCeilingKw };
 };
 

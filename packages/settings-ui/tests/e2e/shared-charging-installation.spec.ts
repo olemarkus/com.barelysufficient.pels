@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
         capacity_priorities: { Home: { [mainId]: 1, heater: 2, [secondaryId]: 3 } },
         plan_snapshot: {
           meta: {
-            gridImportLimitKw: null, gridImportTargetKw: null, totalKw: 11, lastPowerUpdateMs: Date.now(),
+            gridImportCeiling: { kind: 'off' }, gridImportTargetKw: null, totalKw: 11, lastPowerUpdateMs: Date.now(),
             softLimitKw: 12, capacitySoftLimitKw: 12, budgetPaceKw: null, projectedExemptKw: null,
             softLimitSource: 'capacity', capacityPeriodMinutes: 60, capacityPeriodCoverageComplete: true,
             powerIsMeasured: true, hardCapLimitKw: 13, hardCapSource: 'configured', configuredHardCapLimitKw: 13,

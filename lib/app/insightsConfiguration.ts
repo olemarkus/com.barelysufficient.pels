@@ -134,11 +134,11 @@ function capacityGroups(
     return { dailyBudget, limits: enabled ? selected : unknown, monthlyCapacity: unknown,
       monthPeak: unknown, peakHours: unknown };
   }
-  // The installed ceiling already includes Main fuse. Reading the store here
-  // would accept settings outside the capacity reloader's write cycle.
+  // The installed ceiling includes Main fuse. Reading the store here would
+  // accept settings outside the capacity reloader's write cycle.
   const scalars = context.getCapacityScalars();
   const tariff = context.capacitySettingsStore.tariffStatus(scalars, Date.now());
-  const limited = scalars.gridImportLimitKw !== null || scalars.capacityEnabled || enabled;
+  const limited = scalars.gridImportCeiling.kind === 'on' || scalars.capacityEnabled || enabled;
   return {
     dailyBudget,
     limits: whenEnabled(limited, limitsOff(market)),

@@ -73,7 +73,7 @@ export const planLimitsFixture = (overrides: PlanLimitFixtureOverrides = {}): Pl
   return {
     capacity: capacitySoftLimit === null ? { kind: 'off' } : { kind: 'on', paceKw: capacitySoftLimit, shortfallThresholdKw },
     grid: gridTargetKw === null ? { kind: 'off' }
-      : { kind: 'on', limitKw: gridImportLimitKw ?? gridTargetKw / 0.95, targetKw: gridTargetKw },
+      : { kind: 'on', limitKw: gridImportLimitKw ?? gridTargetKw / 0.95, targetKw: gridTargetKw, source: 'grid_import_limit' },
     daily: dailySoftLimit === null ? { kind: 'off' }
       : { kind: 'on', budgetPaceKw: budgetPaceKw ?? dailySoftLimit, projectedExemptKw: projectedExemptKw ?? 0 },
     binding: softLimit === null || softLimitSource === null ? { kind: 'none' }

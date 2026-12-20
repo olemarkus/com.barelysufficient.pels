@@ -8,6 +8,7 @@ type FakeDialog = HTMLElement & { open: boolean; returnValue: string; show: () =
 const stored: CapacityScalarSettings = {
   capacityEnabled: false,
   gridImportLimitKw: 24.84,
+  gridImportCeiling: { kind: 'on', limitKw: 24.84, source: 'grid_import_limit' },
   limitKw: 10,
   marginKw: 0.2,
   dryRun: false,

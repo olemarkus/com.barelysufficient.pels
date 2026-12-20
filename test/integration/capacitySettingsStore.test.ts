@@ -38,7 +38,7 @@ const createCapacitySettingsStore = (
     ? new PeakHoursTariffPolicy(() => owner.readSelected()) : null);
 };
 
-const fallback = (): CapacityScalarSettings => ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.5, dryRun: false, periodMinutes: 60, followMonthPeak: false });
+const fallback = (): CapacityScalarSettings => ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5, dryRun: false, periodMinutes: 60, followMonthPeak: false });
 const resolvedValue = (read: CapacityScalarSettingsRead): CapacityScalarSettings => {
   expect(read.state).toBe('resolved');
   if (read.state === 'unavailable') throw new Error('expected resolved capacity settings');
@@ -113,12 +113,14 @@ describe('createCapacitySettingsStore', () => {
     expect(store.tariffSchedule(read.value)).toBeUndefined();
   });
 
+  // One meaning per field: gridImportLimitKw is the owner's Grid import limit,
+  // and gridImportCeiling is the lower of it and the Main fuse total.
   it.each([
     [null, 17.25, 'main_fuse'],
     [10, 10, 'grid_import_limit'],
     [20, 17.25, 'main_fuse'],
     [17.25, 17.25, 'both'],
-  ])('attributes the effective ceiling with configured grid limit %s', (configuredKw, limitKw, source) => {
+  ])('reads configured grid limit %s beside the ceiling %s (%s)', (configuredKw, limitKw, source) => {
     const settings = new MockSettings();
     settings.set(MAIN_FUSE_SUPPLY, 'three_phase_neutral');
     settings.set(MAIN_FUSE_AMPS, 25);
@@ -128,9 +130,25 @@ describe('createCapacitySettingsStore', () => {
       settings.set(GRID_IMPORT_LIMIT_KW, configuredKw);
     }
     expect(store.hasAcceptedScalars()).toBe(false);
-    expect(resolvedValue(store.read()).gridImportLimitKw).toBe(limitKw);
+    const installed = resolvedValue(store.read());
     expect(store.hasAcceptedScalars()).toBe(true);
-    expect(store.gridImportCeiling()).toEqual({ kind: 'on', limitKw, source });
+    expect(installed.gridImportLimitKw).toBe(configuredKw);
+    expect(installed.gridImportCeiling).toEqual({ kind: 'on', limitKw, source });
+  });
+
+  it('keeps the configured grid limit the store last accepted across a malformed read', () => {
+    const settings = new MockSettings();
+    settings.set(MAIN_FUSE_SUPPLY, 'three_phase_neutral');
+    settings.set(MAIN_FUSE_AMPS, 25);
+    settings.set(GRID_IMPORT_ENABLED, true);
+    settings.set(GRID_IMPORT_LIMIT_KW, 20);
+    const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
+    store.read();
+    settings.set(GRID_IMPORT_LIMIT_KW, 'junk');
+    const read = store.read();
+    if (read.state === 'unavailable') throw new Error('expected a value');
+    expect(read.value.gridImportLimitKw).toBe(20);
+    expect(read.value.gridImportCeiling).toEqual({ kind: 'on', limitKw: 17.25, source: 'main_fuse' });
   });
 
   it('keeps the last accepted main fuse across a malformed read', () => {
@@ -143,8 +161,8 @@ describe('createCapacitySettingsStore', () => {
     const read = store.read();
     expect(read.state).toBe('retained');
     if (read.state === 'unavailable') throw new Error('expected a value');
-    expect(read.value.gridImportLimitKw).toBe(17.25);
-    expect(store.gridImportCeiling()).toEqual({ kind: 'on', limitKw: 17.25, source: 'main_fuse' });
+    expect(read.value.gridImportLimitKw).toBeNull();
+    expect(read.value.gridImportCeiling).toEqual({ kind: 'on', limitKw: 17.25, source: 'main_fuse' });
   });
 
   it('supports grid control independently of settlement capacity', () => {
@@ -153,8 +171,11 @@ describe('createCapacitySettingsStore', () => {
     settings.set(GRID_IMPORT_ENABLED, true);
     settings.set(GRID_IMPORT_LIMIT_KW, 3.3);
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
-    expect(resolvedValue(store.read())).toMatchObject({ capacityEnabled: false, gridImportLimitKw: 3.3 });
-    expect(store.gridImportCeiling()).toEqual({ kind: 'on', limitKw: 3.3, source: 'grid_import_limit' });
+    expect(resolvedValue(store.read())).toMatchObject({
+      capacityEnabled: false,
+      gridImportLimitKw: 3.3,
+      gridImportCeiling: { kind: 'on', limitKw: 3.3, source: 'grid_import_limit' },
+    });
   });
 
   // At boot nothing has been accepted, and the caller's last-good is the app's
@@ -166,7 +187,6 @@ describe('createCapacitySettingsStore', () => {
     settings.set(GRID_IMPORT_LIMIT_KW, value);
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
     expect(store.read()).toEqual({ state: 'unavailable' });
-    expect(store.gridImportCeiling()).toEqual({ kind: 'off' });
   });
 
   it('rejects a malformed Capacity limit switch, and a switch on without a threshold, at boot', () => {
@@ -186,7 +206,7 @@ describe('createCapacitySettingsStore', () => {
     settings.set(GRID_IMPORT_ENABLED, true);
     settings.set(GRID_IMPORT_LIMIT_KW, 4.4);
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
-    expect(resolvedValue(store.read())).toMatchObject({ capacityEnabled: true, gridImportLimitKw: 4.4 });
+    expect(resolvedValue(store.read())).toMatchObject({ capacityEnabled: true, gridImportLimitKw: 4.4, gridImportCeiling: { kind: 'on', limitKw: 4.4, source: 'grid_import_limit' } });
     return { settings, store };
   };
 
@@ -201,7 +221,7 @@ describe('createCapacitySettingsStore', () => {
       settings.set(CAPACITY_DRY_RUN, true);
       expect(store.read()).toEqual({
         state: 'retained',
-        value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 4.4, limitKw: 7.5, dryRun: true },
+        value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 4.4, gridImportCeiling: { kind: 'on', limitKw: 4.4, source: 'grid_import_limit' }, limitKw: 7.5, dryRun: true },
         askAgain: true,
       });
     },
@@ -213,7 +233,7 @@ describe('createCapacitySettingsStore', () => {
     settings.set(CAPACITY_MARGIN_KW, 0.3);
     expect(store.read()).toEqual({
       state: 'retained',
-      value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 4.4, marginKw: 0.3 },
+      value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 4.4, gridImportCeiling: { kind: 'on', limitKw: 4.4, source: 'grid_import_limit' }, marginKw: 0.3 },
       askAgain: true,
     });
   });
@@ -223,7 +243,7 @@ describe('createCapacitySettingsStore', () => {
     settings.set(CAPACITY_ENABLED, 'off');
     expect(store.read()).toEqual({
       state: 'retained',
-      value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 4.4 },
+      value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 4.4, gridImportCeiling: { kind: 'on', limitKw: 4.4, source: 'grid_import_limit' } },
       askAgain: true,
     });
   });
@@ -234,7 +254,7 @@ describe('createCapacitySettingsStore', () => {
     settings.unset(GRID_IMPORT_LIMIT_KW);
     expect(store.read()).toEqual({
       state: 'retained',
-      value: { ...fallback(), capacityEnabled: false, gridImportLimitKw: 4.4 },
+      value: { ...fallback(), capacityEnabled: false, gridImportLimitKw: 4.4, gridImportCeiling: { kind: 'on', limitKw: 4.4, source: 'grid_import_limit' } },
       askAgain: true,
     });
   });
@@ -260,7 +280,7 @@ describe('createCapacitySettingsStore', () => {
       // Past the window the carried posture stands; it is not a recovery.
       expect(store.read()).toEqual({
         state: 'retained',
-        value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 4.4 },
+        value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 4.4, gridImportCeiling: { kind: 'on', limitKw: 4.4, source: 'grid_import_limit' } },
         askAgain: false,
       });
     });
@@ -294,7 +314,7 @@ describe('createCapacitySettingsStore', () => {
       vi.advanceTimersByTime(29_000);
       expect(store.read()).toEqual({
         state: 'retained',
-        value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 3.3 },
+        value: { ...fallback(), capacityEnabled: true, gridImportLimitKw: 3.3, gridImportCeiling: { kind: 'on', limitKw: 3.3, source: 'grid_import_limit' } },
         askAgain: true,
       });
     });
@@ -313,7 +333,7 @@ describe('createCapacitySettingsStore', () => {
     settings.set(GRID_IMPORT_ENABLED, true);
     settings.set(GRID_IMPORT_LIMIT_KW, 3.3);
     expect(resolvedValue(createCapacitySettingsStore(settings, 'cabin', fallback).read()))
-      .toMatchObject({ capacityEnabled: true, gridImportLimitKw: null });
+      .toMatchObject({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' } });
   });
 
   it('reads an empty store as every key never written', () => {
@@ -345,7 +365,7 @@ describe('createCapacitySettingsStore', () => {
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
 
     expect(store.readHardCapConfiguration()).toEqual({ state: 'resolved', configured: true });
-    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 7.5, marginKw: 0.4, dryRun: true, periodMinutes: 60, followMonthPeak: false });
+    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 7.5, marginKw: 0.4, dryRun: true, periodMinutes: 60, followMonthPeak: false });
   });
 
   it('resolves an unwritten hard cap from key presence without mistaking the fallback for a saved value', () => {
@@ -393,7 +413,7 @@ describe('createCapacitySettingsStore', () => {
 
     const store = createCapacitySettingsStore(settings, 'cabin', fallback);
 
-    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0.1, dryRun: false, periodMinutes: 60, followMonthPeak: false });
+    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 0.1, dryRun: false, periodMinutes: 60, followMonthPeak: false });
   });
 
   it('does not bleed main-home values into a home whose keys are unset', () => {
@@ -421,7 +441,7 @@ describe('createCapacitySettingsStore', () => {
 
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
 
-    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.5, dryRun: false, periodMinutes: 60, followMonthPeak: false });
+    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5, dryRun: false, periodMinutes: 60, followMonthPeak: false });
   });
 
   it.each([
@@ -500,7 +520,7 @@ describe('createCapacitySettingsStore', () => {
 
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
 
-    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 0, marginKw: -0.3, dryRun: false, periodMinutes: 60, followMonthPeak: false });
+    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 0, marginKw: -0.3, dryRun: false, periodMinutes: 60, followMonthPeak: false });
   });
 
   it('resolves each field independently when only some persisted values are junk', () => {
@@ -511,7 +531,7 @@ describe('createCapacitySettingsStore', () => {
 
     const store = createCapacitySettingsStore(settings, MAIN_HOME_ID, fallback);
 
-    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 8, marginKw: 0.5, dryRun: false, periodMinutes: 60, followMonthPeak: false });
+    expect(resolvedValue(store.read())).toEqual({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 8, marginKw: 0.5, dryRun: false, periodMinutes: 60, followMonthPeak: false });
   });
 });
 

@@ -27,6 +27,7 @@ import { MeterMonthlyPeaks, type MeterMonthlyPeak } from '../../lib/power/meterM
 import { homeWizardAdapter } from '../../lib/device/homewizard';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { withGridImportLimit } from '../helpers/powerLimitSettings';
 
 /** 5 kWh of hourly allowance, so a 6 kWh bucket is a spent hour and 1 kWh is not. */
 const buildPaceBuilder = (params: {
@@ -35,7 +36,7 @@ const buildPaceBuilder = (params: {
 }, wiring = planBuilderWiring()): PlanBuilder => new PlanBuilder({
   ...wiring,
   capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-  getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0, periodMinutes: 60 }),
+  getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 0, periodMinutes: 60 }),
   getPowerTracker: params.getPowerTracker,
 }, params.state);
 
@@ -118,7 +119,7 @@ describe('capacity pace on the held hard cap', () => {
   });
 
   const SCALARS: CapacityScalarSettings = {
-    capacityEnabled: true, gridImportLimitKw: 6, limitKw: 5, marginKw: 0.2, periodMinutes: 15,
+    capacityEnabled: true, gridImportLimitKw: 6, gridImportCeiling: { kind: 'on', limitKw: 6, source: 'grid_import_limit' }, limitKw: 5, marginKw: 0.2, periodMinutes: 15,
     dryRun: false, followMonthPeak: true,
   };
   const quarterTracker = (): PowerTrackerState => ({
@@ -146,7 +147,7 @@ describe('capacity pace on the held hard cap', () => {
   };
 
   it('paces against this month\'s peak once it is above the hard cap, and publishes which cap it holds', async () => {
-    const builder = builderFor({ ...SCALARS, gridImportLimitKw: null });
+    const builder = builderFor(withGridImportLimit(SCALARS, null));
     expect(builder.computeCapacityPace()).toBeCloseTo(7.8, 6);
 
     const plan = await builder.buildDevicePlanSnapshot([]);
@@ -162,7 +163,7 @@ describe('capacity pace on the held hard cap', () => {
   });
 
   it('paces against the configured hard cap with the switch off', async () => {
-    const builder = builderFor({ ...SCALARS, gridImportLimitKw: null, followMonthPeak: false });
+    const builder = builderFor({ ...withGridImportLimit(SCALARS, null), followMonthPeak: false });
     expect(builder.computeCapacityPace()).toBeCloseTo(4.8, 6);
 
     const plan = await builder.buildDevicePlanSnapshot([]);
@@ -184,7 +185,7 @@ describe('capacity pace on the held hard cap', () => {
     };
     const peaks = new MeterMonthlyPeaks();
     await peaks.refresh(['p1'], 'p1', async () => homeWizardAdapter.meterMonthlyPeak(p1), Date.now());
-    const builder = builderFor({ ...SCALARS, gridImportLimitKw: null }, () => peaks.current('p1'));
+    const builder = builderFor(withGridImportLimit(SCALARS, null), () => peaks.current('p1'));
 
     expect(builder.computeCapacityPace()).toBeCloseTo(9, 6);
     const plan = await builder.buildDevicePlanSnapshot([]);

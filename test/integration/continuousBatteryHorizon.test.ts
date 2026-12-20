@@ -42,7 +42,7 @@ const taskObjective = (deadlineAtMs: number): DeferredObjectiveSettingsEntry => 
   kind: 'energy', enabled: true, targetEnergyKWh: 1, enforcement: 'soft', deadlineAtMs,
 });
 
-const taskPowerLimits: ScheduledPowerLimits = { limitKw: 5, marginKw: 0, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null };
+const taskPowerLimits: ScheduledPowerLimits = { limitKw: 5, marginKw: 0, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' } };
 
 type ScenarioOverrides = Partial<ContinuousBatteryHorizonSources> & {
   getActiveTasks?: () => RecordedDevicePlans;
@@ -198,7 +198,7 @@ describe('continuous battery horizon projection', () => {
         return { ...timeline, periods: [{ ...timeline.periods[0], startsAt: new Date(nowMs).toISOString() }] };
       },
       getPlanningCeiling: (atMs) => planningCeilingSchedule(resolveScheduledPowerLimits({
-        limitKw: 5, marginKw: 0.5, periodMinutes: 15, capacityEnabled: true, gridImportLimitKw: null,
+        limitKw: 5, marginKw: 0.5, periodMinutes: 15, capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
         dryRun: false, followMonthPeak: true,
       }, () => ({ state: 'recorded', peakKw: 8, source: 'meter' }), 'Europe/Brussels', atMs)),
     })).readHorizon('battery', config);

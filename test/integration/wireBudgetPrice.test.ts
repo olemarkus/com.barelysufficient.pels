@@ -62,7 +62,7 @@ describe('wireBudgetPrice — forecast-surplus composition', () => {
       },
     });
     wireBudgetPrice(ctx, () => 1);
-    ctx.capacitySettings = { ...ctx.capacitySettings, marginKw: 0.5, gridImportLimitKw: 7 };
+    ctx.capacitySettings = { ...ctx.capacitySettings, marginKw: 0.5, gridImportLimitKw: 7, gridImportCeiling: { kind: 'on', limitKw: 7, source: 'grid_import_limit' } };
     const settings = captured!.getPowerLimitSettings();
     expect(resolveExpectedManagedDrawKwh(settings, noon - 1)).toBe(3);
     expect(resolveExpectedManagedDrawKwh(settings, noon)).toBe(7);

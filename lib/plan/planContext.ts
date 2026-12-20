@@ -1,7 +1,9 @@
-import { minPowerLimit, resolveGridImportTargetKw } from './powerLimitMath';
-import { gridImportTargetKw } from '../../packages/shared-domain/src/settings/powerLimits';
+import { minPowerLimit } from './powerLimitMath';
+import {
+  gridImportCeilingTargetKw, gridImportTargetKw,
+} from '../../packages/shared-domain/src/settings/powerLimits';
 import type {
-  CapacityPeriodMinutes, CapacitySettings, MainFuse, PowerLimitSettings,
+  ActiveGridImportCeiling, CapacityPeriodMinutes, CapacitySettings, MainFuse, PowerLimitSettings,
 } from '../../packages/contracts/src/capacitySettings';
 import { resolveUsableCapacityKWh } from '../power/capacityModel';
 import type { PowerTrackerState } from '../power/tracker';
@@ -29,7 +31,8 @@ export type CapacityPlanLimit = { kind: 'off' } | {
   paceKw: number;
   shortfallThresholdKw: number;
 };
-export type GridPlanLimit = { kind: 'off' } | { kind: 'on'; limitKw: number; targetKw: number };
+/** The whole-home grid import ceiling, which setting sets it, and the target live control holds. */
+export type GridPlanLimit = { kind: 'off' } | (ActiveGridImportCeiling & { targetKw: number });
 export type DailyPlanLimit = { kind: 'off' } | {
   kind: 'on';
   budgetPaceKw: number;
@@ -53,7 +56,7 @@ const SOFT_LIMIT_EPSILON = 1e-3;
 
 /** The physical ceiling used by live headroom queries and the meter rebuild scheduler. */
 export function resolvePhysicalPowerLimit(settings: PowerLimitSettings, capacityPaceKw: number | null): number | null {
-  const gridTargetKw = resolveGridImportTargetKw(settings.gridImportLimitKw);
+  const gridTargetKw = gridImportCeilingTargetKw(settings.gridImportCeiling);
   return minPowerLimit(capacityPaceKw, gridTargetKw);
 }
 
@@ -63,9 +66,10 @@ export function buildPlanLimits(
   capacity: CapacityPlanLimit,
   dailyPace: DailySoftLimitResolution | null,
 ): PlanLimits {
-  const grid: GridPlanLimit = settings.gridImportLimitKw === null
+  const ceiling = settings.gridImportCeiling;
+  const grid: GridPlanLimit = ceiling.kind === 'off'
     ? { kind: 'off' }
-    : { kind: 'on', limitKw: settings.gridImportLimitKw, targetKw: gridImportTargetKw(settings.gridImportLimitKw) };
+    : { ...ceiling, targetKw: gridImportTargetKw(ceiling.limitKw) };
   const daily: DailyPlanLimit = dailyPace === null ? { kind: 'off' } : { kind: 'on', ...dailyPace };
   return { capacity, grid, daily, binding: resolveLimitBinding(capacity, grid, daily) };
 }

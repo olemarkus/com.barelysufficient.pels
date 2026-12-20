@@ -67,7 +67,7 @@ export type PlanMetaCycleFacts = {
 
 /** Nullable scalar fields belong to the published meta and logs, never the planner's policy. */
 export function projectPlanLimits(limits: PlanLimits): Pick<PlanMetaBase,
-  'softLimitKw' | 'softLimitSource' | 'capacitySoftLimitKw' | 'gridImportLimitKw' | 'gridImportTargetKw'
+  'softLimitKw' | 'softLimitSource' | 'capacitySoftLimitKw' | 'gridImportCeiling' | 'gridImportTargetKw'
   | 'dailySoftLimitKw' | 'budgetPaceKw' | 'projectedExemptKw' | 'shortfallBudgetThresholdKw'> {
   const { capacity, grid, daily, binding } = limits;
   return {
@@ -75,7 +75,9 @@ export function projectPlanLimits(limits: PlanLimits): Pick<PlanMetaBase,
     softLimitSource: binding.kind === 'bound' ? binding.source : null,
     capacitySoftLimitKw: capacity.kind === 'on' ? capacity.paceKw : null,
     shortfallBudgetThresholdKw: capacity.kind === 'on' ? capacity.shortfallThresholdKw : null,
-    gridImportLimitKw: grid.kind === 'on' ? grid.limitKw : null,
+    gridImportCeiling: grid.kind === 'on'
+      ? { kind: 'on', limitKw: grid.limitKw, source: grid.source }
+      : { kind: 'off' },
     gridImportTargetKw: grid.kind === 'on' ? grid.targetKw : null,
     dailySoftLimitKw: daily.kind === 'on' ? daily.budgetPaceKw + daily.projectedExemptKw : null,
     budgetPaceKw: daily.kind === 'on' ? daily.budgetPaceKw : null,

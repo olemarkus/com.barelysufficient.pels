@@ -1,7 +1,7 @@
 import { Chip } from './components/Chip.tsx';
 import { InformationIcon } from './icons.tsx';
 import type { ChipTone } from './components/chipTone.ts';
-import type { CapacityPeriodMinutes } from '../../../../contracts/src/capacitySettings.ts';
+import type { CapacityPeriodMinutes, GridImportCeiling } from '../../../../contracts/src/capacitySettings.ts';
 import { capacityPeriodEnergyKWh } from '../../../../shared-domain/src/settings/capacityPeriod.ts';
 import { capacityPeriodNoun } from '../capacityPeriodCopy.ts';
 import type { ComponentChild } from 'preact';
@@ -25,7 +25,7 @@ import {
   type HeroContext,
 } from '../planHeroSummary.ts';
 import {
-  formatHeroInfoTooltip,
+  formatGridImportCeilingName, formatHeroInfoTooltip,
   formatHourlyPaceExplanation,
   formatHardCapEnergyTooltip,
   type HeroHardCap,
@@ -189,7 +189,7 @@ type BarScale = {
   controlled: number;
   uncontrolled: number;
   safePaceKw: number;
-  gridImportLimitKw: number | null;
+  gridImportCeiling: GridImportCeiling;
   scaleKw: number;
   softLimitSource: Exclude<PlanMetaSnapshot['softLimitSource'], null>;
   budgetPaceKw: number | null;
@@ -236,7 +236,7 @@ const computePowerBarScale = (
   // This is an instantaneous-power gauge: its scale follows current draw and
   // the safe pace PELS reacts to. The capacity-period hard cap belongs on the
   // energy bar in kWh, not on this axis.
-  const gridScaleKw = meta.gridImportLimitKw === null ? [] : [meta.gridImportLimitKw * 1.2];
+  const gridScaleKw = meta.gridImportCeiling.kind === 'off' ? [] : [meta.gridImportCeiling.limitKw * 1.2];
   const scaleKw = Math.max(safePaceKw * 1.2, ...gridScaleKw, total * 1.05);
   // Nothing drawn against a zero pace leaves no scale to place anything on.
   if (scaleKw <= 0) return null;
@@ -245,7 +245,7 @@ const computePowerBarScale = (
     controlled,
     uncontrolled,
     safePaceKw,
-    gridImportLimitKw: meta.gridImportLimitKw,
+    gridImportCeiling: meta.gridImportCeiling,
     scaleKw,
     softLimitSource,
     budgetPaceKw: meta.budgetPaceKw,
@@ -345,7 +345,7 @@ const HeroChipRow = ({ heroStatus, meta }: { heroStatus: HeroStatus; meta: PlanM
         type="button"
         aria-label="About this card"
         data-tooltip={formatHeroInfoTooltip(
-          capacityPeriodMinutes, meta.capacitySoftLimitKw !== null, meta.gridImportLimitKw !== null,
+          capacityPeriodMinutes, meta.capacitySoftLimitKw !== null, meta.gridImportCeiling,
         )}
       >
         <InformationIcon class="plan-hero__info-icon" width="20" height="20" />
@@ -457,8 +457,7 @@ const MeterLegend = ({ markers }: { markers: MeterMarker[] }) => {
 };
 
 const PowerMeter = ({ scale, isLimiting }: { scale: BarScale; isLimiting: boolean }) => {
-  // A binding grid target is drawn as the grid import limit tick below, never as
-  // a safe pace.
+  // A binding grid target is drawn as its ceiling's tick below, never as a safe pace.
   const markers: MeterMarker[] = scale.softLimitSource === 'grid' ? [] : [{
     kind: 'target',
     positionPct: pctOf(scale.safePaceKw, scale.scaleKw),
@@ -468,11 +467,12 @@ const PowerMeter = ({ scale, isLimiting }: { scale: BarScale; isLimiting: boolea
     }),
     labels: formatSafePaceMeterMarkerLabels(scale.safePaceKw),
   }];
-  if (scale.gridImportLimitKw !== null) {
-    const label = `Grid import limit ${scale.gridImportLimitKw.toFixed(1)} kW`;
+  const grid = scale.gridImportCeiling;
+  if (grid.kind === 'on') {
+    const label = `${formatGridImportCeilingName(grid)} ${grid.limitKw.toFixed(1)} kW`;
     markers.push({
       kind: 'cap',
-      positionPct: pctOf(scale.gridImportLimitKw, scale.scaleKw),
+      positionPct: pctOf(grid.limitKw, scale.scaleKw),
       tooltip: 'PELS reduces flexible loads before this level, using the latest observed grid import.',
       labels: { short: label, aria: label },
     });
@@ -498,18 +498,18 @@ const PowerMeter = ({ scale, isLimiting }: { scale: BarScale; isLimiting: boolea
 // Since the cards stopped repeating it, this is where the owner learns it — so
 // it is visible text, not the hover tooltip it used to be (nothing hovers in the
 // Homey WebView).
-// When the grid target binds, the subline names the configured limit and the
-// level where PELS starts acting. "Starts" keeps it conditional: the subline
-// shows the threshold whether or not import has reached it.
-const formatGridImportSubline = (gridImportLimitKw: number | null, targetKw: number): string => {
+// When the grid target binds, the subline names the setting that sets the ceiling
+// (Grid import limit or Main fuse) and the level where PELS starts acting.
+// "Starts" keeps it conditional: it shows the threshold whether or not import has reached it.
+const formatGridImportSubline = (ceiling: GridImportCeiling, targetKw: number): string => {
   const threshold = `PELS starts reducing loads near ${targetKw.toFixed(2)} kW`;
-  return gridImportLimitKw === null ? threshold : `Grid import limit ${gridImportLimitKw.toFixed(1)} kW · ${threshold}`;
+  return ceiling.kind === 'off' ? threshold : `${formatGridImportCeilingName(ceiling)} ${ceiling.limitKw.toFixed(1)} kW · ${threshold}`;
 };
 
 const resolvePowerSubline = (headline: HeroHeadline, meta: PlanMetaSnapshot): string => {
   const source = meta.softLimitSource;
   if (headline.softLimitKw === null || source === null) return 'Power limits off';
-  if (source === 'grid') return formatGridImportSubline(meta.gridImportLimitKw, headline.softLimitKw);
+  if (source === 'grid') return formatGridImportSubline(meta.gridImportCeiling, headline.softLimitKw);
   const sourceText = resolveSafePaceSourceText(source, meta.capacityPeriodMinutes);
   return headline.overSoftLimit
     ? formatAboveSafePaceSubline(headline.totalKw, headline.softLimitKw, sourceText)

@@ -3,7 +3,9 @@ import type { DeferredObjectiveHorizonPlan } from './types';
 import {
   hoursWithPlannedEnergy, scheduledTaskIntervals,
 } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
-import { gridImportTargetKw } from '../../../packages/shared-domain/src/settings/powerLimits';
+import {
+  gridImportCeilingAxis, gridImportCeilingTargetKw,
+} from '../../../packages/shared-domain/src/settings/powerLimits';
 import type { PowerLimitAxis, PowerLimitSettings } from '../../../packages/contracts/src/capacitySettings';
 import { powerLimitsAt } from '../../power/heldCapacityLimit';
 import type { DeferredObjectiveRescuePermissions } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -146,13 +148,16 @@ const AT_CAP_THRESHOLD = 0.98;
 
 // The draw at which each enabled limit counts as pressed: 98% of the hard cap
 // itself (not the pace the probes run at), and the grid import target, which
-// live control already holds import at, so 98% of the configured grid limit is
-// a level the draw almost never reaches. The lower one is reached first, so it is
+// live control already holds import at under the whole-home grid ceiling, so
+// 98% of that ceiling is a level the draw almost never reaches. The lower one is reached first, so it is
 // the one pressed; `null` when no power limit is enabled.
 const resolvePressedAt = (settings: PowerLimitSettings): { limit: PowerLimitAxis; kw: number } | null => {
   const capacityKw = settings.capacityEnabled ? settings.limitKw * AT_CAP_THRESHOLD : null;
-  const gridKw = settings.gridImportLimitKw === null ? null : gridImportTargetKw(settings.gridImportLimitKw);
-  if (gridKw !== null && (capacityKw === null || gridKw <= capacityKw)) return { limit: 'grid', kw: gridKw };
+  const grid = settings.gridImportCeiling;
+  const gridKw = gridImportCeilingTargetKw(grid);
+  if (grid.kind === 'on' && gridKw !== null && (capacityKw === null || gridKw <= capacityKw)) {
+    return { limit: gridImportCeilingAxis(grid), kw: gridKw };
+  }
   return capacityKw === null ? null : { limit: 'capacity', kw: capacityKw };
 };
 

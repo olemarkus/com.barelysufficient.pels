@@ -199,7 +199,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
   const homey = homeyOverride ?? appHomey;
 
   let powerTracker: PowerTrackerState = {};
-  let capacitySettings: import('../../packages/contracts/src/capacitySettings').PowerLimitSettings = { capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.5, periodMinutes: 60 as const };
+  let capacitySettings: import('../../packages/contracts/src/capacitySettings').PowerLimitSettings = { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5, periodMinutes: 60 as const };
   let capacityDryRun = false;
   const lastKnownPowerKw: LearnedPeaksByDeviceId = {};
   let lastNotifiedOperatingMode = 'Home';
@@ -358,7 +358,6 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       readPeakHours: () => ({ active: null, nextChangeMs: null }),
       mainFuse: () => ({ kind: 'off' }),
       hasAcceptedScalars: () => true,
-      gridImportCeiling: () => ({ kind: 'off' }),
       tariffSchedule: () => undefined,
       tariffStatus: () => ({ kind: 'none' }),
     },

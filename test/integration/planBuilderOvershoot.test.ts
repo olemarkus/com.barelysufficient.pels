@@ -73,7 +73,7 @@ describe('PlanBuilder overshoot diagnostics', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: capacityGuard,
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 0, periodMinutes: 60 }),
       prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getShedBehavior: (deviceId: string) => (
           deviceId === 'at-temp'
@@ -81,7 +81,7 @@ describe('PlanBuilder overshoot diagnostics', () => {
             : { action: 'turn_off' }
         ),
       }),
-      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0, periodMinutes: 60 }), 2.1),
+      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 0, periodMinutes: 60 }), 2.1),
       getShedBehavior: (deviceId: string) => (
         deviceId === 'at-temp'
           ? { action: 'set_temperature', temperature: 15 }
@@ -142,8 +142,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: now , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.81),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: now , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.81),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -204,8 +204,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -264,7 +264,7 @@ describe('PlanBuilder overshoot diagnostics', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: capacityGuard,
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
       prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
         getShedBehavior: () => ({ action: 'set_temperature', temperature: 15 }),
       }),
@@ -319,8 +319,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: capacityGuard,
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0, periodMinutes: 60 }),
-      getPowerTracker: () => withCapacityPace(({ lastTimestamp: sampleTs, lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0, periodMinutes: 60 }), 2.1),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 0, periodMinutes: 60 }),
+      getPowerTracker: () => withCapacityPace(({ lastTimestamp: sampleTs, lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 0, periodMinutes: 60 }), 2.1),
       structuredLog: partialDouble<PinoLogger>(structuredLog),
     }, state);
 
@@ -366,8 +366,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
     const builder = new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: capacityGuard,
-      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0, periodMinutes: 60 }),
-      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 5, marginKw: 0, periodMinutes: 60 }), 2.1),
+      getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 0, periodMinutes: 60 }),
+      getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 0, periodMinutes: 60 }), 2.1),
       structuredLog: partialDouble<PinoLogger>(structuredLog),
     }, state);
 
@@ -389,7 +389,7 @@ describe('PlanBuilder overshoot diagnostics', () => {
     let lastPowerW = 0;
     let paceKw = 1.3;
     const DEADBAND_CAPACITY = {
-      capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60,
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60,
     } as const;
     vi.useFakeTimers();
     try {
@@ -455,8 +455,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -508,8 +508,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -567,8 +567,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -621,8 +621,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 0.7),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -663,8 +663,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -728,8 +728,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -791,8 +791,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -873,8 +873,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -960,8 +960,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -1046,8 +1046,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now() , lastPowerW }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 4, marginKw: 0, periodMinutes: 60 }), 1.0),
         structuredLog: partialDouble<PinoLogger>(structuredLog),
       }, state);
 
@@ -1112,8 +1112,8 @@ describe('PlanBuilder overshoot diagnostics', () => {
       const builder = new PlanBuilder({
         ...planBuilderWiring(),
         capacityGuard: capacityGuard,
-        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 3, marginKw: 0, periodMinutes: 60 }),
-        getPowerTracker: () => withCapacityPace(powerTracker, ({ capacityEnabled: true, gridImportLimitKw: null, limitKw: 3, marginKw: 0, periodMinutes: 60 }), 2.538),
+        getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 3, marginKw: 0, periodMinutes: 60 }),
+        getPowerTracker: () => withCapacityPace(powerTracker, ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 3, marginKw: 0, periodMinutes: 60 }), 2.538),
         structuredLog: partialDouble<PinoLogger>({ info: vi.fn() }),
       }, state);
 

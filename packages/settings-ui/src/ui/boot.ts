@@ -54,7 +54,6 @@ import { refreshPowerData } from './uiRefreshTasks.ts';
 import {
   loadCapacitySettings,
   refreshCapacityAfterPriceSourceChange,
-  loadAdvancedSettings,
   loadStaleDataStatus,
   refreshLimitsValidationHints,
   refreshPowerLimitControls, isGridImportLimitIncomplete,
@@ -64,6 +63,8 @@ import {
   saveSimulationModeSettings,
   syncDryRunBannerVisibility,
 } from './capacity.ts';
+import { loadAdvancedSettings } from './debugLoggingSettings.ts';
+import { autoSaveCapacityEnabled, autoSaveGridImportLimit, autoSaveMainFuse } from './limitsControlSaves.ts';
 import { initHomeScope, selectHomeScope } from './homeScope.ts';
 import { initCurrentModes } from './currentModes.ts';
 import { initHomeyEnergyMeterHandlers } from './homeyEnergyMeter.ts';
@@ -250,18 +251,19 @@ const initTabHandlers = () => {
   });
 };
 
+// Each switch and the grid import field save their own setting alone (`limitsControlSaves.ts`).
 const initPowerLimitSwitchHandlers = (): void => {
   settingsGridImportEnabledInput?.addEventListener('change', () => {
     refreshPowerLimitControls();
     if (isGridImportLimitIncomplete()) { settingsGridImportLimitInput?.focus(); return; }
-    void autoSaveSettingsLimits();
+    void autoSaveGridImportLimit();
   });
   settingsGridImportLimitInput?.addEventListener('input', refreshPowerLimitControls);
-  bindMainFuseControls(autoSaveSettingsLimits);
-  settingsGridImportLimitInput?.addEventListener('change', () => autoSaveSettingsLimits());
+  bindMainFuseControls(autoSaveMainFuse);
+  settingsGridImportLimitInput?.addEventListener('change', () => autoSaveGridImportLimit());
   settingsCapacityEnabledInput?.addEventListener('change', () => {
     refreshPowerLimitControls();
-    void autoSaveSettingsLimits();
+    void autoSaveCapacityEnabled();
   });
 };
 

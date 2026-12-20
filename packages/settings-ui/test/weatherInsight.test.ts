@@ -35,6 +35,7 @@ import {
   WEATHER_SETUP_BUTTON,
   WEATHER_SOURCE_FORECAST,
   WEATHER_WARN_OVER_GRID_LIMIT_TITLE,
+  WEATHER_WARN_OVER_MAIN_FUSE_TITLE,
   WEATHER_WARN_OVER_HARDCAP_TITLE,
 } from '../../shared-domain/src/weatherInsightCopy';
 
@@ -334,6 +335,20 @@ describe('WeatherBudgetCard (Budget plan slot)', () => {
     expect(banner?.textContent).not.toMatch(/peak demand target/i);
     expect(banner?.textContent?.toLowerCase()).not.toContain('raise');
     expect(mount.querySelector('.weather-card__verdict--ok')).toBeNull();
+  });
+
+  it('names the main fuse when its total caps the suggestion', () => {
+    const mount = mountIntoBody();
+    const capped = buildReadout({
+      suggestion: {
+        kwh: 168, currentDailyBudgetKwh: 50, cappedByPowerLimit: 'main_fuse', budgetMayBeLimiting: false,
+        budgetPressureKwh: 0,
+      },
+    });
+    renderBudgetOverview(mount, buildProps({ weatherInsight: { readout: capped, fetchFailed: false } }));
+    const banner = mount.querySelector('#weather-overcap-banner');
+    expect(banner?.textContent).toContain(WEATHER_WARN_OVER_MAIN_FUSE_TITLE);
+    expect(banner?.textContent).not.toMatch(/grid import limit|peak demand target/i);
   });
 
   it('S8: shows the Rough estimate chip with the colder-than-observed reason', () => {

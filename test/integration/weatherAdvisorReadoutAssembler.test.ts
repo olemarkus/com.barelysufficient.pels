@@ -27,7 +27,7 @@ describe('assembleWeatherAdvisorReadout', () => {
       getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),
       capacitySettingsStore: partialDouble<AppContext['capacitySettingsStore']>({ tariffSchedule: () => undefined }),
       getCapacityScalars: () => ({
-        capacityEnabled: true, gridImportLimitKw: null, limitKw: 12, marginKw: 0.5,
+        capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5,
         periodMinutes: 60, dryRun: false, followMonthPeak: false,
       }),
     });
