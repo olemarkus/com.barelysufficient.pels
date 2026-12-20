@@ -1,5 +1,7 @@
 import { expect, test } from 'vitest';
-import { admitChargerCurrentHandoff, reservePendingChargerHandoffs } from '../../lib/plan/restore/chargerCurrentHandoff';
+import {
+  admitChargerCurrentHandoff, reservePendingChargerHandoffs,
+} from '../../lib/plan/restore/chargerCurrentHandoff';
 import { buildRestoreHeadroomLedger } from '../../lib/plan/restore/headroomLedger';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { buildPlanDevice, restoreCycleFixture, steppedPlanDevice } from '../utils/planTestUtils';
@@ -43,6 +45,7 @@ test('grants the settled step with room for its unarrived draw', () => {
     deviceId: device.id, step, accountedDrawKw: 1.15,
   });
   expect(ledger.availableFor(device)).toBeLessThan(4 - 2.53);
+  expect(cycle.restoredThisCycle.has(device.id)).toBe(true);
 });
 
 test('keeps reserving the unarrived draw while the raised vehicle current is pending', () => {
@@ -52,6 +55,16 @@ test('keeps reserving the unarrived draw while the raised vehicle current is pen
   expect(ledger.availableFor(device)).toBeCloseTo(4 - 2.53);
 });
 
+
+test('reserves the entire pending rung if the charger power reading is unavailable', () => {
+  const { device, cycle } = setup('pending');
+  const unmetered = buildPlanDevice({
+    id: device.id, unmetered: true, chargerCurrentHandoff: device.chargerCurrentHandoff,
+  });
+  const ledger = room(4);
+  reservePendingChargerHandoffs(ledger, [unmetered], cycle.deps);
+  expect(ledger.availableFor(unmetered)).toBeCloseTo(4 - 3.68);
+});
 
 test('withholds the handoff if L1 cannot cover the full charger load independently of the total meter', () => {
   const { device, cycle } = setup('available');

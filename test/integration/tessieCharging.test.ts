@@ -184,6 +184,16 @@ test('can pause a charging car whose reported ceiling is below the smallest PELS
 });
 
 
+test('recovers home charging permission after a future-dated vehicle report', async () => {
+  const initial = car();
+  initial.capabilitiesObj.measure_latitude = { value: 61, lastUpdated: Date.now() + 60_000 };
+  const transport = await start([initial]);
+  expect(transport.getSnapshotByDeviceId(carId)?.available).toBe(false);
+
+  await emitCapability(carId, 'measure_latitude', 60);
+  expect(transport.getSnapshotByDeviceId(carId)?.available).toBe(true);
+});
+
 test('a fresh power report restores the route after a whole-device read with missing power', async () => {
   const initial = car();
   const transport = await start([initial]);
@@ -225,6 +235,9 @@ test('raises the manually low Tessie limit only after the matched Easee reports 
   expect(put.mock.calls[0]![1]).toMatchObject({ value: 16 });
   await expect(transport.chargerHandoffs.deliver(handoff)).resolves.toBe(false);
   await expect(transport.setCapability(carId, 'evcharger_charging', true)).rejects.toThrow('Wall charger');
+  await expect(transport.setCapability(carId, 'evcharger_charging', false)).rejects.toThrow('Wall charger');
+  await emitCapability(chargerId, 'target_charger_current', 8);
+  expect(transport.chargerHandoffs.read(chargerId)).toMatchObject({ state: 'pending', step: { id: '8a' } });
 });
 
 test('keeps an unchanged charger limit eligible after manual car confirmation', async () => {

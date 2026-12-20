@@ -1,3 +1,4 @@
+import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 import type { ExecutorCommandContext } from './executorCommandContext';
 import type { Actuator } from '../actuator/deviceActuator';
 import type { ChargerCurrentHandoff } from '../../packages/planner-types/src/chargerCurrentHandoff';
@@ -29,7 +30,9 @@ export function hasChargerCurrentHandoffWork(plan: ExecutionPlan, actuator: Actu
 export async function applyChargerCurrentHandoff(
   ctx: ExecutorCommandContext, name: string, handoff: ChargerCurrentHandoff,
 ): Promise<boolean> {
-  if (!ctx.isAuthorityCurrent() || ctx.pendingBinaryCommandStore.peekActive(handoff.deviceId)) return false;
+  const deviceId = handoff.deviceId;
+  if (!ctx.isAuthorityCurrent() || ctx.pendingBinaryCommandStore.peekActive(deviceId)
+    || isSteppedLoadCommandInFlight(ctx.getSteppedLoadCommandSession(deviceId).command?.status)) return false;
   const issuedAt = Date.now();
   if (!(await ctx.actuator.apply(handoff)).requested) return false;
   ctx.recordRestoreActuation(handoff.deviceId, name, issuedAt);

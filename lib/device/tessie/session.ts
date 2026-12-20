@@ -43,13 +43,20 @@ function stationaryHomeSession(device: HomeyDeviceLike, home: HubHomeLocation): 
 function mergeRead(
   previous: HomeyDeviceLike | undefined, device: HomeyDeviceLike, readAtMs: number,
 ): HomeyDeviceLike {
-  const fresher = Object.keys(observations).flatMap((id) => {
+  const nowMs = Date.now();
+  const observationsToKeep = Object.keys(observations).flatMap((id) => {
+    const entry = device.capabilitiesObj[id];
     const prior = previous?.capabilitiesObj[id];
     const priorAt = toCapabilityTimestampMs(prior?.lastUpdated);
-    const stamp = toCapabilityTimestampMs(device.capabilitiesObj[id]?.lastUpdated);
-    return priorAt !== undefined && priorAt > (stamp ?? readAtMs) ? [[id, prior] as const] : [];
+    const stamp = toCapabilityTimestampMs(entry?.lastUpdated);
+    const validPrior = priorAt !== undefined && priorAt <= nowMs;
+    if (validPrior && priorAt > (stamp ?? readAtMs)) return [[id, prior] as const];
+    if (entry && stamp !== undefined && stamp > nowMs) {
+      return [[id, validPrior ? prior : { ...entry, lastUpdated: undefined, value: undefined }] as const];
+    }
+    return [];
   });
-  return { ...device, capabilitiesObj: { ...device.capabilitiesObj, ...Object.fromEntries(fresher) } };
+  return { ...device, capabilitiesObj: { ...device.capabilitiesObj, ...Object.fromEntries(observationsToKeep) } };
 }
 
 function activityOffEvidence(
