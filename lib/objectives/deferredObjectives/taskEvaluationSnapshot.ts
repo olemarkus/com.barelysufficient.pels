@@ -1,15 +1,38 @@
 import type { DailyBudgetUiPayload } from '../../../packages/contracts/src/dailyBudgetTypes';
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import { resolveObjectiveDeviceInputs, withPermittedChargingEnvelopes, type ObjectiveDeviceSource } from '../types';
+import {
+  resolveObjectiveDeviceInputs, withPermittedChargingEnvelopes, type ObjectiveDeviceInput, type ObjectiveDeviceSource,
+} from '../types';
 import { buildObjectiveDeviceExclusionPredicate } from './deviceExclusion';
 import { taskPlanningPowerLimits } from './taskCapacityContext';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { collectBudgetOverlays } from './taskBudgetOverlay';
-import { resolveUsableEvBatteryKWh } from './evChargeEnergy';
 import type { TaskAllocationRoster } from './taskAllocationRoster';
 import type { TaskEvaluationSnapshot, TaskEvaluationSource } from './taskEvaluationCoordinator';
 
 type TaskCaptureSource = Omit<TaskEvaluationSource, 'state'>;
+
+/**
+ * The Smart task input of each metered device in `devices`
+ * (`resolveObjectiveDeviceInputs`); a charger also carries its car's usable
+ * battery capacity (the linked car's setting, else the charger's) and its
+ * charging-phase control.
+ */
+export const resolveTaskDeviceInputs = (
+  source: Pick<TaskCaptureSource, 'getThermalDirection' | 'evSmartTaskSettings' | 'getChargingPhaseControl'>,
+  devices: readonly ObjectiveDeviceSource[],
+): ObjectiveDeviceInput[] => resolveObjectiveDeviceInputs(devices, source.getThermalDirection).map((device) => {
+  if (!device.isEvCharger) return device;
+  const carId = device.associatedCar?.carId;
+  const carCapacity = carId === undefined ? undefined : source.evSmartTaskSettings(carId)?.usableBatteryKWh;
+  const usableEvBatteryKWh = carCapacity ?? source.evSmartTaskSettings(device.id)?.usableBatteryKWh;
+  return {
+    ...device,
+    ...(usableEvBatteryKWh === undefined ? {} : { usableEvBatteryKWh }),
+    chargingPhaseControl: source.getChargingPhaseControl(device.id),
+  };
+});
+
 type CapturedTaskInputs = Omit<TaskEvaluationSnapshot, 'allocationRoster' | 'preparationGoals'> & {
   preparation: ReturnType<TaskCaptureSource['readPreparationGoals']>;
   envelopes: ReturnType<TaskCaptureSource['getChargingPhaseEnvelopes']>;
@@ -31,17 +54,7 @@ export const captureTaskInputs = (
   const powerLimits = taskPlanningPowerLimits(limits, priceOnly);
   const envelopes = priceOnly ? new Map() : source.getChargingPhaseEnvelopes(nowMs);
   const futureDevices = withPermittedChargingEnvelopes(devices, envelopes);
-  const objectiveDevices = resolveObjectiveDeviceInputs(futureDevices, source.getThermalDirection).map((device) => {
-    if (!device.isEvCharger) return device;
-    const usableEvBatteryKWh = resolveUsableEvBatteryKWh(
-      source.evSmartTaskSettings, device.id, device.associatedCar?.carId ?? null,
-    );
-    return {
-      ...device,
-      ...(usableEvBatteryKWh === undefined ? {} : { usableEvBatteryKWh }),
-      chargingPhaseControl: source.getChargingPhaseControl(device.id),
-    };
-  });
+  const objectiveDevices = resolveTaskDeviceInputs(source, futureDevices);
   const { objectiveProfiles, carObjectiveProfiles } = source.getPowerTracker();
   return {
     envelopes,

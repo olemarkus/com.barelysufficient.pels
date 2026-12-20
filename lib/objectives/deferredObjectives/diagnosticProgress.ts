@@ -45,6 +45,7 @@ import type {
   DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeliveredEnergyReader } from './energyDelivery';
+import { resolveEvChargeLevel, resolveEvChargeStop } from './evChargeTowardTarget';
 import type { StoredObjectiveEntry } from './goalIdentity';
 
 // `currentValue` is the reading in the task's own unit (% for an EV task, °C
@@ -71,50 +72,6 @@ export type DeferredObjectiveProgressResolution = {
   | 'objective_progress_stale';
 };
 
-type EvProgress = {
-  currentPercent: number;
-  reasonCode: null;
-} | {
-  currentPercent: number | null;
-  reasonCode: 'objective_invalid_session' | 'objective_waiting_for_car' | 'objective_progress_stale';
-};
-
-const resolveEvObjectiveProgress = (device: ObjectiveDeviceInput): EvProgress => {
-  // "There is no creditable session" is the whole precondition, and the producer
-  // has already answered it. Reading the resolved boolean rather than the
-  // plug-state keeps the question out of this layer — and the plug-state is not
-  // here to read anyway: `toPlanDevice` strips `evChargingState`, so the
-  // `isEvSessionInactive(device.evChargingState)` this replaced was a dead
-  // branch that never once fired in production. An unplugged charger reported
-  // `objective_progress_stale` — a reading problem — for entire task windows.
-  //
-  // NOT `commandableNow`: that also goes false for `available === false` and for
-  // PELS's own binary-command retry back-off, and this code renders as "EV is
-  // unplugged — plug in to resume."
-  if (device.objectiveSessionInactive) {
-    return { currentPercent: null, reasonCode: 'objective_invalid_session' };
-  }
-  if (device.waitingForCarAssociation) {
-    return { currentPercent: null, reasonCode: 'objective_waiting_for_car' };
-  }
-  const level = device.stateOfCharge?.level;
-  if (level === undefined) {
-    return { currentPercent: null, reasonCode: 'objective_progress_stale' };
-  }
-  if (level.kind !== 'known') {
-    // The percent is NOT carried through. Reporting a level the producer does
-    // not stand behind, alongside the reason it does not, is what let a cached
-    // "On track" survive on a device whose reading had gone.
-    return {
-      currentPercent: null,
-      reasonCode: level.reasonCode === 'not_connected'
-        ? 'objective_invalid_session'
-        : 'objective_progress_stale',
-    };
-  }
-  return { currentPercent: level.percent, reasonCode: null };
-};
-
 const hasUsableTemperatureProgress = (params: {
   device: ObjectiveDeviceInput;
 }): params is {
@@ -131,11 +88,8 @@ const hasUsableTemperatureProgress = (params: {
 
 /**
  * The target this task can reach, in the task's own unit: the requested target,
- * capped by the car's own charge limit when an EV task's car stops below it. A
- * car that stops at 70 % cannot be charged to 80 % by any plan, so energy is
- * sized to 70 % and the task is met there. The limit is reported by the car's
- * Homey app or a Flow and carried with the car's level (`carChargeLimitPercent`); a limit
- * inferred from the car's own stops never reaches a task.
+ * or for an EV task where its car stops toward it (`resolveEvChargeStop`), so
+ * energy is sized to that stop and the task is met there.
  */
 export const resolveReachableTargetValue = (
   objective: DeferredObjectiveSettingsEntry,
@@ -143,11 +97,7 @@ export const resolveReachableTargetValue = (
 ): number => {
   if (objective.kind === 'temperature') return objective.targetTemperatureC;
   if (objective.kind === 'energy') return objective.targetEnergyKWh;
-  const level = device?.stateOfCharge?.level;
-  const carChargeLimitPercent = level?.kind === 'known' ? level.carChargeLimitPercent : undefined;
-  return carChargeLimitPercent === undefined
-    ? objective.targetPercent
-    : Math.min(objective.targetPercent, carChargeLimitPercent);
+  return resolveEvChargeStop(device, objective.targetPercent).percent;
 };
 
 /**
@@ -191,7 +141,7 @@ export const resolveObjectiveProgress = (
     thermalDirection: device.thermalDirection,
   });
   if (objective.kind === 'ev_soc') {
-    const progress = resolveEvObjectiveProgress(device);
+    const progress = resolveEvChargeLevel(device);
     if (progress.reasonCode) {
       return {
         remainingUnits: 0,
