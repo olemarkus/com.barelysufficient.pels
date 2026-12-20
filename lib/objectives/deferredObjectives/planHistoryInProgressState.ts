@@ -456,8 +456,20 @@ export const finalizeRecord = (
   nowMs: number,
   reason: GoalEndReason,
 ): ResolvedDeferredObjectivePlanHistoryEntry & RunScope => {
-  const drainedSamples = drainProgressSamples(record.progressSamples);
   const outcome = resolveTaskOutcome(record, reason, hasConfirmedDeadlineIdle(record.deliveryEvidence));
+  return observedHistoryRecord(record, nowMs, outcome);
+};
+
+export function archiveObservedHistoryBeforeUpgrade(
+  record: InProgressRecord, cutoverMs: number,
+): DeferredObjectivePlanHistoryRecord {
+  return toStoredPlanHistoryRecord(observedHistoryRecord(record, cutoverMs, 'recorded_before_upgrade'));
+}
+
+function observedHistoryRecord(
+  record: InProgressRecord, finalizedAtMs: number, outcome: ResolvedDeferredObjectivePlanHistoryEntry['outcome'],
+): ResolvedDeferredObjectivePlanHistoryEntry & RunScope {
+  const drainedSamples = drainProgressSamples(record.progressSamples);
   return {
     id: randomUUID(),
     run: record.run,
@@ -469,7 +481,7 @@ export const finalizeRecord = (
     targetValue: record.targetValue,
     deadlineAtMs: record.deadlineAtMs,
     startedAtMs: record.startedAtMs,
-    finalizedAtMs: nowMs,
+    finalizedAtMs,
     startProgressValue: record.startProgressValue,
     finalProgressValue: record.finalProgressValue,
     progressDirection: record.finalProgressDirection,
@@ -532,7 +544,7 @@ export const finalizeRecord = (
       ? { hourStartBookings: record.hourStartBookings.slice() }
       : {}),
   };
-};
+}
 
 // Keep the run's kind: a device may carry different task kinds over time.
 // Only its display name is joined from current inventory at the API boundary.

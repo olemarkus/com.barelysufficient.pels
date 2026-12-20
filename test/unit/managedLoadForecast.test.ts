@@ -180,6 +180,20 @@ describe('managed load forecast', () => {
       expect(energyOf(split, DEADLINE, deadline)).toBe(0.375);
     });
 
+    it('replaces ordinary demand only while later preparation is booked', () => {
+      const startMs = DEADLINE + HOUR_MS / 4;
+      const endMs = DEADLINE + HOUR_MS / 2;
+      const read = forecastOf(ordinaryForecaster(historyOf({ car: carHistory }), tasksOf(
+        new Map([['car', DEADLINE]]),
+        [{ deviceId: 'car', startMs, endMs, plannedKWh: 1 }],
+      )), devices);
+
+      expect(read.span(DEADLINE, startMs)).toEqual({ drawKW: 8.5, bookedKWh: 0 });
+      expect(read.span(startMs, endMs)).toEqual({ drawKW: 1.5, bookedKWh: 1 });
+      expect(read.span(endMs, DEADLINE + HOUR_MS)).toEqual({ drawKW: 8.5, bookedKWh: 0 });
+      expect(read.span(DEADLINE, DEADLINE + HOUR_MS)).toEqual({ drawKW: 6.75, bookedKWh: 1 });
+    });
+
     it('names the instants a span is cut at, and hands the admission of the same task read with the forecast', () => {
       const admission = [{ startMs: NEXT_HOUR, endMs: NEXT_HOUR + HOUR_MS / 2, admissionPowerKw: 7 }];
       const read = ordinaryForecaster(historyOf({}), tasksOf(new Map([['car', DEADLINE]]), bookings, admission))

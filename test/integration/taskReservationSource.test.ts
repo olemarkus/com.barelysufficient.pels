@@ -25,7 +25,7 @@ import {
 import { committedPriorityReservations, orderDeferredObjectives, withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import type { ScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';
-import { noDeviceExclusion } from '../helpers/deferredObjectiveWiringFixtures';
+import { noDeliveredEnergy, noDeviceExclusion, noStallEvidence } from '../helpers/deferredObjectiveWiringFixtures';
 
 const HOUR_MS = 3_600_000;
 const NOW = Date.parse('2026-11-07T11:00:00Z');
@@ -77,6 +77,9 @@ const reservationReaders = (tasks: DeferredObjectiveActivePlansV2, devices: Obje
   readTrustedObjectiveSettings: () => roster(),
   getChargingPhaseEnvelopes: () => new Map(), getDeferredObjectiveActivePlans: () => tasks,
   getCapacitySettings: () => limits, getThermalDirection: () => 'heating' as const,
+  getPowerTracker: () => ({}), evSmartTaskSettings: () => undefined,
+  getDeliveredEnergyKWh: noDeliveredEnergy, hasObservedTask: () => false, getStallClassification: noStallEvidence,
+  getPriceOptimizationEnabled: () => true,
   resolveDeviceExclusion: noDeviceExclusion,
   getPrioritiesForDevices: createFixturePriorityQuery(devices.map(({ id }, index) => ({ id, priority: index + 1 }))),
 });

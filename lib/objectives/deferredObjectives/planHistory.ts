@@ -44,7 +44,8 @@ import { randomUUID } from 'node:crypto';
 import type { PersistedMeteredDeliveryState } from './planHistoryMeteredState';
 import { captureHourStartBooking } from './planHistoryHourStartBookings';
 import {
-  isSupersededSavedRun, priceDelivery, mergeSavedRun, restoreRecordedRun, toPersistedMeteredDeliveryState,
+  archiveMeteredDeliveryBeforeUpgrade, isSupersededSavedRun, priceDelivery, mergeSavedRun,
+  restoreRecordedRun, toPersistedMeteredDeliveryState,
 } from './planHistoryMeteredRun';
 import { isBudgetOnlyMiss } from './budgetOnlyMiss';
 import { samePreparationOrigin } from './activePlanSignature';
@@ -182,16 +183,28 @@ export class DeferredObjectivePlanHistoryRecorder {
       if (roster.status === 'unavailable') return;
       const goal = roster.settings.objectivesByDeviceId[saved.deviceId];
       const record = goal?.enabled && this.restoreUserRun(saved, goal);
-      if (record) {
-        this.inProgress.set(key, record);
-      } else {
-        // A goal write may have survived a failed history save. Archive only
-        // the checkpoint's own observations, without announcing an ending.
-        const prior = restoreRecordedRun(saved);
-        if (prior) this.storeObservation(finalizeRecord(prior, lastObservedAtMs(prior), 'abandoned'));
+      if (record) this.inProgress.set(key, record);
+      else {
+        this.archiveSavedUserRun(saved, roster);
         this.inProgress.delete(key);
         this.dirty = true;
       }
+    }
+  }
+
+  private archiveSavedUserRun(
+    saved: PersistedMeteredDeliveryState, roster: Extract<DeferredObjectiveRosterRead, { status: 'resolved' }>,
+  ): void {
+    const goal = roster.settings.objectivesByDeviceId[saved.deviceId];
+    const cutoverMs = saved.run || goal?.deadlineAtMs !== saved.deadlineAtMs
+      ? undefined : roster.readImportedHistoryCutover?.(saved.deviceId);
+    const boundary = cutoverMs === undefined ? undefined : archiveMeteredDeliveryBeforeUpgrade(saved, cutoverMs);
+    if (boundary) this.pushRecord(boundary);
+    else {
+      // A goal write may have survived a failed history save. Archive only
+      // the checkpoint's own observations, without announcing an ending.
+      const prior = restoreRecordedRun(saved);
+      if (prior) this.storeObservation(finalizeRecord(prior, lastObservedAtMs(prior), 'abandoned'));
     }
   }
 

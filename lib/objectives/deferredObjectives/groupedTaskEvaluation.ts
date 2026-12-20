@@ -10,18 +10,21 @@ import {
   actionSegments, planningGoalKey, type DeviceAction, type DeviceAllocation,
 } from './deviceCommitment';
 import {
-  buildPreparationOrdinaryLoad, reservationsFromSegments, type CoordinatedDeferredObjective,
+  buildPreparationOrdinaryLoad, reservationsFromSegments, type ContextualDeferredObjective,
+  type CoordinatedDeferredObjective,
 } from './priorityAllocation';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
-import type { TaskEvaluationReaders, TaskEvaluationReport, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
+import type {
+  TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationReport, TaskEvaluationSnapshot,
+} from './taskEvaluationCoordinator';
 import { buildPolicyHorizonInputs } from './taskPricePlanning';
 import {
   resolvePriceHorizonAvailableUpToMs, type DeferredObjectivePriorityReservation,
 } from './policyHorizon';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
-import { captureTaskProgress, taskPermissionsForObjective } from './taskEvaluationProducer';
+import { captureTaskProgress, taskPermissionsForObjective, type TaskProgressReaders } from './taskEvaluationProducer';
 import {
   buildDiagnosticBase, buildKnownEnergyFields, buildWaitingForPlanDiagnostic, resolveProgressEnergy,
   withUnavailableTrajectory, ZERO_ENERGY_RESOLUTION,
@@ -66,7 +69,7 @@ const byIdentity = (a: StoredObjectiveEntry, b: StoredObjectiveEntry): number =>
 };
 
 function needsHeatingRate(
-  goals: readonly StoredObjectiveEntry[], device: ObjectiveDeviceInput | undefined, snapshot: TaskEvaluationSnapshot,
+  goals: readonly StoredObjectiveEntry[], device: ObjectiveDeviceInput | undefined, snapshot: TaskAllocationSnapshot,
 ): boolean {
   if (device?.thermalDirection !== 'heating'
     || !goals.every(({ goalIdentity, kind }) => goalIdentity && kind === 'temperature')) return false;
@@ -89,7 +92,7 @@ function selectLearningGoal(
 
 function selectDeviceGoal(
   preparations: readonly StampedPreparationGoal[], user: StoredObjectiveEntry | undefined,
-  device: ObjectiveDeviceInput | undefined, snapshot: TaskEvaluationSnapshot,
+  device: ObjectiveDeviceInput | undefined, snapshot: TaskAllocationSnapshot,
 ): { objective: StoredObjectiveEntry; grouped?: StoredObjectiveEntry[] } | undefined {
   const { nowMs } = snapshot;
   const active = preparations.filter((goal) => goal.enabled && goal.deadlineAtMs > nowMs);
@@ -112,7 +115,7 @@ function selectDeviceGoal(
 
 /** One rank and one turn for each device. */
 export function collectDeviceGoals(
-  snapshot: TaskEvaluationSnapshot, deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
+  snapshot: TaskAllocationSnapshot, deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
 ): {
   roster: DeferredObjectiveRoster; groups: ReadonlyMap<string, readonly StoredObjectiveEntry[]>;
 } {
@@ -134,6 +137,29 @@ export type ReadyGoal = GroupedPlanningGoal & {
   progress: Extract<AssessedTaskProgress, { reasonCode: null }>;
 };
 
+type ReadyGoalEvidence = Pick<ReadyGoal, 'progress' | 'profileEnergy'> & {
+  task: Pick<ReadyGoal['task'], 'objective' | 'rescuePermissions'>;
+};
+
+function resolveReadyGoal(
+  objective: StoredObjectiveEntry, device: ObjectiveDeviceInput | undefined,
+  progress: AssessedTaskProgress | undefined, profiles: TaskAllocationSnapshot['profiles'],
+): ReadyGoalEvidence | undefined {
+  const { goalIdentity } = objective;
+  if (!goalIdentity || !device || !progress || progress.reasonCode) return undefined;
+  const satisfied = isTaskSatisfied(progress.completion);
+  const profileEnergy = satisfied || progress.remainingUnits <= 0 ? ZERO_ENERGY_RESOLUTION
+    : resolveProgressEnergy(profiles, device, objective, progress.remainingUnits, progress);
+  if (profileEnergy.reasonCode !== null) return undefined;
+  return {
+    task: {
+      objective: { ...objective, goalIdentity },
+      rescuePermissions: satisfied ? NO_TASK_PERMISSIONS : taskPermissionsForObjective(objective),
+    },
+    progress, profileEnergy,
+  };
+}
+
 function assessGoal(
   task: CoordinatedDeferredObjective, objective: StoredObjectiveEntry,
   snapshot: TaskEvaluationSnapshot, readers: TaskEvaluationReaders,
@@ -146,18 +172,14 @@ function assessGoal(
     : withUnavailableTrajectory(base, 'objective_missing_device');
   const evaluation = { ...waiting.evaluation, permissions: NO_TASK_PERMISSIONS };
   const report: GroupedGoalReport = { objective, diagnostic: { ...waiting, evaluation } };
-  const { goalIdentity } = objective;
-  if (!goalIdentity || !device || !progress || progress.reasonCode) return { report };
-  const satisfied = isTaskSatisfied(progress.completion);
-  const profileEnergy = satisfied || progress.remainingUnits <= 0 ? ZERO_ENERGY_RESOLUTION
-    : resolveProgressEnergy(snapshot.profiles, device, objective, progress.remainingUnits, progress);
-  if (profileEnergy.reasonCode !== null) return { report };
+  const evidence = resolveReadyGoal(objective, device, progress, snapshot.profiles);
+  if (!evidence) return { report };
+  const { task: grant, progress: readyProgress, profileEnergy } = evidence;
+  const { goalIdentity } = grant.objective;
   const ready: ReadyGoal = {
-    task: {
-      ...task, objective: { ...objective, goalIdentity }, chargingContinuity: { kind: 'off' },
-      rescuePermissions: satisfied ? NO_TASK_PERMISSIONS : taskPermissionsForObjective(objective),
-    },
-    progress, profileEnergy, direction: progress.progressDirection, historyRunId: run?.historyRunId, base,
+    task: { ...task, ...grant, chargingContinuity: { kind: 'off' } },
+    progress: readyProgress, profileEnergy, direction: readyProgress.progressDirection, historyRunId: run?.historyRunId,
+    base,
   };
   return {
     report: {
@@ -172,7 +194,7 @@ function assessGoal(
   };
 }
 
-function supportsAction(goal: ReadyGoal, action: DeviceAction): boolean {
+function supportsAction(goal: ReadyGoalEvidence, action: DeviceAction): boolean {
   const { objective } = goal.task;
   if (isTaskSatisfied(goal.progress.completion) || action.startMs < objective.goalIdentity.startsAtMs
     || action.endMs > objective.deadlineAtMs) return false;
@@ -182,7 +204,7 @@ function supportsAction(goal: ReadyGoal, action: DeviceAction): boolean {
 }
 
 /** Never pool grants. The active revision already matched the complete canonical roster. */
-function canServe(action: DeviceAction, goals: readonly ReadyGoal[]): boolean {
+function canServe(action: DeviceAction, goals: readonly ReadyGoalEvidence[]): boolean {
   const { sponsor, permissions } = action;
   if (!action.target || !permissions) return false;
   if (sponsor === undefined) return goals.some((goal) => supportsAction(goal, action))
@@ -193,6 +215,29 @@ function canServe(action: DeviceAction, goals: readonly ReadyGoal[]): boolean {
   return grants.budgetExempt === permissions.budgetExempt
     && grants.limitLowerPriority === permissions.limitLowerPriority
     && grants.pauseLowerPriority === permissions.pauseLowerPriority;
+}
+
+function servedGroupActions(allocation: DeviceAllocation, goals: readonly ReadyGoalEvidence[], nowMs: number) {
+  const remaining = allocation.actions.filter((action) => action.endMs > nowMs);
+  const actions = remaining.filter((action) => canServe(action, goals));
+  return { actions, replan: remaining.length !== actions.length };
+}
+
+/** Project the already accepted grouped work without allocating or using the representative goal's status. */
+export function readServedGroupAllocation(
+  task: ContextualDeferredObjective,
+  snapshot: Pick<TaskAllocationSnapshot, 'profiles' | 'nowMs'>,
+  readers: TaskProgressReaders,
+): DeviceAllocation | undefined {
+  const { device, groupedGoals, commitment } = task;
+  if (!device?.control.managed || !groupedGoals || commitment.kind !== 'accepted') return undefined;
+  const goals = groupedGoals.map((objective) => resolveReadyGoal(
+    objective, device, captureTaskProgress({ ...task, objective }, readers), snapshot.profiles,
+  ));
+  if (!goals.every((goal) => goal !== undefined)) return undefined;
+  const { authority } = commitment;
+  const { context, goals: keys, optimality } = authority;
+  return { context, goals: keys, optimality, actions: servedGroupActions(authority, goals, snapshot.nowMs).actions };
 }
 
 function readCurrentAction(
@@ -287,13 +332,12 @@ export function evaluateGroupedTask(
   const selected = selectGroupPlan(task, goals, snapshot, readers, reservations, lane);
   if (selected.kind === 'waiting') return waiting(selected.reason);
   const { plan, fresh, pricedUntil } = selected;
-  const remaining = plan.actions.filter((action) => action.endMs > nowMs);
-  const actions = remaining.filter((action) => canServe(action, goals));
+  const { actions, replan } = servedGroupActions(plan, goals, nowMs);
   const allocation = { context, goals: plan.goals, actions, optimality: plan.optimality };
   const currentAction = lane === 'fresh' || lane === 'serve'
     ? readCurrentAction(actions, goals, nowMs) : undefined;
   return projectDeviceGoals({
     goals, task, nowMs, allocation, currentAction, fresh, pricedUntil, scheduled: lane === 'fresh',
-    replan: remaining.length !== actions.length,
+    replan,
   });
 }

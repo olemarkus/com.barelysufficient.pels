@@ -4,6 +4,7 @@ import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuard
 import { createJsonRowAccess, sameJson, type RetainedJsonRow } from '../../store/jsonRowTable';
 import type { UserdataDatabase } from '../../store/userdataDatabase';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
+import { goalRunFor } from './goalRun';
 import { isSameGoalObligation, type StoredObjectiveEntry } from './goalIdentity';
 import {
   normalizeStoredObjectiveEntry, type DeferredObjectiveRosterRead, type ObjectiveForDeviceRead,
@@ -150,6 +151,15 @@ function carriedImportFor(previous: UserGoalRead, entry: StoredObjectiveEntry): 
   return original && matchesImportObligation(original, entry) ? original : undefined;
 }
 
+function readImportedHistoryCutover(row: UserGoalRecord | undefined): number | undefined {
+  if (!row) return undefined;
+  const original = 'kind' in row ? row.carriedImport : row;
+  if (original?.receipt.kind !== 'migration' || !original.entry.enabled) return undefined;
+  const run = goalRunFor(row.entry);
+  return run && run.historyRunId === goalRunFor(original.entry)?.historyRunId
+    ? original.receipt.firstImportedAtMs : undefined;
+}
+
 const TABLE = 'user_goals';
 
 export function userGoalTableExists(db: UserdataDatabase): boolean {
@@ -196,11 +206,15 @@ export function createUserGoalStore(db: UserdataDatabase) {
     readRoster: () => {
       const roster = readAll();
       if (roster.kind === 'unavailable') return { status: 'unavailable' };
-      return { status: 'resolved', settings: {
-        objectivesByDeviceId: Object.fromEntries(
-          [...roster.byDeviceId].map(([deviceId, row]) => [deviceId, row.entry]),
-        ),
-      } };
+      return {
+        status: 'resolved',
+        settings: {
+          objectivesByDeviceId: Object.fromEntries(
+            [...roster.byDeviceId].map(([deviceId, row]) => [deviceId, row.entry]),
+          ),
+        },
+        readImportedHistoryCutover: (deviceId) => readImportedHistoryCutover(roster.byDeviceId.get(deviceId)),
+      };
     },
     compareWrite: (deviceId, expected, requested) => {
       const entry = parseUserGoalEntry(requested);

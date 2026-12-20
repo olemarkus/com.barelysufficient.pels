@@ -55,9 +55,7 @@ import {
 } from './homeyEnergyMeter.ts';
 import { renderPowerReadingsBanner } from './powerReadingsBanner.ts';
 import { DEFAULT_CAPACITY_PERIOD_MINUTES } from '../../../shared-domain/src/settings/capacityPeriod.ts';
-import type {
-  CapacityScalarSettings,
-} from '../../../contracts/src/capacitySettings.ts';
+import type { CapacityScalarSettings } from '../../../contracts/src/capacitySettings.ts';
 import {
   resolveSimulationBannerContent,
   type SimulationBannerScope,
@@ -76,6 +74,7 @@ import {
   resolveSavedMainFuse,
   writeCapacityCommand,
   type CapacitySettingsCommand,
+  type CurrentCapacitySettings,
 } from './capacitySettingsPersistence.ts';
 import { refreshPlanSurface } from './planSurfaceRefresh.ts';
 import { FOLLOW_MONTH_PEAK_SAVE_FAILED_TOAST, followMonthPeakSavedToast } from './homeLimitsCopy.ts';
@@ -261,9 +260,19 @@ const syncSimulationModeControl = (dryRun: boolean): void => {
   if (settingsSimulationModeInput) settingsSimulationModeInput.selected = dryRun;
 };
 
-const syncOwnedControls = (scalars: CapacityScalarSettings, tariff?: SettingsUiPowerPayload['capacityTariff']) => {
+const hasUnchangedGridDraft = (scalars: CapacityScalarSettings): boolean => (
+  scalars.gridImportLimitKw === lastGoodCapacityScalars.gridImportLimitKw && isGridImportLimitIncomplete()
+);
+
+const syncLoadedLimits = (
+  current: CurrentCapacitySettings, scalars: CapacityScalarSettings, tariff?: SettingsUiPowerPayload['capacityTariff'],
+): void => {
+  const preserveGridDraft = hasUnchangedGridDraft(scalars);
+  if (!preserveGridDraft && settingsGridImportLimitInput && isValidGridImportLimitKw(current.gridImportLimitKw)) {
+    settingsGridImportLimitInput.value = String(current.gridImportLimitKw);
+  }
   syncCapacityTariffReadout(tariff);
-  syncCapacityLimitControls(scalars);
+  syncCapacityLimitControls(scalars, preserveGridDraft);
   syncSimulationModeControl(scalars.dryRun);
 };
 
@@ -289,10 +298,28 @@ const resolveCapacitySettingsCommand = (
     gridImportCeiling: resolveGridImportCeiling(command.gridImportLimitKw, readSavedMainFuse()),
   };
   if (command.kind === 'margin') return { ...stored, marginKw: command.marginKw };
+  if (command.kind === 'peak-target') return { ...stored, limitKw: command.limitKw, marginKw: command.marginKw };
   if (command.kind === 'period') return { ...stored, periodMinutes: command.periodMinutes };
   if (command.kind === 'follow-month-peak') return { ...stored, followMonthPeak: command.followMonthPeak };
   if (command.kind === 'capacity-enabled') return { ...stored, capacityEnabled: command.capacityEnabled };
   return { ...stored, dryRun: command.dryRun };
+};
+
+const publishCapacitySave = (command: CapacitySettingsCommand): void => {
+  const committed = resolveCapacitySettingsCommand(lastGoodCapacityScalars, command);
+  const preserveGridDraft = command.kind !== 'grid-import-limit' && hasUnchangedGridDraft(committed);
+  const dryRunChanged = state.dryRun !== committed.dryRun;
+  commitCapacityScalars(committed);
+  if (command.kind === 'main-fuse' || command.kind === 'limits') publishSetupMainFuse(command.mainFuse);
+  if (command.kind === 'simulation') syncSimulationModeControl(committed.dryRun);
+  else if (command.kind !== 'main-fuse') {
+    const confirmed = command.kind === 'limits' || command.kind === 'peak-target' ? true : lastHardCapConfigured;
+    if (confirmed !== undefined) publishHardCapRead(confirmed, committed);
+    syncCapacityLimitControls(committed, preserveGridDraft);
+  }
+  syncDryRunBannerVisibility();
+  syncSettingsHubChips();
+  if (dryRunChanged) refreshPlanSurface();
 };
 
 type CapacityPowerRead =
@@ -440,10 +467,7 @@ export const loadCapacitySettings = async () => {
     || generation < capacitySettingsAppliedGeneration
     || mutationRevision !== capacitySettingsMutationRevision) return;
   capacitySettingsAppliedGeneration = generation;
-  if (settingsGridImportLimitInput && isValidGridImportLimitKw(current.gridImportLimitKw)) {
-    settingsGridImportLimitInput.value = String(current.gridImportLimitKw);
-  }
-  syncOwnedControls(resolved, powerRead.state === 'resolved' ? powerRead.payload.capacityTariff : undefined);
+  syncLoadedLimits(current, resolved, powerRead.state === 'resolved' ? powerRead.payload.capacityTariff : undefined);
   syncAcceptedMainFuse(current);
   publishLimitUsagePower(powerRead.state === 'resolved' ? powerRead.payload : null);
   // Meter selection is independently persisted. A power-source save may fence
@@ -489,8 +513,9 @@ const reconcileAfterFailedCapacitySave = async (): Promise<void> => {
   const after = await readCurrentCapacitySettings().catch(() => null);
   if (after !== null) {
     const effective = resolveCapacityScalars(after, lastGoodCapacityScalars);
+    const preserveGridDraft = hasUnchangedGridDraft(effective);
     commitCapacityScalars(effective);
-    syncPowerLimitSwitches(effective);
+    syncPowerLimitSwitches(effective, preserveGridDraft);
     syncDryRunBannerVisibility();
     syncSettingsHubChips();
   }
@@ -522,6 +547,10 @@ const saveCapacitySettingsCommand = async (
     ? await readCapacityBeforePeriodSave(command.periodMinutes) : lastGoodCapacityScalars);
   const resolved = resolveCapacitySettingsCommand(stored, command);
   validatePowerLimitSettings(resolved);
+  if (command.kind === 'peak-target' || command.kind === 'margin') {
+    const checked = { ...resolved, mainFuse: readSavedMainFuse() };
+    if (!await allowLimitsSave(checked, stored, hasUnchangedGridDraft(stored))) return;
+  }
 
   capacitySettingsSavesInFlight += 1;
   try {
@@ -542,26 +571,7 @@ const saveCapacitySettingsCommand = async (
   // realtime settings refresh may have established newer values for the other
   // fields while these writes were in flight; merge into that latest trusted
   // snapshot rather than restoring the pre-write read.
-  const committed = resolveCapacitySettingsCommand(lastGoodCapacityScalars, command);
-  const dryRunChanged = state.dryRun !== committed.dryRun;
-  commitCapacityScalars(committed);
-  if (command.kind === 'limits') {
-    publishSetupMainFuse(command.mainFuse);
-    publishHardCapRead(true, committed);
-    syncCapacityLimitControls(committed);
-  } else if (command.kind === 'main-fuse') {
-    publishSetupMainFuse(command.mainFuse);
-  } else if (command.kind !== 'simulation') {
-    if (lastHardCapConfigured !== undefined) publishHardCapRead(lastHardCapConfigured, committed);
-    syncCapacityLimitControls(committed);
-  } else {
-    syncSimulationModeControl(committed.dryRun);
-  }
-  syncDryRunBannerVisibility();
-  syncSettingsHubChips();
-  // Refresh house-level framing after the save. The settings event router
-  // invalidates and refetches producer-owned device statuses.
-  if (dryRunChanged) refreshPlanSurface();
+  publishCapacitySave(command);
   await showToast(successMessage, 'ok');
 };
 
@@ -570,7 +580,8 @@ let limitsSaveQueue: Promise<void> = Promise.resolve();
 // Each save of the block waits for the one before it, so their writes never interleave.
 const queueCapacitySave = (command: CapacitySettingsCommand, successMessage: string): Promise<void> => {
   const previous = limitsSaveQueue;
-  const save = trackSetupSave(command.kind, () => previous.then(
+  const setupKey = command.kind === 'margin' || command.kind === 'limits' ? 'peak-target' : command.kind;
+  const save = trackSetupSave(setupKey, () => previous.then(
     () => saveCapacitySettingsCommand(command, successMessage),
   ));
   limitsSaveQueue = save.catch(() => undefined);
@@ -605,14 +616,9 @@ export const autoSaveSettingsLimits = async (): Promise<void> => {
   }
 };
 
-// The field commands whose value the owner typed, rather than picked with a switch or select.
-const TYPED_FIELD_SAVES: ReadonlySet<CapacitySettingsCommand['kind']> = new Set(['margin', 'grid-import-limit']);
-
 /**
- * A save of one field of the block, queued behind any form save. It writes only
- * that field, so it never records the built-in peak demand target as the
- * owner's, as a form save does (`writeLimitsSettings`): one-tap setup actions
- * and the Limits controls that save alone (`limitsControlSaves.ts`).
+ * Queue a scoped Limits command behind earlier writes. The peak target command
+ * records an explicit choice and shares validation with the other saves.
  */
 export const saveCapacityFieldCommand = async (
   command: Exclude<CapacitySettingsCommand, { kind: 'limits' | 'simulation' }>,
@@ -623,8 +629,10 @@ export const saveCapacityFieldCommand = async (
   } catch (error) {
     // A typed field keeps its value for correction, as a form save leaves it;
     // only the switches go back to the posture in force.
-    if (TYPED_FIELD_SAVES.has(command.kind)) syncPowerLimitSwitches(lastGoodCapacityScalars);
-    else syncCapacityLimitControls(lastGoodCapacityScalars);
+    const gridSave = command.kind === 'grid-import-limit';
+    if (gridSave || command.kind === 'margin' || command.kind === 'peak-target') {
+      syncPowerLimitSwitches(lastGoodCapacityScalars, !gridSave && isGridImportLimitIncomplete());
+    } else syncCapacityLimitControls(lastGoodCapacityScalars);
     throw error;
   }
 };

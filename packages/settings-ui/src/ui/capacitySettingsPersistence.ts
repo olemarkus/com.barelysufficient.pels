@@ -115,6 +115,26 @@ const resolveSavedFollowMonthPeak = (current: CurrentCapacitySettings, fallback:
   return read.state === 'resolved' ? read.value : fallback.followMonthPeak;
 };
 
+/** Write the pair in an order that keeps the intermediate threshold valid. */
+const writePeakDemandSettings = async (
+  current: CurrentCapacitySettings, stored: CapacityScalarSettings, next: CapacityScalarSettings,
+): Promise<void> => {
+  const target = { key: CAPACITY_LIMIT_KW, old: current.limit, value: next.limitKw, name: 'Peak demand target' };
+  const margin = { key: CAPACITY_MARGIN_KW, old: current.margin, value: next.marginKw, name: 'Safety margin' };
+  // When the margin stays the same or rises, the new target can take the old
+  // margin. When it drops, the old target can take the new margin.
+  const [first, second] = next.marginKw >= stored.marginKw ? [target, margin] : [margin, target];
+  const firstChanged = first.old !== first.value;
+  if (firstChanged) await setSetting(first.key, first.value);
+  if (second.old === second.value) return;
+  try {
+    await setSetting(second.key, second.value);
+  } catch (error) {
+    if (!firstChanged) throw error;
+    throw new Error(`${first.name} was saved. ${second.name} could not be saved. Try again.`, { cause: error });
+  }
+};
+
 // Within one save, thresholds land before any switch moves, and a switch turns
 // on before the other turns off: a save that moves both never passes through a
 // moment with neither limit in force, and a failed threshold write moves no
@@ -131,8 +151,7 @@ export const writeLimitsSettings = async (
   if (next.gridImportLimitKw !== null) {
     pushSettingWriteIfChanged(values, GRID_IMPORT_LIMIT_KW, current.gridImportLimitKw, next.gridImportLimitKw);
   }
-  pushSettingWriteIfChanged(values, CAPACITY_LIMIT_KW, current.limit, next.limitKw);
-  pushSettingWriteIfChanged(values, CAPACITY_MARGIN_KW, current.margin, next.marginKw);
+  values.push(writePeakDemandSettings(current, stored, next));
   // A tariff resolves the averaging period in the runtime. Unrelated limits
   // edits must not overwrite the owner's normal averaging choice.
   if (!next.capacityTariff) {
@@ -232,6 +251,7 @@ export type CapacitySettingsCommand =
   | { kind: 'main-fuse'; mainFuse: MainFuse }
   | { kind: 'grid-import-limit'; gridImportLimitKw: number | null }
   | { kind: 'margin'; marginKw: number }
+  | { kind: 'peak-target'; limitKw: number; marginKw: number }
   | { kind: 'simulation'; dryRun: boolean }
   | { kind: 'period'; periodMinutes: 15 | 60 }
   | { kind: 'follow-month-peak'; followMonthPeak: boolean }
@@ -247,6 +267,7 @@ export const writeCapacityCommand = async (
   else if (command.kind === 'main-fuse') await writeMainFuseSettings(current, command.mainFuse);
   else if (command.kind === 'grid-import-limit') await writeGridImportLimitSettings(current, stored, resolved);
   else if (command.kind === 'margin') await writeCapacityMarginSetting(current, resolved.marginKw);
+  else if (command.kind === 'peak-target') await writePeakDemandSettings(current, stored, resolved);
   else if (command.kind === 'period') await writeCapacityPeriodSetting(current, resolved.periodMinutes);
   else if (command.kind === 'capacity-enabled') await writeCapacityEnabledSetting(stored, command.capacityEnabled);
   else if (command.kind === 'follow-month-peak') await writeFollowMonthPeakSetting(stored, resolved.followMonthPeak);

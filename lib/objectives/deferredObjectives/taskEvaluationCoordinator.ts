@@ -89,25 +89,29 @@ const holdsHigherPriorityLoad = (
   reservations: readonly DeferredObjectivePriorityReservation[],
 ): boolean => reservations.length > 0 || task.higherPriorityUnbookedPowerKw > 0;
 
-// What one evaluation cycle observed, shared by every task evaluated in it.
-export type TaskEvaluationSnapshot = {
-  priceBasis: TaskPriceBasis;
+/** The shared facts used to order goals and validate their committed actions. */
+export type TaskAllocationSnapshot = {
   operatingGeneration?: number;
   nativePriceRevision?: string;
   allocationRoster: TaskAllocationRosterSnapshot;
   nowMs: number;
-  timeZone: string;
   devices: ObjectiveDeviceInput[];
   settings: DeferredObjectiveRoster;
   preparationGoals?: ReadonlyMap<string, readonly StampedPreparationGoal[]>;
   profiles: ObjectiveProfiles;
-  budgetOverlays: readonly BudgetOverlay[];
-  tariffBackground?: TariffBackgroundForecast;
-  priceOptimizationEnabled: boolean;
   activePlans: RecordedDevicePlans;
   // Configured limits and the active month-end override used by the policy
   // horizon and reservation ledger.
   powerLimits: ScheduledPowerLimits;
+};
+
+// What one evaluation cycle observed, shared by every task evaluated in it.
+export type TaskEvaluationSnapshot = TaskAllocationSnapshot & {
+  priceBasis: TaskPriceBasis;
+  timeZone: string;
+  budgetOverlays: readonly BudgetOverlay[];
+  tariffBackground?: TariffBackgroundForecast;
+  priceOptimizationEnabled: boolean;
   // Whether the home has solar production; see `DeferredObjectivePolicyHorizonInputs`.
   hasSolarProduction: boolean;
 };
@@ -263,9 +267,9 @@ const accountHigherPriorityTask = (
   };
 };
 
-const orderTasksForEvaluation = (
-  snapshot: TaskEvaluationSnapshot,
-  readers: TaskEvaluationReaders,
+export const orderTasksForEvaluation = (
+  snapshot: TaskAllocationSnapshot,
+  readers: Pick<TaskEvaluationReaders, 'getPrioritiesForDevices' | 'resolveDeviceExclusion'>,
   deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
 ): ContextualDeferredObjective[] => {
   const isDeviceExcluded = buildObjectiveDeviceExclusionPredicate(readers.resolveDeviceExclusion);

@@ -93,9 +93,12 @@ export const withDeadlineRecovery = (
   };
 };
 
+export type TaskProgressReaders = Pick<TaskEvaluationReaders,
+  'getDeliveredEnergyKWh' | 'hasObservedTask' | 'getStallClassification'>;
+
 export const captureTaskProgress = (
-  task: CoordinatedDeferredObjective,
-  readers: TaskEvaluationReaders,
+  task: Pick<CoordinatedDeferredObjective, 'device' | 'deviceId' | 'objective'>,
+  readers: TaskProgressReaders,
 ): AssessedTaskProgress | undefined => {
   const { device, deviceId, objective } = task;
   if (!device || !Number.isFinite(objective.deadlineAtMs) || objective.deadlineAtMs <= 0) return undefined;

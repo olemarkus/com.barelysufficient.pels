@@ -110,8 +110,7 @@ type GoalSubmission = GoalDevice & {
   intent: 'fresh' | 'submit' | 'deadline';
 };
 
-/** Fresh and submitted goals carry the full desired permission set. Deadline
- * commands change only supplied grants and keep an omitted departure choice. */
+/** Deadline commands change only supplied grants and retain the standing choices of a continuing goal. */
 function resolveSubmission(
   { intent, entry }: GoalSubmission, previous: StoredObjectiveEntry | undefined,
   standing: DeferredObjectiveRescuePermissions | undefined,
@@ -119,6 +118,11 @@ function resolveSubmission(
   if (intent !== 'deadline') return entry;
   const rescue = entry.rescue ? applyTaskPermissionChanges(standing, entry.rescue) : standing;
   const goal = rescue ? { ...entry, rescue } : entry;
+  // Keep the run that already delivered energy when a Flow adjusts its target.
+  if (goal.kind === 'energy' && previous?.kind === 'energy' && goal.deadlineAtMs === previous.deadlineAtMs
+    && goal.scheduleSource === undefined && previous.scheduleSource !== undefined) {
+    return { ...goal, scheduleSource: previous.scheduleSource };
+  }
   if (goal.kind !== 'ev_soc' || previous?.kind !== 'ev_soc'
     || goal.departureMode !== undefined || previous.departureMode === undefined) return goal;
   return { ...goal, departureMode: previous.departureMode };

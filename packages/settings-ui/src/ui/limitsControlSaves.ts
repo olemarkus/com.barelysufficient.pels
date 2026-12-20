@@ -8,19 +8,20 @@ import { readMainFuseForm, readSavedMainFuse } from './mainFuseControls.ts';
 import {
   isGridImportLimitIncomplete,
   readCapacityMarginForm,
+  readCapacityTargetForm,
   readGridImportLimitForm,
+  readPowerLimitFormView,
   refreshPowerLimitControls,
-  validatePowerLimitSettings,
 } from './powerLimitControls.ts';
 import { showToastError } from './toast.ts';
 
 /**
  * The Limits controls that save their own setting alone: Main fuse, the Grid
  * import limit switch and field, the Peak demand target switch and the safety
- * margin. None of them answers the peak demand target question setup asks
- * (`Keep` / `Change target`), so none may record the built-in target as the
- * owner's, as a save of the whole form does. Each still asks before a limit it
- * lowers goes below the home's usage (`allowLimitsSave`).
+ * margin. A margin correction can also save an edited peak demand target.
+ * An untouched built-in target still needs an answer to setup's `Keep` /
+ * `Change target` question. Each save asks before lowering a limit below the
+ * home's usage (`allowLimitsSave`).
  */
 
 const LIMITS_SAVED = 'Limits & safety saved.';
@@ -66,16 +67,21 @@ export const autoSaveCapacityEnabled = async (): Promise<void> => {
   }
 };
 
-export const autoSaveCapacityMargin = async (): Promise<void> => {
+const savePeakDemandFields = async (changed: 'target' | 'margin'): Promise<void> => {
   try {
-    const marginKw = readCapacityMarginForm();
     const stored = readAcceptedCapacityScalars();
-    // A margin the target cannot take is refused here, before the save, so the
-    // field keeps what the owner typed beside the alert naming why.
-    validatePowerLimitSettings({ ...stored, marginKw });
-    if (!(await allowLimitsSave({ ...stored, marginKw, mainFuse: readSavedMainFuse() }, stored))) return;
-    await saveCapacityFieldCommand({ kind: 'margin', marginKw }, LIMITS_SAVED);
+    const form = readPowerLimitFormView();
+    const saveTarget = changed === 'target' || (form?.capacityEnabled === true
+      && form.limitKw !== null && form.limitKw !== stored.limitKw);
+    const limitKw = saveTarget ? readCapacityTargetForm() : stored.limitKw;
+    const marginKw = readCapacityMarginForm();
+    await saveCapacityFieldCommand(
+      saveTarget ? { kind: 'peak-target', limitKw, marginKw } : { kind: 'margin', marginKw }, LIMITS_SAVED,
+    );
   } catch (error) {
-    await reportFailedSave(error, 'Failed to save the safety margin', 'autoSaveCapacityMargin');
+    await reportFailedSave(error, 'Failed to save peak demand settings', 'savePeakDemandFields');
   }
 };
+
+export const autoSaveCapacityTarget = (): Promise<void> => savePeakDemandFields('target');
+export const autoSaveCapacityMargin = (): Promise<void> => savePeakDemandFields('margin');

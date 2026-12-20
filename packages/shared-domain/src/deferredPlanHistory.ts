@@ -155,6 +155,7 @@ const OUTCOME_LABELS: Record<DeferredObjectivePlanOutcome, string> = {
   device_idle: 'Device idle',
   abandoned: 'Abandoned',
   replaced: 'Replaced',
+  recorded_before_upgrade: 'Recorded before upgrade',
   unknown: 'Unknown',
 };
 
@@ -164,6 +165,7 @@ const OUTCOME_TONES: Record<DeferredObjectivePlanOutcome, DeferredPlanHistoryChi
   device_idle: 'muted',
   abandoned: 'muted',
   replaced: 'muted',
+  recorded_before_upgrade: 'muted',
   unknown: 'muted',
 };
 
@@ -285,7 +287,7 @@ export const formatMissStreakAggregateLine = (
   if (entries.length < 2) return null;
   const recent: Array<Pick<DeferredObjectivePlanHistoryEntry, 'outcome'>> = [];
   for (const entry of entries) {
-    if (entry.deviceId !== deviceId) continue;
+    if (entry.deviceId !== deviceId || entry.outcome === 'recorded_before_upgrade') continue;
     recent.push(entry);
     if (recent.length >= MISS_STREAK_WINDOW) break;
   }

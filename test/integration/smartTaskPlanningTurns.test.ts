@@ -10,7 +10,8 @@ import { createActivePlanStore, createActivePlanPersistence } from '../../lib/ob
 import { planningGoalKey, resolveDeviceCommitment } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
-import { taskReaderDefaults } from '../helpers/taskEvaluationDefaults';
+import { taskReaderDefaults, taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
+import { ObjectiveTaskReservationSource } from '../../lib/objectives/deferredObjectives/taskReservationSource';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -122,7 +123,7 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
     return reports;
   };
   return {
-    devices, settings, recorder, evaluate, tick, powerTracker, preparationGoals, budgetOverlays, readers,
+    devices, settings, recorder, evaluate, tick, powerTracker, preparationGoals, budgetOverlays, readers, roster,
     prefix: (at: number, id: string) => resolveCandidatePrefix(snapshotAt(at), readers, id),
     priceReadCount: () => priceReads,
     setPowerLimits: (limits: ScheduledPowerLimits) => { powerLimits = limits; },
@@ -250,6 +251,84 @@ describe('bounded smart-task planning turns', () => {
     expect(prefix.reservations.filter((claim) => !claim.admissionOnly)).toMatchObject([
       { plannedKWh: 6, exemptFromBudget: true }, { plannedKWh: 1, exemptFromBudget: false },
     ]);
+  });
+
+  it.each([true, false])('serves jointly booked battery reservations with an earlier user deadline (%s)', (userFirst) => {
+    const home = createGroupedHarness();
+    const { id, now, deadlineAtMs, prepare, user } = home;
+    const userDeadline = userFirst ? deadlineAtMs : deadlineAtMs + HOUR_MS;
+    const preparationDeadline = userFirst ? deadlineAtMs + HOUR_MS : deadlineAtMs;
+    const prefixId = 'load-2';
+    home.devices[1] = { ...home.devices[0]!, id: prefixId, name: prefixId, currentTemperature: 20 };
+    delete home.settings.objectivesByDeviceId[prefixId];
+    home.powerTracker.objectiveProfiles![prefixId] = home.powerTracker.objectiveProfiles![id]!;
+    home.readers.getPrioritiesForDevices = createFixturePriorityQuery([{ id: prefixId, priority: 1 }, { id, priority: 2 }]);
+    home.settings.objectivesByDeviceId[id] = { ...user, deadlineAtMs: userDeadline };
+    home.preparationGoals.set(id, [{
+      ...prepare, deadlineAtMs: preparationDeadline,
+      preparation: { ...prepare.preparation, atMs: preparationDeadline },
+      goalIdentity: { ...prepare.goalIdentity, startsAtMs: userFirst ? userDeadline : now },
+    }]);
+    home.preparationGoals.set(prefixId, [{
+      ...prepare, targetTemperatureC: 21, goalIdentity: { ...prepare.goalIdentity, id: 'prefix' },
+    }]);
+
+    home.tick(now);
+    const atMs = now + 30_000;
+    home.tick(atMs);
+    const plans = home.recorder.getPlanningSnapshot();
+    const allocation = plans.plansByDeviceId[id]?.authority;
+    expect(allocation?.goals).toHaveLength(2);
+    expect(allocation?.context.roster.map(({ deviceId }) => deviceId)).toEqual([prefixId, id]);
+    expect(plans.plansByDeviceId[prefixId]?.authority?.goals).toHaveLength(1);
+    const committed = commitments.actionSegments(allocation!);
+    const selected = committed.filter(({ startMs }) => startMs < userDeadline);
+    expect(selected.length).toBeGreaterThan(0);
+    if (userFirst) expect(selected.length).toBeLessThan(committed.length);
+
+    const reader = new ObjectiveTaskReservationSource({
+      ...taskSourceDefaults,
+      ...home.readers,
+      readTrustedObjectiveSettings: () => home.settings,
+      readPreparationGoals: () => home.preparationGoals,
+      state: { allocationRoster: home.roster },
+      getCapacitySettings: () => capacityOnlyPowerLimits(20),
+      getDeferredObjectiveActivePlans: () => plans,
+      getPowerTracker: () => home.powerTracker,
+      getPriceOptimizationEnabled: () => true,
+      evSmartTaskSettings: () => undefined,
+      getThermalDirection: () => 'heating',
+      getChargingPhaseEnvelopes: () => new Map(),
+    }, () => home.devices, (device) => ({ ...device, expectedPowerSource: 'manual' }));
+
+    const read = reader.read(atMs, new Set([id, prefixId]));
+    expect(read).toEqual({
+      kind: 'ready',
+      taskDeadlineMsByDeviceId: new Map([[id, userDeadline]]),
+      energy: committed.map(({ startMs, endMs, plannedKWh }) => ({ deviceId: id, startMs, endMs, plannedKWh })),
+      admission: committed.map(({ startMs, endMs, plannedAdmissionPowerKw }) => ({
+        startMs, endMs, admissionPowerKw: plannedAdmissionPowerKw,
+      })),
+    });
+
+    if (userFirst) {
+      home.devices[0] = { ...home.devices[0]!, currentTemperature: user.targetTemperatureC };
+      const later = reader.read(atMs + 1_000, new Set([id, prefixId]));
+      expect(later).toMatchObject({
+        kind: 'ready',
+        energy: committed.filter(({ startMs }) => startMs >= userDeadline)
+          .map(({ startMs, endMs, plannedKWh }) => ({ deviceId: id, startMs, endMs, plannedKWh })),
+      });
+      home.devices[0] = { ...home.devices[0]!, currentTemperature: undefined };
+      expect(reader.read(atMs + 1_000, new Set([id, prefixId]))).toEqual({ kind: 'waiting' });
+    }
+
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 25 };
+    expect(reader.read(atMs + 1_000, new Set([id, prefixId]))).toEqual({
+      kind: 'ready',
+      taskDeadlineMsByDeviceId: new Map([[id, userDeadline]]),
+      energy: [], admission: [],
+    });
   });
 
   it('proves a 36-hour thermal plan with one user grant and four preparation deadlines in one solve', () => {

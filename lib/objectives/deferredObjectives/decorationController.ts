@@ -345,11 +345,11 @@ export class DeferredObjectiveDecorationController {
   ): number {
     if (!inputs) return Infinity;
     let earliest = Infinity;
-    const { preparation: goals, activePlans, nowMs } = inputs;
+    const { preparationGoals, activePlans, nowMs } = inputs;
     for (const [deviceId, { claimEndsAtMs }] of preparation) {
       const target = claimedPreparationTarget(decisions.get(deviceId));
       if (!target || claimEndsAtMs === undefined) continue;
-      const task = findPreparedGoal(goals?.get(deviceId), target, nowMs);
+      const task = findPreparedGoal(preparationGoals?.get(deviceId), target, nowMs);
       if (!task?.preparation || !this.source.isCurrentPreparation(task.preparation)) continue;
       const plan = activePlans.plansByDeviceId[deviceId];
       const endsAtMs = Math.min(claimEndsAtMs, task.deadlineAtMs);

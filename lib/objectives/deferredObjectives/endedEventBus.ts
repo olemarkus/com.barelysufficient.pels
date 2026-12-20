@@ -66,6 +66,7 @@ export const toPublicOutcome = (
     case 'device_idle': return 'device_idle';
     case 'abandoned': return 'abandoned';
     case 'replaced':
+    case 'recorded_before_upgrade':
     case 'unknown':
       return null;
     default: {

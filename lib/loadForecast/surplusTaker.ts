@@ -1,6 +1,5 @@
 import type { DeviceHourlyEnergySource, LearnedDayEnergy } from '../ports/deviceHourlyEnergy';
 import type { SurplusOnlyLoad, SurplusTaker } from '../ports/managedLoadForecast';
-import type { TaskEnergyReservation } from '../ports/taskReservations';
 import { counted, HOUR_MS, nextHourStart, type ForecastDevice } from './forecastDevice';
 import { reservationEnergy } from './taskBookings';
 
@@ -37,8 +36,6 @@ export class ForecastSurplusTaker implements SurplusTaker {
     private readonly device: ForecastDevice,
     private readonly load: SurplusOnlyLoad,
     private readonly nowMs: number,
-    /** The device's own Smart task bookings. */
-    private readonly bookings: readonly TaskEnergyReservation[],
     private readonly calendar: Pick<DeviceHourlyEnergySource, 'dayStartAt'>,
   ) {
     this.deviceId = device.id;
@@ -74,7 +71,7 @@ export class ForecastSurplusTaker implements SurplusTaker {
     const { device, nowMs } = this;
     const nextHourMs = nextHourStart(nowMs);
     const restOfHourKWh = device.measuredKW * counted(device, nowMs, nextHourMs) * ((nextHourMs - nowMs) / HOUR_MS);
-    const energyKWh = Math.max(0, chargeKWh - restOfHourKWh - reservationEnergy(this.bookings, nowMs, Infinity));
+    const energyKWh = Math.max(0, chargeKWh - restOfHourKWh - reservationEnergy(device.bookings, nowMs, Infinity));
     return { keyAt: () => 0, energyKWh: () => energyKWh };
   }
 
@@ -88,7 +85,7 @@ export class ForecastSurplusTaker implements SurplusTaker {
       keyAt: (atMs) => calendar.dayStartAt(atMs),
       energyKWh: (dayStartMs) => {
         const nextDayStartMs = calendar.dayStartAt(dayStartMs + NEXT_DAY_PROBE_MS);
-        const bookedKWh = reservationEnergy(this.bookings, Math.max(dayStartMs, hourStartMs), nextDayStartMs);
+        const bookedKWh = reservationEnergy(device.bookings, Math.max(dayStartMs, hourStartMs), nextDayStartMs);
         const drawnKWh = dayStartMs === todayStartMs ? day.todayKWh + thisHourKWh : 0;
         return Math.max(0, day.meanKWh - drawnKWh - bookedKWh);
       },

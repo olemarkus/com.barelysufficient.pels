@@ -8,11 +8,13 @@ export type DeferredObjectivePlanOutcome =
   | 'device_idle'
   | 'abandoned'
   | 'replaced'
+  | 'recorded_before_upgrade'
   | 'unknown';
 
-/** Terminal outcomes written by the current recorder. `unknown` remains only
- * as a legacy-read value and normalizes to `abandoned`. */
-export type DeferredObjectivePlanTerminalOutcome = Exclude<DeferredObjectivePlanOutcome, 'unknown'>;
+/** How a task ended. Upgrade archives and legacy unknown observations carry no ending. */
+export type DeferredObjectivePlanTerminalOutcome = Exclude<
+  DeferredObjectivePlanOutcome, 'unknown' | 'recorded_before_upgrade'
+>;
 
 // Why a 'met' run was marked done. Absent on the default "reached target"
 // path so legacy entries (and the overwhelming majority of clean met runs)
@@ -352,7 +354,7 @@ export type DeferredObjectivePlanHistoryRecord = Omit<
   startProgressValue: number | null;
   finalProgressValue: number | null;
   progressSamples?: ResolvedDeferredObjectivePlanHistoryProgressSample[];
-  outcome: DeferredObjectivePlanTerminalOutcome;
+  outcome: DeferredObjectivePlanTerminalOutcome | 'recorded_before_upgrade';
 };
 
 /**

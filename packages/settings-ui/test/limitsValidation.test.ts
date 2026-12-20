@@ -4,6 +4,7 @@
 // blocks the API call without silently snapping the field back.
 
 import { installHomeyMock } from './helpers/homeyApiMock.ts';
+import { onTestFinished } from 'vitest';
 import { resolvePowerLimitSettings } from '../../shared-domain/src/settings/powerLimits';
 import { resolveGridImportCeiling, resolveMainFuseSetting } from '../../shared-domain/src/settings/mainFuse.ts';
 import type { SettingsUiCapacityPeak } from '../../contracts/src/settingsUi/power.ts';
@@ -220,17 +221,17 @@ describe('Limits & safety inline validation', () => {
 
   it('moves no switch when a threshold write fails, and reconciles after every started write settles', async () => {
     const dom = buildLimitsDom();
-    let releaseMargin!: () => void;
-    let markMarginStarted!: () => void;
-    const marginStarted = new Promise<void>((resolve) => { markMarginStarted = resolve; });
-    const marginWrite = new Promise<void>((resolve) => { releaseMargin = resolve; });
+    let releaseGrid!: () => void;
+    let markGridStarted!: () => void;
+    const gridStarted = new Promise<void>((resolve) => { markGridStarted = resolve; });
+    const gridWrite = new Promise<void>((resolve) => { releaseGrid = resolve; });
     const { capacity, settingsStore } = await loadCapacityModuleWithWriter(
       {}, undefined, { state: 'recorded', peakKw: 4.75, source: 'tracked' },
       async (key, value, store) => {
         if (key === 'capacity_limit_kw') throw new Error('capacity write failed');
-        if (key === 'capacity_margin_kw') {
-          markMarginStarted();
-          await marginWrite;
+        if (key === 'grid_import_limit_kw') {
+          markGridStarted();
+          await gridWrite;
         }
         store[key] = value;
       },
@@ -247,14 +248,15 @@ describe('Limits & safety inline validation', () => {
       settled = true;
       return caught;
     });
-    await marginStarted;
+    await gridStarted;
     await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
     expect(settled).toBe(false);
-    expect(settingsStore.grid_import_limit_kw).toBe(3.3);
+    expect(settingsStore.grid_import_limit_kw).toBeUndefined();
     expect(settingsStore.grid_import_enabled).toBeUndefined();
-    releaseMargin();
+    releaseGrid();
     expect(await save).toEqual(new Error('capacity write failed'));
-    expect(settingsStore.capacity_margin_kw).toBe(0.8);
+    expect(settingsStore.capacity_margin_kw).toBe(0.5);
+    expect(settingsStore.grid_import_limit_kw).toBe(3.3);
     expect(settingsStore.grid_import_enabled).toBeUndefined();
     expect(grid.selected).toBe(false);
     expect(input.value).toBe('3.3');
@@ -921,6 +923,87 @@ describe('readPowerLimitFormSettings', () => {
     expect(settingsStore.capacity_limit_kw).toBeUndefined();
     expect((document.querySelector('#settings-capacity-choice') as HTMLElement).hidden).toBe(false);
     expect(readUnchosenSetupHardCap()).toEqual({ state: 'unset', runningLimitKw: 10, periodMinutes: 60 });
+  });
+
+  it('saves a corrected target and margin pair apart from an incomplete grid import draft', async () => {
+    const dom = buildLimitsDom();
+    const { capacity, settingsStore, setSetting } = await loadCapacityModule({
+      capacity_limit_kw: 4, capacity_margin_kw: 1, grid_import_enabled: false, grid_import_limit_kw: 9,
+    });
+    const { autoSaveCapacityMargin, autoSaveCapacityTarget } = await import('../src/ui/limitsControlSaves.ts');
+    const gridSwitch = document.querySelector('#settings-grid-import-enabled') as HTMLElement & { selected: boolean };
+    const gridLimit = document.querySelector('#settings-grid-import-limit') as HTMLElement & { value: string };
+    await capacity.loadCapacitySettings();
+    setSetting.mockClear();
+    gridSwitch.selected = true;
+    gridLimit.value = '';
+
+    dom.limit.value = '0.8';
+    await autoSaveCapacityTarget();
+    expect(settingsStore.capacity_limit_kw).toBe(4);
+    expect(dom.limit.value).toBe('0.8');
+    expect(dom.alert.hidden).toBe(false);
+
+    dom.margin.value = '0.2';
+    await autoSaveCapacityMargin();
+    await capacity.loadCapacitySettings();
+
+    expect(settingsStore).toMatchObject({ capacity_limit_kw: 0.8, capacity_margin_kw: 0.2 });
+    expect(setSetting.mock.calls).toEqual([['capacity_margin_kw', 0.2], ['capacity_limit_kw', 0.8]]);
+    expect(gridSwitch.selected).toBe(true);
+    expect(gridLimit.value).toBe('');
+    expect(dom.limit.value).toBe('0.8');
+    expect(dom.alert.hidden).toBe(true);
+  });
+
+  it.each([
+    { oldTarget: 4, oldMargin: 1, target: 0.8, margin: 0.2, first: 'capacity_margin_kw', second: 'capacity_limit_kw' },
+    { oldTarget: 0.8, oldMargin: 0.2, target: 4, margin: 1, first: 'capacity_limit_kw', second: 'capacity_margin_kw' },
+  ])('keeps the peak demand pair valid when either save fails ($first, $second)', async (testCase) => {
+    const initialUrl = window.location.href;
+    window.history.replaceState(null, '', '?setup=hardCap');
+    onTestFinished(() => { window.history.replaceState(null, '', initialUrl); });
+    const dom = buildLimitsDom();
+    let refused: string | null = testCase.first;
+    const { capacity, settingsStore, setSetting } = await loadCapacityModuleWithWriter(
+      { capacity_limit_kw: testCase.oldTarget, capacity_margin_kw: testCase.oldMargin }, undefined,
+      { state: 'recorded', peakKw: 4.75, source: 'tracked' },
+      async (key, value, store) => {
+        if (key === refused) throw new Error('Write refused');
+        store[key] = value;
+        expect(Number(store.capacity_margin_kw)).toBeLessThan(Number(store.capacity_limit_kw));
+      },
+    );
+    const { autoSaveCapacityMargin, autoSaveCapacityTarget } = await import('../src/ui/limitsControlSaves.ts');
+    const { waitForSetupSaves } = await import('../src/ui/setupJourneyState.ts');
+    const { showToastError } = await import('../src/ui/toast.ts');
+    await capacity.loadCapacitySettings();
+    setSetting.mockClear();
+    dom.limit.value = String(testCase.target);
+    dom.margin.value = String(testCase.margin);
+
+    await autoSaveCapacityMargin();
+    await expect(waitForSetupSaves()).rejects.toThrow('A setting could not be saved');
+    expect(setSetting.mock.calls.map(([key]) => key)).toEqual([testCase.first]);
+    expect(settingsStore).toMatchObject({
+      capacity_limit_kw: testCase.oldTarget, capacity_margin_kw: testCase.oldMargin,
+    });
+
+    setSetting.mockClear();
+    refused = testCase.second;
+    await autoSaveCapacityTarget();
+    expect(setSetting.mock.calls.map(([key]) => key)).toEqual([testCase.first, testCase.second]);
+    expect(Number(settingsStore.capacity_margin_kw)).toBeLessThan(Number(settingsStore.capacity_limit_kw));
+    expect(showToastError).toHaveBeenLastCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('was saved') }), expect.any(String),
+    );
+    expect(dom.limit.value).toBe(String(testCase.target));
+    expect(dom.margin.value).toBe(String(testCase.margin));
+
+    refused = null;
+    await autoSaveCapacityMargin();
+    await expect(waitForSetupSaves()).resolves.toBeUndefined();
+    expect(settingsStore).toMatchObject({ capacity_limit_kw: testCase.target, capacity_margin_kw: testCase.margin });
   });
 
   it('keeps a typed safety margin and grid import limit for correction when their writes fail', async () => {
