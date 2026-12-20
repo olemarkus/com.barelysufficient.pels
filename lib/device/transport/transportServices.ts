@@ -155,6 +155,11 @@ export class RealtimeIngestService {
     }
   }
 
+  dispatchWriteObservation(deviceId: string, capabilityId: string | undefined): void {
+    if (capabilityId === undefined) this.publishDeviceConfiguration(deviceId);
+    this.observationBridge.dispatchStateForDevice(deviceId, capabilityId);
+  }
+
   /** Publish the same accepted snapshot before its observation reaches consumers. */
   publishDeviceConfiguration(deviceId: string): void {
     const snapshot = this.reader.snapshotStore.getSnapshotByDeviceId(deviceId);

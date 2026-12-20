@@ -456,7 +456,7 @@ export type DeviceAdapterSession = {
     deviceId: string, receipt: CurrentActionReceipt, power: MeasuredPowerObservedProbe | undefined,
   ): boolean;
   /** The device's app accepted a write PELS sent. Returns what `observeRefusedWrite` returns. */
-  observeAcceptedWrite(deviceId: string, write: CapabilityWrite): boolean;
+  observeAcceptedWrite(deviceId: string, write: CapabilityWrite, startedAtMs: number): boolean;
 };
 
 /**

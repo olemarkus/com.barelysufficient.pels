@@ -20,6 +20,7 @@ import { futurehomeAdapter } from './futurehome';
 import { aminaAdapter } from './amina';
 import { goeAdapter } from './goe';
 import { kebaAdapter } from './keba';
+import { montaAdapter } from './monta';
 import { garoAdapter } from './garo';
 import { chargeAmpsAdapter } from './chargeAmps';
 import { smappeeAdapter } from './smappee';
@@ -71,6 +72,7 @@ const adapters: readonly DeviceAdapter[] = [
   zappiAdapter,
   wallboxAdapter, warpAdapter, victronEvChargerAdapter, zaptecAdapter, futurehomeAdapter, aminaAdapter, goeAdapter,
   kebaAdapter,
+  montaAdapter,
   garoAdapter,
   chargeAmpsAdapter,
   smappeeAdapter, ocppServerAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter, philipsAirHeaterAdapter,
@@ -210,8 +212,8 @@ export class DeviceAdapterSessions {
   observeRefusedWrite(deviceId: string, write: CapabilityWrite, message: string, atMs: number): boolean {
     return this.sessions.map((session) => session.observeRefusedWrite(deviceId, write, message, atMs)).includes(true);
   }
-  observeAcceptedWrite(deviceId: string, write: CapabilityWrite): boolean {
-    return this.sessions.map((session) => session.observeAcceptedWrite(deviceId, write)).includes(true);
+  observeAcceptedWrite(deviceId: string, write: CapabilityWrite, startedAtMs: number): boolean {
+    return this.sessions.map((session) => session.observeAcceptedWrite(deviceId, write, startedAtMs)).includes(true);
   }
   recordCurrentAction(deviceId: string, receipt: CurrentActionReceipt): boolean {
     return this.sessions.some((session) => session.recordCurrentAction(deviceId, receipt));
