@@ -905,6 +905,43 @@ describe('readPowerLimitFormSettings', () => {
     expect(readUnchosenSetupHardCap()).toEqual({ state: 'unset', runningLimitKw: 10, periodMinutes: 60 });
   });
 
+  it('saves the safety margin alone without choosing the built-in peak demand target', async () => {
+    const dom = buildLimitsDom();
+    const { capacity, settingsStore, setSetting } = await loadCapacityModule({ capacity_limit_kw: undefined });
+    const { readUnchosenSetupHardCap } = await import('../src/ui/setupPathFacts.ts');
+    const { autoSaveCapacityMargin } = await import('../src/ui/limitsControlSaves.ts');
+    await capacity.loadCapacitySettings();
+    setSetting.mockClear();
+
+    dom.margin.value = '0.8';
+    await autoSaveCapacityMargin();
+    await capacity.loadStaleDataStatus();
+
+    expect(setSetting.mock.calls).toEqual([['capacity_margin_kw', 0.8]]);
+    expect(settingsStore.capacity_limit_kw).toBeUndefined();
+    expect((document.querySelector('#settings-capacity-choice') as HTMLElement).hidden).toBe(false);
+    expect(readUnchosenSetupHardCap()).toEqual({ state: 'unset', runningLimitKw: 10, periodMinutes: 60 });
+  });
+
+  it('refuses a safety margin at or above the peak demand target without writing it', async () => {
+    const dom = buildLimitsDom();
+    const { capacity, settingsStore, setSetting } = await loadCapacityModule({ capacity_limit_kw: undefined });
+    const { autoSaveCapacityMargin } = await import('../src/ui/limitsControlSaves.ts');
+    await capacity.loadCapacitySettings();
+    setSetting.mockClear();
+
+    dom.margin.value = '10';
+    await autoSaveCapacityMargin();
+
+    expect(setSetting).not.toHaveBeenCalled();
+    expect(settingsStore.capacity_margin_kw).toBe(0.5);
+    expect(settingsStore.capacity_limit_kw).toBeUndefined();
+    // The field keeps what the owner typed and says why it was not saved.
+    expect(dom.margin.value).toBe('10');
+    expect(dom.alert.hidden).toBe(false);
+    expect(dom.alert.textContent).toBe(MARGIN_NOT_BELOW_LIMIT_MESSAGE);
+  });
+
   it('saves the main fuse without choosing the built-in peak demand target', async () => {
     // Setup offers Set main fuse beside Keep / Change for the built-in target;
     // sizing the fuse must leave that question for the owner to answer.

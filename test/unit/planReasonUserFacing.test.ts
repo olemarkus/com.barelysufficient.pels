@@ -29,7 +29,7 @@ describe('formatDeviceReasonUserFacing — terminology guide alignment', () => {
       expected: PLAN_STATE_CAPACITY_STATUS,
     },
     {
-      label: 'grid import hold names the grid import limit',
+      label: 'grid import hold names no setting, since the main fuse can set the ceiling',
       reason: { code: PLAN_REASON_CODES.gridImport },
       expected: PLAN_STATE_GRID_IMPORT_STATUS,
     },

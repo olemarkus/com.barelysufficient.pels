@@ -64,7 +64,9 @@ import {
   syncDryRunBannerVisibility,
 } from './capacity.ts';
 import { loadAdvancedSettings } from './debugLoggingSettings.ts';
-import { autoSaveCapacityEnabled, autoSaveGridImportLimit, autoSaveMainFuse } from './limitsControlSaves.ts';
+import {
+  autoSaveCapacityEnabled, autoSaveCapacityMargin, autoSaveGridImportLimit, autoSaveMainFuse,
+} from './limitsControlSaves.ts';
 import { initHomeScope, selectHomeScope } from './homeScope.ts';
 import { initCurrentModes } from './currentModes.ts';
 import { initHomeyEnergyMeterHandlers } from './homeyEnergyMeter.ts';
@@ -276,7 +278,7 @@ const initLimitsAndSimulationHandlers = () => {
   settingsCapacityLimitInput?.addEventListener('input', refreshLimitsValidationHints);
   settingsCapacityMarginInput?.addEventListener('input', refreshLimitsValidationHints);
   settingsCapacityLimitInput?.addEventListener('change', () => autoSaveSettingsLimits());
-  settingsCapacityMarginInput?.addEventListener('change', () => autoSaveSettingsLimits());
+  settingsCapacityMarginInput?.addEventListener('change', () => autoSaveCapacityMargin());
   settingsCapacityPeriodSelect?.addEventListener('change', () => {
     const period = settingsCapacityPeriodSelect?.value;
     if (settingsCapacityPeriodSelect?.disabled) return;

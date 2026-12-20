@@ -540,6 +540,17 @@ describe('simulation action previews', () => {
     }
   });
 
+  // The card states what the device needs; which setting sets the grid ceiling
+  // (Grid import limit or Main fuse) is the hero's to name.
+  it('states the need of a grid import hold and names no limit', () => {
+    const status = buildDeviceStatus(runningPowerHold({
+      reason: { code: PLAN_REASON_CODES.gridImport, shortfallKw: 1.4 },
+      temperature: { currentTemperature: 20, currentTarget: 21, plannedTarget: 21, thermalDirection: 'heating' },
+    }), false, 0);
+    expect(status.label).toBe('Limited');
+    expect(status.reason?.text).toBe('Waiting to resume — 1.4 kW more needed');
+  });
+
   it('preserves the live thermostat hold explanation', () => {
     const status = buildDeviceStatus(runningPowerHold({
       temperature: { currentTemperature: 20, currentTarget: 21, plannedTarget: 21, thermalDirection: 'heating' },

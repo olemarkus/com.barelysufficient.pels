@@ -168,6 +168,11 @@ export const writeGridImportLimitSettings = async (
   if ((stored.gridImportLimitKw !== null) !== enabled) await setSetting(GRID_IMPORT_ENABLED, enabled);
 };
 
+/** The safety margin alone, so a margin edit never records the built-in peak demand target. */
+export const writeCapacityMarginSetting = async (current: CurrentCapacitySettings, marginKw: number): Promise<void> => {
+  if (current.margin !== marginKw) await setSetting(CAPACITY_MARGIN_KW, marginKw);
+};
+
 /** The size first, so a supply never lands without a valid one. */
 export const writeMainFuseSettings = async (current: CurrentCapacitySettings, next: MainFuse): Promise<void> => {
   if (next.kind === 'on') {
@@ -226,6 +231,7 @@ export type CapacitySettingsCommand =
   | ({ kind: 'limits'; mainFuse: MainFuse } & PowerLimitSettings)
   | { kind: 'main-fuse'; mainFuse: MainFuse }
   | { kind: 'grid-import-limit'; gridImportLimitKw: number | null }
+  | { kind: 'margin'; marginKw: number }
   | { kind: 'simulation'; dryRun: boolean }
   | { kind: 'period'; periodMinutes: 15 | 60 }
   | { kind: 'follow-month-peak'; followMonthPeak: boolean }
@@ -240,6 +246,7 @@ export const writeCapacityCommand = async (
   if (command.kind === 'limits') await writeLimitsAndFuseSettings(current, stored, resolved, command.mainFuse);
   else if (command.kind === 'main-fuse') await writeMainFuseSettings(current, command.mainFuse);
   else if (command.kind === 'grid-import-limit') await writeGridImportLimitSettings(current, stored, resolved);
+  else if (command.kind === 'margin') await writeCapacityMarginSetting(current, resolved.marginKw);
   else if (command.kind === 'period') await writeCapacityPeriodSetting(current, resolved.periodMinutes);
   else if (command.kind === 'capacity-enabled') await writeCapacityEnabledSetting(stored, command.capacityEnabled);
   else if (command.kind === 'follow-month-peak') await writeFollowMonthPeakSetting(stored, resolved.followMonthPeak);

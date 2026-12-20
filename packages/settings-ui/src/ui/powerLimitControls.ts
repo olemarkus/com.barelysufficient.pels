@@ -295,6 +295,9 @@ export const isGridImportLimitIncomplete = (): boolean => (
 );
 
 
+/** The safety margin the form holds for a save. */
+export const readCapacityMarginForm = (): number => readNumberInput(settingsCapacityMarginInput, 'Safety margin');
+
 /** The Grid import limit the form holds for a save; `null` while its switch is off. */
 export const readGridImportLimitForm = (): number | null => (
   isGridImportSwitchOn() ? readNumberInput(settingsGridImportLimitInput, 'Grid import limit') : null

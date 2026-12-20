@@ -288,6 +288,7 @@ const resolveCapacitySettingsCommand = (
     gridImportLimitKw: command.gridImportLimitKw,
     gridImportCeiling: resolveGridImportCeiling(command.gridImportLimitKw, readSavedMainFuse()),
   };
+  if (command.kind === 'margin') return { ...stored, marginKw: command.marginKw };
   if (command.kind === 'period') return { ...stored, periodMinutes: command.periodMinutes };
   if (command.kind === 'follow-month-peak') return { ...stored, followMonthPeak: command.followMonthPeak };
   if (command.kind === 'capacity-enabled') return { ...stored, capacityEnabled: command.capacityEnabled };

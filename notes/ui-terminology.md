@@ -31,8 +31,10 @@ appliances (a control-off device is one source of the import, not necessarily
 its cause), or tells the owner `Turn off other appliances to stay under your
 limit.`
 Never say the grid has no power available: the grid is still supplying it. Where a
-surface falls back to the shared reason formatter, a grid hold reads `Limited by
-the grid import limit`, never the peak demand target.
+surface falls back to the shared reason formatter, a grid hold reads `Limited to
+keep grid import down`. Like the card's reason line it names no setting, since the
+Grid import limit or the Main fuse total can set the ceiling. It never names the
+peak demand target.
 
 Copy about a plan that looks ahead names the limit that sets the planning ceiling
 (peak demand target minus safety margin, or the whole-home ceiling's target, whichever enabled
