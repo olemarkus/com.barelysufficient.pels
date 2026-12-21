@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isReassertHeld } from './contestedReassertHold';
+import type { TemperatureCommandPurpose } from '../ports/controlContest';
 import type { DeviceLimitChange } from '../ports/deviceLimitEvents';
 import type { ExecutableTargetCommand, ExecutableTargetUpdate } from './executablePlan';
 import {
@@ -40,6 +41,16 @@ type TargetCommandDispatchResult =
 
 type TargetSkipContext = 'plan' | 'shedding' | 'shed_release';
 const TARGET_COMMAND_PURPOSE = { plan: 'plan', shedding: 'limit', shed_release: 'task_release' } as const;
+
+type TargetDispatchCommand = ExecutableTargetCommand & { temperaturePurpose: TemperatureCommandPurpose };
+
+function resolveTemperaturePurpose(
+  ctx: ExecutorCommandContext, command: ExecutableTargetCommand, skipContext: TargetSkipContext,
+): TemperatureCommandPurpose {
+  if (skipContext !== 'plan') return TARGET_COMMAND_PURPOSE[skipContext];
+  if ('isRestoring' in command && command.isRestoring === true) return 'restore';
+  return ctx.owner === 'ordinary' && command.comfortTarget ? 'comfort' : 'plan';
+}
 
 const resolveTargetCommandReasonCode = (
   isRestoring: boolean,
@@ -145,7 +156,9 @@ export const dispatchTargetCommand = async (
   if (ctx.requiresExactTemperatureTarget && desired !== command.desired) {
     return { applied: false, reason: 'not_requested' };
   }
-  const resolved: ExecutableTargetCommand = { ...command, desired };
+  const resolved: TargetDispatchCommand = {
+    ...command, desired, temperaturePurpose: resolveTemperaturePurpose(ctx, command, skipContext),
+  };
   const latestObservedValue = readObservedTemperature(ctx, deviceId);
   const preflightResult = handleTargetCommandPreflight(
     ctx, resolved, latestObservedValue, skipContext, forceAgainstReleasedOpposing,
@@ -180,7 +193,7 @@ export const dispatchTargetCommand = async (
 
 const handleTargetCommandPreflight = (
   ctx: ExecutorCommandContext,
-  command: ExecutableTargetCommand,
+  command: TargetDispatchCommand,
   latestObservedValue: unknown,
   skipContext: TargetSkipContext,
   forceAgainstReleasedOpposing: boolean,
@@ -203,7 +216,7 @@ const handleTargetCommandPreflight = (
     });
     return { type: 'skip', result: { applied: false, reason: 'skipped' } };
   }
-  if (isReassertHeld(ctx, { id: deviceId, name }, 'temperature', desired)) {
+  if (isReassertHeld(ctx, { id: deviceId, name }, 'temperature', desired, command.temperaturePurpose)) {
     return { type: 'skip', result: { applied: false, reason: 'skipped' } };
   }
   // The lifecycle lane's own claim on this command suppresses an ordinary
@@ -276,7 +289,7 @@ const resolveTargetDeviceLimitChange = (
 
 const executeTargetCommandDispatch = async (
   ctx: ExecutorCommandContext,
-  command: ExecutableTargetCommand,
+  command: TargetDispatchCommand,
   latestObservedValue: unknown,
   skipContext: TargetSkipContext,
   decisionType: 'send' | 'retry',
@@ -311,6 +324,7 @@ const executeTargetCommandDispatch = async (
       setting: 'temperature',
       value: requestedValue,
       atMs: nowMs,
+      temperaturePurpose: command.temperaturePurpose,
     });
     const {
       latestObservedValueAfterActuation,

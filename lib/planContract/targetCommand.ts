@@ -4,6 +4,8 @@ export type PlannedTargetCommand = {
   name: string;
   desired: number;
   purpose: 'target_update' | 'shed_temperature' | 'task_release';
+  /** A mode or price target eligible for contest backoff carried across target changes. */
+  comfortTarget?: true;
   /** Planner-resolved (`finalizePlanDevices`): applying this write counts as
    * a restore, so the executor stamps the restore clocks when it lands. The
    * executor never re-derives this from shed config — why the planner chose

@@ -16,12 +16,16 @@ export type ControlCommandOwner =
   | { setting: PlannedContestedSetting; homeId: HomeId }
   | { setting: 'charging_current' };
 
+export type TemperatureCommandPurpose = 'comfort' | 'plan' | 'restore' | 'limit' | 'task_release';
+
 /** One command PELS sent. */
 export type ControlCommandSent = ControlCommandOwner & {
   deviceId: string;
   deviceName: string;
   value: ControlValue;
   atMs: number;
+  /** Present on temperature-target sends, which distinguish comfort from control work. */
+  temperaturePurpose?: TemperatureCommandPurpose;
 };
 
 /**
@@ -56,7 +60,9 @@ export type ControlContestRecording = {
    * from that same value after PELS last sent it; `undefined` when nothing holds
    * it back. The wait grows with each re-send the device undoes in a row.
    */
-  reassertHoldUntilMs(deviceId: string, setting: ContestedSetting, value: ControlValue): number | undefined;
+  reassertHoldUntilMs(
+    deviceId: string, setting: ContestedSetting, value: ControlValue, temperaturePurpose?: TemperatureCommandPurpose,
+  ): number | undefined;
   commandReleased(deviceId: string, setting: ContestedSetting): void;
   /** `planned`: what `homeId`'s plan just built asks of each device it holds, by device id. */
   retainPlanned(homeId: HomeId, planned: ReadonlyMap<string, PlannedControls>): void;

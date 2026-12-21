@@ -40,5 +40,6 @@ export function buildExecutableTargetCommand(
     name: intent.name,
     desired: intent.desired,
     observedValue: observed.target.observedValue,
+    ...(intent.comfortTarget ? { comfortTarget: intent.comfortTarget } : {}),
   };
 }

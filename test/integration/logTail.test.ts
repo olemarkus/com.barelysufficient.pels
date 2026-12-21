@@ -3,6 +3,7 @@ import { LogTailRecorder } from '../../lib/diagnostics/logTailRecorder';
 import {
   createLogTailStore, LOG_TAIL_MAX_LINES_PER_EVENT_HOUR, LOG_TAIL_MAX_ROWS,
 } from '../../lib/diagnostics/logTailStore';
+import { readSupportReportLog } from '../../lib/diagnostics/supportReportLog';
 import { createHomeyDestination } from '../../lib/logging/homeyDestination';
 import { createRootLogger } from '../../lib/logging/logger';
 import type { SupportReportLogSelection } from '../../packages/contracts/src/supportReport';
@@ -130,6 +131,50 @@ describe('the log PELS keeps for problem reports', () => {
     vi.setSystemTime(start + 3 * HOUR_MS / 4);
     for (let index = 0; index < 3; index += 1) logger.info({ event });
     expect(store.read(start, Date.now(), BUDGET, KEEP_ALL).lines).toHaveLength(LOG_TAIL_MAX_LINES_PER_EVENT_HOUR);
+  });
+
+  it('exports sampled temperature resends and overflow per device and purpose in the daily report', () => {
+    const start = NOW - (NOW % HOUR_MS);
+    vi.useFakeTimers({ now: start });
+    const { store, logger } = attached();
+    const event = 'temperature_target_reasserted';
+    for (let index = 0; index < 8; index += 1) {
+      logger.info({ event, deviceId: 'heater', purpose: 'comfort', observed: 18 });
+      logger.info({ event, deviceId: 'heater', purpose: 'limit', observed: 12 });
+    }
+    logger.info({ event, deviceId: 'floor', purpose: 'comfort', observed: 21 });
+    logger.info({ event: 'target_command_applied', deviceId: 'heater' });
+    for (let quarter = 1; quarter < 4; quarter += 1) {
+      vi.setSystemTime(start + quarter * HOUR_MS / 4);
+      logger.info({ event, deviceId: 'heater', purpose: 'comfort', observed: 18 });
+    }
+    vi.setSystemTime(start + HOUR_MS);
+    logger.info({ event: 'hour_has_ended' });
+
+    const report = readSupportReportLog(store.read, {
+      subject: { kind: 'app', homeId: 'main' },
+      problem: '',
+      expected: '',
+      historyWindow: 'day',
+      occurredAtMs: Date.now(),
+    }, Date.now());
+    expect(report.state).toBe('available');
+    if (report.state !== 'available') return;
+    expect(report.lines.filter(({ entry }) => entry.event === event).map(({ atMs, entry }) => (
+      [atMs - start, entry.deviceId, entry.purpose]
+    ))).toEqual([
+      [0, 'heater', 'comfort'],
+      [0, 'heater', 'limit'],
+      [0, 'floor', 'comfort'],
+      [HOUR_MS / 4, 'heater', 'comfort'],
+      [HOUR_MS / 2, 'heater', 'comfort'],
+      [3 * HOUR_MS / 4, 'heater', 'comfort'],
+    ]);
+    expect(report.lines.some(({ entry }) => entry.event === 'target_command_applied')).toBe(false);
+    expect(report.overflow).toEqual([
+      { hourStartMs: start, key: `${event}|heater|comfort`, dropped: 7 },
+      { hourStartMs: start, key: `${event}|heater|limit`, dropped: 7 },
+    ]);
   });
 
   it('replays startup lines from both sides of an hour boundary against their original hour', () => {

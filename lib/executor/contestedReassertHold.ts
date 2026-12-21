@@ -1,6 +1,6 @@
 import type { ContestedSetting } from '../../packages/contracts/src/controlContest';
 import { getDebugEmitter } from '../logging/logger';
-import type { ControlValue } from '../ports/controlContest';
+import type { ControlValue, TemperatureCommandPurpose } from '../ports/controlContest';
 import type { ExecutorCommandContext } from './executorCommandContext';
 
 const emitExecutorDebug = getDebugEmitter('executor', 'plan');
@@ -16,9 +16,10 @@ export const isReassertHeld = (
   device: { id: string; name: string },
   setting: ContestedSetting,
   value: ControlValue,
+  temperaturePurpose?: TemperatureCommandPurpose,
 ): boolean => {
   const nowMs = Date.now();
-  const untilMs = ctx.execution.controlContests.reassertHoldUntilMs(device.id, setting, value);
+  const untilMs = ctx.execution.controlContests.reassertHoldUntilMs(device.id, setting, value, temperaturePurpose);
   if (untilMs === undefined || nowMs >= untilMs) return false;
   emitExecutorDebug({
     event: 'contested_reassert_held',

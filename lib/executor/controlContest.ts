@@ -11,6 +11,7 @@ import type {
   ControlReported,
   ControlValue,
   PlannedControls,
+  TemperatureCommandPurpose,
 } from '../ports/controlContest';
 import type { DeviceJournal } from '../ports/deviceJournal';
 import type { HomeId } from '../utils/settingsKeys';
@@ -45,8 +46,13 @@ type StandingCommand = ControlCommandOwner & {
   value: ControlValue;
   sentAtMs: number;
   undone: number;
+  temperaturePurpose?: TemperatureCommandPurpose;
+  matchedBeforeContrary: boolean;
   contradiction?: { value: ControlValue; reportedAtMs: number };
 };
+
+/** A device's recent comfort resends can outlive a change of comfort target. */
+type ComfortBackoff = { homeId: HomeId; lastAtMs: number; undone: number };
 
 /** A device that kept the value this long has stopped contesting it: the wait starts over. */
 const LONGEST_REASSERT_DELAY_MS = CONTESTED_REASSERT_DELAYS_MS[CONTESTED_REASSERT_DELAYS_MS.length - 1] ?? 0;
@@ -107,9 +113,9 @@ const settingKey = (deviceId: string, setting: ContestedSetting): string => `${d
  * PELS keeps setting the device, but does not fight whatever moves it back:
  * after the device reports away from a value, the executor waits
  * {@link reassertHoldUntilMs} before sending that value again, longer for each
- * re-send undone in a row (`CONTESTED_REASSERT_DELAYS_MS`). The wait starts
- * over when the plan asks for another value, or when the device keeps the
- * value for the longest wait before reporting away from it.
+ * re-send undone in a row (`CONTESTED_REASSERT_DELAYS_MS`). Recent comfort
+ * resends carry their delay to a different comfort target after it too is
+ * contradicted. Other commands start over when their target changes.
  *
  * One record serves every home; device ids are globally unique. Each
  * command carries the home that sent it, since a home's plan holds only its
@@ -118,6 +124,7 @@ const settingKey = (deviceId: string, setting: ContestedSetting): string => `${d
  */
 export class ControlContestRecord implements ControlContestRecording, ControlContestReading {
   private readonly commands = new Map<string, StandingCommand>();
+  private readonly comfortBackoffs = new Map<string, ComfortBackoff>();
   private readonly rounds = new Map<string, ContestRound[]>();
   /**
    * Each setting's latest contest. It runs while its latest round is within
@@ -135,7 +142,13 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
   controlReported(report: ControlReported): void {
     const key = settingKey(report.deviceId, report.setting);
     const standing = this.commands.get(key);
-    if (!standing || Object.is(report.value, standing.value) || report.reportedAtMs < standing.sentAtMs) return;
+    if (!standing || report.reportedAtMs < standing.sentAtMs) return;
+    if (Object.is(report.value, standing.value)) {
+      if (standing.temperaturePurpose && !standing.contradiction && !standing.matchedBeforeContrary) {
+        this.commands.set(key, { ...standing, matchedBeforeContrary: true });
+      }
+      return;
+    }
     // The wait runs from the first report of another value: a device that keeps
     // reporting it must not push the re-send back with every report.
     if (standing.contradiction) {
@@ -143,6 +156,7 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
       return;
     }
     const kept = report.reportedAtMs - standing.sentAtMs >= LONGEST_REASSERT_DELAY_MS;
+    if (kept && standing.temperaturePurpose === 'comfort') this.comfortBackoffs.delete(report.deviceId);
     this.commands.set(key, {
       ...standing,
       ...(kept ? { undone: 0 } : {}),
@@ -154,38 +168,87 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     const key = settingKey(sent.deviceId, sent.setting);
     const standing = this.commands.get(key);
     const contradiction = standing?.contradiction;
-    const reasserted = contradiction !== undefined && Object.is(standing?.value, sent.value);
-    if (reasserted) this.noteRound(sent, contradiction.value);
-    const sameValue = standing !== undefined && Object.is(standing.value, sent.value);
-    const undone = sameValue ? standing.undone + (reasserted ? 1 : 0) : 0;
+    const sameValue = standing !== undefined && Object.is(standing.value, sent.value)
+      && (standing.setting === 'charging_current' || (sent.setting !== 'charging_current'
+        && standing.homeId === sent.homeId));
+    const reasserted = sameValue && contradiction !== undefined;
+    const undone = sameValue ? standing.undone + Number(reasserted) : 0;
+    if (reasserted) this.recordReassertion(sent, standing, contradiction, undone);
     const owner: ControlCommandOwner = sent.setting === 'charging_current'
       ? { setting: sent.setting } : { setting: sent.setting, homeId: sent.homeId };
     this.commands.set(key, {
       ...owner, deviceId: sent.deviceId, value: sent.value,
-      sentAtMs: sent.atMs, undone,
+      sentAtMs: sent.atMs, undone, matchedBeforeContrary: false,
+      ...(sent.temperaturePurpose ? { temperaturePurpose: sent.temperaturePurpose } : {}),
     });
     return reasserted;
   }
 
-  reassertHoldUntilMs(deviceId: string, setting: ContestedSetting, value: ControlValue): number | undefined {
+  private recordReassertion(
+    sent: ControlCommandSent, prior: StandingCommand, contrary: NonNullable<StandingCommand['contradiction']>,
+    undone: number,
+  ): void {
+    if (sent.temperaturePurpose === 'comfort' && prior.temperaturePurpose === 'comfort'
+      && sent.setting !== 'charging_current') {
+      const recent = this.readComfortBackoff(sent.deviceId, sent.homeId, contrary.reportedAtMs);
+      this.comfortBackoffs.set(sent.deviceId, {
+        homeId: sent.homeId, lastAtMs: sent.atMs, undone: Math.max(undone, recent + 1),
+      });
+    }
+    if (sent.temperaturePurpose) {
+      logger.info({
+        event: 'temperature_target_reasserted',
+        deviceId: sent.deviceId,
+        purpose: sent.temperaturePurpose,
+        commanded: sent.value,
+        observed: contrary.value,
+        previousSentAtMs: prior.sentAtMs,
+        firstContraryDelayMs: contrary.reportedAtMs - prior.sentAtMs,
+        matchedBeforeContrary: prior.matchedBeforeContrary,
+      });
+    }
+    this.noteRound(sent, contrary.value);
+  }
+
+  private readComfortBackoff(deviceId: string, homeId: HomeId, atMs: number): number {
+    const backoff = this.comfortBackoffs.get(deviceId);
+    return backoff?.homeId === homeId && atMs - backoff.lastAtMs < CONTEST_WINDOW_MS ? backoff.undone : 0;
+  }
+
+  reassertHoldUntilMs(
+    deviceId: string, setting: ContestedSetting, value: ControlValue, temperaturePurpose?: TemperatureCommandPurpose,
+  ): number | undefined {
     const standing = this.commands.get(settingKey(deviceId, setting));
     const contradiction = standing?.contradiction;
     if (!standing || !contradiction || !Object.is(standing.value, value)) return undefined;
-    return contradiction.reportedAtMs + reassertDelayMs(standing.undone);
+    // The same-value wait follows the actual write across purposes. Only a
+    // comfort resend can also use the history from other comfort targets.
+    const recent = standing.temperaturePurpose === 'comfort' && temperaturePurpose === 'comfort'
+      && standing.setting !== 'charging_current'
+      ? this.readComfortBackoff(deviceId, standing.homeId, contradiction.reportedAtMs) : 0;
+    return contradiction.reportedAtMs + reassertDelayMs(Math.max(standing.undone, recent));
   }
 
   commandReleased(deviceId: string, setting: ContestedSetting): void {
     this.commands.delete(settingKey(deviceId, setting));
+    if (setting === 'temperature') this.comfortBackoffs.delete(deviceId);
   }
 
   retainPlanned(homeId: HomeId, planned: ReadonlyMap<string, PlannedControls>): void {
+    for (const [deviceId, backoff] of this.comfortBackoffs) {
+      const controls = planned.get(deviceId);
+      const released = backoff.homeId === homeId ? controls?.temperature == null : controls !== undefined;
+      if (released) this.comfortBackoffs.delete(deviceId);
+    }
     for (const [key, standing] of this.commands) {
       if (standing.setting === 'charging_current') continue;
       const controls = planned.get(standing.deviceId);
       const released = controls === undefined
         ? standing.homeId === homeId
         : !Object.is(standing.value, controls[standing.setting]);
-      if (released) this.commands.delete(key);
+      const comfortTransferred = standing.temperaturePurpose === 'comfort'
+        && controls !== undefined && standing.homeId !== homeId;
+      if (released || comfortTransferred) this.commands.delete(key);
     }
   }
 

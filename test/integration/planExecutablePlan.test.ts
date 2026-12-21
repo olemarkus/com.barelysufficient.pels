@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildExecutablePlan, hasExecutableShedDevices } from '../utils/executionDecisionFixture';
 import { buildExecutableObservedDeviceState } from '../../lib/executor/executablePlanProjection';
 import {
+  buildExecutableTargetCommand,
   buildExecutableTargetUpdate,
 } from '../../lib/executor/executableTargetProjection';
 import { hasReleaseCommand } from '../../lib/executor/executablePlan';
@@ -177,6 +178,32 @@ describe('planExecutablePlan', () => {
       observedValue: 16,
       isRestoring: true,
     });
+  });
+
+  it.each([
+    ['mode target', {}, true],
+    ['price target', { priceTargetShift: { kind: 'shifted', direction: 'raised', priceLevel: 'cheap' } }, true],
+    ['capacity restore', { recordRestoreOnTargetApply: true }, undefined],
+    ['capacity limit', { plannedState: 'shed', shedAction: 'set_temperature' }, undefined],
+    ['owner override', { temporaryTemperatureActive: true }, undefined],
+    ['manual hold', { manualTemperatureHold: { targetC: 21, releasesOnPriceLevelChange: true } }, undefined],
+    ['mode preparation', { modePreparation: {
+      scheduleId: 'schedule', mode: 'Home', at: '08:00', atMs: 480_000, targetC: 21, standing: true,
+    } }, undefined],
+    ['Smart task', { temperatureGoalControl: 'standing' }, undefined],
+    ['surplus lift', { surplusAbsorbActive: true }, undefined],
+  ] as const)('projects comfort contest pacing for %s', (_label, overrides, comfortTarget) => {
+    const thermostat = buildPlanDevice({
+      id: 'thermostat', currentTarget: 16, currentTemperature: 16, plannedTarget: 21, ...overrides,
+    });
+    const observed = buildExecutableObservedDeviceState({
+      available: true, isEvCharger: false, id: 'thermostat', name: 'Thermostat',
+      targets: [{ id: 'target_temperature', value: 16, unit: '°C' }],
+    }, undefined);
+
+    const command = buildExecutableTargetCommand(thermostat.targetCommand, observed);
+    expect(command).not.toBeNull();
+    expect(command?.comfortTarget).toBe(comfortTarget);
   });
 
   it('honors the plan-time restore stamp only while the write moves the setpoint the way the plan did', () => {
@@ -531,6 +558,7 @@ describe('planExecutablePlan', () => {
       desired: 20,
       observedValue: 18,
       isRestoring: false,
+      comfortTarget: true,
     });
   });
 });

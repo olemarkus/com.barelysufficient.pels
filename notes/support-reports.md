@@ -91,6 +91,16 @@ Rebuild completions, realtime capability changes, and sustained hard-cap alert
 dispatches get a cumulative allowance of 17, 18, 19, and 20 rows as the hour
 progresses. Rebuilds and capability changes reserve the last available slot for a
 failed rebuild or a change that PELS did not classify as an echo of its own write.
+Temperature target reassertions keep up to four examples per device and command
+purpose per UTC hour, with one slot opening each quarter. A daily report keeps
+these examples and the matching overflow counts. The overflow key appends the
+purpose to the device key. For completed hours covered by the report, add the
+retained examples to the overflow count. Overflow is bucketed by UTC hour, so a
+checkpoint can include events outside a partial report hour and can lag the
+latest drops. Report trimming can remove examples.
+Each example gives the latest contrary value and the delay to the first contrary
+report. A matching report counts only when the contest record saw it as an
+independent device report before the first contrary one.
 Lines are written as they happen because Homey exits the process before
 `onUninit` runs. The recorder applies saved quotas and overflow checkpoints before
 replaying buffered startup lines at their original times. Lines and checkpoints
