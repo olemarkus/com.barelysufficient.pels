@@ -104,6 +104,7 @@ describe('executable plan projection (characterization)', () => {
           "name": "Heater",
           "projection": "decided",
           "target": {
+            "comfortTarget": true,
             "desired": 21,
             "deviceId": "dev-2",
             "name": "Heater",

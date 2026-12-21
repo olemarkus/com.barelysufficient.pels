@@ -104,6 +104,7 @@ export type SupportReportLogLine = {
 /**
  * Lines left out of an hour once they passed the per-hour cap. `key` is what the
  * cap counts: the event, then `|` and the device when the line names one.
+ * Temperature target reassertions append another `|` and the command purpose.
  */
 export type SupportReportLogOverflow = { hourStartMs: number; key: string; dropped: number };
 

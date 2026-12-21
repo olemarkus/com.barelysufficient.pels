@@ -1648,6 +1648,47 @@ describe('PlanExecutor pending target commands', () => {
     expect(limitWrites()).toBe(5);
   });
 
+  it('lets a new comfort target through, then uses the existing backoff when it too is reverted', async () => {
+    const state = createPlanEngineState();
+    const target = { id: 'target_temperature', value: 18, unit: '°C' };
+    const { executor, deviceManager } = buildExecutor(state, [{
+      id: 'dev-1', name: 'Heater', canSetControl: true, available: true, targets: [target],
+    }]);
+    deviceManager.setCapability.mockImplementation(async (_deviceId: string, capabilityId: string, value: unknown) => {
+      if (capabilityId === 'target_temperature') target.value = value as number;
+    });
+    const contests = getTestControlContests(state);
+    const apply = async (desired: number) => {
+      const plan = buildExecutionPlan(buildTargetPlan(target.value, desired));
+      executor.retainContestedCommands(plan);
+      await executor.applyPlanActions(plan);
+    };
+    const revert = () => {
+      vi.advanceTimersByTime(1_000);
+      target.value = 18;
+      contests.controlReported({ deviceId: 'dev-1', setting: 'temperature', value: 18, reportedAtMs: Date.now() });
+    };
+
+    await apply(20);
+    revert();
+    vi.advanceTimersByTime(30_000);
+    await apply(20);
+    revert();
+    await apply(21);
+    revert();
+    vi.advanceTimersByTime(30_000);
+    await apply(21);
+    expect(deviceManager.setCapability.mock.calls.map(([, , value]) => value)).toEqual([20, 20, 21]);
+
+    vi.advanceTimersByTime(90_000);
+    await apply(21);
+    expect(deviceManager.setCapability.mock.calls.map(([, , value]) => value)).toEqual([20, 20, 21, 21]);
+    expect(logCapture.findEvents('temperature_target_reasserted')).toMatchObject([
+      { purpose: 'comfort', commanded: 20, observed: 18 },
+      { purpose: 'comfort', commanded: 21, observed: 18 },
+    ]);
+  });
+
   it('backs off turning off a device that is switched back on within seconds', async () => {
     const state = createPlanEngineState();
     const binaryControl = { on: true };

@@ -17,7 +17,7 @@ const MAX_PENDING_LINES = 500;
 const QUARTERS_PER_HOUR = 4;
 const QUARTER_HOUR_MS = LOG_TAIL_HOUR_MS / QUARTERS_PER_HOUR;
 
-type LogAdmission = 'regular' | 'paced' | 'below_reserve';
+type LogAdmission = 'regular' | 'paced' | 'below_reserve' | 'sampled';
 
 const admissionFor = (event: string, entry: Record<string, unknown>): LogAdmission => {
   switch (event) {
@@ -32,7 +32,7 @@ const admissionFor = (event: string, entry: Record<string, unknown>): LogAdmissi
   }
 };
 
-/** The admission key is the event and its device when the payload names one. */
+/** The admission key starts with the event and its device when the payload names one. */
 const classify = (line: string): { key: string; admission: LogAdmission } => {
   try {
     const entry: unknown = JSON.parse(line);
@@ -40,6 +40,10 @@ const classify = (line: string): { key: string; admission: LogAdmission } => {
     const event = typeof entry.event === 'string' ? entry.event : 'unnamed';
     const device = typeof entry.deviceId === 'string' ? entry.deviceId : entry.chargerId;
     const key = typeof device === 'string' ? `${event}|${device}` : event;
+    if (event === 'temperature_target_reasserted' && typeof device === 'string'
+      && typeof entry.purpose === 'string') {
+      return { key: `${key}|${entry.purpose}`, admission: 'sampled' };
+    }
     return { key, admission: admissionFor(event, entry) };
   } catch {
     return { key: 'unparsed', admission: 'regular' };
@@ -86,7 +90,8 @@ export class LogTailRecorder {
     const quarter = Math.floor((entry.atMs - this.hourStartMs) / QUARTER_HOUR_MS);
     const laterSlots = admission === 'regular' ? 0 : QUARTERS_PER_HOUR - 1 - quarter;
     const reserve = admission === 'below_reserve' ? 1 : 0;
-    const limit = LOG_TAIL_MAX_LINES_PER_EVENT_HOUR - laterSlots - reserve;
+    const hourlyAllowance = admission === 'sampled' ? QUARTERS_PER_HOUR : LOG_TAIL_MAX_LINES_PER_EVENT_HOUR;
+    const limit = hourlyAllowance - laterSlots - reserve;
     if (kept < limit) {
       this.linesThisHour.set(key, kept + 1);
       store.append({ ...entry, key });

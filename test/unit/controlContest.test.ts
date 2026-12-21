@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { ContestedSetting } from '../../packages/contracts/src/controlContest';
 import type { ControlValue } from '../../lib/ports/controlContest';
 import { CONTEST_SHOWN_MS } from '../../lib/executor/controlContest';
 import { controlContestsForTest } from '../helpers/controlContests';
+import { captureLogger } from '../utils/loggerCapture';
 
 const MINUTE_MS = 60_000;
 const DEVICE = 'mill';
@@ -13,6 +14,12 @@ const sent = (atMs: number, value: ControlValue, setting: ContestedSetting = 'te
 const reported = (reportedAtMs: number, value: ControlValue, setting: ContestedSetting = 'temperature') => (
   { deviceId: DEVICE, setting, value, reportedAtMs }
 );
+const comfort = (atMs: number, value: number) => ({
+  ...sent(atMs, value), setting: 'temperature' as const, temperaturePurpose: 'comfort' as const,
+});
+const temperaturePlan = (temperature: number | null) => new Map([
+  [DEVICE, { temperature, on_off: null, level: null, charging_phases: null }],
+]);
 
 /** PELS sets 5 °C; then `moves` times the device reports `drifted` and PELS sets 5 °C again. */
 const contestRounds = (moves: number, drifted: ControlValue = 22, everyMs = 10 * MINUTE_MS) => {
@@ -76,6 +83,89 @@ describe('ControlContestRecord', () => {
     contests.commandSent(sent(20 * MINUTE_MS, 7));
     contests.controlReported(reported(20 * MINUTE_MS + 1_000, 22));
     expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 7)).toBe(20 * MINUTE_MS + 1_000 + 30_000);
+  });
+
+  it('carries recent comfort pacing across targets after each new target is contradicted', () => {
+    const { contests } = controlContestsForTest();
+    contests.commandSent(comfort(0, 20));
+    contests.controlReported(reported(1_000, 18));
+    expect(contests.commandSent(comfort(MINUTE_MS, 20))).toBe(true);
+
+    contests.retainPlanned('main', temperaturePlan(21));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 21, 'comfort')).toBeUndefined();
+    expect(contests.commandSent(comfort(2 * MINUTE_MS, 21))).toBe(false);
+    contests.controlReported(reported(2 * MINUTE_MS + 1_000, 18));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 21, 'comfort')).toBe(4 * MINUTE_MS + 1_000);
+    expect(contests.commandSent(comfort(5 * MINUTE_MS, 21))).toBe(true);
+
+    contests.retainPlanned('main', temperaturePlan(20));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 20, 'comfort')).toBeUndefined();
+    contests.commandSent(comfort(6 * MINUTE_MS, 20));
+    contests.controlReported(reported(6 * MINUTE_MS + 1_000, 18));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 20, 'comfort')).toBe(11 * MINUTE_MS + 1_000);
+  });
+
+  it.each(['limit', 'restore', 'task_release', 'plan'] as const)(
+    'keeps the existing same-value backoff for a %s without importing other comfort resends',
+    (temperaturePurpose) => {
+      const { contests } = controlContestsForTest();
+      contests.commandSent(comfort(0, 20));
+      contests.controlReported(reported(1_000, 18));
+      contests.commandSent(comfort(MINUTE_MS, 20));
+      contests.retainPlanned('main', temperaturePlan(21));
+      contests.commandSent(comfort(2 * MINUTE_MS, 21));
+      contests.controlReported(reported(2 * MINUTE_MS + 1_000, 18));
+      expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 21, 'comfort')).toBe(4 * MINUTE_MS + 1_000);
+      expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 21, temperaturePurpose)).toBe(2 * MINUTE_MS + 31_000);
+      expect(contests.commandSent({ ...comfort(3 * MINUTE_MS, 21), temperaturePurpose })).toBe(true);
+      contests.controlReported(reported(3 * MINUTE_MS + 1_000, 18));
+      expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', 21, temperaturePurpose)).toBe(5 * MINUTE_MS + 1_000);
+    },
+  );
+
+  it.each(['removal', 'transfer', 'release', 'expiry'] as const)('starts comfort pacing over after %s', (end) => {
+    const { contests } = controlContestsForTest();
+    contests.commandSent(comfort(0, 20));
+    contests.controlReported(reported(1_000, 18));
+    contests.commandSent(comfort(MINUTE_MS, 20));
+    contests.controlReported(reported(MINUTE_MS + 1_000, 18));
+    const homeId = end === 'transfer' ? 'area' : 'main';
+    const sentAtMs = (end === 'expiry' ? 63 : 2) * MINUTE_MS;
+    if (end === 'removal') contests.retainPlanned('main', new Map());
+    if (end === 'release') contests.retainPlanned('main', temperaturePlan(null));
+    const target = end === 'transfer' ? 20 : 21;
+    contests.retainPlanned(homeId, temperaturePlan(target));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', target, 'comfort')).toBeUndefined();
+    contests.commandSent({ ...comfort(sentAtMs, target), homeId });
+    contests.controlReported(reported(sentAtMs + 1_000, 18));
+    expect(contests.reassertHoldUntilMs(DEVICE, 'temperature', target, 'comfort')).toBe(sentAtMs + 31_000);
+  });
+
+  it('records each temperature resend with its purpose and evidence from the prior write', () => {
+    const logs = captureLogger('info', []);
+    onTestFinished(logs.restore);
+    const { contests } = controlContestsForTest();
+    const limit = (atMs: number) => ({ ...comfort(atMs, 10), temperaturePurpose: 'limit' as const });
+    contests.commandSent(limit(0));
+    contests.commandSent(limit(1_000));
+    contests.controlReported(reported(500, 10));
+    contests.controlReported(reported(2_000, 10));
+    contests.controlReported(reported(3_000, 12));
+    contests.controlReported(reported(4_000, 13));
+    contests.commandSent(limit(MINUTE_MS));
+    contests.controlReported(reported(MINUTE_MS + 1_000, 12));
+    contests.controlReported(reported(MINUTE_MS + 2_000, 10));
+    contests.commandSent(limit(4 * MINUTE_MS));
+    expect(logs.findEvents('temperature_target_reasserted')).toMatchObject([
+      {
+        deviceId: DEVICE, purpose: 'limit', commanded: 10, observed: 13,
+        previousSentAtMs: 1_000, firstContraryDelayMs: 2_000, matchedBeforeContrary: true,
+      },
+      {
+        deviceId: DEVICE, purpose: 'limit', commanded: 10, observed: 12,
+        previousSentAtMs: MINUTE_MS, firstContraryDelayMs: 1_000, matchedBeforeContrary: false,
+      },
+    ]);
   });
 
   it('counts a setting the device keeps reporting away from four times in an hour, and reports it once', () => {

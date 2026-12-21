@@ -194,6 +194,7 @@ export type ExecutableTargetCommand = {
   name: string;
   desired: number;
   observedValue: unknown;
+  comfortTarget?: true;
 };
 
 export type ExecutableTargetUpdate = ExecutableTargetCommand & {
