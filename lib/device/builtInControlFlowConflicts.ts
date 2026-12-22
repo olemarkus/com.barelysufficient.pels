@@ -49,6 +49,8 @@ const DETECTION_MAX_ATTEMPTS = 3;
 const DETECTION_RETRY_DELAY_MS = 2000;
 
 const logger = getLogger('flow_conflict');
+type BackgroundScanSource = 'startup' | 'scheduled';
+type FlowScanSource = BackgroundScanSource | 'settings' | 'stepped_load_card_update';
 
 /** How an accepted change takes effect: the snapshot is re-projected, then the plan rebuilt. */
 export type FlowConflictPlanRuntime = {
@@ -129,9 +131,9 @@ export class BuiltInControlFlowConflicts {
   }
 
   /** The startup scan and the periodic re-query: best-effort, and never blocks startup. */
-  runBackgroundScan(): void {
+  runBackgroundScan(source: BackgroundScanSource): void {
     if (this.shutdown.isStopped()) return;
-    void this.applyBackgroundScan().catch((error: unknown) => {
+    void this.applyBackgroundScan(source).catch((error: unknown) => {
       // The next scan re-reads the Flows, so a failed apply self-heals. Not
       // logged once tearing down, where it would hit a closing worker rpc.
       if (this.shutdown.isStopped()) return;
@@ -145,7 +147,7 @@ export class BuiltInControlFlowConflicts {
     this.steppedUpdateScanQueued = true;
     void this.coordinator.requestExplicit(() => {
       this.steppedUpdateScanQueued = false;
-      return this.scanAndApply();
+      return this.scanAndApply('stepped_load_card_update');
     }).catch((error: unknown) => {
       if (!this.shutdown.isStopped()) {
         logger.warn({ event: 'stepped_load_flow_card_update_scan_failed', err: normalizeError(error) });
@@ -153,13 +155,13 @@ export class BuiltInControlFlowConflicts {
     });
   }
 
-  applyBackgroundScan(): Promise<void> {
-    return this.coordinator.requestBackground(() => this.scanAndApply());
+  applyBackgroundScan(source: BackgroundScanSource): Promise<void> {
+    return this.coordinator.requestBackground(() => this.scanAndApply(source));
   }
 
   /** The owner's "Check again": queued behind older work, so it reads the Flows as they are now. */
   refreshForUi(): Promise<FlowConflictRefreshResult> {
-    return this.coordinator.requestExplicit(() => this.scanAndApply());
+    return this.coordinator.requestExplicit(() => this.scanAndApply('settings'));
   }
 
   /** Ordinary UI reads report the accepted route; only a scan refreshes Flow evidence. */
@@ -197,11 +199,11 @@ export class BuiltInControlFlowConflicts {
     return new Promise((resolve) => { setTimeout(resolve, ms); });
   }
 
-  private async scanAndApply(): Promise<FlowConflictRefreshResult> {
+  private async scanAndApply(source: FlowScanSource): Promise<FlowConflictRefreshResult> {
     // The warm-up gate releases on its own timeout bound, so this never hangs
     // startup; detection then runs against a populated snapshot.
     await this.planRuntime.awaitSnapshotWarmup();
-    const detection = await this.detectWithSnapshotRetry();
+    const detection = await this.detectWithSnapshotRetry(source);
     // The read can resolve after teardown began; never refresh the snapshot or
     // rebuild the plan against a half-torn-down app.
     if (this.shutdown.isStopped() || detection.status !== 'ok') return { state: 'unavailable' };
@@ -226,15 +228,20 @@ export class BuiltInControlFlowConflicts {
   // empty `ok`: on a periodic re-query a transient empty snapshot would
   // otherwise clear existing auto decisions until the next tick. With genuinely
   // zero devices there is nothing to auto-enable, so nothing is lost.
-  private async detectWithSnapshotRetry(): Promise<NativeWiringConflictDetection> {
+  private async detectWithSnapshotRetry(source: FlowScanSource): Promise<NativeWiringConflictDetection> {
+    const log = {
+      // The outcome line can arrive after teardown; drop it then.
+      info: (obj: Record<string, unknown>) => {
+        if (!this.shutdown.isStopped()) logger.info({ ...obj, scanSource: source });
+      },
+    };
     for (let attempt = 1; attempt <= DETECTION_MAX_ATTEMPTS; attempt += 1) {
       if (this.shutdown.isStopped()) return { status: 'unknown' };
       const descriptors = this.getDeviceDescriptors();
       if (descriptors.length > 0) {
-        return detectNativeWiringConflicts({ get: getRawFromHomeyApi, readKeyed: readKeyedFromHomeyApi }, descriptors, {
-          // The outcome line can arrive after teardown; drop it then.
-          info: (obj) => { if (!this.shutdown.isStopped()) logger.info(obj); },
-        });
+        return detectNativeWiringConflicts(
+          { get: getRawFromHomeyApi, readKeyed: readKeyedFromHomeyApi }, descriptors, log,
+        );
       }
       if (attempt < DETECTION_MAX_ATTEMPTS) await this.delayMs(DETECTION_RETRY_DELAY_MS);
     }

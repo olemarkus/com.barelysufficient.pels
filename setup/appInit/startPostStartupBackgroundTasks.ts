@@ -108,9 +108,9 @@ export const startPostStartupBackgroundTasks = (
       (nowMs) => handles.userGoals?.tick(nowMs) ?? false,
     ),
   );
-  ctx.builtInControlFlowConflicts.runBackgroundScan();
+  ctx.builtInControlFlowConflicts.runBackgroundScan('startup');
   timers.registerInterval('nativeWiringRequery', setInterval(
-    () => ctx.builtInControlFlowConflicts.runBackgroundScan(),
+    () => ctx.builtInControlFlowConflicts.runBackgroundScan('scheduled'),
     NATIVE_WIRING_REQUERY_INTERVAL_MS,
   ));
 };
