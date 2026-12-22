@@ -85,7 +85,8 @@ export type UnrankedPlanInputDevice = Omit<PlanInputDevice, 'priority'>;
  */
 export type ResolvedPlanInputFacts = Pick<PlanInputDeviceBase,
   | 'currentState' | 'confirmedNotDrawing' | 'commandableNow' | 'commandabilityReason'
-  | 'objectiveKind' | 'objectiveSessionInactive' | 'waitingForCarAssociation' | 'boostSupported' | 'boostRequested'
+  | 'objectiveKind' | 'objectiveSessionInactive' | 'waitingForCarAssociation' | 'stateOfChargeSessionHighPercent'
+  | 'boostSupported' | 'boostRequested'
   | 'canSetControlResolved' | 'startPolicy' | 'control' | 'startPolicyInForce' | 'chargeTargetHold'
   | 'surplusOnly' | 'surplusTracking' | 'externalOffHoldActive' | 'steppedLadderMissing'
   | 'highestReachedPowerKw' | 'bookingLoadProfile'

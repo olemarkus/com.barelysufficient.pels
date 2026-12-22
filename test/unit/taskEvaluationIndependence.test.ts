@@ -2,6 +2,7 @@ import { reservationTask } from '../helpers/reservationTask';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
+import { remainingToTarget } from '../helpers/taskDiagnosticFixture';
 import type { TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives/types';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
@@ -46,6 +47,9 @@ it('keeps admission, reservations and requested completion independent of report
       ),
       completion: resolveTaskCompletion({
         currentValue: operational.progress.value, requestedTarget: operational.requestedTarget,
+        remainingUnits: remainingToTarget(
+          operational.progress.value, operational.requestedTarget, operational.progress.direction,
+        ),
         direction: operational.progress.direction, thermalEvidence: { kind: 'none' },
       }),
     };

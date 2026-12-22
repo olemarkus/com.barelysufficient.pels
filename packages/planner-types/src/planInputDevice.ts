@@ -491,6 +491,13 @@ export type PlanInputDeviceBase = {
   objectiveSessionInactive: boolean;
   /** Device owner reports a connected charger waiting to identify a selected car. */
   waitingForCarAssociation: boolean;
+  /**
+   * The highest known battery level the charger's car has shown this plug
+   * session (`DeviceTransport.readStateOfChargeSessionHigh`), absent with no
+   * level or no car. A smart task's percentage target reads it with
+   * `isChargeTargetReached`, the rule the charger's own target uses.
+   */
+  stateOfChargeSessionHighPercent?: number;
   // No `evBoost` / `temperatureBoost`: a boost threshold is configuration. The
   // producer reads it at its own seam and hands the planner
   // `boostSupported`/`boostRequested` above; the settings UI reads it from that

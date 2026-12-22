@@ -162,6 +162,13 @@ export type ObjectiveDeviceInput = {
   // session bookkeeping it has no business with, and made a transport-internal
   // change look like an objectives-layer change.
   stateOfCharge?: ObjectiveStateOfCharge;
+  /**
+   * The producer-resolved highest known level this plug session, structurally
+   * assignable from `PlanInputDevice`. A percentage task reads it only through
+   * `resolveEvRemainingPercent`, so a car that reached the task's target holds
+   * there within the resume margin, as it does at the charger's own target.
+   */
+  stateOfChargeSessionHighPercent?: number;
   // No observation timestamp anywhere on this input. Freshness and trust are
   // settled at the observer; the progress resolvers ask value questions only,
   // and every time question in this layer is asked on its own clock.

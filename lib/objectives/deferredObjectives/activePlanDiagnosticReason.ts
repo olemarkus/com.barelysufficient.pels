@@ -50,7 +50,9 @@ export const resolveCarChargeLimitOverlay = (
 ): DeferredObjectiveActivePlanCarChargeLimitV1 | undefined => {
   if (diag.currentValue === null) return current;
   if (!isCarLimitBinding(diag)) return undefined;
-  return { limitValue: diag.reachableTargetValue, reached: diag.currentValue >= diag.reachableTargetValue };
+  // Reached is the task's own completion, so a car that reached its limit
+  // stays reached through a dip within the resume margin.
+  return { limitValue: diag.reachableTargetValue, reached: diag.evaluation.completion.kind === 'car_limit_reached' };
 };
 
 export const sameCarChargeLimit = (

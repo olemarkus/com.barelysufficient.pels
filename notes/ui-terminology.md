@@ -643,7 +643,9 @@ capacity period too, since none of them releases a device its own task holds: `W
 hours` (smart task), `Smart task done, held until its ready-by time` (a smart task
 that reached its target holds its device in the hours it did not book until the
 ready-by time, owner ruling 2026-10-17; never `Waiting for cheaper hours`, which
-would say the task still needs energy), `Waiting for solar surplus`, `Waiting for a smart task` (held off by `Only PELS starts this
+would say the task still needs energy; a percentage task keeps this line while a
+car that reached its target this plug session stays within the 3-point resume
+margin, by the rule the charge-target hold uses, `isChargeTargetReached`), `Waiting for solar surplus`, `Waiting for a smart task` (held off by `Only PELS starts this
 device`, `PLAN_STATE_AWAITING_PELS_START_STATUS`; owner ruling 2026-10-29 replaced the
 earlier bare `Off`, which read as a fault; a device whose smart task holds it for a cheaper hour reads that
 task's `Waiting for cheaper hours` instead, on/off and stepped devices alike), `Reached its battery

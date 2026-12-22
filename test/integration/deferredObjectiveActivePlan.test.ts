@@ -1,4 +1,4 @@
-import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
+import { acceptedThermalCompletion, readDiagnosticPlan, remainingToTarget } from '../helpers/taskDiagnosticFixture';
 import { reservationTask } from '../helpers/reservationTask';
 import { allocationContextFixture } from '../helpers/activePlanFixtures';
 import {
@@ -7,7 +7,6 @@ import {
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { goalRunFor } from '../../lib/objectives/deferredObjectives/goalRun';
 import { readDeviceAuthority } from '../../lib/objectives/deferredObjectives/activePlanAuthority';
-import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -152,6 +151,10 @@ const makeDiag = (
     ...overrides,
   } as DeferredObjectiveDiagnostic & { horizonPlan?: DeferredObjectiveHorizonPlan };
   const { currentValue, targetValue } = diag;
+  const reachableTargetValue = overrides.reachableTargetValue ?? targetValue;
+  // As the producer resolves it: progress counts to the reachable target, and a
+  // car limit below the requested one is where the task is met.
+  const carLimitPercent = reachableTargetValue < targetValue ? reachableTargetValue : undefined;
   const untrusted = ['objective_progress_stale', 'objective_missing_temperature', 'objective_invalid_session',
     'objective_missing_device', 'objective_invalid_deadline'].includes(diag.reasonCode);
   const progress: TaskEvaluation['progress'] = currentValue !== null
@@ -159,7 +162,8 @@ const makeDiag = (
     ? { kind: 'known', value: currentValue, direction: diag.progressDirection }
     : { kind: 'unobserved' };
   const completion = accepted ?? (progress.kind === 'known'
-    ? resolveTaskCompletion({ currentValue: progress.value, requestedTarget: targetValue,
+    ? resolveTaskCompletion({ currentValue: progress.value, requestedTarget: targetValue, carLimitPercent,
+      remainingUnits: remainingToTarget(progress.value, reachableTargetValue, progress.direction),
       direction: progress.direction, thermalEvidence: { kind: 'none' } })
     : { kind: 'inactive' as const });
   const evaluation: TaskEvaluation = overrides.evaluation ?? {
@@ -173,7 +177,7 @@ const makeDiag = (
       ? { kind: 'temperature', value: targetValue }
       : { kind: 'none' },
   };
-  return { ...diag, reachableTargetValue: overrides.reachableTargetValue ?? targetValue, evaluation };
+  return { ...diag, reachableTargetValue, evaluation };
 };
 
 const buildSeed = (overrides: Partial<ActivePlanFlowCardSeed> = {}): ActivePlanFlowCardSeed => ({
@@ -538,7 +542,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     };
     recorder.observe([makeDiag(ev)], HOUR_MS);
     const original = recorder.getActivePlan('ev')!;
-    expect(original.latest!.planStatus).toBe('on_track');
+    expect(original.latest!.planStatus).toBe('satisfied');
     expect(original.carChargeLimit).toEqual({ limitValue: 85, reached: true });
     expect(effectivePlanStatusOf(original)).toBe('satisfied');
     onRevisionWritten.mockClear();

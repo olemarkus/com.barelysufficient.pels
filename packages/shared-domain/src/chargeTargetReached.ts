@@ -1,8 +1,9 @@
 /**
- * Whether a charger's car has reached its charge target, the one rule both the
- * planner input (`lib/planInput/chargeTargetHold.ts`, which holds the charger)
- * and the charger's device page (`deviceDetail/evChargeTarget.ts`, which says
- * so) answer from. The module header of `chargeTargetHold.ts` says why the
+ * Whether a charger's car has reached its charge target, the one rule the
+ * planner input (`lib/planInput/chargeTargetHold.ts`, which holds the charger),
+ * the charger's device page (`deviceDetail/evChargeTarget.ts`, which says so)
+ * and a percentage smart task (`resolveEvRemainingPercent`, which decides its
+ * progress and completion) answer from. The module header of `chargeTargetHold.ts` says why the
  * session high decides it.
  *
  * Browser-safe: no Homey SDK types, no runtime imports.

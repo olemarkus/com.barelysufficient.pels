@@ -45,7 +45,7 @@ import type {
   DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeliveredEnergyReader } from './energyDelivery';
-import { resolveEvChargeLevel, resolveEvChargeStop } from './evChargeTowardTarget';
+import { resolveEvChargeLevel, resolveEvChargeStop, resolveEvRemainingPercent } from './evChargeTowardTarget';
 import type { StoredObjectiveEntry } from './goalIdentity';
 
 // `currentValue` is the reading in the task's own unit (% for an EV task, °C
@@ -151,7 +151,7 @@ export const resolveObjectiveProgress = (
       };
     }
     const reachableTarget = resolveReachableTargetValue(objective, device);
-    const remainingUnits = Math.max(0, reachableTarget - progress.currentPercent);
+    const remainingUnits = resolveEvRemainingPercent(device, reachableTarget, progress.currentPercent);
     // A bare-connected charger (`plugged_in`) no longer blocks the objective. The
     // block rested on "PELS cannot drive the charger toward the target", and that
     // is false: `plugged_in` is commandable, and on prod 2026-07-26 PELS started a
