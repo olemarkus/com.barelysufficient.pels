@@ -18,7 +18,7 @@ import type { SettingsPort, ApiPort, FlowPort } from '../ports/homeyRuntime';
 import type { CurrentPriceLevels } from './currentPriceLevels';
 import { PriceLevelFlowPublisher } from './priceLevelFlowPublisher';
 import { PriceLevel } from './priceLevels';
-import type { PriceLevelChangesRead, PriceLevelLookahead } from './priceLevelUtils';
+import type { PriceLevelChangesRead, PriceLevelLookahead, PriceLevelSchedule } from './priceLevelUtils';
 import type { PriceTimelineRead } from '../../packages/contracts/src/priceTimeline';
 import PriceService from './priceService';
 import { buildHomeyEnergyDateInfo, isHomeyNextDayOutstanding } from './homeyEnergyRefresh';
@@ -139,6 +139,7 @@ export class PriceCoordinator {
   readonly combinedPricesReader: CombinedPricesReader;
 
   private readonly norwayPriceSetupSuggester: NorwayPriceSetupSuggester;
+  private readingPriceLevelSchedule = false;
 
   constructor(private deps: PriceCoordinatorDeps) {
     this.combinedPricesReader = createCombinedPricesReader(deps.priceDataStore, () => this.updateCombinedPrices());
@@ -163,12 +164,14 @@ export class PriceCoordinator {
     this.priceService.connectSwedishGridCharges(deps.readSwedishGridCharges);
     if (deps.flow) {
       this.priceLevelFlow = new PriceLevelFlowPublisher(
-        deps.flow, (nowMs) => this.priceService.getPriceLevelSchedule(nowMs), deps.onPricePeriod,
+        deps.flow, (nowMs) => this.readPriceLevelSchedule(nowMs), deps.onPricePeriod,
         deps.currentPriceLevels,
       );
     }
     this.priceService.setOnCombinedPricesUpdated((result) => {
-      this.priceLevelFlow?.update(result === 'changed');
+      // A rebuild made by the level Flow's own schedule read leaves the Flow
+      // and its planner wake to that read, so a boundary wakes the planner once.
+      if (!this.readingPriceLevelSchedule) this.priceLevelFlow?.update(result === 'changed');
       if (result === 'changed') deps.onCombinedPricesUpdated?.(result);
     });
   }
@@ -429,6 +432,27 @@ export class PriceCoordinator {
 
   updateCombinedPrices(): void {
     this.priceService.updateCombinedPrices();
+  }
+
+  /**
+   * The level Flow's schedule, read at every price period boundary. On Norway
+   * the Norgespris cap answer moves at the hour, so the stored combined prices
+   * are then brought onto the answer this read took
+   * (`PriceService.syncStoredPricesToHeldCapUsage`): they are current before
+   * the Flow's planner wake, and before anything reads them in the new hour.
+   */
+  private readPriceLevelSchedule(nowMs: number): PriceLevelSchedule {
+    const schedule = this.priceService.getPriceLevelSchedule(nowMs);
+    this.readingPriceLevelSchedule = true;
+    try {
+      this.priceService.syncStoredPricesToHeldCapUsage();
+    } catch (error) {
+      // The level itself does not read the stored copy; publish it regardless.
+      moduleLogger.warn({ event: 'stored_prices_sync_failed', err: normalizeError(error) });
+    } finally {
+      this.readingPriceLevelSchedule = false;
+    }
+    return schedule;
   }
 
   /** Answers whether PELS switched source, the cue to fetch prices from the new one. */

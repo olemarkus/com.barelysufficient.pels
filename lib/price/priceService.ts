@@ -113,6 +113,24 @@ export default class PriceService {
 
   /** The Norgespris cap usage held for the hour; every Norway series build reads it. */
   private readonly norgesprisCapUsage = new NorgesprisCapUsageHold();
+  /** The held answer's revision the stored combined prices were last built on. */
+  private storedCapUsageRevision = this.norgesprisCapUsage.revision;
+
+  /**
+   * Rebuilds the stored combined prices when the Norgespris cap answer held
+   * for the hour (`NorgesprisCapUsageHold`) has moved on since they were
+   * built, as it does at each new hour, so the readers of the stored copy (the
+   * daily budget, the price list Flow tag, the settings UI's combined prices
+   * and the plan widget) see the answer the planner and the price level use.
+   * It compares the answer the hold last took, so the caller reads the series
+   * first (the price level Flow's schedule read does). Off Norway, and while
+   * the answer is unchanged, it does nothing.
+   */
+  syncStoredPricesToHeldCapUsage(): void {
+    if (this.norgesprisCapUsage.revision === this.storedCapUsageRevision) return;
+    if (this.getPriceScheme() !== 'norway') return;
+    this.updateCombinedPrices();
+  }
 
   private readonly priceSchemeResolver: PriceSchemeResolver;
   private readonly swedenPrices: SwedenPriceSource;
@@ -269,6 +287,7 @@ export default class PriceService {
     const scheme = this.getPriceScheme();
     const sweden = scheme === 'sweden' ? this.swedenPrices.resolve(now) : null;
     const payload = this.buildCombinedPricesPayload(scheme, sweden, now, timeZone);
+    this.storedCapUsageRevision = this.norgesprisCapUsage.revision;
     const existingPayload = this.priceDataStore.readCombinedRaw();
     // Data safety: never replace still-valid prices with an empty rebuild. A
     // missing/transiently-unreadable/invalid raw flow slot makes the rebuild
