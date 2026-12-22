@@ -18,6 +18,7 @@ import {
   CONTROLLABLE_DEVICES,
   DAILY_BUDGET_ENABLED,
   DEVICE_TARGET_POWER_CONFIGS,
+  EV_CAR_ASSOCIATIONS,
   EV_CHARGE_TARGET_SETTINGS,
   MANAGED_DEVICES,
   NATIVE_EV_WIRING_DEVICES,
@@ -26,7 +27,8 @@ import {
 } from '../../lib/utils/settingsKeys';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
-import { drainPending } from '../utils/asyncDrain';
+import { drainPending, drainUntil } from '../utils/asyncDrain';
+import api from '../../api';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 
 const CHARGER_ID = 'target-charger';
@@ -242,5 +244,183 @@ describe('EV charge target (SDK-boundary e2e)', () => {
     expect(await charger.getCapabilityValue('evcharger_charging')).toBe(true);
     expect(app.planService.getPlanDevices().find((device) => device.id === CHARGER_ID)?.chargeTargetHold)
       .toEqual({ kind: 'target_reached', targetPercent: 30 });
+  });
+});
+
+/**
+ * A linked car whose level, read off the car, crosses its charger's target. A
+ * parked car loses a little charge, so a whole-percent level can read the target
+ * and one point under it in turn. Once the car has reached its target, the
+ * charger charges again only after the level falls past the resume margin
+ * (3 points); a car that has not reached it this session still charges to it.
+ */
+describe('EV charge target with a linked car (SDK-boundary e2e)', () => {
+  const CAR = 'linked-car';
+  const LINKED_CHARGER = 'linked-charger';
+
+  const buildLinked = async (carLevel: number) => {
+    const car = new MockDevice(CAR, 'Car', ['ev_charging_state', 'measure_battery'], 'car');
+    await car.setCapabilityValue('ev_charging_state', 'plugged_out');
+    await car.setCapabilityValue('measure_battery', carLevel);
+    const charger = new MockDevice(
+      LINKED_CHARGER, 'Linked charger', ['evcharger_charging', 'evcharger_charging_state', 'measure_power'], 'evcharger',
+    );
+    await charger.setCapabilityValue('evcharger_charging', false);
+    await charger.setCapabilityValue('evcharger_charging_state', 'plugged_out');
+    await charger.setCapabilityValue('measure_power', 0);
+    setMockDrivers({ ev: new MockDriver('ev', [car, charger]) });
+    const settings = mockHomeyInstance.settings;
+    settings.set('power_source', 'homey_energy');
+    settings.set('homey_energy_meter_device_id', 'meter-main');
+    settings.set(CAPACITY_LIMIT_KW, 20);
+    settings.set(CAPACITY_MARGIN_KW, 0);
+    settings.set(CAPACITY_DRY_RUN, false);
+    settings.set(DAILY_BUDGET_ENABLED, false);
+    settings.set(OPERATING_MODE_SETTING, 'Home');
+    settings.set(MANAGED_DEVICES, { [LINKED_CHARGER]: true });
+    settings.set(CONTROLLABLE_DEVICES, { [LINKED_CHARGER]: true });
+    settings.set('capacity_priorities', { Home: { [LINKED_CHARGER]: 1 } });
+    settings.set(EV_CAR_ASSOCIATIONS, { [LINKED_CHARGER]: { carIds: [CAR] } });
+    settings.set(EV_CHARGE_TARGET_SETTINGS, {
+      [LINKED_CHARGER]: { targetPercent: 80, chargeBeforeLevelKnown: true },
+    });
+    // A live meter that follows the charger: a constant feed is a frozen meter.
+    let poll = 0;
+    const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
+    vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => {
+      if (path !== 'manager/energy/live') return originalGet(path);
+      poll += 1;
+      const chargerW = Number(await charger.getCapabilityValue('measure_power'));
+      return { items: [{ type: 'cumulative', id: 'meter-main', values: { W: 3_000 + chargerW + (poll % 5) } }] };
+    });
+    const put = vi.spyOn(mockHomeyInstance.api, 'put');
+    return {
+      car,
+      charger,
+      /** Every switch-on PELS sent the charger. */
+      turnOns: () => put.mock.calls.filter(([path, body]) => (
+        path === `manager/devices/device/${LINKED_CHARGER}/capability/evcharger_charging`
+        && (body as { value?: unknown }).value === true
+      )).length,
+    };
+  };
+
+  type Linked = Awaited<ReturnType<typeof buildLinked>>;
+
+  // The charger answers PELS's switch: it draws while on and pauses while off.
+  const followSwitch = async ({ charger }: Linked): Promise<void> => {
+    const on = await charger.getCapabilityValue('evcharger_charging') === true;
+    const state = on ? 'plugged_in_charging' : 'plugged_in_paused';
+    if (await charger.getCapabilityValue('evcharger_charging_state') !== state) {
+      await charger.setCapabilityValue('evcharger_charging_state', state);
+    }
+    const watts = on ? 7_000 : 0;
+    if (Number(await charger.getCapabilityValue('measure_power')) !== watts) {
+      await charger.setCapabilityValue('measure_power', watts);
+    }
+  };
+
+  /** Minutes of app time; each minute brings meter readings and the charger answers PELS. */
+  const run = async (linked: Linked, minutes: number, eachMinute?: () => void): Promise<void> => {
+    for (let minute = 0; minute < minutes; minute += 1) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      await drainPending();
+      await followSwitch(linked);
+      eachMinute?.();
+    }
+  };
+
+  const planned = (app: AppUnderTest) => (
+    app.planService.getLatestPlanSnapshot()?.devices.find((device) => device.id === LINKED_CHARGER)
+  );
+
+  const chargerLevel = (app: AppUnderTest) => {
+    const device = app.planService.getPlanDevices().find(({ id }) => id === LINKED_CHARGER) as {
+      stateOfCharge?: { level: { kind: string; percent?: number } };
+    } | undefined;
+    return device?.stateOfCharge?.level;
+  };
+
+  /** Plug the car in on the charger and wait for PELS to adopt its level. */
+  const plugInAndLink = async (app: AppUnderTest, linked: Linked, carLevel: number): Promise<void> => {
+    await run(linked, 2);
+    await linked.charger.setCapabilityValue('evcharger_charging_state', 'plugged_in_charging');
+    await linked.charger.setCapabilityValue('evcharger_charging', true);
+    await linked.charger.setCapabilityValue('measure_power', 7_000);
+    await linked.car.setCapabilityValue('ev_charging_state', 'plugged_in_charging');
+    await run(linked, 40);
+    await drainUntil(() => chargerLevel(app)?.percent === carLevel);
+  };
+
+  /** The car reports a new level; the device poll brings it to the charger. */
+  const carReads = async (app: AppUnderTest, linked: Linked, percent: number, eachMinute?: () => void) => {
+    await linked.car.setCapabilityValue('measure_battery', percent);
+    await run(linked, 7, eachMinute);
+    expect(chargerLevel(app)?.percent).toBe(percent);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: [
+        'Date', 'setTimeout', 'setInterval', 'setImmediate',
+        'clearTimeout', 'clearInterval', 'clearImmediate', 'performance',
+      ],
+    });
+    vi.setSystemTime(Date.UTC(2026, 0, 15, 22, 15, 0));
+    resetMockHomey();
+    setMockDrivers({});
+  });
+
+  afterEach(async () => {
+    await cleanupApps();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('holds a car that reached its target while its level reads one point under it, and charges again past the margin', async () => {
+    const linked = await buildLinked(80);
+    const app = createApp();
+    await app.onInit();
+    await plugInAndLink(app, linked, 80);
+
+    // 1. At the target: held off.
+    expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(false);
+    expect(planned(app)?.reason).toEqual({ code: PLAN_REASON_CODES.chargeTargetReached, targetPercent: 80 });
+
+    // 2. The level reads 79 and 80 in turn: no restart, and the plan never keeps it.
+    const turnOnsAtTarget = linked.turnOns();
+    const heldState = planned(app)?.plannedState;
+    expect(heldState).not.toBe('keep');
+    const plannedStates = new Set<string | undefined>();
+    const watchPlan = () => { plannedStates.add(planned(app)?.plannedState); };
+    for (const percent of [79, 80, 79, 80, 79]) await carReads(app, linked, percent, watchPlan);
+    expect(linked.turnOns()).toBe(turnOnsAtTarget);
+    // A kept charger that is off is what restores it at its lowest step.
+    expect(plannedStates).toEqual(new Set([heldState]));
+    expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(false);
+    expect(planned(app)?.reason).toEqual({ code: PLAN_REASON_CODES.chargeTargetReached, targetPercent: 80 });
+    // The device page says the same as the card.
+    const fromUi = (await api.ui_devices({ homey: mockHomeyInstance as never })).devices
+      .find((device: { id: string }) => device.id === LINKED_CHARGER);
+    expect(fromUi).toMatchObject({ stateOfChargeSessionHighPercent: 80 });
+
+    // 3. Past the margin: charges again.
+    await carReads(app, linked, 76);
+    expect(linked.turnOns()).toBeGreaterThan(turnOnsAtTarget);
+    expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(true);
+  });
+
+  it('charges a car plugged in below its target up to the target', async () => {
+    const linked = await buildLinked(78);
+    const app = createApp();
+    await app.onInit();
+    await plugInAndLink(app, linked, 78);
+
+    // 4. Plugged in at 78 with an 80% target: it charges.
+    expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(true);
+    expect(planned(app)?.plannedState).toBe('keep');
+
+    await carReads(app, linked, 80);
+    expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(false);
   });
 });

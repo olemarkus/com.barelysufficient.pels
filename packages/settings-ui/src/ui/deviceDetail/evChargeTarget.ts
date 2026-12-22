@@ -10,6 +10,7 @@ import {
 } from '../../../../shared-domain/src/settings/evChargeTarget.ts';
 import { isEvObserved } from '../../../../shared-domain/src/evObservedState.ts';
 import { isEvPlugStateConnected } from '../../../../shared-domain/src/evPlugState.ts';
+import { isChargeTargetReached } from '../../../../shared-domain/src/chargeTargetReached.ts';
 import { resolveDeviceStartPolicy } from '../../../../shared-domain/src/settings/deviceStartPolicy.ts';
 import { supportsPowerDevice, type SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import { isEvChargerDevice } from '../deviceKind.ts';
@@ -28,9 +29,11 @@ import { state } from '../state.ts';
 import { createSerializedAsyncRunner, writeFreshSetting } from './settingsWrite.ts';
 
 // "Charge to a battery level" on a charger's page. The runtime holds the
-// charger off at or above the level (`lib/plan/shedding/chargeTargetHold.ts`);
-// this module owns the setting and says, from the battery level the page
-// already has, what that means for the car on the cable right now.
+// charger off once the car reaches the level, until it falls past the resume
+// margin (`lib/planInput/chargeTargetHold.ts`); this module owns the setting
+// and says, from the battery level and session high the page already has and
+// the same rule (`isChargeTargetReached`), what that means for the car on the
+// cable right now.
 
 const runSerializedChargeTargetWrite = createSerializedAsyncRunner();
 // Turning the target on changes nothing until the owner lowers it: a charger
@@ -120,7 +123,7 @@ export const buildChargeTargetStatus = (device: SettingsUiDeviceDetailItem, conf
     if (config.targetPercent >= FULL_PERCENT) {
       return withStartCondition(lever, `The car charges to its own limit. Now ${level.percent}%.`);
     }
-    return level.percent >= config.targetPercent
+    return isChargeTargetReached(config.targetPercent, level.percent, device.stateOfChargeSessionHighPercent)
       ? `Reached ${config.targetPercent}%. Charging stops here unless a smart task asks for more.`
       : withStartCondition(lever, `Charges to ${config.targetPercent}%. Now ${level.percent}%.`);
   }

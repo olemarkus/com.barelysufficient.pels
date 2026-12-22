@@ -66,6 +66,29 @@ describe('charge target status', () => {
 
   });
 
+  it('still says reached while a car that reached the target this session sits inside the resume margin', async () => {
+    const { module, status, state } = await load();
+    const at = (percent: number, sessionHigh: number) => ({
+      ...buildCharger({ kind: 'known', percent, observedAtMs: 0, carId: null }),
+      stateOfChargeSessionHighPercent: sessionHigh,
+    });
+
+    module.renderEvChargeTargetSettings(at(59, 60));
+    expect(status().textContent).toBe('Reached 60%. Charging stops here unless a smart task asks for more.');
+
+    module.renderEvChargeTargetSettings(at(56, 60));
+    expect(status().textContent).toBe('Charges to 60%. Now 56%.');
+
+    // A car plugged in just under the target has not reached it.
+    module.renderEvChargeTargetSettings(at(59, 59));
+    expect(status().textContent).toBe('Charges to 60%. Now 59%.');
+
+    // Raising the target past what the car reached says it charges again.
+    state.evChargeTargetSettings = { [CHARGER_ID]: { targetPercent: 65, chargeBeforeLevelKnown: true } };
+    module.renderEvChargeTargetSettings(at(59, 60));
+    expect(status().textContent).toBe('Charges to 65%. Now 59%.');
+  });
+
   it('says a 100% target leaves charging to the car, and promises no stop at 100%', async () => {
     const { module, state, status } = await load();
     state.evChargeTargetSettings = { [CHARGER_ID]: { targetPercent: 100, chargeBeforeLevelKnown: true } };

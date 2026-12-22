@@ -34,6 +34,13 @@ export type SettingsUiDeviceSnapshot = DecoratedDeviceSnapshot & ObservedStateOf
     levelUnconfirmed?: true;
     /** Present while PELS sees the device draw well above the figure it plans it with. */
     powerFigureCheck?: PowerFigureCheck;
+    /**
+     * A charger's highest known battery level this plug session, from the device
+     * layer (`DeviceTransport.readStateOfChargeSessionHigh`). The device page
+     * passes it to `isChargeTargetReached`, the rule the charge-target hold uses.
+     * Absent with no car or no level.
+     */
+    stateOfChargeSessionHighPercent?: number;
     /** Present while a plugged-in charger waits to identify its car: the wait as its card states it. */
     carIdentificationState?: Exclude<CarIdentificationState, 'not_waiting'>;
     /** The name of the device's Homey zone; absent until PELS has read a zone tree that holds it. */

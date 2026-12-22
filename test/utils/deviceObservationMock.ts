@@ -34,6 +34,7 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
   isWaitingForCarAssociation: (deviceId: string) => boolean;
   chargerHandoffs: DeviceTransport['chargerHandoffs'];
   readChargerConnectedAtMs: (deviceId: string) => number | undefined;
+  readStateOfChargeSessionHigh: (deviceId: string) => number | undefined;
   getTargetPowerControlClaim: (deviceId: string) => 'needed' | 'refused' | undefined;
   isTargetPowerControlRefused: (deviceId: string) => boolean;
   isLastResortAvailable: (deviceId: string) => boolean;
@@ -55,6 +56,7 @@ export const withGetSnapshotByDeviceId = <T extends { getSnapshot: () => TargetD
     isWaitingForCarAssociation: () => false,
     chargerHandoffs: partialDouble<DeviceTransport['chargerHandoffs']>({ read: () => undefined }),
     readChargerConnectedAtMs: () => undefined,
+    readStateOfChargeSessionHigh: () => undefined,
     getTargetPowerControlClaim: () => undefined,
     isTargetPowerControlRefused: () => false,
     isLastResortAvailable: () => false,

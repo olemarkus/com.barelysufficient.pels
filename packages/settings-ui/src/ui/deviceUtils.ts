@@ -82,6 +82,8 @@ export type SettingsUiDeviceDetailItem = SettingsUiDeviceListItem
   & Pick<SettingsUiDeviceSnapshot, 'powerFigureCheck'>
   // Present while a plugged-in charger waits to identify its car (`SettingsUiDeviceSnapshot`).
   & Pick<SettingsUiDeviceSnapshot, 'carIdentificationState'>
+  // The car's highest level this plug session, for the charge target's resume margin (`SettingsUiDeviceSnapshot`).
+  & Pick<SettingsUiDeviceSnapshot, 'stateOfChargeSessionHighPercent'>
   // `steppedLoadProfile` / `targetPowerConfig` moved off `DeviceDescriptor` onto
   // the stepped-descriptor cluster; the `/ui_devices` snapshot physically carries
   // them, which the control-mode / target-power / stepped-load-draft detail panes

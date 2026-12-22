@@ -12,6 +12,7 @@ import { PolledMeterReads } from './polledMeterReads';
 import { ExternalDevicePower } from './externalDevicePower';
 import type { DeviceTransportOptions } from './transportTypes';
 import { BinarySwitchBindings, type BinarySwitchSettings } from './binarySwitchBinding';
+import { StateOfChargeSessionHighs } from './stateOfChargeSessionHigh';
 
 /** The accepted raw devices kept from Homey's reads: how many, and their JSON size in bytes. */
 export type RetainedRawDevices = { devices: number; bytes: number };
@@ -60,6 +61,16 @@ export class TransportSnapshotStore {
 
   getSnapshotIndex(): ReadonlyMap<string, TransportDeviceSnapshot> {
     return this.snapshotByDeviceId;
+  }
+
+  private readonly sessionHighs = new StateOfChargeSessionHighs();
+
+  /**
+   * The highest known battery level this charger's car has shown this plug
+   * session, folded over this store's own snapshot (`StateOfChargeSessionHighs`).
+   */
+  readSessionHigh(deviceId: string): number | undefined {
+    return this.sessionHighs.read(deviceId, this.snapshotByDeviceId.get(deviceId));
   }
 
   private stampBinaryBinding(snapshot: TransportDeviceSnapshot): void {

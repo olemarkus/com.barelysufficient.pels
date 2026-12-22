@@ -28,6 +28,11 @@ export type PlanInputProjectionSource = {
   readChargerCurrentHandoff: (deviceId: string) => ChargerCurrentHandoffEvidence | undefined;
   /** When an EV charger's current connection started; absent when it is not plugged in. */
   readChargerConnectedAtMs: (deviceId: string) => number | undefined;
+  /**
+   * The highest known battery level a charger's car has shown this plug session
+   * (`DeviceTransport.readStateOfChargeSessionHigh`); absent with no level or no car.
+   */
+  readStateOfChargeSessionHigh: (deviceId: string) => number | undefined;
   /** Homey's control of a watt-stepped device, from its owner (`DeviceTransport.getTargetPowerControlClaim`). */
   getTargetPowerControlClaim: (deviceId: string) => 'needed' | 'refused' | undefined;
   /**
