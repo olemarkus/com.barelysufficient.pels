@@ -1,3 +1,4 @@
+import { readStoredObjective } from '../helpers/storedObjectiveRead';
 import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
 import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
@@ -48,7 +49,6 @@ import {
   type DeferredObjectiveDeviceWriteDeps,
 } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import {
-  readObjectiveForDevice,
   type ObjectiveSettingsStore,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
@@ -141,7 +141,7 @@ describe('device-scoped write op: sub-home gate', () => {
     ));
     const outcome = writeObjective(h.deps, { intent: 'deadline', deviceId: 'heater-sub', deviceName: 'Cabin heater', entry: heaterEntry });
     expect(outcome).toEqual({ persisted: false, reason: 'device_in_sub_home' });
-    expect(readObjectiveForDevice(store, 'heater-sub')).toBeUndefined();
+    expect(readStoredObjective(store, 'heater-sub')).toBeUndefined();
     expect(h.activePlanRecorder.markPending).not.toHaveBeenCalled();
     expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
     // The refusal leaves a topic-gated debug breadcrumb like the transient ones.
@@ -159,19 +159,19 @@ describe('device-scoped write op: sub-home gate', () => {
     const gatedStore = buildStore();
     const gated = buildDeviceDeps(gatedStore, () => 'main');
     expect(writeObjective(gated.deps, { intent: 'deadline', deviceId: 'heater-main', deviceName: 'Hall heater', entry: heaterEntry })).toEqual({ persisted: true });
-    expect(readObjectiveForDevice(gatedStore, 'heater-main')).toEqual(persisted);
+    expect(readStoredObjective(gatedStore, 'heater-main')).toEqual(persisted);
 
     const bareStore = buildStore();
     const bare = buildDeviceDeps(bareStore);
     expect(writeObjective(bare.deps, { intent: 'deadline', deviceId: 'heater-main', deviceName: 'Hall heater', entry: heaterEntry })).toEqual({ persisted: true });
-    expect(readObjectiveForDevice(bareStore, 'heater-main')).toEqual(persisted);
+    expect(readStoredObjective(bareStore, 'heater-main')).toEqual(persisted);
   });
 
   it('clear stays UNGATED: a task on a device relocated to a sub-home can still be removed', () => {
     const store = buildStore({ 'heater-sub': heaterEntry });
     const h = buildDeviceDeps(store, () => 'sub_home');
     clearUserObjectiveForDevice(h.deps, { deviceId: 'heater-sub', deviceName: 'Cabin heater' });
-    expect(readObjectiveForDevice(store, 'heater-sub')).toBeUndefined();
+    expect(readStoredObjective(store, 'heater-sub')).toBeUndefined();
   });
 
   it('upsert refuses provisional authority as retryable ownership_unavailable', () => {
@@ -180,7 +180,7 @@ describe('device-scoped write op: sub-home gate', () => {
     const h = buildDeviceDeps(store, () => 'unavailable');
     const outcome = writeObjective(h.deps, { intent: 'deadline', deviceId: 'heater-main', deviceName: 'Hall heater', entry: heaterEntry });
     expect(outcome).toEqual({ persisted: false, reason: 'ownership_unavailable' });
-    expect(readObjectiveForDevice(store, 'heater-main')).toBeUndefined();
+    expect(readStoredObjective(store, 'heater-main')).toBeUndefined();
     expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
     expect(objectiveDebug.events()).toContainEqual(expect.objectContaining({
       event: 'objective_write_refused',
@@ -195,7 +195,7 @@ describe('device-scoped write op: sub-home gate', () => {
     const h = buildDeviceDeps(store, () => 'source_device');
     const outcome = writeObjective(h.deps, { intent: 'deadline', deviceId: 'meter-main', deviceName: 'Whole-home meter', entry: heaterEntry });
     expect(outcome).toEqual({ persisted: false, reason: 'device_not_planned' });
-    expect(readObjectiveForDevice(store, 'meter-main')).toBeUndefined();
+    expect(readStoredObjective(store, 'meter-main')).toBeUndefined();
     expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
     expect(objectiveDebug.events()).toContainEqual(expect.objectContaining({
       event: 'objective_write_refused',

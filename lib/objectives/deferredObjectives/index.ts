@@ -38,7 +38,6 @@ export {
 } from './objectiveWrite';
 export {
   readAllObjectives,
-  readObjectiveForDevice,
   readSmartTaskInProgress,
 } from './objectiveStore';
 export { buildSmartTaskCandidateDevices } from './smartTaskCandidateDevices';

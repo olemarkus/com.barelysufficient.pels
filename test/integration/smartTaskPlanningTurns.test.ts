@@ -1,3 +1,4 @@
+import { groupedDeviceClaims } from '../../lib/objectives/deferredObjectives/groupedTaskEvaluation';
 import { SERVING_LANE } from '../helpers/taskEvaluationFixture';
 import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
@@ -15,7 +16,7 @@ import { ObjectiveTaskReservationSource } from '../../lib/objectives/deferredObj
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildDeferredObjectiveTaskResults, resolveCandidatePrefix, type StampedPreparationGoal,
+  buildDeferredObjectiveTaskResults, orderTasksForEvaluation, type StampedPreparationGoal,
   type TaskEvaluationLane, type TaskEvaluationReaders, type TaskEvaluationReport,
   type TaskEvaluationSnapshot,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
@@ -124,7 +125,14 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   };
   return {
     devices, settings, recorder, evaluate, tick, powerTracker, preparationGoals, budgetOverlays, readers, roster,
-    prefix: (at: number, id: string) => resolveCandidatePrefix(snapshotAt(at), readers, id),
+    /** What the grouped device's goals hold back for the tasks below it, from its report. */
+    heldBack: (report: TaskEvaluationReport, nowMs: number) => {
+      const snapshot = snapshotAt(nowMs);
+      const deviceById = new Map(snapshot.devices.map((device) => [device.id, device]));
+      const task = orderTasksForEvaluation(snapshot, readers, deviceById)
+        .find(({ deviceId }) => deviceId === report.diagnostic.deviceId)!;
+      return groupedDeviceClaims(report, task, readers, nowMs, nowMs + 2 * 24 * HOUR_MS).reservations;
+    },
     priceReadCount: () => priceReads,
     setPowerLimits: (limits: ScheduledPowerLimits) => { powerLimits = limits; },
     setPriceRead: (read: typeof readPrices) => { readPrices = read; },
@@ -247,8 +255,7 @@ describe('bounded smart-task planning turns', () => {
     expect(grouped.goals.every(({ diagnostic }) => !diagnostic.allocation)).toBe(true);
     expect(home.groupPriceReads()).toBe(1);
     expect(freshIds(home.tick(now + 30_000))).toEqual(['load-2']);
-    const prefix = home.prefix(now, 'load-2')!;
-    expect(prefix.reservations.filter((claim) => !claim.admissionOnly)).toMatchObject([
+    expect(home.heldBack(reports[0]!, now).filter((claim) => !claim.admissionOnly)).toMatchObject([
       { plannedKWh: 6, exemptFromBudget: true }, { plannedKWh: 1, exemptFromBudget: false },
     ]);
   });
@@ -486,7 +493,7 @@ describe('bounded smart-task planning turns', () => {
     expect(report!.grouped).toMatchObject({ kind: 'waiting', reason: 'mixed_goal_kinds' });
     expect(report!.grouped?.currentAction).toBeUndefined();
     expect(report!.diagnostic.allocation).toBeUndefined();
-    expect(home.prefix(now, 'load-2')?.reservations).toEqual([]);
+    expect(home.heldBack(report!, now)).toEqual([]);
   });
 
   it('restores both goal views from one shared commitment when preparation owns the later deadline', () => {

@@ -1,10 +1,10 @@
+import { readStoredObjective } from '../helpers/storedObjectiveRead';
 import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { describe, expect, it } from 'vitest';
 import {
   createTrustedDeferredObjectiveSettingsReader,
   readAllObjectives,
   readDeferredObjectiveRoster,
-  readObjectiveForDevice,
   type ObjectiveSettingsStore,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
@@ -58,24 +58,24 @@ describe('objectiveStore round-trips', () => {
   it('write → read one device', () => {
     const store = new FakeStore();
     writeLegacyObjective(store, 'ev-1', evEntry);
-    expect(readObjectiveForDevice(store, 'ev-1')).toEqual(evEntry);
+    expect(readStoredObjective(store, 'ev-1')).toEqual(evEntry);
   });
 
   it('read returns undefined for an absent device', () => {
-    expect(readObjectiveForDevice(new FakeStore(), 'nope')).toBeUndefined();
+    expect(readStoredObjective(new FakeStore(), 'nope')).toBeUndefined();
   });
 
   it('read returns undefined for a malformed stored value', () => {
     const store = new FakeStore();
     store.set(keyFor('ev-1'), { enabled: 'yes' }); // not a valid entry
-    expect(readObjectiveForDevice(store, 'ev-1')).toBeUndefined();
+    expect(readStoredObjective(store, 'ev-1')).toBeUndefined();
   });
 
   it('clear removes the device key', () => {
     const store = new FakeStore();
     writeLegacyObjective(store, 'ev-1', evEntry);
     store.unset(keyFor('ev-1'));
-    expect(readObjectiveForDevice(store, 'ev-1')).toBeUndefined();
+    expect(readStoredObjective(store, 'ev-1')).toBeUndefined();
     expect(store.getKeys()).not.toContain(keyFor('ev-1'));
   });
 
@@ -100,9 +100,9 @@ describe('objectiveStore round-trips', () => {
     writeLegacyObjective(store, 'a', evEntry);
     writeLegacyObjective(store, 'b', tempEntry);
     writeLegacyObjective(store, 'a', { ...evEntry, targetPercent: 55 });
-    expect(readObjectiveForDevice(store, 'b')).toEqual(tempEntry); // B never moved
+    expect(readStoredObjective(store, 'b')).toEqual(tempEntry); // B never moved
     store.unset(keyFor('a'));
-    expect(readObjectiveForDevice(store, 'b')).toEqual(tempEntry); // still untouched
+    expect(readStoredObjective(store, 'b')).toEqual(tempEntry); // still untouched
   });
 });
 

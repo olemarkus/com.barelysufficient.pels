@@ -250,7 +250,8 @@ function readCurrentAction(
 }
 
 export function groupedDeviceClaims(
-  report: TaskEvaluationReport, task: CoordinatedDeferredObjective, readers: TaskEvaluationReaders,
+  report: TaskEvaluationReport, task: Pick<CoordinatedDeferredObjective, 'deviceId' | 'device' | 'reservationEligible'>,
+  readers: TaskEvaluationReaders,
   nowMs: number, reservationEndMs: number,
 ) {
   const { grouped, diagnostic: { evaluation } } = report;
