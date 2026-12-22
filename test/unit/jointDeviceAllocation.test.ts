@@ -127,6 +127,7 @@ describe('joint device allocation', () => {
       nowMs: 0, powerLimit: { kind: 'unlimited' }, steps: [stage], commitment: { kind: 'uncommitted' },
       objective: {
         id: 'device', kind: 'energy', enforcement: 'soft', fullyReserved: true, lowerRankedReserveKw: 0,
+        continuousHeating: 'off',
         deadlineAtMs: HOUR, deadlineMarginMs: 0, energyNeededKWh: 1,
       },
       buckets: [0, 1].map((hour) => ({
@@ -135,9 +136,9 @@ describe('joint device allocation', () => {
         startMs: hour * HOUR, endMs: (hour + 1) * HOUR, price: 5, maxUsefulEnergyKWh: 1,
       })),
     };
-    const plan = allocateGoalsOnDeviceHorizon(ordinary, [
-      { goal: goal('A', 0, 1, 1), plan: planDeferredObjectiveHorizon(ordinary) },
-      { goal: goal('B', 1, 2, 1), plan: planDeferredObjectiveHorizon({
+    const { result: plan } = allocateGoalsOnDeviceHorizon(ordinary, [
+      { heating: 'off', goal: goal('A', 0, 1, 1), plan: planDeferredObjectiveHorizon(ordinary) },
+      { heating: 'off', goal: goal('B', 1, 2, 1), plan: planDeferredObjectiveHorizon({
         ...ordinary, objective: { ...ordinary.objective, deadlineAtMs: 2 * HOUR },
       }) },
     ]);
@@ -155,6 +156,7 @@ describe('joint device allocation', () => {
       nowMs: 0, powerLimit: { kind: 'unlimited' }, steps: [stage], commitment: { kind: 'uncommitted' },
       objective: {
         id: 'device', kind: 'temperature', enforcement: 'soft', fullyReserved: true, lowerRankedReserveKw: 0,
+        continuousHeating: 'off',
         deadlineAtMs: HOUR, deadlineMarginMs: 0, energyNeededKWh: 8,
       },
       buckets: [{
@@ -163,9 +165,9 @@ describe('joint device allocation', () => {
         price: 5, maxUsefulEnergyKWh: 2,
       }],
     };
-    const plan = allocateGoalsOnDeviceHorizon(ordinary, [
-      { goal: prepare, plan: planDeferredObjectiveHorizon(ordinary) },
-      { goal: user, plan: planDeferredObjectiveHorizon({
+    const { result: plan } = allocateGoalsOnDeviceHorizon(ordinary, [
+      { heating: 'off', goal: prepare, plan: planDeferredObjectiveHorizon(ordinary) },
+      { heating: 'off', goal: user, plan: planDeferredObjectiveHorizon({
         ...ordinary, objective: { ...ordinary.objective, energyNeededKWh: 6 },
         buckets: ordinary.buckets.map((bucket) => ({ ...bucket, maxUsefulEnergyKWh: undefined })),
       }) },

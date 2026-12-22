@@ -28,7 +28,9 @@ export const resolveHigherPriorityContentionEvaluation = (
   // read agree with the fresh answer: short because of a higher-priority task, this
   // task needs every hour it can get.
   const floorShortfallCause = 'higher_priority_load';
-  const plannedBuckets = bookRequiredBuckets(plan.plannedBuckets, floorShortfallCause);
+  const held = new Set(plan.plannedBuckets.filter((bucket) => bucket.booked).map(({ id }) => id));
+  const plannedBuckets = bookRequiredBuckets(plan.plannedBuckets, floorShortfallCause)
+    .map((bucket) => ({ ...bucket, booked: bucket.booked || held.has(bucket.id) }));
   const currentBucket = plan.currentBucket && {
     ...plan.currentBucket,
     booked: plannedBuckets.find((bucket) => bucket.current)?.booked === true,

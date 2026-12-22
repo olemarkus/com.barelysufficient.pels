@@ -4,6 +4,8 @@ import type {
   DeferredObjectiveChargingContinuity, DeferredObjectivePartialPriceSchedule, DeferredObjectivePlanInterval,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 
+import type { ContinuousHeating } from './continuousHeating';
+
 export type DeferredObjectiveEnforcement = 'soft' | 'hard';
 
 export type DeferredObjectiveKind =
@@ -94,6 +96,7 @@ export type DeferredObjective = {
   deadlineMarginMs: number;
   /** Book the latest feasible primary intervals before using the safety reserve. */
   allocationOrder?: 'latest';
+  continuousHeating: ContinuousHeating;
 };
 
 /**
@@ -322,4 +325,6 @@ export type DeferredObjectiveHorizonPlan = {
   coveredByCheaperPeriods?: true;
   departureHold?: 'interim' | 'waiting';
   maximumStepId?: string;
+  /** Room heating has started, so a period booked at 0 kWh keeps the target (`continuousHeating.ts`). */
+  heatingStarted?: true;
 };

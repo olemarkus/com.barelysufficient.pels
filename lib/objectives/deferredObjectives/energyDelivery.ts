@@ -183,7 +183,7 @@ export class EnergyTaskDeliveryTracker {
     this.deliveryEvidence.retainGoals(entries.flatMap(([deviceId, entry]: [string, StoredObjectiveEntry]) => (
       entry.enabled ? [{ deviceId, deadlineAtMs: entry.deadlineAtMs, preparation: entry.preparation,
         identity: entry.goalIdentity, run: goalRunFor(entry) }] : []
-    )));
+    )), preparationGoals !== undefined);
     const intervals = this.deviceDelivery.observe(devices.filter(({ id }) => devicesWithGoals.has(id)), nowMs);
     return this.creditIntervals(goals, intervals, nowMs);
   }

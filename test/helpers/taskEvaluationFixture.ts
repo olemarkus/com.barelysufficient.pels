@@ -22,7 +22,9 @@ export const SERVING_LANE = { kind: 'serving' } as const;
 export type TaskEvaluationFixture = Omit<TaskEvaluationSnapshot,
   'allocationRoster' | 'devices' | 'priceBasis' | 'budgetOverlays' | 'profiles'>
 & Omit<TaskEvaluationReaders, 'prefersContinuousCharging'
-  | 'getPlanPriceCostDisplay' | 'getEnergyIdleState'> & {
+  | 'getPlanPriceCostDisplay' | 'getEnergyIdleState' | 'hasClaimedPeriod'> & {
+  // Omitted: no goal has started heating.
+  hasClaimedPeriod?: TaskEvaluationReaders['hasClaimedPeriod'];
   getEnergyIdleState?: TaskEvaluationReaders['getEnergyIdleState'];
   powerTracker: PowerTrackerState;
   dailyBudgetSnapshot: DailyBudgetUiPayload | null;
@@ -48,6 +50,7 @@ export const buildFixtureDiagnostics = (
     resolveDeviceExclusion,
     getStallClassification,
     hasObservedTask,
+    hasClaimedPeriod = taskReaderDefaults.hasClaimedPeriod,
     getDeliveredEnergyKWh,
     isReservationSuppressed,
     getEnergyIdleState = taskReaderDefaults.getEnergyIdleState,
@@ -80,6 +83,7 @@ export const buildFixtureDiagnostics = (
       resolveDeviceExclusion,
       getStallClassification,
       hasObservedTask,
+      hasClaimedPeriod,
       getDeliveredEnergyKWh,
       isReservationSuppressed,
       getEnergyIdleState,

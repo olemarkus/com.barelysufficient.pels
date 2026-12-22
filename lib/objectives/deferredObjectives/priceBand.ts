@@ -47,22 +47,27 @@ export const resolvePriceAnchor = (buckets: readonly { price: number | null }[])
   return min;
 };
 
-// True when `candidatePrice` is cheaper than `referencePrice` by MORE than the
-// relative margin (a pure ratio, so unit-invariant). Used by the live deferral
-// to decide a later hour is worth shifting load into. A non-finite or
+// True when `candidatePrice` is cheaper than `referencePrice` by at least the
+// relative margin (a pure ratio, so unit-invariant). A non-finite or
 // non-positive reference makes the ratio meaningless (you cannot be "5% cheaper
 // than free/negative"), so it returns false — run now rather than defer on a
 // meaningless comparison. A non-finite candidate is non-comparable → false.
-export const isMeaningfullyCheaper = (
+export const isCheaperBy = (
   candidatePrice: number | null,
   referencePrice: number | null,
+  margin: number,
 ): boolean => {
   if (typeof referencePrice !== 'number' || !Number.isFinite(referencePrice) || referencePrice <= 0) {
     return false;
   }
   if (typeof candidatePrice !== 'number' || !Number.isFinite(candidatePrice)) return false;
-  return candidatePrice <= referencePrice * (1 - PRICE_BAND_MARGIN);
+  return candidatePrice <= referencePrice * (1 - margin);
 };
+
+// Used by the live deferral to decide a later hour is worth shifting load into.
+export const isMeaningfullyCheaper = (candidatePrice: number | null, referencePrice: number | null): boolean => (
+  isCheaperBy(candidatePrice, referencePrice, PRICE_BAND_MARGIN)
+);
 
 // Currency-relative fill-ordering key. Cheaper hours sort first. Returned as a
 // `(tier, key)` pair compared lexicographically — a single total order, so the
@@ -129,7 +134,8 @@ export const bookRequiredBuckets = <Bucket extends DeferredObjectiveAllocatedBuc
 // (`estimate`), and booking every hour for those would switch price optimisation
 // off for most of them. Same-band hours are not booked either: on a flat price curve
 // that would claim every hour of the horizon. The deadline reserve is booked only
-// when it carries energy, so it stays a fallback.
+// when it carries energy, so it stays a fallback. Room heating adds its stretch to
+// the deadline on top (`continuousHeating.ts`).
 export const bookBucketsByPrice = <Bucket extends DeferredObjectiveAllocatedBucket>(
   buckets: readonly Bucket[],
   cause: DeferredObjectiveHorizonPlan['floorShortfallCause'],

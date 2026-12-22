@@ -303,7 +303,7 @@ const DEADLINE_LABELS: Record<DeferredObjectiveSettingsKind, DeadlineLabels> = {
       },
       already_satisfied: {
         headline: 'Satisfied',
-        body: 'No more heating is needed. PELS will schedule the task again '
+        body: 'The target is reached. PELS heats again before the ready-by time '
           + 'if the temperature drops below the target range.',
       },
     },

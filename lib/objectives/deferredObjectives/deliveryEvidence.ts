@@ -8,6 +8,7 @@ import {
   DELIVERY_EPSILON_KWH, isTaskDeviceStopped, isUsefulTaskDraw, MAX_CONTIGUOUS_DELIVERY_TICK_MS,
   observeTaskNonDelivery, restoreTaskNonDelivery,
 } from './taskDeliveryState';
+import { needsEveryHour } from './currentHourClaim';
 import { isTaskSatisfied } from './taskCompletion';
 import type { GoalIdentity } from './goalIdentity';
 
@@ -44,8 +45,11 @@ const resolveObligation = (diagnostic: DeferredObjectiveDiagnostic, nowMs: numbe
   if (nowMs >= evaluation.deadlineAtMs) return 'expired';
   if (isTaskSatisfied(evaluation.completion)) return 'satisfied';
   if (evaluation.planning.kind !== 'allocated') return 'unavailable';
-  const claim = evaluation.planning.plan.currentHourClaim;
-  return claim === 'released' ? 'deferred' : claim;
+  const { plan } = evaluation.planning;
+  // A room kept warm owes no energy: an idle thermostat is not a stopped device.
+  const keepsWarm = plan.heatingStarted === true && plan.claimReason === 'booked_without_energy'
+    && !needsEveryHour(plan.floorShortfallCause);
+  return plan.currentHourClaim === 'released' || keepsWarm ? 'deferred' : 'claimed';
 };
 const resolveDraw = (diagnostic: DeferredObjectiveDiagnostic, measured: boolean): TaskDeliveryFacts['observation'] => {
   if (!measured || diagnostic.currentDrawKw === null) return { kind: 'unavailable' };

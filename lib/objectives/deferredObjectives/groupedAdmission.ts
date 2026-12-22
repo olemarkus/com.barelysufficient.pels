@@ -14,14 +14,19 @@ const withinGoal = ({ objective }: GroupedGoalReport, nowMs: number): boolean =>
   objective.enabled && (objective.goalIdentity?.startsAtMs ?? 0) <= nowMs && nowMs < objective.deadlineAtMs
 );
 
-const hasLiveWork = ({ diagnostic: { evaluation } }: GroupedGoalReport): boolean => (
-  evaluation.progress.kind === 'known' && !isTaskSatisfied(evaluation.completion)
+const isLive = ({ diagnostic: { evaluation } }: GroupedGoalReport): boolean => (
+  evaluation.progress.kind === 'known'
   && evaluation.completion.kind !== 'inactive' && evaluation.usesAvailablePower !== true
 );
 
+const hasLiveWork = (goal: GroupedGoalReport): boolean => (
+  isLive(goal) && !isTaskSatisfied(goal.diagnostic.evaluation.completion)
+);
+
 function hasWorkForAction(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {
-  const { target } = action;
-  return goals.some((goal) => hasLiveWork(goal) && (target.kind === 'energy'
+  const { target, plannedKWh } = action;
+  // A 0 kWh action keeps the target, also once it is met.
+  return goals.some((goal) => (plannedKWh > 0 ? hasLiveWork(goal) : isLive(goal)) && (target.kind === 'energy'
     || goal.objective.kind === 'temperature' && goal.objective.targetTemperatureC === target.targetC));
 }
 
@@ -38,7 +43,7 @@ function verifiesWitness(action: CurrentDeviceAction, goals: readonly GroupedGoa
 }
 
 function reachedActionBound(action: CurrentDeviceAction, device: PlanInputDevice): boolean {
-  if (device.controlModel !== 'stepped_load') return true;
+  if (device.controlModel !== 'stepped_load' || action.plannedKWh === 0) return true;
   if (!('steppedLoadProfile' in device)) return false;
   const step = device.steppedLoadProfile?.steps.find(({ id }) => id === action.stepId);
   return step !== undefined && step.planningPowerW <= action.plannedAdmissionPowerKw * 1000 + 1e-6;
@@ -93,7 +98,7 @@ export function resolveGroupedAdmission(
   if (active.length === 0) return INACTIVE;
   const { currentAction: action } = group;
   if (!action) return resolveGroupWithoutAction(group, device, active);
-  if (nowMs < action.startMs || nowMs >= action.endMs || action.plannedKWh <= 0
+  if (nowMs < action.startMs || nowMs >= action.endMs
     || !hasWorkForAction(action, active) || !reachedActionBound(action, device) || !verifiesWitness(action, active)) {
     return WAITING;
   }
@@ -103,7 +108,7 @@ export function resolveGroupedAdmission(
     kind: 'planned', budgetExempt: permissions.budgetExempt,
     engageBoost: permissions.limitLowerPriority, reservesStartupPower: permissions.pauseLowerPriority,
     ...(target.kind === 'temperature' ? resolveThermalAction(target.targetC, active, device, nowMs) : {}),
-    ...(device.controlModel === 'stepped_load' ? {
+    ...(device.controlModel === 'stepped_load' && action.plannedKWh > 0 ? {
       maximumStepId: action.stepId, maximumStepPowerW: action.plannedAdmissionPowerKw * 1000,
     } : {}),
     ...(device.controlModel === 'binary_power' ? { releaseIntent: 'binary_restore' } : {}),

@@ -35,7 +35,8 @@ const QUICK_TARGET_COUNT = 4;
 const PREFERRED_EV_QUICK_TARGETS = [50, 70, 80, 100];
 const EV_QUICK_TARGET_POOL = [50, 60, 70, 80, 90, 100];
 const EV_ENERGY_QUICK_TARGETS_KWH = [10, 20, 30, 40];
-const STORAGE_HEATER_OPERATING_POINT_C = 35;
+/** Also what separates a room from a water tank in `continuousHeating.ts`. */
+export const STORAGE_HEATER_OPERATING_POINT_C = 35;
 const STORAGE_HEATER_QUICK_STEP_C = 5;
 const ROOM_QUICK_STEP_C = 1;
 

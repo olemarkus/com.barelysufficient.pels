@@ -32,7 +32,7 @@ function goal(
   };
   return {
     task: partialDouble<GroupedPlanningGoal['task']>({
-      deviceId: 'device', priority: 1, chargingContinuity: { kind: 'off' },
+      deviceId: 'device', priority: 1, chargingContinuity: { kind: 'off' }, continuousHeating: 'off',
       objective: targetC === undefined
         ? { ...base, kind: 'energy', targetEnergyKWh: need }
         : { ...base, kind: 'temperature', targetTemperatureC: targetC },
@@ -165,6 +165,81 @@ describe('fresh grouped planning', () => {
     ]) {
       const actions = [{ ...stored.actions[0], ...change }, stored.actions[1]];
       expect(readDeviceAuthority({ ...stored, actions }, plan)).toBeUndefined();
+    }
+  });
+});
+
+describe('room heating with several goals', () => {
+  // One goal per entry; the horizon has one price per hour.
+  type Room = { id: string; need: number; targetC: number; hours: number };
+  const plan = (prices: readonly number[], rooms: readonly Room[], heating: 'not_started' | 'started') => {
+    const goals = rooms.map(({ id, need, targetC, hours }) => {
+      const item = goal(id, need, targetC);
+      const task = { ...item.task, continuousHeating: heating, rescuePermissions: NO_TASK_PERMISSIONS };
+      return { ...item, task: { ...task, objective: { ...task.objective, deadlineAtMs: NOW + hours * HOUR } } };
+    });
+    const input = portfolio(goals);
+    const at = (index: number) => ({ startMs: NOW + index * HOUR, endMs: NOW + (index + 1) * HOUR });
+    return allocate({ ...input, steps: [{ id: 'heat', usefulPowerKw: 2, admissionPowerKw: 2 }], horizonInputs: {
+      ...input.horizonInputs, budgetOverlays: [],
+      priceHorizon: prices.map((price, index) => ({ ...at(index), price, moneyPrice: price })),
+    } });
+  };
+  const spans = ({ allocation }: ReturnType<typeof plan>) => allocation.actions.map((action) => [
+    (action.startMs - NOW) / HOUR, (action.endMs - NOW) / HOUR, action.plannedKWh,
+    action.target?.kind === 'temperature' ? action.target.targetC : null,
+  ]);
+  const twoChanges = [
+    { id: 'first', need: 1, targetC: 21, hours: 2 }, { id: 'second', need: 2, targetC: 23, hours: 4 },
+  ];
+
+  it('does not drop between two mode changes, and each goal runs to its own deadline', () => {
+    const result = plan([50, 50, 50, 50], twoChanges, 'not_started');
+    // The higher target already applies to the first hour, so there is nothing to drop to.
+    expect(spans(result)).toEqual([[0, 1, 2, 23], [1, 2, 0, 23], [2, 3, 0, 23], [3, 4, 0, 23]]);
+    expect(result.goals).toMatchObject([
+      { goalId: 'first', shortfallKWh: 0, actionIndices: [0, 1] },
+      { goalId: 'second', shortfallKWh: 0, actionIndices: [0, 1, 2, 3] },
+    ]);
+    expect(result.allocation.actions.slice(1).every((action) => action.stepId === undefined
+      && action.sponsor === undefined && action.permissions === NO_TASK_PERMISSIONS)).toBe(true);
+    expect(actionSegments(result.allocation)).toHaveLength(1);
+  });
+
+  it('pauses between the goals only for clearly cheaper energy', () => {
+    const later = [{ ...twoChanges[0]!, need: 2, targetC: 23, hours: 1 }, { ...twoChanges[1]!, need: 4 }];
+    expect(spans(plan([100, 100, 90, 100], later, 'started')).map(([start]) => start)).toEqual([0, 1, 2, 3]);
+    expect(spans(plan([100, 100, 80, 100], later, 'started')).map(([start]) => start)).toEqual([0, 2, 3]);
+  });
+
+  it('keeps a met goal at its own target while a higher goal waits', () => {
+    const met = [{ ...twoChanges[0]!, need: 0 }, twoChanges[1]!];
+    expect(spans(plan([100, 100, 50, 100], met, 'started'))).toEqual([
+      [0, 1, 0, 21], [1, 2, 0, 21], [2, 3, 2, 23], [3, 4, 0, 23],
+    ]);
+  });
+
+  it('waits for the first booking before it holds anything', () => {
+    expect(spans(plan([100, 100, 50, 100], twoChanges.slice().reverse(), 'not_started'))[0]?.[0]).toBe(0);
+    const late = twoChanges.map((room) => ({ ...room, hours: 4 }));
+    expect(spans(plan([100, 100, 50, 100], late, 'not_started')).map(([start]) => start)).toEqual([2, 3]);
+  });
+
+  it('round-trips a hold and rejects one that claims power or a grant', () => {
+    const { allocation } = plan([50, 50, 50, 50], twoChanges, 'started');
+    const latest = partialDouble<DeferredObjectiveActivePlanRevisionV1>({
+      revision: 2, revisedAtMs: NOW, allocationContext: allocation.context,
+      hours: actionHours(allocation), reservationSegments: actionSegments(allocation),
+    });
+    const saved = partialDouble<DeferredObjectiveActivePlanV1>({
+      deviceId: 'device', deadlineAtMs: NOW + 4 * HOUR, latest,
+      commitment: { committedAtMs: NOW, hours: latest.hours },
+    });
+    const stored = bindDeviceAuthority('device', latest, allocation)!;
+    expect(readDeviceAuthority(stored, saved)).toEqual(stored);
+    for (const change of [{ stepId: 'heat' }, { sponsor: 0 }, { plannedAdmissionPowerKw: 2 }]) {
+      const actions = stored.actions.map((action, index) => index === 1 ? { ...action, ...change } : action);
+      expect(readDeviceAuthority({ ...stored, actions }, saved)).toBeUndefined();
     }
   });
 });

@@ -1,3 +1,4 @@
+import { resolveGroupedAdmission } from '../../lib/objectives/deferredObjectives/groupedAdmission';
 import { groupedDeviceClaims } from '../../lib/objectives/deferredObjectives/groupedTaskEvaluation';
 import { SERVING_LANE } from '../helpers/taskEvaluationFixture';
 import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
@@ -461,7 +462,12 @@ describe('bounded smart-task planning turns', () => {
     const ordinary = serve(now + 0.75 * HOUR_MS);
     expect(ordinary.currentAction).toMatchObject({ target: { targetC: 24 }, permissions: { budgetExempt: false } });
     expect(ordinary.currentAction).not.toHaveProperty('witness');
-    expect(serve(now + 0.875 * HOUR_MS).currentAction).toBeUndefined();
+    // The booked energy is delivered by now; the room keeps its target to the deadline.
+    const keepsWarm = serve(now + 0.9 * HOUR_MS);
+    expect(keepsWarm.currentAction).toMatchObject({
+      plannedKWh: 0, target: { targetC: 24 }, permissions: { budgetExempt: false },
+    });
+    expect(keepsWarm.currentAction).not.toHaveProperty('stepId');
     const revised = { ...home.user, goalIdentity: { ...home.user.goalIdentity, revision: 2 } };
     home.settings.objectivesByDeviceId[id] = revised;
     const stale = serve(now + 1);
@@ -477,12 +483,52 @@ describe('bounded smart-task planning turns', () => {
     home.tick(now);
     home.devices[0] = { ...home.devices[0]!, currentTemperature: 22 };
     const [report] = home.evaluate(now + 30_000, SERVING_LANE);
-    expect(report!.grouped?.currentAction).toBeUndefined();
+    // The met user goal keeps its target at 0 kWh, without its grant, until the replan.
+    expect(report!.grouped?.currentAction).toMatchObject({
+      plannedKWh: 0, target: { targetC: 22 }, permissions: { budgetExempt: false },
+    });
+    expect(report!.grouped?.currentAction).not.toHaveProperty('witness');
+    expect(report!.grouped).toMatchObject({ replan: true });
     expect(report!.grouped?.allocation?.actions).toMatchObject([
-      { target: { targetC: 24 }, permissions: { budgetExempt: false } },
+      { plannedKWh: 0, target: { targetC: 22 }, permissions: { budgetExempt: false } },
+      { plannedKWh: 1, target: { targetC: 24 }, permissions: { budgetExempt: false } },
+      { plannedKWh: 0, target: { targetC: 24 }, permissions: { budgetExempt: false } },
+    ]);
+    expect(home.heldBack(report!, now + 30_000).filter((claim) => !claim.admissionOnly)).toMatchObject([
+      { plannedKWh: 1, exemptFromBudget: false },
     ]);
     expect(report!.grouped?.goals[1]?.diagnostic.evaluation.completion.kind).toBe('target_reached');
     expect(home.groupPriceReads()).toBe(1);
+  });
+
+  it.each(['preparation', 'user', 'both'])('keeps a warm room at 0 kWh without permissions or reservation: %s', (goals) => {
+    const home = createGroupedHarness();
+    const { id, now, prepare, user } = home;
+    const deadlineAtMs = now + 3 * HOUR_MS;
+    const rescue = {
+      exemptFromBudget: 'always', limitLowerPriorityDevices: 'always', pauseLowerPriorityDevices: 'always',
+    } as const;
+    home.budgetOverlays.length = 0;
+    home.settings.objectivesByDeviceId[id] = { ...user, targetTemperatureC: 24, rescue, deadlineAtMs, enabled: goals !== 'preparation' };
+    home.preparationGoals.set(id, goals === 'user' ? [] : [{
+      ...prepare, deadlineAtMs, preparation: { ...prepare.preparation, atMs: deadlineAtMs },
+    }]);
+    home.readers.hasClaimedPeriod = () => true;
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 24 };
+    for (const at of [now, now + 30_000, now + HOUR_MS + 30_000]) {
+      const report = home.tick(at)[0]!;
+      const plan = readDiagnosticPlan(report.diagnostic);
+      expect(plan).toMatchObject({ currentHourClaim: 'claimed', claimReason: 'booked_without_energy', status: 'satisfied' });
+      expect(plan?.plannedBuckets.at(-1)?.endMs).toBe(deadlineAtMs);
+      const decision = report.grouped
+        ? resolveGroupedAdmission(report.grouped, buildPlanInputDevice({ id }), at, new Set())
+        : applyDeferredObjectiveAdmission([report.diagnostic.evaluation]).get(id);
+      expect(decision).toMatchObject({
+        kind: 'planned', deadlineFloorTargetC: 24,
+        budgetExempt: false, engageBoost: false, reservesStartupPower: false,
+      });
+      if (report.grouped) expect(home.heldBack(report, at)).toEqual([]);
+    }
   });
 
   it('waits without a grant or reservation when preparation and user goals use different progress bases', () => {

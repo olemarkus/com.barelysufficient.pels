@@ -265,7 +265,8 @@ fallback actuation stays on the independent lifecycle clock:
   is off) resolves to `inactive`, returning the device to its normal behavior. A task waiting for
   prices is not inactive: it resolves to `idle` until its latest start and to `planned` after. A `satisfied` task
   keeps governing its device until the deadline: its booked intervals stay as top-ups and every
-  unbooked interval holds the device off (`holdCause: 'task_done'`, owner ruling 2026-10-17).
+  unbooked interval holds the device off (`holdCause: 'task_done'`, owner ruling 2026-10-17). Room
+  heating that has started has booked every interval to its deadline by then.
 - Capacity-based control on/off is treated purely as device visibility for the planner: cap-on
   devices are always managed; a device the owner has not opted into power limiting is
   normally invisible to PELS (an externally toggled one runs undisturbed). When such a
@@ -480,12 +481,38 @@ it is meaningfully cheaper than the dearest hour carrying energy, or when the ta
 that falls short is not enough: a stepped thermal task's floor routinely does while the task finishes
 by climbing (`step_power`) or is short only by estimate padding (`estimate`). A booked hour the forecast left no room for carries 0 kWh. Same-band hours are not
 booked: on a flat price curve that would claim every hour of the horizon. The deadline reserve is
-booked only when it carries energy. During the final hour before the ready-by time, an unfinished
+booked only when it carries energy. Room heating adds its stretch on top (next section). During the final hour before the ready-by time, an unfinished
 task can use available power in a released interval. This applies to fresh and saved allocations
 with known progress. A device that released bookings after confirmed non-delivery keeps its
 existing eligible windows. The live admission carries no budget exemption, boost or startup
 reserve. The forecast retains its booked energy. Spare-power intervals, including late runs
 with partial prices, do not pause home battery discharge ahead of observed EV charging.
+
+#### Room heating runs in one stretch
+
+A heating goal below the storage-heater operating point (35 °C, `STORAGE_HEATER_OPERATING_POINT_C`)
+keeps every period up to its deadline once heating has started, the deadline reserve included. A
+room that is let go cools, and its lead time then rests on a late top-up. `continuousHeating.ts`
+owns the rule for the singleton planner, the joint allocator and the current-period check, and
+does not ask whether the goal is a user task or a preparation:
+
+- The periods outside the price bookings are booked at 0 kWh. They keep the target on free capacity
+  and carry no permission, commitment floor or reservation against other tasks. When power is short,
+  device priority decides, as for any running device. The energy for staying warm is not forecast.
+- A period is left unbooked, a pause, only when a later booking with energy is at least 15 % cheaper
+  (`PAUSE_PRICE_MARGIN`) and the plan can finish. The current-period check uses the same margin for
+  these goals instead of its ordinary 5 %.
+- Before the start the price decides as for any task. The plan also shows the stretch after its first
+  booking, so a fresh plan and an hourly replan agree.
+- A met target has no energy ahead, so there is nothing to pause for: the next replan books one 0 kWh
+  stretch to the deadline. Between replans the saved plan's pauses stand.
+- Several goals on one device: each stretch runs to its own deadline, and a period is held at the
+  highest target among the goals that keep it.
+
+Heating has started when the goal, or another goal in the same device group, has claimed a period.
+That fact is `claimedPeriod` on the goal's delivery checkpoint. The saved plan cannot answer it: a
+replan drops elapsed bookings, and an edit or a joining goal replaces the plan. The checkpoint
+survives replans, target edits and restarts. A changed deadline starts a new one.
 
 The saved plan's `hours` are the bookings, and `plannedKWh` is what each promises, possibly 0.
 Readers of scheduled operation (duration, first start, revision log, preview and
@@ -501,7 +528,7 @@ rather than re-derives:
 | Claim | When | What the device gets |
 |---|---|---|
 | `claimed` | the task books the hour, with or without energy, and no release applies | driven: the task's setpoint floor, start-policy lift, budget exemption; in an hour with energy also the escalation permissions (limit and pause lower-priority devices). A satisfied task's booked hour is a top-up and gets none of the permissions |
-| `released` | the hour is not booked and the task can finish without it, OR a price release applies | held off: with standing authority (power limiting on, or "Only PELS starts this device"), turned OFF by the planner; with authority lent by the task, the configured release posture. The task's setpoint floor still rides the decision, so a lower mode target is not written over it; the shed posture carries its own limit |
+| `released` | the hour is not booked (for room heating: a pause) and the task can finish without it, OR a price release applies | held off: with standing authority (power limiting on, or "Only PELS starts this device"), turned OFF by the planner; with authority lent by the task, the configured release posture. The task's setpoint floor still rides the decision, so a lower mode target is not written over it; the shed posture carries its own limit |
 
 Escalation backs a promise, so a 0 kWh booking carries none: the startup reservation is
 priority-blind, and a boost past the shed invariant yields only to a higher-priority device that
@@ -540,7 +567,8 @@ switch price optimisation off for most of them.
 
 Giving up a booked hour is a separate, later step: `withCurrentPeriodNeed` (`currentPeriodNeed.ts`)
 asks once per quarter hour whether the remaining need fits the later, cheaper booked periods at the
-power the device has reached. It applies to every device and task kind; a stepped charger then drops
+power the device has reached. It applies to every device and task kind (started room heating counts only bookings
+with energy at least 15 % cheaper); a stepped charger then drops
 to its lowest step instead of stopping. The rule and its reasons are in
 [`execution-adaptation.md`](./execution-adaptation.md) work item 2.
 
@@ -744,7 +772,8 @@ Original design semantics (still authoritative for future slices):
   price-opt delta.
 - A hour booked at 0 kWh is outside the plotted plan, but the task books it on price or because it
   cannot finish without it: the forecast left no room, so nothing is promised. The device runs when
-  capacity turns out to be free, regardless of the Power-limit control setting.
+  capacity turns out to be free, regardless of the Power-limit control setting. Room heating that has
+  started books its remaining periods the same way.
 - A released hour is one the task can finish without, or whose energy fits cheaper booked hours. During an
   active task, the device is held off in that hour even when Power-limit control is on. With
   authority borrowed by the task, it returns to its configured release posture.

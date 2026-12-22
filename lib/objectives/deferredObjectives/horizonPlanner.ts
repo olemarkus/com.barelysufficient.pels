@@ -14,7 +14,8 @@ import {
   selectMinimumStepForEnergy,
 } from './stepSelection';
 
-import { finalizeHorizonPlan } from './currentHourClaim';
+import { bookContinuousHeating, type ContinuousHeating } from './continuousHeating';
+import { finalizeHorizonPlan, needsEveryHour } from './currentHourClaim';
 import type {
   BucketRoom,
   DeferredObjectiveCurrentBucketPlan,
@@ -61,7 +62,7 @@ export const planDeferredObjectiveHorizon = (
     return buildEmptyPlan(input, energyNeededKWh, 'invalid', invalidDetail);
   }
   if (energyNeededKWh <= epsilonKWh) {
-    return buildEmptyPlan(input, energyNeededKWh, 'satisfied', 'energy_already_met');
+    return buildSatisfiedPlan(input, energyNeededKWh, input.objective.continuousHeating, input.nowMs);
   }
   if (input.objective.deadlineAtMs <= input.nowMs) {
     return buildEmptyPlan(input, energyNeededKWh, 'cannot_meet', 'deadline_passed');
@@ -94,9 +95,12 @@ export const planDeferredObjectiveHorizon = (
   const allocation = allocate(floor);
   const feasibility = resolveFeasibility(allocation, activeSteps, buckets, floor, allocate);
   const status = resolveStatus(allocation, feasibility, varianceMarginKWh);
-  const bookings = policy.book(allocation.plannedBuckets, status.floorShortfallCause);
+  const { deadlineMarginMs, continuousHeating } = input.objective;
+  const bookings = bookContinuousHeating(
+    policy.book(allocation.plannedBuckets, status.floorShortfallCause),
+    continuousHeating, !needsEveryHour(status.floorShortfallCause),
+  );
   const plannedBuckets = bookings.map((bucket) => ({ ...bucket, keepCharging: false }));
-  const { deadlineMarginMs } = input.objective;
 
   return finalizeHorizonPlan({
     objectiveId: input.objective.id,
@@ -115,6 +119,7 @@ export const planDeferredObjectiveHorizon = (
     plannedBuckets,
     usesDeadlineReserve: allocation.usesDeadlineReserve,
     ...policy.hold,
+    ...(continuousHeating === 'started' ? { heatingStarted: true as const } : {}),
   });
 };
 
@@ -221,11 +226,36 @@ const resolveStatus = (
   return { status: 'on_track', statusDetail: 'planned_with_margin', floorShortfallCause: 'none' };
 };
 
-export const buildEmptyPlan = (
-  input: Pick<DeferredObjectiveHorizonInput, 'nowMs'> & {
-    objective: Pick<DeferredObjectiveHorizonInput['objective'],
-      'id' | 'kind' | 'enforcement' | 'deadlineAtMs' | 'deadlineMarginMs'>;
-  },
+type EmptyPlanInput = Pick<DeferredObjectiveHorizonInput, 'nowMs'> & {
+  objective: Pick<DeferredObjectiveHorizonInput['objective'],
+    'id' | 'kind' | 'enforcement' | 'deadlineAtMs' | 'deadlineMarginMs'>;
+};
+
+/**
+ * A met target needs no energy, so it has nothing to pause for: room heating
+ * that has started keeps it to the deadline in one 0 kWh booking. A booking
+ * from the goal's own start keeps hourly replans from revising a plan that has
+ * not changed.
+ */
+export const buildSatisfiedPlan = (
+  input: EmptyPlanInput, energyNeededKWh: number, heating: ContinuousHeating, startMs: number,
+): DeferredObjectiveHorizonPlan => {
+  const empty = buildEmptyPlan(input, energyNeededKWh, 'satisfied', 'energy_already_met');
+  const { nowMs, objective: { deadlineAtMs: endMs } } = input;
+  if (heating !== 'started' || endMs <= nowMs) return empty;
+  const plannedBuckets: DeferredObjectivePlannedBucket[] = [{
+    id: 'keep-warm', sourceBucketId: 'keep-warm', startMs, endMs, durationHours: (endMs - startMs) / 3_600_000,
+    price: null, reserve: false, current: true, usefulEnergyCapacityKWh: 0, plannedUsefulEnergyKWh: 0,
+    booked: true, keepCharging: false,
+  }];
+  return finalizeHorizonPlan({
+    ...empty, heatingStarted: true, plannedBuckets,
+    currentBucket: resolveCurrentBucketPlan(plannedBuckets, [], ENERGY_EPSILON_KWH),
+  });
+};
+
+const buildEmptyPlan = (
+  input: EmptyPlanInput,
   energyNeededKWh: number,
   status: DeferredObjectiveHorizonStatus,
   statusDetail: DeferredObjectiveHorizonStatusDetail,
