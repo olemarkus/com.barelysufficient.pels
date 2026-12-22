@@ -66,10 +66,6 @@ export type SettingsOverviewReadModelDeps = Pick<PlanServiceDeps,
   getIdleClassification: (deviceId: string) => 'near_target_idle' | 'unresponsive' | 'capped_idle' | undefined;
 };
 
-function resolveFiniteKWh(value: number | undefined): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
-}
-
 /**
  * TOTAL — it always has an answer, so the hero never has to render "no budget".
  *
@@ -134,10 +130,6 @@ function resolveWireMeasuredFields(
 function buildSettingsOverviewMetaReadModel(meta: DevicePlan['meta']): SettingsUiPlanMetaSnapshot {
   const normalizedMeta = normalizePlanMeta(meta);
   if (normalizedMeta.operatingMode === 'price_only') return normalizedMeta;
-  // Read directly: `budgetKWh` is required on the plan meta. The daily
-  // allocation keeps its finiteness gate because it is genuinely optional.
-  const capacityHourBudgetKWh = normalizedMeta.budgetKWh;
-  const dailyBudgetHourKWh = resolveFiniteKWh(normalizedMeta.dailyBudgetHourKWh);
   return {
     ...(normalizedMeta.operatingMode
       ? { operatingMode: normalizedMeta.operatingMode, generation: normalizedMeta.generation } : {}),
@@ -156,8 +148,8 @@ function buildSettingsOverviewMetaReadModel(meta: DevicePlan['meta']): SettingsU
     capacityPeriodCoverageComplete: normalizedMeta.capacityPeriodCoverageComplete,
     usedKWh: normalizedMeta.usedKWh,
     hourBudgetKWh: resolveHourBudgetKWh(
-      capacityHourBudgetKWh,
-      dailyBudgetHourKWh,
+      normalizedMeta.budgetKWh,
+      normalizedMeta.dailyBudgetHourKWh,
       normalizedMeta.capacityPeriodMinutes,
     ),
     minutesRemaining: normalizedMeta.minutesRemaining,
