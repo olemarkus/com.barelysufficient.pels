@@ -4,6 +4,7 @@ import {
 import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import type { DeviceTransport } from '../../lib/device/deviceTransport';
 import { partialDouble } from '../helpers/partialDouble';
+import { noChargerCarReads } from '../helpers/chargerCarReadsDouble';
 import { ModePriorityCatalog } from '../../packages/shared-domain/src/settings/modePriorities';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import { pelsHostDouble } from '../helpers/pelsHostDouble';
@@ -309,7 +310,7 @@ describe('settingsUiApi', () => {
       },
       deviceManager: partialDouble<DeviceTransport>({
         readDevicePowerSetup: () => undefined,
-        getAssociatedCar: () => undefined, getCarConfirmation: () => undefined, getCarIdentificationState: () => 'not_waiting', hasWarmSnapshot: () => true, readInverterControlOptions: () => [],
+        ...noChargerCarReads, hasWarmSnapshot: () => true, readInverterControlOptions: () => [],
         getZoneTree: () => options.zoneTree ?? null,
       }),
       controlContests: { contestedControl: () => undefined },
@@ -437,7 +438,7 @@ describe('settingsUiApi', () => {
     Object.assign(homey.app, {
       deviceManager: partialDouble<DeviceTransport>({
         readDevicePowerSetup: () => undefined,
-        getAssociatedCar: () => undefined, getCarConfirmation: () => undefined, getCarIdentificationState: () => 'not_waiting', hasWarmSnapshot: () => true,
+        ...noChargerCarReads, hasWarmSnapshot: () => true,
         getZoneTree: () => null,
         readInverterControlOptions: () => [{ id: 'pv-main', name: 'Roof' }, { id: 'pv-area', name: 'Garage' }],
       }),

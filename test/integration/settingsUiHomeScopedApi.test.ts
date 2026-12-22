@@ -1,4 +1,5 @@
 import { partialDouble } from '../helpers/partialDouble';
+import { noChargerCarReads } from '../helpers/chargerCarReadsDouble';
 import type { DeviceTransport } from '../../lib/device/deviceTransport';
 // Integration coverage for the `?homeId=` half of the per-home read seam: the
 // three settings-UI endpoints (`ui_plan` / `ui_power` / `ui_devices`) composed
@@ -162,7 +163,7 @@ const installBoundary = (options: {
     getUiPickerDevices: () => [],
   });
   const app: ScopedApiApp = pelsHostDouble<ScopedApiApp>({
-    deviceManager: partialDouble<DeviceTransport>({ readDevicePowerSetup: () => undefined, getAssociatedCar: () => undefined, getCarConfirmation: () => undefined, getCarIdentificationState: () => 'not_waiting', hasWarmSnapshot: () => true, readInverterControlOptions: () => [], getZoneTree: () => null }),
+    deviceManager: partialDouble<DeviceTransport>({ readDevicePowerSetup: () => undefined, ...noChargerCarReads, hasWarmSnapshot: () => true, readInverterControlOptions: () => [], getZoneTree: () => null }),
     getModePrioritiesForUi: createFixturePriorityQuery(),
     settingsUiDeviceReads,
     latestTargetSnapshot: [
