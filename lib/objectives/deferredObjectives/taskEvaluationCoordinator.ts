@@ -182,17 +182,11 @@ export type TaskEvaluationSource = TaskEvaluationReaders & {
   hasSolarProduction: () => boolean;
 };
 
-// A preview walks through its candidate in priority order. A mode preparation
-// quote only needs the reservations in front of the candidate.
+// A preview walks through its candidate in priority order.
 type LiveLane = { kind: 'serving' } | { kind: 'scheduled'; turns: TaskPlanningTurns };
 type PreviewLane = { kind: 'preview'; candidateDeviceId: string };
 export type TaskEvaluationLane = LiveLane | PreviewLane;
 export type TaskEvaluationTurn = (LiveLane & { needChecks: CurrentPeriodNeedChecks }) | PreviewLane;
-
-type CandidatePrefix = {
-  task: CoordinatedDeferredObjective;
-  reservations: readonly DeferredObjectivePriorityReservation[];
-};
 
 // A task holds its bookings against the tasks below while it may reserve, has not
 // been accepted as finished at its target, and its reservations are not
@@ -288,26 +282,11 @@ export const orderTasksForEvaluation = (
   );
 };
 
-export const buildDeferredObjectiveTaskResults = (
+export function buildDeferredObjectiveTaskResults(
   snapshot: TaskEvaluationSnapshot,
   readers: TaskEvaluationReaders,
   lane: TaskEvaluationTurn,
-): TaskEvaluationReport[] => walkTasks(snapshot, readers, lane).reports;
-
-/** A preparation quote needs the higher commitments, without allocating the candidate. */
-export const resolveCandidatePrefix = (
-  snapshot: TaskEvaluationSnapshot,
-  readers: TaskEvaluationReaders,
-  candidateDeviceId: string,
-): CandidatePrefix | undefined => walkTasks(
-  snapshot, readers, { kind: 'quote', candidateDeviceId },
-).prefix;
-
-function walkTasks(
-  snapshot: TaskEvaluationSnapshot,
-  readers: TaskEvaluationReaders,
-  lane: TaskEvaluationTurn | { kind: 'quote'; candidateDeviceId: string },
-): { reports: TaskEvaluationReport[]; prefix?: CandidatePrefix } {
+): TaskEvaluationReport[] {
   const bounded = lane.kind === 'scheduled' || lane.kind === 'serving';
   const needChecks = bounded ? lane.needChecks : new CurrentPeriodNeedChecks();
   const { nowMs, activePlans } = snapshot;
@@ -394,20 +373,18 @@ function walkTasks(
   for (const [taskIndex, orderedTask] of ordered.entries()) {
     const task = coordinate(orderedTask);
     const isCandidate = !bounded && lane.candidateDeviceId === task.deviceId;
-    if (isCandidate && lane.kind === 'quote') return { reports, prefix: { task, reservations } };
     const report = evaluate(task, taskIndex, isCandidate);
-    if (lane.kind !== 'quote') reports.push(report);
-    if (isCandidate) return { reports };
+    reports.push(report);
+    if (isCandidate) return reports;
     if (taskIndex === ordered.length - 1) break;
     // Only the tasks still to come consume this device's load and bookings.
     reserveForLowerTasks(task, report);
   }
-  if (lane.kind === 'quote') return { reports };
   reports.push(...buildExcludedObjectiveDiagnostics(
     snapshot, readers.resolveDeviceExclusion, deviceById,
   ).map((diagnostic) => ({ diagnostic })));
   if (lane.kind === 'scheduled') lane.turns.complete(selected, reports);
-  return { reports };
+  return reports;
 }
 
 // Excluded objectives (sub-home device, or a device the owner no longer

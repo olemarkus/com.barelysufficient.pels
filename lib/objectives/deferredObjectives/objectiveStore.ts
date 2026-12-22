@@ -65,18 +65,6 @@ const perDeviceKey = (deviceId: string): string => `${PER_DEVICE_OBJECTIVE_KEY_P
 
 const deviceIdFromKey = (key: string): string => key.slice(PER_DEVICE_OBJECTIVE_KEY_PREFIX.length);
 
-/**
- * Read one device's persisted objective, or `undefined` when absent or
- * malformed (the normalizer rejects malformed shapes to `null`).
- */
-export const readObjectiveForDevice = (
-  store: ObjectiveGoalReadSource,
-  deviceId: string,
-): StoredObjectiveEntry | undefined => {
-  const read = readObjectiveForDeviceState(store, deviceId);
-  return read.state === 'present' ? read.entry : undefined;
-};
-
 export const isUserObjective = (
   entry: DeferredObjectiveSettingsEntry | undefined,
 ): entry is DeferredObjectiveSettingsEntry & { preparation?: never } => (

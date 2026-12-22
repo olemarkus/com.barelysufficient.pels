@@ -316,19 +316,6 @@ const collectPriceBuckets = (
   return allBuckets;
 };
 
-/** The enabled hourly forecasts and allowances that can affect this allocation window. */
-export const budgetHorizonSignature = (
-  overlays: readonly BudgetOverlay[],
-  nowMs: number,
-  deadlineAtMs: number,
-): ReadonlyArray<readonly [number, number | null, number | null, number | null]> => (
-  overlays
-    .filter(({ startMs }) => startMs < deadlineAtMs && startMs + HOUR_MS > nowMs)
-    .map(({ startMs, backgroundKWh, grossBackgroundKWh, controlledShareKWh }) => (
-      [startMs, backgroundKWh, grossBackgroundKWh, controlledShareKWh] as const
-    ))
-);
-
 // The gross forecast is an estimate per local clock hour. DST changes are
 // elapsed hours, so repeated hours share the same learned hour-of-day.
 const backgroundBoundaries = (entry: PriceHorizonEntry, timeZone: string): number[] => {

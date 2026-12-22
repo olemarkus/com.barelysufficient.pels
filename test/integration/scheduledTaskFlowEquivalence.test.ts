@@ -1,3 +1,4 @@
+import { readStoredObjective } from '../helpers/storedObjectiveRead';
 import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +10,6 @@ import {
   createDeferredObjectiveHoursRemainingBus,
   createDeferredObjectivePlanRevisionBus,
   readAllObjectives,
-  readObjectiveForDevice,
   writeObjective,
 } from '../../lib/objectives/deferredObjectives';
 import type { DeferredObjectiveDeviceWriteDeps } from '../../lib/objectives/deferredObjectives/objectiveWrite';
@@ -216,9 +216,9 @@ describe('scheduled task and Flow command equivalence', () => {
         await scheduled.service.tick();
         await runFlow(flow, task, flags);
 
-        const flowEntry = readObjectiveForDevice(flow.settings, DEVICE_ID);
+        const flowEntry = readStoredObjective(flow.settings, DEVICE_ID);
         expect(flowEntry).toBeDefined();
-        const scheduledEntry = readObjectiveForDevice(scheduled.settings, DEVICE_ID);
+        const scheduledEntry = readStoredObjective(scheduled.settings, DEVICE_ID);
         expect(normalizeDeferredObjectiveSettingsEntry(scheduledEntry)).toEqual({
           ...normalizeDeferredObjectiveSettingsEntry(flowEntry), scheduleSource: { id: schedule.id, name: schedule.name },
         });
@@ -275,7 +275,7 @@ describe('scheduled task and Flow command equivalence', () => {
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await scheduled.service.tick();
 
-    expect(normalizeDeferredObjectiveSettingsEntry(readObjectiveForDevice(scheduled.settings, DEVICE_ID))).toEqual({
+    expect(normalizeDeferredObjectiveSettingsEntry(readStoredObjective(scheduled.settings, DEVICE_ID))).toEqual({
       enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DEADLINE_MS,
       ...(expected === undefined ? {} : { departureMode: expected }),
       rescue: { exemptFromBudget: 'always', pauseLowerPriorityDevices: 'at_risk' },
@@ -289,7 +289,7 @@ describe('scheduled task and Flow command equivalence', () => {
     });
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await runFlow(flow, kinds[1], {});
-    expect(readObjectiveForDevice(flow.settings, DEVICE_ID)).toMatchObject({
+    expect(readStoredObjective(flow.settings, DEVICE_ID)).toMatchObject({
       kind: 'ev_soc', targetPercent: 80, deadlineAtMs: DEADLINE_MS, departureMode: 'latest',
     });
   });
@@ -301,7 +301,7 @@ describe('scheduled task and Flow command equivalence', () => {
     f.service.start();
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await f.service.tick();
-    const goal = readObjectiveForDevice(f.settings, DEVICE_ID);
+    const goal = readStoredObjective(f.settings, DEVICE_ID);
     if (!goal?.goalIdentity) throw new Error('Expected the schedule to create an energy goal');
     const { id, startsAtMs } = goal.goalIdentity;
     const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore([{
@@ -309,12 +309,12 @@ describe('scheduled task and Flow command equivalence', () => {
     }]), everyReadingLive);
 
     await f.run('set_energy_deadline', { device: DEVICE_ID, target_kwh: 10, ready_by: '06:00' });
-    const revised = readObjectiveForDevice(f.settings, DEVICE_ID);
+    const revised = readStoredObjective(f.settings, DEVICE_ID);
     expect(revised).toMatchObject({ targetEnergyKWh: 10, scheduleSource: { id: schedule.id }, goalIdentity: { id } });
     expect(tracker.getDeliveredKWh(DEVICE_ID, DEADLINE_MS, revised?.goalIdentity)).toBe(6);
 
     await f.run('set_energy_deadline', { device: DEVICE_ID, target_kwh: 10, ready_by: '07:00' });
-    const newGoal = readObjectiveForDevice(f.settings, DEVICE_ID);
+    const newGoal = readStoredObjective(f.settings, DEVICE_ID);
     expect(newGoal?.goalIdentity?.id).not.toBe(id);
     expect(tracker.getDeliveredKWh(DEVICE_ID, DEADLINE_MS + 3_600_000, newGoal?.goalIdentity)).toBe(0);
   });
@@ -364,7 +364,7 @@ describe('scheduled task and Flow command equivalence', () => {
     f.service.start();
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await f.service.tick();
-    expect(readObjectiveForDevice(f.settings, DEVICE_ID)).toEqual(taskEntry('temperature'));
+    expect(readStoredObjective(f.settings, DEVICE_ID)).toEqual(taskEntry('temperature'));
     expect(f.receipts.get(schedule.id)?.lastResult).toBe(
       'Could not run. The Smart task could not be saved.',
     );

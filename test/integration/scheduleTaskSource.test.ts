@@ -1,3 +1,4 @@
+import { readStoredObjective } from '../helpers/storedObjectiveRead';
 import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
 import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,8 +9,7 @@ import {
 import { gateCandidateExtraPermissions } from '../../lib/objectives/deferredObjectives/limitGrantGate';
 import {
   objectiveAbsenceIsTrustworthy,
-  readObjectiveForDevice,
-} from '../../lib/objectives/deferredObjectives/objectiveStore';
+  } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createSettingsUiSmartTask, updateSettingsUiSmartTask } from '../../setup/settingsUiSmartTaskApi';
 import { pelsHostDouble } from '../helpers/pelsHostDouble';
 import { MockSettings } from '../mocks/homey';
@@ -66,7 +66,7 @@ describe('scheduled Smart-task source', () => {
     const source = { id: ` ${SOURCE.id} `, name: ` ${SOURCE.name} `, unexpected: 'discard' };
     settings.set(`deferred_objective.${DEVICE}`, { ...baseEntry(), scheduleSource: source });
 
-    const task = readObjectiveForDevice(settings, DEVICE);
+    const task = readStoredObjective(settings, DEVICE);
     expect(task?.scheduleSource).toEqual(SOURCE);
     expect(task?.scheduleSource).not.toBe(source);
     source.name = 'Mutated transport object';
@@ -78,7 +78,7 @@ describe('scheduled Smart-task source', () => {
     const { settings } = context();
     settings.set(`deferred_objective.${DEVICE}`, { ...baseEntry(), scheduleSource: source });
 
-    expect(readObjectiveForDevice(settings, DEVICE)).toBeUndefined();
+    expect(readStoredObjective(settings, DEVICE)).toBeUndefined();
     // Existing malformed bytes are a refused read, not permission to create
     // another task over a run whose origin could not be resolved.
     expect(objectiveAbsenceIsTrustworthy(settings, DEVICE)).toBe(false);
@@ -88,7 +88,7 @@ describe('scheduled Smart-task source', () => {
     const { settings } = context();
     settings.set(`deferred_objective.${DEVICE}`, baseEntry());
 
-    expect(readObjectiveForDevice(settings, DEVICE)).toEqual(baseEntry());
+    expect(readStoredObjective(settings, DEVICE)).toEqual(baseEntry());
   });
 
   it('keeps the trusted origin when an existing run is edited and ignores client origin', () => {
@@ -97,7 +97,7 @@ describe('scheduled Smart-task source', () => {
 
     expect(updateSettingsUiSmartTask({ homey, body: request() })).toEqual({ ok: true });
     expect(save).toHaveBeenCalled();
-    expect(readObjectiveForDevice(settings, DEVICE)).toMatchObject({
+    expect(readStoredObjective(settings, DEVICE)).toMatchObject({
       targetTemperatureC: 70, scheduleSource: SOURCE,
     });
   });
@@ -106,8 +106,8 @@ describe('scheduled Smart-task source', () => {
     const { homey, settings } = context();
 
     expect(createSettingsUiSmartTask({ homey, body: request() })).toEqual({ ok: true });
-    expect(readObjectiveForDevice(settings, DEVICE)?.scheduleSource).toBeUndefined();
-    expect(readObjectiveForDevice(settings, DEVICE)?.preparation).toBeUndefined();
+    expect(readStoredObjective(settings, DEVICE)?.scheduleSource).toBeUndefined();
+    expect(readStoredObjective(settings, DEVICE)?.preparation).toBeUndefined();
   });
 
   it('retains preparation identity and strips persisted rescue permissions', () => {
