@@ -84,6 +84,7 @@ import {
 } from './priceHorizon';
 
 export default class PriceService {
+  // eslint-disable-next-line max-params -- Direct owner collaborators, not an argument bag.
   constructor(
     private homey: { settings: SettingsPort; api: ApiPort },
     private readonly sinks: PriceServiceLoggingSinks,
@@ -100,21 +101,27 @@ export default class PriceService {
      * spot — see `lib/price/priceFormula.ts`.
      */
     private readonly homeyWebApiGet: HomeyWebApiGet,
+    /**
+     * Whether the Main tracker's stored usage history has been read. Before
+     * that, the Norgespris cap answer is not held (`NorgesprisCapUsageHold`).
+     */
+    private readonly isUsageHistoryRead: () => boolean,
   ) {
     this.priceSchemeResolver = new PriceSchemeResolver(homey.settings, priceDataStore);
     this.swedenPrices = new SwedenPriceSource(homey.settings, priceDataStore);
     this.planningSeries = new ReusedPlanningSeries(
       homey.settings, priceDataStore, getTimeZone, (now) => this.swedenPrices.readPlanningInputs(now),
       (now) => this.norgesprisCapUsage.read(
-        this.norwaySchemeSettings, this.getPowerTracker(), priceDataStore.readSpotPrices(), this.getTimeZone(), now,
+        this.norwaySchemeSettings, this.getPowerTracker(), this.isUsageHistoryRead(),
+        priceDataStore.readSpotPrices(), this.getTimeZone(), now,
       ),
     );
   }
 
   /** The Norgespris cap usage held for the hour; every Norway series build reads it. */
   private readonly norgesprisCapUsage = new NorgesprisCapUsageHold();
-  /** The held answer's revision the stored combined prices were last built on. */
-  private storedCapUsageRevision = this.norgesprisCapUsage.revision;
+  /** The held answer's revision the stored combined prices were last built on; `null` if none was held. */
+  private storedCapUsageRevision: number | null = this.norgesprisCapUsage.revision;
 
   /**
    * Rebuilds the stored combined prices when the Norgespris cap answer held
@@ -123,11 +130,13 @@ export default class PriceService {
    * daily budget, the price list Flow tag, the settings UI's combined prices
    * and the plan widget) see the answer the planner and the price level use.
    * It compares the answer the hold last took, so the caller reads the series
-   * first (the price level Flow's schedule read does). Off Norway, and while
-   * the answer is unchanged, it does nothing.
+   * first (the price level Flow's schedule read does). Prices built before the
+   * tracker's history was read are rebuilt on the first held answer. Off
+   * Norway, and while the answer is unchanged, it does nothing.
    */
   syncStoredPricesToHeldCapUsage(): void {
-    if (this.norgesprisCapUsage.revision === this.storedCapUsageRevision) return;
+    const { revision } = this.norgesprisCapUsage;
+    if (revision !== null && revision === this.storedCapUsageRevision) return;
     if (this.getPriceScheme() !== 'norway') return;
     this.updateCombinedPrices();
   }
@@ -520,6 +529,7 @@ export default class PriceService {
       this.norwaySchemeSettings, this.priceDataStore,
       this.getNumberSetting('provider_surcharge', 0),
       this.getPowerTracker(),
+      this.isUsageHistoryRead(),
       this.norgesprisCapUsage,
       this.getTimeZone(),
     );

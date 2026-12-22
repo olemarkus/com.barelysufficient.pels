@@ -127,6 +127,9 @@ export class AppPowerTracker {
 
   hasRestoredMeterReading = (): boolean => this.deps.getTracker().hasRestoredMeterReading();
 
+  /** Whether the Main tracker's stored usage history has been read. */
+  isHistoryRead = (): boolean => this.deps.getTracker().isHistoryRead();
+
   /** Boot: adopt the stored tracker, if the store holds one. */
   hydratePowerTracker(): void {
     this.deps.getTracker().hydrate();

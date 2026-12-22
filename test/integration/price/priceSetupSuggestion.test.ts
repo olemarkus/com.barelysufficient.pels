@@ -32,6 +32,7 @@ const createCoordinator = (country = 'NL') => {
     getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
     usesHouseholdMeter: () => true,
     getPowerTracker: () => ({}),
+    isPowerHistoryRead: () => true,
     homeyWebApiGet: homeyWebApiServing({}).get,
     readHubMarket: hubMarketIn(country),
     readHubLocation,

@@ -324,6 +324,7 @@ export class AppServiceWiring {
     const { ctx } = this.deps;
     ctx.priceCoordinator = createPriceCoordinator(
       ctx, () => this.gridTariffOwner.readEnergyRates(), this.currentPriceLevels,
+      this.deps.powerTrackerHelpers.isHistoryRead,
     );
     const publisher = createPriceFlowTagPublisher(ctx);
     ctx.priceFlowTagPublisher = publisher;

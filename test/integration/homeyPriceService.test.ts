@@ -101,6 +101,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     await service.refreshSpotPrices(true);
@@ -138,6 +139,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     await service.refreshSpotPrices(false);
@@ -164,6 +166,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     await service.refreshSpotPrices(true);
@@ -198,6 +201,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     await service.refreshSpotPrices(true);
@@ -235,6 +239,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     await service.refreshSpotPrices(true);
@@ -263,6 +268,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     await service.refreshSpotPrices(true);
@@ -293,6 +299,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     const prices = service.getCombinedHourlyPrices();
@@ -330,6 +337,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     const prices = service.getCombinedHourlyPrices();
@@ -381,6 +389,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     const prices = service.getCombinedHourlyPrices();
@@ -414,6 +423,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
     const setSpy = vi.spyOn(priceCache, 'write');
 
@@ -448,6 +458,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
     const setSpy = vi.spyOn(priceCache, 'write');
 
@@ -499,6 +510,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     await service.refreshSpotPrices(true);
@@ -552,6 +564,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     await service.refreshSpotPrices(true);
@@ -599,6 +612,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       noHomeyWebApi,
+      () => true,
     );
 
     await service.refreshSpotPrices(true);
@@ -674,6 +688,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       homeyWebApiGet,
+      () => true,
     );
 
     it('prices every hour through the formula the owner configured', async () => {
@@ -936,6 +951,7 @@ describe('Homey price service', () => {
       createPriceDataStore(priceCache),
       () => ({}),
       webApiGet,
+      () => true,
     );
 
     const storeHomeyPrices = (values: Record<string, number>): void => {

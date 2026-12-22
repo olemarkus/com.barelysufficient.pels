@@ -54,6 +54,7 @@ const buildService = () => new PriceService(
   createPriceDataStore(priceCache),
   () => ({}),
   noHomeyWebApi,
+  () => true,
 );
 
 describe('Power by the Hour price service', () => {
@@ -300,6 +301,7 @@ describe('Power by the Hour price service', () => {
     getTimeZone: () => timeZone,
     usesHouseholdMeter: () => true,
     getPowerTracker: () => ({}),
+    isPowerHistoryRead: () => true,
     homeyWebApiGet: noHomeyWebApi,
     readHubMarket: hubMarketIn('NL'),
     readHubLocation: async () => ({ kind: 'unavailable' }),

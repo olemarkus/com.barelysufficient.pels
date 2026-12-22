@@ -89,6 +89,8 @@ export type PriceCoordinatorDeps = {
   getTimeZone: () => string;
   /** The Main home's live power tracker, for the Norgespris usage estimates. */
   getPowerTracker: () => PowerTrackerReadout;
+  /** Whether the Main tracker's stored usage history has been read (`HomeTrackerPersistence.isHistoryRead`). */
+  isPowerHistoryRead: () => boolean;
   usesHouseholdMeter: () => boolean;
   /**
    * Reads Homey's own Web API, for the owner's price formula and Homey
@@ -160,6 +162,7 @@ export class PriceCoordinator {
       deps.priceDataStore,
       () => tariffPowerTracker(deps.usesHouseholdMeter(), deps.getPowerTracker()),
       deps.homeyWebApiGet,
+      deps.isPowerHistoryRead,
     );
     this.priceService.connectSwedishGridCharges(deps.readSwedishGridCharges);
     if (deps.flow) {

@@ -16,6 +16,7 @@ export { CurrentPriceLevels };
 
 export function createPriceCoordinator(
   ctx: AppContext, readSwedishGridCharges: ReadSwedishGridCharges, currentPriceLevels: CurrentPriceLevels,
+  isPowerHistoryRead: () => boolean,
 ): PriceCoordinator {
   const coordinator = new PriceCoordinator({
     homey: ctx.homey,
@@ -26,6 +27,7 @@ export function createPriceCoordinator(
     getTimeZone: () => ctx.getTimeZone(),
     usesHouseholdMeter: () => usesHouseholdMeter(ctx.homey.settings),
     getPowerTracker: () => ctx.powerTracker,
+    isPowerHistoryRead,
     homeyWebApiGet: createHomeyWebApiGet(),
     readHubMarket: createHubMarketRead(),
     readSwedishGridCharges,

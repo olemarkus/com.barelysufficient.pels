@@ -17,6 +17,7 @@ const createCoordinator = (): PriceCoordinator => new PriceCoordinator({
   getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
   usesHouseholdMeter: () => true,
   getPowerTracker: () => ({}),
+  isPowerHistoryRead: () => true,
   homeyWebApiGet: noHomeyWebApi,
   readHubMarket: unknownHubMarket,
   readHubLocation: async () => ({ kind: 'unavailable' }),
