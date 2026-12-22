@@ -266,7 +266,7 @@ describe('planning price periods are reused until an input changes', () => {
       expect(builds.count()).toBe(2);
     });
 
-    it('follows the month usage and the passing hour on Norgespris', () => {
+    it('holds the month usage for the hour on Norgespris and takes it again at the next hour', () => {
       mockHomeyInstance.settings.set(NORWAY_PRICE_MODEL, 'norgespris');
       const service = createService();
       const builds = countBuilds(service);
@@ -274,14 +274,16 @@ describe('planning price periods are reused until an input changes', () => {
       expect(horizonPrices(service)).toEqual(underCap);
       expect(builds.count()).toBe(1);
 
-      // The month's cap is used up: the hours ahead pay the spot price again.
+      // The month's cap is used up within the hour: the hour's prices hold.
       powerTracker = { dailyTotals: { '2026-01-05': 100_000 } };
-      expect(horizonPrices(service)).not.toEqual(underCap);
-      expect(builds.count()).toBe(2);
+      expect(horizonPrices(service)).toEqual(underCap);
+      expect(builds.count()).toBe(1);
 
+      // At the next hour the hours ahead pay the spot price again.
       vi.setSystemTime(NOW_MS + HOUR_MS);
-      horizonPrices(service);
-      expect(builds.count()).toBe(3);
+      const capSpent = horizonPrices(service);
+      expect(builds.count()).toBe(2);
+      expect(capSpent[1]).toBeGreaterThan(underCap[1]);
     });
   });
 

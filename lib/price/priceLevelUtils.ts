@@ -73,8 +73,8 @@ const classifyCurrentPeriod = (prices: PriceEntry[], band: PriceLevelBand, curre
   current === null ? PriceLevel.UNKNOWN : createPricePeriodClassifier(prices, band)(current)
 );
 
-/** The current level, its next UTC boundary and whether metered usage can change it in between. */
-export type PriceLevelSchedule = { level: PriceLevel; nextBoundaryMs: number | null; usesLiveMeter: boolean };
+/** The current level and its next UTC boundary. */
+export type PriceLevelSchedule = { level: PriceLevel; nextBoundaryMs: number | null };
 
 export const resolvePriceLevelSchedule = (
   prices: CombinedPricePeriod[],
@@ -90,8 +90,6 @@ export const resolvePriceLevelSchedule = (
   return {
     level: classifyCurrentPeriod(prices, band, current),
     nextBoundaryMs: Number.isFinite(nextBoundaryMs) ? nextBoundaryMs : null,
-    // Norway's resolved Norgespris periods carry the adjustment, including zero when the cap is spent.
-    usesLiveMeter: prices.some((period) => period.norgesprisAdjustment !== undefined),
   };
 };
 

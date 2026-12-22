@@ -15,7 +15,6 @@ export class PriceLevelFlowPublisher {
   private started = false;
   private timer?: ReturnType<typeof setTimeout>;
   private lastLevel = PriceLevel.UNKNOWN;
-  private usesLiveMeter = false;
 
   constructor(
     private readonly flow: Pick<FlowPort, 'getTriggerCard'>,
@@ -35,23 +34,18 @@ export class PriceLevelFlowPublisher {
     this.timer = undefined;
   }
 
-  onMeterDrivenRebuild(): void {
-    if (this.usesLiveMeter) this.update(false);
-  }
-
   update(notifyPeriod = true): void {
     if (!this.started) return;
     clearTimeout(this.timer);
     this.timer = undefined;
     try {
-      const { level, nextBoundaryMs, usesLiveMeter } = this.readSchedule(Date.now());
-      this.usesLiveMeter = usesLiveMeter;
+      const { level, nextBoundaryMs } = this.readSchedule(Date.now());
       if (nextBoundaryMs !== null) {
         const delayMs = Math.max(MINIMUM_BOUNDARY_DELAY_MS, nextBoundaryMs - Date.now());
         this.arm(Math.min(delayMs, MAX_TIMEOUT_DELAY_MS));
       }
-      // A schedule can resolve a gap on first boot or change within the
-      // period on a meter update. Neither requires a planner wake or a Flow.
+      // A schedule can resolve a gap on first boot, or an unchanged series can
+      // be republished. Neither requires a planner wake or a Flow.
       this.currentPriceLevels?.publish(level);
       if (notifyPeriod) this.onPricePeriod?.();
       if (level === this.lastLevel) return;

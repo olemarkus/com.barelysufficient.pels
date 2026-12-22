@@ -80,10 +80,9 @@ abstract class AppRuntimeApi extends Base {
   public recordPowerSample(powerW: number, nowMs?: number): ReturnType<AppContext['recordPowerSample']> {
     return this.powerSamplePipeline.recordPowerSample(powerW, nowMs);
   }
-  protected readonly rebuildMainPlanFromMeter: PlanRebuildThrottleDeps['rebuildPlanFromCache'] = (...args) => {
-    requirePriceCoordinator(this.context).onMeterDrivenRebuild();
-    return requirePlanService(this.context).rebuildPlanFromCache(...args);
-  };
+  protected readonly rebuildMainPlanFromMeter: PlanRebuildThrottleDeps['rebuildPlanFromCache'] = (...args) => (
+    requirePlanService(this.context).rebuildPlanFromCache(...args)
+  );
   public updateDailyBudgetState(options?: DailyBudgetUpdateStateOptions): void {
     this.updateDailyBudgetAndRecordCap(options);
   }

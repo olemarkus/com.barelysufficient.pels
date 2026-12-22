@@ -37,6 +37,7 @@ import type { TariffPowerRead } from './priceServiceNorgespris';
 import {
   NORWAY_SETTING_KEYS, readSchemeCapacityTariff,
   readNorwaySchemeSettings,
+  NorgesprisCapUsageHold,
   resolveNorwayHourlyPrices,
   type NorwaySchemeSettings,
 } from './priceServiceNorway';
@@ -103,9 +104,15 @@ export default class PriceService {
     this.priceSchemeResolver = new PriceSchemeResolver(homey.settings, priceDataStore);
     this.swedenPrices = new SwedenPriceSource(homey.settings, priceDataStore);
     this.planningSeries = new ReusedPlanningSeries(
-      homey.settings, priceDataStore, getPowerTracker, getTimeZone, (now) => this.swedenPrices.readPlanningInputs(now),
+      homey.settings, priceDataStore, getTimeZone, (now) => this.swedenPrices.readPlanningInputs(now),
+      (now) => this.norgesprisCapUsage.read(
+        this.norwaySchemeSettings, this.getPowerTracker(), priceDataStore.readSpotPrices(), this.getTimeZone(), now,
+      ),
     );
   }
+
+  /** The Norgespris cap usage held for the hour; every Norway series build reads it. */
+  private readonly norgesprisCapUsage = new NorgesprisCapUsageHold();
 
   private readonly priceSchemeResolver: PriceSchemeResolver;
   private readonly swedenPrices: SwedenPriceSource;
@@ -494,6 +501,7 @@ export default class PriceService {
       this.norwaySchemeSettings, this.priceDataStore,
       this.getNumberSetting('provider_surcharge', 0),
       this.getPowerTracker(),
+      this.norgesprisCapUsage,
       this.getTimeZone(),
     );
   }

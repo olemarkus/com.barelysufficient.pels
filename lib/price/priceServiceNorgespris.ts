@@ -6,6 +6,34 @@ import {
 import { DEFAULT_NORGESPRIS_HOURLY_USAGE_ESTIMATE_KWH } from './norwayPriceDefaults';
 
 /**
+ * What the home has used this month, and the steady hourly usage the
+ * Norgespris cap is projected with: together they say which of the hours ahead
+ * still fall inside the monthly cap.
+ *
+ * The hourly estimate is the month's own average: the month's usage so far
+ * divided by the hours elapsed since the month began, both in the Homey time
+ * zone. It is the same usage the cap counts, it moves slowly, and every home
+ * with a meter has it from the first hour of the month. The tracker's
+ * `hourlyAverages` profile is not used: it holds only hours older than the
+ * tracker's hourly retention (about a month), so it is empty on a new install
+ * and leaves out the weeks that best predict this month. The daily-budget
+ * profile lives in a module price may not import, and `lib/loadForecast/`
+ * forecasts managed devices, not the whole home. The instantaneous meter
+ * reading is not an estimate of an hour's usage: near the hours where the
+ * allowance runs out, every meter change moved the share of the current hour
+ * inside the cap, and with it the hour's price level, on every plan build.
+ *
+ * `NorgesprisCapUsageHold` (`priceServiceNorway.ts`) holds this answer for the
+ * hour, so every reader of the hour's prices gets the same one.
+ */
+export type NorgesprisCapUsage = {
+  monthUsageKwh: number;
+  hourlyUsageEstimateKwh: number;
+};
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
  * The live power tracker these estimates read: the Main home's in-memory
  * state, handed in by the wiring layer as the typed value it already holds.
  * The price layer never reads it from persistence, and never re-validates it.
@@ -14,8 +42,7 @@ export type PowerTrackerReadout = PowerTrackerState;
 /** A price-only home provides prices independently of billed household usage. */
 export type TariffPowerRead = PowerTrackerReadout | 'unmetered';
 
-export const getCurrentMonthUsageKwh = (tracker: PowerTrackerReadout, timeZone: string): number => {
-  const now = new Date();
+export const getCurrentMonthUsageKwh = (tracker: PowerTrackerReadout, timeZone: string, now: Date): number => {
   const monthStartMs = getMonthStartInTimeZone(now, timeZone);
   const { year, month } = getZonedParts(now, timeZone);
   const nextMonthProbe = new Date(Date.UTC(year, month, 15, 12, 0, 0));
@@ -58,12 +85,18 @@ export const getCurrentMonthUsageKwh = (tracker: PowerTrackerReadout, timeZone: 
   return usageKwh;
 };
 
-export const getHourlyUsageEstimateKwh = (tracker: PowerTrackerReadout): number => {
-  const lastPowerW = tracker.lastPowerW;
-  if (typeof lastPowerW === 'number' && Number.isFinite(lastPowerW) && lastPowerW > 0) {
-    return lastPowerW / 1000;
-  }
-  return DEFAULT_NORGESPRIS_HOURLY_USAGE_ESTIMATE_KWH;
+/** The month's average hourly usage so far; the default before the month has any. */
+export const readNorgesprisCapUsage = (
+  tracker: PowerTrackerReadout,
+  timeZone: string,
+  now: Date,
+): NorgesprisCapUsage => {
+  const monthUsageKwh = getCurrentMonthUsageKwh(tracker, timeZone, now);
+  const elapsedHours = (now.getTime() - getMonthStartInTimeZone(now, timeZone)) / HOUR_MS;
+  const hourlyUsageEstimateKwh = monthUsageKwh > 0 && Number.isFinite(elapsedHours)
+    ? monthUsageKwh / Math.max(1, elapsedHours)
+    : DEFAULT_NORGESPRIS_HOURLY_USAGE_ESTIMATE_KWH;
+  return { monthUsageKwh, hourlyUsageEstimateKwh };
 };
 
 export function tariffPowerTracker(usesMeter: boolean, tracker: PowerTrackerReadout): TariffPowerRead {

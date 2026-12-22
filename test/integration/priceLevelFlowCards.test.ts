@@ -190,9 +190,6 @@ describe('Price-level publication', () => {
     setPrices('2026-06-01', start, 15, [3, 1, 1, 3]);
     expect(levels()).toEqual([]);
     coordinator.startPriceRefresh();
-    const readSchedule = vi.spyOn(coordinator['priceService'], 'getPriceLevelSchedule');
-    coordinator.onMeterDrivenRebuild();
-    expect(readSchedule).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(15 * 60_000 - 1);
     expect(levels()).toEqual([PriceLevel.EXPENSIVE]);
@@ -205,17 +202,18 @@ describe('Price-level publication', () => {
     expect(levels()).toEqual([PriceLevel.EXPENSIVE, PriceLevel.CHEAP, PriceLevel.EXPENSIVE, PriceLevel.UNKNOWN]);
   });
 
-  it('publishes when metered usage crosses the Norgespris cap within a price period', () => {
+  it('holds the Norgespris level for the hour as usage crosses the cap, and moves at the next hour', () => {
     const start = Date.parse('2026-06-20T08:00:00Z');
     const hourMs = 60 * 60_000;
     vi.setSystemTime(start);
     mockHomeyInstance.settings.set(PRICE_SCHEME, 'norway');
     mockHomeyInstance.settings.set(NORWAY_PRICE_MODEL, 'norgespris');
-    priceStore.writeSpotPrices(Array.from({ length: 7 }, (_, index) => ({
+    priceStore.writeSpotPrices(Array.from({ length: 8 }, (_, index) => ({
       startsAt: new Date(start - (6 - index) * hourMs).toISOString(), spotPriceExVat: 160, currency: 'NOK',
     })));
     const bucket = new Date(start).toISOString();
-    tracker = { lastPowerW: 1000, buckets: { [bucket]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1 } };
+    // About 10.7 kWh an hour so far this month, with 20 kWh of the cap left.
+    tracker = { lastPowerW: 1000, buckets: { [bucket]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 20 } };
     const heard = vi.fn();
     currentPriceLevels.subscribe(heard);
     const readSetting = vi.spyOn(mockHomeyInstance.settings, 'get');
@@ -224,15 +222,13 @@ describe('Price-level publication', () => {
     expect(readSetting.mock.calls.filter(([key]) => key === NORWAY_PRICE_MODEL)).toHaveLength(1);
 
     vi.advanceTimersByTime(10 * 60_000);
-    tracker = { ...tracker, buckets: { [bucket]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH } };
-    coordinator.onMeterDrivenRebuild();
-    coordinator.onMeterDrivenRebuild();
-    expect(levels()).toEqual([PriceLevel.NORMAL, PriceLevel.EXPENSIVE]);
-
-    expect(heard).toHaveBeenLastCalledWith(PriceLevel.EXPENSIVE);
+    tracker = { lastPowerW: 9000, buckets: { [bucket]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH } };
+    expect(coordinator['priceService'].getCurrentHourPriceLevel()).toBe(PriceLevel.NORMAL);
+    expect(levels()).toEqual([PriceLevel.NORMAL]);
 
     vi.advanceTimersByTime(50 * 60_000);
-    expect(levels()).toEqual([PriceLevel.NORMAL, PriceLevel.EXPENSIVE, PriceLevel.UNKNOWN]);
+    expect(levels()).toEqual([PriceLevel.NORMAL, PriceLevel.EXPENSIVE]);
+    expect(heard).toHaveBeenLastCalledWith(PriceLevel.EXPENSIVE);
   });
 
   it('publishes changed inputs inside a period even with the same hourly average', () => {
