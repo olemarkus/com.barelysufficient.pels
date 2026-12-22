@@ -44,7 +44,22 @@ export const resolveRemainingPlannedKWh = (
   return interval.plannedKWh * (endsAtMs - Math.max(nowMs, startsAtMs)) / (endsAtMs - startsAtMs);
 };
 
-// When the device is first planned to run, including a projected fallback.
-export const resolveFirstPlannedHourMs = (
-  revision: Pick<DeferredObjectiveActivePlanRevisionV1, 'hours' | 'partialPriceSchedule'> | null,
-): number | null => scheduledTaskIntervals(revision).find(hasPlannedEnergy)?.startsAtMs ?? null;
+type BookedSchedule = Pick<DeferredObjectiveActivePlanRevisionV1, 'hours' | 'partialPriceSchedule'>;
+
+/**
+ * The booking in effect now promises no energy: the task runs the device on
+ * power that is free, for one to keep a room warm. A surface must not say then
+ * that the device starts later.
+ */
+export const usesAvailablePowerNow = (revision: BookedSchedule | null, nowMs: number): boolean => {
+  const current = scheduledTaskIntervals(revision)
+    .filter((hour) => bookingStartMs(hour) <= nowMs && nowMs < hour.endsAtMs);
+  return current.length > 0 && !current.some(hasPlannedEnergy);
+};
+
+// When the device is first planned to run, including a projected fallback. Null
+// while it waits for that start on available power (`usesAvailablePowerNow`).
+export const resolveFirstPlannedHourMs = (revision: BookedSchedule | null, nowMs: number): number | null => {
+  const startMs = scheduledTaskIntervals(revision).find(hasPlannedEnergy)?.startsAtMs ?? null;
+  return startMs !== null && startMs > nowMs && usesAvailablePowerNow(revision, nowMs) ? null : startMs;
+};

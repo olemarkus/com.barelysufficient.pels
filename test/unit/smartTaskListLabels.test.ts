@@ -157,7 +157,6 @@ describe('live-page two-chart split copy', () => {
       '0.62 kr/kWh',
       2,
       'Heating',
-      false,
       null,
       null,
     )).toBe('13:00 · 0.62 kr/kWh · Heating 2.0 kWh planned');
@@ -166,7 +165,6 @@ describe('live-page two-chart split copy', () => {
       '0.62 kr/kWh',
       2,
       'Cooling',
-      false,
       null,
       1.8,
     )).toBe('13:00 · 0.62 kr/kWh · Cooling 2.0 kWh planned · Measured 1.8 kWh');
@@ -175,7 +173,6 @@ describe('live-page two-chart split copy', () => {
       '0.62 kr/kWh',
       2,
       'Charging',
-      false,
       null,
       1.8,
     )).toBe('13:00 · 0.62 kr/kWh · Charging 2.0 kWh planned · Measured 1.8 kWh');
@@ -189,8 +186,7 @@ describe('live-page two-chart split copy', () => {
       '0.42 kr/kWh',
       0,
       'Heating',
-      true,
-      '08:00',
+      { kind: 'starts', at: '08:00' },
       null,
     )).toBe('Now · 0.42 kr/kWh · Idle — heating starts 08:00');
     expect(formatSmartTaskHourReadoutPrimary(
@@ -198,8 +194,7 @@ describe('live-page two-chart split copy', () => {
       '0.42 kr/kWh',
       0,
       'Cooling',
-      true,
-      '08:00',
+      { kind: 'starts', at: '08:00' },
       null,
     )).toBe('Now · 0.42 kr/kWh · Idle — cooling starts 08:00');
     expect(formatSmartTaskHourReadoutPrimary(
@@ -207,10 +202,12 @@ describe('live-page two-chart split copy', () => {
       '0.42 kr/kWh',
       0,
       'Heating',
-      true,
-      null,
+      { kind: 'idle' },
       null,
     )).toBe('Now · 0.42 kr/kWh · Idle');
+    expect(formatSmartTaskHourReadoutPrimary(
+      'Now', '0.42 kr/kWh', 0, 'Heating', { kind: 'available_power' }, null,
+    )).toBe('Now · 0.42 kr/kWh · Heating when power is available');
   });
 
   it('readout: idle non-current hour reads Not scheduled', () => {
@@ -219,8 +216,7 @@ describe('live-page two-chart split copy', () => {
       '0.62 kr/kWh',
       0,
       'Heating',
-      false,
-      '08:00',
+      null,
       null,
     )).toBe('13:00 · 0.62 kr/kWh · Not scheduled');
   });
@@ -554,6 +550,15 @@ describe('resolveSmartTaskListStatus — blocked charger and plan-verdict preced
     latest: { planStatus, hours: firstHourMs === null ? [] : [{ startsAtMs: firstHourMs, endsAtMs: (firstHourMs) + 3_600_000, plannedKWh: 1 }] },
   });
 
+  it('is on track, not waiting to start, while a booking without energy runs the device', () => {
+    const planned = { startsAtMs: 7_200_000, endsAtMs: 10_800_000, plannedKWh: 1 };
+    const held = { ...plan('on_track', null), latest: {
+      planStatus: 'on_track' as const, hours: [{ startsAtMs: 0, endsAtMs: 3_600_000, plannedKWh: 0 }, planned],
+    } };
+    expect(fixtureListStatus(held, 1_000)).toBe('on_track');
+    expect(fixtureListStatus(held, 3_700_000)).toBe('queued');
+  });
+
   it('shows a waiting task instead of advertising its retained schedule as on track', () => {
     expect(fixtureListStatus({
       ...plan('on_track', null), diagnosticReasonCode: 'objective_waiting_for_plan',
@@ -591,7 +596,9 @@ describe('resolveSmartTaskListStatus — blocked charger and plan-verdict preced
   it('reads the first action off the first hour that promises energy', () => {
     const zeroKWhFirst = plan('on_track', null);
     zeroKWhFirst.latest.hours = [{ startsAtMs: 5_000, endsAtMs: (5_000) + 3_600_000, plannedKWh: 0 }, { startsAtMs: 10_000, endsAtMs: (10_000) + 3_600_000, plannedKWh: 1 }];
-    expect(fixtureListStatus(zeroKWhFirst, 7_000)).toBe('queued');
+    expect(fixtureListStatus(zeroKWhFirst, 3_000)).toBe('queued');
+    // The booking without energy already runs the device on available power.
+    expect(fixtureListStatus(zeroKWhFirst, 7_000)).toBe('on_track');
     expect(fixtureListStatus(zeroKWhFirst, 10_000)).toBe('on_track');
   });
 });

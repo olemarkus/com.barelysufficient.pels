@@ -416,7 +416,7 @@ export const resolveSmartTaskListStatus = (
   if (pause !== null) return resolvePendingLiveState(pause);
   if (status === null) return 'building_plan';
   if (status !== 'on_track' && status !== 'invalid') return status;
-  const firstActionAtMs = resolveFirstPlannedHourMs(plan.latest);
+  const firstActionAtMs = resolveFirstPlannedHourMs(plan.latest, nowMs);
   return firstActionAtMs !== null && firstActionAtMs > nowMs ? 'queued' : 'on_track';
 };
 

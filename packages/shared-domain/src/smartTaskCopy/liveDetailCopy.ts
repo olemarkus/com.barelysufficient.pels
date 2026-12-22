@@ -130,6 +130,12 @@ export const formatSmartTaskTargetLabel = (params: {
   targetUnit: DeferredObjectiveUnit;
 }): string => `Target ${formatProgressValueForUnit(params.targetValue, params.targetUnit)}`;
 
+/** What the device does in a current period that promises no energy. */
+export type SmartTaskIdleNow = { kind: 'idle' } | { kind: 'starts'; at: string } | { kind: 'available_power' };
+
+/** The task runs the device now, on power that is free: `Heating when power is available`. */
+export const formatOnAvailablePower = (kindVerb: string): string => `${kindVerb} when power is available`;
+
 // Primary line of the pinned hour readout under the schedule chart.
 // Shapes (all parts pre-resolved by the producer — locale time formatting and
 // price scaling never happen here):
@@ -137,6 +143,7 @@ export const formatSmartTaskTargetLabel = (params: {
 //   planned + measured: `… planned · Measured 1.8 kWh`
 //   idle current hour:  `Now · 0.42 kr/kWh · Idle — {heating|cooling} starts 08:00`
 //   idle current hour, nothing scheduled: `Now · 0.42 kr/kWh · Idle`
+//   current hour booked without energy: `Now · 0.42 kr/kWh · Heating when power is available`
 //   idle other hour:    `13:00 · 0.62 kr/kWh · Not scheduled`
 // The idle current hour must never claim the kind verb as active — the hero
 // already says when it starts, so the readout agrees ("Idle — heating starts"
@@ -144,15 +151,13 @@ export const formatSmartTaskTargetLabel = (params: {
 // capitalized like its siblings ("Not scheduled", "Heating/Cooling … planned");
 // the embedded kind verb stays lowercase mid-sentence ("heating starts").
 // An hour is planned when it promises energy (`plannedKwh > 0`).
-// `nextStartLabel` is the first planned start time ("08:00") when the current
-// hour is idle and a run is scheduled later; null when nothing is scheduled.
+// `idleNow` is null for every period but the current one.
 export const formatSmartTaskHourReadoutPrimary = (
   timeLabel: string,
   priceLabel: string,
   plannedKwh: number,
   kindVerb: string,
-  isNow: boolean,
-  nextStartLabel: string | null,
+  idleNow: SmartTaskIdleNow | null,
   measuredKwh: number | null,
 ): string => {
   const head = `${timeLabel} · ${priceLabel}`;
@@ -162,11 +167,9 @@ export const formatSmartTaskHourReadoutPrimary = (
       : '';
     return `${head} · ${kindVerb} ${plannedKwh.toFixed(1)} kWh planned${measured}`;
   }
-  if (isNow) {
-    return nextStartLabel !== null
-      ? `${head} · Idle — ${kindVerb.toLowerCase()} starts ${nextStartLabel}`
-      : `${head} · Idle`;
-  }
+  if (idleNow?.kind === 'available_power') return `${head} · ${formatOnAvailablePower(kindVerb)}`;
+  if (idleNow?.kind === 'starts') return `${head} · Idle — ${kindVerb.toLowerCase()} starts ${idleNow.at}`;
+  if (idleNow) return `${head} · Idle`;
   return `${head} · ${SMART_TASK_READOUT_NOT_SCHEDULED}`;
 };
 
