@@ -1060,5 +1060,8 @@
   },
   "3.61.0": {
     "en": "PELS now controls charging on more chargers and cars: charging power on Charge Amps chargers, charging and current on Garo GLB chargers, and charging sessions it starts on Monta chargers. A Tessie car can now be charged directly by PELS, or hand the charging current over to your home charger while it charges.\n\nPELS now limits a Thermia heat pump through its room setpoint and keeps the heat pump switched on, so hot water is never turned off."
+  },
+  "3.61.1": {
+    "en": "A car that has reached its charge level now stays there: the charger starts again only after the level drops more than 3 percentage points, instead of restarting for every point a parked car loses. A device that switches itself off right after PELS turns it on is now tried again after 5, 10, then every 15 minutes, and its card says so. PELS also waits longer between attempts when something keeps changing a heater's temperature back.\n\nA scheduled Smart task now uses exactly the extra permissions set in its schedule. With Norgespris, prices near the monthly limit stay steady through the hour, and the Overview and the Available power widget now always agree on whether you are heading over your peak demand target."
   }
 }
