@@ -30,6 +30,7 @@ import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { drainPending, drainUntil } from '../utils/asyncDrain';
 import api from '../../api';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
+import { createActivePlanStore } from '../../lib/objectives/deferredObjectives/activePlanStore';
 
 const CHARGER_ID = 'target-charger';
 const START_MS = Date.UTC(2026, 0, 1, 17, 5);
@@ -406,6 +407,69 @@ describe('EV charge target with a linked car (SDK-boundary e2e)', () => {
 
     // 3. Past the margin: charges again.
     await carReads(app, linked, 76);
+    expect(linked.turnOns()).toBeGreaterThan(turnOnsAtTarget);
+    expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(true);
+  });
+
+  it('holds a percentage smart task that reached its target through a one-point dip, and charges again past the margin', async () => {
+    const linked = await buildLinked(75);
+    const settings = mockHomeyInstance.settings;
+    // No standing charge target: the smart task's own percentage is the only hold.
+    settings.set(EV_CHARGE_TARGET_SETTINGS, {});
+    // A current-controlled charger: a restart would bring it back at its lowest step.
+    settings.set(DEVICE_TARGET_POWER_CONFIGS, {
+      [LINKED_CHARGER]: { enabled: true, preset: 'ev_charger_1_phase', max: 7_360 },
+    });
+    settings.set(OVERSHOOT_BEHAVIORS, { [LINKED_CHARGER]: { action: 'set_step' } });
+    settings.set('price_optimization_enabled', true);
+    // The next two hours are cheap, so the task books the hours it runs in.
+    const nowMs = Date.now();
+    seedHourlyFlowPricesForTests(
+      Date.UTC(2026, 0, 15, 22), Array.from({ length: 26 }, (_, hour) => (hour < 2 ? 5 : 50)),
+    );
+    settings.set(`deferred_objective.${LINKED_CHARGER}`, {
+      enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: nowMs + 8 * 60 * 60 * 1000,
+    });
+    const app = createApp();
+    await app.onInit();
+    const activePlan = () => createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[LINKED_CHARGER];
+    const liveCompletion = () => activePlan()?.liveCompletion;
+    await plugInAndLink(app, linked, 75);
+    expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(true);
+
+    // 1. The car reaches the task's 80 %: the task is met and holds the charger off.
+    await carReads(app, linked, 80);
+    expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(false);
+    expect(liveCompletion()).toEqual({ kind: 'satisfied' });
+
+    // 2. The level reads 79 and 80 in turn: the task stays met without a new
+    // plan, and the charger is neither switched on nor kept (which would
+    // restore it at its lowest step).
+    const turnOnsAtTarget = linked.turnOns();
+    const revisionAtTarget = activePlan()?.latest?.revision;
+    const heldState = planned(app)?.plannedState;
+    expect(heldState).not.toBe('keep');
+    const plannedStates = new Set<string | undefined>();
+    const completions = new Set<string | undefined>();
+    const reasons = new Set<string>();
+    const watch = () => {
+      plannedStates.add(planned(app)?.plannedState);
+      completions.add(liveCompletion()?.kind);
+      reasons.add(JSON.stringify(planned(app)?.reason));
+    };
+    for (const percent of [79, 80, 79]) await carReads(app, linked, percent, watch);
+    expect(linked.turnOns()).toBe(turnOnsAtTarget);
+    expect(plannedStates).toEqual(new Set([heldState]));
+    expect(completions).toEqual(new Set(['satisfied']));
+    expect(reasons).toEqual(new Set([
+      JSON.stringify({ code: PLAN_REASON_CODES.chargeTargetReached, targetPercent: 80 }),
+    ]));
+    expect(activePlan()?.latest?.revision).toBe(revisionAtTarget);
+    expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(false);
+
+    // 3. Past the margin the task is open again and charges the car back up.
+    await carReads(app, linked, 76);
+    expect(liveCompletion()).not.toEqual({ kind: 'satisfied' });
     expect(linked.turnOns()).toBeGreaterThan(turnOnsAtTarget);
     expect(await linked.charger.getCapabilityValue('evcharger_charging')).toBe(true);
   });

@@ -12,7 +12,7 @@ import type { MeteredPricePeriod } from '../../packages/planner-types/src/priceH
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { assessTaskProgress, resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
-import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
+import { acceptedThermalCompletion, remainingToTarget } from '../helpers/taskDiagnosticFixture';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { everyReadingLive, inertPlanHistoryDeps } from '../helpers/deferredObjectiveWiringFixtures';
 import { DeviceDelivery } from '../../lib/objectives/deferredObjectives/deviceDelivery';
@@ -156,6 +156,7 @@ const makeDiag = (
     : { kind: 'unobserved' };
   const completion = accepted ?? (progress.kind === 'known'
     ? resolveTaskCompletion({ currentValue: progress.value, requestedTarget: targetValue,
+      remainingUnits: remainingToTarget(progress.value, targetValue, progress.direction),
       direction: progress.direction, thermalEvidence: { kind: 'none' } })
     : { kind: 'inactive' as const });
   const evaluation: TaskEvaluation = overrides.evaluation ?? {

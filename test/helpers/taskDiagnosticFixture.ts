@@ -3,6 +3,12 @@ import { inactiveTaskEvaluation, plannedTaskPlan, type TaskEvaluation } from '..
 import { resolveTaskCompletion, type TaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 
 import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives/types';
+import type { ObjectiveProgressDirection } from '../../lib/objectives/types';
+
+/** What a plain reading leaves to go, as the progress owner resolves it with no session high. */
+export const remainingToTarget = (
+  currentValue: number, targetValue: number, direction: ObjectiveProgressDirection,
+): number => Math.max(0, direction === 'increasing' ? targetValue - currentValue : currentValue - targetValue);
 
 type Fixture = Omit<DeferredObjectiveDiagnostic, 'evaluation'> & {
   deadlineAtMs: number;
@@ -23,7 +29,9 @@ export const withTaskDiagnosticFixture = <T extends Fixture>({
   if (progressValid && diagnostic.currentValue !== null && diagnostic.progressDirection !== 'unknown') {
     evaluation.progress = { kind: 'known', value: diagnostic.currentValue, direction: diagnostic.progressDirection };
     evaluation.completion = resolveTaskCompletion({ currentValue: diagnostic.currentValue,
-      requestedTarget: diagnostic.targetValue, direction: diagnostic.progressDirection, thermalEvidence: { kind: 'none' } });
+      requestedTarget: diagnostic.targetValue,
+      remainingUnits: remainingToTarget(diagnostic.currentValue, diagnostic.targetValue, diagnostic.progressDirection),
+      direction: diagnostic.progressDirection, thermalEvidence: { kind: 'none' } });
   }
   if (horizonPlan && diagnostic.trajectory.kind === 'resolved' && diagnostic.trajectory.status !== 'invalid') {
     evaluation.planning = { kind: 'allocated', plan: horizonPlan };

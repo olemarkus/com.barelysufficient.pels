@@ -255,6 +255,14 @@ const readChargerCurrentHandoff = (source: PlanInputProjectionSource, device: To
   device.isEvCharger ? source.readChargerCurrentHandoff(device.id) : undefined
 );
 
+const resolveSessionHigh = (
+  source: PlanInputProjectionSource,
+  device: ToPlanDeviceInput,
+): Pick<ResolvedPlanInputFacts, 'stateOfChargeSessionHighPercent'> => {
+  const percent = device.isEvCharger ? source.readStateOfChargeSessionHigh(device.id) : undefined;
+  return percent === undefined ? {} : { stateOfChargeSessionHighPercent: percent };
+};
+
 export const resolvePlanInputDeviceFacts = (
   source: PlanInputProjectionSource,
   device: ToPlanDeviceInput,
@@ -335,6 +343,7 @@ export const resolvePlanInputDeviceFacts = (
     ...(commandabilityReason ? { commandabilityReason } : {}),
     ...objective,
     waitingForCarAssociation: source.isWaitingForCarAssociation(device.id),
+    ...resolveSessionHigh(source, device),
     ...resolveTargetPowerClaim(source, device, control.managed),
     chargerCurrentHandoff: readChargerCurrentHandoff(source, device),
     ...resolvePlanBoostFields(boostInput),

@@ -29,6 +29,13 @@ export const isTaskSatisfied = (completion: LiveTaskCompletion): boolean => (
 export type TaskCompletionInput = {
   currentValue: number;
   requestedTarget: number;
+  /**
+   * What the progress owner says is still to go to the reachable target
+   * (`resolveObjectiveProgress`); 0 is its answer that the target is reached.
+   * For a percentage task that answer holds a car that reached its target
+   * through a dip within the charge-target resume margin.
+   */
+  remainingUnits: number;
   /** An EV task's car charge limit below the requested target; the task is met there. */
   carLimitPercent?: number;
   direction: ObjectiveProgressDirection;
@@ -37,15 +44,14 @@ export type TaskCompletionInput = {
 
 /**
  * Completion follows the requested obligation, capped only by an EV car's own
- * charge limit, independent of forecasting and device type.
+ * charge limit, independent of forecasting and device type. Whether the
+ * reachable target is reached is the progress owner's answer
+ * (`remainingUnits`), so completion and planning never disagree.
  */
 export const resolveTaskCompletion = (input: TaskCompletionInput): TaskCompletion => {
-  const reached = input.direction === 'increasing'
-    ? input.currentValue >= input.requestedTarget
-    : input.currentValue <= input.requestedTarget;
-  if (reached) return { kind: 'target_reached' };
-  if (input.carLimitPercent !== undefined && input.currentValue >= input.carLimitPercent) {
-    return { kind: 'car_limit_reached' };
+  if (input.remainingUnits <= 0) {
+    return input.carLimitPercent !== undefined && input.currentValue < input.requestedTarget
+      ? { kind: 'car_limit_reached' } : { kind: 'target_reached' };
   }
   if (input.thermalEvidence.kind === 'accepted'
     && stallEvidenceCoversTarget(input.thermalEvidence.evidence, input.requestedTarget, input.direction)) {
@@ -72,6 +78,7 @@ export function assessTaskProgress(
   const completion = resolveTaskCompletion({
     currentValue: progress.currentValue,
     requestedTarget: resolveObjectiveTargetValue(objective),
+    remainingUnits: progress.remainingUnits,
     carLimitPercent: objective.kind === 'ev_soc' ? progress.carLimitPercent : undefined,
     direction: progress.progressDirection,
     thermalEvidence: objective.kind === 'temperature' ? thermalEvidence : { kind: 'none' },

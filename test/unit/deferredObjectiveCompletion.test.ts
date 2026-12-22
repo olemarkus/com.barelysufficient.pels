@@ -5,6 +5,7 @@ import { buildAllocatedTaskEvaluation } from '../../lib/objectives/deferredObjec
 import { buildUnallocatedTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { describe, expect, it } from 'vitest';
 import { assessTaskProgress, recordTaskCompletion, resolveTaskCompletion, resolveTaskOutcome } from '../../lib/objectives/deferredObjectives/taskCompletion';
+import { remainingToTarget } from '../helpers/taskDiagnosticFixture';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { reportTaskCompletionDiagnostic } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
 import type { StallEvidence } from '../../packages/contracts/src/idleClassification';
@@ -52,6 +53,7 @@ const resolvedDiagnostic = (
   }
   const completion = resolveTaskCompletion({
     currentValue: progress.value, requestedTarget: evaluation.requestedTarget, direction: progress.direction,
+    remainingUnits: remainingToTarget(progress.value, evaluation.requestedTarget, progress.direction),
     thermalEvidence: { kind: 'accepted', evidence },
   });
   return reportTaskCompletionDiagnostic({ ...diagnostic, evaluation: { ...evaluation, completion } });
@@ -125,20 +127,20 @@ describe('task completion evidence', () => {
 
 describe('operational task completion', () => {
   it('uses only the requested target and known progress for reaching the obligation', () => {
-    expect(resolveTaskCompletion({ currentValue: 70, requestedTarget: 80,
+    expect(resolveTaskCompletion({ currentValue: 70, requestedTarget: 80, remainingUnits: 10,
       direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'unmet' });
-    expect(resolveTaskCompletion({ currentValue: 80, requestedTarget: 80,
+    expect(resolveTaskCompletion({ currentValue: 80, requestedTarget: 80, remainingUnits: 0,
       direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
-    expect(resolveTaskCompletion({ currentValue: 20, requestedTarget: 22,
+    expect(resolveTaskCompletion({ currentValue: 20, requestedTarget: 22, remainingUnits: 0,
       direction: 'decreasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
   });
 
   it('meets an EV task at its car\'s lower charge limit, and reaching the target still counts as reached', () => {
-    expect(resolveTaskCompletion({ currentValue: 69, requestedTarget: 80, carLimitPercent: 70,
+    expect(resolveTaskCompletion({ currentValue: 69, requestedTarget: 80, remainingUnits: 1, carLimitPercent: 70,
       direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'unmet' });
-    expect(resolveTaskCompletion({ currentValue: 70, requestedTarget: 80, carLimitPercent: 70,
+    expect(resolveTaskCompletion({ currentValue: 70, requestedTarget: 80, remainingUnits: 0, carLimitPercent: 70,
       direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'car_limit_reached' });
-    expect(resolveTaskCompletion({ currentValue: 85, requestedTarget: 80, carLimitPercent: 70,
+    expect(resolveTaskCompletion({ currentValue: 85, requestedTarget: 80, remainingUnits: 0, carLimitPercent: 70,
       direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
   });
 
@@ -169,10 +171,10 @@ describe('operational task completion', () => {
   });
 
   it('accepts only eligible observer evidence covering the requested target', () => {
-    expect(resolveTaskCompletion({ currentValue: 61, requestedTarget: 65,
+    expect(resolveTaskCompletion({ currentValue: 61, requestedTarget: 65, remainingUnits: 4,
       direction: 'increasing', thermalEvidence: { kind: 'accepted', evidence: nearTarget } }))
       .toEqual({ kind: 'accepted_near_target', evidence: nearTarget });
-    expect(resolveTaskCompletion({ currentValue: 55, requestedTarget: 65,
+    expect(resolveTaskCompletion({ currentValue: 55, requestedTarget: 65, remainingUnits: 10,
       direction: 'increasing', thermalEvidence: { kind: 'accepted',
         evidence: { ...nearTarget, classifiedAgainstTargetValue: 55 } } })).toEqual({ kind: 'unmet' });
   });

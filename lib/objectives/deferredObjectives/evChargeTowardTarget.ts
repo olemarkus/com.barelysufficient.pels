@@ -1,3 +1,4 @@
+import { isChargeTargetReached } from '../../../packages/shared-domain/src/chargeTargetReached';
 import type { ObjectiveDeviceInput } from '../types';
 import { resolveObjectiveProfileSubject, type ObjectiveProfiles } from '../profileLadder';
 import { resolveProfileEnergy, type DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
@@ -73,6 +74,24 @@ export const resolveEvChargeStop = (
 };
 
 /**
+ * The percent a car on a charger still has to charge to its stop, 0 once it
+ * has reached it. Reached is the charge-target rule (`isChargeTargetReached`)
+ * against the car's level this plug session
+ * (`stateOfChargeSessionHighPercent`): a car that reached the stop holds there
+ * while its level drifts within the resume margin, so a percentage task neither
+ * reopens nor restarts the charger at a one-point dip, and charges again only
+ * once the car falls past the margin.
+ */
+export const resolveEvRemainingPercent = (
+  device: Pick<ObjectiveDeviceInput, 'stateOfChargeSessionHighPercent'>,
+  stopPercent: number,
+  levelPercent: number,
+): number => (
+  isChargeTargetReached(stopPercent, levelPercent, device.stateOfChargeSessionHighPercent)
+    ? 0 : Math.max(0, stopPercent - levelPercent)
+);
+
+/**
  * The energy a car on a charger takes to charge `percent` from `fromPercent`,
  * from the charger's profile subject (`resolveObjectiveProfileSubject`): the
  * configured battery capacity, the learned rate ladder, or the bootstrap rate.
@@ -115,7 +134,7 @@ export const resolveEvChargeTowardTarget = (
   const level = resolveEvChargeLevel(device);
   if (level.reasonCode !== null) return level;
   const stop = resolveEvChargeStop(device, targetPercent);
-  const remainingPercent = Math.max(0, stop.percent - level.currentPercent);
+  const remainingPercent = resolveEvRemainingPercent(device, stop.percent, level.currentPercent);
   return {
     reasonCode: null,
     levelPercent: level.currentPercent,

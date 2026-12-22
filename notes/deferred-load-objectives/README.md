@@ -224,7 +224,10 @@ That gate applies only while the objective still needs future energy. When fresh
 temperature progress has reached the target in its progress direction, the bridge emits `satisfied` before price or
 horizon gating because no future allocation is needed. `satisfied` remains a live evaluation,
 not a terminal completion before the deadline: if a later fresh reading moves away from the target,
-the next cycle returns to normal deadline tracking.
+the next cycle returns to normal deadline tracking. An EV percentage task decides reached by the
+charge-target rule (`isChargeTargetReached`) against the car's highest level this plug session, so a
+car that reached the target stays reached while its level stays within the 3-point resume margin
+(`resolveEvRemainingPercent`). Progress, completion and the car-limit overlay read that one answer.
 
 Observer near-target idle evidence may accept a temperature objective inside the existing
 observer tolerance, only when the classified setpoint covers the requested target. Internal
