@@ -281,8 +281,8 @@ both lanes; only the immediate request differs
 
 A turn-ON the device confirms and then undoes within `CONTRADICTED_TURN_ON_WINDOW_MS`
 (5 s) is a third failure the same sweep reports, through `onTurnOnReverted`. It is
-counted like a timeout, with no immediate request, so PELS waits out the back-off
-before it turns the device on again.
+counted like a timeout, with no immediate request, on its own shorter ladder (5, 10,
+then 15 minutes), so PELS waits that long before it turns the device on again.
 
 **What this window does not answer.** Whether the device then draws. Nothing answers
 that any more, and nothing should try from here: the pending-restore reservation that

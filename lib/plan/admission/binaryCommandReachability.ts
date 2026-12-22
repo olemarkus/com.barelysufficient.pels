@@ -7,13 +7,40 @@ import { getLogger } from '../../logging/logger';
 
 const logger = getLogger('plan/binary-command-reachability');
 
-const RETRY_DELAYS_MS = [15, 30, 60].map((minutes) => minutes * 60 * 1000);
+/**
+ * Why the last command failed. `refused`: the device answered the write with
+ * a no (the dispatch lane). `unanswered`: the command timed out. `reverted`: the
+ * device took a start and switched itself off again at once.
+ */
+type FailureCause = 'refused' | 'unanswered' | 'reverted';
+
+const minutes = (values: readonly number[]): readonly number[] => values.map((value) => value * 60 * 1000);
+
+/**
+ * The wait before each retry, by cause; the last entry repeats. A start the
+ * device undid is tried again sooner (5, 10, then every 15 minutes): it showed
+ * the device is reachable and takes the write, and its wait is the planner's
+ * own restore pace held a little longer, not a wait for a device to come back.
+ */
+const RETRY_DELAYS_MS: Record<FailureCause, readonly number[]> = {
+  refused: minutes([15, 30, 60]),
+  unanswered: minutes([15, 30, 60]),
+  reverted: minutes([5, 10, 15]),
+};
 /**
  * A charger with a car on the cable is tried again every 15 minutes, not after
  * 30 and 60. A car that would not start often accepts a later try, and a longer
  * wait can cost a whole charging hour.
  */
-const CONNECTED_CHARGER_RETRY_DELAY_MS = RETRY_DELAYS_MS[0] ?? 0;
+const CONNECTED_CHARGER_RETRY_DELAY_MS = 15 * 60 * 1000;
+
+const CAUSE_BY_LANE = { dispatch: 'refused', sweep: 'unanswered', revert: 'reverted' } as const;
+
+const REASON_BY_CAUSE = {
+  refused: 'binary_command_refused',
+  unanswered: 'binary_command_retry',
+  reverted: 'binary_command_reverted',
+} as const satisfies Record<FailureCause, BinaryCommandabilityProjection['reason']>;
 
 type ReachabilityState = {
   /**
@@ -30,11 +57,10 @@ type ReachabilityState = {
   /** The device was last projected as a charger with a car on the cable. */
   connectedCharger?: boolean;
   /**
-   * The last failure was a definite answer on the dispatch lane: the device
-   * said no. A command that timed out got no answer at all. Both wait out the
-   * same backoff and are tried again; only what the owner is told differs.
+   * Why the last failure happened. It picks the retry ladder and what the owner
+   * is told; every cause is tried again.
    */
-  refused?: boolean;
+  cause?: FailureCause;
   /**
    * A start confirmed after earlier failures. The count is kept until the
    * device has stayed on past {@link CONTRADICTED_TURN_ON_WINDOW_MS}, so a
@@ -46,7 +72,7 @@ type ReachabilityState = {
 
 export type BinaryCommandabilityProjection = {
   commandableNow: boolean;
-  reason: 'none' | 'binary_command_retry' | 'binary_command_refused';
+  reason: 'none' | 'binary_command_retry' | 'binary_command_refused' | 'binary_command_reverted';
 };
 
 /**
@@ -153,15 +179,17 @@ export function createBinaryCommandReachability(
     if (!event.desired && !(lane === 'dispatch' && event.refused === true)) return false;
     const current = stateByDevice.get(event.deviceId);
     const priorFailures = current?.desired === event.desired ? current.failures : 0;
-    const failures = Math.min(priorFailures + 1, RETRY_DELAYS_MS.length);
+    const cause = CAUSE_BY_LANE[lane];
+    const ladder = RETRY_DELAYS_MS[cause];
+    const failures = Math.min(priorFailures + 1, ladder.length);
     const connectedCharger = current?.connectedCharger === true;
     const retryDelayMs = connectedCharger
       ? CONNECTED_CHARGER_RETRY_DELAY_MS
-      : RETRY_DELAYS_MS[failures - 1] ?? RETRY_DELAYS_MS.at(-1) ?? 0;
+      : ladder[failures - 1] ?? ladder.at(-1) ?? 0;
     const failedAtMs = Date.now();
     const retryAtMs = failedAtMs + retryDelayMs;
     stateByDevice.set(event.deviceId, {
-      desired: event.desired, failures, retryAtMs, failedAtMs, refused: lane === 'dispatch',
+      desired: event.desired, failures, retryAtMs, failedAtMs, cause,
       ...(connectedCharger ? { connectedCharger } : {}),
     });
     scheduleRebuild(event.deviceId, retryAtMs);
@@ -200,7 +228,7 @@ export function createBinaryCommandReachability(
           failures: startState?.failures ?? 0,
           retryAtMs: startState?.retryAtMs,
           failedAtMs: startState?.failedAtMs,
-          refused: startState?.refused,
+          cause: startState?.cause,
         });
         scheduleRebuild(event.deviceId, dueAtMs);
       },
@@ -272,8 +300,8 @@ export function createBinaryCommandReachability(
         recordFailure(event, 'sweep');
       },
       // A start the device took and then undid at once (the observer's
-      // `CONTRADICTED_TURN_ON_WINDOW_MS`) did not take: it backs off as a start
-      // that got no answer. Raised by the same settle sweep as `onTimedOut`, so
+      // `CONTRADICTED_TURN_ON_WINDOW_MS`) did not take: it backs off on the
+      // `reverted` ladder. Raised by the same settle sweep as `onTimedOut`, so
       // it asks for no rebuild either.
       onTurnOnReverted: (event) => {
         recordFailure(event, 'revert');
@@ -309,7 +337,7 @@ export function createBinaryCommandReachability(
       if (retryAtMs === undefined || Date.now() >= retryAtMs) {
         return { commandableNow: true, reason: 'none' };
       }
-      return { commandableNow: false, reason: current.refused ? 'binary_command_refused' : 'binary_command_retry' };
+      return { commandableNow: false, reason: REASON_BY_CAUSE[current.cause ?? 'unanswered'] };
     },
     prune: (presentDeviceIds) => {
       if (disposed) return;

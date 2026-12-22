@@ -44,8 +44,7 @@ The full ladder returns with the next session state.
 A state that admits a start or resume can still be refused: an app that gives a
 paused session and one the car ended the same value takes a resume only for the
 first. A refused start reads `device refused the command`, where one that got no
-answer, or that the device switched off again within 5 seconds of starting,
-reads `device did not respond`. Both wait out the same backoff (15, 30,
+answer reads `device did not respond`. Both wait out the same backoff (15, 30,
 then 60 minutes) and are tried again, so the card line ends `PELS tries again
 within an hour.`, and a charger that runs clears it
 (`lib/plan/admission/binaryCommandReachability.ts`).

@@ -174,7 +174,7 @@ describe('external-off hold — realtime lifecycle', () => {
  * of ON can arrive before PELS's write returns, so the report, not Homey's echo,
  * confirms the write; the device then reports OFF on its own a moment later.
  * That OFF is PELS's restore failing, so PELS tries once more, after the
- * 15-minute failed-start back-off. Only an OFF after that second ON is
+ * 5-minute back-off for a start the device undid. Only an OFF after that second ON is
  * respected as an outside OFF.
  */
 describe('external-off hold — a restore the device does not keep', () => {
@@ -257,7 +257,7 @@ describe('external-off hold — a restore the device does not keep', () => {
     expect(heldDeviceIds()).toEqual([]);
 
     restores.keepNextRestore();
-    await advanceUntil(() => restores.restores() >= 2, 25 * 60_000);
+    await advanceUntil(() => restores.restores() >= 2, 15 * 60_000);
     expect(restores.restores()).toBe(2);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(app.externalOffHold?.isHeld(DEVICE)).toBe(false);
@@ -265,7 +265,7 @@ describe('external-off hold — a restore the device does not keep', () => {
 
   it('respects the device being turned off again after PELS restored it a second time', async () => {
     const { app, restores } = await startOffDevice();
-    await advanceUntil(() => restores.restores() >= 2, 25 * 60_000);
+    await advanceUntil(() => restores.restores() >= 2, 15 * 60_000);
     expect(restores.restores()).toBe(2);
     await vi.advanceTimersByTimeAsync(1_000);
 

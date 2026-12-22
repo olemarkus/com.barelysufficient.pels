@@ -471,7 +471,7 @@ export type PlanInputDeviceBase = {
   commandableNow: boolean;
   /** Producer-resolved reason for a false commandableNow decision. */
   commandabilityReason?: 'charger_unplugged' | 'charger_discharging' | 'charger_waiting' | 'car_stopped'
-    | 'device_unavailable' | 'binary_command_retry' | 'binary_command_refused';
+    | 'device_unavailable' | 'binary_command_retry' | 'binary_command_refused' | 'binary_command_reverted';
   /** Producer-resolved objective family; never inferred from transport IDs downstream. */
   objectiveKind?: 'ev_soc' | 'temperature';
   /**
