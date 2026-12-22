@@ -11,15 +11,12 @@ import type {
   EvTaskBooking,
   ResolveEvBatteryStrategy,
 } from '../../../packages/planner-types/src/deferredDecoration';
-import type { StorageDischargeObservation } from '../../../packages/planner-types/src/storageDischarge';
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import type { ReadTaskBudgetExemptions, TaskBudgetExemption } from '../../ports/taskBudgetExemption';
 import { addPerfDuration } from '../../utils/perfCounters';
 import { recordOpRssDelta, safeRss } from '../../utils/opRssTracker';
 import {
   applyDeferredAdmissionToInput,
-  buildBatteryDischargePause,
-  followsSurplusWhileWaiting,
   applyDeferredObjectiveAdmission,
   type DeferredAdmissionDecision,
 } from './admission';
@@ -39,17 +36,13 @@ import { groupedStandingPreparationEnd, resolveGroupedAdmission } from './groupe
 import type { ChargingPhaseEnvelope } from '../../../packages/planner-types/src/chargingPhases';
 
 import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
-
-const BATTERY_DISCHARGE_DEADBAND_W = 500;
-const RETRY_QUARTER_MS = 15 * 60 * 1000;
+import {
+  batteryDischargeExceedsDeadband,
+  resolveBatteryDischargePause,
+  type TaskIntervalClaim,
+} from './batteryDischargePause';
 
 const emitTaskDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
-
-type TaskIntervalClaim = {
-  taskSignature: string;
-  startsAtMs: number;
-  endsAtMs: number;
-};
 
 const hasAdmittedBooking = (decision: DeferredAdmissionDecision | undefined): boolean => (
   decision?.kind === 'planned' && decision.usesAvailablePower !== true
@@ -106,46 +99,6 @@ function matchesPreparationRevision(
 }
 
 type DeviceAdmission = { decision: DeferredAdmissionDecision; claimEndsAtMs?: number };
-
-/**
- * Whether the task lets its charger run this cycle, so battery discharge can pause
- * it. This includes unbooked runs on spare power or solar surplus.
- */
-const chargerMayRun = (decision: DeferredAdmissionDecision, device: PlanInputDevice): boolean => (
-  decision.kind === 'planned'
-  || (decision.kind === 'idle' && (decision.holdCause === 'cheaper_hours' || decision.holdCause === 'departure_wait')
-    && followsSurplusWhileWaiting(device))
-);
-
-/**
- * Whether the home's batteries discharge more than the deadband, leaving out
- * reserved discharge and every battery whose scheduled discharge stops for EV
- * charging: those stop for the car, so they never pause it.
- */
-const batteryDischargeExceedsDeadband = (
-  observations: ReadonlyMap<string, StorageDischargeObservation>, dischargeStopsForEv: ReadonlySet<string>,
-): boolean => {
-  let dischargeW = 0;
-  for (const [id, observation] of observations) {
-    if (observation.heldDischarge !== 'releasable' || dischargeStopsForEv.has(id)) continue;
-    dischargeW += observation.dischargeW;
-  }
-  return dischargeW > BATTERY_DISCHARGE_DEADBAND_W;
-};
-
-const isCurrentClaim = (claim: TaskIntervalClaim | undefined, signature: string, nowMs: number):
-claim is TaskIntervalClaim => (
-  claim?.taskSignature === signature && nowMs >= claim.startsAtMs && nowMs < claim.endsAtMs
-);
-
-const getBatteryPauseEnd = (evaluation: TaskEvaluation, nowMs: number): number => {
-  if (evaluation.planning.kind === 'allocated') {
-    const { plan } = evaluation.planning;
-    const bucket = plan.plannedBuckets.find((entry) => entry.id === plan.currentBucket?.bucketId);
-    if (bucket) return bucket.endMs;
-  }
-  return (Math.floor(nowMs / RETRY_QUARTER_MS) + 1) * RETRY_QUARTER_MS;
-};
 
 /** Holds suspend admission after evaluations have measured the devices. */
 function withoutTemperatureHolds(
@@ -278,17 +231,14 @@ export class DeferredObjectiveDecorationController {
       const task = roster.objectivesByDeviceId[deviceId];
       const decision = decisions.get(deviceId);
       if (!device || !task || !decision) continue;
-      const mayRun = chargerMayRun(decision, device);
-      const signature = planningGoalKey(task);
-      const prior = this.cycles.get(deviceId)?.batteryPause;
-      const pause = isCurrentClaim(prior, signature, nowTs) ? prior : undefined;
-      const claim = pause ?? (mayRun && homeBatteryDischarging ? {
-        taskSignature: signature, startsAtMs: nowTs, endsAtMs: getBatteryPauseEnd(evaluation, nowTs),
-      } : undefined);
-      if (!claim) continue;
+      const resolved = resolveBatteryDischargePause(
+        evaluation, device, decision, this.cycles.get(deviceId)?.batteryPause, planningGoalKey(task),
+        homeBatteryDischarging, nowTs,
+      );
+      if (!resolved) continue;
       const cycle = cycleFor(cycles, deviceId);
-      cycle.batteryPause = claim;
-      if (mayRun) result.set(deviceId, buildBatteryDischargePause(device));
+      cycle.batteryPause = resolved.claim;
+      if (resolved.pause) result.set(deviceId, resolved.pause);
     }
     return result;
   }
