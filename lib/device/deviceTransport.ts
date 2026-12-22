@@ -205,6 +205,7 @@ export class DeviceTransport {
 
     isWaitingForCarAssociation(chargerId: string): boolean { return this.carAssociationControl.isWaiting(chargerId); }
     readChargerConnectedAtMs(id: string): number | undefined { return this.carAssociationControl.connectedAtMs(id); }
+    readStateOfChargeSessionHigh(id: string): number | undefined { return this.snapshotStore.readSessionHigh(id); }
 
     getCarIdentificationState(chargerId: string, nowMs: number): CarIdentificationState {
         return this.carAssociationControl.identificationState(chargerId, nowMs);
@@ -460,9 +461,8 @@ export class DeviceTransport {
     isCarNotTakingPower(id: string): boolean { return this.observationProducers.evNoDraw.isUnanswered(id); }
 
     getAssociatedCar(id: string): AssociatedCarSnapshot | undefined {
-        const eligibleCarIds = this.sources.settings.getEvCarAssociationCarIds(id);
-        return resolveAssociatedCar(
-            eligibleCarIds, this.observationProducers.evCarLink.getAssociatedCarForCharger(id));
+        return resolveAssociatedCar(this.sources.settings.getEvCarAssociationCarIds(id),
+            this.observationProducers.evCarLink.getAssociatedCarForCharger(id));
     }
 
     /** Raw Flow feedback is resolved once against the owner-selected control configuration. */

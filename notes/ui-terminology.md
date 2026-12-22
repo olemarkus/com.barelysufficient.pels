@@ -906,7 +906,9 @@ adds that an energy smart task still charges such a car in its booked hours (a
 battery level task cannot plan without the level). The status line under the field
 (`buildChargeTargetStatus`, `deviceDetail/evChargeTarget.ts`) never names a car
 either: `Charges to 60%. Now 42%.`, `Reached 60%. Charging stops here unless a
-smart task asks for more.`, `Battery level not reported, so the car charges to
+smart task asks for more.` (also while a car that reached 60% this plug session
+sits within the 3-point resume margin, by the rule the hold uses,
+`isChargeTargetReached`), `Battery level not reported, so the car charges to
 its own limit.` (plus how to get a level when no car is selected), `Battery level
 not reported. Charging is held until it is.`, `No car connected.`; a line saying the car charges gains `Only a smart task starts this charger.` when
 `Only PELS starts this device` is the lever (Power-limit control off); and, without a

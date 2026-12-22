@@ -281,6 +281,7 @@ const buildSettingsUiDeviceList = (
       // Absent from the served JSON while PELS does not doubt the figure.
       powerFigureCheck: host.flowBacked.powerFigureChecks.read(device, Date.now()),
       ...(stateOfCharge ? { stateOfCharge } : {}),
+      stateOfChargeSessionHighPercent: host.deviceManager?.readStateOfChargeSessionHigh(device.id),
       ...zoneNameField(zoneTree, device.zoneId),
       ...readUiBatteryState(host, device),
       phaseFootprintRead: readSettingsUiPhaseFootprint(host, device, observed?.chargerPhaseCurrentsA),

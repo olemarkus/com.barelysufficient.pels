@@ -43,70 +43,117 @@ const charger = (
   ...(level ? { stateOfCharge: { level } } : {}),
 } as Partial<ToPlanDeviceInput>);
 
+/** The producer with the charge-target setting and the car's session high as its owner reads. */
+const projectHold = (
+  config: EvChargeTargetConfig | undefined,
+  device: ToPlanDeviceInput,
+  control: DeviceControlPosture,
+  sessionHighPercent: number | undefined,
+): ChargeTargetHold => projectChargeTargetHold({
+  deviceControl: { getEvChargeTargetConfig: () => config },
+  readStateOfChargeSessionHigh: () => sessionHighPercent,
+}, device, control);
+
 describe('projectChargeTargetHold (producer)', () => {
   it('holds a charger whose known level is at the target', () => {
-    expect(projectChargeTargetHold(TARGET, charger(known(30)), AUTHORITY))
+    expect(projectHold(TARGET, charger(known(30)), AUTHORITY, undefined))
       .toEqual({ kind: 'target_reached', targetPercent: 30 });
   });
 
   it('holds a charger whose known level is above the target', () => {
-    expect(projectChargeTargetHold(TARGET, charger(known(55)), AUTHORITY))
+    expect(projectHold(TARGET, charger(known(55)), AUTHORITY, undefined))
       .toEqual({ kind: 'target_reached', targetPercent: 30 });
   });
 
   it('never holds at a 100% target, so a full car that still draws keeps the charger on', () => {
     const full: EvChargeTargetConfig = { targetPercent: 100, chargeBeforeLevelKnown: true };
-    expect(projectChargeTargetHold(full, charger(known(100)), AUTHORITY))
+    expect(projectHold(full, charger(known(100)), AUTHORITY, undefined))
       .toEqual({ kind: 'at_full_target', targetPercent: 100 });
   });
 
   it('does not hold a charger below its target, and names the target it is short of', () => {
-    expect(projectChargeTargetHold(TARGET, charger(known(25)), AUTHORITY))
+    expect(projectHold(TARGET, charger(known(25)), AUTHORITY, undefined))
       .toEqual({ kind: 'below_target', targetPercent: 30 });
   });
 
+  describe('resume margin', () => {
+    const EIGHTY: EvChargeTargetConfig = { targetPercent: 80, chargeBeforeLevelKnown: true };
+    const REACHED = { kind: 'target_reached', targetPercent: 80 };
+    const BELOW = { kind: 'below_target', targetPercent: 80 };
+
+    it('keeps holding a car that reached its target this session until it falls past the margin', () => {
+      expect(projectHold(EIGHTY, charger(known(79)), AUTHORITY, 80)).toEqual(REACHED);
+      expect(projectHold(EIGHTY, charger(known(77)), AUTHORITY, 80)).toEqual(REACHED);
+      expect(projectHold(EIGHTY, charger(known(76.9)), AUTHORITY, 80)).toEqual(BELOW);
+      expect(projectHold(EIGHTY, charger(known(76)), AUTHORITY, 81)).toEqual(BELOW);
+    });
+
+    it('charges a car that has not reached its target this session, however close it is', () => {
+      expect(projectHold(EIGHTY, charger(known(78)), AUTHORITY, 78)).toEqual(BELOW);
+      expect(projectHold(EIGHTY, charger(known(79)), AUTHORITY, undefined)).toEqual(BELOW);
+    });
+
+    it('releases the hold when the owner raises the target above the level the car reached', () => {
+      const raised: EvChargeTargetConfig = { targetPercent: 82, chargeBeforeLevelKnown: true };
+      expect(projectHold(raised, charger(known(80)), AUTHORITY, 80))
+        .toEqual({ kind: 'below_target', targetPercent: 82 });
+    });
+
+    it('has no margin at a 100% target', () => {
+      const full: EvChargeTargetConfig = { targetPercent: 100, chargeBeforeLevelKnown: true };
+      expect(projectHold(full, charger(known(99)), AUTHORITY, 100))
+        .toEqual({ kind: 'below_target', targetPercent: 100 });
+    });
+
+    it('ends with the plug', () => {
+      expect(projectHold(EIGHTY, charger(known(79), 'plugged_out'), AUTHORITY, 80)).toEqual({ kind: 'none' });
+    });
+  });
+
   it('does not hold a charger with no target, and says it has none', () => {
-    expect(projectChargeTargetHold(undefined, charger(known(90)), AUTHORITY)).toEqual({ kind: 'no_target' });
+    expect(projectHold(undefined, charger(known(90)), AUTHORITY, undefined)).toEqual({ kind: 'no_target' });
     // No car connected is still nothing at all, target or not.
-    expect(projectChargeTargetHold(undefined, charger(null, 'plugged_out'), AUTHORITY)).toEqual({ kind: 'none' });
+    expect(projectHold(undefined, charger(null, 'plugged_out'), AUTHORITY, undefined)).toEqual({ kind: 'none' });
   });
 
   it('charges before the level is known by default, saying the level is unknown', () => {
-    expect(projectChargeTargetHold(TARGET, charger({ kind: 'unavailable', reasonCode: 'not_reported' }), AUTHORITY))
+    expect(projectHold(TARGET, charger({ kind: 'unavailable', reasonCode: 'not_reported' }), AUTHORITY, undefined))
       .toEqual({ kind: 'level_unknown' });
-    expect(projectChargeTargetHold(TARGET, charger(null), AUTHORITY)).toEqual({ kind: 'level_unknown' });
+    expect(projectHold(TARGET, charger(null), AUTHORITY, undefined)).toEqual({ kind: 'level_unknown' });
   });
 
   it('waits for the level when the owner chose not to charge before it is known', () => {
-    expect(projectChargeTargetHold(
+    expect(projectHold(
       WAIT_FOR_LEVEL,
       charger({ kind: 'unavailable', reasonCode: 'not_reported' }),
       AUTHORITY,
+      undefined,
     )).toEqual({ kind: 'awaiting_level' });
     // A charger that has never reported a level waits the same way.
-    expect(projectChargeTargetHold(WAIT_FOR_LEVEL, charger(null), AUTHORITY)).toEqual({ kind: 'awaiting_level' });
+    expect(projectHold(WAIT_FOR_LEVEL, charger(null), AUTHORITY, undefined)).toEqual({ kind: 'awaiting_level' });
   });
 
   it('does not hold a charger with no car connected', () => {
-    expect(projectChargeTargetHold(
+    expect(projectHold(
       WAIT_FOR_LEVEL,
       charger({ kind: 'unavailable', reasonCode: 'not_connected' }),
       AUTHORITY,
+      undefined,
     )).toEqual({ kind: 'none' });
-    expect(projectChargeTargetHold(WAIT_FOR_LEVEL, charger(null, 'plugged_out'), AUTHORITY))
+    expect(projectHold(WAIT_FOR_LEVEL, charger(null, 'plugged_out'), AUTHORITY, undefined))
       .toEqual({ kind: 'none' });
   });
 
   it('does not hold a charger PELS only watches', () => {
-    expect(projectChargeTargetHold(TARGET, charger(known(80)), { managed: true, commandAuthority: false }))
+    expect(projectHold(TARGET, charger(known(80)), { managed: true, commandAuthority: false }, undefined))
       .toEqual({ kind: 'none' });
-    expect(projectChargeTargetHold(TARGET, charger(known(80)), { managed: false, commandAuthority: false }))
+    expect(projectHold(TARGET, charger(known(80)), { managed: false, commandAuthority: false }, undefined))
       .toEqual({ kind: 'none' });
   });
 
   it('never holds a device that is not a charger', () => {
     const heater = partialDouble<ToPlanDeviceInput>({ id: 'heater', isEvCharger: false });
-    expect(projectChargeTargetHold(WAIT_FOR_LEVEL, heater, AUTHORITY)).toEqual({ kind: 'none' });
+    expect(projectHold(WAIT_FOR_LEVEL, heater, AUTHORITY, undefined)).toEqual({ kind: 'none' });
   });
 });
 

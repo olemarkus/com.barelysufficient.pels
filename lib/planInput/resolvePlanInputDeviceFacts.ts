@@ -342,7 +342,7 @@ export const resolvePlanInputDeviceFacts = (
     startPolicy,
     control,
     startPolicyInForce,
-    chargeTargetHold: projectChargeTargetHold(source.deviceControl.getEvChargeTargetConfig(device.id), device, control),
+    chargeTargetHold: projectChargeTargetHold(source, device, control),
     surplusTracking,
     hasStandingDemand,
     residualKw,

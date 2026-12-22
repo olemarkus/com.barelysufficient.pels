@@ -884,12 +884,15 @@ export type PlanInputDeviceBase = {
  *   battery level set. Nothing to hold.
  * - `level_unknown`: a target is set, but the car has reported no level for
  *   this session and the owner chose to charge meanwhile. Nothing to hold.
- * - `below_target`: the car's known level is below the target. Nothing to hold:
- *   the charger charges under ordinary admission.
+ * - `below_target`: the car's known level is below the target, and the car has
+ *   not reached it this plug session or has since fallen past the resume
+ *   margin. Nothing to hold: the charger charges under ordinary admission.
  * - `at_full_target`: the car's known level is at a 100% target, which is the
  *   car's own limit. Nothing to hold: a full car that still draws keeps the
  *   charger on.
- * - `target_reached`: the car's known level is at or above the target, so the
+ * - `target_reached`: the car's known level is at or above the target, or the
+ *   car reached it this plug session and is within the resume margin
+ *   (`isChargeTargetReached`, `lib/planInput/chargeTargetHold.ts`), so the
  *   charger is held OFF, not at its lowest step, which would keep charging.
  *   `targetPercent` is the owner's setting, carried so the reason can name it;
  *   it is config-stable, so the reason stays byte-stable across plan cycles.
