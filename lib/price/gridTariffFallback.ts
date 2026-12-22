@@ -13,6 +13,7 @@ import type {
   FriNettleieTariffs,
 } from './friNettleieTariff';
 import { FRI_NETTLEIE_FILE_BY_ORGNR } from './friNettleieFiles.generated';
+import { isNorwayPublicHoliday } from './norwayPublicHolidays';
 
 // Fri Nettleie tariff periods expanded into one grid-tariff row per local hour,
 // the shape the price pipeline reads (only the per-day, per-hour
@@ -20,41 +21,33 @@ import { FRI_NETTLEIE_FILE_BY_ORGNR } from './friNettleieFiles.generated';
 // file fetched live and for the one saved from the last fetch.
 //
 // Each day is priced on the period valid that day, so an announced tariff
-// change applies from its own date. Public holidays are not modelled: they are
-// priced as their ordinary weekday.
+// change applies from its own date.
 
 // Fri Nettleie gives the energy rate without any tax; the grid tariff the price
 // pipeline reads carries the Enova fee (øre/kWh, ex VAT).
 const ENOVA_FEE_EX_VAT = 1;
 
-// JS getDay()/getUTCDay(): 0 = Sunday … 6 = Saturday.
-const WEEKDAYS = [1, 2, 3, 4, 5];
-const WEEKEND = [0, 6];
-const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
-
 const DAY_NAME_TO_WEEKDAY: Readonly<Record<string, number>> = {
   mandag: 1, tirsdag: 2, onsdag: 3, torsdag: 4, fredag: 5, lørdag: 6, søndag: 0,
 };
 
-// Resolve a fri-nettleie day token to the weekdays it covers. With holidays out
-// of scope, `virkedag` collapses to plain weekdays and `fridag` to the weekend;
-// a holiday-only token (`helligdager`) covers nothing and is effectively ignored.
-const resolveDayTokenWeekdays = (token: string): readonly number[] => {
+const matchesDayToken = (token: string, weekday: number, publicHoliday: boolean): boolean => {
+  const weekend = weekday === 0 || weekday === 6;
   switch (token) {
     case 'ukedag':
+      return !weekend;
     case 'virkedag':
-      return WEEKDAYS;
+      return !weekend && !publicHoliday;
     case 'helg':
+      return weekend;
     case 'fridag':
-      return WEEKEND;
+      return weekend || publicHoliday;
     case 'helligdager':
-      return [];
+      return publicHoliday;
     case 'alle':
-      return ALL_DAYS;
-    default: {
-      const weekday = DAY_NAME_TO_WEEKDAY[token];
-      return weekday === undefined ? [] : [weekday];
-    }
+      return true;
+    default:
+      return DAY_NAME_TO_WEEKDAY[token] === weekday;
   }
 };
 
@@ -62,26 +55,28 @@ const exceptionAppliesToday = (
   exception: FriNettleieException,
   month: number,
   weekday: number,
+  publicHoliday: boolean,
 ): boolean => {
   if (exception.months && !exception.months.includes(month)) return false;
   if (exception.dayTypes) {
-    const matchesDay = exception.dayTypes.some((token) => resolveDayTokenWeekdays(token).includes(weekday));
+    const matchesDay = exception.dayTypes.some((token) => matchesDayToken(token, weekday, publicHoliday));
     if (!matchesDay) return false;
   }
   return true;
 };
 
 // Resolve the energy fee (øre/kWh, ex VAT) for a single hour: `basePrice` unless
-// an exception matches the month + weekday + hour. Later matching exceptions
+// an exception matches the month, day type and hour. Later matching exceptions
 // override earlier ones (the prices are replacements, not additions).
 const resolveHourFeeExVat = (
   period: FriNettleieTariffPeriod,
   month: number,
   weekday: number,
+  publicHoliday: boolean,
   hour: number,
 ): number => period.exceptions.reduce(
   (fee, exception) => (
-    exceptionAppliesToday(exception, month, weekday) && exception.hours.includes(hour)
+    exceptionAppliesToday(exception, month, weekday, publicHoliday) && exception.hours.includes(hour)
       ? exception.price
       : fee
   ),
@@ -124,9 +119,10 @@ const buildDayRows = (
   // tariff to build for it.
   if (year === undefined || month === undefined || day === undefined) return null;
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  const publicHoliday = isNorwayPublicHoliday(dateKey);
 
   return Array.from({ length: 24 }, (_, time) => {
-    const energyFeeExVat = resolveHourFeeExVat(period, month, weekday, time) + ENOVA_FEE_EX_VAT;
+    const energyFeeExVat = resolveHourFeeExVat(period, month, weekday, publicHoliday, time) + ENOVA_FEE_EX_VAT;
     return {
       time,
       energyFeeExVat,

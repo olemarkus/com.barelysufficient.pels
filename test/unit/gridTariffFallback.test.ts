@@ -24,7 +24,7 @@ const TARIFFS_BY_ORGNR: Record<string, FriNettleieTariffs> = {
             { hours: [6, 7, 8], price: 20, dayTypes: ['virkedag'] },
             // Winter-only surcharge, all days.
             { hours: [22, 23], price: 5, months: [1, 2] },
-            // Holiday-only — never matches (holidays out of scope).
+            // Public holiday override.
             { hours: [12], price: 99, dayTypes: ['helligdager'] },
           ],
         }, {
@@ -79,7 +79,7 @@ describe('buildFriNettleieGridTariffDays', () => {
     expect(fees[6]).toBe(20 + ENOVA); // weekday peak
     expect(fees[8]).toBe(20 + ENOVA);
     expect(fees[9]).toBe(10 + ENOVA); // base
-    expect(fees[12]).toBe(10 + ENOVA); // holiday-only exception ignored
+    expect(fees[12]).toBe(10 + ENOVA);
     expect(fees[22]).toBe(5 + ENOVA); // winter surcharge
     expect(fees[23]).toBe(5 + ENOVA);
 
@@ -137,6 +137,67 @@ describe('buildFriNettleieGridTariffDays', () => {
     expect(feesByHour(entries)[9]).toBe(10 + ENOVA);
     const july = entries.filter((entry) => entry.dateKey === '2026-07-01T00:00:00');
     expect(feesByHour(july).every((fee) => fee === 30 + ENOVA)).toBe(true);
+  });
+
+  it.each([
+    { company: 'Elvia', firstPeakHour: 6, peakHours: 16, nightRate: 19.44, dayRate: 32.88 },
+    { company: 'BKK', firstPeakHour: 8, peakHours: 12, nightRate: 15.68, dayRate: 39.68 },
+  ])('prices all 24 hours on the new $company holiday rate on January 1', ({
+    firstPeakHour, peakHours, nightRate, dayRate,
+  }) => {
+    // Both companies apply their peak rate only on working days.
+    const tariffs: FriNettleieTariffs = {
+      Husholdning: [{
+        from: '2026-01-01',
+        until: '2027-01-01',
+        basePrice: 10,
+        exceptions: [{ hours: [12], price: 20, dayTypes: ['virkedag'] }],
+      }, {
+        from: '2027-01-01',
+        basePrice: nightRate,
+        exceptions: [{
+          hours: Array.from({ length: peakHours }, (_, offset) => firstPeakHour + offset),
+          price: dayRate,
+          dayTypes: ['virkedag'],
+        }],
+      }],
+    };
+    const rows = buildFriNettleieGridTariffDays(
+      tariffs, 'Husholdning', new Date('2026-12-31T12:00:00+01:00'), 'Europe/Oslo',
+    )!;
+    expect(feesByHour(rows)[12]).toBe(20 + ENOVA);
+    const januaryFirst = rows.filter((entry) => entry.dateKey === '2027-01-01T00:00:00');
+    expect(januaryFirst.map((entry) => entry.energyFeeExVat)).toEqual(Array(24).fill(nightRate + ENOVA));
+
+    const monday = buildFriNettleieGridTariffDays(
+      tariffs, 'Husholdning', new Date('2027-01-04T12:00:00+01:00'), 'Europe/Oslo',
+    )!;
+    expect(feesByHour(monday)[12]).toBe(dayRate + ENOVA);
+  });
+
+  it.each([
+    ['2027-03-25', [2, 3, 5]], // Maundy Thursday
+    ['2027-03-27', [3, 4]], // Holy Saturday
+    ['2027-03-28', [2, 3, 4]], // Easter Sunday
+    ['2027-03-29', [2, 3, 5]], // Easter Monday
+    ['2027-05-06', [2, 3, 5]], // Ascension Day
+    ['2028-05-17', [2, 3, 5]], // Constitution Day
+    ['2028-06-05', [2, 3, 5]], // Whit Monday
+    ['2028-06-06', [1, 5]], // Ordinary Tuesday
+  ])('matches only the applicable day tokens on %s', (date, matchingHours) => {
+    const tariffs: FriNettleieTariffs = {
+      Husholdning: [{
+        from: '2027-01-01',
+        basePrice: 10,
+        exceptions: ['virkedag', 'helligdager', 'fridag', 'helg', 'ukedag'].map((token, index) => ({
+          hours: [index + 1], price: 20, dayTypes: [token],
+        })),
+      }],
+    };
+    const rows = buildFriNettleieGridTariffDays(
+      tariffs, 'Husholdning', new Date(`${date}T12:00:00Z`), 'Europe/Oslo',
+    )!;
+    expect(feesByHour(rows).flatMap((fee, hour) => fee === 20 + ENOVA ? [hour] : [])).toEqual(matchingHours);
   });
 
   it('returns null for a day before any period', () => {
