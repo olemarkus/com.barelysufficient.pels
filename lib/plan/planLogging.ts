@@ -58,7 +58,7 @@ export function isPlanUnactionable(summary: PlanCapacityStateSummary): boolean {
  */
 export type PlanCapacityStateSummaryInput = Pick<DevicePlan, 'devices'> & {
   meta: Pick<PlanMetaBase, 'totalKw' | 'softLimitKw' | 'capacitySoftLimitKw' | 'softLimitSource'>
-    & (PlanMeasuredMetaFields | PlanUnmeasuredMetaFields);
+    & (Omit<PlanMeasuredMetaFields, 'capacityPeriodProjection'> | PlanUnmeasuredMetaFields);
 };
 
 /**

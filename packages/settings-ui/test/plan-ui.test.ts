@@ -2,7 +2,7 @@ import type { SettingsUiDeviceView } from '../src/ui/state.ts';
 import { withDescriptorIdentity } from './helpers/deviceSnapshotFixture.ts';
 import { installHomeyMock } from './helpers/homeyApiMock.ts';
 import { SETTINGS_UI_DEVICES_PATH, SETTINGS_UI_POWER_PATH } from '../../contracts/src/settingsUi/paths.ts';
-import { buildPlanMeta, buildUnmeasuredPlanMeta } from './helpers/planMetaFixture.ts';
+import { buildPlanMeta, buildUnmeasuredPlanMeta, projectedPeriod } from './helpers/planMetaFixture.ts';
 import { uiDeviceFixture } from './helpers/deviceStatusFixture.ts';
 import { HOMEY_ENERGY_SETUP_DOCS_URL, HOMEY_ENERGY_SETUP_REASON } from '../../shared-domain/src/homeyEnergySetup.ts';
 
@@ -93,6 +93,8 @@ describe('Redesign plan UI', () => {
     it('renders Belgian quarter-hour energy and trajectory wording', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          // 1 kWh + 6 kW × 5 min = 1.5 kWh, past the 1.25 kWh quarter cap.
+          capacityPeriodProjection: projectedPeriod(1.5, true),
           capacityPeriodMinutes: 15,
           totalKw: 6,
           hardCapLimitKw: 5,
@@ -115,6 +117,7 @@ describe('Redesign plan UI', () => {
     it('withholds the Belgian trajectory while the quarter has partial coverage', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: { kind: 'none' },
           capacityPeriodMinutes: 15,
           capacityPeriodCoverageComplete: false,
           totalKw: 6,
@@ -283,6 +286,7 @@ describe('Redesign plan UI', () => {
       // used therefore remains projected, rather than being subtracted away.
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: projectedPeriod(0.3),
           totalKw: -2.0,
           softLimitKw: 11,
           hardCapLimitKw: 14,
@@ -411,14 +415,16 @@ describe('Redesign plan UI', () => {
     });
 
     it.each([
-      [true, 0.8, 'On track for the 8.0 kW hourly target.'],
-      [false, 0.8, 'No devices are being limited.'],
-      [true, 4.26, 'No devices are being limited.'],
+      // 0.8 kWh + 1.2 kW × 38 min ≈ 1.56 kWh; 4.26 kWh + 0.76 kWh = 5.02 kWh, past the 5 kWh budget.
+      [true, 0.8, projectedPeriod(1.56), 'On track for the 8.0 kW hourly target.'],
+      [false, 0.8, { kind: 'none' } as const, 'No devices are being limited.'],
+      [true, 4.26, projectedPeriod(5.02), 'No devices are being limited.'],
     ])('reassures only with complete coverage and room below the budget (%s, %s kWh)', async (
-      capacityPeriodCoverageComplete, usedKWh, decision,
+      capacityPeriodCoverageComplete, usedKWh, capacityPeriodProjection, decision,
     ) => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection,
           totalKw: 1.2,
           softLimitKw: 6,
           hardCapLimitKw: 8,
@@ -446,6 +452,7 @@ describe('Redesign plan UI', () => {
       await renderPlanSnapshot({
         meta: {
           ...buildPlanMeta({
+            capacityPeriodProjection: projectedPeriod(0.3),
             capacityPeriodMinutes: period,
             hardCapLimitKw: 8,
             configuredHardCapLimitKw: source === 'configured' ? 8 : 6,
@@ -518,6 +525,7 @@ describe('Redesign plan UI', () => {
       // projected = 0.8 + 12 × 38/60 = 8.4 kWh > 8 kWh cap → trajectory alarm.
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: projectedPeriod(8.4, true),
           totalKw: 12,
           softLimitKw: 6,
           hardCapLimitKw: 8,
@@ -573,6 +581,7 @@ describe('Redesign plan UI', () => {
       const { renderPlan } = await import('../src/ui/plan.ts');
       renderPlan(normalizePlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: projectedPeriod(8.4, true),
           totalKw: 12,
           softLimitKw: 6,
           hardCapLimitKw: 8,
@@ -607,6 +616,8 @@ describe('Redesign plan UI', () => {
       renderPlan(normalizePlanSnapshot({
         meta: {
           ...buildPlanMeta({
+            // The planner judges the hour with control on: 4.3 kWh, short of the cap.
+            capacityPeriodProjection: projectedPeriod(4.3),
             totalKw: 12,
             softLimitKw: 6,
             hardCapLimitKw: 8,
@@ -665,11 +676,11 @@ describe('Redesign plan UI', () => {
       // Codex post-merge review: the projection tone is gated on the energy
       // bar existing (`hourBudgetKWh > 0`), but a zero-weighted daily-budget
       // hour can still be on pace past the cap — the chip must key off the
-      // standalone trajectory verdict (same four meta fields as the
-      // `pels_status` producer), or the hero goes silent while the headroom
-      // widget shows red.
+      // planner's published verdict (the one `pels_status` carries), or the
+      // hero goes silent while the headroom widget shows red.
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: projectedPeriod(5.23, true),
           // projected = 4.9 + 2 × 10/60 ≈ 5.23 kWh > 5 kWh cap.
           totalKw: 2,
           softLimitKw: 0.5,
@@ -695,6 +706,7 @@ describe('Redesign plan UI', () => {
     it('tells the honest story over the cap when the managed cascade is exhausted and a control-off device breaches', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: projectedPeriod(5.23, true),
           // projected = 0.8 + 7 × 38/60 ≈ 5.23 kWh > 5 kWh cap → trajectory alarm.
           totalKw: 7,
           softLimitKw: 4.5,
@@ -736,6 +748,7 @@ describe('Redesign plan UI', () => {
       // off either, so the action clause drops (Codex review, PR #1844).
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: projectedPeriod(5.23, true),
           // projected = 0.8 + 7 × 38/60 ≈ 5.23 kWh > 5 kWh cap → trajectory alarm.
           totalKw: 7,
           softLimitKw: 4.5,
@@ -769,6 +782,7 @@ describe('Redesign plan UI', () => {
       // PELS is mid-shed. The honest "already eased off" copy must not fire yet.
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: projectedPeriod(5.23, true),
           // projected = 0.8 + 7 × 38/60 ≈ 5.23 kWh > 5 kWh cap → trajectory alarm.
           totalKw: 7,
           softLimitKw: 4.5,
@@ -815,6 +829,7 @@ describe('Redesign plan UI', () => {
       // drawing, which is the thing the copy actually turns on.
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: projectedPeriod(5.23, true),
           // projected = 0.8 + 7 × 38/60 ≈ 5.23 kWh > 5 kWh cap → trajectory alarm.
           totalKw: 7,
           softLimitKw: 4.5,
@@ -890,6 +905,7 @@ describe('Redesign plan UI', () => {
     it('reflects projected-over-budget in the decision sentence so it does not contradict the Above budget chip', async () => {
       await renderPlanSnapshot({
         meta: buildPlanMeta({
+          capacityPeriodProjection: projectedPeriod(5.05),
           // currentKw 4.5 × 30/60 = 2.25 → projected 5.05 kWh, above 4.5 budget
           totalKw: 4.5,
           softLimitKw: 6,

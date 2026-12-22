@@ -19,6 +19,7 @@ import type {
 } from './planTypes';
 import type { CapacityPlanLimit, MeasuredPower, PlanContext, PlanLimits } from './planContext';
 import type { DailyBudgetUiPayload } from '../dailyBudget/dailyBudgetTypes';
+import { resolveCapacityPeriodProjection } from './capacityPeriodProjection';
 import { splitControlledUsageKwFor } from '../power/usageAttribution';
 import { toMeteredUsageDevices } from './planUsage';
 import { getCurrentCapacityPeriodContext, getCurrentHourContext } from './planHourContext';
@@ -128,14 +129,16 @@ export function buildPlanMetaBase(facts: PlanMetaCycleFacts): PlanMetaBase {
 export function buildPlanMeta(
   facts: PlanMetaCycleFacts, power: MeasuredPower, allocation: SurplusAllocation,
 ): DevicePlan['meta'] {
+  const base: PlanMetaBase = { ...buildPlanMetaBase(facts), ...resolveWithControlOn(facts) };
   return {
-    ...buildPlanMetaBase(facts),
+    ...base,
     ...resolveMeasuredMetaFields(
       power, facts.reading, facts.planDevices, facts.capacityLimitKw, facts.context.capacity, facts.unrelievedPhase,
     ),
     exportPhase: facts.exportPhase,
     solarSurplusKw: allocation.plannedSolarKw(facts.planDevices),
-    ...resolveWithControlOn(facts),
+    // From the unrounded figures above, once; status and snapshot both read it.
+    capacityPeriodProjection: resolveCapacityPeriodProjection(base),
   };
 }
 
@@ -199,7 +202,7 @@ export function resolveMeasuredMetaFields(
   capacityLimitKw: number,
   capacity: CapacityPlanLimit,
   unrelievedPhase: PhaseName | null,
-): PlanMeasuredMetaFields {
+): Omit<PlanMeasuredMetaFields, 'capacityPeriodProjection'> {
   return {
     powerIsMeasured: true,
     physicalLimitBreached: power.physicalLimitBreached,

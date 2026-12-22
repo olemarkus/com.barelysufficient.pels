@@ -91,10 +91,6 @@ describe('formatEnergyUsedOfBudgetParts', () => {
 });
 
 describe('formatProjectedEnergySubline', () => {
-  it('returns null when no projection is available', () => {
-    expect(formatProjectedEnergySubline(null, null)).toBeNull();
-  });
-
   it('renders "projected X.XX kWh" with two-decimal precision', () => {
     expect(formatProjectedEnergySubline(2.347, null)).toBe('projected 2.35 kWh');
     expect(formatProjectedEnergySubline(5, null)).toBe('projected 5.00 kWh');
@@ -108,7 +104,6 @@ describe('formatProjectedEnergySubline', () => {
 
   it('in simulation, gives the period as live control would have it, which the projection follows', () => {
     expect(formatProjectedEnergySubline(2.9, 2.4)).toBe('With control on: about 2.40 kWh, projected 2.90 kWh');
-    expect(formatProjectedEnergySubline(null, 2.4)).toBe('With control on: about 2.40 kWh');
     expect(formatEnergyMeterMarkerLabels('projected_with_control_on', 2.9, 60)).toEqual({
       short: 'Projected with control on',
       aria: 'Projected this hour with control on 2.9 kWh',
@@ -809,21 +804,17 @@ describe('computeEnergyBarScaleKWh — projected marker alignment', () => {
   // ratio. Earlier behaviour multiplied the scale by 1.05 even in the
   // under-budget branch, so the dot sat ~5 % low.
   it('uses budget as the upper bound when projected is at or below budget', () => {
-    expect(computeEnergyBarScaleKWh(2.3, 1.95, 1.0)).toBe(2.3);
+    expect(computeEnergyBarScaleKWh(2.3, 1.95, 1.0, 2.0)).toBe(2.3);
     // Projection / scale lines up with printed ratio (1.95 / 2.3 ≈ 0.848).
-    expect(1.95 / computeEnergyBarScaleKWh(2.3, 1.95, 1.0)).toBeCloseTo(0.848, 2);
+    expect(1.95 / computeEnergyBarScaleKWh(2.3, 1.95, 1.0, 2.0)).toBeCloseTo(0.848, 2);
   });
 
   it('opens headroom past budget when projected overshoots so the overshoot is visible', () => {
-    expect(computeEnergyBarScaleKWh(2.3, 2.6, 1.0)).toBeCloseTo(2.6 * 1.05, 5);
+    expect(computeEnergyBarScaleKWh(2.3, 2.6, 1.0, 2.0)).toBeCloseTo(2.6 * 1.05, 5);
   });
 
-  it('uses budget when projected is null and used is below budget', () => {
-    expect(computeEnergyBarScaleKWh(2.3, null, 1.0)).toBe(2.3);
-  });
-
-  it('opens headroom past budget when used alone overshoots without a projection', () => {
-    expect(computeEnergyBarScaleKWh(2.3, null, 2.5)).toBeCloseTo(2.5 * 1.05, 5);
+  it('opens headroom past budget when energy used already overshoots the projection', () => {
+    expect(computeEnergyBarScaleKWh(2.3, 0, 2.5, 2.0)).toBeCloseTo(2.5 * 1.05, 5);
   });
 
   // Regression: prod 2026-07-25. The energy bar's hard-cap marker only renders
@@ -837,15 +828,5 @@ describe('computeEnergyBarScaleKWh — projected marker alignment', () => {
 
   it('does not shrink the scale when the cap is below the overshoot', () => {
     expect(computeEnergyBarScaleKWh(2.3, 2.6, 1.0, 2.4)).toBeCloseTo(2.6 * 1.05, 5);
-  });
-
-  it('ignores a missing or non-finite cap', () => {
-    expect(computeEnergyBarScaleKWh(2.3, 1.95, 1.0, null)).toBe(2.3);
-    expect(computeEnergyBarScaleKWh(2.3, 1.95, 1.0, Number.NaN)).toBe(2.3);
-    // An infinite cap would otherwise become the scale and collapse the bar to
-    // a sliver — the finiteness gate is what keeps the budget tick readable.
-    expect(computeEnergyBarScaleKWh(2.3, 1.95, 1.0, Number.POSITIVE_INFINITY)).toBe(2.3);
-    expect(computeEnergyBarScaleKWh(2.3, 1.95, 1.0, Number.NEGATIVE_INFINITY)).toBe(2.3);
-    expect(computeEnergyBarScaleKWh(2.3, 1.95, 1.0)).toBe(2.3);
   });
 });

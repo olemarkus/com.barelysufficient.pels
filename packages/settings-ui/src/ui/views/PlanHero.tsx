@@ -5,7 +5,6 @@ import type { CapacityPeriodMinutes, GridImportCeiling } from '../../../../contr
 import { capacityPeriodEnergyKWh } from '../../../../shared-domain/src/settings/capacityPeriod.ts';
 import { capacityPeriodNoun } from '../capacityPeriodCopy.ts';
 import type { ComponentChild } from 'preact';
-import { computeProjectedPeriodEnergyKWh, isProjectedOverHardCap } from '../../../../shared-domain/src/hourEnergyProjection.ts';
 import {
   buildDecisionSentence as buildSharedDecisionSentence,
   resolveSupplyingBatteries,
@@ -33,7 +32,9 @@ import {
   formatSafePaceTooltip,
   resolveSafePaceSourceText,
 } from '../planHeroTooltips.ts';
-import type { PlanDeviceSnapshot, PlanMetaSnapshot, PlanSnapshot } from '../planTypes.ts';
+import type {
+  MeasuredPlanMetaSnapshot, PlanDeviceSnapshot, PlanMetaSnapshot, PlanSnapshot,
+} from '../planTypes.ts';
 import type { SettingsUiPricesPayload } from '../../../../contracts/src/settingsUi/prices.ts';
 import { resolveCostDisplayFromCombinedPrices, resolveInlinePriceUnit } from '../priceUnit.ts';
 import { normalizeCombinedPrices } from '../combinedPrices.ts';
@@ -80,7 +81,7 @@ const resolveHeroStatus = (
   // exceeds the cap's hourly kWh. Instantaneous kW above the cap is NOT a
   // breach — the cap is an hourly-average tariff-step ceiling, and safe pace
   // legitimately exceeds it late in an under-used hour (see
-  // `notes/ui-terminology.md` § "Hard cap is an hourly ceiling"). Keyed on the
+  // `notes/ui-terminology.md` § "Hard cap is a capacity-period ceiling"). Keyed on the
   // standalone flag, not `projectionTone === 'critical'`: the tone only exists
   // when the energy bar does (`hourBudgetKWh > 0`), and a zero-allocation
   // daily-budget hour must not silence the app's only red alarm.
@@ -121,15 +122,6 @@ const resolveHeldForPhase = (limited: readonly PlanDeviceSnapshot[]): { heldForP
   return phases.size === 1 && only !== undefined ? { heldForPhase: only } : {};
 };
 
-/**
- * What the period's projection starts from: the measured energy and draw, or
- * in Simulation mode the ones live control would have (`withControlOn`), so
- * the projection, its tone and the hard-cap verdict follow the plan shown.
- */
-const resolveProjectionBasis = (meta: PlanMetaSnapshot): { usedKWh: number; drawKw: number } => (
-  meta.withControlOn ?? { usedKWh: meta.usedKWh, drawKw: meta.totalKw }
-);
-
 const buildDecisionSentence = ({
   devices,
   context,
@@ -158,7 +150,8 @@ const buildDecisionSentence = ({
     projectedOverBudget: projectedOverHardCap
       || projectionTone === 'warning' || projectionTone === 'critical',
     // In simulation, judged by the draw with control on (`withControlOn`), as the plan is.
-    gridImportHigh: meta.gridImportTargetKw !== null && resolveProjectionBasis(meta).drawKw > meta.gridImportTargetKw,
+    gridImportHigh: meta.gridImportTargetKw !== null
+      && (meta.withControlOn?.drawKw ?? meta.totalKw) > meta.gridImportTargetKw,
     ...(meta.powerIsMeasured && meta.unrelievedPhase ? { unrelievedPhase: meta.unrelievedPhase } : {}),
     ...(meta.powerIsMeasured && meta.exportPhase ? { exportPhase: meta.exportPhase } : {}),
     ...resolveHeldForPhase(limited),
@@ -257,37 +250,29 @@ const computePowerBarScale = (
 type EnergyBarScale = {
   usedKWh: number;
   budgetKWh: number;
-  // The hard cap expressed as this hour's kWh ceiling (cap kW × 1 h). The
-  // budget is `cap − safety margin`, so this sits above `budgetKWh`; crossing
-  // it is what "Above hard cap" means (an hourly-average tariff-step boundary,
-  // never an instantaneous kW comparison).
-  hardCapKWh: number | null;
+  // The hard cap expressed as this period's kWh ceiling (cap kW × period). The
+  // budget is `cap − safety margin`, so this sits above `budgetKWh`; the marker
+  // shows where the planner's over-cap verdict (`overHardCap`) turns.
+  hardCapKWh: number;
   /** Which hard cap `hardCapKWh` is (the configured one, or this month's peak) and the configured one. */
   hardCap: HeroHardCap;
   controlledKWh: number;
   uncontrolledKWh: number;
-  projectedKWh: number | null;
+  /** The planner's projection (`capacityPeriodProjection`), rounded for display. */
+  projectedKWh: number;
+  /** The planner's verdict: the period is on pace past the hard cap. */
+  overHardCap: boolean;
   /** In Simulation mode, the energy so far as live control would have it; the projection follows it. */
   withControlOnKWh: number | null;
   periodMinutes: CapacityPeriodMinutes;
 };
 
-const computeEnergyBarScale = (meta: PlanMetaSnapshot): EnergyBarScale | null => {
-  const { usedKWh, hourControlledKWh, hourUncontrolledKWh } = meta;
+const computeEnergyBarScale = (meta: MeasuredPlanMetaSnapshot): EnergyBarScale | null => {
+  const { usedKWh, hourControlledKWh, hourUncontrolledKWh, capacityPeriodProjection: projection } = meta;
   const budgetKWh = meta.hourBudgetKWh;
-  // Only the real question survives: a zero allocation means there is no energy
-  // bar to draw. `usedKWh` and `budgetKWh` are both required on the wire, so
-  // the two `typeof` checks that used to sit here asked whether the planner had
-  // done its job.
-  if (meta.capacitySoftLimitKw === null || !meta.capacityPeriodCoverageComplete || budgetKWh <= 0) return null;
-  const { totalKw, minutesRemaining } = meta;
-  // The zero floor for net-export hours lives in the shared helper (also used
-  // by the `pels_status` producer for the "Above hard cap" trajectory flag).
-  // Keep `null` (no power/time signal) distinct from a clamped 0.
-  const basis = resolveProjectionBasis(meta);
-  const projectedKWh = totalKw !== null && minutesRemaining !== null
-    ? computeProjectedPeriodEnergyKWh(basis.usedKWh, basis.drawKw, minutesRemaining)
-    : null;
+  // No trajectory (Capacity limit off, or the period only partly observed) or a
+  // zero allocation: there is no energy bar to draw.
+  if (projection.kind === 'none' || budgetKWh <= 0) return null;
   return {
     usedKWh,
     budgetKWh,
@@ -295,7 +280,8 @@ const computeEnergyBarScale = (meta: PlanMetaSnapshot): EnergyBarScale | null =>
     hardCap: meta,
     controlledKWh: typeof hourControlledKWh === 'number' ? Math.max(0, hourControlledKWh) : 0,
     uncontrolledKWh: typeof hourUncontrolledKWh === 'number' ? Math.max(0, hourUncontrolledKWh) : 0,
-    projectedKWh,
+    projectedKWh: projection.projectedKWh,
+    overHardCap: projection.overHardCap,
     withControlOnKWh: meta.withControlOn?.usedKWh ?? null,
     periodMinutes: meta.capacityPeriodMinutes,
   };
@@ -303,17 +289,13 @@ const computeEnergyBarScale = (meta: PlanMetaSnapshot): EnergyBarScale | null =>
 
 // 'critical' = on pace past the hard cap itself — the hour is projected to
 // land on a higher tariff step, the one genuinely alarming trajectory. The
-// cap rung is checked FIRST via the shared predicate (same verdict as the
-// `pels_status` producer's `projectedOverHardCap`; the good-band tolerance
-// must never mask it) and never fires when no cap is known. 'warning' = on
-// pace past the hourly budget — usually cap − safety margin, but the tighter
-// daily-pacing allocation when that binds — which exists to absorb exactly
-// this, so it stays a warn.
+// cap rung is the planner's verdict (the one `pels_status` publishes as
+// `projectedOverHardCap`), checked FIRST so the good-band tolerance never masks
+// it. 'warning' = on pace past the hourly budget — usually cap − safety margin,
+// but the tighter daily-pacing allocation when that binds — which exists to
+// absorb exactly this, so it stays a warn.
 const resolveProjectionTone = (scale: EnergyBarScale): ProjectionTone => {
-  if (scale.projectedKWh === null) return 'good';
-  if (isProjectedOverHardCap({ projectedKWh: scale.projectedKWh, hardCapKWh: scale.hardCapKWh })) {
-    return 'critical';
-  }
+  if (scale.overHardCap) return 'critical';
   const overage = scale.projectedKWh - scale.budgetKWh;
   const tolerance = Math.max(scale.budgetKWh * 0.02, 0.05);
   if (overage <= tolerance) return 'good';
@@ -610,26 +592,24 @@ const EnergyMeter = ({ scale }: { scale: EnergyBarScale }) => {
       labels: formatEnergyMeterMarkerLabels('target', scale.budgetKWh, scale.periodMinutes),
     },
   ];
-  if (scale.projectedKWh !== null) {
-    markers.push({
-      kind: 'projected',
-      positionPct: pctOf(scale.projectedKWh, scaleKWh),
-      tone: projectionTone,
-      tooltip: `Projected this ${capacityPeriodNoun(scale.periodMinutes)}`
-        + `${scale.withControlOnKWh === null ? '' : ' with control on'} ${scale.projectedKWh.toFixed(2)} kWh`,
-      labels: formatEnergyMeterMarkerLabels(
-        scale.withControlOnKWh === null ? 'projected' : 'projected_with_control_on',
-        scale.projectedKWh,
-        scale.periodMinutes,
-      ),
-    });
-  }
+  markers.push({
+    kind: 'projected',
+    positionPct: pctOf(scale.projectedKWh, scaleKWh),
+    tone: projectionTone,
+    tooltip: `Projected this ${capacityPeriodNoun(scale.periodMinutes)}`
+      + `${scale.withControlOnKWh === null ? '' : ' with control on'} ${scale.projectedKWh.toFixed(2)} kWh`,
+    labels: formatEnergyMeterMarkerLabels(
+      scale.withControlOnKWh === null ? 'projected' : 'projected_with_control_on',
+      scale.projectedKWh,
+      scale.periodMinutes,
+    ),
+  });
   // The cap's hourly kWh — the line that turns the projection red — renders in
   // every hour. `computeEnergyBarScaleKWh` includes the cap in the scale, so the
   // `<= scaleKWh` guard below can no longer drop it: the cap normally sits ABOVE
   // the budget (`cap − safety margin`), which used to push it off-scale in
   // exactly the calm hours where seeing it is reassuring.
-  if (scale.hardCapKWh !== null && scale.hardCapKWh <= scaleKWh) {
+  if (scale.hardCapKWh <= scaleKWh) {
     markers.push({
       kind: 'cap',
       positionPct: pctOf(scale.hardCapKWh, scaleKWh),
@@ -649,7 +629,7 @@ const EnergySection = ({
   meta,
   cheapestUpcomingText,
 }: {
-  meta: PlanMetaSnapshot;
+  meta: MeasuredPlanMetaSnapshot;
   cheapestUpcomingText: string | null;
 }) => {
   const scale = computeEnergyBarScale(meta);
@@ -748,7 +728,7 @@ const resolveCheapestUpcomingText = (
 };
 
 const resolvePeakTargetOnTrackKw = (
-  meta: PlanMetaSnapshot,
+  meta: MeasuredPlanMetaSnapshot,
   energyScale: EnergyBarScale | null,
   dryRun: boolean,
   overReductionThreshold: boolean,
@@ -758,8 +738,6 @@ const resolvePeakTargetOnTrackKw = (
   && meta.hardCapSource === 'configured'
   && (!dryRun || meta.withControlOn !== undefined)
   && energyScale !== null
-  && energyScale.projectedKWh !== null
-  && energyScale.hardCapKWh !== null
   && energyScale.projectedKWh < Math.min(energyScale.budgetKWh, energyScale.hardCapKWh)
     ? meta.hardCapLimitKw : undefined
 );
@@ -802,25 +780,12 @@ export const PlanHero = ({
   const headline = formatHeroHeadline(meta);
   const energyScale = computeEnergyBarScale(meta);
   const projectionTone = energyScale ? resolveProjectionTone(energyScale) : null;
-  // The over-cap trajectory verdict is computed from the same meta fields and
-  // elapsed-period coverage verdict
-  // the `pels_status` producer uses — NOT via `projectionTone`, which is gated
-  // on the energy bar existing (`hourBudgetKWh > 0`). A zero-allocation
-  // daily-budget hour hides the energy section but can still be on pace past
-  // the cap; the chip and the widget must agree on that verdict.
-  // Reads the narrowed meta: `totalKw` is a number by construction (a
-  // snapshot always carries its reading), and `usedKWh` / `minutesRemaining`
-  // are required. The three `typeof` guards this replaces were the last place
-  // the hero re-asked whether the planner had produced its own required fields.
-  const projectionBasis = resolveProjectionBasis(meta);
-  const projectedOverHardCap = meta.capacitySoftLimitKw !== null && meta.capacityPeriodCoverageComplete && isProjectedOverHardCap({
-    projectedKWh: computeProjectedPeriodEnergyKWh(
-      projectionBasis.usedKWh,
-      projectionBasis.drawKw,
-      meta.minutesRemaining,
-    ),
-    hardCapKWh: capacityPeriodEnergyKWh(headline.hardLimitKw, meta.capacityPeriodMinutes),
-  });
+  // The over-cap verdict is the planner's, the one `pels_status` publishes for
+  // the headroom widget — NOT `projectionTone`, which exists only with the
+  // energy bar (`hourBudgetKWh > 0`). A zero-allocation daily-budget hour hides
+  // the energy section but can still be on pace past the cap.
+  const projectedOverHardCap = meta.capacityPeriodProjection.kind === 'projected'
+    && meta.capacityPeriodProjection.overHardCap;
   const heroStatus = resolveHeroStatus(headline, devices, context.dryRun, projectionTone, projectedOverHardCap);
   const decision = buildDecisionSentence({
     devices,

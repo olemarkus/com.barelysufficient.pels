@@ -251,6 +251,8 @@ const buildPressurePlanSnapshot = (): SettingsUiPlanSnapshot => {
     minutesRemaining: 14,
     controlledKw: 6.3,
     uncontrolledKw: 2.3,
+    // 3.8 kWh + 8.6 kW × 14 min, short of the 8 kWh cap.
+    capacityPeriodProjection: { kind: 'projected', projectedKWh: 5.81, overHardCap: false },
     hourControlledKWh: 1.6,
     hourUncontrolledKWh: 0.6,
     lastPowerUpdateMs: Date.UTC(2026, 3, 18, 10, 0, 0),
@@ -330,6 +332,8 @@ const buildDenseDevicePlan = (): SettingsUiPlanSnapshot => {
     minutesRemaining: 33,
     controlledKw: 2.5,
     uncontrolledKw: 2.2,
+    // 1.2 kWh + 4.7 kW × 33 min, short of the 8 kWh cap.
+    capacityPeriodProjection: { kind: 'projected', projectedKWh: 3.79, overHardCap: false },
     hourControlledKWh: 0.6,
     hourUncontrolledKWh: 0.6,
     lastPowerUpdateMs: Date.UTC(2026, 3, 18, 10, 0, 0),

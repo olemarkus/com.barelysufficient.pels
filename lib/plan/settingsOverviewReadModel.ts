@@ -107,6 +107,7 @@ function resolveWireMeasuredFields(
     powerIsMeasured: true,
     controlledKw: meta.controlledKw,
     uncontrolledKw: meta.uncontrolledKw,
+    capacityPeriodProjection: meta.capacityPeriodProjection,
     ...(meta.unrelievedPhase === null ? {} : { unrelievedPhase: meta.unrelievedPhase }),
     ...(meta.exportPhase ? { exportPhase: meta.exportPhase } : {}),
   };

@@ -1,11 +1,6 @@
 import { isSmartTaskHoldReason } from '../planContract/planDecisionSemantics';
 import { PriceLevel } from '../price/priceLevels';
-import { capacityPeriodEnergyKWh } from '../../packages/shared-domain/src/settings/capacityPeriod';
 import { PLAN_REASON_CODES, type DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
-import {
-  computeProjectedPeriodEnergyKWh,
-  isProjectedOverHardCap,
-} from '../../packages/shared-domain/src/hourEnergyProjection';
 import type { SoftLimitSource } from '../../packages/contracts/src/settingsUi/plan';
 import type { PelsLimitReason } from '../../packages/contracts/src/settingsUi/power';
 import type { DevicePlan, MeteredPlanMeta, PlanMeta } from './planTypes';
@@ -167,7 +162,7 @@ function resolveMeasuredStatusFields(
   // backward-compatible twin; the driver and the widget were built against
   // both, so both keep their published spelling.
   if (!meta.powerIsMeasured) return { powerNowKw: null, powerKnown: false };
-  const projectedOverHardCap = resolveProjectedOverHardCap(meta);
+  const projection = meta.capacityPeriodProjection;
   return {
     powerNowKw: meta.totalKw,
     powerKnown: true,
@@ -189,7 +184,9 @@ function resolveMeasuredStatusFields(
     // keeps out, wearing a boolean instead of a number. The silence block stops
     // rebuilding after that pass, so such a verdict would sit frozen in the blob
     // for the whole outage with nothing scheduled to correct it.
-    ...(projectedOverHardCap === undefined ? {} : { projectedOverHardCap }),
+    // The planner's one verdict (`capacityPeriodProjection.ts`), the same the
+    // settings snapshot carries to the Overview hero.
+    ...(projection.kind === 'none' ? {} : { projectedOverHardCap: projection.overHardCap }),
     headroomKw: meta.headroomKw ?? undefined,
     shortfallBudgetHeadroomKw: meta.shortfallBudgetHeadroomKw,
     hardCapHeadroomKw: meta.hardCapHeadroomKw,
@@ -197,44 +194,6 @@ function resolveMeasuredStatusFields(
     uncontrolledKw: meta.uncontrolledKw,
     ...(meta.solarSurplusKw === undefined ? {} : { solarSurplusKw: meta.solarSurplusKw }),
   };
-}
-
-// "Above hard cap" is a trajectory judgement: the configured capacity period
-// is on pace to land past the cap's energy allowance. Never derived from
-// instantaneous kW vs the cap — the cap is an average tariff-step ceiling, and
-// no control path treats a
-// momentary excursion as a breach to correct directly (instantaneous over-cap
-// only escalates plan-rebuild urgency and shortfall-detection timing — see
-// `lib/plan/rebuildScheduler`, `lib/power/capacityGuard.ts`;
-// `notes/ui-terminology.md` § "Hard cap is a capacity-period ceiling"). Consumed by
-// the headroom widget's danger state so it reconciles with the Overview
-// hero's chip, which computes the same projection and predicate live via the
-// shared helpers.
-function resolveProjectedOverHardCap(meta: PlanMeta): boolean | undefined {
-  if (meta.capacitySoftLimitKw === null) return undefined;
-  const {
-    totalKw,
-    usedKWh,
-    minutesRemaining,
-    hardCapLimitKw,
-    capacityPeriodMinutes,
-  } = meta;
-  if (!meta.capacityPeriodCoverageComplete) return undefined;
-  if (typeof totalKw !== 'number' || typeof usedKWh !== 'number'
-    || typeof minutesRemaining !== 'number' || typeof hardCapLimitKw !== 'number') {
-    return false;
-  }
-  // In Simulation mode the trajectory is the one live control would be on.
-  const basis = meta.withControlOn ?? { usedKWh, drawKw: totalKw };
-  const projectedKWh = computeProjectedPeriodEnergyKWh(
-    basis.usedKWh,
-    basis.drawKw,
-    minutesRemaining,
-  );
-  return isProjectedOverHardCap({
-    projectedKWh,
-    hardCapKWh: capacityPeriodEnergyKWh(hardCapLimitKw, capacityPeriodMinutes),
-  });
 }
 
 type PlanStatusSummary = {

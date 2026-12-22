@@ -27,6 +27,10 @@ export const buildPlanMeta = (
   powerIsMeasured: true,
   controlledKw: 2,
   uncontrolledKw: 2.2,
+  // The planner's projection for the default figures (1.2 kWh + 4.2 kW × 30 min
+  // against a 12 kWh cap). A spec about the projection or the over-cap verdict
+  // passes its own, as the planner publishes it.
+  capacityPeriodProjection: { kind: 'projected', projectedKWh: 3.3, overHardCap: false },
   ...overrides,
 });
 
@@ -65,3 +69,9 @@ const buildPlanMetaBase = (
   minutesRemaining: 30,
   ...overrides,
 });
+
+/** The planner's published projection for a period, as a spec states it. */
+export const projectedPeriod = (
+  projectedKWh: number,
+  overHardCap = false,
+): SettingsUiPlanMetaMeasuredFields['capacityPeriodProjection'] => ({ kind: 'projected', projectedKWh, overHardCap });

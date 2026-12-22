@@ -94,6 +94,23 @@ export type SettingsUiPlanMetaSnapshotBase = {
 };
 
 /**
+ * Where the capacity period lands if the current draw holds, resolved once by
+ * the planner from its unrounded figures (`lib/plan/capacityPeriodProjection.ts`)
+ * and read as is by the `pels_status` blob and the Overview hero, so the two
+ * cannot disagree. In Simulation mode it follows the period as live control
+ * would have it (`withControlOn`).
+ *
+ * `none`: Capacity limit is off, or the period's elapsed energy is only partly
+ * observed, so there is no trajectory to judge.
+ * `projected`: `projectedKWh` is the period's projected import (floored at
+ * zero); `overHardCap` is whether it lands past the hard cap's period energy,
+ * the one "above the peak demand target" verdict.
+ */
+export type CapacityPeriodProjection =
+  | { kind: 'none' }
+  | { kind: 'projected'; projectedKWh: number; overHardCap: boolean };
+
+/**
  * The power-derived figures the hero draws, present ONLY when the cycle had a
  * measurement. On the one unmeasured cycle (the silent-meter fail-closed pass)
  * the wire carries the bare signal and no headroom or managed/background
@@ -109,6 +126,8 @@ export type SettingsUiPlanMetaMeasuredFields = {
   powerIsMeasured: true;
   controlledKw: number;
   uncontrolledKw: number;
+  /** Where this capacity period is on pace to land, resolved once by the planner. */
+  capacityPeriodProjection: CapacityPeriodProjection;
   /** The worst phase still breached with nothing left to limit on it; absent otherwise. */
   unrelievedPhase?: 'L1' | 'L2' | 'L3';
   /** The worst phase exporting past its target; absent otherwise. */

@@ -1,6 +1,8 @@
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import { noPlanServiceObservedReads } from '../helpers/observedDeviceReadsDouble';
 import { buildSettingsOverviewReadModel as buildPlan } from '../../lib/plan/settingsOverviewReadModel';
+import { buildPelsStatus } from '../../lib/plan/pelsStatus';
+import { PriceLevel } from '../../lib/price/priceLevels';
 import { buildOverviewDeviceCard, overviewReadModelWiring } from '../utils/settingsOverviewFixture';
 import { CAR_NOT_TAKING_POWER_REASON_TEXT } from '../../lib/plan/deviceStatusReasonOffers';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
@@ -290,6 +292,31 @@ describe('settingsOverviewReadModel', () => {
       // stay local to the read model and are deliberately not on the wire.
       hourBudgetKWh: 9.5,
     });
+  });
+
+  it('publishes the planner\'s one over-cap verdict, the same the status blob carries, near the boundary', () => {
+    // 2.50 kWh + 5.04 kW × 30 min = 5.02 kWh, past a 5 kWh hour. The wire rounds
+    // the draw to 5.0 kW, from which a projection would land at exactly 5.00 kWh
+    // and hold the step; the verdict is decided on the unrounded figures, once,
+    // and both the headroom widget's status and the hero's snapshot read it.
+    const meta = buildPlanMeta({ totalKw: 5.04, usedKWh: 2.5, minutesRemaining: 30, hardCapLimitKw: 5 });
+    const plan = { meta, devices: [], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] };
+    const status = buildPelsStatus(plan, PriceLevel.NORMAL, 0, false);
+    const wire = buildSettingsOverviewReadModel(plan, absentTemperature)?.meta;
+
+    expect(status.projectedOverHardCap).toBe(true);
+    expect(wire).toMatchObject({
+      totalKw: 5,
+      capacityPeriodProjection: { kind: 'projected', projectedKWh: expect.closeTo(5.02, 9), overHardCap: true },
+    });
+  });
+
+  it('publishes no trajectory, and the status no verdict, while the period is only partly observed', () => {
+    const meta = buildPlanMeta({ capacityPeriodCoverageComplete: false });
+    const plan = { meta, devices: [], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] };
+    expect(buildPelsStatus(plan, PriceLevel.NORMAL, 0, false).projectedOverHardCap).toBeUndefined();
+    expect(buildSettingsOverviewReadModel(plan, absentTemperature)?.meta)
+      .toMatchObject({ capacityPeriodProjection: { kind: 'none' } });
   });
 
   it('does not ship meta fields nothing renders', () => {

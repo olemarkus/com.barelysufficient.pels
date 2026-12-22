@@ -112,13 +112,12 @@ export const formatEnergyUsedOfBudgetParts = (
  * live control would have it, which the projection follows.
  */
 export const formatProjectedEnergySubline = (
-  projectedKWh: number | null,
+  projectedKWh: number,
   withControlOnKWh: number | null,
-): string | null => {
-  const projected = projectedKWh === null ? null : `projected ${Math.max(0, projectedKWh).toFixed(2)} kWh`;
+): string => {
+  const projected = `projected ${Math.max(0, projectedKWh).toFixed(2)} kWh`;
   if (withControlOnKWh === null) return projected;
-  const about = `With control on: about ${Math.max(0, withControlOnKWh).toFixed(2)} kWh`;
-  return projected === null ? about : `${about}, ${projected}`;
+  return `With control on: about ${Math.max(0, withControlOnKWh).toFixed(2)} kWh, ${projected}`;
 };
 
 // ─── Hero meter marker labels ────────────────────────────────────────────────
@@ -225,19 +224,16 @@ export const formatSafePaceSubline = (
 // visible past the budget marker. Source: the 2026-05-17 fix.
 export const computeEnergyBarScaleKWh = (
   budgetKWh: number,
-  projectedKWh: number | null,
+  projectedKWh: number,
   usedKWh: number,
   // The selected capacity period's hard-cap ceiling in kWh. The hard cap is an
   // average constraint, so its energy equivalent belongs on the energy bar;
   // it is not an instantaneous threshold for the power bar.
-  hardCapKWh?: number | null,
+  hardCapKWh: number,
 ): number => {
-  const overshoot = Math.max(projectedKWh ?? 0, usedKWh);
+  const overshoot = Math.max(projectedKWh, usedKWh);
   const base = overshoot <= budgetKWh ? budgetKWh : overshoot * 1.05;
-  const cap = typeof hardCapKWh === 'number' && Number.isFinite(hardCapKWh) && hardCapKWh > 0
-    ? hardCapKWh
-    : 0;
-  return Math.max(base, cap);
+  return Math.max(base, hardCapKWh);
 };
 
 // ─── Decision sentence (named-subject declarative voice) ─────────────────────
