@@ -378,6 +378,10 @@ const HOUR_MS = 60 * 60 * 1000;
  * in memory so the hour's prices, and so its price level, do not move with the
  * meter. Plan building, the price level Flow and the price view all read the
  * series through `resolveNorwayHourlyPrices`, so they share this one answer.
+ * The stored combined prices are a copy of that series; the price service
+ * rebuilds them when the hold takes a new answer
+ * (`PriceService.syncStoredPricesToHeldCapUsage`), so their readers share it
+ * too.
  *
  * Recomputed only when an input that matters changes: the hour (and with it
  * the month), the time zone, a new spot series, the tariff group (which sets
@@ -387,6 +391,13 @@ const HOUR_MS = 60 * 60 * 1000;
  */
 export class NorgesprisCapUsageHold {
   private held: { key: readonly unknown[]; usage: NorgesprisCapUsage } | null = null;
+  private answers = 0;
+
+  /**
+   * Counts the answers this hold has taken (and dropped), so a copy built on
+   * one answer can tell that the hold has moved on since.
+   */
+  get revision(): number { return this.answers; }
 
   /** The held answer under Norgespris in a metered home; `null`, dropping it, otherwise. */
   read(
@@ -397,6 +408,7 @@ export class NorgesprisCapUsageHold {
     now: Date,
   ): NorgesprisCapUsage | null {
     if (settings.norwayPriceModel !== 'norgespris' || powerTracker === 'unmetered') {
+      if (this.held) this.answers += 1;
       this.held = null;
       return null;
     }
@@ -407,6 +419,7 @@ export class NorgesprisCapUsageHold {
     }
     const usage = readNorgesprisCapUsage(powerTracker, timeZone, now);
     this.held = { key, usage };
+    this.answers += 1;
     return usage;
   }
 }

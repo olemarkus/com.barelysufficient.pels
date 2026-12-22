@@ -219,7 +219,9 @@ describe('Price-level publication', () => {
     const readSetting = vi.spyOn(mockHomeyInstance.settings, 'get');
     coordinator.startPriceRefresh();
     expect(levels()).toEqual([PriceLevel.NORMAL]);
-    expect(readSetting.mock.calls.filter(([key]) => key === NORWAY_PRICE_MODEL)).toHaveLength(1);
+    // One series build for the level, and one rebuild of the stored prices
+    // onto the hour's answer (its build and its monthly-usage check).
+    expect(readSetting.mock.calls.filter(([key]) => key === NORWAY_PRICE_MODEL)).toHaveLength(3);
 
     vi.advanceTimersByTime(10 * 60_000);
     tracker = { lastPowerW: 9000, buckets: { [bucket]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH } };
@@ -229,6 +231,71 @@ describe('Price-level publication', () => {
     vi.advanceTimersByTime(50 * 60_000);
     expect(levels()).toEqual([PriceLevel.NORMAL, PriceLevel.EXPENSIVE]);
     expect(heard).toHaveBeenLastCalledWith(PriceLevel.EXPENSIVE);
+  });
+
+  it('rebuilds the stored prices onto the next hour\'s Norgespris answer before waking the planner', () => {
+    const start = Date.parse('2026-06-20T08:00:00Z');
+    const hourMs = 60 * 60_000;
+    vi.setSystemTime(start);
+    mockHomeyInstance.settings.set(PRICE_SCHEME, 'norway');
+    mockHomeyInstance.settings.set(NORWAY_PRICE_MODEL, 'norgespris');
+    priceStore.writeSpotPrices(Array.from({ length: 10 }, (_, index) => ({
+      startsAt: new Date(start - (6 - index) * hourMs).toISOString(), spotPriceExVat: 160, currency: 'NOK',
+    })));
+    const bucket = new Date(start).toISOString();
+    tracker = { lastPowerW: 1000, buckets: { [bucket]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 20 } };
+    const stored = new Map<string, { total: number; isCheap: boolean; isExpensive: boolean }>();
+    const onPricePeriod = vi.fn(() => {
+      // What a reader of the stored prices sees when the planner wakes.
+      const payload = coordinator.getCombinedPricesForUi() as {
+        days?: Record<string, { hours: Array<{ startsAt: string; total: number; isCheap: boolean; isExpensive: boolean }> }>;
+      } | null;
+      stored.clear();
+      for (const hour of Object.values(payload?.days ?? {}).flatMap((day) => day.hours)) stored.set(hour.startsAt, hour);
+    });
+    coordinator.stop();
+    coordinator = new PriceCoordinator({
+      currentPriceLevels,
+      homey: mockHomeyInstance,
+      flow: mockHomeyInstance.flow,
+      priceDataStore: priceStore,
+      readSwedishGridCharges: () => ({ kind: 'unavailable', reason: 'not_selected' }),
+      priceOptimizationSettingsStore: createPriceOptimizationSettingsStore(mockHomeyInstance.settings),
+      getTimeZone: () => 'Europe/Oslo',
+      usesHouseholdMeter: () => true,
+      getPowerTracker: () => tracker,
+      homeyWebApiGet: noHomeyWebApi,
+      readHubMarket: unknownHubMarket,
+      readHubLocation: async () => ({ kind: 'unavailable' }),
+      error: () => undefined,
+      structuredLog: testLogger,
+      onPricePeriod,
+    });
+    // Prices stored on the hour's answer, as a price refresh leaves them.
+    coordinator.updateCombinedPrices();
+    coordinator.startPriceRefresh();
+    // The home uses the rest of its cap within the hour; the next hour's
+    // answer puts that hour above the cap.
+    vi.advanceTimersByTime(10 * 60_000);
+    tracker = { lastPowerW: 9000, buckets: { [bucket]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH } };
+    onPricePeriod.mockClear();
+
+    vi.advanceTimersByTime(50 * 60_000);
+    expect(onPricePeriod).toHaveBeenCalledTimes(1);
+    const level = coordinator.getCurrentHourPriceLevel();
+    expect(level).toBe(PriceLevel.EXPENSIVE);
+    const nextHour = new Date(start + hourMs).toISOString();
+    const timeline = coordinator.getPriceTimeline();
+    if (timeline.state !== 'ready') throw new Error('expected a price timeline');
+    const current = timeline.periods.find((period) => period.startsAt === nextHour);
+    // The "Right now" price, its level and its stored breakdown agree.
+    expect(current?.level).toBe(level);
+    expect(stored.get(nextHour)?.total).toBeCloseTo(current?.importPrice ?? Number.NaN, 6);
+    expect(stored.get(nextHour)).toMatchObject({ isCheap: false, isExpensive: true });
+    // So does the smart task's cheap flag for the hour.
+    const taskPeriod = coordinator.getTaskPricePeriodsForUi()
+      .find((period) => period.startsAtMs === start + hourMs);
+    expect(taskPeriod).toMatchObject({ isCheap: false, isExpensive: true });
   });
 
   it('publishes changed inputs inside a period even with the same hourly average', () => {
