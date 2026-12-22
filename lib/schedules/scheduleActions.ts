@@ -83,7 +83,7 @@ export class ScheduleActionExecutor {
       ...buildSmartTaskCandidateBase(request.kind, request.target, deadline.deadlineAtMs),
       departureMode: request.departureMode,
       enabled: true,
-      // Unchecked options leave the standing grant alone.
+      // The task gets exactly these: an unchecked option is off, whatever the previous task had.
       rescue: {
         ...(request.exemptFromBudget ? { exemptFromBudget: 'always' } : {}),
         ...(request.limitLowerPriorityDevices ? { limitLowerPriorityDevices: 'always' } : {}),

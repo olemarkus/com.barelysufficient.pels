@@ -3358,8 +3358,9 @@ The results come from `lib/schedules/scheduleService.ts` and `scheduleActions.ts
   if the deadline write succeeded and a later permission write failed.
 
 A scheduled creation replaces the device's existing task immediately, like its
-deadline Flow card. It keeps standing extra permissions and applies each
-permission enabled in the schedule whenever the task is planned to run. A
+deadline Flow card. The new task holds exactly the extra permissions enabled in
+the schedule, whenever it is planned to run, and inherits none from the replaced
+task. A deadline Flow card names no permissions, so it keeps the task's own. A
 stored `Waiting for the device's current Smart task to end.` from an earlier
 version reads as `Skipped because this device already has a Smart task.`;
 current occurrences never wait for an existing task to end.
