@@ -111,11 +111,19 @@ that first moves the device to its limit is a limiting action.
 Nor is such a write sent at rebuild cadence. The unconfirmed-write ladders
 (`commandRetrySchedule.ts`) start over whenever the device confirms a write, so a device, Flow,
 app or schedule that takes each write and moves the setting back seconds later would draw one
-every rebuild. Before re-sending a value the device reported away from, the target, binary and
-step paths ask `ControlContestRecord.reassertHoldUntilMs` and wait 30 s, 2, 5 and then 15 minutes
-after each undo in a row (`CONTESTED_REASSERT_DELAYS_MS`). The wait starts over when the plan asks
-for another value, or when the device keeps the value for the longest wait. The plan's decision
-stands throughout; only the re-send waits.
+every rebuild. Before re-sending a value the device reported away from, the target and step paths,
+and the binary path for a turn-off, ask `ControlContestRecord.reassertHoldUntilMs` and wait 30 s,
+2, 5 and then 15 minutes after each undo in a row (`CONTESTED_REASSERT_DELAYS_MS`). The wait starts
+over when the plan asks for another value, or when the device keeps the value for the longest wait.
+The plan's decision stands throughout; only the re-send waits.
+
+A turn-on has one back-off, and it is not this one. A start the device undoes within
+`CONTRADICTED_TURN_ON_WINDOW_MS` arms the planner's failed-start back-off
+(`lib/plan/admission/binaryCommandReachability.ts`: 5, 10, then every 15 minutes), which keeps the
+device out of the plan's restores until it ends; any other turn-on is paced by the restore cooldown.
+The plan therefore asks for a turn-on only when it means to send one, and the binary path does not
+check the contest hold for it. It still reports the send, so a device that keeps undoing turn-ons
+is still counted as contested.
 
 ### A third outcome: the write nobody answered
 

@@ -210,7 +210,10 @@ does not enter the key), with no knowledge of device class or plug-state:
   device has stayed on past that window, so a device that switches itself off
   after every start waits 5, 10, then 15 minutes rather than 5 each time.
   Without this, the restore lane turned such a device on again after every
-  restore cooldown, about every 5 minutes, all day.
+  restore cooldown, about every 5 minutes, all day. This is the only wait
+  before a turn-on is sent again: the executor's contest hold
+  (`CONTESTED_REASSERT_DELAYS_MS`) paces turn-offs, setpoints and steps, but
+  not a turn-on (`lib/executor/binaryControlShared.ts`).
 - **Effect.** While the timer is pending, `project` answers
   `{ commandableNow: false, reason: 'binary_command_retry' }` — for a device that
   was otherwise commandable; one already blocked keeps its own `reason: 'none'`.

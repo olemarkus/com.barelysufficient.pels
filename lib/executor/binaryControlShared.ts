@@ -56,8 +56,11 @@ export const runBinaryControl = async (
   forceAgainstReleasedOpposing = false,
 ): Promise<BinaryControlOutcome> => {
   const { deviceId, desired } = command;
+  // A turn-on waits on one back-off, the planner's failed-start back-off
+  // (`lib/plan/admission/binaryCommandReachability.ts`), which withholds it
+  // from the plan. Only a turn-off waits here for a device that reported back on.
   if (isHeldByLifecycleLane(ctx, deviceId)
-    || isReassertHeld(ctx, { id: deviceId, name: command.name }, 'on_off', desired)) {
+    || (!desired && isReassertHeld(ctx, { id: deviceId, name: command.name }, 'on_off', desired))) {
     return { applied: false };
   }
   if (!ctx.binaryCommandClaim.acquire(
