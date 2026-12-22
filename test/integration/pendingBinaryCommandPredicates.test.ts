@@ -191,6 +191,23 @@ describe('PendingBinaryCommandStore confirmed turn-ON provenance', () => {
     expect(onTurnOnReverted).toHaveBeenCalledTimes(2);
   });
 
+  it('reports only an OFF inside the window for a charger confirmed on its charging activity', () => {
+    const onTurnOnReverted = vi.fn();
+    const store = createPendingBinaryCommandStore({}, windows, { onTurnOnReverted });
+    const charger = (observedValue: boolean, observedAtMs: number) => live(observedValue, observedAtMs)
+      .map((device) => ({ ...device, confirmsOnActivity: true as const }));
+    turnOnConfirmed(store);
+
+    vi.advanceTimersByTime(12 * 60_000);
+    syncPendingBinaryCommands(store, charger(false, Date.now()), 'realtime_capability');
+    expect(onTurnOnReverted).not.toHaveBeenCalled();
+
+    turnOnConfirmed(store);
+    vi.advanceTimersByTime(4_700);
+    syncPendingBinaryCommands(store, charger(false, Date.now()), 'realtime_capability');
+    expect(onTurnOnReverted).toHaveBeenCalledTimes(1);
+  });
+
   it('drops the turn-ON provenance when PELS turns the device off', () => {
     const store = createPendingBinaryCommandStore({}, windows);
     turnOnConfirmed(store);

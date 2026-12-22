@@ -208,7 +208,9 @@ does not enter the key), with no knowledge of device class or plug-state:
   (seen 0.1 s, 4.7 s and 9.3 s after the ON), so it never starts "Leave off until
   turned on again". A later OFF on a device with that setting starts the hold,
   which outranks the back-off (`resolvePlanInputDeviceFacts.ts`); without it, PELS
-  turns the device on again on this ladder. A confirmed start keeps the failure
+  turns the device on again on this ladder. A charger confirmed on its charging
+  activity rather than its switch reports only an OFF inside the window, since it
+  stops charging later for reasons of its own. A confirmed start keeps the failure
   count until the device has stayed on for `TURN_ON_KEPT_MS` (15 minutes), so a
   device that goes off after every start waits 5, 10, then 15 minutes rather
   than 5 each time. Without this, the restore lane turned such a device on again

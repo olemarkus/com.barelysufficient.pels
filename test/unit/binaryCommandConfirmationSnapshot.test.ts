@@ -44,4 +44,14 @@ describe('buildBinaryCommandConfirmationSnapshot', () => {
       observedAtMs: 1_000,
     });
   });
+
+  it('marks a command confirmed on charging activity rather than the switch PELS writes', () => {
+    const [onSwitch] = buildBinaryCommandConfirmationSnapshot([chargerSnapshot(['evcharger_charging'])]);
+    const [onActivity] = buildBinaryCommandConfirmationSnapshot([{
+      ...chargerSnapshot(['charging_activity']),
+      binaryObservationCapabilityId: 'charging_activity',
+    }]);
+    expect(onSwitch?.confirmsOnActivity).toBeUndefined();
+    expect(onActivity?.confirmsOnActivity).toBe(true);
+  });
 });

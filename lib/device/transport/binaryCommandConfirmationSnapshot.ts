@@ -29,6 +29,9 @@ export function buildBinaryCommandConfirmationSnapshot(
         name: device.name,
         ...(device.binarySwitchGeneration !== undefined
             ? { binarySwitchGeneration: device.binarySwitchGeneration } : {}),
+        ...(device.binaryObservationCapabilityId !== undefined
+            && device.binaryObservationCapabilityId !== device.binaryCapabilityId
+            ? { confirmsOnActivity: true as const } : {}),
         binaryCommandConfirmation: projectBinaryCommandConfirmation(device),
     }));
 }

@@ -153,6 +153,11 @@ const priorFailureCount = (
   return keptStart ? 0 : current.failures;
 };
 
+/** PELS turning off a start it still watches ends that start: its count does not carry over. */
+const endsWatchedStart = (current: ReachabilityState | undefined, desired: boolean): boolean => (
+  !desired && current?.confirmedAtMs !== undefined
+);
+
 const releasesBackoff = (
   current: ReachabilityState,
   { observedOn, available, connectedAtMs }: BinaryCommandabilityProjectionInput,
@@ -234,7 +239,9 @@ export function createBinaryCommandReachability(
   return {
     lifecycle: {
       onDispatchAccepted: (event) => {
-        if (disposed || !event.desired) return;
+        if (disposed) return;
+        if (endsWatchedStart(stateByDevice.get(event.deviceId), event.desired)) clear(event.deviceId);
+        if (!event.desired) return;
         const dueAtMs = event.startedAtMs + event.confirmationWindowMs;
         const current = stateByDevice.get(event.deviceId);
         if (current !== undefined && !current.desired) clear(event.deviceId);
