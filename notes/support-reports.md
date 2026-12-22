@@ -264,7 +264,9 @@ one, and what each report is about, are listed in `REPORTED_EVENTS` in
   minutes keeps one contest; the settings UI then lists a recommendation and shows a
   notice above Managed by PELS on the device page, with both values. PELS keeps setting
   the device, waiting longer before each re-send the device undoes in a row
-  (`reassertHoldUntilMs`), so it does not fight whatever moves the setting back.
+  (`reassertHoldUntilMs`), so it does not fight whatever moves the setting back. A turn-on
+  waits on the planner's failed-start back-off instead
+  (`lib/plan/admission/binaryCommandReachability.ts`).
 
 The schedule checks every 5 minutes from 17 minutes after start (two minutes off the daily
 report's hourly check), over the device events kept in the last 30 minutes, so a report

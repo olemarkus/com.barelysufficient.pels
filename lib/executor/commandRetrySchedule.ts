@@ -38,7 +38,9 @@ export const STEPPED_LOAD_COMMAND_RETRY_DELAYS_MS = [
  * indexed by how many re-sends in a row it has already undone. A write that
  * lands resets the unconfirmed-write ladders above, so they never slow a
  * device, Flow, app or schedule that keeps moving the setting back
- * (`ControlContestRecord.reassertHoldUntilMs`).
+ * (`ControlContestRecord.reassertHoldUntilMs`). A turn-on does not use it: it
+ * waits on the planner's failed-start back-off
+ * (`lib/plan/admission/binaryCommandReachability.ts`).
  */
 export const CONTESTED_REASSERT_DELAYS_MS = [
   30 * 1000,

@@ -1731,6 +1731,51 @@ describe('PlanExecutor pending target commands', () => {
     expect(offWrites()).toBe(5);
   });
 
+  it('leaves the wait before turning a device on again to the planner', async () => {
+    // A turn-on the device undoes waits on one back-off: the planner's failed-start
+    // back-off (`binaryCommandReachability.ts`), which withholds the restore from
+    // the plan. A plan that asks for the device on again is followed at once.
+    const state = createPlanEngineState();
+    const binaryControl = { on: false };
+    const { executor, deviceManager } = buildExecutor(state, [{
+      id: 'dev-1', name: 'Heater', binaryCapabilityId: 'onoff', canSetControl: true, available: true, binaryControl,
+    }]);
+    deviceManager.setCapability.mockImplementation(async (_deviceId: string, capabilityId: string, value: unknown) => {
+      if (capabilityId === 'onoff') binaryControl.on = value as boolean;
+    });
+    const plan = () => buildExecutionPlan({
+      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4 }),
+      devices: [pd({
+        currentDrawKw: 0, id: 'dev-1', name: 'Heater', binaryCapabilityId: 'onoff', binaryControl: { on: false },
+        currentState: 'off' as const, plannedState: 'keep', controllable: true, reason: KEEP_REASON,
+      })],
+      chargingPhaseDecisions: [],
+      inverterDecisions: [],
+      storageReleases: [],
+    });
+    const contests = getTestControlContests(state);
+    const onWrites = () => deviceManager.setCapability.mock.calls.filter(([, cap, value]) => (
+      cap === 'onoff' && value === true
+    )).length;
+    let seenWrites = 0;
+
+    for (let tick = 0; tick < 10; tick += 1) {
+      await executor.applyPlanActions(plan());
+      if (onWrites() > seenWrites) {
+        seenWrites = onWrites();
+        vi.advanceTimersByTime(1_000);
+        // The settle sweep, which this harness does not run, confirmed the start.
+        delete state.pendingBinaryCommands['dev-1'];
+        binaryControl.on = false;
+        contests.controlReported({ deviceId: 'dev-1', setting: 'on_off', value: false, reportedAtMs: Date.now() });
+      }
+      vi.advanceTimersByTime(29_000);
+    }
+
+    expect(onWrites()).toBe(10);
+    expect(logCapture.findEvents('contested_reassert_held')).toEqual([]);
+  });
+
   it('does not resend the same target command until the retry deadline', async () => {
     const state = createPlanEngineState();
     const { executor, deviceManager, state: nextState } = buildExecutor(state, [

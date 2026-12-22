@@ -113,7 +113,9 @@ const settingKey = (deviceId: string, setting: ContestedSetting): string => `${d
  * PELS keeps setting the device, but does not fight whatever moves it back:
  * after the device reports away from a value, the executor waits
  * {@link reassertHoldUntilMs} before sending that value again, longer for each
- * re-send undone in a row (`CONTESTED_REASSERT_DELAYS_MS`). Recent comfort
+ * re-send undone in a row (`CONTESTED_REASSERT_DELAYS_MS`). A turn-on is not
+ * held here: the planner's failed-start back-off is its one wait, and the
+ * binary axis asks this hold for a turn-off only. Recent comfort
  * resends carry their delay to a different comfort target after it too is
  * contradicted. Other commands start over when their target changes.
  *
