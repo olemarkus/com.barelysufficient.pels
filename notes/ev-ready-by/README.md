@@ -192,6 +192,20 @@ does not enter the key), with no knowledge of device class or plug-state:
   answer is PELS's own command outcome, whereas `onTimedOut` is raised by the
   reconcile sweep, which the observation lane also runs — and an observation may
   not drive the planner.
+- **A start the device undoes.** A device that reports OFF within
+  `CONTRADICTED_TURN_ON_WINDOW_MS` (5 s) of the report that confirmed PELS's
+  turn-ON did not take that turn-ON. The pending-command store
+  (`lib/observer/pendingBinaryCommands.ts`) recognises it in the settle sweep,
+  logs `binary_turn_on_reverted`, and raises `onTurnOnReverted`, which records a
+  failure as `onTimedOut` does: no immediate rebuild, `lane: 'revert'` on the
+  armed log, and the card reads `device did not respond`. The 5 s is the window
+  in which that OFF already counts as PELS's restore not taking for the off-hold:
+  a device that undoes a write does so within milliseconds, and an OFF a person
+  or Flow sends later is theirs. A confirmed start keeps the failure count until
+  the device has stayed on past that window, so a device that switches itself
+  off after every start waits 15, 30, then 60 minutes rather than 15 each time.
+  Without this, the restore lane turned such a device on again after every
+  restore cooldown, about every 5 minutes, all day.
 - **Effect.** While the timer is pending, `project` answers
   `{ commandableNow: false, reason: 'binary_command_retry' }` — for a device that
   was otherwise commandable; one already blocked keeps its own `reason: 'none'`.
@@ -199,7 +213,8 @@ does not enter the key), with no knowledge of device class or plug-state:
   other loads stay eligible. Once `Date.now() >= retryAtMs` it is commandable
   again with nothing having to clear the entry: the back-off releases itself.
 - **Early release.** Three things clear it before the timer: `onConfirmed` (the
-  write settled), `observedOn` (the `evcharger_charging` readback came back on,
+  write settled; after earlier failures, once the device has stayed on past the
+  revert window), `observedOn` (the `evcharger_charging` readback came back on,
   by any route), and `available && sawUnavailable` (the device had gone offline
   and has returned). `prune` drops entries for devices that leave the roster and
   `dispose` clears them on teardown.
@@ -233,8 +248,8 @@ It is also unpaid so far. The back-off arms only through `recordFailure`, and th
 dispatch-failure lane that wraps it is the sole emitter of the plan-rebuild reason
 `binary_command_reachability_changed`. Since 2026-09-03 a TIMEOUT arms the back-off
 without emitting that reason (only the dispatch lane emits it), so read an absence of
-that reason as "no transport rejection". Arming itself is always logged, from either
-lane, as `binary_command_reachability_backoff_armed` (`lane: 'dispatch' | 'sweep'`,
+that reason as "no transport rejection". Arming itself is always logged, from any
+lane, as `binary_command_reachability_backoff_armed` (`lane: 'dispatch' | 'sweep' | 'revert'`,
 `binaryCommandReachability.ts`). In the 2026-08-11→23 production log it appears **four times, all on
 2026-08-13, under commit `748a2337e`** — the pre-unify EV probe, which had its own
 failure-only rebuild request. The unified code first ran on 2026-08-15 (`f09dc988a`,

@@ -279,6 +279,11 @@ planner. The failure count, the backoff and the retry rebuild are identical on
 both lanes; only the immediate request differs
 (`lib/plan/admission/binaryCommandReachability.ts`).
 
+A turn-ON the device confirms and then undoes within `CONTRADICTED_TURN_ON_WINDOW_MS`
+(5 s) is a third failure the same sweep reports, through `onTurnOnReverted`. It is
+counted like a timeout, with no immediate request, so PELS waits out the back-off
+before it turns the device on again.
+
 **What this window does not answer.** Whether the device then draws. Nothing answers
 that any more, and nothing should try from here: the pending-restore reservation that
 used to own the question was removed on 2026-08-28, because the whole-home meter is a

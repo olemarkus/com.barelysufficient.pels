@@ -113,6 +113,50 @@ describe('binary command reachability', () => {
     vi.useRealTimers();
   });
 
+  it('backs off longer after each start the device undoes right after it is confirmed', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability, requestRebuild } = buildReachability();
+    const project = (observedOn: boolean) => reachability
+      .project({ deviceId: 'heater', base: true, observedOn, available: true });
+    const startAndRevert = (atMs: number) => {
+      vi.setSystemTime(atMs);
+      reachability.lifecycle.onDispatchAccepted?.({
+        deviceId: 'heater', desired: true, startedAtMs: atMs, confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+      });
+      reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: atMs });
+      // Projected while the device is still on: the start has not yet held.
+      expect(project(true)).toEqual({ commandableNow: true, reason: 'none' });
+      vi.setSystemTime(atMs + 400);
+      reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: atMs + 400 });
+    };
+
+    startAndRevert(0);
+    expect(requestRebuild).not.toHaveBeenCalled();
+    expect(project(false)).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    vi.setSystemTime(15 * 60_000 + 400);
+    expect(project(false)).toEqual({ commandableNow: true, reason: 'none' });
+
+    startAndRevert(16 * 60_000);
+    vi.setSystemTime(46 * 60_000);
+    expect(project(false)).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    vi.setSystemTime(46 * 60_000 + 400);
+    expect(project(false)).toEqual({ commandableNow: true, reason: 'none' });
+
+    // A start that holds past the revert window clears the count.
+    vi.setSystemTime(50 * 60_000);
+    reachability.lifecycle.onDispatchAccepted?.({
+      deviceId: 'heater', desired: true, startedAtMs: 50 * 60_000, confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+    });
+    reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: 50 * 60_000 });
+    vi.setSystemTime(50 * 60_000 + 10_000);
+    expect(project(true)).toEqual({ commandableNow: true, reason: 'none' });
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true });
+    vi.setSystemTime(50 * 60_000 + 10_000 + 15 * 60_000);
+    expect(project(false)).toEqual({ commandableNow: true, reason: 'none' });
+    vi.useRealTimers();
+  });
+
   it('keeps the dispatch lane requesting a rebuild, and counts both lanes the same', () => {
     vi.useFakeTimers();
     vi.setSystemTime(10_000);

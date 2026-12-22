@@ -1,6 +1,7 @@
-import type {
-  BinaryCommandLifecycleEvent,
-  BinaryCommandLifecycleListener,
+import {
+  CONTRADICTED_TURN_ON_WINDOW_MS,
+  type BinaryCommandLifecycleEvent,
+  type BinaryCommandLifecycleListener,
 } from '../../observer/pendingBinaryCommands';
 import { getLogger } from '../../logging/logger';
 
@@ -34,6 +35,13 @@ type ReachabilityState = {
    * same backoff and are tried again; only what the owner is told differs.
    */
   refused?: boolean;
+  /**
+   * A start confirmed after earlier failures. The count is kept until the
+   * device has stayed on past {@link CONTRADICTED_TURN_ON_WINDOW_MS}, so a
+   * device that switches itself off right after each start backs off longer
+   * each time.
+   */
+  confirmedAtMs?: number;
 };
 
 export type BinaryCommandabilityProjection = {
@@ -79,6 +87,38 @@ const startsNewChargerSession = (current: ReachabilityState, connectedAtMs: numb
   && current.failedAtMs !== undefined && connectedAtMs > current.failedAtMs
 );
 
+/**
+ * A start confirmed after earlier failures may still be undone, so its failure
+ * count is kept (without a retry time) until {@link isStartSettling} ends. A
+ * stop, or a start with no failures behind it, is simply cleared.
+ */
+const keptAfterConfirmedStart = (
+  current: ReachabilityState, event: BinaryCommandLifecycleEvent,
+): ReachabilityState | undefined => {
+  if (!event.desired || current.failures === 0) return undefined;
+  return {
+    desired: true,
+    failures: current.failures,
+    failedAtMs: current.failedAtMs,
+    confirmedAtMs: event.settledAtMs ?? Date.now(),
+    ...(current.connectedCharger ? { connectedCharger: true } : {}),
+  };
+};
+
+/** The device is on after a confirmed start, but not yet past the window in which it can undo it. */
+const isStartSettling = (current: ReachabilityState, observedOn: boolean): boolean => (
+  observedOn && current.confirmedAtMs !== undefined
+  && Date.now() < current.confirmedAtMs + CONTRADICTED_TURN_ON_WINDOW_MS
+);
+
+const releasesBackoff = (
+  current: ReachabilityState,
+  { observedOn, available, connectedAtMs }: BinaryCommandabilityProjectionInput,
+): boolean => (
+  observedOn === current.desired || (available && current.sawUnavailable === true)
+  || startsNewChargerSession(current, connectedAtMs)
+);
+
 export function createBinaryCommandReachability(
   requestRebuild: () => void,
   scheduleRebuild: (deviceId: string, dueAtMs: number) => void,
@@ -102,7 +142,7 @@ export function createBinaryCommandReachability(
    */
   const recordFailure = (
     event: BinaryCommandLifecycleEvent,
-    lane: 'dispatch' | 'sweep',
+    lane: 'dispatch' | 'sweep' | 'revert',
   ): boolean => {
     if (disposed) return false;
     // A stop that timed out, or that a Z-Wave relay did not acknowledge, keeps
@@ -231,16 +271,30 @@ export function createBinaryCommandReachability(
       onTimedOut: (event) => {
         recordFailure(event, 'sweep');
       },
+      // A start the device took and then undid at once (the observer's
+      // `CONTRADICTED_TURN_ON_WINDOW_MS`) did not take: it backs off as a start
+      // that got no answer. Raised by the same settle sweep as `onTimedOut`, so
+      // it asks for no rebuild either.
+      onTurnOnReverted: (event) => {
+        recordFailure(event, 'revert');
+      },
       onConfirmed: (event) => {
-        if (!disposed && stateByDevice.get(event.deviceId)?.desired === event.desired) clear(event.deviceId);
+        const current = stateByDevice.get(event.deviceId);
+        if (disposed || current?.desired !== event.desired) return;
+        const kept = keptAfterConfirmedStart(current, event);
+        if (!kept) {
+          clear(event.deviceId);
+          return;
+        }
+        clearScheduledRebuild(event.deviceId);
+        stateByDevice.set(event.deviceId, kept);
       },
     },
-    project: ({ deviceId, base, observedOn, available, connectedAtMs }) => {
-      if (disposed) return { commandableNow: base, reason: 'none' };
-      const current = stateByDevice.get(deviceId);
-      if (!current) return { commandableNow: base, reason: 'none' };
-      if (observedOn === current.desired || (available && current.sawUnavailable)
-        || startsNewChargerSession(current, connectedAtMs)) {
+    project: (input) => {
+      const { deviceId, base, available, connectedAtMs } = input;
+      const current = disposed ? undefined : stateByDevice.get(deviceId);
+      if (!current || isStartSettling(current, input.observedOn)) return { commandableNow: base, reason: 'none' };
+      if (releasesBackoff(current, input)) {
         clear(deviceId);
         return { commandableNow: base, reason: 'none' };
       }
