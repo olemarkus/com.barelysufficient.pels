@@ -1,6 +1,7 @@
 import type MyApp from '../../app.ts';
 import { partialDouble } from '../helpers/partialDouble';
 import { createApp, cleanupApps } from '../utils/appTestUtils';
+import { captureLogger } from '../utils/loggerCapture';
 import { RouteViewReadFailedError } from '../../lib/device/transport/snapshotRouteRefresh';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
 import { ADVANCED_FLOW_API_PATH } from '../../lib/flowApi/readUserFlows';
@@ -51,7 +52,7 @@ describe('BuiltInControlFlowConflicts', () => {
     const { app } = stubApp([device]);
     setRestClient({ get: async () => { throw new Error('Flow inventory unavailable'); }, put: vi.fn() });
     const owner = app.builtInControlFlowConflicts;
-    await owner.applyBackgroundScan();
+    await owner.applyBackgroundScan('scheduled');
     expect(owner.resolveGatedStepRoute(device)).toBe('waiting');
 
     mockHomeyInstance.settings.set(NATIVE_EV_WIRING_DEVICES, { [device.id]: false });
@@ -81,19 +82,19 @@ describe('BuiltInControlFlowConflicts', () => {
     });
     const { app, rebuildPlanFromCache } = stubApp([device]);
     const owner = app.builtInControlFlowConflicts;
-    await owner.applyBackgroundScan();
+    await owner.applyBackgroundScan('scheduled');
     expect(owner.resolveGatedStepRoute(device)).toBe('flow');
     expect(owner.resolveNativeWiringEnabled(deviceId)).toBe(false);
 
     inventory = undefined;
-    await owner.applyBackgroundScan();
+    await owner.applyBackgroundScan('scheduled');
     expect(owner.resolveGatedStepRoute(device)).toBe('flow');
 
     inventory = {};
     rebuildPlanFromCache.mockResolvedValueOnce({ failed: true });
-    await expect(owner.applyBackgroundScan()).rejects.toThrow('Plan rebuild failed');
+    await expect(owner.applyBackgroundScan('scheduled')).rejects.toThrow('Plan rebuild failed');
     expect(owner.resolveGatedStepRoute(device)).toBe('waiting');
-    await owner.applyBackgroundScan();
+    await owner.applyBackgroundScan('scheduled');
     expect(owner.resolveGatedStepRoute(device)).toBe('native');
   });
 
@@ -102,14 +103,14 @@ describe('BuiltInControlFlowConflicts', () => {
     setRestClient({ get: async () => ({}), put: vi.fn() });
     const { app, reprojectRouteViews, rebuildPlanFromCache } = stubApp([hoiaxCandidate('hoiax-1')]);
 
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
 
     expect(app['builtInControlFlowConflicts']['autoDecisions']).toEqual({ 'hoiax-1': true });
     expect(reprojectRouteViews).toHaveBeenCalledExactlyOnceWith(new Set(['hoiax-1']));
     expect(rebuildPlanFromCache).toHaveBeenCalledWith('native_wiring_auto_decision');
 
     // Second run with the same decision set must not refresh/rebuild again.
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
     expect(reprojectRouteViews).toHaveBeenCalledTimes(1);
     expect(rebuildPlanFromCache).toHaveBeenCalledTimes(1);
   });
@@ -182,13 +183,13 @@ describe('BuiltInControlFlowConflicts', () => {
     app.deviceControlSettings.reload();
     const resolve = () => app['builtInControlFlowConflicts'].resolveNativeWiringEnabled('easee-1');
 
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
     expect(resolve()).toBe(false);
     expect(reprojectRouteViews).toHaveBeenCalledTimes(1);
     expect(rebuildPlanFromCache).toHaveBeenCalledWith('native_wiring_auto_decision');
 
     flowWrites = false;
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
     expect(resolve()).toBe(true);
     expect(reprojectRouteViews).toHaveBeenCalledTimes(2);
   });
@@ -209,7 +210,7 @@ describe('BuiltInControlFlowConflicts', () => {
     app['builtInControlFlowConflicts']['autoDecisions'] = { 'hoiax-1': true };
 
     // The native maps are unchanged; the charging route change alone re-projects.
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
     expect(acceptFlowFacts).toHaveBeenCalledTimes(1);
     expect(reprojectRouteViews).toHaveBeenCalledExactlyOnceWith(new Set(['tesla']));
     expect(rebuildPlanFromCache).toHaveBeenCalledWith('native_wiring_auto_decision');
@@ -317,7 +318,7 @@ describe('BuiltInControlFlowConflicts', () => {
       }),
     });
 
-    const scan = app.builtInControlFlowConflicts.applyBackgroundScan();
+    const scan = app.builtInControlFlowConflicts.applyBackgroundScan('scheduled');
     try {
       await vi.waitFor(() => { expect(get).toHaveBeenCalledTimes(1); });
       for (let i = 0; i < 15; i += 1) {
@@ -359,9 +360,9 @@ describe('BuiltInControlFlowConflicts', () => {
     const accept = vi.spyOn(app['builtInControlFlowConflicts']['conflicts'], 'accept');
     const conflicts = { 'easee-1': { conflictingCapabilities: ['setDynamicChargerCurrent'], flowName: 'PELS BEV' } };
 
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
     expect(accept).toHaveBeenLastCalledWith(conflicts);
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
     expect(reprojectRouteViews).toHaveBeenCalledTimes(1);
     expect(accept).toHaveBeenCalledTimes(2);
     expect(accept).toHaveBeenLastCalledWith(conflicts);
@@ -377,13 +378,13 @@ describe('BuiltInControlFlowConflicts', () => {
     });
     const { app } = stubApp([hoiaxCandidate('hoiax-1')]);
 
-    const first = app['builtInControlFlowConflicts'].applyBackgroundScan();
+    const first = app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
     await vi.waitFor(() => { expect(getCalls).toBe(1); });
     const callsDuringFirst = getCalls;
 
     // Background refreshes are best-effort: another periodic request adds no
     // information and must not queue a second expensive Flow read.
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
     expect(getCalls).toBe(callsDuringFirst);
 
     releaseGet();
@@ -414,20 +415,30 @@ describe('BuiltInControlFlowConflicts', () => {
     });
     const { app } = stubApp([hoiaxCandidate('hoiax-1')]);
 
-    const background = app['builtInControlFlowConflicts'].applyBackgroundScan();
-    await vi.waitFor(() => { expect(getCalls).toBe(1); });
-    const explicit = app.refreshFlowConflictsForUi();
-    expect(getCalls).toBe(1);
+    const capture = captureLogger('info', []);
+    try {
+      const background = app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
+      await vi.waitFor(() => { expect(getCalls).toBe(1); });
+      const explicit = app.refreshFlowConflictsForUi();
+      expect(getCalls).toBe(1);
 
-    releaseFirstScan();
-    await background;
-    await expect(explicit).resolves.toEqual({
-      state: 'resolved',
-      flowFacts: { writes: new Map(), evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {} },
-    });
-    expect(getCalls).toBe(4);
-    expect(app['builtInControlFlowConflicts']['conflicts'].all).toEqual({});
-    expect(app['builtInControlFlowConflicts']['autoDecisions']).toEqual({ 'hoiax-1': true });
+      releaseFirstScan();
+      await background;
+      await expect(explicit).resolves.toEqual({
+        state: 'resolved',
+        flowFacts: { writes: new Map(), evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {} },
+      });
+      expect(getCalls).toBe(4);
+      expect(app['builtInControlFlowConflicts']['conflicts'].all).toEqual({});
+      expect(app['builtInControlFlowConflicts']['autoDecisions']).toEqual({ 'hoiax-1': true });
+      expect(capture.findEvents('flow_inventory_read').map((entry) => entry.scanSource)).toEqual([
+        'scheduled',
+        'settings',
+      ]);
+    } finally {
+      releaseFirstScan();
+      capture.restore();
+    }
   });
 
   it('drops the apply when uninit begins while the flow read is in flight', async () => {
@@ -440,7 +451,7 @@ describe('BuiltInControlFlowConflicts', () => {
     setRestClient({ get: async () => { getCalls += 1; await gate; return {}; }, put: vi.fn() });
     const { app, reprojectRouteViews, rebuildPlanFromCache } = stubApp([hoiaxCandidate('hoiax-1')]);
 
-    const run = app['builtInControlFlowConflicts'].applyBackgroundScan();
+    const run = app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
     await vi.waitFor(() => { expect(getCalls).toBe(1); });
 
     // Simulate onUninit racing the in-flight read.
@@ -462,7 +473,7 @@ describe('BuiltInControlFlowConflicts', () => {
     app['builtInControlFlowConflicts']['autoDecisions'] = { 'hoiax-1': true };
     vi.spyOn(app['builtInControlFlowConflicts'], 'delayMs').mockResolvedValue(undefined); // skip retry waits
 
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
 
     expect(app['builtInControlFlowConflicts']['autoDecisions']).toEqual({ 'hoiax-1': true });
     expect(reprojectRouteViews).not.toHaveBeenCalled();
@@ -474,7 +485,7 @@ describe('BuiltInControlFlowConflicts', () => {
     const { app, rebuildPlanFromCache, reprojectRouteViews } = stubApp([hoiaxCandidate('hoiax-1')]);
     reprojectRouteViews.mockRejectedValue(new RouteViewReadFailedError('refresh boom'));
 
-    await expect(app['builtInControlFlowConflicts'].applyBackgroundScan()).rejects.toThrow('Device read failed');
+    await expect(app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled')).rejects.toThrow('Device read failed');
 
     // Decision rolled back so a later re-query is not short-circuited.
     expect(app['builtInControlFlowConflicts']['autoDecisions']).toEqual({});
@@ -502,7 +513,7 @@ describe('BuiltInControlFlowConflicts', () => {
     app.planService = partialDouble<MyApp['planService']>({ rebuildPlanFromCache });
     const delayMs = vi.spyOn(app['builtInControlFlowConflicts'], 'delayMs').mockResolvedValue(undefined);
 
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
 
     expect(delayMs).toHaveBeenCalled();
     expect(app['builtInControlFlowConflicts']['autoDecisions']).toEqual({ 'hoiax-1': true });
@@ -513,7 +524,7 @@ describe('BuiltInControlFlowConflicts', () => {
     setRestClient({ get: async () => { throw new Error('403 Forbidden'); }, put: vi.fn() });
     const { app, reprojectRouteViews, rebuildPlanFromCache } = stubApp([hoiaxCandidate('hoiax-1')]);
 
-    await app['builtInControlFlowConflicts'].applyBackgroundScan();
+    await app['builtInControlFlowConflicts'].applyBackgroundScan('scheduled');
 
     expect(app['builtInControlFlowConflicts']['autoDecisions']).toEqual({});
     expect(reprojectRouteViews).not.toHaveBeenCalled();

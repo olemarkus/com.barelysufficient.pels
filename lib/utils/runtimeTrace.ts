@@ -61,8 +61,13 @@ export type RecentRuntimeSpan = {
   endedAgoMs: number;
 };
 
-export const listRuntimeSpans = (limit = 8, nowMs = Date.now()): ActiveRuntimeSpan[] => (
+export const listRuntimeSpans = (
+  limit = 8,
+  nowMs = Date.now(),
+  include?: (name: string) => boolean,
+): ActiveRuntimeSpan[] => (
   Array.from(activeSpans.values())
+    .filter((span) => !include || include(span.name))
     .sort((left, right) => left.startedAtMs - right.startedAtMs)
     .slice(-Math.max(1, limit))
     .map((span) => ({ name: span.name, runningMs: Math.max(0, nowMs - span.startedAtMs) }))
@@ -72,9 +77,10 @@ export const listRecentRuntimeSpans = (
   limit = 16,
   withinMs = 30_000,
   nowMs = Date.now(),
+  include?: (name: string) => boolean,
 ): RecentRuntimeSpan[] => (
   Array.from(recentSpans.values())
-    .filter((span) => (nowMs - span.endedAtMs) <= withinMs)
+    .filter((span) => (nowMs - span.endedAtMs) <= withinMs && (!include || include(span.name)))
     .sort((left, right) => right.endedAtMs - left.endedAtMs)
     .slice(0, Math.max(1, limit))
     .map((span) => ({

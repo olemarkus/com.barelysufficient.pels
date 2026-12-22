@@ -1,5 +1,6 @@
 import type { AppContext } from '../../lib/app/appContext';
 import { readPelsHost } from '../../lib/app/pelsHost';
+import { startSettingsApiSpan } from '../../lib/diagnostics/settingsApiTrace';
 import { ApiRequestError } from '../../lib/utils/apiRequestError';
 import { normalizeError } from '../../lib/utils/errorUtils';
 
@@ -29,6 +30,7 @@ const withApiLogging = (
   name: string,
   handler: RouteHandler<never>,
 ) => async (ctx: ApiContext): Promise<unknown> => {
+  const stopSpan = startSettingsApiSpan(name);
   try {
     return await handler(ctx as never);
   } catch (error) {
@@ -42,6 +44,8 @@ const withApiLogging = (
       logger.error({ event: 'api_handler_failed', handler: name, err: normalizeError(error) });
     }
     throw error;
+  } finally {
+    stopSpan?.();
   }
 };
 

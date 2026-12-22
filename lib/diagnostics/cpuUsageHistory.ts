@@ -24,21 +24,29 @@ const MIN_STEP_MS = 500;
 /** Readings kept: the window plus one, so its first step has a start. */
 const RETAINED_READINGS = Math.ceil(CPU_USAGE_WINDOW_MS / CPU_USAGE_SAMPLE_INTERVAL_MS) + 1;
 
-/** A cumulative reading: monotonic wall time and this process's CPU time (user + system). */
-export type CpuUsageReading = { atMs: number; cpuMs: number };
+/** Cumulative process and optional app-thread CPU time (user + system). */
+export type CpuUsageReading = { atMs: number; cpuMs: number; threadCpuMs?: number };
 
 /** One step of the window, oldest first: when it started, how long it ran, and the CPU share it used. */
-export type CpuUsageStep = { fromAgoSec: number; sec: number; pct: number };
+export type CpuUsageStep = { fromAgoSec: number; sec: number; pct: number; threadPct?: number };
 
 export type CpuUsageSummary = {
   /** CPU share over the whole window; above 100 % means more than one core. */
   pct: number;
+  threadPct?: number;
   sec: number;
   steps: CpuUsageStep[];
 };
 
 const percent = (cpuMs: number, wallMs: number): number => Math.round((cpuMs / wallMs) * 1000) / 10;
 const seconds = (ms: number): number => Math.round(ms / 100) / 10;
+
+function cpuShares(start: CpuUsageReading, end: CpuUsageReading): { pct: number; threadPct?: number } {
+  const wallMs = end.atMs - start.atMs;
+  const pct = percent(end.cpuMs - start.cpuMs, wallMs);
+  if (start.threadCpuMs === undefined || end.threadCpuMs === undefined) return { pct };
+  return { pct, threadPct: percent(end.threadCpuMs - start.threadCpuMs, wallMs) };
+}
 
 export class CpuUsageHistory {
   private readings: CpuUsageReading[];
@@ -65,19 +73,25 @@ export class CpuUsageHistory {
       return {
         fromAgoSec: seconds(now.atMs - start.atMs),
         sec: seconds(wallMs),
-        pct: percent(end.cpuMs - start.cpuMs, wallMs),
+        ...cpuShares(start, end),
       };
     });
     if (steps.length === 0) return null;
     const first = ends[0]!;
     const final = ends[ends.length - 1]!;
-    const wallMs = final.atMs - first.atMs;
-    return { pct: percent(final.cpuMs - first.cpuMs, wallMs), sec: seconds(wallMs), steps };
+    return { ...cpuShares(first, final), sec: seconds(final.atMs - first.atMs), steps };
   }
 }
 
-/** This process's cumulative CPU reading now. */
+/** Reads on the calling app thread. Some Node versions or sandboxes only expose process CPU. */
 export const readProcessCpuUsage = (): CpuUsageReading => {
   const usage = process.cpuUsage();
-  return { atMs: performance.now(), cpuMs: (usage.user + usage.system) / 1000 };
+  const reading = { atMs: performance.now(), cpuMs: (usage.user + usage.system) / 1000 };
+  try {
+    // eslint-disable-next-line n/no-unsupported-features/node-builtins -- Optional on older Node versions.
+    const thread = process.threadCpuUsage?.();
+    return thread ? { ...reading, threadCpuMs: (thread.user + thread.system) / 1000 } : reading;
+  } catch {
+    return reading;
+  }
 };

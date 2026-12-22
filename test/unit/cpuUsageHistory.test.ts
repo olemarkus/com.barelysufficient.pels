@@ -59,4 +59,29 @@ describe('CpuUsageHistory', () => {
 
     expect(history.summarize({ atMs: 100, cpuMs: 50 })).toBeNull();
   });
+
+  it('reports the app-thread share independently of the process share', () => {
+    const history = new CpuUsageHistory({ atMs: 0, cpuMs: 200, threadCpuMs: 100 });
+    history.record({ atMs: 5_000, cpuMs: 6_200, threadCpuMs: 3_100 });
+
+    expect(history.summarize({ atMs: 7_000, cpuMs: 7_200, threadCpuMs: 3_600 })).toEqual({
+      pct: 100,
+      threadPct: 50,
+      sec: 7,
+      steps: [
+        { fromAgoSec: 7, sec: 5, pct: 120, threadPct: 60 },
+        { fromAgoSec: 2, sec: 2, pct: 50, threadPct: 25 },
+      ],
+    });
+  });
+
+  it('omits the app-thread share when a reading is unavailable', () => {
+    const history = new CpuUsageHistory({ atMs: 0, cpuMs: 0, threadCpuMs: 0 });
+
+    expect(history.summarize({ atMs: 5_000, cpuMs: 500 })).toEqual({
+      pct: 10,
+      sec: 5,
+      steps: [{ fromAgoSec: 5, sec: 5, pct: 10 }],
+    });
+  });
 });

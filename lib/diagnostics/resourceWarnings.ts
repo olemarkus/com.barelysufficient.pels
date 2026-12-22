@@ -8,6 +8,7 @@ import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { reclaimHeapPages } from './heapReclaim';
 import { type AppMemoryUsageSampler, captureAppMemorySnapshot } from './appMemoryFootprint';
 import { createCallRateLog } from './callRateLog';
+import { readSettingsApiSpans } from './settingsApiTrace';
 import {
   CPU_USAGE_SAMPLE_INTERVAL_MS, CpuUsageHistory, readProcessCpuUsage,
 } from './cpuUsageHistory';
@@ -297,9 +298,8 @@ const readWarningCount = (payload: unknown): number | null => (
 // info under its own event, without the context: it still shows when a run
 // began and, for CPU, how busy PELS was when it did.
 //
-// A CPU warning carries PELS's own CPU use over the last 30 s whether or not
-// the context rides along: a few numbers, and the only ones that say whether
-// PELS was the busy one.
+// Every CPU warning carries the CPU samples and any recent Settings requests
+// even when the full context budget is unavailable.
 const createWarnLogger = (
   kind: 'cpuwarn' | 'memwarn',
   budget: WarningContextBudget,
@@ -310,12 +310,15 @@ const createWarnLogger = (
     const limit = isUnknownRecord(payload) && typeof payload.limit === 'number' && Number.isFinite(payload.limit)
       ? payload.limit
       : null;
-    const cpu = kind === 'cpuwarn' ? { cpu: cpuHistory.summarize(readProcessCpuUsage()) } : {};
+    const nowMs = Date.now();
+    const cpu = kind === 'cpuwarn' ? {
+      cpu: cpuHistory.summarize(readProcessCpuUsage()),
+      settingsApi: readSettingsApiSpans(nowMs),
+    } : {};
     if (count === 1) {
       resourceWarningLogger.info({ event: 'homey_resource_warning_first', kind, limit, ...cpu });
       return;
     }
-    const nowMs = Date.now();
     const { withContext, suppressedContext } = budget.claim(nowMs);
     resourceWarningLogger.error({
       event: `homey_${kind}`,

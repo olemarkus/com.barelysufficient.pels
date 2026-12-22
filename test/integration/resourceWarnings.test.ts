@@ -6,6 +6,7 @@ import { summarizeRecentPlanRebuildTraces } from '../../lib/utils/planRebuildTra
 import { captureLogger } from '../utils/loggerCapture';
 import { httpResponse } from '../helpers/httpResponse';
 import { stubHttpRequest } from '../helpers/httpRequestStub';
+import { defineRoutes, type ApiContext } from '../../setup/api/defineRoutes';
 
 const resolveSmapsSummaryMock = vi.fn();
 const MB = 1024 * 1024;
@@ -265,6 +266,40 @@ describe('Homey resource warning perf logging', () => {
     } finally {
       stop?.();
       capture.restore();
+    }
+  });
+
+  it('retains the active and recent settings route even when full warning context is skipped', async () => {
+    vi.useFakeTimers();
+    const capture = captureLogger('info', []);
+    const stop = startListeners();
+    const handler = defineRoutes({ homey_energy_meters: (_ctx: ApiContext) => Promise.resolve([]) }).homey_energy_meters;
+    try {
+      const request = handler({ homey: mockHomeyInstance as unknown as ApiContext['homey'] });
+      mockHomeyInstance.emit('cpuwarn', { count: 1, limit: 12 });
+      expect(capture.findEvent('homey_resource_warning_first')).toMatchObject({
+        settingsApi: { active: [{ name: 'settings_api:homey_energy_meters', runningMs: 0 }], recent: [] },
+      });
+
+      vi.advanceTimersByTime(200);
+      await request;
+      mockHomeyInstance.emit('cpuwarn', { count: 2, limit: 12 });
+      mockHomeyInstance.emit('cpuwarn', { count: 3, limit: 12 });
+      expect(capture.findEvents('homey_cpuwarn')[1]).toMatchObject({
+        perfContextSuppressed: true,
+        settingsApi: {
+          active: [],
+          recent: [{ name: 'settings_api:homey_energy_meters', durationMs: 200, endedAgoMs: 0 }],
+        },
+      });
+
+      vi.advanceTimersByTime(30_001);
+      mockHomeyInstance.emit('cpuwarn', { count: 1, limit: 12 });
+      expect(capture.findEvents('homey_resource_warning_first').at(-1)).not.toHaveProperty('settingsApi');
+    } finally {
+      stop?.();
+      capture.restore();
+      vi.useRealTimers();
     }
   });
 
