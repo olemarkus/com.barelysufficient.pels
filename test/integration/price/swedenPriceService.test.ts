@@ -31,6 +31,7 @@ function build(readGridCharges: () => SwedishGridChargeRead = rates) {
   const service = new PriceService(
     mockHomeyInstance as never, { structuredLog: testLogger }, () => SWEDEN_TEST_TIME_ZONE,
     noHomeyEnergyPrices, store, () => 'unmetered', noHomeyWebApi,
+    () => true,
   );
   service.connectSwedishGridCharges(readGridCharges);
   return { service, store };

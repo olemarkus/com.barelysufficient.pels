@@ -39,6 +39,7 @@ const createService = (): PriceService => new PriceService(
   createPriceDataStore(priceCache),
   () => powerTracker,
   noHomeyWebApi,
+  () => true,
 );
 
 const flowDay = (dateKey: string, price: number): unknown => ({

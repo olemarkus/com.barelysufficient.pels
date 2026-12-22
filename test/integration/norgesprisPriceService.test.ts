@@ -58,6 +58,7 @@ const createService = (): PriceService => new PriceService(
   () => tariffPowerTracker(usesHouseholdMeter(mockHomeyInstance.settings),
     (mockHomeyInstance.settings.get('power_tracker_state') as PowerTrackerReadout | null) ?? {}),
   noHomeyWebApi,
+  () => true,
 );
 
 const setNorwayNorgesprisSettings = (params: {

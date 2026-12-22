@@ -49,6 +49,7 @@ const createService = (energyApi?: HomeyEnergyApi): PriceService => new PriceSer
   createPriceDataStore(priceCache),
   () => ({}),
   noHomeyWebApi,
+  () => true,
 );
 
 // Export config is separate from import config: its own keys, read at price-build

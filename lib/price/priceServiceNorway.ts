@@ -387,31 +387,48 @@ const HOUR_MS = 60 * 60 * 1000;
  * the month), the time zone, a new spot series, the tariff group (which sets
  * the cap) or the pricing model. Usage within the hour is picked up at the
  * next hour. Nothing is persisted: after a restart the first read takes a
- * fresh answer.
+ * fresh answer, once the tracker's stored history has been read. Before that
+ * the tracker holds only this run's usage, so an answer is computed on each
+ * read and nothing is held.
  */
 export class NorgesprisCapUsageHold {
   private held: { key: readonly unknown[]; usage: NorgesprisCapUsage } | null = null;
   private answers = 0;
+  private provisional = false;
 
   /**
    * Counts the answers this hold has taken (and dropped), so a copy built on
-   * one answer can tell that the hold has moved on since.
+   * one answer can tell that the hold has moved on since. `null` while the
+   * answer is computed before the tracker's history is read: no copy is
+   * built on that.
    */
-  get revision(): number { return this.answers; }
+  get revision(): number | null { return this.provisional ? null : this.answers; }
 
-  /** The held answer under Norgespris in a metered home; `null`, dropping it, otherwise. */
+  /**
+   * The held answer under Norgespris in a metered home; `null`, dropping it,
+   * otherwise. Before the tracker's stored history is read
+   * (`usageHistoryRead`), the answer is computed afresh and not held.
+   */
   read(
     settings: NorwaySchemeSettings,
     powerTracker: TariffPowerRead,
+    usageHistoryRead: boolean,
     spotPrices: unknown,
     timeZone: string,
     now: Date,
   ): NorgesprisCapUsage | null {
     if (settings.norwayPriceModel !== 'norgespris' || powerTracker === 'unmetered') {
-      if (this.held) this.answers += 1;
+      if (this.held || this.provisional) this.answers += 1;
       this.held = null;
+      this.provisional = false;
       return null;
     }
+    if (!usageHistoryRead) {
+      this.held = null;
+      this.provisional = true;
+      return readNorgesprisCapUsage(powerTracker, timeZone, now);
+    }
+    this.provisional = false;
     const key = [Math.floor(now.getTime() / HOUR_MS), timeZone, settings.tariffGroup, spotPrices];
     const { held } = this;
     if (held && held.key.length === key.length && held.key.every((input, index) => Object.is(input, key[index]))) {
@@ -439,6 +456,7 @@ export const resolveNorwayHourlyPrices = (
   store: Pick<PriceDataStore, 'readSpotPrices' | 'readSpotPriceArea' | 'readNettleie'>,
   providerSurchargeIncVat: number,
   powerTracker: TariffPowerRead,
+  usageHistoryRead: boolean,
   capUsageHold: NorgesprisCapUsageHold,
   timeZone: string,
 ): CombinedHourlyPrice[] => {
@@ -450,7 +468,7 @@ export const resolveNorwayHourlyPrices = (
   if (norwayPriceModel === 'norgespris' && powerTracker === 'unmetered') return [];
   const now = new Date();
   const spotPrices = store.readSpotPrices();
-  const capUsage = capUsageHold.read(settings, powerTracker, spotPrices, timeZone, now);
+  const capUsage = capUsageHold.read(settings, powerTracker, usageHistoryRead, spotPrices, timeZone, now);
   return buildCombinedHourlyPricesNorway({
     spotPrices,
     gridTariffData: store.readNettleie(),

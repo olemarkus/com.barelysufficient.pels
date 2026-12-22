@@ -37,6 +37,7 @@ const createService = (): PriceService => new PriceService(
   createPriceDataStore(priceCache),
   () => ({}),
   noHomeyWebApi,
+  () => true,
 );
 
 /**

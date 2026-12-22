@@ -24,6 +24,7 @@ const createCoordinator = (readHubMarket: () => Promise<SettingsUiHubMarketRead>
     getTimeZone: () => mockHomeyInstance.clock.getTimezone(),
     usesHouseholdMeter: () => true,
     getPowerTracker: () => ({}),
+    isPowerHistoryRead: () => true,
     homeyWebApiGet: webApi.get,
     readHubMarket,
     readHubLocation: async () => ({ kind: 'unavailable' as const }),

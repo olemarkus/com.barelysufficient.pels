@@ -29,6 +29,7 @@ const createService = (): PriceService => new PriceService(
   createPriceDataStore(priceCache),
   () => ({}),
   noHomeyWebApi,
+  () => true,
 );
 
 describe('budgetPrice layered onto the producer from injected forecast surplus', () => {

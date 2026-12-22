@@ -23,6 +23,7 @@ const createService = (timeZone = 'Europe/Stockholm'): PriceService => new Price
   createPriceDataStore(priceCache),
   () => ({}),
   noHomeyWebApi,
+  () => true,
 );
 
 describe('Smart-task prices from the native source', () => {

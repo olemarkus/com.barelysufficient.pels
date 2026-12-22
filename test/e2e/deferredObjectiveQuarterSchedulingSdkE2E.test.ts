@@ -146,6 +146,7 @@ const createScenario = (
     createPriceDataStore(cache),
     () => ({}),
     noHomeyWebApi,
+    () => true,
   );
   const publishPrices = (cheapQuarters: readonly number[], otherPrice = 100, quarterCount = 12): void => {
     cache.write(FLOW_PRICES_TODAY, {

@@ -130,6 +130,7 @@ describe('Price-level publication', () => {
   let currentPriceLevels: CurrentPriceLevels;
   let priceStore: ReturnType<typeof createPriceDataStore>;
   let tracker: PowerTrackerState;
+  let historyRead: boolean;
 
   const setPrices = (
     dateKey: string,
@@ -160,6 +161,7 @@ describe('Price-level publication', () => {
     mockHomeyInstance.settings.set(PRICE_SCHEME, 'flow');
     priceStore = createPriceDataStore(createInMemoryPriceCache());
     tracker = {};
+    historyRead = true;
     currentPriceLevels = new CurrentPriceLevels();
     coordinator = new PriceCoordinator({
       currentPriceLevels,
@@ -171,6 +173,7 @@ describe('Price-level publication', () => {
       getTimeZone: () => 'Europe/Oslo',
       usesHouseholdMeter: () => true,
       getPowerTracker: () => tracker,
+      isPowerHistoryRead: () => historyRead,
       homeyWebApiGet: noHomeyWebApi,
       readHubMarket: unknownHubMarket,
       readHubLocation: async () => ({ kind: 'unavailable' }),
@@ -264,6 +267,7 @@ describe('Price-level publication', () => {
       getTimeZone: () => 'Europe/Oslo',
       usesHouseholdMeter: () => true,
       getPowerTracker: () => tracker,
+      isPowerHistoryRead: () => historyRead,
       homeyWebApiGet: noHomeyWebApi,
       readHubMarket: unknownHubMarket,
       readHubLocation: async () => ({ kind: 'unavailable' }),
@@ -296,6 +300,49 @@ describe('Price-level publication', () => {
     const taskPeriod = coordinator.getTaskPricePeriodsForUi()
       .find((period) => period.startsAtMs === start + hourMs);
     expect(taskPeriod).toMatchObject({ isCheap: false, isExpensive: true });
+  });
+
+  it('holds no Norgespris answer before the usage history is read, and stores the hydrated one', () => {
+    const start = Date.parse('2026-06-20T08:00:00Z');
+    const hourMs = 60 * 60_000;
+    vi.setSystemTime(start + 5 * 60_000);
+    mockHomeyInstance.settings.set(PRICE_SCHEME, 'norway');
+    mockHomeyInstance.settings.set(NORWAY_PRICE_MODEL, 'norgespris');
+    priceStore.writeSpotPrices(Array.from({ length: 4 }, (_, index) => ({
+      startsAt: new Date(start + index * hourMs).toISOString(), spotPriceExVat: 160, currency: 'NOK',
+    })));
+    const currentHour = new Date(start).toISOString();
+    const storedCurrentTotal = () => {
+      const payload = coordinator.getCombinedPricesForUi() as {
+        days: Record<string, { hours: Array<{ startsAt: string; total: number }> }>;
+      };
+      return Object.values(payload.days).flatMap((day) => day.hours)
+        .find((hour) => hour.startsAt === currentHour)?.total;
+    };
+    const currentPeriod = () => {
+      const timeline = coordinator.getPriceTimeline();
+      if (timeline.state !== 'ready') throw new Error('expected a price timeline');
+      return timeline.periods.find((period) => period.startsAt === currentHour);
+    };
+    const currentImportPrice = () => currentPeriod()?.importPrice;
+
+    // Boot, before the stored history is read: the tracker is still empty,
+    // and a settings read builds the stored prices on it.
+    historyRead = false;
+    const beforeHydration = currentImportPrice();
+    coordinator.updateCombinedPrices();
+    expect(storedCurrentTotal()).toBeCloseTo(beforeHydration ?? Number.NaN, 6);
+
+    // The history arrives within the same hour: 5 kWh of the cap left.
+    const bucket = new Date(start).toISOString();
+    tracker = { lastPowerW: 1000, buckets: { [bucket]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 5 } };
+    historyRead = true;
+    coordinator.startPriceRefresh();
+
+    const hydrated = currentImportPrice();
+    expect(hydrated).toBeGreaterThan((beforeHydration ?? 0) + 1);
+    expect(storedCurrentTotal()).toBeCloseTo(hydrated ?? Number.NaN, 6);
+    expect(coordinator.getCurrentHourPriceLevel()).toBe(currentPeriod()?.level);
   });
 
   it('publishes changed inputs inside a period even with the same hourly average', () => {
