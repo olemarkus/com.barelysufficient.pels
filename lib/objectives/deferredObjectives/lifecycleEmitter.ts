@@ -11,13 +11,12 @@ import type { EnergyTaskDeliveryTracker } from './energyDelivery';
 import type { TaskDeliveryIntervals } from './deviceDelivery';
 import {
   buildDeferredObjectiveTaskResults,
-  emitDeferredObjectiveDiagnostics,
-  reportTaskCompletionDiagnostic,
-  type DeferredObjectiveDiagnostic,
-  type DeferredObjectiveAnnounce,
   type TaskEvaluationSource,
   type TaskEvaluationReport,
-} from './diagnosticsBridge';
+} from './taskEvaluationCoordinator';
+import { emitDeferredObjectiveDiagnostics, type DeferredObjectiveAnnounce } from './diagnosticAnnounce';
+import { reportTaskCompletionDiagnostic } from './completionDiagnostic';
+import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import {
   emitDeferredObjectiveLifecycleTransitions,
 } from './statusTransitions';

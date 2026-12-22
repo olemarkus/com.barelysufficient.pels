@@ -1,12 +1,10 @@
-// Plan-level duration helpers used by `activePlanRecorder`. Split out so the
-// recorder file stays under the codebase's max-lines ceiling and to keep the
-// duration-formatting + plan-level snapshot logic co-located with the
-// resolution rules that govern it.
+// Plan-level duration: the estimated-duration formatting and the plan-level
+// snapshot, co-located with the resolution rules that govern them.
 //
 // Plan-level snapshot rules: the recorder formats `estimatedDurationText`
 // from `energyNeededKWh / planningSpeedKw` on every revision, and
 // `energyNeededKWh` shrinks every cycle as the device consumes energy
-// (`diagnosticsBridge.ts` recomputes it from `progress.remainingUnits`). The
+// (the diagnostic recomputes it from `progress.remainingUnits`). The
 // snapshot is frozen at first-revision time so the hero meta line reflects
 // the user's original commitment, not the shrinking remaining estimate.
 // `objective_changed` resets the snapshot — target/deadline shift is a fresh

@@ -1,9 +1,6 @@
 import { ActivePlanLiveReports, type ActivePlanLiveReportPorts } from './activePlanLiveReports';
 import { allocatedTaskPlan, plannedTaskPlan } from './taskEvaluation';
-import { resolveLiveCompletion, sameLiveCompletion } from './activePlanDiagnosticReason';
-import {
-  hoursWithPlannedEnergy,
-} from '../../../packages/shared-domain/src/deferredPlanBookedHours';
+import { hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { plannedDurationHours } from './plannedDuration';
 /**
  * Persisted record-keeper for deferred-objective active plans — the slow clock
@@ -34,6 +31,7 @@ import type {
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanV1,
   DeferredObjectiveActivePlansV2,
+  DeferredObjectiveReportedStatus,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   resolvePlanLevelDurationSnapshot,
@@ -43,25 +41,27 @@ import { DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION } from './activePlanSettings';
 import {
   resolveDiagnosticReasonCode,
   resolveCarChargeLimitOverlay,
+  resolveLiveCompletion,
   sameCarChargeLimit,
+  sameLiveCompletion,
   withCarChargeLimit,
   withDiagnosticReasonCode,
 } from './activePlanDiagnosticReason';
-import { effectivePlanStatusOf, previousEffectivePlanStatusOf } from './effectivePlanStatusEvents';
-import type {
-  DeferredObjectiveReportedStatus,
-} from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import {
+  effectivePlanStatusOf, previousEffectivePlanStatusOf,
+  resolveFirstPublicRevisionEvent, resolvePublicRevisionWrittenEvent,
+} from './effectivePlanStatusEvents';
 import {
   hasPartialPriceHorizonAdvanced,
   hasPriceHorizonAdvanced,
   resolveReplanReason,
 } from './replanReason';
-import { actionHours, sameDeviceAllocation, bindDeviceAuthority, publicActivePlans, publicDevicePlan,
+import { actionHours, bindDeviceAuthority, publicActivePlans, publicDevicePlan,
   type RecordedDevicePlan, type RecordedDevicePlans } from './deviceCommitment';
 import type { StoredObjectiveEntry } from './goalIdentity';
+import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { publishSingletonOverlay, publishSingletonRevision, UserGoalObservations } from './groupedUserPlanEvents';
 import { getDebugEmitter } from '../../logging/logger';
-import { buildActivePlanLifecycleFields } from './activePlanLifecycleFields';
 import type { ActivePlanObservation } from './diagnosticTypes';
 import {
   buildHoursFromAllocatedPlan,
@@ -77,33 +77,17 @@ import {
 } from './activePlanSignature';
 import {
   buildRevision, carryMergedCommitmentFields, departureTailField, withDepartureTailOverlay,
-  buildSignatureFromDiagnostic,
-  createPlanFromDiagnostic,
-  createPlanFromSeed,
-  hasImmediateRevisionTrigger,
-  hasLearnedRateDeviated,
-  hasMetadataDriftedWithinSchedule,
-  isFrozenServedDiagnostic,
-  preserveLowerPriorityContext,
-  withBackfilledAllocationRank,
-  withDiagnosticOverlay,
-  MAX_HISTORY_REVISIONS,
-  reportedPlanStatus,
-  resolveCommitment,
-  resolveFirstPublicRevisionEvent,
-  resolveInitialKwhPerUnit,
-  resolveLearnedRateKwh,
-  resolvePendingReason,
-  resolvePublicRevisionWrittenEvent,
-  resolveProvenance,
-  resolveSourceTransition,
-  toInitialKwhPerUnitField,
+  buildSignatureFromDiagnostic, createPlanFromDiagnostic, createPlanFromSeed, resolvePendingReason,
+  preserveLowerPriorityContext, withBackfilledAllocationRank, withDiagnosticOverlay,
+  MAX_HISTORY_REVISIONS, reportedPlanStatus, resolveCommitment, resolveProvenance,
+  type ActivePlanFlowCardSeed,
 } from './activePlanRevisionBuild';
-
-// Public types re-exported so importers keep their `./activePlanRecorder` path
-// (the definitions moved verbatim into `./activePlanRevisionBuild`).
-export type { ActivePlanFlowCardSeed, ActivePlanPersistDeps } from './activePlanRevisionBuild';
-import type { ActivePlanFlowCardSeed, ActivePlanPersistDeps } from './activePlanRevisionBuild';
+import {
+  allocationChangedSince, hasImmediateRevisionTrigger, hasLearnedRateDeviated, hasMetadataDriftedWithinSchedule,
+  isFrozenServedDiagnostic, resolveInitialKwhPerUnit, resolveLearnedRateKwh, resolveSourceTransition,
+  toInitialKwhPerUnitField,
+} from './activePlanRevisionTriggers';
+import type { ActivePlanPersistDeps } from './activePlanStore';
 
 const emitDeferredDebug = getDebugEmitter('deferred_objectives', 'deferred_objectives');
 
@@ -115,6 +99,34 @@ const emitDeferredDebug = getDebugEmitter('deferred_objectives', 'deferred_objec
 const ABANDON_GRACE_MS = 60 * 60 * 1000;
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
+
+// Lifecycle fields spread onto the `active_plan_revision_pending` /
+// `active_plan_revision_written` structured-debug events below. Lets one event
+// answer "when did this task start, what deadline did the user set, what
+// target" without correlating to a downstream
+// `deferred_objective_horizon_planned` cycle. All values are already on
+// `DeferredObjectiveActivePlanV1` / the diagnostic; this is purely additive
+// logging.
+const buildActivePlanLifecycleFields = (
+  diag: ActivePlanObservation,
+  startedAtMs: number,
+): {
+  startedAtMs: number;
+  deadlineAtMs: number;
+  objectiveKind: DeferredObjectiveSettingsKind;
+  targetTemperatureC: number | null;
+  targetPercent: number | null;
+  // The target in the task's own unit, for every kind (an energy task's kWh
+  // has no column of its own above).
+  targetValue: number;
+} => ({
+  startedAtMs,
+  deadlineAtMs: diag.evaluation.deadlineAtMs,
+  objectiveKind: diag.objectiveKind,
+  targetTemperatureC: diag.objectiveKind === 'temperature' ? diag.evaluation.requestedTarget : null,
+  targetPercent: diag.objectiveKind === 'ev_soc' ? diag.evaluation.requestedTarget : null,
+  targetValue: diag.evaluation.requestedTarget,
+});
 
 // Replan revisions settle once per clock hour, near the end (the `:58` mark), not
 // on every plan cycle. By `:58` the elapsed hour's outcome is known and the
@@ -735,10 +747,4 @@ export class DeferredObjectiveActivePlanRecorder {
       plansByDeviceId: { ...this.plans },
     };
   }
-}
-
-function allocationChangedSince(
-  record: RecordedDevicePlan | undefined, diagnostic: ActivePlanObservation,
-): boolean {
-  return diagnostic.allocation !== undefined && !sameDeviceAllocation(record?.authority, diagnostic.allocation);
 }

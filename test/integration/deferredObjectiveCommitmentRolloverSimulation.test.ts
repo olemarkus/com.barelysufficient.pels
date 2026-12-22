@@ -26,11 +26,9 @@ import { withTaskDiagnosticFixture } from '../helpers/taskDiagnosticFixture';
 //     hour served and the committed set keeps growing.
 //  2. Regression for the strand fix — the first regrown hour after the committed
 //     window is served (not stranded), and self-commits.
-import {
-  DeferredObjectiveActivePlanRecorder,
-  type ActivePlanFlowCardSeed,
-  type ActivePlanPersistDeps,
-} from '../../lib/objectives/deferredObjectives/activePlanRecorder';
+import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
+import type { ActivePlanFlowCardSeed } from '../../lib/objectives/deferredObjectives/activePlanRevisionBuild';
+import type { ActivePlanPersistDeps } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import { readMatchingBooking } from '../../lib/objectives/deferredObjectives/resolveCommittedHours';
 import {
   planDeferredObjectiveHorizon,

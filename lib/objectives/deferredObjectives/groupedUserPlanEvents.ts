@@ -2,13 +2,14 @@ import type {
   DeferredObjectiveActivePlanV1, DeferredObjectiveReportedStatus,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { refreshActivePlanLiveFacts } from './activePlanDiagnosticReason';
-import { resolvePublicRevisionWrittenEvent } from './activePlanRevisionBuild';
 import { shouldFireNotification } from './activePlanSchedule';
 import { readObservedPlan } from './committedUserRevision';
 import { planningGoalKey, type RecordedDevicePlan } from './deviceCommitment';
 import type { ActivePlanObservation } from './diagnosticTypes';
-import { effectivePlanStatusOf, publishOverlayOnlyStatusChange } from './effectivePlanStatusEvents';
-import type { ActivePlanPersistDeps } from './activePlanRevisionBuild';
+import {
+  effectivePlanStatusOf, publishOverlayOnlyStatusChange, resolvePublicRevisionWrittenEvent,
+} from './effectivePlanStatusEvents';
+import type { ActivePlanPersistDeps } from './activePlanStore';
 import { plannedDurationHours } from './plannedDuration';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeferredObjectivePlanRevisionEvent } from './planRevisionBus';

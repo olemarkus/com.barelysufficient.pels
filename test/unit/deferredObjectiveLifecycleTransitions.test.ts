@@ -1,6 +1,6 @@
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { emitDeferredObjectiveLifecycleTransitions } from '../../lib/objectives/deferredObjectives';
-import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
+import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 
 const baseDiagnostic = ({ deadlineAtMs = 1_700_000_000_000, ...overrides }: Partial<DeferredObjectiveDiagnostic> & {
   deadlineAtMs?: number;

@@ -12,11 +12,9 @@ import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { effectivePlanStatusOf } from '../../lib/objectives/deferredObjectives/effectivePlanStatusEvents';
-import {
-  DeferredObjectiveActivePlanRecorder,
-  type ActivePlanFlowCardSeed,
-  type ActivePlanPersistDeps,
-} from '../../lib/objectives/deferredObjectives/activePlanRecorder';
+import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
+import type { ActivePlanFlowCardSeed } from '../../lib/objectives/deferredObjectives/activePlanRevisionBuild';
+import type { ActivePlanPersistDeps } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import type { DeferredObjectivePlanRevisionEvent } from '../../lib/objectives/deferredObjectives/planRevisionBus';
 import {
   normalizeDeferredObjectiveActivePlans,

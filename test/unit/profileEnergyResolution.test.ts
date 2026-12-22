@@ -1,4 +1,4 @@
-import { progressCurrentValue } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
+import { progressCurrentValue } from '../../lib/objectives/deferredObjectives/diagnosticFields';
 import type { DeferredObjectiveProgressResolution } from '../../lib/objectives/deferredObjectives/diagnosticProgress';
 import {
   resolveDisplayConfidence,

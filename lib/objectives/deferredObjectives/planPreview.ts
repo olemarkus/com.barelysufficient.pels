@@ -20,10 +20,10 @@ import { roundKWh } from './activePlanMath';
 import { buildHoursFromHorizonPlan, resolveProjectedFinishAtMs } from './activePlanSchedule';
 import {
   buildDeferredObjectiveDiagnostics,
-  type DeferredObjectiveDiagnostic,
   type TaskEvaluationReaders,
   type TaskEvaluationSnapshot,
-} from './diagnosticsBridge';
+} from './taskEvaluationCoordinator';
+import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import {
   buildDeferredObjectivePolicyBucketPrices,
   buildDeferredObjectivePolicyWindowPrices,

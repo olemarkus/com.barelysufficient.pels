@@ -160,7 +160,7 @@ export const resolveObjectiveProgress = (
     // the authorization).
     //
     // Blocking here did real damage, because it did not merely annotate — it
-    // returned `remainingUnits: 0` with a reason code, so `diagnosticsBridge` could
+    // returned `remainingUnits: 0` with a reason code, so the diagnostic could
     // not reach the satisfied path AND `profileEnergyResolution` computed zero
     // energy needed. The task therefore planned no hours and never admitted the
     // charger, which is precisely the deadline PELS was supposed to be driving.
