@@ -1,9 +1,10 @@
 // SDK-boundary e2e for a turn-on the device undoes at once: PELS turns a
 // managed on/off device on, the device reports on, then reports off again well
 // under a second later. That turn-on did not take, so PELS waits out the
-// failed-start back-off (`lib/plan/admission/binaryCommandReachability.ts`:
-// 15, then 30 minutes) before it tries again, instead of turning the device on
-// after every restore cooldown.
+// failed-start back-off for a start it undid
+// (`lib/plan/admission/binaryCommandReachability.ts`: 5, 10, then every 15
+// minutes) before it tries again, instead of turning the device on after every
+// restore cooldown.
 //
 // Nothing internal is mocked. Whole-home power enters through the Homey Energy
 // poll, the device's on and off reach PELS on the live feed, and the assertions
@@ -92,7 +93,7 @@ describe('A turn-on the device undoes at once (SDK-boundary e2e)', () => {
     vi.useRealTimers();
   });
 
-  it('waits out the failed-start back-off, longer after each undone turn-on', async () => {
+  it('tries again after 5, 10, then every 15 minutes', async () => {
     const device = await buildHeater();
     setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
     configureHome();
@@ -106,21 +107,17 @@ describe('A turn-on the device undoes at once (SDK-boundary e2e)', () => {
     await vi.advanceTimersByTimeAsync(MINUTE_MS);
     expect(device.getActualCapabilityValue('onoff')).toBe(false);
     expect(await cardReason())
-      .toBe('Off for now (device did not respond). PELS tries again within an hour.');
+      .toBe('Off for now (device switched itself off). PELS tries again within 15 minutes.');
 
     // Before the fix PELS turned it on again after each restore cooldown,
-    // about every 5 minutes. Now it waits 15 minutes after the first undone start.
-    const [first] = turnOnTimes();
-    await vi.advanceTimersByTimeAsync((first ?? 0) + 15 * MINUTE_MS - 5_000 - Date.now());
-    expect(turnOnTimes()).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
-    expect(turnOnTimes()).toHaveLength(2);
-
-    // The retry is undone too, so the next one waits 30 minutes.
-    const second = turnOnTimes()[1] ?? 0;
-    await vi.advanceTimersByTimeAsync(second + 30 * MINUTE_MS - 5_000 - Date.now());
-    expect(turnOnTimes()).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
-    expect(turnOnTimes()).toHaveLength(3);
+    // about every 5 minutes. Now each undone start waits longer, up to 15 minutes.
+    for (const waitMinutes of [5, 10, 15, 15]) {
+      const count = turnOnTimes().length;
+      const last = turnOnTimes()[count - 1] ?? 0;
+      await vi.advanceTimersByTimeAsync(last + waitMinutes * MINUTE_MS - 5_000 - Date.now());
+      expect(turnOnTimes()).toHaveLength(count);
+      await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+      expect(turnOnTimes()).toHaveLength(count + 1);
+    }
   });
 });

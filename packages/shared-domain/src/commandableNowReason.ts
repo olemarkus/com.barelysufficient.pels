@@ -55,10 +55,12 @@ export const DEVICE_UNAVAILABLE_REASON = 'device unavailable';
 export const BINARY_COMMAND_RETRY_REASON = 'device did not respond';
 /** The device answered a start with a refusal. PELS tries again later, as after no answer. */
 export const BINARY_COMMAND_REFUSED_REASON = 'device refused the command';
+/** The device took a start and switched itself off again at once. PELS tries again sooner. */
+export const BINARY_COMMAND_REVERTED_REASON = 'device switched itself off';
 
 type CommandabilityDetailInput = {
   commandabilityReason?: EvBlockReasonCode | 'device_unavailable' | 'binary_command_retry'
-    | 'binary_command_refused';
+    | 'binary_command_refused' | 'binary_command_reverted';
 };
 
 /**
@@ -74,6 +76,7 @@ export const resolveCommandabilityDetail = (dev: CommandabilityDetailInput): str
   if (reason === undefined || reason === 'device_unavailable') return DEVICE_UNAVAILABLE_REASON;
   if (reason === 'binary_command_retry') return BINARY_COMMAND_RETRY_REASON;
   if (reason === 'binary_command_refused') return BINARY_COMMAND_REFUSED_REASON;
+  if (reason === 'binary_command_reverted') return BINARY_COMMAND_REVERTED_REASON;
   return EV_BLOCK_REASON_BY_CODE[reason];
 };
 
@@ -88,6 +91,7 @@ const COMMANDABILITY_NEXT_STEPS: Readonly<Record<string, string>> = {
   [EV_BLOCK_REASONS.plugged_in_car_stopped]: 'It charges again when the car asks.',
   [BINARY_COMMAND_RETRY_REASON]: 'PELS tries again within an hour.',
   [BINARY_COMMAND_REFUSED_REASON]: 'PELS tries again within an hour.',
+  [BINARY_COMMAND_REVERTED_REASON]: 'PELS tries again within 15 minutes.',
 };
 
 /** The follow-up sentence for a reason {@link resolveCommandabilityDetail} gave, or `null` for none. */

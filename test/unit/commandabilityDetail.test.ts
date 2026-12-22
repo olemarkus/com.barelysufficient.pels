@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   BINARY_COMMAND_RETRY_REASON,
+  BINARY_COMMAND_REVERTED_REASON,
   DEVICE_UNAVAILABLE_REASON,
   EV_BLOCK_REASONS,
   resolveCommandabilityDetail,
+  resolveCommandabilityNextStep,
 } from '../../packages/shared-domain/src/commandableNowReason';
 
 describe('resolveCommandabilityDetail — one branch per veto source', () => {
@@ -20,6 +22,13 @@ describe('resolveCommandabilityDetail — one branch per veto source', () => {
   it('names the charger when the session waits on it', () => {
     expect(resolveCommandabilityDetail({ commandabilityReason: 'charger_waiting' }))
       .toBe('charger has not started the session');
+  });
+
+  it('names a start the device switched off again, with its shorter retry', () => {
+    expect(resolveCommandabilityDetail({ commandabilityReason: 'binary_command_reverted' }))
+      .toBe(BINARY_COMMAND_REVERTED_REASON);
+    expect(resolveCommandabilityNextStep(BINARY_COMMAND_REVERTED_REASON))
+      .toBe('PELS tries again within 15 minutes.');
   });
 
   it('names unavailability for any device kind', () => {

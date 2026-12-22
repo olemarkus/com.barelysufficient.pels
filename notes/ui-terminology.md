@@ -432,10 +432,12 @@ car asks.`
 An `Off for now (…)` line whose cause is not PELS's ends with what the owner can
 check or what happens next, because an off device with no next step reads as held
 by PELS (source: `resolveCommandabilityNextStep` in
-`packages/shared-domain/src/commandableNowReason.ts`). A start the device refused,
-did not answer, or switched off again within 5 seconds ends `PELS tries again
-within an hour.`, which the 15, 30, then 60 minute backoff keeps true. A start
-switched off again reads `device did not respond`, as an unanswered one does. An unplugged charger needs no follow-up.
+`packages/shared-domain/src/commandableNowReason.ts`). A start the device refused
+or did not answer ends `PELS tries again within an hour.`, which the 15, 30, then
+60 minute backoff keeps true. A start the device switched off again within 5
+seconds reads `Off for now (device switched itself off). PELS tries again within
+15 minutes.`, which its 5, 10, then 15 minute backoff keeps true. An unplugged
+charger needs no follow-up.
 
 The plugged-in-idle states (`plugged_in`, and a session that waits for a start)
 discriminate on the charger's own on/off capability (`evcharger_charging`),

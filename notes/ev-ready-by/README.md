@@ -183,8 +183,9 @@ unconditional, self-releasing back-off over every binary device, keyed on
 does not enter the key), with no knowledge of device class or plug-state:
 
 - **Arming.** `onDispatchFailed` and `onTimedOut` both record a failure and
-  schedule a rebuild at `now + RETRY_DELAYS_MS[failures - 1]`, where
-  `RETRY_DELAYS_MS = [15, 30, 60]` minutes — the same ladder the probe used. The
+  schedule a rebuild at `now + RETRY_DELAYS_MS[cause][failures - 1]`, where the
+  ladder for a refused or unanswered command is `[15, 30, 60]` minutes, the same
+  one the probe used. The
   failure count saturates at three, so the wait never exceeds 60 minutes. A
   charger last projected with a car on the cable (`connectedAtMs` present) waits
   15 minutes after every failure instead (see below). Only
@@ -197,13 +198,17 @@ does not enter the key), with no knowledge of device class or plug-state:
   turn-ON did not take that turn-ON. The pending-command store
   (`lib/observer/pendingBinaryCommands.ts`) recognises it in the settle sweep,
   logs `binary_turn_on_reverted`, and raises `onTurnOnReverted`, which records a
-  failure as `onTimedOut` does: no immediate rebuild, `lane: 'revert'` on the
-  armed log, and the card reads `device did not respond`. The 5 s is the window
-  in which that OFF already counts as PELS's restore not taking for the off-hold:
-  a device that undoes a write does so within milliseconds, and an OFF a person
-  or Flow sends later is theirs. A confirmed start keeps the failure count until
-  the device has stayed on past that window, so a device that switches itself
-  off after every start waits 15, 30, then 60 minutes rather than 15 each time.
+  failure with no immediate rebuild, as `onTimedOut` does, and `lane: 'revert'`
+  on the armed log. It has its own ladder, 5, 10, then every 15 minutes (a
+  connected charger keeps 15): the device took the write, so it is reachable, and
+  the wait only has to stop PELS turning it on at every restore cooldown. The card
+  reads `Off for now (device switched itself off). PELS tries again within 15
+  minutes.` (reason `binary_command_reverted`). The 5 s is the window in which
+  that OFF already counts as PELS's restore not taking for the off-hold: a device
+  that undoes a write does so within milliseconds, and an OFF a person or Flow
+  sends later is theirs. A confirmed start keeps the failure count until the
+  device has stayed on past that window, so a device that switches itself off
+  after every start waits 5, 10, then 15 minutes rather than 5 each time.
   Without this, the restore lane turned such a device on again after every
   restore cooldown, about every 5 minutes, all day.
 - **Effect.** While the timer is pending, `project` answers
