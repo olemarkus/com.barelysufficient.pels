@@ -158,10 +158,9 @@ function resolveModePreparationLine(device: DeviceStatusInput, dryRun: boolean, 
   return `${preparation.atRisk ? 'May not be ready' : 'Getting ready'} for ${preparation.mode} at ${preparation.at}`;
 }
 
-function resolveReason(device: DeviceStatusInput, dryRun: boolean, powerPredatesSwitchOff: boolean): string | null {
-  const kind = resolveBaseKind(device);
-  const held = resolveIntentStateKind({ kind, reasonCode: device.reason.code,
-    starved: device.starvation?.isStarved === true }) === 'held';
+function resolveReason(
+  device: DeviceStatusInput, dryRun: boolean, powerPredatesSwitchOff: boolean, kind: PlanStateKind, held: boolean,
+): string | null {
   // The shared line helpers resolve their own state kind unless handed one; give
   // them this status's kind so a reason line can never contradict the label.
   const resolved = { ...device, stateKind: kind };
@@ -194,12 +193,11 @@ const ADDITIONAL_SIMULATION_POWER_HOLDS: ReadonlySet<string> = new Set([
 
 // A device still on, or controlled by target alone, has not delivered the
 // simulated limit. Describe its decided command before the ordinary hold line.
-function resolveSimulatedActionLine(device: DeviceStatusInput): string | null {
+function resolveSimulatedActionLine(device: DeviceStatusInput, held: boolean): string | null {
   if (device.execution.physicalState === 'off' || device.steppedFairnessHold || device.steppedStepUpHold) return null;
   const powerHold = isCeilingHoldReasonCode(device.reason.code)
     || ADDITIONAL_SIMULATION_POWER_HOLDS.has(device.reason.code);
-  if (!powerHold || resolveIntentStateKind({ kind: resolveBaseKind(device), reasonCode: device.reason.code,
-    starved: device.starvation?.isStarved === true }) !== 'held') return null;
+  if (!powerHold || !held) return null;
   const execution = device.execution;
   if (execution.physicalState === 'on' && execution.desiredBinary === 'off') return 'Would turn off (simulation)';
   return resolveSimulatedLevelLine(device) ?? resolveSimulatedTargetLine(device);
@@ -222,11 +220,9 @@ function resolveSimulatedTargetLine(device: DeviceStatusInput): string | null {
   return null;
 }
 
-function resolveOrdinarySimulatedTargetLine(device: DeviceStatusInput): string | null {
+function resolveOrdinarySimulatedTargetLine(device: DeviceStatusInput, kind: PlanStateKind): string | null {
   if (!device.execution.available || device.execution.externalOffHeld
     || device.execution.physicalState === 'off' || device.steppedFairnessHold || device.steppedStepUpHold) return null;
-  const kind = resolveIntentStateKind({ kind: resolveBaseKind(device), reasonCode: device.reason.code,
-    starved: device.starvation?.isStarved === true });
   return kind === 'held' || kind === 'manual' || kind === 'resuming' ? null : resolveSimulatedTargetLine(device);
 }
 
@@ -244,16 +240,19 @@ function buildCountdown(device: DeviceStatusInput, text: string, anchorMs: numbe
   return { kind: 'in_text', endsAtMs, totalSec, prefix: prefix ?? '', suffix: suffix ?? '' };
 }
 
+// `baseKind` and `intentKind` are the card's own state kinds, resolved once in
+// `buildDeviceStatus`, so no reason line can contradict the label.
 function buildReason(
   device: DeviceStatusInput, dryRun: boolean, nowMs: number, powerPredatesSwitchOff: boolean,
+  baseKind: PlanStateKind, intentKind: PlanStateKind,
 ): DeviceStatus['reason'] {
-  const simulatedAction = dryRun ? resolveSimulatedActionLine(device) : null;
+  const simulatedAction = dryRun ? resolveSimulatedActionLine(device, intentKind === 'held') : null;
   if (simulatedAction) {
     return { text: simulatedAction, ...resolvePhaseSettingOffer(device), ...resolveCarConfirmationOffer(device) };
   }
-  const ordinary = buildOrdinaryReason(device, dryRun, nowMs, powerPredatesSwitchOff);
+  const ordinary = buildOrdinaryReason(device, dryRun, nowMs, powerPredatesSwitchOff, baseKind, intentKind);
   if (ordinary?.text === TARGET_POWER_CONTROL_REFUSED_LINE) return { ...ordinary, tone: 'warning' };
-  const target = dryRun && ordinary === null ? resolveOrdinarySimulatedTargetLine(device) : null;
+  const target = dryRun && ordinary === null ? resolveOrdinarySimulatedTargetLine(device, intentKind) : null;
   return target === null ? ordinary : { text: target };
 }
 
@@ -327,13 +326,14 @@ function buildUnansweredStepReason(device: DeviceStatusInput, dryRun: boolean, n
 
 function buildOrdinaryReason(
   device: DeviceStatusInput, dryRun: boolean, nowMs: number, powerPredatesSwitchOff: boolean,
+  baseKind: PlanStateKind, intentKind: PlanStateKind,
 ): DeviceStatus['reason'] {
-  const kind = resolveBaseKind(device);
-  if (kind === 'unavailable' || kind === 'manual') return resolveNotControlledReason(device, kind);
+  if (baseKind === 'unavailable' || baseKind === 'manual') return resolveNotControlledReason(device, baseKind);
   const specificReason = resolveControlFailureReason(device, dryRun)
     ?? buildUnansweredStepReason(device, dryRun, nowMs) ?? resolveBatteryTargetReason(device);
   if (specificReason) return specificReason;
-  const text = resolveLastResortHoldLine(device, resolveReason(device, dryRun, powerPredatesSwitchOff));
+  const reason = resolveReason(device, dryRun, powerPredatesSwitchOff, baseKind, intentKind === 'held');
+  const text = resolveLastResortHoldLine(device, reason);
   const notTakingPower = resolveCarNotTakingPowerReason(device);
   return resolveCarIdentificationReason(device, notTakingPower === null ? text : null)
     ?? notTakingPower ?? formatOrdinaryReason(device, text, dryRun, nowMs);
@@ -586,7 +586,8 @@ export function buildDeviceStatus(device: DeviceStatusInput, dryRun: boolean, no
   const adapterStatus = buildUnavailableAdapterStatus(device);
   if (adapterStatus) return adapterStatus;
   if (device.observing) return observedOnlyStatus(device);
-  const grammar = { kind: resolveBaseKind(device), reasonCode: device.reason.code,
+  const baseKind = resolveBaseKind(device);
+  const grammar = { kind: baseKind, reasonCode: device.reason.code,
     starved: device.starvation?.isStarved === true };
   const intentKind = resolveIntentStateKind(grammar);
   const kind = resolveObservedEvDisplayKind(device, resolveDisplayStateKind({ ...grammar, dryRun,
@@ -600,13 +601,14 @@ export function buildDeviceStatus(device: DeviceStatusInput, dryRun: boolean, no
   const draw = device.currentDrawKw;
   const previousPower = resolvePowerBeforeSwitchOff(device, kind, dryRun);
   const powerPredatesSwitchOff = previousPower !== undefined;
+  const reason = buildReason(device, dryRun, nowMs, powerPredatesSwitchOff, baseKind, intentKind);
   return {
     cardKind, kind, tone: displayStateTone(kind), label,
     ...resolvePower(device, limited, dryRun, previousPower),
     factText: resolveFactText(presented, kind, kind === 'held' && resolvePhysicalStepId(device) !== null),
     reading: resolveReading(presented),
     ...optionalTargetDetail(resolveTargetDetail(presented, dryRun)),
-    reason: withManualTemperatureHoldReason(device, buildReason(device, dryRun, nowMs, powerPredatesSwitchOff), dryRun),
+    reason: withManualTemperatureHoldReason(device, reason, dryRun),
     rail: resolveRail(device),
     limited, wouldLimit: dryRun && limited,
     canEaseOff: device.controllable && (kind === 'active' || (limited && !powerPredatesSwitchOff && (draw ?? 0) > 0)),
