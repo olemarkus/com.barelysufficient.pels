@@ -1605,7 +1605,9 @@ state directly (`Heating from HH:MM`, `Cooling from HH:MM`, `Charging now`, `On 
 needed yet`), so a separate state chip duplicated information. A booked hour that has
 started reads `Charging now` only while the device's Overview card reads `Running`;
 otherwise (Limited, Resuming through its countdown, Idle) it reads `Planned to run
-now`, the device widget's words. A satisfied task's page adds `PELS holds the device
+now`, the device widget's words. In a period booked without planned energy the headline
+is `Heating when power is available` (`Heating now` while it runs), never the next planned start, and the list
+card and widgets leave their start time out. A satisfied task's page adds `PELS holds the device
 until the ready-by time.` only while the device card shows that hold: with price
 optimisation off, or in an hour the task booked, nothing holds it. The pending hero
 and the smart-task list still emit a state chip because there the state is the
@@ -2109,6 +2111,7 @@ The live smart-task detail page renders two question-titled chart cards. All str
 - Third segment, one of:
   - `{Kind verb} N kWh planned` — planned period (`Heating 2.0 kWh planned` / `Cooling 2.0 kWh planned`), optionally suffixed `· Measured N kWh` only for an exact hourly tracker observation within the task; prorated quarters never claim measured energy.
   - `Idle — {kind verb} starts HH:MM` — idle current period with a later run scheduled (`heating` / `cooling`). Capitalized `Idle` like its sibling segments; the embedded kind verb stays lowercase mid-sentence. Never claims the kind verb as active while the hero says it starts later.
+  - `{Kind verb} when power is available` — current period the task booked without planned energy, for example to keep a room warm. The task runs the device there, so no surface names a later start.
   - `Idle` — idle current period, nothing scheduled.
   - `Not scheduled` — idle non-current period.
 - Secondary line: at rest it shows `Drag across the chart to read each period`. Selecting a period shows its revision reason (e.g. `Updated as new prices arrived`) when one exists. A booked period in a run marked by an enabled **Avoid charging breaks** preference also shows `Part of a run planned to avoid charging breaks`. If the selected period has neither explanation, the scrub hint stays.

@@ -11,10 +11,11 @@ import {
   formatCheapestHoursCaption,
   formatSmartTaskHourReadoutPrimary,
   NOW_MARKER_WORD,
+  type SmartTaskIdleNow,
 } from '../../../shared-domain/src/smartTaskCopy/liveDetailCopy.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import {
-  bookingStartMs, hasPlannedEnergy, scheduledTaskIntervals,
+  bookingStartMs, hasPlannedEnergy, scheduledTaskIntervals, usesAvailablePowerNow,
 } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 import {
   PLANNING_PRICE_REASON_LINE,
@@ -65,6 +66,19 @@ const resolveDisplayedPeriodKwh = (input: ObjectivePayloadReady, hour: HorizonHo
     ? resolveActualPeriodKwh(input, hour) : null
 );
 
+// The idle "heating starts 08:00" readout names the first planned hour after the
+// current one, so it never claims the kind verb is active while the hero says it
+// starts later. A booking in effect without energy already runs the device.
+const resolveIdleNow = (
+  { activePlan: { latest }, nowMs }: ObjectivePayloadReady['ctx'], schedule: DeadlinePlanSchedule, isNow: boolean,
+): SmartTaskIdleNow | null => {
+  if (!isNow) return null;
+  if (schedule.planStatus === 'device_idle') return { kind: 'idle' };
+  if (usesAvailablePowerNow(latest, nowMs)) return { kind: 'available_power' };
+  const next = scheduledTaskIntervals(latest).find((hour) => hour.startsAtMs > nowMs && hasPlannedEnergy(hour));
+  return next ? { kind: 'starts', at: formatHourLabel(next.startsAtMs) } : { kind: 'idle' };
+};
+
 export const buildTimeline = (
   input: ObjectivePayloadReady,
   schedule: DeadlinePlanSchedule,
@@ -77,13 +91,6 @@ export const buildTimeline = (
   const ariaLabel = `Smart task schedule for ${formatDisplayDeviceName(ctx.device.name)}`;
   const currentIndex = horizon.findIndex((hour) => nowMs >= hour.startsAtMs && nowMs < hour.endMs);
   const nowIndex = currentIndex >= 0 ? currentIndex : null;
-  // First planned hour after the current one — the idle "heating starts
-  // 08:00" readout names it so the readout never claims the kind verb is
-  // active while the hero says it starts later.
-  const nextPlanned = deviceIdle ? undefined : scheduledTaskIntervals(latest).find((hour) => (
-    hour.startsAtMs > nowMs && hasPlannedEnergy(hour)
-  ));
-  const nextStartLabel = nextPlanned ? formatHourLabel(nextPlanned.startsAtMs) : null;
   const fallback = latest.partialPriceSchedule;
   const fallbackByStartMs = fallback && buildChargeByStartMs(
     { hours: fallback.fallbackWindows }, deviceIdle ? horizon.filter((hour) => hour.endMs <= nowMs) : horizon,
@@ -128,8 +135,7 @@ export const buildTimeline = (
           withInlinePriceUnit(formatPrice(displayPrice), priceUnitLabel),
           currentKwh + availablePowerKwh,
           labels.deviceSeriesName,
-          index === nowIndex,
-          nextStartLabel,
+          resolveIdleNow(ctx, schedule, index === nowIndex),
           measuredKwh,
         ),
         secondary: readoutNotes || null,

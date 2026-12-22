@@ -12,7 +12,9 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import type { TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
 import { formatDeliveredEnergyOfTarget } from '../../../packages/shared-domain/src/smartTaskCopy/liveDetailCopy';
-import { bookingStartMs, hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
+import {
+  bookingStartMs, hoursWithPlannedEnergy, usesAvailablePowerNow,
+} from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { resolveRemainingEnergyKWh } from '../../../packages/shared-domain/src/energyQuantities';
 import {
   resolveLiveRemainingEnergy,
@@ -493,12 +495,12 @@ export const buildSmartTasksWidgetPayload = (input: SmartTasksWidgetInput): Smar
  * today (local day), so the tile still answers "did it work?" the morning after.
  * The same rows the list renders, so the two widgets word a task identically.
  */
-// Where a running task is in its booked hours: inside one now, waiting for the
-// next one, or past its last.
+// Where a running task is in its booked hours: inside one now, running on
+// available power, waiting for the next one, or past its last.
 export type SmartTaskRunTiming =
   | { kind: 'running_now' | 'would_run_now' }
   | { kind: 'next'; startsAtMs: number }
-  | { kind: 'none_ahead' };
+  | { kind: 'available_power' | 'none_ahead' };
 
 export type SmartTaskDeviceView = {
   // The device's open task, satisfied ones included: a task that reached its
@@ -513,6 +515,7 @@ const resolveRunTiming = (plan: ResolvedDeferredObjectiveActivePlanV1, nowMs: nu
   if (booked.some((hour) => bookingStartMs(hour) <= nowMs && nowMs < hour.endsAtMs)) {
     return { kind: plan.report.simulation ? 'would_run_now' : 'running_now' };
   }
+  if (usesAvailablePowerNow(plan.latest, nowMs)) return { kind: 'available_power' };
   const next = booked
     .filter((hour) => bookingStartMs(hour) > nowMs)
     .reduce<number | null>((earliest, hour) => (

@@ -67,7 +67,7 @@ export const resolveSmartTaskRowFacts = (
   const hidesBooking = smartTaskScheduleNoLongerGoverns(statusId);
   return {
     statusId,
-    firstActionAtMs: hidesBooking ? null : resolveFirstPlannedHourMs(plan.latest),
+    firstActionAtMs: hidesBooking ? null : resolveFirstPlannedHourMs(plan.latest, nowMs),
     carChargeLimit: plan.report.carChargeLimit,
     currentValue: resolveCurrentValue(device, plan),
   };

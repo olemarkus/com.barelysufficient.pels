@@ -2616,6 +2616,26 @@ describe('deadline plan page payload', () => {
     expect(payload.timeline.hours[1]?.readout.primary).toContain('Not scheduled');
   });
 
+  it('says the heater runs on available power while a booking without energy is in effect', () => {
+    const hourStart = new Date(2026, 0, 1, 13, 0, 0, 0);
+    const deadline = atLocalHour(hourStart, 4);
+    const plan = buildHeaterActivePlan({ now: hourStart, deadline, plannedHourOffsets: [2], plannedKWhPerHour: 2 });
+    plan.latest.hours = [{
+      startsAtMs: hourStart.getTime(), endsAtMs: hourStart.getTime() + 2 * 3_600_000, plannedKWh: 0,
+    }, ...plan.latest.hours];
+    const payload = expectReady(resolveRenderInput({
+      bootstrap: buildBootstrap(heaterObjectiveSettings(deadline, 22), plan),
+      deviceId: 'heater',
+      devices: heaterDevices({ temperature: heaterTemperature(18, 20), planningPowerKw: 2 }),
+      prices: pricesPayload(hourlyPrices(hourStart, [100, 101, 102, 103])),
+      nowMs: hourStart.getTime() + 30 * 60_000,
+    }));
+
+    expect(payload.timeline.hours[0]?.readout.primary).toBe('Now · 1.00 kr/kWh · Heating when power is available');
+    expect(payload.hero.headline).toBe('Heating when power is available');
+    expect(payload.hero.headlineReason).toBeNull();
+  });
+
   // P0 regression: an empty price window used to reach `toCategoryAxisX` with
   // `lastIndex = -1`, indexing `hours[-1]` → TypeError. The normal path routes
   // zero-hour windows to `awaiting_prices` before `buildTimeline`, so this

@@ -13,6 +13,7 @@ import {
   formatDeliveredEnergyOfTarget,
   formatEnergyEstimateKWh,
   formatEstimatedCostStatValue,
+  formatOnAvailablePower,
   SMART_TASK_HERO_STAT_LABELS,
 } from '../../../shared-domain/src/smartTaskCopy/liveDetailCopy.ts';
 import type { DeadlineCannotMeetRecourse } from '../../../shared-domain/src/smartTaskCopy/pendingHero.ts';
@@ -27,6 +28,7 @@ import {
   type SmartTaskCarChargeLimit,
   type SmartTaskLiveCause,
 } from '../../../shared-domain/src/smartTaskCopy/shortfallCauses.ts';
+import { usesAvailablePowerNow } from '../../../shared-domain/src/deferredPlanBookedHours.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import {
   isInDepartureWindow,
@@ -369,6 +371,18 @@ const resolveQueuedTiming = (
     ? 'cheaper' : 'scheduled';
 };
 
+/** The task already runs the device on available power, so its next planned hour is not when it starts. */
+const resolveAvailablePowerHeadline = (
+  labels: DeadlineLabels,
+  tone: DeadlinePlanHeroTone,
+  liveCause: SmartTaskLiveCause | null,
+  operation: ObjectivePayloadReady['ctx']['operation'],
+): string | null => {
+  if (tone === 'alert' || (tone === 'warn' && liveCause !== null)) return null;
+  if (operation === 'simulation') return 'Would run when power is available';
+  return operation === 'running' ? `${labels.activeChipLabel} now` : formatOnAvailablePower(labels.activeChipLabel);
+};
+
 const resolveHeroScheduleHeadline = (
   input: ObjectivePayloadReady,
   schedule: DeadlinePlanSchedule,
@@ -384,6 +398,9 @@ const resolveHeroScheduleHeadline = (
   const firstChargingHour = fallbackStartAtMs !== undefined
     && (pricedStart === undefined || fallbackStartAtMs < pricedStart.startsAtMs)
     ? { startsAtMs: fallbackStartAtMs } : pricedStart;
+  if (firstChargingHour && firstChargingHour.startsAtMs > nowMs && usesAvailablePowerNow(activePlan.latest, nowMs)) {
+    return { headline: resolveAvailablePowerHeadline(labels, tone, liveCause, operation), headlineReason: null };
+  }
   return {
     headline: resolveHeroHeadline(
       labels, firstChargingHour, nowMs, tone, liveCause, operation,
