@@ -110,13 +110,21 @@ type GoalSubmission = GoalDevice & {
   intent: 'fresh' | 'submit' | 'deadline';
 };
 
+/** A schedule states every permission, so its goal holds exactly those. Other commands keep standing grants. */
+function resolveDeadlinePermissions(
+  { rescue, scheduleSource }: DeferredObjectiveSettingsEntry, standing: DeferredObjectiveRescuePermissions | undefined,
+): DeferredObjectiveRescuePermissions | undefined {
+  if (scheduleSource !== undefined) return rescue;
+  return rescue ? applyTaskPermissionChanges(standing, rescue) : standing;
+}
+
 /** Deadline commands change only supplied grants and retain the standing choices of a continuing goal. */
 function resolveSubmission(
   { intent, entry }: GoalSubmission, previous: StoredObjectiveEntry | undefined,
   standing: DeferredObjectiveRescuePermissions | undefined,
 ): DeferredObjectiveSettingsEntry {
   if (intent !== 'deadline') return entry;
-  const rescue = entry.rescue ? applyTaskPermissionChanges(standing, entry.rescue) : standing;
+  const rescue = resolveDeadlinePermissions(entry, standing);
   const goal = rescue ? { ...entry, rescue } : entry;
   // Keep the run that already delivered energy when a Flow adjusts its target.
   if (goal.kind === 'energy' && previous?.kind === 'energy' && goal.deadlineAtMs === previous.deadlineAtMs

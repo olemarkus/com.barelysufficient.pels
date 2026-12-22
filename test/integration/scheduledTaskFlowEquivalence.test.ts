@@ -205,6 +205,10 @@ describe('scheduled task and Flow command equivalence', () => {
     for (const hasTask of [false, true]) {
       it.each(permissionProfiles)(`${task.kind}, ${hasTask ? 'open task' : 'no task'}: $name`, async ({ flags, standing }) => {
         const existing = hasTask ? { ...taskEntry(task.kind), rescue: standing } : undefined;
+        // A schedule states every permission. A Flow deadline card states none, so it keeps the task's own.
+        const enabledFlags = Object.entries(flags).filter(([, enabled]) => enabled);
+        const scheduledRescue = enabledFlags.length === 0
+          ? undefined : Object.fromEntries(enabledFlags.map(([permission]) => [permission, 'always']));
         const scheduled = fixture(task.kind, existing);
         const flow = fixture(task.kind, existing);
         const schedule = scheduleFor({
@@ -220,7 +224,7 @@ describe('scheduled task and Flow command equivalence', () => {
         expect(flowEntry).toBeDefined();
         const scheduledEntry = readStoredObjective(scheduled.settings, DEVICE_ID);
         expect(normalizeDeferredObjectiveSettingsEntry(scheduledEntry)).toEqual({
-          ...normalizeDeferredObjectiveSettingsEntry(flowEntry), scheduleSource: { id: schedule.id, name: schedule.name },
+          ...normalizeDeferredObjectiveSettingsEntry(flowEntry), rescue: scheduledRescue, scheduleSource: { id: schedule.id, name: schedule.name },
         });
         expect(flowEntry?.deadlineAtMs).toBe(DEADLINE_MS);
         for (const permission of ['exemptFromBudget', 'limitLowerPriorityDevices', 'pauseLowerPriorityDevices'] as const) {
@@ -235,7 +239,7 @@ describe('scheduled task and Flow command equivalence', () => {
           DEVICE_ID, OCCURRENCE_MS + 10_000, 'replaced', expect.any(Object), expect.any(Object),
         );
         expect(scheduled.upsert).toHaveBeenCalledOnce();
-        expect(scheduled.markPending.mock.calls[0]?.[0].rescue).toEqual(flowEntry?.rescue);
+        expect(scheduled.markPending.mock.calls[0]?.[0].rescue).toEqual(scheduledRescue);
         expect(scheduled.receipts.get(schedule.id)?.lastResult).toBe('Smart task created.');
         expect(scheduled.service.read().entries[0]?.lastResult).toBe('Smart task created.');
         const writes = scheduled.upsert.mock.calls.length;
@@ -278,7 +282,7 @@ describe('scheduled task and Flow command equivalence', () => {
     expect(normalizeDeferredObjectiveSettingsEntry(readStoredObjective(scheduled.settings, DEVICE_ID))).toEqual({
       enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DEADLINE_MS,
       ...(expected === undefined ? {} : { departureMode: expected }),
-      rescue: { exemptFromBudget: 'always', pauseLowerPriorityDevices: 'at_risk' },
+      rescue: { exemptFromBudget: 'always' },
       scheduleSource: { id: schedule.id, name: schedule.name },
     });
   });
