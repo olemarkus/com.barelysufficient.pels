@@ -80,7 +80,7 @@ end-to-end, including charger pause/resume actuation:
 - Horizon planner (`lib/objectives/deferredObjectives/horizonPlanner.ts`) selecting budget-friendly
   hours before the deadline, price-gated.
 - Task evaluation (`lib/objectives/deferredObjectives/taskEvaluationCoordinator.ts`) producing
-  `DeferredObjectiveDiagnostic` per cycle (`diagnosticsBridge.ts` is now only its reporting facade).
+  `DeferredObjectiveDiagnostic` per cycle.
 - Active-plan recorder (`lib/objectives/deferredObjectives/activePlanRecorder.ts`) persisting current
   allocation with revision triggers (`flow_card`, `prices_arrived`, `objective_changed`,
   `prices_revised`, `rate_refined`).

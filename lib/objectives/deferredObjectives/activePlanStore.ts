@@ -23,11 +23,18 @@ import { normalizeError } from '../../utils/errorUtils';
 import { readDeviceAuthority } from './activePlanAuthority';
 import { publicDevicePlan, type DevicePlanAuthority, type RecordedDevicePlans,
   type RecordedDevicePlan } from './deviceCommitment';
-import type { ActivePlanPersistDeps } from './activePlanRevisionBuild';
+import type { DeferredObjectivePlanRevisionEvent } from './planRevisionBus';
 import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
   normalizeDeferredObjectiveActivePlans,
 } from './activePlanSettings';
+
+/** The recorder's load/save seam, and where a written revision is announced. */
+export type ActivePlanPersistDeps = {
+  load: () => RecordedDevicePlans | null;
+  save: (plans: RecordedDevicePlans) => void;
+  onRevisionWritten?: (event: DeferredObjectivePlanRevisionEvent) => void;
+};
 
 const storeLogger = getLogger('deferred-objectives/active-plan-store');
 

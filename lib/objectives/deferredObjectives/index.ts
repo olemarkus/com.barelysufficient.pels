@@ -1,6 +1,6 @@
 export { planDeferredObjectiveHorizon } from './horizonPlanner';
 export { plannedDurationHours } from './plannedDuration';
-export { buildDeferredObjectiveDiagnostics } from './diagnosticsBridge';
+export { buildDeferredObjectiveDiagnostics } from './taskEvaluationCoordinator';
 export { createDeferredObjectivePlanRevisionBus } from './planRevisionBus';
 export type {
   DeferredObjectivePlanRevisionBus,
@@ -66,10 +66,8 @@ export {
   ELIGIBILITY_ABANDON_GRACE_MS,
   TaskAllocationRoster,
 } from './taskAllocationRoster';
-export type {
-  DeferredObjectiveDiagnostic,
-  TaskEvaluationSource,
-} from './diagnosticsBridge';
+export type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
+export type { TaskEvaluationSource } from './taskEvaluationCoordinator';
 export type {
   DeferredObjectiveRescueMode,
   DeferredObjectiveRescuePermissions,

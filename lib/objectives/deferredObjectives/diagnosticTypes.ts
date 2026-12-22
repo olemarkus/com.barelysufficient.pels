@@ -190,7 +190,7 @@ export type DeferredObjectiveDiagnostic = ActivePlanObservation & {
   // The live step ladder was unavailable this cycle and the diagnostic was served
   // from the frozen committed plan instead of degrading to `unknown` (a
   // flow-registered stepped profile does not survive an app restart until the
-  // Flow re-fires; SDK reads transiently fail — see `diagnosticsBridge`). Pure
+  // Flow re-fires; SDK reads transiently fail — see `frozenDiagnostic.ts`). Pure
   // log-visibility flag: admission and every other consumer treat the diagnostic
   // identically; `expectedStepId` is null while it is set.
   liveStepsUnavailable?: true;

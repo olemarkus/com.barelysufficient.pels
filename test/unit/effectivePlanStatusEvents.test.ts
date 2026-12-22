@@ -5,7 +5,7 @@ import type {
 import {
   effectivePlanStatusOf, publishOverlayOnlyStatusChange,
 } from '../../lib/objectives/deferredObjectives/effectivePlanStatusEvents';
-import { resolvePublicRevisionWrittenEvent } from '../../lib/objectives/deferredObjectives/activePlanRevisionBuild';
+import { resolvePublicRevisionWrittenEvent } from '../../lib/objectives/deferredObjectives/effectivePlanStatusEvents';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { partialDouble } from '../helpers/partialDouble';

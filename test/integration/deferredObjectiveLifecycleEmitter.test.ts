@@ -19,7 +19,7 @@ import {
   DeferredObjectiveLifecycleEmitter,
   type DeferredObjectiveLifecycleEmitterDeps,
 } from '../../lib/objectives/deferredObjectives/lifecycleEmitter';
-import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
+import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import type { DeferredObjectiveRoster } from '../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/src/deferredObjectiveActivePlans';

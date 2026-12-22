@@ -46,7 +46,7 @@ import {
   applyDeferredAdmissionToInput,
   applyDeferredObjectiveAdmission,
 } from '../../lib/objectives/deferredObjectives/admission';
-import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
+import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import type {
   DeferredObjective,
   DeferredObjectiveHorizonBucket,

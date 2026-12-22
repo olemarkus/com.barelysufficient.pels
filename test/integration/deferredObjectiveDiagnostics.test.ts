@@ -23,7 +23,7 @@ import {
   resolveDeferredObjectiveDeadline,
 } from '../../lib/objectives/deferredObjectives';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
-import { reportTaskCompletionDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
+import { reportTaskCompletionDiagnostic } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import type { CombinedPriceEntry, CombinedPricesV2 } from '../../lib/price/priceTypes';
 import type {
@@ -33,7 +33,7 @@ import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferre
 import {
   emitDeferredObjectiveDiagnostics,
   type DeferredObjectiveAnnounce,
-} from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
+} from '../../lib/objectives/deferredObjectives/diagnosticAnnounce';
 import { DeferredObjectivePlanHistoryRecorder } from '../../lib/objectives/deferredObjectives/planHistory';
 import type { DailyBudgetDayPayload, DailyBudgetUiPayload } from '../../lib/dailyBudget/dailyBudgetTypes';
 import type { PowerTrackerState } from '../../lib/power/tracker';

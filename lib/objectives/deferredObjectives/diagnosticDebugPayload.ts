@@ -1,7 +1,7 @@
 import { budgetExemptActive, plannedTaskPlan } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
 import { resolvedTrajectoryStatus } from './diagnosticTypes';
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
+import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 
 const claimFields = (
   horizonPlan: DeferredObjectiveHorizonPlan | undefined,

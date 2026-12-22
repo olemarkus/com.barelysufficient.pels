@@ -8,7 +8,7 @@ import {
   HOURS_REMAINING_LATCH_VERSION,
   type PersistedHoursRemainingLatch,
 } from '../../lib/objectives/deferredObjectives/hoursRemainingCrossings';
-import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
+import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 
 const HOUR_MS = 60 * 60 * 1000;
 

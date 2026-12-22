@@ -6,7 +6,7 @@ import {
   buildDeferredObjectiveDiagnostics,
   type TaskEvaluationSnapshot,
   type TaskEvaluationReaders,
-} from '../../lib/objectives/deferredObjectives/diagnosticsBridge';
+} from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput, type ObjectiveDeviceSource } from '../../lib/objectives/types';

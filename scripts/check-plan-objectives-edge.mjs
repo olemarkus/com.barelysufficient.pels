@@ -59,7 +59,7 @@ const taskCoreNames = [
   'taskEvaluation', 'taskDeliveryState', 'taskCompletion', 'admission', 'priorityAllocation', 'horizonPlanner', 'contentionOverlay', 'replanReason',
 ];
 const forbiddenTaskReportingTargets = [
-  'diagnosticTypes', 'diagnosticsBridge', 'diagnosticFields', 'freshDiagnostic',
+  'diagnosticTypes', 'diagnosticFields', 'freshDiagnostic',
   'frozenDiagnostic', 'completionDiagnostic', 'deliveryEvidence',
 ].map((name) => path.join(taskCoreDir, name));
 forbiddenTaskReportingTargets.push(path.join(rootDir, 'packages', 'contracts', 'src', 'taskDelivery'));

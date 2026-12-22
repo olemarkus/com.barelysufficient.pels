@@ -1,7 +1,5 @@
-import type {
-  ActivePlanFlowCardSeed,
-  DeferredObjectiveActivePlanRecorder,
-} from './activePlanRecorder';
+import type { DeferredObjectiveActivePlanRecorder } from './activePlanRecorder';
+import type { ActivePlanFlowCardSeed } from './activePlanRevisionBuild';
 import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { TaskEvaluation } from './taskEvaluation';

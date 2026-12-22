@@ -1,4 +1,4 @@
-import type { DeferredObjectiveDiagnostic } from './diagnosticsBridge';
+import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectiveHoursRemainingBus } from './hoursRemainingBus';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';

@@ -282,6 +282,14 @@ export const orderTasksForEvaluation = (
   );
 };
 
+/** Reporting consumes task results; operational decisions were already established. */
+export const buildDeferredObjectiveDiagnostics = (
+  snapshot: TaskEvaluationSnapshot,
+  readers: TaskEvaluationReaders,
+  lane: TaskEvaluationTurn,
+): DeferredObjectiveDiagnostic[] => buildDeferredObjectiveTaskResults(snapshot, readers, lane)
+  .map((result) => result.diagnostic);
+
 export function buildDeferredObjectiveTaskResults(
   snapshot: TaskEvaluationSnapshot,
   readers: TaskEvaluationReaders,

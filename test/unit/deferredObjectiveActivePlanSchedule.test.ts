@@ -5,7 +5,7 @@ import {
   shouldFireNotification,
 } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
 import { partialDouble } from '../helpers/partialDouble';
-import { hasMetadataDriftedWithinSchedule } from '../../lib/objectives/deferredObjectives/activePlanRevisionBuild';
+import { hasMetadataDriftedWithinSchedule } from '../../lib/objectives/deferredObjectives/activePlanRevisionTriggers';
 
 const HOUR_MS = 60 * 60 * 1000;
 // Anchor the hour constants on real hour boundaries so the partition keys

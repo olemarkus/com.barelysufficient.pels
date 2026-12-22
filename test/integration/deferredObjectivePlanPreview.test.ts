@@ -28,7 +28,7 @@ import {
   resolveProjectedFinishAtMs,
 } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
 import { buildDeferredObjectivePolicyWindowPrices } from '../../lib/objectives/deferredObjectives/policyHorizon';
-import type { ActivePlanPersistDeps } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
+import type { ActivePlanPersistDeps } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import type { DeferredObjectiveRoster } from '../../packages/contracts/src/deferredObjectiveSettings';
 import type { DailyBudgetDayPayload, DailyBudgetUiPayload } from '../../lib/dailyBudget/dailyBudgetTypes';
 import type { ScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';

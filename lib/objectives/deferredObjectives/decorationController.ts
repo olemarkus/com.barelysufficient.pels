@@ -27,7 +27,7 @@ import {
   buildDeferredObjectiveTaskResults,
   type TaskEvaluationReport,
   type TaskEvaluationSource,
-} from './diagnosticsBridge';
+} from './taskEvaluationCoordinator';
 import type { TaskEvaluation } from './taskEvaluation';
 import { buildSmartTaskCycleRecord, type SmartTaskCycleRecord } from './smartTaskCycleRecord';
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
