@@ -7,6 +7,7 @@ import { captureLogger } from '../utils/loggerCapture';
 import { httpResponse } from '../helpers/httpResponse';
 import { stubHttpRequest } from '../helpers/httpRequestStub';
 import { defineRoutes, type ApiContext } from '../../setup/api/defineRoutes';
+import { listRecentRuntimeSpans, startRuntimeSpan } from '../../lib/utils/runtimeTrace';
 
 const resolveSmapsSummaryMock = vi.fn();
 const MB = 1024 * 1024;
@@ -274,8 +275,9 @@ describe('Homey resource warning perf logging', () => {
     const capture = captureLogger('info', []);
     const stop = startListeners();
     const handler = defineRoutes({ homey_energy_meters: (_ctx: ApiContext) => Promise.resolve([]) }).homey_energy_meters;
+    const ctx = { homey: mockHomeyInstance as unknown as ApiContext['homey'] };
     try {
-      const request = handler({ homey: mockHomeyInstance as unknown as ApiContext['homey'] });
+      const request = handler(ctx);
       mockHomeyInstance.emit('cpuwarn', { count: 1, limit: 12 });
       expect(capture.findEvent('homey_resource_warning_first')).toMatchObject({
         settingsApi: { active: [{ name: 'settings_api:homey_energy_meters', runningMs: 0 }], recent: [] },
@@ -296,6 +298,11 @@ describe('Homey resource warning perf logging', () => {
       vi.advanceTimersByTime(30_001);
       mockHomeyInstance.emit('cpuwarn', { count: 1, limit: 12 });
       expect(capture.findEvents('homey_resource_warning_first').at(-1)).not.toHaveProperty('settingsApi');
+
+      startRuntimeSpan('background_probe')();
+      vi.advanceTimersByTime(1);
+      await Promise.all(Array.from({ length: 17 }, () => handler(ctx)));
+      expect(listRecentRuntimeSpans()).toContainEqual(expect.objectContaining({ name: 'background_probe' }));
     } finally {
       stop?.();
       capture.restore();
