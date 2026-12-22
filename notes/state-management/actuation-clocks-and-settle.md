@@ -117,10 +117,12 @@ and the binary path for a turn-off, ask `ControlContestRecord.reassertHoldUntilM
 over when the plan asks for another value, or when the device keeps the value for the longest wait.
 The plan's decision stands throughout; only the re-send waits.
 
-A turn-on has one back-off, and it is not this one. A start the device undoes within
-`CONTRADICTED_TURN_ON_WINDOW_MS` arms the planner's failed-start back-off
-(`lib/plan/admission/binaryCommandReachability.ts`: 5, 10, then every 15 minutes), which keeps the
-device out of the plan's restores until it ends; any other turn-on is paced by the restore cooldown.
+A turn-on has one back-off, and it is not this one. A confirmed start the device then reports
+off again, with no PELS command in between, arms the planner's failed-start back-off
+(`lib/plan/admission/binaryCommandReachability.ts`: 5, 10, then every 15 minutes; the count starts
+over once the device keeps the start for 15 minutes), which keeps the device out of the plan's
+restores until it ends. That covers a device that rejects the start and an outside off on a device
+without "Leave off until turned on again" alike. Any other turn-on is paced by the restore cooldown.
 The plan therefore asks for a turn-on only when it means to send one, and the binary path does not
 check the contest hold for it. It still reports the send, so a device that keeps undoing turn-ons
 is still counted as contested.

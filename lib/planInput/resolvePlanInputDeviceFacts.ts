@@ -285,7 +285,10 @@ export const resolvePlanInputDeviceFacts = (
     : false;
 
   const physicallyCommandable = canCommandPhysicalDevice(device);
-  const commandability = resolvePlanCommandability(source, device, options, physicallyCommandable);
+  const externalOffHoldActive = source.isExternalOffHoldActive(device.id, device);
+  const commandability = resolvePlanCommandability(
+    source, device, options, physicallyCommandable, externalOffHoldActive,
+  );
   const commandabilityReason = commandability.reason !== 'none'
     ? commandability.reason
     : resolvePlanCommandabilityReason(device);
@@ -304,7 +307,6 @@ export const resolvePlanInputDeviceFacts = (
   const { control, startPolicyInForce, budgetExempt } = resolvePlanControlPolicy(
     source, device, capacityControlEnabled, lastResort !== undefined, startPolicy,
   );
-  const externalOffHoldActive = source.isExternalOffHoldActive(device.id, device);
   const learnedPhases = source.getLearnedPhaseFootprint(device.id);
   const hasStandingDemand = !isEvDevice(device);
   const { surplusOnly, surplusTracking } = lastResort ? { surplusOnly: false, surplusTracking: false }

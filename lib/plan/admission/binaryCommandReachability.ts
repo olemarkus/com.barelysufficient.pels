@@ -1,7 +1,6 @@
-import {
-  CONTRADICTED_TURN_ON_WINDOW_MS,
-  type BinaryCommandLifecycleEvent,
-  type BinaryCommandLifecycleListener,
+import type {
+  BinaryCommandLifecycleEvent,
+  BinaryCommandLifecycleListener,
 } from '../../observer/pendingBinaryCommands';
 import { getLogger } from '../../logging/logger';
 
@@ -10,17 +9,20 @@ const logger = getLogger('plan/binary-command-reachability');
 /**
  * Why the last command failed. `refused`: the device answered the write with
  * a no (the dispatch lane). `unanswered`: the command timed out. `reverted`: the
- * device took a start and switched itself off again at once.
+ * device took a start and then went off again, whether it rejected the start or
+ * something switched it off later.
  */
 type FailureCause = 'refused' | 'unanswered' | 'reverted';
 
 const minutes = (values: readonly number[]): readonly number[] => values.map((value) => value * 60 * 1000);
 
 /**
- * The wait before each retry, by cause; the last entry repeats. A start the
- * device undid is tried again sooner (5, 10, then every 15 minutes): it showed
+ * The wait before each retry, by cause; the last entry repeats. A start that did
+ * not stick is tried again sooner (5, 10, then every 15 minutes): it showed
  * the device is reachable and takes the write, and its wait is the planner's
  * own restore pace held a little longer, not a wait for a device to come back.
+ * This is the one wait before PELS sends a device a turn-on again after it went
+ * off; the executor does not hold a turn-on (`lib/executor/binaryControlShared.ts`).
  */
 const RETRY_DELAYS_MS: Record<FailureCause, readonly number[]> = {
   refused: minutes([15, 30, 60]),
@@ -33,6 +35,11 @@ const RETRY_DELAYS_MS: Record<FailureCause, readonly number[]> = {
  * wait can cost a whole charging hour.
  */
 const CONNECTED_CHARGER_RETRY_DELAY_MS = 15 * 60 * 1000;
+/**
+ * A start the device has kept this long has stuck: the failure count starts
+ * over, so the next OFF waits the first step of the ladder again.
+ */
+export const TURN_ON_KEPT_MS = 15 * 60 * 1000;
 
 const CAUSE_BY_LANE = { dispatch: 'refused', sweep: 'unanswered', revert: 'reverted' } as const;
 
@@ -63,9 +70,8 @@ type ReachabilityState = {
   cause?: FailureCause;
   /**
    * A start confirmed after earlier failures. The count is kept until the
-   * device has stayed on past {@link CONTRADICTED_TURN_ON_WINDOW_MS}, so a
-   * device that switches itself off right after each start backs off longer
-   * each time.
+   * device has stayed on for {@link TURN_ON_KEPT_MS}, so a device that goes off
+   * again soon after each start backs off longer each time.
    */
   confirmedAtMs?: number;
 };
@@ -131,11 +137,21 @@ const keptAfterConfirmedStart = (
   };
 };
 
-/** The device is on after a confirmed start, but not yet past the window in which it can undo it. */
+/** The device is on after a confirmed start, but has not yet kept it for {@link TURN_ON_KEPT_MS}. */
 const isStartSettling = (current: ReachabilityState, observedOn: boolean): boolean => (
   observedOn && current.confirmedAtMs !== undefined
-  && Date.now() < current.confirmedAtMs + CONTRADICTED_TURN_ON_WINDOW_MS
+  && Date.now() < current.confirmedAtMs + TURN_ON_KEPT_MS
 );
+
+/** The failures counted before this one: none once the last confirmed start was kept long enough. */
+const priorFailureCount = (
+  current: ReachabilityState | undefined, event: BinaryCommandLifecycleEvent,
+): number => {
+  if (current?.desired !== event.desired) return 0;
+  const keptStart = current.confirmedAtMs !== undefined
+    && (event.settledAtMs ?? Date.now()) - current.confirmedAtMs >= TURN_ON_KEPT_MS;
+  return keptStart ? 0 : current.failures;
+};
 
 const releasesBackoff = (
   current: ReachabilityState,
@@ -178,7 +194,7 @@ export function createBinaryCommandReachability(
     // relief on its way, so the capacity shortfall never opens.
     if (!event.desired && !(lane === 'dispatch' && event.refused === true)) return false;
     const current = stateByDevice.get(event.deviceId);
-    const priorFailures = current?.desired === event.desired ? current.failures : 0;
+    const priorFailures = priorFailureCount(current, event);
     const cause = CAUSE_BY_LANE[lane];
     const ladder = RETRY_DELAYS_MS[cause];
     const failures = Math.min(priorFailures + 1, ladder.length);
@@ -299,8 +315,8 @@ export function createBinaryCommandReachability(
       onTimedOut: (event) => {
         recordFailure(event, 'sweep');
       },
-      // A start the device took and then undid at once (the observer's
-      // `CONTRADICTED_TURN_ON_WINDOW_MS`) did not take: it backs off on the
+      // A start the device took and then went off again, at once or later, with
+      // no PELS command in between, did not stick: it backs off on the
       // `reverted` ladder. Raised by the same settle sweep as `onTimedOut`, so
       // it asks for no rebuild either.
       onTurnOnReverted: (event) => {

@@ -31,10 +31,10 @@
  * OFF remains attributable briefly so duplicate/reordered observations cannot
  * be mistaken for a user action. The device's own ON report can confirm a
  * PELS turn-ON before the write returns, and the device can then report OFF
- * within seconds (`CONTRADICTED_TURN_ON_WINDOW_MS`). That OFF is PELS's
- * restore not taking: it stays PELS's own once, and PELS restores again. An
- * OFF inside the window of that retry is respected as an outside OFF, so a
- * Flow or person that keeps the device off still gets its hold.
+ * within seconds (`CONTRADICTED_TURN_ON_WINDOW_MS`, 30 s). That OFF is the
+ * device rejecting the turn-ON: it stays PELS's own after every turn-ON, never
+ * starts a hold, and PELS tries again on its failed-start back-off. Only an
+ * OFF after that window is an outside OFF.
  *
  * PLAN-INDEPENDENT. A genuine outside OFF starts the hold regardless of whether
  * the current plan says keep, shed, or inactive, and regardless of availability,
