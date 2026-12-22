@@ -80,6 +80,19 @@ export type BinaryCommandLifecycleListener = {
   onTurnOnReverted?: (event: BinaryCommandLifecycleEvent) => void;
 };
 
+/** A PELS turn-ON the device's own report confirmed, watched for the device undoing it. */
+type ConfirmedTurnOn = {
+  /** The device report that confirmed the turn-ON. */
+  confirmedAtMs: number;
+  /** An OFF before this undoes the turn-ON ({@link CONTRADICTED_TURN_ON_WINDOW_MS}). */
+  windowEndsAtMs: number;
+  binarySwitchGeneration?: number;
+  /** This turn-ON was PELS's retry after an undone one. */
+  retry: boolean;
+  /** The device reported OFF inside the window. */
+  contradicted: boolean;
+};
+
 /**
  * Observer-owned facade over the pending-binary-command map. The backing
  * `Record` is supplied by the engine at construction; it is the only SHARED
@@ -155,13 +168,7 @@ export class PendingBinaryCommandStore {
    * is dropped when the device is next observed ON, or when PELS records
    * another command.
    */
-  private readonly recentConfirmedOnByDevice = new Map<string, {
-    confirmedAtMs: number;
-    windowEndsAtMs: number;
-    binarySwitchGeneration?: number;
-    retry: boolean;
-    contradicted: boolean;
-  }>();
+  private readonly recentConfirmedOnByDevice = new Map<string, ConfirmedTurnOn>();
 
   /** Devices whose recorded turn-ON is PELS's one retry after a contradicted ON. */
   private readonly retryingTurnOnByDevice = new Map<string, number | undefined>();
@@ -336,7 +343,7 @@ export class PendingBinaryCommandStore {
    */
   private reportRevertedTurnOn(
     live: PendingBinaryLiveDevice,
-    confirmedOn: { confirmedAtMs: number; binarySwitchGeneration?: number; retry: boolean },
+    confirmedOn: ConfirmedTurnOn,
     revertedAtMs: number,
   ): void {
     emitPendingCommandDebug({
