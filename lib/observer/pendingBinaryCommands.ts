@@ -295,8 +295,10 @@ export class PendingBinaryCommandStore {
 
   /**
    * Report each OFF the device shows after a confirmed turn-ON once, and watch
-   * for the next one after the device is observed ON again. A device whose
-   * switch was re-bound is forgotten. Run by the settle sweep, which owns the
+   * for the next one after the device is observed ON again. A charger confirmed
+   * on its charging activity reports only an OFF inside the window: it stops
+   * charging later for reasons of its own. A device whose switch was re-bound
+   * is forgotten. Run by the settle sweep, which owns the
    * store's lifecycle bookkeeping.
    */
   reconcileConfirmedTurnOns(liveById: ReadonlyMap<string, PendingBinaryLiveDevice>): void {
@@ -314,7 +316,8 @@ export class PendingBinaryCommandStore {
         if (confirmedOn.offReportedAtMs !== undefined && observedAtMs > confirmedOn.offReportedAtMs) {
           delete confirmedOn.offReportedAtMs;
         }
-      } else if (confirmedOn.offReportedAtMs === undefined) {
+      } else if (confirmedOn.offReportedAtMs === undefined
+        && (observedAtMs < confirmedOn.windowEndsAtMs || live.confirmsOnActivity !== true)) {
         confirmedOn.offReportedAtMs = observedAtMs;
         this.reportRevertedTurnOn(live, confirmedOn, observedAtMs);
       }

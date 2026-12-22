@@ -48,6 +48,12 @@ export type PendingBinaryLiveDevice = {
   id: string;
   name: string;
   binarySwitchGeneration?: number;
+  /**
+   * Confirmation reads a charging-activity capability, not the switch PELS
+   * writes. A charger stops charging for reasons of its own (a full car, the
+   * car's schedule), so a later OFF there is not an outside OFF.
+   */
+  confirmsOnActivity?: true;
   binaryCommandConfirmation:
     | { state: 'unavailable' }
     | {

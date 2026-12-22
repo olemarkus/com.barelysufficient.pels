@@ -169,6 +169,34 @@ describe('binary command reachability', () => {
     vi.useRealTimers();
   });
 
+  it('forgets the count of a watched start once PELS turns the device off itself', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability } = buildReachability();
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: 0 });
+    vi.setSystemTime(5 * 60_000);
+    reachability.lifecycle.onDispatchAccepted?.({
+      deviceId: 'heater', desired: true, startedAtMs: Date.now(), confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+    });
+    reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
+    vi.setSystemTime(8 * 60_000);
+    reachability.lifecycle.onDispatchAccepted?.({
+      deviceId: 'heater', desired: false, startedAtMs: Date.now(), confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+    });
+    vi.setSystemTime(60 * 60_000);
+    reachability.lifecycle.onDispatchAccepted?.({
+      deviceId: 'heater', desired: true, startedAtMs: Date.now(), confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+    });
+    reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
+    vi.setSystemTime(61 * 60_000);
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
+    // The first step of the ladder again, not the second.
+    vi.setSystemTime(66 * 60_000);
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+      .toEqual({ commandableNow: true, reason: 'none' });
+    vi.useRealTimers();
+  });
+
   it('backs off 5 minutes for an OFF long after a first, clean start', () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);
