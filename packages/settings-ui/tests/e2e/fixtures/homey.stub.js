@@ -1204,7 +1204,25 @@
     };
   };
 
-  const resolveFixturePlan = (plan) => {
+  // Stands in for the planner's `resolveCapacityPeriodProjection`
+  // (lib/plan/capacityPeriodProjection.ts) so a fixture meta needs only the raw
+  // figures; a spec that sets `capacityPeriodProjection` itself keeps its value.
+  const withCapacityPeriodProjection = (meta) => {
+    if (!meta || typeof meta !== 'object' || meta.capacityPeriodProjection) return meta;
+    if (meta.capacitySoftLimitKw === null || meta.capacityPeriodCoverageComplete !== true) {
+      return { ...meta, capacityPeriodProjection: { kind: 'none' } };
+    }
+    const basis = meta.withControlOn ?? { usedKWh: meta.usedKWh, drawKw: meta.totalKw };
+    const projectedKWh = Math.max(0, basis.usedKWh + (Math.max(0, basis.drawKw) * meta.minutesRemaining) / 60);
+    const hardCapKWh = (meta.hardCapLimitKw * meta.capacityPeriodMinutes) / 60;
+    return {
+      ...meta,
+      capacityPeriodProjection: { kind: 'projected', projectedKWh, overHardCap: projectedKWh > hardCapKWh },
+    };
+  };
+
+  const resolveFixturePlan = (rawPlan) => {
+    const plan = rawPlan?.meta ? { ...rawPlan, meta: withCapacityPeriodProjection(rawPlan.meta) } : rawPlan;
     if (!plan?.devices) return plan;
     return { ...plan, devices: plan.devices.map((device) => ({
       id: device.id, name: device.name, controllable: device.controllable ?? true,
