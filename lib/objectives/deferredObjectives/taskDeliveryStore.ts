@@ -34,7 +34,8 @@ const readCheckpoint = (raw: unknown, key: string): TaskDeliveryCheckpoint | und
   if (observed !== undefined && !isObservedTarget(observed)) return undefined;
   const preparation = normalizeDeferredObjectivePreparationOrigin(raw.preparation) ?? undefined;
   if (raw.preparation !== undefined && preparation?.atMs !== deadlineAtMs) return undefined;
-  const state = { deviceId, deadlineAtMs, startedAtMs, observed, evidence, run, preparation };
+  const claimedPeriod = raw.claimedPeriod === true ? { claimedPeriod: true as const } : {};
+  const state = { deviceId, deadlineAtMs, startedAtMs, observed, evidence, run, preparation, ...claimedPeriod };
   return deliveryCheckpointKey(state) === key ? state : undefined;
 };
 

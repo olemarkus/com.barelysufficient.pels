@@ -87,7 +87,7 @@ The panel collapses itself when every revision came from a Flow card (the user a
 
 ## Power-Limit Control and Tasks
 
-While a task is active, a period outside its plotted plan can mean two different things: the task can finish without that period, or the task keeps the period even though the forecast left no room for energy there. A task keeps such a period when it is cheaper than the periods it plans to use, or when it cannot reach its target otherwise. It promises nothing for that period, but the device runs if power turns out to be available.
+While a task is active, a period outside its plotted plan can mean two different things: the task can finish without that period, or the task keeps the period even though the forecast left no room for energy there. A task keeps such a period when it is cheaper than the periods it plans to use, or when it cannot reach its target otherwise. Room heating also keeps its periods once it has started (see [Room heating keeps going](#room-heating-keeps-going)). The task promises nothing for that period, but the device runs if power turns out to be available.
 
 | Device setup | The task defers this period | The task keeps this period without planned energy | The task planned this period |
 | --- | --- | --- | --- |
@@ -98,9 +98,15 @@ In a period kept without planned energy the task does not limit or pause lower-p
 
 For EV charging, a common setup is to keep the charger managed by PELS but turn power-limit control off. This prevents ordinary run-when-power-is-available behavior when no active task controls the charger. An active task can still charge in a period it keeps without planned energy when power is available; turning power-limit control off does not restrict charging to only the periods shown in the plotted plan. A deferred period is different: PELS keeps the device off during that period.
 
+### Room heating keeps going
+
+A room loses heat when its heater stops, so a heating task with a target below 35 °C runs in one stretch. PELS still picks the cheapest periods to start in. Once heating has started, the task keeps the target until the ready-by time, also after the room has reached it. In periods without planned energy the heater uses only power that is actually free, and never limits or pauses other devices. When power is short, device priority decides which heater runs first.
+
+The task pauses only when a later planned period is at least 15 % cheaper and the planned periods that are left can still finish the job. Mode schedules with **Have devices ready by then** follow the same rule. Water heaters, with targets of 35 °C or more, heat in the cheapest periods and are held off between them.
+
 ### When the task is done
 
-A task is done at its ready-by time. Until then the task decides what the device does, also once it has reached its goal: it holds the device back in the periods it does not plan to use, and a mode change never sets a less demanding target than the task's, while a more demanding mode target still applies. If the device moves away from the target again, the task plans to top it up in its cheapest remaining periods. A device with a solar-surplus setting, such as **Run on solar surplus** or **Charge on solar surplus**, is not held back in those periods: it still runs on your solar surplus, never on grid electricity, and what it takes counts toward the task, which then plans less. A Flow's **Start temperature override for device** is the exception: while it lasts, the task leaves a temperature device alone, then carries on with the time left.
+A task is done at its ready-by time. Until then the task decides what the device does, also once it has reached its goal: it holds the device back in the periods it does not plan to use (room heating that has started keeps its target instead), and a mode change never sets a less demanding target than the task's, while a more demanding mode target still applies. If the device moves away from the target again, the task plans to top it up in its cheapest remaining periods. A device with a solar-surplus setting, such as **Run on solar surplus** or **Charge on solar surplus**, is not held back in those periods: it still runs on your solar surplus, never on grid electricity, and what it takes counts toward the task, which then plans less. A Flow's **Start temperature override for device** is the exception: while it lasts, the task leaves a temperature device alone, then carries on with the time left.
 
 For a charging task with a percentage target, PELS pauses the charger when the battery level is unknown or has reached the target, even when solar power is available. If the level is missing, the charger card explains how to confirm the car, check its reading in Homey, or send the level with the **Report battery level for charger** Flow card when no car is selected.
 
@@ -320,7 +326,7 @@ This is useful for rooms or water heaters where the exact ready time matters mor
 | --- | --- |
 | The task stays pending | Check that **Respond to prices** is on under **Price-aware devices** and that your price source has published a price for the current period. |
 | The EV task does not change charger current | Confirm the charger's **Control model** is **Automatic**, EV 1-phase or EV 3-phase. Check the control method selected for the charger: built-in device control, or a current-control Flow using **EV charger current (A)**. See [Configure an EV Charger](/ev-charger). |
-| The device starts in a period outside the plotted task plan | The task keeps that period without planned energy, because it is cheaper than the planned periods or the task cannot finish otherwise, and runs there when power is available. A deferred period is held off. With no active task controlling the device, **Power-limit control** on allows normal run-when-power-is-available behavior. |
+| The device starts in a period outside the plotted task plan | The task keeps that period without planned energy, because it is cheaper than the planned periods, the task cannot finish otherwise, or room heating has already started. It runs there when power is available. A deferred period is held off. With no active task controlling the device, **Power-limit control** on allows normal run-when-power-is-available behavior. |
 | The task cannot meet the target | Check target size, ready-by time, planning power/current, daily budget, and device priority. |
 | A completed task starts tracking again | This is expected if a fresh reading drops below the target before the ready-by time. |
 

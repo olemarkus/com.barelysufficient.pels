@@ -4,7 +4,8 @@ import { DEADLINE_RESERVE_MS } from './deadline';
 import { planningGoalKey, type DeviceAction, type DeviceAllocation } from './deviceCommitment';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
 import {
-  allocateGoalsOnDeviceHorizon, needsIndependentPlan, type StandaloneGoalAllocation,
+  allocateGoalsOnDeviceHorizon, needsIndependentPlan,
+  type JointDeviceHold, type StandaloneGoalAllocation,
 } from './jointAllocationHorizon';
 import type { JointDeviceAllocation, JointDeviceBooking } from './jointDeviceAllocation';
 import {
@@ -36,13 +37,14 @@ export type DeviceGoalPortfolio = {
 };
 
 type Allocated = Extract<JointDeviceAllocation, { kind: 'allocated' }>;
+type AllocatedGroup = {
+  kind: 'allocated';
+  allocation: DeviceAllocation;
+  goals: (Allocated['goals'][number] & { historyRunId?: string })[];
+};
 export type GroupedDevicePlan = Exclude<JointDeviceAllocation, Allocated>
   | { kind: 'unsupported'; reason: 'thermal_direction' }
-  | {
-    kind: 'allocated';
-    allocation: DeviceAllocation;
-    goals: (Allocated['goals'][number] & { historyRunId?: string })[];
-  };
+  | AllocatedGroup;
 
 const goalId = ({ task }: GroupedPlanningGoal) => task.objective.goalIdentity.id;
 
@@ -73,6 +75,7 @@ function independentPlan(
       reserveStartsAtMs: deadlineAtMs - DEADLINE_RESERVE_MS, remainingKWh: profileEnergy.energyNeededKWh, permissions,
     },
     plan,
+    heating: task.continuousHeating,
   };
 }
 
@@ -87,6 +90,22 @@ function physicalAction(
       : { kind: 'temperature', targetC: cooling ? -target.targetC : target.targetC },
     ...(authority.kind === 'ordinary' ? { permissions: NO_TASK_PERMISSIONS }
       : { sponsor: indices.get(authority.goal.goalId)!, permissions: authority.permissions }),
+  };
+}
+
+/** The device's one ledger. Each room-heating goal also counts the holds up to its own deadline. */
+function withHolds(plan: AllocatedGroup, holds: readonly JointDeviceHold[], goals: readonly GroupedPlanningGoal[]) {
+  if (holds.length === 0) return plan;
+  const actions = holds.map(({ targetC, ...span }): DeviceAction => ({
+    ...span, plannedKWh: 0, plannedAdmissionPowerKw: 0,
+    target: { kind: 'temperature', targetC }, permissions: NO_TASK_PERMISSIONS,
+  })).concat(plan.allocation.actions).sort((a, b) => a.startMs - b.startMs);
+  return {
+    ...plan, allocation: { ...plan.allocation, actions },
+    goals: plan.goals.map((goal) => {
+      const { deadlineAtMs } = goals.find((item) => goalId(item) === goal.goalId)!.task.objective;
+      return { ...goal, actionIndices: actions.flatMap(({ endMs }, index) => endMs <= deadlineAtMs ? [index] : []) };
+    }),
   };
 }
 
@@ -110,14 +129,14 @@ export function planGroupedDeviceGoals(portfolio: DeviceGoalPortfolio): GroupedD
   if (ordinary.reasonCode !== null) return { kind: 'unavailable' };
   const witnesses = goals.map((goal) => independentPlan(goal, portfolio, ordinary));
   if (!witnesses.every((item) => item !== undefined)) return { kind: 'unsupported', reason: 'mixed_goal_kinds' };
-  const result = allocateGoalsOnDeviceHorizon({
+  const { result, holds } = allocateGoalsOnDeviceHorizon({
     nowMs: horizonInputs.nowMs, steps, buckets: ordinary.buckets,
     objective: { deadlineAtMs, ...horizonRankReserves(first.task, false) },
     powerLimit: resolveDeferredObjectivePowerLimit(horizonInputs.powerLimits, horizonInputs.hasSolarProduction),
     commitment: commitment ? { kind: 'committed', hours: commitment } : { kind: 'uncommitted' },
   }, witnesses);
   if (result.kind !== 'allocated') return result;
-  return {
+  return withHolds({
     kind: 'allocated',
     allocation: {
       context, goals: goals.map(({ task }) => planningGoalKey(task.objective)), optimality: result.optimality,
@@ -127,5 +146,5 @@ export function planGroupedDeviceGoals(portfolio: DeviceGoalPortfolio): GroupedD
       const { historyRunId } = goals[indices.get(resultGoal.goalId)!]!;
       return historyRunId ? { ...resultGoal, historyRunId } : resultGoal;
     }),
-  };
+  }, holds, goals);
 }

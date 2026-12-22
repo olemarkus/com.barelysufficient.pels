@@ -1,6 +1,7 @@
 import type {
   DeferredObjectivePreparationOrigin, DeferredObjectiveRoster,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import { isRoomHeatingGoal, resolveContinuousHeating } from './continuousHeating';
 import { resolveObjectiveProfileSubject } from '../profileLadder';
 import type { ObjectiveDeviceInput } from '../types';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
@@ -177,7 +178,10 @@ function assessGoal(
   const { task: grant, progress: readyProgress, profileEnergy } = evidence;
   const { goalIdentity } = grant.objective;
   const ready: ReadyGoal = {
-    task: { ...task, ...grant, chargingContinuity: { kind: 'off' } },
+    task: {
+      ...task, ...grant, chargingContinuity: { kind: 'off' },
+      continuousHeating: resolveContinuousHeating(task, objective, readers),
+    },
     progress: readyProgress, profileEnergy, direction: readyProgress.progressDirection, historyRunId: run?.historyRunId,
     base,
   };
@@ -194,14 +198,19 @@ function assessGoal(
   };
 }
 
-function supportsAction(goal: ReadyGoalEvidence, action: DeviceAction): boolean {
+function coversAction(goal: ReadyGoalEvidence, action: DeviceAction): boolean {
   const { objective } = goal.task;
-  if (isTaskSatisfied(goal.progress.completion) || action.startMs < objective.goalIdentity.startsAtMs
+  if (action.startMs < objective.goalIdentity.startsAtMs
     || action.endMs > objective.deadlineAtMs) return false;
   if (objective.kind === 'energy') return action.target?.kind === 'energy';
   return objective.kind === 'temperature' && action.target?.kind === 'temperature'
     && action.target.targetC === objective.targetTemperatureC;
 }
+
+/** Keeping a room warm outlasts the goal's need for energy. */
+const supportsAction = (goal: ReadyGoalEvidence, action: DeviceAction): boolean => (
+  coversAction(goal, action) && (action.plannedKWh === 0 || !isTaskSatisfied(goal.progress.completion))
+);
 
 /** Never pool grants. The active revision already matched the complete canonical roster. */
 function canServe(action: DeviceAction, goals: readonly ReadyGoalEvidence[]): boolean {
@@ -217,10 +226,20 @@ function canServe(action: DeviceAction, goals: readonly ReadyGoalEvidence[]): bo
     && grants.pauseLowerPriority === permissions.pauseLowerPriority;
 }
 
-function servedGroupActions(allocation: DeviceAllocation, goals: readonly ReadyGoalEvidence[], nowMs: number) {
+function servedGroupActions(
+  device: ObjectiveDeviceInput, allocation: DeviceAllocation, goals: readonly ReadyGoalEvidence[], nowMs: number,
+) {
   const remaining = allocation.actions.filter((action) => action.endMs > nowMs);
-  const actions = remaining.filter((action) => canServe(action, goals));
-  return { actions, replan: remaining.length !== actions.length };
+  const actions = remaining.flatMap((action): DeviceAction[] => {
+    if (canServe(action, goals)) return [action];
+    // The room is at the target this energy was for: keep it warm until the replan.
+    const met = goals.some((goal) => isTaskSatisfied(goal.progress.completion)
+      && isRoomHeatingGoal(device, goal.task.objective) && coversAction(goal, action));
+    if (!met) return [];
+    const { stepId: _step, sponsor: _sponsor, ...span } = action;
+    return [{ ...span, plannedKWh: 0, plannedAdmissionPowerKw: 0, permissions: NO_TASK_PERMISSIONS }];
+  });
+  return { actions, replan: remaining.some((action) => !actions.includes(action)) };
 }
 
 /** Project the already accepted grouped work without allocating or using the representative goal's status. */
@@ -237,7 +256,8 @@ export function readServedGroupAllocation(
   if (!goals.every((goal) => goal !== undefined)) return undefined;
   const { authority } = commitment;
   const { context, goals: keys, optimality } = authority;
-  return { context, goals: keys, optimality, actions: servedGroupActions(authority, goals, snapshot.nowMs).actions };
+  return { context, goals: keys, optimality,
+    actions: servedGroupActions(device, authority, goals, snapshot.nowMs).actions };
 }
 
 function readCurrentAction(
@@ -262,8 +282,10 @@ export function groupedDeviceClaims(
       deviceId, objective.deadlineAtMs, objective.preparation, objective.goalIdentity,
     )
   ));
-  const bookings = suppressed ? [] : actionSegments(grouped.allocation).flatMap((span, index) => (
-    reservationsFromSegments(deviceId, [span], grouped.allocation!.actions[index]!.permissions!.budgetExempt)
+  const bookings = suppressed ? [] : grouped.allocation.actions.flatMap((action) => (
+    reservationsFromSegments(
+      deviceId, actionSegments({ ...grouped.allocation!, actions: [action] }), action.permissions!.budgetExempt,
+    )
   ));
   const user = grouped.goals.find(({ objective }) => !objective.preparation)?.objective;
   const governs = user?.goalIdentity && user.goalIdentity.startsAtMs <= nowMs && user.deadlineAtMs > nowMs;
@@ -333,7 +355,7 @@ export function evaluateGroupedTask(
   const selected = selectGroupPlan(task, goals, snapshot, readers, reservations, lane);
   if (selected.kind === 'waiting') return waiting(selected.reason);
   const { plan, fresh, pricedUntil } = selected;
-  const { actions, replan } = servedGroupActions(plan, goals, nowMs);
+  const { actions, replan } = servedGroupActions(device, plan, goals, nowMs);
   const allocation = { context, goals: plan.goals, actions, optimality: plan.optimality };
   const currentAction = lane === 'fresh' || lane === 'serve'
     ? readCurrentAction(actions, goals, nowMs) : undefined;

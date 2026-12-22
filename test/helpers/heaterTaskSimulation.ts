@@ -1,4 +1,9 @@
+import type { TaskDeliveryFacts } from '../../lib/objectives/deferredObjectives/deliveryEvidence';
+import type { RecordedDevicePlans } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import { readDiagnosticPlan } from './taskDiagnosticFixture';
+import {
+  TaskDeliveryTracker, type TaskDeliveryCheckpoint,
+} from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
@@ -16,8 +21,12 @@ const HOUR_MS = 60 * MINUTE_MS;
 const STEP_MINUTES = 1;
 const BASE_MS = Date.UTC(2026, 0, 1);
 const DEVICE_ID = 'water-heater';
-const TARGET_C = 65;
+const TANK_TARGET_C = 65;
 const KWH_PER_DEGREE = 1.5;
+const DELIVERY_FACTS: TaskDeliveryFacts = {
+  obligation: 'claimed', control: { kind: 'permitted' }, observation: { kind: 'unavailable' },
+  progress: { kind: 'unavailable' }, deviceConstraint: { kind: 'none' }, schedule: 'fits',
+};
 
 export type HeaterCycle = {
   minute: number;
@@ -34,7 +43,7 @@ export type HeaterCycle = {
  * so the hourly settle runs as it does in production. Only the Homey boundary is simulated:
  * tank temperature, prices and the clock. A heater the task drives runs its
  * highest step, as a tank thermostat does; `steps` lists the steps in kW, so one
- * entry is an on/off heater.
+ * entry is an on/off heater. A lower `targetC` makes it a room.
  */
 export const runHeaterTask = (scenario: {
   prices: readonly number[];
@@ -45,21 +54,34 @@ export const runHeaterTask = (scenario: {
   deliveredKw?: number;
   /** The energy left at this minute, for a shower or a warm refill. */
   remainingKWhAtMinute?: Readonly<Record<number, number>>;
+  targetC?: number;
+  /** The app starts again at this minute, with what it had saved. */
+  restartAtMinute?: number;
 }): { cycles: HeaterCycle[]; remainingKWh: number } => {
-  const { prices, steps } = scenario;
+  const { prices, steps, targetC: TARGET_C = TANK_TARGET_C } = scenario;
   const deadlineAtMs = BASE_MS + prices.length * HOUR_MS;
   const ratedKw = Math.max(...steps);
   const settings = objectiveRosterFor({ objectivesByDeviceId: { [DEVICE_ID]: {
     enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: TARGET_C, deadlineAtMs,
   } } });
-  const turns = new TaskPlanningTurns();
-  const recorder = new DeferredObjectiveActivePlanRecorder({ load: () => null, save: () => true });
-  const currentPeriodNeedChecks = new CurrentPeriodNeedChecks();
+  let turns = new TaskPlanningTurns();
+  let delivery = new TaskDeliveryTracker();
+  let recorder = new DeferredObjectiveActivePlanRecorder({ load: () => null, save: () => true });
+  let currentPeriodNeedChecks = new CurrentPeriodNeedChecks();
   const cycles: HeaterCycle[] = [];
   let remainingKWh = scenario.needKWh;
   for (let minute = 0; minute < (scenario.untilMinute ?? prices.length * 60); minute += STEP_MINUTES) {
     remainingKWh = scenario.remainingKWhAtMinute?.[minute] ?? remainingKWh;
     const nowMs = BASE_MS + minute * MINUTE_MS;
+    if (minute === scenario.restartAtMinute) {
+      const savedPlans = JSON.parse(JSON.stringify(recorder.getPlanningSnapshot())) as RecordedDevicePlans;
+      const savedDelivery = JSON.parse(JSON.stringify(delivery.snapshot())) as TaskDeliveryCheckpoint[];
+      turns = new TaskPlanningTurns();
+      currentPeriodNeedChecks = new CurrentPeriodNeedChecks();
+      recorder = new DeferredObjectiveActivePlanRecorder({ load: () => savedPlans, save: () => true });
+      delivery = new TaskDeliveryTracker();
+      delivery.restore(savedDelivery);
+    }
     const temperatureC = TARGET_C - remainingKWh / KWH_PER_DEGREE;
     const device = withBinaryDiscriminant(withFixtureResidualKw({
       id: DEVICE_ID, name: 'Water heater', available: true, currentDrawKw: 0,
@@ -84,7 +106,7 @@ export const runHeaterTask = (scenario: {
     })) as unknown as MeteredPlanInputDevice & { thermalDirection: 'heating' };
     const diagnostics = buildFixtureDiagnostics({
       nowMs, timeZone: 'UTC', devices: [device], settings, currentPeriodNeedChecks,
-      hasSolarProduction: false, hasObservedTask: () => false,
+      hasSolarProduction: false, hasObservedTask: () => false, hasClaimedPeriod: delivery.hasClaimedPeriod,
       resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
       isReservationSuppressed: noReservationSuppression, getDeliveredEnergyKWh: noDeliveredEnergy,
       getPrioritiesForDevices: createFixturePriorityQuery([device]),
@@ -110,6 +132,7 @@ export const runHeaterTask = (scenario: {
     }, { kind: 'scheduled', turns });
     recorder.observe(diagnostics, nowMs);
     const [diagnostic] = diagnostics;
+    if (diagnostic) delivery.observe(diagnostic, DELIVERY_FACTS, nowMs);
     const kind = diagnostic
       ? applyDeferredObjectiveAdmission([diagnostic.evaluation], [device]).get(DEVICE_ID)?.kind ?? 'none' : 'none';
     const deliveredKWh = kind === 'planned'

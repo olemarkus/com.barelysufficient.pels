@@ -29,6 +29,11 @@ type ObservedTarget = {
 type Observation = TaskDeliveryCheckpoint & { observedAtMs?: number };
 export type TaskDeliveryCheckpoint = DeliveryRun & {
   observed?: ObservedTarget;
+  /**
+   * The goal has claimed a period. The saved plan cannot answer this: a replan
+   * drops its elapsed bookings, and a new goal or an edit replaces it.
+   */
+  claimedPeriod?: true;
   evidence: TaskDeliveryEvidence;
 };
 
@@ -80,6 +85,13 @@ export class TaskDeliveryTracker {
       && checkpoint.run?.historyRunId === run?.historyRunId;
   };
 
+  /** Survives replans, target edits and restarts for as long as the goal lives. */
+  hasClaimedPeriod = (deviceId: string, objective: StoredObjectiveEntry): boolean => {
+    this.loadIfNeeded();
+    const slot = slotKey({ deviceId, deadlineAtMs: objective.deadlineAtMs, preparation: objective.preparation });
+    return this.readObservation(slot, objective.goalIdentity, goalRunFor(objective)?.goalId)?.claimedPeriod === true;
+  };
+
   restore(checkpoints: readonly TaskDeliveryCheckpoint[]): void {
     for (const checkpoint of checkpoints) {
       const key = deliveryCheckpointKey(checkpoint);
@@ -127,8 +139,10 @@ export class TaskDeliveryTracker {
     this.getDeliveryEvidence(...args).nonDelivery.kind === 'confirmed'
   );
 
-  retainGoals(goals: readonly DeliveryGoal[]): void {
+  /** An unavailable preparation read says nothing about which preparations ended. */
+  retainGoals(goals: readonly DeliveryGoal[], preparationsAvailable: boolean): void {
     for (const [key, observation] of this.observations) {
+      if (observation.preparation && !preparationsAvailable) continue;
       if (!goals.some((goal) => (
         slotKey(goal) === slotKey(observation) && hasSameGoalIdentity(observation, goal.identity, goal.run?.goalId)
       ))) {
@@ -143,7 +157,8 @@ export class TaskDeliveryTracker {
     facts: TaskDeliveryFacts,
     nowMs: number,
   ): void {
-    const { deviceId, evaluation: { deadlineAtMs, requestedTarget }, preparation, run, objectiveKind } = diagnostic;
+    const { deviceId, evaluation, preparation, run, objectiveKind } = diagnostic;
+    const { deadlineAtMs, requestedTarget } = evaluation;
     const scope = { deviceId, deadlineAtMs, preparation };
     const slot = slotKey(scope);
     const goalId = run?.goalId;
@@ -160,11 +175,19 @@ export class TaskDeliveryTracker {
     if (goalId !== undefined) this.observations.delete(keyFor(slot, undefined));
     const observed = { objectiveKind, targetValue: requestedTarget };
     const checkpoint = { ...scope, evidence, observedAtMs: nowMs,
-      startedAtMs: prior?.startedAtMs ?? nowMs, observed, run: run ?? prior?.run };
+      startedAtMs: prior?.startedAtMs ?? nowMs, observed, run: run ?? prior?.run,
+      ...resolveClaimedPeriod(prior, evaluation) };
     this.changed ||= checkpointChanged(prior, checkpoint);
     this.observations.set(key, checkpoint);
   }
 }
+
+const resolveClaimedPeriod = (
+  prior: TaskDeliveryCheckpoint | undefined, { planning }: DeliveryDiagnostic['evaluation'],
+): Pick<TaskDeliveryCheckpoint, 'claimedPeriod'> => (
+  prior?.claimedPeriod || (planning.kind === 'allocated' && planning.plan.currentHourClaim === 'claimed')
+    ? { claimedPeriod: true } : {}
+);
 
 function restoreObservation(checkpoint: TaskDeliveryCheckpoint): Observation {
   return { ...checkpoint, evidence: restoreDeliveryEvidence(checkpoint.evidence) };
@@ -184,7 +207,7 @@ function logEvidenceChange(
 }
 
 function checkpointChanged(prior: Observation | undefined, current: Observation): boolean {
-  return !prior || !sameJson(prior.observed, current.observed)
+  return !prior || !sameJson(prior.observed, current.observed) || prior.claimedPeriod !== current.claimedPeriod
     || prior.evidence.nonDelivery.kind !== current.evidence.nonDelivery.kind
     || prior.evidence.energyIdle?.kind !== current.evidence.energyIdle?.kind
     || prior.run?.historyRunId !== current.run?.historyRunId;

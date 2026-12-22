@@ -1033,7 +1033,7 @@
         },
         already_satisfied: {
           headline: "Satisfied",
-          body: "No more heating is needed. PELS will schedule the task again if the temperature drops below the target range."
+          body: "The target is reached. PELS heats again before the ready-by time if the temperature drops below the target range."
         }
       },
       // Drops the raw progress-unit delta ("Short by about 41.9 °C") that users

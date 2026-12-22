@@ -1,6 +1,6 @@
 import type { ObjectiveDeviceInput } from '../types';
 import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
-import type { OrderedDeferredObjective, ScheduledDeferredObjective } from './priorityAllocation';
+import type { CoordinatedDeferredObjective, ScheduledDeferredObjective } from './priorityAllocation';
 import type { AssessedTaskProgress } from './taskCompletion';
 import { countDeferredObjectivePolicyHorizonBuckets, type DeferredObjectivePolicyHorizonInputs } from './policyHorizon';
 import type { DeferredObjectiveDiagnostic, DeferredObjectiveDiagnosticReasonCode } from './diagnosticTypes';
@@ -25,7 +25,7 @@ import {
 } from './rescueReplan';
 import { buildFreshDiagnostic } from './freshDiagnostic';
 import { DEADLINE_RESERVE_MS } from './deadline';
-import { buildEmptyPlan } from './horizonPlanner';
+import { buildSatisfiedPlan } from './horizonPlanner';
 import { resolvePlanningSpeedKw } from './planningSpeed';
 
 const withHeatingDeliveryRevision = (
@@ -54,24 +54,47 @@ const withHeatingDeliveryRevision = (
 
 /** Observed satisfaction needs no price allocation, ladder, continuity or rescue pass. */
 export function buildSatisfiedDiagnostic(
-  snapshot: TaskEvaluationSnapshot, task: OrderedDeferredObjective,
+  snapshot: TaskEvaluationSnapshot, task: CoordinatedDeferredObjective,
   progress: Extract<AssessedTaskProgress, { reasonCode: null }>,
   prices: DeferredObjectivePolicyHorizonInputs['priceHorizon'],
 ): DeferredObjectiveDiagnostic {
   const { deviceId, objective, device } = task;
   const { kind, enforcement, deadlineAtMs } = objective;
   const base = buildDiagnosticBase(deviceId, device, objective, snapshot);
-  const empty = buildEmptyPlan({
+  const satisfied = buildSatisfiedPlan({
     nowMs: snapshot.nowMs,
     objective: { id: `${deviceId}:${kind}`, kind, enforcement, deadlineAtMs, deadlineMarginMs: DEADLINE_RESERVE_MS },
-  }, 0, 'satisfied', 'energy_already_met');
+  }, 0, task.continuousHeating, Math.min(snapshot.nowMs, objective.goalIdentity?.startsAtMs ?? snapshot.nowMs));
   const plan = kind === 'ev_soc' && objective.departureMode === 'preheat' ? {
-    ...empty,
+    ...satisfied,
     departureTail: resolveDepartureTailForTask(
       deviceId, objective, progress.progressDirection, snapshot.activePlans, snapshot.powerLimits,
     ) ?? { kind: 'fallback' as const },
-  } : empty;
+  } : satisfied;
   return buildFreshDiagnostic(task, base, progress, ZERO_ENERGY_RESOLUTION, EMPTY_POLICY_HORIZON, plan, prices);
+}
+
+/**
+ * Between replans the saved plan decides for room heating at its target too, so
+ * a reading on the target cannot switch a pause on and off. A met target needs
+ * none of the saved energy.
+ */
+export function buildSavedSatisfiedDiagnostic(
+  snapshot: TaskEvaluationSnapshot, task: CoordinatedDeferredObjective,
+  progress: Extract<AssessedTaskProgress, { reasonCode: null }>, saved: FrozenReadInputs,
+): DeferredObjectiveDiagnostic {
+  const { deviceId, device, objective } = task;
+  const frozenRead: FrozenReadInputs = {
+    ...saved, planStatus: 'on_track', floorShortfallCause: 'none', budgetContributedToShortfall: false,
+    drawWindows: [], hours: saved.hours.map((hour) => ({ ...hour, plannedKWh: 0, plannedAdmissionPowerKw: 0 })),
+  };
+  const plan = buildFrozenHorizonPlan(
+    snapshot.nowMs, { ...task, chargingContinuity: { kind: 'off' } }, frozenRead, ZERO_ENERGY_RESOLUTION, [],
+  );
+  return buildFrozenDiagnostic(
+    task, buildDiagnosticBase(deviceId, device, objective, snapshot), progress, ZERO_ENERGY_RESOLUTION, frozenRead,
+    { ...plan, status: 'satisfied', statusDetail: 'energy_already_met' }, false,
+  );
 }
 
 /** Resolve the diagnostic from fresh allocation or a previously settled horizon. */

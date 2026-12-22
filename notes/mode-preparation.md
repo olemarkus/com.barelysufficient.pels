@@ -32,6 +32,13 @@ can prompt a top-up. A deadline can still be at risk when there is too little ti
 power or budget. Without future prices the leg aims for its own mode's target, marked at
 risk, and PELS tries again a few minutes later.
 
+Once heating has started, the leg keeps its target until its mode change, in periods
+booked at 0 kWh that run on free capacity only. It pauses only when a booked period with
+energy still ahead is at least 15 % cheaper and the bookings can finish the need. With
+several milestones each stretch runs to its own mode change, so the heater holds its
+target between them. User Smart tasks follow the same rule; see "Room heating runs in one stretch" in
+`notes/deferred-load-objectives/README.md`.
+
 When PELS accepts a preparation milestone without a learned heating rate, its window
 opens two hours before that milestone's deadline, or immediately if less time remains.
 The resulting heating can teach PELS the rate, and the full target may take longer

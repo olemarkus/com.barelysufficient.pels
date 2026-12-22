@@ -4,7 +4,7 @@ All three Smart-task kinds schedule native price intervals, with explicit start/
 
 ## Booking is decided by price, not by forecast room
 
-The allocator books an interval when it carries energy, when it is meaningfully cheaper than the dearest interval carrying energy, or when the task falls short (`resolveBookedBucketIds`). A booked interval the forecast left no room for carries 0 kWh. The saved plan's legacy-named `hours` array holds explicit intervals; readers of scheduled operation use `hoursWithPlannedEnergy`, and only intervals with energy are commitment floors. Compare schedules by time coverage. On a source-grid change, distribute floors over overlapping spans by duration and retain elapsed history. Public `planned_hours` is the union duration of positive-energy bookings in hours, including fractions; equal-duration changes stay quiet. `currentHourClaim.ts` resolves `claimed` or `released` once; a 0 kWh booking is claimed but carries no escalation permission (boost, startup reservation), so it runs only on capacity that is actually free. The frozen read replays the settled bookings and `floorShortfallCause` rather than recomputing them from live drift.
+The allocator books an interval when it carries energy, when it is meaningfully cheaper than the dearest interval carrying energy, or when the task falls short (`resolveBookedBucketIds`). Room heating below 35 °C also books, at 0 kWh, every interval from its start to its deadline except where clearly cheaper energy is still ahead; `continuousHeating.ts` owns that rule for single and joint plans. A booked interval the forecast left no room for carries 0 kWh. The saved plan's legacy-named `hours` array holds explicit intervals; readers of scheduled operation use `hoursWithPlannedEnergy`, and only intervals with energy are commitment floors. Compare schedules by time coverage. On a source-grid change, distribute floors over overlapping spans by duration and retain elapsed history. Public `planned_hours` is the union duration of positive-energy bookings in hours, including fractions; equal-duration changes stay quiet. `currentHourClaim.ts` resolves `claimed` or `released` once; a 0 kWh booking is claimed but carries no escalation permission (boost, startup reservation), so it runs only on capacity that is actually free. The frozen read replays the settled bookings and `floorShortfallCause` rather than recomputing them from live drift.
 
 Daily-budget learning remains hourly. `policyHorizon.ts` prorates each hour's background and managed allowance over native intervals; never apply a whole hourly allowance to every quarter. Higher-priority energy and power claims retain their actual overlap. Planning prices include the configured solar/export adjustment; preview cost estimates and metered money use import prices. Active plans use v2 and history v7, with legacy hourly bookings migrated to explicit 60-minute spans and archived costs retained.
 
@@ -28,7 +28,8 @@ future booking, which a saved plan would then keep as a floor.
 A running task gives up a claimed interval by one rule, for every device and task
 kind: the remaining need fits in later, meaningfully cheaper booked intervals at
 the power the device has reached (`currentPeriodNeed.ts`). The answer is asked
-once per quarter hour and stands until the next. A stepped charger then drops to
+once per quarter hour and stands until the next. Room heating that has started
+uses the pause margin of `continuousHeating.ts` here, and only bookings with energy count. A stepped charger then drops to
 its lowest step instead of stopping; other devices take their released state. Do
 not add a device- or kind-specific release condition beside it.
 

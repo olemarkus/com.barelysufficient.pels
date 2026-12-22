@@ -3,6 +3,7 @@
 export const taskReaderDefaults = {
   getPlanPriceCostDisplay: () => ({ unit: '', divisor: 1 }),
   getEnergyIdleState: () => undefined,
+  hasClaimedPeriod: () => false,
 };
 
 export const taskSourceDefaults = {

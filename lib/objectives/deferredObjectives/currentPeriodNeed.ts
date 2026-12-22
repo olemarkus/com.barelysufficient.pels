@@ -6,6 +6,7 @@ import type { StoredObjectiveEntry } from './goalIdentity';
 import {
   ENERGY_EPSILON_KWH, normalizeHorizonBuckets, resolveBucketStepCapacityKWh, selectBucketsInIntervals,
 } from './bucketAllocation';
+import { isWorthPausingFor } from './continuousHeating';
 import { adjustCurrentClaim, resolveCurrentHourBooking } from './currentHourClaim';
 import { DEADLINE_RESERVE_MS } from './deadline';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
@@ -77,7 +78,7 @@ const resolveRunEndMs = (plan: DeferredObjectiveHorizonPlan): number => {
 
 /**
  * Whether the remaining need fits in the booked periods from `fromMs` on that are
- * meaningfully cheaper than the current one, at the steps the device has reached
+ * cheaper than the current one by the task's margin, at the steps the device has reached
  * and within the house forecast and higher-priority bookings the planner books
  * with. The daily budget is a soft share, not room: running in a dear period does
  * not add to it, so it never keeps a task in one. The hour before ready-by is the
@@ -104,10 +105,15 @@ const fitsInCheaperBookedPeriods = (
   const currentPrice = buckets.find((bucket) => bucket.current)?.price ?? null;
   if (currentPrice === null) return null;
 
-  const booked = plan.plannedBuckets.filter((bucket) => bucket.booked)
+  // Room heating that has started pauses by its own rule: only a booking with
+  // energy, clearly cheaper, is worth it. Its 0 kWh bookings keep warm, no more.
+  const keepsWarm = task.continuousHeating === 'started';
+  const isCheaper = keepsWarm ? isWorthPausingFor : isMeaningfullyCheaper;
+  const booked = plan.plannedBuckets
+    .filter((bucket) => bucket.booked && (!keepsWarm || bucket.plannedUsefulEnergyKWh > 0))
     .map(({ startMs, endMs }) => ({ startsAtMs: startMs, endsAtMs: endMs }));
   const cheaper = selectBucketsInIntervals(buckets, booked).filter((bucket) => (
-    !bucket.current && !bucket.reserve && bucket.startMs >= fromMs && isMeaningfullyCheaper(bucket.price, currentPrice)
+    !bucket.current && !bucket.reserve && bucket.startMs >= fromMs && isCheaper(bucket.price, currentPrice)
   ));
   const heatingPowerKw = resolveTaskHeatingPowerKw(device, objective.kind, snapshot.profiles, nowMs);
   const [lowest, ...higher] = resolveReachedSteps(device, admitUnderPowerLimit(

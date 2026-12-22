@@ -159,7 +159,8 @@ function frozenDepartureFields(
   };
 }
 
-type CommittedTask = Pick<ScheduledDeferredObjective, 'deviceId' | 'objective' | 'chargingContinuity'>;
+type CommittedTask = Pick<ScheduledDeferredObjective,
+  'deviceId' | 'objective' | 'chargingContinuity' | 'continuousHeating'>;
 type CommittedEnergy = Pick<
   Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>, 'energyNeededKWh' | 'energyExpectedKWh'
 >;
@@ -192,7 +193,7 @@ export function projectCommittedSchedule(
   nowMs: number, task: CommittedTask, frozenRead: FrozenReadInputs, energy: CommittedEnergy,
   steps: DeferredObjectiveStep[] | 'device_action',
 ): HorizonSchedule {
-  const { deviceId, objective, chargingContinuity } = task;
+  const { deviceId, objective, chargingContinuity, continuousHeating } = task;
   const prefersContinuousCharging = chargingContinuity.kind !== 'off';
   const { deadlineAtMs } = objective;
   const { energyNeededKWh } = energy;
@@ -263,5 +264,6 @@ export function projectCommittedSchedule(
     floorShortfallCause: frozenRead.floorShortfallCause,
     ...(frozenRead.partialPriceSchedule ? { partialPriceSchedule: frozenRead.partialPriceSchedule } : {}),
     ...departure,
+    ...(continuousHeating === 'started' ? { heatingStarted: true as const } : {}),
   };
 }

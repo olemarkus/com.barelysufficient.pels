@@ -709,7 +709,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(latest.budgetContributedToShortfall).toBe(true);
     const frozen = buildFrozenHorizonPlan(
       HOUR_MS,
-      { deviceId: 'dev', objective: TEMPERATURE_OBJECTIVE, chargingContinuity: { kind: 'off' } },
+      { deviceId: 'dev', objective: TEMPERATURE_OBJECTIVE, chargingContinuity: { kind: 'off' }, continuousHeating: 'off' },
       {
         hours: latest.hours, planStatus: latest.planStatus,
         floorShortfallCause: latest.floorShortfallCause!,
@@ -748,7 +748,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(latest.reservationSegments?.every((segment) => segment.startMs >= 2 * HOUR_MS)).toBe(true);
     const frozen = buildFrozenHorizonPlan(
       HOUR_MS + 1000,
-      { deviceId: 'dev', objective: TEMPERATURE_OBJECTIVE, chargingContinuity: { kind: 'off' } },
+      { deviceId: 'dev', objective: TEMPERATURE_OBJECTIVE, chargingContinuity: { kind: 'off' }, continuousHeating: 'off' },
       {
         hours: latest.hours, planStatus: latest.planStatus, floorShortfallCause: 'none',
         budgetContributedToShortfall: false, drawWindows: latest.reservationSegments!,
@@ -791,7 +791,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     });
     const frozen = buildFrozenHorizonPlan(
       nowMs + 500,
-      { deviceId: 'dev', objective: TEMPERATURE_OBJECTIVE, chargingContinuity: { kind: 'off' } },
+      { deviceId: 'dev', objective: TEMPERATURE_OBJECTIVE, chargingContinuity: { kind: 'off' }, continuousHeating: 'off' },
       {
         hours: latest.hours,
         planStatus: latest.planStatus,

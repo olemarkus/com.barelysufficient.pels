@@ -98,7 +98,10 @@ function isAction(value: unknown, goals: readonly ActionGoal[]): value is Device
     || !isFiniteNumber(value.plannedAdmissionPowerKw)) return false;
   if (value.plannedKWh > 0 && (value.plannedAdmissionPowerKw <= 0 || !isKey(value.stepId))) return false;
   if (goals.length === 0) return isSingletonAction(value);
-  return value.plannedKWh > 0 && value.keepCharging === undefined
+  const keepsWarm = value.plannedKWh === 0;
+  if (keepsWarm && (value.plannedAdmissionPowerKw !== 0 || value.stepId !== undefined
+    || value.sponsor !== undefined)) return false;
+  return value.keepCharging === undefined
     && matchesActionGoal(value, value.startMs, value.endMs, goals);
 }
 

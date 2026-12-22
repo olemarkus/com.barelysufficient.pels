@@ -81,6 +81,9 @@ export const buildTaskEvaluationSource = (
     hasObservedTask: (deviceId, objective) => (
       requireDeferredObjectiveEnergyDelivery(ctx).deliveryEvidence.hasObservedTask(deviceId, objective)
     ),
+    hasClaimedPeriod: (deviceId, objective) => (
+      requireDeferredObjectiveEnergyDelivery(ctx).deliveryEvidence.hasClaimedPeriod(deviceId, objective)
+    ),
     getStallClassification: (deviceId) => requirePlanService(ctx).getStallEvidence(deviceId),
     // The count the lifecycle clock books, read lazily: the tracker is built
     // with the plan runtime.

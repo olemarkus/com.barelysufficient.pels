@@ -19,7 +19,10 @@ import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeliveredEnergyReader } from './energyDelivery';
 import { resolveHighestObjectiveAdmissionPowerKw } from './objectiveSteps';
-import type { DeferredObjectivePriorityReservation, TariffBackgroundForecast } from './policyHorizon';
+import type {
+  DeferredObjectivePriorityReservation, PriceHorizonEntry, TariffBackgroundForecast,
+} from './policyHorizon';
+import type { FrozenReadInputs } from './frozenHorizonPlan';
 import type {
   DeferredObjectiveSettingsEntry,
   DeferredObjectiveRoster,
@@ -47,7 +50,9 @@ import {
   buildDiagnosticBase, buildWaitingForPlanDiagnostic,
   withUnavailableTrajectory,
 } from './diagnosticFields';
-import { buildDiagnosticWithPolicyHorizon, buildSatisfiedDiagnostic } from './allocationDiagnostic';
+import {
+  buildDiagnosticWithPolicyHorizon, buildSatisfiedDiagnostic, buildSavedSatisfiedDiagnostic,
+} from './allocationDiagnostic';
 import { singletonAllocation, type RecordedDevicePlans } from './deviceCommitment';
 import {
   collectDeviceGoals, evaluateGroupedTask, groupedDeviceClaims, type GroupedDeviceReport, type StampedPreparationGoal,
@@ -56,6 +61,7 @@ import {
 export type {
   CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport, StampedPreparationGoal,
 } from './groupedTaskEvaluation';
+import { resolveContinuousHeating } from './continuousHeating';
 import { CurrentPeriodNeedChecks } from './currentPeriodNeed';
 import {
   buildHorizonUnavailableDiagnostic, withAwaitingPricesPlanning,
@@ -134,6 +140,8 @@ export type TaskEvaluationReaders = {
   getStallClassification: DeferredObjectiveStallClassificationReader;
   // History has observed this exact obligation, whether or not prices permitted allocation.
   hasObservedTask: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => boolean;
+  // The goal has claimed a period, so its heating has started (`continuousHeating.ts`).
+  hasClaimedPeriod: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => boolean;
   // Durable device-exclusion resolver (this leafward subsystem reads neither
   // home membership nor the managed-device map itself). A non-null answer
   // short-circuits the diagnostic to `unknown` with that exclusion's dedicated
@@ -367,6 +375,7 @@ export function buildDeferredObjectiveTaskResults(
     ...higherLoad.advance(orderedTask, knownLoadHigherDeviceIds),
     lowerRankedPowerKw: resolveLowerRankedPowerKw(orderedTask, deviceById),
     rescuePermissions: taskPermissionsForObjective(orderedTask.objective),
+    continuousHeating: resolveContinuousHeating(orderedTask, orderedTask.objective, readers),
   });
   const reserveForLowerTasks = (task: CoordinatedDeferredObjective, report: TaskEvaluationReport) => {
     const claims = accountHigherPriorityTask(task, report, snapshot, readers, reservationEndMs, serveLiveRelease);
@@ -439,6 +448,20 @@ const buildTaskDiagnosticBase = (
   task.deviceId, task.device, task.objective, snapshot,
 );
 
+function resolveSatisfiedDiagnostic(
+  snapshot: TaskEvaluationSnapshot, task: CoordinatedDeferredObjective,
+  progress: Extract<AssessedTaskProgress, { reasonCode: null }>,
+  prices: PriceHorizonEntry[], allocation: TaskAllocationMode, saved: FrozenReadInputs | null,
+): DeferredObjectiveDiagnostic {
+  const { priceOptimizationEnabled, nowMs } = snapshot;
+  if (saved && task.continuousHeating === 'started' && priceOptimizationEnabled
+    && !taskReplanRequested(allocation, true, nowMs)) {
+    return buildSavedSatisfiedDiagnostic(snapshot, task, progress, saved);
+  }
+  const satisfied = buildSatisfiedDiagnostic(snapshot, task, progress, prices);
+  return applySatisfiedTaskControl(satisfied, task.objective, priceOptimizationEnabled, nowMs);
+}
+
 // One objective, given the reservations of the tasks ahead of it. Every caller
 // goes through `buildDeferredObjectiveTaskResults`, which supplies that ledger.
 const buildDeferredObjectiveDiagnostic = (
@@ -473,8 +496,9 @@ const buildDeferredObjectiveDiagnostic = (
     snapshot, readers, task, higherPriorityReservations, allocation, frozenFallback,
   );
   if (progress.reasonCode === null && progress.remainingUnits <= 0) {
-    const satisfied = buildSatisfiedDiagnostic(snapshot, task, progress, horizonInputs.priceHorizon);
-    return applySatisfiedTaskControl(satisfied, objective, snapshot.priceOptimizationEnabled, nowMs);
+    return resolveSatisfiedDiagnostic(
+      snapshot, task, progress, horizonInputs.priceHorizon, allocation, frozenFallback,
+    );
   }
 
   const { horizonReason, replan } = resolveTaskPricePlanning(

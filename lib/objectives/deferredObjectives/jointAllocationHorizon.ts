@@ -1,13 +1,17 @@
 import { bookingStartMs } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
-import { normalizeHorizonBuckets, resolveBucketStepCapacityKWh, type NormalizedBucket } from './bucketAllocation';
+import {
+  ENERGY_EPSILON_KWH, normalizeHorizonBuckets, resolveBucketStepCapacityKWh, type NormalizedBucket,
+} from './bucketAllocation';
 import { admitUnderPowerLimit, hasObjectiveSteps, resolveStepForBucket } from './horizonPlanner';
 import {
   allocateJointDeviceGoals,
   type GoalBookingWitness,
   type JointDeviceAllocation,
+  type JointDeviceBooking,
   type JointDeviceGoal,
   type JointDeviceSlice,
 } from './jointDeviceAllocation';
+import { keepsHeating, type ContinuousHeating } from './continuousHeating';
 import { getActiveObjectiveSteps, normalizeObjectiveSteps } from './stepSelection';
 import type {
   DeferredObjectiveCommittedInterval,
@@ -21,7 +25,12 @@ export type StandaloneGoalAllocation = {
   goal: JointDeviceGoal;
   /** Only a goal with a grant needs its own independent proof. */
   plan: DeferredObjectiveHorizonPlan | undefined;
+  heating: ContinuousHeating;
 };
+
+/** A period that keeps a room warm at 0 kWh, at the highest target among the goals that hold it. */
+export type JointDeviceHold = Pick<JointDeviceBooking,
+  'sourceBucketId' | 'physicalSpanStartMs' | 'startMs' | 'endMs'> & { targetC: number };
 
 type TimedWitness = {
   startMs: number;
@@ -93,6 +102,44 @@ function divideBucket(
   });
 }
 
+/** The stretch of each room-heating goal, outside the periods the solver booked. */
+function holdBetweenBookings(
+  standalones: readonly StandaloneGoalAllocation[], slices: readonly JointDeviceSlice[],
+  { bookings, goals: results }: Extract<JointDeviceAllocation, { kind: 'allocated' }>, nowMs: number,
+): JointDeviceHold[] {
+  const startMs = standalones.some(({ heating }) => heating === 'started') ? nowMs : bookings[0]?.startMs;
+  if (startMs === undefined) return [];
+  const priced = bookings.map((booking) => ({ ...booking,
+    price: slices.find((slice) => slice.startMs <= booking.startMs && booking.startMs < slice.endMs)?.price ?? null,
+  }));
+  const holders = standalones.flatMap(({ goal, heating }) => {
+    if (goal.kind !== 'heating' || heating === 'off') return [];
+    const { goalId, targetC, startsAtMs, deadlineAtMs, remainingKWh } = goal;
+    const missing = results.find((result) => result.goalId === goalId)?.shortfallKWh ?? 0;
+    return [{
+      targetC, startsAtMs, deadlineAtMs, canFinish: missing <= ENERGY_EPSILON_KWH,
+      // A met goal has no energy ahead to pause for.
+      energyBookings: remainingKWh > ENERGY_EPSILON_KWH
+        ? priced.filter(({ endMs }) => endMs <= deadlineAtMs) : [],
+    }];
+  });
+  const edges = [startMs, ...holders.flatMap((goal) => [goal.startsAtMs, goal.deadlineAtMs]),
+    ...bookings.flatMap((booking) => [booking.startMs, booking.endMs])].sort((a, b) => a - b);
+  return slices.flatMap((slice) => {
+    const { sourceBucketId, physicalSpanStartMs, price } = slice;
+    const inner = [...new Set(edges.filter((atMs) => atMs > slice.startMs && atMs < slice.endMs))];
+    return [...inner, slice.endMs].flatMap((endMs, index) => {
+      const span = { startMs: inner[index - 1] ?? slice.startMs, endMs, price };
+      if (span.startMs < startMs
+        || bookings.some((booking) => booking.startMs < endMs && booking.endMs > span.startMs)) return [];
+      const targets = holders.filter((goal) => goal.startsAtMs <= span.startMs && endMs <= goal.deadlineAtMs
+        && keepsHeating(span, goal.energyBookings, goal.canFinish)).map(({ targetC }) => targetC);
+      return targets.length === 0 ? []
+        : [{ sourceBucketId, physicalSpanStartMs, startMs: span.startMs, endMs, targetC: Math.max(...targets) }];
+    });
+  });
+}
+
 type OrdinaryHorizon = Omit<DeferredObjectiveHorizonInput, 'objective'> & {
   objective: Pick<DeferredObjectiveHorizonInput['objective'],
     'deadlineAtMs' | 'fullyReserved' | 'lowerRankedReserveKw'>;
@@ -101,11 +148,11 @@ type OrdinaryHorizon = Omit<DeferredObjectiveHorizonInput, 'objective'> & {
 /** Resolve one physical horizon. Ordinary room and each standalone witness use the existing ladder. */
 export function allocateGoalsOnDeviceHorizon(
   ordinary: OrdinaryHorizon, standalones: readonly StandaloneGoalAllocation[],
-): JointDeviceAllocation {
+): { result: JointDeviceAllocation; holds: readonly JointDeviceHold[] } {
   const { powerLimit, objective, commitment } = ordinary;
   const normalized = getActiveObjectiveSteps(normalizeObjectiveSteps(ordinary.steps));
   const active = admitUnderPowerLimit(normalized, powerLimit);
-  if (!hasObjectiveSteps(active)) return { kind: 'unavailable' };
+  if (!hasObjectiveSteps(active)) return { result: { kind: 'unavailable' }, holds: [] };
   const steps = new Map(active.map((step) => [step.id, step]));
   const witnesses = collectWitnesses(standalones, steps);
   const held = commitment.kind === 'committed' ? commitment.hours : [];
@@ -115,5 +162,8 @@ export function allocateGoalsOnDeviceHorizon(
     .flatMap((bucket) => divideBucket(bucket, resolveStepForBucket(
       bucket.room, active, objective, powerLimit,
     ), witnesses, held));
-  return allocateJointDeviceGoals(standalones.map(({ goal }) => goal), slices);
+  const result = allocateJointDeviceGoals(standalones.map(({ goal }) => goal), slices);
+  return {
+    result, holds: result.kind === 'allocated' ? holdBetweenBookings(standalones, slices, result, ordinary.nowMs) : [],
+  };
 }

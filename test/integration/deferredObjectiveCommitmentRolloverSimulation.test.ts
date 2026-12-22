@@ -81,7 +81,7 @@ const settingsEntry = (deadlineAtMs: number): DeferredObjectiveSettingsEntry => 
 
 const objective = (deadlineAtMs: number, energyNeededKWh: number): DeferredObjective => ({
   fullyReserved: false,
-  lowerRankedReserveKw: 0,
+  continuousHeating: 'off', lowerRankedReserveKw: 0,
   deadlineMarginMs: 0,
   id: `${DEVICE_ID}:temperature`,
   kind: 'temperature',

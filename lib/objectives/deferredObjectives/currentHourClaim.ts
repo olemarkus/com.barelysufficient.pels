@@ -73,8 +73,9 @@ function scheduledClaim(schedule: HorizonSchedule): Claim {
   }
   const booking = resolveCurrentHourBooking(schedule.currentBucket);
   const partial = schedule.partialPriceSchedule;
-  // A gap in published prices cannot by itself claim an idle interval.
-  if (partial && (booking === 'unbooked' || booking === 'booked_without_energy')) {
+  // A gap in published prices cannot by itself claim an idle interval. Room
+  // heating that has started keeps the periods it booked.
+  if (partial && (booking === 'unbooked' || (booking === 'booked_without_energy' && !schedule.heatingStarted))) {
     if (partial.fallbackStartsAtMs !== undefined && schedule.horizonStartMs >= partial.fallbackStartsAtMs) {
       return { currentHourClaim: 'claimed', claimReason: 'price_fallback', runsOnAvailablePower: true };
     }

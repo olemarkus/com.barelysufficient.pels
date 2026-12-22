@@ -24,6 +24,7 @@ import {
 } from './deviceCommitment';
 import { buildObjectiveSignatureForEntry, compareObjectiveSignatures } from './activePlanSignature';
 import { buildLiveReservationSegments } from './activePlanSchedule';
+import type { ContinuousHeating } from './continuousHeating';
 import type { TaskEvaluation } from './taskEvaluation';
 import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
 import { bookedHeatingPowerKw } from './objectiveStepPower';
@@ -71,6 +72,8 @@ export type CoordinatedDeferredObjective = ContextualDeferredObjective & {
   higherRankedLoadAccountedFor: boolean;
   /** Power lower-ranked devices may draw, or null when one of them has no known maximum step. */
   lowerRankedPowerKw: number | null;
+  /** Whether room heating runs to the deadline, and whether it has started. */
+  continuousHeating: ContinuousHeating;
   /** The rescue permissions the allocator may plan with; none once the task is accepted as satisfied. */
   rescuePermissions: TaskEvaluation['permissions'];
 };

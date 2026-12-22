@@ -42,6 +42,7 @@ const bucket = (
 
 const objective = (overrides: Partial<DeferredObjective> = {}): DeferredObjective => ({
   fullyReserved: false,
+  continuousHeating: 'off',
   lowerRankedReserveKw: 0,
   deadlineMarginMs: 0,
   id: 'charger',

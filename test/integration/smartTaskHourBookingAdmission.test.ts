@@ -79,7 +79,7 @@ const ZERO_SHARE_HOURS = new Set([1, 5]);
 
 const objective = (energyNeededKWh: number): DeferredObjective => ({
   fullyReserved: false,
-  lowerRankedReserveKw: 0,
+  continuousHeating: 'off', lowerRankedReserveKw: 0,
   id: `${DEVICE_ID}:temperature`,
   kind: 'temperature',
   enforcement: 'soft',

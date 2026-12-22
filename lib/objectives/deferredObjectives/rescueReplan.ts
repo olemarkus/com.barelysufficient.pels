@@ -70,7 +70,7 @@ export const resolveHorizonPlanWithRescue = (
   policyHorizon: Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }>,
   horizonInputs: DeferredObjectivePolicyHorizonInputs,
 ): DeferredObjectiveHorizonPlan => {
-  const { deviceId, objective, departure, chargingContinuity } = task;
+  const { deviceId, objective, departure, chargingContinuity, continuousHeating } = task;
   const commitment = activeCommitment?.commitmentHours;
   const { rescuePermissions } = task;
   const reserves = horizonRankReserves(task, rescuePermissions.limitLowerPriority);
@@ -93,6 +93,7 @@ export const resolveHorizonPlanWithRescue = (
         deadlineAtMs: objective.deadlineAtMs,
         deadlineMarginMs: DEADLINE_RESERVE_MS,
         ...(latest ? { allocationOrder: 'latest' as const } : {}),
+        continuousHeating,
       },
       steps,
       buckets,
