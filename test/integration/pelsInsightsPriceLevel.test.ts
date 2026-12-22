@@ -30,12 +30,12 @@ describe('PELS Insights follows the price clock independently of the plan', () =
     const flow = { getTriggerCard: () => ({ trigger: async () => undefined }) };
     const publisher = new PriceLevelFlowPublisher(flow, (now) => {
       if (now < start + quarter) {
-        return { level: PriceLevel.CHEAP, nextBoundaryMs: start + quarter, usesLiveMeter: false };
+        return { level: PriceLevel.CHEAP, nextBoundaryMs: start + quarter };
       }
       if (now < start + 2 * quarter) {
-        return { level: PriceLevel.UNKNOWN, nextBoundaryMs: start + 2 * quarter, usesLiveMeter: false };
+        return { level: PriceLevel.UNKNOWN, nextBoundaryMs: start + 2 * quarter };
       }
-      return { level: PriceLevel.EXPENSIVE, nextBoundaryMs: null, usesLiveMeter: false };
+      return { level: PriceLevel.EXPENSIVE, nextBoundaryMs: null };
     }, undefined, currentPriceLevels);
     publisher.start();
     const device = new Device();

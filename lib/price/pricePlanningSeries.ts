@@ -11,9 +11,7 @@ import { getDateKeyInTimeZone } from '../../packages/shared-domain/src/utils/dat
 import { usesHomeyExportTerms } from './homeyScheme';
 import { usesPowerhourExportPrices } from './powerhourScheme';
 import type { PriceDataStore } from './priceDataStore';
-import {
-  getCurrentMonthUsageKwh, getHourlyUsageEstimateKwh, type TariffPowerRead,
-} from './priceServiceNorgespris';
+import type { NorgesprisCapUsage } from './priceServiceNorgespris';
 import { NORWAY_SETTING_KEYS } from './priceServiceNorway';
 import type { CombinedPriceFields, CombinedPricePeriod, PriceScheme } from './priceTypes';
 
@@ -60,8 +58,6 @@ export const applyPlanningPriceDecorations = <T extends CombinedPriceFields>(
  * writer of its rows, so the same object back means the same stored prices.
  */
 
-const HOUR_MS = 60 * 60 * 1000;
-
 /** The series as its readers get it: shared between them, so none may change it. */
 export type PlanningPricePeriods = ReadonlyArray<Readonly<CombinedPricePeriod>>;
 
@@ -74,11 +70,13 @@ const settingContent = (settings: SettingsPort, key: string): string | undefined
   JSON.stringify(settings.get(key))
 );
 
+/** The Norgespris cap usage held for the hour, or `null` off Norgespris and in a meterless home. */
+type ReadNorgesprisCapUsage = (now: Date) => NorgesprisCapUsage | null;
+
 const readNorwayInputs = (
   settings: SettingsPort,
   store: ImportSeriesStore,
-  powerTracker: TariffPowerRead,
-  timeZone: string,
+  readCapUsage: ReadNorgesprisCapUsage,
   now: Date,
 ): unknown[] => {
   const inputs: unknown[] = [
@@ -87,16 +85,9 @@ const readNorwayInputs = (
     store.readNettleie(),
     ...Object.values(NORWAY_SETTING_KEYS).map((key) => settings.get(key)),
   ];
-  if (settings.get(NORWAY_SETTING_KEYS.pricingModel) !== 'norgespris') return inputs;
-  if (powerTracker === 'unmetered') return [...inputs, powerTracker];
-  // Norgespris prices the hours ahead from what the home has used this month
-  // and draws now, and stops projecting the cap onto an hour once it is past.
-  return [
-    ...inputs,
-    getCurrentMonthUsageKwh(powerTracker, timeZone),
-    getHourlyUsageEstimateKwh(powerTracker),
-    Math.floor(now.getTime() / HOUR_MS),
-  ];
+  // Norgespris prices the hours ahead from the cap usage held for the hour,
+  // the same object until the hour or another of its inputs changes.
+  return [...inputs, readCapUsage(now)];
 };
 
 /**
@@ -108,8 +99,7 @@ const readImportSeriesInputs = (
   scheme: PriceScheme,
   settings: SettingsPort,
   store: ImportSeriesStore,
-  powerTracker: TariffPowerRead,
-  timeZone: string,
+  readCapUsage: ReadNorgesprisCapUsage,
   now: Date,
 ): unknown[] => {
   if (scheme === 'flow') {
@@ -131,7 +121,7 @@ const readImportSeriesInputs = (
       usesPowerhourExportPrices(settings, scheme),
     ];
   }
-  return readNorwayInputs(settings, store, powerTracker, timeZone, now);
+  return readNorwayInputs(settings, store, readCapUsage, now);
 };
 
 const sameInputs = (held: readonly unknown[], read: readonly unknown[]): boolean => (
@@ -152,9 +142,9 @@ export class ReusedPlanningSeries {
   constructor(
     private readonly settings: SettingsPort,
     private readonly store: ImportSeriesStore,
-    private readonly getPowerTracker: () => TariffPowerRead,
     private readonly getTimeZone: () => string,
     private readonly readSwedenInputs: (now: Date) => unknown[],
+    private readonly readNorgesprisCapUsage: ReadNorgesprisCapUsage,
   ) {}
 
   /**
@@ -176,7 +166,7 @@ export class ReusedPlanningSeries {
     const timeZone = this.getTimeZone();
     const now = new Date();
     const importInputs = scheme === 'sweden' ? this.readSwedenInputs(now)
-      : readImportSeriesInputs(scheme, this.settings, this.store, this.getPowerTracker(), timeZone, now);
+      : readImportSeriesInputs(scheme, this.settings, this.store, this.readNorgesprisCapUsage, now);
     const seriesInputs = [
       scheme, timeZone, getDateKeyInTimeZone(now, timeZone),
       exportConfig.enabled, exportConfig.spotFactorPercent, exportConfig.fixedInclVat,

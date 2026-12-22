@@ -519,6 +519,8 @@ Norgespris cap behavior:
 - Monthly cap is fixed by tariff group: 5000 kWh for `Husholdning`, 1000 kWh for `Hytter og fritidshus`.
 - Cap tracking is month-based and resets at calendar month boundaries.
 - Cap is consumed in chronological order for current/future hours in the loaded price window.
+- `hourlyUsageEstimateKwh` is the month's average hourly usage so far: usage this month divided by the hours elapsed since the month began. Before the month has any usage it is 1 kWh.
+- The month's usage and that estimate are taken once per hour and held until the next hour, a new spot series, or a change of tariff group or pricing model. Within an hour, the prices and price level of every hour do not move with the meter, and plan building, the price level Flow and the price view read the same values.
 - Past hours in the same price window do not consume current cap.
 
 All component rates are treated as ex VAT, and VAT is applied once after summing the components.

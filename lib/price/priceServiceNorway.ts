@@ -13,8 +13,8 @@ import {
   getNorgesprisMonthlyCapForTariffGroup,
 } from './norwayPriceDefaults';
 import {
-  getCurrentMonthUsageKwh,
-  getHourlyUsageEstimateKwh,
+  readNorgesprisCapUsage,
+  type NorgesprisCapUsage,
   type TariffPowerRead,
 } from './priceServiceNorgespris';
 import type { PriceDataStore } from './priceDataStore';
@@ -371,10 +371,50 @@ export const buildCombinedHourlyPricesNorway = (params: {
   }, []);
 };
 
+const HOUR_MS = 60 * 60 * 1000;
+
+/**
+ * The Norgespris cap usage (`NorgesprisCapUsage`) for the current hour, held
+ * in memory so the hour's prices, and so its price level, do not move with the
+ * meter. Plan building, the price level Flow and the price view all read the
+ * series through `resolveNorwayHourlyPrices`, so they share this one answer.
+ *
+ * Recomputed only when an input that matters changes: the hour (and with it
+ * the month), the time zone, a new spot series, the tariff group (which sets
+ * the cap) or the pricing model. Usage within the hour is picked up at the
+ * next hour. Nothing is persisted: after a restart the first read takes a
+ * fresh answer.
+ */
+export class NorgesprisCapUsageHold {
+  private held: { key: readonly unknown[]; usage: NorgesprisCapUsage } | null = null;
+
+  /** The held answer under Norgespris in a metered home; `null`, dropping it, otherwise. */
+  read(
+    settings: NorwaySchemeSettings,
+    powerTracker: TariffPowerRead,
+    spotPrices: unknown,
+    timeZone: string,
+    now: Date,
+  ): NorgesprisCapUsage | null {
+    if (settings.norwayPriceModel !== 'norgespris' || powerTracker === 'unmetered') {
+      this.held = null;
+      return null;
+    }
+    const key = [Math.floor(now.getTime() / HOUR_MS), timeZone, settings.tariffGroup, spotPrices];
+    const { held } = this;
+    if (held && held.key.length === key.length && held.key.every((input, index) => Object.is(input, key[index]))) {
+      return held.usage;
+    }
+    const usage = readNorgesprisCapUsage(powerTracker, timeZone, now);
+    this.held = { key, usage };
+    return usage;
+  }
+}
+
 /**
  * The Norwegian series for a live home: the scheme's own settings, the cached
- * spot and tariff data, and — on Norgespris — what the home has used this
- * month, resolved together.
+ * spot and tariff data, and — on Norgespris — the cap usage held for the hour
+ * (`NorgesprisCapUsageHold`), resolved together.
  *
  * Its own function beside the builder it feeds, rather than glue inside
  * `PriceService`, for the same reason the Homey and Power by the Hour sources
@@ -386,6 +426,7 @@ export const resolveNorwayHourlyPrices = (
   store: Pick<PriceDataStore, 'readSpotPrices' | 'readSpotPriceArea' | 'readNettleie'>,
   providerSurchargeIncVat: number,
   powerTracker: TariffPowerRead,
+  capUsageHold: NorgesprisCapUsageHold,
   timeZone: string,
 ): CombinedHourlyPrice[] => {
   const cachedArea = store.readSpotPriceArea();
@@ -395,20 +436,18 @@ export const resolveNorwayHourlyPrices = (
   const { norwayPriceModel } = settings;
   if (norwayPriceModel === 'norgespris' && powerTracker === 'unmetered') return [];
   const now = new Date();
+  const spotPrices = store.readSpotPrices();
+  const capUsage = capUsageHold.read(settings, powerTracker, spotPrices, timeZone, now);
   return buildCombinedHourlyPricesNorway({
-    spotPrices: store.readSpotPrices(),
+    spotPrices,
     gridTariffData: store.readNettleie(),
     providerSurchargeIncVat,
     priceArea: settings.priceArea,
     countyCode: settings.countyCode,
     tariffGroup: settings.tariffGroup,
     norwayPriceModel,
-    monthUsageKwh: norwayPriceModel === 'norgespris' && powerTracker !== 'unmetered'
-      ? getCurrentMonthUsageKwh(powerTracker, timeZone)
-      : 0,
-    hourlyUsageEstimateKwh: norwayPriceModel === 'norgespris' && powerTracker !== 'unmetered'
-      ? getHourlyUsageEstimateKwh(powerTracker)
-      : 0,
+    monthUsageKwh: capUsage?.monthUsageKwh ?? 0,
+    hourlyUsageEstimateKwh: capUsage?.hourlyUsageEstimateKwh ?? 0,
     now,
     currentMonthKey: getDateKeyInTimeZone(now, timeZone).slice(0, 7),
     timeZone,

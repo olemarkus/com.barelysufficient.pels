@@ -12,6 +12,7 @@ import {
 } from '../../lib/price/priceComponents';
 import {
   getDateKeyInTimeZone,
+  getMonthStartInTimeZone,
   getZonedParts,
 } from '../../packages/shared-domain/src/utils/dateUtils';
 import { PRICE_SCHEME } from '../../lib/utils/settingsKeys';
@@ -35,6 +36,15 @@ const buildExpectedBaseTotalIncVat = (): number => (
 const buildExpectedNorgesprisAdjustment = (share: number): number => (
   (NORGESPRIS_TARGET_INC_VAT_STANDARD - SPOT_PRICE_EX_VAT * VAT_MULTIPLIER_STANDARD) * share
 );
+
+/**
+ * The share of the current hour inside the cap when `remainingKwh` is left:
+ * the cap is projected with the month's average hourly usage so far.
+ */
+const capShareOfCurrentHour = (now: Date, monthUsageKwh: number, remainingKwh: number): number => {
+  const elapsedHours = (now.getTime() - getMonthStartInTimeZone(now, 'Europe/Oslo')) / (60 * 60 * 1000);
+  return Math.min(1, remainingKwh / (monthUsageKwh / Math.max(1, elapsedHours)));
+};
 
 let priceCache = createInMemoryPriceCache();
 
@@ -279,12 +289,16 @@ describe('Norway norgespris pricing', () => {
     setNorwayNorgesprisSettings({
       now,
       monthUsageKwh: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1,
-      lastPowerW: 2000, // 2 kWh/h estimate -> 50% remaining eligibility this hour
+      lastPowerW: 2000,
       tariffGroup: 'Husholdning',
     });
 
     const [firstPrice] = createService().getCombinedHourlyPrices();
-    const expectedAdjustment = buildExpectedNorgesprisAdjustment(0.5);
+    // 1 kWh left over the month's average hourly usage, about 14.4 kWh.
+    const share = capShareOfCurrentHour(now, NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1, 1);
+    expect(share).toBeGreaterThan(0);
+    expect(share).toBeLessThan(0.1);
+    const expectedAdjustment = buildExpectedNorgesprisAdjustment(share);
     const expectedTotal = buildExpectedBaseTotalIncVat() + expectedAdjustment;
 
     expect(firstPrice.norgesprisAdjustment).toBeCloseTo(expectedAdjustment, 2);
@@ -392,9 +406,11 @@ describe('Norway norgespris pricing', () => {
     const prices = createService().getCombinedHourlyPrices();
     const december = prices.find((entry) => entry.startsAt === decemberHour.toISOString());
     const january = prices.find((entry) => entry.startsAt === januaryHour.toISOString());
-    expect(december?.norgesprisAdjustment).toBeCloseTo(-75, 2);
+    // December's last hour has 1 kWh of its cap left; January starts a new cap.
+    const decemberShare = capShareOfCurrentHour(now, NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1, 1);
+    expect(december?.norgesprisAdjustment).toBeCloseTo(-150 * decemberShare, 2);
     expect(december?.consumptionTaxExVat).toBe(7.13);
-    expect(december?.totalPrice).toBeCloseTo(168.9125, 4);
+    expect(december?.totalPrice).toBeCloseTo(243.9125 - 150 * decemberShare, 4);
     expect(january?.norgesprisAdjustment).toBeCloseTo(-143.75, 2);
     expect(january?.consumptionTaxExVat).toBe(7.32);
     expect(january?.totalPrice).toBeCloseTo(100.4, 4);
@@ -436,7 +452,10 @@ describe('Norway norgespris pricing', () => {
     const prices = createService().getCombinedHourlyPrices();
     const current = prices.find((entry) => entry.startsAt === currentHour.toISOString());
     expect(current).toBeDefined();
-    expect(current?.norgesprisAdjustment).toBeCloseTo(buildExpectedNorgesprisAdjustment(0.5), 2);
+    expect(current?.norgesprisAdjustment).toBeCloseTo(
+      buildExpectedNorgesprisAdjustment(capShareOfCurrentHour(now, NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1, 1)),
+      2,
+    );
   });
 
   it('applies norgespris adjustment to past same-month hours without consuming future cap', () => {
@@ -444,8 +463,8 @@ describe('Norway norgespris pricing', () => {
     vi.useFakeTimers().setSystemTime(now);
     const previousHour = new Date(Date.UTC(2026, 0, 15, 9, 0, 0));
     const currentHour = new Date(Date.UTC(2026, 0, 15, 10, 0, 0));
-    // Past usage already covers half the cap; remaining 2500 kWh / 2 kWh-per-hour estimate
-    // still yields full eligibility (eligibleShare = min(1, 2500/2) = 1) for both rows.
+    // Past usage already covers half the cap; 2500 kWh left over the month's average
+    // hourly usage still yields full eligibility for both rows.
     // The key check is that the past row gets the adjustment and the current row's
     // eligibility is not decremented by the past row.
     setNorwayNorgesprisSettings({
@@ -484,7 +503,7 @@ describe('Norway norgespris pricing', () => {
     setNorwayNorgesprisSettings({
       now,
       monthUsageKwh: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1,
-      lastPowerW: 2000, // 2 kWh/hour estimate -> current hour gets 50% eligibility
+      lastPowerW: 2000,
       tariffGroup: 'Husholdning',
       spotPrices: [
         { startsAt: farPast.toISOString(), spotPriceExVat: SPOT_PRICE_EX_VAT, currency: 'NOK' },
@@ -495,7 +514,9 @@ describe('Norway norgespris pricing', () => {
 
     const prices = createService().getCombinedHourlyPrices();
     const fullEligibility = buildExpectedNorgesprisAdjustment(1);
-    const halfEligibility = buildExpectedNorgesprisAdjustment(0.5);
+    const partialEligibility = buildExpectedNorgesprisAdjustment(
+      capShareOfCurrentHour(now, NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1, 1),
+    );
 
     const farPastRow = prices.find((entry) => entry.startsAt === farPast.toISOString());
     const recentPastRow = prices.find((entry) => entry.startsAt === recentPast.toISOString());
@@ -507,8 +528,8 @@ describe('Norway norgespris pricing', () => {
     // Both past rows display full Norgespris adjustment even though the live snapshot is near-cap.
     expect(farPastRow?.norgesprisAdjustment).toBeCloseTo(fullEligibility, 2);
     expect(recentPastRow?.norgesprisAdjustment).toBeCloseTo(fullEligibility, 2);
-    // Current hour still derives eligibility from remaining cap (1 kWh / 2 kWh estimate = 0.5).
-    expect(currentRow?.norgesprisAdjustment).toBeCloseTo(halfEligibility, 2);
+    // Current hour still derives eligibility from remaining cap over the month's average usage.
+    expect(currentRow?.norgesprisAdjustment).toBeCloseTo(partialEligibility, 2);
   });
 
   it('shows full norgespris adjustment for past hours when live cap is fully consumed', () => {
@@ -711,7 +732,62 @@ describe('Norway norgespris pricing', () => {
     expect(prices.map((entry) => entry.startsAt)).toEqual([currentHour.toISOString(), nextHour.toISOString()]);
     const current = prices[0];
     const next = prices[1];
-    expect(current?.norgesprisAdjustment).toBeCloseTo(buildExpectedNorgesprisAdjustment(0.5), 2);
+    expect(current?.norgesprisAdjustment).toBeCloseTo(
+      buildExpectedNorgesprisAdjustment(capShareOfCurrentHour(now, NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 1, 1)),
+      2,
+    );
     expect(next.norgesprisAdjustment).toBeCloseTo(0, 5);
+  });
+  describe('the current hour near the end of the cap', () => {
+    // 15 kWh of the household cap left at 11:15 on 20 January, Oslo time, over
+    // the current hour and the nine after it. A meter reading of 2 kW and one
+    // of 5 kW once put different shares of those hours inside the cap.
+    const now = new Date(Date.UTC(2026, 0, 20, 10, 15, 0));
+    const currentHour = new Date(Date.UTC(2026, 0, 20, 10, 0, 0));
+    const monthUsageKwh = NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH - 15;
+    const spotPrices = Array.from({ length: 10 }, (_, index) => ({
+      startsAt: new Date(currentHour.getTime() + index * 60 * 60 * 1000).toISOString(),
+      spotPriceExVat: SPOT_PRICE_EX_VAT,
+      currency: 'NOK',
+    }));
+    const currentLevels = (lastPowerW: number) => {
+      vi.useFakeTimers().setSystemTime(now);
+      setNorwayNorgesprisSettings({ now, monthUsageKwh, lastPowerW, spotPrices, usageSource: 'buckets' });
+      mockHomeyInstance.settings.set('price_threshold_percent', 40);
+      const service = createService();
+      const timeline = service.getPriceTimeline();
+      if (timeline.state !== 'ready') throw new Error('expected a price timeline');
+      return {
+        level: service.getCurrentHourPriceLevel(),
+        viewLevel: timeline.periods.find((period) => period.startsAt === currentHour.toISOString())?.level,
+      };
+    };
+
+    it('gives the current hour the same level whatever the meter reads, in the plan and the price view', () => {
+      const at2kW = currentLevels(2000);
+      const at5kW = currentLevels(5000);
+      expect(at2kW.level).toBe(at5kW.level);
+      expect(at2kW.viewLevel).toBe(at2kW.level);
+      expect(at5kW.viewLevel).toBe(at5kW.level);
+    });
+
+    it('holds the hour\'s prices while usage grows within it, and takes the new usage at the next hour', () => {
+      vi.useFakeTimers().setSystemTime(now);
+      setNorwayNorgesprisSettings({ now, monthUsageKwh, lastPowerW: 2000, spotPrices, usageSource: 'buckets' });
+      const service = createService();
+      const held = service.getCombinedHourlyPrices();
+      expect(held[1]?.norgesprisAdjustment).toBeLessThan(0);
+
+      // The home uses the rest of its cap before the hour is out.
+      mockHomeyInstance.settings.set('power_tracker_state', {
+        lastPowerW: 9000, buckets: { [now.toISOString()]: NORGESPRIS_HOUSEHOLD_MONTHLY_CAP_KWH },
+      });
+      vi.setSystemTime(now.getTime() + 30 * 60 * 1000);
+      expect(service.getCombinedHourlyPrices()).toEqual(held);
+
+      vi.setSystemTime(now.getTime() + 60 * 60 * 1000);
+      const nextHour = service.getCombinedHourlyPrices();
+      expect(nextHour[1]?.norgesprisAdjustment).toBeCloseTo(0, 5);
+    });
   });
 });
