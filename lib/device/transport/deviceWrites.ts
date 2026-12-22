@@ -290,10 +290,8 @@ export class DeviceWriteService {
     const surface = requireDrivableSurface(snapshot, deviceId);
     if (surface.kind === 'app_actions') {
       if (command.control.kind !== 'app_actions') throw new Error('Home battery command lacks app-action authority.');
-      // The app's actions run on the device it drives, which no write names.
-      return this.batteryAppActions
-        .command(deviceId, command.setpointW, command.control.target, command.validUntilMs)
-        .finally(() => this.observationState.noteCommandOnUnnamedDevices());
+      return this.confirmAppActionsOnNextRead(this.batteryAppActions
+        .command(deviceId, command.setpointW, command.control.target, command.validUntilMs));
     }
     if (command.validUntilMs !== undefined && command.setpointW !== 0) {
       throw new Error('This battery cannot enforce a timed setpoint.');
@@ -384,8 +382,17 @@ export class DeviceWriteService {
     const { deviceId, control } = command;
     const surface = requireDrivableSurface(this.snapshotStore.getSnapshotByDeviceId(deviceId), deviceId);
     if (surface.kind !== 'app_actions') throw new Error('Home battery mode command does not match binding.');
-    await this.batteryAppActions.ownMode(deviceId, control.target)
-      .finally(() => this.observationState.requestReadAfterWrite(deviceId));
+    await this.confirmAppActionsOnNextRead(this.batteryAppActions.ownMode(deviceId, control.target));
+  }
+
+  /**
+   * A battery app's actions, running. They act on whatever device the app drives,
+   * which no capability write names, so the next confirming read covers every
+   * device (`noteCommandOnUnnamedDevices`), whichever actions ran and whether
+   * they failed: a failed run may still have landed.
+   */
+  private confirmAppActionsOnNextRead<T>(run: Promise<T>): Promise<T> {
+    return run.finally(() => this.observationState.noteCommandOnUnnamedDevices());
   }
 
   /**
@@ -410,7 +417,7 @@ export class DeviceWriteService {
     const { deviceId } = command;
     const surface = requireDrivableSurface(this.snapshotStore.getSnapshotByDeviceId(deviceId), deviceId);
     if (command.handBack === 'app_actions' && surface.kind === 'app_actions') {
-      await this.batteryAppActions.handBack(deviceId, command.target);
+      await this.confirmAppActionsOnNextRead(this.batteryAppActions.handBack(deviceId, command.target));
       return;
     }
     if (command.handBack !== 'claim_capability' || surface.kind !== 'setpoint') {
