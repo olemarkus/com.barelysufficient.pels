@@ -8,7 +8,7 @@ import type { PlannedReleaseIntent } from '../planContract/releaseIntent';
 import type {
   CapacityPeriodMinutes, GridImportCeiling, HardCapSource,
 } from '../../packages/contracts/src/capacitySettings';
-import type { SoftLimitSource } from '../../packages/contracts/src/settingsUi/plan';
+import type { CapacityPeriodProjection, SoftLimitSource } from '../../packages/contracts/src/settingsUi/plan';
 import type { SilentMeterDirective } from '../../packages/contracts/src/meterOutage';
 import type { DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import { isSteppedLoadSnapshot } from '../../packages/shared-domain/src/steppedLoadObservedState';
@@ -911,6 +911,13 @@ export type PlanMeasuredMetaFields = {
   hardCapHeadroomKw: number | null;
   controlledKw: number;
   uncontrolledKw: number;
+  /**
+   * Where the capacity period is on pace to land and whether that is past the
+   * hard cap, resolved once from this build's unrounded figures
+   * (`capacityPeriodProjection.ts`). The status blob and the settings snapshot
+   * both read it.
+   */
+  capacityPeriodProjection: CapacityPeriodProjection;
 };
 
 export type PlanUnmeasuredMetaFields = {

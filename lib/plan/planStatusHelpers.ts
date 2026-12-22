@@ -93,6 +93,13 @@ const normalizeMeasuredMetaFields = (
       controlledKw: roundTo(meta.controlledKw, PLAN_META_KW_STEP),
       uncontrolledKw: roundTo(meta.uncontrolledKw, PLAN_META_KW_STEP),
       solarSurplusKw: roundTo(meta.solarSurplusKw, PLAN_META_KW_STEP),
+      // The verdict was decided on the unrounded figures; only the kWh shown is rounded.
+      capacityPeriodProjection: meta.capacityPeriodProjection.kind === 'none'
+        ? meta.capacityPeriodProjection
+        : {
+          ...meta.capacityPeriodProjection,
+          projectedKWh: roundTo(meta.capacityPeriodProjection.projectedKWh, PLAN_META_KWH_STEP),
+        },
     }
     : { powerIsMeasured: false, silentMeterDirective: meta.silentMeterDirective }
 );

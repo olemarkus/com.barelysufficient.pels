@@ -161,4 +161,16 @@ describe('PlanChangeTracker', () => {
     expect(metaOnly).toMatchObject({ actionChanged: false, detailChanged: false, metaChanged: true });
     expect(metaOnly.changeGeneration).toBe(first.changeGeneration + 2);
   });
+
+  it('reports a flip of the over-cap verdict even when every rounded figure stays the same', () => {
+    // 2.5 kWh + 5.008 kW × 30 min = 5.004 kWh, past a 5 kWh hour; at 4.992 kW it
+    // is 4.996 kWh. Draw and projection round to the same 5.0, so only the verdict
+    // moves, and the settings UI is told.
+    const tracker = new PlanChangeTracker();
+    const at = (totalKw: number) => ({
+      ...basePlan, meta: buildPlanMeta({ totalKw, usedKWh: 2.5, minutesRemaining: 30, hardCapLimitKw: 5 }),
+    });
+    tracker.track(at(5.008));
+    expect(tracker.track(at(4.992))).toMatchObject({ actionChanged: false, detailChanged: false, metaChanged: true });
+  });
 });

@@ -261,9 +261,9 @@ projected 5.4 kWh         (warn tone on the subline)
 Projection tones: `warning` = projected past the hourly budget (usually cap −
 safety margin, but the tighter daily-pacing allocation when that binds — the
 budget exists to absorb exactly this); `critical` = projected past the hard
-cap's kWh via the shared `isProjectedOverHardCap` predicate (checked before
-the warn tolerance, same verdict as the `pels_status` producer flag; never
-fires when no cap is known). Critical is what drives the `Projected over target`
+cap's kWh, the planner's verdict published on the plan snapshot as
+`capacityPeriodProjection` (checked before the warn tolerance; the same verdict
+the `pels_status` blob carries as `projectedOverHardCap`). Critical is what drives the `Projected over target`
 chip and decision-sentence rule 2. The subline keeps a single warn rung
 (critical falls through to neutral text) so the red story stays one voice:
 chip + projection marker + cap tick.
@@ -349,8 +349,9 @@ PELS is never first-person. No em-dash diagnostic shape ("Doing X — because
 Y"). No exclamation marks (Nordic register). Action first, then the
 constraint that motivates it. Nothing in the runtime imports `planHeroSummary.ts`;
 the settings-UI hero is its only consumer, so the helper lives with that browser
-consumer. The runtime-facing projection math lives in its own module
-(`hourEnergyProjection.ts`).
+consumer. The period projection and the over-cap verdict are the planner's
+(`lib/plan/capacityPeriodProjection.ts`): resolved once from unrounded figures
+and published on the snapshot, so the hero renders them and never recomputes.
 
 Priority order (first matching condition wins):
 

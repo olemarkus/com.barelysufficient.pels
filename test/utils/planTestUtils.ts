@@ -1,4 +1,5 @@
 import { buildPlannedTargetCommand } from '../../lib/plan/planTargetCommand';
+import { resolveCapacityPeriodProjection } from '../../lib/plan/capacityPeriodProjection';
 import type { ChargeTargetHold, DeviceControlPosture } from '../../packages/planner-types/src/planInputDevice';
 import type { ChargingDrawPhases, PhaseFootprint } from '../../packages/planner-types/src/phaseFootprint';
 import type { PhasePower } from '../../lib/plan/phase/phasePower';
@@ -1315,6 +1316,8 @@ export const buildPlanMeta = (
     hardCapHeadroomKw: 5,
     controlledKw: 2,
     uncontrolledKw: 3,
+    // Resolved from the figures by the producer's own resolver, as the builder does.
+    capacityPeriodProjection: resolveCapacityPeriodProjection(base),
     ...overrides,
   };
 };
@@ -1386,13 +1389,18 @@ const buildPlanMetaBase = (
  */
 export const buildSettingsUiPlanMeta = (
   overrides: Partial<SettingsUiPlanMetaSnapshotBase & SettingsUiPlanMetaMeasuredFields> = {},
-): SettingsUiPlanMetaSnapshot => ({
-  ...buildSettingsUiPlanMetaBase(overrides),
-  powerIsMeasured: true,
-  controlledKw: 2,
-  uncontrolledKw: 3,
-  ...overrides,
-});
+): SettingsUiPlanMetaSnapshot => {
+  const base = buildSettingsUiPlanMetaBase(overrides);
+  return {
+    ...base,
+    powerIsMeasured: true,
+    controlledKw: 2,
+    uncontrolledKw: 3,
+    // The planner resolves it from the same figures (`capacityPeriodProjection.ts`).
+    capacityPeriodProjection: resolveCapacityPeriodProjection(base),
+    ...overrides,
+  };
+};
 
 const buildSettingsUiPlanMetaBase = (
   overrides: Partial<SettingsUiPlanMetaSnapshotBase>,
