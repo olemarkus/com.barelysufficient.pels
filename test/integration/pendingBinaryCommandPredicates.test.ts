@@ -155,44 +155,40 @@ describe('PendingBinaryCommandStore confirmed turn-ON provenance', () => {
     expect(store.isBinaryChangeAttributableToPels('heater')).toBe(false);
   });
 
-  it('respects an OFF that contradicts PELS\'s one retry', () => {
+  it('attributes an OFF inside the window to PELS after every turn-ON, retries included', () => {
     const store = createPendingBinaryCommandStore({}, windows);
     turnOnConfirmed(store);
     vi.advanceTimersByTime(114);
     syncPendingBinaryCommands(store, live(false, Date.now()), 'realtime_capability');
 
-    vi.advanceTimersByTime(30_000);
+    vi.advanceTimersByTime(5 * 60_000);
     turnOnConfirmed(store);
-    vi.advanceTimersByTime(114);
-
-    expect(store.isBinaryChangeAttributableToPels('heater')).toBe(false);
-  });
-
-  it('starts over when the device keeps the ON through its window', () => {
-    const store = createPendingBinaryCommandStore({}, windows);
-    turnOnConfirmed(store);
-    vi.advanceTimersByTime(CONTRADICTED_TURN_ON_WINDOW_MS + 1_000);
-    syncPendingBinaryCommands(store, live(false, Date.now()), 'realtime_capability');
-
-    turnOnConfirmed(store);
-    vi.advanceTimersByTime(114);
+    vi.advanceTimersByTime(9_300);
 
     expect(store.isBinaryChangeAttributableToPels('heater')).toBe(true);
   });
 
-  it('starts over when the device is observed ON again after undoing a restore', () => {
-    const store = createPendingBinaryCommandStore({}, windows);
+  it('reports every OFF after a confirmed turn-ON once, inside the window or later', () => {
+    const onTurnOnReverted = vi.fn();
+    const store = createPendingBinaryCommandStore({}, windows, { onTurnOnReverted });
     turnOnConfirmed(store);
-    vi.advanceTimersByTime(114);
-    syncPendingBinaryCommands(store, live(false, Date.now()), 'realtime_capability');
+
     vi.advanceTimersByTime(60_000);
     syncPendingBinaryCommands(store, live(true, Date.now()), 'realtime_capability');
+    vi.advanceTimersByTime(11 * 60_000);
+    syncPendingBinaryCommands(store, live(false, Date.now()), 'realtime_capability');
+    syncPendingBinaryCommands(store, live(false, Date.now()), 'realtime_capability');
+    expect(onTurnOnReverted).toHaveBeenCalledTimes(1);
+    expect(onTurnOnReverted).toHaveBeenLastCalledWith(expect.objectContaining({
+      deviceId: 'heater', desired: true, settledAtMs: Date.now(),
+    }));
 
+    // Turned on again by someone else and off again: PELS's turn-ON still did not stick.
     vi.advanceTimersByTime(60_000);
-    turnOnConfirmed(store);
-    vi.advanceTimersByTime(114);
-
-    expect(store.isBinaryChangeAttributableToPels('heater')).toBe(true);
+    syncPendingBinaryCommands(store, live(true, Date.now()), 'realtime_capability');
+    vi.advanceTimersByTime(60_000);
+    syncPendingBinaryCommands(store, live(false, Date.now()), 'realtime_capability');
+    expect(onTurnOnReverted).toHaveBeenCalledTimes(2);
   });
 
   it('drops the turn-ON provenance when PELS turns the device off', () => {

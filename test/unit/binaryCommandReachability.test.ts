@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createBinaryCommandReachability } from '../../lib/plan/admission/binaryCommandReachability';
+import { createBinaryCommandReachability, TURN_ON_KEPT_MS } from '../../lib/plan/admission/binaryCommandReachability';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../lib/ports/controlCommandConfirmation';
 
 const buildReachability = () => {
@@ -145,16 +145,46 @@ describe('binary command reachability', () => {
     }
     expect(requestRebuild).not.toHaveBeenCalled();
 
-    // A start that holds past the revert window clears the count.
-    vi.setSystemTime(atMs);
-    reachability.lifecycle.onDispatchAccepted?.({
-      deviceId: 'heater', desired: true, startedAtMs: atMs, confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
-    });
-    reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: atMs });
-    vi.setSystemTime(atMs + 10_000);
+    // A start that went off 12 minutes later had not been kept long enough: next rung.
+    const confirmStart = (startAtMs: number) => {
+      vi.setSystemTime(startAtMs);
+      reachability.lifecycle.onDispatchAccepted?.({
+        deviceId: 'heater', desired: true, startedAtMs: startAtMs, confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+      });
+      reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: startAtMs });
+    };
+    confirmStart(atMs);
+    vi.setSystemTime(atMs + 12 * 60_000);
     expect(project(true)).toEqual({ commandableNow: true, reason: 'none' });
-    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true });
-    expectRetryAfter(atMs + 10_000, 5);
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
+    expectRetryAfter(atMs + 12 * 60_000, 15);
+    atMs += 30 * 60_000;
+
+    // A start the device kept for 15 minutes clears the count, even when no
+    // projection ran in between.
+    confirmStart(atMs);
+    vi.setSystemTime(atMs + TURN_ON_KEPT_MS);
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
+    expectRetryAfter(atMs + TURN_ON_KEPT_MS, 5);
+    vi.useRealTimers();
+  });
+
+  it('backs off 5 minutes for an OFF long after a first, clean start', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability } = buildReachability();
+    reachability.lifecycle.onDispatchAccepted?.({
+      deviceId: 'heater', desired: true, startedAtMs: 0, confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+    });
+    reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: 0 });
+    vi.setSystemTime(12 * 60_000);
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
+    vi.setSystemTime(17 * 60_000 - 1);
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+      .toEqual({ commandableNow: false, reason: 'binary_command_reverted' });
+    vi.setSystemTime(17 * 60_000);
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+      .toEqual({ commandableNow: true, reason: 'none' });
     vi.useRealTimers();
   });
 

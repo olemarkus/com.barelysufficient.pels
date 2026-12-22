@@ -434,9 +434,11 @@ check or what happens next, because an off device with no next step reads as hel
 by PELS (source: `resolveCommandabilityNextStep` in
 `packages/shared-domain/src/commandableNowReason.ts`). A start the device refused
 or did not answer ends `PELS tries again within an hour.`, which the 15, 30, then
-60 minute backoff keeps true. A start the device switched off again within 5
-seconds reads `Off for now (device switched itself off). PELS tries again within
-15 minutes.`, which its 5, 10, then 15 minute backoff keeps true. An unplugged
+60 minute backoff keeps true. A start that went off again without a PELS command
+reads `Off for now (device switched itself off). PELS tries again within 15
+minutes.`, which its 5, 10, then 15 minute backoff keeps true. A device with
+"Leave off until turned on again" that was switched off more than 30 seconds
+after PELS turned it on reads the hold's line instead. An unplugged
 charger needs no follow-up.
 
 The plugged-in-idle states (`plugged_in`, and a session that waits for a start)

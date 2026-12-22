@@ -193,9 +193,9 @@ does not enter the key), with no knowledge of device class or plug-state:
   answer is PELS's own command outcome, whereas `onTimedOut` is raised by the
   reconcile sweep, which the observation lane also runs — and an observation may
   not drive the planner.
-- **A start the device undoes.** A device that reports OFF within
-  `CONTRADICTED_TURN_ON_WINDOW_MS` (5 s) of the report that confirmed PELS's
-  turn-ON did not take that turn-ON. The pending-command store
+- **A start that does not stick.** A device that reports OFF after the report
+  that confirmed PELS's turn-ON, with no PELS command in between, did not keep
+  that turn-ON. The pending-command store
   (`lib/observer/pendingBinaryCommands.ts`) recognises it in the settle sweep,
   logs `binary_turn_on_reverted`, and raises `onTurnOnReverted`, which records a
   failure with no immediate rebuild, as `onTimedOut` does, and `lane: 'revert'`
@@ -203,14 +203,16 @@ does not enter the key), with no knowledge of device class or plug-state:
   connected charger keeps 15): the device took the write, so it is reachable, and
   the wait only has to stop PELS turning it on at every restore cooldown. The card
   reads `Off for now (device switched itself off). PELS tries again within 15
-  minutes.` (reason `binary_command_reverted`). The 5 s is the window in which
-  that OFF already counts as PELS's restore not taking for the off-hold: a device
-  that undoes a write does so within milliseconds, and an OFF a person or Flow
-  sends later is theirs. A confirmed start keeps the failure count until the
-  device has stayed on past that window, so a device that switches itself off
-  after every start waits 5, 10, then 15 minutes rather than 5 each time.
-  Without this, the restore lane turned such a device on again after every
-  restore cooldown, about every 5 minutes, all day. This is the only wait
+  minutes.` (reason `binary_command_reverted`). An OFF within
+  `CONTRADICTED_TURN_ON_WINDOW_MS` (30 s) of the ON is the device rejecting it
+  (seen 0.1 s, 4.7 s and 9.3 s after the ON), so it never starts "Leave off until
+  turned on again". A later OFF on a device with that setting starts the hold,
+  which outranks the back-off (`resolvePlanInputDeviceFacts.ts`); without it, PELS
+  turns the device on again on this ladder. A confirmed start keeps the failure
+  count until the device has stayed on for `TURN_ON_KEPT_MS` (15 minutes), so a
+  device that goes off after every start waits 5, 10, then 15 minutes rather
+  than 5 each time. Without this, the restore lane turned such a device on again
+  after every restore cooldown, about every 5 minutes, all day. This is the only wait
   before a turn-on is sent again: the executor's contest hold
   (`CONTESTED_REASSERT_DELAYS_MS`) paces turn-offs, setpoints and steps, but
   not a turn-on (`lib/executor/binaryControlShared.ts`).
@@ -221,8 +223,8 @@ does not enter the key), with no knowledge of device class or plug-state:
   other loads stay eligible. Once `Date.now() >= retryAtMs` it is commandable
   again with nothing having to clear the entry: the back-off releases itself.
 - **Early release.** Three things clear it before the timer: `onConfirmed` (the
-  write settled; after earlier failures, once the device has stayed on past the
-  revert window), `observedOn` (the `evcharger_charging` readback came back on,
+  write settled; after earlier failures, once the device has stayed on for
+  `TURN_ON_KEPT_MS`), `observedOn` (the `evcharger_charging` readback came back on,
   by any route), and `available && sawUnavailable` (the device had gone offline
   and has returned). `prune` drops entries for devices that leave the roster and
   `dispose` clears them on teardown.

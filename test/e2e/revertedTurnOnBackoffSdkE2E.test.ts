@@ -1,10 +1,11 @@
-// SDK-boundary e2e for a turn-on the device undoes at once: PELS turns a
-// managed on/off device on, the device reports on, then reports off again well
-// under a second later. That turn-on did not take, so PELS waits out the
-// failed-start back-off for a start it undid
+// SDK-boundary e2e for a turn-on that does not stick: PELS turns a managed
+// on/off device on, the device reports on, then reports off again. An OFF
+// within 30 s of the ON is the device rejecting it; it never starts "Leave off
+// until turned on again". PELS waits out the failed-start back-off
 // (`lib/plan/admission/binaryCommandReachability.ts`: 5, 10, then every 15
 // minutes) before it tries again, instead of turning the device on after every
-// restore cooldown.
+// restore cooldown. A later OFF starts the hold on a device that has it on;
+// without it, PELS turns the device on again on the same back-off.
 //
 // Nothing internal is mocked. Whole-home power enters through the Homey Energy
 // poll, the device's on and off reach PELS on the live feed, and the assertions
@@ -17,6 +18,7 @@ import {
   CAPACITY_LIMIT_KW,
   CAPACITY_MARGIN_KW,
   OPERATING_MODE_SETTING,
+  RESPECT_EXTERNAL_OFF_DEVICES,
 } from '../../lib/utils/settingsKeys';
 import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
@@ -40,7 +42,7 @@ const buildHeater = async (): Promise<MockDevice> => {
 };
 
 /** A house with ample room, so the restore lane wants the off device on. */
-const configureHome = (): void => {
+const configureHome = (leaveOffWhenTurnedOff = false): void => {
   const originalGet = mockHomeyInstance.api.get.bind(mockHomeyInstance.api);
   vi.spyOn(mockHomeyInstance.api, 'get').mockImplementation(async (path: string) => (
     path === 'manager/energy/live'
@@ -55,21 +57,52 @@ const configureHome = (): void => {
   mockHomeyInstance.settings.set(OPERATING_MODE_SETTING, 'Home');
   mockHomeyInstance.settings.set('controllable_devices', { [DEVICE]: true });
   mockHomeyInstance.settings.set('managed_devices', { [DEVICE]: true });
+  if (leaveOffWhenTurnedOff) mockHomeyInstance.settings.set(RESPECT_EXTERNAL_OFF_DEVICES, { [DEVICE]: true });
 };
 
-/** Every PELS turn-on is undone by the device {@link REVERT_AFTER_MS} later. */
-const revertEveryTurnOn = (device: MockDevice): { turnOnTimes: () => number[] } => {
+/**
+ * Records every PELS turn-on. `revertAfterMs` picks, per turn-on (counted from
+ * 0), how long after it the device reports off; `undefined` keeps it on.
+ */
+const watchTurnOns = (
+  device: MockDevice, revertAfterMs: (index: number) => number | undefined,
+): { turnOnTimes: () => number[] } => {
   const turnOnTimes: number[] = [];
   const originalPut = mockHomeyInstance.api.put.bind(mockHomeyInstance.api);
   vi.spyOn(mockHomeyInstance.api, 'put').mockImplementation(async (path: string, body?: unknown) => {
     const result = await originalPut(path, body);
     if (path === ONOFF_PATH && (body as { value?: unknown } | undefined)?.value === true) {
+      const delayMs = revertAfterMs(turnOnTimes.length);
       turnOnTimes.push(Date.now());
-      setTimeout(() => device.setActualCapabilityValue('onoff', false), REVERT_AFTER_MS);
+      if (delayMs !== undefined) setTimeout(() => device.setActualCapabilityValue('onoff', false), delayMs);
     }
     return result;
   });
   return { turnOnTimes: () => [...turnOnTimes] };
+};
+
+/** Every PELS turn-on is undone by the device {@link REVERT_AFTER_MS} later. */
+const revertEveryTurnOn = (device: MockDevice) => watchTurnOns(device, () => REVERT_AFTER_MS);
+
+const RETRY_LINE = 'Off for now (device switched itself off). PELS tries again within 15 minutes.';
+
+/** Run until PELS sends its first turn-on. */
+const untilFirstTurnOn = async (turnOnTimes: () => number[]): Promise<void> => {
+  for (let i = 0; i < 60 && turnOnTimes().length === 0; i += 1) {
+    await vi.advanceTimersByTimeAsync(10_000);
+  }
+  expect(turnOnTimes()).toHaveLength(1);
+};
+
+/** The next turn-on comes `waitMinutes` after `fromMs`, and not before. */
+const expectNextTurnOnAfter = async (
+  turnOnTimes: () => number[], fromMs: number, waitMinutes: number,
+): Promise<void> => {
+  const count = turnOnTimes().length;
+  await vi.advanceTimersByTimeAsync(fromMs + waitMinutes * MINUTE_MS - 5_000 - Date.now());
+  expect(turnOnTimes()).toHaveLength(count);
+  await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
+  expect(turnOnTimes()).toHaveLength(count + 1);
 };
 
 const cardReason = async (): Promise<string | undefined> => {
@@ -100,24 +133,76 @@ describe('A turn-on the device undoes at once (SDK-boundary e2e)', () => {
     const { turnOnTimes } = revertEveryTurnOn(device);
     await createApp().onInit();
 
-    for (let i = 0; i < 60 && turnOnTimes().length === 0; i += 1) {
-      await vi.advanceTimersByTimeAsync(10_000);
-    }
-    expect(turnOnTimes()).toHaveLength(1);
+    await untilFirstTurnOn(turnOnTimes);
     await vi.advanceTimersByTimeAsync(MINUTE_MS);
     expect(device.getActualCapabilityValue('onoff')).toBe(false);
-    expect(await cardReason())
-      .toBe('Off for now (device switched itself off). PELS tries again within 15 minutes.');
+    expect(await cardReason()).toBe(RETRY_LINE);
 
     // Before the fix PELS turned it on again after each restore cooldown,
     // about every 5 minutes. Now each undone start waits longer, up to 15 minutes.
     for (const waitMinutes of [5, 10, 15, 15]) {
-      const count = turnOnTimes().length;
-      const last = turnOnTimes()[count - 1] ?? 0;
-      await vi.advanceTimersByTimeAsync(last + waitMinutes * MINUTE_MS - 5_000 - Date.now());
-      expect(turnOnTimes()).toHaveLength(count);
-      await vi.advanceTimersByTimeAsync(2 * MINUTE_MS);
-      expect(turnOnTimes()).toHaveLength(count + 1);
+      await expectNextTurnOnAfter(turnOnTimes, turnOnTimes().at(-1) ?? 0, waitMinutes);
     }
+  });
+
+  // Field cases: a thermostat that reported off 0.1 s after the on, and a smart
+  // plug at 4.7 s and 9.3 s.
+  it.each([
+    [100, false], [4_700, false], [9_300, false],
+    [100, true], [4_700, true], [9_300, true],
+  ])('an OFF %i ms after the ON is retried after 5, then 10 minutes (leave off: %s)', async (
+    revertAfterMs, leaveOffWhenTurnedOff,
+  ) => {
+    const device = await buildHeater();
+    setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
+    configureHome(leaveOffWhenTurnedOff);
+    // The first ON and the retry are both undone; the third is kept.
+    const { turnOnTimes } = watchTurnOns(device, (index) => (index < 2 ? revertAfterMs : undefined));
+    await createApp().onInit();
+
+    await untilFirstTurnOn(turnOnTimes);
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    expect(device.getActualCapabilityValue('onoff')).toBe(false);
+    // Never the hold: the device rejected the ON, nobody turned it off.
+    expect(await cardReason()).toBe(RETRY_LINE);
+
+    await expectNextTurnOnAfter(turnOnTimes, turnOnTimes()[0] ?? 0, 5);
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    expect(await cardReason()).toBe(RETRY_LINE);
+    await expectNextTurnOnAfter(turnOnTimes, turnOnTimes()[1] ?? 0, 10);
+    expect(device.getActualCapabilityValue('onoff')).toBe(true);
+  });
+
+  it('starts the hold for an OFF 12 minutes after the ON, and sends nothing (leave off on)', async () => {
+    const device = await buildHeater();
+    setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
+    configureHome(true);
+    const { turnOnTimes } = watchTurnOns(device, (index) => (index === 0 ? 12 * MINUTE_MS : undefined));
+    await createApp().onInit();
+
+    await untilFirstTurnOn(turnOnTimes);
+    await vi.advanceTimersByTimeAsync(13 * MINUTE_MS);
+    expect(device.getActualCapabilityValue('onoff')).toBe(false);
+    expect(await cardReason()).toBe('Turned off elsewhere — turn it on to resume');
+
+    await vi.advanceTimersByTimeAsync(60 * MINUTE_MS);
+    expect(turnOnTimes()).toHaveLength(1);
+    expect(device.getActualCapabilityValue('onoff')).toBe(false);
+  });
+
+  it('turns the device on again 5 minutes after an OFF 12 minutes after the ON, not at once (leave off off)', async () => {
+    const device = await buildHeater();
+    setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
+    configureHome(false);
+    const { turnOnTimes } = watchTurnOns(device, (index) => (index === 0 ? 12 * MINUTE_MS : undefined));
+    await createApp().onInit();
+
+    await untilFirstTurnOn(turnOnTimes);
+    const offAtMs = (turnOnTimes()[0] ?? 0) + 12 * MINUTE_MS;
+    await vi.advanceTimersByTimeAsync(offAtMs + 30_000 - Date.now());
+    expect(device.getActualCapabilityValue('onoff')).toBe(false);
+    expect(await cardReason()).toBe(RETRY_LINE);
+    await expectNextTurnOnAfter(turnOnTimes, offAtMs, 5);
+    expect(device.getActualCapabilityValue('onoff')).toBe(true);
   });
 });

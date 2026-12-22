@@ -37,13 +37,13 @@ const emitPendingCommandDebug = getDebugEmitter('observer', 'devices');
 export const RECENT_CONFIRMED_BINARY_OFF_MS = 5 * 60 * 1000;
 /**
  * How long after the report that confirmed a PELS turn-ON the device's own OFF
- * still counts as that restore not taking. A device that undoes a write it just
- * took does so at once (milliseconds), and the pending command already covers
- * the wait for the device to answer, so this is seconds, not the command's
- * confirmation window: an OFF a person or Flow sends later is theirs. The same
- * window decides that the turn-ON failed, for the failed-start back-off.
+ * still counts as the device rejecting that turn-ON. Devices that undo a write
+ * they just took have been seen to report OFF 0.1 s, 4.7 s and 9.3 s after the
+ * ON; 30 s covers them with margin. Such an OFF is PELS's own for the
+ * external-off hold, so it never starts one. A later OFF is an outside OFF:
+ * the hold takes it on a device with "Leave off until turned on again".
  */
-export const CONTRADICTED_TURN_ON_WINDOW_MS = 5 * 1000;
+export const CONTRADICTED_TURN_ON_WINDOW_MS = 30 * 1000;
 
 export type BinaryCommandLifecycleEvent = {
   deviceId: string;
@@ -73,9 +73,10 @@ export type BinaryCommandLifecycleListener = {
   onConfirmed?: (event: BinaryCommandLifecycleEvent) => void;
   onTimedOut?: (event: BinaryCommandLifecycleEvent) => void;
   /**
-   * A confirmed PELS turn-ON the device reported OFF inside
-   * {@link CONTRADICTED_TURN_ON_WINDOW_MS}: the turn-ON did not take. Raised by
-   * the settle sweep, so on whichever lane ran it, as {@link onTimedOut} is.
+   * A confirmed PELS turn-ON the device has since reported OFF, with no PELS
+   * command in between: the turn-ON did not stick, whether the device rejected
+   * it or something switched it off later. Raised once per OFF by the settle
+   * sweep, so on whichever lane ran it, as {@link onTimedOut} is.
    */
   onTurnOnReverted?: (event: BinaryCommandLifecycleEvent) => void;
 };
@@ -84,13 +85,11 @@ export type BinaryCommandLifecycleListener = {
 type ConfirmedTurnOn = {
   /** The device report that confirmed the turn-ON. */
   confirmedAtMs: number;
-  /** An OFF before this undoes the turn-ON ({@link CONTRADICTED_TURN_ON_WINDOW_MS}). */
+  /** An OFF before this is the device rejecting the turn-ON ({@link CONTRADICTED_TURN_ON_WINDOW_MS}). */
   windowEndsAtMs: number;
   binarySwitchGeneration?: number;
-  /** This turn-ON was PELS's retry after an undone one. */
-  retry: boolean;
-  /** The device reported OFF inside the window. */
-  contradicted: boolean;
+  /** The OFF already reported; cleared when the device is next observed ON. */
+  offReportedAtMs?: number;
 };
 
 /**
@@ -156,22 +155,16 @@ export class PendingBinaryCommandStore {
 
   /**
    * A confirmed PELS turn-ON. The device's own ON report can confirm the write
-   * before it returns, and the device can then report OFF milliseconds later:
-   * an OFF within {@link CONTRADICTED_TURN_ON_WINDOW_MS} of the confirming
-   * report is PELS's restore not taking, so it stays PELS's own once, and the
-   * store reports the turn-ON as failed (`onTurnOnReverted`), so PELS restores
-   * again only after the failed-start back-off
-   * (`lib/plan/admission/binaryCommandReachability.ts`). `retry` marks the ON PELS sent after the device undid the
-   * previous one; an OFF inside its window is respected as an outside OFF, so
-   * a device, Flow or person that keeps the device off gets its hold after one
-   * retry. `contradicted`: the device reported OFF inside the window. The entry
-   * is dropped when the device is next observed ON, or when PELS records
-   * another command.
+   * before it returns, and the device can then report OFF seconds later: an OFF
+   * within {@link CONTRADICTED_TURN_ON_WINDOW_MS} of the confirming report is
+   * the device rejecting the turn-ON, so it stays PELS's own and never starts
+   * the external-off hold. Every OFF after the turn-ON, inside the window or
+   * later, is reported as the turn-ON not sticking (`onTurnOnReverted`), so PELS
+   * turns the device on again only after the failed-start back-off
+   * (`lib/plan/admission/binaryCommandReachability.ts`). The entry is kept until
+   * PELS records another command for the device.
    */
   private readonly recentConfirmedOnByDevice = new Map<string, ConfirmedTurnOn>();
-
-  /** Devices whose recorded turn-ON is PELS's one retry after a contradicted ON. */
-  private readonly retryingTurnOnByDevice = new Map<string, number | undefined>();
 
   constructor(
     private readonly backing: Record<string, PendingBinaryCommand>,
@@ -254,14 +247,7 @@ export class PendingBinaryCommandStore {
    * entry. The command takes the device's confirmation window now and keeps it.
    */
   record(deviceId: string, command: Omit<PendingBinaryCommand, 'dispatchState' | 'confirmationWindowMs'>): void {
-    const confirmedOn = this.recentConfirmedOnByDevice.get(deviceId);
     this.recentConfirmedOnByDevice.delete(deviceId);
-    if (command.desired && confirmedOn?.contradicted === true && !confirmedOn.retry
-      && confirmedOn.binarySwitchGeneration === command.binarySwitchGeneration) {
-      this.retryingTurnOnByDevice.set(deviceId, command.binarySwitchGeneration);
-    } else {
-      this.retryingTurnOnByDevice.delete(deviceId);
-    }
     this.backing[deviceId] = {
       ...command,
       confirmationWindowMs: this.confirmationWindows.windowMs(deviceId, command.desired, command.startedMs),
@@ -300,22 +286,17 @@ export class PendingBinaryCommandStore {
 
   /** Remember a confirmed turn-ON, confirmed by the device report at `confirmedAtMs`. */
   recordConfirmedTurnOn(deviceId: string, command: PendingBinaryCommand, confirmedAtMs: number): void {
-    const retrying = this.retryingTurnOnByDevice.has(deviceId)
-      && this.retryingTurnOnByDevice.get(deviceId) === command.binarySwitchGeneration;
-    this.retryingTurnOnByDevice.delete(deviceId);
     this.recentConfirmedOnByDevice.set(deviceId, {
       confirmedAtMs,
       windowEndsAtMs: confirmedAtMs + CONTRADICTED_TURN_ON_WINDOW_MS,
       binarySwitchGeneration: command.binarySwitchGeneration,
-      retry: retrying,
-      contradicted: false,
     });
   }
 
   /**
-   * Mark a confirmed turn-ON the device reported away from inside its window,
-   * so PELS's next turn-ON is its one retry, and forget one the device has
-   * since been observed ON after. Run by the settle sweep, which owns the
+   * Report each OFF the device shows after a confirmed turn-ON once, and watch
+   * for the next one after the device is observed ON again. A device whose
+   * switch was re-bound is forgotten. Run by the settle sweep, which owns the
    * store's lifecycle bookkeeping.
    */
   reconcileConfirmedTurnOns(liveById: ReadonlyMap<string, PendingBinaryLiveDevice>): void {
@@ -323,23 +304,27 @@ export class PendingBinaryCommandStore {
       const live = liveById.get(deviceId);
       const observation = live?.binaryCommandConfirmation;
       if (!live || observation?.state !== 'observed') continue;
-      const after = observation.observedAtMs > confirmedOn.confirmedAtMs;
-      if (live.binarySwitchGeneration !== confirmedOn.binarySwitchGeneration
-        || (observation.observedValue && after)) {
+      if (live.binarySwitchGeneration !== confirmedOn.binarySwitchGeneration) {
         this.recentConfirmedOnByDevice.delete(deviceId);
-      } else if (!confirmedOn.contradicted && !observation.observedValue
-        && observation.observedAtMs >= confirmedOn.confirmedAtMs
-        && observation.observedAtMs < confirmedOn.windowEndsAtMs) {
-        confirmedOn.contradicted = true;
-        this.reportRevertedTurnOn(live, confirmedOn, observation.observedAtMs);
+        continue;
+      }
+      const { observedValue, observedAtMs } = observation;
+      if (observedAtMs < confirmedOn.confirmedAtMs) continue;
+      if (observedValue) {
+        if (confirmedOn.offReportedAtMs !== undefined && observedAtMs > confirmedOn.offReportedAtMs) {
+          delete confirmedOn.offReportedAtMs;
+        }
+      } else if (confirmedOn.offReportedAtMs === undefined) {
+        confirmedOn.offReportedAtMs = observedAtMs;
+        this.reportRevertedTurnOn(live, confirmedOn, observedAtMs);
       }
     }
   }
 
   /**
-   * The device undid PELS's turn-ON: a failed start, whether or not the OFF
-   * counts as PELS's own for the off-hold. Every such revert is reported, so a
-   * device that keeps switching itself off waits out a longer back-off each time.
+   * PELS's turn-ON did not stick: a failed start, whether the device rejected
+   * it or something switched it off later. Every such OFF is reported, so a
+   * device that keeps going off waits out a longer back-off each time.
    */
   private reportRevertedTurnOn(
     live: PendingBinaryLiveDevice,
@@ -354,7 +339,7 @@ export class PendingBinaryCommandStore {
       confirmedAtMs: confirmedOn.confirmedAtMs,
       revertedAtMs,
       revertDelayMs: revertedAtMs - confirmedOn.confirmedAtMs,
-      retry: confirmedOn.retry,
+      rejected: revertedAtMs < confirmedOn.windowEndsAtMs,
     });
     this.lifecycle?.onTurnOnReverted?.({
       deviceId: live.id,
@@ -364,13 +349,13 @@ export class PendingBinaryCommandStore {
     });
   }
 
-  /** An OFF inside a confirmed turn-ON's window, unless that ON was already PELS's retry. */
-  private isContradictingFirstTurnOn(
+  /** An OFF inside a confirmed turn-ON's window: the device rejecting the turn-ON. */
+  private isRejectingTurnOn(
     deviceId: string, nowMs: number, binarySwitchGeneration?: number,
   ): boolean {
     const recent = this.recentConfirmedOnByDevice.get(deviceId);
     if (!recent || recent.binarySwitchGeneration !== binarySwitchGeneration) return false;
-    return nowMs < recent.windowEndsAtMs && !recent.retry;
+    return nowMs < recent.windowEndsAtMs;
   }
 
   hasRecentConfirmedOff(
@@ -449,7 +434,7 @@ export class PendingBinaryCommandStore {
     const nowMs = Date.now();
     return (pending?.binarySwitchGeneration === binarySwitchGeneration && this.hasActiveCommand(deviceId))
       || this.hasRecentConfirmedOff(deviceId, nowMs, binarySwitchGeneration)
-      || this.isContradictingFirstTurnOn(deviceId, nowMs, binarySwitchGeneration);
+      || this.isRejectingTurnOn(deviceId, nowMs, binarySwitchGeneration);
   }
 
   /** Clear the pending entry for a device, if any. */

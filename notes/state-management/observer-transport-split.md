@@ -279,10 +279,12 @@ planner. The failure count, the backoff and the retry rebuild are identical on
 both lanes; only the immediate request differs
 (`lib/plan/admission/binaryCommandReachability.ts`).
 
-A turn-ON the device confirms and then undoes within `CONTRADICTED_TURN_ON_WINDOW_MS`
-(5 s) is a third failure the same sweep reports, through `onTurnOnReverted`. It is
+A turn-ON the device confirms and then reports OFF again, with no PELS command in
+between, is a third failure the same sweep reports, through `onTurnOnReverted`. It is
 counted like a timeout, with no immediate request, on its own shorter ladder (5, 10,
-then 15 minutes), so PELS waits that long before it turns the device on again.
+then 15 minutes), so PELS waits that long before it turns the device on again. An OFF
+within `CONTRADICTED_TURN_ON_WINDOW_MS` (30 s) of the ON is the device rejecting it,
+which never starts the external-off hold; a later OFF can.
 
 **What this window does not answer.** Whether the device then draws. Nothing answers
 that any more, and nothing should try from here: the pending-restore reservation that
