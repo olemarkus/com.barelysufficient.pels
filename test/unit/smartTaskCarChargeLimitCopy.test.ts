@@ -37,8 +37,10 @@ describe('the plan\'s car-charge-limit overlay', () => {
       .toEqual({ limitValue: 70, reached: false });
   });
 
-  it('marks it reached once the car sits at its limit', () => {
-    expect(resolveCarChargeLimitOverlay(diag({ reachableTargetValue: 70, currentValue: 70 }), undefined))
+  it('marks it reached once the task is complete at the car\'s limit', () => {
+    const atLimit = diag({ reachableTargetValue: 70, currentValue: 70 });
+    const reachedAtLimit = { ...atLimit, evaluation: { ...atLimit.evaluation, completion: { kind: 'car_limit_reached' as const } } };
+    expect(resolveCarChargeLimitOverlay(reachedAtLimit, undefined))
       .toEqual({ limitValue: 70, reached: true });
   });
 
