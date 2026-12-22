@@ -253,6 +253,34 @@ describe('home battery app actions', () => {
   });
 
   it.each([
+    ['a command', (transport: DeviceTransport) => transport.requestStoragePower({
+      kind: 'storage_power', control: MARSTEK_CONTROL, deviceId: 'venus', setpointW: 1500,
+    })],
+    ['Auto', (transport: DeviceTransport) => transport.requestStorageOwnMode({
+      kind: 'storage_own_mode', control: MARSTEK_CONTROL, deviceId: 'venus',
+    })],
+    ['a hand-back', (transport: DeviceTransport) => transport.releaseStorageControl({
+      kind: 'storage_release', deviceId: 'venus', handBack: 'app_actions', target: MARSTEK_CONTROL.target,
+    })],
+  ])('confirms %s run on the app\'s cards with the next read of every device', async (_label, send) => {
+    const { transport } = await setup([
+      buildMarstekConnectorBatteryDevice({ id: 'venus' }), buildMarstekConnectorBatteryDevice({ id: 'second-battery' }),
+    ], MARSTEK_CARDS);
+    expect(transport.hasCommandAwaitingRead()).toBe(false);
+
+    await send(transport);
+
+    expect(transport.hasCommandAwaitingRead()).toBe(true);
+    const get = vi.mocked(mockHomeyInstance.api.get);
+    get.mockClear();
+    await transport.refreshSnapshot({ targetedRefresh: true, writtenDevicesOnly: true, meterDeviceIds: [] });
+    const reads = get.mock.calls.map(([path]) => path).filter((path) => path.startsWith('manager/devices/device'));
+    // The app's cards act on whatever device the app drives: every device is read, not only the battery.
+    expect(reads).toEqual(['manager/devices/device/venus', 'manager/devices/device/second-battery']);
+    expect(transport.hasCommandAwaitingRead()).toBe(false);
+  });
+
+  it.each([
     { id: 'venus', device: buildMarstekConnectorBatteryDevice({ id: 'venus' }), cards: MARSTEK_CARDS,
       control: MARSTEK_CONTROL, countdown: 'seconds', expected: 97, quantum: 1000 },
     { id: 'luna', device: buildHuaweiLuna2000Device({ id: 'luna', maxChargePowerW: 5000, maxDischargePowerW: 4000 }),
