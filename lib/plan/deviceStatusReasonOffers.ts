@@ -78,10 +78,24 @@ export const resolveOwnerActionTone = (device: DeviceStatusInput): { tone?: 'war
   device.reason.code === PLAN_REASON_CODES.lastResortAboveLimit ? { tone: 'warning' } : {}
 );
 
+/**
+ * PELS wants the device off and it keeps refusing. The plan asks for no stop
+ * while the last refusal waits for its retry.
+ */
+export const isStopRefused = (device: DeviceStatusInput): boolean => device.execution.stopCommandRefused === true
+  && (device.execution.desiredBinary === 'off' || device.commandabilityReason === 'binary_command_refused');
+
 // A failed write and Homey's available/readable observation are independent.
 // Keep the device's normal state and replace its reason with the needed action.
 export function resolveControlFailureReason(device: DeviceStatusInput, dryRun: boolean): DeviceStatus['reason'] {
   if (dryRun) return null;
+  if (isStopRefused(device)) {
+    return {
+      text: device.isEvCharger
+        ? 'The charger refused to pause. Check it in Homey.' : 'The device refused to turn off. Check it in Homey.',
+      tone: 'warning',
+    };
+  }
   if (device.execution.stepCommandRejected) {
     return { text: 'Level change not confirmed. Check the device in Homey.', tone: 'warning' };
   }

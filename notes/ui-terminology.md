@@ -521,11 +521,15 @@ Repeated failed writes use the card's existing amber reason line:
 - Direct level control: `Level change not confirmed. Check the device in Homey.`
   This is a different case from a Flow that never reports a level back, and
   does not ask the owner to set up a Flow.
+- On/off: `The device refused to turn off. Check it in Homey.`, on a charger
+  `The charger refused to pause. Check it in Homey.` It shows after two refused
+  stops in a row, while PELS still wants the stop or waits to try it again. A
+  refusal is the device's own answer, so the line says so.
 
 The state word and readings keep their usual meanings. A write failure does not
 by itself make a device unavailable. The executor resolves the warning from
-command evidence, not from the card's reading or plan reason. The warning
-does not expire with the retry timer. A timeout can leave a write's outcome
+command evidence, not from the card's reading or plan reason. A temperature or
+level warning does not expire with the retry timer. A timeout can leave a write's outcome
 unknown, so the line says the change is not confirmed. It clears once the
 requested setting is confirmed or that command is no longer needed. Simulation shows no write failure.
 

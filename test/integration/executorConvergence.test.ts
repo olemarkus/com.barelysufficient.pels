@@ -20,6 +20,8 @@ import { splitPlanInputDevice } from '../utils/driftObservationTestUtils';
 import type { DriftCommandRead } from '../../lib/executor/driftObservedDevice';
 import type { PendingTargetCommandState } from '../../lib/executor/executionState';
 import { buildBinaryObservation } from '../utils/binaryObservationTestUtils';
+import { fixtureControlPosture } from '../utils/planTestUtils';
+import { buildExecutableDeviceIntent } from '../../lib/plan/planExecutionProjection';
 import { buildPlanMeta, resolveFixtureCurrentOn } from '../utils/planTestUtils';
 import {
   asOutputDevice,
@@ -335,6 +337,22 @@ describe('executorConvergence stepped device drift', () => {
       })];
 
       expect(hasPlanExecutionDriftForDevice(plan, liveDevices, 'ev-1')).toBe(true);
+    });
+
+    it('sends a refused deadline pause no command at all until its backoff ends', () => {
+      const release = {
+        deferredReleaseIntent: { kind: 'binary_release' as const },
+        control: fixtureControlPosture({ controllable: false }),
+      };
+      const intentOf = (overrides: Parameters<typeof buildEvDevice>[0]) => (
+        buildExecutableDeviceIntent(buildEvDevice(overrides), buildPlanMeta(), false));
+      expect(intentOf(release)).toHaveProperty('release');
+      const waiting = intentOf({
+        ...release, commandableNow: false, commandabilityReason: 'binary_command_refused',
+      });
+      expect(waiting).not.toHaveProperty('release');
+      // The uncontrolled device's own switch command is a turn-on.
+      expect(waiting).not.toHaveProperty('binary');
     });
 
     it('dampens EV deadline pause drift while the matching binary command is pending', () => {

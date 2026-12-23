@@ -7,7 +7,7 @@ import { isSteppedLoadDevice } from '../../lib/plan/planSteppedLoad';
 
 const noCommands = {
   binary: { kind: 'none' as const }, step: { kind: 'none' as const }, target: null,
-  unansweredStepCommands: { kind: 'none' as const },
+  unansweredStepCommands: { kind: 'none' as const }, refusedStops: 0,
 };
 const offPlan = steppedPlanDevice({
   id: 'connected-300', currentState: 'on', selectedStepId: 'low', reportedStepId: 'low',
@@ -151,6 +151,20 @@ describe('resolveDeviceExecutionState', () => {
     expect(state(2, 'max').stepCommandRejected).toBeUndefined();
     expect(state(2, 'low', 'medium').stepCommandRejected).toBeUndefined();
     expect(state(2, 'low', 'max', true).stepCommandRejected).toBeUndefined();
+  });
+
+  it('reports a refused stop after two in a row, while the device is still on', () => {
+    // The plan withholds the stop while it waits for the retry, so the fact does not hang on the intent.
+    const keep = steppedPlanDevice({ plannedState: 'keep', desiredStepId: 'low' });
+    for (const plan of [offPlan, keep]) {
+      const intent = buildExecutableDeviceIntent(plan, buildPlanMeta(), false);
+      const refused = (refusedStops: number, on: boolean) => resolveDeviceExecutionState(
+        intent, observe(on, 'low'), { ...noCommands, refusedStops }, false,
+      ).stopCommandRefused;
+      expect(refused(1, true)).toBeUndefined();
+      expect(refused(2, true)).toBe(true);
+      expect(refused(2, false)).toBeUndefined();
+    }
   });
 
   it('keeps a step nothing answers while the plan steps back to retry, when the device reports no level', () => {

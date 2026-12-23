@@ -24,6 +24,45 @@ const pending = (overrides: Partial<PendingBinaryCommand> = {}): PendingBinaryCo
   ...overrides,
 });
 
+describe('PendingBinaryCommandStore refused stops', () => {
+  const setup = () => {
+    const store = createPendingBinaryCommandStore({}, fixedConfirmationWindows);
+    const send = (desired: boolean) => store.record('charger', { desired, startedMs: Date.now() });
+    const fail = (refused: boolean, desired = false) => {
+      send(desired);
+      store.recordDispatchFailed('charger', { deviceId: 'charger', desired, ...(refused ? { refused: true } : {}) });
+      store.clear('charger');
+    };
+    const observe = (on: boolean) => syncPendingBinaryCommands(store, [{
+      id: 'charger', name: 'Charger', binaryControl: { on },
+      binaryCommandConfirmation: { state: 'observed', observedValue: on, observedAtMs: Date.now() },
+    } as unknown as Parameters<typeof syncPendingBinaryCommands>[1][number]], 'realtime_capability');
+    return { store, send, fail, observe };
+  };
+
+  it('counts stops the device refused, and neither a refused start nor an unanswered stop', () => {
+    const { store, fail, observe } = setup();
+    fail(true, true);
+    fail(false);
+    expect(store.refusedStopsInARow('charger')).toBe(0);
+    fail(true);
+    observe(true);
+    fail(true);
+    expect(store.refusedStopsInARow('charger')).toBe(2);
+  });
+
+  it('starts over once the device is observed off or takes a command', () => {
+    const { store, send, fail, observe } = setup();
+    fail(true);
+    observe(false);
+    expect(store.refusedStopsInARow('charger')).toBe(0);
+    fail(true);
+    send(false);
+    store.recordDispatchAccepted('charger', { deviceId: 'charger', desired: false });
+    expect(store.refusedStopsInARow('charger')).toBe(0);
+  });
+});
+
 describe('PendingBinaryCommandStore in-flight predicates', () => {
   it('separates "a turn-ON is in flight" from "anything is in flight"', () => {
     const store = createPendingBinaryCommandStore({

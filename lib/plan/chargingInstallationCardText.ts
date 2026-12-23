@@ -1,6 +1,6 @@
 import type { DeviceStatus } from '../../packages/contracts/src/deviceStatus';
 import type { ChargingInstallationCard, DeviceStatusInput } from './deviceStatusInput';
-import { isWaitingForBatteryLevel, mayShowInstallationMemberHold } from './deviceStatusReasonOffers';
+import { isStopRefused, isWaitingForBatteryLevel, mayShowInstallationMemberHold } from './deviceStatusReasonOffers';
 import { displayStateLabel, displayStateTone } from '../../packages/shared-domain/src/planCardGrammar';
 import { EV_BLOCK_REASON_CODES } from '../../packages/shared-domain/src/commandableNowReason';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
@@ -84,7 +84,7 @@ function isRequestingPower(state: DeviceStatusInput['evChargingState']): boolean
 
 function hasPersonalHoldReason(device: DeviceStatusInput, hasChargeTargetHold: boolean): boolean {
   const { code } = device.reason;
-  return hasChargeTargetHold || code === PLAN_REASON_CODES.awaitingPelsStart
+  return isStopRefused(device) || hasChargeTargetHold || code === PLAN_REASON_CODES.awaitingPelsStart
     || code === PLAN_REASON_CODES.deferredObjectiveAvoid || code === PLAN_REASON_CODES.deferredObjectiveDeparture
     || code === PLAN_REASON_CODES.deferredObjectiveSatisfied
     || code === PLAN_REASON_CODES.deferredObjectiveBatteryDischarge;
