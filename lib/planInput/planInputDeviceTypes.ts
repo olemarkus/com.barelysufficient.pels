@@ -89,7 +89,7 @@ export type ResolvedPlanInputFacts = Pick<PlanInputDeviceBase,
   | 'boostSupported' | 'boostRequested'
   | 'canSetControlResolved' | 'startPolicy' | 'control' | 'startPolicyInForce' | 'chargeTargetHold'
   | 'surplusOnly' | 'surplusTracking' | 'externalOffHoldActive' | 'steppedLadderMissing'
-  | 'highestReachedPowerKw' | 'bookingLoadProfile'
+  | 'highestReachedPowerKw' | 'bookingLoadProfile' | 'stepUpSparePowerOnly'
   | 'chargerCurrentHandoff'
   | 'carCurrentRangeUnavailable' | 'targetPowerClaimNeeded' | 'phaseFootprint' | 'chargingDrawPhases'
   | 'stepPowerCalibration' | 'hasStandingDemand' | 'residualKw' | 'budgetExempt' | 'lastResort'>

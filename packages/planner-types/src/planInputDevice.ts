@@ -440,6 +440,8 @@ export type PlanInputDeviceBase = {
    * governs control now and says nothing about the hours being booked.
    */
   bookingLoadProfile?: SteppedLoadProfile;
+  /** The ladder includes a trial increase that cannot claim room from other loads. */
+  stepUpSparePowerOnly?: true;
   /**
    * PELS manages this device, it is stepped through its watt target, and Homey
    * does not hold that target (`target_power_mode` reads anything but `homey`):

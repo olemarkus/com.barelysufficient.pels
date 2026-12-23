@@ -209,7 +209,7 @@ function canUseSwapForSteppedRestore(
   // second, swap-only draw-evidence gate here; it is now the release inside
   // `resolveBoostActive`, so a device idling at its setpoint has no boost left
   // to swap on and the question is answered once for every consumer.
-  return dev.boostActive;
+  return dev.boostActive && !dev.stepUpSparePowerOnly;
 }
 
 function rejectSteppedRestoreForInsufficientHeadroom(

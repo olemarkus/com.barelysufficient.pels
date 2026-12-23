@@ -115,13 +115,13 @@ describe('surplus tracking ceiling — the hold', () => {
     expect(result).not.toHaveProperty('stepTargetById');
   });
 
-  it('does not hold a boosted device — a boost outranks the surplus posture', () => {
+  it.each([undefined, true] as const)('keeps a boosted device running with trial increase=%s', (stepUpSparePowerOnly) => {
     // The keep and restore ceiling paths both bypass on boost, but they run
     // AFTER materialization has read the shed set: a device held here is already
     // `plannedState: 'shed'` and the restore candidates reject it, so those
     // bypasses never execute. The hold itself has to honour the boost, or a
     // low-battery charger stays off until the sun comes back.
-    const boosted = buildTracker({ boostRequested: true } as Partial<PlanInputDevice>);
+    const boosted = buildTracker({ boostRequested: true, stepUpSparePowerOnly });
     const result = hold(boosted, { kind: 'stopped', needKw: 1.25 });
     expect(result.holdIds.has(CHARGER)).toBe(false);
   });

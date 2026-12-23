@@ -121,11 +121,12 @@ export function countShedDevices(
  */
 export function countFairnessLimitedDevices(
   deviceMap: Map<string, DevicePlanDevice>,
-  device: Pick<DevicePlanDevice, 'id' | 'priority' | 'boostActive'>,
+  device: Pick<DevicePlanDevice, 'id' | 'priority' | 'boostActive' | 'stepUpSparePowerOnly'>,
   shedDecisions: ShedDecisions,
 ): number {
+  const canBoostStepUp = device.boostActive && !device.stepUpSparePowerOnly;
   return countShedDevicesWhere(deviceMap, device.id, shedDecisions, (other) => (
-    yieldsToLimitedDevice(device, device.boostActive, other)
+    yieldsToLimitedDevice(device, canBoostStepUp, other)
   ));
 }
 
