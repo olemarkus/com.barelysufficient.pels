@@ -437,9 +437,8 @@ export class DeviceTransport {
     /** Whether ANY home battery is currently detected (incl. offline). */
     hasBatteryDevices(): boolean { return this.observationProducers.battery.hasBatteryDevices(); }
     readInverterControlOptions(): { id: string; name: string }[] {
-        return this.snapshotStore.getSnapshot()
-            .filter((device) => device.inverterControl?.authority === 'limit_and_release')
-            .map((device) => ({ id: device.id, name: device.name }));
+        return this.snapshotStore.getSnapshot().flatMap(({ id, name, inverterControl }) => (
+            inverterControl?.authority === 'limit_and_release' ? [{ id, name }] : []));
     }
 
     requestProductionControl(command: import('../ports/inverterControl').InverterCommand): Promise<void> {
@@ -459,6 +458,8 @@ export class DeviceTransport {
 
     /** Whether the charger's car has taken no power since charging was started (`evNoDrawWatch.ts`). */
     isCarNotTakingPower(id: string): boolean { return this.observationProducers.evNoDraw.isUnanswered(id); }
+    /** How the charger's car answers the current it is offered (`evOfferResponseWatch.ts`). */
+    get evOfferResponse() { return this.observationProducers.evOfferResponse; }
 
     getAssociatedCar(id: string): AssociatedCarSnapshot | undefined {
         return resolveAssociatedCar(this.sources.settings.getEvCarAssociationCarIds(id),

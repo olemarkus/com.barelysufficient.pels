@@ -149,14 +149,23 @@ type SimulatedEasee = {
  * after the charger offers it (14-30 s in production; 0 applies it at once), or
  * never, for a car that will not draw more.
  */
-type CarResponse = { currentChangeDelayMs?: number; takesNewCurrent?: boolean };
+type CarResponse = {
+  currentChangeDelayMs?: number;
+  takesNewCurrent?: boolean;
+  /** The current the car takes of an offer, reported on the charger's first phase; the whole offer when absent. */
+  drawA?: (offeredA: number) => number;
+};
 
 function simulateEasee(charger: MockDevice, car: CarResponse = {}): SimulatedEasee {
   let modeChange: ReturnType<typeof setTimeout> | undefined;
   let currentChange: ReturnType<typeof setTimeout> | undefined;
   const followRunningCurrent = async (nextCurrentA: number): Promise<void> => {
     if (car.takesNewCurrent === false) return;
-    const apply = (): Promise<void> => charger.setCapabilityValue('measure_power', nextCurrentA * 230);
+    const apply = async (): Promise<void> => {
+      const drawA = car.drawA?.(nextCurrentA) ?? nextCurrentA;
+      await charger.setCapabilityValue('measure_power', drawA * 230);
+      if (car.drawA) await charger.setCapabilityValue('measure_current.l1', drawA);
+    };
     if (!car.currentChangeDelayMs) {
       await apply();
       return;
@@ -395,6 +404,40 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     await drainPending();
     expect(raises()).toEqual([7]);
     expect(easee.writesTo(SWITCH_PATH)).toEqual([]);
+  });
+
+  it.each([
+    ['takes three quarters of any offer', (offeredA: number) => offeredA * 0.75, 12],
+    ['takes a fixed amount under any offer', (offeredA: number) => offeredA - 1.2, 12],
+    ['limits itself', (offeredA: number) => Math.min(offeredA, 4.6), 7],
+  ] as const)('raises the offer from the minimum only while the draw follows: a car that %s', async (_name, drawA, reachedA) => {
+    connectLiveFeed();
+    const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
+    const charger = await buildEaseeCharger(
+      { ...wiring, maxChargerCurrent: '12', circuitFuse: '12' },
+      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+    );
+    await charger.setCapabilityValue('target_charger_current', 6);
+    await charger.setCapabilityValue('measure_power', drawA(6) * 230);
+    await charger.setCapabilityValue('measure_current.l1', drawA(6));
+    await charger.setCapabilityValue('measure_current.l2', 0);
+    await charger.setCapabilityValue('measure_current.l3', 0);
+    setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
+    configureRuntime(true);
+    mockHomeyInstance.settings.set(DEVICE_POWER_CONTROL_MODES, { [CHARGER_ID]: 'automatic' });
+    mockHomeyInstance.settings.unset(DEVICE_TARGET_POWER_CONFIGS);
+    const easee = simulateEasee(charger, { drawA, currentChangeDelayMs: 20_000 });
+    easee.setBackgroundW(1_000);
+
+    const app = createApp();
+    await app.onInit();
+    await settleLiveFeed();
+    await vi.advanceTimersByTimeAsync(50 * 60_000);
+    await drainPending();
+
+    const offers = easee.writesTo(CHARGER_CURRENT_PATH) as number[];
+    expect(offers.at(-1)).toBe(reachedA);
+    expect(offers).toEqual([...offers].sort((a, b) => a - b));
   });
 
   it('lowers the charger current on target_charger_current without a bridge Flow', async () => {

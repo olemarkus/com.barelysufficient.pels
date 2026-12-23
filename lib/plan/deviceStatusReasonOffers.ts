@@ -118,3 +118,14 @@ export const resolveCarNotTakingPowerReason = (device: DeviceStatusInput): Devic
   device.carNotTakingPower && device.plannedState === 'keep'
     ? { text: CAR_NOT_TAKING_POWER_REASON_TEXT, ...resolveCarConfirmationOffer(device) } : null
 );
+
+/** The reason line of a car that charges on less than it is offered; PELS cannot see what limits it. */
+export const CAR_DRAWS_BELOW_OFFER_REASON_TEXT = 'The car is drawing less current than the charger offers.';
+
+/**
+ * The line of a running charger with nothing else to say. It carries no
+ * figures: Activity logs each new line, and the draw moves all the time.
+ */
+export const resolveCarDrawsBelowOfferReason = (device: DeviceStatusInput): DeviceStatus['reason'] => (
+  device.carDrawingBelowOffer && device.plannedState === 'keep' ? { text: CAR_DRAWS_BELOW_OFFER_REASON_TEXT } : null
+);

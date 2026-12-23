@@ -12,6 +12,7 @@ import { TemperatureAdjustmentObserver } from './temperatureAdjustmentObserver';
  * - `solar` — PV production (`solarProductionProducer.ts`)
  * - `evCarLink` — EV car-to-charger correlation probe (`evCarLinkProducer.ts`)
  * - `evNoDraw` — cars that take no power after their charger starts (`evNoDrawWatch.ts`)
+ * - `evOfferResponse` — whether a car's draw follows its charger's offer (`evOfferResponseWatch.ts`)
  * - `temperature` — external target changes (`temperatureAdjustmentObserver.ts`)
  */
 import { BatteryStateProducer } from './batteryStateProducer';
@@ -20,6 +21,7 @@ import { SolarProductionProducer } from './solarProductionProducer';
 import type { EvCarLinkEventEmitter, EvCarLinkProducer, EvCarLinkProducerDeps } from './evCarLinkProducer';
 import { carLinkEventDeviceIds, isJournalledCarLinkEvent } from './evCarLinkEvents';
 import { EvNoDrawWatch, isChargingLevelSet } from './evNoDrawWatch';
+import { EvOfferResponseWatch } from './evOfferResponseWatch';
 import type { HomeyDeviceLike } from '../utils/types';
 import type { DeviceJournal } from '../ports/deviceJournal';
 import type { DeviceTransportOptions } from './transport/transportTypes';
@@ -37,6 +39,7 @@ export type ObservationProducers = {
     solar: SolarProductionProducer;
     evCarLink: EvCarLinkProducer;
     evNoDraw: EvNoDrawWatch;
+    evOfferResponse: EvOfferResponseWatch;
     /** The elapsed-time decisions of both EV producers. */
     tickEv: (nowMs: number) => void;
     /** PELS told a charger to charge or to stop, whichever control carries it. */
@@ -118,15 +121,18 @@ export const createObservationProducers = (
         getLinkedCar: (chargerId) => evCarLink.getFinalLinkedCar(chargerId),
         getDriverId: (deviceId) => snapshots.getLatestRawDevices().find(({ id }) => id === deviceId)?.driverId,
     });
+    const evOfferResponse = new EvOfferResponseWatch(getSnapshots);
     return {
         temperature: new TemperatureAdjustmentObserver(),
         battery: new BatteryStateProducer((payload) => observationEmit({ ...payload })),
         solar: new SolarProductionProducer((payload) => observationEmit({ ...payload })),
         evCarLink,
         evNoDraw,
+        evOfferResponse,
         tickEv: (nowMs) => {
             evCarLink.tick(nowMs);
             evNoDraw.tick(nowMs);
+            evOfferResponse.observe(nowMs);
         },
         noteChargingCommand: (chargerId, command, nowMs) => {
             if (command === 'stop') evCarLink.noteStopCommand(chargerId, nowMs);

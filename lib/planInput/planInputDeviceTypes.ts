@@ -13,6 +13,7 @@ import type {
   StoragePlanInputKind,
 } from '../../packages/planner-types/src/planInputDevice';
 import type { StorageLaneBinding } from '../ports/batteryControlOwner';
+import type { EvOfferDraw } from '../device/evOfferResponseWatch';
 import type { PlanInputSnapshotDevice } from './runtimeDeviceRead';
 import type { ShedBehavior, SteppedClusterFields } from '../plan/planTypes';
 import type { PlanInputDevice } from '../plan/planTypes';
@@ -25,6 +26,8 @@ export type PlanInputProjectionSource = {
   isWaitingForCarAssociation: (deviceId: string) => boolean;
   /** Whether a charger's car has left its running offer unanswered (`DeviceTransport.isCarNotTakingPower`). */
   isCarNotTakingPower: (deviceId: string) => boolean;
+  /** Whether a charger's car moved its draw with the last change of offer (`EvOfferResponseWatch.followsOffer`). */
+  doesCarFollowOffer: (deviceId: string, now: EvOfferDraw) => boolean;
   readChargerCurrentHandoff: (deviceId: string) => ChargerCurrentHandoffEvidence | undefined;
   /** When an EV charger's current connection started; absent when it is not plugged in. */
   readChargerConnectedAtMs: (deviceId: string) => number | undefined;

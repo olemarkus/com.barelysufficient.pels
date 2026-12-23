@@ -50,7 +50,7 @@ import type { PlanServiceDeps } from './planServiceDeps';
  */
 export type SettingsOverviewReadModelDeps = Pick<PlanServiceDeps,
   | 'homeId' | 'observed' | 'getAssociatedCarChargingState' | 'getCarIdentificationState'
-  | 'getCarAssociationCarIds' | 'isCarNotTakingPower'
+  | 'getCarAssociationCarIds' | 'isCarNotTakingPower' | 'isCarDrawingBelowOffer'
   | 'getHomeBatteryCard' | 'getDeviceControlAdapter' | 'getUnusedBuiltInControl' | 'isTargetPowerControlRefused'
   | 'isLastResortAvailable'
   | 'hasStandingCommandGrant'
@@ -305,6 +305,7 @@ function buildLoadOverviewDevice(
     carChargingState: deps.getAssociatedCarChargingState(device.id),
     carIdentificationState: deps.getCarIdentificationState(device.id, deps.nowMs),
     carNotTakingPower: deps.isCarNotTakingPower(device.id),
+    carDrawingBelowOffer: deps.isCarDrawingBelowOffer(device.id),
     hasSelectedCars: device.isEvCharger && deps.getCarAssociationCarIds(device.id).length > 0,
   };
   const presentation = withChargingInstallation(

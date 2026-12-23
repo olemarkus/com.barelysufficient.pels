@@ -4,7 +4,7 @@ import { buildSettingsOverviewReadModel as buildPlan } from '../../lib/plan/sett
 import { buildPelsStatus } from '../../lib/plan/pelsStatus';
 import { PriceLevel } from '../../lib/price/priceLevels';
 import { buildOverviewDeviceCard, overviewReadModelWiring } from '../utils/settingsOverviewFixture';
-import { CAR_NOT_TAKING_POWER_REASON_TEXT } from '../../lib/plan/deviceStatusReasonOffers';
+import { CAR_DRAWS_BELOW_OFFER_REASON_TEXT, CAR_NOT_TAKING_POWER_REASON_TEXT } from '../../lib/plan/deviceStatusReasonOffers';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import { buildPlanDevice, buildPlanMeta, steppedPlanDevice } from '../utils/planTestUtils';
 import { executionStateFixture } from '../utils/deviceStatusFixture';
@@ -197,6 +197,18 @@ describe('settingsOverviewReadModel', () => {
     expect(build(waitingToIncrease, true, { getCarIdentificationState: () => 'timed_out' })).toBe(CAR_ASSOCIATION_TIMED_OUT);
     expect(build({ currentState: 'off', plannedState: 'shed',
       reason: { code: PLAN_REASON_CODES.capacity } }, true)).not.toBe(CAR_NOT_TAKING_POWER_REASON_TEXT);
+  });
+
+  it('says a charging car draws less than it is offered, when the card has nothing else to say', () => {
+    const build = (plan: Parameters<typeof buildPlanDevice>[0], isCarNotTakingPower = false) => buildDeviceCard(
+      buildPlanDevice({ isEvCharger: true, currentState: 'on', plannedState: 'keep', ...plan }),
+      { ...absentTemperature, isCarDrawingBelowOffer: () => true, isCarNotTakingPower: () => isCarNotTakingPower },
+    ).status.reason?.text;
+    expect(build({})).toBe(CAR_DRAWS_BELOW_OFFER_REASON_TEXT);
+    expect(build({}, true)).toBe(CAR_NOT_TAKING_POWER_REASON_TEXT);
+    expect(build({ reason: { code: PLAN_REASON_CODES.cooldownRestore, remainingSec: 193 },
+      controlModel: 'stepped_load', steppedLoadProfile: LADDER, reportedStepId: '6a', selectedStepId: '6a',
+      desiredStepId: '6a', steppedStepUpHold: true } as Parameters<typeof buildPlanDevice>[0])).toContain('Waiting to increase');
   });
 
   it('explains the owner’s control setting when there is no authority or standing grant', () => {

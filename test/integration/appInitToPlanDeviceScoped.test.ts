@@ -297,6 +297,15 @@ describe('toPlanDevice — R7b per-home options', () => {
     const full = ['off', '6a', '10a', '16a'];
     expect(planned()).toEqual({ live: stepIds, booking: stepIds.length === full.length ? undefined : full });
 
+    // A car whose draw follows the offer may take more of the next one.
+    if (stepIds.at(-1) === '10a') {
+      ctx.deviceManager!.evOfferResponse.followsOffer = (_id, now) => now.offeredA === 10 && now.drawA === 4.7;
+      const drawing = { ...charger, measuredPowerKw: 3.2 };
+      const planDevice = toPlanDevice(ctx, withDeviceConfiguration(drawing)) as { steppedLoadProfile?: SteppedLoadProfile };
+      expect(idsOf(planDevice.steppedLoadProfile)).toEqual(full);
+      expect(toPlanDevice(ctx, withDeviceConfiguration(drawing)).stepUpSparePowerOnly).toBe(true);
+    }
+
     // Once the offer has gone unanswered, no state or phase current gets a higher step.
     ctx.deviceManager!.isCarNotTakingPower = (id) => id === 'charger';
     expect(planned()).toEqual({ live: stepIds.filter((id) => id !== '16a'), booking: full });

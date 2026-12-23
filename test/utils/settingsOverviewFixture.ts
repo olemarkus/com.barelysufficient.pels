@@ -14,6 +14,7 @@ type OverviewReadModelWiring = Pick<SettingsOverviewReadModelDeps,
   | 'getIdleClassification'
   | 'getAssociatedCarChargingState'
   | 'isCarNotTakingPower'
+  | 'isCarDrawingBelowOffer'
   | 'getCarIdentificationState'
   | 'getCarAssociationCarIds'
   | 'getSteppedLoadProfileById'
@@ -40,6 +41,7 @@ export const overviewReadModelWiring = (): OverviewReadModelWiring => ({
   getIdleClassification: () => undefined,
   getAssociatedCarChargingState: () => undefined,
   isCarNotTakingPower: () => false,
+  isCarDrawingBelowOffer: () => false,
   getCarIdentificationState: () => 'not_waiting',
   getCarAssociationCarIds: () => [],
   getSteppedLoadProfileById: () => new Map(),

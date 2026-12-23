@@ -262,6 +262,18 @@ known charge limit.
 The copy names no cause. A sleeping car, a full one and one waiting for its own
 schedule look the same from the charger.
 
+### A car that draws less than its offer
+
+A charging car whose highest phase draws under 85 % of the reported step gets
+`The car is drawing less current than the charger offers.`, when the card has no
+other reason to show. It names no cause: a car-side charging limit, a cold
+battery and a nearly full one look the same from the charger. It carries no
+figures, because Activity logs each new line and the draw moves all the time.
+
+`EvOfferResponseWatch` (`lib/device/evOfferResponseWatch.ts`) decides it, for the
+card and for the plan, which then holds the current unless the draw has followed
+the last change of offer (`lib/planInput/chargerSessionProfile.ts`).
+
 ## Stopped, versus never started
 
 The rows above treat "the car is not drawing" as one state. The charger separates

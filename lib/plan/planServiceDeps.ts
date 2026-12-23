@@ -116,6 +116,8 @@ export type PlanServiceDeps = {
   getAssociatedCarChargingState: (deviceId: string) => EvChargingState | undefined;
   /** The charger was started and its car has taken no power since (`lib/device/evNoDrawWatch.ts`). */
   isCarNotTakingPower: (deviceId: string) => boolean;
+  /** The charger's car charges on clearly less than it is offered (`lib/device/evOfferResponseWatch.ts`). */
+  isCarDrawingBelowOffer: (deviceId: string) => boolean;
   /** Live device-owned wait state, used only for presentation and Activity. */
   getCarIdentificationState: (deviceId: string, nowMs: number) => CarIdentificationState;
   getCarAssociationCarIds: (deviceId: string) => readonly string[];
