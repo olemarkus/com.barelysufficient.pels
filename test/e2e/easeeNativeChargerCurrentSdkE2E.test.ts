@@ -363,6 +363,40 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     expect(raises.length > 0).toBe(expectRaise);
   });
 
+  it('tries a higher current once there is room after a charger settles at its minimum', async () => {
+    connectLiveFeed();
+    const charger = await buildEaseeCharger(
+      { detectedPowerGridType: 'IT_3_PHASE', maxChargerCurrent: '20', circuitFuse: '20' },
+      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+    );
+    await charger.setCapabilityValue('target_charger_current', 6);
+    await charger.setCapabilityValue('measure_power', 920);
+    await charger.setCapabilityValue('measure_current.l1', 4.5);
+    await charger.setCapabilityValue('measure_current.l2', 0);
+    await charger.setCapabilityValue('measure_current.l3', 4.5);
+    setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
+    configureRuntime(true);
+    mockHomeyInstance.settings.set(DEVICE_POWER_CONTROL_MODES, { [CHARGER_ID]: 'automatic' });
+    mockHomeyInstance.settings.unset(DEVICE_TARGET_POWER_CONFIGS);
+    const easee = simulateEasee(charger, { takesNewCurrent: false });
+    const raises = () => easee.writesTo(CHARGER_CURRENT_PATH)
+      .filter((current) => typeof current === 'number' && current > 6);
+    easee.setBackgroundW(6_900);
+
+    const app = createApp();
+    await app.onInit();
+    await settleLiveFeed();
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    await drainPending();
+    expect(raises()).toEqual([]);
+
+    easee.setBackgroundW(1_000);
+    await vi.advanceTimersByTimeAsync(12 * 60_000);
+    await drainPending();
+    expect(raises()).toEqual([7]);
+    expect(easee.writesTo(SWITCH_PATH)).toEqual([]);
+  });
+
   it('lowers the charger current on target_charger_current without a bridge Flow', async () => {
     const charger = await buildEaseeCharger();
     setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });

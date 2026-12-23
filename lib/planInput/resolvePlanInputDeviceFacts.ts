@@ -5,6 +5,7 @@ import { resolveDeviceStartPolicy, type DeviceStartPolicy }
   from '../../packages/shared-domain/src/settings/deviceStartPolicy';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import { resolveObservedCurrentState } from '../observer/observedState';
+import { MIN_ACTIVE_MEASURED_POWER_KW } from '../observer/observedPower';
 import { resolveCommandableNow } from '../../packages/shared-domain/src/commandableNow';
 import { resolveCanSetControl } from '../device/deviceActionProjection';
 import type { BoostResolveInput } from '../device/deviceActionProjection';
@@ -42,7 +43,7 @@ import { resolveChargingDrawPhases, resolvePhaseFootprint } from '../phaseFootpr
 import { resolveOperatingChargingPhases } from '../phaseFootprint/chargingPhaseFootprints';
 import { projectChargeTargetHold } from './chargeTargetHold';
 import {
-  getSteppedLoadLowestActiveStep, hasUsableSteppedLoadLadder, isSteppedLoadStepOff,
+  getSteppedLoadLowestActiveStep, hasUsableSteppedLoadLadder, isSteppedLoadStepOff, sortSteppedLoadSteps,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import type { SteppedClusterFields } from '../plan/planTypes';
@@ -94,8 +95,14 @@ const resolveFinishedSessionProfile = (
 const endLadderAtReportedStep = (device: ToPlanDeviceInput, profile: SteppedLoadProfile): SteppedLoadProfile => {
   const reported = profile.steps.find((step) => step.id === device.reportedStepId);
   if (!reported || isSteppedLoadStepOff(reported)) return profile;
-  return { ...profile, steps: profile.steps.filter((step) => step.planningPowerW <= reported.planningPowerW) };
+  return endLadderAtPower(profile, reported.planningPowerW);
 };
+
+const endLadderAtPower = (profile: SteppedLoadProfile, watts: number): SteppedLoadProfile => (
+  { ...profile, steps: profile.steps.filter((step) => step.planningPowerW <= watts) }
+);
+
+type SessionProfile = { profile: SteppedLoadProfile } & Pick<ResolvedPlanInputFacts, 'stepUpSparePowerOnly'>;
 
 /** A car drawing under this share of its step's current is limiting itself. */
 const SELF_LIMITED_DRAW_RATIO = 0.85;
@@ -107,19 +114,25 @@ const SELF_LIMITED_DRAW_RATIO = 0.85;
  * and pricing that step would shed other loads for nothing. The judge is the
  * charger's own per-phase current, not its power: a single-phase car at its
  * full current draws a third of a three-phase step's watts. The full ladder
- * returns once the car draws its step.
+ * returns once the car draws its step. At the minimum, one adjacent offer
+ * lets a car that still takes power show whether it can draw more.
  */
 const resolveSelfLimitedProfile = (
   device: ToPlanDeviceInput,
   profile: SteppedLoadProfile,
-): SteppedLoadProfile => {
-  if (!isEvObserved(device) || resolveEvChargeAction(device.evChargingState) !== 'keep') return profile;
+): SessionProfile => {
+  if (!isEvObserved(device) || resolveEvChargeAction(device.evChargingState) !== 'keep') return { profile };
   const currents = device.chargerPhaseCurrentsA;
   const reported = profile.steps.find((step) => step.id === device.reportedStepId);
   const stepA = reported?.planningCurrentA;
-  if (!currents || !reported || stepA === undefined || stepA <= 0) return profile;
-  if (Math.max(...currents) >= stepA * SELF_LIMITED_DRAW_RATIO) return profile;
-  return endLadderAtReportedStep(device, profile);
+  if (!currents || !reported || stepA === undefined || stepA <= 0) return { profile };
+  if (Math.max(...currents) >= stepA * SELF_LIMITED_DRAW_RATIO) return { profile };
+  if (reported.id === getSteppedLoadLowestActiveStep(profile)?.id
+    && hasObservedMeasuredPower(device) && device.measuredPowerKw >= MIN_ACTIVE_MEASURED_POWER_KW) {
+    const trial = sortSteppedLoadSteps(profile.steps).find((step) => step.planningPowerW > reported.planningPowerW);
+    if (trial) return { profile: endLadderAtPower(profile, trial.planningPowerW), stepUpSparePowerOnly: true };
+  }
+  return { profile: endLadderAtPower(profile, reported.planningPowerW) };
 };
 
 /**
@@ -159,10 +172,11 @@ const resolveHighestReachedPower = (
 /** The ladder for the car's session as it is now: what it draws, or the minimum once it has finished. */
 const resolveSessionProfile = (
   source: PlanInputProjectionSource, device: ToPlanDeviceInput, profile: SteppedLoadProfile,
-): SteppedLoadProfile => {
-  if (device.chargingInstallationLoad) return profile;
-  const drawn = resolveSelfLimitedProfile(device, resolveFinishedSessionProfile(device, profile));
-  return resolveUnansweredOfferProfile(source, device, drawn);
+): SessionProfile => {
+  if (device.chargingInstallationLoad) return { profile };
+  const offered = resolveFinishedSessionProfile(device, profile);
+  const answered = resolveUnansweredOfferProfile(source, device, offered);
+  return answered === offered ? resolveSelfLimitedProfile(device, offered) : { profile: answered };
 };
 
 /** Resolve the command ladder and an incompatible car range together at the input boundary. */
@@ -170,7 +184,8 @@ const resolveSteppedPlanInputFields = (
   source: PlanInputProjectionSource,
   device: ToPlanDeviceInput,
 ): SteppedClusterFields & Pick<
-  ResolvedPlanInputFacts, 'carCurrentRangeUnavailable' | 'highestReachedPowerKw' | 'bookingLoadProfile'
+  ResolvedPlanInputFacts,
+  'carCurrentRangeUnavailable' | 'highestReachedPowerKw' | 'bookingLoadProfile' | 'stepUpSparePowerOnly'
 > => {
   const isSteppedDevice = isSteppedLoadSnapshot(device);
   const limitedSteppedLoadProfile = isSteppedDevice
@@ -185,18 +200,20 @@ const resolveSteppedPlanInputFields = (
   const carCurrentRangeUnavailable = device.carCurrentRangeUnavailable === true
     || (device.targetPowerConfig?.currentLimits !== undefined
       && !hasUsableSteppedLoadLadder(limitedSteppedLoadProfile));
-  // An impossible car/charger range is a forced-off policy, not a missing
-  // control channel. Retain the real usable ladder so the pause can execute.
-  const plannerSteppedLoadProfile = carCurrentRangeUnavailable && isSteppedDevice
-    ? device.steppedLoadProfile
-    : limitedSteppedLoadProfile && resolveSessionProfile(source, device, limitedSteppedLoadProfile);
-  const sessionCutsLadder = !carCurrentRangeUnavailable && limitedSteppedLoadProfile !== undefined
-    && plannerSteppedLoadProfile !== limitedSteppedLoadProfile;
+  if (carCurrentRangeUnavailable) {
+    // Keep the usable device ladder so the forced-off policy can pause charging.
+    return {
+      ...resolveSteppedClusterFields(isSteppedDevice ? device.steppedLoadProfile : undefined, device),
+      carCurrentRangeUnavailable: true,
+    };
+  }
+  if (!isSteppedDevice || !limitedSteppedLoadProfile) return {};
+  const { profile, ...trial } = resolveSessionProfile(source, device, limitedSteppedLoadProfile);
   return {
-    ...resolveSteppedClusterFields(plannerSteppedLoadProfile, device),
-    ...(isSteppedDevice ? resolveHighestReachedPower(device.steppedLoadProfile, plannerSteppedLoadProfile) : {}),
-    ...(sessionCutsLadder ? { bookingLoadProfile: limitedSteppedLoadProfile } : {}),
-    ...(carCurrentRangeUnavailable ? { carCurrentRangeUnavailable: true as const } : {}),
+    ...resolveSteppedClusterFields(profile, device),
+    ...resolveHighestReachedPower(device.steppedLoadProfile, profile),
+    ...(profile !== limitedSteppedLoadProfile ? { bookingLoadProfile: limitedSteppedLoadProfile } : {}),
+    ...trial,
   };
 };
 
