@@ -210,7 +210,10 @@ export function createBinaryCommandReachability(
     const retryDelayMs = connectedCharger && cause !== 'reverted'
       ? CONNECTED_CHARGER_RETRY_DELAY_MS
       : ladder[failures - 1] ?? ladder.at(-1) ?? 0;
-    const failedAtMs = Date.now();
+    // A start that did not stick waits from the OFF, not from the sweep that
+    // noticed it, so the first try comes five minutes after the stop.
+    const failedAtMs = lane === 'revert' && event.settledAtMs !== undefined
+      ? Math.min(event.settledAtMs, Date.now()) : Date.now();
     const retryAtMs = failedAtMs + retryDelayMs;
     stateByDevice.set(event.deviceId, {
       desired: event.desired, failures, retryAtMs, failedAtMs, cause,

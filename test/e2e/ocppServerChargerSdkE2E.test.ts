@@ -292,7 +292,8 @@ describe.each(INSTALLS)('OCPP Server charger on $phases phase(s) at the SDK boun
     expect(device.automaticPowerControl?.profile.steps[1]?.planningPowerW).toBe(6 * wattsPerAmp);
     const startsBefore = simulation.startCurrents.length;
     simulation.stopElsewhere();
-    await vi.advanceTimersByTimeAsync(600_000);
+    // The restart follows the 5-minute back-off, then the limit preparation and the ordinary restore pacing.
+    await vi.advanceTimersByTimeAsync(660_000);
     await drainPending();
     expect(simulation.startCurrents.length).toBeGreaterThan(startsBefore);
     expect(simulation.startCurrents.every((amps) => amps >= 6 && amps <= 10)).toBe(true);
