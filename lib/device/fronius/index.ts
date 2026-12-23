@@ -2,6 +2,7 @@ import type { HomeBatterySetpointRange } from '../../../packages/contracts/src/t
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions } from '../deviceAdapter';
 import type { DeviceActionStep } from '../flowActionCards';
+import type { InverterZeroExportBinding } from '../inverterZeroExportBinding';
 import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
@@ -91,4 +92,44 @@ export const froniusGen24Adapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: deviceOfAppDriver(FRONIUS_APP_ID, BATTERY_DRIVER_ID),
   homeBatteryBinding: () => FRONIUS_BINDING,
+};
+
+/*
+ * A Fronius Symo inverter in the same app (driver `symo`):
+ *
+ * - `symo_start_zero_export` makes the app hold export at zero from the
+ *   inverter's own grid meter, and `symo_stop_zero_export` ends that and
+ *   removes any production limit. Both take only the inverter.
+ * - `production_limit_pct` is the inverter's production limit, 100 for none.
+ *   Stopping would remove a limit the owner set, so PELS starts from 100 alone.
+ *   It moves while zero export runs, so it shows no outside change.
+ * - Nothing reports that zero export runs, and it ends when the app restarts,
+ *   so PELS runs the start card again every `ZERO_EXPORT_RENEW_MS`.
+ */
+const SYMO_DRIVER_ID = 'symo';
+const NO_PRODUCTION_LIMIT_PCT = 100;
+
+/** How often PELS starts zero export again while it holds the inverter, ms. */
+export const ZERO_EXPORT_RENEW_MS = 30 * 60 * 1000;
+
+const SYMO_ZERO_EXPORT: InverterZeroExportBinding = {
+  kind: 'app_actions',
+  appUri: `homey:app:${FRONIUS_APP_ID}`,
+  surface: {
+    kind: 'zero_export', confirmation: { kind: 'accepted_command', renewEveryMs: ZERO_EXPORT_RENEW_MS },
+  },
+  settingCapabilityId: 'production_limit_pct',
+  readSetting: (value) => {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+    return value === NO_PRODUCTION_LIMIT_PCT
+      ? { kind: 'restorable', restore: { kind: 'app' } } : { kind: 'other_limit' };
+  },
+  start: { actionId: 'symo_start_zero_export', args: {} },
+  stop: { actionId: 'symo_stop_zero_export', args: () => ({}) },
+};
+
+export const froniusSymoAdapter: DeviceAdapter = {
+  ...standardDeviceAdapter,
+  matches: deviceOfAppDriver(FRONIUS_APP_ID, SYMO_DRIVER_ID),
+  inverterZeroExportBinding: () => SYMO_ZERO_EXPORT,
 };

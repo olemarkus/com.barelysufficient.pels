@@ -4,9 +4,13 @@ import { createApp, cleanupApps } from '../utils/appTestUtils';
 import { drainPending } from '../utils/asyncDrain';
 import { INVERTER_CURTAILMENT_DEVICES } from '../../packages/shared-domain/src/settings/inverterCurtailment';
 import { INVERTER_CLAIM_PREFIX } from '../../lib/executor/inverterClaimStore';
+import { HOMEY_FLOW_API_KEY, HomeyActionAccess } from '../../lib/device/transport/homeyActionAccess';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 
 const NOW = Date.UTC(2026, 5, 19, 12);
+const HUAWEI = 'homey:app:com.huawei.fusionsolar';
+const START_CARD = `${HUAWEI}:sun2000_enable_zero_export`;
+const STOP_CARD = `${HUAWEI}:sun2000_disable_zero_export`;
 const CAP_PATH = 'manager/devices/device/pv/capability/target_power';
 
 describe('native inverter curtailment through the Homey SDK', () => {
@@ -28,7 +32,7 @@ describe('native inverter curtailment through the Homey SDK', () => {
   async function boot(exportPrice: number, enabled = true, simulation = false, tank?: MockDevice, solar = createSolar()) {
     await solar.setCapabilityValue('measure_power', 5000);
     await solar.setCapabilityValue('meter_power', 42);
-    if (await solar.getCapabilityValue('target_power') === undefined) await solar.setCapabilityValue('target_power', 6000);
+    if (solar.getCapabilities().includes('target_power') && await solar.getCapabilityValue('target_power') === undefined) await solar.setCapabilityValue('target_power', 6000);
     setMockDrivers({ solar: new MockDriver('solar', tank ? [solar, tank] : [solar]) });
     const settings = mockHomeyInstance.settings;
     settings.set('power_source', 'homey_energy');
@@ -65,6 +69,7 @@ describe('native inverter curtailment through the Homey SDK', () => {
         items: [...(meterReporting ? [{ type: 'cumulative', id: 'meter-main', values: { W: gridW } }] : []),
           { type: 'solarpanel', id: 'pv', values: { W: 5000 } }],
       };
+      if (path === 'manager/flow/flowcardaction') return [START_CARD, STOP_CARD].map((id) => ({ id }));
       return originalGet(path);
     });
     const puts = vi.spyOn(mockHomeyInstance.api, 'put');
@@ -230,4 +235,81 @@ describe('native inverter curtailment through the Homey SDK', () => {
     expect(h.puts.mock.calls.filter(([path]) => path === modePath)).toEqual([]);
   });
 
+  describe('an inverter whose own app holds zero export', () => {
+    async function bootZeroExport(exportPrice = -0.05) {
+      const solar = new MockDevice('pv', 'Roof inverter', ['measure_power', 'meter_power', 'activepower_controlmode'], 'solarpanel');
+      solar.setDriverIdentity({ driverId: `${HUAWEI}:sun2000_modbus` });
+      await solar.setCapabilityValue('activepower_controlmode', '0');
+      mockHomeyInstance.settings.set(HOMEY_FLOW_API_KEY, 'saved-key');
+      const run = vi.spyOn(HomeyActionAccess.prototype, 'runAction').mockResolvedValue(undefined);
+      const h = await boot(exportPrice, true, false, undefined, solar);
+      return {
+        ...h,
+        cards: () => run.mock.calls.map(([, action]) => action.cardId),
+        claim: () => mockHomeyInstance.settings.get(`${INVERTER_CLAIM_PREFIX}pv`),
+        minutes: async (count: number) => {
+          for (let i = 0; i < count * 6; i += 1) await vi.advanceTimersByTimeAsync(10_000);
+          await drainPending();
+        },
+      };
+    }
+
+    it('starts it once, ignores the meter, and stops it when the export price turns positive', async () => {
+      const h = await bootZeroExport();
+      expect(h.cards()).toEqual([START_CARD]);
+      expect(h.claim()).toMatchObject({ kind: 'zero_export', phase: 'engaging' });
+      await h.solar.setCapabilityValue('activepower_controlmode', '6');
+      for (const watts of [0, 2500, -400, 0]) {
+        h.grid(watts);
+        await h.minutes(2);
+      }
+      expect(h.claim()).toMatchObject({ phase: 'engaged' });
+      expect(h.cards()).toEqual([START_CARD]);
+      mockHomeyInstance.settings.set('export_fixed', 0.08);
+      await h.minutes(1);
+      expect(h.cards()).toEqual([START_CARD, STOP_CARD]);
+      expect(h.claim()).toMatchObject({ phase: 'releasing' });
+      await h.solar.setCapabilityValue('activepower_controlmode', '0');
+      // The device poll reads the report within 5 minutes.
+      await h.minutes(6);
+      expect(h.claim()).toBeFalsy();
+      expect(h.cards()).toEqual([START_CARD, STOP_CARD]);
+    });
+
+    it('stops it once for a silent meter and leaves it off for the rest of the costly stretch', async () => {
+      const h = await bootZeroExport();
+      await h.solar.setCapabilityValue('activepower_controlmode', '6');
+      await h.minutes(1);
+      h.silenceMeter();
+      await h.minutes(11);
+      expect(h.cards()).toEqual([START_CARD, STOP_CARD]);
+      await h.solar.setCapabilityValue('activepower_controlmode', '0');
+      await h.minutes(3);
+      expect(h.claim()).toBeFalsy();
+      expect(h.cards()).toEqual([START_CARD, STOP_CARD]);
+    });
+
+    it('keeps holding it across a restart without another command', async () => {
+      const h = await bootZeroExport();
+      await h.solar.setCapabilityValue('activepower_controlmode', '6');
+      await h.minutes(1);
+      await h.app.onUninit();
+      h.grid(0);
+      await createApp().onInit();
+      await h.minutes(3);
+      expect(h.claim()).toMatchObject({ phase: 'engaged' });
+      expect(h.cards()).toEqual([START_CARD]);
+    });
+
+    it('drops the claim and turns itself off when the owner picks another limit', async () => {
+      const h = await bootZeroExport();
+      await h.solar.setCapabilityValue('activepower_controlmode', '6');
+      await h.minutes(1);
+      await h.solar.setCapabilityValue('activepower_controlmode', '7');
+      await h.minutes(2);
+      expect(h.claim()).toBeFalsy();
+      expect(mockHomeyInstance.settings.get(INVERTER_CURTAILMENT_DEVICES)).toEqual({ pv: false });
+      expect(h.cards()).toEqual([START_CARD]);
+    });
+  });
 });

@@ -41,7 +41,7 @@ for (const [width, mobile] of [[320, true], [480, false]] as const) {
       await section.getByRole('button', { name: 'Remove key', exact: true }).click();
       const confirmation = section.getByRole('group', { name: 'Remove API key', exact: true });
       await expect(confirmation).toBeVisible();
-      await expect(confirmation).toContainText('batteries, cars and chargers that use it');
+      await expect(confirmation).toContainText('batteries, inverters, cars and chargers that use it');
       await section.screenshot({ path: testInfo.outputPath('battery-api-key-remove-confirmation.png') });
       const layout = await section.evaluate((element) => {
         const right = element.getBoundingClientRect().right;

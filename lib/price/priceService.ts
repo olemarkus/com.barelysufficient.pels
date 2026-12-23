@@ -1,3 +1,4 @@
+import type { ExportCost } from '../ports/exportCost';
 import type { SettingsPort, ApiPort } from '../ports/homeyRuntime';
 import {
   FLOW_PRICES_TODAY, FLOW_PRICES_TOMORROW, HOMEY_PRICES_TODAY, HOMEY_PRICES_TOMORROW,
@@ -48,7 +49,7 @@ import {
 import type { ExportPriceConfig } from './exportPrice';
 import type { BudgetPriceInputs } from './budgetPrice';
 import {
-  applyPlanningPriceDecorations, isExportCostlyAt, ReusedPlanningSeries, type PlanningPricePeriods,
+  applyPlanningPriceDecorations, readExportCostAt, ReusedPlanningSeries, type PlanningPricePeriods,
 } from './pricePlanningSeries';
 import { buildPriceTimeline } from './priceTimeline';
 import { summarizePriceLevels } from './priceLevelSummary';
@@ -453,8 +454,8 @@ export default class PriceService {
   }
 
   /** Current marginal export value, preserving the source's quarter-hour periods. */
-  isExportCostly(nowMs: number): boolean {
-    return isExportCostlyAt(this.buildImportPricePeriods(), this.resolveExportConfig(), nowMs);
+  readExportCost(nowMs: number): ExportCost {
+    return readExportCostAt(this.buildImportPricePeriods(), this.resolveExportConfig(), nowMs);
   }
 
   /**

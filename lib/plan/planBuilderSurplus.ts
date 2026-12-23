@@ -423,7 +423,7 @@ export function retainSolarWhileDemandSettles(
       && battery.withheldW > storageSetpointToleranceW(battery.setpointW, battery.decision.stepW));
   if (!settling) return decisions;
   return decisions.filter((decision) => decision.kind === 'release'
-    || decision.limitW >= decision.observation.limit.value);
+    || (decision.kind === 'limit' && decision.limitW >= decision.observation.limit.value));
 }
 
 /**

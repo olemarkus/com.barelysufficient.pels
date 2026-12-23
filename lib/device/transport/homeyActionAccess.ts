@@ -19,12 +19,12 @@ export type HomeyFlowAction = {
 
 /**
  * What an action is run for: a charger's current (`chargingCurrentControl.ts`),
- * waking a car (`carWakeHost.ts`),
+ * waking a car (`carWakeHost.ts`), an inverter's own zero export (`inverterAppActions.ts`),
  * or a home battery's command or hand-back (`homeBatteryAppActions.ts`). It
  * names the failure event and whether the action is a write or a mode observation.
  */
 export type HomeyActionPurpose = 'charging_current' | 'home_battery' | 'charging_phase'
-  | 'home_battery_mode_observation' | 'car_wake';
+  | 'home_battery_mode_observation' | 'car_wake' | 'inverter';
 
 const ACTION_FAILED_EVENT: Record<HomeyActionPurpose, string> = {
   charging_current: 'charging_current_action_failed',
@@ -32,6 +32,7 @@ const ACTION_FAILED_EVENT: Record<HomeyActionPurpose, string> = {
   charging_phase: 'charging_phase_action_failed',
   home_battery_mode_observation: 'home_battery_mode_observation_failed',
   car_wake: 'car_wake_action_failed',
+  inverter: 'inverter_action_failed',
 };
 
 /** Configuration, not a cache. Only this backend owner reads or writes it. */

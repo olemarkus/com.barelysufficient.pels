@@ -1,10 +1,10 @@
-import type { InverterControlSurface } from '../../packages/contracts/src/inverterControl';
-import type { InverterClaim, InverterReleaseTarget } from '../ports/inverterControl';
+import type { InverterWattSurface } from '../../packages/contracts/src/inverterControl';
+import type { InverterReleaseTarget, InverterWattClaim } from '../ports/inverterControl';
 import { inverterBindingsMatch, inverterRestorationLimitW } from '../planContract/inverterDecision';
 
 /** One executable hand-back target, also used to judge its confirming reports. */
 export function resolveInverterReleaseTarget(
-  claim: InverterClaim, control: InverterControlSurface | undefined,
+  claim: InverterWattClaim, control: InverterWattSurface | undefined,
 ): InverterReleaseTarget {
   if (claim.previousMode.kind !== 'direct' && control?.authority === 'limit_and_release'
     && inverterBindingsMatch(claim.restoration.binding, control)) {

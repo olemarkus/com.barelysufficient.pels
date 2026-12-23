@@ -10,7 +10,7 @@ const openSettings = async (page: Page) => {
     win.__PELS_HOMEY_STUB__ = {
       settings: { export_price_enabled: true },
       apiHandlers: { 'GET /ui_devices': () => ({
-        devices: [], inverterDevices: [{ id: 'pv', name: 'Roof inverter' }],
+        devices: [], inverterDevices: [{ id: 'pv', name: 'Roof inverter', usesHomeyApiKey: false, setupNeed: 'none' }],
         chargerPhasePresets: { state: 'resolved', presets: {} }, hasManagedSolarDevice: true,
       }) },
     };

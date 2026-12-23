@@ -177,7 +177,7 @@ export type SettingsUiDevicesPayload = {
   // UI's own device type widened straight back to it and read the raw report.
   devices: SettingsUiDeviceSnapshot[];
   /** Main-home native solar controls; solar telemetry stays outside `devices`. */
-  inverterDevices: { id: string; name: string }[];
+  inverterDevices: import('../inverterControl.js').InverterControlOption[];
   /** Owner-resolved plans for visible Main-home batteries; empty for scoped/unavailable rosters. */
   continuousBatteryPlans: Record<string, ContinuousBatteryPlanRead>;
   /** Owner-measured round-trip efficiency for the same batteries; empty when the plans are. */

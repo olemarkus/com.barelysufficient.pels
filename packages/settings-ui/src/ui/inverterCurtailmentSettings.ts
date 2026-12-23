@@ -9,7 +9,10 @@ import {
   SETTINGS_UI_BOOTSTRAP_PATH,
   SETTINGS_UI_DEVICES_PATH,
 } from '../../../contracts/src/settingsUi/paths.ts';
+import { HomeyApiKeyAccessController } from './homeyApiKeyAccess.ts';
 import type { InverterCurtailmentSettingsProps, InverterSettingsRead } from './views/InverterCurtailmentSettings.tsx';
+
+const SETUP_NEEDS: readonly unknown[] = ['none', 'homey_api_key', 'flow_permission', 'app_action'];
 
 function parseDevices(raw: unknown): InverterSettingsRead['devices'] {
   const value = asUnknownRecord(raw);
@@ -17,7 +20,8 @@ function parseDevices(raw: unknown): InverterSettingsRead['devices'] {
   if (asUnknownRecord(value?.homeScope)?.state === 'unavailable' || !Array.isArray(devices)
     || !devices.every((entry: unknown) => {
       const device = asUnknownRecord(entry);
-      return typeof device?.id === 'string' && device.id.length > 0 && typeof device.name === 'string';
+      return typeof device?.id === 'string' && device.id.length > 0 && typeof device.name === 'string'
+        && typeof device.usesHomeyApiKey === 'boolean' && SETUP_NEEDS.includes(device.setupNeed);
     })) throw new Error('Invalid inverter device response');
   return devices as InverterSettingsRead['devices'];
 }
@@ -48,7 +52,11 @@ export class InverterCurtailmentSettingsController {
   private writeError = '';
   private generation = 0;
 
-  constructor(private readonly changed: () => void) {}
+  private readonly keyAccess: HomeyApiKeyAccessController;
+
+  constructor(private readonly changed: () => void) {
+    this.keyAccess = new HomeyApiKeyAccessController(changed);
+  }
 
   ensureLoaded(): void {
     if (!this.loaded) void this.reload();
@@ -59,9 +67,17 @@ export class InverterCurtailmentSettingsController {
     if (this.loaded) void this.reload();
   }
 
+  /** The shared Homey API key changed, here or on a device page: what each inverter still needs may have changed. */
+  apiKeyChanged(): void {
+    if (!this.loaded) return;
+    invalidateApiCache(SETTINGS_UI_DEVICES_PATH);
+    void this.reload();
+  }
+
   props(): InverterCurtailmentSettingsProps {
     return {
       read: this.read, busy: this.busy, error: this.writeError || this.readError,
+      keyAccess: this.keyAccess.props(),
       onEnabledChange: (id, enabled) => { void this.save(id, enabled); },
       onRetry: () => {
         invalidateApiCache(SETTINGS_UI_DEVICES_PATH);
@@ -80,7 +96,10 @@ export class InverterCurtailmentSettingsController {
         getApiReadModel<unknown>(SETTINGS_UI_DEVICES_PATH).then(parseDevices), readSelected(false),
       ]);
       const next = { devices, selected };
-      if (generation === this.generation) this.read = next;
+      if (generation === this.generation) {
+        this.read = next;
+        if (devices.some((device) => device.usesHomeyApiKey)) void this.keyAccess.load();
+      }
     } catch {
       if (generation === this.generation) this.readError = 'Inverter settings could not be loaded.';
     }

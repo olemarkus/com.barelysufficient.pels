@@ -1,6 +1,6 @@
 import type { InverterDecision } from '../planContract/inverterDecision';
 import type {
-  InverterControlBinding, InverterControlSurface, InverterObservation,
+  InverterControlBinding, InverterWattObservation, InverterWattSurface, ZeroExportRestore,
 } from '../../packages/contracts/src/inverterControl';
 import type { InverterCurtailmentDevices } from '../../packages/shared-domain/src/settings/inverterCurtailment';
 
@@ -17,42 +17,81 @@ export type InverterActuation = {
 export type InverterExecutionRead = {
   heldDeviceIds(): readonly string[];
   ready(deviceId: string): boolean;
-  ownership(deviceId: string): InverterControllableInput['ownership'];
+  ownership(deviceId: string): InverterOwnership;
   notBeforeMs(deviceId: string): number;
 };
 
 /** Durable hand-back target, saved before the first production-cap write. */
-export type InverterClaim = {
+export type InverterWattClaim = {
+  kind: 'watts';
   previousLimitW: number;
-  previousMode: InverterObservation['mode'];
+  previousMode: InverterWattObservation['mode'];
   claimedAtMs: number;
   restoration: { kind: 'native'; binding: InverterControlBinding };
 };
+
+/**
+ * Durable record of a zero-export mode PELS switched on, saved before the first
+ * command. `engaging` until the mode is confirmed, then `engaged`, and
+ * `releasing` from before the first hand-back command until that is confirmed.
+ * The phase survives a restart, so PELS's own change is never read as the owner's.
+ */
+export type InverterZeroExportClaim = {
+  kind: 'zero_export';
+  restore: ZeroExportRestore;
+  phase: 'engaging' | 'engaged' | 'releasing';
+  claimedAtMs: number;
+};
+
+export type InverterClaim = InverterWattClaim | InverterZeroExportClaim;
+
+type Ownership<Claim extends InverterClaim> = { kind: 'free' } | { kind: 'held'; claim: Claim; recovering: boolean };
+export type InverterOwnership = Ownership<InverterClaim>;
 
 /** Device, settings and executor facts resolved at the planner-input boundary. */
 export type InverterControllableInput = {
   kind: 'controllable';
   deviceId: string;
-  surface: InverterControlSurface;
-  observation: InverterObservation;
+  surface: InverterWattSurface;
+  observation: InverterWattObservation;
   enabled: boolean;
   notBeforeMs: number;
-  ownership: { kind: 'free' } | { kind: 'held'; claim: InverterClaim; recovering: boolean };
+  ownership: Ownership<InverterWattClaim>;
+};
+
+/**
+ * An inverter whose own app holds export at zero. Its effect is already in the
+ * meter reading, so it carries no production or ceiling.
+ */
+export type InverterZeroExportInput = {
+  kind: 'zero_export';
+  deviceId: string;
+  enabled: boolean;
+  /** `blocked`: free, but its setting or its setup does not allow PELS to take it. */
+  state: 'free' | 'blocked' | 'held';
 };
 
 /** A held inverter remains a release candidate even without usable controls. */
-export type InverterPlanInput = InverterControllableInput | { kind: 'hand_back'; deviceId: string };
+export type InverterPlanInput = InverterControllableInput | InverterZeroExportInput
+  | { kind: 'hand_back'; deviceId: string };
 
 /** Channel-blind maximum production, or return to the pre-PELS posture. */
 export type InverterReleaseTarget = { kind: 'watts_only'; limitW: number } | {
   kind: 'watts_and_mode'; limitW: number; binding: InverterControlBinding;
-  mode: Exclude<InverterObservation['mode'], { kind: 'direct' }>;
+  mode: Exclude<InverterWattObservation['mode'], { kind: 'direct' }>;
 };
 
 export type InverterCommand = {
   kind: 'production_limit'; deviceId: string; limitW: number;
 } | {
   kind: 'production_release'; deviceId: string; target: InverterReleaseTarget;
+} | InverterZeroExportCommand;
+
+/** Switch an inverter's own zero-export mode on, or put its earlier setting back. */
+export type InverterZeroExportCommand = {
+  kind: 'zero_export_start'; deviceId: string;
+} | {
+  kind: 'zero_export_stop'; deviceId: string; restore: ZeroExportRestore;
 };
 
 export type InverterPlanner = {

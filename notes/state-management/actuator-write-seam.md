@@ -188,11 +188,15 @@ type DeviceCommand =
   | { kind: 'storage_power';   deviceId: string; setpointW: number }
   | { kind: 'storage_release'; deviceId: string; restoreClaimValue: string }
   | { kind: 'production_limit';   deviceId: string; limitW: number }
-  | { kind: 'production_release'; deviceId: string; claim: InverterClaim };
+  | { kind: 'production_release'; deviceId: string; target: InverterReleaseTarget }
+  | { kind: 'zero_export_start';  deviceId: string }
+  | { kind: 'zero_export_stop';   deviceId: string; restore: ZeroExportRestore };
 ```
 
 The two production intents cap and hand back a solar inverter; their shapes live
-in `lib/ports/inverterControl.ts` (`InverterCommand`).
+in `lib/ports/inverterControl.ts` (`InverterCommand`). The two zero-export
+intents switch an inverter's own zero-export mode through its app's Flow actions
+(`lib/device/inverterAppActions.ts`).
 
 The two storage intents drive a home battery. Their shapes live in
 `lib/ports/storageCommand.ts` so the battery control owner (`lib/battery/`),

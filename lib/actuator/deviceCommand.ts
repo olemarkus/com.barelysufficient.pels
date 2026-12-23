@@ -108,7 +108,7 @@ export type ActuatorTransport = {
  */
 export type ActuatorOutcome =
   | { requested: true; kind: 'charging_phase' | 'charging_phase_release' | 'charging_phase_prepare' }
-  | { requested: true; kind: 'production_limit' | 'production_release' }
+  | { requested: true; kind: import('../ports/inverterControl').InverterCommand['kind'] }
   | { requested: true; kind: 'car_wake' | 'charger_current_handoff' }
   | { requested: false; reason: 'command_unavailable' }
   | { requested: false; reason: 'flow_trigger_rejected' }

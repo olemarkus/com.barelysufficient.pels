@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { resolveInverterReleaseTarget } from '../../lib/executor/inverterRestoration';
-import type { InverterClaim } from '../../lib/ports/inverterControl';
-import type { InverterControlSurface } from '../../packages/contracts/src/inverterControl';
+import type { InverterWattClaim } from '../../lib/ports/inverterControl';
+import type { InverterWattSurface } from '../../packages/contracts/src/inverterControl';
 
-const control: InverterControlSurface = {
-  maxW: 6000, stepW: 1, mode: 'switchable', modeValues: ['homey', 'device', 'eco'], authority: 'limit_and_release',
+const control: InverterWattSurface = {
+  kind: 'watts', maxW: 6000, stepW: 1, mode: 'switchable', modeValues: ['homey', 'device', 'eco'], authority: 'limit_and_release',
 };
-const autonomous: InverterClaim = {
-  previousLimitW: 0, previousMode: { kind: 'autonomous', value: 'eco', observedAtMs: 0 }, claimedAtMs: 1000,
+const autonomous: InverterWattClaim = {
+  kind: 'watts', previousLimitW: 0, previousMode: { kind: 'autonomous', value: 'eco', observedAtMs: 0 }, claimedAtMs: 1000,
   restoration: { kind: 'native', binding: control },
 };
 
@@ -30,14 +30,14 @@ describe('inverter hand-back targets', () => {
   });
 
   it.each(['direct', 'controlled'] as const)('preserves the saved active zero for prior %s control', (kind) => {
-    const previousMode: InverterClaim['previousMode'] = kind === 'direct' ? { kind }
+    const previousMode: InverterWattClaim['previousMode'] = kind === 'direct' ? { kind }
       : { kind, value: 'homey', observedAtMs: 0 };
     expect(resolveInverterReleaseTarget({ ...autonomous, previousMode, restoration: { kind: 'native', binding: { ...control, maxW: 7000 } } }, control))
       .toEqual({ kind: 'watts_only', limitW: 0 });
   });
 
   it('represents a saved active ceiling without exceeding it after a step change', () => {
-    const claim: InverterClaim = { ...autonomous, previousLimitW: 2555,
+    const claim: InverterWattClaim = { ...autonomous, previousLimitW: 2555,
       previousMode: { kind: 'controlled', value: 'homey', observedAtMs: 0 } };
     expect(resolveInverterReleaseTarget(claim, { ...control, stepW: 100 }))
       .toEqual({ kind: 'watts_only', limitW: 2500 });

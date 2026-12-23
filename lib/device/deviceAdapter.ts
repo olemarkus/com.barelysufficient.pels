@@ -21,6 +21,7 @@ import type { ChargingPhaseCommand, ChargingPhaseDevice } from '../ports/chargin
 import type { ChargingPhaseCount } from '../../packages/contracts/src/chargingPhases';
 import type { MeterMonthlyPeakRead } from '../ports/homeMeterReadings';
 import type { CarPresence } from './carPresence';
+import type { InverterZeroExportBinding } from './inverterZeroExportBinding';
 
 /** A real app surface: the integration resolves reads, profiles and commands; transport owns I/O. */
 export type ChargingPhaseBinding = {
@@ -333,6 +334,8 @@ export type DeviceAdapter = {
   nativeLevelControls: readonly NativeLevelControl[];
   /** How PELS drives this device when it is a home battery; read only for a battery. */
   homeBatteryBinding(device: HomeyDeviceLike): HomeBatteryBinding;
+  /** How the inverter's own app holds export at zero (`inverterAppActions.ts`). */
+  inverterZeroExportBinding(device: HomeyDeviceLike): InverterZeroExportBinding;
   /** The vehicle limit write that lets a matched charger set the actual rate. */
   vehicleCurrentHandoff(device: HomeyDeviceLike): CapabilityWrite | undefined;
   /** How this device is woken when it is a car (`carWakeHost.ts`). */

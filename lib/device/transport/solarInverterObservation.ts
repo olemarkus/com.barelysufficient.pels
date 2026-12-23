@@ -1,12 +1,15 @@
 import { asUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
-import type { InverterControlSurface, InverterObservation } from '../../../packages/contracts/src/inverterControl';
+import type {
+  InverterWattObservation, InverterWattSurface, InverterZeroExportObservation,
+} from '../../../packages/contracts/src/inverterControl';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
+import type { InverterZeroExportActionBinding } from '../inverterZeroExportBinding';
 import { isSolarPanelDevice } from '../managerEnergy';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
 
-type NumberReport = InverterObservation['limit'];
+type NumberReport = InverterWattObservation['limit'];
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 // Like battery claim reports, realtime modes are stamped on arrival, after Homey's source time.
 const MODE_STAMP_SKEW_MS = 5_000;
@@ -32,7 +35,7 @@ function controlMode(entry: DeviceCapabilityMap[string] | undefined):
 /** Accept only the standard production cap, with an explicit physical maximum. */
 export function resolveInverterControl(
   device: HomeyDeviceLike, values: Readonly<Partial<DeviceCapabilityMap>>,
-): InverterControlSurface | null {
+): InverterWattSurface | null {
   if (!isSolarPanelDevice(device) || !getDeviceAdapter(device).supportsProductionLimits) return null;
   const capabilities = device.capabilities;
   if (!Array.isArray(capabilities) || !capabilities.includes('target_power')
@@ -42,13 +45,13 @@ export function resolveInverterControl(
   if (hasMode && values.target_power_mode === undefined) return null;
   const mode = controlMode(hasMode ? values.target_power_mode : undefined);
   if (!range || !mode) return null;
-  return { ...range, ...mode, authority: 'limit_and_release' };
+  return { kind: 'watts', ...range, ...mode, authority: 'limit_and_release' };
 }
 
 function modeReport(
-  surface: InverterControlSurface, entry: DeviceCapabilityMap[string] | undefined,
-  previous: InverterObservation['mode'] | undefined,
-): InverterObservation['mode'] | undefined {
+  surface: InverterWattSurface, entry: DeviceCapabilityMap[string] | undefined,
+  previous: InverterWattObservation['mode'] | undefined,
+): InverterWattObservation['mode'] | undefined {
   if (surface.mode === 'direct') return { kind: 'direct' };
   const stamp = toCapabilityTimestampMs(entry?.lastUpdated);
   if (typeof entry?.value !== 'string' || entry.value.length === 0 || stamp === undefined) return previous;
@@ -71,24 +74,63 @@ function numericReport(
 }
 
 function readInverterReports(
-  binding: InverterControlSurface | undefined, values: DeviceCapabilityMap, previous: InverterObservation | undefined,
-): InverterObservation | undefined {
+  binding: InverterWattSurface | undefined, values: DeviceCapabilityMap,
+  previous: InverterWattObservation | undefined,
+): InverterWattObservation | undefined {
   const production = numericReport(values.measure_power, previous?.production, true);
   const limit = numericReport(values.target_power, previous?.limit, false);
   const mode = binding ? modeReport(binding, values.target_power_mode, previous?.mode) : previous?.mode;
-  return production && limit && mode ? { production, limit, mode } : previous;
+  return production && limit && mode ? { kind: 'watts', production, limit, mode } : previous;
+}
+
+/** The inverter's own zero-export control, when it reports the setting that mode replaces. */
+function zeroExportBinding(device: HomeyDeviceLike): InverterZeroExportActionBinding | null {
+  const binding = getDeviceAdapter(device).inverterZeroExportBinding(device);
+  return binding.kind === 'app_actions' && device.capabilities.includes(binding.settingCapabilityId) ? binding : null;
+}
+
+/** An older fetch cannot overwrite a later report; an unreadable value keeps the last accepted one. */
+function zeroExportReport(
+  binding: InverterZeroExportActionBinding, entry: DeviceCapabilityMap[string] | undefined,
+  previous: InverterZeroExportObservation | undefined,
+): InverterZeroExportObservation | undefined {
+  const observedAtMs = toCapabilityTimestampMs(entry?.lastUpdated);
+  const setting = binding.readSetting(entry?.value);
+  if (setting === undefined || observedAtMs === undefined) return previous;
+  return previous && previous.observedAtMs > observedAtMs ? previous : { kind: 'zero_export', setting, observedAtMs };
 }
 
 export function withInverterParseFields(
   snapshot: TransportDeviceSnapshot, device: HomeyDeviceLike, values: DeviceCapabilityMap,
   previous: TransportDeviceSnapshot | undefined,
 ): TransportDeviceSnapshot {
-  if (!isSolarPanelDevice(device) || !device.capabilities.includes('target_power')) return snapshot;
+  if (!isSolarPanelDevice(device)) return snapshot;
+  return device.capabilities.includes('target_power') ? withWattFields(snapshot, device, values, previous)
+    : withZeroExportFields(snapshot, device, values, previous);
+}
+
+function withZeroExportFields(
+  snapshot: TransportDeviceSnapshot, device: HomeyDeviceLike, values: DeviceCapabilityMap,
+  previous: TransportDeviceSnapshot | undefined,
+): TransportDeviceSnapshot {
+  const binding = zeroExportBinding(device);
+  if (binding === null) return snapshot;
+  const report = zeroExportReport(binding, values[binding.settingCapabilityId],
+    previous?.inverterObservation?.kind === 'zero_export' ? previous.inverterObservation : undefined);
+  return { ...snapshot, inverterControl: binding.surface, ...(report ? { inverterObservation: report } : {}) };
+}
+
+function withWattFields(
+  snapshot: TransportDeviceSnapshot, device: HomeyDeviceLike, values: DeviceCapabilityMap,
+  previous: TransportDeviceSnapshot | undefined,
+): TransportDeviceSnapshot {
+  const previousControl = previous?.inverterControl?.kind === 'watts' ? previous.inverterControl : undefined;
   const accepted = resolveInverterControl(device, values);
-  const binding = accepted ?? previous?.inverterControl;
+  const binding = accepted ?? previousControl;
   // Metadata controls write authority; independently valid reports still confirm
   // a hand-back while that metadata is incomplete.
-  const observation = readInverterReports(binding, values, previous?.inverterObservation);
+  const observation = readInverterReports(binding, values,
+    previous?.inverterObservation?.kind === 'watts' ? previous.inverterObservation : undefined);
   const control = accepted ?? (binding ? { ...binding, authority: 'release_only' as const } : undefined);
   return {
     ...snapshot,
@@ -97,21 +139,44 @@ export function withInverterParseFields(
   };
 }
 
-/** Arrival-dated realtime reports, published by the caller as observation only. */
-export function updateInverterObservation(
+function zeroExportUpdate(
+  device: HomeyDeviceLike | undefined, capabilityId: string, value: unknown, nowMs: number,
+): InverterZeroExportObservation | null {
+  const binding = device ? zeroExportBinding(device) : null;
+  if (binding?.settingCapabilityId !== capabilityId) return null;
+  const setting = binding.readSetting(value);
+  return setting === undefined ? null : { kind: 'zero_export', setting, observedAtMs: nowMs };
+}
+
+function wattUpdate(
   snapshot: TransportDeviceSnapshot, capabilityId: string, value: unknown, nowMs: number,
-): boolean {
-  if (!snapshot.inverterControl || !snapshot.inverterObservation) return false;
-  const previous = snapshot.inverterObservation;
-  let next: InverterObservation;
+): InverterWattObservation | null {
+  const { inverterControl: control, inverterObservation: previous } = snapshot;
+  if (control?.kind !== 'watts' || previous?.kind !== 'watts') return null;
   if (capabilityId === 'measure_power' && isFiniteNumber(value)) {
-    next = { ...previous, production: { value: Math.abs(value), observedAtMs: nowMs } };
-  } else if (capabilityId === 'target_power' && isFiniteNumber(value) && value >= 0) {
-    next = { ...previous, limit: { value, observedAtMs: nowMs } };
-  } else if (capabilityId === 'target_power_mode' && typeof value === 'string' && value.length > 0
-    && snapshot.inverterControl.mode === 'switchable') {
-    next = { ...previous, mode: { kind: value === 'homey' ? 'controlled' : 'autonomous', value, observedAtMs: nowMs } };
-  } else return false;
+    return { ...previous, production: { value: Math.abs(value), observedAtMs: nowMs } };
+  }
+  if (capabilityId === 'target_power' && isFiniteNumber(value) && value >= 0) {
+    return { ...previous, limit: { value, observedAtMs: nowMs } };
+  }
+  if (capabilityId === 'target_power_mode' && typeof value === 'string' && value.length > 0
+    && control.mode === 'switchable') {
+    return { ...previous, mode: { kind: value === 'homey' ? 'controlled' : 'autonomous', value, observedAtMs: nowMs } };
+  }
+  return null;
+}
+
+/**
+ * Arrival-dated realtime reports, published by the caller as observation only.
+ * `device` is the last accepted read, which names the integration.
+ */
+export function updateInverterObservation(
+  snapshot: TransportDeviceSnapshot, device: HomeyDeviceLike | undefined,
+  capabilityId: string, value: unknown, nowMs: number,
+): boolean {
+  const next = snapshot.inverterControl?.kind === 'zero_export'
+    ? zeroExportUpdate(device, capabilityId, value, nowMs) : wattUpdate(snapshot, capabilityId, value, nowMs);
+  if (next === null) return false;
   // Transport owns the mutable snapshot; the observer gets a copied value.
   const mutable = snapshot;
   /* eslint-disable-next-line functional/immutable-data */

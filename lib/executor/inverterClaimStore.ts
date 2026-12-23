@@ -1,12 +1,12 @@
 import type { SettingsPort } from '../ports/homeyRuntime';
-import type { InverterClaim } from '../ports/inverterControl';
-import type { InverterControlBinding } from '../../packages/contracts/src/inverterControl';
+import type { InverterClaim, InverterWattClaim, InverterZeroExportClaim } from '../ports/inverterControl';
+import type { InverterControlBinding, ZeroExportRestore } from '../../packages/contracts/src/inverterControl';
 import { readSettingsKeyList } from '../utils/settingsKeyList';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 
 export const INVERTER_CLAIM_PREFIX = 'inverter_curtailment_claim.';
 
-function parseMode(raw: unknown): InverterClaim['previousMode'] | null {
+function parseMode(raw: unknown): InverterWattClaim['previousMode'] | null {
   if (!isUnknownRecord(raw)) return null;
   if (raw.kind === 'direct') return { kind: 'direct' };
   if ((raw.kind !== 'autonomous' && raw.kind !== 'controlled')
@@ -27,21 +27,39 @@ function parseBinding(raw: unknown): InverterControlBinding | null {
   return { ...range, mode: 'switchable', modeValues: raw.modeValues };
 }
 
-function parseRestoration(raw: unknown): InverterClaim['restoration'] | null {
+function parseRestoration(raw: unknown): InverterWattClaim['restoration'] | null {
   if (!isUnknownRecord(raw)) return null;
   const binding = parseBinding(raw.binding);
   return raw.kind === 'native' && binding ? { kind: 'native', binding } : null;
 }
 
+function parseZeroExportRestore(raw: unknown): ZeroExportRestore | null {
+  if (!isUnknownRecord(raw)) return null;
+  if (raw.kind === 'app') return { kind: 'app' };
+  return raw.kind === 'export_limit' && typeof raw.limitW === 'number' && Number.isFinite(raw.limitW) && raw.limitW > 0
+    ? { kind: 'export_limit', limitW: raw.limitW } : null;
+}
+
+function parseZeroExportClaim(raw: Record<string, unknown>): InverterZeroExportClaim | null {
+  const { phase, claimedAtMs } = raw;
+  const restore = parseZeroExportRestore(raw.restore);
+  if (restore === null || (phase !== 'engaging' && phase !== 'engaged' && phase !== 'releasing')
+    || typeof claimedAtMs !== 'number' || !Number.isFinite(claimedAtMs)) return null;
+  return { kind: 'zero_export', restore, phase, claimedAtMs };
+}
+
 function parseClaim(raw: unknown): InverterClaim | null {
   if (!isUnknownRecord(raw)) return null;
+  if (raw.kind === 'zero_export') return parseZeroExportClaim(raw);
+  // Records from before zero export carry no kind.
+  if (raw.kind !== undefined && raw.kind !== 'watts') return null;
   const { previousLimitW, claimedAtMs } = raw;
   const previousMode = parseMode(raw.previousMode);
   const restoration = parseRestoration(raw.restoration);
   if (typeof previousLimitW !== 'number' || !Number.isFinite(previousLimitW) || previousLimitW < 0
     || previousMode === null || restoration === null
     || typeof claimedAtMs !== 'number' || !Number.isFinite(claimedAtMs)) return null;
-  return { previousLimitW, previousMode, claimedAtMs, restoration };
+  return { kind: 'watts', previousLimitW, previousMode, claimedAtMs, restoration };
 }
 
 /** Mission-critical hand-back state: one small Homey settings record per inverter. */
@@ -63,6 +81,13 @@ export class InverterClaimStore {
       else records.set(id, record);
     }
     return { records, blocked };
+  }
+
+  /** Whether an inverter still needs the owner's Homey API key to get its earlier setting back. */
+  zeroExportHold(): 'none' | 'held' | 'unreadable' {
+    const read = this.readAll();
+    if (read === null) return 'unreadable';
+    return [...read.records.values()].some((claim) => claim.kind === 'zero_export') ? 'held' : 'none';
   }
 
   save(deviceId: string, claim: InverterClaim): void {

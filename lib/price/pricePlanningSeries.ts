@@ -1,6 +1,7 @@
 import {
   applyBudgetPrices, readBudgetPriceInputs, resolveBudgetPricedHours, type BudgetPriceInputs,
 } from './budgetPrice';
+import type { ExportCost } from '../ports/exportCost';
 import { applyExportPrices, type ExportPriceConfig } from './exportPrice';
 import type { SettingsPort } from '../ports/homeyRuntime';
 import {
@@ -16,15 +17,19 @@ import { NORWAY_SETTING_KEYS } from './priceServiceNorway';
 import type { CombinedPriceFields, CombinedPricePeriod, PriceScheme } from './priceTypes';
 
 /** Export decisions use feed-in value alone, before solar planning adjustments. */
-export const isExportCostlyAt = (
+export const readExportCostAt = (
   series: CombinedPricePeriod[],
   exportConfig: ExportPriceConfig,
   nowMs: number,
-): boolean => applyExportPrices(series, exportConfig).some((period) => {
-  const start = Date.parse(period.startsAt);
-  return start <= nowMs && nowMs < start + period.durationMinutes * 60_000
-    && typeof period.exportPrice === 'number' && Number.isFinite(period.exportPrice) && period.exportPrice < 0;
-});
+): ExportCost => {
+  const prices = applyExportPrices(series, exportConfig).flatMap((period) => {
+    const start = Date.parse(period.startsAt);
+    return start <= nowMs && nowMs < start + period.durationMinutes * 60_000
+      && typeof period.exportPrice === 'number' && Number.isFinite(period.exportPrice) ? [period.exportPrice] : [];
+  });
+  if (prices.length === 0) return 'unavailable';
+  return prices.some((price) => price < 0) ? 'costly' : 'not_costly';
+};
 
 /** Both native and hourly planning series derive solar value after export pricing. */
 export const applyPlanningPriceDecorations = <T extends CombinedPriceFields>(

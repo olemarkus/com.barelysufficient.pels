@@ -21,7 +21,7 @@ import type {
 import type {
   StorageOwnModeCommand, StoragePowerCommand, StoragePowerWrite, StorageReleaseCommand,
 } from '../../ports/storageCommand';
-import type { InverterControlBinding, InverterControlSurface } from '../../../packages/contracts/src/inverterControl';
+import type { InverterCommand } from '../../ports/inverterControl';
 import { getDebugEmitter } from '../../logging/logger';
 import { incPerfCounter } from '../../utils/perfCounters';
 import { normalizeError } from '../../utils/errorUtils';
@@ -51,8 +51,8 @@ import type { TransportSnapshotStore } from './transportSnapshotStore';
 import type { NativeWiringRead } from './managerParseDevice';
 import type { TransportObservationState } from './transportObservationState';
 import type { OwnCapabilityWrite } from './ownCapabilityWrites';
-import { resolveInverterControl } from './solarInverterObservation';
-import { inverterBindingsMatch, inverterRestorationLimitW } from '../../planContract/inverterDecision';
+import type { InverterAppActions } from '../inverterAppActions';
+import { requestProductionWrite } from './productionWrites';
 import { FLOW_TRIGGER_ACCEPTANCE_TIMEOUT_MS, awaitFlowTriggerAcceptance } from './flowTriggerAcceptance';
 import { sendWithTemperatureWriteEvidence } from './temperatureCapabilityWrite';
 import type { WriteAnswerKind, WriteAnswerTimes } from './writeAnswerTimes';
@@ -87,6 +87,7 @@ export class DeviceWriteService {
     private readonly logger: Logger,
     private readonly chargingCurrentControl: ChargingCurrentControl,
     private readonly batteryAppActions: HomeBatteryAppActions,
+    private readonly inverterAppActions: InverterAppActions,
     private readonly nativeWiring: NativeWiringRead,
     private readonly currentLimitPolicy: EvChargingCurrentLimitPolicy,
     private readonly observationProducers: ObservationProducers,
@@ -326,56 +327,14 @@ export class DeviceWriteService {
     return { kind: 'written', setpointW };
   }
 
-  /** Native solar production caps and their hand-back, without synthetic telemetry. */
-  async requestProductionControl(command: import('../../ports/inverterControl').InverterCommand): Promise<void> {
-    const snapshot = this.snapshotStore.getSnapshotByDeviceId(command.deviceId);
-    if (!snapshot) throw new Error('Inverter no longer exists.');
-    const { deviceId } = command;
-    if (command.kind === 'production_limit') {
-      const surface = snapshot.inverterControl;
-      if (!surface || surface.authority !== 'limit_and_release' || snapshot.available === false) {
-        throw new Error('Inverter is unavailable for production limits.');
-      }
-      if (surface.mode === 'switchable' && snapshot.inverterObservation?.mode.kind !== 'controlled') {
-        await this.setCapability(deviceId, 'target_power_mode', 'homey');
-      }
-      await this.setCapability(deviceId, 'target_power', command.limitW);
-    } else {
-      await this.releaseProduction(deviceId, snapshot.inverterControl, command.target);
+  /** Solar production caps, an inverter's own zero export, and their hand-back, without synthetic telemetry. */
+  requestProductionControl(command: InverterCommand): Promise<void> {
+    if (command.kind === 'zero_export_start' || command.kind === 'zero_export_stop') {
+      return this.confirmAppActionsOnNextRead(this.inverterAppActions.run(command));
     }
-  }
-
-  private async releaseProduction(
-    deviceId: string,
-    current: InverterControlSurface | undefined,
-    target: import('../../ports/inverterControl').InverterReleaseTarget,
-  ): Promise<void> {
-    if (target.kind === 'watts_and_mode') this.requireInverterBinding(deviceId, target.binding);
-    if (target.kind === 'watts_and_mode' && target.mode.kind === 'autonomous') {
-      // In its own mode the saved target_power may be a dormant zero. Written
-      // first, while PELS's mode still applies, it would cap production at
-      // that value, and stay so if the mode write then failed. The mode alone
-      // returns the inverter to its own control and confirms the hand-back.
-      await this.setCapability(deviceId, 'target_power_mode', target.mode.value);
-      return;
-    }
-    if (current?.authority === 'limit_and_release'
-      && inverterRestorationLimitW(target.limitW, current) !== target.limitW) {
-      throw new Error('The inverter production range changed before hand-back.');
-    }
-    await this.setCapability(deviceId, 'target_power', target.limitW);
-    if (target.kind === 'watts_and_mode') {
-      this.requireInverterBinding(deviceId, target.binding);
-      await this.setCapability(deviceId, 'target_power_mode', target.mode.value);
-    }
-  }
-
-  private requireInverterBinding(deviceId: string, expected: InverterControlBinding): void {
-    const raw = this.snapshotStore.getTrackedRawDevice(deviceId);
-    const current = raw?.capabilitiesObj ? resolveInverterControl(raw, raw.capabilitiesObj) : null;
-    if (!current || !inverterBindingsMatch(expected, current)) {
-      throw new Error('The inverter control binding changed before hand-back.');
-    }
+    return requestProductionWrite(this.snapshotStore, command, (deviceId, capabilityId, value) => (
+      this.setCapability(deviceId, capabilityId, value)
+    ));
   }
 
   async requestStorageOwnMode(command: StorageOwnModeCommand): Promise<void> {

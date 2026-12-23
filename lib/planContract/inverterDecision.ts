@@ -1,4 +1,4 @@
-import type { InverterControlBinding, InverterObservation } from '../../packages/contracts/src/inverterControl';
+import type { InverterControlBinding, InverterWattObservation } from '../../packages/contracts/src/inverterControl';
 
 /** Binding identity excludes observation clocks and retained-read authority. */
 export function inverterBindingsMatch(left: InverterControlBinding, right: InverterControlBinding): boolean {
@@ -26,5 +26,7 @@ export function inverterRestorationLimitW(savedLimitW: number, binding: Inverter
  */
 export type InverterDecision =
   | { kind: 'limit'; deviceId: string; limitW: number;
-    binding: InverterControlBinding; observation: InverterObservation }
+    binding: InverterControlBinding; observation: InverterWattObservation }
+  /** Hold the inverter's own zero-export mode; switched on once, then only confirmed or renewed. */
+  | { kind: 'zero_export'; deviceId: string }
   | { kind: 'release'; deviceId: string };

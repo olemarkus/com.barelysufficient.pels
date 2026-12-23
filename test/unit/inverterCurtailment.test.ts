@@ -8,8 +8,9 @@ import { partialDouble } from '../helpers/partialDouble';
 
 const NOW = 1_800_000_000_000;
 const inverter = (deviceId = 'pv'): InverterControllableInput => ({
-  kind: 'controllable', deviceId, surface: { maxW: 6000, stepW: 1, mode: 'direct', authority: 'limit_and_release' }, enabled: true, notBeforeMs: 0,
+  kind: 'controllable', deviceId, surface: { kind: 'watts', maxW: 6000, stepW: 1, mode: 'direct', authority: 'limit_and_release' }, enabled: true, notBeforeMs: 0,
   observation: {
+    kind: 'watts',
     production: { value: 5000, observedAtMs: NOW },
     limit: { value: 6000, observedAtMs: NOW },
     mode: { kind: 'direct' },
@@ -18,10 +19,10 @@ const inverter = (deviceId = 'pv'): InverterControllableInput => ({
 });
 const held = (input = inverter()): InverterControllableInput => ({ ...input,
   ownership: { kind: 'held', recovering: false,
-    claim: { previousLimitW: 6000, previousMode: { kind: 'direct' }, claimedAtMs: NOW - 60_000, restoration: { kind: 'native', binding: input.surface } } },
+    claim: { kind: 'watts', previousLimitW: 6000, previousMode: { kind: 'direct' }, claimedAtMs: NOW - 60_000, restoration: { kind: 'native', binding: input.surface } } },
 });
 const planner = (inputs: InverterPlanInput[], costly = true) => new InverterCurtailmentPlanner({
-  inputs: () => inputs, exportCostly: () => costly,
+  inputs: () => inputs, exportCost: () => (costly ? 'costly' : 'not_costly'),
 });
 
 const batteryCharge = (setpointW: number, withheldW: number): StorageRelief => ({
@@ -69,7 +70,7 @@ describe('price-driven solar production limits', () => {
   it('does not raise an existing owner limit', () => {
     const input = held();
     input.ownership = { kind: 'held', recovering: false,
-      claim: { previousLimitW: 2500, previousMode: { kind: 'direct' }, claimedAtMs: NOW - 60_000, restoration: { kind: 'native', binding: input.surface } } };
+      claim: { kind: 'watts', previousLimitW: 2500, previousMode: { kind: 'direct' }, claimedAtMs: NOW - 60_000, restoration: { kind: 'native', binding: input.surface } } };
     expect(planner([input]).decide(2000, NOW, 0, null)).toMatchObject([{ limitW: 2500 }]);
   });
 
@@ -91,7 +92,7 @@ describe('price-driven solar production limits', () => {
   it('recovers old claims before allowing new curtailment and releases on meter silence', () => {
     const input = held();
     input.ownership = { kind: 'held', claim: {
-      previousLimitW: 6000, previousMode: { kind: 'direct' }, claimedAtMs: NOW - 60_000, restoration: { kind: 'native', binding: input.surface },
+      kind: 'watts', previousLimitW: 6000, previousMode: { kind: 'direct' }, claimedAtMs: NOW - 60_000, restoration: { kind: 'native', binding: input.surface },
     }, recovering: true };
     expect(planner([input]).decide(-3000, NOW, 0, null)).toEqual([{ kind: 'release', deviceId: 'pv' }]);
     expect(planner([held(), inverter('free')]).releaseAll()).toEqual([{ kind: 'release', deviceId: 'pv' }]);
@@ -187,7 +188,7 @@ describe('how far a phase overload may take production', () => {
 
   it('never goes below three times the excess from where the breach began', () => {
     const inputs: InverterPlanInput[] = [producing(5000)];
-    const source = new InverterCurtailmentPlanner({ inputs: () => inputs, exportCostly: () => false });
+    const source = new InverterCurtailmentPlanner({ inputs: () => inputs, exportCost: () => 'not_costly' });
     expect(limitOf(source.decide(0, NOW, 1000, 0))).toBe(4000);
     inputs[0] = producing(2100);
     // The phase answered, so lowering goes on, but not past 5000 - 3 x 1000.
@@ -196,7 +197,7 @@ describe('how far a phase overload may take production', () => {
 
   it('stops lowering once a real drop did nothing for the phase', () => {
     const inputs: InverterPlanInput[] = [producing(5000)];
-    const source = new InverterCurtailmentPlanner({ inputs: () => inputs, exportCostly: () => false });
+    const source = new InverterCurtailmentPlanner({ inputs: () => inputs, exportCost: () => 'not_costly' });
     source.decide(0, NOW, 500, 0);
     inputs[0] = producing(4000);
     expect(limitOf(source.decide(0, NOW + 10_000, 500, 0))).toBe(4000);
