@@ -151,93 +151,23 @@ describe('Homey resource warning perf logging', () => {
     }
   });
 
-  // The backstop exists so the plateau never forms between warnings; it must
-  // fire on its own clock and stop with the listeners it was started with.
-  it('reclaims on the backstop interval and stops with the listeners', async () => {
-    const app = createApp();
-    const logSpy = vi.spyOn(app, 'log').mockImplementation(() => undefined);
-    let capture: ReturnType<typeof captureLogger> | undefined;
-    try {
-      await app.onInit();
-      capture = captureLogger('info', ['perf']);
-      // A second, module-level start on the same emitter, under fake timers so
-      // only ITS interval is driven — the app's own polling stays real.
-      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'performance'] });
-      const stop = startListeners();
-      expect(stop).toBeDefined();
-      logSpy.mockClear();
-      const reclaims = (): number => capture?.findEvents('heap_pages_reclaimed').length ?? 0;
-      vi.advanceTimersByTime(10 * 60_000);
-      expect(reclaims()).toBe(1);
-      stop?.();
-      vi.advanceTimersByTime(10 * 60_000);
-      expect(reclaims()).toBe(1);
-    } finally {
-      capture?.restore();
-      vi.useRealTimers();
-      logSpy.mockRestore();
-    }
-  });
-
-  it('answers a warning after a scheduled reclaim while still limiting warning reclaims', () => {
+  it('reclaims only when a memory warning asks, at most every 30 seconds', () => {
     vi.useFakeTimers();
     const capture = captureLogger('info', ['perf']);
     const stop = startListeners();
-    const reclaims = () => capture.findEvents('heap_pages_reclaimed').map(({ trigger, level }) => ({ trigger, level }));
+    const reclaims = () => capture.findEvents('heap_pages_reclaimed').length;
     try {
-      vi.advanceTimersByTime(10 * 60_000 + 8_000);
-      expect(reclaims()).toEqual([{ trigger: 'interval', level: 20 }]);
+      vi.advanceTimersByTime(60 * 60_000);
+      expect(reclaims()).toBe(0);
 
       mockHomeyInstance.emit('memwarn', { count: 1, limit: 5 });
-      expect(reclaims()).toEqual([{ trigger: 'interval', level: 20 }, { trigger: 'memwarn', level: 30 }]);
-
-      vi.advanceTimersByTime(10_000);
+      vi.advanceTimersByTime(20_000);
       mockHomeyInstance.emit('memwarn', { count: 2, limit: 5 });
+      expect(reclaims()).toBe(1);
+
       vi.advanceTimersByTime(10_000);
       mockHomeyInstance.emit('memwarn', { count: 3, limit: 5 });
-      expect(reclaims()).toHaveLength(2);
-
-      vi.advanceTimersByTime(10_000);
-      mockHomeyInstance.emit('memwarn', { count: 4, limit: 5 });
-      expect(reclaims()).toEqual([
-        { trigger: 'interval', level: 20 }, { trigger: 'memwarn', level: 30 }, { trigger: 'memwarn', level: 30 },
-      ]);
-    } finally {
-      stop?.();
-      capture.restore();
-      vi.useRealTimers();
-    }
-  });
-
-  it('skips a scheduled reclaim shortly after a warning reclaim', () => {
-    vi.useFakeTimers();
-    const capture = captureLogger('info', ['perf']);
-    const stop = startListeners();
-    const triggers = () => capture.findEvents('heap_pages_reclaimed').map(({ trigger }) => trigger);
-    try {
-      vi.advanceTimersByTime(10 * 60_000 - 10_000);
-      mockHomeyInstance.emit('memwarn', { count: 1, limit: 5 });
-      vi.advanceTimersByTime(10_000);
-      expect(triggers()).toEqual(['memwarn']);
-
-      vi.advanceTimersByTime(10 * 60_000);
-      expect(triggers()).toEqual(['memwarn', 'interval']);
-    } finally {
-      stop?.();
-      capture.restore();
-      vi.useRealTimers();
-    }
-  });
-
-  it('keeps scheduled heap cleanup out of default reports', () => {
-    vi.useFakeTimers();
-    const capture = captureLogger('info', []);
-    const stop = startListeners();
-    try {
-      vi.advanceTimersByTime(10 * 60_000);
-      expect(capture.findEvents('heap_pages_reclaimed')).toHaveLength(0);
-      mockHomeyInstance.emit('memwarn', { count: 2, limit: 5 });
-      expect(capture.findEvent('homey_memwarn')).toBeDefined();
+      expect(reclaims()).toBe(2);
     } finally {
       stop?.();
       capture.restore();

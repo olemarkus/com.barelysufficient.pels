@@ -9,7 +9,7 @@
  * has. Measured 2026-09-07 with the production settings blob: that churn left
  * 18–45 MB of such pages behind with a flat live heap, an ordinary full
  * collection returned none of it, and a `last-resort` collection — the same
- * kind the reducer itself schedules — returned it in about 10 ms.
+ * kind the reducer itself schedules — returned it.
  *
  * The collector is obtained at runtime because Homey starts the app without
  * `--expose-gc`. Setting the flag after startup is the established way to reach
@@ -75,10 +75,10 @@ const readFootprint = (): HeapFootprint => {
 /**
  * Run one `last-resort` collection and report what it gave back.
  *
- * Synchronous and stop-the-world, ~10 ms on a 40 MB heap, so callers ration
- * it: once per memory warning at most every `HEAP_RECLAIM_MIN_INTERVAL_MS`
- * (`resourceWarnings.ts`), plus a slow backstop interval. It is never called
- * from a planning path.
+ * Synchronous and stop-the-world: about 200 ms on a Homey Pro, up to 1 s, on
+ * more than one core. So only a memory warning asks for it, at most every
+ * `HEAP_RECLAIM_MIN_INTERVAL_MS` (`resourceWarnings.ts`), and never a planning
+ * path.
  */
 export const reclaimHeapPages = (): HeapReclaimOutcome => {
   const gc = resolveExposedGc();

@@ -3,7 +3,7 @@ import { resolveSmapsSummary } from '../diagnostics/smapsRollup';
 import { getPerfSnapshot } from '../utils/perfCounters';
 import { getRecentPlanRebuildTraces, summarizeRecentPlanRebuildTraces } from '../utils/planRebuildTrace';
 import { listRecentRuntimeSpans, listRuntimeSpans } from '../utils/runtimeTrace';
-import { getDebugEmitter, getLogger } from '../logging/logger';
+import { getLogger } from '../logging/logger';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { reclaimHeapPages } from './heapReclaim';
 import { type AppMemoryUsageSampler, captureAppMemorySnapshot } from './appMemoryFootprint';
@@ -14,7 +14,6 @@ import {
 } from './cpuUsageHistory';
 
 const resourceWarningLogger = getLogger('perf/resource-warnings');
-const emitPerfDebug = getDebugEmitter('perf', 'perf');
 
 type HomeyProcessEvent = 'cpuwarn' | 'memwarn' | 'unload';
 
@@ -225,60 +224,45 @@ const createWarningContextBudget = (): WarningContextBudget => {
 };
 
 /**
- * Minimum interval between warning-triggered reclaims.
+ * Minimum interval between heap reclaims.
  *
  * Warnings arrive every ~10 s in a storm, and a collection that just ran has
- * nothing more to give back for a while; each one is also a ~10 ms
- * stop-the-world pause. A scheduled reclaim yields to a recent warning
- * reclaim, but it leaves the warning throttle untouched.
+ * nothing more to give back for a while; each one also stops the app for
+ * ~200 ms on a Homey Pro. Only a memory warning asks for one: run on a timer
+ * instead, it freed under 3 MB that the heap took back within minutes, and its
+ * CPU burst drew Homey CPU warnings.
  */
 const HEAP_RECLAIM_MIN_INTERVAL_MS = 30_000;
 
-/**
- * The backstop cadence, so the plateau never forms between warnings.
- *
- * The pooled pages accumulate over hours: production climbed ~18 MB in two
- * hours and then sat 1–2 MB under the warn line, where a run of consecutive
- * warnings is only a matter of time. Returning them every ten minutes keeps
- * RSS near the post-boot baseline instead of letting it drift up to where the
- * watchdog starts counting. See `heapReclaim.ts` for the measurement.
- */
-const HEAP_RECLAIM_INTERVAL_MS = 10 * 60_000;
-
-type HeapReclaimTrigger = 'memwarn' | 'interval';
-
 type HeapReclaimer = {
-  /** Reclaim now unless a warning already triggered a recent reclaim. */
-  reclaim(trigger: HeapReclaimTrigger, nowMs: number): void;
+  /** Answer a memory warning, unless an earlier one already did just now. */
+  reclaim(nowMs: number): void;
 };
 
-// Warning-triggered reclaims retain their before/after evidence at info;
-// routine maintenance belongs to perf debug. An unavailable collector warns once.
+// Each reclaim keeps its before/after evidence at info. An unavailable collector warns once.
 const createHeapReclaimer = (): HeapReclaimer => {
-  let lastWarningReclaimAtMs: number | null = null;
+  let lastReclaimAtMs: number | null = null;
   let unavailableLogged = false;
   return {
-    reclaim(trigger, nowMs) {
-      if (lastWarningReclaimAtMs !== null && nowMs - lastWarningReclaimAtMs < HEAP_RECLAIM_MIN_INTERVAL_MS) return;
-      if (trigger === 'memwarn') lastWarningReclaimAtMs = nowMs;
+    reclaim(nowMs) {
+      if (lastReclaimAtMs !== null && nowMs - lastReclaimAtMs < HEAP_RECLAIM_MIN_INTERVAL_MS) return;
+      lastReclaimAtMs = nowMs;
       const outcome = reclaimHeapPages();
       if (outcome.status === 'unavailable') {
         if (unavailableLogged) return;
         unavailableLogged = true;
-        resourceWarningLogger.warn({ event: 'heap_reclaim_unavailable', trigger, reason: outcome.reason });
+        resourceWarningLogger.warn({ event: 'heap_reclaim_unavailable', trigger: 'memwarn', reason: outcome.reason });
         return;
       }
-      const fields = {
+      resourceWarningLogger.info({
         event: 'heap_pages_reclaimed',
-        trigger,
+        trigger: 'memwarn',
         durationMs: outcome.durationMs,
         heapTotalBeforeMb: outcome.before.heapTotalMb,
         heapTotalAfterMb: outcome.after.heapTotalMb,
         rssBeforeMb: outcome.before.rssMb,
         rssAfterMb: outcome.after.rssMb,
-      };
-      if (trigger === 'memwarn') resourceWarningLogger.info(fields);
-      else emitPerfDebug(fields);
+      });
     },
   };
 };
@@ -429,7 +413,7 @@ export const startResourceWarningListeners = (
     } finally {
       // The diagnostic walks traces and spans at the moment memory is tightest;
       // if that ever throws, the one lever that answers the warning still runs.
-      reclaimer.reclaim('memwarn', Date.now());
+      reclaimer.reclaim(Date.now());
       // Asked after the reclaim, so the reading shows what the collection could not give back.
       footprint.onWarning(payload, Date.now());
     }
@@ -441,8 +425,6 @@ export const startResourceWarningListeners = (
   emitter.on('cpuwarn', cpuwarn);
   emitter.on('memwarn', memwarn);
   emitter.on('unload', unload);
-  const backstop = setInterval(() => reclaimer.reclaim('interval', Date.now()), HEAP_RECLAIM_INTERVAL_MS);
-  backstop.unref();
   const stopFootprints = startPeriodicFootprints(footprint.onInterval);
   const callRates = createCallRateLog(Date.now());
   const callRateTimer = setInterval(() => callRates.onInterval(Date.now()), CALL_RATE_INTERVAL_MS);
@@ -450,7 +432,6 @@ export const startResourceWarningListeners = (
 
   return () => {
     clearInterval(cpuSampler);
-    clearInterval(backstop);
     stopFootprints();
     clearInterval(callRateTimer);
     if (typeof emitter.off === 'function') {
