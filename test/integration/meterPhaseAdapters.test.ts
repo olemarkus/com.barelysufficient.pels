@@ -42,6 +42,15 @@ const d4z = () => meter('d4z', 'homey:app:net.franceweb.nous:smart-energy-monito
   measure_voltage_x: 231, measure_voltage_y: 229, measure_voltage_z: 230,
 });
 
+// Deye Inverter (Local) grid meter: grid power and CT currents per phase.
+const DEYE_LOCAL_DRIVER = 'homey:app:gpm.deye.solarpanel.tcp:deye';
+const DEYE_GRID = {
+  'measure_power.grid': 3_300, meter_power: 1_234.5, 'meter_power.exported': 56.7,
+  'measure_power.grid_l1': 1_400, 'measure_power.grid_l2': 1_100, 'measure_power.grid_l3': 800,
+  'measure_current.ct_l1': 6.1, 'measure_current.ct_l2': 4.8, 'measure_current.ct_l3': 3.5,
+};
+const deyeLocal = (values: Record<string, number> = DEYE_GRID) => meter('deye-grid', DEYE_LOCAL_DRIVER, values);
+
 const EVA_DRIVER = 'homey:app:com.datek.eva:meter-reader';
 const EVA_CURRENTS = {
   measure_rms_current: 11.2,
@@ -89,6 +98,42 @@ describe('meter phases under an app\'s own capability names', () => {
       currentA: [5.2, 4.4, 3.5],
       voltageV: [231, 229, 230],
     });
+  });
+
+  it('reads a Deye Inverter (Local) grid meter\'s power and current per phase', async () => {
+    await expect(readPhases(deyeLocal())).resolves.toMatchObject({
+      state: 'read',
+      powerW: [1_400, 1_100, 800],
+      currentA: [6.1, 4.8, 3.5],
+    });
+  });
+
+  it('routes a Deye Inverter (Local) CT current report under the standard phase name', () => {
+    const device = deyeLocal();
+    const adapter = getDeviceAdapter(device);
+    const [view] = adapter.projectRead(device);
+    if (view === undefined) throw new Error('Expected a projected meter');
+    expect(adapter.routeReport(view, 'measure_current.ct_l2', 5)).toEqual({
+      deviceId: device.id, capabilityId: 'measure_current.l2', value: 5,
+    });
+  });
+
+  it('keeps a Deye inverter\'s own phase currents while reading its grid power per phase', () => {
+    const device = deyeLocal({
+      ...DEYE_GRID,
+      'measure_current.l1': 9.1, 'measure_current.l2': 9.2, 'measure_current.l3': 9.3,
+    });
+    const adapter = getDeviceAdapter(device);
+    const [view] = adapter.projectRead(device);
+    if (view === undefined) throw new Error('Expected a projected meter');
+    expect(view.capabilities).toEqual(expect.arrayContaining([
+      'measure_power.l1', 'measure_power.l2', 'measure_power.l3',
+      'measure_current.ct_l1', 'measure_current.ct_l2', 'measure_current.ct_l3',
+    ]));
+    expect(view.capabilities).not.toContain('measure_power.grid_l1');
+    expect(view.capabilitiesObj['measure_current.l1']?.value).toBe(9.1);
+    expect(adapter.routeReport(view, 'measure_current.ct_l1', 6)).toMatchObject({ capabilityId: 'measure_current.ct_l1' });
+    expect(adapter.routeReport(view, 'measure_power.grid_l1', 1_500)).toMatchObject({ capabilityId: 'measure_power.l1' });
   });
 
   it('reads the measured amps of an Eva Meter Reader in L1 to L3 order', async () => {
