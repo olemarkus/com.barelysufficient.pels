@@ -22,6 +22,7 @@ import {
 } from '../../lib/utils/settingsKeys';
 import { connectLiveFeed } from '../helpers/liveFeedSocketHarness';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
+import { seedHourlyFlowPricesForTests } from '../helpers/smartTaskPriceSourceFixture';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 
 const DEVICE = 'panel-heater';
@@ -203,6 +204,62 @@ describe('A turn-on the device undoes at once (SDK-boundary e2e)', () => {
     expect(device.getActualCapabilityValue('onoff')).toBe(false);
     expect(await cardReason()).toBe(RETRY_LINE);
     await expectNextTurnOnAfter(turnOnTimes, offAtMs, 5);
+    expect(device.getActualCapabilityValue('onoff')).toBe(true);
+  });
+
+  it.each([
+    { offAfterMs: 29_000, held: false }, { offAfterMs: 31_000, held: true },
+  ])('an OFF $offAfterMs ms after the ON starts the hold: $held (leave off on)', async ({ offAfterMs, held }) => {
+    const device = await buildHeater();
+    setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
+    configureHome(true);
+    const { turnOnTimes } = watchTurnOns(device, (index) => (index === 0 ? offAfterMs : undefined));
+    await createApp().onInit();
+
+    await untilFirstTurnOn(turnOnTimes);
+    await vi.advanceTimersByTimeAsync(45 * MINUTE_MS);
+    expect(turnOnTimes()).toHaveLength(held ? 1 : 2);
+    expect(device.getActualCapabilityValue('onoff')).toBe(!held);
+  });
+
+  it('leaves the device off when a person turns it off after a retry that worked (leave off on)', async () => {
+    const device = await buildHeater();
+    setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
+    configureHome(true);
+    // The device rejects the first ON; a person turns it off two minutes after the retry.
+    const { turnOnTimes } = watchTurnOns(device, (index) => [4_700, 2 * MINUTE_MS][index]);
+    await createApp().onInit();
+
+    await untilFirstTurnOn(turnOnTimes);
+    await expectNextTurnOnAfter(turnOnTimes, (turnOnTimes()[0] ?? 0) + 4_700, 5);
+    // Inside the 10-minute back-off this second OFF also counts toward.
+    await vi.advanceTimersByTimeAsync(5 * MINUTE_MS);
+    expect(await cardReason()).toBe('Turned off elsewhere — turn it on to resume');
+    await vi.advanceTimersByTimeAsync(55 * MINUTE_MS);
+    expect(turnOnTimes()).toHaveLength(2);
+    expect(await cardReason()).toBe('Turned off elsewhere — turn it on to resume');
+  });
+
+  // A smart task owns its device in the hours it books, also over "Leave off
+  // until turned on again". Its turn-ons wait on the same back-off.
+  it.each([true, false])('a booked smart-task hour turns the device on again after 5, then 10 minutes (leave off: %s)', async (
+    leaveOffWhenTurnedOff,
+  ) => {
+    const startMs = Date.UTC(2026, 6, 25, 12, 0, 0);
+    vi.setSystemTime(startMs);
+    const device = await buildHeater();
+    setMockDrivers({ driverA: new MockDriver('driverA', [device]) });
+    configureHome(leaveOffWhenTurnedOff);
+    seedHourlyFlowPricesForTests(Date.UTC(2026, 6, 25), Array.from({ length: 24 }, () => 70));
+    mockHomeyInstance.settings.set(`deferred_objective.${DEVICE}`, {
+      enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 4, deadlineAtMs: startMs + 240 * MINUTE_MS,
+    });
+    const { turnOnTimes } = watchTurnOns(device, (index) => (index < 2 ? 12 * MINUTE_MS : undefined));
+    await createApp().onInit();
+
+    await untilFirstTurnOn(turnOnTimes);
+    await expectNextTurnOnAfter(turnOnTimes, (turnOnTimes()[0] ?? 0) + 12 * MINUTE_MS, 5);
+    await expectNextTurnOnAfter(turnOnTimes, (turnOnTimes()[1] ?? 0) + 12 * MINUTE_MS, 10);
     expect(device.getActualCapabilityValue('onoff')).toBe(true);
   });
 });

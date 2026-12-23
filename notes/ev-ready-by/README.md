@@ -207,8 +207,9 @@ does not enter the key), with no knowledge of device class or plug-state:
   `CONTRADICTED_TURN_ON_WINDOW_MS` (30 s) of the ON is the device rejecting it
   (seen 0.1 s, 4.7 s and 9.3 s after the ON), so it never starts "Leave off until
   turned on again". A later OFF on a device with that setting starts the hold,
-  which outranks the back-off (`resolvePlanInputDeviceFacts.ts`); without it, PELS
-  turns the device on again on this ladder. A charger confirmed on its charging
+  whose line the card shows over the back-off's (`getInactiveReason`). A smart task
+  that lifts the hold in an hour it books still waits out the back-off. Without the
+  setting, PELS turns the device on again on this ladder. A charger confirmed on its charging
   activity rather than its switch reports only an OFF inside the window, since it
   stops charging later for reasons of its own. A confirmed start keeps the failure
   count until the device has stayed on for `TURN_ON_KEPT_MS` (15 minutes), so a

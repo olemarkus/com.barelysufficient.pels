@@ -41,18 +41,16 @@ export const isPlainBinaryControlDevice = (
   && (controlModel === undefined || controlModel === 'binary_power');
 
 /**
- * Whether PELS may command the device now, after any failed-start back-off.
- * "Leave off until turned on again" outranks that back-off: PELS sends a held
- * device no turn-on at all, so no back-off applies or shows.
+ * Whether PELS may command the device now, after any failed-start back-off. The
+ * back-off also counts under "Leave off until turned on again": a smart task
+ * lifts that hold for an hour it books, and its turn-on waits like any other.
  */
 export function resolvePlanCommandability(
   source: PlanInputProjectionSource,
   device: ToPlanDeviceInput & EvObservedProbe,
   opts: ToPlanDeviceOptions,
   base: boolean,
-  externalOffHoldActive: boolean,
 ): BinaryCommandabilityProjection {
-  if (externalOffHoldActive) return { commandableNow: base, reason: 'none' };
   const connectedAtMs = device.isEvCharger ? source.readChargerConnectedAtMs(device.id) : undefined;
   return opts.projectCommandability({
     deviceId: device.id,

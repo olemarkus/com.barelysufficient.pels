@@ -303,9 +303,7 @@ export const resolvePlanInputDeviceFacts = (
 
   const physicallyCommandable = canCommandPhysicalDevice(device);
   const externalOffHoldActive = source.isExternalOffHoldActive(device.id, device);
-  const commandability = resolvePlanCommandability(
-    source, device, options, physicallyCommandable, externalOffHoldActive,
-  );
+  const commandability = resolvePlanCommandability(source, device, options, physicallyCommandable);
   const commandabilityReason = commandability.reason !== 'none'
     ? commandability.reason
     : resolvePlanCommandabilityReason(device);
