@@ -91,6 +91,11 @@ export const isWaitingAfterRefusal = (
   device: { commandableNow: boolean; commandabilityReason?: string },
 ): boolean => !device.commandableNow && device.commandabilityReason === 'binary_command_refused';
 
+/** The device waits out the back-off after a command that failed, whatever the cause. */
+export const isWaitingToRetryCommand = (device: { commandabilityReason?: string }): boolean => (
+  Object.values(REASON_BY_CAUSE).some((reason) => reason === device.commandabilityReason)
+);
+
 export type BinaryCommandabilityProjectionInput = {
   deviceId: string;
   base: boolean;
