@@ -188,7 +188,7 @@ does not enter the key), with no knowledge of device class or plug-state:
   one the probe used. The
   failure count saturates at three, so the wait never exceeds 60 minutes. A
   charger last projected with a car on the cable (`connectedAtMs` present) waits
-  15 minutes after every failure instead (see below). Only
+  15 minutes after every refused or unanswered start instead (see below). Only
   `onDispatchFailed` additionally requests an IMMEDIATE rebuild: a transport
   answer is PELS's own command outcome, whereas `onTimedOut` is raised by the
   reconcile sweep, which the observation lane also runs — and an observation may
@@ -199,8 +199,8 @@ does not enter the key), with no knowledge of device class or plug-state:
   (`lib/observer/pendingBinaryCommands.ts`) recognises it in the settle sweep,
   logs `binary_turn_on_reverted`, and raises `onTurnOnReverted`, which records a
   failure with no immediate rebuild, as `onTimedOut` does, and `lane: 'revert'`
-  on the armed log. It has its own ladder, 5, 10, then every 15 minutes (a
-  connected charger keeps 15): the device took the write, so it is reachable, and
+  on the armed log. It has its own ladder, 5, 10, then every 15 minutes, for
+  every device, a connected charger included: the device took the write, so it is reachable, and
   the wait only has to stop PELS turning it on at every restore cooldown. The card
   reads `Off for now (device switched itself off). PELS tries again within 15
   minutes.` (reason `binary_command_reverted`). An OFF within
@@ -281,8 +281,8 @@ reads no raw plug-state vocabulary and `scripts/check-ev-vocab.mjs` holds. A
 refused stop is not released this way; only a start backs off on a stale session.
 A start that fails in the new session backs off again from 15 minutes.
 
-A charger that keeps failing while the car stays on the cable is tried every
-15 minutes, not after 30 and 60. A 60-minute wait could hold a charger off for a
+A charger whose start keeps being refused or going unanswered while the car
+stays on the cable is tried every 15 minutes, not after 30 and 60. A 60-minute wait could hold a charger off for a
 whole booked charging hour while the car would have taken a later start. The
 projection records whether the charger was last seen with a car connected, and
 the next failure uses that; an unplugged charger and every other device keep

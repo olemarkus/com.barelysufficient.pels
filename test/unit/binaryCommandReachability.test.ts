@@ -388,6 +388,23 @@ describe('binary command reachability', () => {
     vi.useRealTimers();
   });
 
+  it('tries a connected charger whose start did not stick on the 5/10/15 ladder', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability, scheduleRebuild } = buildReachability();
+    const project = () => reachability.project({
+      deviceId: 'charger', base: true, observedOn: false, available: true, connectedAtMs: -60 * 60_000,
+    });
+    for (const atMs of [0, 5 * 60_000, 15 * 60_000]) {
+      vi.setSystemTime(atMs);
+      reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'charger', desired: true, settledAtMs: atMs });
+      expect(project()).toEqual({ commandableNow: false, reason: 'binary_command_reverted' });
+    }
+    expect(scheduleRebuild.mock.calls.map(([, dueAtMs]) => dueAtMs))
+      .toEqual([5 * 60_000, 15 * 60_000, 30 * 60_000]);
+    vi.useRealTimers();
+  });
+
   it('keeps a refused stop backed off when a charger is plugged in again', () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);

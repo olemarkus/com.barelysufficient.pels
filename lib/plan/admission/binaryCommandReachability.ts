@@ -30,9 +30,10 @@ const RETRY_DELAYS_MS: Record<FailureCause, readonly number[]> = {
   reverted: minutes([5, 10, 15]),
 };
 /**
- * A charger with a car on the cable is tried again every 15 minutes, not after
- * 30 and 60. A car that would not start often accepts a later try, and a longer
- * wait can cost a whole charging hour.
+ * A charger with a car on the cable whose start was refused or never answered
+ * is tried again every 15 minutes, not after 30 and 60. A car that would not
+ * start often accepts a later try, and a longer wait can cost a whole charging
+ * hour.
  */
 const CONNECTED_CHARGER_RETRY_DELAY_MS = 15 * 60 * 1000;
 /**
@@ -204,7 +205,9 @@ export function createBinaryCommandReachability(
     const ladder = RETRY_DELAYS_MS[cause];
     const failures = Math.min(priorFailures + 1, ladder.length);
     const connectedCharger = current?.connectedCharger === true;
-    const retryDelayMs = connectedCharger
+    // A start the charger took and then lost follows the one reverted ladder;
+    // the 15 minutes is for a car that would not start at all.
+    const retryDelayMs = connectedCharger && cause !== 'reverted'
       ? CONNECTED_CHARGER_RETRY_DELAY_MS
       : ladder[failures - 1] ?? ladder.at(-1) ?? 0;
     const failedAtMs = Date.now();
