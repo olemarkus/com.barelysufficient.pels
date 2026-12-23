@@ -1,7 +1,10 @@
 # WARP compatibility
 
-`lib/device/warp/` owns the WARP Charger app (`com.glumpf.warp`, local HTTP,
-`wallbox` driver). Behaviour as of version 1.1.0.
+`lib/device/warp/` owns the WARP Charger app (`com.andresensoft.warp`, local
+HTTP, `wallbox` driver). The app was published as `com.glumpf.warp` until
+version 1.1.0, and a home can still run that one, so the adapter accepts both
+ids and runs the current card of the app the charger belongs to. Behaviour as
+of versions 1.1.0 and 2.0.2, which are the same for PELS.
 
 **Start and stop.** A write to the app's `evcharger_charging` starts or stops
 charging. The app publishes the switch as on only while current flows, so a
