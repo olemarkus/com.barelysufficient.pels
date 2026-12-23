@@ -480,6 +480,50 @@ describe('BuiltInControlFlowConflicts', () => {
     expect(rebuildPlanFromCache).not.toHaveBeenCalled();
   });
 
+  it('keeps the decision for a device missing from the inventory during a scan', async () => {
+    setRestClient({ get: async () => ({}), put: vi.fn() });
+    const snapshot = [hoiaxCandidate('charger'), hoiaxCandidate('heater')];
+    const { app, rebuildPlanFromCache } = stubApp(snapshot);
+    const owner = app.builtInControlFlowConflicts;
+    await owner.applyBackgroundScan('scheduled');
+    expect(owner.resolveNativeWiringEnabled('charger')).toBe(true);
+
+    snapshot.shift();
+    await owner.applyBackgroundScan('scheduled');
+    expect(owner.resolveNativeWiringEnabled('charger')).toBe(true);
+    expect(rebuildPlanFromCache).toHaveBeenCalledTimes(1);
+
+    // Back in the inventory without native writes: its own answer counts again.
+    snapshot.unshift({ ...hoiaxCandidate('charger'), nativeWriteCapabilities: undefined });
+    await owner.applyBackgroundScan('scheduled');
+    expect(owner.resolveNativeWiringEnabled('charger')).toBe(false);
+    expect(owner.resolveNativeWiringEnabled('heater')).toBe(true);
+  });
+
+  it('keeps holding a missing device back while a Flow conflicts, and releases it when the Flow goes', async () => {
+    let flowWrites = true;
+    setRestClient({
+      get: async (path) => (path === ADVANCED_FLOW_API_PATH && flowWrites
+        ? { f: { name: 'Heat', cards: { set: { type: 'action', id: 'homey:device:charger:max_power_3000' } } } }
+        : {}),
+      put: vi.fn(),
+    });
+    const snapshot = [hoiaxCandidate('charger'), hoiaxCandidate('heater')];
+    const { app } = stubApp(snapshot);
+    const owner = app.builtInControlFlowConflicts;
+    await owner.applyBackgroundScan('scheduled');
+    expect(owner.getFlowConflict('charger')).toBeDefined();
+
+    snapshot.shift();
+    await owner.applyBackgroundScan('scheduled');
+    expect(owner.getFlowConflict('charger')).toBeDefined();
+    expect(owner.resolveNativeWiringEnabled('charger')).toBe(false);
+
+    flowWrites = false;
+    await owner.applyBackgroundScan('scheduled');
+    expect(owner.resolveNativeWiringEnabled('charger')).toBe(true);
+  });
+
   it('rolls back the decision when the refresh/rebuild fails (atomic apply)', async () => {
     setRestClient({ get: async () => ({}), put: vi.fn() });
     const { app, rebuildPlanFromCache, reprojectRouteViews } = stubApp([hoiaxCandidate('hoiax-1')]);

@@ -30,7 +30,7 @@ import type { DeviceDescriptorRead } from '../../packages/contracts/src/types';
 // resolves after teardown does not log into a closing worker rpc.
 export type FlowConflictLog = { info: (obj: Record<string, unknown>) => void };
 
-type FlowConflictDescriptor = Pick<DeviceDescriptorRead, 'id' | 'nativeWriteCapabilities'>;
+export type FlowConflictDescriptor = Pick<DeviceDescriptorRead, 'id' | 'nativeWriteCapabilities'>;
 
 export type NativeWiringFlowConflict = {
   deviceId: string;

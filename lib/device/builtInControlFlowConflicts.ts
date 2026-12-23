@@ -17,6 +17,10 @@
  * it, so no two applies overlap and a rollback restores what was in effect
  * before its own scan. Ordinary charging-current reads use accepted facts.
  *
+ * A device whose app restarts leaves the inventory for a few seconds. A scan in
+ * that gap checks the Flows against the writes the device last declared, so its
+ * decision and its conflict hold instead of lapsing until the next scan.
+ *
  * The auto-enable decisions are in memory only, recomputed by the first scan
  * after a boot; an owner's explicit entry in `native_ev_wiring_devices`
  * always takes precedence over them. The conflicts are kept across a restart
@@ -41,7 +45,9 @@ import { resolveNativeWiringEnabled } from './builtInControlFlowGate';
 import type { ChargingCurrentControl } from './chargingCurrentControl';
 import type { DeviceControlSettings } from './deviceControlSettings';
 import { NativeFlowConflictState } from './nativeFlowConflictState';
-import { detectNativeWiringConflicts, type NativeWiringConflictDetection } from './nativeWiringConflictProbe';
+import {
+  detectNativeWiringConflicts, type FlowConflictDescriptor, type NativeWiringConflictDetection,
+} from './nativeWiringConflictProbe';
 import { getRawFromHomeyApi, readKeyedFromHomeyApi } from './transport/managerHomeyApi';
 import { RouteViewReadFailedError } from './transport/snapshotRouteRefresh';
 
@@ -69,6 +75,8 @@ export class BuiltInControlFlowConflicts {
   private readonly conflicts: NativeFlowConflictState;
   private readonly coordinator = new FlowConflictRefreshCoordinator();
   private autoDecisions: Readonly<Record<string, boolean>> = {};
+  /** Each device's native writes as last read, for a scan that finds it missing from the inventory. */
+  private readonly lastNativeWrites = new Map<string, FlowConflictDescriptor>();
   private steppedLoadCards: SteppedLoadFlowCards | undefined;
   private readonly steppedSetupProjectionPending = new Set<string>();
   private steppedUpdateScanQueued = false;
@@ -240,12 +248,20 @@ export class BuiltInControlFlowConflicts {
       const descriptors = this.getDeviceDescriptors();
       if (descriptors.length > 0) {
         return detectNativeWiringConflicts(
-          { get: getRawFromHomeyApi, readKeyed: readKeyedFromHomeyApi }, descriptors, log,
+          { get: getRawFromHomeyApi, readKeyed: readKeyedFromHomeyApi }, this.withMissingDevices(descriptors), log,
         );
       }
       if (attempt < DETECTION_MAX_ATTEMPTS) await this.delayMs(DETECTION_RETRY_DELAY_MS);
     }
     return { status: 'unknown' };
+  }
+
+  /** A listed device answers for itself; one missing from the list keeps what it last declared. */
+  private withMissingDevices(descriptors: readonly FlowConflictDescriptor[]): FlowConflictDescriptor[] {
+    for (const { id, nativeWriteCapabilities } of descriptors) {
+      this.lastNativeWrites.set(id, { id, nativeWriteCapabilities });
+    }
+    return [...this.lastNativeWrites.values()];
   }
 
   private async apply(
