@@ -190,7 +190,8 @@ export class ChargingInstallationPlan {
         const orderedPause = !mayStart && groupSwitch === false;
         // The charger refused its last stop. The hold stands and keeps its
         // reason; the stop waits for the backoff. Other members still pause.
-        const stopWithheld = !command.desiredOn && isWaitingAfterRefusal(member);
+        // The silent-meter pass does not wait: it ends once every member took its pause.
+        const stopWithheld = !orderedPause && !command.desiredOn && isWaitingAfterRefusal(member);
         const chargingInstallationSwitch = orderedPause
           ? { ...command, meterSilencePausePrimaryId: installation.mainId } : command;
         // When the group already asks for off, retain its reason on the shared
