@@ -32,6 +32,7 @@ export const standardDeviceAdapter: DeviceAdapter = {
   phaseReport: () => ({ kind: 'not_reported' }), currentBindings: () => [], phaseBindings: () => [],
   installationLevelW: () => undefined, installationWattsPerAmp: () => undefined,
   nativeCurrentControls: [], nativeLevelControls: [], homeBatteryBinding: () => STANDARD_HOME_BATTERY_BINDING,
+  inverterZeroExportBinding: () => ({ kind: 'none' }),
   vehicleCurrentHandoff: () => undefined,
   carWakeAction: () => ({ kind: 'none' }),
   meterMonthlyPeak: () => ({ state: 'none' }),

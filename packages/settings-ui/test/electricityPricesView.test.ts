@@ -64,12 +64,17 @@ const buildHandlers = (overrides: Partial<ElectricityPricesHandlers> = {}): Elec
   ...overrides,
 });
 
+const noKeyAccess: ElectricityPricesViewProps['inverterControl']['keyAccess'] = {
+  access: null, busy: false, error: '', onLoad: () => {}, onCheck: () => {},
+  onSave: async () => true, onRemove: async () => true,
+};
+
 const buildProps = (
   config: Partial<PriceConfigState> = {},
   overrides: Partial<ElectricityPricesViewProps> = {},
 ): ElectricityPricesViewProps => ({
   showSetupGoals: false,
-  inverterControl: { read: null, busy: false, error: '', onEnabledChange: () => {}, onRetry: () => {} },
+  inverterControl: { read: null, busy: false, error: '', keyAccess: noKeyAccess, onEnabledChange: () => {}, onRetry: () => {} },
   config: buildConfig(config),
   handlers: buildHandlers(),
   gridCompanyOptions: [

@@ -133,6 +133,8 @@ const buildPriceOptDevices = (devices: SettingsUiDeviceView[]): PriceOptDevice[]
 
 const inverterControl = new InverterCurtailmentSettingsController(() => renderElectricityPrices());
 
+document.addEventListener('homey-api-key-changed', () => inverterControl.apiKeyChanged());
+
 const swedenPrices = new SwedenPriceSettings(
   () => renderElectricityPrices(),
   () => refreshPriceConfigView(refreshAfterSetupRecommendations),

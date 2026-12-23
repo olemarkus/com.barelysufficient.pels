@@ -5,6 +5,8 @@ import type { ChargingPhaseCommand, ChargingPhaseDevice } from '../ports/chargin
 import type { ChargingPhaseCount } from '../../packages/contracts/src/chargingPhases';
 import type { ChargingPhaseEnvelope, ChargingPhasePoint } from '../../packages/planner-types/src/chargingPhases';
 import type { HomeBatteryAppActions } from './homeBatteryAppActions';
+import type { InverterAppActions } from './inverterAppActions';
+import type { InverterControlOption } from '../../packages/contracts/src/inverterControl';
 import type { HomeyActionAccess } from './transport/homeyActionAccess';
 import { createHomeyActionOwners, type HomeyActionOwners } from './homeyActionOwners';
 import type { TaskDeviceConstraint } from '../../packages/contracts/src/taskDelivery';
@@ -128,6 +130,8 @@ export class DeviceTransport {
     private readonly chargingPhases: ChargingPhaseTransport;
     /** The host of every home battery driven through its app's Flow actions, on the shared API key. */
     readonly batteryAppActions: HomeBatteryAppActions;
+    /** The host of every inverter whose own app holds export at zero, on the same key. */
+    readonly inverterAppActions: InverterAppActions;
     private readonly deviceSdk: DeviceHomeySdk;
     /** How fast Homey answers PELS's writes to each device, and the on/off confirmation window from it. */
     readonly writeAnswerTimes: HomeyActionOwners['answerTimes'];
@@ -264,6 +268,7 @@ export class DeviceTransport {
         this.chargingAccess = actionOwners.access;
         this.writeAnswerTimes = actionOwners.answerTimes;
         this.batteryAppActions = actionOwners.batteryAppActions;
+        this.inverterAppActions = actionOwners.inverterAppActions;
         this.chargingCurrentControl = actionOwners.chargingCurrentControl;
         this.chargingPhases = this.createChargingPhaseTransport(actionOwners);
         // Roles and saved current choices are resolved by their owning services.
@@ -321,10 +326,7 @@ export class DeviceTransport {
             (deviceId) => this.shouldTrackRealtimeDevice(deviceId),
         );
         const snapshotCommit = new SnapshotCommit(
-            this.snapshotStore,
-            this.deviceConfigurationStore,
-            this.binaryEvidence,
-            this.retainedPower,
+            this.snapshotStore, this.deviceConfigurationStore, this.binaryEvidence, this.retainedPower,
         );
         const temperatureRecovery = new TemperatureRecoveryService(
             this.observationBridge.state,
@@ -340,7 +342,7 @@ export class DeviceTransport {
             this.retainedPower,
             this.logger,
             this.chargingCurrentControl,
-            this.batteryAppActions, this.writeService,
+            this.batteryAppActions, this.inverterAppActions, this.writeService,
         );
         this.refreshService = new SnapshotRefreshService(
             this.refreshState,
@@ -369,7 +371,7 @@ export class DeviceTransport {
             this.observationBridge.state,
             this.logger,
             this.chargingCurrentControl,
-            this.batteryAppActions,
+            this.batteryAppActions, this.inverterAppActions,
             this.sources.nativeWiring,
             this.runtimeConfiguration.currentLimits,
             this.observationProducers,
@@ -436,9 +438,8 @@ export class DeviceTransport {
     readBatteryControl(id: string): BatteryControlRead { return this.reader.readBatteryControl(id); }
     /** Whether ANY home battery is currently detected (incl. offline). */
     hasBatteryDevices(): boolean { return this.observationProducers.battery.hasBatteryDevices(); }
-    readInverterControlOptions(): { id: string; name: string }[] {
-        return this.snapshotStore.getSnapshot().flatMap(({ id, name, inverterControl }) => (
-            inverterControl?.authority === 'limit_and_release' ? [{ id, name }] : []));
+    readInverterControlOptions(): InverterControlOption[] {
+        return this.inverterAppActions.controlOptions(this.snapshotStore.getSnapshot());
     }
 
     requestProductionControl(command: import('../ports/inverterControl').InverterCommand): Promise<void> {

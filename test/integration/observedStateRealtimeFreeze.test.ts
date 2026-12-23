@@ -171,8 +171,7 @@ describe('published observed state stays frozen on the realtime path', () => {
       target_power: { value: 6000, setable: true, min: 0, max: 6000, step: 1 },
     }, READ_AT)]);
     const earlier = publishedFacet(h, 'pv', 'inverterObservation');
-    expect(earlier.value.production.value).toBe(3000);
-    expect(earlier.value.limit.value).toBe(6000);
+    expect(earlier.value).toMatchObject({ kind: 'watts', production: { value: 3000 }, limit: { value: 6000 } });
 
     vi.setSystemTime(READ_AT_MS + 120_000);
     await emitCapability('pv', 'target_power', 4000);
@@ -181,6 +180,7 @@ describe('published observed state stays frozen on the realtime path', () => {
     const later = laterFacet(h, 'pv', 'inverterObservation');
     expect(later).not.toBe(earlier.facet);
     expect(later).toEqual({
+      kind: 'watts',
       production: { value: 2500, observedAtMs: READ_AT_MS + 120_000 },
       limit: { value: 4000, observedAtMs: READ_AT_MS + 120_000 },
       mode: { kind: 'direct' },

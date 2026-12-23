@@ -581,7 +581,7 @@ describe('devices list home badges', () => {
     const plans = { battery: { status: 'disabled' as const, config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG } };
     const homey = createHomeyMock({
       apiHandlers: {
-        'POST /ui_refresh_devices': () => ({ devices: [battery], inverterDevices: [{ id: 'pv', name: 'Roof' }],
+        'POST /ui_refresh_devices': () => ({ devices: [battery], inverterDevices: [{ id: 'pv', name: 'Roof', usesHomeyApiKey: false, setupNeed: 'none' }],
           continuousBatteryPlans: plans, chargerPhasePresets: { state: 'resolved', presets: {} } }),
       },
     });
@@ -591,7 +591,7 @@ describe('devices list home badges', () => {
     await refreshDevices({ render: false });
     const { loadContinuousBatteryPlan } = await import('../src/ui/deviceDetail/continuousBatteryPlanTransport.ts');
     expect(await loadContinuousBatteryPlan('battery')).toEqual(plans.battery);
-    expect(await homeyModule.getApiReadModel('/ui_devices')).toMatchObject({ inverterDevices: [{ id: 'pv', name: 'Roof' }] });
+    expect(await homeyModule.getApiReadModel('/ui_devices')).toMatchObject({ inverterDevices: [{ id: 'pv', name: 'Roof', usesHomeyApiKey: false, setupNeed: 'none' }] });
     expect(homey.api.mock.calls.filter(([, uri]) => uri === '/ui_devices')).toHaveLength(0);
   });
 });

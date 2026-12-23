@@ -619,6 +619,16 @@ when the saved value no longer fits; it does not write the old mode enum. For a
 prior autonomous mode, its accepted native maximum is the production ceiling;
 a dormant zero setpoint does not mean that production should stop.
 
+The record's `kind` tells its two forms apart. `watts`, and a record without a
+`kind` from earlier versions, is the production-limit claim above. `zero_export`
+is a claim on an inverter whose own app holds export at zero. It keeps `restore`
+(the app's own off action, or the export limit in W to write back) and `phase`:
+`engaging` from before the first command, `engaged` once confirmed, and
+`releasing` from before the hand-back command. The phase lets a restarted
+executor keep holding without a new write and tell PELS's own change from the
+owner's. The Homey API key is kept while such a claim exists
+(`ui_charging_access_remove`), because the hand-back runs on it.
+
 ## Device overrides
 
 `lib/overrides/deviceOverrides.ts` owns `device_override.<deviceId>`: one

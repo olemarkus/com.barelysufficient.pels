@@ -6,6 +6,7 @@ import type { EvNoDrawWatch } from './evNoDrawWatch';
 import { ChargingCurrentControl } from './chargingCurrentControl';
 import { FlowActionCardInventory } from './flowActionCardInventory';
 import { HomeBatteryAppActions } from './homeBatteryAppActions';
+import { InverterAppActions } from './inverterAppActions';
 import type { DeviceHomeySdk } from './transport/deviceHomeySdk';
 import { HomeyActionAccess } from './transport/homeyActionAccess';
 import type { DeviceTransportOptions } from './transport/transportTypes';
@@ -15,9 +16,9 @@ import type { Logger } from '../utils/types';
 
 /**
  * The owner's Homey API key with the one runner of every app action card
- * (`HomeyActionAccess`), and the two owners that run actions on it: the
- * charging-current control and the home-battery action host
- * (`HomeBatteryAppActions`), all resolving their cards against one
+ * (`HomeyActionAccess`), and the owners that run actions on it: the
+ * charging-current control, the home-battery action host
+ * (`HomeBatteryAppActions`) and the inverter one (`InverterAppActions`), all resolving their cards against one
  * `FlowActionCardInventory`, with the record of how fast Homey answers each
  * device's writes. The device transport builds them once and hands the same
  * ones to its snapshot reads and its writes.
@@ -27,6 +28,7 @@ export type HomeyActionOwners = {
   /** How fast Homey answers each device's writes, action runs and capability writes alike. */
   answerTimes: WriteAnswerTimes;
   batteryAppActions: HomeBatteryAppActions;
+  inverterAppActions: InverterAppActions;
   chargingCurrentControl: ChargingCurrentControl;
   createCarWake(watch: EvNoDrawWatch): CarWakeHost;
   createChargingPhaseTransport(
@@ -52,6 +54,7 @@ export const createHomeyActionOwners = (
     () => snapshotStore.getLatestRawDevices(),
     logger,
   );
+  const inverterAppActions = new InverterAppActions(access, cardInventory, snapshotStore.getLastAcceptedRawDevice);
   const chargingCurrentControl = new ChargingCurrentControl(
     deviceSdk.runtime.settings, access, cardInventory, logger,
     () => snapshotStore.getLatestRawDevices(),
@@ -62,7 +65,7 @@ export const createHomeyActionOwners = (
     options.acceptedFlowWrites, options.settings, options.externalPower?.resolveHome,
     (deviceId) => snapshotStore.getSnapshotByDeviceId(deviceId)?.binaryControllable === true,
   );
-  return { access, answerTimes, batteryAppActions, chargingCurrentControl,
+  return { access, answerTimes, batteryAppActions, inverterAppActions, chargingCurrentControl,
     createCarWake: (watch) => new CarWakeHost(watch, access, cardInventory, () => snapshotStore.getLatestRawDevices()),
     createChargingPhaseTransport: (pause, currentPolicy, writeCapability) => new ChargingPhaseTransport(
       snapshotStore, options.settings, access, cardInventory, pause, currentPolicy, writeCapability,

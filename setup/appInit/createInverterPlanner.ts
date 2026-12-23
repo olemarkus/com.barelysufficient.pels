@@ -2,7 +2,7 @@ import type { AppContext } from '../../lib/app/appContext';
 import { InverterCurtailmentPlanner } from '../../lib/plan/inverterCurtailment';
 import { readInverterPlanInputs } from '../../lib/planInput/inverterPlanInput';
 import type { InverterControlPolicy, InverterExecutionRead, InverterPlanner } from '../../lib/ports/inverterControl';
-import { requireHomeMembership, requirePriceCoordinator } from './contextGuards';
+import { requireDeviceManager, requireHomeMembership, requirePriceCoordinator } from './contextGuards';
 
 /** Bind owner reads to the integration projection, then to the pure planner. */
 export function createInverterPlanner(
@@ -15,9 +15,10 @@ export function createInverterPlanner(
     membership: () => requireHomeMembership(ctx),
     simulation,
     execution,
+    zeroExportRunnable: (id: string) => requireDeviceManager(ctx).inverterAppActions.canRun(id, 'zero_export_start'),
   };
   return new InverterCurtailmentPlanner({
     inputs: () => readInverterPlanInputs(source),
-    exportCostly: (nowMs) => requirePriceCoordinator(ctx).isExportCostly(nowMs),
+    exportCost: (nowMs) => requirePriceCoordinator(ctx).readExportCost(nowMs),
   });
 }

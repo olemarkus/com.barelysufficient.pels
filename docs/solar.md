@@ -119,13 +119,15 @@ contract's per-kWh export value, and select compatible inverters under **Avoid
 paying to export**. Include export fees and credits that change with each kWh.
 Monthly fees do not belong in this amount.
 
-PELS reduces excess production while the export price is below zero and lets
-production rise when household demand increases. Solar-surplus loads get time to
+There are two ways this works, depending on the inverter's app.
+
+**Production limit.** PELS reduces excess production while the export price is
+below zero and lets production rise when household demand increases. Solar-surplus loads get time to
 start before PELS reduces the remaining excess. When the export price is zero,
 positive, or unavailable, or you turn the inverter's switch off, PELS returns it
 to its previous limit and mode. An existing production limit remains the ceiling.
 It also returns control on meter silence and retries an interrupted hand-back.
-After a restart, hand-back resumes when PELS has a meter reading, including a
+After a restart, hand-back of a production limit resumes when PELS has a meter reading, including a
 reading restored from before the restart. Simulation mode never starts curtailment.
 
 If an inverter app changes its control range or mode options, PELS hands back
@@ -139,9 +141,45 @@ PELS turns its switch off and leaves your chosen mode in charge.
 
 The inverter's Homey app needs to offer the standard writable `target_power`
 production limit, a maximum output, and production readings. PELS uses these
-controls directly; no Flows are needed. Inverters whose app offers only
-proprietary actions are not listed. The SMA Energy app's power limit is a persistent
-setting, so PELS does not use it for live control.
+controls directly; no Flows or API key are needed. These inverters offer it:
+
+- **SolarEdge**, paired as the app's Modbus inverter.
+- **Growatt**, paired as the solar inverter that uses an API token.
+- **SOLARWATT**.
+
+The SMA Energy app's power limit is a persistent setting, so PELS does not use
+it for live control.
+
+**The inverter's own zero-export mode.** Some inverters hold export at zero
+themselves, following their own meter at the grid connection. PELS switches that
+mode on when the export price is below zero and your home exports, and leaves it
+on until the price is no longer below zero. The inverter does the regulating in
+between, so PELS changes its setting only twice per period of negative prices:
+once to start and once to put your earlier setting back. These inverters work
+this way:
+
+- **Huawei SUN2000**, paired over Modbus in the FusionSolar app. PELS uses its
+  zero-export mode when no other feed-in limit is set.
+- **SolaX**, paired as a Modbus inverter in the SolaX app (G3, G4, G4 PRO,
+  X1 VAST, X3 IES and X3 Ultra). PELS sets its export limit to 0 W and restores
+  your limit afterwards, rounded down to the 100 W steps the app takes (1 W for
+  the X1 VAST).
+- **Fronius Symo**, paired in the Fronius Control app. PELS uses its zero-export
+  mode when the inverter has no production limit, and starts it again every 30
+  minutes while it is needed, because the mode ends when that app restarts.
+
+These modes rely on the inverter's own meter at the grid connection. They also
+need a Homey API key with **Flow** permission saved in PELS, the same key
+batteries and built-in charging current use. Add it under **Avoid paying to
+export**; the inverter's row says so while it is missing. Remove the key only
+after turning the inverter's switch off, so PELS can put your setting back first.
+
+PELS never replaces an export or production limit that you or your grid operator
+set on these inverters: with another limit in force, it leaves the inverter
+alone. If you change the limit on a Huawei or SolaX inverter while PELS holds it,
+PELS turns its switch off and leaves your choice in place. After meter silence or
+a missing price ends a hold, the mode stays off until the next period of
+negative prices.
 
 This follows the **export price**, not the spot price or import price. Use the
 value your contract actually settles for an extra exported kWh, including any

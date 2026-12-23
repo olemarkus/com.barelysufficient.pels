@@ -350,6 +350,18 @@ const DRAW_LEVEL_HISTORY_MS = 15 * 60 * 1000;
 /** A bound on the levels kept per device, whatever the reading cadence. */
 const MAX_DRAW_LEVELS = 64;
 
+function freezeInverter(observation: ProjectedObservedDeviceState['inverterObservation']): void {
+    if (observation === undefined) return;
+    if (observation.kind === 'watts') {
+        Object.freeze(observation.production);
+        Object.freeze(observation.limit);
+        Object.freeze(observation.mode);
+    } else {
+        Object.freeze(observation.setting);
+    }
+    Object.freeze(observation);
+}
+
 /**
  * Freeze the decided value before it is stored so a reader cannot mutate the
  * projection's truth by reference. Getters hand back the stored object directly,
@@ -382,12 +394,7 @@ function freezeObserved(value: ProjectedObservedDeviceState): ProjectedObservedD
         Object.freeze(value.stateOfCharge.source);
         Object.freeze(value.stateOfCharge);
     }
-    if (value.inverterObservation) {
-        Object.freeze(value.inverterObservation.production);
-        Object.freeze(value.inverterObservation.limit);
-        Object.freeze(value.inverterObservation.mode);
-        Object.freeze(value.inverterObservation);
-    }
+    freezeInverter(value.inverterObservation);
     if (value.batteryPower) Object.freeze(value.batteryPower);
     if (value.batteryClaim) Object.freeze(value.batteryClaim);
     if (value.batteryLevel) Object.freeze(value.batteryLevel);

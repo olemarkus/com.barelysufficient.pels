@@ -5,6 +5,7 @@ import type {
   HomeBatteryTargetResolution,
 } from '../deviceAdapter';
 import type { DeviceActionStep } from '../flowActionCards';
+import type { InverterZeroExportBinding } from '../inverterZeroExportBinding';
 import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
@@ -55,16 +56,57 @@ const isBatteryDriver = deviceOfAppDriver(SOLAX_APP_ID, BATTERY_DRIVER_ID);
 /** Reported by an inverter, and by no device added together with it. */
 const INVERTER_CAPABILITY_ID = 'status_inverter_run_mode';
 
-/** The inverter drivers whose battery a SolaX battery device can follow, with their RAM card suffix. */
+/*
+ * The inverter itself, for costly export:
+ *
+ * - `export_control_user_limit_<suffix>` (`limit` W, 0..60000 on a 100 W step,
+ *   1 W for the X1-VAST) sets how much it may export, which it holds from its
+ *   own grid meter. `measure_export_limit` reports the limit in force.
+ * - Zero export is a limit of 0. PELS saves the reported limit first and writes
+ *   it back afterwards, rounded down to the card's step so it is never raised.
+ *   A limit already at 0, or outside the card's range, is left alone.
+ * - The inverter keeps the limit in memory that takes a limited number of
+ *   writes, so PELS writes it twice per costly stretch at most.
+ */
+const EXPORT_LIMIT_CAPABILITY_ID = 'measure_export_limit';
+const EXPORT_LIMIT_MAX_W = 60_000;
+
+const zeroExportOf = (cardSuffix: string, stepW: number): InverterZeroExportBinding => {
+  const actionId = `export_control_user_limit_${cardSuffix}`;
+  return {
+    kind: 'app_actions',
+    appUri: `homey:app:${SOLAX_APP_ID}`,
+    surface: { kind: 'zero_export', confirmation: { kind: 'reported' } },
+    settingCapabilityId: EXPORT_LIMIT_CAPABILITY_ID,
+    readSetting: (value) => {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+      if (value === 0) return { kind: 'zero_export' };
+      const limitW = Math.floor(value / stepW) * stepW;
+      return limitW > 0 && value <= EXPORT_LIMIT_MAX_W
+        ? { kind: 'restorable', restore: { kind: 'export_limit', limitW } } : { kind: 'other_limit' };
+    },
+    start: { actionId, args: { limit: 0 } },
+    stop: {
+      actionId,
+      args: (restore) => {
+        if (restore.kind !== 'export_limit') throw new Error('The inverter has no saved export limit to restore.');
+        return { limit: restore.limitW };
+      },
+    },
+  };
+};
+
+/** The inverter drivers, with the suffix of their battery RAM cards and of their export limit card. */
 const inverterDrivers = ([
-  ['solax_modbus_g3', null],
-  ['solax_modbus_g4', 'g4'],
-  ['solax_modbus_g4_pro', 'g4_pro'],
-  ['solax_modbus_x1_vast', 'x1_vast'],
-  ['solax_modbus_x3_ies', 'x3_ies'],
-  ['solax_modbus_x3_ultra', 'ultra'],
-] as const).map(([driverId, cardSuffix]) => ({
+  ['solax_modbus_g3', null, 'g3', 100],
+  ['solax_modbus_g4', 'g4', 'g4', 100],
+  ['solax_modbus_g4_pro', 'g4_pro', 'g4_pro', 100],
+  ['solax_modbus_x1_vast', 'x1_vast', 'x1_vast', 1],
+  ['solax_modbus_x3_ies', 'x3_ies', 'x3_ies', 100],
+  ['solax_modbus_x3_ultra', 'ultra', 'ultra', 100],
+] as const).map(([driverId, cardSuffix, exportCardSuffix, exportStepW]) => ({
   matches: deviceOfAppDriver(SOLAX_APP_ID, driverId), cardSuffix,
+  zeroExport: zeroExportOf(exportCardSuffix, exportStepW),
 }));
 
 /** A battery paired on its own, or added together with its inverter. */
@@ -158,4 +200,15 @@ export const solaxBatteryAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isSolaxBattery,
   homeBatteryBinding: () => SOLAX_BINDING,
+};
+
+const isSolaxInverter = (device: HomeyDeviceLike): boolean => device.capabilities.includes(INVERTER_CAPABILITY_ID)
+  && inverterDrivers.some(({ matches }) => matches(device));
+
+export const solaxInverterAdapter: DeviceAdapter = {
+  ...standardDeviceAdapter,
+  matches: isSolaxInverter,
+  inverterZeroExportBinding: (device) => (
+    inverterDrivers.find(({ matches }) => matches(device))?.zeroExport ?? { kind: 'none' }
+  ),
 };

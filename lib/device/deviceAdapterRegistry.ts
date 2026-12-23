@@ -41,9 +41,9 @@ import { zinvoltAdapter } from './zinvolt';
 import { marstekConnectorAdapter } from './marstek';
 import { sigenergyAdapter } from './sigenergy';
 import { zendureLocalAdapter } from './zendure';
-import { huaweiLuna2000Adapter } from './huawei';
-import { solaxBatteryAdapter } from './solax';
-import { froniusGen24Adapter } from './fronius';
+import { huaweiLuna2000Adapter, huaweiSun2000Adapter } from './huawei';
+import { solaxBatteryAdapter, solaxInverterAdapter } from './solax';
+import { froniusGen24Adapter, froniusSymoAdapter } from './fronius';
 import { homeWizardAdapter } from './homewizard';
 import { lixeeZlinkyAdapter } from './lixee';
 import { nousEnergyMonitorAdapter } from './nous';
@@ -82,6 +82,7 @@ const adapters: readonly DeviceAdapter[] = [
   thermiaHeatPumpAdapter,
   stiebelHeatPumpAdapter, sessyAdapter, ankerSolixAdapter, zinvoltAdapter, marstekConnectorAdapter, sigenergyAdapter,
   zendureLocalAdapter, huaweiLuna2000Adapter, solaxBatteryAdapter, froniusGen24Adapter,
+  huaweiSun2000Adapter, solaxInverterAdapter, froniusSymoAdapter,
   homeWizardAdapter, hoiaxAdapter, lixeeZlinkyAdapter, nousEnergyMonitorAdapter, deyeLocalGridMeterAdapter,
   evaMeterReaderAdapter,
   tessieCarAdapter, polestarCarAdapter, hyundaiKiaCarAdapter, skodaCarAdapter,

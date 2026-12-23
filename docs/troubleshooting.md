@@ -327,6 +327,16 @@ Check these, in order:
 When PELS controls the battery and no charge or discharge is needed, the card reads **Waiting**. Priority determines when it gets spare solar. PELS uses available battery power to hold your power limit before it limits other devices. See
 [Solar and a home battery](/use-cases/homey-solar-home-battery).
 
+## An inverter asks for a Homey API key
+
+Huawei SUN2000, SolaX and Fronius Symo inverters need a Homey API key with
+**Flow** permission before PELS can switch their own zero-export mode. Until the
+key is saved, the inverter's row under **Avoid paying to export** reads "Add a
+Homey API key with Flow permission to let PELS control this inverter". Add the
+key in that section; one key serves every device. If the row says that the action
+PELS needs is missing, update the inverter's app in Homey. See
+[Avoid paying to export](/solar#avoid-paying-to-export).
+
 ## My battery's night charge stopped
 
 With **Plan charging with PELS** on, PELS can reduce the battery's grid

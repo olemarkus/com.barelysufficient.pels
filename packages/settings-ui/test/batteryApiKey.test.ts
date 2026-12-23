@@ -47,7 +47,7 @@ test('offers the shared Homey API key on a battery that needs one, and saves it 
     batteryControl: 'needs_homey_api_key', batteryUsesHomeyApiKey: true,
   })));
   await vi.waitFor(() => expect(container().textContent).toContain('A Homey API key is needed for PELS to control this battery.'));
-  expect(container().textContent).toContain('One key works for all supported batteries, cars and chargers.');
+  expect(container().textContent).toContain('One key works for all supported batteries, inverters, cars and chargers.');
   const field = container().querySelector<HTMLElement & { value: string }>('md-filled-text-field');
   if (!field) throw new Error('Missing key field');
   await act(async () => { field.value = 'private-test-key'; field.dispatchEvent(new Event('input')); });
@@ -114,7 +114,7 @@ test('cancels key removal without changing access', async () => {
   await act(async () => setBatteryApiKeyDevice(battery({ batteryControl: 'drivable', batteryUsesHomeyApiKey: true })));
   await vi.waitFor(() => expect(container().textContent).toContain('API key verified.'));
   await act(async () => button('Remove key').click());
-  expect(container().textContent).toContain('batteries, cars and chargers that use it');
+  expect(container().textContent).toContain('batteries, inverters, cars and chargers that use it');
   await act(async () => button('Cancel').click());
   expect(callApi).not.toHaveBeenCalledWith('DELETE', '/ui_charging_access');
   expect(container().querySelector('[aria-label="Remove API key"]')).toBeNull();

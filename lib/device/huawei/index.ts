@@ -3,6 +3,7 @@ import type {
   DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryActionsResolution,
 } from '../deviceAdapter';
 import type { DeviceActionStep } from '../flowActionCards';
+import type { InverterZeroExportBinding } from '../inverterZeroExportBinding';
 import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
@@ -104,4 +105,39 @@ export const huaweiLuna2000Adapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: deviceOfAppDriver(HUAWEI_APP_ID, LUNA2000_MODBUS_DRIVER_ID),
   homeBatteryBinding: () => LUNA2000_BINDING,
+};
+
+/*
+ * Huawei SUN2000 inverter on its Modbus driver (`sun2000_modbus`):
+ *
+ * - `sun2000_enable_zero_export` holds export at zero from the inverter's own
+ *   grid meter, and `sun2000_disable_zero_export` restores the feed-in mode and
+ *   limit from before. Both take only the inverter.
+ * - `activepower_controlmode` reports which limit applies: `0` none, `6` a
+ *   limit in watts (what zero export sets), and other values for a limit the
+ *   owner or the grid operator set. PELS starts from `0` alone.
+ * - A finished card does not mean the inverter changed; the reported mode does.
+ */
+const SUN2000_MODBUS_DRIVER_ID = 'sun2000_modbus';
+const FEED_IN_UNLIMITED = '0';
+const FEED_IN_LIMITED_BY_POWER = '6';
+
+const SUN2000_ZERO_EXPORT: InverterZeroExportBinding = {
+  kind: 'app_actions',
+  appUri: `homey:app:${HUAWEI_APP_ID}`,
+  surface: { kind: 'zero_export', confirmation: { kind: 'reported' } },
+  settingCapabilityId: 'activepower_controlmode',
+  readSetting: (value) => {
+    if (typeof value !== 'string' || value.length === 0) return undefined;
+    if (value === FEED_IN_UNLIMITED) return { kind: 'restorable', restore: { kind: 'app' } };
+    return { kind: value === FEED_IN_LIMITED_BY_POWER ? 'zero_export' : 'other_limit' };
+  },
+  start: { actionId: 'sun2000_enable_zero_export', args: {} },
+  stop: { actionId: 'sun2000_disable_zero_export', args: () => ({}) },
+};
+
+export const huaweiSun2000Adapter: DeviceAdapter = {
+  ...standardDeviceAdapter,
+  matches: deviceOfAppDriver(HUAWEI_APP_ID, SUN2000_MODBUS_DRIVER_ID),
+  inverterZeroExportBinding: () => SUN2000_ZERO_EXPORT,
 };

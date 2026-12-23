@@ -1,25 +1,30 @@
-import type { InverterControlSurface, InverterObservation } from '../../packages/contracts/src/inverterControl';
 import type {
-  InverterActuation, InverterClaim, InverterCommand, InverterExecution,
-  InverterControllableInput, InverterReleaseTarget,
+  InverterControlSurface, InverterObservation, InverterWattObservation, InverterWattSurface,
+} from '../../packages/contracts/src/inverterControl';
+import type {
+  InverterActuation, InverterCommand, InverterExecution, InverterOwnership, InverterReleaseTarget,
+  InverterWattClaim, InverterZeroExportCommand,
 } from '../ports/inverterControl';
 import { inverterBindingsMatch, inverterLimitDeadbandW, inverterLimitToleranceW,
   type InverterDecision } from '../planContract/inverterDecision';
 import type { InverterClaimStore } from './inverterClaimStore';
+import { InverterClaims } from './inverterClaims';
+import { InverterZeroExportLane } from './inverterZeroExportLane';
 import { resolveInverterReleaseTarget } from './inverterRestoration';
 import { getLogger } from '../logging/logger';
 import { withDeviceWriteFence } from '../utils/deviceWriteFence';
 
 const logger = getLogger('executor/inverter');
 const REQUEST_INTERVAL_MS = 30_000;
+type WattDecision = Exclude<InverterDecision, { kind: 'zero_export' }>;
 type InverterReleaseRequest = { requestedAtMs: number; target: InverterReleaseTarget };
 
-function sameMode(left: InverterObservation['mode'], right: InverterObservation['mode']): boolean {
+function sameMode(left: InverterWattObservation['mode'], right: InverterWattObservation['mode']): boolean {
   if (left.kind === 'direct') return right.kind === 'direct';
   return right.kind !== 'direct' && left.value === right.value;
 }
 
-function sameControlReports(left: InverterObservation, right: InverterObservation): boolean {
+function sameControlReports(left: InverterWattObservation, right: InverterWattObservation): boolean {
   return left.limit.value === right.limit.value && sameMode(left.mode, right.mode);
 }
 
@@ -29,54 +34,42 @@ export type InverterExecutionSource = {
   observation(deviceId: string): InverterObservation | undefined;
   control(deviceId: string): InverterControlSurface | undefined;
   simulation(): boolean;
+  available(deviceId: string): boolean;
+  /** Whether the inverter's own app action can run now: its card is installed and the owner's key may run it. */
+  zeroExportRunnable(deviceId: string, command: InverterZeroExportCommand['kind']): boolean;
   canLimit(deviceId: string): boolean;
   onExternalControl(deviceId: string): void;
 };
 
-/** Production-cap convergence. The durable claim outlives both SDK timeouts and restarts. */
+/**
+ * Production-cap convergence, and the one entry to the inverters whose own app
+ * holds export at zero (`InverterZeroExportLane`). The durable claim outlives both SDK timeouts and restarts.
+ */
 export class InverterExecutor implements InverterExecution {
-  private loaded = false;
-  private readonly claims = new Map<string, InverterClaim>();
-  private readonly recovering = new Set<string>();
-  private blocked: ReadonlySet<string> = new Set();
+  private readonly claims: InverterClaims;
+  private readonly zeroExport: InverterZeroExportLane;
   private readonly notBefore = new Map<string, number>();
   private readonly releaseRequests = new Map<string, InverterReleaseRequest>();
-  private readonly releaseBaselines = new Map<string, InverterObservation>();
+  private readonly releaseBaselines = new Map<string, InverterWattObservation>();
 
   constructor(
-    private readonly store: InverterClaimStore,
+    store: InverterClaimStore,
     private readonly actuator: InverterActuation,
     private readonly source: InverterExecutionSource,
-  ) {}
-
-  private readClaims(): boolean {
-    const read = this.store.readAll();
-    if (read === null) return false;
-    for (const [id, claim] of read.records) {
-      if (this.claims.has(id)) continue;
-      this.claims.set(id, claim);
-      this.recovering.add(id);
-    }
-    this.blocked = read.blocked;
-    this.loaded = true;
-    return true;
+  ) {
+    this.claims = new InverterClaims(store);
+    this.zeroExport = new InverterZeroExportLane(this.claims, actuator, source);
   }
 
-  ready(deviceId: string): boolean {
-    if ((!this.loaded || this.blocked.has(deviceId)) && !this.readClaims()) return false;
-    return !this.blocked.has(deviceId);
-  }
+  ready(deviceId: string): boolean { return this.claims.ready(deviceId); }
 
-  heldDeviceIds(): readonly string[] {
-    if (!this.loaded || this.blocked.size > 0) this.readClaims();
-    return [...this.claims.keys()];
-  }
+  heldDeviceIds(): readonly string[] { return this.claims.heldDeviceIds(); }
 
-  releaseRecoveryReady(): boolean { return this.loaded && this.blocked.size === 0; }
+  releaseRecoveryReady(): boolean { return this.claims.allReady(); }
 
-  ownership(deviceId: string): InverterControllableInput['ownership'] {
+  ownership(deviceId: string): InverterOwnership {
     const claim = this.claims.get(deviceId);
-    return claim ? { kind: 'held', claim, recovering: this.recovering.has(deviceId) } : { kind: 'free' };
+    return claim ? { kind: 'held', claim, recovering: this.claims.isRecovering(deviceId) } : { kind: 'free' };
   }
 
   notBeforeMs(deviceId: string): number { return this.notBefore.get(deviceId) ?? 0; }
@@ -84,18 +77,20 @@ export class InverterExecutor implements InverterExecution {
   // An absent device keeps its durable claim for a later plan, but cannot
   // keep the meter-outage pass waiting on a hand-back it cannot attempt.
   pendingReleaseCount(decisions: readonly InverterDecision[]): number {
-    return decisions.filter((decision) => decision.kind === 'release'
-      && this.claims.has(decision.deviceId) && this.source.exists(decision.deviceId)).length;
+    return decisions.filter((decision) => decision.kind === 'release' && (this.zeroExport.owns(decision)
+      ? this.zeroExport.awaitsRelease(decision.deviceId)
+      : this.claims.has(decision.deviceId) && this.source.exists(decision.deviceId))).length;
   }
 
   hasWork(decisions: readonly InverterDecision[]): boolean {
     return decisions.some((decision) => {
+      if (decision.kind === 'zero_export' || this.zeroExport.owns(decision)) return this.zeroExport.hasWork(decision);
       if (decision.kind === 'release') {
         return this.claims.has(decision.deviceId)
           && (this.source.exists(decision.deviceId) || this.source.confirmedRemoved(decision.deviceId));
       }
-      const observed = this.source.observation(decision.deviceId);
-      const control = this.source.control(decision.deviceId);
+      const observed = this.observed(decision.deviceId);
+      const control = this.control(decision.deviceId);
       return observed !== undefined && control !== undefined
         && (Math.abs(observed.limit.value - decision.limitW) >= inverterLimitDeadbandW(control)
           || observed.mode.kind === 'autonomous');
@@ -108,13 +103,9 @@ export class InverterExecutor implements InverterExecution {
     let commandRequestCount = 0;
     let failureCount = 0;
     for (const decision of decisions) {
-      if (decision.kind === 'limit' && isCurrent?.() === false) continue;
-      if (Date.now() < this.notBeforeMs(decision.deviceId)
-        && (decision.kind === 'limit' || this.releaseRequests.has(decision.deviceId))) continue;
       try {
-        const apply = () => this.applyOne(decision);
-        const requested = decision.kind === 'release' || !isCurrent ? await apply()
-          : await withDeviceWriteFence(() => !isCurrent(), apply);
+        const requested = decision.kind === 'zero_export' || this.zeroExport.owns(decision)
+          ? await this.zeroExport.apply(decision, isCurrent) : await this.applyWatts(decision, isCurrent);
         if (requested) commandRequestCount += 1;
       } catch (error) {
         failureCount += 1;
@@ -125,14 +116,22 @@ export class InverterExecutor implements InverterExecution {
     return { commandRequestCount, failureCount, pendingInverterReleaseCount };
   }
 
-  private async applyOne(decision: InverterDecision): Promise<boolean> {
+  private async applyWatts(decision: WattDecision, isCurrent?: () => boolean): Promise<boolean> {
+    if (decision.kind === 'limit' && isCurrent?.() === false) return false;
+    if (Date.now() < this.notBeforeMs(decision.deviceId)
+      && (decision.kind === 'limit' || this.releaseRequests.has(decision.deviceId))) return false;
+    const apply = () => this.applyOne(decision);
+    return decision.kind === 'release' || !isCurrent ? apply() : withDeviceWriteFence(() => !isCurrent(), apply);
+  }
+
+  private async applyOne(decision: WattDecision): Promise<boolean> {
     const { deviceId } = decision;
     if (!this.source.exists(deviceId)) {
       if (decision.kind === 'release') this.forgetRemovedClaim(deviceId);
       return false;
     }
-    const observed = this.source.observation(deviceId);
-    const claim = this.claims.get(deviceId);
+    const observed = this.observed(deviceId);
+    const claim = this.claims.watts(deviceId);
     // A later explicit mode change belongs to the owner. Never overwrite it.
     if (claim && observed && this.ownerTookControl(deviceId, claim, observed)) {
       this.source.onExternalControl(deviceId);
@@ -158,13 +157,23 @@ export class InverterExecutor implements InverterExecution {
     return true;
   }
 
-  private ownerTookControl(deviceId: string, claim: InverterClaim, observed: InverterObservation): boolean {
+  private ownerTookControl(deviceId: string, claim: InverterWattClaim, observed: InverterWattObservation): boolean {
     if (observed.mode.kind !== 'autonomous' || observed.mode.observedAtMs <= claim.claimedAtMs) return false;
-    const control = this.source.control(deviceId);
+    const control = this.control(deviceId);
     if (control?.authority !== 'limit_and_release') return false;
     if (!inverterBindingsMatch(claim.restoration.binding, control)) return false;
-    if (this.recovering.has(deviceId) && sameMode(observed.mode, claim.previousMode)) return false;
+    if (this.claims.isRecovering(deviceId) && sameMode(observed.mode, claim.previousMode)) return false;
     return !(this.releaseRequests.has(deviceId) && sameMode(observed.mode, claim.previousMode));
+  }
+
+  private observed(deviceId: string): InverterWattObservation | undefined {
+    const observed = this.source.observation(deviceId);
+    return observed?.kind === 'watts' ? observed : undefined;
+  }
+
+  private control(deviceId: string): InverterWattSurface | undefined {
+    const control = this.source.control(deviceId);
+    return control?.kind === 'watts' ? control : undefined;
   }
 
   private forgetRemovedClaim(deviceId: string): void {
@@ -172,34 +181,33 @@ export class InverterExecutor implements InverterExecution {
   }
 
   private forgetClaim(deviceId: string): void {
-    this.store.remove(deviceId);
-    this.claims.delete(deviceId);
-    this.recovering.delete(deviceId);
+    this.claims.forget(deviceId);
     this.releaseRequests.delete(deviceId);
     this.releaseBaselines.delete(deviceId);
     this.notBefore.delete(deviceId);
   }
 
   private prepareLimit(
-    decision: Extract<InverterDecision, { kind: 'limit' }>, observed: InverterObservation,
+    decision: Extract<InverterDecision, { kind: 'limit' }>, observed: InverterWattObservation,
   ): InverterCommand | null {
     const { deviceId } = decision;
-    const control = this.source.control(deviceId);
+    const control = this.control(deviceId);
     if (!control || control.authority !== 'limit_and_release'
       || !inverterBindingsMatch(control, decision.binding)
       || !sameControlReports(observed, decision.observation)
       || this.source.simulation() || !this.source.canLimit(deviceId)) return null;
     if (Math.abs(observed.limit.value - decision.limitW) < inverterLimitDeadbandW(control)
       && observed.mode.kind !== 'autonomous') return null;
-    if (!this.claims.has(deviceId)) {
-      const admitted: InverterClaim = {
+    if (!this.claims.watts(deviceId)) {
+      if (this.claims.has(deviceId)) return null;
+      const admitted: InverterWattClaim = {
+        kind: 'watts',
         previousLimitW: observed.limit.value,
         previousMode: { ...observed.mode },
         claimedAtMs: Date.now(),
         restoration: { kind: 'native', binding: control },
       };
-      this.store.save(deviceId, admitted);
-      this.claims.set(deviceId, admitted);
+      this.claims.save(deviceId, admitted);
     }
     this.releaseRequests.delete(deviceId);
     this.releaseBaselines.delete(deviceId);
@@ -212,7 +220,9 @@ export class InverterExecutor implements InverterExecution {
       && inverterBindingsMatch(left.binding, right.binding) && sameMode(left.mode, right.mode));
   }
 
-  private confirmsRelease(deviceId: string, request: InverterReleaseRequest, observed: InverterObservation): boolean {
+  private confirmsRelease(
+    deviceId: string, request: InverterReleaseRequest, observed: InverterWattObservation,
+  ): boolean {
     const { requestedAtMs, target } = request;
     const baseline = this.releaseBaselines.get(deviceId);
     if (target.kind === 'watts_and_mode') {
@@ -223,7 +233,7 @@ export class InverterExecutor implements InverterExecution {
             && !sameMode(observed.mode, baseline.mode));
       }
     }
-    const control = this.source.control(deviceId);
+    const control = this.control(deviceId);
     const toleranceW = control ? inverterLimitToleranceW(control) : 1;
     return Math.abs(observed.limit.value - target.limitW) <= toleranceW
       && (observed.limit.observedAtMs > requestedAtMs
@@ -232,12 +242,12 @@ export class InverterExecutor implements InverterExecution {
   }
 
   private prepareRelease(deviceId: string): InverterCommand | null {
-    const claim = this.claims.get(deviceId);
+    const claim = this.claims.watts(deviceId);
     if (!claim) return null;
-    const target = resolveInverterReleaseTarget(claim, this.source.control(deviceId));
+    const target = resolveInverterReleaseTarget(claim, this.control(deviceId));
     const request = this.releaseRequests.get(deviceId);
     const sameTarget = request !== undefined && this.sameReleaseTarget(request.target, target);
-    const observed = this.source.observation(deviceId);
+    const observed = this.observed(deviceId);
     // Pre-command telemetry may still show the old setting while a cap lands.
     if (sameTarget && observed && this.confirmsRelease(deviceId, request, observed)) {
       this.forgetClaim(deviceId);

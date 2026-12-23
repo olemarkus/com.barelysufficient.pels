@@ -3,6 +3,7 @@ import { isHomeyRequestTimeout } from '../utils/errorUtils';
 import { isDeviceRefusal } from '../utils/homeyHttpStatusError';
 import { isHomeyRequestInFlight } from '../utils/homeyRequestInFlightError';
 import { assertDeviceWriteCurrent, DeviceWriteSuperseded } from '../utils/deviceWriteFence';
+import type { InverterCommand } from '../ports/inverterControl';
 import type { ActuatorOutcome, ActuatorTransport, DeviceCommand } from './deviceCommand';
 
 /**
@@ -98,8 +99,14 @@ const applyStorageRelease = async (
   return { requested: true, kind: 'storage_release' };
 };
 
+const isInverterCommand = (command: DeviceCommand): command is InverterCommand => (
+  command.kind === 'production_limit' || command.kind === 'production_release'
+  || command.kind === 'zero_export_start' || command.kind === 'zero_export_stop'
+);
+
 const applyCommand = (
-  transport: ActuatorTransport, command: Exclude<DeviceCommand, { kind: 'charger_current_handoff' }>,
+  transport: ActuatorTransport,
+  command: Exclude<DeviceCommand, InverterCommand | { kind: 'charger_current_handoff' }>,
 ): Promise<ActuatorOutcome> => {
   switch (command.kind) {
     case 'charging_phase':
@@ -108,9 +115,6 @@ const applyCommand = (
       return transport.requestChargingPhaseControl(command).then((requested) => (
         requested ? { requested: true, kind: command.kind } : { requested: false, reason: 'command_unavailable' }
       ));
-    case 'production_limit':
-    case 'production_release':
-      return transport.requestProductionControl(command).then(() => ({ requested: true, kind: command.kind }));
     case 'car_wake':
       return transport.requestCarWake(command.deviceId).then((requested) => (
         requested ? { requested: true, kind: command.kind } : { requested: false, reason: 'command_unavailable' }
@@ -156,6 +160,10 @@ export const createDeviceActuator = (transport: ActuatorTransport): Actuator => 
       if (command.kind === 'charger_current_handoff') {
         return await transport.requestChargerCurrentHandoff?.(command)
           ? { requested: true, kind: command.kind } : { requested: false, reason: 'command_unavailable' };
+      }
+      if (isInverterCommand(command)) {
+        await transport.requestProductionControl(command);
+        return { requested: true, kind: command.kind };
       }
       return await applyCommand(transport, command);
     } catch (error) {

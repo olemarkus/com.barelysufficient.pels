@@ -1,13 +1,21 @@
+import type { ExportCost } from '../ports/exportCost';
 import type { InverterDecision } from '../planContract/inverterDecision';
-import type { InverterControllableInput, InverterPlanInput, InverterPlanner } from '../ports/inverterControl';
+import type {
+  InverterControllableInput, InverterPlanInput, InverterPlanner, InverterZeroExportInput,
+} from '../ports/inverterControl';
+import { REAL_EXPORT_NET_IMPORT_W, ZeroExportPlanner } from './inverterZeroExport';
 
 export type InverterPlanningSource = {
   inputs(): readonly InverterPlanInput[];
-  exportCostly(nowMs: number): boolean;
+  exportCost(nowMs: number): ExportCost;
 };
 
+type WattInput = Exclude<InverterPlanInput, InverterZeroExportInput>;
+const isZeroExport = (input: InverterPlanInput): input is InverterZeroExportInput => input.kind === 'zero_export';
+const isWattInput = (input: InverterPlanInput): input is WattInput => input.kind !== 'zero_export';
+
 /** Production the held inverters are kept below what they could make, W. */
-const heldBackW = (inputs: readonly InverterPlanInput[]): number => {
+const heldBackW = (inputs: readonly WattInput[]): number => {
   let totalW = 0;
   for (const input of inputs) {
     if (input.kind === 'controllable' && input.ownership.kind === 'held') {
@@ -17,7 +25,7 @@ const heldBackW = (inputs: readonly InverterPlanInput[]): number => {
   return totalW;
 };
 
-function releasesFor(inputs: readonly InverterPlanInput[]): InverterDecision[] {
+function releasesFor(inputs: readonly WattInput[]): InverterDecision[] {
   return inputs.flatMap((input) => input.kind === 'hand_back' || input.ownership.kind === 'held'
     ? [{ kind: 'release' as const, deviceId: input.deviceId }] : []);
 }
@@ -69,15 +77,18 @@ const MIN_PHASE_RESPONSE_SHARE = 0.1;
 /**
  * Meter-driven feedback on actual production and signed net import. Inverter
  * commands are never treated as produced watts. Unselected generation and a
- * battery's actual charge/discharge already appear in the grid reading.
+ * battery's actual charge/discharge already appear in the grid reading, as does
+ * an inverter holding its own zero export: it takes no part in these sums.
  */
 export class InverterCurtailmentPlanner implements InverterPlanner {
   private phaseEpisode: PhaseExportEpisode | null = null;
+  private readonly zeroExport = new ZeroExportPlanner();
 
   constructor(private readonly source: InverterPlanningSource) {}
 
   releaseAll(): InverterDecision[] {
-    return releasesFor(this.source.inputs());
+    const inputs = this.source.inputs();
+    return [...releasesFor(inputs.filter(isWattInput)), ...this.zeroExport.releaseAll(inputs.filter(isZeroExport))];
   }
 
   decide(
@@ -86,10 +97,27 @@ export class InverterCurtailmentPlanner implements InverterPlanner {
     phaseExportExcessW: number,
     phaseExportRoomW: number | null,
   ): InverterDecision[] {
-    const inputs = this.source.inputs();
+    const all = this.source.inputs();
+    const cost = all.some((input) => input.kind !== 'hand_back' && input.enabled)
+      ? this.source.exportCost(nowMs) : 'unavailable';
+    return [
+      ...this.decideLimits(
+        all.filter(isWattInput), netImportW, nowMs, cost === 'costly', phaseExportExcessW, phaseExportRoomW,
+      ),
+      ...this.zeroExport.decide(all.filter(isZeroExport), netImportW, cost, nowMs),
+    ];
+  }
+
+  private decideLimits(
+    inputs: readonly WattInput[],
+    netImportW: number,
+    nowMs: number,
+    costly: boolean,
+    phaseExportExcessW: number,
+    phaseExportRoomW: number | null,
+  ): InverterDecision[] {
     if (!inputs.some((input) => input.kind === 'controllable' && input.enabled)) return releasesFor(inputs);
     const phaseOverload = phaseExportExcessW > 0;
-    const costly = this.source.exportCostly(nowMs);
     // Held until the phase has room for what is held back, or it would flap at the first reading under target.
     const phaseHolding = !phaseOverload && phaseExportRoomW !== null
       && phaseExportRoomW < heldBackW(inputs);
@@ -113,7 +141,7 @@ export class InverterCurtailmentPlanner implements InverterPlanner {
     if (totalCeilingW === 0) return releases;
     const ignoresNet = phaseOverload;
     const limits = eligible.flatMap((input) => {
-      const leavesFreeAlone = input.ownership.kind === 'free' && netImportW >= -100 && !ignoresNet;
+      const leavesFreeAlone = input.ownership.kind === 'free' && netImportW >= REAL_EXPORT_NET_IMPORT_W && !ignoresNet;
       const keptForPhase = phaseHolding && !costly;
       if (input.notBeforeMs > nowMs || leavesFreeAlone || keptForPhase) return [];
       const weight = totalProductionW > 0 ? input.observation.production.value / totalProductionW

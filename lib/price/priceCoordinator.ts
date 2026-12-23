@@ -1,3 +1,4 @@
+import type { ExportCost } from '../ports/exportCost';
 import { tariffPowerTracker, type PowerTrackerReadout } from './priceServiceNorgespris';
 import type { NorwayCapacityTariffRead } from '../../packages/contracts/src/norwayCapacityTariff';
 /**
@@ -51,8 +52,7 @@ import type { CombinedHourlyPrice } from './priceTypes';
 import type { MeteredPricePeriod, PriceHorizonEntry } from '../../packages/planner-types/src/priceHorizon';
 import { shouldCatchUpCombinedPricesRotation } from './priceServiceCombined';
 import type {
-  PriceOptimizationDeviceSettings,
-  PriceOptimizationSettingsStore,
+  PriceOptimizationDeviceSettings, PriceOptimizationSettingsStore,
 } from './priceOptimizationSettingsStore';
 import type {
   PriceOptimizationConfigMapRead, PriceOptimizationSetupRead,
@@ -565,12 +565,12 @@ export class PriceCoordinator {
     return this.deps.priceDataStore.readCombinedRaw();
   }
 
-  isExportCostly(nowMs: number): boolean {
+  readExportCost(nowMs: number): ExportCost {
     try {
-      return this.priceService.isExportCostly(nowMs);
+      return this.priceService.readExportCost(nowMs);
     } catch (error) {
       moduleLogger.warn({ event: 'export_costly_read_failed', err: normalizeError(error) });
-      return false;
+      return 'unavailable';
     }
   }
 

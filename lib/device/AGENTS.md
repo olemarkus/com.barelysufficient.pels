@@ -29,7 +29,7 @@ Realtime observations update the observed view before any convergence decision. 
 
 Tesla vehicle charging, Easee, Enua, Alfen (official app), Alfen Pro-line/ACE, Peblar (community and official apps), Zappi, Wallbox, WARP, Zaptec,
 Futurehome, amina, go-e, KEBA, Smappee EV Wall, OCPP Server chargers, OSO, Adax, Høiax, SMA, KNX, Philips Air heaters, Sensibo air conditioners, Heatit TF thermostats (switched through their mode), Heatit Z-TRM3 (floor minimum as the lowest target), NIBE myUplink, Stiebel Eltron heat pumps, Sessy, Anker SOLIX, Zinvolt, Marstek Venus (Connector app), Sigenergy, Zendure
-(local app), Huawei LUNA2000 (Modbus), SolaX (Modbus), Fronius GEN24 (Fronius Control app), HomeWizard Plug-In Batteries, the LiXee ZLinky, the Nous D4Z and the Eva Meter Reader, configured charge limits from Tessie, Polestar, Hyundai, Kia and Škoda, and car location from Polestar, Audi, Hyundai, Kia, Volvo, Škoda and Tessie, and waking a car through Tesla, Tessie and Stellantis Vehicles. Their interpretation belongs in `tesla/`, `easee/`, `enua/`, `alfen/`,
+(local app), Huawei LUNA2000 and SUN2000 (Modbus), SolaX batteries and inverters (Modbus), Fronius GEN24 and Symo (Fronius Control app), HomeWizard Plug-In Batteries, the LiXee ZLinky, the Nous D4Z and the Eva Meter Reader, configured charge limits from Tessie, Polestar, Hyundai, Kia and Škoda, and car location from Polestar, Audi, Hyundai, Kia, Volvo, Škoda and Tessie, and waking a car through Tesla, Tessie and Stellantis Vehicles. Their interpretation belongs in `tesla/`, `easee/`, `enua/`, `alfen/`,
 `alfenProline/`, `peblar/`, `myenergi/`, `wallbox/`, `warp/`, `zaptec/`, `futurehome/`, `amina/`, `goe/`, `keba/`, `smappee/`, `ocppServer/`, `oso/`, `adax/`, `hoiax/`, `sma/`, `knx/`, `philipsAir/`, `sensibo/`, `heatit/`,
 `nibe/`, `stiebel/`, `sessy/`, `anker/`, `zinvolt/`, `marstek/`, `sigenergy/`, `zendure/`, `huawei/`, `solax/`, `fronius/`, `homewizard/`, `lixee/`, `nous/`, `eva/`, `tessie/`, `polestar/`, `hyundaiKia/`, `skoda/`, `audi/`, `volvo/` and `stellantis/`. Chargers stepped through one whole-amp
 current whose app starts at a current PELS did not choose share `currentSwitchCharger.ts`. Chargers whose app
@@ -39,6 +39,8 @@ rename them to the standard ones with `meterPhaseNames.ts`. A home
 battery's control binding (claim, setpoint sign, range defaults, or its app's Flow actions) is the adapter's
 `homeBatteryBinding`; see `notes/battery-vendor-bindings.md`. Battery app actions run through the common host
 `homeBatteryAppActions.ts` on the shared Homey API key (`transport/homeyActionAccess.ts`).
+An inverter whose own app holds zero export states its cards as `inverterZeroExportBinding`, run through
+`inverterAppActions.ts` on the same key; see `notes/native-wiring/inverter-zero-export.md`.
 A value an integration must keep on a managed device outside planning, such as the Thermia heat
 pump's main switch, is its `keptCapabilityValues`; transport writes it back on a contrary reading
 (`transport/keptCapabilityValues.ts`) and never writes any other value through that path.

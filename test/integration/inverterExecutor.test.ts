@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { InverterControlSurface, InverterObservation } from '../../packages/contracts/src/inverterControl';
+import type { InverterWattObservation, InverterWattSurface } from '../../packages/contracts/src/inverterControl';
 import { InverterExecutor, type InverterExecutionSource } from '../../lib/executor/inverterExecutor';
 import { InverterClaimStore, INVERTER_CLAIM_PREFIX } from '../../lib/executor/inverterClaimStore';
 import type { SettingsPort } from '../../lib/ports/homeyRuntime';
@@ -23,25 +23,25 @@ describe('inverter convergence and durable hand-back', () => {
       get: (key) => saved.get(key), getKeys: () => [...saved.keys()],
       set: vi.fn((key, value) => { saved.set(key, value); }), unset: vi.fn((key) => { saved.delete(key); }),
     };
-    let observed: InverterObservation = {
-      production: { value: 5000, observedAtMs: NOW }, limit: { value: 6000, observedAtMs: NOW },
+    let observed: InverterWattObservation = {
+      kind: 'watts', production: { value: 5000, observedAtMs: NOW }, limit: { value: 6000, observedAtMs: NOW },
       mode: { kind: 'direct' },
     };
     const apply = vi.fn<Actuator['apply']>().mockResolvedValue({ requested: true, kind: 'production_limit' });
     const onExternalControl = vi.fn();
-    const control = (): InverterControlSurface => observed.mode.kind === 'direct'
-      ? { maxW: 6000, stepW: 1, mode: 'direct', authority: 'limit_and_release' }
-      : { maxW: 6000, stepW: 1, mode: 'switchable', modeValues: ['device', 'homey', 'eco'],
+    const control = (): InverterWattSurface => observed.mode.kind === 'direct'
+      ? { kind: 'watts', maxW: 6000, stepW: 1, mode: 'direct', authority: 'limit_and_release' }
+      : { kind: 'watts', maxW: 6000, stepW: 1, mode: 'switchable', modeValues: ['device', 'homey', 'eco'],
         authority: 'limit_and_release' };
     const source: InverterExecutionSource = { exists: () => true, confirmedRemoved: () => false,
       control, observation: () => observed,
-      simulation: () => false, canLimit: () => true, onExternalControl };
+      simulation: () => false, canLimit: () => true, available: () => true, zeroExportRunnable: () => true, onExternalControl };
     const store = new InverterClaimStore(settings);
     const actuator = partialDouble<Actuator>({ apply });
     const executor = new InverterExecutor(store, actuator, source);
     executor.ready('pv');
     return { executor, settings, saved, apply, source, store, actuator, onExternalControl, control,
-      observed: () => observed, observe: (next: InverterObservation) => { observed = next; } };
+      observed: () => observed, observe: (next: InverterWattObservation) => { observed = next; } };
   }
 
   it('records the hand-back target before writing and never turns the request into telemetry', async () => {
@@ -248,7 +248,7 @@ describe('inverter convergence and durable hand-back', () => {
 
   it.each([1, 100])('confirms hand-back rounded at native step %i without another write', async (stepW) => {
     const h = setup();
-    const control: InverterControlSurface = { maxW: 6000, stepW, mode: 'direct', authority: 'limit_and_release' };
+    const control: InverterWattSurface = { kind: 'watts', maxW: 6000, stepW, mode: 'direct', authority: 'limit_and_release' };
     h.source.control = () => control;
     await h.executor.apply([{ kind: 'limit', deviceId: 'pv', limitW: 2000, binding: control, observation: h.observed() }]);
     h.observe({ ...h.observed(), limit: { value: 2000, observedAtMs: NOW } });

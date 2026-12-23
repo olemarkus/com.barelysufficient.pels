@@ -15,6 +15,8 @@ export function createInverterExecutor(
     observation: (id) => ctx.observer.getObservedRecord(id)?.inverterObservation,
     control: (id) => ctx.deviceConfiguration.get(id)?.inverterControl,
     simulation,
+    available: (id) => ctx.observer.getObservedRecord(id)?.available === true,
+    zeroExportRunnable: (id, command) => deviceManager.inverterAppActions.canRun(id, command),
     canLimit: (id) => policy.isEnabled(id),
     onExternalControl: (id) => policy.disable(id),
   });

@@ -440,7 +440,10 @@ describe('settingsUiApi', () => {
         readDevicePowerSetup: () => undefined,
         ...noChargerCarReads, hasWarmSnapshot: () => true,
         getZoneTree: () => null,
-        readInverterControlOptions: () => [{ id: 'pv-main', name: 'Roof' }, { id: 'pv-area', name: 'Garage' }],
+        readInverterControlOptions: () => [
+          { id: 'pv-main', name: 'Roof', usesHomeyApiKey: true, setupNeed: 'homey_api_key' },
+          { id: 'pv-area', name: 'Garage', usesHomeyApiKey: false, setupNeed: 'none' },
+        ],
       }),
       homeMembership: {
         filterDevicesForHome: (devices: { id: string }[]) => devices.filter((device) => device.id === 'pv-main'),
@@ -449,7 +452,7 @@ describe('settingsUiApi', () => {
       },
     });
     expect(getSettingsUiDevicesPayload({ homey: homey as never }).inverterDevices)
-      .toEqual([{ id: 'pv-main', name: 'Roof' }]);
+      .toEqual([{ id: 'pv-main', name: 'Roof', usesHomeyApiKey: true, setupNeed: 'homey_api_key' }]);
   });
 
   it('serves the running Main simulation posture even when its setting is absent', () => {

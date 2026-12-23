@@ -392,7 +392,8 @@ function handleObservedOnlyCapabilityUpdate(
     capabilityId: string,
     value: unknown,
 ): boolean {
-    if (updateInverterObservation(snapshot, capabilityId, value, Date.now())) {
+    const device = ingest.reader.snapshotStore.getLastAcceptedRawDevice(snapshot.id);
+    if (updateInverterObservation(snapshot, device, capabilityId, value, Date.now())) {
         dispatchRealtimeObservation(ingest, snapshot.id, capabilityId);
         if (capabilityId !== 'measure_power') return true;
     }

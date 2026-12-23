@@ -8,6 +8,10 @@ import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSn
 import { partialDouble } from '../helpers/partialDouble';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
+/** The watt reports, or undefined for an inverter without them. */
+const watts = (snapshot: TransportDeviceSnapshot) => (
+  snapshot.inverterObservation?.kind === 'watts' ? snapshot.inverterObservation : undefined
+);
 const NOW = 1_800_000_000_000;
 const device: HomeyDeviceLike = { ...HOMEY_DEVICE_FIELDS,
   id: 'pv', name: 'Inverter', class: 'solarpanel', capabilities: ['measure_power', 'target_power'],
@@ -20,22 +24,32 @@ const values: DeviceCapabilityMap = {
 
 describe('standard Homey inverter control boundary', () => {
   it('accepts an explicit writable solar cap, never a battery or an unbounded target', () => {
-    expect(resolveInverterControl(device, values)).toEqual({ maxW: 6000, stepW: 1, mode: 'direct', authority: 'limit_and_release' });
+    expect(resolveInverterControl(device, values)).toEqual({ kind: 'watts', maxW: 6000, stepW: 1, mode: 'direct', authority: 'limit_and_release' });
     expect(resolveInverterControl({ ...device, class: 'battery' }, values)).toBeNull();
     expect(resolveInverterControl(device, { ...values, target_power: { value: 6000, setable: true } })).toBeNull();
     expect(resolveInverterControl({ ...device, driverId: 'homey:app:sma.modbus:pv' }, values)).toBeNull();
   });
 
+  it.each([
+    { app: 'SolarEdge', max: 10_000, step: 100 },
+    { app: 'Growatt', max: 3000, step: 30 },
+    { app: 'SOLARWATT', max: 8250, step: 82.5 },
+  ])('accepts a rated range with a percent step, as $app inverters declare', ({ max, step }) => {
+    const target_power = { ...values.target_power, value: max, max, step };
+    expect(resolveInverterControl(device, { ...values, target_power }))
+      .toEqual({ kind: 'watts', maxW: max, stepW: step, mode: 'direct', authority: 'limit_and_release' });
+  });
+
   it('keeps physical production and the reported cap separate, retaining newer observations', () => {
     const snapshot = partialDouble<TransportDeviceSnapshot>({ id: 'pv' });
     const parsed = withInverterParseFields(snapshot, device, values, undefined);
-    expect(parsed.inverterObservation?.production.value).toBe(5000);
-    expect(parsed.inverterObservation?.limit.value).toBe(6000);
+    expect(watts(parsed)?.production.value).toBe(5000);
+    expect(watts(parsed)?.limit.value).toBe(6000);
     const old = { ...values, target_power: { ...values.target_power,
       value: 1000, lastUpdated: new Date(NOW - 1000).toISOString() } };
-    expect(withInverterParseFields(snapshot, device, old, parsed).inverterObservation?.limit.value).toBe(6000);
+    expect(watts(withInverterParseFields(snapshot, device, old, parsed))?.limit.value).toBe(6000);
     const missing = { ...values, measure_power: { value: null } };
-    expect(withInverterParseFields(snapshot, device, missing, parsed).inverterObservation?.production.value).toBe(5000);
+    expect(watts(withInverterParseFields(snapshot, device, missing, parsed))?.production.value).toBe(5000);
     const unreadableCap = { ...values, target_power: { value: null } };
     const retained = withInverterParseFields(snapshot, device, unreadableCap, parsed);
     expect(retained.inverterControl).toEqual({ ...parsed.inverterControl, authority: 'release_only' });
@@ -52,8 +66,8 @@ describe('standard Homey inverter control boundary', () => {
     const released = withInverterParseFields(snapshot, device, { ...values,
       target_power: { value: 6000, lastUpdated: new Date(NOW + 1000).toISOString() },
     }, limited);
-    expect(released.inverterControl?.authority).toBe('release_only');
-    expect(released.inverterObservation?.limit).toEqual({ value: 6000, observedAtMs: NOW + 1000 });
+    expect(released.inverterControl).toMatchObject({ authority: 'release_only' });
+    expect(watts(released)?.limit).toEqual({ value: 6000, observedAtMs: NOW + 1000 });
   });
 
   it('accepts a later pulled owner mode despite realtime receipt-time skew, retaining genuinely older reads', () => {
@@ -64,12 +78,10 @@ describe('standard Homey inverter control boundary', () => {
         values: [{ id: 'homey' }, { id: 'device' }, { id: 'eco' }] },
     });
     const parsed = withInverterParseFields(snapshot, switchable, withMode('homey', NOW), undefined);
-    updateInverterObservation(parsed, 'target_power_mode', 'homey', NOW + 1000);
+    updateInverterObservation(parsed, switchable, 'target_power_mode', 'homey', NOW + 1000);
     const owner = withInverterParseFields(snapshot, switchable, withMode('eco', NOW + 500), parsed);
-    expect(owner.inverterObservation?.mode).toEqual({ kind: 'autonomous', value: 'eco', observedAtMs: NOW + 500 });
-    expect(withInverterParseFields(snapshot, switchable, withMode('homey', NOW - 10_000), owner)
-      .inverterObservation?.mode).toEqual(owner.inverterObservation?.mode);
-    expect(withInverterParseFields(snapshot, switchable, withMode('eco', NOW - 10_000), owner)
-      .inverterObservation?.mode).toEqual(owner.inverterObservation?.mode);
+    expect(watts(owner)?.mode).toEqual({ kind: 'autonomous', value: 'eco', observedAtMs: NOW + 500 });
+    expect(watts(withInverterParseFields(snapshot, switchable, withMode('homey', NOW - 10_000), owner))?.mode).toEqual(watts(owner)?.mode);
+    expect(watts(withInverterParseFields(snapshot, switchable, withMode('eco', NOW - 10_000), owner))?.mode).toEqual(watts(owner)?.mode);
   });
 });

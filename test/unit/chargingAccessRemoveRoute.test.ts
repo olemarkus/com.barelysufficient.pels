@@ -1,10 +1,12 @@
 // The settings UI's key removal: PELS stops driving every battery that runs on
 // the owner's Homey API key before the key goes, and an unreadable claim list
 // keeps the key and says why.
-import { HOMEY_API_KEY_CLAIMS_UNREADABLE_MESSAGE, chargingControlRoutes } from '../../setup/api/chargingControlRoutes';
+import {
+  HOMEY_API_KEY_CLAIMS_UNREADABLE_MESSAGE, HOMEY_API_KEY_INVERTER_HELD_MESSAGE, chargingControlRoutes,
+} from '../../setup/api/chargingControlRoutes';
 import type { ApiContext } from '../../setup/api/defineRoutes';
 
-const buildHomey = (removal: 'removed' | 'claim_records_unreadable') => {
+const buildHomey = (removal: 'removed' | 'claim_records_unreadable', saved: Record<string, unknown> = {}) => {
   const order: string[] = [];
   const access = {
     remove: vi.fn(() => { order.push('key_removed'); }),
@@ -19,7 +21,8 @@ const buildHomey = (removal: 'removed' | 'claim_records_unreadable') => {
   };
   const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
   const app = { deviceManager: { chargingAccess: access }, batteryControl, getApiStructuredLogger: () => logger };
-  return { homey: { app } as unknown as ApiContext['homey'], access, order };
+  const settings = { getKeys: () => Object.keys(saved), get: (key: string) => saved[key] ?? null };
+  return { homey: { app, settings } as unknown as ApiContext['homey'], access, order };
 };
 
 describe('ui_charging_access_remove', () => {
@@ -42,6 +45,17 @@ describe('ui_charging_access_remove', () => {
     expect(access.remove).not.toHaveBeenCalled();
   });
 
+  it('keeps the key while an inverter PELS holds at zero export needs it, before any battery stops', async () => {
+    const { homey, access, order } = buildHomey('removed', { 'inverter_curtailment_claim.pv': {
+      kind: 'zero_export', restore: { kind: 'app' }, phase: 'engaged', claimedAtMs: 1000,
+    } });
+
+    await expect(chargingControlRoutes.ui_charging_access_remove({ homey }))
+      .rejects.toThrow(HOMEY_API_KEY_INVERTER_HELD_MESSAGE);
+
+    expect(order).toEqual([]);
+    expect(access.remove).not.toHaveBeenCalled();
+  });
 });
 
 describe('Deye discharge hold access', () => {
