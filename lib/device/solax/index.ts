@@ -11,9 +11,14 @@ import { standardDeviceAdapter } from '../standardDeviceAdapter';
 /*
  * SolaX hybrid inverters over Modbus (`com.msd.inverter.solax`):
  *
- * - The battery is its own device (`solax_modbus_battery`, class `battery`):
- *   `measure_power` and `measure_battery` read the inverter it follows. It
- *   declares no `target_power` and offers no cards.
+ * - The battery is its own device, class `battery`: `measure_power` and
+ *   `measure_battery` read the inverter it follows. It declares no
+ *   `target_power` and offers no cards. Paired on its own it has the
+ *   `solax_modbus_battery` driver; added together with its inverter (from
+ *   5.0) it has the inverter's driver.
+ * - Feed-in and load meters added together with the inverter also have the
+ *   inverter's driver, class `sensor`. Only the inverter itself carries
+ *   `status_inverter_run_mode`, so that tells it from its companions.
  * - Control is the inverter device's RAM remote-control cards, one pair per
  *   inverter driver (each for its own `driver_id`):
  *   `set_remote_control_power_ram_<suffix>` (`mode` dropdown, `power` W
@@ -47,6 +52,8 @@ import { standardDeviceAdapter } from '../standardDeviceAdapter';
 const SOLAX_APP_ID = 'com.msd.inverter.solax';
 const BATTERY_DRIVER_ID = 'solax_modbus_battery';
 const isBatteryDriver = deviceOfAppDriver(SOLAX_APP_ID, BATTERY_DRIVER_ID);
+/** Reported by an inverter, and by no device added together with it. */
+const INVERTER_CAPABILITY_ID = 'status_inverter_run_mode';
 
 /** The inverter drivers whose battery a SolaX battery device can follow, with their RAM card suffix. */
 const inverterDrivers = ([
@@ -60,6 +67,10 @@ const inverterDrivers = ([
   matches: deviceOfAppDriver(SOLAX_APP_ID, driverId), cardSuffix,
 }));
 
+/** A battery paired on its own, or added together with its inverter. */
+const isSolaxBattery = (device: HomeyDeviceLike): boolean => isBatteryDriver(device)
+  || (device.class === 'battery' && inverterDrivers.some(({ matches }) => matches(device)));
+
 /** RAM remote control's Push Power mode: the battery's own power. */
 const PUSH_POWER_MODE = '4';
 
@@ -71,6 +82,7 @@ const SOLAX_RANGE_W = 30_000;
 type SolaxInverter = { deviceId: string; cardSuffix: string | null };
 
 const findInverters = (devices: readonly HomeyDeviceLike[]): SolaxInverter[] => devices.flatMap((device) => {
+  if (!device.capabilities.includes(INVERTER_CAPABILITY_ID)) return [];
   for (const { matches, cardSuffix } of inverterDrivers) {
     if (matches(device)) return [{ deviceId: device.id, cardSuffix }];
   }
@@ -82,7 +94,7 @@ type InverterResolution =
   | { kind: 'unavailable'; reasonCode: string };
 
 const resolveInverter = (device: HomeyDeviceLike, devices: readonly HomeyDeviceLike[]): InverterResolution => {
-  const batteries = devices.filter(isBatteryDriver);
+  const batteries = devices.filter(isSolaxBattery);
   if (batteries.some((other) => other.id !== device.id)) {
     return { kind: 'unavailable', reasonCode: 'battery_ambiguous' };
   }
@@ -144,6 +156,6 @@ const SOLAX_BINDING: HomeBatteryActionBinding = {
 
 export const solaxBatteryAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
-  matches: isBatteryDriver,
+  matches: isSolaxBattery,
   homeBatteryBinding: () => SOLAX_BINDING,
 };

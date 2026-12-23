@@ -262,7 +262,7 @@ remove once the key is saved (`batteryUsesHomeyApiKey` on the device list).
 | Sigenergy (`com.sigenergy` 0.6.6, driver `battery`, cards on the `plant`) | app actions on the plant, kW: charge `force_charge_from_grid`; discharge `set_ess_max_discharge_power` then mode 6; hold mode 1 (Standby); hand back `set_remote_ems` off, then both limits removed; persistent; range from the plant's rated powers | `lib/device/sigenergy/` |
 | Zendure SolarFlow (local Zendure app, `com.tweakers.zendure`, driver `zendure`) | app actions: `set-power` (`power` W, positive discharges; range from the model named in the `model_name` setting (1.1.2), else ±800 W, which every model accepts) to command and hold 0 W; hand back `set-power` 0 (the app's idle; it has no own mode); a charge expires (90 s), a discharge and the hold persist | `lib/device/zendure/` |
 | Huawei LUNA2000 (`com.huawei.fusionsolar` 1.3.9, driver `luna2000_modbus`) | app actions, unsigned W on a 100 W grid: charge and 0 W hold `luna2000_start_force_charge_duration`, discharge `luna2000_start_force_discharge_duration`, each for 10 minutes; hand back `luna2000_stop_force_charge_discharge`; expires after 10 min; range from the battery's max charge and discharge power settings | `lib/device/huawei/` |
-| SolaX battery (`com.msd.inverter.solax` 4.4.10, driver `solax_modbus_battery`, cards on the inverter) | app actions on the inverter: `set_remote_control_power_ram_<suffix>` mode 4 (Push Power, `power` W, positive charges) with a 300 s `timeout` to command and hold 0 W; hand back `disable_remote_control_ram_<suffix>`; expires after 300 s; ±30 kW | `lib/device/solax/` |
+| SolaX battery (`com.msd.inverter.solax` 4.4.10 and 5.0.3, driver `solax_modbus_battery`, or class `battery` on the inverter's driver; cards on the inverter) | app actions on the inverter: `set_remote_control_power_ram_<suffix>` mode 4 (Push Power, `power` W, positive charges) with a 300 s `timeout` to command and hold 0 W; hand back `disable_remote_control_ram_<suffix>`; expires after 300 s; ±30 kW | `lib/device/solax/` |
 | Fronius GEN24 battery (Fronius Control app, `se.andreas.fronius-modbus-control` 1.4.13, driver `gen24`) | app actions on the battery, W on a 300 W grid: charge `set_charge_kw`, discharge `force_discharge_kw`, hold `pause_battery`; hand back `reset_control`; persistent; paced, import-raising commands wait 5 minutes; range from the app's `maxBatteryKw` setting | `lib/device/fronius/` |
 | Zendure cloud app (`com.zendure.flow` 1.0.25: SolarFlow 800, 800 Plus, 800 Pro, 1600 AC+, 2400 AC, 2400 AC+, 2400 Pro, 4000 Mix AC+, 4000 Mix Pro, Hyper 2000); Huawei `luna2000_emma_modbus` and the FusionSolar OpenAPI drivers | standard (no `target_power`): watch-only | none |
 
@@ -415,7 +415,10 @@ drivers and the other Fronius apps offer no battery control.
 the cards are on the inverter, one pair per inverter driver (`g4`, `g4_pro`,
 `x1_vast`, `x3_ies`, `ultra`), and G3 inverters have none. Homey does not say
 which inverter a battery follows, so the adapter needs the only SolaX Modbus inverter and the only SolaX battery in
-the inventory; with two of either, PELS only watches. The remote-control card
+the inventory; with two of either, PELS only watches. From 5.0 the app can add
+a battery, a feed-in meter and a load meter together with the inverter, all on
+the inverter's driver. The adapter takes the one of class `battery` as the
+battery, and only a device with `status_inverter_run_mode` as an inverter. The remote-control card
 sets the battery's own power, positive to charge, without a permanent settings
 write. The inverter leaves remote control after the card's timeout, and the app
 renews it until the disable card runs. PELS sends a
