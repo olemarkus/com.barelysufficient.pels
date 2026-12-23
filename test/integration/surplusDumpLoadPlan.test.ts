@@ -71,6 +71,7 @@ const buildInputDevice = (
     binaryControl: { on: true },
     controllable: true,
     managed: true,
+    commandableNow: true,
     ...loose,
   };
   return withBinaryDiscriminant(withFixtureResidualKw({
