@@ -316,7 +316,44 @@ describe('Huawei LUNA2000 Modbus binding', () => {
 
 describe('SolaX Modbus binding', () => {
   const battery = device('solax-battery', 'homey:app:com.msd.inverter.solax:solax_modbus_battery');
-  const inverter = { ...device('solax-g4', 'homey:app:com.msd.inverter.solax:solax_modbus_g4'), class: 'solarpanel' };
+  const inverter = {
+    ...device('solax-g4', 'homey:app:com.msd.inverter.solax:solax_modbus_g4'), class: 'solarpanel',
+    capabilities: ['measure_power', 'measure_battery', 'status_inverter_run_mode', 'status_inverter_ram_mode'],
+  };
+  /** A device the app added together with the inverter, on the inverter's own driver. */
+  const companion = (id: string, deviceClass: string, capabilities: string[]) => ({
+    ...inverter, id, name: id, class: deviceClass, capabilities,
+  });
+  const companionBattery = companion('g4-battery', 'battery', ['measure_power', 'measure_battery']);
+  const feedIn = companion('g4-feed-in', 'sensor', ['measure_power']);
+  const load = companion('g4-load', 'sensor', ['measure_power']);
+
+  it('drives a battery added together with its inverter through that inverter, not a companion', () => {
+    const devices = [companionBattery, feedIn, load, inverter];
+    const actions = resolved(companionBattery, devices);
+    expect(actions.target.deviceId).toBe('solax-g4');
+    expect(actions.command(1000)[0]).toMatchObject({
+      deviceId: 'solax-g4', actionId: 'set_remote_control_power_ram_g4',
+    });
+    expect(actionBinding(companionBattery).handBack(actions.target, devices)).toEqual([
+      { deviceId: 'solax-g4', actionId: 'disable_remote_control_ram_g4', args: {} },
+    ]);
+  });
+
+  it('finds the inverter of a separately paired battery beside a feed-in companion', () => {
+    expect(resolved(battery, [battery, feedIn, inverter]).target.deviceId).toBe('solax-g4');
+  });
+
+  it('counts a companion battery beside a separately paired one', () => {
+    expect(actionBinding(battery).resolve(battery, [battery, companionBattery, inverter]))
+      .toEqual({ kind: 'unavailable', reasonCode: 'battery_ambiguous' });
+  });
+
+  it('leaves the inverter and its meters out of battery control', () => {
+    for (const other of [inverter, feedIn, load]) {
+      expect(getDeviceAdapter(other).homeBatteryBinding(other).kind).toBe('capability');
+    }
+  });
 
   it('runs Push Power on the inverter the battery follows, for the 300 s timeout it declares', () => {
     const binding = actionBinding(battery);

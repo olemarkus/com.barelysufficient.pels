@@ -208,7 +208,9 @@ export const buildSolaxDevices = (params: {
   battery.setDriverIdentity({ driverId: 'homey:app:com.msd.inverter.solax:solax_modbus_battery' });
   battery.setActualCapabilityValue('measure_battery', 60, quiet);
   battery.setActualCapabilityValue('measure_power', 0, quiet);
-  const inverter = new MockDevice(params.inverterId, 'SolaX inverter', ['measure_power', 'status_inverter_ram_mode'], 'solarpanel');
+  const inverter = new MockDevice(params.inverterId, 'SolaX inverter', [
+    'measure_power', 'status_inverter_run_mode', 'status_inverter_ram_mode',
+  ], 'solarpanel');
   inverter.setDriverIdentity({
     driverId: `homey:app:com.msd.inverter.solax:${params.inverterDriver ?? 'solax_modbus_g4'}`,
   });
