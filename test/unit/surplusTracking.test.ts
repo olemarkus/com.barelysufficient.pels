@@ -228,6 +228,19 @@ describe('surplus tracking — the variable claimant', () => {
     expect(state.surplusEligibilityByDevice.tank?.eligible).toBe(true);
   });
 
+  it('funds the charging floor and leaves the trial increase out of the solar allocation', () => {
+    const state = createPlanEngineState();
+    const tracker = buildTracker({
+      selectedStepId: 'low', currentDrawKw: 0.2, stepUpSparePowerOnly: true,
+      steppedLoadProfile: { steps: steppedProfile.steps.filter((step) => step.id !== 'max') },
+    });
+    const peer = buildTracker({ id: 'peer', name: 'Peer', priority: 2 });
+    engage({ state, signedNetKw: -2.8, devices: [tracker, peer] });
+
+    expect(ceiling(state)).toBe('low');
+    expect(ceiling(state, peer.id)).toBe('low');
+  });
+
   describe('stopping', () => {
     it('stops the device when the surplus cannot fund even the ladder floor', () => {
       const state = createPlanEngineState();

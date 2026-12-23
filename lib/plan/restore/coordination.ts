@@ -108,6 +108,10 @@ export function countShedDevices(
   return countShedDevicesWhere(deviceMap, excludeId, shedDecisions, () => true);
 }
 
+type SteppedFairnessDevice = Pick<DevicePlanDevice, 'id' | 'priority' | 'boostActive' | 'stepUpSparePowerOnly'>;
+
+const canBoostStepUp = (device: SteppedFairnessDevice): boolean => device.boostActive && !device.stepUpSparePowerOnly;
+
 /**
  * The limited devices a stepped device yields its step-ups to under the fairness
  * rule (`docs/technical.md`, stepped loads): every other limited device, or, for
@@ -121,26 +125,25 @@ export function countShedDevices(
  */
 export function countFairnessLimitedDevices(
   deviceMap: Map<string, DevicePlanDevice>,
-  device: Pick<DevicePlanDevice, 'id' | 'priority' | 'boostActive' | 'stepUpSparePowerOnly'>,
+  device: SteppedFairnessDevice,
   shedDecisions: ShedDecisions,
 ): number {
-  const canBoostStepUp = device.boostActive && !device.stepUpSparePowerOnly;
   return countShedDevicesWhere(deviceMap, device.id, shedDecisions, (other) => (
-    yieldsToLimitedDevice(device, canBoostStepUp, other)
+    yieldsToLimitedDevice(device, canBoostStepUp(device), other)
   ));
 }
 
 /** Peers held for power in the finished plan; a restore timer alone needs no reduction. */
 export function countFinalFairnessLimitedDevices(
   deviceMap: Map<string, DevicePlanDevice>,
-  device: Pick<DevicePlanDevice, 'id' | 'priority' | 'boostActive'>,
+  device: SteppedFairnessDevice,
   shedDecisions: ShedDecisions,
 ): number {
   return countShedDevicesWhere(deviceMap, device.id, shedDecisions, (other) => (
     other.plannedState === 'shed'
     && (isSteppedFairnessPowerHoldReason(other.reason.code)
       || other.reason.code === PLAN_REASON_CODES.startupStabilization)
-    && yieldsToLimitedDevice(device, device.boostActive, other)
+    && yieldsToLimitedDevice(device, canBoostStepUp(device), other)
   ));
 }
 

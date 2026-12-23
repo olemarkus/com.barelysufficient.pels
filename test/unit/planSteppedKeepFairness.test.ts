@@ -85,6 +85,16 @@ describe('final stepped keep fairness', () => {
     expect(chargingAfter(charging, peer)).toBe(charging);
   });
 
+  it('clears a retained trial increase when a lower-priority peer is limited', () => {
+    const charging = charger({
+      boostActive: true, stepUpSparePowerOnly: true,
+      selectedStepId: 'low', desiredStepId: 'medium', lastDesiredStepId: 'medium', stepCommandStatus: 'stale',
+    });
+    expect(chargingAfter(charging, heldPeer())).toMatchObject({
+      boostActive: true, plannedState: 'keep', desiredStepId: 'low', lastDesiredStepId: 'medium',
+    });
+  });
+
   it('reclassifies a further solar-ceiling reduction without changing measurements or command history', () => {
     const charging = charger({ surplusTracking: true, nonCapacityHoldShed: true,
       selectedStepId: 'max', desiredStepId: 'medium', lastDesiredStepId: 'medium', stepCommandStatus: 'pending' });

@@ -617,6 +617,8 @@ function resolveTrackingRung(
   floorStep: SteppedLoadStep,
   drawPhases: ChargingDrawPhases,
 ): SteppedLoadStep {
+  // A trial can only spend spare capacity. Keep it out of the ranked solar claims.
+  if (dev.stepUpSparePowerOnly) return floorStep;
   // What the pool would buy from scratch, reserve included.
   const affordable = isSteppedLoadDevice(dev)
     ? resolveHighestSurplusStepWithinKw(dev.steppedLoadProfile, poolKw - SURPLUS_ABSORB_RESERVE_KW,
