@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ChargingInstallationPlan } from '../../lib/plan/chargingInstallationPlan';
 import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
 import type { DevicePlanDevice, PlanInputDevice } from '../../lib/plan/planTypes';
-import { buildPlanDevice, buildPlanInputDevice, buildPlanMeta } from '../utils/planTestUtils';
+import { buildPlanDevice, buildPlanInputDevice, buildPlanMeta, buildUnmeasuredPlanMeta } from '../utils/planTestUtils';
 
 const adapter = {
   activationEnabled: false,
@@ -23,9 +23,9 @@ describe('a charger that refused its last stop', () => {
     ...(id === 'main' ? { chargingInstallationLoad: load } : {}),
     ...(refused ? { commandableNow: false, commandabilityReason: 'binary_command_refused' as const } : {}), ...extra,
   });
-  const stops = (devices: PlanInputDevice[], group: Partial<DevicePlanDevice>) => {
+  const stops = (devices: PlanInputDevice[], group: Partial<DevicePlanDevice>, meta = buildPlanMeta()) => {
     const plan = new ChargingInstallationPlan(buildIdentityDecorationBundle(devices)).withSwitches({
-      meta: buildPlanMeta(), inverterDecisions: [], chargingPhaseDecisions: [], storageReleases: [],
+      meta, inverterDecisions: [], chargingPhaseDecisions: [], storageReleases: [],
       devices: devices.map(({ id }) => buildPlanDevice({
         id, isEvCharger: true, controlAdapter: adapter, ...(id === 'main' ? group : {}),
       })),
@@ -40,6 +40,12 @@ describe('a charger that refused its last stop', () => {
     expect(waiting.get('second')?.chargingInstallationSwitch).toBeUndefined();
     const retried = stops([member('main', false), member('second', false)], groupOff);
     expect(retried.get('second')?.chargingInstallationSwitch).toMatchObject({ deviceId: 'second', desiredOn: false });
+  });
+
+  it('is still asked to pause by the silent-meter pass', () => {
+    const silent = stops([member('main', false), member('second', true)], groupOff, buildUnmeasuredPlanMeta());
+    expect(silent.get('second')?.chargingInstallationSwitch)
+      .toMatchObject({ desiredOn: false, meterSilencePausePrimaryId: 'main' });
   });
 
   it('keeps the reason of its own hold while the stop waits', () => {
