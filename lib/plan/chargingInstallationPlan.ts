@@ -3,6 +3,7 @@ import type { BinaryPlanInputKind } from '../../packages/planner-types/src/planI
 import { getSteppedLoadHighestStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { isRestoreAdmissionHoldReason } from '../planContract/planDecisionSemantics';
 import type { PlannedBinaryCommand } from '../planContract/executionPlan';
+import { isWaitingAfterRefusal } from './admission/binaryCommandReachability';
 import { isBinaryPlanDevice } from './planBinaryDevice';
 import { isMeteredPlanDevice } from './planMeteredDevice';
 import { toInstallationSwitch } from './chargingInstallationSwitchDecision';
@@ -187,6 +188,9 @@ export class ChargingInstallationPlan {
         const command = this.planMemberSwitch(member, groupSwitch, device);
         if (!command) return device;
         const orderedPause = !mayStart && groupSwitch === false;
+        // The charger refused its last stop. The hold stands and keeps its
+        // reason; the stop waits for the backoff. Other members still pause.
+        const stopWithheld = !command.desiredOn && isWaitingAfterRefusal(member);
         const chargingInstallationSwitch = orderedPause
           ? { ...command, meterSilencePausePrimaryId: installation.mainId } : command;
         // When the group already asks for off, retain its reason on the shared
@@ -194,7 +198,7 @@ export class ChargingInstallationPlan {
         const chargeTargetHeld = groupSwitch === false ? null : resolveHeldChargeTarget(member);
         return {
           ...device,
-          chargingInstallationSwitch,
+          ...(stopWithheld ? {} : { chargingInstallationSwitch }),
           ...(isStartPolicyHeldDevice(member) ? { startPolicyHoldActive: true as const } : {}),
           ...(chargeTargetHeld ? { chargeTargetHeld } : {}),
         };

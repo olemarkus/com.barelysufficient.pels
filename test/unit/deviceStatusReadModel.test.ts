@@ -400,6 +400,27 @@ describe('simulation action previews', () => {
     expect(buildDeviceStatus(identifying, false, 0).reason).not.toHaveProperty('offersProblemReport');
   });
 
+  it('warns on a refused stop while PELS wants it or waits to try it again', () => {
+    const device = steppedHold();
+    const refused = (desiredBinary: 'on' | 'off' | null, extra: Partial<typeof device> = {}, dryRun = false) => (
+      buildDeviceStatus({ ...device, ...extra,
+        execution: { ...device.execution, stopCommandRefused: true as const, desiredBinary } }, dryRun, 0).reason);
+    const waiting = { commandabilityReason: 'binary_command_refused' as const };
+    const line = { text: 'The device refused to turn off. Check it in Homey.', tone: 'warning' };
+    expect(refused('off', { isEvCharger: false })).toEqual(line);
+    expect(refused(null, { isEvCharger: false, ...waiting })).toEqual(line);
+    expect(refused(null, { isEvCharger: true, ...waiting })?.text)
+      .toBe('The charger refused to pause. Check it in Homey.');
+    expect(refused(null)?.text).not.toContain('refused');
+    // The second charger of an installation keeps the warning on its own card.
+    const second = { ...device, isEvCharger: true, ...waiting,
+      chargingInstallation: { role: 'secondary' as const, mainName: 'Charger A' },
+      execution: { ...device.execution, stopCommandRefused: true as const } };
+    expect(withChargingInstallation(second, buildDeviceStatus(second, false, 0)).reason)
+      .toEqual({ text: 'The charger refused to pause. Check it in Homey.', tone: 'warning' });
+    expect(refused('off', {}, true)?.text).not.toContain('refused');
+  });
+
   it('warns on a rejected level change without implying the device has reduced its load', () => {
     const device = steppedHold();
     const failing = { ...device, execution: { ...device.execution, stepCommandRejected: true as const } };

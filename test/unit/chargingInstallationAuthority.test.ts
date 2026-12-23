@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ChargingInstallationPlan } from '../../lib/plan/chargingInstallationPlan';
 import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
-import { buildPlanInputDevice } from '../utils/planTestUtils';
+import type { DevicePlanDevice, PlanInputDevice } from '../../lib/plan/planTypes';
+import { buildPlanDevice, buildPlanInputDevice, buildPlanMeta } from '../utils/planTestUtils';
 
 const adapter = {
   activationEnabled: false,
@@ -13,6 +14,42 @@ const main = buildPlanInputDevice({
   controlAdapter: adapter, chargingInstallationLoad: {
     level: { stepId: 'steady', watts: 3000 }, control: 'switch_only', currentDrawKw: 3, running: true,
   },
+});
+
+describe('a charger that refused its last stop', () => {
+  const load = { level: { stepId: 'steady', watts: 3000 }, control: 'switch_only' as const, currentDrawKw: 3, running: true };
+  const member = (id: string, refused: boolean, extra: Partial<PlanInputDevice> = {}) => buildPlanInputDevice({
+    id, isEvCharger: true, controllable: true, currentDrawKw: 1.5, binaryControl: { on: true }, controlAdapter: adapter,
+    ...(id === 'main' ? { chargingInstallationLoad: load } : {}),
+    ...(refused ? { commandableNow: false, commandabilityReason: 'binary_command_refused' as const } : {}), ...extra,
+  });
+  const stops = (devices: PlanInputDevice[], group: Partial<DevicePlanDevice>) => {
+    const plan = new ChargingInstallationPlan(buildIdentityDecorationBundle(devices)).withSwitches({
+      meta: buildPlanMeta(), inverterDecisions: [], chargingPhaseDecisions: [], storageReleases: [],
+      devices: devices.map(({ id }) => buildPlanDevice({
+        id, isEvCharger: true, controlAdapter: adapter, ...(id === 'main' ? group : {}),
+      })),
+    });
+    return new Map(plan.devices.map((device) => [device.id, device]));
+  };
+  const groupOff = { plannedState: 'shed' as const, plannedShedTargetKind: 'binary_off' as const };
+
+  it('gets no stop until its backoff ends, while the other charger still pauses', () => {
+    const waiting = stops([member('main', false), member('second', true)], groupOff);
+    expect(waiting.get('main')?.chargingInstallationSwitch).toMatchObject({ deviceId: 'main', desiredOn: false });
+    expect(waiting.get('second')?.chargingInstallationSwitch).toBeUndefined();
+    const retried = stops([member('main', false), member('second', false)], groupOff);
+    expect(retried.get('second')?.chargingInstallationSwitch).toMatchObject({ deviceId: 'second', desiredOn: false });
+  });
+
+  it('keeps the reason of its own hold while the stop waits', () => {
+    const reached = { chargeTargetHold: { kind: 'target_reached' as const, targetPercent: 80 } };
+    const held = (refused: boolean) => stops([member('main', false), member('second', refused, reached)], {}).get('second');
+    expect(held(false)?.chargingInstallationSwitch).toMatchObject({ desiredOn: false });
+    expect(held(true)?.chargingInstallationSwitch).toBeUndefined();
+    expect(held(true)?.chargeTargetHeld).toEqual(held(false)?.chargeTargetHeld);
+    expect(held(true)?.chargeTargetHeld).toBeDefined();
+  });
 });
 
 describe('shared charging current authority', () => {

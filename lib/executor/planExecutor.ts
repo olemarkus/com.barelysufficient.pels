@@ -407,6 +407,7 @@ export class PlanExecutor {
         target: this.execution.pendingTargetCommands[device.id] ?? null,
         unansweredStepCommands: stepped.unansweredStepCommands,
         rejectedStepCommands: stepped.rejectedStepCommands,
+        refusedStops: this.deps.pendingBinaryCommandStore.refusedStopsInARow(device.id),
       }, reads.isExternalOffHeld(device.id));
       return [[device.id, {
         ...execution,

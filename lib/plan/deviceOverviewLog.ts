@@ -64,11 +64,13 @@ const WAITING_FOR_POWER_REASON_CODES = PLAN_REASON_CODES_BY_CLASS.waitingForPowe
 const WAITING_FOR_POWER_SHAPE = JSON.stringify({ waitingForPower: true });
 
 type OverviewReasonFacts = Pick<OverviewDecisionFacts,
-  'reasonCode' | 'stepCommandUnanswered' | 'steppedStepUpHold' | 'targetCommandFailing' | 'stepCommandRejected'>;
+  'reasonCode' | 'stepCommandUnanswered' | 'steppedStepUpHold' | 'targetCommandFailing' | 'stepCommandRejected'
+  | 'stopCommandRefused'>;
 
 function hasCommandWarning(status: OverviewLogDevice['status'], decision: OverviewReasonFacts): boolean {
   return decision.stepCommandUnanswered || (status.reason?.tone === 'warning'
-    && (decision.targetCommandFailing !== undefined || decision.stepCommandRejected === true));
+    && (decision.targetCommandFailing !== undefined || decision.stepCommandRejected === true
+      || decision.stopCommandRefused === true));
 }
 
 /**
@@ -186,7 +188,8 @@ export type OverviewDecisionFacts = Pick<DevicePlanDevice, 'plannedState'> & {
   /** The plan stamped the wait to step up (`DevicePlanDevice.steppedStepUpHold`). */
   steppedStepUpHold: boolean;
 } & Pick<DeviceExecutionState, 'desiredStepId' | 'observedStepId' | 'binaryProgress' | 'stepProgress'
-  | 'targetProgress' | 'stepCommandUnanswered' | 'targetCommandFailing' | 'stepCommandRejected'>;
+  | 'targetProgress' | 'stepCommandUnanswered' | 'targetCommandFailing' | 'stepCommandRejected'
+  | 'stopCommandRefused'>;
 
 export function buildOverviewEventForDevice(
   device: OverviewLogDevice,

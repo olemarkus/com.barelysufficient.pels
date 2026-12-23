@@ -208,7 +208,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
         } as ExecutorDeviceRead, undefined);
         return resolveTaskDeliveryControl(planDevice, resolveDeviceExecutionState(
           buildExecutableDeviceIntent(planDevice, buildPlanMeta(), false), observed,
-          { binary: { kind: 'none' }, step: { kind: 'none' }, target: null, unansweredStepCommands: { kind: 'none' as const } }, false,
+          { binary: { kind: 'none' }, step: { kind: 'none' }, target: null, refusedStops: 0, unansweredStepCommands: { kind: 'none' as const } }, false,
         ));
       },
       // Device-owner semantic port; the car correlation and qualified-limit

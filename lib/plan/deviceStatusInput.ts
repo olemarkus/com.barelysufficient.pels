@@ -59,5 +59,6 @@ export type DeviceStatusInput = DeviceOverviewSnapshot & {
   /** The plan device's control adapter, spread in with it; absent on a device that has none. */
   controlAdapter?: DeviceControlAdapterSnapshot;
 } & Pick<DevicePlanDevice,
-  'manualTemperatureHold' | 'steppedFairnessHold' | 'steppedStepUpHold' | 'startPolicyHoldActive' | 'chargeTargetHeld'>
+  'manualTemperatureHold' | 'steppedFairnessHold' | 'steppedStepUpHold' | 'startPolicyHoldActive' | 'chargeTargetHeld'
+  | 'commandabilityReason'>
   & Partial<Pick<DevicePlanDevice, 'phaseFootprint' | 'lastResort' | 'lastResortOwnedOffAtMs'>>;

@@ -17,6 +17,8 @@ export type ExecutionCommandState = Pick<DriftCommandRead, 'binary' | 'step'> & 
   /** The tracked step command, when commands for it in a row drew no report of any level. */
   unansweredStepCommands: UnansweredStepCommands;
   rejectedStepCommands?: { readonly stepId: string; readonly count: number };
+  /** `PendingBinaryCommandStore.refusedStopsInARow`. */
+  refusedStops: number;
 };
 
 /**
@@ -24,6 +26,9 @@ export type ExecutionCommandState = Pick<DriftCommandRead, 'binary' | 'step'> & 
  * commands in a row mark it unconfirmed.
  */
 export const STEP_COMMAND_UNANSWERED_AFTER = 2;
+
+/** One refused stop can be a passing fault. Two in a row are told to the owner. */
+const STOP_COMMAND_REFUSED_AFTER = 2;
 
 /** Comparison, never command eligibility. Pending suppression is not settlement. */
 function progress<T>(desired: T | null, observed: T | null, pending: boolean): AxisProgress {
@@ -187,6 +192,8 @@ export function resolveDeviceExecutionState(
       command.unansweredStepCommands, desiredStepId, observedStepId, stepProgress,
     ),
     stepCommandRejected: resolveStepCommandRejection(desiredStepId, observedStepId, command.rejectedStepCommands),
+    stopCommandRefused: command.refusedStops >= STOP_COMMAND_REFUSED_AFTER
+      && observed?.observedBinaryAxis === 'on' ? true : undefined,
     externalOffHeld,
   };
 }

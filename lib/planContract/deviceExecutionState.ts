@@ -34,5 +34,7 @@ export type DeviceExecutionState = {
   stepCommandUnanswered: boolean;
   /** Repeated app refusals for the presently requested step, not an unavailable observation. */
   stepCommandRejected?: true;
+  /** The device refused PELS's last stops in a row and is still on, whether or not the plan asks for one now. */
+  stopCommandRefused?: true;
   externalOffHeld: boolean;
 };

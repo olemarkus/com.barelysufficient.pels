@@ -166,6 +166,32 @@ export class PendingBinaryCommandStore {
    */
   private readonly recentConfirmedOnByDevice = new Map<string, ConfirmedTurnOn>();
 
+  /** Stops in a row the device answered with a refusal, until it takes a command or is observed off. */
+  private readonly refusedStopsByDevice = new Map<string, { count: number; binarySwitchGeneration?: number }>();
+
+  refusedStopsInARow(deviceId: string): number {
+    return this.refusedStopsByDevice.get(deviceId)?.count ?? 0;
+  }
+
+  private recordRefusedStop(deviceId: string, command: BinaryCommandLifecycleEvent): void {
+    if (command.desired || command.refused !== true) return;
+    const count = this.refusedStopsInARow(deviceId) + 1;
+    this.refusedStopsByDevice.set(deviceId, { count, binarySwitchGeneration: command.binarySwitchGeneration });
+  }
+
+  /** A device observed off no longer refuses to stop, and a re-bound switch has refused nothing. */
+  reconcileRefusedStops(liveById: ReadonlyMap<string, PendingBinaryLiveDevice>): void {
+    for (const [deviceId, refused] of this.refusedStopsByDevice) {
+      const live = liveById.get(deviceId);
+      if (!live) continue;
+      const observation = live.binaryCommandConfirmation;
+      const observedOff = observation?.state === 'observed' && !observation.observedValue;
+      if (observedOff || live.binarySwitchGeneration !== refused.binarySwitchGeneration) {
+        this.refusedStopsByDevice.delete(deviceId);
+      }
+    }
+  }
+
   constructor(
     private readonly backing: Record<string, PendingBinaryCommand>,
     private readonly confirmationWindows: ConfirmationWindows,
@@ -185,6 +211,7 @@ export class PendingBinaryCommandStore {
     if (pending.desired !== command.desired || pending.binarySwitchGeneration !== command.binarySwitchGeneration
       || (command.startedAtMs !== undefined && pending.startedMs !== command.startedAtMs)) return;
     this.backing[deviceId] = { ...pending, dispatchState: 'accepted' };
+    this.refusedStopsByDevice.delete(deviceId);
     this.lifecycle?.onDispatchAccepted?.({
       deviceId,
       desired: command.desired,
@@ -210,6 +237,7 @@ export class PendingBinaryCommandStore {
       || (command.startedAtMs !== undefined && (pending?.startedMs !== command.startedAtMs
         || pending.desired !== command.desired))) return;
     this.recordLastResortOffSettled(deviceId, pending);
+    this.recordRefusedStop(deviceId, command);
     this.lifecycle?.onDispatchFailed?.({
       ...command,
       deviceId,
@@ -560,6 +588,7 @@ export function syncPendingBinaryCommands(
   store.reconcileLastResortOwnership(liveById);
   const nowMs = Date.now();
   store.reconcileConfirmedTurnOns(liveById);
+  store.reconcileRefusedStops(liveById);
   let changed = false;
 
   for (const [deviceId, pending] of store.entries()) {

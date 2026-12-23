@@ -44,8 +44,7 @@ function projectControlledAxes(
 ): PlannedDeviceCommands {
   const target = planDevice.targetCommand;
   const installation = planDevice.controlAdapter?.chargingInstallation;
-  const binary = currentOnly ? undefined : resolveDeviceBinaryIntent(planDevice, ordinaryStartsHeld);
-  const release = buildPlannedReleaseCommand(planDevice, planMeta, ordinaryStartsHeld);
+  const { binary, release } = resolveSwitchCommands(planDevice, planMeta, ordinaryStartsHeld, currentOnly);
   const step = installation && installation.mainId !== planDevice.id
     ? undefined : buildPlannedSteppedCommand(planDevice, ordinaryStartsHeld);
   const steppedLoad = installation && step ? installationStepOnly(step) : step;
@@ -64,12 +63,24 @@ function projectControlledAxes(
     ...(planDevice.temperatureGoalControl ? { temperatureGoalControl: planDevice.temperatureGoalControl } : {}),
     ...buildDeviceLimitAttribution(planDevice, planMeta),
     ...(target ? { target } : {}),
-    ...(binary ? { binary } : {}),
-    ...(release ? { release } : {}),
+    ...(binary && { binary }),
+    ...(release && { release }),
     ...(steppedLoad ? { steppedLoad } : {}),
     ...(targetPowerClaim ? { targetPowerClaim } : {}),
   };
   return commands;
+}
+
+function resolveSwitchCommands(
+  device: PlanDevice, planMeta: PlanMeta, ordinaryStartsHeld: boolean, currentOnly: boolean,
+): { binary?: PlannedBinaryCommand; release?: PlannedReleaseCommand } {
+  // A smart task's release waits out a refused stop like any other stop. The
+  // switch gets no other command meanwhile: an uncontrolled device's own is a turn-on.
+  if (device.deferredReleaseIntent?.kind === 'binary_release' && isWaitingAfterRefusal(device)) return {};
+  return {
+    binary: currentOnly ? undefined : resolveDeviceBinaryIntent(device, ordinaryStartsHeld),
+    release: buildPlannedReleaseCommand(device, planMeta, ordinaryStartsHeld),
+  };
 }
 
 function resolveDeviceBinaryIntent(device: PlanDevice, ordinaryStartsHeld: boolean): PlannedBinaryCommand | undefined {
@@ -365,7 +376,8 @@ function qualifyStableOperations(device: PlanDevice, commands: PlannedDeviceComm
 function hasStableBinaryRelease(device: PlanDevice): boolean {
   const release = device.deferredReleaseIntent?.kind;
   return (release === 'binary_restore' && isBinaryPlanDevice(device) && !device.currentOn && isCommandableNow(device))
-    || (release === 'binary_release' && (!isBinaryPlanDevice(device) || device.currentOn));
+    || (release === 'binary_release' && !isWaitingAfterRefusal(device)
+      && (!isBinaryPlanDevice(device) || device.currentOn));
 }
 
 function qualifyStableStepOperations(

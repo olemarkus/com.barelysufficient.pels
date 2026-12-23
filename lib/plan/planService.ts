@@ -156,8 +156,8 @@ const describeOverviewDecision = (
       steppedStepUpHold: device.steppedStepUpHold === true,
       desiredStepId: state.desiredStepId, observedStepId: state.observedStepId,
       binaryProgress: state.binaryProgress, stepProgress: state.stepProgress, targetProgress: state.targetProgress,
-      stepCommandUnanswered: state.stepCommandUnanswered,
-      targetCommandFailing: state.targetCommandFailing, stepCommandRejected: state.stepCommandRejected,
+      stepCommandUnanswered: state.stepCommandUnanswered, stepCommandRejected: state.stepCommandRejected,
+      targetCommandFailing: state.targetCommandFailing, stopCommandRefused: state.stopCommandRefused,
     };
   };
 };
