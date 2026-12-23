@@ -196,6 +196,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       getAssociatedCar: () => undefined,
       isWaitingForCarAssociation: () => false,
       isCarNotTakingPower: () => false,
+      evOfferResponse: { drawsBelowOffer: () => false, followsOffer: () => false },
       chargerHandoffs: { read: () => undefined },
       readChargerConnectedAtMs: () => undefined,
       readStateOfChargeSessionHigh: () => undefined,

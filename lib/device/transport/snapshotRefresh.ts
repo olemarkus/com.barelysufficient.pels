@@ -647,6 +647,8 @@ export class SnapshotRefreshService {
         fetchSource,
         snapshot,
     );
+    // Before any plan is built on this read: the plan may raise the offer at once.
+    this.observationProducers.evOfferResponse.observe(Date.now());
     recordSnapshotRefreshObservations({
         state: this.observationBridge.state.getObservationState(),
         snapshot,

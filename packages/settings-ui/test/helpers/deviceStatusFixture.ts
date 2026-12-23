@@ -36,6 +36,7 @@ export function uiDeviceFixture(raw: Record<string, unknown> | CardFixture = {},
     carIdentificationState,
     hasSelectedCars: device.hasSelectedCars ?? carIdentificationState !== 'not_waiting',
     carNotTakingPower: false,
+    carDrawingBelowOffer: false,
     adapterUnavailableStatus: undefined, chargingInstallation: undefined,
     unusedBuiltInControl: 'none', targetPowerControlRefused: false,
     // A card fixture that is Manual reads Power-limit control off.

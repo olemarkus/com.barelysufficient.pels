@@ -48,6 +48,8 @@ export type DeviceStatusInput = DeviceOverviewSnapshot & {
   hasSelectedCars: boolean;
   /** The charger was started and its car has taken no power since. */
   carNotTakingPower: boolean;
+  /** The car charges on clearly less than its charger offers. */
+  carDrawingBelowOffer: boolean;
   execution: DeviceExecutionState;
   starvation?: SettingsUiPlanDeviceStarvation;
   idleClassification?: IdleClassification;
