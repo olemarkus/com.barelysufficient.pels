@@ -267,14 +267,16 @@ test('a KEBA P30 reads its switch from onoff, its plug state from the status boo
   expect(getDeviceAdapter(p40).currentBindings(p40)).toEqual([]);
 });
 
-test('a WARP charger reads its switch from the charging state and its current from the shown limit', () => {
+test.each([
+  'com.andresensoft.warp', 'com.glumpf.warp',
+])('a WARP charger (%s) reads its switch from the charging state and its current from the shown limit', (appId) => {
   type Status = {
     evcharger_charging: boolean; evcharger_charging_state: string; warp_current_limit: number;
     warp_current_limit_pick: string; alarm_generic: boolean;
   };
   const charger = (status: Partial<Status>): HomeyDeviceLike => ({
     ...HOMEY_DEVICE_FIELDS, id: 'warp', name: 'WARP', class: 'evcharger',
-    driverId: 'homey:app:com.glumpf.warp:wallbox',
+    driverId: `homey:app:${appId}:wallbox`,
     capabilities: ['evcharger_charging', 'evcharger_charging_state', 'measure_power', 'warp_status',
       ...Object.keys(status).filter((id) => id.startsWith('warp_') || id === 'alarm_generic')],
     capabilitiesObj: Object.fromEntries(Object.entries(status)
@@ -349,7 +351,7 @@ test('a WARP charger reads its switch from the charging state and its current fr
   const shown = charger({ ...waiting, warp_current_limit: 16 });
   const binding = adapter.currentBindings(shown)[0]!;
   expect(binding).toMatchObject({ current: { kind: 'action_only' }, scope: { kind: 'charger' } });
-  expect(resolveChargingCurrentAction(binding, new Set(['homey:app:com.glumpf.warp:wb_set_current']), 10)?.args)
+  expect(resolveChargingCurrentAction(binding, new Set([`homey:app:${appId}:wb_set_current`]), 10)?.args)
     .toEqual({ device: { id: 'warp' }, current: 10 });
   // A charger that shows no limit has no current reading, so no built-in current control.
   expect(adapter.currentBindings(charger(waiting))).toEqual([]);

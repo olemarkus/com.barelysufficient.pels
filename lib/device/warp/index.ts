@@ -1,6 +1,7 @@
 /**
- * The WARP Charger app (`com.glumpf.warp`, `wallbox` driver, local HTTP) at
- * the SDK seam. See `notes/native-wiring/warp.md`.
+ * The WARP Charger app (`com.andresensoft.warp`, before that published as
+ * `com.glumpf.warp`; `wallbox` driver, local HTTP) at the SDK seam. A home can
+ * run either. See `notes/native-wiring/warp.md`.
  *
  * A write to the app's `evcharger_charging` starts or stops charging, and the
  * app publishes the switch as on only while current flows, which a released
@@ -21,19 +22,22 @@ import type { DeviceAdapter, DeviceEvOverlay, SwitchWrite } from '../deviceAdapt
 import { whileBuiltInControlEnabled } from '../deviceAdapter';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
 import type { CapabilityValue, HomeyDeviceLike } from '../../utils/types';
+import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import {
   cardOnlyCurrentBinding, readChargerCurrentA, withInstallationCurrentReading, withInstallationCurrentReport,
   type ChargerCurrentCard,
 } from '../switchedChargerReadings';
 
-const DRIVER_IDS = new Set(['homey:app:com.glumpf.warp:wallbox', 'com.glumpf.warp:wallbox']);
+/** The app under its present and its former id. */
+const APPS = ['com.andresensoft.warp', 'com.glumpf.warp'].map((appId) => ({
+  appUri: `homey:app:${appId}`, matches: deviceOfAppDriver(appId, 'wallbox'),
+}));
 const STATE_CAPABILITY = 'evcharger_charging_state';
 /** The external current limit, in amps: as a number, or as the picker's string. */
 const LIMIT_CAPABILITIES = ['warp_current_limit', 'warp_current_limit_pick'] as const;
 const ALARM_CAPABILITY = 'alarm_generic';
-const CURRENT_CARD: ChargerCurrentCard = {
-  appUri: 'homey:app:com.glumpf.warp',
+const CURRENT_CARD: Omit<ChargerCurrentCard, 'appUri'> = {
   actionId: 'wb_set_current',
   currentArguments: (currentA) => ({ current: currentA }),
 };
@@ -47,8 +51,12 @@ function isRunning(state: string, alarm: unknown): boolean {
   return state === 'plugged_in_charging' || (state === 'plugged_in' && alarm !== true);
 }
 
+function warpAppOf(device: HomeyDeviceLike): (typeof APPS)[number] | undefined {
+  return APPS.find(({ matches }) => matches(device));
+}
+
 function isWarpCharger(device: HomeyDeviceLike): boolean {
-  return DRIVER_IDS.has(device.driverId.trim().toLowerCase());
+  return warpAppOf(device) !== undefined;
 }
 
 function isLimitCapability(capabilityId: string): boolean {
@@ -142,7 +150,9 @@ export const warpAdapter: DeviceAdapter = {
       ? { ...plain, readBackAsWritten: false } : plain;
   },
   recoverSwitchWrite: (snapshot, _raw, request) => warpAdapter.switchWrite(snapshot, request),
-  currentBindings: (device) => isWarpCharger(device)
-    && LIMIT_CAPABILITIES.some((id) => device.capabilities.includes(id))
-    ? [cardOnlyCurrentBinding(device.id, CURRENT_CARD)] : [],
+  currentBindings: (device) => {
+    const app = warpAppOf(device);
+    return app !== undefined && LIMIT_CAPABILITIES.some((id) => device.capabilities.includes(id))
+      ? [cardOnlyCurrentBinding(device.id, { ...CURRENT_CARD, appUri: app.appUri })] : [];
+  },
 };

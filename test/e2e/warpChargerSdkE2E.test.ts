@@ -11,14 +11,14 @@ import { stubHttpRequest } from '../helpers/httpRequestStub';
 
 const ID = 'warp';
 const pathFor = (capability: string) => `manager/devices/device/${ID}/capability/${capability}`;
-const SET_CURRENT_CARD = 'homey:app:com.glumpf.warp:wb_set_current';
+const APP_IDS = ['com.andresensoft.warp', 'com.glumpf.warp'];
 const MAX_CURRENT_A = 32;
 
 type LoggedEvent = { event?: unknown };
 type Car = 'drawing' | 'full';
 
 /**
- * The WARP Charger app (`com.glumpf.warp` 1.1.0), as the app behaves:
+ * The WARP Charger app (`com.andresensoft.warp` 2.0.2, `com.glumpf.warp` 1.1.0), as the app behaves:
  * - `evcharger_charging` starts or stops charging; the app card
  *   `wb_set_current` sets the charger's external current limit (6-32 A).
  * - Its 5 s poll publishes `evcharger_charging_state` (`plugged_in_charging`,
@@ -26,7 +26,8 @@ type Car = 'drawing' | 'full';
  *   stopped session), `evcharger_charging` as current flowing, and the
  *   external limit on `warp_current_limit`.
  */
-function simulateWarp(charger: MockDevice, initialA: number, initialCar: Car) {
+function simulateWarp(charger: MockDevice, appId: string, initialA: number, initialCar: Car) {
+  const setCurrentCard = `homey:app:${appId}:wb_set_current`;
   let car = initialCar;
   let backgroundW = 1000;
   let maxA = initialA;
@@ -57,7 +58,7 @@ function simulateWarp(charger: MockDevice, initialA: number, initialCar: Car) {
     json: async () => body,
   });
   const fetch = vi.fn(async (url: unknown, options?: { method?: string; body?: string }) => {
-    if (options?.method === 'POST' && String(url).includes(encodeURIComponent(SET_CURRENT_CARD))) {
+    if (options?.method === 'POST' && String(url).includes(encodeURIComponent(setCurrentCard))) {
       const { args } = JSON.parse(options.body ?? '{}') as { args: { current: number; device: { id: string } } };
       if (args.device.id !== ID || args.current < 6 || args.current > MAX_CURRENT_A) throw new Error('bad action');
       currentActions.push(args.current);
@@ -73,7 +74,7 @@ function simulateWarp(charger: MockDevice, initialA: number, initialCar: Car) {
       items: [{ type: 'cumulative', id: 'meter-main', values: { W: backgroundW + chargingW() } }],
     };
     if (path === 'manager/flow/flow/' || path === 'manager/flow/advancedflow/') return {};
-    if (path === 'manager/flow/flowcardaction') return [{ id: SET_CURRENT_CARD }];
+    if (path === 'manager/flow/flowcardaction') return [{ id: setCurrentCard }];
     return originalGet(path);
   });
   return {
@@ -88,12 +89,12 @@ function simulateWarp(charger: MockDevice, initialA: number, initialCar: Car) {
   };
 }
 
-async function buildWarp(currentA: number, car: Car): Promise<MockDevice> {
+async function buildWarp(appId: string, currentA: number, car: Car): Promise<MockDevice> {
   const device = new MockDevice(ID, 'WARP3 Charger', [
     'evcharger_charging', 'evcharger_charging_state', 'measure_power', 'meter_power', 'warp_status',
     'warp_current_limit', 'warp_charge_time', 'alarm_generic',
   ], 'evcharger');
-  device.setDriverIdentity({ ownerUri: 'homey:app:com.glumpf.warp', driverId: 'homey:app:com.glumpf.warp:wallbox' });
+  device.setDriverIdentity({ ownerUri: `homey:app:${appId}`, driverId: `homey:app:${appId}:wallbox` });
   device.setCapabilityMetadata('warp_current_limit', { setable: true, min: 6, max: 32, units: 'A' });
   const charging = car === 'drawing';
   await device.setCapabilityValue('evcharger_charging', charging);
@@ -128,7 +129,7 @@ function recordingLog(events: LoggedEvent[], log: (...args: unknown[]) => void):
   };
 }
 
-describe('WARP Charger (com.glumpf.warp) at the SDK boundary', () => {
+describe.each(APP_IDS)('WARP Charger (%s) at the SDK boundary', (appId) => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: [
       'Date', 'performance', 'setTimeout', 'setInterval', 'setImmediate',
@@ -148,8 +149,8 @@ describe('WARP Charger (com.glumpf.warp) at the SDK boundary', () => {
   });
 
   it('stops under pressure, and confirms a start for a full car that only waits', async () => {
-    const charger = await buildWarp(16, 'drawing');
-    const simulation = simulateWarp(charger, 16, 'drawing');
+    const charger = await buildWarp(appId, 16, 'drawing');
+    const simulation = simulateWarp(charger, appId, 16, 'drawing');
     configureRuntime(1000 + 17 * 230);
     mockHomeyInstance.settings.set('overshoot_behaviors', { [ID]: { action: 'turn_off' } });
     simulation.setBackground(1000 + 18 * 230);
@@ -171,8 +172,8 @@ describe('WARP Charger (com.glumpf.warp) at the SDK boundary', () => {
   });
 
   it('lowers the current through the wb_set_current card and reads it back from warp_current_limit', async () => {
-    const charger = await buildWarp(32, 'drawing');
-    const simulation = simulateWarp(charger, 32, 'drawing');
+    const charger = await buildWarp(appId, 32, 'drawing');
+    const simulation = simulateWarp(charger, appId, 32, 'drawing');
     configureRuntime(1000 + 20.5 * 230);
     mockHomeyInstance.settings.set('overshoot_behaviors', { [ID]: { action: 'set_step' } });
     mockHomeyInstance.settings.set(DEVICE_TARGET_POWER_CONFIGS, { [ID]: { enabled: true, preset: 'ev_charger_1_phase' } });
