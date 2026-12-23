@@ -1063,5 +1063,8 @@
   },
   "3.61.1": {
     "en": "A car that has reached its charge level now stays there: the charger starts again only after the level drops more than 3 percentage points, instead of restarting for every point a parked car loses. A device that switches itself off right after PELS turns it on is now tried again after 5, 10, then every 15 minutes, and its card says so. PELS also waits longer between attempts when something keeps changing a heater's temperature back.\n\nA scheduled Smart task now uses exactly the extra permissions set in its schedule. With Norgespris, prices near the monthly limit stay steady through the hour, and the Overview and the Available power widget now always agree on whether you are heading over your peak demand target."
+  },
+  "3.61.2": {
+    "en": "A Smart task or mode preparation that has started heating a room now keeps it warm until the ready-by time, pausing only when a later planned period is clearly cheaper. In between, the heater uses only power that is free, and the task page says so. A charging Smart task that has reached its target now stays done until the car's level drops more than 3 percentage points, and a car that draws less than the lowest current is offered the next level when there is spare power.\n\nA device that goes off again after PELS turned it on is now always tried again after 5, 10, then every 15 minutes, and one that switches itself off within 30 seconds no longer triggers \"Leave off until turned on again\". Norwegian grid prices now follow public holidays, and with Norgespris every price view agrees near the monthly limit."
   }
 }
