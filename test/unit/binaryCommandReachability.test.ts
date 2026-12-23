@@ -405,6 +405,23 @@ describe('binary command reachability', () => {
     vi.useRealTimers();
   });
 
+  it('counts the reverted back-off from the OFF, not from the sweep that noticed it', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability, scheduleRebuild } = buildReachability();
+    // The settle sweep notices the OFF 25 seconds after the device reported it.
+    vi.setSystemTime(25_000);
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: 0 });
+    expect(scheduleRebuild).toHaveBeenLastCalledWith('heater', 5 * 60_000);
+    vi.setSystemTime(5 * 60_000 - 1);
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+      .toEqual({ commandableNow: false, reason: 'binary_command_reverted' });
+    vi.setSystemTime(5 * 60_000);
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+      .toEqual({ commandableNow: true, reason: 'none' });
+    vi.useRealTimers();
+  });
+
   it('keeps a refused stop backed off when a charger is plugged in again', () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);
