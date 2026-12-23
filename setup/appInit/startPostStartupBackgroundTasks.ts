@@ -19,6 +19,9 @@ export { startExportPriceMarketDefault } from '../exportPriceMarketDefault';
 export { markSetupMessagePending } from '../../lib/diagnostics/setupMessagePrompt';
 
 const NATIVE_WIRING_REQUERY_INTERVAL_MS = 30 * 60 * 1000;
+// The price, solar and device timers also count from boot, in multiples of five
+// minutes. Starting this one off that grid keeps the Flow read out of their burst.
+const NATIVE_WIRING_REQUERY_OFFSET_MS = 3 * 60 * 1000;
 
 /**
  * The background work that starts once ordered startup has finished. The
@@ -109,8 +112,9 @@ export const startPostStartupBackgroundTasks = (
     ),
   );
   ctx.builtInControlFlowConflicts.runBackgroundScan('startup');
-  timers.registerInterval('nativeWiringRequery', setInterval(
-    () => ctx.builtInControlFlowConflicts.runBackgroundScan('scheduled'),
-    NATIVE_WIRING_REQUERY_INTERVAL_MS,
-  ));
+  const requery = (): void => ctx.builtInControlFlowConflicts.runBackgroundScan('scheduled');
+  timers.registerTimeout('nativeWiringRequery', setTimeout(() => {
+    timers.registerInterval('nativeWiringRequery', setInterval(requery, NATIVE_WIRING_REQUERY_INTERVAL_MS));
+    requery();
+  }, NATIVE_WIRING_REQUERY_INTERVAL_MS + NATIVE_WIRING_REQUERY_OFFSET_MS));
 };

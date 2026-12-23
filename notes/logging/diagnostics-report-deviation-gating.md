@@ -87,9 +87,9 @@ state). Dedupe maps prune via `shouldEmitOnChange` (160 MB RSS ceiling).
    `homey_energy_poll` was removed because it repeated the same watts without meter
    identity. Sample ingestion still runs on every poll.
 
-4. **Heap maintenance** (`lib/diagnostics/resourceWarnings.ts`). Scheduled
-   `heap_pages_reclaimed` events use the `perf` debug topic. Warning-triggered reclaims
-   remain at info, and resource warnings and unavailable-collector warnings keep their
+4. **Heap maintenance** (`lib/diagnostics/resourceWarnings.ts`). Only a
+   memory warning triggers a reclaim, and its `heap_pages_reclaimed` event is at info.
+   Resource warnings and unavailable-collector warnings keep their
    existing severity. `app_memory_footprint` stays at info every 30 minutes and after a
    memory warning (at most once per 30 s): it carries Homey's own reading of the app's
    RSS, shared pages and swap (`lib/diagnostics/appMemoryFootprint.ts`), which the app
