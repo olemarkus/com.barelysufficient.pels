@@ -8,7 +8,7 @@ import {
   type DeferredObjectivePolicyHorizonInputs,
   type PriceHorizonEntry,
 } from '../../lib/objectives/deferredObjectives/policyHorizon';
-import { buildDeadlineAwarePolicyHorizon } from '../../lib/objectives/deferredObjectives/frozenDiagnostic';
+import { buildTaskAllocationPolicyHorizon } from '../../lib/objectives/deferredObjectives/frozenDiagnostic';
 import type { DailyBudgetDayPayload, DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { partialDouble } from '../helpers/partialDouble';
@@ -49,7 +49,7 @@ describe('policy horizon availability without allocation buckets', () => {
   it.each([true, false])('preserves expired-deadline precedence with prices enabled=%s', (enabled) => {
     const source = { ...inputs(), deadlineAtMs: NOW, priceOptimizationEnabled: enabled };
     expect(resolveDeadlineAwarePolicyHorizonReason(source)).toBeNull();
-    expect(buildDeadlineAwarePolicyHorizon(source)).toEqual({ buckets: [], horizonBucketCount: 0, reasonCode: null });
+    expect(buildTaskAllocationPolicyHorizon(source)).toEqual({ buckets: [], horizonBucketCount: 0, reasonCode: null });
     expect(countDeferredObjectivePolicyHorizonBuckets(source)).toBe(0);
   });
 

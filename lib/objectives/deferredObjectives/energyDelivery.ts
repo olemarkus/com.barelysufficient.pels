@@ -103,8 +103,8 @@ export class EnergyTaskDeliveryTracker {
   constructor(
     private readonly store: EnergyDeliveryStore,
     coversDrawSince: DrawCoverageReader,
-    allowsMeteredDraw?: () => boolean,
-    private readonly deliveryStore?: TaskDeliveryStore,
+    allowsMeteredDraw: () => boolean,
+    private readonly deliveryStore: TaskDeliveryStore,
   ) {
     this.deliveryEvidence = new TaskDeliveryTracker(() => this.loadIfNeeded());
     this.deviceDelivery = new DeviceDelivery(coversDrawSince, allowsMeteredDraw);
@@ -216,7 +216,7 @@ export class EnergyTaskDeliveryTracker {
     if (!this.loaded) return false;
     try {
       if (this.dirty) this.store.write([...this.runs.values()]);
-      if (this.deliveryStore) this.deliveryStore.write(this.deliveryEvidence.snapshot());
+      this.deliveryStore.write(this.deliveryEvidence.snapshot());
       this.deliveryEvidence.acknowledgeCheckpoint();
       this.dirty = false;
       this.runsChanged = false;
@@ -240,7 +240,7 @@ export class EnergyTaskDeliveryTracker {
     let stored: EnergyDeliveryRun[];
     try {
       stored = this.store.read();
-      this.deliveryEvidence.restore(this.deliveryStore?.read() ?? []);
+      this.deliveryEvidence.restore(this.deliveryStore.read());
     } catch (error) {
       if (!this.loadFailureLogged) {
         logger.warn({ event: 'energy_task_delivery_load_unavailable', err: normalizeError(error) });

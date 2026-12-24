@@ -29,6 +29,8 @@ import {
   createMemoryEnergyDeliveryStore,
   noDeviceExclusion,
   noStallEvidence,
+  inertTaskDeliveryStore,
+  noMeteredDraw,
 } from '../helpers/deferredObjectiveWiringFixtures';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -140,7 +142,7 @@ const runScenario = (tankFullAfterKWh: number, meterOnlyHourOfDay: number | null
     },
   });
   let liveReading = true;
-  const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), () => liveReading);
+  const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), () => liveReading, noMeteredDraw, inertTaskDeliveryStore);
   const turns = new TaskPlanningTurns();
   const recorder = new DeferredObjectiveActivePlanRecorder({ load: () => null, save: () => true });
   const byHour = new Map<number, HourOutcome>();

@@ -13,6 +13,7 @@ import {
 } from './priorityAllocation';
 import { isTaskSatisfied } from './taskCompletion';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
+import { taskPermissionsForObjective } from './taskEvaluationProducer';
 import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
 import type { TaskReservationReader } from './taskDeliveryState';
 import type { TaskAllocationMode } from './taskPlanningTurns';
@@ -148,5 +149,5 @@ export const preserveOtherTaskBookings = (
     )
     && resolveEnergyIdlePlanning(task, snapshot, read, false) !== 'available_power')
   .flatMap((task) => reserveCommittedTask(
-    task, snapshot.powerLimits, snapshot.nowMs, task.objective.rescue?.exemptFromBudget === 'always',
+    task, snapshot.powerLimits, snapshot.nowMs, taskPermissionsForObjective(task.objective).budgetExempt,
   ));

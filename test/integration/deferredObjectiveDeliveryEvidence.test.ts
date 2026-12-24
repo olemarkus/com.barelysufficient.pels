@@ -143,7 +143,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
     },
   };
   const restart = () => {
-    energy = new EnergyTaskDeliveryTracker(energyStore, () => true, undefined, {
+    energy = new EnergyTaskDeliveryTracker(energyStore, () => true, () => false, {
       read: () => persistedEvidence,
       write: (states) => { persistedEvidence = states; },
     });
@@ -226,7 +226,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
         active.observe(diagnostics, nowMs);
       },
       deferredObjectiveHoursRemainingBus: createDeferredObjectiveHoursRemainingBus(),
-      deferredObjectiveHoursRemainingTracker: createDeferredObjectiveHoursRemainingTracker(),
+      deferredObjectiveHoursRemainingTracker: createDeferredObjectiveHoursRemainingTracker({ load: () => undefined, save: () => {} }),
     });
   };
   restart();

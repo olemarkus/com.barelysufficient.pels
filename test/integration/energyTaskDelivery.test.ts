@@ -4,7 +4,9 @@ import type {
   DeferredObjectiveSettingsEntry,
   DeferredObjectiveRoster,
 } from '../../packages/contracts/src/deferredObjectiveSettings';
-import { createMemoryEnergyDeliveryStore, everyReadingLive } from '../helpers/deferredObjectiveWiringFixtures';
+import {
+  createMemoryEnergyDeliveryStore, everyReadingLive, inertTaskDeliveryStore, noMeteredDraw,
+} from '../helpers/deferredObjectiveWiringFixtures';
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -41,7 +43,7 @@ const tickEach = (
 
 describe('EnergyTaskDeliveryTracker', () => {
   it('books the draw each tick saw over the time until the next tick', () => {
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
 
     tracker.observe([heater(2)], settings, START_MS);
@@ -58,7 +60,7 @@ describe('EnergyTaskDeliveryTracker', () => {
 
   it('counts an unchanged 1 kW draw and skips a gap between lifecycle ticks', () => {
     let coveredSince = START_MS;
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), (_id, since) => coveredSince <= since);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), (_id, since) => coveredSince <= since, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
     const tick = (minute: number) => tracker.observe([heater(1)], settings, START_MS + minute * MIN_MS);
     tick(0);
@@ -73,7 +75,7 @@ describe('EnergyTaskDeliveryTracker', () => {
 
   it('clips one device span to two independently credited goals with the same deadline', () => {
     const store = createMemoryEnergyDeliveryStore();
-    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const laterStart = START_MS + HOUR_MS;
     const goals = [
       { deviceId: 'heater', deadlineAtMs: DEADLINE_MS, goalId: 'early', startedAtMs: START_MS },
@@ -86,7 +88,7 @@ describe('EnergyTaskDeliveryTracker', () => {
     expect(store.rows().map(({ goalId, deliveredKWh }) => ({ goalId, deliveredKWh }))).toEqual([
       { goalId: 'early', deliveredKWh: 4 }, { goalId: 'late', deliveredKWh: 2 },
     ]);
-    const restarted = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const restarted = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     expect(restarted.getDeliveredKWh('heater', DEADLINE_MS, { id: 'early', startsAtMs: START_MS })).toBe(4);
     expect(restarted.getDeliveredKWh('heater', DEADLINE_MS, { id: 'late', startsAtMs: laterStart })).toBe(2);
     expect(restarted.getDeliveredKWh('heater', DEADLINE_MS, { id: 'new', startsAtMs: span.endsAtMs })).toBe(0);
@@ -96,20 +98,20 @@ describe('EnergyTaskDeliveryTracker', () => {
     const store = createMemoryEnergyDeliveryStore([
       { deviceId: 'heater', deadlineAtMs: DEADLINE_MS, startedAtMs: START_MS, deliveredKWh: 2 },
     ]);
-    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const goalIdentity = { version: 1, id: 'existing', startsAtMs: START_MS, revision: 1 } as const;
     const revised = { ...energyTask({ targetEnergyKWh: 20 }), goalIdentity: { ...goalIdentity, revision: 2 } };
     tracker.observe([heater(1)], settingsWith({ heater: revised }), START_MS + HOUR_MS);
     expect(store.rows()).toMatchObject([
       { deviceId: 'heater', deadlineAtMs: DEADLINE_MS, startedAtMs: START_MS, deliveredKWh: 2, goalId: 'existing' },
     ]);
-    const restarted = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const restarted = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     restarted.observe([heater(1)], settingsWith({ heater: revised }), START_MS + 2 * HOUR_MS);
     expect(restarted.getDeliveredKWh('heater', DEADLINE_MS, revised.goalIdentity)).toBe(2);
   });
 
   it('credits a report closing between ticks only once when its goal continues', () => {
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const objective = energyTask();
     const settings = settingsWith({ heater: objective });
     tracker.observe([heater(2)], settings, START_MS);
@@ -123,12 +125,12 @@ describe('EnergyTaskDeliveryTracker', () => {
   });
 
   it('reports nothing delivered for a task it has not opened a run for', () => {
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBe(0);
   });
 
   it('keeps what was delivered when the owner changes the target for the same deadline', () => {
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     tickEach(tracker, settingsWith({ heater: energyTask({ targetEnergyKWh: 16 }) }), heater(2), START_MS, START_MS + HOUR_MS);
     tickEach(
       tracker,
@@ -142,7 +144,7 @@ describe('EnergyTaskDeliveryTracker', () => {
 
   it('starts a new count for a new deadline and forgets the old run', () => {
     const store = createMemoryEnergyDeliveryStore();
-    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     tickEach(tracker, settingsWith({ heater: energyTask() }), heater(2), START_MS, START_MS + HOUR_MS);
 
     const nextDeadline = DEADLINE_MS + 24 * HOUR_MS;
@@ -157,14 +159,14 @@ describe('EnergyTaskDeliveryTracker', () => {
   });
 
   it('books nothing past the deadline', () => {
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
     tickEach(tracker, settings, heater(2), DEADLINE_MS - 30 * MIN_MS, DEADLINE_MS + 30 * MIN_MS);
     expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBeCloseTo(1);
   });
 
   it('counts only energy tasks, and only enabled ones', () => {
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({
       heater: energyTask({ enabled: false }),
       boiler: {
@@ -180,7 +182,7 @@ describe('EnergyTaskDeliveryTracker', () => {
   });
 
   it('books a departing device only up to the tick it went missing, and re-anchors on return', () => {
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
     tracker.observe([heater(2)], settings, START_MS);
     // Missing from the roster (no power reading): the minute up to that tick is
@@ -192,7 +194,7 @@ describe('EnergyTaskDeliveryTracker', () => {
 
   it('books nothing from a reading that is not a live measurement, and re-anchors on the next live one', () => {
     let live = true;
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), () => live);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), () => live, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
     tracker.observe([heater(2)], settings, START_MS);
     // The relay's own reading went away and the power figure is now a rate
@@ -207,7 +209,7 @@ describe('EnergyTaskDeliveryTracker', () => {
 
   it('keeps a run whose task is missing from one roster read, and resumes counting it', () => {
     const store = createMemoryEnergyDeliveryStore();
-    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
     tickEach(tracker, settings, heater(2), START_MS, START_MS + HOUR_MS + MIN_MS);
     expect(tracker.getDeliveredKWh('heater', DEADLINE_MS)).toBeCloseTo(2);
@@ -223,7 +225,7 @@ describe('EnergyTaskDeliveryTracker', () => {
   });
 
   it('bridges a gap between ticks with the level seen before it, however long', () => {
-    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
     tracker.observe([heater(2)], settings, START_MS);
     // A stalled clock: the next tick lands two hours later. A watt reading holds
@@ -234,12 +236,12 @@ describe('EnergyTaskDeliveryTracker', () => {
 
   it('carries a run across a restart without booking the downtime', () => {
     const store = createMemoryEnergyDeliveryStore();
-    const first = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const first = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
     tickEach(first, settings, heater(2), START_MS, START_MS + HOUR_MS + MIN_MS);
     first.flushIfDirty();
 
-    const second = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const second = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     // Down for two hours; the first tick back re-anchors.
     tickEach(second, settings, heater(2), START_MS + 3 * HOUR_MS, START_MS + 4 * HOUR_MS + MIN_MS);
     expect(second.getDeliveredKWh('heater', DEADLINE_MS)).toBeCloseTo(4);
@@ -249,7 +251,7 @@ describe('EnergyTaskDeliveryTracker', () => {
     const store = createMemoryEnergyDeliveryStore([
       { deviceId: 'heater', deadlineAtMs: DEADLINE_MS, startedAtMs: START_MS, deliveredKWh: 5 },
     ]);
-    expect(new EnergyTaskDeliveryTracker(store, everyReadingLive).getDeliveredKWh('heater', DEADLINE_MS)).toBe(5);
+    expect(new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore).getDeliveredKWh('heater', DEADLINE_MS)).toBe(5);
   });
 
   it('writes when a run opens or closes, and otherwise at most every five minutes', () => {
@@ -262,7 +264,7 @@ describe('EnergyTaskDeliveryTracker', () => {
         backing.write(runs);
       },
     };
-    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
     tickEach(tracker, settings, heater(2), START_MS, START_MS + 20 * MIN_MS);
     // Opened at the first tick, then every five minutes of booking.
@@ -291,7 +293,7 @@ describe('EnergyTaskDeliveryTracker', () => {
         backing.write(runs);
       },
     };
-    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive);
+    const tracker = new EnergyTaskDeliveryTracker(store, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const settings = settingsWith({ heater: energyTask() });
 
     tickEach(tracker, settings, heater(2), START_MS, START_MS + HOUR_MS + MIN_MS);

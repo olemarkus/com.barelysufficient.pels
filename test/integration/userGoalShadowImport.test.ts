@@ -10,6 +10,7 @@ import type { ModePreparationChainLink } from '../../lib/ports/modePreparation';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import { writeEarlierPreparationChain } from '../helpers/modePreparationChainRows';
+import { inertTaskDeliveryStore, noMeteredDraw } from '../helpers/deferredObjectiveWiringFixtures';
 
 const NOW = Date.UTC(2026, 0, 1, 5);
 const HOUR_MS = 60 * 60 * 1000;
@@ -105,7 +106,7 @@ describe('user goal import', () => {
       creditedThroughMs: NOW - 1,
     }]);
 
-    const runningTracker = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true);
+    const runningTracker = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true, noMeteredDraw, inertTaskDeliveryStore);
     expect(runningTracker.getDeliveredKWh('heater', entry.deadlineAtMs)).toBe(6);
     expect(resolve()).toBe('canonical');
     const imported = store.read('heater');
@@ -116,7 +117,7 @@ describe('user goal import', () => {
       tracker.getDeliveredKWh('heater', entry.deadlineAtMs, goal.goalIdentity)
     );
     expect(readEnergy(runningTracker)).toBe(6);
-    expect(readEnergy(new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true))).toBe(6);
+    expect(readEnergy(new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true, noMeteredDraw, inertTaskDeliveryStore))).toBe(6);
 
     const roster = { objectivesByDeviceId: { heater: goal } };
     runningTracker.observe([], roster, NOW);
@@ -124,7 +125,7 @@ describe('user goal import', () => {
       deviceId: 'heater', deadlineAtMs: entry.deadlineAtMs, deliveredKWh: 6,
       goalId: goal.goalIdentity?.id, startedAtMs: NOW, creditedThroughMs: NOW,
     }]);
-    const restarted = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true);
+    const restarted = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true, noMeteredDraw, inertTaskDeliveryStore);
     restarted.observe([], roster, NOW + HOUR_MS);
     expect(readEnergy(restarted)).toBe(6);
   });
@@ -140,7 +141,7 @@ describe('user goal import', () => {
       deviceId: 'heater', deadlineAtMs: entry.deadlineAtMs, startedAtMs: NOW - 2 * HOUR_MS, deliveredKWh: 6,
     }]);
 
-    const tracker = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true);
+    const tracker = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true, noMeteredDraw, inertTaskDeliveryStore);
     tracker.deviceDelivery.observe([{ id: 'heater', currentDrawKw: 2 }], NOW - HOUR_MS);
     expect(resolve()).toBe('canonical');
     const imported = store.read('heater');
@@ -170,7 +171,7 @@ describe('user goal import', () => {
     const imported = store.read('heater');
     if (imported.kind !== 'present') throw Error('Expected the imported goal');
     expect(imported.value.entry.goalIdentity?.legacyEnergyCredit).toEqual({ kind: 'start_fresh' });
-    const tracker = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true);
+    const tracker = new EnergyTaskDeliveryTracker(createEnergyDeliveryStore(db), () => true, noMeteredDraw, inertTaskDeliveryStore);
     expect(tracker.getDeliveredKWh('heater', entry.deadlineAtMs, imported.value.entry.goalIdentity)).toBe(0);
   });
 

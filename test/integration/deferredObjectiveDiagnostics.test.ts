@@ -1450,7 +1450,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
     }], activePlans, 0, undefined, limits);
     expect(task!.commitment.kind).toBe('waiting');
-    const [reservation] = buildPriorityReservations(diagnostic!.evaluation, task!, limits, NOW_MS);
+    const [reservation] = buildPriorityReservations(diagnostic!.evaluation, task!, limits, NOW_MS, null);
     expect(reservation).toBeUndefined();
   });
 
@@ -1524,7 +1524,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const reserve = (reservationDevice: typeof device | undefined) => buildPriorityReservations(
       diagnostic!.evaluation,
       reservationTask('ev-1', objective, reservationDevice, activePlans.plansByDeviceId['ev-1']?.latest),
-      capacityOnlyPowerLimits(10), nowMs,
+      capacityOnlyPowerLimits(10), nowMs, null,
     ).flatMap((reservation) => reservation.energySegments);
     const minutes = (ms: number) => ms / (60 * 1000);
 
@@ -1937,7 +1937,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const [reservation] = buildPriorityReservations(
       diagnostic!.evaluation,
       reservationTask('ev-1', settings.objectivesByDeviceId['ev-1']!, buildDevice(), activePlans.plansByDeviceId['ev-1']?.latest),
-      capacityOnlyPowerLimits(TEST_PLANNING_CEILING_KW), NOW_MS,
+      capacityOnlyPowerLimits(TEST_PLANNING_CEILING_KW), NOW_MS, null,
     );
     expect(reservation?.plannedKWh).toBe(0.75);
   });
@@ -2559,12 +2559,12 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const [disabled] = buildDeferredObjectiveDiagnostics({ ...params, priceOptimizationEnabled: false });
 
     expect(enabled?.evaluation.completion.kind).toBe('target_reached');
-    expect(applyDeferredObjectiveAdmission([enabled!.evaluation]).get(enabled!.deviceId)).toMatchObject({
+    expect(applyDeferredObjectiveAdmission([enabled!.evaluation], []).get(enabled!.deviceId)).toMatchObject({
       kind: 'hold_charge_target', hold: { kind: 'target_reached', targetPercent: 60 },
     });
     expect(disabled?.evaluation.completion.kind).toBe('target_reached');
     expect(disabled && resolvedTrajectoryStatus(disabled)).toBe('satisfied');
-    expect(applyDeferredObjectiveAdmission([disabled!.evaluation]).get(disabled!.deviceId))
+    expect(applyDeferredObjectiveAdmission([disabled!.evaluation], []).get(disabled!.deviceId))
       .toEqual({ kind: 'inactive', budgetExempt: false });
   });
 
@@ -2893,7 +2893,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     // so from ever learning the rate. The task heats toward its own target on
     // free capacity, claiming nothing a plan would have to back.
     expect(diagnostic.evaluation.planning).toEqual({ kind: 'learning' });
-    expect(applyDeferredObjectiveAdmission([diagnostic.evaluation]).get('heater-1')).toEqual({
+    expect(applyDeferredObjectiveAdmission([diagnostic.evaluation], []).get('heater-1')).toEqual({
       kind: 'planned',
       budgetExempt: false,
       engageBoost: false,

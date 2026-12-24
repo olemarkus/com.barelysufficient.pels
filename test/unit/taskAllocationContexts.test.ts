@@ -5,7 +5,7 @@ import {
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { readStoredTaskAllocationContext } from '../../lib/objectives/deferredObjectives/storedTaskAllocationContext';
 import {
-  matchesTaskCapacityContext, sameTaskAllocationContext, taskCapacityContext,
+  matchesTaskCapacityContext, sameTaskAllocationContext, taskCapacityContext, taskPlanningPowerLimits,
 } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
 import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
@@ -13,6 +13,8 @@ import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { partialDouble } from '../helpers/partialDouble';
 
 const noPlans: DeferredObjectiveActivePlansV2 = { version: 2, plansByDeviceId: {} };
+// Limits with no capacity policy, as price-only control plans with.
+const noCapacity = taskPlanningPowerLimits(capacityOnlyPowerLimits(9), true);
 const tariff = {
   ...capacityOnlyPowerLimits(9),
   monthlyCapacityChoice: { startsAtMs: 1_800_000_000_000, endsAtMs: 1_810_000_000_000, limitKw: 7 },
@@ -24,7 +26,7 @@ const task: OrderedDeferredObjective = {
 };
 
 it('preserves empty allocation contexts', () => {
-  expect(withTaskAllocationContexts([], noPlans)).toEqual([]);
+  expect(withTaskAllocationContexts([], noPlans, 0, undefined, noCapacity)).toEqual([]);
 });
 
 it('hydrates each optional legacy slot to the exact current context', () => {
@@ -42,7 +44,7 @@ it('hydrates each optional legacy slot to the exact current context', () => {
             device: partialDouble<ObjectiveDeviceInput>({ id: task.deviceId, usableEvBatteryKWh: battery }),
           };
           const current = withTaskAllocationContexts([contextual], noPlans,
-            operating.length ? 2 : 0, 'price"', capacity.length ? tariff : undefined)[0]!.allocationContext;
+            operating.length ? 2 : 0, 'price"', capacity.length ? tariff : noCapacity)[0]!.allocationContext;
           const legacy = JSON.stringify([JSON.stringify([
             ...operating, ...capacity, [
               task.deviceId, task.priority, buildObjectiveSignatureForEntry(task.objective, 'increasing'),
@@ -71,7 +73,7 @@ it('retains the lower-priority identity of a revision that used spare room', () 
           revision, revisedAtMs: revision * 1_000, lowerPriorityContext,
         }),
       }),
-    } })[1]!.allocationContext
+    } }, 0, undefined, noCapacity)[1]!.allocationContext
   );
   expect(make(1).higherClaims).toEqual([[task.deviceId, 'held', 1, 1_000]]);
   expect(sameTaskAllocationContext(make(1), make(2, { revision: 1, revisedAtMs: 1_000 }))).toBe(true);

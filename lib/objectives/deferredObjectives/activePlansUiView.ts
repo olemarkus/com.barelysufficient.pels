@@ -94,7 +94,7 @@ export function assembleActivePlansUiView(
   history: Pick<DeferredObjectivePlanHistoryRecorder, 'getInProgressTrajectory'> | undefined,
   readDeliveredEnergy: DeliveredEnergyReader,
   hasTemperatureHold: (deviceId: string) => boolean,
-  snapshot: { simulation: boolean; devices: readonly DeviceSurfaces[] } = { simulation: false, devices: [] },
+  snapshot: { simulation: boolean; devices: readonly DeviceSurfaces[] },
 ): ResolvedDeferredObjectiveActivePlansV2 {
   const devices = new Map(snapshot.devices.map((device) => [device.id, device]));
   const plansByDeviceId = Object.fromEntries(reports.map(({ plan, run, identity, credit }) => {

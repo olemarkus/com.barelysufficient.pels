@@ -278,10 +278,10 @@ export type ContextualDeferredObjective = OrderedDeferredObjective & {
 export const withTaskAllocationContexts = (
   ordered: readonly OrderedDeferredObjective[],
   activePlans: RecordedDevicePlans,
-  operatingGeneration = 0, nativePriceRevision?: string, powerLimits?: ScheduledPowerLimits,
+  operatingGeneration: number | undefined, nativePriceRevision: string | undefined, powerLimits: ScheduledPowerLimits,
 ): ContextualDeferredObjective[] => {
   const operating = operatingGeneration ? [operatingGeneration, nativePriceRevision ?? null] as const : null;
-  const capacity = powerLimits ? taskCapacityContext(powerLimits) : null;
+  const capacity = taskCapacityContext(powerLimits);
   const roster = ordered.map(allocationRosterEntry);
   const claims = ordered.map(({ deviceId }): TaskAllocationRevisionClaim => {
     const plan = activePlans.plansByDeviceId[deviceId];
@@ -386,7 +386,7 @@ export const narrowPriorityReservations = (
   reservations: DeferredObjectivePriorityReservation[],
   device: ObjectiveDeviceInput | undefined,
   nowMs: number,
-  heatingPowerKw: number | null = null,
+  heatingPowerKw: number | null,
 ): DeferredObjectivePriorityReservation[] => {
   const bookingDevice = device && onBookingLadder(device);
   const steps = bookingDevice ? resolveObjectiveSteps(bookingDevice) : [];
@@ -469,7 +469,7 @@ export function reserveCommittedTask(
 
 export function buildPriorityReservations(
   evaluation: TaskEvaluation, task: ReservationTask, powerLimits: ScheduledPowerLimits, nowMs: number,
-  heatingPowerKw: number | null = null,
+  heatingPowerKw: number | null,
 ): DeferredObjectivePriorityReservation[] {
   if (isTaskSatisfied(evaluation.completion)) return [];
   const { planning, permissions } = evaluation;

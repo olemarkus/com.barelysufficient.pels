@@ -27,8 +27,8 @@ export type DeferredObjectiveHoursRemainingTracker = {
 };
 
 export type DeferredObjectiveHoursRemainingTrackerDeps = {
-  load?: () => unknown;
-  save?: (latch: PersistedHoursRemainingLatch) => void;
+  load: () => unknown;
+  save: (latch: PersistedHoursRemainingLatch) => void;
 };
 
 type Latches = Map<string, CrossingLatchEntry>;
@@ -49,7 +49,7 @@ function readEntries(raw: unknown): Latches {
 
 function restoreLatches(load: DeferredObjectiveHoursRemainingTrackerDeps['load']) {
   let raw: unknown;
-  try { raw = load?.(); } catch { raw = undefined; }
+  try { raw = load(); } catch { raw = undefined; }
   return {
     legacy: readEntries(isUnknownRecord(raw) && raw.version === 1 && raw.entriesByDeviceId),
     goals: readEntries(isUnknownRecord(raw) && raw.version === HOURS_REMAINING_LATCH_VERSION && raw.entriesByGoalId),
@@ -80,12 +80,12 @@ function observeCrossing(
 }
 
 export function createDeferredObjectiveHoursRemainingTracker(
-  deps: DeferredObjectiveHoursRemainingTrackerDeps = {},
+  deps: DeferredObjectiveHoursRemainingTrackerDeps,
 ): DeferredObjectiveHoursRemainingTracker {
   const state = restoreLatches(deps.load);
   const persist = (): void => {
     try {
-      deps.save?.({ version: HOURS_REMAINING_LATCH_VERSION, entriesByGoalId: Object.fromEntries(state.goals) });
+      deps.save({ version: HOURS_REMAINING_LATCH_VERSION, entriesByGoalId: Object.fromEntries(state.goals) });
     } catch {
       // Preserve the live latch and retry on the next change.
     }

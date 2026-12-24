@@ -28,7 +28,7 @@ export class DeviceDelivery {
 
   constructor(
     private readonly coversDrawSince: DrawCoverageReader,
-    private readonly allowsMeteredDraw: () => boolean = () => false,
+    private readonly allowsMeteredDraw: () => boolean,
   ) {}
 
   observe(devices: readonly DeviceDraw[], nowMs: number): DeviceDeliveryIntervals {

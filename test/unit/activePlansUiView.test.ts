@@ -36,7 +36,7 @@ test('keeps persisted preparation plans in the recorder snapshot and out of the 
   const reports = userPlanReports(snapshot, {
     status: 'resolved', settings: { objectivesByDeviceId: { user: goal, heater: { ...goal, preparation } } },
   }, () => false, () => undefined);
-  const publicView = assembleActivePlansUiView(reports, undefined, () => 0, () => false);
+  const publicView = assembleActivePlansUiView(reports, undefined, () => 0, () => false, { simulation: false, devices: [] });
   expect(Object.keys(publicView.plansByDeviceId)).toEqual(['user']);
 });
 
@@ -59,7 +59,7 @@ test.each([true, false])('publishes live continuity only while preferred (%s)', 
       ev: { enabled: true, kind: 'energy', enforcement: 'soft', deadlineAtMs: 3000, targetEnergyKWh: 1.1 },
     } },
   }, (id) => id === 'ev' && enabled, () => undefined);
-  const view = assembleActivePlansUiView(reports, undefined, () => 0, () => false);
+  const view = assembleActivePlansUiView(reports, undefined, () => 0, () => false, { simulation: false, devices: [] });
   expect(view.plansByDeviceId.ev?.latest?.hours).toEqual(enabled ? hours : [
     { startsAtMs: 1000, endsAtMs: 2000, plannedKWh: 0.8 },
     hours[1],
@@ -94,7 +94,7 @@ describe('plans for an imported goal', () => {
     const reports = userPlanReports({ version: 2, plansByDeviceId: { ev: plan } }, {
       status: 'resolved', settings: { objectivesByDeviceId: { ev: goal } },
     }, () => false, () => undefined);
-    return assembleActivePlansUiView(reports, undefined, () => 0.2, () => false).plansByDeviceId.ev;
+    return assembleActivePlansUiView(reports, undefined, () => 0.2, () => false, { simulation: false, devices: [] }).plansByDeviceId.ev;
   };
 
   test.each([true, false])('shows the current revision and energy credit with canonical history (%s)', (hasHistory) => {

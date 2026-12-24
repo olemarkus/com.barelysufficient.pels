@@ -629,7 +629,7 @@ describe('deadline objective flow cards', () => {
   });
 
   it('clear_deadline resets hours remaining after the clear persists', async () => {
-    const hoursRemainingTracker = createDeferredObjectiveHoursRemainingTracker();
+    const hoursRemainingTracker = createDeferredObjectiveHoursRemainingTracker({ load: () => undefined, save: () => {} });
     const forgetHours = vi.spyOn(hoursRemainingTracker, 'forgetDevice');
     const { deps, mock } = buildDeps({
       hoursRemainingTracker,
@@ -832,7 +832,7 @@ describe('deadline objective flow cards', () => {
     });
     let held = false;
     deps.getDeferredObjectiveActivePlans = () => assembleActivePlansUiView(
-      [{ plan }], undefined, () => 0, () => held,
+      [{ plan }], undefined, () => 0, () => held, { simulation: false, devices: [] },
     );
     seedObjectives(mock.goals, {
       [plan.deviceId]: {
@@ -1706,7 +1706,7 @@ describe('deadline objective flow cards', () => {
 
   it('re-arms smart_task_hours_remaining after clear_deadline and same-deadline re-add', async () => {
     const hoursRemainingBus = createDeferredObjectiveHoursRemainingBus();
-    const hoursRemainingTracker = createDeferredObjectiveHoursRemainingTracker();
+    const hoursRemainingTracker = createDeferredObjectiveHoursRemainingTracker({ load: () => undefined, save: () => {} });
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'ev-1', name: 'Garage charger', deviceClass: 'evcharger' })],
       hoursRemainingBus,

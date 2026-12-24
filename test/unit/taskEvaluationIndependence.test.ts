@@ -39,11 +39,11 @@ it('keeps admission, reservations and requested completion independent of report
     const operational = report.evaluation;
     if (operational.progress.kind !== 'known') throw new Error('Fixture requires known task progress');
     return {
-      admission: [...applyDeferredObjectiveAdmission([operational])],
+      admission: [...applyDeferredObjectiveAdmission([operational], [])],
       reservations: buildPriorityReservations(
         operational,
         reservationTask(operational.deviceId, objective, undefined),
-        capacityOnlyPowerLimits(10), 0,
+        capacityOnlyPowerLimits(10), 0, null,
       ),
       completion: resolveTaskCompletion({
         currentValue: operational.progress.value, requestedTarget: operational.requestedTarget,
@@ -90,7 +90,7 @@ it('caps a higher task booking at the current device maximum step', () => {
       enabled: true, kind: 'temperature', enforcement: 'soft',
       targetTemperatureC: 60, deadlineAtMs: 3_600_000,
     }, device),
-    capacityOnlyPowerLimits(9.5), 0,
+    capacityOnlyPowerLimits(9.5), 0, null,
   );
   expect(reservations).toMatchObject([{ admissionPowerKw: 3 }]);
   expect(reservations[0]?.energySegments[0]?.endMs).toBe(1_200_000);

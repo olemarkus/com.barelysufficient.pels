@@ -44,7 +44,7 @@ const baseDiagnostic = (overrides: Partial<DeferredObjectiveDiagnostic> & {
 
 const setup = () => {
   const bus = createDeferredObjectiveHoursRemainingBus();
-  const tracker = createDeferredObjectiveHoursRemainingTracker();
+  const tracker = createDeferredObjectiveHoursRemainingTracker({ load: () => undefined, save: () => {} });
   const events: DeferredObjectiveHoursRemainingEvent[] = [];
   bus.onCrossing((event) => events.push(event));
   const observe = (diagnostics: DeferredObjectiveDiagnostic[], nowMs: number): void => {
@@ -188,7 +188,7 @@ describe('deferred-objective hours-remaining crossings', () => {
 
   it('falls back to null device name and stops delivering after unsubscribe', () => {
     const bus = createDeferredObjectiveHoursRemainingBus();
-    const tracker = createDeferredObjectiveHoursRemainingTracker();
+    const tracker = createDeferredObjectiveHoursRemainingTracker({ load: () => undefined, save: () => {} });
     const events: DeferredObjectiveHoursRemainingEvent[] = [];
     const unsubscribe = bus.onCrossing((event) => events.push(event));
     const deadlineAtMs = 100 * HOUR_MS;

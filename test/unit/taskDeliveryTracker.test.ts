@@ -18,10 +18,10 @@ const facts: TaskDeliveryFacts = {
 };
 
 it('suppresses and restores a reservation without a history recorder', () => {
-  const tracker = new TaskDeliveryTracker();
+  const tracker = new TaskDeliveryTracker(() => undefined);
   for (let at = 0; at <= NON_DELIVERY_HOLD_MS; at += 30_000) tracker.observe(goal, facts, at);
   expect(tracker.isReservationSuppressed(goal.deviceId, goal.deadlineAtMs)).toBe(true);
-  const restarted = new TaskDeliveryTracker();
+  const restarted = new TaskDeliveryTracker(() => undefined);
   restarted.restore(tracker.snapshot());
   expect(restarted.isReservationSuppressed(goal.deviceId, goal.deadlineAtMs)).toBe(false);
   expect(restarted.getDeliveryEvidence(goal.deviceId, goal.deadlineAtMs).nonDelivery.kind).toBe('stopped');
@@ -30,7 +30,7 @@ it('suppresses and restores a reservation without a history recorder', () => {
 });
 
 it('keeps suppression across a target revision and drops it for a new goal in the same slot', () => {
-  const tracker = new TaskDeliveryTracker();
+  const tracker = new TaskDeliveryTracker(() => undefined);
   const first = { version: 1, id: 'existing', startsAtMs: 0, revision: 1 } as const;
   tracker.retainGoals([{ ...goal, identity: first }], true);
   const scoped = {
@@ -51,14 +51,14 @@ it('restores thermal observation for the same report revision while keeping latc
     enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65,
     deadlineAtMs: goal.deadlineAtMs, goalIdentity: identity,
   } as const;
-  const tracker = new TaskDeliveryTracker();
+  const tracker = new TaskDeliveryTracker(() => undefined);
   tracker.retainGoals([{ ...goal, identity }], true);
   tracker.observe({
     ...goal, objectiveKind: objective.kind, run: goalRunFor(objective),
     evaluation: inactiveTaskEvaluation(goal.deviceId, goal.deadlineAtMs, objective.targetTemperatureC),
   }, facts, 30_000);
 
-  const restarted = new TaskDeliveryTracker();
+  const restarted = new TaskDeliveryTracker(() => undefined);
   restarted.restore(tracker.snapshot());
   expect(restarted.hasObservedTask(goal.deviceId, objective)).toBe(true);
   expect(restarted.hasObservedTask(goal.deviceId, { ...objective, targetTemperatureC: 64 })).toBe(false);
@@ -79,7 +79,7 @@ it('remembers a claimed period through a pause, a target edit and a restart, for
       deadlineAtMs: goal.deadlineAtMs, requestedTarget: 22, planning: { kind: 'allocated', plan: partialDouble<DeferredObjectiveHorizonPlan>({ currentHourClaim }) },
     }),
   });
-  const tracker = new TaskDeliveryTracker();
+  const tracker = new TaskDeliveryTracker(() => undefined);
   tracker.observe(observed('released'), facts, 30_000);
   expect(tracker.hasClaimedPeriod(goal.deviceId, objective)).toBe(false);
   tracker.acknowledgeCheckpoint();
@@ -87,7 +87,7 @@ it('remembers a claimed period through a pause, a target edit and a restart, for
   expect(tracker.needsCheckpoint).toBe(true);
   tracker.observe(observed('released'), facts, 90_000);
 
-  const restarted = new TaskDeliveryTracker();
+  const restarted = new TaskDeliveryTracker(() => undefined);
   restarted.restore(tracker.snapshot());
   expect(restarted.hasClaimedPeriod(goal.deviceId, {
     ...objective, targetTemperatureC: 23, goalIdentity: { ...identity, revision: 2 },
@@ -103,7 +103,7 @@ it('keeps a preparation through an unavailable read and drops it once the read s
     enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 22,
     deadlineAtMs: goal.deadlineAtMs, preparation,
   } as const;
-  const tracker = new TaskDeliveryTracker();
+  const tracker = new TaskDeliveryTracker(() => undefined);
   tracker.observe({
     ...goal, preparation, objectiveKind: objective.kind, run: goalRunFor(objective),
     evaluation: partialDouble<DeferredObjectiveDiagnostic['evaluation']>({

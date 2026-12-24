@@ -1,4 +1,4 @@
-import { TaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
+import { TaskDeliveryTracker, type TaskDeliveryStore } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import type { ResolveObjectiveDeviceExclusion } from '../../lib/objectives/deferredObjectives/deviceExclusion';
 import type { DeferredObjectiveStallClassificationReader } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import { createDeferredObjectiveEndedBus } from '../../lib/objectives/deferredObjectives/endedEventBus';
@@ -37,9 +37,15 @@ export const createMemoryEnergyDeliveryStore = (
 /** Every power reading is a live measurement. */
 export const everyReadingLive = (): boolean => true;
 
+/** The home is not metered, so no metered draw is credited. */
+export const noMeteredDraw = (): boolean => false;
+
+/** A delivery-evidence store that holds nothing across restarts. */
+export const inertTaskDeliveryStore: TaskDeliveryStore = { read: () => [], write: () => {} };
+
 /** A delivery tracker over an empty in-memory store. */
 export const createInertEnergyDelivery = (): EnergyTaskDeliveryTracker => (
-  new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive)
+  new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore)
 );
 
 /**
@@ -57,7 +63,7 @@ export const inertPlanHistoryDeps = (): Pick<
     readFreshRoster: () => ({ status: 'resolved', settings: { objectivesByDeviceId: {} } }),
     bootAtMs: 0,
   },
-  deliveryEvidence: new TaskDeliveryTracker().getDeliveryEvidence,
+  deliveryEvidence: new TaskDeliveryTracker(() => undefined).getDeliveryEvidence,
   heldDelivery: () => undefined,
   getLiveDrawAt: () => null,
   endedBus: createDeferredObjectiveEndedBus(),

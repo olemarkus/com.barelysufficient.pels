@@ -34,7 +34,9 @@ import type { CreateSmartTaskCandidateDevice } from '../../packages/contracts/sr
 import { resolveObjectiveTargetValue } from '../../packages/shared-domain/src/deferredObjectiveValues';
 import { normalizeDeferredObjectiveSettingsEntry } from '../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import { partialDouble } from '../helpers/partialDouble';
-import { createMemoryEnergyDeliveryStore, everyReadingLive } from '../helpers/deferredObjectiveWiringFixtures';
+import {
+  createMemoryEnergyDeliveryStore, everyReadingLive, inertTaskDeliveryStore, noMeteredDraw,
+} from '../helpers/deferredObjectiveWiringFixtures';
 import { MockSettings } from '../mocks/homey';
 import { decoratedSnapshotFixture } from '../utils/deviceSnapshotFixture';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
@@ -310,7 +312,7 @@ describe('scheduled task and Flow command equivalence', () => {
     const { id, startsAtMs } = goal.goalIdentity;
     const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore([{
       deviceId: DEVICE_ID, deadlineAtMs: DEADLINE_MS, goalId: id, startedAtMs: startsAtMs, deliveredKWh: 6,
-    }]), everyReadingLive);
+    }]), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
 
     await f.run('set_energy_deadline', { device: DEVICE_ID, target_kwh: 10, ready_by: '06:00' });
     const revised = readStoredObjective(f.goals, DEVICE_ID);

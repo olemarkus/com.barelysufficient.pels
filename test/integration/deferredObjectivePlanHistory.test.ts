@@ -57,8 +57,8 @@ class DeferredObjectivePlanHistoryRecorder extends PlanHistoryRecorder {
   private readonly evidence: TaskDeliveryTracker;
 
   constructor(deps: PlanHistoryPersistDeps) {
-    const delivery = new DeviceDelivery(everyReadingLive);
-    const evidence = new TaskDeliveryTracker();
+    const delivery = new DeviceDelivery(everyReadingLive, () => false);
+    const evidence = new TaskDeliveryTracker(() => undefined);
     super({
       ...deps, heldDelivery: (deviceId, nowMs) => delivery.heldInterval(deviceId, nowMs),
       deliveryEvidence: evidence.getDeliveryEvidence,

@@ -212,7 +212,7 @@ const resolveDecisionWithAvailablePower = (
 /** Admission consumes live evaluations; the objective controller excludes expired tasks before this seam. */
 export const applyDeferredObjectiveAdmission = (
   evaluations: readonly TaskEvaluation[],
-  devices: readonly PlanInputDevice[] = [],
+  devices: readonly PlanInputDevice[],
 ): Map<string, DeferredAdmissionDecision> => {
   const deviceById = new Map(devices.map((device) => [device.id, device]));
   const decisions = new Map<string, DeferredAdmissionDecision>();

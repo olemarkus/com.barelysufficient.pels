@@ -820,7 +820,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
           enabled: true, kind: 'temperature', enforcement: 'soft',
           targetTemperatureC: 65, deadlineAtMs: 6 * HOUR_MS,
         }, undefined, activePlans.plansByDeviceId['dev']?.latest),
-        capacityOnlyPowerLimits(10), 0,
+        capacityOnlyPowerLimits(10), 0, null,
       );
       expect(reservations[0]).toMatchObject({ plannedKWh: bookedKWh, admissionPowerKw: 1.25 });
     }
@@ -912,13 +912,13 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const freshReservations = buildPriorityReservations(
       diagnostic.evaluation,
       reservationTask('dev', objective, undefined),
-      capacityOnlyPowerLimits(10), 0,
+      capacityOnlyPowerLimits(10), 0, null,
     );
     expect(freshReservations.map((reservation) => reservation.admissionPowerKw)).toEqual([1, 2]);
     const reservations = buildPriorityReservations(
       inactiveTaskEvaluation('dev', 6 * HOUR_MS, 65),
       reservationTask('dev', objective, undefined, normalized.plansByDeviceId['dev']?.latest),
-      capacityOnlyPowerLimits(10), 0,
+      capacityOnlyPowerLimits(10), 0, null,
     );
     expect(reservations.flatMap((reservation) => reservation.energySegments)).toEqual([
       { startMs: firstStartMs, endMs: splitMs, plannedKWh: 0.4 },
@@ -944,7 +944,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const reserveFor = (reservedEvaluation: typeof evaluation | TaskEvaluation) => buildPriorityReservations(
       reservedEvaluation,
       reservationTask('dev', objective, undefined),
-      capacityOnlyPowerLimits(10), 0,
+      capacityOnlyPowerLimits(10), 0, null,
     );
     expect(reserveFor(evaluation)).toMatchObject([{ plannedKWh: 1, exemptFromBudget: true }]);
     for (const completion of [{ kind: 'target_reached' } as const, acceptedThermalCompletion]) {
@@ -1013,7 +1013,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const restartReservations = buildPriorityReservations(
       inactiveTaskEvaluation('dev', 6 * HOUR_MS, 65),
       reservationTask('dev', objective, undefined, normalized.plansByDeviceId['dev']?.latest),
-      capacityOnlyPowerLimits(10), 0,
+      capacityOnlyPowerLimits(10), 0, null,
     );
     expect(restartReservations).toMatchObject([{ admissionPowerKw: 2 }]);
   });
