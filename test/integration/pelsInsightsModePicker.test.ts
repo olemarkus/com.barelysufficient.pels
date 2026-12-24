@@ -65,13 +65,13 @@ describe('pels_insights mode-picker listener', () => {
     expect(device.errorCalls).toHaveLength(0);
   });
 
-  it('reverts the tile and logs an error when the settings write is rejected', async () => {
+  it('reverts the tile and reports the failure to Homey when the settings write is rejected', async () => {
     const device = await initDevice('Home');
 
     const capture = captureLogger();
     try {
       device.homey.settings.failOnSet = true;
-      await tapMode(device, 'Away');
+      await expect(tapMode(device, 'Away')).rejects.toThrow('could not change the mode');
 
       // Settings stayed on the previously-committed mode (write was rejected).
       expect(device.homey.settings.get(OPERATING_MODE_SETTING)).toBe('Home');
@@ -91,7 +91,7 @@ describe('pels_insights mode-picker listener', () => {
     try {
       // 'Away' will reject asynchronously; start it but don't await yet.
       device.homey.settings.asyncFailValue = 'Away';
-      const failingTap = tapMode(device, 'Away');
+      const failingTap = expect(tapMode(device, 'Away')).rejects.toThrow('could not change the mode');
 
       // A newer tap lands and succeeds synchronously, bumping the selection seq.
       await tapMode(device, 'Sleep');

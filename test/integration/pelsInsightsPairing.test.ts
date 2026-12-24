@@ -2,6 +2,8 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { InsightsConfiguration, InsightsGroup } from '../../lib/app/insightsConfiguration';
 import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
 import type { PelsStatus } from '../../lib/plan/pelsStatus';
+import { CurrentPriceLevels } from '../../lib/price/currentPriceLevels';
+import { PriceLevel } from '../../lib/price/priceLevels';
 import { groupIds, readingGroups, SELECTION, selectedReadings, SUGGESTIONS } from '../../drivers/pels_insights/readings';
 import { loadPelsInsightsDeviceClass, type PelsInsightsDeviceUnderTest } from '../helpers/pelsInsightsDeviceHarness';
 import { CAPACITY_ENABLED, CAPACITY_TARIFF } from '../../lib/utils/settingsKeys';
@@ -49,10 +51,11 @@ async function start(groups?: InsightsGroup[]) {
   device.installed = new Set(groups ? selectedReadings(groups) : []);
   if (groups) device.store.set(SELECTION, groups);
   const planStatuses = createPlanStatusRegistry();
-  device.homey.app = { planStatuses };
+  const currentPriceLevels = new CurrentPriceLevels();
+  device.homey.app = { planStatuses, currentPriceLevels };
   await device.onInit();
   onTestFinished(() => device.onUninit());
-  return { device, planStatuses };
+  return { device, planStatuses, currentPriceLevels };
 }
 
 describe('Insights pairing and Repair', () => {
@@ -148,6 +151,30 @@ describe('Insights pairing and Repair', () => {
     await send('readings', { groups, confirmRemoval: true });
     await vi.waitFor(() => expect(device.capabilityValues.get('pels_hourly_limit_kw')).toBe(5));
     expect(write).not.toHaveBeenCalledWith('pels_hourly_usage', expect.anything());
+  });
+
+  it('never shows an older price or status after a newer one when several arrive during Repair', async () => {
+    const { device, planStatuses, currentPriceLevels } = await start(['modeDevices', 'power', 'prices']);
+    const send = await session(device);
+    await send('read');
+    const groups = ['modeDevices', 'prices'];
+    await send('readings', { groups });
+    const write = vi.spyOn(device, 'setCapabilityValue');
+    vi.spyOn(device, 'removeCapability').mockImplementationOnce(async (id) => {
+      for (const step of [1, 2]) {
+        currentPriceLevels.publish({
+          level: PriceLevel.NORMAL, prices: { importPrice: step, exportPrice: null, unit: 'kr/kWh' },
+        });
+        planStatuses.publish('main', partialDouble<PelsStatus>({ devicesOn: step }));
+      }
+      device.installed?.delete(id);
+    });
+    await send('readings', { groups, confirmRemoval: true });
+    await new Promise<void>((resolve) => { setImmediate(resolve); });
+    expect(device.capabilityValues.get('pels_price_now')).toBe(2);
+    expect(device.capabilityValues.get('pels_devices_on')).toBe(2);
+    expect(write).not.toHaveBeenCalledWith('pels_price_now', 1);
+    expect(write).not.toHaveBeenCalledWith('pels_devices_on', 1);
   });
 
   it('leaves removals for a new confirmation after a failed addition and keeps accepting plans', async () => {

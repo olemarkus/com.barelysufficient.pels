@@ -81,7 +81,7 @@ describe('PELS Insights follows the price clock independently of the plan', () =
     currentPriceLevels.publish({ level: PriceLevel.CHEAP, prices });
     await vi.advanceTimersByTimeAsync(0);
     device.capabilityValues.delete(EXPORT);
-    await device.refreshPricesAfterRepair();
+    await device.refreshPrices();
     expect(device.capabilityValues.get(EXPORT)).toBe(-0.02);
 
     const writes = vi.spyOn(device, 'setCapabilityValue');
@@ -107,16 +107,16 @@ describe('PELS Insights follows the price clock independently of the plan', () =
     expect(device.capabilityValues.get(IMPORT)).toBeNull();
     expect(capture.findEvent('pels_insights_update_price_failed')).toMatchObject({ capability: IMPORT });
 
-    await device.refreshPricesAfterRepair();
+    await device.refreshPrices();
     expect(device.capabilityValues.get(IMPORT)).toBe(0);
     const writes = vi.spyOn(device, 'setCapabilityValue');
     setOptions.mockClear();
-    await device.refreshPricesAfterRepair();
+    await device.refreshPrices();
     expect(setOptions).not.toHaveBeenCalled();
     expect(writes).not.toHaveBeenCalled();
 
     vi.spyOn(device, 'getCapabilityOptions').mockImplementationOnce(() => { throw new Error('SDK unavailable'); });
-    await device.refreshPricesAfterRepair();
+    await device.refreshPrices();
     expect(capture.findEvents('pels_insights_update_price_failed')).toHaveLength(2);
     expect(setOptions).not.toHaveBeenCalled();
     expect(writes).not.toHaveBeenCalled();

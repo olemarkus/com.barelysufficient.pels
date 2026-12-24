@@ -5,12 +5,12 @@ import {
   CAPACITY_LIMIT_KW, CAPACITY_TARIFF_CATALOGUE_CACHE, MAIN_POWER_CONTROL_MODE, NORWAY_PRICE_MODEL,
   PRICE_SCHEME, SWEDEN_TARIFF,
   CAPACITY_PRIORITIES,
+  MAIN_HOME_ID,
   MODE_DEVICE_TARGETS,
 } from '../../lib/utils/settingsKeys';
 import { getAllModes } from '../../lib/utils/capacityHelpers';
 import { getLogger } from '../../lib/logging/logger';
 import { normalizeError } from '../../lib/utils/errorUtils';
-import { MAIN_HOME_ID } from '../../lib/utils/settingsKeys';
 import type { PelsStatus } from '../../lib/plan/pelsStatus';
 import { currentPriceLevelsOf } from '../../lib/price/currentPriceLevels';
 import type { CurrentPriceSample } from '../../lib/price/priceLevelUtils';
@@ -21,43 +21,12 @@ import type { InsightsGroup } from '../../lib/app/insightsConfiguration';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { METER_FAILED, PENDING_METER, saveMeter } from './meter';
 import { groupIds, readSelection, removedReadings, SELECTION, selectedReadings, SUGGESTIONS } from './readings';
+import { statusReadings } from './statusReadings';
 import { TariffReadings } from './tariffReadings';
 import { InsightsSetupWarning } from './setupWarning';
 import { buildModeEnumValues, type ModeEnumValue } from './modeEnum';
 
 const deviceLogger = getLogger('driver/pels-insights');
-
-/**
- * The mapped capabilities mirror Main's live status (`PelsStatus`), heard
- * from the app's in-memory registry: read once at init, then on every
- * publish. `powerKnown: false` — the silent-meter fail-closed pass — omits
- * every measured figure, and the capabilities that mirror them are CLEARED
- * rather than left charting the last measured value through the outage
- * (`MEASURED_CAPABILITY_IDS`). `powerLimitKw: null` — no power limit enabled —
- * clears the capabilities that only exist against a limit the same way
- * (`LIMIT_CAPABILITY_IDS`).
- */
-type CapabilityEntry = {
-  key: keyof PelsStatus;
-  id: string;
-  type: 'string' | 'number' | 'boolean';
-};
-
-const STATUS_CAPABILITY_MAP: CapabilityEntry[] = [
-  { key: 'peakDemandTargetKw', id: 'pels_peak_demand_target', type: 'number' },
-  { key: 'solarSurplusKw', id: 'pels_solar_surplus', type: 'number' },
-  { key: 'headroomKw', id: 'pels_headroom', type: 'number' },
-  { key: 'powerLimitKw', id: 'pels_hourly_limit_kw', type: 'number' },
-  { key: 'hourlyUsageKwh', id: 'pels_hourly_usage', type: 'number' },
-  { key: 'dailyBudgetRemainingKwh', id: 'pels_daily_budget_remaining_kwh', type: 'number' },
-  { key: 'dailyBudgetExceeded', id: 'pels_daily_budget_exceeded', type: 'boolean' },
-  { key: 'limitReason', id: 'pels_limit_reason', type: 'string' },
-  { key: 'capacityShortfall', id: 'pels_shortfall', type: 'boolean' },
-  { key: 'controlledKw', id: 'pels_controlled_power', type: 'number' },
-  { key: 'uncontrolledKw', id: 'pels_uncontrolled_power', type: 'number' },
-  { key: 'devicesOn', id: 'pels_devices_on', type: 'number' },
-  { key: 'devicesOff', id: 'pels_devices_off', type: 'number' },
-];
 
 const TARIFF_SETTINGS = new Set<string>([
   CAPACITY_ENABLED, CAPACITY_TARIFF, CAPACITY_PERIOD_MINUTES, CAPACITY_FOLLOW_MONTH_PEAK,
@@ -109,35 +78,7 @@ const MODE_SOURCE_SETTING_KEYS: ReadonlySet<string> = new Set([
 
 const DEFAULT_MODE = 'Home';
 
-// The status figures that exist only on a measured plan (`lib/plan/pelsStatus.ts`,
-// `resolveMeasuredStatusFields`). Absent from the blob while the meter is
-// silent — and a capability that keeps its last value then is a dashboard or a
-// Flow reading available power the house does not have.
-const MEASURED_CAPABILITY_IDS: readonly string[] = [
-  'pels_headroom', 'pels_controlled_power', 'pels_uncontrolled_power',
-];
-
-// The status figures that exist only against an enabled power limit. With no
-// limit on, the blob carries `powerLimitKw: null` and omits `headroomKw` (there
-// is nothing to have headroom against); keeping their last values would chart
-// a limit the owner turned off, and room under it.
-const LIMIT_CAPABILITY_IDS: readonly string[] = [
-  'pels_headroom', 'pels_hourly_limit_kw',
-];
-
-const shouldClearCapability = (status: PelsStatus, id: string): boolean => (
-  status.operatingMode === 'price_only'
-  || id === 'pels_peak_demand_target' || id === 'pels_solar_surplus'
-  || id === 'pels_daily_budget_remaining_kwh' || id === 'pels_daily_budget_exceeded'
-  || (status.powerKnown === false && MEASURED_CAPABILITY_IDS.includes(id))
-  || (status.powerLimitKw === null && LIMIT_CAPABILITY_IDS.includes(id))
-);
-
-const shouldSetCapability = (value: unknown, type: CapabilityEntry['type']) => {
-  if (type === 'string') return typeof value === 'string' && value.length > 0;
-  if (type === 'number') return typeof value === 'number' && Number.isFinite(value);
-  return typeof value === 'boolean';
-};
+const STATUS_RETRY_MS = 30_000;
 
 const isMissingRetiredPlanImageError = (error: unknown): boolean => (
   error instanceof Error && /not found|invalid image/i.test(error.message)
@@ -147,7 +88,6 @@ class PelsInsightsDevice extends Homey.Device {
   private readonly setupWarning = new InsightsSetupWarning(this);
 
   private tariffs?: TariffReadings;
-  private tariffsQueued = false;
   private retryTariffsAt = 0;
 
   private startupCapabilities(): string[] {
@@ -169,7 +109,7 @@ class PelsInsightsDevice extends Homey.Device {
   }
 
   async changeReadings(groups: InsightsGroup[], installed: string[], seen: InsightsGroup[]): Promise<void> {
-    const repair = this.statusApplyQueue.then(async () => {
+    const repair = this.updateQueue.then(async () => {
       if (this.destroyed || JSON.stringify(this.getCapabilities()) !== JSON.stringify(installed)) {
         throw new Error('The readings changed. Check again.');
       }
@@ -181,27 +121,32 @@ class PelsInsightsDevice extends Homey.Device {
         await this.removeCapability(id);
       }
       await this.setStoreValue(SUGGESTIONS, seen);
-      const status = planStatusRegistryOf(this.homey.app)?.read(MAIN_HOME_ID);
-      if (status?.state === 'resolved') await this.updateFromStatus(status.status);
-      await this.refreshPricesAfterRepair();
+      await this.applyLatestStatus();
+      await this.refreshPrices();
       await this.refreshTariffReadings();
       await this.setupWarning.recheck();
     });
     // Report failure to the open session without blocking future publications.
-    this.statusApplyQueue = repair.catch(() => undefined);
+    this.updateQueue = repair.catch(() => undefined);
     return repair;
   }
 
-  async onAdded(): Promise<void> {
+  /**
+   * Save the meter chosen in pairing. The device only starts once the user has
+   * added it, so the choice is final here. It stays pending until the outcome is
+   * stored: a restart in between saves it again instead of losing it silently.
+   */
+  private async savePendingMeter(): Promise<void> {
     const pending: unknown = this.getStoreValue(PENDING_METER);
     if (pending == null) return;
     try {
-      await this.unsetStoreValue(PENDING_METER);
       await saveMeter(this.homey, pending);
+      await this.unsetStoreValue(PENDING_METER);
       await this.meterSaved();
     } catch (error) {
       deviceLogger.error({ event: 'pels_insights_meter_setup_failed', err: normalizeError(error) });
       await this.setStoreValue(METER_FAILED, true);
+      await this.unsetStoreValue(PENDING_METER);
       await this.setupWarning.recheck();
     }
   }
@@ -221,12 +166,7 @@ class PelsInsightsDevice extends Homey.Device {
   }
 
   private enqueueTariffs(): void {
-    if (this.tariffsQueued || this.destroyed) return;
-    this.tariffsQueued = true;
-    void this.enqueueUpdate(() => {
-      this.tariffsQueued = false;
-      return this.refreshTariffReadings();
-    });
+    void this.enqueueOnce('tariffs', () => this.refreshTariffReadings());
   }
 
   private async refreshTariffReadings(): Promise<void> {
@@ -279,39 +219,41 @@ class PelsInsightsDevice extends Homey.Device {
     }
 
     await this.refreshModeOptions();
+    // Teardown can land during any await here. A subscription made after it
+    // would never be dropped.
+    if (this.destroyed) return;
     // A plan may predate the current price period. Only the price clock
     // writes these readings, including the replay for a newly paired device.
-    this.unsubscribePrice = currentPriceLevelsOf(this.homey.app)?.subscribe((sample) => {
-      void this.enqueueUpdate(() => this.applyPrices(sample));
+    this.unsubscribePrice = currentPriceLevelsOf(this.homey.app)?.subscribe(() => {
+      void this.enqueueOnce('prices', () => this.refreshPrices());
     }) ?? null;
-    await this.statusApplyQueue;
+    await this.updateQueue;
+    if (this.destroyed) return;
     // `homey.app` is the running PELS app; a shell without the registry (a
     // torn-down app) leaves the capabilities at their last values, like a
-    // status that has not been published yet. Subscribed BEFORE the initial
-    // read is applied: the apply awaits a chain of capability writes, and a
-    // publish landing during it must be heard rather than missed until the
-    // next one. Every apply goes through `applyStatus`, so the two land in
-    // publish order rather than interleaving their capability writes.
-    const planStatuses = planStatusRegistryOf(this.homey.app);
-    this.unsubscribePlanStatus = planStatuses?.subscribe((homeId, published) => {
+    // status that has not been published yet. Subscribed BEFORE the first
+    // apply: that awaits a chain of capability writes, and a publish landing
+    // during it must be heard rather than missed until the next one.
+    this.unsubscribePlanStatus = planStatusRegistryOf(this.homey.app)?.subscribe((homeId) => {
       if (homeId !== MAIN_HOME_ID) return;
       void this.setupWarning.refresh();
-      void this.applyStatus(published);
+      void this.enqueueStatus();
     }) ?? null;
-    const status = planStatuses?.read(MAIN_HOME_ID);
-    if (status?.state === 'resolved') await this.applyStatus(status.status);
-    else this.enqueueTariffs();
-    await this.statusApplyQueue;
+    await this.enqueueStatus();
     await this.removeRetiredPlanImagesFromDevice();
+    if (this.destroyed) return;
 
     this.registerCapabilityListener('mode_indicator', async (value: unknown) => {
       if (typeof value !== 'string' || !value.trim()) return;
       await this.commitModeSelection(value.trim());
     });
 
-    // Teardown can land while the awaits above are pending.
-    if (!this.destroyed) this.homey.settings.on('set', this.onSettingChanged);
+    this.homey.settings.on('set', this.onSettingChanged);
     await this.setupWarning.start();
+    // Reads the meter list from Homey, which device startup must not wait for.
+    void this.savePendingMeter().catch((error: unknown) => {
+      deviceLogger.error({ event: 'pels_insights_meter_outcome_not_stored', err: normalizeError(error) });
+    });
   }
 
   async onDeleted(): Promise<void> {
@@ -328,6 +270,7 @@ class PelsInsightsDevice extends Homey.Device {
     this.tariffs?.destroy();
     this.unsubscribePlanStatus?.();
     this.unsubscribePlanStatus = null;
+    clearTimeout(this.statusRetry);
     if (this.modeOptionsRefreshTimer !== null) {
       clearImmediate(this.modeOptionsRefreshTimer);
       this.modeOptionsRefreshTimer = null;
@@ -351,20 +294,30 @@ class PelsInsightsDevice extends Homey.Device {
 
   private unsubscribePlanStatus: (() => void) | null = null;
 
-  // Statuses are applied one at a time, in publish order: an apply is a chain
-  // of awaited capability writes, and two overlapping applies could leave the
-  // capabilities showing a mix of an older and a newer status.
-  private statusApplyQueue: Promise<void> = Promise.resolve();
+  // Updates run one at a time: each is a chain of awaited capability writes, and
+  // two overlapping could leave the capabilities showing a mix of old and new.
+  private updateQueue: Promise<void> = Promise.resolve();
 
-  private enqueueUpdate(update: () => Promise<void>): Promise<void> {
-    this.statusApplyQueue = this.statusApplyQueue.then(update).catch((error: unknown) => {
+  private readonly queued = new Set<'status' | 'prices' | 'tariffs'>();
+
+  /**
+   * Queue one refresh of a kind. Each reads its owner's latest value when its
+   * turn comes, so changes that arrive behind a slow Repair collapse into one
+   * refresh and an older value never follows a newer one.
+   */
+  private enqueueOnce(kind: 'status' | 'prices' | 'tariffs', refresh: () => Promise<void>): Promise<void> {
+    if (this.queued.has(kind) || this.destroyed) return this.updateQueue;
+    this.queued.add(kind);
+    this.updateQueue = this.updateQueue.then(() => {
+      this.queued.delete(kind);
+      return refresh();
+    }).catch((error: unknown) => {
       deviceLogger.error({ event: 'pels_insights_refresh_failed', err: normalizeError(error) });
     });
-    return this.statusApplyQueue;
+    return this.updateQueue;
   }
 
-  /** Called within the serialized Repair after adding the selected capabilities. */
-  async refreshPricesAfterRepair(): Promise<void> {
+  async refreshPrices(): Promise<void> {
     const sample = currentPriceLevelsOf(this.homey.app)?.read();
     if (sample) await this.applyPrices(sample);
   }
@@ -408,12 +361,18 @@ class PelsInsightsDevice extends Homey.Device {
     return units !== null && typeof units === 'object' && 'en' in units && units.en === unit;
   }
 
-  private applyStatus(status: PelsStatus): Promise<void> {
-    return this.enqueueUpdate(async () => {
-      if (this.destroyed) return;
-      await this.updateFromStatus(status);
+  private statusRetry?: ReturnType<typeof setTimeout>;
+
+  private enqueueStatus(): Promise<void> {
+    return this.enqueueOnce('status', async () => {
+      await this.applyLatestStatus();
       if (Date.now() >= this.retryTariffsAt) await this.refreshTariffReadings();
     });
+  }
+
+  private async applyLatestStatus(): Promise<void> {
+    const read = planStatusRegistryOf(this.homey.app)?.read(MAIN_HOME_ID);
+    if (read?.state === 'resolved') await this.updateFromStatus(read.status);
   }
 
   private modeOptionsRefreshTimer: ReturnType<typeof setImmediate> | null = null;
@@ -476,12 +435,14 @@ class PelsInsightsDevice extends Homey.Device {
         mode,
         err: normalizeError(error),
       });
-      // Revert the tile to the runtime's true mode so it cannot silently
+      // Revert the tile to the runtime's true mode so it cannot
       // display a mode the controller never adopted — but only if no newer
       // selection has started, so we don't clobber a later successful tap.
       if (requestSeq === this.modeSelectionSeq) {
         await this.updateMode(committedMode);
       }
+      // Homey tells the user, or the Flow, that the change failed.
+      throw new Error('PELS could not change the mode. Try again.', { cause: error });
     }
   }
 
@@ -524,7 +485,6 @@ class PelsInsightsDevice extends Homey.Device {
   }
 
   async updateMode(mode: string): Promise<void> {
-    if (typeof mode !== 'string' || !mode.trim()) return;
     try {
       await this.setCapabilityValue('mode_indicator', mode);
     } catch (error) {
@@ -537,25 +497,16 @@ class PelsInsightsDevice extends Homey.Device {
   }
 
   async updateFromStatus(status: PelsStatus): Promise<void> {
-    for (const { key, id, type } of STATUS_CAPABILITY_MAP) {
-      const value = status[key];
+    clearTimeout(this.statusRetry);
+    let failed = false;
+    for (const [id, value] of statusReadings(status)) {
+      if (this.destroyed) return;
       // Each write stands alone: one rejected capability must not leave the
       // rest, Manual action needed among them, showing an older status.
       try {
-        if (!this.hasCapability(id)) continue;
-        if ((key === 'capacityShortfall' && status.shortfallBudgetThresholdKw === null)
-          || (key === 'limitReason' && status.powerLimitKw === null)) {
-          await this.setCapabilityValue(id, null);
-        } else if (shouldSetCapability(value, type)) {
-          await this.setCapabilityValue(id, value);
-        } else if (shouldClearCapability(status, id)) {
-          // Unmeasured or inactive: the status omitted the figure on
-          // purpose, so the capability is cleared — a null reads as "no value"
-          // on the Insights chart, never as the last measured watts or the
-          // last enabled limit.
-          await this.setCapabilityValue(id, null);
-        }
+        if (this.hasCapability(id)) await this.setCapabilityValue(id, value);
       } catch (error) {
+        failed = true;
         deviceLogger.error({
           event: 'pels_insights_update_status_capabilities_failed',
           capability: id,
@@ -563,6 +514,11 @@ class PelsInsightsDevice extends Homey.Device {
         });
       }
     }
+    if (!failed || this.destroyed) return;
+    // A silent meter publishes one status and then none until it reads again,
+    // so a figure that failed to clear would stand for the whole outage.
+    this.statusRetry = setTimeout(() => { void this.enqueueStatus(); }, STATUS_RETRY_MS);
+    this.statusRetry.unref();
   }
 }
 

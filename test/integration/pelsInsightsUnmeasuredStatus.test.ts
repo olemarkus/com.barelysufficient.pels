@@ -183,6 +183,43 @@ describe('pels_insights — the capabilities hear the main home\'s status from t
     expect(device.capabilityValues.get('pels_headroom')).toBeNull();
   });
 
+  it('clears available power on a retry when the first clear fails and the silent meter publishes nothing more', async () => {
+    vi.useFakeTimers();
+    try {
+      const planStatuses = createPlanStatusRegistry();
+      planStatuses.publish('main', MEASURED_STATUS as never);
+      const device = new PelsInsightsDevice();
+      device.homey.app = { planStatuses };
+      await device.onInit();
+      const write = device.setCapabilityValue.bind(device);
+      let rejected = 0;
+      device.setCapabilityValue = async (id: string, value: unknown) => {
+        if (id === 'pels_headroom' && rejected < 2) {
+          rejected += 1;
+          throw new Error('capability write rejected');
+        }
+        await write(id, value);
+      };
+
+      planStatuses.publish('main', UNMEASURED_STATUS as never);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(device.capabilityValues.get('pels_headroom')).toBe(2.4);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(device.capabilityValues.get('pels_headroom')).toBe(2.4);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(device.capabilityValues.get('pels_headroom')).toBeNull();
+
+      // A retry still owed at teardown never fires.
+      rejected = 0;
+      planStatuses.publish('main', UNMEASURED_STATUS as never);
+      await vi.advanceTimersByTimeAsync(0);
+      await device.onUninit();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('leaves the capabilities alone when the app shell carries no registry', async () => {
     const device = new PelsInsightsDevice();
     device.homey.app = {};
