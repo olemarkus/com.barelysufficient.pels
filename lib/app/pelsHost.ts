@@ -6,7 +6,7 @@ import { API_STARTING_MESSAGE } from '../utils/apiRequestError';
 import type { SchedulesResponse } from '../../packages/contracts/src/schedules';
 import type { BatteryEfficiencyMeasurement } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { ControlContestReading } from '../ports/controlContest';
-import type { DeviceControlHelpers } from '../ports/applicationRuntime';
+import type { DeviceControlHelpers } from './deviceControlHelpers';
 import type { AppContext } from './appContext';
 import type { UserObjectiveRepository } from '../objectives/deferredObjectives/objectiveStore';
 import type { GridTariffOwner } from '../tariff/gridTariffOwner';

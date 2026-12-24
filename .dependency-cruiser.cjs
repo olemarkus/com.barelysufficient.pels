@@ -293,10 +293,10 @@ module.exports = {
     // ---- Peer DAG: explicit inversions forbidden ----------------------------
     // The domain peers form a (mostly) top-down DAG:
     //   plan > {power, dailyBudget, price, observer}
-    //   executor > {observer, power, planContract, diagnostics}
+    //   executor > {observer, power, planContract}
     //   dailyBudget > {power, price}
     //   device > power (whole-home capacity gating, tracker types)
-    //   power <-> objectives (type-only cycle, file-distinct, established)
+    //   objectives > power (power tracker types; power imports no objectives module)
     //
     // The rules below forbid edges in the OPPOSITE direction. They are the
     // gate for lib/app dissolution: every wiring helper that today lives in
@@ -312,7 +312,8 @@ module.exports = {
     // per-device calibration storage belongs with the device layer too.
     {
       name: 'no-power-to-peer-except-objectives',
-      comment: 'Power is a producer; only the established power <-> objectives type cycle is allowed. All other peer edges forbidden.',
+      comment: 'Power is a producer and imports no peer domain. lib/objectives is not listed, but power imports '
+        + 'nothing from it; the edge runs one way, objectives -> power. All other peer edges forbidden.',
       severity: 'error',
       from: { path: '^lib/power/' },
       to: { path: '^lib/(battery|device|plan|price|dailyBudget|observer|executor|weather|home|thermostat|diagnostics)/' },
@@ -410,7 +411,7 @@ module.exports = {
     },
     {
       name: 'no-objectives-to-peer-except-power',
-      comment: 'Objectives is leafward; power <-> objectives type cycle is allowed. Home is allowed too: '
+      comment: 'Objectives is leafward; it may consume power (tracker types), one way. Home is allowed too: '
         + 'it is a pure leaf (no-home-to-peer), so the edge cannot close a cycle, and the smart-task '
         + 'Main-home scope rules belong with smart tasks, reading the membership port. All other peer '
         + 'edges forbidden.',

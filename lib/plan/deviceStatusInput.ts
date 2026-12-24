@@ -7,7 +7,7 @@ import type { PreparedModeTarget, PriceTargetShift } from '../../packages/planne
 import type {
   AdapterUnavailableStatus, DeviceControlAdapterSnapshot, ExpectedPowerSource,
 } from '../../packages/contracts/src/types';
-import type { UnusedBuiltInControl } from '../device/builtInControlFlowGate';
+import type { UnusedBuiltInControl } from '../ports/unusedBuiltInControl';
 import type { DevicePlanDevice } from './planTypes';
 import type { DevicePowerSetupRequirement } from '../ports/deviceConfigurationRead';
 

@@ -11,7 +11,7 @@ import { isTemperaturePlanDevice } from '../../lib/plan/planTemperatureDevice';
 import type {
   DeviceDiagnosticsPlanObservation,
   DeviceDiagnosticsRecorder,
-} from '../../lib/diagnostics/deviceDiagnosticsService';
+} from '../../lib/ports/deviceDiagnosticsRecorder';
 import type { DevicePlanDevice, PlanInputDevice } from '../../lib/plan/planTypes';
 import { PriceLevel } from '../../lib/price/priceLevels';
 import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';

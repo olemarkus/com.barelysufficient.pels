@@ -1,23 +1,33 @@
-// AST guard for planner peer boundaries and operational smart-task independence.
-// Core task decisions must not depend on diagnostic/reporting types or producers.
+// AST guard for layer edges that dependency-cruiser cannot see: planner peer
+// boundaries, operational smart-task independence, the lib/ports leaf rule and
+// the widget -> setup ban.
 //
 // WHY THIS EXISTS: .dependency-cruiser.cjs runs post-compilation
 // (tsPreCompilationDeps is unset), so `import type` edges are erased by tsc
-// before the cruiser ever sees the graph. The `no-plan-to-smarttasks` and
-// `no-plan-to-executor` rules therefore only catch VALUE imports; a future
-// type-only edge from lib/plan/** would compile and pass `arch:check` silently.
+// before the cruiser ever sees the graph. Rules such as `no-plan-to-smarttasks`,
+// `no-plan-to-executor` and `no-plan-to-device` therefore only catch VALUE
+// imports; a type-only edge would compile and pass `arch:check` silently.
 //
-// This guard promotes the previously-manual audit (documented in
-// .dependency-cruiser.cjs next to `no-plan-to-smarttasks`) into an enforced
-// check: it asserts ZERO import edges from lib/plan/** to objectives OR
-// executor modules, covering value AND type imports in every specifier shape.
+// This guard asserts, covering value AND type imports in every specifier shape:
+//   - ZERO import edges from lib/plan/** to objectives, executor or diagnostics
+//     modules, and none to lib/device/** other than the two producer seams the
+//     `no-plan-to-device` cruiser rule allows (deviceActionProjection,
+//     deviceResidualKw). The planner names diagnostics only through
+//     lib/ports/deviceDiagnosticsRecorder.ts and lib/ports/deviceOverviewLog.ts.
+//   - ZERO edges from the operational smart-task core to diagnostic/reporting
+//     producers or delivery report contracts.
+//   - lib/ports/** imports nothing under lib/ except lib/ports, lib/planContract,
+//     lib/utils and lib/logging. Ports are the leaf contracts peers share; an
+//     upward edge from a port would make every importer depend on that peer.
+//   - widgets/** imports nothing from setup/. The widget api handlers run
+//     app-side and reach domain modules directly; setup only wires.
 // Flipping tsPreCompilationDeps to true was deliberately rejected (it surfaces
 // ~18 pre-existing type-only no-circular violations and doubles the cruised
 // graph).
 //
 // Implementation uses the TypeScript compiler API rather than a raw-text
-// regex. The AST natively ignores comments (so a commented-out objectives
-// import never false-positives) and exposes every specifier shape:
+// regex. The AST natively ignores comments (so a commented-out import never
+// false-positives) and exposes every specifier shape:
 //   - import ... from '...'            (ImportDeclaration)
 //   - export ... from '...'            (ExportDeclaration with moduleSpecifier)
 //   - import X = require('...')         (ImportEqualsDeclaration)
@@ -26,8 +36,12 @@
 // Computed dynamic import()/require() arguments are rejected outright: a source
 // guard cannot prove which layer a runtime expression will address.
 // A static repository specifier is resolved lexically from its importer and is
-// an offender only when that target lives under either forbidden peer. Bare
+// an offender only when its target breaks the importer's scope rule. Bare
 // package specifiers are outside this repository boundary and remain allowed.
+//
+// With no arguments every scope is scanned. `--plan=DIR`, `--ports=DIR` and
+// `--widgets=DIR` scan only the named scopes, each from DIR, so a fixture can
+// exercise one rule (test/integration/planPeerSourceGuard.test.ts).
 //
 // This guard runs in `ci:checks` (the pre-push hook and the CI checks job),
 // NOT the pre-commit hook (which only runs lint-staged +
@@ -42,17 +56,40 @@ const require = createRequire(import.meta.url);
 const ts = require('typescript');
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const planDir = process.argv[2] === undefined
-  ? path.join(rootDir, 'lib', 'plan')
-  : path.resolve(process.argv[2]);
 
-const forbiddenPeerDirs = ['objectives', 'executor']
-  .map((peer) => path.join(rootDir, 'lib', peer));
+const scopeArgs = new Map();
+for (const arg of process.argv.slice(2)) {
+  const match = /^--(plan|ports|widgets)=(.+)$/.exec(arg);
+  if (match === null) {
+    process.stderr.write(`Unknown argument '${arg}'. Use --plan=DIR, --ports=DIR or --widgets=DIR.\n`);
+    process.exit(2);
+  }
+  scopeArgs.set(match[1], path.resolve(match[2]));
+}
+const scanAll = scopeArgs.size === 0;
+const scopeDir = (name, defaultDir) => (scanAll ? defaultDir : scopeArgs.get(name));
+
+const planDir = scopeDir('plan', path.join(rootDir, 'lib', 'plan'));
+const portsDir = scopeDir('ports', path.join(rootDir, 'lib', 'ports'));
+const widgetsDir = scopeDir('widgets', path.join(rootDir, 'widgets'));
+
+const libDir = path.join(rootDir, 'lib');
+const setupDir = path.join(rootDir, 'setup');
+
+const forbiddenPeerDirs = ['objectives', 'executor', 'diagnostics', 'device']
+  .map((peer) => path.join(libDir, peer));
+// The producer seams `no-plan-to-device` in .dependency-cruiser.cjs allows.
+const allowedPlanDeviceTargets = ['deviceActionProjection', 'deviceResidualKw']
+  .map((name) => path.join(libDir, 'device', name));
+const allowedPortTargetDirs = ['ports', 'planContract', 'utils', 'logging']
+  .map((dir) => path.join(libDir, dir));
 
 function isWithin(directory, candidate) {
   const relative = path.relative(directory, candidate);
   return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative));
 }
+
+const withoutExtension = (target) => target.replace(/\.(?:[cm]?[jt]sx?)$/, '');
 
 const taskCoreDir = path.join(rootDir, 'lib', 'objectives', 'deferredObjectives');
 const taskCoreNames = [
@@ -64,15 +101,24 @@ const forbiddenTaskReportingTargets = [
 ].map((name) => path.join(taskCoreDir, name));
 forbiddenTaskReportingTargets.push(path.join(rootDir, 'packages', 'contracts', 'src', 'taskDelivery'));
 
+function isForbiddenPlanTarget(target) {
+  if (allowedPlanDeviceTargets.includes(withoutExtension(target))) return false;
+  return forbiddenPeerDirs.some((directory) => isWithin(directory, target));
+}
+
+function isForbiddenPortTarget(target) {
+  if (!isWithin(libDir, target) || isWithin(portsDir, target)) return false;
+  return !allowedPortTargetDirs.some((directory) => isWithin(directory, target));
+}
+
 function isForbiddenPeerSpecifier(importerPath, text) {
   const isRelative = text === '.' || text === '..' || text.startsWith('./') || text.startsWith('../');
   if (!isRelative && !path.isAbsolute(text)) return false;
   const resolvedTarget = path.resolve(path.dirname(importerPath), text);
-  if (isWithin(planDir, importerPath)) {
-    return forbiddenPeerDirs.some((directory) => isWithin(directory, resolvedTarget));
-  }
-  const targetWithoutExtension = resolvedTarget.replace(/\.(?:[cm]?[jt]sx?)$/, '');
-  return forbiddenTaskReportingTargets.includes(targetWithoutExtension);
+  if (planDir !== undefined && isWithin(planDir, importerPath)) return isForbiddenPlanTarget(resolvedTarget);
+  if (portsDir !== undefined && isWithin(portsDir, importerPath)) return isForbiddenPortTarget(resolvedTarget);
+  if (widgetsDir !== undefined && isWithin(widgetsDir, importerPath)) return isWithin(setupDir, resolvedTarget);
+  return forbiddenTaskReportingTargets.includes(withoutExtension(resolvedTarget));
 }
 
 // Extract a fully static specifier, or null when runtime evaluation is needed.
@@ -158,9 +204,10 @@ async function collectTsFiles(dir) {
   return files.flat();
 }
 
+const scannedDirs = [planDir, portsDir, widgetsDir].filter((dir) => dir !== undefined);
 const files = [
-  ...await collectTsFiles(planDir),
-  ...taskCoreNames.map((name) => path.join(taskCoreDir, `${name}.ts`)),
+  ...(await Promise.all(scannedDirs.map(collectTsFiles))).flat(),
+  ...(scanAll ? taskCoreNames.map((name) => path.join(taskCoreDir, `${name}.ts`)) : []),
 ];
 const offenders = [];
 
@@ -172,9 +219,12 @@ for (const file of files) {
 
 if (offenders.length > 0) {
   process.stderr.write(
-    'Architecture boundary violation (planner peer source guard):\n'
-    + 'lib/plan/** must not import objectives or executor modules — value OR type imports.\n'
+    'Architecture boundary violation (layer edge source guard):\n'
+    + 'lib/plan/** must not import objectives, executor, diagnostics or device modules (except the\n'
+    + 'deviceActionProjection and deviceResidualKw seams) — value OR type imports.\n'
     + 'Operational smart-task core must not import diagnostic/reporting producers or delivery report contracts.\n'
+    + 'lib/ports/** may import under lib/ only lib/ports, lib/planContract, lib/utils and lib/logging.\n'
+    + 'widgets/** must not import setup/.\n'
     + 'dependency-cruiser runs post-compilation and cannot see `import type` edges,\n'
     + 'so this AST guard enforces the boundary. Offending import(s):\n',
   );
@@ -185,5 +235,7 @@ if (offenders.length > 0) {
 }
 
 process.stdout.write(
-  `arch:grep OK — no lib/plan -> objectives/executor import edges and no smart-task core -> reporting edges (${files.length} files scanned)\n`,
+  'arch:grep OK — no lib/plan -> objectives/executor/diagnostics/device import edges beyond the device seams, '
+  + 'no smart-task core -> reporting edges, no lib/ports -> upper-layer edges and no widgets -> setup edges '
+  + `(${files.length} files scanned)\n`,
 );

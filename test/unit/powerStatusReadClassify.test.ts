@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifyPowerStatusRead } from '../../setup/settingsUiAppRuntime';
+import { classifyPowerStatusRead } from '../../lib/power/powerStatusRead';
 
 // The ONE classifier every status producer answers through — both
 // ui_power composers (latch evidence) and the realtime push (recorded-sample

@@ -10,7 +10,7 @@ import { NO_CHARGING_PHASE_OWNER } from '../../lib/ports/chargingPhases';
 import { onTestFinished } from 'vitest';
 import { steppedPlanDevice } from '../utils/planTestUtils';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
-import type { DeviceDiagnosticsRecorder } from '../../lib/diagnostics/deviceDiagnosticsServiceTypes';
+import type { DeviceDiagnosticsRecorder } from '../../lib/ports/deviceDiagnosticsRecorder';
 import { partialDouble } from '../helpers/partialDouble';
 import type Homey from 'homey';
 import type { PlanExecutorDeps } from '../../lib/executor/planExecutor';

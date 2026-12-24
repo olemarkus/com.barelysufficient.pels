@@ -1,10 +1,10 @@
 import type {
   DeviceDiagnosticsStarvationResetReasonCode,
   LiveDeviceDiagnostics,
-  LiveStarvationObservation,
   LiveStarvationState,
   StarvationEvaluation,
 } from './deviceDiagnosticsServiceTypes';
+import type { LiveStarvationObservation } from '../ports/deviceDiagnosticsRecorder';
 import type { DeviceDiagnosticsStarvationPauseReason } from '../../packages/contracts/src/deviceDiagnosticsTypes';
 import type { StarvationTarget } from '../../packages/contracts/src/starvationRescue';
 import type { Logger as PinoLogger } from '../logging/logger';

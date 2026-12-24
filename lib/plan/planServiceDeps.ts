@@ -3,14 +3,14 @@ import type { CarIdentificationState } from '../../packages/contracts/src/evCarL
 import type { SteppedSettleDevice } from '../observer/steppedSettleSnapshot';
 import type { Logger as PinoLogger } from '../logging/logger';
 import type { SettingsUiPlanDeviceSnapshot } from '../../packages/contracts/src/settingsUi/plan';
-import type { DeviceOverviewLogRecorder } from '../diagnostics/deviceActivityRecorder';
+import type { DeviceOverviewLog } from '../ports/deviceOverviewLog';
 import type { PendingBinaryLiveDevice } from '../ports/controlCommandConfirmation';
 import type {
   HomeBatteryCardRead,
   PlanServiceObservedReads,
 } from '../observer/observedDeviceStateProjection';
 import type { PelsStatus } from './pelsStatus';
-import type { UnusedBuiltInControl } from '../device/builtInControlFlowGate';
+import type { UnusedBuiltInControl } from '../ports/unusedBuiltInControl';
 import type { PriceLevel } from '../price/priceLevels';
 import type { PlanEngine } from './planEngine';
 import type { PlanInputDevice } from './planTypes';
@@ -131,7 +131,7 @@ export type PlanServiceDeps = {
   getDeviceControlAdapter: (deviceId: string) => DeviceControlAdapterSnapshot | undefined;
   /**
    * Why PELS does not set this device's level itself although it could
-   * (`lib/device/builtInControlFlowGate.ts`). Presentation only.
+   * (`lib/device/chargingCurrentControl.ts`). Presentation only.
    */
   getUnusedBuiltInControl: (deviceId: string) => UnusedBuiltInControl;
   /**
@@ -174,7 +174,7 @@ export type PlanServiceDeps = {
   // overview-transition change boundary the debug log uses, but is NOT gated
   // on the debug topic, so the view has data without the user enabling debug
   // logging first.
-  deviceOverviewLogRecorder: DeviceOverviewLogRecorder;
+  deviceOverviewLogRecorder: DeviceOverviewLog;
   deviceDiagnostics?: {
     getOverviewStarvation?: (deviceId: string) => SettingsUiPlanDeviceSnapshot['starvation'] | null;
   };

@@ -59,7 +59,8 @@ import type {
   DeviceExpectedPowerOverrides,
   TargetDeviceSnapshot,
 } from '../../packages/contracts/src/types';
-import type { DeviceControlHelpers, AppSnapshotControl } from '../ports/applicationRuntime';
+import type { AppSnapshotControl } from '../ports/applicationRuntime';
+import type { DeviceControlHelpers } from './deviceControlHelpers';
 import type { SteppedCommandStore } from '../executor/steppedCommandStore';
 import type { SteppedReportedStepStore } from '../observer/steppedReportedStep';
 import type { HomeMembershipPort } from '../home/membership';
@@ -69,7 +70,7 @@ import type { LastControlledStore } from '../plan/lastControlledStore';
 import type { GenerationPollSource } from '../power/sources/generationPoll';
 import type { HomeyEnergyPollSource } from '../power/sources/homeyEnergyPoll';
 import type { PlanRebuildThrottle } from '../plan/rebuildScheduler/throttle';
-import type { SnapshotRefreshOptions } from '../device/snapshotRefreshScheduler';
+import type { SnapshotRefreshOptions } from '../ports/snapshotRefresh';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import type { FlowBackedDeviceState } from '../device/flowBackedDeviceState';
 import type { SettingsUiPlanSnapshot } from '../../packages/contracts/src/settingsUi/plan';

@@ -1,7 +1,7 @@
 import type { PhasePower } from '../../lib/plan/phase/phasePower';
 import type { ExecutionState } from '../../lib/executor/executionState';
 import { syncPendingTargetCommands, prunePendingTargetCommands } from '../../lib/executor/pendingTargetObservation';
-import type { DeviceDiagnosticsRecorder } from '../../lib/diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsRecorder } from '../../lib/ports/deviceDiagnosticsRecorder';
 import { syncTrackedSteppedCommands } from '../../lib/executor/syncSteppedCommands';
 import type { SteppedSettleDevice } from '../../lib/observer/steppedSettleSnapshot';
 import type { SteppedCommandStore } from '../../lib/executor/steppedCommandStore';

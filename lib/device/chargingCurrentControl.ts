@@ -14,7 +14,7 @@ import type { AcceptedFlowConflictSlice } from '../flowApi/acceptedFlowConflictS
 import { normalizeError } from '../utils/errorUtils';
 import { resolveHomeyHttpStatusCode } from '../utils/homeyHttpStatusError';
 import { HomeyRequestInFlightError } from '../utils/homeyRequestInFlightError';
-import type { UnusedBuiltInControl } from './builtInControlFlowGate';
+import type { UnusedBuiltInControl } from '../ports/unusedBuiltInControl';
 import {
   canSetChargingCurrent, hasSharedChargingInstallation, resolveChargingCurrentAdapter, resolveChargingCurrentAction,
   assertCurrentActionCeiling, builtInInstallationLevelW, installationPresetWattsPerAmp, sharedCircuitLadder,

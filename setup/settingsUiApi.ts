@@ -59,7 +59,6 @@ import { hasObservedStateOfCharge } from '../packages/shared-domain/src/stateOfC
 import { hasSolarProductionCandidate } from '../lib/device/solarPresence';
 import { readChargerPhasePresetsFromHomey } from '../lib/device/settingsUiDeviceReads';
 import { zoneNameField } from '../lib/device/homeyDeviceInventory';
-import { hasPowerMeasurement } from '../lib/power/lastTotalPower';
 import {
   projectPowerTrackerForUi,
   resolvePowerReadingsForUi,
@@ -67,11 +66,10 @@ import {
 import type { WeatherAdvisorReadout } from '../packages/contracts/src/weatherAdvisorTypes';
 import {
   appNotReadyError,
-  classifyPowerStatusRead,
   readPlanStatusForUi,
   resetPowerStatsForUi,
-  type PowerMeasurementEvidence,
 } from './settingsUiAppRuntime';
+import { classifyLatchedPowerStatusRead } from '../lib/power/powerStatusRead';
 
 /**
  * What the settings UI is told before the price coordinator is wired, or while
@@ -326,29 +324,13 @@ const getSettingsUiPlan = (homey: ApiContext['homey']): SettingsUiPlanSnapshot |
 );
 
 /**
- * The pull composers' evidence, from the same predicate the home's plan-build
- * gate asks of the same live tracker (`PowerMeasurementGate.isOpen` ⇔
- * `hasPowerMeasurement(getPowerTracker())`): a latch is what makes the stored
- * blob a live claim. A home whose gate is shut builds no plan, so nothing this
- * run rewrites the persisted blob — serving it as live would show the PREVIOUS
- * run's watts and available power labelled `'fresh'` for as long as the home
- * stays unmeasured. The gate's refusal is correct and the blob is deliberately
- * PRESERVED; only what this read CLAIMS about it changes. One classifier for
- * every producer — both composers here and the realtime push
- * (`classifyPowerStatusRead`, setup/settingsUiAppRuntime.ts).
- */
-const latchEvidence = (measured: boolean): PowerMeasurementEvidence => (
-  measured ? { state: 'latched' } : { state: 'none' }
-);
-
-/**
  * The whole-home classification asks the LIVE tracker, never the persisted
  * rows. The live latch is itself restored across an ordinary restart
  * (`hydratePowerTracker`). The tracker may have a reading before this run has
  * published a plan. The status read still needs a status from this run.
  */
-const classifyMainPowerStatus = (host: PelsHost): SettingsUiPowerStatusRead => classifyPowerStatusRead(
-  latchEvidence(hasPowerMeasurement(host.powerTracker)),
+const classifyMainPowerStatus = (host: PelsHost): SettingsUiPowerStatusRead => classifyLatchedPowerStatusRead(
+  host.powerTracker,
   readPlanStatusForUi(host, MAIN_HOME_ID),
 );
 
@@ -525,7 +507,7 @@ const powerPayloadForHome = (
   return {
     tracker: projectPowerTrackerForUi(reading.powerTracker, Date.now()),
     readings: resolvePowerReadingsForUi(reading.powerTracker),
-    status: classifyPowerStatusRead(latchEvidence(hasPowerMeasurement(reading.powerTracker)), statusRead),
+    status: classifyLatchedPowerStatusRead(reading.powerTracker, statusRead),
     capacityPeak: reading.currentMonthCapacityPeak,
     phaseLoad: { state: 'none' },
     capacityScalars: { state: 'resolved', scalars: reading.diagnostics.capacityScalars },

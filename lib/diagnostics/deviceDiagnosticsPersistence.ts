@@ -20,8 +20,8 @@ import {
 import type {
   DeviceDiagnosticsDaySuppressionTotals,
   DeviceDiagnosticsServiceDeps,
-  LiveDemandObservation,
 } from './deviceDiagnosticsServiceTypes';
+import type { LiveDemandObservation } from '../ports/deviceDiagnosticsRecorder';
 import { getDebugEmitter, isDebugTopicEnabled } from '../logging/logger';
 import { normalizeError } from '../utils/errorUtils';
 import { clampPenaltyLevel } from './deviceDiagnosticsNumbers';

@@ -191,12 +191,12 @@ mutable device-state store is introduced.
 The domain peers (`lib/device`, `lib/power`, `lib/objectives`, `lib/observer`, `lib/plan`, `lib/price`, `lib/tariff`, `lib/dailyBudget`, `lib/executor`, `lib/actuator`, `lib/battery`, `lib/thermostat`, `lib/solar`, `lib/weather`, `lib/home`) are not flat. The imports between them form the directional graph below; the edges forbidden by the named cruiser rules fail the build.
 
 ```
-executor → {observer, power, planContract, diagnostics}
+executor → {observer, power, planContract}   (diagnostics through lib/ports)
 executor ↛ plan       (executor:plan-edge, value and type)
 executor → actuator   (type-only: the injected Actuator)
-plan → {power, dailyBudget, price, observer, diagnostics, planContract}
-     ↘ device  (values only from deviceActionProjection.ts and deviceResidualKw.ts; type-only from builtInControlFlowGate.ts)
-plan ↛ {objectives, executor}  (arch:grep, value and type)
+plan → {power, dailyBudget, price, observer, planContract}
+     ↘ device  (only deviceActionProjection.ts and deviceResidualKw.ts)
+plan ↛ {objectives, executor, diagnostics}, other device modules  (arch:grep, value and type; diagnostics through lib/ports)
 plan ↛ {battery, thermostat, solar}; plan, executor ↛ actuator values (no-actuator-bypass)
 dailyBudget → {power, price}
 power → tariff     (the selected tariff calendar; price receives rates through a port)
@@ -209,6 +209,8 @@ diagnostics → {plan, power, home, device, objectives, observer, price, flowApi
 planInput → {plan, observer, device, executor, objectives, home, battery, phaseFootprint, planContract}
 loadForecast ↛ any peer   (no-loadForecast-to-peer: it reads peers through lib/ports, wired in setup)
 schedules → {objectives, overrides}   (never planner, device control or setup: no-schedules-to-control-or-wiring)
+ports → {planContract, utils, logging} and packages only   (arch:grep, value and type)
+widgets ↛ setup   (arch:grep, value and type)
 leaves: tariff, price, observer, actuator, battery, weather, solar, home, phaseFootprint, chargingPhases
          (phase-footprint-is-a-leaf, charging-phase-control-is-a-leaf; only setup reaches chargingPhases)
 ```

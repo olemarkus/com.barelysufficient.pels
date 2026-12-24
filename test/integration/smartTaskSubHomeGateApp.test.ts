@@ -1,4 +1,4 @@
-import type { DeviceDiagnosticsPlanObservation } from '../../lib/diagnostics/deviceDiagnosticsServiceTypes';
+import type { DeviceDiagnosticsPlanObservation } from '../../lib/ports/deviceDiagnosticsRecorder';
 import type { AppContext } from '../../lib/app/appContext';
 // Integration-tier app-lane battery for the multi-home v1 smart-task scope
 // gate (moved from the e2e spec per the repo test taxonomy: these cases call

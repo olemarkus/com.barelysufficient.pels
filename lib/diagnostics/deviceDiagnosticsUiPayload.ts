@@ -10,11 +10,8 @@ import type {
   StarvationNotListedReason,
   StarvationTarget,
 } from '../../packages/contracts/src/starvationRescue';
-import type {
-  HeldBackScope,
-  LiveDeviceDiagnostics,
-  LiveStarvationObservation,
-} from './deviceDiagnosticsServiceTypes';
+import type { LiveDeviceDiagnostics } from './deviceDiagnosticsServiceTypes';
+import type { HeldBackScope, LiveStarvationObservation } from '../ports/deviceDiagnosticsRecorder';
 import { resolveStarvationEntryRemainingMs } from './deviceDiagnosticsEpisodes';
 import { DEVICE_DIAGNOSTICS_WINDOW_DAYS, type DeviceDiagnosticsPersistence } from './deviceDiagnosticsPersistence';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';

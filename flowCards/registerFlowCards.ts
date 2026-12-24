@@ -1,4 +1,4 @@
-import type { SnapshotRefreshOptions } from '../lib/device/snapshotRefreshScheduler';
+import type { SnapshotRefreshOptions } from '../lib/ports/snapshotRefresh';
 import { registerDeviceLimitCards } from './deviceLimitCards';
 import { PriceLevel } from '../lib/price/priceLevels';
 import type { PriceLevelChangesRead, PriceLevelLookahead } from '../lib/price/priceLevelUtils';

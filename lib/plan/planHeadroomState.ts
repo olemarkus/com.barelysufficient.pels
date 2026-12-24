@@ -13,7 +13,7 @@ import type {
   DeviceDiagnosticsBackoffTransition,
   DeviceDiagnosticsRecorder,
   DeviceDiagnosticsTrackedTransitionReconciliation,
-} from '../diagnostics/deviceDiagnosticsService';
+} from '../ports/deviceDiagnosticsRecorder';
 import {
   ensureHeadroomEntry,
   isFiniteNumber,

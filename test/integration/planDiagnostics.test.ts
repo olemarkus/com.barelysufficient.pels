@@ -13,10 +13,8 @@ import { buildPlanInputDevice, buildPlanDevice, restoreTimingFixture } from '../
 import { fixtureDeviceReason } from '../utils/deviceReasonTestUtils';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import type { DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
-import {
-  DeviceDiagnosticsService,
-  type DeviceDiagnosticsPlanObservation,
-} from '../../lib/diagnostics/deviceDiagnosticsService';
+import { DeviceDiagnosticsService } from '../../lib/diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsPlanObservation } from '../../lib/ports/deviceDiagnosticsRecorder';
 import { createInMemoryDeviceDiagnosticsStateStore } from '../helpers/inMemoryDeviceDiagnosticsStateStore';
 import {
   getDateKeyInTimeZone,

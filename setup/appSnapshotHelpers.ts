@@ -17,7 +17,8 @@ import {
   TargetPowerProbeScheduler,
   type DueTargetPowerProbe,
 } from '../lib/device/targetPowerProbeScheduler';
-import { SnapshotRefreshScheduler, type SnapshotRefreshOptions } from '../lib/device/snapshotRefreshScheduler';
+import { SnapshotRefreshScheduler } from '../lib/device/snapshotRefreshScheduler';
+import type { SnapshotRefreshOptions } from '../lib/ports/snapshotRefresh';
 
 export { createTargetPowerReachabilityAppWiring } from './appTargetPowerReachabilityWiring';
 

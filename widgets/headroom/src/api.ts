@@ -6,7 +6,7 @@ import {
   classifyPowerStatusRead,
   type PowerMeasurementEvidence,
   type PowerStatusBlobRead,
-} from '../../../setup/settingsUiAppRuntime';
+} from '../../../lib/power/powerStatusRead';
 import { buildHeadroomWidgetPayload } from './headroomWidgetPayload';
 import type { HeadroomWidgetPayload } from './headroomWidgetTypes';
 
