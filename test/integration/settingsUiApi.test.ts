@@ -310,7 +310,7 @@ describe('settingsUiApi', () => {
       },
       deviceManager: partialDouble<DeviceTransport>({
         readDevicePowerSetup: () => undefined,
-        ...noChargerCarReads, hasWarmSnapshot: () => true, readInverterControlOptions: () => [],
+        ...noChargerCarReads, hasInventoryAnswer: () => true, readInverterControlOptions: () => [],
         getZoneTree: () => options.zoneTree ?? null,
       }),
       controlContests: { contestedControl: () => undefined },
@@ -438,7 +438,7 @@ describe('settingsUiApi', () => {
     Object.assign(homey.app, {
       deviceManager: partialDouble<DeviceTransport>({
         readDevicePowerSetup: () => undefined,
-        ...noChargerCarReads, hasWarmSnapshot: () => true,
+        ...noChargerCarReads, hasInventoryAnswer: () => true,
         getZoneTree: () => null,
         readInverterControlOptions: () => [
           { id: 'pv-main', name: 'Roof', usesHomeyApiKey: true, setupNeed: 'homey_api_key' },

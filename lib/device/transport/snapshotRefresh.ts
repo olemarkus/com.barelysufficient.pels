@@ -210,7 +210,7 @@ function commitRefreshedSnapshot(
     // success. An empty streak that outlasts the grace commits `[]` and goes
     // cold for the same reason. Devices that all filtered out (none managed)
     // still count — the SDK spoke.
-    refresh.refreshState.markWarm(!rawWasEmpty);
+    refresh.refreshState.recordFullRead(!rawWasEmpty);
     // The grace-deferred path never commits or publishes a refresh.
     refresh.observationBridge.dispatchStateRefresh(snapshot, previousById, acceptedReads);
     refresh.temperatureRecovery.completeAfterRefresh();
