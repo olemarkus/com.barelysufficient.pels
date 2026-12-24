@@ -26,7 +26,7 @@ Real arrays normally contain 23, 24, or 25 entries depending on the local day an
 
 - `today` / `tomorrow` — adjusted hourly totals indexed by local hour. Array length is the day length (23, 24, or 25 across DST transitions). When a source publishes data sparsely (allowed for the Flow and Homey schemes), the missing hour slots are `null` so per-hour lookups stay correct — skip nulls when summing or filtering.
 - `tomorrow` is `[]` until day-ahead prices arrive — check `tomorrow.length > 0` before iterating.
-- `unit` — the unit PELS uses internally. Norway scheme is `øre/kWh`; the Homey / Flow schemes use whatever the source provides. Always read this field rather than assuming a currency.
+- `unit` — the unit PELS uses internally: `øre/kWh` on the Norway source, `SEK/kWh` on the Sweden source, the source's own unit on Homey Energy and Power by the Hour, and `price units` on the Flow source. Always read this field rather than assuming a currency.
 
 ## Trigger card
 

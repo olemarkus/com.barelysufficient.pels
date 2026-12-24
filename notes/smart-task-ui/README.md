@@ -28,7 +28,7 @@ The Smart tasks surface has three primary pages:
 Each is wired to its own data source: live plan reads from the
 active-plan recorder snapshot in
 `SettingsUiBootstrap.deferredObjectiveActivePlans`; history reads from
-the rolling 30-entry cap in the userdata store's plan-history rows (`lib/objectives/deferredObjectives/planHistoryStore.ts`).
+the rolling 30-entry cap per origin (user tasks and preparation tasks) in the userdata store's plan-history rows (`lib/objectives/deferredObjectives/planHistoryStore.ts`).
 
 ## The lived state at review time
 
@@ -184,7 +184,7 @@ Two parities pull in different directions:
    this without re-shaping the chart.
 3. **End-of-run transition**. The live → completed → history flow
    today is a hard jump (the `completed` short-circuit renders a thin
-   "Smart task finished — See History" card). The cleaner shape is to
+   `Smart task finished` card with `See Smart tasks for the outcome.`). The cleaner shape is to
    *become* the history-detail page in place rather than redirecting.
 
 ## Why a v1 vs vNext split exists
@@ -293,14 +293,14 @@ Immediate tasks also:
   actuate, not merely record. The lifecycle-clock-triggered executor fallback is gated to
   `controllable === false` devices; terminal admission emits no plan-path release
   intent. A cap-on charger therefore stays on the planner's normal managed lane,
-  and `handleDeferredDeadlineReached` disarms it without actuation. An 80 % task
+  and `onDeadlineReached` disarms it without actuation. An 80 % task
   on a power-limit-controlled charger would therefore keep charging past its target.
   The immediate-success path must pause a binary charger and settle or retry
   that command before it removes the diagnostic and records `Succeeded`;
 - resolve conflicts with an existing task explicitly rather than silently
   replacing it.
 
-The dashboard New smart task widget and the Smart tasks page should share this
+The dashboard Create smart task widget and the Smart tasks page should share this
 engine and vocabulary. The Held-back devices widget and the contextual Overview
 action remain useful recovery surfaces, but their current temperature-only,
 daily-budget-caused rescue is not the generic immediate intent: it appears only

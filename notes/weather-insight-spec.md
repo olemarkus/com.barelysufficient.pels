@@ -24,7 +24,7 @@ auto-applying it daily (a switch on the Weather sub-page; off by default).
 
 | Surface | What renders (flag on) | Why here |
 |---|---|---|
-| Budget page, plan view | One card appended after the chart card: the **Tomorrow card** (prediction + suggested budget + verdict). In pre-ready states the same slot renders the setup / backfill / learning card instead. | Budget's mission is "where will I land". Tomorrow's predicted kWh vs the daily budget is a landing question. Not Overview (protects persona 1's one-glance hero), not Usage (retrospective). Appended last so the existing hero → warning → confidence → chart order is untouched. |
+| Budget page, plan view | One card appended after the chart card: the **Tomorrow card** (prediction + suggested budget + verdict). In pre-ready states the same slot renders the setup / backfill / learning card instead. | Budget's mission is "where will I land". Tomorrow's predicted kWh vs the daily budget is a landing question. Not Overview (protects the Set-and-forget owner's one-glance hero), not Usage (retrospective). Appended last so the existing hero → warning → confidence → chart order is untouched. |
 | Budget page, `localView: 'weather'` | The **Weather insight detail view**: summary sentence card, "Your home in numbers", scatter + coverage band, device footer. Header per the Budget-Adjust precedent: eyebrow `Budget`, headline `Weather insight`, outlined `Done` returning to plan. | The tinkerer's exploration surface; reuses Budget's existing local-view mechanism, page count stays zero. |
 | Settings | An always-visible **Weather insight** nav card → a dedicated sub-page. The sub-page always renders a master on/off switch (the feature gate); when off it adds a payoff-led pitch, when on it adds the **outdoor temperature device** picker (native `select` + `.field`, `/homey_devices`) and a `See tomorrow's outlook in Budget` cross-link. There is **no forecast-device picker** — the forecast comes from a direct MET Norway fetch. The Budget setup card deep-links here via `data-settings-target`. | Device configuration is a Settings concern everywhere else in PELS; the master switch is the discoverable way to turn the feature on without the CLI. |
 | Overview / Usage / Smart tasks / widgets / notifications | Nothing. | Deliberate — v1 makes zero claims on shared real estate. |
@@ -89,7 +89,8 @@ card → `Choose temperature device` → Settings, Weather insight section.
 - Source line, by producer-resolved `forecastStatus` (one field on the readout
   payload, valid in every state):
   - `forecast`: `Forecast for tomorrow’s average` (MET supplied tomorrow's profile)
-  - `recent_days`: `Forecast unavailable — showing what recent weather suggests.` (S7 — MET unavailable, partial, or no hub geolocation)
+  - `recent_days`: `Forecast unavailable — showing what recent weather suggests.` (S7: MET unavailable or partial)
+  - `no_location`: `Showing what recent weather suggests: your Homey has no location set. Set it in the Homey app to get tomorrow’s forecast.` (S7: the Homey has no location, so PELS cannot request a forecast)
 - **Tomorrow low/high** (`Low −4 °C · High 6 °C`): producer-resolved
   `prediction.tempMinC`/`tempMaxC` from the MET day summary; rendered only when
   both are present, so a swingy day reads as more than its mean.
@@ -125,12 +126,14 @@ card → `Choose temperature device` → Settings, Weather insight section.
   usage allowed beyond the budget), so that load never reads as going over.
 - When the suggestion is clamped by the planning ceiling (`cappedByPowerLimit` names
   the limit that sets it), a warn-tone over-cap banner (`.banner banner--warning
-  banner--stacked`) renders before the verdict: `Tomorrow may need more than your hard
-  cap allows`, or `Tomorrow may need more than your grid import limit allows` when the
+  banner--stacked`) renders before the verdict: `Tomorrow may need more than your peak
+  demand target allows`, or `Tomorrow may need more than your grid import limit allows` when the
   grid import limit sets the ceiling, or `Tomorrow may need more than your main fuse
-  allows` when the main fuse total sets it, below any grid import limit. The cap is the
-  tariff step, so copy never suggests raising it; it states PELS will hold the cap (for
-  the grid limit and the main fuse, that PELS reduces flexible loads near it). In that
+  allows` when the main fuse total sets it, below any grid import limit. The peak demand
+  target is the tariff step, so copy never suggests raising it; its body says `PELS may
+  need to limit some devices in the coldest hours to stay within your peak demand
+  target.` (for the grid limit and the main fuse, that PELS reduces flexible loads near
+  it). In that
   state the ok-tone verdicts are suppressed (a capped day is never an "ok" landing).
   With no power limit enabled nothing clamps the suggestion and the banner never shows.
 - Verdict line (exactly one, current budget vs prediction quantiles):
@@ -320,19 +323,20 @@ flag is monotonic) so it fires once, never on the Settings sub-page.
 > Tomorrow card adds one supporting line: `Recent days ran higher than usual, so the range is wider.` (+ `Rough estimate` chip)
 
 **S7 — forecast provenance (MET vs recent days).** The forecast comes from a
-direct MET Norway fetch, so provenance is binary, resolved as `forecastStatus`:
+direct MET Norway fetch, so provenance has three states, resolved as `forecastStatus`:
 > - `forecast` (MET supplied tomorrow's full forward profile):
 >   Tomorrow card supporting line `Forecast for tomorrow’s average`; the
 >   `Low −4 °C · High 6 °C` swing line and the `Weather data from MET Norway`
 >   attribution render. Detail footer forecast half: `Weather data from MET Norway`.
-> - `recent_days` (MET unavailable, partial coverage, or **no hub geolocation** —
->   PELS can't request a forecast without coordinates): the prediction falls back
+> - `recent_days` (MET unavailable or partial coverage): the prediction falls back
 >   to the trailing week of observed days.
 >   Tomorrow card supporting line: `Forecast unavailable — showing what recent weather suggests.`
 >   Detail footer forecast half: still `Weather data from MET Norway` (the
 >   attribution is fixed; the source line carries the fallback).
-> No-location is folded into `recent_days` copy for now; a location-aware hint is
-> a deferred follow-up.
+> - `no_location` (the Homey has no location, so PELS cannot request a forecast):
+>   the same fallback, with the Tomorrow card supporting line `Showing what recent
+>   weather suggests: your Homey has no location set. Set it in the Homey app to get
+>   tomorrow’s forecast.`
 
 **S8 — colder than anything observed.**
 > Tomorrow card chip: `Rough estimate`; reason line: `Tomorrow looks colder than any day PELS has measured — the range is wider than usual.`
@@ -380,8 +384,8 @@ pushes no weather notification of its own, and the trigger only emits the event,
 the trigger-emits-the-thing-that-changed flow-card rule.)
 
 Documented future follow-ups: deep-link from a budget-overshoot postmortem
-(persona 5), money on the Tomorrow card once same-evening price completeness
-exists (persona 4). The UI enable switch (master switch on the sub-page) has
+(the Failing scenario, recovering), money on the Tomorrow card once same-evening
+price completeness exists (the Optimiser). The UI enable switch (master switch on the sub-page) has
 shipped; pre-promotion polish is still outstanding.
 
 Evening "tomorrow's budget" preview Flow trigger (follow-up to the apply-time
@@ -390,9 +394,9 @@ Evening "tomorrow's budget" preview Flow trigger (follow-up to the apply-time
 the evening before (the Tomorrow card shows it). A separate, INFORMATIONAL trigger
 fired in the evening — carrying tomorrow's *suggested* budget + forecast temp —
 would let a Flow author notify "PELS will set tomorrow's budget to ~X kWh (≈Y °C)"
-without touching today's live budget. Personas: the tinkerer (3) wires it, the
-skeptic/optimiser (4) plans the next day around it, the notification-driven
-visitor (6) consumes it. Design tension to resolve first: WHEN to fire / how to
+without touching today's live budget. Personas: the Orchestrator wires it, the
+Optimiser plans the next day around it, and a user in the Failing (acute)
+scenario consumes it. Design tension to resolve first: WHEN to fire / how to
 debounce — tomorrow's MET forecast refreshes ≤hourly, so firing on every
 refinement would spam; candidate is fire-once when the full tomorrow profile first
 lands (or only on a *material* change to the suggested kWh). Out of scope for the

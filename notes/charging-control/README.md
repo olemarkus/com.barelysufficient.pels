@@ -20,6 +20,8 @@ Zaptec installation-current commands affect the whole installation. Manual built
 
 For Tesla, explicitly choose the vehicle as the control point and disable Power-limit control for the physical charger. A Homey app action uses the exact installed card ID and owning app/device; the UI cannot supply arbitrary action IDs or arguments.
 
+A Tessie car can also be the control point (`notes/native-wiring/tessie.md`); a physical charger with standing PELS control that may serve the car takes precedence over it (`resolveVehicleControlHold`).
+
 ## Vehicle location and observations
 
 The adapter pairs the battery, location and car devices through their raw vehicle identity. It requires a unique pair of siblings, an online vehicle at 0 km/h, an AC cable and a connected charging state. A reported shift state must be P; an unreported one does not block, because Tesla Car & Energy sets it only from a Fleet API poll and a car followed by telemetry can leave it unset, while a connected AC cable already rules out driving. Home authorization needs dated coordinates within 100 m of Homey's configured location, when the vehicle has a location device. A vehicle with none in a complete device list is admitted on the car and charging checks alone (`home_without_location`): those rule out DC and driving, not an AC charger away from home. A list is complete only when it was fetched under the trust epoch in force when it is retained and dropped no payload at the parse; a live update, a read that crossed a reconnect, or one that rejected a payload cannot show a device is unpaired, so it does not admit. The charging read reports the gap as `missingCompanion: 'vehicle_location'`, and the settings UI turns it into a dismissable recommendation. Their age is not evidence: Homey re-dates a capability only when its value changes, so a car parked for hours keeps the date it arrived with. The generic location-update capability is not a coordinate.
@@ -64,8 +66,8 @@ a start.
 
 ## Integration boundary
 
-`lib/device/tesla/`, `lib/device/easee/`, `lib/device/zaptec/` and `lib/device/futurehome/` own their raw
-Homey identities, capability interpretation and command translation. Only
+Each charger or car integration under `lib/device/<vendor>/` with a charging-current binding owns its
+raw Homey identities, capability interpretation and command translation. Only
 `lib/device/deviceAdapterRegistry.ts` imports their public entrypoints. Each
 implements the required `DeviceAdapter` operations; transport instances own
 session state through the registry. The common host owns I/O, credentials,

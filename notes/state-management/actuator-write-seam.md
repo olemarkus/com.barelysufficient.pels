@@ -7,7 +7,7 @@ bullets that note left **deliberately deferred** (the transport `write(intent)`
 abstract API, and observer ownership of the snapshot store) and adds a third
 box the original split did not name — the actuator.
 
-> Status: **in progress** — PR 1 (the seam + terminal-shed consumer) and the full
+> Status: **shipped**: PR 1 (the seam + terminal-shed consumer) and the full
 > PR 1b executor migration are **shipped** (stepped #1485, target #1489, binary
 > #1490, and PR1b-final, which removed the executor's dead transport write members
 > and added the `no-actuator-bypass` cruiser rule). The actuator is now the sole
@@ -17,7 +17,8 @@ box the original split did not name — the actuator.
 > `observedStateDispatcher.setHomePowerW`. That net half was later removed as
 > write-only (2026-09-01); the holder now carries only gross PV generation. **PR2b (snapshot store → observer) is
 > DEFERRED BY DECISION** (dual-store risk, no behavior change — see PR 2 below).
-> **PR 3 (tighten) remains outstanding.** Train sequence at the end.
+> PR 3 is closed: no warn-level cruiser rule remains, and pending-record initiation
+> stays at executor dispatch (see Settled decisions). Train sequence at the end.
 > Read the device-state invariants digest in [`lib/device/AGENTS.md`](../../lib/device/AGENTS.md) and
 > [`observer-transport-split.md`](./observer-transport-split.md) first — this
 > note assumes the `planned / commanded / observed / pending` vocabulary and
@@ -32,7 +33,7 @@ box the original split did not name — the actuator.
 | **transport** (`lib/device/**`) | The only module that talks to the Homey SDK, in **both** directions. Produces normalized snapshots (read) and executes capability/channel writes (write). Resolves native-vs-flow internally because it owns the snapshot + SDK knowledge. | Homey capabilities, channels, flow cards |
 | **observer** (`lib/observer/**`) | Consolidated state: snapshot store, freshness/staleness, alive/idle, settle resolution, and pure plan-blind interpretation. The single place anyone asks "what is true right now?" | `fresh / stale / unknown`, observed draw, observed on/off |
 | **plan** (`lib/plan/**`) | Decides desired state ("what should run") and owns **cooldown admission** (shed/restore windows). | planned state, headroom, cooldowns |
-| **actuator** (`lib/actuator/**`, new) | The single semantic write seam and the only runtime module allowed to request transport writes. It forwards SDK-blind commands; transport privately maps them onto native capabilities or Flow cards. | `{ binary / step / target / storage_power / storage_release / production_limit / production_release / car_wake }` control intents |
+| **actuator** (`lib/actuator/**`, new) | The single semantic write seam and the only runtime module allowed to request transport writes. It forwards SDK-blind commands; transport privately maps them onto native capabilities or Flow cards. | `{ binary / step / target / target_power_claim / storage_power / storage_own_mode / storage_release / production_limit / production_release / zero_export_start / zero_export_stop / charging_phase / charging_phase_prepare / charging_phase_release / car_wake / charger_current_handoff }` control intents |
 
 The executor (`lib/executor/**`) keeps its existing mandate — *issue / retry /
 wait / skip + drift* — but on the write side it now hands a `DeviceCommand` to
@@ -266,9 +267,8 @@ Keeping these explicit prevents the seam from accreting policy:
   observer; the actuator does not open, close, or read it.
 - **Pending-command recording** happens at dispatch (today
   `recordPendingForDispatch` in `binaryControlDispatch.ts`, just before the
-  write) and is evicted by observer's per-cycle sync. (Whether pending-record
-  *initiation* moves into the actuator is a PR-3 question — see train below; it
-  is decoupled from the write call either way.)
+  write) and is evicted by observer's per-cycle sync. (Pending-record initiation
+  stays at executor dispatch; see Settled decisions.)
 - **Drift detection / retry policy** stay in the executor.
 - **EV commandability** stays in the producer seam (above).
 
@@ -396,7 +396,7 @@ Split into sub-PRs so each is independently shippable and behavior-preserving:
   (`isFlowBackedBinaryControl`) to the producer so the command carries a resolved
   `flowBacked`, matching the terminal-shed path; hoist the flow-log and delete the
   now-redundant `isFlowBackedBinaryControl` recompute on the dispatch path.
-- **PR1b-final — close out.** *Shipped (this PR).* Removed the now-dead transport
+- **PR1b-final — close out.** *Shipped.* Removed the now-dead transport
   write members from the executor's transport view: `PlanExecutorDeviceTransport`
   is now `= DeviceObservation` (read-only; both since deleted by stage 5 of the
   snapshot decomposition, which left the executor no transport view at all) and
@@ -463,13 +463,9 @@ risk profiles.
   of transport. The external snapshot reader `lib/plan/snapshotWarmupGate.ts`
   stays on transport for now.
 
-**PR 3 — tighten.**
-- Promote warn-level rules to error; retire transitional allowances.
-- Decide whether pending-record *initiation* moves into the actuator (it is
-  already decoupled from the write call, so this is a clarity move, not a
-  correctness one).
-- Reconcile `README.md`, `docs/architecture.md`, and this note's status →
-  shipped.
+**PR 3, tighten. *Closed.*** Every dependency-cruiser rule is `severity: 'error'`;
+no transitional warn rule remains. Pending-record initiation stays at executor
+dispatch (see Settled decisions).
 
 ---
 

@@ -36,9 +36,10 @@ Status flapping across the **target boundary** — thermostat reads 21.9°C
 (`on_track`). Each transition is a different status, so same-status
 suppression cannot help. The saved-active-plan gate prevents second-by-second
 Flow churn, but an unlucky settle sample can still publish a boundary status
-that reverses on a later revision. The same risk applies to EV SoC: a charger
-reporting an integer percent that bounces 79 -> 80 -> 79 can alternate the
-saved public status across revisions even though no meaningful progress changed.
+that reverses on a later revision. EV SoC already has this gate: a percentage
+task that reached its target this plug session stays reached until the level
+falls more than 3 points below it (`resolveEvRemainingPercent`,
+`CHARGE_TARGET_RESUME_MARGIN_PERCENT`).
 
 The fix is an **asymmetric satisfied-gate** at the task-evaluation boundary in
 `lib/objectives/deferredObjectives/taskEvaluationProducer.ts`, where completion is resolved once
@@ -52,8 +53,7 @@ by `resolveTaskCompletion` (`taskCompletion.ts`):
   per-kind thresholds:
   - Temperature: ~1°C (a half-degree dip from a recently satisfied 22°C
     target is sensor noise, not actual cooling)
-  - EV SoC: 5 percentage points (a 1-2% dip is integer rounding or idle
-    drain; 5pp signals real loss worth resuming for)
+  - EV SoC: shipped as a 3 percentage point resume margin (see above).
 
 This needs a sticky-satisfied flag so the asymmetric gate applies only after
 the up-cross. It remains deferred with the broader hysteresis design.
@@ -126,7 +126,8 @@ The shipped status values are `DeferredObjectiveHorizonStatus`
   plausibly meet the target before the deadline.
 - `satisfied` — current progress is at or above target. (Live; if a later
   reading drops below target, the next cycle returns to one of the values
-  above.)
+  above. An EV percentage task returns only after it drops more than the
+  3-point resume margin below target.)
 
 ## Trigger to revisit
 

@@ -292,7 +292,7 @@ discriminator), plus the marker-ownership decomposition (`shedDecidedMs`, later 
    (`isCapacityControlEnabled === false`) devices; cap-on stays on the planner's lane. No
    contention. The transitional cap-off ending is handled by the gated disarm.
 4. **Decoration vs facts boundary** — RESOLVED: priority ordering and the higher-task reservation
-   ledger stay controller-owned (`PriorityAllocationTracker` + batch diagnostics) inside the
+   ledger stay controller-owned (`TaskAllocationRoster` + batch diagnostics) inside the
    decoration channel; the ordinary planner imports nothing smart-task.
 5. **Peer dep-cruiser rule** — RESOLVED differently: the subsystem stayed in `lib/objectives` (no new
    `lib/smartTasks/` peer), covered by the existing `no-objectives-to-peer-except-power` rule.

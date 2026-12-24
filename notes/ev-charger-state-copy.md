@@ -36,7 +36,7 @@ each has its reason line (`EV_BLOCK_REASONS`). How a `start`, `resume` or
 resumes and offers by current and starts by its switch.
 
 An `offer` session is planned on its off step and its lowest charging step
-only (`resolveFinishedSessionProfile`, `lib/planInput/resolvePlanInputDeviceFacts.ts`).
+only (`resolveFinishedSessionProfile`, `lib/planInput/chargerSessionProfile.ts`).
 A car that takes nothing gains nothing from more current, and a step-up queued
 for it can block restores for a charger still able to charge.
 The full ladder returns with the next session state.
@@ -115,7 +115,7 @@ it guesses.
 **A `true` command with a paused state is not proof of interference.** It is the
 common shape of "the car stopped by itself", and it is also documented benign
 behaviour: an Easee leaves `evcharger_charging` at `true` across a pause
-(`lib/device/AGENTS.md`). PELS already resolves that pair by treating the state enum as authoritative
+(`lib/device/easee/switch.ts`). PELS already resolves that pair by treating the state enum as authoritative
 over the boolean (`resolveEvCurrentOn`, `lib/device/managerControl.ts`). The card should
 do the same: **trust signal 3 over signal 2 for what is happening, and signal 1
 over signal 2 for what PELS wants.**

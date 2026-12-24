@@ -21,7 +21,8 @@ have been removed from this folder when the code they described landed.
 Homey composition root while `setup/appRuntimeApi.ts` and `setup/appHostApi.ts` supply its runtime
 and host API behavior without importing the Homey SDK value. The adapter has since moved out of
 `lib/app/` entirely — it is `setup/appInit.ts` plus the `setup/appInit/` directory, and `lib/app/`
-holds `appContext.ts`, `pelsHost.ts` and `setupNotification.ts`. `resolveHasBinaryControl` is gone with it.
+holds app-level runtime owners such as `appContext.ts`, `pelsHost.ts`, `setupNotification.ts` and
+`mainControlMode.ts`. `resolveHasBinaryControl` is gone with it.
 
 Remaining work:
 
@@ -87,11 +88,10 @@ Remaining work:
 
 ### Persisted settings state
 
-The settings-backed recorders that remain (active deadline plans among them) still duplicate
-dirty/debounce/grace/flush vocabulary, but the shared-helper proposal was cut because their
-lifecycle semantics differ. Keep future cleanup feature-specific unless a concrete shared invariant
-appears; history and learned data leave settings for the userdata store instead, which shares one
-row primitive (`lib/store/jsonRowTable.ts`). See `notes/persisted-settings-state.md`.
+The recorders that used dirty/debounce/grace/flush vocabulary, the smart-task active plans among
+them, have moved to the userdata store, which shares one row primitive (`lib/store/jsonRowTable.ts`).
+The shared-helper proposal stays cut because their lifecycle semantics differ; keep future cleanup
+feature-specific unless a concrete shared invariant appears. See `notes/persisted-settings-state.md`.
 
 ## LOC Policy
 

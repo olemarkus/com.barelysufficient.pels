@@ -50,7 +50,8 @@ The **verdict line** is the headline. It says, in plain words, how your current 
 
 - *"Your budget covers tomorrow with room to spare."* — comfortable.
 - *"Your budget should cover tomorrow."* — fine, with less slack.
-- *"Tomorrow may be tight — a cold evening could use the whole budget."* — a heads-up; PELS only mentions a cold evening when the forecast evening genuinely runs cold.
+- *"Tomorrow may be tight — a cold evening could use the whole budget."* — a heads-up for a day whose forecast evening runs cold.
+- *"Tomorrow may be tight — a heavier-than-usual day could use the whole budget."* — the same heads-up when the evening is not forecast to run cold.
 - *"Tomorrow likely needs more than your budget. PELS will hold managed devices back to stay inside it."* — your budget is below what tomorrow is expected to need, so managed devices will be paced harder to stay within it.
 
 A **Rough estimate** chip appears when tomorrow is colder than anything PELS has measured, or when recent days have drifted from the usual pattern — its companion line explains why the range is wider than usual.
@@ -92,7 +93,7 @@ If tomorrow's expected usage is more than your [peak demand target](/glossary#ha
 
 The peak demand target is your **grid tariff step** (effekttrinn) — not a budget you can nudge up to make the warning go away. Raising it to fit a cold day would defeat its purpose. The honest response to this warning is to expect that managed devices (water heater, floor heating, EV charging) will be paced harder in the coldest hours, and to plan flexible load accordingly.
 
-When the **Grid import limit** sets the day's ceiling instead (Peak demand target is off, or the grid limit is the lower of the two), the same warning names it: *"Tomorrow may need more than your grid import limit allows"*, and says PELS will reduce flexible loads near the limit, so some managed usage may be limited in the coldest hours. With no power limit on, nothing caps the suggestion and the warning never shows.
+When the **Grid import limit** or the **Main fuse** sets the day's ceiling instead (Peak demand target is off, or that limit is the lower one), the same warning names it: *"Tomorrow may need more than your grid import limit allows"* or *"Tomorrow may need more than your main fuse allows"*, and says PELS will reduce flexible loads near the limit, so some managed usage may be limited in the coldest hours. With no power limit on, nothing caps the suggestion and the warning never shows.
 
 ## When the forecast isn't available
 

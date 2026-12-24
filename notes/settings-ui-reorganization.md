@@ -73,6 +73,7 @@ Current order:
 - `Daily budget`
 - `Devices`
 - `Modes`
+- `Schedules`
 - `Electricity prices`
 - `Price-aware devices`
 - `Weather insight`
@@ -91,7 +92,7 @@ Example:
 Settings
 
 [ Limits & safety ]
-Grid import, capacity limits, power source
+Grid import, peak demand, power source
 
 [ Devices ]
 Managed devices and per-device behavior
@@ -403,7 +404,7 @@ deadline-plan detail.
 
 `Settings > Limits & safety` owns global safety/source controls:
 
-- hard cap
+- peak demand target
 - safety margin
 - power source
 
@@ -412,12 +413,13 @@ becoming a generic settings dump.
 
 Use the product mental model consistently:
 
-- `Safe pace` = dynamic planning pace to stay on track
-- `Hard cap` = configured hourly-average ceiling (grid tariff step) no hour's energy should exceed
+- `Reduction threshold` = dynamic level where PELS starts reducing loads (the planner's safe pace;
+  the Available power widget shows it as `Safe pace now`)
+- `Peak demand target` = configured average-power ceiling for the selected hour or quarter-hour
 - `Safety margin` = buffer below the configured capacity/tariff limit
 
 Do not use `power limit` casually for threshold labels because it blurs the distinction between
-`Safe pace` and `Hard cap`.
+`Reduction threshold` and `Peak demand target`.
 
 ## Devices
 
@@ -591,8 +593,8 @@ Use:
 - `Usage`
 - `Settings`
 - `Advanced`
-- `Safe pace`
-- `Hard cap`
+- `Reduction threshold`
+- `Peak demand target`
 - `Safety margin`
 - `Daily budget`
 - `Background usage reserve`
@@ -607,6 +609,7 @@ Use:
 
 Avoid in normal UI:
 
+- `Hard cap`
 - `Soft margin`
 - `Soft limit`
 - `Unmanaged usage`

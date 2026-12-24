@@ -494,8 +494,9 @@ These are not strictly part of the split but block it in subtle ways:
   it stays in `lib/device/` (calibration enrichment happens at parse time, before
   the snapshot reaches observer). Observer reads enriched snapshots; it never
   imports calibration directly. PR #2 verified the only consumer is `app.ts`
-  (wiring); PR #3 reconfirmed during the rename — still only `app.ts`
-  imports it, so it stays put.
+  (wiring); PR #3 reconfirmed during the rename. Only app wiring imports it
+  (`app.ts`, `lib/app/appContext.ts`, `setup/appRuntimeApi.ts`,
+  `setup/appInit/wireDeviceTransport.ts`), so it stays put.
 
 ## Reconciled with other notes
 

@@ -30,13 +30,13 @@ re-add the token quietly.
 **Delivered token bag (minimum):**
 
 - `deadline_ended` — `device_name` (string), `outcome` (string, stable
-  lowercase id: `succeeded` / `missed` / `abandoned`), `shortfall`
+  lowercase id: `succeeded` / `device_idle` / `missed` / `abandoned`), `shortfall`
   (number, 0 when succeeded; flow UI label "Gap to target"),
   `shortfall_known` (boolean — false when the device-side delta was not
   observable and `shortfall` fell back to 0; gate numeric comparisons on it).
 - `deadline_status_changed` — `device_name` (string), `status` (string,
   stable lowercase id: `waiting` / `on_track` / `at_risk` /
-  `unachievable` / `satisfied`). It fires from the settled active-plan
+  `unachievable` / `device_idle` / `satisfied`). It fires from the settled active-plan
   revision stream, not from every live diagnostic status transition.
 - `deadline_plan_changed` — `device_name` (string), `remaining_kwh`
   (number), `planned_hours` (number), `projected_finish_local_time`
@@ -123,10 +123,10 @@ scope per Rule 4.
 
 One condition-card constraint still matters: `deadline_status_is`'s shipped
 dropdown is intentionally the canonical flow-status set only — `Waiting`,
-`On track`, `At risk`, `Cannot finish`, `Satisfied` (`waiting`, `on_track`,
-`at_risk`, `unachievable`, `satisfied`). Public docs must not describe
+`On track`, `At risk`, `Cannot finish`, `Tentatively met`, `Satisfied`
+(`waiting`, `on_track`, `at_risk`, `unachievable`, `device_idle`, `satisfied`). Public docs must not describe
 Smart-task list-only display states (`Paused — unplugged`) or label variants
-(`Building plan…`) as selectable values unless the card JSON grows matching
+(`Waiting for a plan`) as selectable values unless the card JSON grows matching
 dropdown options. (The former list-only `Scheduled` chip was retired in the
 2026-07 coherence sweep — a queued task's chip now reads `On track`, which IS
 a selectable dropdown value.)
@@ -139,8 +139,8 @@ stable-id *values* are public API — treat any rename as a breaking change.
 
 | Trigger | Tokens | Stable-id values |
 |---|---|---|
-| `deadline_ended` | `device_name`, `outcome`, `shortfall` (number), `shortfall_known` (boolean) | `outcome`: `succeeded`, `missed`, `abandoned` |
-| `deadline_status_changed` | `device_name`, `status` | `status`: `waiting`, `on_track`, `at_risk`, `unachievable`, `satisfied` |
+| `deadline_ended` | `device_name`, `outcome`, `shortfall` (number), `shortfall_known` (boolean) | `outcome`: `succeeded`, `device_idle`, `missed`, `abandoned` |
+| `deadline_status_changed` | `device_name`, `status` | `status`: `waiting`, `on_track`, `at_risk`, `unachievable`, `device_idle`, `satisfied` |
 | `deadline_plan_changed` | `device_name`, `remaining_kwh` (number), `planned_hours` (number), `projected_finish_local_time` | — |
 | `smart_task_hours_remaining` | `device_name`, `hours_remaining` (number) | — |
 

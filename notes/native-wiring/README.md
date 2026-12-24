@@ -36,8 +36,8 @@ capabilities instead of round-tripping through user-authored Flow cards.
   built-in current control refuses that installation. The Zaptec session owns
   that decision on full refresh, retaining it on device updates. A charger
   already in `homey` mode keeps its existing watt control rather than being
-  left at PELS's last target. Handing that shared installation back to `device`
-  remains separate actuator-owned work (`lib/device/zaptec/session.ts`).
+  left at PELS's last target. PELS does not hand that shared installation back to
+  `device`: it writes no mode other than `homey` (below).
 - **Hoiax water heaters / generic `target_power` steppers**: native stepped
   control writes the step capability *directly*
   (`max_power_3000` / `max_power_2000` / `max_power`, plus `onoff` for the off
@@ -276,12 +276,12 @@ Flow and charger-device battery reports (see `notes/ev-car-link/README.md`
 § Adoption: an ordinary charger cannot know the car's level).
 
 Per-device-class native-write capability sets (the right-hand side of the
-intersection, consumed by the conflict classifier in a later PR):
+intersection, consumed by the conflict classifier in `lib/flowApi/flowConflict.ts`):
 
 | Device class | PELS native-write capabilities |
 |---|---|
 | Zaptec EV | `charging_button` |
-| Hoiax stepped | `max_power_3000`, `max_power_2000`, `max_power` |
+| Hoiax stepped | `max_power_3000`, `max_power_2000`, `max_power`, `max_power_2elem` |
 | Generic `target_power` stepped | `target_power` |
 | Easee EV charger | `target_charger_current`, plus the `setDynamicChargerCurrent` card id |
 
@@ -481,8 +481,7 @@ free of any cross-peer dependency on the device transport. Wiring supplies a
    recommends available built-in control while it is off, even without Flow
    metadata; in that case its advice is conditional and never claims a Flow
    was detected. A detected conflict adds the safe migration instructions and
-   Flow name. Missing required activation retains its own setup notice; a
-   supported legacy Flow setup is not labelled unusable.
+   Flow name. A supported legacy Flow setup is not labelled unusable.
 
    There is one built-in-control switch, which saves the owner's choice
    directly. There is no "only device controller" confirmation: PELS cannot
@@ -494,7 +493,7 @@ free of any cross-peer dependency on the device transport. Wiring supplies a
    (`lib/device/builtInControlFlowGate.ts`) returns the owner's choice (explicit
    entry, else the auto-decision) only while no conflict is known. This
    supersedes PR4's "explicit entry always wins" for a conflicted device. The
-   charging-current setup (Tesla, Zaptec, Futurehome) refuses to enable built-in
+   charging-current setup (every charger or car with a charging-current binding) refuses to enable built-in
    control over a conflict (`assertBuiltInActivationAllowed`) and holds a
    selected route back by the same rule (`ChargingCurrentControl.routesBuiltIn`),
    fed the same accepted Flow list (`acceptFlowFacts`). Its setup read

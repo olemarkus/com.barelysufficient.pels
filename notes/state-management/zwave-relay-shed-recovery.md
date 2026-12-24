@@ -2,6 +2,8 @@
 
 When PELS needs to switch off a metered load, a missing Z-Wave acknowledgement and an OFF relay that still reports substantial draw both call for another look at the electrical result. They provide different evidence about the command. Use the next whole-home meter decision to protect capacity. Allow at most one same-value OFF while Homey shows the relay OFF during a continuous shed episode. A load that still reports ON remains available for ordinary, paced shedding.
 
+Status: shipped (`lib/executor/relayShedRecovery.ts`, `relayShedEpisode.ts`). The energy-counter alternative is collected as diagnostics only; automatic repeats require two dated watt readings.
+
 ## Scope and rationale
 
 Apply recovery to PELS-issued native, absolute on/off commands that shed a managed metered relay. Resolve a positive Z-Wave identification from the Homey device’s validated `flags` array containing `zwave`. The exact Homey status token `TRANSMIT_COMPLETE_NO_ACK` from that native write also identifies the failed transmission. A successful write needs positive device identification to qualify. A missing flag leaves the device usable through its ordinary path. Device class, brand, generic HTTP 500s and translated error prose are insufficient evidence. Flow actions, starts, charger controls, stepped loads, temperature setbacks and lifecycle hand-backs keep their existing semantics.
@@ -10,7 +12,7 @@ Homey publishes a capability value after the owning driver handles the request. 
 
 ## Decision on a new meter reading
 
-| Evidence after the original OFF | Proposed behavior |
+| Evidence after the original OFF | Behavior |
 |---|---|
 | Native write returns the exact NO_ACK status | Record that delivery is uncertain. Keep ordinary shedding available while the relay reports ON and draws power. After a NO_ACK, pace further requests to that relay at most once per confirmation interval, measured from the last dispatch. While the failure is unresolved, its projected relief is unconfirmed. Other eligible loads can cover the deficit in priority order. If this is the only lever, later meter decisions can retry it while the deficit persists. |
 | Homey shows OFF and the only device watts predate the command | Preserve the accepted reading and its timestamp. Show that it was last measured before switch-off. Whole-home metering can establish that the household has enough relief. |
@@ -24,7 +26,7 @@ The relay settle interval is 90 seconds from the ordinary OFF dispatch, using `C
 
 Capture the last accepted direct device watts and their measurement time before dispatch. Retain the original baseline throughout the episode. For an acknowledged OFF, compare against direct watts both measured and received after the settle interval. A cached refresh with the same measurement timestamp, configured watts, estimates and an undated sample cannot advance the comparison.
 
-Proposed initial thresholds for high-draw relays are a pre-command baseline of at least **250 W**, residual draw of at least **250 W**, and a fall of **less than 30%** of the baseline. The watt floor excludes small standby loads from automatic recovery. These are policy starting values to evaluate in diagnostics. Exactly 30% is partial relief outside this retry trigger. A fall of 40% from 2 kW still leaves 1.2 kW for the house meter to account for.
+The thresholds for high-draw relays are a pre-command baseline of at least **250 W**, residual draw of at least **250 W**, and a fall of **less than 30%** of the baseline (`lib/executor/relayShedEpisode.ts`). The watt floor excludes small standby loads from automatic recovery. These are policy starting values to evaluate in diagnostics. Exactly 30% is partial relief outside this retry trigger. A fall of 40% from 2 kW still leaves 1.2 kW for the house meter to account for.
 
 One qualifying reading flags the discrepancy. A reading captured after dispatch but before settling can be shown as post-command telemetry. Automatic actuation requires evidence beyond the interval. Quiet devices may never produce that evidence. Other loads remain available. For an automatic repeat against reported OFF, require either two qualifying readings with distinct source timestamps after settling, or one qualifying reading corroborated by advancing device energy. Use two actual, dated, monotonic kWh readings wholly within the post-settle OFF interval, from the same endpoint and counter epoch. In the first delivery, collect these as supporting diagnostics. Enable this alternative actuation gate only where the transport supplies counter resolution and sample provenance. Require the lower bound of average power over that interval, accounting for counter resolution, to meet the same residual and percentage thresholds. Discard a reset, delayed pre-command reading or indeterminate resolution. Watts and kWh can come from the same meter. An isolated whole-home fall can corroborate electrical relief for diagnostics. Overlapping load changes cannot identify which circuit changed. No retry needs to wait for an energy counter when two fresh watt readings suffice.
 

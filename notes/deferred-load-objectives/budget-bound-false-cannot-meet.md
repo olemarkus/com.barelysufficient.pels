@@ -72,7 +72,9 @@ bounds **every step equally**.
   leaves `perBucketBudgetKWh > 0`, so `dailyBudgetExhaustedBucketCount: 0` and the
   surface showed a generic physical "Cannot finish" instead of a budget-attributed
   state. That classifier no longer exists: attribution now runs through
-  `resolveBudgetBoundFeasibility` → `budgetRole` (`'none' | 'contributing' | 'sole'`, `horizonPlanner.ts`), which asks
+  `resolveFeasibility` in `horizonPlanner.ts` (`budget_only` sets `floorShortfallCause: 'budget'`;
+  it and `budget_contributes` set `budgetContributedToShortfall`), and `resolveSmartTaskBudgetRole`
+  derives `budgetRole` (`'none' | 'contributing' | 'sole'`) from those two facts, which asks
   whether the soft daily budget is the ONLY binding constraint rather than whether the
   day total is spent, and `dailyBudgetExhaustedBucketCount` is retired — nothing writes
   it, and it is accepted on read only for history persisted by an older build

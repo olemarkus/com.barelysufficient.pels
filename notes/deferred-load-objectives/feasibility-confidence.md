@@ -3,7 +3,7 @@
 > **Status: all three fix steps shipped.** Step 1 (sub-interval energy
 > accumulation), Step 2 (within-band residual confidence, `lib/objectives/stats.ts`
 > + `profiles.ts:309`), and Step 3 (confidence-aware verdict via `mean + k·SE`
-> margin emitting `estimate_uncertain`, commit `abac42cd` / `horizonPlanner.ts:479`)
+> margin emitting `estimate_uncertain`, commit `abac42cd` / `resolveStatus` in `horizonPlanner.ts`)
 > are all live. This note is kept as the design-of-record for *why* the model is
 > shaped this way; the step markers below record what landed.
 
@@ -164,7 +164,7 @@ Confidence-aware feasibility shipped in three dependency-ordered steps. The
    continuous margin avoids the enum's all-or-nothing trap: a tight-but-"low" device
    still reads `on_track`; only real dispersion widens to `at_risk`. This **reuses the
    sizing-side `k·SE` buffer** rather than inventing a parallel verdict-side one — two
-   margins would double-count. (`profileEnergyResolution.ts:54`, `horizonPlanner.ts:479`.)
+   margins would double-count. (`profileEnergyResolution.ts:54`, `resolveStatus` in `horizonPlanner.ts`.)
 
 Out of scope here: the **missed-history** half (post-hoc classification of finalized
 runs) is a separate item; confidence-aware *live* verdicts don't re-label history.

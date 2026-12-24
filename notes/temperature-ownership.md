@@ -206,7 +206,7 @@ end time, and every build reads afresh whether the override is in force.
   device, lift it for surplus, limit it — and reads the setpoint each outcome
   commands from `TemperatureSetpoints` (`packages/planner-types/src/temperatureSetpoints.ts`),
   resolved once per build before it by `lib/thermostat/temperatureSetpoints.ts`
-  through the builder's `resolveTemperatureSetpoints` seam, right after the
+  through the builder's `resolveSetpoints` seam (`resolveTemperatureSetpoints` in that module), right after the
   smart-task decoration stamps any deadline floor. That module is the only place
   a setpoint is computed or two setpoints are ordered (`lib/thermostat/setpointDemand.ts`):
   the mode target, the price shift (`lib/thermostat/priceShift.ts`), the

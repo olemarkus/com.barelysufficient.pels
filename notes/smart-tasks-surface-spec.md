@@ -1,7 +1,7 @@
 # Smart tasks surface spec
 
 Governing reference for the Smart tasks settings surface (the `deadlines`
-tab: active list + Past tasks history). Written so the look and the
+tab with the active list, and its Past tasks sub-page `deadlines-history`). Written so the look and the
 value-contract are decided **once** — chips conform to this, they don't
 re-litigate it. Derived from a verdict-first render-gate review of the real
 dark mobile surface on `main` (2026-05-29), the prior 33-chip polish train,
@@ -23,7 +23,7 @@ cadence — run it at every workstream-PR boundary and at train end, not per chi
      task" + the create hint (`SMART_TASK_LIST_CREATE_HINT`) beside the
      `New smart task` action.
    - **Between runs** (no active cards, history exists): headline
-     "No smart tasks scheduled", body points down to Past tasks — never
+     "No smart tasks scheduled", body points to Past tasks (`Your finished tasks are in Past tasks.`) — never
      "first" / "No smart tasks yet". Thread a `historyPresent` signal into the
      active-list state; add the new copy to `deadlinesListHero.ts`
      (`DEADLINES_LIST_BASELINE_HEADLINE_BY_STATE`) + `smartTaskCopy/` — not
@@ -59,8 +59,9 @@ tokens (do not introduce new palettes).
    tier). Mirror the pending-hero `metaLine` precedent that already uses the
    action tone, not muted.
 7. **Status colour is a system, not a sticker** — apply the outcome tone to the
-   whole history **row** (tonal container per the device-card pattern in
-   `notes/overview-hero-spec.md`), not just the corner badge, and **colour the
+   whole history **row** (a tonal container through `data-tone` on
+   `.pels-surface-card`; device cards no longer use tonal containers, see
+   `notes/overview-hero-spec.md` § "Device card state styling"), not just the corner badge, and **colour the
    recap counts** to match. The "Why:" reason line on a Missed row must out-rank
    its metadata, not dissolve into it.
    - Succeeded → positive container/on-container (`--color-state-positive-*`)

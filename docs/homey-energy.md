@@ -25,7 +25,7 @@ Read more: [Getting Started](/getting-started) · [Configuration](/configuration
 
 ### Price-based load shifting
 
-PELS reads hourly electricity prices and shifts heating to the cheapest hours of the day. During expensive hours it reduces temperatures; during cheap hours it preheats. You set the temperature adjustments per device and PELS handles the rest.
+PELS reads electricity prices for each hour or 15-minute period and shifts heating to the cheapest hours of the day. During expensive hours it reduces temperatures; during cheap hours it preheats. You set the temperature adjustments per device and PELS handles the rest.
 
 Read more: [Configuration — Settings > Electricity prices](/configuration#settings-electricity-prices)
 
@@ -65,9 +65,10 @@ PELS always reads one named meter. If your meter is marked **Tracks total home
 energy consumption**, is the only whole-home meter Homey lists, and no Flow
 has ever sent PELS readings, PELS picks it on its own shortly after starting
 and shows it here; with several meters it does not guess, so choose the right
-one. A meter you pick yourself does not need that marking. Until a meter is chosen, PELS shows a warning that starts
-with "No power readings" and leaves your managed devices as they are: nothing
-is limited or resumed.
+one. A meter you pick yourself does not need that marking. A meter is optional. Until you choose a meter or a Flow, PELS shows
+no warning and leaves your managed devices as they are: nothing is limited or
+resumed. Once you have chosen one, PELS shows "No power readings yet." until
+the first reading arrives.
 
 ### Per-device energy reporting
 
@@ -109,7 +110,7 @@ If your Homey has dynamic electricity prices configured, PELS can read them dire
 
 Choose the source that reflects your electricity contract. In Norway the built-in price source can include the grid tariff and electricity support. Outside Norway, Homey Energy can supply the prices you have configured in Homey, and PELS can also read prices and markups directly from Power by the Hour.
 
-Until you choose a price source yourself, PELS uses Homey Energy on a Homey outside Norway, going by the country Homey reports for its location. If you run the Power by the Hour app and it can price your home (its only price device, or the one you picked), PELS uses that instead, with the markups you set there, as long as no device follows prices yet. A source you choose always takes over.
+Until you choose a price source yourself, PELS uses the Norwegian source on a Homey in Norway, Swedish spot prices on a new install in Sweden, and Homey Energy elsewhere, going by the country Homey reports for its location. A Homey in Sweden that already ran PELS on Homey Energy keeps it. If you run the Power by the Hour app and it can price your home (its only price device, or the one you picked), PELS uses that instead, with the markups you set there, as long as no device follows prices yet. A source you choose always takes over.
 
 ### Setup
 
@@ -139,7 +140,7 @@ If PELS cannot work out your prices, it reports them as unavailable and pauses p
 - **No usable prices** — the formula is arithmetic PELS understands, but it does not produce a usable price for any hour right now. Check it under **Energy > Electricity** in Homey.
 - **Not read yet** — PELS has not managed to read your price setup from Homey. It tries again at the next refresh, or press **Refresh prices**.
 
-Each hour is classified as cheap, normal, or expensive based on a configurable threshold (default: 25% from average). You then set per-device temperature adjustments — for example, +4 degrees during cheap hours and -4 during expensive hours. PELS applies these automatically.
+Each price period is classified as cheap, normal, or expensive based on a configurable threshold (default: 25% from average). You then set per-device temperature adjustments — for example, +4 degrees during cheap hours and -4 during expensive hours. PELS applies these automatically.
 
 Read more: [Configuration — Settings > Electricity prices](/configuration#settings-electricity-prices)
 

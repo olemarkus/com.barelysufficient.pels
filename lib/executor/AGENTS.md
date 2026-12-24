@@ -4,7 +4,7 @@
 
 ## Decision boundary
 
-- The plan's `plannedShedTargetKind` names the selected end state (`binary_off`, `step`, or `target_value`). A configured `turn_off` behavior is only the deepest floor the planner may choose; the current plan may leave a stepped device running at an intermediate rung. Binary shed dispatch consumes the selected end state and must not re-read shed policy.
+- The execution plan's `plannedShedTarget.kind` names the selected end state (`binary_off`, `step`, or `target_value`). A configured `turn_off` behavior is only the deepest floor the planner may choose; the current plan may leave a stepped device running at an intermediate rung. Binary shed dispatch consumes the selected end state and must not re-read shed policy.
 - The ordinary `shed_release` and lifecycle fallback lanes consume resolved postures. The planner selects the idle-task axis and target before execution; the executor never reads shed policy.
 - Consume the planner-emitted `ExecutionPlan` from `lib/planContract/`. The planner selects commands and qualifies stable work; execution attaches current command sessions and accepted observations. Keep planner admission, UI wording, snapshot serialization, and raw planning inputs out of this layer.
 

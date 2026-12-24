@@ -82,7 +82,9 @@ storage nor generation, from the best available source:
 
 The ladder runs per device and per local hour, so a device with a learned
 evening and too little history at night keeps its measured draw only at night.
-From its task's deadline on, a task device runs the same ladder as any other.
+From its task's deadline on, a task device runs the same ladder as any other, except in spans
+that a later booking of the same device (such as a preparation task) still holds: the booking
+replaces the ladder there.
 
 A device with too little history is genuine absence and uses persistence. A
 history that cannot be read (the power tracker's boot read failed and is still
@@ -153,7 +155,8 @@ A device's history includes the hours a Smart task drove it, and that is what
 it should hold. A recurring task exists only once its schedule fires
 (`lib/schedules/scheduleActions.ts`), so before then the device's own history is
 the only predictor of the run it will make. While a task exists, its bookings
-replace the history up to the deadline, so the two never count the same hour.
+replace the history up to the deadline, and any booking still due after it replaces the history
+for its own span, so the two never count the same hour.
 
 ### Devices that run only on solar surplus
 
