@@ -35,13 +35,13 @@ import {
   planGroupedDeviceGoals, type GroupedDevicePlan, type GroupedPlanningGoal,
 } from './groupedDevicePlanning';
 import { projectDeviceGoals } from './groupedGoalProjection';
+import type { JointGoalResult } from './jointDeviceAllocation';
 
 export type StampedPreparationGoal = StoredObjectiveEntry & {
   goalIdentity: GoalIdentity;
   preparation: DeferredObjectivePreparationOrigin;
 };
 
-type Allocated = Extract<GroupedDevicePlan, { kind: 'allocated' }>;
 export type CurrentDeviceAction = DeviceAction & Required<Pick<DeviceAction, 'target' | 'permissions'>> & {
   witness?: GoalIdentity;
 };
@@ -49,7 +49,7 @@ export type CurrentDeviceAction = DeviceAction & Required<Pick<DeviceAction, 'ta
 export type GroupedGoalReport = {
   objective: StoredObjectiveEntry;
   diagnostic: DeferredObjectiveDiagnostic;
-  projection?: Allocated['goals'][number];
+  projection?: JointGoalResult & { historyRunId?: string };
 };
 
 export type GroupedDeviceReport = {
@@ -134,6 +134,7 @@ export function collectDeviceGoals(
 }
 
 export type ReadyGoal = GroupedPlanningGoal & {
+  historyRunId?: string;
   base: DeferredObjectiveDiagnostic;
   progress: Extract<AssessedTaskProgress, { reasonCode: null }>;
 };
@@ -317,11 +318,11 @@ function selectGroupPlan(
   task: CoordinatedDeferredObjective, goals: readonly ReadyGoal[], snapshot: TaskEvaluationSnapshot,
   readers: TaskEvaluationReaders, reservations: readonly DeferredObjectivePriorityReservation[], lane: Lane,
 ): { kind: 'waiting'; reason: GroupedDeviceReport['reason'] }
-  | { kind: 'selected'; plan: DeviceAllocation; fresh?: Allocated; pricedUntil: number | null } {
+  | { kind: 'selected'; plan: DeviceAllocation; fresh: boolean; pricedUntil: number | null } {
   const { device, objective, commitment, allocationContext: context } = task;
   const accepted = commitment.kind === 'accepted' ? commitment : undefined;
   const fallback = accepted
-    ? { kind: 'selected', plan: accepted.authority, pricedUntil: null } as const
+    ? { kind: 'selected', plan: accepted.authority, fresh: false, pricedUntil: null } as const
     : { kind: 'waiting', reason: 'awaiting_plan' } as const;
   if (!device || lane === 'serve' || lane === 'preview_frozen') return fallback;
   const { nowMs } = snapshot;
@@ -337,7 +338,7 @@ function selectGroupPlan(
   if (result.kind === 'unsupported') return { kind: 'waiting', reason: result.reason };
   if (result.kind === 'unavailable') return fallback;
   return {
-    kind: 'selected', plan: result.allocation, fresh: result, pricedUntil: resolvePriceHorizonAvailableUpToMs(prices),
+    kind: 'selected', plan: result.allocation, fresh: true, pricedUntil: resolvePriceHorizonAvailableUpToMs(prices),
   };
 }
 

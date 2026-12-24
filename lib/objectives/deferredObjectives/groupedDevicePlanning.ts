@@ -24,7 +24,6 @@ export type GroupedPlanningGoal = {
   task: ScheduledDeferredObjective & { objective: IdentifiedGoal };
   profileEnergy: Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>;
   direction?: ObjectiveProgressDirection;
-  historyRunId?: string;
 };
 
 export type DeviceGoalPortfolio = {
@@ -37,11 +36,7 @@ export type DeviceGoalPortfolio = {
 };
 
 type Allocated = Extract<JointDeviceAllocation, { kind: 'allocated' }>;
-type AllocatedGroup = {
-  kind: 'allocated';
-  allocation: DeviceAllocation;
-  goals: (Allocated['goals'][number] & { historyRunId?: string })[];
-};
+type AllocatedGroup = { kind: 'allocated'; allocation: DeviceAllocation };
 export type GroupedDevicePlan = Exclude<JointDeviceAllocation, Allocated>
   | { kind: 'unsupported'; reason: 'thermal_direction' }
   | AllocatedGroup;
@@ -89,20 +84,14 @@ function physicalAction(
   };
 }
 
-/** The device's one ledger. Each room-heating goal also counts the holds up to its own deadline. */
-function withHolds(plan: AllocatedGroup, holds: readonly JointDeviceHold[], goals: readonly GroupedPlanningGoal[]) {
+/** The device's one ledger: the solver's bookings and the 0 kWh holds between them. */
+function withHolds(plan: AllocatedGroup, holds: readonly JointDeviceHold[]): AllocatedGroup {
   if (holds.length === 0) return plan;
   const actions = holds.map(({ targetC, ...span }): DeviceAction => ({
     ...span, plannedKWh: 0, plannedAdmissionPowerKw: 0,
     target: { kind: 'temperature', targetC }, permissions: NO_TASK_PERMISSIONS,
   })).concat(plan.allocation.actions).sort((a, b) => a.startMs - b.startMs);
-  return {
-    ...plan, allocation: { ...plan.allocation, actions },
-    goals: plan.goals.map((goal) => {
-      const { deadlineAtMs } = goals.find((item) => goalId(item) === goal.goalId)!.task.objective;
-      return { ...goal, actionIndices: actions.flatMap(({ endMs }, index) => endMs <= deadlineAtMs ? [index] : []) };
-    }),
-  };
+  return { ...plan, allocation: { ...plan.allocation, actions } };
 }
 
 /** Fresh multi-goal allocation only. Singletons retain their existing full planning path. */
@@ -133,9 +122,5 @@ export function planGroupedDeviceGoals(portfolio: DeviceGoalPortfolio): GroupedD
       context, goals: goals.map(({ task }) => planningGoalKey(task.objective)), optimality: result.optimality,
       actions: result.bookings.map((booking) => physicalAction(booking, indices, first.direction === 'decreasing')),
     },
-    goals: result.goals.map((resultGoal) => {
-      const { historyRunId } = goals[indices.get(resultGoal.goalId)!]!;
-      return historyRunId ? { ...resultGoal, historyRunId } : resultGoal;
-    }),
-  }, holds, goals);
+  }, holds);
 }
