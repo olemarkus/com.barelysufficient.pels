@@ -55,7 +55,7 @@ export type JointDeviceBooking = TimeSpan & {
   authority: JointBookingAuthority;
 };
 
-type JointGoalResult = GoalRevision & {
+export type JointGoalResult = GoalRevision & {
   actionIndices: number[];
   creditedKWh: number;
   shortfallKWh: number;

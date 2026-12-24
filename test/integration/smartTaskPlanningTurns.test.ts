@@ -264,6 +264,24 @@ describe('bounded smart-task planning turns', () => {
     ]);
   });
 
+  it('reports reserve use at the settle exactly as the next saved read does', () => {
+    const home = createGroupedHarness();
+    const { now, id, user } = home;
+    // The user goal starts inside its last-hour reserve. Its 0.5 kWh is the heat booked before it starts.
+    const lateUser = { ...user, goalIdentity: { ...user.goalIdentity, startsAtMs: now + HOUR_MS / 2 } };
+    home.settings.objectivesByDeviceId[id] = lateUser;
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 21 };
+    const settled = home.tick(now)[0]!.grouped!;
+    const saved = home.evaluate(now, SERVING_LANE)[0]!.grouped!;
+    expect([settled.kind, saved.kind]).toEqual(['fresh', 'frozen']);
+    expect(settled.allocation?.actions[0]).toMatchObject({ startMs: now, plannedKWh: 0.5 });
+    const userGoal = ({ goals }: typeof settled) => goals.find(({ objective }) => !objective.preparation)!;
+    expect(userGoal(settled).projection).toMatchObject({ shortfallKWh: 0, usesDeadlineReserve: true });
+    expect(settled.goals.map(({ projection }) => projection)).toEqual(saved.goals.map(({ projection }) => projection));
+    expect(readDiagnosticPlan(userGoal(settled).diagnostic)?.status).toBe('at_risk');
+    expect(readDiagnosticPlan(userGoal(saved).diagnostic)?.status).toBe('at_risk');
+  });
+
   it('lets a heater use spare power after it meets the preparation target, within the ordinary booking', () => {
     const home = createGroupedHarness();
     const { now, id, user, prepare } = home;
