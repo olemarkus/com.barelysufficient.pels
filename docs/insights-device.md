@@ -30,6 +30,7 @@ The available groups depend on your settings and tariff. **Limit reason** appear
 | Reading | Meaning |
 | --- | --- |
 | **Mode** | Current PELS mode — tap the tile to switch directly, or change it in settings / via Flow |
+| **Simulation mode** | Whether PELS only shows what it would do. Turn it on or off in PELS settings, not on the device |
 | **Manual action needed** | Whether PELS projects that the current period will exceed the peak demand target and cannot limit any more load |
 | **Available power** | Extra power PELS can fit before the current safe pace; empty while every power limit is off |
 | **Current safe pace** | Current effective pace used for power limiting; empty while every power limit is off |

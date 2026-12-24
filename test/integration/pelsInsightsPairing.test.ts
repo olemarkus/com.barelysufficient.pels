@@ -6,7 +6,7 @@ import { CurrentPriceLevels } from '../../lib/price/currentPriceLevels';
 import { PriceLevel } from '../../lib/price/priceLevels';
 import { groupIds, readingGroups, SELECTION, selectedReadings, SUGGESTIONS } from '../../drivers/pels_insights/readings';
 import { loadPelsInsightsDeviceClass, type PelsInsightsDeviceUnderTest } from '../helpers/pelsInsightsDeviceHarness';
-import { CAPACITY_ENABLED, CAPACITY_TARIFF } from '../../lib/utils/settingsKeys';
+import { CAPACITY_DRY_RUN, CAPACITY_ENABLED, CAPACITY_TARIFF } from '../../lib/utils/settingsKeys';
 import { pelsHostDouble } from '../helpers/pelsHostDouble';
 import { MockSettings } from '../mocks/homey';
 import { partialDouble } from '../helpers/partialDouble';
@@ -105,9 +105,28 @@ describe('Insights pairing and Repair', () => {
     await send('read');
     const groups = ['modeDevices', 'power', 'limits', 'prices', 'dailyBudget'];
     expect(await send('readings', { groups })).toEqual({ removed: [] });
-    expect(device.installed?.size).toBe(15);
+    expect(device.installed?.size).toBe(16);
     expect(device.hasCapability('pels_price_now')).toBe(true);
     expect(device.hasCapability('pels_peak_demand_target')).toBe(true);
+  });
+
+  it('follows the Simulation mode setting, and shows nothing until PELS has read it', async () => {
+    const { device } = await start(['modeDevices']);
+    let accepted = false;
+    let dryRun = true;
+    device.homey.app = pelsHostDouble({
+      getCapacityScalars: () => ({ dryRun }), capacitySettingsStore: { hasAcceptedScalars: () => accepted },
+    });
+    const change = async () => {
+      device.homey.settings.set(CAPACITY_DRY_RUN, dryRun);
+      await new Promise<void>((resolve) => { setImmediate(resolve); });
+      return device.capabilityValues.get('pels_simulation_mode');
+    };
+    expect(await change()).toBeUndefined();
+    accepted = true;
+    expect(await change()).toBe(true);
+    dryRun = false;
+    expect(await change()).toBe(false);
   });
 
   it('refreshes tariffs after the host starts and stops listening on deletion', async () => {

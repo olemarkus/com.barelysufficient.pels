@@ -1,7 +1,7 @@
 import type { InsightsConfiguration, InsightsGroup } from '../../lib/app/insightsConfiguration';
 
 export const readingGroups = {
-  modeDevices: ['mode_indicator', 'pels_devices_on', 'pels_devices_off'],
+  modeDevices: ['mode_indicator', 'pels_simulation_mode', 'pels_devices_on', 'pels_devices_off'],
   power: ['pels_hourly_usage', 'pels_controlled_power', 'pels_uncontrolled_power'],
   limits: ['pels_headroom', 'pels_hourly_limit_kw', 'pels_limit_reason', 'pels_shortfall', 'pels_peak_demand_target'],
   dailyBudget: ['pels_daily_budget_remaining_kwh', 'pels_daily_budget_exceeded'],

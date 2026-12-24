@@ -1,6 +1,7 @@
 import Homey from 'homey';
 import {
   OPERATING_MODE_SETTING,
+  CAPACITY_DRY_RUN,
   CAPACITY_ENABLED, CAPACITY_TARIFF, CAPACITY_PERIOD_MINUTES, CAPACITY_FOLLOW_MONTH_PEAK,
   CAPACITY_LIMIT_KW, CAPACITY_TARIFF_CATALOGUE_CACHE, MAIN_POWER_CONTROL_MODE, NORWAY_PRICE_MODEL,
   PRICE_SCHEME, SWEDEN_TARIFF,
@@ -21,6 +22,7 @@ import type { InsightsGroup } from '../../lib/app/insightsConfiguration';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { METER_FAILED, PENDING_METER, saveMeter } from './meter';
 import { groupIds, readSelection, removedReadings, SELECTION, selectedReadings, SUGGESTIONS } from './readings';
+import { readSimulationMode } from './simulation';
 import { statusReadings } from './statusReadings';
 import { TariffReadings } from './tariffReadings';
 import { InsightsSetupWarning } from './setupWarning';
@@ -283,6 +285,7 @@ class PelsInsightsDevice extends Homey.Device {
     if (this.destroyed) return;
     this.setupWarning.settingChanged(key);
     if (TARIFF_SETTINGS.has(key)) this.enqueueTariffs();
+    if (key === CAPACITY_DRY_RUN) void this.enqueueStatus();
     if (MODE_SOURCE_SETTING_KEYS.has(key)) {
       // A single priority reorder can fire many `set` events in one tick;
       // coalesce them into one refresh instead of one SDK roundtrip each.
@@ -371,8 +374,21 @@ class PelsInsightsDevice extends Homey.Device {
   }
 
   private async applyLatestStatus(): Promise<void> {
+    await this.refreshSimulationMode();
     const read = planStatusRegistryOf(this.homey.app)?.read(MAIN_HOME_ID);
     if (read?.state === 'resolved') await this.updateFromStatus(read.status);
+  }
+
+  private async refreshSimulationMode(): Promise<void> {
+    const id = 'pels_simulation_mode';
+    const simulating = readSimulationMode(this.homey);
+    if (this.destroyed || simulating === undefined || !this.hasCapability(id)
+      || this.getCapabilityValue(id) === simulating) return;
+    try {
+      await this.setCapabilityValue(id, simulating);
+    } catch (error) {
+      deviceLogger.error({ event: 'pels_insights_update_simulation_mode_failed', err: normalizeError(error) });
+    }
   }
 
   private modeOptionsRefreshTimer: ReturnType<typeof setImmediate> | null = null;
