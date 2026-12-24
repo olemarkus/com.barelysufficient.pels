@@ -89,7 +89,6 @@ export const resolvePublicRevisionWrittenEvent = (
     reason: revision.reason,
     progressDirection: diag.progressDirection,
     previousPlanStatus: previousEffectivePlanStatus,
-    previousWasPending: previousEffectivePlanStatus === null,
     allocationChanged,
     projectedFinishAtMs: resolveProjectedFinishAtMs(diag),
     effectivePlanStatus,
@@ -144,7 +143,6 @@ export const publishOverlayOnlyStatusChange = (
       revision: null,
       reason: 'pending',
       previousPlanStatus: previousEffective,
-      previousWasPending: false,
       allocationChanged: false,
       projectedFinishAtMs: null,
     });
@@ -160,7 +158,6 @@ export const publishOverlayOnlyStatusChange = (
     reason: latest.reason,
     progressDirection: latest.progressDirection ?? 'increasing',
     previousPlanStatus: previousEffective,
-    previousWasPending: previousEffective === null,
     allocationChanged: false,
     projectedFinishAtMs: null,
     effectivePlanStatus: after,

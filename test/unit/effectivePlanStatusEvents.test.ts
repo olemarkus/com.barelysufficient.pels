@@ -26,7 +26,7 @@ describe('public status while an existing allocation waits for its planning turn
     expect(effectivePlanStatusOf(waiting)).toBeNull();
     publishOverlayOnlyStatusChange({ load: () => null, save: () => {}, onRevisionWritten }, waiting, 'on_track');
     expect(onRevisionWritten).toHaveBeenCalledWith(expect.objectContaining({
-      eventType: 'pending_written', previousPlanStatus: 'on_track', previousWasPending: false,
+      eventType: 'pending_written', previousPlanStatus: 'on_track',
       allocationChanged: false,
     }));
     expect(waiting.latest).toBe(revision);
@@ -42,7 +42,7 @@ describe('public status while an existing allocation waits for its planning turn
     const onRevisionWritten = vi.fn();
     publishOverlayOnlyStatusChange({ load: () => null, save: () => {}, onRevisionWritten }, plan(false), null);
     expect(onRevisionWritten).toHaveBeenCalledWith(expect.objectContaining({
-      eventType: 'revision_written', previousPlanStatus: null, previousWasPending: true,
+      eventType: 'revision_written', previousPlanStatus: null,
       effectivePlanStatus: 'on_track', allocationChanged: false, revision,
     }));
   });
@@ -55,7 +55,7 @@ describe('public status while an existing allocation waits for its planning turn
     expect(resolvePublicRevisionWrittenEvent(
       diagnostic, plan(true), revision, false, null, 'on_track',
     )).toMatchObject({
-      previousPlanStatus: null, previousWasPending: true, effectivePlanStatus: 'on_track', reason: revision.reason,
+      previousPlanStatus: null, effectivePlanStatus: 'on_track', reason: revision.reason,
     });
   });
 });

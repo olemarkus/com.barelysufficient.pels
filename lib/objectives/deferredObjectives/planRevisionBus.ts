@@ -11,8 +11,10 @@ type DeferredObjectivePlanRevisionEventBase = {
   deviceName: string | null;
   objectiveKind: DeferredObjectiveSettingsKind;
   previousPlanStatus: DeferredObjectiveReportedStatus | null;
-  previousWasPending: boolean;
   allocationChanged: boolean;
+  // Estimated wall-clock time the device will finish charging under the new
+  // plan, derived from the last bucket's fill ratio (plannedKWh / capacityKWh).
+  // Null when no bucket is planned or capacity is unknown.
   projectedFinishAtMs: number | null;
 };
 
@@ -23,11 +25,6 @@ export type DeferredObjectivePlanRevisionWrittenEvent = DeferredObjectivePlanRev
   effectivePlanStatus: DeferredObjectiveReportedStatus | null;
   reason: DeferredObjectiveActivePlanRevisionReason;
   progressDirection: 'increasing' | 'decreasing' | 'unknown';
-  allocationChanged: boolean;
-  // Estimated wall-clock time the device will finish charging under the new
-  // plan, derived from the last bucket's fill ratio (plannedKWh / capacityKWh).
-  // Null when no bucket is planned or capacity is unknown.
-  projectedFinishAtMs: number | null;
 };
 
 export type DeferredObjectivePlanPendingEvent = DeferredObjectivePlanRevisionEventBase & {

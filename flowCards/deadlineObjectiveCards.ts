@@ -121,10 +121,9 @@ const mapPlanStatusToFlowStatus = (
 
 const mapPreviousPlanStatusToFlowStatus = (
   event: DeferredObjectivePlanRevisionEvent,
-): SmartTaskActiveFlowStatus | null => {
-  if (event.previousWasPending) return PENDING_FLOW_STATUS;
-  return event.previousPlanStatus === null ? null : mapPlanStatusToFlowStatus(event.previousPlanStatus);
-};
+): SmartTaskActiveFlowStatus => (
+  event.previousPlanStatus === null ? PENDING_FLOW_STATUS : mapPlanStatusToFlowStatus(event.previousPlanStatus)
+);
 
 const mapPlanEventToFlowStatus = (
   event: DeferredObjectivePlanRevisionEvent,
@@ -305,8 +304,6 @@ function registerDeadlineStatusChangedTrigger(deps: FlowCardDeps): void {
   deps.deferredObjectivePlanRevisionBus.onRevision((event) => {
     fireSmartTaskTrigger(deps, card, cardId, event.deviceId, { deviceId: event.deviceId }, () => {
       const previousStatus = mapPreviousPlanStatusToFlowStatus(event);
-      // No prior public status means task creation/discovery, not a status change.
-      if (previousStatus === null) return null;
       const flowStatus = mapPlanEventToFlowStatus(event);
       if (flowStatus === null || previousStatus === flowStatus) return null;
       return buildSmartTaskStatusTokens(event, flowStatus);

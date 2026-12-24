@@ -208,7 +208,6 @@ export class DeferredObjectiveActivePlanRecorder {
         revision: null,
         reason: 'pending',
         previousPlanStatus,
-        previousWasPending: false,
         allocationChanged: false,
         projectedFinishAtMs: null,
       });

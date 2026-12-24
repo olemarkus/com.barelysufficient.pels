@@ -203,7 +203,6 @@ const buildPlanRevisionEvent = (
     effectivePlanStatus: planStatus,
     reason: revision.reason,
     previousPlanStatus: 'on_track',
-    previousWasPending: false,
     allocationChanged: false,
     projectedFinishAtMs: null,
     revision,
@@ -1237,7 +1236,6 @@ describe('deadline objective flow cards', () => {
 
     planRevisionBus.publish(buildPlanRevisionEvent({
       previousPlanStatus: null,
-      previousWasPending: true,
       planStatus: 'on_track',
     }));
 
@@ -1303,7 +1301,6 @@ describe('deadline objective flow cards', () => {
       objectiveKind: 'temperature',
       reason: 'pending',
       previousPlanStatus: 'on_track',
-      previousWasPending: false,
       allocationChanged: false,
       projectedFinishAtMs: null,
       revision: null,
@@ -1316,30 +1313,6 @@ describe('deadline objective flow cards', () => {
       status: 'waiting',
     });
     expect(state).toEqual({ deviceId: 'heater-1' });
-  });
-
-  it('does not fire on the first settled revision of a freshly discovered task', () => {
-    const planRevisionBus = createDeferredObjectivePlanRevisionBus();
-    const { deps, mock } = buildDeps({
-      snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
-      planRevisionBus,
-    });
-    registerDeadlineObjectiveCards(deps);
-    const trigger = mock.triggers.get('deadline_status_changed')!;
-
-    planRevisionBus.publish(buildPlanRevisionEvent({
-      previousPlanStatus: null,
-      previousWasPending: false,
-      planStatus: 'on_track',
-    }));
-    expect(trigger.trigger).not.toHaveBeenCalled();
-
-    // Subsequent settled status change now has prior public status.
-    planRevisionBus.publish(buildPlanRevisionEvent({
-      previousPlanStatus: 'on_track',
-      planStatus: 'at_risk',
-    }));
-    expect(trigger.trigger).toHaveBeenCalledTimes(1);
   });
 
   it('does not fire when settled raw statuses map to the same public status', () => {
@@ -1531,7 +1504,6 @@ describe('deadline objective flow cards', () => {
       progressDirection: 'increasing',
       reason: 'prices_revised',
       previousPlanStatus: 'on_track',
-      previousWasPending: false,
       allocationChanged: true,
       projectedFinishAtMs,
       revision: {
@@ -1571,7 +1543,6 @@ describe('deadline objective flow cards', () => {
       progressDirection: 'increasing',
       reason: 'rate_refined',
       previousPlanStatus: 'on_track',
-      previousWasPending: false,
       allocationChanged: false,
       projectedFinishAtMs,
       revision: {
@@ -1634,7 +1605,6 @@ describe('deadline objective flow cards', () => {
       progressDirection: 'increasing',
       reason: 'prices_revised',
       previousPlanStatus: 'on_track',
-      previousWasPending: false,
       allocationChanged: true,
       projectedFinishAtMs: hourStartC,
       revision: {
@@ -1664,7 +1634,6 @@ describe('deadline objective flow cards', () => {
       progressDirection: 'increasing',
       reason: 'prices_revised',
       previousPlanStatus: 'on_track',
-      previousWasPending: false,
       allocationChanged: true,
       projectedFinishAtMs: hourStartC,
       revision: {
@@ -1702,7 +1671,6 @@ describe('deadline objective flow cards', () => {
       progressDirection: 'increasing',
       reason: 'prices_revised',
       previousPlanStatus: null,
-      previousWasPending: false,
       allocationChanged: true,
       // Force buildSmartTaskPlanChangedTokens to throw by giving it a malformed revision.
       projectedFinishAtMs: 0,
