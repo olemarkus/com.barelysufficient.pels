@@ -262,7 +262,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([preparation], HOUR_MS + 60_000, [reached]);
 
     expect(onRevisionWritten).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      historyRunId: run.historyRunId, previousPlanStatus: 'on_track', effectivePlanStatus: 'satisfied',
+      deviceId: device.deviceId, previousPlanStatus: 'on_track', effectivePlanStatus: 'satisfied',
     }));
     expect(recorder.getUserGoalDiagnostic(device.deviceId, { ...goal, targetTemperatureC: 22 })).toBeUndefined();
     recorder.markPending(buildSeed({ ...device, targetValue: 22 }), HOUR_MS + 90_000);
@@ -312,7 +312,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const run = { goalId: 'goal', historyRunId: 'run', objectiveKind: seed.objectiveKind, targetValue };
     recorder.observe([makeDiag({ ...diagnostic, run })], HOUR_MS + 90_000);
     expect(onRevisionWritten).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      eventType: 'revision_written', historyRunId: 'run',
+      eventType: 'revision_written', deviceId: seed.deviceId,
       previousPlanStatus: null,
     }));
   });
@@ -1239,7 +1239,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
           eventType: event.eventType,
           previousPlanStatus: event.previousPlanStatus,
           revision: event.revision,
-          reason: event.reason,
+          reason: event.revision?.reason ?? 'pending',
         });
       },
     });
@@ -2559,7 +2559,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       onRevisionWritten: (event) => {
         events.push({
           deviceId: event.deviceId,
-          reason: event.reason,
+          reason: event.revision?.reason ?? 'pending',
           allocationChanged: event.allocationChanged,
           hours: event.revision!.hours.length,
           energyNeededKWh: event.revision!.energyNeededKWh,
@@ -2610,7 +2610,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const recorder = new DeferredObjectiveActivePlanRecorder({
       ...deps,
       onRevisionWritten: (event) => {
-        events.push({ deviceId: event.deviceId, reason: event.reason });
+        events.push({ deviceId: event.deviceId, reason: event.revision?.reason ?? 'pending' });
       },
     });
 
@@ -2820,7 +2820,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const { deps } = buildPersistDeps();
     const recorder = new DeferredObjectiveActivePlanRecorder({
       ...deps,
-      onRevisionWritten: (event) => { events.push({ reason: event.reason }); },
+      onRevisionWritten: (event) => { events.push({ reason: event.revision?.reason ?? 'pending' }); },
     });
 
     recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs: 6 * HOUR_MS })], HOUR_MS);
@@ -2845,7 +2845,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       ...deps,
       onRevisionWritten: (event) => {
         events.push({
-          reason: event.reason,
+          reason: event.revision?.reason ?? 'pending',
           hours: event.revision!.hours.length,
         });
       },
@@ -2891,7 +2891,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       ...deps,
       onRevisionWritten: (event) => {
         events.push({
-          reason: event.reason,
+          reason: event.revision?.reason ?? 'pending',
           hours: event.revision!.hours.length,
         });
       },
@@ -2939,7 +2939,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const { deps } = buildPersistDeps();
     const recorder = new DeferredObjectiveActivePlanRecorder({
       ...deps,
-      onRevisionWritten: (event) => { events.push({ reason: event.reason }); },
+      onRevisionWritten: (event) => { events.push({ reason: event.revision?.reason ?? 'pending' }); },
     });
 
     recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs: 6 * HOUR_MS })], HOUR_MS);
@@ -2970,7 +2970,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       ...deps,
       onRevisionWritten: (event) => {
         events.push({
-          reason: event.reason,
+          reason: event.revision?.reason ?? 'pending',
           allocationChanged: event.allocationChanged,
           planStatus: event.revision!.planStatus,
         });
@@ -3026,7 +3026,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       ...deps,
       onRevisionWritten: (event) => {
         events.push({
-          reason: event.reason,
+          reason: event.revision?.reason ?? 'pending',
           hours: event.revision!.hours.length,
           planStatus: event.revision!.planStatus,
           energyNeededKWh: event.revision!.energyNeededKWh,
@@ -3098,7 +3098,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       ...deps,
       onRevisionWritten: (event) => {
         events.push({
-          reason: event.reason,
+          reason: event.revision?.reason ?? 'pending',
           hours: event.revision!.hours.length,
           previousPlanStatus: event.previousPlanStatus,
           allocationChanged: event.allocationChanged,

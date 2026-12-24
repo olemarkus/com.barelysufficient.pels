@@ -256,7 +256,7 @@ describe('deferred-objective hours-remaining crossings', () => {
       after.observe([user], deadlineAtMs - 1.4 * HOUR_MS);
       expect(after.events).toHaveLength(0);
       after.observe([{ ...user, run: { ...run, goalId: 'other' } }], deadlineAtMs - 1.4 * HOUR_MS);
-      expect(after.events).toMatchObject([{ goalId: 'other', hoursRemaining: 2 }]);
+      expect(after.events).toMatchObject([{ deviceId: 'dev', hoursRemaining: 2 }]);
     });
 
     it('does not re-fire on cold-start when the threshold was already crossed pre-restart', () => {

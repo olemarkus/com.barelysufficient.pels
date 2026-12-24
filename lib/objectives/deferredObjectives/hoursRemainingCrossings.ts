@@ -74,7 +74,6 @@ function observeCrossing(
   if (legacy && previous === null) return true;
   bus.publish({
     deviceId, deviceName: diagnostic.deviceName ?? null, hoursRemaining, previousHoursRemaining: previous,
-    ...(run && { goalId: run.goalId }),
   });
   return true;
 }

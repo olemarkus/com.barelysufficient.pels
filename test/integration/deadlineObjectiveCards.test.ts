@@ -191,17 +191,11 @@ const buildPlanRevisionEvent = (
     ...revisionOverrides,
     planStatus,
   });
-  // `revision.reason` widens to `'pending' | DeferredObjectiveActivePlanRevisionReason`,
-  // but this builder always produces a `revision_written` event (whose `reason`
-  // excludes `'pending'`); assert the union member after construction.
   return {
     eventType: 'revision_written',
     deviceId: 'heater-1',
     deviceName: 'Boiler',
-    objectiveKind: 'temperature',
-    progressDirection: 'increasing',
     effectivePlanStatus: planStatus,
-    reason: revision.reason,
     previousPlanStatus: 'on_track',
     allocationChanged: false,
     projectedFinishAtMs: null,
@@ -1298,8 +1292,6 @@ describe('deadline objective flow cards', () => {
       eventType: 'pending_written',
       deviceId: 'heater-1',
       deviceName: 'Boiler',
-      objectiveKind: 'temperature',
-      reason: 'pending',
       previousPlanStatus: 'on_track',
       allocationChanged: false,
       projectedFinishAtMs: null,
@@ -1390,12 +1382,8 @@ describe('deadline objective flow cards', () => {
     const missedEvent: DeferredObjectiveEndedEvent = {
       deviceId: 'heater-1',
       deviceName: 'Boiler',
-      objectiveKind: 'temperature',
       outcome: 'missed',
       targetValue: 55,
-      deadlineAtMs: HH_MM_TO_UTC_MS(7, 0),
-      finalizedAtMs: HH_MM_TO_UTC_MS(7, 1),
-      metAtMs: null,
       finalProgressValue: 50,
     };
     endedBus.publish(missedEvent);
@@ -1416,7 +1404,6 @@ describe('deadline objective flow cards', () => {
     endedBus.publish({
       ...missedEvent,
       outcome: 'succeeded',
-      metAtMs: HH_MM_TO_UTC_MS(6, 30),
       finalProgressValue: 55,
     });
     expect(trigger.trigger).toHaveBeenCalledTimes(2);
@@ -1442,12 +1429,8 @@ describe('deadline objective flow cards', () => {
     endedBus.publish({
       deviceId: 'heater-1',
       deviceName: 'Boiler',
-      objectiveKind: 'temperature',
       outcome: 'missed',
       targetValue: 55,
-      deadlineAtMs: HH_MM_TO_UTC_MS(7, 0),
-      finalizedAtMs: HH_MM_TO_UTC_MS(7, 1),
-      metAtMs: null,
       finalProgressValue: null,
     });
     expect(trigger.trigger).toHaveBeenCalledTimes(1);
@@ -1463,12 +1446,8 @@ describe('deadline objective flow cards', () => {
     endedBus.publish({
       deviceId: 'heater-1',
       deviceName: 'Boiler',
-      objectiveKind: 'ev_soc',
       outcome: 'abandoned',
       targetValue: 80,
-      deadlineAtMs: HH_MM_TO_UTC_MS(7, 0),
-      finalizedAtMs: HH_MM_TO_UTC_MS(7, 1),
-      metAtMs: null,
       finalProgressValue: 73,
     });
     expect(trigger.trigger).toHaveBeenCalledTimes(2);
@@ -1500,9 +1479,6 @@ describe('deadline objective flow cards', () => {
       effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
-      objectiveKind: 'ev_soc',
-      progressDirection: 'increasing',
-      reason: 'prices_revised',
       previousPlanStatus: 'on_track',
       allocationChanged: true,
       projectedFinishAtMs,
@@ -1539,9 +1515,6 @@ describe('deadline objective flow cards', () => {
       effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
-      objectiveKind: 'ev_soc',
-      progressDirection: 'increasing',
-      reason: 'rate_refined',
       previousPlanStatus: 'on_track',
       allocationChanged: false,
       projectedFinishAtMs,
@@ -1601,9 +1574,6 @@ describe('deadline objective flow cards', () => {
       effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
-      objectiveKind: 'ev_soc',
-      progressDirection: 'increasing',
-      reason: 'prices_revised',
       previousPlanStatus: 'on_track',
       allocationChanged: true,
       projectedFinishAtMs: hourStartC,
@@ -1630,9 +1600,6 @@ describe('deadline objective flow cards', () => {
       effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
-      objectiveKind: 'ev_soc',
-      progressDirection: 'increasing',
-      reason: 'prices_revised',
       previousPlanStatus: 'on_track',
       allocationChanged: true,
       projectedFinishAtMs: hourStartC,
@@ -1667,9 +1634,6 @@ describe('deadline objective flow cards', () => {
       effectivePlanStatus: 'on_track',
       deviceId: 'ev-1',
       deviceName: 'Garage charger',
-      objectiveKind: 'ev_soc',
-      progressDirection: 'increasing',
-      reason: 'prices_revised',
       previousPlanStatus: null,
       allocationChanged: true,
       // Force buildSmartTaskPlanChangedTokens to throw by giving it a malformed revision.

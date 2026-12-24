@@ -55,7 +55,7 @@ describe('public status while an existing allocation waits for its planning turn
     expect(resolvePublicRevisionWrittenEvent(
       diagnostic, plan(true), revision, false, null, 'on_track',
     )).toMatchObject({
-      previousPlanStatus: null, effectivePlanStatus: 'on_track', reason: revision.reason,
+      previousPlanStatus: null, effectivePlanStatus: 'on_track', revision,
     });
   });
 });

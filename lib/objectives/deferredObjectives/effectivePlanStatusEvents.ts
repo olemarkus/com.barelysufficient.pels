@@ -20,7 +20,6 @@ import type {
   SmartTaskAssessment,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ActivePlanPersistDeps } from './activePlanStore';
-import type { GoalRun } from './goalRun';
 import type { ActivePlanObservation } from './diagnosticTypes';
 import type { DeferredObjectivePlanRevisionWrittenEvent } from './planRevisionBus';
 import { resolveProjectedFinishAtMs } from './activePlanSchedule';
@@ -81,13 +80,9 @@ export const resolvePublicRevisionWrittenEvent = (
   if (!allocationChanged && !publicStatusChanged) return null;
   return {
     eventType: 'revision_written',
-    historyRunId: diag.run?.historyRunId,
     deviceId: diag.evaluation.deviceId,
     deviceName: diag.deviceName ?? current.deviceName,
-    objectiveKind: diag.objectiveKind,
     revision,
-    reason: revision.reason,
-    progressDirection: diag.progressDirection,
     previousPlanStatus: previousEffectivePlanStatus,
     allocationChanged,
     projectedFinishAtMs: resolveProjectedFinishAtMs(diag),
@@ -124,7 +119,6 @@ export const publishOverlayOnlyStatusChange = (
   deps: ActivePlanPersistDeps,
   plan: DeferredObjectiveActivePlanV1,
   previousEffective: DeferredObjectiveReportedStatus | null,
-  run?: GoalRun,
 ): void => {
   const latest = plan.latest;
   if (plan.preparation || latest === null) return;
@@ -132,16 +126,12 @@ export const publishOverlayOnlyStatusChange = (
   if (status === null) return;
   const after = status === 'waiting' ? null : status;
   if (after === previousEffective) return;
-  const historyRunId = run?.historyRunId;
   if (after === null) {
     deps.onRevisionWritten?.({
       eventType: 'pending_written',
-      historyRunId,
       deviceId: plan.deviceId,
       deviceName: plan.deviceName,
-      objectiveKind: plan.objectiveKind,
       revision: null,
-      reason: 'pending',
       previousPlanStatus: previousEffective,
       allocationChanged: false,
       projectedFinishAtMs: null,
@@ -150,13 +140,9 @@ export const publishOverlayOnlyStatusChange = (
   }
   deps.onRevisionWritten?.({
     eventType: 'revision_written',
-    historyRunId,
     deviceId: plan.deviceId,
     deviceName: plan.deviceName,
-    objectiveKind: plan.objectiveKind,
     revision: latest,
-    reason: latest.reason,
-    progressDirection: latest.progressDirection ?? 'increasing',
     previousPlanStatus: previousEffective,
     allocationChanged: false,
     projectedFinishAtMs: null,
