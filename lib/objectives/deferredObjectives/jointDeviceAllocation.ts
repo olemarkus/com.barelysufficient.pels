@@ -16,10 +16,11 @@ export type JointDeviceGoal = GoalRevision & {
   startsAtMs: number;
   deadlineAtMs: number;
   reserveStartsAtMs: number;
-  /** Remaining charge, or buffered useful energy from the same frozen heating curve. */
+  /** Buffered useful energy from the frozen heating curve. */
   remainingKWh: number;
   permissions: Permissions;
-} & ({ kind: 'energy' } | { kind: 'heating'; targetC: number });
+  targetC: number;
+};
 
 type AdmissibleDraw = { step: DeferredObjectiveStep; maxUsefulKWh: number };
 
@@ -50,7 +51,7 @@ export type JointDeviceBooking = TimeSpan & {
   physicalSpanStartMs: number;
   usefulKWh: number;
   step: DeferredObjectiveStep;
-  target: { kind: 'energy' } | { kind: 'heating'; targetC: number };
+  target: { kind: 'heating'; targetC: number };
   authority: JointBookingAuthority;
 };
 
@@ -63,7 +64,7 @@ type JointGoalResult = GoalRevision & {
 
 export type JointDeviceAllocation =
   | { kind: 'allocated'; optimality: WitnessOptimality; bookings: JointDeviceBooking[]; goals: JointGoalResult[] }
-  | { kind: 'unsupported'; reason: 'overlapping_slices' | 'mixed_goal_kinds' | 'thermal_states' | 'witness_states' }
+  | { kind: 'unsupported'; reason: 'overlapping_slices' | 'thermal_states' | 'witness_states' }
   | { kind: 'unavailable' };
 
 const HOUR_MS = 3_600_000;
@@ -100,7 +101,7 @@ type AcceptedWitness = {
 type WitnessRoom = {
   source: JointDeviceSlice;
   span: TimeSpan;
-  target: JointTarget;
+  target: HeatEnvelope;
   ordinaryKWh: number;
 };
 
@@ -138,20 +139,15 @@ function collectWitnesses(room: WitnessRoom, goals: readonly JointDeviceGoal[]):
   });
 }
 
-type HeatEnvelope = { kind: 'heating'; targetC: number; ceilingKWh: number };
-type JointTarget = { kind: 'energy' } | HeatEnvelope;
+type HeatEnvelope = { targetC: number; ceilingKWh: number };
 
-const hasLowerHeatTarget = (goal: JointDeviceGoal, target: JointTarget): boolean => (
-  goal.kind === 'heating' && target.kind === 'heating' && goal.targetC < target.targetC
-);
+const hasLowerHeatTarget = (goal: JointDeviceGoal, target: HeatEnvelope): boolean => goal.targetC < target.targetC;
 
-function resolveHeatEnvelope(goals: readonly JointDeviceGoal[], span: TimeSpan): JointTarget {
-  let result: JointTarget = { kind: 'energy' };
+function resolveHeatEnvelope(goals: readonly JointDeviceGoal[], span: TimeSpan): HeatEnvelope | undefined {
+  let result: HeatEnvelope | undefined;
   for (const goal of goals) {
-    if (goal.kind !== 'heating' || !covers(goal, span)) continue;
-    if (result.kind === 'energy' || goal.targetC > result.targetC) {
-      result = { kind: 'heating', targetC: goal.targetC, ceilingKWh: goal.remainingKWh };
-    }
+    if (!covers(goal, span)) continue;
+    if (!result || goal.targetC > result.targetC) result = { targetC: goal.targetC, ceilingKWh: goal.remainingKWh };
   }
   return result;
 }
@@ -160,7 +156,7 @@ type AvailableSlice = TimeSpan & {
   source: JointDeviceSlice;
   ordinaryKWh: number;
   committedKWh: number;
-  target: JointTarget;
+  target: HeatEnvelope;
   authorities: readonly AcceptedWitness[];
 };
 
@@ -170,13 +166,13 @@ type SlicePlan = WitnessSlice & { slice: AvailableSlice; witnesses: readonly Boo
 function projectSlice(
   source: JointDeviceSlice, span: TimeSpan, goals: readonly JointDeviceGoal[],
 ): AvailableSlice | undefined {
-  if (!goals.some((goal) => covers(goal, span))) return undefined;
+  const target = resolveHeatEnvelope(goals, span);
+  if (!target) return undefined;
   const fraction = (span.endMs - span.startMs) / (source.endMs - source.startMs);
   const durationHours = (span.endMs - span.startMs) / HOUR_MS;
   const ordinaryKWh = Math.min(
     source.ordinary.maxUsefulKWh * fraction, source.ordinary.step.usefulPowerKw * durationHours,
   );
-  const target = resolveHeatEnvelope(goals, span);
   return {
     ...span, source, ordinaryKWh, committedKWh: source.committedKWh * fraction, target,
     authorities: collectWitnesses({ source, span, ordinaryKWh, target }, goals),
@@ -233,10 +229,8 @@ function appendWitnessTranche(
   const end = result.capacities.length;
   return {
     authority, start, end, wholeRung, sliceCapacityKWh: capacityKWh,
-    goalCeiling: {
-      from: goal.kind === 'heating' ? 0 : result.boundaries.get(goal.startsAtMs)!,
-      to: end, limit: goal.remainingKWh,
-    },
+    // Heat delivered before a goal starts is carried into its window.
+    goalCeiling: { from: 0, to: end, limit: goal.remainingKWh },
   };
 }
 
@@ -296,7 +290,7 @@ export function jointPriceCosts(prices: readonly { price: number | null }[]): nu
 
 const goalWindows = (goals: readonly JointDeviceGoal[], boundaries: ReadonlyMap<number, number>): GoalWindow[] => (
   goals.map((goal) => ({
-    start: goal.kind === 'heating' ? 0 : boundaries.get(goal.startsAtMs)!,
+    start: 0,
     end: boundaries.get(goal.deadlineAtMs)!,
     reserveStart: boundaries.get(Math.min(goal.deadlineAtMs, Math.max(goal.startsAtMs, goal.reserveStartsAtMs)))!,
     needKWh: goal.remainingKWh,
@@ -308,7 +302,6 @@ type ThermalRun = { start: number; end: number; ceilingKWh: number };
 function thermalRuns(slices: readonly SlicePlan[]): ThermalRun[] {
   const runs: ThermalRun[] = [];
   for (const { slice, start, end } of slices) {
-    if (slice.target.kind !== 'heating') continue;
     const { ceilingKWh } = slice.target;
     const previous = runs.at(-1);
     if (previous?.ceilingKWh === ceilingKWh && previous.end === start) {
@@ -367,7 +360,7 @@ function book(
     sourceBucketId: source.sourceBucketId, physicalSpanStartMs: source.physicalSpanStartMs,
     startMs, endMs: Math.min(slice.endMs, startMs + usefulKWh / draw.step.usefulPowerKw * HOUR_MS),
     usefulKWh, step: draw.step,
-    target: target.kind === 'heating' ? { kind: 'heating', targetC: target.targetC } : { kind: 'energy' },
+    target: { kind: 'heating', targetC: target.targetC },
     authority,
   };
 }
@@ -387,8 +380,7 @@ function bookingsForSlice({ slice, ordinary, witnesses }: SlicePlan, prefix: rea
       continue;
     }
     const { witness, goal, lowerTarget } = authority;
-    const target = lowerTarget && goal.kind === 'heating'
-      ? { kind: 'heating' as const, targetC: goal.targetC, ceilingKWh: goal.remainingKWh } : slice.target;
+    const target = lowerTarget ? { targetC: goal.targetC, ceilingKWh: goal.remainingKWh } : slice.target;
     bookings.push(book(slice, witness, {
       kind: 'goal', goal: { goalId: goal.goalId, revision: goal.revision }, permissions: witness.permissions,
     }, usefulKWh, startMs, target));
@@ -414,7 +406,6 @@ export function allocateJointDeviceGoals(
   goals: readonly JointDeviceGoal[],
   slices: readonly JointDeviceSlice[],
 ): JointDeviceAllocation {
-  if (new Set(goals.map(({ kind }) => kind)).size > 1) return { kind: 'unsupported', reason: 'mixed_goal_kinds' };
   const rankedGoals = goals.slice().sort(compareGoal);
   const orderedSlices = slices.slice().sort((a, b) => a.startMs - b.startMs);
   if (orderedSlices.some(({ startMs }, i) => i > 0 && orderedSlices[i - 1]!.endMs > startMs)) {

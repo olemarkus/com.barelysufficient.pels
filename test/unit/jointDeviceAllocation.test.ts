@@ -12,13 +12,14 @@ const HOUR = 3_600_000;
 const NO_GRANTS = { budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false };
 const stage = { id: 'heat', usefulPowerKw: 8, admissionPowerKw: 8 };
 
-const goal = (goalId: string, start: number, end: number, need: number): JointDeviceGoal => ({
-  goalId, revision: 1, kind: 'energy', startsAtMs: start * HOUR, deadlineAtMs: end * HOUR,
+// A higher target needs more buffered heat. Each goal credits heat from the start of the horizon.
+const goal = (goalId: string, start: number, end: number, need: number, targetC = 16 + need): JointDeviceGoal => ({
+  goalId, revision: 1, targetC, startsAtMs: start * HOUR, deadlineAtMs: end * HOUR,
   reserveStartsAtMs: end * HOUR, remainingKWh: need, priority: 1, permissions: NO_GRANTS,
 });
-const heat = (goalId: string, start: number, end: number, targetC: number): JointDeviceGoal => ({
-  ...goal(goalId, start, end, targetC - 16), kind: 'heating', targetC,
-});
+const heat = (goalId: string, start: number, end: number, targetC: number): JointDeviceGoal => (
+  goal(goalId, start, end, targetC - 16, targetC)
+);
 const slice = (hour: number, maxUsefulKWh: number, price: number | null): JointDeviceSlice => ({
   sourceBucketId: String(hour), physicalSpanStartMs: hour * HOUR, startMs: hour * HOUR,
   endMs: (hour + 1) * HOUR, price, ordinary: { maxUsefulKWh, step: stage },
@@ -61,34 +62,34 @@ function expectIndependentGrants(plan: ReturnType<typeof allocated>, goals: read
     expect(booking.endMs).toBeLessThanOrEqual(sponsor.deadlineAtMs);
     expect(claimed.has(booking.sourceBucketId)).toBe(false);
     claimed.add(booking.sourceBucketId);
-    const from = sponsor.kind === 'heating' ? 0 : sponsor.startsAtMs;
-    const progress = plan.bookings.slice(0, index + 1)
-      .filter(({ startMs }) => startMs >= from)
-      .reduce((sum, { usefulKWh }) => sum + usefulKWh, 0);
+    const progress = plan.bookings.slice(0, index + 1).reduce((sum, { usefulKWh }) => sum + usefulKWh, 0);
     expect(progress).toBeLessThanOrEqual(sponsor.remainingKWh + 1e-8);
-    if (sponsor.kind === 'heating') expect(booking.target).toEqual({ kind: 'heating', targetC: sponsor.targetC });
+    expect(booking.target).toEqual({ kind: 'heating', targetC: sponsor.targetC });
   }
 }
 
 describe('joint device allocation', () => {
-  it('uses the single shared kWh a per-goal cheapest-first fill would miss', () => {
+  it('credits one shared kWh to a goal that starts after it was delivered', () => {
     const goals = [goal('A', 0, 2, 1), goal('B', 1, 2, 1)];
     const slices = [slice(0, 1, 1), slice(1, 1, 2)];
     const plan = allocated(goals, slices);
-    expect(bySlice(plan.bookings, 2)).toEqual([0, 1]);
+    expect(bySlice(plan.bookings, 2)).toEqual([1, 0]);
     expect(plan.goals.map(({ creditedKWh }) => creditedKWh)).toEqual([1, 1]);
     expect(allocated(goals.slice().reverse(), slices.slice().reverse())).toEqual(plan);
   });
 
-  it('clips shared work when a goal starts inside one price interval', () => {
-    const plan = allocated([goal('A', 0, 1, 1), goal('B', 0.5, 1, 1)], [slice(0, 2, 1)]);
-    expect(plan.bookings).toMatchObject([{ startMs: 0.5 * HOUR, usefulKWh: 1 }]);
-    expect(plan.goals.map(({ creditedKWh }) => creditedKWh)).toEqual([1, 1]);
+  it('splits shared work at a goal start inside one price interval', () => {
+    const plan = allocated([goal('A', 0, 1, 1), goal('B', 0.5, 1, 2)], [slice(0, 2, 1)]);
+    expect(plan.bookings).toMatchObject([
+      { startMs: 0, usefulKWh: 1, target: { kind: 'heating', targetC: 17 } },
+      { startMs: 0.5 * HOUR, usefulKWh: 1, target: { kind: 'heating', targetC: 18 } },
+    ]);
+    expect(plan.goals.map(({ shortfallKWh }) => shortfallKWh)).toEqual([0, 0]);
   });
 
   it('locks each ranked goal and then its primary window before price', () => {
     const first = { ...goal('A', 0, 2, 1), reserveStartsAtMs: HOUR };
-    const plan = allocated([first, goal('B', 1, 2, 1)], [slice(0, 1, 10), slice(1, 1, 1)]);
+    const plan = allocated([first, goal('B', 1, 2, 2)], [slice(0, 1, 10), slice(1, 1, 1)]);
     expect(bySlice(plan.bookings, 2)).toEqual([1, 1]);
     expect(plan.goals.map(({ usesDeadlineReserve }) => usesDeadlineReserve)).toEqual([false, false]);
   });
@@ -138,7 +139,7 @@ describe('joint device allocation', () => {
     };
     const { result: plan } = allocateGoalsOnDeviceHorizon(ordinary, [
       { heating: 'off', goal: goal('A', 0, 1, 1), plan: planDeferredObjectiveHorizon(ordinary) },
-      { heating: 'off', goal: goal('B', 1, 2, 1), plan: planDeferredObjectiveHorizon({
+      { heating: 'off', goal: goal('B', 1, 2, 2), plan: planDeferredObjectiveHorizon({
         ...ordinary, objective: { ...ordinary.objective, deadlineAtMs: 2 * HOUR },
       }) },
     ]);
@@ -232,10 +233,11 @@ describe('joint device allocation', () => {
       .toEqual(plan);
   });
 
-  it.each(['same interval', 'later interval'])('withdraws a completed energy goal grant in the %s', (placement) => {
+  it.each(['same interval', 'later interval'])('withdraws a completed goal grant in the %s', (placement) => {
     const permissions = { ...NO_GRANTS, budgetExempt: true };
-    const source = { ...goal('A', 0, 2, 1), permissions };
-    const sibling = goal('B', 0, 2, 2);
+    // The same target, so the grant cannot first heat to a lower one.
+    const source = { ...goal('A', 0, 2, 1, 18), permissions };
+    const sibling = { ...goal('B', 0, 2, 2), priority: 0 };
     const witness = { goalId: source.goalId, revision: 1, step: stage, permissions };
     const power = placement === 'same interval' ? [{
       ...slice(0, 1, 1), witnesses: [{ ...witness, maxUsefulKWh: 2 }],
@@ -248,7 +250,7 @@ describe('joint device allocation', () => {
     expect(plan.goals.find(({ goalId }) => goalId === 'B')?.shortfallKWh).toBe(1);
   });
 
-  it('uses another energy witness whose own window still has work', () => {
+  it('uses another witness whose own goal still has work', () => {
     const budget = { ...NO_GRANTS, budgetExempt: true };
     const limit = { ...NO_GRANTS, limitLowerPriority: true };
     const completed = { ...goal('A', 0, 2, 1), permissions: budget, priority: 0 };
@@ -263,7 +265,7 @@ describe('joint device allocation', () => {
     expect(plan.goals.every(({ shortfallKWh }) => shortfallKWh === 0)).toBe(true);
   });
 
-  it.each([2, 3])('keeps %i overlapping energy proofs usable across 96 native intervals', (goalCount) => {
+  it.each([2, 3])('keeps %i overlapping thermal proofs usable across 96 native intervals', (goalCount) => {
     const goals = Array.from({ length: goalCount }, (_unused, i) => ({
       ...goal(String(i), 0, 24, 0.3 * QUARTERS * (i + 1)), priority: i, permissions: EXEMPT,
     }));
@@ -457,7 +459,7 @@ describe('joint device allocation', () => {
 
   it('uses a common anchor for the joint price bands', () => {
     const a = goal('A', 0, 2, 1);
-    const b = goal('B', 2, 3, 1);
+    const b = goal('B', 2, 3, 2);
     expect(jointPriceCosts([{ price: 103 }, { price: 100 }, { price: 97 }])).toEqual([2, 2, 1]);
     const plan = allocated([a, b], [slice(0, 1, 103), slice(1, 1, 100), slice(2, 1, 97)]);
     expect(bySlice(plan.bookings, 3)).toEqual([1, 0, 1]);
@@ -504,18 +506,40 @@ describe('joint device allocation', () => {
 
 type SmallWindow = { start: number; end: number; reserve: number; need: number };
 
+// Heat counts from the start of the horizon, also for a goal that starts later.
+const heatBy = (amounts: readonly number[], to: number): number => amounts.slice(0, to).reduce((a, b) => a + b, 0);
+
 const score = (amounts: readonly number[], windows: readonly SmallWindow[]): number[] => [
-  ...windows.map(({ start, end, need }) => -Math.min(need, amounts.slice(start, end).reduce((a, b) => a + b, 0))),
-  ...windows.map(({ start, reserve, need }) => -Math.min(need, amounts.slice(start, reserve).reduce((a, b) => a + b, 0))),
+  ...windows.map(({ end, need }) => -Math.min(need, heatBy(amounts, end))),
+  ...windows.map(({ reserve, need }) => -Math.min(need, heatBy(amounts, reserve))),
   amounts[0]! + 3 * amounts[1]! + 2 * amounts[2]!,
   amounts.reduce((a, b) => a + b, 0),
 ];
+
+/** The highest target among the goals covering an hour caps the heat carried to its end.
+ * After that cap falls, a run of hours may instead stay idle. */
+function withinThermalCeilings(amounts: readonly number[], windows: readonly SmallWindow[]): boolean {
+  const ceilings = amounts.map((_amount, hour) => Math.max(0, ...windows
+    .filter(({ start, end }) => start <= hour && hour < end).map(({ need }) => need)));
+  if (amounts.some((amount, hour) => amount > 0 && ceilings[hour] === 0)) return false;
+  let highest = 0;
+  for (let start = 0; start < amounts.length;) {
+    const ceiling = ceilings[start]!;
+    let end = start + 1;
+    while (end < amounts.length && ceilings[end] === ceiling) end += 1;
+    const idle = amounts.slice(start, end).every((amount) => amount === 0);
+    if (ceiling > 0 && heatBy(amounts, end) > ceiling && (ceiling >= highest || !idle)) return false;
+    highest = Math.max(highest, ceiling);
+    start = end;
+  }
+  return true;
+}
 
 const compareScore = (left: readonly number[], right: readonly number[]): number => (
   left.map((value, i) => value - right[i]!).find((diff) => diff !== 0) ?? 0
 );
 
-it('matches exhaustive integer plans for small cumulative windows, reserves and capacities', () => {
+it('matches exhaustive integer plans for small thermal windows, reserves and capacities', () => {
   const starts = [0, 1, 2];
   const windows = starts.flatMap((start) => (
     [1, 2, 3].filter((end) => end > start).map((end) => ({ start, end }))
@@ -535,7 +559,8 @@ it('matches exhaustive integer plans for small cumulative windows, reserves and 
           const slices = capacities.map((cap, i) => slice(i, cap, [1, 3, 2][i]!));
           const candidates = Array.from({ length: 8 }, (_unused, bits) => starts.map((i) => (bits >> i) & 1));
           const expected = candidates
-            .filter((amounts) => amounts.every((value, i) => value <= capacities[i]!))
+            .filter((amounts) => amounts.every((value, i) => value <= capacities[i]!)
+              && withinThermalCeilings(amounts, [first, second]))
             .map((amounts) => score(amounts, [first, second])).sort(compareScore)[0]!;
           const { bookings } = allocated(goals, slices);
           expect(score(bySlice(bookings, 3), [first, second])).toEqual(expected);
