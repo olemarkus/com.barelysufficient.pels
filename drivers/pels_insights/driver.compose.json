@@ -6,6 +6,7 @@
   "class": "sensor",
   "capabilities": [
     "mode_indicator",
+    "pels_simulation_mode",
     "pels_shortfall",
     "pels_headroom",
     "pels_hourly_limit_kw",
