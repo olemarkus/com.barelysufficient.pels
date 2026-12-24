@@ -199,6 +199,11 @@ export class PvForecastService {
     this.cachedFit = { kind: 'stale' };
   }
 
+  /** Actual production buckets for observational comparisons, including measured zeroes. */
+  readGenerationHistory(): PvGenerationHistory {
+    return this.history;
+  }
+
   /** The persistable state (history + recorded irradiance). */
   getState(): PvForecastServiceState {
     return { history: this.history, irradianceByHour: { ...this.irradianceByHour } };

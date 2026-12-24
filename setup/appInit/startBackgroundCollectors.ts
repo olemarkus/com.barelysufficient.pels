@@ -13,12 +13,16 @@ import { loadWeatherCollectorFactory } from './loadWeatherCollectorFactory';
 import { createPvForecastController, type PvForecastController } from './createPvForecastService';
 import { createHomeySolarForecastController } from './createHomeySolarForecastController';
 import type { HomeySolarForecastController } from '../../lib/solar/homeySolarForecastController';
+import { isDailyReportOn } from '../../lib/diagnostics/dailyReportSchedule';
+import { SolarForecastDiagnostics } from '../../lib/diagnostics/solarForecastDiagnostics';
+import { fetchSolarForecastDay } from '../homeyEnergySolarForecastAdapter';
 import type { AppContext } from '../../lib/app/appContext';
 
 export type BackgroundCollectors = {
   weather: WeatherRuntime;
   pvForecast: PvForecastController;
   homeySolarForecast: HomeySolarForecastController;
+  solarForecastDiagnostics: SolarForecastDiagnostics;
   getSelectedPvForecast: () => SelectedPvForecast;
 };
 
@@ -39,5 +43,15 @@ export function startBackgroundCollectors(
     getNowMs: () => Date.now(),
     logger: getLogger('solar'),
   });
-  return { weather, pvForecast, homeySolarForecast, getSelectedPvForecast };
+  const solarForecastDiagnostics = new SolarForecastDiagnostics(ctx.getUserdataDatabase(), {
+    enabled: () => isDailyReportOn(ctx.homey.settings),
+    canReadHomey: () => ctx.deviceReads.hasProductionCandidate(),
+    hasGenerationHistory: () => pvForecast.isActive(),
+    now: () => Date.now(),
+    timeZone: () => ctx.getTimeZone(),
+    readLearned: (hours) => pvForecast.service.forecast(hours),
+    fetchHomey: fetchSolarForecastDay,
+    readGeneration: () => pvForecast.service.readGenerationHistory(),
+  });
+  return { weather, pvForecast, homeySolarForecast, solarForecastDiagnostics, getSelectedPvForecast };
 }
