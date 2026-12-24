@@ -347,6 +347,35 @@ test('a home with only prices can set up heating and review it without a meter',
 
 });
 
+test('a home without a meter runs a device on solar surplus and sets the power to keep for the house', async ({ page }) => {
+  await seed(page, 'NL', true, true, null, {
+    main_power_control_mode: { mode: 'price_only', generation: 1 }, capacity_dry_run: false,
+    managed_devices: { 'setup-pump': true }, capacity_limit_kw: 10, capacity_margin_kw: 0.2,
+  });
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.locator('.settings-nav-card[data-settings-target="devices"]').click();
+  await page.getByRole('button', { name: 'Open settings for Pool pump', exact: true }).click();
+  const row = page.locator('#device-detail-dump-load-row');
+  await row.scrollIntoViewIfNeeded();
+  await expect(row).toBeVisible();
+  await expect(page.locator('#device-detail-dump-load-power-limit-hint')).toBeHidden();
+  await page.locator('#device-detail-dump-load-opt').click();
+  await expect.poll(async () => (
+    await stored(page, 'price_optimization_settings') as Record<string, unknown>
+  )['setup-pump']).toMatchObject({ surplusWilling: true, enabled: false });
+  await page.locator('#device-detail-close').click();
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await page.locator('.settings-nav-card[data-settings-target="limits"]').click();
+  const reserve = page.locator('#main-operating-mode').getByLabel('Power to keep for the house (W)');
+  await reserve.scrollIntoViewIfNeeded();
+  await expect(reserve).toHaveValue('500');
+  await reserve.fill('800');
+  await reserve.press('Tab');
+  await expect.poll(() => stored(page, 'solar_house_reserve_w')).toBe(800);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test('a home without a meter sends an unmetered relay to Homey for its power, never to a last resort', async ({ page }) => {
   await seedHeatPumpAndCharger(page, false, false, false, true);
   await page.addInitScript(() => {

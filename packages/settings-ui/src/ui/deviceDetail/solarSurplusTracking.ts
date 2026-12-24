@@ -28,6 +28,7 @@ import {
   type DeviceDetailControlMode,
 } from '../deviceKind.ts';
 import { resolveDeviceDetailControlState } from './controlState.ts';
+import { allowsSolarControl } from './solarSurplus.ts';
 import { hasUsableSteppedLoadLadder } from '../../../../shared-domain/src/deviceControlProfiles.ts';
 import { vehicleChargingConsentMissing } from '../chargingSetupFacts.ts';
 import {
@@ -74,16 +75,11 @@ const resolveCopyKind = (device: SettingsUiDeviceDetailItem): SurplusTrackingCop
   resolveDeviceDetailKind(device) === 'ev_charger' ? 'ev_charger' : 'stepped'
 );
 
-// Same reasoning as the dump load's: the runtime gates the posture on
-// `isCapacityControlEnabled` (managed AND power-limit-controllable), so mirror
-// the controllable half here or the toggle silently does nothing.
-const isPowerLimitControlOn = (deviceId: string): boolean => state.controllableMap[deviceId] === true;
-
 // A Smart task does not lock the switch: between the periods it books, the
 // device keeps following its solar-surplus setting (owner ruling 2026-11-17,
 // `followsSurplusWhileWaiting`), as the note under the switch says.
 const applyTrackingDisabledState = (deviceId: string): void => {
-  const powerLimitOff = !isPowerLimitControlOn(deviceId);
+  const powerLimitOff = !allowsSolarControl(deviceId);
   if (deviceDetailSurplusTrackOpt) deviceDetailSurplusTrackOpt.disabled = powerLimitOff;
   if (deviceDetailSurplusGridOpt) deviceDetailSurplusGridOpt.disabled = powerLimitOff;
   if (deviceDetailSurplusTrackPowerLimitHint) {

@@ -129,6 +129,15 @@ const resolveSteppedPlanInputFields = (
   };
 };
 
+/**
+ * Without a whole-home meter there are no power limits, so the page offers no
+ * Power-limit control: putting the device on solar surplus is the grant.
+ */
+const resolvePowerControlEnabled = (
+  source: PlanInputProjectionSource, deviceId: string, options: ToPlanDeviceOptions,
+): boolean => source.isCapacityControlEnabled(deviceId) || (options.surplusPostureEnabled && source.isPriceOnly()
+  && source.getPriceOptimizationSettings(deviceId)?.surplusWilling === true);
+
 /** Resolve configuration and observation into the facts used by plan input. */
 function resolveLastResortSetup(source: PlanInputProjectionSource, device: ToPlanDeviceInput) {
   const maximumW = source.deviceControl.lastResortDevices?.[device.id];
@@ -229,7 +238,7 @@ export const resolvePlanInputDeviceFacts = (
   const temperatureBoost = resolveEffectiveTemperatureBoost(source, device);
   const evBoost = source.deviceControl.getEvBoostConfig(device.id);
   const startPolicy = resolveDeviceStartPolicy(source.deviceControl.deviceStartPolicies, device.id);
-  const capacityControlEnabled = source.isCapacityControlEnabled(device.id);
+  const capacityControlEnabled = resolvePowerControlEnabled(source, device.id, options);
   const lastResort = resolveLastResortSetup(source, device);
   const { control, startPolicyInForce, budgetExempt } = resolvePlanControlPolicy(
     source, device, capacityControlEnabled, lastResort !== undefined, startPolicy,

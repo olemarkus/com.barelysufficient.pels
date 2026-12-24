@@ -23,10 +23,10 @@ export const SURPLUS_TRACKING_LABELS: Record<SurplusTrackingCopyKind, string> = 
 
 export const SURPLUS_TRACKING_HINTS: Record<SurplusTrackingCopyKind, string> = {
   ev_charger:
-    'PELS sets the charging current to match the solar you are exporting, '
+    'PELS sets the charging current to match your solar surplus, '
     + 'and lowers it again as the sun goes in.',
   stepped:
-    'PELS raises and lowers this device to match the solar you are exporting.',
+    'PELS raises and lowers this device to match your solar surplus.',
 };
 
 /**

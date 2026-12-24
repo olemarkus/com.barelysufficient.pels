@@ -249,7 +249,7 @@ function overviewTemperature(
 
 function enrolledPriceJob(device: DevicePlan['devices'][number], deps: SettingsOverviewReadModelDeps) {
   const job = device.priceOnlyControl;
-  if (deps.priceOnly && (job === 'temperature' || job === 'task')) return { priceOnlyJob: job };
+  if (deps.priceOnly && (job === 'temperature' || job === 'task' || job === 'solar')) return { priceOnlyJob: job };
   return {};
 }
 

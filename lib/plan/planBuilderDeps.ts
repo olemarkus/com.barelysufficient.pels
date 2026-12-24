@@ -48,6 +48,12 @@ export type PlanBuilderDeps = {
   // allocator (zero-export homes); forwarded untouched to the per-device prep
   // pass. 0 is the whole of "nothing inferred" — see `homeScope`.
   getInferredSurplusKw: () => number;
+  /**
+   * What a home without a whole-home meter would draw before its managed
+   * devices, kW, negative with solar to spare (`lib/power/meterlessSolar.ts`).
+   * Read by the price-only plan alone.
+   */
+  getNetBeforeDevicesKw: (nowMs: number) => number;
   /** Discharge accounting across this home, including unmanaged batteries; never command authority. */
   getStorageDischargeObservations: () => ReadonlyMap<string, StorageDischargeObservation>;
   /**

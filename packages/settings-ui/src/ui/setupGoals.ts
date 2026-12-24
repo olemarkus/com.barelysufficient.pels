@@ -1,4 +1,3 @@
-import { isMainPriceOnly } from './operatingMode.ts';
 import { supportsTemperatureAdjustments } from './deviceDetail/temperaturePolicy.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import { resolveDefaultSmartTaskKind } from '../../../shared-domain/src/smartTaskDeviceKind.ts';
@@ -70,7 +69,7 @@ export const resolveSetupGoalChoices = (): SetupGoalChoices => {
   const roster = readMainHomeDevices();
   if (roster.state !== 'ready') return roster;
   const respondsToPrices = readSetupRespondsToPrices() === true;
-  const solarReady = !isMainPriceOnly() && resolveSurplusControlAvailable();
+  const solarReady = resolveSurplusControlAvailable();
   const priced = readPricedSource();
   const devices = roster.devices.flatMap((device): SetupGoalChoice[] => {
     const name = formatDisplayDeviceName(device.name);

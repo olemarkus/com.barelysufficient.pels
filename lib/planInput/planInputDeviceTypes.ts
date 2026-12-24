@@ -53,6 +53,8 @@ export type PlanInputProjectionSource = {
    */
   deviceControl: DeviceControlSettingsRead;
   getPriceOptimizationSettings: (deviceId: string) => PriceOptimizationConfig | undefined;
+  /** The Main home runs without a whole-home meter. */
+  isPriceOnly: () => boolean;
   isSurplusPoolReachable: () => boolean;
   /** Whether the home's panels have settled into not producing (`SurplusPoolRead.havePanelsStopped`). */
   havePanelsStopped: () => boolean;

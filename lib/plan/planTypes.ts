@@ -786,7 +786,7 @@ type DevicePlanDeviceBase = Pick<PlanInputDeviceBase, CarriedInputKey> & {
    */
   plannedShedTargetKind?: PlannedShedTargetKind;
   /** The axes delegated to this device by a price-only decision. */
-  priceOnlyControl?: 'temperature' | 'task' | 'shared_current';
+  priceOnlyControl?: 'temperature' | 'task' | 'solar' | 'shared_current';
   /** The resolved target command, present only when this plan drives the temperature axis. */
   targetCommand?: PlannedTargetCommand;
   pendingTargetCommand?: PendingTargetCommandSummary;

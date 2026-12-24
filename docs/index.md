@@ -110,7 +110,7 @@ editLink: false
 
   ### Use Homey Energy, Tibber Pulse, an AMS/HAN or P1 meter reader, or Flow data as input
 
-  Price features need a price source and work without a meter. Choose **Start with electricity prices** in setup. Power limits, daily budgets and solar surplus control need whole-home power. Homey Energy can provide both in many setups; Flow data can be used when you already have another meter or price source.
+  Price features need a price source and work without a meter. Choose **Start with electricity prices** in setup. Power limits and daily budgets need whole-home power. Homey Energy can provide both in many setups; Flow data can be used when you already have another meter or price source.
 
   [Using Homey Energy](./homey-energy.md) · [Getting Started](./getting-started.md) · [Price tags in Flow & HomeyScript](./price-tags.md)
 

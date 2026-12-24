@@ -88,6 +88,7 @@ const buildHarness = (scenario: Scenario) => {
     leaveOffOnRelease: () => 'released',
     soleSwitchOffFalls: { recordSoleSwitchOffFall: () => {} },
     getInferredSurplusKw: () => 0,
+    getNetBeforeDevicesKw: () => 0,
     getStorageDischargeObservations: () => new Map(),
   inverterCurtailment: NO_INVERTER_PLANNER,
     getCapacityDryRun: () => false,

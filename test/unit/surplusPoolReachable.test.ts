@@ -7,7 +7,7 @@
 // What counts as "the feed has expressed export" is the latch's question
 // (`test/unit/signedExportLatch.test.ts`).
 import { describe, expect, it } from 'vitest';
-import { resolveSurplusPoolReachable } from '../../lib/power/surplusPoolReachable';
+import { resolveSurplusPoolReachable, SurplusPoolReachability } from '../../lib/power/surplusPoolReachable';
 
 describe('resolveSurplusPoolReachable', () => {
   it('is false with neither expressed export nor a contributing estimator', () => {
@@ -45,5 +45,18 @@ describe('resolveSurplusPoolReachable', () => {
       feedExport: 'unreadable',
       curtailmentCanContribute: false,
     })).toBe(true);
+  });
+});
+
+describe('a home without a whole-home meter', () => {
+  const settings = { get: (key: string) => (key === 'signed_export_observed' ? true : null), getKeys: () => ['signed_export_observed'] };
+  const reachable = (hasProductionDevice: boolean) => new SurplusPoolReachability(
+    settings as never, () => true,
+    { isPriceOnly: () => true, hasProductionDevice: () => hasProductionDevice, readGenerationW: () => undefined },
+  ).isReachable();
+
+  it('asks for a device that reports production, not what an earlier meter exported', () => {
+    expect(reachable(true)).toBe(true);
+    expect(reachable(false)).toBe(false);
   });
 });

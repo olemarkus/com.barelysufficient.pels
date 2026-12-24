@@ -70,7 +70,7 @@ import type {
 import { createModeDeviceTargetFill } from './setup/appInit/createSnapshotSettingsPasses';
 import { normalizeError } from './lib/utils/errorUtils';
 import type { DeviceDiagnosticsService } from './lib/diagnostics/deviceDiagnosticsService';
-import { createGenerationPollSource } from './setup/appInit/createGenerationPollSource';
+import { createGenerationPollSource, freshGenerationReader } from './setup/appInit/createGenerationPollSource';
 import { createHomeyEnergyPollSource, MeterMonthlyPeaks, resolveMainMeterRead }
   from './setup/appInit/createHomeyEnergyPollSource';
 import type { SubHomeMeters } from './lib/home/homeMeters';
@@ -259,6 +259,8 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   public readonly surplusPool = AppPowerTracker.createSurplusPoolReachability(
     this.homey.settings,
     () => this.canContributeCurtailmentSurplus?.() === true,
+    () => this.deviceReads.hasProductionCandidate(),
+    freshGenerationReader(this.observedHomePower),
   );
   public lastKnownPowerKw: LearnedPeaksByDeviceId = {};
   public expectedPowerKwOverrides: DeviceExpectedPowerOverrides = {};

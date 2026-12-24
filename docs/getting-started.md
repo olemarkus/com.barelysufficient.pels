@@ -22,7 +22,7 @@ Open **More → Apps → PELS → Settings**, then **Set up PELS** on Overview. 
 3. In **Devices**, choose a device to manage. Under **Choose what PELS does**, turn on **Price-based control** for a thermostat, create a **Smart task**, or configure a supported battery plan. A temperature device can follow prices using its measured temperature and adjustable target. A Smart task needs the progress information for its goal, such as the car’s battery level.
 4. Open **Review setup** to see what PELS would do. Choose **Start managing** when you are ready.
 
-The whole-home meter measures energy use and supplies power limits, the daily budget and solar surplus control. To add these later, connect your meter under **Limits & safety**, wait for a live reading, then choose **Use whole-home meter**.
+The whole-home meter measures energy use and supplies power limits and the daily budget. To add these later, connect your meter under **Limits & safety**, wait for a live reading, then choose **Use whole-home meter**.
 
 ## Step 1: Connect your power meter for whole-home control
 
