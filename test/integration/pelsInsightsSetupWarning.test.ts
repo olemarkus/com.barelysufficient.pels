@@ -49,11 +49,13 @@ describe('Insights setup warning', () => {
     expect(readInsightsSetup).not.toHaveBeenCalled();
   });
 
-  it('clears its recheck timer on uninit', async () => {
+  it('clears its recheck timer and settings listener on uninit', async () => {
     const { device, readInsightsSetup } = await start('no_meter_reading');
     expect(vi.getTimerCount()).toBe(1);
+    expect(device.homey.settings.listenerCount('set')).toBe(1);
     await device.onUninit();
     expect(vi.getTimerCount()).toBe(0);
+    expect(device.homey.settings.listenerCount('set')).toBe(0);
     readInsightsSetup.mockClear();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(readInsightsSetup).not.toHaveBeenCalled();
@@ -65,6 +67,7 @@ describe('Insights setup warning', () => {
     await device.onUninit();
     await init;
     expect(vi.getTimerCount()).toBe(0);
+    expect(device.homey.settings.listenerCount('set')).toBe(0);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(readInsightsSetup).not.toHaveBeenCalled();
     expect(setWarning).not.toHaveBeenCalled();

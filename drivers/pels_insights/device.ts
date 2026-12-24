@@ -201,21 +201,15 @@ class PelsInsightsDevice extends Homey.Device {
       await this.commitModeSelection(value.trim());
     });
 
-    this.homey.settings.on('set', async (key: string) => {
-      if (this.destroyed) return;
-      this.setupWarning.settingChanged(key);
-      if (MODE_SOURCE_SETTING_KEYS.has(key)) {
-        // A single priority reorder can fire many `set` events in one tick;
-        // coalesce them into one refresh instead of one SDK roundtrip each.
-        this.scheduleModeOptionsRefresh();
-      }
-    });
+    // Teardown can land while the awaits above are pending.
+    if (!this.destroyed) this.homey.settings.on('set', this.onSettingChanged);
     await this.setupWarning.start();
   }
 
   async onUninit(): Promise<void> {
     // Stop any coalesced refresh from touching the SDK after teardown.
     this.destroyed = true;
+    this.homey.settings.off('set', this.onSettingChanged);
     this.unsubscribePrice?.();
     this.unsubscribePrice = null;
     this.setupWarning.stop();
@@ -228,6 +222,16 @@ class PelsInsightsDevice extends Homey.Device {
   }
 
   private destroyed = false;
+
+  private readonly onSettingChanged = (key: string): void => {
+    if (this.destroyed) return;
+    this.setupWarning.settingChanged(key);
+    if (MODE_SOURCE_SETTING_KEYS.has(key)) {
+      // A single priority reorder can fire many `set` events in one tick;
+      // coalesce them into one refresh instead of one SDK roundtrip each.
+      this.scheduleModeOptionsRefresh();
+    }
+  };
 
   private unsubscribePrice: (() => void) | null = null;
 
