@@ -62,7 +62,7 @@ export class MeterPicker {
     return {
       meters, current, fluvius: market.state === 'resolved' && market.country === 'BE',
       help: meters.length > 0
-        ? 'Select the meter that measures the whole home. This changes the power source for Main.'
+        ? `Select the meter that measures the whole home.${current ? ' This changes the power source for Main.' : ''}`
         : 'No whole-home meter found. You can use price-only control in PELS settings.',
     };
   }
