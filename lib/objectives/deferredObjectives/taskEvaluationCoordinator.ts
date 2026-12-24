@@ -511,8 +511,7 @@ const buildDeferredObjectiveDiagnostic = (
   // `objective_missing_price_horizon` (SDK read gap) is served frozen below.
   if (horizonReason === 'objective_price_feature_disabled') {
     return buildHorizonUnavailableDiagnostic(
-      buildTaskDiagnosticBase(snapshot, task), progress,
-      { buckets: [], horizonBucketCount: 0, reasonCode: horizonReason }, task, profiles,
+      buildTaskDiagnosticBase(snapshot, task), progress, horizonReason, task, profiles,
     );
   }
   if (task.commitment.kind === 'waiting' && horizonReason !== null) {
@@ -524,8 +523,7 @@ const buildDeferredObjectiveDiagnostic = (
     // Before the next day's prices are published this is the normal state of a task
     // due the next day, so the task still governs its device (`withAwaitingPricesPlanning`).
     return withAwaitingPricesPlanning(buildHorizonUnavailableDiagnostic(
-      buildTaskDiagnosticBase(snapshot, task), progress,
-      { buckets: [], horizonBucketCount: 0, reasonCode: horizonReason }, task, profiles,
+      buildTaskDiagnosticBase(snapshot, task), progress, horizonReason, task, profiles,
     ), horizonInputs.priceHorizon, nowMs);
   }
 

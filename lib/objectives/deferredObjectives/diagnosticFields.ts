@@ -65,13 +65,6 @@ export function progressCurrentValue(params: ProgressCurrentValueParams): Object
   return { kind: objectiveKind === 'energy' ? 'exact_energy' : 'level', value: progress.currentValue };
 }
 
-export const canReportFreshProgressWhileUnknown = (
-  reasonCode: DeferredObjectiveDiagnosticReasonCode,
-): boolean => (
-  reasonCode === 'objective_missing_price_horizon'
-    || reasonCode === 'objective_price_feature_disabled'
-);
-
 // Single entry point for resolving learned/buffered energy from progress, so
 // both diagnostic paths pass the objective's enforcement (which sets the
 // variance buffer `k`) and current value identically.

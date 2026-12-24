@@ -15,7 +15,6 @@ import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { ObjectiveDeviceInput } from '../types';
 import {
   buildKnownEnergyFields,
-  canReportFreshProgressWhileUnknown,
   resolveProgressEnergy,
   withUnavailableTrajectory,
 } from './diagnosticFields';
@@ -33,10 +32,6 @@ export const buildPolicyGatedKnownInputs = (
   const { deviceId, objective } = task;
   const { remainingUnits } = progress;
   const evaluation = buildUnallocatedTaskEvaluation(deviceId, objective, progress);
-  if (!canReportFreshProgressWhileUnknown(policyReasonCode)) {
-    return { ...base, evaluation };
-  }
-
   const profileEnergy = !progress.reasonCode && remainingUnits > 0
     && policyReasonCode === 'objective_missing_price_horizon'
     ? resolveProgressEnergy(profiles, task.device, objective, remainingUnits, progress)
@@ -53,22 +48,17 @@ export const buildPolicyGatedKnownInputs = (
 
 // Shape the `unknown` diagnostic for an unavailable policy horizon (price feature
 // off, or a transient missing horizon with no frozen fallback). Folds the gated
-// known-progress inputs and the horizon's bucket counts onto the verdict.
-type UnavailablePolicyHorizon = Extract<
-  DeferredObjectivePolicyHorizonResult,
-  { reasonCode: DeferredObjectivePolicyHorizonUnavailableReason }
->;
-
+// known-progress inputs onto the verdict; the base already counts no buckets.
 export const buildHorizonUnavailableDiagnostic = (
   base: DeferredObjectiveDiagnostic,
   progress: AssessedTaskProgress,
-  rawPolicyHorizon: UnavailablePolicyHorizon,
+  reasonCode: DeferredObjectivePolicyHorizonUnavailableReason,
   task: PresentOrderedObjective,
   profiles: ObjectiveProfiles,
-): DeferredObjectiveDiagnostic => withUnavailableTrajectory({
-  ...buildPolicyGatedKnownInputs(base, progress, rawPolicyHorizon.reasonCode, task, profiles),
-  horizonBucketCount: rawPolicyHorizon.horizonBucketCount,
-}, rawPolicyHorizon.reasonCode);
+): DeferredObjectiveDiagnostic => withUnavailableTrajectory(
+  buildPolicyGatedKnownInputs(base, progress, reasonCode, task, profiles),
+  reasonCode,
+);
 
 // The allocator keeps the last hour before the deadline as its reserve
 // (`rescueReplan.ts`); the latest start leaves the same room.
