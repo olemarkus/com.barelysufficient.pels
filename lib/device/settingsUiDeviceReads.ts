@@ -10,21 +10,21 @@ import { projectDeviceSurfaces } from './deviceSurfaces';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 
 export const resolveChargerPhasePresetsRead = (
-    snapshotWarm: boolean,
+    inventoryAnswered: boolean,
     devices: readonly HomeyDeviceLike[],
 ): ChargerPhasePresetsRead => (
-    snapshotWarm
+    inventoryAnswered
         ? { state: 'resolved', presets: resolveChargerPhasePresets(devices) }
         : { state: 'unavailable' }
 );
 
 /** Each candidate carries the chargers the probe has matched it to, from the probe's snapshot. */
 export const resolveCarAssociationCandidatesRead = (
-    snapshotWarm: boolean,
+    inventoryAnswered: boolean,
     devices: readonly HomeyDeviceLike[],
     evCarLink: EvCarLinkProducer,
 ): SettingsUiRecommendationCarsRead => (
-    snapshotWarm
+    inventoryAnswered
         ? {
             state: 'resolved',
             cars: resolveCarAssociationCandidates(devices).map((car) => ({
