@@ -159,6 +159,25 @@ describe('appDebugHelpers', () => {
     await expect(getHomeyEnergyMetersFromApp(app as never)).resolves.toEqual([]);
   });
 
+  it('never offers PELS Insights as a meter', async () => {
+    setRestClient({
+      get: vi.fn().mockResolvedValue({ items: [
+        { type: 'device', id: 'insights', values: { W: null } }, { type: 'cumulative', id: 'han', values: { W: 400 } },
+      ] }),
+      put: vi.fn(),
+    });
+    const app = {
+      deviceManager: buildDeviceManager({
+        devices: [
+          { ...HOMEY_DEVICE_FIELDS, id: 'insights', name: 'PELS Insights', class: 'sensor',
+            driverId: 'homey:app:com.barelysufficient.pels:pels_insights' },
+          { ...HOMEY_DEVICE_FIELDS, id: 'han', name: 'HAN meter', class: 'sensor' },
+        ],
+      }),
+    };
+    await expect(getHomeyEnergyMetersFromApp(app as never)).resolves.toEqual([{ id: 'han', name: 'HAN meter' }]);
+  });
+
   it('keeps a cumulative meter the device list cannot place', async () => {
     // An unplaceable device is not one PELS can command, and a cumulative item
     // is the home total by definition, so it stays offerable under its own id.
