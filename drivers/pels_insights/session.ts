@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type Homey from 'homey';
 import { asUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
-import { insightsHostOf, type InsightsConfiguration, type InsightsGroup } from '../../lib/app/insightsConfiguration';
+import {
+  insightsHostOf, type InsightsConfiguration, type InsightsGroup, type InsightsSetup,
+} from '../../lib/app/insightsConfiguration';
 import { getLogger } from '../../lib/logging/logger';
 import type PelsInsightsDevice from './device';
-import { MeterPicker, PENDING_METER, saveMeter } from './meter';
+import { MeterPicker, needsMeterStep, PENDING_METER, saveMeter } from './meter';
 import {
   groupIds, groupTitles, readingGroups, readSelection, recommendedGroups, removedReadings,
   SELECTION, selectedReadings, SUGGESTIONS,
 } from './readings';
+import { readSimulationMode } from './simulation';
 
 const driverLogger = getLogger('driver/pels-insights');
 
@@ -66,10 +69,19 @@ export class InsightsSession {
       }];
     });
     this.offered = groups.map(({ id }) => id);
-    const setup = this.device && config.setup === 'no_meter_reading'
+    const meterStep = !this.device && needsMeterStep(this.driver.homey);
+    return {
+      repair: Boolean(this.device), meterStep, groups,
+      setup: this.setupHelp(config.setup, meterStep),
+      simulation: !this.device && readSimulationMode(this.driver.homey) === true,
+    };
+  }
+
+  private setupHelp(setup: InsightsSetup, meterStep: boolean): string {
+    if (setup !== 'no_meter_reading' || meterStep) return setupHelp[setup];
+    return this.device
       ? 'Waiting for the first power reading. Check the meter under Change whole-home meter.'
-      : setupHelp[config.setup];
-    return { repair: Boolean(this.device), groups, setup };
+      : 'Waiting for the first power reading. Check the power source in PELS settings.';
   }
 
   private pair(input: unknown) {

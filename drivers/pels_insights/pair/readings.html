@@ -197,7 +197,10 @@
       page.append(element('p', 'PELS Insights shows readings in Homey and lets you change PELS mode.'));
     }
     if (model.setup) page.append(element('p', model.setup, 'notice'));
-    if (!model.repair || model.setup) {
+    if (model.simulation) {
+      page.append(element('p', 'PELS is in Simulation mode and does not control devices until you choose '
+        + 'Start managing in More → Apps → PELS → Settings.'));
+    } else if (model.meterStep || model.setup) {
       page.append(element('p', 'Set up your home in More → Apps → PELS → Settings.'));
     }
     page.append(element('p', model.repair
@@ -214,9 +217,9 @@
       model = await Homey.emit('read');
       readings();
     }));
-    actions.append(model.repair
-      ? button('Save readings', () => saveReadings(selectedIds(), false), 'primary')
-      : button('Next', loadMeters, 'primary'));
+    if (model.repair) actions.append(button('Save readings', () => saveReadings(selectedIds(), false), 'primary'));
+    else if (model.meterStep) actions.append(button('Next', loadMeters, 'primary'));
+    else actions.append(button('Add device', () => pair(null), 'primary'));
   }
 
   function selectedIds() {
@@ -261,7 +264,7 @@
   function meters(data, choice = null) {
     start('Whole-home meter');
     if (!model.repair) {
-      page.append(element('p', 'This step is optional. Skip it to keep your current PELS settings.'));
+      page.append(element('p', 'This step is optional. You can also choose a meter later in PELS settings.'));
     }
     const onlyCurrent = data.meters.length === 1 && data.meters[0].id === data.current;
     if (onlyCurrent) page.append(element('p', 'There are no other whole-home meters to choose from.'));

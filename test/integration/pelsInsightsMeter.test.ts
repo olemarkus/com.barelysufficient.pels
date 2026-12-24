@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MeterPicker, METER_FAILED, PENDING_METER, saveMeter } from '../../drivers/pels_insights/meter';
+import { MeterPicker, METER_FAILED, needsMeterStep, PENDING_METER, saveMeter } from '../../drivers/pels_insights/meter';
 import {
   HOMES_CONFIG, HOMEY_ENERGY_METER_DEVICE_ID, MAIN_POWER_CONTROL_MODE, POWER_SOURCE,
 } from '../../lib/utils/settingsKeys';
@@ -131,6 +131,21 @@ describe('Insights meter selection for Main', () => {
     await expect(saveMeter(homey, chosen)).rejects.toThrow();
     expect(settings.get(key)).toEqual(value);
     expect(settings.get(HOMEY_ENERGY_METER_DEVICE_ID)).toBeNull();
+  });
+
+  it('offers the meter step in pairing only while the home has no power source', async () => {
+    const { homey, settings } = await fixture();
+    expect(needsMeterStep(homey)).toBe(true);
+    settings.set(POWER_SOURCE, 'homey_energy');
+    expect(needsMeterStep(homey)).toBe(true);
+    settings.set(HOMEY_ENERGY_METER_DEVICE_ID, main.id);
+    expect(needsMeterStep(homey)).toBe(false);
+    settings.set(POWER_SOURCE, 'flow');
+    expect(needsMeterStep(homey)).toBe(false);
+    settings.set(POWER_SOURCE, null);
+    expect(needsMeterStep(homey)).toBe(true);
+    settings.set(MAIN_POWER_CONTROL_MODE, { mode: 'price_only', generation: 2 });
+    expect(needsMeterStep(homey)).toBe(false);
   });
 
   it('rejects a stale generation even after a return to metered control', async () => {
