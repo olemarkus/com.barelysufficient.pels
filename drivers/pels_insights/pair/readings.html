@@ -271,9 +271,14 @@
         Homey.popup('https://www.fluvius.be/nl/meters-en-meterstanden/maak-je-meter-slim')));
     }
     const list = element('div', '', 'list');
-    const next = button('', () => choice ? confirmMeter(data, choice) : pair(null), 'primary');
+    const next = button('', () => {
+      if (!choice) return pair(null);
+      return data.current ? confirmMeter(data, choice) : useMeter(choice);
+    }, 'primary');
+    // Only replacing a meter that PELS already uses needs a confirmation.
     function updateAction() {
-      next.textContent = choice || model.repair ? 'Review meter' : 'Skip and add device';
+      if (!choice && !model.repair) next.textContent = 'Skip and add device';
+      else next.textContent = data.current ? 'Next' : useMeterTitle(data);
       next.disabled = model.repair && !choice;
     }
     function addOption(meter) {
@@ -303,11 +308,18 @@
     start('Use ' + meter.name + '?');
     page.append(element('p', 'PELS will use this meter for Main. This affects all devices managed in Main.', 'notice'));
     actions.append(button('Back', () => meters(data, meter)),
-      button(model.repair ? 'Change meter' : 'Use meter and add device', async () => {
-        if (!model.repair) return pair(meter.id);
-        await Homey.emit('meter', { meterId: meter.id });
-        return finish();
-      }, 'primary'));
+      button(useMeterTitle(data), () => useMeter(meter), 'primary'));
+  }
+
+  function useMeterTitle(data) {
+    if (!model.repair) return 'Use meter and add device';
+    return data.current ? 'Change meter' : 'Use meter';
+  }
+
+  async function useMeter(meter) {
+    if (!model.repair) return pair(meter.id);
+    await Homey.emit('meter', { meterId: meter.id });
+    return finish();
   }
 
   // Once a step has succeeded, a retry must not repeat its writes.
