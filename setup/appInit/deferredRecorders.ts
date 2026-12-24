@@ -3,7 +3,7 @@ import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceR
 import { bindSmartTaskWriteCheck } from '../../lib/objectives/deferredObjectives/smartTaskWriteDevice';
 import { isRuntimePlannedDevice } from '../appDeviceSupport';
 import {
-  projectUserObjectiveRoster, readDeferredObjectiveRoster, type UserObjectiveReader,
+  projectUserObjectiveRoster, type UserObjectiveReader,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
@@ -48,7 +48,7 @@ export function createDeferredObjectivePlanHistoryRecorder(
       watermarkStore: createPlanHistoryWatermarkStore(
         ctx.homey.settings, ctx.getStructuredLogger('deferred_objectives'),
       ),
-      readFreshRoster: () => readDeferredObjectiveRoster(ctx.readUserObjectiveStore()),
+      readFreshRoster: () => ctx.readUserObjectiveStore().readRoster(),
       bootAtMs: ctx.getNow().getTime(),
     },
   });
@@ -105,7 +105,7 @@ type GoalReportContext = Pick<AppContext,
 };
 
 export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeof userPlanReports>[0]) {
-  const roster = readDeferredObjectiveRoster(ctx.readUserObjectiveStore());
+  const roster = ctx.readUserObjectiveStore().readRoster();
   if (roster.status === 'unavailable') return null;
   const reports = userPlanReports(plans, roster,
     (deviceId) => ctx.deviceControlSettings.getChargingContinuityPreference(deviceId),

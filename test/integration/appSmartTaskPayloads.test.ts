@@ -1,8 +1,7 @@
 import {
   UNAVAILABLE_USER_OBJECTIVES,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
-import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
-import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
+import { createInMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
 import { describe, expect, it } from 'vitest';
 import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
 
@@ -128,17 +127,14 @@ const buildPayloads = (
     getInProgressTrajectory: (deviceId: string) => options.trajectoryByDeviceId?.[deviceId] ?? null,
   } as unknown as DeferredObjectivePlanHistoryRecorder;
   const goalIdentity = options.energyGoalId
-    ? { id: options.energyGoalId, version: 1, revision: 1, startsAtMs: 1000 } : undefined;
-  const goals = new Map<string, unknown>([
-    [`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}dev-1`, {
-      kind: 'temperature', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetTemperatureC: 65,
-    }],
-    [`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}relay-1`, {
-      kind: 'energy', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetEnergyKWh: 16, goalIdentity,
-    }],
-  ]);
-  const userObjectives = bindSettingsUserObjectives({
-    getKeys: () => [...goals.keys()], get: (key) => goals.get(key), set: () => undefined, unset: () => undefined,
+    ? { id: options.energyGoalId, version: 1 as const, revision: 1, startsAtMs: 1000 } : undefined;
+  const userObjectives = createInMemoryUserObjectives();
+  userObjectives.seed('dev-1', {
+    kind: 'temperature', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetTemperatureC: 65,
+  });
+  userObjectives.seed('relay-1', {
+    kind: 'energy', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetEnergyKWh: 16,
+    ...(goalIdentity ? { goalIdentity } : {}),
   });
   const ctx: SmartTaskPayloadsContext & Parameters<typeof readUserPlanView>[0] = {
     capacityDryRun: false,

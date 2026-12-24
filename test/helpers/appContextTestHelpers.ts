@@ -1,5 +1,5 @@
 import type { SmartTaskAppContext } from '../../setup/appInit/runtimeUserObjectives';
-import { bindSettingsUserObjectives } from './settingsUserObjectives';
+import { createInMemoryUserObjectives, type InMemoryUserObjectives } from './inMemoryUserObjectives';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { NO_CHARGING_PHASE_OWNER } from '../../lib/ports/chargingPhases';
 import { PhaseFootprintLearner } from '../../lib/phaseFootprint/phaseFootprintLearner';
@@ -101,6 +101,8 @@ type AppContextMockOptions = Omit<Partial<SmartTaskAppContext>, 'priceOptimizati
 
 type MutableAppContextMock = SmartTaskAppContext & HomeModePriorityDevices & {
   latestTargetSnapshot: TransportDeviceSnapshot[];
+  /** The user goals `readUserObjectiveStore` answers with, for seeding and reading Smart tasks. */
+  userGoals: InMemoryUserObjectives;
 };
 
 export function configureHomeModeCatalog(
@@ -301,9 +303,10 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     { isPriceOnly: () => false, hasProductionDevice: () => false, readGenerationW: () => undefined, readCoordinates: () => undefined },
   );
   surplusPoolReachability.observeExportEvidence(powerTracker);
-  const userObjectiveRepository = bindSettingsUserObjectives(homey.settings);
-  const context: SmartTaskAppContext & HomeModePriorityDevices = {
-    readUserObjectiveStore: () => userObjectiveRepository,
+  const userGoals = createInMemoryUserObjectives();
+  const context: SmartTaskAppContext & HomeModePriorityDevices & Pick<MutableAppContextMock, 'userGoals'> = {
+    userGoals,
+    readUserObjectiveStore: () => userGoals,
     readContinuousBatteryPlan: () => ({ status: 'disabled', config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),
     hasEnabledContinuousBatteryPlan: () => false,
     forecastBatteryBackground: () => undefined,

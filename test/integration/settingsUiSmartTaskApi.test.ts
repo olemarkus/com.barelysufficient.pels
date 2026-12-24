@@ -1,7 +1,8 @@
 /**
  * @vitest-environment node
  */
-import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
+import { createInMemoryUserObjectives, type InMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
+import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { pelsHostDouble } from '../helpers/pelsHostDouble';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockSettings } from '../mocks/homey';
@@ -33,7 +34,6 @@ const TIME_ZONE = 'Europe/Oslo';
 // to today; a 03:00 ready-by rolls to tomorrow.
 const NOW_MS = Date.UTC(2026, 0, 1, 4, 0, 0);
 const DEVICE_ID = 'heater-1';
-const OBJECTIVE_KEY = `deferred_objective.${DEVICE_ID}`;
 
 const buildEstimate = (
   overrides: Partial<DeferredObjectivePlanPreviewEstimate> = {},
@@ -58,6 +58,9 @@ const storedEntry = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const seedGoal = (goals: InMemoryUserObjectives, entry: Record<string, unknown>): void => {
+  goals.seed(DEVICE_ID, entry as StoredObjectiveEntry);
+};
 const updateBody = (overrides: Record<string, unknown> = {}) => ({
   deviceId: DEVICE_ID,
   kind: 'temperature',
@@ -75,22 +78,25 @@ const expectedDeadline = (localTime: string): number => {
 type HandlerContext = {
   homey: never;
   settings: MockSettings;
+  goals: InMemoryUserObjectives;
 };
 
 const buildContext = (app: Record<string, unknown>, withTask = true): HandlerContext => {
   const settings = new MockSettings();
-  if (withTask) settings.set(OBJECTIVE_KEY, storedEntry());
+  const goals = createInMemoryUserObjectives();
+  if (withTask) seedGoal(goals, storedEntry());
   return {
     homey: {
       app: pelsHostDouble({
         resolveSmartTaskHomeScope: () => 'main',
-        readUserObjectiveStore: () => bindSettingsUserObjectives(settings),
+        readUserObjectiveStore: () => goals,
         ...app,
       }),
       clock: { getTimezone: () => TIME_ZONE },
       settings,
     } as never,
     settings,
+    goals,
   };
 };
 
@@ -125,17 +131,17 @@ describe('previewSettingsUiSmartTask', () => {
     // `enabled`: a "revision" here would finalize the ended run as replaced
     // instead of letting it record as completed/missed.
     const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan });
-    settings.set(OBJECTIVE_KEY, storedEntry({ deadlineAtMs: NOW_MS - 60 * 1000 }));
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan });
+    seedGoal(goals, storedEntry({ deadlineAtMs: NOW_MS - 60 * 1000 }));
     const result = previewSettingsUiSmartTask({ homey, body: updateBody() });
     expect(result).toEqual({ ok: false, reason: 'task_not_found' });
     expect(previewDeferredObjectivePlan).not.toHaveBeenCalled();
   });
 
-  it('GUARDRAIL: a settings read that throws is a retryable conflict, not a handler failure', () => {
+  it('GUARDRAIL: an unreadable task store is a retryable conflict, not a handler failure', () => {
     const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan });
-    vi.spyOn(settings, 'get').mockImplementation(() => { throw new Error('settings read failed'); });
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan });
+    goals.setUnavailable(true);
     const result = previewSettingsUiSmartTask({ homey, body: updateBody() });
     expect(result).toEqual({ ok: false, reason: 'write_conflict' });
     expect(previewDeferredObjectivePlan).not.toHaveBeenCalled();
@@ -143,8 +149,8 @@ describe('previewSettingsUiSmartTask', () => {
 
   it('GUARDRAIL: a stored-but-disabled task is not editable', () => {
     const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan });
-    settings.set(OBJECTIVE_KEY, storedEntry({ enabled: false }));
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan });
+    seedGoal(goals, storedEntry({ enabled: false }));
     const result = previewSettingsUiSmartTask({ homey, body: updateBody() });
     expect(result).toEqual({ ok: false, reason: 'task_not_found' });
     expect(previewDeferredObjectivePlan).not.toHaveBeenCalled();
@@ -174,15 +180,19 @@ describe('previewSettingsUiSmartTask', () => {
     expect(candidate.rescue).toBeUndefined();
   });
 
-  it('writes no settings through the public preview handler', () => {
+  it('writes no settings and no task through the public preview handler', () => {
     const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan });
+    const { homey, settings, goals } = buildContext({ previewDeferredObjectivePlan });
     const writes: string[] = [];
     settings.on('set', (key: string) => writes.push(`set:${key}`));
     settings.on('unset', (key: string) => writes.push(`unset:${key}`));
+    const writeGoal = vi.spyOn(goals, 'writeGoal');
+    const removeGoal = vi.spyOn(goals, 'removeGoal');
 
     expect(previewSettingsUiSmartTask({ homey, body: updateBody() })).toMatchObject({ ok: true });
     expect(writes).toEqual([]);
+    expect(writeGoal).not.toHaveBeenCalled();
+    expect(removeGoal).not.toHaveBeenCalled();
   });
 
   it('merges the stored rescue permissions into the previewed candidate', () => {
@@ -194,8 +204,8 @@ describe('previewSettingsUiSmartTask', () => {
     const previewDeferredObjectivePlan = vi.fn(
       (_deviceId: string, _candidate: DeferredObjectivePlanPreviewCandidate) => buildEstimate(),
     );
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan });
-    settings.set(OBJECTIVE_KEY, storedEntry({ rescue: { exemptFromBudget: 'always' } }));
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan });
+    seedGoal(goals, storedEntry({ rescue: { exemptFromBudget: 'always' } }));
     const result = previewSettingsUiSmartTask({ homey, body: updateBody() });
     expect(result).toMatchObject({ ok: true });
     const candidate = previewDeferredObjectivePlan.mock
@@ -210,8 +220,8 @@ describe('previewSettingsUiSmartTask', () => {
     const previewDeferredObjectivePlan = vi.fn(
       (_deviceId: string, _candidate: DeferredObjectivePlanPreviewCandidate) => buildEstimate(),
     );
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan });
-    settings.set(OBJECTIVE_KEY, storedEntry({ rescue: { exemptFromBudget: 'always' } }));
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan });
+    seedGoal(goals, storedEntry({ rescue: { exemptFromBudget: 'always' } }));
     const result = previewSettingsUiSmartTask({
       homey,
       body: updateBody({
@@ -273,10 +283,10 @@ describe('updateSettingsUiSmartTask', () => {
   it('refuses to apply a previewed edit after another goal replaces the original', () => {
     const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
     const createDeferredObjective = vi.fn(() => ({ ok: true }));
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan, createDeferredObjective });
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan, createDeferredObjective });
     const preview = previewSettingsUiSmartTask({ homey, body: updateBody() });
     if (!preview.ok) throw new Error('Expected a task preview');
-    settings.set(OBJECTIVE_KEY, { ...storedEntry(), targetTemperatureC: 64 });
+    seedGoal(goals, { ...storedEntry(), targetTemperatureC: 64 });
 
     const body = updateBody({ deadlineAtMs: preview.deadlineAtMs, expectedGoalRevision: preview.goalRevision });
     expect(updateSettingsUiSmartTask({ homey, body })).toEqual({ ok: false, reason: 'goal_changed' });
@@ -286,14 +296,14 @@ describe('updateSettingsUiSmartTask', () => {
   it('refuses the first preview and direct save when the displayed goal was replaced with the same settings', () => {
     const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
     const createDeferredObjective = vi.fn(() => ({ ok: true }));
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan, createDeferredObjective });
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan, createDeferredObjective });
     const goalIdentity = { version: 1, id: 'displayed', revision: 1, startsAtMs: NOW_MS };
-    settings.set(OBJECTIVE_KEY, storedEntry({ goalIdentity }));
+    seedGoal(goals, storedEntry({ goalIdentity }));
     const roster = getSettingsUiDeferredObjectiveSettingsPayload({ homey });
     expect(roster.objectivesByDeviceId[DEVICE_ID]).not.toHaveProperty('goalIdentity');
     const expectedGoalRevision = roster.goalRevisionsByDeviceId?.[DEVICE_ID];
     expect(expectedGoalRevision).toMatch(/^[a-f0-9]{64}$/);
-    settings.set(OBJECTIVE_KEY, storedEntry({ goalIdentity: { ...goalIdentity, id: 'replacement' } }));
+    seedGoal(goals, storedEntry({ goalIdentity: { ...goalIdentity, id: 'replacement' } }));
 
     const body = updateBody({ expectedGoalRevision });
     expect(previewSettingsUiSmartTask({ homey, body })).toEqual({ ok: false, reason: 'goal_changed' });
@@ -334,8 +344,8 @@ describe('updateSettingsUiSmartTask', () => {
 
   it('revokes a standing permission the request explicitly turns off', () => {
     const createDeferredObjective = vi.fn(() => ({ ok: true }));
-    const { homey, settings } = buildContext({ createDeferredObjective });
-    settings.set(OBJECTIVE_KEY, storedEntry({
+    const { homey, goals } = buildContext({ createDeferredObjective });
+    seedGoal(goals, storedEntry({
       rescue: { exemptFromBudget: 'always', pauseLowerPriorityDevices: 'always' },
     }));
     const result = updateSettingsUiSmartTask({
@@ -359,8 +369,8 @@ describe('updateSettingsUiSmartTask', () => {
     // The editor's toggles are booleans; mapping a left-alone toggle straight
     // to `'always'` would silently upgrade a conditional standing grant.
     const createDeferredObjective = vi.fn(() => ({ ok: true }));
-    const { homey, settings } = buildContext({ createDeferredObjective });
-    settings.set(OBJECTIVE_KEY, storedEntry({ rescue: { exemptFromBudget: 'at_risk' } }));
+    const { homey, goals } = buildContext({ createDeferredObjective });
+    seedGoal(goals, storedEntry({ rescue: { exemptFromBudget: 'at_risk' } }));
     const result = updateSettingsUiSmartTask({
       homey,
       body: updateBody({
@@ -404,8 +414,8 @@ describe('updateSettingsUiSmartTask', () => {
     // through it would drop the rest. The per-key merge in the candidate
     // builder is what actually keeps an unmentioned grant alive.
     const createDeferredObjective = vi.fn(() => ({ ok: true }));
-    const { homey, settings } = buildContext({ createDeferredObjective });
-    settings.set(OBJECTIVE_KEY, storedEntry({ rescue: { pauseLowerPriorityDevices: 'always' } }));
+    const { homey, goals } = buildContext({ createDeferredObjective });
+    seedGoal(goals, storedEntry({ rescue: { pauseLowerPriorityDevices: 'always' } }));
     const result = updateSettingsUiSmartTask({
       homey,
       body: updateBody({ exemptFromBudget: true }),
@@ -425,8 +435,8 @@ describe('updateSettingsUiSmartTask', () => {
     // gate's own non-destructive check (`appSmartTaskApi`) is what then keeps an
     // established grant through a degraded device read.
     const createDeferredObjective = vi.fn(() => ({ ok: true }));
-    const { homey, settings } = buildContext({ createDeferredObjective });
-    settings.set(OBJECTIVE_KEY, storedEntry({
+    const { homey, goals } = buildContext({ createDeferredObjective });
+    seedGoal(goals, storedEntry({
       rescue: { exemptFromBudget: 'always', limitLowerPriorityDevices: 'always' },
     }));
     const result = updateSettingsUiSmartTask({ homey, body: updateBody() });
@@ -448,14 +458,15 @@ describe('updateSettingsUiSmartTask', () => {
     expect(createDeferredObjective).not.toHaveBeenCalled();
   });
 
-  it('GUARDRAIL: an unreadable key list maps to retryable write_conflict, not task_not_found', () => {
-    // A key list that throws must never make the UI declare a still-live task
-    // "ended" — the store may hold the task even though nothing reads.
+  it('GUARDRAIL: an unreadable task store maps to retryable write_conflict, not task_not_found', () => {
+    // A store that cannot be read must never make the UI declare a still-live
+    // task "ended" — the store may hold the task even though nothing reads.
     const createDeferredObjective = vi.fn(() => ({ ok: true }));
     const settings = new MockSettings();
-    vi.spyOn(settings, 'getKeys').mockImplementation(() => { throw new Error('settings unavailable'); });
+    const goals = createInMemoryUserObjectives();
+    goals.setUnavailable(true);
     const homey = {
-      app: { createDeferredObjective, readUserObjectiveStore: () => bindSettingsUserObjectives(settings) },
+      app: { createDeferredObjective, readUserObjectiveStore: () => goals },
       clock: { getTimezone: () => TIME_ZONE },
       settings,
     } as never;
@@ -582,8 +593,8 @@ describe('settings UI smart task creation', () => {
 
   it('refuses a preview for a device with a paused task, which is still open', () => {
     const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan });
-    settings.set(OBJECTIVE_KEY, storedEntry({ enabled: false }));
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan });
+    seedGoal(goals, storedEntry({ enabled: false }));
     expect(previewSettingsUiNewSmartTask({ homey, body: updateBody() }))
       .toEqual({ ok: false, reason: 'task_exists' });
     expect(previewDeferredObjectivePlan).not.toHaveBeenCalled();
@@ -591,24 +602,15 @@ describe('settings UI smart task creation', () => {
 
   it('previews over a finished run, which is no longer open', () => {
     const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan });
-    settings.set(OBJECTIVE_KEY, storedEntry({ enabled: false, deadlineAtMs: NOW_MS - 60 * 60 * 1000 }));
-    expect(previewSettingsUiNewSmartTask({ homey, body: updateBody() })).toMatchObject({ ok: true });
-  });
-
-  it('previews from the per-device keys alone, whatever else the settings hold', () => {
-    // An outside writer once stored a roster under the retired plural key; that
-    // must neither read as an open task nor block the preview.
-    const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan }, false);
-    settings.set('deferred_objectives', { objectivesByDeviceId: { [DEVICE_ID]: storedEntry() } });
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan });
+    seedGoal(goals, storedEntry({ enabled: false, deadlineAtMs: NOW_MS - 60 * 60 * 1000 }));
     expect(previewSettingsUiNewSmartTask({ homey, body: updateBody() })).toMatchObject({ ok: true });
   });
 
   it('GUARDRAIL: a preview over an unreadable task store is a retryable conflict, never a free device', () => {
     const previewDeferredObjectivePlan = vi.fn(() => buildEstimate());
-    const { homey, settings } = buildContext({ previewDeferredObjectivePlan }, false);
-    vi.spyOn(settings, 'getKeys').mockImplementation(() => { throw new Error('settings unavailable'); });
+    const { homey, goals } = buildContext({ previewDeferredObjectivePlan }, false);
+    goals.setUnavailable(true);
     expect(previewSettingsUiNewSmartTask({ homey, body: updateBody() }))
       .toEqual({ ok: false, reason: 'write_conflict' });
     expect(previewDeferredObjectivePlan).not.toHaveBeenCalled();

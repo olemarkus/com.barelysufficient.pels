@@ -13,8 +13,8 @@ import { type AppMemoryUsageSampler, captureAppMemorySnapshot } from '../../lib/
 import { readSettingsSizes } from '../../lib/diagnostics/settingsSizes';
 import { readStartupHeapSteps } from '../../lib/diagnostics/startupHeapSteps';
 import { readUserdataTableSizes } from '../../lib/store/userdataTableSizes';
-import {
-  readObjectiveForDeviceState, type UserObjectiveReader, type ObjectiveSettingsStore,
+import type {
+  UserObjectiveReader, ObjectiveSettingsStore,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { SmartTaskCycleRecord } from '../../lib/objectives/deferredObjectives/smartTaskCycleRecord';
 import type { AppContext } from '../../lib/app/appContext';
@@ -79,7 +79,7 @@ export const createSupportReportReads = (
     requireDeviceManager(app).getCarLinkDiagnostics(deviceId, capturedAtMs)),
   readEvCarAssociationDiagnostics: () => app.deviceControlSettings.readEvCarAssociationDiagnostics(),
   readSmartTask: (deviceId) => {
-    const read = readObjectiveForDeviceState(app.readUserObjectiveStore(), deviceId);
+    const read = app.readUserObjectiveStore().readGoal(deviceId);
     if (read.state === 'unavailable') throw new Error('Smart task settings are unavailable');
     if (read.state === 'none') return read;
     return {

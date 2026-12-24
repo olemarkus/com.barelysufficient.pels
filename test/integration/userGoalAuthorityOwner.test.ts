@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import type { ModePreparationGoalProducer } from '../../lib/objectives/deferredObjectives/modePreparationGoalProducer';
 import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
-import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { resolveUserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import {
   USER_GOAL_IMPORT_MAX_RETRY_TICKS, UserGoalAuthorityOwner,
@@ -72,7 +71,7 @@ describe('user goal import retry', () => {
     const owner = h.boot(Number.NaN);
     owner.attachPreparation(h.createProducer);
     expect(owner.kind).toBe('unavailable');
-    expect(readObjectiveForDeviceState(owner.readStore(), 'heater')).toEqual({ state: 'unavailable' });
+    expect(owner.readStore().readGoal('heater')).toEqual({ state: 'unavailable' });
     expect(owner.readPreparationGoals()).toBeUndefined();
     expect(owner.previewPreparation(() => [])).toBe('paused');
     expect(h.createProducer).not.toHaveBeenCalled();
@@ -86,7 +85,7 @@ describe('user goal import retry', () => {
     h.failKeys(false);
     const established = ticksUntilCanonical(owner, NOW, 2);
     expect(established).toBe(2);
-    expect(readObjectiveForDeviceState(owner.readStore(), 'heater'))
+    expect(owner.readStore().readGoal('heater'))
       .toMatchObject({ state: 'present', entry: { targetTemperatureC: 22 } });
     expect(h.readMark()).toEqual({ value: 'sqlite-v1' });
     expect(h.publish).toHaveBeenCalledOnce();

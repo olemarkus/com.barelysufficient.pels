@@ -1,5 +1,5 @@
 import { readUserPlanView } from '../../setup/appInit/deferredRecorders';
-import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
+import { createInMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import type MyApp from '../../app.ts';
@@ -30,7 +30,6 @@ import type {
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 import { DeviceConfigurationStore } from '../../lib/device/deviceConfiguration';
-import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 
 const DEVICE_ID = 'dev-1';
 
@@ -75,8 +74,8 @@ const buildAppWithRecorders = (options: {
   activePlans?: DeferredObjectiveActivePlansV2;
   history?: DeferredObjectivePlanHistoryV7;
 } = {}) => {
-  const app = createApp();
-  vi.spyOn(app, 'readUserObjectiveStore').mockReturnValue(bindSettingsUserObjectives(app.homey.settings));
+  const app = Object.assign(createApp(), { userGoals: createInMemoryUserObjectives() });
+  vi.spyOn(app, 'readUserObjectiveStore').mockReturnValue(app.userGoals);
   app.deviceManager = partialDouble<MyApp['deviceManager']>({
     getSnapshot: () => [],
     getSnapshotByDeviceId: () => undefined,
@@ -127,7 +126,7 @@ describe('PelsApp smart-task delegation stubs', () => {
     const app = buildAppWithRecorders({
       activePlans: { version: 2, plansByDeviceId: { [DEVICE_ID]: buildActivePlan() } },
     });
-    app.homey.settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`, {
+    app.userGoals.seed(DEVICE_ID, {
       kind: 'temperature', enabled: true, deadlineAtMs: 5000, enforcement: 'soft', targetTemperatureC: 65,
     });
     const payload = app.getDeferredObjectiveActivePlansUiPayload();
@@ -167,7 +166,7 @@ describe('PelsApp smart-task delegation stubs', () => {
   });
 
   it('routes hasDeferredObjectiveForDevice to the open-task store predicate', () => {
-    // No objective is persisted for this device in the mock settings store.
+    // No objective is persisted for this device in the user goal store.
     expect(buildAppWithRecorders().hasDeferredObjectiveForDevice(DEVICE_ID)).toBe(false);
   });
 });
@@ -187,16 +186,11 @@ describe('AppSmartTaskApi boot-window invariants', () => {
       readChargingPhaseEnvelopes: () => new Map() },
   });
 
-  it('keeps a readable preparation entry out of user cancellation', () => {
+  it('answers task_not_found when cancelling on a device without a task', () => {
     const app = buildAppWithRecorders();
-    const key = `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`;
-    const deadlineAtMs = Date.now() + 60_000;
-    const preparation = { scheduleId: 'morning', occurrenceKey: '2026-01-01|06:00', atMs: deadlineAtMs, mode: 'Home' };
-    const entry = { kind: 'temperature', enabled: true, enforcement: 'soft',
-      targetTemperatureC: 21, deadlineAtMs, preparation };
-    app.homey.settings.set(key, entry);
+    const removeGoal = vi.spyOn(app.userGoals, 'removeGoal');
     expect(app.cancelDeferredObjective(DEVICE_ID)).toEqual({ ok: false, reason: 'task_not_found' });
-    expect(app.homey.settings.get(key)).toEqual(entry);
+    expect(removeGoal).not.toHaveBeenCalled();
   });
 
   it.each(['deferredObjectiveActivePlanRecorder', 'deferredObjectivePlanHistoryRecorder'] as const)(
@@ -320,14 +314,14 @@ describe('AppSmartTaskApi boot-window invariants', () => {
   it('reports a missing active-plan recorder even when the roster read is unavailable', () => {
     const app = wirePreviewDependencies(buildAppWithRecorders());
     app.deferredObjectiveActivePlanRecorder = undefined;
-    app.homey.settings.set(`deferred_objective.${DEVICE_ID}`, {
+    app.userGoals.seed(DEVICE_ID, {
       enabled: true,
       kind: 'temperature',
       enforcement: 'soft',
       targetTemperatureC: 60,
       deadlineAtMs: Date.now() + 60_000,
     });
-    app.homey.settings.getKeys = () => [];
+    app.userGoals.setUnavailable(true);
 
     expect(() => app.previewDeferredObjectivePlan(DEVICE_ID, {
       kind: 'temperature',
@@ -337,16 +331,16 @@ describe('AppSmartTaskApi boot-window invariants', () => {
     })).toThrow(/DeferredObjectiveActivePlanRecorder must be initialized/);
   });
 
-  it('fails closed when the objective key list cannot be read', () => {
+  it('fails closed when the user goal store cannot be read', () => {
     const app = wirePreviewDependencies(buildAppWithRecorders());
-    app.homey.settings.set(`deferred_objective.${DEVICE_ID}`, {
+    app.userGoals.seed(DEVICE_ID, {
       enabled: true,
       kind: 'temperature',
       enforcement: 'soft',
       targetTemperatureC: 60,
       deadlineAtMs: Date.now() + 60_000,
     });
-    app.homey.settings.getKeys = () => { throw new Error('sdk unavailable'); };
+    app.userGoals.setUnavailable(true);
     const writes: string[] = [];
     app.homey.settings.on('set', (key: string) => writes.push(`set:${key}`));
     app.homey.settings.on('unset', (key: string) => writes.push(`unset:${key}`));

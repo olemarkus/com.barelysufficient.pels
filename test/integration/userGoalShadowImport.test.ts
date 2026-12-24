@@ -4,7 +4,6 @@ import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectiv
 import { createEnergyDeliveryStore } from '../../lib/objectives/deferredObjectives/energyDeliveryStore';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
-import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { resolveUserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import { createUserGoalStore } from '../../lib/objectives/deferredObjectives/userGoalStore';
 import type { ModePreparationChainLink } from '../../lib/ports/modePreparation';
@@ -67,7 +66,7 @@ describe('user goal import', () => {
     writeLegacyObjective(settings, 'heater', entry);
     expect(resolve()).toBe('canonical');
     expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry, receipt: { kind: 'stamped' } } });
-    expect(readObjectiveForDeviceState(settings, 'heater')).toEqual({ state: 'present', entry });
+    expect(settings.get(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater`)).toEqual(entry);
     expect(settings.set).toHaveBeenCalledOnce();
     expect(settings.unset).not.toHaveBeenCalled();
     expect(readMark()).toEqual({ value: 'sqlite-v1' });
@@ -247,6 +246,32 @@ describe('user goal import', () => {
     expect(readMark()).toBeUndefined();
   });
 
+  it('imports a goal stored under a whitespace-padded device id and ignores every other key', () => {
+    const { settings, store, resolve } = fixture();
+    // An outside writer once stored a roster under the retired plural key; the
+    // import must neither take it nor go unavailable over it.
+    settings.set('capacity_limit_kw', 5);
+    settings.set('deferred_objectives', { objectivesByDeviceId: { ghost: target } });
+    writeLegacyObjective(settings, ' heater ', target);
+    expect(resolve()).toBe('canonical');
+    const imported = store.readAll();
+    expect(imported.kind === 'present' ? [...imported.byDeviceId.keys()] : imported).toEqual(['heater']);
+    expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry: { targetTemperatureC: 23 } } });
+  });
+
+  it.each([
+    ['null', null],
+    ['a string', `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater`],
+    ['a mixed array', ['capacity_limit_kw', 42]],
+  ])('defers the import when the key list is %s', (_label, malformedKeys) => {
+    const { settings, store, resolve, readMark } = fixture();
+    writeLegacyObjective(settings, 'heater', target);
+    settings.getKeys.mockReturnValue(malformedKeys as string[]);
+    expect(resolve()).toBe('unavailable');
+    expect(store.read('heater')).toEqual({ kind: 'absent' });
+    expect(readMark()).toBeUndefined();
+  });
+
   it('recovers matching displaced entries and retires a damaged chain atomically', () => {
     const { db, preparation, settings, store, resolve, holdDisplaced, readMark } = fixture();
     holdDisplaced();
@@ -332,6 +357,6 @@ describe('user goal import', () => {
     expect(db.rollbacks()).toBe(1);
     expect(readMark()).toBeUndefined();
     expect(store.readAll()).toEqual({ kind: 'present', byDeviceId: new Map() });
-    expect(readObjectiveForDeviceState(settings, 'a')).toEqual({ state: 'present', entry: target });
+    expect(settings.get(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}a`)).toEqual(target);
   });
 });

@@ -1,5 +1,5 @@
 import { readStoredObjective } from '../helpers/storedObjectiveRead';
-import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
+import { createInMemoryUserObjectives, type InMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { createCurrentTaskEvaluationReader } from '../../lib/objectives/deferredObjectives/currentTaskEvaluation';
@@ -11,13 +11,6 @@ import {
   expireUserObjective,
   type DeferredObjectiveDeviceWriteDeps,
 } from '../../lib/objectives/deferredObjectives/objectiveWrite';
-import {
-  readObjectiveForDeviceState,
-  readSmartTaskInProgress,
-  readSmartTaskOpen,
-  type ObjectiveSettingsStore,
-} from '../../lib/objectives/deferredObjectives/objectiveStore';
-import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import type { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import type { DeferredObjectivePlanHistoryRecorder } from '../../lib/objectives/deferredObjectives/planHistory';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
@@ -33,36 +26,17 @@ const evEntry: DeferredObjectiveSettingsEntry = {
   deadlineAtMs: DEADLINE_MS,
 };
 
-const temperatureEntry = {
-  enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 22, deadlineAtMs: DEADLINE_MS,
-} as const;
-const preparation = {
-  scheduleId: 'office', occurrenceKey: '2026-01-01|19:00', atMs: DEADLINE_MS, mode: 'Office',
+const buildStore = (seed: Record<string, DeferredObjectiveSettingsEntry> = {}): InMemoryUserObjectives => {
+  const store = createInMemoryUserObjectives();
+  for (const [deviceId, entry] of Object.entries(seed)) store.seed(deviceId, entry);
+  return store;
 };
 
-const keyFor = (deviceId: string): string => `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`;
+// ─── Device-scoped operations ────────────────────────────────────────────────
 
-// In-memory store standing in for `homey.settings` (structurally an
-// ObjectiveSettingsStore). Per-key set/unset keep the live key list consistent.
-const buildStore = (
-  seed: Record<string, DeferredObjectiveSettingsEntry> = {},
-): ObjectiveSettingsStore & { raw: Map<string, unknown> } => {
-  const raw = new Map<string, unknown>();
-  for (const [deviceId, entry] of Object.entries(seed)) raw.set(keyFor(deviceId), entry);
-  return {
-    raw,
-    get: (key) => raw.get(key),
-    set: (key, value) => { raw.set(key, value); },
-    unset: (key) => { raw.delete(key); },
-    getKeys: () => [...raw.keys()],
-  };
-};
-
-// ─── Device-scoped operations (per-device-key) ───────────────────────────────
-
-describe('device-scoped objective ops (per-device-key)', () => {
+describe('device-scoped objective ops', () => {
   const buildDeviceDeps = (
-    store: ObjectiveSettingsStore,
+    store: DeferredObjectiveDeviceWriteDeps['store'],
   ) => {
     const activePlanRecorder = {
       markPending: vi.fn(),
@@ -76,7 +50,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
       flushIfDirty: vi.fn(),
     } as unknown as DeferredObjectivePlanHistoryRecorder;
     const deps: DeferredObjectiveDeviceWriteDeps = {
-      store: bindSettingsUserObjectives(store),
+      store,
       activePlanRecorder,
       planHistoryRecorder,
       nowMs: NOW_MS,
@@ -90,7 +64,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
     return { deps, activePlanRecorder, planHistoryRecorder };
   };
 
-  it('disarms the matching goal once and leaves replacement and preparation entries alone', () => {
+  it('disarms the matching goal once and leaves a replacement alone', () => {
     const store = buildStore();
     const { deps, activePlanRecorder, planHistoryRecorder } = buildDeviceDeps(store);
     const current = {
@@ -98,10 +72,10 @@ describe('device-scoped objective ops (per-device-key)', () => {
       rescue: { exemptFromBudget: 'always' as const },
       goalIdentity: { version: 1 as const, id: 'existing', revision: 1, startsAtMs: NOW_MS },
     };
-    store.set(keyFor('ev-1'), current);
+    store.seed('ev-1', current);
     const expiry = { ...deps, nowMs: DEADLINE_MS };
     expect(expireUserObjective(expiry, 'ev-1', current)).toBe(true);
-    expect(readObjectiveForDeviceState(store, 'ev-1')).toMatchObject({
+    expect(store.readGoal('ev-1')).toMatchObject({
       state: 'present', entry: {
         ...current, enabled: false, goalIdentity: { ...current.goalIdentity, revision: 2 },
       },
@@ -112,24 +86,13 @@ describe('device-scoped objective ops (per-device-key)', () => {
     expect(planHistoryRecorder.finalizeElapsedDeadline).toHaveBeenCalledExactlyOnceWith('ev-1', DEADLINE_MS, current);
 
     const replacement = { ...current, targetPercent: 90, goalIdentity: { ...current.goalIdentity, id: 'new' } };
-    store.set(keyFor('ev-1'), replacement);
+    store.seed('ev-1', replacement);
     expect(expireUserObjective(expiry, 'ev-1', current)).toBe(false);
-    expect(store.get(keyFor('ev-1'))).toEqual(replacement);
-
-    const preparation = {
-      enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 22,
-      deadlineAtMs: DEADLINE_MS,
-      preparation: {
-        scheduleId: 'schedule', occurrenceKey: '2026-01-01|18:00', atMs: DEADLINE_MS, mode: 'Home',
-      },
-    };
-    store.set(keyFor('ev-1'), preparation);
-    expect(expireUserObjective(expiry, 'ev-1', current)).toBe(false);
-    expect(store.get(keyFor('ev-1'))).toEqual(preparation);
+    expect(readStoredObjective(store, 'ev-1')).toEqual(replacement);
   });
 
 
-  it('upsert writes the device key and runs notify→flush for a fresh create', () => {
+  it('upsert writes the device goal and runs notify→flush for a fresh create', () => {
     const store = buildStore();
     const h = buildDeviceDeps(store);
     writeObjective(h.deps, { intent: 'deadline', deviceId: 'ev-1', deviceName: 'Driveway', entry: evEntry });
@@ -144,7 +107,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
     const store = buildStore();
     const { deps } = buildDeviceDeps(store);
     const readIdentity = (deviceId: string) => {
-      const current = readObjectiveForDeviceState(store, deviceId);
+      const current = store.readGoal(deviceId);
       return current.state === 'present' ? current.entry.goalIdentity : undefined;
     };
     writeObjective(deps, { intent: 'deadline', deviceId: 'ev-1', deviceName: 'Driveway', entry: evEntry });
@@ -165,47 +128,31 @@ describe('device-scoped objective ops (per-device-key)', () => {
     expect(readIdentity('ev-1')?.id).not.toBe(initial?.id);
   });
 
-  it.each(['fresh', 'deadline'] as const)(
-    'lets a user task take over a preparation run with the same target and deadline',
-    (intent) => {
-      const store = buildStore({ heater: { ...temperatureEntry, preparation } });
-      const h = buildDeviceDeps(store);
-
-      expect(readSmartTaskOpen(store, 'heater', NOW_MS)).toBe('none');
-      expect(readSmartTaskInProgress(store, 'heater', NOW_MS)).toBe('none');
-      expect(writeObjective(h.deps, { intent, deviceId: 'heater', deviceName: 'Heater', entry: temperatureEntry })).toEqual({ persisted: true });
-      expect(readStoredObjective(store, 'heater')).toMatchObject(temperatureEntry);
-      expect(h.planHistoryRecorder.finalizeForUserChange)
-        .toHaveBeenCalledWith('heater', NOW_MS, 'replaced', expect.anything(), { ...temperatureEntry, preparation });
-      expect(h.activePlanRecorder.markPending)
-        .toHaveBeenCalledWith(expect.not.objectContaining({ preparation: expect.anything() }), NOW_MS);
-    },
-  );
-
-  it('PER-KEY ISOLATION: writing device A never touches device B\'s key (clobber-immunity proof)', () => {
+  it('PER-DEVICE ISOLATION: writing device A never touches device B\'s goal (clobber-immunity proof)', () => {
     const store = buildStore({ 'ev-1': evEntry });
     const h = buildDeviceDeps(store);
     writeObjective(h.deps, { intent: 'deadline', deviceId: 'ev-2', deviceName: 'Garage', entry: evEntry });
-    // Both keys present; ev-1's entry is byte-for-byte untouched.
+    // Both goals present; ev-1's entry is untouched.
     expect(readStoredObjective(store, 'ev-1')).toEqual(evEntry);
     expect(readStoredObjective(store, 'ev-2')).toMatchObject(evEntry);
-    expect(store.getKeys().filter((k) => k.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)).sort())
-      .toEqual([keyFor('ev-1'), keyFor('ev-2')]);
+    const roster = store.readRoster();
+    expect(roster.status === 'resolved' ? Object.keys(roster.settings.objectivesByDeviceId) : roster)
+      .toEqual(['ev-1', 'ev-2']);
   });
 
-  it('clear unsets ONLY the target device\'s key, leaving siblings intact', () => {
+  it('clear removes ONLY the target device\'s goal, leaving siblings intact', () => {
     const store = buildStore({ 'ev-1': evEntry, 'ev-2': { ...evEntry, targetPercent: 50 } });
     const h = buildDeviceDeps(store);
     clearUserObjectiveForDevice(h.deps, { deviceId: 'ev-1', deviceName: 'Driveway' });
     expect(readStoredObjective(store, 'ev-1')).toBeUndefined();
-    // Sibling key survives the clear.
+    // Sibling goal survives the clear.
     expect(readStoredObjective(store, 'ev-2')).toEqual({ ...evEntry, targetPercent: 50 });
     expect(h.planHistoryRecorder.finalizeForUserChange).toHaveBeenCalledWith('ev-1', NOW_MS, 'abandoned', expect.objectContaining({ completion: { kind: 'inactive' } }), evEntry);
     expect(h.activePlanRecorder.clearForDevice).toHaveBeenCalledWith('ev-1');
     expect(h.activePlanRecorder.flushIfDirty).toHaveBeenCalledOnce();
   });
 
-  it('clear is a no-op (no notify) when the device has no key at all', () => {
+  it('clear is a no-op (no notify) when the device has no goal at all', () => {
     const store = buildStore();
     const h = buildDeviceDeps(store);
     clearUserObjectiveForDevice(h.deps, { deviceId: 'ev-1', deviceName: 'Driveway' });
@@ -213,22 +160,38 @@ describe('device-scoped objective ops (per-device-key)', () => {
     expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
   });
 
-  it('clears a confirmed task even when the key list cannot be read', () => {
+  it('clear refuses (no notify) when the goal cannot be read', () => {
     const store = buildStore({ 'ev-1': evEntry });
-    const flaky = { ...store, getKeys: (): string[] => { throw new Error('SDK read failed'); } };
-    const h = buildDeviceDeps(flaky);
-    clearUserObjectiveForDevice(h.deps, { deviceId: 'ev-1', deviceName: 'Driveway' });
-    expect(store.raw.has(keyFor('ev-1'))).toBe(false); // genuinely cleared
-    expect(h.activePlanRecorder.flushIfDirty).toHaveBeenCalledOnce();
+    store.setUnavailable(true);
+    const h = buildDeviceDeps(store);
+    expect(() => clearUserObjectiveForDevice(h.deps, { deviceId: 'ev-1', deviceName: 'Driveway' }))
+      .toThrow('The Smart task could not be read. Try again.');
+    store.setUnavailable(false);
+    expect(readStoredObjective(store, 'ev-1')).toEqual(evEntry); // NOT cleared
+    expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
   });
 
-  it('upsert REFUSES (no write) when the key exists but its value reads as undefined — never clobber on a flaky read', () => {
-    const store = buildStore();
-    store.raw.set(keyFor('ev-1'), undefined); // flaky read of an existing key
+  it('upsert REFUSES (no write) when the goal cannot be read — never clobber on a flaky read', () => {
+    const store = buildStore({ 'ev-1': evEntry });
+    store.setUnavailable(true);
     const h = buildDeviceDeps(store);
+    const outcome = writeObjective(h.deps, {
+      intent: 'deadline', deviceId: 'ev-1', deviceName: 'Driveway', entry: { ...evEntry, targetPercent: 90 },
+    });
+    expect(outcome).toEqual({ persisted: false, reason: 'untrusted_absence' });
+    store.setUnavailable(false);
+    expect(readStoredObjective(store, 'ev-1')).toEqual(evEntry); // NOT overwritten
+    expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
+  });
+
+  it('upsert REFUSES with untrusted_absence when the slot changed after it was read', () => {
+    const store = buildStore();
+    const conflicting = { ...store, writeGoal: vi.fn(() => false) };
+    const h = buildDeviceDeps(conflicting);
     const outcome = writeObjective(h.deps, { intent: 'deadline', deviceId: 'ev-1', deviceName: 'Driveway', entry: evEntry });
     expect(outcome).toEqual({ persisted: false, reason: 'untrusted_absence' });
-    expect(store.raw.get(keyFor('ev-1'))).toBeUndefined(); // NOT overwritten
+    expect(conflicting.writeGoal).toHaveBeenCalledOnce();
+    expect(h.activePlanRecorder.markPending).not.toHaveBeenCalled();
     expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
   });
 
@@ -278,9 +241,9 @@ describe('device-scoped objective ops (per-device-key)', () => {
   it('does not finalize history when persisting the edit throws', () => {
     const store = buildStore({ 'ev-1': evEntry });
     const h = buildDeviceDeps(store);
-    const set = vi.fn(() => { throw new Error('write failed'); });
+    const writeGoal = vi.fn(() => { throw new Error('write failed'); });
     expect(() => writeObjective(
-      { ...h.deps, store: bindSettingsUserObjectives({ ...store, set }) },
+      { ...h.deps, store: { ...store, writeGoal } },
       { intent: 'submit', deviceId: 'ev-1', deviceName: 'Driveway', entry: { ...evEntry, targetPercent: 90 } },
     )).toThrow('write failed');
     expect(h.planHistoryRecorder.finalizeForUserChange).not.toHaveBeenCalled();
@@ -351,23 +314,23 @@ describe('device-scoped objective ops (per-device-key)', () => {
   // ── Outcome contract: persisted vs refused (the false-success fix) ──────────
 
   it('upsert returns { persisted: true } on a successful write', () => {
-    // An empty store: Homey leaves a never-written key out of `getKeys()`, so
-    // the absence is trusted.
+    // An empty store: the absence is trusted.
     const store = buildStore();
     const h = buildDeviceDeps(store);
     const outcome = writeObjective(h.deps, { intent: 'deadline', deviceId: 'ev-1', deviceName: 'Driveway', entry: evEntry });
     expect(outcome).toEqual({ persisted: true });
   });
 
-  it('upsert REFUSES with untrusted_absence when the key list throws', () => {
-    // A key list that cannot be read cannot prove the device has no task, so a
-    // create must refuse rather than write over one it could not read.
+  it('upsert REFUSES with untrusted_absence when the store cannot be read', () => {
+    // An unreadable store cannot prove the device has no task, so a create must
+    // refuse rather than write over one it could not read.
     const store = buildStore({ 'ev-1': evEntry });
-    const flaky = { ...store, getKeys: (): string[] => { throw new Error('SDK read failed'); } };
-    const h = buildDeviceDeps(flaky);
+    store.setUnavailable(true);
+    const h = buildDeviceDeps(store);
     const outcome = writeObjective(h.deps, { intent: 'deadline', deviceId: 'ev-2', deviceName: 'Garage', entry: evEntry });
     expect(outcome).toEqual({ persisted: false, reason: 'untrusted_absence' });
-    expect(store.raw.has(keyFor('ev-2'))).toBe(false);
+    store.setUnavailable(false);
+    expect(readStoredObjective(store, 'ev-2')).toBeUndefined();
     expect(h.activePlanRecorder.flushIfDirty).not.toHaveBeenCalled();
   });
 
@@ -378,7 +341,7 @@ describe('device-scoped objective ops (per-device-key)', () => {
   it('upsert emits objective_write_refused on an untrusted-absence refusal', () => {
     const objectiveDebug = captureDebugTopic('deferred_objectives');
     const store = buildStore();
-    store.raw.set(keyFor('ev-1'), undefined); // flaky read of an existing key
+    store.setUnavailable(true); // flaky read of the device's slot
     const h = buildDeviceDeps(store);
     writeObjective(h.deps, { intent: 'deadline', deviceId: 'ev-1', deviceName: 'Driveway', entry: evEntry });
     expect(objectiveDebug.events()).toContainEqual(expect.objectContaining({

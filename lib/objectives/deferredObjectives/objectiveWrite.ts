@@ -8,12 +8,7 @@ import { applyDeferredObjectiveChange } from './objectiveChange';
 import type { DeferredObjectiveChangeInput } from './objectiveChange';
 import type { DeferredObjectiveActivePlanRecorder } from './activePlanRecorder';
 import type { DeferredObjectivePlanHistoryRecorder } from './planHistory';
-import {
-  isUserObjective,
-  readObjectiveForDeviceState,
-  type UserObjectiveRepository,
-  resolveUserTaskState,
-} from './objectiveStore';
+import { isUserObjective, type UserObjectiveRepository, resolveUserTaskState } from './objectiveStore';
 import type {
   DeferredObjectiveRescueMode, DeferredObjectiveRescuePermissions, DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -149,26 +144,20 @@ export function writeObjective(
   const scopeRefusal = refuseForHomeScope(deps, deviceId);
   if (scopeRefusal !== null) return scopeRefusal;
   if (!isUserObjective(command.entry)) return { persisted: false, reason: 'invalid_candidate' };
-  const stored = readObjectiveForDeviceState(deps.store, deviceId);
+  const stored = deps.store.readGoal(deviceId);
   if (stored.state === 'unavailable') return refuse(deviceId, 'untrusted_absence');
   const prevEntry = stored.state === 'present' ? stored.entry : undefined;
   if (command.intent === 'fresh' && resolveUserTaskState(stored, deps.nowMs).state !== 'none') {
     emitObjectiveDebug({ event: 'objective_write_refused', deviceId, reason: 'open_task_exists' });
     return { persisted: false, reason: 'open_task_exists' };
   }
-  const edit = deps.store.editGoal(deviceId, stored, deps.nowMs);
-  if (edit === 'unavailable') return refuse(deviceId, 'untrusted_absence');
-  // A displaced grant is inherited only by a deadline command. A submitted
-  // request must qualify for any grant that was absent from its preview.
-  const standing = command.intent === 'deadline' ? edit.standing : prevEntry?.rescue;
+  const standing = prevEntry?.rescue;
   const candidate = resolveSubmission(command, prevEntry, standing);
   const checked = deps.validateUserGoal(deviceId, candidate, standing);
   if (!checked.accepted) return { persisted: false, reason: checked.reason };
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, prevEntry);
   const nextEntry = stampGoal(checked.entry, prevEntry, deps.nowMs);
-  if (!edit.replace(nextEntry)) {
-    return refuse(deviceId, 'untrusted_absence');
-  }
+  if (!deps.store.writeGoal(deviceId, stored, nextEntry)) return refuse(deviceId, 'untrusted_absence');
   notifyAndFlush(deps, { deviceId, deviceName, prevEntry, nextEntry, nowMs: deps.nowMs, previousEvaluation });
   return { persisted: true };
 }
@@ -183,7 +172,7 @@ export const updateUserObjectivePermission = (
   deps: DeferredObjectiveDeviceWriteDeps, deviceId: string,
   key: Permission, mode: DeferredObjectiveRescueMode | undefined,
 ): SmartTaskPermissionWriteOutcome => {
-  const stored = readObjectiveForDeviceState(deps.store, deviceId);
+  const stored = deps.store.readGoal(deviceId);
   if (stored.state === 'unavailable') return refuse(deviceId, 'untrusted_absence');
   if (stored.state === 'none' || !isUserObjective(stored.entry)) return { persisted: false, reason: 'no_task' };
 
@@ -224,7 +213,7 @@ export function expireUserObjective(
   deps: GoalExpiryWrite, deviceId: string, expected: StoredObjectiveEntry,
 ): boolean {
   if (!deps.planHistoryRecorder.canFinalizeDeadline(expected.deadlineAtMs)) return false;
-  const current = readObjectiveForDeviceState(deps.store, deviceId);
+  const current = deps.store.readGoal(deviceId);
   if (current.state !== 'present' || !isEndingUserGoal(expected, current.entry, deps.nowMs)) return false;
   const previous = current.entry;
   const ended = stampGoal({ ...previous, enabled: false }, previous, deps.nowMs);
@@ -245,10 +234,8 @@ function clearUserObjective(
   if (slot.state === 'none') return 'not_found';
   if (slot.state === 'unavailable') return 'unavailable';
   if (!isUserObjective(slot.entry)) return intent === 'cancel' ? 'not_found' : 'unavailable';
-  const edit = deps.store.editGoal(deviceId, slot, deps.nowMs);
-  if (edit === 'unavailable') return 'unavailable';
   const previousEvaluation = readPreviousEvaluation(deps, deviceId, slot.entry);
-  if (!edit.clear()) return 'unavailable';
+  if (!deps.store.removeGoal(deviceId, slot)) return 'unavailable';
   finishGoalChange(deps, {
     ...device, prevEntry: slot.entry, nextEntry: undefined, nowMs: deps.nowMs, previousEvaluation,
   });

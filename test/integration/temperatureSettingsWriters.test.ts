@@ -7,13 +7,13 @@ import type { DeviceModeCatalogOutcome } from '../../lib/home/homeModeDeviceRead
 import type { HomeModeCatalogSnapshot } from '../../lib/home/homeModeCatalog';
 import { readSmartTaskInProgress } from '../../lib/objectives/deferredObjectives';
 import {
-  PER_DEVICE_OBJECTIVE_KEY_PREFIX,
   MODE_DEVICE_TARGETS,
   PRICE_OPTIMIZATION_SETTINGS,
   TEMPERATURE_CONTROL_MODES,
 } from '../../lib/utils/settingsKeys';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { partialDouble } from '../helpers/partialDouble';
+import { createInMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
 import { writeDevicePriceAdjustment } from '../../lib/price/priceOptimizationSettingsStore';
 import { writeTemperatureControlMode } from '../../lib/device/temperatureControlSettings';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
@@ -219,27 +219,26 @@ describe('readSmartTaskInProgress', () => {
     deadlineAtMs: NOW_MS + 3_600_000,
     ...overrides,
   } as DeferredObjectiveSettingsEntry);
-  const keyFor = (deviceId: string): string => `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`;
 
   it('is in progress for an enabled task whose ready-by is ahead', () => {
-    settings.set(keyFor('heater'), task());
-    expect(readSmartTaskInProgress(settings, 'heater', NOW_MS)).toBe('in_progress');
+    const goals = createInMemoryUserObjectives();
+    goals.seed('heater', task());
+    expect(readSmartTaskInProgress(goals, 'heater', NOW_MS)).toBe('in_progress');
   });
 
   it('is none for a past or disabled task, and for a device with no task', () => {
-    settings.set(keyFor('past'), task({ deadlineAtMs: NOW_MS - 1 }));
-    settings.set(keyFor('paused'), task({ enabled: false }));
+    const goals = createInMemoryUserObjectives();
+    goals.seed('past', task({ deadlineAtMs: NOW_MS - 1 }));
+    goals.seed('paused', task({ enabled: false }));
 
-    expect(readSmartTaskInProgress(settings, 'past', NOW_MS)).toBe('none');
-    expect(readSmartTaskInProgress(settings, 'paused', NOW_MS)).toBe('none');
-    expect(readSmartTaskInProgress(settings, 'heater', NOW_MS)).toBe('none');
+    expect(readSmartTaskInProgress(goals, 'past', NOW_MS)).toBe('none');
+    expect(readSmartTaskInProgress(goals, 'paused', NOW_MS)).toBe('none');
+    expect(readSmartTaskInProgress(goals, 'heater', NOW_MS)).toBe('none');
   });
 
   it('is unavailable when the store cannot prove there is no task', () => {
-    settings.set(keyFor('junk'), { kind: 'unknown' });
-    expect(readSmartTaskInProgress(settings, 'junk', NOW_MS)).toBe('unavailable');
-
-    vi.spyOn(settings, 'getKeys').mockImplementation(() => { throw new Error('SDK unavailable'); });
-    expect(readSmartTaskInProgress(settings, 'heater', NOW_MS)).toBe('unavailable');
+    const goals = createInMemoryUserObjectives();
+    goals.setUnavailable(true);
+    expect(readSmartTaskInProgress(goals, 'heater', NOW_MS)).toBe('unavailable');
   });
 });

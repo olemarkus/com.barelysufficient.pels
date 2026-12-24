@@ -1,11 +1,11 @@
-import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import type { UserObjectiveReader } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 
 /** The device's stored objective, or `undefined` when none is stored or it cannot be read. */
 export const readStoredObjective = (
-  store: Parameters<typeof readObjectiveForDeviceState>[0],
+  store: UserObjectiveReader,
   deviceId: string,
 ): StoredObjectiveEntry | undefined => {
-  const read = readObjectiveForDeviceState(store, deviceId);
+  const read = store.readGoal(deviceId);
   return read.state === 'present' ? read.entry : undefined;
 };

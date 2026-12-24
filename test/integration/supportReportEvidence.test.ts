@@ -24,7 +24,8 @@ import { APP_DATA_SIZES_REPORT_TITLE } from '../../lib/diagnostics/supportReport
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { CarLinkDiagnostics } from '../../lib/ports/carLinkDiagnostics';
 import { type ObjectiveSettingsStore } from '../../lib/objectives/deferredObjectives/objectiveStore';
-import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
+import { createInMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
+import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import type { SmartTaskCycleRecord } from '../../lib/objectives/deferredObjectives/smartTaskCycleRecord';
 import type { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import type {
@@ -84,12 +85,19 @@ const currentHost = (homeId = 'main') => pelsHostDouble({
     ),
   },
 });
-// A settings store holding only the given smart tasks, keyed by device id.
-const objectiveStore = (tasks: Record<string, unknown> = {}): ObjectiveSettingsStore => ({
-  get: (key: string) => tasks[key.replace('deferred_objective.', '')],
-  getKeys: () => ['capacity_limit_kw', ...Object.keys(tasks).map((id) => `deferred_objective.${id}`)],
+// A settings store holding the given values.
+const settingsStore = (values: Record<string, unknown> = { capacity_limit_kw: undefined }): ObjectiveSettingsStore => ({
+  get: (key: string) => values[key],
+  getKeys: () => Object.keys(values),
   set: vi.fn(), unset: vi.fn(),
 });
+// The stores a report reads: the settings, and the user goals holding only the
+// given smart tasks, keyed by device id.
+const reportStores = (tasks: Record<string, unknown> = {}, settings = settingsStore()) => {
+  const goals = createInMemoryUserObjectives();
+  for (const [deviceId, entry] of Object.entries(tasks)) goals.seed(deviceId, entry as StoredObjectiveEntry);
+  return { settings, goals };
+};
 const fixtureInventory = (read: () => Promise<readonly HomeyDeviceLike[]>): CollectHomeyDeviceInventory => (
   async (collect) => collect((async function* devices() { yield* await read(); })())
 );
@@ -105,19 +113,18 @@ const appMemoryReading = (usage: typeof appUsage | null = appUsage) => partialDo
 const noAppVersions = async (): Promise<InstalledAppVersions> => new Map();
 const noInsights = async () => { throw new HomeyHttpStatusError(404, ''); };
 const source = (
-  app: SupportReportApp, objectives = objectiveStore(), readCycle: (deviceId: string) => SmartTaskCycleRecord | undefined = noCycle,
+  app: SupportReportApp, stores = reportStores(), readCycle: (deviceId: string) => SmartTaskCycleRecord | undefined = noCycle,
   heating: HeatingObservations = noHeating, appMemory = appMemoryReading(), readAppVersions = noAppVersions,
   reads: {
     getInsights?: HomeyInsightsGet;
     readSolarForecastDaily?: Parameters<typeof createSupportReportReads>[6];
   } = {},
 ) => {
-  const repository = bindSettingsUserObjectives(objectives);
   const bound: SupportReportApp = Object.assign(Object.create(app) as SupportReportApp, {
-    readUserObjectiveStore: () => repository,
+    readUserObjectiveStore: () => stores.goals,
   });
   return new SupportReportEvidenceSource(createSupportReportReads(
-    bound, objectives, readCycle, heating, appMemory, readAppVersions, reads.readSolarForecastDaily,
+    bound, stores.settings, readCycle, heating, appMemory, readAppVersions, reads.readSolarForecastDaily,
   ), {
     manifest: { version: '9.8.7-running-build' }, version: '12.4.1-running-homey',
   }, reads.getInsights ?? noInsights);
@@ -130,7 +137,7 @@ describe('manual device on/off Insights', () => {
   const title = 'Homey on/off history';
   const timelineRow = (atMs: number, v: boolean) => ({ t: new Date(atMs).toISOString(), v });
   const withInsights = (get: HomeyInsightsGet, app = currentHost()) => (
-    source(app, objectiveStore(), noCycle, noHeating, appMemoryReading(), noAppVersions, { getInsights: get })
+    source(app, reportStores(), noCycle, noHeating, appMemoryReading(), noAppVersions, { getInsights: get })
   );
 
   it('includes bounded switch history and app or Flow origins without a control contest', async () => {
@@ -189,9 +196,7 @@ describe('configured power source', () => {
   const meter = {
     ...HOMEY_DEVICE_FIELDS, id: 'meter', name: 'Main meter', ownerUri: 'homey:app:com.example.meter',
   };
-  const settingsFor = (settings: Record<string, unknown>): ObjectiveSettingsStore => ({
-    ...objectiveStore(), get: (key) => settings[key], getKeys: () => Object.keys(settings),
-  });
+  const settingsFor = (settings: Record<string, unknown>) => reportStores({}, settingsStore(settings));
   const energy = { power_source: 'homey_energy', homey_energy_meter_device_id: meter.id };
 
   it('identifies the selected meter outside the inventory limit with one inventory read', async () => {
@@ -259,7 +264,7 @@ describe('app memory', () => {
   });
 
   it('keeps V8\'s view and says so when Homey has not answered', async () => {
-    const report = await source(currentHost(), objectiveStore(), noCycle, noHeating, appMemoryReading(null))
+    const report = await source(currentHost(), reportStores(), noCycle, noHeating, appMemoryReading(null))
       .capture(request, now);
     const memory = values(report, APP_MEMORY_REPORT_TITLE);
     expect(memory).toMatchObject({ heap: { heapUsedMb: expect.any(Number) } });
@@ -285,9 +290,11 @@ describe('app data sizes', () => {
         describeRetainedRawDevices: () => ({ devices: 244, bytes: 812_000 }),
       }),
     });
-    const settings = objectiveStore({ heater: { kind: 'temperature', note: 'x'.repeat(40) } });
+    const settings = settingsStore({
+      capacity_limit_kw: undefined, 'deferred_objective.heater': { kind: 'temperature', note: 'x'.repeat(40) },
+    });
 
-    const report = await source(host, settings).capture(appRequest, now, 'daily');
+    const report = await source(host, reportStores({}, settings)).capture(appRequest, now, 'daily');
 
     const sizes = values(report, APP_DATA_SIZES_REPORT_TITLE);
     expect(sizes).toMatchObject({
@@ -327,7 +334,7 @@ describe('daily-only diagnostics', () => {
     const read = vi.fn(() => section);
     const solar = { title: 'Solar forecast accuracy', values: { days: [] } };
     const readSolar = vi.fn(() => solar);
-    const capture = source(host, objectiveStore(), noCycle, { readDaily: read },
+    const capture = source(host, reportStores(), noCycle, { readDaily: read },
       appMemoryReading(), noAppVersions, { readSolarForecastDaily: readSolar });
     const daily = await capture.capture(appRequest, now, 'daily');
     expect(values(daily, section.title)).toEqual(section.values);
@@ -353,7 +360,7 @@ describe('daily-only diagnostics', () => {
     expect((await source(host).capture(appRequest, now, 'daily')).omissions)
       .not.toContain('Daily heating observations is unavailable.');
     const failing = { readDaily: () => { throw new Error('private error'); } };
-    const report = await source(host, objectiveStore(), noCycle, failing).capture(appRequest, now, 'daily');
+    const report = await source(host, reportStores(), noCycle, failing).capture(appRequest, now, 'daily');
     expect(report.omissions).toContain('Daily heating observations is unavailable.');
     expect(JSON.stringify(report)).not.toContain('private error');
   });
@@ -670,7 +677,7 @@ describe('support report evidence capture', () => {
     host.getDailyBudgetUiPayload = () => ({ kind: 'budget', payload: { todayKey: day.dateKey, days: { [day.dateKey]: day } } });
     const settings = { get: vi.fn(), getKeys: vi.fn(), set: vi.fn() };
     const homey = { app: host, manifest: { version: '3.21.0', apiKey: 'manifest-secret' }, version: '12.0.0', settings };
-    const report = await new SupportReportEvidenceSource(createSupportReportReads(host, objectiveStore(), noCycle, noHeating, appMemoryReading(), noAppVersions), homey, noInsights)
+    const report = await new SupportReportEvidenceSource(createSupportReportReads(host, settingsStore(), noCycle, noHeating, appMemoryReading(), noAppVersions), homey, noInsights)
       .capture(request, now);
     expect(values(report, 'Current app-wide prices')).toMatchObject({ importPrice: 42, level: 'cheap' });
     expect(values(report, 'Current app-wide price source')).toEqual({
@@ -920,7 +927,7 @@ describe('support report smart task evidence', () => {
       deferredObjectiveActivePlanRecorder: partialDouble<DeferredObjectiveActivePlanRecorder>({ getActivePlan }),
     });
     const readCycle = vi.fn((id: string) => (id === 'heater' ? cycle : undefined));
-    const report = await source(app, objectiveStore({ heater: evTask }), readCycle).capture(request, now);
+    const report = await source(app, reportStores({ heater: evTask }), readCycle).capture(request, now);
     expect(values(report, 'Current smart task')).toEqual({
       exists: true, kind: 'ev_soc', enabled: true, enforcement: 'soft', deadlineAtMs: now + 8 * hour,
       targetPercent: 80, savedPermissions: {}, hourlyBookingColumns: ['hourStartMs', 'plannedKWh'],
@@ -951,19 +958,15 @@ describe('support report smart task evidence', () => {
         getActivePlan: () => plan,
       }),
     });
-    const report = await source(app, objectiveStore({ heater: evTask })).capture(request, now + hour / 2);
+    const report = await source(app, reportStores({ heater: evTask })).capture(request, now + hour / 2);
     expect(values(report, 'Current smart task')).toMatchObject({ plan: {
       plannedHours: 0.5, currentHourBooked: false, nextPlannedHourStartsAtMs: now + 3 * hour / 4,
     } });
   });
 
   it('marks the section unavailable when the task store cannot say whether a task exists', async () => {
-    const flaky: ObjectiveSettingsStore = {
-      get: () => undefined,
-      getKeys: () => { throw new Error('settings unavailable'); },
-      set: vi.fn(),
-      unset: vi.fn(),
-    };
+    const flaky = reportStores({ heater: evTask });
+    flaky.goals.setUnavailable(true);
     const report = await source(currentHost(), flaky).capture(request, now);
     expect(values(report, 'Current smart task')).toBeUndefined();
     expect(report.omissions).toContain('Current smart task is unavailable.');
@@ -1053,7 +1056,7 @@ describe('support report smart task audit', () => {
 
   it('states what each task asks for, may override, booked and delivered, and the schedules behind it', async () => {
     const old = run({ id: 'old', finalizedAtMs: now - 30 * hour });
-    const report = await source(auditedApp([old, run()]), objectiveStore({ heater: evTask }), () => cycle)
+    const report = await source(auditedApp([old, run()]), reportStores({ heater: evTask }), () => cycle)
       .capture(dayRequest, now);
     expect(values(report, 'Current smart tasks')).toMatchObject({ tasks: [{
       deviceId: 'heater', deviceName: 'Hall heater now', kind: 'ev_soc', targetPercent: 80,
@@ -1104,7 +1107,7 @@ describe('support report smart task audit', () => {
         },
       },
     });
-    const report = await source(app, objectiveStore({}), () => undefined).capture(dayRequest, now);
+    const report = await source(app, reportStores({}), () => undefined).capture(dayRequest, now);
     expect(values(report, 'Learned device rates')).toEqual({
       sampleColumns: ['observedAtMs', 'inputValue', 'kwhPerUnit', 'outdoorTemperatureC', 'progressDirection'],
       devices: [{
@@ -1124,7 +1127,7 @@ describe('support report smart task audit', () => {
         atMs: now - 3 * hour - quarter, endsAtMs: now - 2 * hour - 45 * 60_000, deliveredKWh: 0.8,
         priceValue: 100, tone: 'cheap',
       }],
-    })]), objectiveStore()).capture(dayRequest, now);
+    })]), reportStores()).capture(dayRequest, now);
     expect(values(report, 'Smart task runs')).toMatchObject({ runs: [{
       hours: [[now - 4 * hour, 0.4, 0.4], [now - 3 * hour, 0.6, 0.4]],
     }] });
@@ -1132,7 +1135,7 @@ describe('support report smart task audit', () => {
 
   it('keeps the newest runs and says how many older ones it left out', async () => {
     const runs = Array.from({ length: 14 }, (_, index) => run({ id: `run-${index}`, finalizedAtMs: now - index * hour }));
-    const report = await source(auditedApp(runs), objectiveStore()).capture(dayRequest, now);
+    const report = await source(auditedApp(runs), reportStores()).capture(dayRequest, now);
     const section = values(report, 'Smart task runs') as { runs: { finalizedAtMs: number }[]; leftOut: number };
     expect(section.runs).toHaveLength(12);
     expect(section.runs[0]?.finalizedAtMs).toBe(now);
@@ -1141,7 +1144,7 @@ describe('support report smart task audit', () => {
 
   it('narrows a device report to its own runs and schedules', async () => {
     const report = await source(auditedApp([run(), run({ id: 'boiler-run', deviceId: 'boiler' })]),
-      objectiveStore({ heater: evTask }), () => cycle).capture(request, now);
+      reportStores({ heater: evTask }), () => cycle).capture(request, now);
     expect(values(report, 'Current smart tasks')).toBeUndefined();
     expect(values(report, 'Smart task runs')).toMatchObject({ runs: [{ deviceId: 'heater' }], leftOut: 0 });
     expect(values(report, 'Smart task schedules')).toMatchObject({
@@ -1150,7 +1153,7 @@ describe('support report smart task audit', () => {
   });
 
   it('says which smart task evidence it could not read and keeps the rest', async () => {
-    const report = await source(currentHost(), objectiveStore({ heater: evTask })).capture(dayRequest, now);
+    const report = await source(currentHost(), reportStores({ heater: evTask })).capture(dayRequest, now);
     expect(values(report, 'Current smart tasks')).toMatchObject({ tasks: [{ deviceId: 'heater' }] });
     expect(report.omissions).toEqual(expect.arrayContaining([
       'Smart task runs is unavailable.', 'Smart task schedules is unavailable.',

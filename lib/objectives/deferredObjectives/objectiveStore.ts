@@ -1,5 +1,3 @@
-import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../utils/settingsKeys';
-import { readSettingsKeyList } from '../../utils/settingsKeyList';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { readGoalIdentity, smartTaskEditRevision, type StoredObjectiveEntry } from './goalIdentity';
 import {
@@ -31,26 +29,15 @@ export type UserObjectiveReader = {
 
 export type TrustedObjectiveSlot = Exclude<ObjectiveForDeviceRead, { state: 'unavailable' }>;
 
-export type UserGoalEdit = {
-  standing: DeferredObjectiveSettingsEntry['rescue'];
-  replace(next: StoredObjectiveEntry): boolean;
-  clear(): boolean;
-};
-
 /** Commands on the authoritative user roster use the slot that was validated. */
 export type UserObjectiveRepository = UserObjectiveReader & {
-  editGoal(deviceId: string, slot: TrustedObjectiveSlot, nowMs: number): UserGoalEdit | 'unavailable';
   writeGoal(deviceId: string, expected: TrustedObjectiveSlot, entry: StoredObjectiveEntry): boolean;
   removeGoal(deviceId: string, expected: ObjectiveForDeviceRead): boolean;
 };
 
-type LegacyObjectiveReader = Pick<ObjectiveSettingsStore, 'get' | 'getKeys'>;
-type ObjectiveGoalReadSource = LegacyObjectiveReader | UserObjectiveReader;
-
 export const UNAVAILABLE_USER_OBJECTIVES: UserObjectiveRepository = {
   readGoal: () => ({ state: 'unavailable' }),
   readRoster: () => ({ status: 'unavailable' }),
-  editGoal: () => 'unavailable',
   writeGoal: () => false,
   removeGoal: () => false,
 };
@@ -60,10 +47,6 @@ export const UNAVAILABLE_USER_OBJECTIVES: UserObjectiveRepository = {
 // roster, but a persistent outage must eventually stop stale tasks from driving
 // lifecycle and control decisions.
 const TRUSTED_ROSTER_ABANDON_GRACE_MS = 60 * 60 * 1000;
-
-const perDeviceKey = (deviceId: string): string => `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`;
-
-const deviceIdFromKey = (key: string): string => key.slice(PER_DEVICE_OBJECTIVE_KEY_PREFIX.length);
 
 export const isUserObjective = (
   entry: DeferredObjectiveSettingsEntry | undefined,
@@ -79,7 +62,7 @@ export const isUserObjective = (
  * rescue forever.
  */
 export const hasOpenDeferredObjective = (
-  store: ObjectiveGoalReadSource,
+  store: UserObjectiveReader,
   deviceId: string,
   nowMs: number,
 ): boolean => {
@@ -101,62 +84,24 @@ export type ObjectiveForDeviceRead =
   | { state: 'unavailable' };
 
 /**
- * One device's objective as a three-state read, for a reader that must not
- * mistake a read gap for "no task": a transient read, or a stored value the
- * normalizer rejects (the store holds something it cannot name), is
- * `unavailable`, never `none`.
- */
-export const readObjectiveForDeviceState = (
-  store: ObjectiveGoalReadSource,
-  deviceId: string,
-): ObjectiveForDeviceRead => {
-  if ('readGoal' in store) return store.readGoal(deviceId);
-  try {
-    const raw = store.get(perDeviceKey(deviceId));
-    const entry = normalizeStoredObjectiveEntry(raw);
-    if (entry) return { state: 'present', entry };
-    if (raw !== null && raw !== undefined) return { state: 'unavailable' };
-    return objectiveAbsenceIsTrustworthy(store, deviceId) ? { state: 'none' } : { state: 'unavailable' };
-  } catch {
-    return { state: 'unavailable' };
-  }
-};
-
-/**
  * Whether the device has a Smart task in progress, as a three-state read: the
  * gate on the device's temperature choice must refuse when it cannot tell, so
  * a transient read is `unavailable`, never `none`.
  */
 export const readSmartTaskInProgress = (
-  store: ObjectiveGoalReadSource,
+  store: UserObjectiveReader,
   deviceId: string,
   nowMs: number,
 ): SmartTaskInProgressRead => {
-  const read = readObjectiveForDeviceState(store, deviceId);
+  const read = store.readGoal(deviceId);
   const task = resolveUserTaskState(read, nowMs);
   if (task.state === 'unavailable') return 'unavailable';
   return task.state === 'active' ? 'in_progress' : 'none';
 };
 
-/**
- * Whether we can TRUST that the device has no objective: the key list resolves
- * and does not contain the device's key. Homey answers a never-written key by
- * leaving it out of `getKeys()`, so an empty list is a trusted absence too. A
- * key list that throws or answers malformed, and a key that is listed but whose
- * value read back `undefined`, return false, so a guarded merge refuses rather
- * than overwrite an objective it could not read.
- */
-export const objectiveAbsenceIsTrustworthy = (
-  store: Pick<ObjectiveSettingsStore, 'getKeys'>,
-  deviceId: string,
-): boolean => {
-  const keyList = readSettingsKeyList(store);
-  return keyList.status === 'resolved' && !keyList.keys.includes(perDeviceKey(deviceId));
-};
-
 /** A display roster comes from the same accepted read as the command and planning paths. */
-export const readAllObjectives = (store: ObjectiveGoalReadSource): DeferredObjectiveRoster => {
-  const read = readDeferredObjectiveRoster(store);
+export const readAllObjectives = (store: UserObjectiveReader): DeferredObjectiveRoster => {
+  const read = store.readRoster();
   if (read.status === 'unavailable') throw new Error('Current Smart tasks are unavailable. Try again.');
   return { objectivesByDeviceId: Object.fromEntries(
     Object.entries(read.settings.objectivesByDeviceId)
@@ -177,12 +122,12 @@ export function projectUserObjectiveRoster(
   };
 }
 
-export function readUserObjectiveRoster(store: ObjectiveGoalReadSource): DeferredObjectiveRoster | null {
-  const read = readDeferredObjectiveRoster(store);
+export function readUserObjectiveRoster(store: UserObjectiveReader): DeferredObjectiveRoster | null {
+  const read = store.readRoster();
   return read.status === 'resolved' ? projectUserObjectiveRoster(read) : null;
 }
 
-export function requireUserObjectiveRoster(store: ObjectiveGoalReadSource): DeferredObjectiveRoster {
+export function requireUserObjectiveRoster(store: UserObjectiveReader): DeferredObjectiveRoster {
   const roster = readUserObjectiveRoster(store);
   if (roster === null) throw new Error('Current Smart tasks are unavailable. Try again.');
   return roster;
@@ -198,47 +143,18 @@ export type DeferredObjectiveRosterRead = {
 };
 
 /**
- * Read the whole objective roster for a decision that must not mistake an SDK
- * read gap for an empty home. The key list is sampled exactly once; a thrown or
- * malformed list, or an unreadable listed objective value, becomes an explicit
- * unavailable result instead of an optimistic empty roster. An empty list is a
- * store with no tasks.
- */
-export const readDeferredObjectiveRoster = (
-  store: ObjectiveGoalReadSource,
-): DeferredObjectiveRosterRead => {
-  if ('readRoster' in store) return store.readRoster();
-  const keyList = readSettingsKeyList(store);
-  if (keyList.status !== 'resolved') return { status: 'unavailable' };
-  const byDeviceId = new Map<string, StoredObjectiveEntry>();
-  try {
-    for (const key of keyList.keys) {
-      if (!key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) continue;
-      const deviceId = deviceIdFromKey(key).trim();
-      if (!deviceId || byDeviceId.has(deviceId)) return { status: 'unavailable' };
-      const entry = normalizeStoredObjectiveEntry(store.get(key));
-      if (!entry) return { status: 'unavailable' };
-      byDeviceId.set(deviceId, entry);
-    }
-  } catch {
-    return { status: 'unavailable' };
-  }
-  return { status: 'resolved', settings: { objectivesByDeviceId: Object.fromEntries(byDeviceId) } };
-};
-
-/**
  * Whether the device has an open Smart task (`isSmartTaskOpen`), for the
  * settings UI's create preview, which must not offer a create the write will
- * refuse. Three states like `readSmartTaskInProgress`: an entry the normalizer
- * rejects, or an absence the key list cannot confirm, is `unavailable`, never
- * `none`, so a read gap never reads as a device free for a new task.
+ * refuse. Three states like `readSmartTaskInProgress`: an unavailable read is
+ * `unavailable`, never `none`, so a read gap never reads as a device free for a
+ * new task.
  */
 export const readSmartTaskOpen = (
-  store: ObjectiveGoalReadSource,
+  store: UserObjectiveReader,
   deviceId: string,
   nowMs: number,
 ): 'open' | 'none' | 'unavailable' => {
-  const read = readObjectiveForDeviceState(store, deviceId);
+  const read = store.readGoal(deviceId);
   const task = resolveUserTaskState(read, nowMs);
   return task.state === 'active' ? 'open' : task.state;
 };
@@ -257,7 +173,7 @@ export type TrustedObjectiveSettingsReader = () => DeferredObjectiveRoster | und
 
 /**
  * Runtime roster reader for control decisions. A healthy read replaces the
- * cached semantic settings snapshot; a thrown/malformed/partial SDK read keeps
+ * cached semantic settings snapshot; an unavailable repository read keeps
  * the last trusted roster for one abandon-grace window. A persistent outage
  * then resolves to explicit unavailability (`undefined`) until a healthy read
  * recovers. Before the first trusted snapshot, unavailability is explicit
@@ -265,14 +181,14 @@ export type TrustedObjectiveSettingsReader = () => DeferredObjectiveRoster | und
  * no tasks.
  */
 export const createTrustedDeferredObjectiveSettingsReader = (
-  source: ObjectiveGoalReadSource | (() => ObjectiveGoalReadSource),
+  source: () => UserObjectiveReader,
   now: () => number,
 ): TrustedObjectiveSettingsReader => {
   let accepted: { roster: DeferredObjectiveRoster; atMs: number } | undefined;
   return () => {
     const nowMs = now();
     if (!Number.isFinite(nowMs)) return undefined;
-    const roster = readDeferredObjectiveRoster(typeof source === 'function' ? source() : source);
+    const roster = source().readRoster();
     if (roster.status === 'resolved') {
       accepted = { roster: roster.settings, atMs: nowMs };
       return roster.settings;
