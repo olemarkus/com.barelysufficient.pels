@@ -34,7 +34,7 @@ const missed = (
 ): BudgetOnlyMissRecord => ({
   ...partialDouble<DeferredObjectivePlanHistoryRecord>({
     deadlineAtMs: DEADLINE_MS,
-    finalPlan: plan({ dailyBudgetExhaustedBucketCount: 3 }),
+    finalPlan: plan({ floorShortfallCause: 'budget' }),
     originalPlan: null,
     initialEnergyExpectedKWh: 10,
     deliveredKWh: 8,

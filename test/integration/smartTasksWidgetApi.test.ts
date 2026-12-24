@@ -194,7 +194,7 @@ describe('smart_tasks widget API — mocked SDK/settings scenarios', () => {
               planStatus: 'cannot_meet',
               revisedAtMs: NOW - 5 * H,
               kwhPerUnitMean: 0.5,
-              dailyBudgetExhaustedBucketCount: 2,
+              floorShortfallCause: 'budget',
             },
           })],
         },

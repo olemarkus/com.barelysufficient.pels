@@ -627,7 +627,7 @@ describe('DeadlinePlanHistoryDetail', () => {
     it('Missed shape: tone=warn, postmortem + Why line + recourse, chart always expanded', async () => {
       const revision = buildRevision({
         planStatus: 'cannot_meet',
-        dailyBudgetExhaustedBucketCount: 4,
+        floorShortfallCause: 'budget' as const,
       });
       const root = await mount({
         ...buildEntry({
@@ -679,7 +679,7 @@ describe('DeadlinePlanHistoryDetail', () => {
     });
 
     it('keeps recourse on the final device blocker despite a budget-shaped snapshot and earlier budget restriction', async () => {
-      const revision = buildRevision({ planStatus: 'cannot_meet', dailyBudgetExhaustedBucketCount: 4 });
+      const revision = buildRevision({ planStatus: 'cannot_meet', floorShortfallCause: 'budget' as const });
       const root = await mount({
         ...buildEntry({ outcome: 'missed', finalProgressC: 38, originalPlan: revision, finalPlan: revision }),
         deliveryExplanation: {

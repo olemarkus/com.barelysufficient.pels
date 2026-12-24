@@ -64,8 +64,6 @@ export type DeferredObjectivePlanHistoryRevisionSnapshot = Pick<DeferredObjectiv
   acceptedSamples?: number;
   // Initial planning speed for the run, independent of later revisions.
   planningSpeedKw?: number;
-  // Historical telemetry. The run's delivery explanation owns attribution.
-  dailyBudgetExhaustedBucketCount?: number;
 };
 
 // Price-tier classification for a single hour's delivery contribution. The
