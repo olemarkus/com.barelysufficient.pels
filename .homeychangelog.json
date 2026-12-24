@@ -1069,5 +1069,8 @@
   },
   "3.61.3": {
     "en": "\"Avoid paying to export\" now also works with Huawei SUN2000, SolaX and Fronius Symo inverters. When the export price is below zero and your home exports, PELS turns on the inverter's own zero-export mode, and puts your earlier setting back when the price recovers. These inverters need a Homey API key with Flow permission.\n\nA car that always draws a little less than the charger offers now gets more current when there is spare power. If a charger refuses to pause, PELS waits before trying again and says so on its card. PELS also supports WARP chargers in the new version of their app, SolaX batteries added together with the inverter, and the main fuse limit with the Deye Inverter (Local) grid meter. Built-in control now stays on when a device's app restarts."
+  },
+  "3.61.4": {
+    "en": "A heater that has reached its preparation target can now use spare power for your Smart task. While preparation waits to be planned again, PELS leaves the thermostat where it is and no longer lowers it and raises it again. A device that refuses a higher level is asked again after 30 seconds, 2 minutes, 5 minutes, then every 15 minutes, and can still be lowered at once. A thermostat is reported as holding its own limit only when it paused between heating periods, and a small energy task no longer counts as done when nothing was delivered.\n\n\"Avoid paying to export\" starts again when you turn it back on while the price is still negative. A Homey without devices now opens PELS settings as empty, not as still starting. PELS Insights is no longer offered as the whole-home meter, and the budget chart makes room for hours that used more than planned."
   }
 }
