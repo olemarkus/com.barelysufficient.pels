@@ -235,6 +235,15 @@ that cannot send at all (anything but an App Store install) captures nothing and
 again after the full interval. The switch is read again once the report is prepared,
 so turning it off meanwhile sends nothing.
 
+For solar homes, the **Solar forecast accuracy** section includes completed local
+days ending within the report window. From 20:00 local time, PELS saves the first
+available forecast for tomorrow from each source (Homey Energy and PELS's learned
+forecast), regardless of the source chosen for planning. It keeps up to seven
+forecast days locally. At report capture it matches those forecasts to measured
+generation by UTC hour. Missing or incomplete hours stay missing, and each hour
+with usable actuals carries its available net-power evidence. The report gives
+matched-hour errors and a daily total error when every hour is matched.
+
 ## Reports on specific events
 
 A report about the device an event concerns, from an hour before the event through

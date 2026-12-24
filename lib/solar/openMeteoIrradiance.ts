@@ -21,13 +21,13 @@ const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
 
 export type GeoCoordinates = { latitude: number; longitude: number };
 
-/** Open-Meteo forecast URL: hourly shortwave radiation, unix timestamps, yesterday→tomorrow. */
+/** Three UTC forecast days cover local tomorrow, including its final preceding-hour mean. */
 export function buildOpenMeteoIrradianceUrl(latitude: number, longitude: number): string {
   const lat = latitude.toFixed(4);
   const lon = longitude.toFixed(4);
   return 'https://api.open-meteo.com/v1/forecast'
     + `?latitude=${lat}&longitude=${lon}`
-    + '&hourly=shortwave_radiation&timeformat=unixtime&past_days=1&forecast_days=2';
+    + '&hourly=shortwave_radiation&timeformat=unixtime&past_days=1&forecast_days=3';
 }
 
 /**

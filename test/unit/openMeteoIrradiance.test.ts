@@ -12,6 +12,7 @@ const sec = (ms: number): number => ms / 1000;
 describe('buildOpenMeteoIrradianceUrl', () => {
   it('requests hourly shortwave radiation as unix time for the coordinates', () => {
     const url = buildOpenMeteoIrradianceUrl(59.913, 10.752);
+    expect(new URL(url).searchParams.get('forecast_days')).toBe('3');
     expect(url).toContain('latitude=59.9130');
     expect(url).toContain('longitude=10.7520');
     expect(url).toContain('hourly=shortwave_radiation');
