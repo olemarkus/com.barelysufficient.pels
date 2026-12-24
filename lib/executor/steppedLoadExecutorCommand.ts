@@ -1,15 +1,19 @@
 import {
-  getSteppedLoadStep, isSteppedLoadStepOff,
+  getSteppedLoadStep, isSteppedLoadOffStep, isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
+import { isBinaryOnOrUnknown } from '../../packages/shared-domain/src/binaryControlState';
+import type { ExecutorDeviceRead } from './executorDeviceRead';
 import { isReassertHeld } from './contestedReassertHold';
 import type { SteppedLoadStep } from '../../packages/contracts/src/types';
 import { isRequestedStepMaterialized } from './steppedLoadActuation';
 import type {
+  ExecutableSteppedLoadCommandSession,
   ExecutableSteppedLoadDevice,
   ExecutableSteppedLoadIntent,
   ExecutableSteppedLoadTransition,
 } from './executablePlan';
-import { resolveCommandPreviousStepId } from './executablePlan';
+import { matchesNativeStepRejection, resolveCommandPreviousStepId } from './executablePlan';
+import { resolveSteppedLoadCommandRetryDelayMs } from './steppedCommandState';
 import {
   PELS_TARGET_STEP_CAPABILITY_ID,
 } from '../../packages/shared-domain/src/steppedLoadSyntheticCapabilities';
@@ -29,6 +33,20 @@ const logger = getLogger('executor/stepped-load');
  */
 const emitExecutorDebug = getDebugEmitter('executor', 'plan');
 
+/** Exact telemetry can prove a descent even when the new command ladder excludes its rung. */
+export const isReportedStepDescent = (
+  intent: ExecutableSteppedLoadIntent,
+  live: ExecutorDeviceRead | undefined,
+  desiredStep: SteppedLoadStep,
+): boolean => {
+  const profile = intent.steppedLoadProfile;
+  const sharedLevel = intent.controlAdapter?.chargingInstallation?.mainId === intent.id;
+  if (!live || (!sharedLevel && !isBinaryOnOrUnknown(live)) || live.reportedStepId === undefined
+    || isSteppedLoadOffStep(profile, live.reportedStepId)) return false;
+  const reportedPowerW = getSteppedLoadStep(profile, live.reportedStepId)?.planningPowerW ?? live.reportedStepPowerW;
+  return reportedPowerW !== undefined && desiredStep.planningPowerW < reportedPowerW;
+};
+
 const isDiscretionaryStep = (action: ExecutableSteppedLoadDevice, step: SteppedLoadStep): boolean => {
   const { intent, current } = action;
   const transition = intent.transition?.effectiveTransition;
@@ -41,24 +59,42 @@ const isDiscretionaryStep = (action: ExecutableSteppedLoadDevice, step: SteppedL
   return intent.plannedShedTarget === undefined && transition !== 'step_down_while_on';
 };
 
-export const shouldWaitForFlowStep = (
+export const shouldWaitForStepRetry = (
   ctx: ExecutorCommandContext,
   action: ExecutableSteppedLoadDevice,
   step: SteppedLoadStep,
 ): boolean => {
   const { intent, current } = action;
   const discretionary = isDiscretionaryStep(action, step);
-  // A failed Flow request leaves no command in flight. A fresh decision to
+  // A rejected request leaves no command in flight. A fresh decision to
   // lower the device can try again when the current step supports the descent.
-  // Off and down-only already have explicit direction, and startup stays paced.
+  // Off and down-only already have explicit direction. Flow initialization stays paced.
   const reducesLoad = isSteppedLoadStepOff(step) || intent.stepDirection === 'down_only'
     || (!discretionary && current.stepForShed !== undefined
       && step.planningPowerW < current.stepForShed.planningPowerW);
   if (reducesLoad && intent.transition?.effectiveTransition !== 'initialize_unknown_step_at_low') return false;
-  const { flowStepRetryAtMs: discretionaryRetryAtMs, rejectedFlowStepRetry } = ctx.getSteppedLoadCommandSession(
-    intent.id,
-  );
+  const session = ctx.getSteppedLoadCommandSession(intent.id);
   const now = Date.now();
+  // Native refusals pace only discretionary increases. A newer report or a narrowed
+  // command ladder can make the same request a reduction, even on a planned step-up.
+  const rejection = session.rejectedStepCommands;
+  if (discretionary && rejection && matchesNativeStepRejection(rejection, ctx.homeId, step)) {
+    const nextRetryAtMs = rejection.lastAttemptMs + resolveSteppedLoadCommandRetryDelayMs(rejection.count - 1);
+    if (now < nextRetryAtMs && !isReportedStepDescent(intent, ctx.readDevice(intent.id), step)) {
+      logSteppedLoadCommandSkip(intent, 'native_rejection_backoff',
+        'Capacity: skip step while the device refusal is backed off',
+        { desiredStepId: step.id, nextRetryAtMs, rejectionCount: rejection.count });
+      return true;
+    }
+  }
+  return shouldWaitForFlowStep(intent, step, session, discretionary, now);
+};
+
+const shouldWaitForFlowStep = (
+  intent: ExecutableSteppedLoadIntent, step: SteppedLoadStep, session: ExecutableSteppedLoadCommandSession,
+  discretionary: boolean, now: number,
+): boolean => {
+  const { flowStepRetryAtMs: discretionaryRetryAtMs, rejectedFlowStepRetry } = session;
   const flowStepRetryAtMs = Math.max(
     rejectedFlowStepRetry?.stepId === step.id ? rejectedFlowStepRetry.retryAtMs : now,
     (discretionary ? discretionaryRetryAtMs : undefined) ?? now,
@@ -124,6 +160,7 @@ export const logSteppedLoadCommandSkip = (
     | 'waiting_for_confirmation'
     | 'retry_backoff'
     | 'flow_feedback_backoff'
+    | 'native_rejection_backoff'
     | 'command_unavailable'
     | 'previous_command_in_flight'
     | 'not_below_reported_step',
@@ -502,17 +539,17 @@ const handleUnrequestedStep = (
 };
 
 const recordStepRejectionUnlessConfirmed = (
-  ctx: ExecutorCommandContext, intent: ExecutableSteppedLoadIntent, stepId: string, issuedAtMs: number,
+  ctx: ExecutorCommandContext, intent: ExecutableSteppedLoadIntent, step: SteppedLoadStep, issuedAtMs: number,
 ): void => {
   if (!ctx.isAuthorityCurrent()) return;
   // Observer may already have consumed matching feedback while the write was in flight.
   const observed = ctx.getObservedState(intent.id);
-  const freshReport = observed?.reportedStepId === stepId
+  const freshReport = observed?.reportedStepId === step.id
     && observed.reportedStepObservedAtMs !== undefined && observed.reportedStepObservedAtMs >= issuedAtMs;
-  const freshEcho = observed?.acknowledgedStep?.stepId === stepId
+  const freshEcho = observed?.acknowledgedStep?.stepId === step.id
     && observed.acknowledgedStep.observedAtMs >= issuedAtMs;
   if (!freshReport && !freshEcho) {
-    ctx.steppedCommandStore.recordNativeStepRejection(ctx.homeId, intent.id, stepId, issuedAtMs);
+    ctx.steppedCommandStore.recordNativeStepRejection(ctx.homeId, intent.id, step, issuedAtMs);
   }
 };
 
@@ -525,7 +562,7 @@ export const executeSteppedLoadCommand = async (
 ): Promise<boolean> => {
   const { intent } = action;
   const now = Date.now();
-  if (isHeldByLifecycleLane(ctx, intent.id) || shouldWaitForFlowStep(ctx, action, desiredStep)
+  if (isHeldByLifecycleLane(ctx, intent.id) || shouldWaitForStepRetry(ctx, action, desiredStep)
     || isReassertHeld(ctx, intent, 'level', desiredStep.id)) return false;
   if (!ctx.steppedCommandClaim.acquire(
     intent.id,
@@ -545,7 +582,7 @@ export const executeSteppedLoadCommand = async (
     });
     if (!result.requested) {
       if (result.reason === 'step_rejected') {
-        recordStepRejectionUnlessConfirmed(ctx, intent, desiredStep.id, now);
+        recordStepRejectionUnlessConfirmed(ctx, intent, desiredStep, now);
         return logSteppedCommandFailure(intent, desiredStep, result.err);
       }
       return handleUnrequestedStep(ctx, intent, desiredStep, result, recordFlowAttempt);

@@ -4,7 +4,7 @@ import {
   isBinaryOnOrUnknown,
 } from '../../packages/shared-domain/src/binaryControlState';
 import { isBinaryDrivenIntent } from './executableDesiredState';
-import { getSteppedLoadStep, isSteppedLoadOffStep } from '../../packages/shared-domain/src/deviceControlProfiles';
+import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import type { SteppedLoadStep } from '../../packages/contracts/src/types';
 import { runBinaryControl } from './binaryControlShared';
 import type {
@@ -15,10 +15,11 @@ import type {
 import { getDebugEmitter, getLogger } from '../logging/logger';
 import {
   executeSteppedLoadCommand,
+  isReportedStepDescent,
   isSteppedLoadStepCommandRedundant,
   logSteppedLoadCommandSkip,
   maybeLogSteppedLoadCommandPendingSkip,
-  shouldWaitForFlowStep,
+  shouldWaitForStepRetry,
   type SteppedCommandOptions,
 } from './steppedLoadExecutorCommand';
 import {
@@ -167,20 +168,6 @@ const skipsHeldStepRaise = (
   return true;
 };
 
-/** Exact telemetry can prove a descent even when the new command ladder excludes its rung. */
-const isReportedStepDescent = (
-  intent: ExecutableSteppedLoadIntent,
-  live: ExecutorDeviceRead | undefined,
-  desiredStep: SteppedLoadStep,
-): boolean => {
-  const profile = intent.steppedLoadProfile;
-  const sharedLevel = intent.controlAdapter?.chargingInstallation?.mainId === intent.id;
-  if (!live || (!sharedLevel && !isBinaryOnOrUnknown(live)) || live.reportedStepId === undefined
-    || isSteppedLoadOffStep(profile, live.reportedStepId)) return false;
-  const reportedPowerW = getSteppedLoadStep(profile, live.reportedStepId)?.planningPowerW ?? live.reportedStepPowerW;
-  return reportedPowerW !== undefined && desiredStep.planningPowerW < reportedPowerW;
-};
-
 const isUnknownNativeLimitDescent = (
   intent: ExecutableSteppedLoadIntent, live: ExecutorDeviceRead | undefined,
   desiredStep: SteppedLoadStep,
@@ -210,7 +197,7 @@ export const applySteppedLoadRestore = async (
   // Once the device reports on, keep the existing step-command attempt
   // dampening. While it is still off, activation owns the ordering: dispatch
   // binary ON first and reassert the desired step despite an earlier
-  // per-command attempt. Manual Flow feedback backoff is checked before ON.
+  // per-command attempt. Step retry backoff is checked before ON.
   const shouldDeferRestoreForAttempt = stepNeedsAdjustment && matchingCommandAttempt
     && effectiveCurrentOn === true;
   if (shouldDeferRestoreForAttempt) {
@@ -255,7 +242,7 @@ const restorePreparedBinary = async (
     && !isRequestedStepMaterialized(action.stepActuation)) return NOT_RESTORED;
   // This activation will reassert the step even if the pre-activation level matched.
   const requestedStep = getSteppedLoadStep(intent.steppedLoadProfile, intent.desired.stepId);
-  if (requestedStep && shouldWaitForFlowStep(ctx, action, requestedStep)) return NOT_RESTORED;
+  if (requestedStep && shouldWaitForStepRetry(ctx, action, requestedStep)) return NOT_RESTORED;
   const wroteBinary = await executeSteppedLoadRestoreBinary(ctx, intent, snapshot);
   return { ready: wroteBinary, wroteBinary };
 };
