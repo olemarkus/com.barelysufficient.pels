@@ -107,7 +107,6 @@ export function joinResumedHistory(earlier: Entry, resumed: Entry): Entry {
     ...mergeHistoryDelivery(resumed, earlier, true),
     startedAtMs: earlier.startedAtMs,
     startProgressValue: earlier.startProgressValue ?? resumed.startProgressValue,
-    initialEnergyNeededKWh: earlier.initialEnergyNeededKWh ?? resumed.initialEnergyNeededKWh,
     initialEnergyExpectedKWh: earlier.initialEnergyExpectedKWh ?? resumed.initialEnergyExpectedKWh,
     originalPlan: earlier.originalPlan ?? resumed.originalPlan,
     usedDeadlineReserve: earlier.usedDeadlineReserve || resumed.usedDeadlineReserve,

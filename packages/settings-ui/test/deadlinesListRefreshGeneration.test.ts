@@ -64,7 +64,6 @@ const historyEntry = () => toResolvedLegacyPlanHistoryEntry({
   startProgressPercent: null,
   finalProgressC: 65,
   finalProgressPercent: null,
-  initialEnergyNeededKWh: 4,
   outcome: 'met' as const,
   metAtMs: T0 + HOUR_MS,
   usedDeadlineReserve: false,

@@ -24,7 +24,6 @@ const buildRaw = (
   startProgressPercent: null,
   finalProgressC: 64,
   finalProgressPercent: null,
-  initialEnergyNeededKWh: 4,
   outcome: 'met',
   metReason: 'stalled',
   metAtMs: DEADLINE_MS - 18 * 60 * 1000,

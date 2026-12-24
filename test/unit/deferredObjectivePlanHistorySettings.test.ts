@@ -25,7 +25,6 @@ const baseEntry: Omit<DeferredObjectivePlanHistoryEntry, 'id' | 'originalPlan' |
   startProgressPercent: null,
   finalProgressC: 65,
   finalProgressPercent: null,
-  initialEnergyNeededKWh: 22.5,
   outcome: 'met',
   metAtMs: HOUR_MS - 1,
   usedDeadlineReserve: false,
@@ -72,6 +71,31 @@ describe('normalizeDeferredObjectivePlanHistory pre-v3 payloads', () => {
     });
     expect(result.entries).toHaveLength(1);
     expect(result.entries[0]!.id).toBe('fixed-id-1');
+  });
+
+  describe('the retired initialEnergyNeededKWh', () => {
+    const v3Entry = { ...baseEntry, id: 'need-1', originalPlan: null, finalPlan: null };
+    const savedEntries = [
+      ['v3', 3, v3Entry],
+      ['v7', DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION, toPlanHistoryRecord(v3Entry)],
+    ] as const;
+
+    it.each(savedEntries)('loads a %s entry an older build saved with it, and drops it', (_label, version, entry) => {
+      const result = parseDeferredObjectivePlanHistory({
+        version, entries: [{ ...entry, initialEnergyNeededKWh: 22.5 }],
+      });
+      expect(result.state).toBe('resolved');
+      if (result.state !== 'resolved') return;
+      expect(result.snapshot.entries).toHaveLength(1);
+      expect(result.snapshot.entries[0]).not.toHaveProperty('initialEnergyNeededKWh');
+    });
+
+    it.each(savedEntries)('loads a %s entry saved without it', (_label, version, entry) => {
+      const result = parseDeferredObjectivePlanHistory({ version, entries: [entry] });
+      expect(result.state).toBe('resolved');
+      if (result.state !== 'resolved') return;
+      expect(result.snapshot.entries).toMatchObject([{ id: 'need-1' }]);
+    });
   });
 
   it('loads a legacy entry that still carries the removed `usedPolicyAvoid` field', () => {

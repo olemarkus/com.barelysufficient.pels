@@ -254,7 +254,6 @@ export const startRecord = (
     deadlineAtMs: diag.evaluation.deadlineAtMs,
     startedAtMs: nowMs,
     startProgressValue: captureTrustedProgress(diag),
-    initialEnergyNeededKWh: diag.energyNeededKWh ?? 0,
     // Seeded here when the producer can already state it; otherwise filled by
     // `backfillCommitment` on the first cycle that can. Never read back off a
     // revision snapshot — `originalPlan` is the richest schedule the planner
@@ -485,7 +484,6 @@ function observedHistoryRecord(
     startProgressValue: record.startProgressValue,
     finalProgressValue: record.finalProgressValue,
     progressDirection: record.finalProgressDirection,
-    initialEnergyNeededKWh: record.initialEnergyNeededKWh,
     ...(record.commitment.kind === 'known'
       ? { initialEnergyExpectedKWh: record.commitment.kwh }
       : {}),

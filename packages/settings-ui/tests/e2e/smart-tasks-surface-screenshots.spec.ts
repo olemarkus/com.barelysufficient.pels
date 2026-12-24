@@ -125,7 +125,6 @@ const makeEntry = (params: {
     startProgressPercent: null,
     finalProgressC: finalC,
     finalProgressPercent: null,
-    initialEnergyNeededKWh: 4,
     outcome,
     metAtMs: outcome === 'met' ? deadlineAtMs - HOUR : null,
     usedDeadlineReserve: false,

@@ -25,7 +25,6 @@ const buildEntry = (
   startProgressPercent: null,
   finalProgressC: 65,
   finalProgressPercent: null,
-  initialEnergyNeededKWh: 22.5,
   outcome: 'met',
   metAtMs: Date.UTC(2026, 4, 6, 4, 42, 0),
   usedDeadlineReserve: false,

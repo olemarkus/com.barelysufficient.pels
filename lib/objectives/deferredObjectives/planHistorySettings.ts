@@ -308,7 +308,6 @@ const hasValidProgress = (v: Record<string, unknown>): boolean => (
     && isFiniteOrNull(v.startProgressPercent)
     && isFiniteOrNull(v.finalProgressC)
     && isFiniteOrNull(v.finalProgressPercent)
-    && isFiniteNumber(v.initialEnergyNeededKWh)
     // Optional; when present it must be a finite positive number. Anything else
     // means the persisted entry was tampered with, so drop it — same rule as
     // the snapshot-level `energyExpectedKWh`.
@@ -457,6 +456,16 @@ const migrateLegacyRecord = (raw: unknown): DeferredObjectivePlanHistoryRecord |
   return isPlanHistoryEntry(entry) ? toPlanHistoryRecord(entry) : null;
 };
 
+/**
+ * `initialEnergyNeededKWh` is retired: nothing reads it. Rows and run captures
+ * an older build saved still carry it, so it is accepted and dropped on read.
+ */
+export function withoutRetiredEnergyNeed<T>(raw: T): T {
+  if (!isUnknownRecord(raw) || !('initialEnergyNeededKWh' in raw)) return raw;
+  const { initialEnergyNeededKWh: _retired, ...rest } = raw;
+  return rest as T;
+}
+
 /** Keeps valid siblings and reports the damaged entry count. */
 const salvagePlanHistory = (
   raw: unknown,
@@ -472,7 +481,7 @@ const salvagePlanHistory = (
   const parseEntry = version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION ? parseCurrentRecord : migrateLegacyRecord;
   const snapshot: DeferredObjectivePlanHistoryV7 = {
     version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
-    entries: entries.flatMap((entry: unknown) => parseEntry(entry) ?? []),
+    entries: entries.flatMap((entry: unknown) => parseEntry(withoutRetiredEnergyNeed(entry)) ?? []),
   };
   return { snapshot, dropped: entries.length - snapshot.entries.length };
 };

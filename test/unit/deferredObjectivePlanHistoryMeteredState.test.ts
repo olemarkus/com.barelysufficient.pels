@@ -67,6 +67,23 @@ describe('a run saved with the retired device idle evidence', () => {
   });
 });
 
+describe('a run capture and the retired initialEnergyNeededKWh', () => {
+  const capture = {
+    objectiveKind: 'temperature', targetValue: 65, finalProgressValue: 55, finalProgressDirection: 'increasing',
+    usedDeadlineReserve: false, observedIntervals: [], originalPlan: null, finalPlan: null,
+    revisionCount: 0, revisions: [], progressSamples: [], hasDeliveryContribution: true,
+  };
+
+  it('keeps a capture an older build saved with it, and drops it', () => {
+    const parsed = parsePersistedMeteredDeliveryState({ ...state(), capture: { ...capture, initialEnergyNeededKWh: 4 } });
+    expect(parsed?.capture).toEqual(capture);
+  });
+
+  it('keeps a capture saved without it', () => {
+    expect(parsePersistedMeteredDeliveryState({ ...state(), capture })?.capture).toEqual(capture);
+  });
+});
+
 describe('migrateMeteredDeliveryState hour-start bookings', () => {
   it('resolves a row saved before hour-start bookings existed to none captured', () => {
     const { version: _version, hourStartBookings: _bookings, ...legacy } = state();

@@ -60,7 +60,6 @@ const buildEntry = (
   startProgressPercent: 20,
   finalProgressC: null,
   finalProgressPercent: 80,
-  initialEnergyNeededKWh: 24,
   outcome: 'met',
   metAtMs: DEADLINE_MS - 18 * 60 * 1000, // 18 min before deadline
   usedDeadlineReserve: false,

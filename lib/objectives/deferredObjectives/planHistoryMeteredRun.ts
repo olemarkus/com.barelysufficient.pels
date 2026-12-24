@@ -48,7 +48,6 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
     targetValue: record.targetValue,
     finalProgressValue: record.finalProgressValue,
     finalProgressDirection: record.finalProgressDirection,
-    initialEnergyNeededKWh: record.initialEnergyNeededKWh,
     usedDeadlineReserve: record.usedDeadlineReserve,
     observedIntervals: record.observedIntervals,
     originalPlan: record.originalPlan,
@@ -118,7 +117,6 @@ export const restoreRecordedRun = (
   if (!progress) return null;
   const { metAtMs } = progress;
   const {
-    initialEnergyNeededKWh = state.commitment.kind === 'known' ? state.commitment.kwh : 0,
     usedDeadlineReserve = false,
     observedIntervals = metAtMs === null ? [] : [{ fromMs: metAtMs, toMs: metAtMs }],
     originalPlan = null, finalPlan = null, revisionCount = 0, revisions = [],
@@ -133,7 +131,6 @@ export const restoreRecordedRun = (
     ...(state.preparation === undefined ? {} : { preparation: state.preparation }),
     startedAtMs: state.startedAtMs,
     startProgressValue: state.startProgressValue,
-    initialEnergyNeededKWh,
     commitment: resumeSavedCommitment(state),
     usedDeadlineReserve,
     observedIntervals,
@@ -173,7 +170,6 @@ export function archiveMeteredDeliveryBeforeUpgrade(
     finalizedAtMs: cutoverMs,
     startProgressValue: null,
     finalProgressValue: null,
-    initialEnergyNeededKWh: 0,
     outcome: 'recorded_before_upgrade',
     metAtMs: null,
     usedDeadlineReserve: false,

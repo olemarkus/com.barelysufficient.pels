@@ -88,7 +88,6 @@ const synthesizeBackfillEntry = (
   finalizedAtMs: config.deadlineAtMs,
   startProgressValue: null,
   finalProgressValue: null,
-  initialEnergyNeededKWh: 0,
   outcome: 'abandoned',
   metAtMs: null,
   usedDeadlineReserve: false,

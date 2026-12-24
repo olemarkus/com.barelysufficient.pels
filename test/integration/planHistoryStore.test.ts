@@ -26,7 +26,6 @@ const entry = (id: string, finalizedAtMs: number): DeferredObjectivePlanHistoryE
   startProgressPercent: null,
   finalProgressC: 65,
   finalProgressPercent: null,
-  initialEnergyNeededKWh: 22.5,
   outcome: 'met',
   metAtMs: finalizedAtMs - 1,
   usedDeadlineReserve: false,
@@ -139,6 +138,20 @@ describe('planHistoryStore', () => {
     store.write(history);
     expect(store.read()).toEqual({ version: 7, entries: [history.entries[1], history.entries[0]] });
     expect((db.prepare('SELECT COUNT(*) AS n FROM deferred_objective_plan_history').get() as { n: number }).n).toBe(2);
+  });
+
+  it('keeps a row an older build saved with the retired initialEnergyNeededKWh', () => {
+    const { db, store } = open();
+    const history = v5(entry('a', 1_000));
+    store.write(history);
+    const saved = JSON.parse(
+      (db.prepare('SELECT entry_json FROM deferred_objective_plan_history WHERE id = ?').get('a') as { entry_json: string })
+        .entry_json,
+    ) as { entries: Record<string, unknown>[] };
+    saved.entries[0]!.initialEnergyNeededKWh = 22.5;
+    db.prepare('UPDATE deferred_objective_plan_history SET entry_json = ? WHERE id = ?').run(JSON.stringify(saved), 'a');
+    expect(createPlanHistoryStore(db).read()).toEqual({ version: 7, entries: history.entries });
+    expect((db.prepare('SELECT COUNT(*) AS n FROM deferred_objective_plan_history').get() as { n: number }).n).toBe(1);
   });
 
   // The point of the move: finalizing a run writes that run and the one the

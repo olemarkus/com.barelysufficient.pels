@@ -42,7 +42,6 @@ const makeEntry = (p: { id: string; deviceId: string; deviceName: string; outcom
     startProgressPercent: null,
     finalProgressC: p.finalC,
     finalProgressPercent: null,
-    initialEnergyNeededKWh: 4,
     outcome: p.outcome,
     metAtMs: p.outcome === 'met' ? deadlineAtMs - HOUR : null,
     usedDeadlineReserve: false,
