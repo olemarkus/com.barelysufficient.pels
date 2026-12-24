@@ -22,7 +22,7 @@ const NOW = Date.UTC(2026, 0, 14, 17);
 const exempt = { ...NO_TASK_PERMISSIONS, budgetExempt: true };
 
 function goal(
-  id: string, need: number, targetC?: number, startsAtMs = NOW,
+  id: string, need: number, targetC = 16 + need, startsAtMs = NOW,
 ): GroupedPlanningGoal {
   const user = id === 'user';
   const base = {
@@ -33,16 +33,14 @@ function goal(
   return {
     task: partialDouble<GroupedPlanningGoal['task']>({
       deviceId: 'device', priority: 1, chargingContinuity: { kind: 'off' }, continuousHeating: 'off',
-      objective: targetC === undefined
-        ? { ...base, kind: 'energy', targetEnergyKWh: need }
-        : { ...base, kind: 'temperature', targetTemperatureC: targetC },
+      objective: { ...base, kind: 'temperature', targetTemperatureC: targetC },
       higherRankedLoadAccountedFor: true, lowerRankedPowerKw: 0,
       rescuePermissions: user ? exempt : NO_TASK_PERMISSIONS,
     }),
     profileEnergy: partialDouble<GroupedPlanningGoal['profileEnergy']>({
       reasonCode: null, energyNeededKWh: need, energyExpectedKWh: need,
     }),
-    ...(targetC === undefined ? {} : { direction: 'increasing' }),
+    direction: 'increasing',
     ...(user ? { historyRunId: 'user-run' } : {}),
   };
 }
@@ -103,14 +101,14 @@ describe('fresh grouped planning', () => {
     });
   });
 
-  it('limits energy grants to their actual window, even with an earlier commitment', () => {
+  it('limits grants to their actual window, even with an earlier commitment', () => {
     const late = goal('user', 2, undefined, NOW + HOUR / 2);
     const input = portfolio([late, goal('other', 8)], 0);
     const result = allocate({
       ...input, commitment: [{ startsAtMs: NOW, endsAtMs: NOW + HOUR, plannedKWh: 8 }],
     });
     expect(result.allocation.actions).toMatchObject([
-      { startMs: NOW + HOUR / 2, plannedKWh: 2, permissions: exempt, target: { kind: 'energy' } },
+      { startMs: NOW + HOUR / 2, plannedKWh: 2, permissions: exempt, target: { kind: 'temperature', targetC: 18 } },
     ]);
     expect(result.goals).toMatchObject([
       { goalId: 'other', creditedKWh: 2, shortfallKWh: 6, actionIndices: [0] },
@@ -136,16 +134,6 @@ describe('fresh grouped planning', () => {
       { plannedKWh: 2, stepId: 'low', permissions: NO_TASK_PERMISSIONS },
     ]);
     expect(result.goals.map(({ shortfallKWh }) => shortfallKWh)).toEqual([6, 6]);
-  });
-
-  it('credits an overlapping energy span to two goals without a pre-start credit', () => {
-    const late = goal('later', 4, undefined, NOW + HOUR / 2);
-    const result = allocate(portfolio([goal('early', 8), late], 8));
-    expect(result.allocation.actions).toMatchObject([{ plannedKWh: 4 }, { plannedKWh: 4 }]);
-    expect(result.goals).toMatchObject([
-      { goalId: 'early', creditedKWh: 8, actionIndices: [0, 1] },
-      { goalId: 'later', creditedKWh: 4, actionIndices: [1] },
-    ]);
   });
 
   it('round-trips the exact bound and rejects a different sponsor, grant set or target', () => {

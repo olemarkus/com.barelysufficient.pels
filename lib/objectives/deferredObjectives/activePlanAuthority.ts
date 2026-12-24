@@ -42,7 +42,6 @@ const readTuple = (raw: unknown): readonly unknown[] => {
 const readMode = (mode: unknown) => mode === 'always' || mode === 'at_risk' ? mode : undefined;
 
 function readTarget(kind: unknown, targetC: unknown): ActionGoal['target'] | undefined {
-  if (kind === 'energy') return { kind };
   return kind === 'temperature' && isFiniteNumber(targetC) ? { kind, targetC } : undefined;
 }
 
@@ -78,7 +77,7 @@ function matchesActionGoal(
   const { sponsor, target, permissions } = action;
   if (!isUnknownRecord(target) || !isUnknownRecord(permissions)) return false;
   const covers = (goal: ActionGoal) => startMs >= goal.startsAtMs && endMs <= goal.deadlineAtMs
-    && goal.target.kind === target.kind && (goal.target.kind === 'energy' || goal.target.targetC === target.targetC);
+    && goal.target.kind === target.kind && goal.target.targetC === target.targetC;
   if (matchesPermissions(permissions, NO_TASK_PERMISSIONS)) return sponsor === undefined && goals.some(covers);
   if (typeof sponsor !== 'number' || !Number.isSafeInteger(sponsor)) return false;
   const goal = goals[sponsor];
@@ -163,8 +162,7 @@ function readGoalProjection(
   const goal = readActionGoal(goals[goalIndex]);
   if (!goal || !Array.isArray(actionIndices)) return undefined;
   const indices = actions.flatMap((action, index) => (
-    action.endMs <= goal.deadlineAtMs && (goal.target.kind === 'temperature' || action.startMs >= goal.startsAtMs)
-      ? [index] : []
+    action.endMs <= goal.deadlineAtMs ? [index] : []
   ));
   if (indices.length !== actionIndices.length || indices.some((index, i) => index !== actionIndices[i])) {
     return undefined;
