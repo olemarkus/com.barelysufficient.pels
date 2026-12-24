@@ -63,6 +63,7 @@ describe('solar surplus without a whole-home meter (SDK-boundary e2e)', () => {
 
   it.each([
     ['no meter chosen', {}],
+    ['Homey Energy as the source and no meter chosen', { power_source: 'homey_energy' }],
     ['a saved meter that no longer reports', { power_source: 'homey_energy', homey_energy_meter_device_id: 'old-meter' }],
   ])('runs the pump while production covers it and the house (%s)', async (_name, power) => {
     await startHome(power);
@@ -82,6 +83,17 @@ describe('solar surplus without a whole-home meter (SDK-boundary e2e)', () => {
     productionW = 300;
     await runMinutes(8);
     expect(isPumpOn()).toBe(false);
+  });
+
+  it('starts planning when a home without a chosen meter switches to prices only', async () => {
+    await startHome({ power_source: 'homey_energy', main_power_control_mode: { mode: 'metered', generation: 1 } });
+    productionW = 2000;
+    await runMinutes(8);
+    expect(isPumpOn()).toBe(false);
+
+    mockHomeyInstance.settings.set('main_power_control_mode', { mode: 'price_only', generation: 2 });
+    await runMinutes(8);
+    expect(isPumpOn()).toBe(true);
   });
 
   it('keeps the power the owner set aside for the house', async () => {

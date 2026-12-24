@@ -11,18 +11,24 @@ export type HomeMembershipFactoryDeps = Omit<
   'homesStore' | 'assignmentsStore' | 'getMainMeterSelection'
 > & {
   settings: SettingsPort;
+  /** Main runs on prices only, so it can do without a chosen meter. */
+  isMainPriceOnly: () => boolean;
 };
 
 /** Construct home-owned settings readers, stores, and their membership service. */
 export const createHomeMembershipService = (
   params: HomeMembershipFactoryDeps,
 ): HomeMembershipService => {
-  const { settings, ...serviceDeps } = params;
+  const { settings, isMainPriceOnly, ...serviceDeps } = params;
   const mainMeterSelection = createMainMeterSelectionReader(settings, () => Date.now());
   return new HomeMembershipService({
     ...serviceDeps,
     homesStore: createHomesStore(settings),
     assignmentsStore: createDeviceHomeAssignmentsStore(settings),
-    getMainMeterSelection: () => mainMeterSelection.read(),
+    getMainMeterSelection: () => {
+      const selection = mainMeterSelection.read();
+      return selection.state === 'unconfigured' && isMainPriceOnly()
+        ? { state: 'not_needed' } : selection;
+    },
   });
 };
