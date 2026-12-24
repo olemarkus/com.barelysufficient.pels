@@ -120,6 +120,7 @@ const reportDay = (date: string, day: ForecastDay, generation: PvGenerationHisto
 
 export class SolarForecastDiagnostics {
   private table?: JsonRowAccess<ForecastDay>;
+  private lastPrunedDate?: string;
   private running = false;
   private stopped = false;
 
@@ -147,13 +148,14 @@ export class SolarForecastDiagnostics {
   }
 
   private async capture(): Promise<void> {
-    if (!this.inputs.enabled()) return;
     const at = this.inputs.now();
     const timeZone = this.inputs.timeZone();
     const now = new Date(at);
-    if (getZonedParts(now, timeZone).hour < EVENING_START_HOUR
+    const today = getDateKeyInTimeZone(now, timeZone);
+    this.pruneExpired(today);
+    if (!this.inputs.enabled() || getZonedParts(now, timeZone).hour < EVENING_START_HOUR
       || (!this.inputs.canReadHomey() && !this.inputs.hasGenerationHistory())) return;
-    const date = shiftDateKey(getDateKeyInTimeZone(now, timeZone), 1);
+    const date = shiftDateKey(today, 1);
     const day = this.readTargetDay(date, timeZone);
     const hours = dayHours(day);
     const learned = day.learned ?? this.captureLearned(at, hours);
@@ -192,17 +194,24 @@ export class SolarForecastDiagnostics {
   private save(date: string, day: ForecastDay): void {
     this.db.transaction(() => {
       this.rows.upsert(date, day);
-      const cutoff = shiftDateKey(date, 1 - RETAINED_DAYS);
       const keys = [...this.rows.read().keys()];
-      const oldest = keys.slice(0, Math.max(0, keys.length - RETAINED_DAYS));
-      for (const key of keys) {
-        if (key < cutoff || oldest.includes(key)) this.rows.remove(key);
-      }
+      for (const key of keys.slice(0, Math.max(0, keys.length - RETAINED_DAYS))) this.rows.remove(key);
     });
   }
 
+  private pruneExpired(today: string): void {
+    if (today === this.lastPrunedDate) return;
+    const cutoff = shiftDateKey(today, 1 - RETAINED_DAYS);
+    this.db.transaction(() => {
+      for (const key of this.rows.read().keys()) {
+        if (key < cutoff) this.rows.remove(key);
+      }
+    });
+    this.lastPrunedDate = today;
+  }
+
   readDaily(fromMs: number, capturedAtMs: number): SupportReportSection | undefined {
-    if (!this.inputs.enabled()) return undefined;
+    if (this.stopped || !this.inputs.enabled()) return undefined;
     const days = [...this.rows.readAllRetained()].flatMap(([date, row]) => (
       row.kind === 'present' && row.value.endMs > fromMs && row.value.endMs <= capturedAtMs
         ? [{ date, day: row.value }] : []
