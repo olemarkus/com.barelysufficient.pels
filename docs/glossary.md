@@ -142,8 +142,8 @@ For an EV charger you only want running during booked hours, also turn on
 The electricity price for the period it covers — an hour on most sources, or
 15 minutes where your Homey Energy zone publishes quarter-hour prices. The
 **Norway** source combines spot price, grid tariff, surcharges and your chosen
-support scheme into one hourly price; the **Sweden** source prices your price area
-from the spot price, VAT and your supplier markup, with the grid tariff when you
+support scheme into one hourly price; the **Sweden** source combines your price
+area's spot price, VAT and your supplier markup, plus the grid tariff when you
 choose one; the **Homey Energy**, **Power by the Hour**
 and **Flow** sources work anywhere those prices are published, and hand over the
 price as their source states it.

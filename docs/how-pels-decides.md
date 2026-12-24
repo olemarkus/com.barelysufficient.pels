@@ -80,9 +80,9 @@ peak, PELS limits devices for the rest. See
 ## How PELS brings devices back
 
 As power frees up, PELS resumes devices in **priority order**, most important
-first. It waits between steps (60 seconds after limiting, and after a resume until the
-resumed device starts drawing power, at most 5–10 minutes) so devices don't
-rapidly flip on and off. If the day is
+first. It waits between steps so devices don't rapidly flip on and off: 60 seconds
+after limiting, and after a resume until the resumed device starts drawing
+power, for at most 5–10 minutes. If the day is
 running ahead of its daily budget, resumes wait a little longer.
 
 ## What you set vs what PELS does

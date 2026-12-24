@@ -241,8 +241,8 @@ device on again hands it straight back to normal PELS control. Devices PELS
 turned off itself still resume on their own; this only applies to an off action
 that did not come from PELS.
 
-A device that switches itself off within 30 seconds of PELS turning it on has
-refused the start, so this setting does not hold it off. PELS tries it again
+A device that switches itself off within 30 seconds of PELS turning it on did
+not take the start, so this setting does not hold it off. PELS tries it again
 after 5 minutes, then 10, then every 15 minutes, and its card says
 `device switched itself off` and `PELS tries again within 15 minutes.`
 
@@ -423,7 +423,7 @@ Changes save automatically.
 
 ## Settings > Schedules
 
-A schedule changes the mode, or creates a Smart task, at the time and on the days you choose. For a mode schedule, turn on **Have devices ready by then** to start heaters early, so they reach the new mode's higher temperature by that time. The **Getting ready for** panel on **Smart tasks** shows the plan. A Smart task schedule uses exactly the extra permissions set in the schedule. See [Smart Tasks](/smart-tasks).
+A schedule changes the mode, or creates a Smart task, at the time and on the days you choose. For a mode schedule, turn on **Have devices ready by then** to start heaters early, so they reach the new mode's higher temperature by that time. The **Getting ready for …** panel on **Smart tasks** shows the plan. A Smart task schedule uses exactly the extra permissions set in the schedule. See [Smart Tasks](/smart-tasks).
 
 ## Settings > Electricity Prices
 
