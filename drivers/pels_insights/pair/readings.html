@@ -197,18 +197,18 @@
       page.append(element('p', 'PELS Insights shows readings in Homey and lets you change PELS mode.'));
     }
     if (model.setup) page.append(element('p', model.setup, 'notice'));
-    if (model.simulation) {
-      page.append(element('p', 'PELS is in Simulation mode and does not control devices until you choose '
-        + 'Start managing in More → Apps → PELS → Settings.'));
-    } else if (model.meterStep || model.setup) {
-      page.append(element('p', 'Set up your home in More → Apps → PELS → Settings.'));
-    }
     page.append(element('p', model.repair
       ? 'Check a group to add its readings. Uncheck it to remove them.'
       : 'Choose the groups to show. Readings stay empty while their feature is off.'));
     const list = element('div', '', 'list');
     for (const group of model.groups) list.append(groupItem(group));
     page.append(list);
+    if (model.simulation) {
+      page.append(element('p', 'PELS is in Simulation mode and does not control devices until you choose '
+        + 'Start managing in More → Apps → PELS → Settings.'));
+    } else if (model.meterStep || model.setup) {
+      page.append(element('p', 'Set up your home in More → Apps → PELS → Settings.'));
+    }
     if (!model.repair) {
       page.append(element('p', 'To change readings later, open this device’s settings and choose Repair.'));
     }

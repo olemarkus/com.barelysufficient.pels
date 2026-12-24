@@ -65,6 +65,16 @@ function mainDevices(context: InsightsContext): Set<string> | undefined {
 
 type Mode = HomeOperatingMode | undefined;
 
+/** Swedish prices stay empty until the user chooses an area; the other sources have a default. */
+const needsSwedishPriceArea = (price: PriceSetupRead): boolean => (
+  price.state === 'resolved' && price.setup.source.scheme === 'sweden' && !price.setup.sweden?.priceArea
+);
+
+function pricesGroup(price: PriceSetupRead): InsightsApplicability {
+  if (price.state !== 'resolved') return unknown;
+  return needsSwedishPriceArea(price) ? optional('Choose your price area in PELS settings.') : selected;
+}
+
 /**
  * What the device still needs from setup: a meter reading in a metered home,
  * a confirmed price source in a price-only one. A home that manages no devices
@@ -82,8 +92,8 @@ function setupStep(
     if (price?.state !== 'resolved') return 'unknown';
     // Defaults supply readings, but price-only control needs a source the
     // user confirmed. A Swedish price area completes the automatic source.
-    const { source, sweden } = price.setup;
-    const configured = source.scheme === 'sweden' ? sweden?.priceArea : source.basis.kind === 'chosen';
+    const { source } = price.setup;
+    const configured = source.scheme === 'sweden' ? !needsSwedishPriceArea(price) : source.basis.kind === 'chosen';
     if (!configured) return 'no_price_source';
   }
   return 'ready';
@@ -105,9 +115,8 @@ function monthlyCapacity(read: NorwayMonthlyCapacityRead): InsightsApplicability
 }
 
 function limitsOff(market: SettingsUiHubMarketRead): InsightsApplicability {
-  if (market.state === 'resolved') {
-    if (market.country === 'NL' || market.country === 'FR') return optional('Turn on Main fuse in PELS settings.');
-    if (market.country === 'SE') return optional('The peak demand target is off in PELS.');
+  if (market.state === 'resolved' && ['NL', 'FR', 'SE'].includes(market.country)) {
+    return optional('Turn on Main fuse in PELS settings.');
   }
   return optional('Turn on a peak demand target, grid import limit or daily budget in PELS settings.');
 }
@@ -152,18 +161,30 @@ function capacityGroups(
   };
 }
 
-function solarGroup(source: InsightsSource, mode: Mode, devices: Set<string> | undefined): InsightsApplicability {
+/** PELS turns on Homey's export price by itself in some markets, so that source
+ * alone does not mean the home has solar panels. */
+function exportPriceGroup(
+  context: InsightsContext, source: InsightsSource, devices: Set<string> | undefined,
+): InsightsApplicability {
   const price = source.readExportPriceSetup();
-  if (price.state === 'resolved' && price.setup.enabled) return selected;
-  if (mode !== 'price_only') {
-    const surplus = source.readPriceOptimizationSetup();
-    if (surplus.state !== 'resolved' || !mode) return unknown;
-    const ids = surplus.setup.solarSurplusDeviceIds;
-    if (ids.length && !devices) return unknown;
-    if (ids.some((id) => devices?.has(id))) return selected;
+  if (price.state === 'unavailable') return unknown;
+  if (!price.setup.enabled) {
+    return optional('Set an export price or choose a device to use solar surplus in PELS settings.');
   }
-  return price.state === 'unavailable' ? unknown
-    : optional('Set an export price or choose a device to use solar surplus in PELS settings.');
+  if (price.setup.source !== 'homey_energy' || context.deviceReads.hasProductionCandidate()) return selected;
+  return devices ? optional('No solar panels found in Homey.') : unknown;
+}
+
+function solarGroup(
+  context: InsightsContext, source: InsightsSource, mode: Mode, devices: Set<string> | undefined,
+): InsightsApplicability {
+  const exportPrice = exportPriceGroup(context, source, devices);
+  if (exportPrice.state === 'selected' || mode === 'price_only') return exportPrice;
+  const surplus = source.readPriceOptimizationSetup();
+  if (surplus.state !== 'resolved' || !mode) return unknown;
+  const ids = surplus.setup.solarSurplusDeviceIds;
+  if (ids.length && !devices) return unknown;
+  return ids.some((id) => devices?.has(id)) ? selected : exportPrice;
 }
 
 export function readInsightsConfiguration(
@@ -177,8 +198,8 @@ export function readInsightsConfiguration(
     groups: {
       modeDevices: selected,
       power: whenEnabled(mode && mode === 'metered', priceOnly),
-      prices: price.state === 'resolved' ? selected : unknown,
-      solar: solarGroup(source, mode, devices),
+      prices: pricesGroup(price),
+      solar: solarGroup(context, source, mode, devices),
       ...capacityGroups(context, source, mode, market),
     },
   };

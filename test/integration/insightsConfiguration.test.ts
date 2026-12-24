@@ -13,6 +13,9 @@ import {
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import type { CapacityTariffStatus } from '../../packages/contracts/src/capacityTariff';
 import type { NorwayMonthlyCapacityRead } from '../../packages/contracts/src/norwayMonthlyCapacity';
+import type {
+  PriceSetup, PriceSetupRead, SwedenPriceArea, SwedenPriceSetup,
+} from '../../packages/contracts/src/settingsUi/prices';
 import { createHomeyMock } from '../helpers/appContextTestHelpers';
 import { partialDouble } from '../helpers/partialDouble';
 
@@ -27,6 +30,7 @@ function home() {
   };
   const managed = new Set(['load']);
   const devices = ['load', 'area', 'panel', 'battery'];
+  const solarPanels = { present: true };
   const context: Context = {
     homey,
     getCapacityScalars: () => scalars,
@@ -34,7 +38,9 @@ function home() {
       hasAcceptedScalars: () => true,
       tariffStatus: () => ({ kind: 'none' }),
     }),
-    deviceReads: partialDouble<AppContext['deviceReads']>({ deviceIds: () => devices }),
+    deviceReads: partialDouble<AppContext['deviceReads']>({
+      deviceIds: () => devices, hasProductionCandidate: () => solarPanels.present,
+    }),
     deviceManager: partialDouble<NonNullable<AppContext['deviceManager']>>({
       readHomeBatteryDevices: () => ({ status: 'resolved', deviceIds: new Set(['battery']) }),
       isSolarDevice: (id) => id === 'panel',
@@ -59,7 +65,7 @@ function home() {
   };
   const read = (country = 'NO') => readInsightsConfiguration(context, source, { state: 'resolved', country });
   const setup = () => readInsightsSetup(context, source);
-  return { context, source, scalars, managed, read, setup };
+  return { context, source, scalars, managed, solarPanels, read, setup };
 }
 
 describe('Insights configuration for Main', () => {
@@ -116,6 +122,23 @@ describe('Insights configuration for Main', () => {
     expect(read()).toMatchObject({ setup: 'unknown', groups: { prices: { state: 'unknown' } } });
   });
 
+  it('selects Swedish prices once the home has a price area', () => {
+    const { source, read } = home();
+    const swedish = (priceArea: SwedenPriceArea | null) => partialDouble<PriceSetupRead>({
+      state: 'resolved',
+      setup: partialDouble<PriceSetup>({
+        source: { scheme: 'sweden', basis: { kind: 'hub_location', country: 'SE' } },
+        sweden: partialDouble<SwedenPriceSetup>({ priceArea }),
+      }),
+    });
+    source.readPriceSetup = () => swedish(null);
+    expect(read('SE').groups.prices).toEqual({
+      state: 'optional', reason: 'Choose your price area in PELS settings.',
+    });
+    source.readPriceSetup = () => swedish('SE3');
+    expect(read('SE').groups.prices.state).toBe('selected');
+  });
+
   it('keeps unread settings unknown and still offers confirmed groups', () => {
     const { context, read } = home();
     context.capacitySettingsStore.hasAcceptedScalars = () => false;
@@ -128,7 +151,7 @@ describe('Insights configuration for Main', () => {
     expect(read()).toMatchObject({ setup: 'unknown', groups: { power: { state: 'unknown' } } });
   });
 
-  it.each(['NL', 'FR'])('names Main fuse in %s and accepts the effective grid ceiling alone', (country) => {
+  it.each(['NL', 'FR', 'SE'])('names Main fuse in %s and accepts the effective grid ceiling alone', (country) => {
     const { context, scalars, read } = home();
     const { settings } = context.homey;
     let installed = scalars;
@@ -180,7 +203,6 @@ describe('Insights configuration for Main', () => {
     expect(read('DE').groups.monthPeak.state).toBe('selected');
     scalars.capacityEnabled = false;
     expect(read('BE').groups.monthPeak.state).toBe('hidden');
-    expect(read('SE').groups.limits).toMatchObject({ reason: expect.stringContaining('peak demand target') });
     context.capacitySettingsStore.tariffStatus = () => partialDouble<CapacityTariffStatus>({ kind: 'available' });
     expect(read('SE').groups.peakHours.state).toBe('optional');
     context.capacitySettingsStore.tariffStatus = () => partialDouble<CapacityTariffStatus>({ kind: 'peakHours' });
@@ -188,7 +210,7 @@ describe('Insights configuration for Main', () => {
   });
 
   it('includes solar for a managed Main surplus user or an export price alone', () => {
-    const { source, read } = home();
+    const { source, solarPanels, read } = home();
     const ids = ['area'];
     source.readPriceOptimizationSetup = () => ({
       state: 'resolved', setup: { enabled: true, configuredDeviceIds: ids, solarSurplusDeviceIds: ids },
@@ -202,5 +224,15 @@ describe('Insights configuration for Main', () => {
       state: 'resolved', setup: { enabled: true, source: 'homey_energy', terms: null },
     });
     expect(read('NL').groups.solar.state).toBe('selected');
+    // Homey's export price is on by default in some markets, with or without panels.
+    source.readPriceOptimizationSetup = () => ({
+      state: 'resolved', setup: { enabled: false, configuredDeviceIds: [], solarSurplusDeviceIds: [] },
+    });
+    solarPanels.present = false;
+    expect(read('NL').groups.solar).toEqual({ state: 'optional', reason: 'No solar panels found in Homey.' });
+    source.readExportPriceSetup = () => ({
+      state: 'resolved', setup: { enabled: true, source: 'manual', spotFactorPercent: 100, fixedInclVat: 0 },
+    });
+    expect(read().groups.solar.state).toBe('selected');
   });
 });
