@@ -417,14 +417,12 @@ export async function fetchLivePowerReport(params: {
  * meter-selection reader resolves against, so the picker offers exactly what a
  * selection can read (no capability/class proxy over the device list).
  * Rejects rather than resolving empty when there is no answer to give: an
- * uninitialised client, a malformed payload, a failed read, or a report
- * listing no items at all, which is what Homey Energy serves while it warms up
- * after a reboot (`resolveSoleCumulativeMeter` reads it as "not yet" too).
+ * uninitialised client, a malformed payload or a failed read. A report listing
+ * no items is passed on: only the device inventory can tell a home without a
+ * meter from Homey Energy warming up after a reboot (`readHomeyEnergyMeters`).
  */
 export async function fetchLiveMeterItems(): Promise<LiveMeterItem[]> {
   const report = asLiveEnergyReport(await getEnergyLiveReport());
   if (report === null) throw new Error('Homey Energy live report unavailable');
-  const items = extractLiveMeterItems(report);
-  if (items.length === 0) throw new Error('Homey Energy live report lists no devices yet');
-  return items;
+  return extractLiveMeterItems(report);
 }

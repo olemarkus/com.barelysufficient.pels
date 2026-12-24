@@ -5,6 +5,7 @@ import { getHomeyEnergyMetersFromApp } from '../../setup/appDebugHelpers';
 import { readAssignedAreaMeters, savePowerSourceSelection } from '../../setup/homeMeterOwnership';
 import { readMainMeterSelection } from '../../setup/mainMeterSettings';
 import { readPowerSourceChoice } from '../../setup/powerSourceChoice';
+import type { PowerSourceSettingsPort } from '../../setup/powerSourceEvidence';
 import { createHubMarketRead } from '../../setup/appInit/hubMarketRead';
 import { asUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import type { HomeyEnergyMeterEntry } from '../../packages/contracts/src/settingsUi/power';
@@ -33,8 +34,9 @@ function meterState(homey: Hub) {
 /**
  * Whether pairing should offer the meter step: only while the home has no power
  * source of its own yet. An unreadable setting offers it, and the step says why.
+ * Such a home may never have a meter, so it is not waiting for a reading either.
  */
-export function needsMeterStep(homey: Hub): boolean {
+export function needsMeterStep(homey: { readonly settings: PowerSourceSettingsPort }): boolean {
   if (readHomeOperatingMode(homey.settings)?.mode === 'price_only') return false;
   const source = readPowerSourceChoice(homey.settings);
   if (source.state !== 'chosen') return true;

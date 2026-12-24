@@ -29,7 +29,7 @@ beforeEach(() => {
   vi.resetModules();
   document.body.innerHTML = `
     <div id="device-card-list"></div>
-    <div id="empty-state"></div>
+    <div id="empty-state"></div><p id="no-homey-devices" hidden></p><div id="missing-device-card"></div>
     <md-outlined-button id="refresh-button"></md-outlined-button>
   `;
 });

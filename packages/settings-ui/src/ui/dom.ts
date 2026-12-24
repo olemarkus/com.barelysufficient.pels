@@ -49,6 +49,8 @@ export type MdTabListEntry = {
 export const toastEl = qs('#toast');
 export const deviceCardList = document.querySelector<HTMLElement>('#device-card-list');
 export const emptyState = qs('#empty-state');
+export const noHomeyDevices = qs('#no-homey-devices');
+export const missingDeviceCard = qs('#missing-device-card');
 export const refreshButton = document.querySelector('#refresh-button') as MdButtonElement;
 export const powerList = qs('#power-list');
 export const powerEmpty = qs('#power-empty');
@@ -145,6 +147,13 @@ export const settingsCapacityFollowMonthPeakInput = document.querySelector<MdSwi
 export const settingsCapacityMarginAlert = document.querySelector<HTMLElement>(
   '#settings-capacity-margin-alert',
 );
+/**
+ * The select's placeholder while no source has been chosen (`index.html`).
+ * Unset runs as Flow, but showing "Flow card" there made the choice look made,
+ * and picking the option already on screen fired no change, so Flow could not
+ * be saved. A persisted source paints over it; it is never posted.
+ */
+export const POWER_SOURCE_NOT_SET_VALUE = '__pels_power_source_unset__';
 export const settingsPowerSourceSelect = document.querySelector<MdFilledSelectElement>(
   '#settings-power-source',
 );

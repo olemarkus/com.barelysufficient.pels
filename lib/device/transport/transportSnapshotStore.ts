@@ -5,6 +5,7 @@
  */
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { HomeyDeviceLike } from '../../utils/types';
+import { isPelsInsightsDevice } from '../pelsInsightsDevice';
 import { getDeviceId } from './managerHelpers';
 import { NativeSteppedLoadCommandAdapters } from '../managerNativeSteppedCommand';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
@@ -206,6 +207,11 @@ export class TransportSnapshotStore {
    */
   getHomeyDeviceIds(): ReadonlySet<string> {
     return this.homeyDeviceIds ?? new Set();
+  }
+
+  /** Whether Homey's last full list holds nothing but PELS Insights. */
+  listsNoDevices(): boolean {
+    return this.latestRawDevices.every(isPelsInsightsDevice);
   }
 
   getDeviceMembership(deviceId: string): 'unknown' | 'present' | 'removed' {

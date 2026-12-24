@@ -7,7 +7,9 @@ import {
   type PowerReadingsFact,
 } from '../../../shared-domain/src/powerReadingsBanner.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
-import { staleDataBanner, staleDataBannerAction, staleDataBannerText } from './dom.ts';
+import {
+  POWER_SOURCE_NOT_SET_VALUE, settingsPowerSourceSelect, staleDataBanner, staleDataBannerAction, staleDataBannerText,
+} from './dom.ts';
 import { getChosenWholeHomeMeterName, hasChosenWholeHomeMeter } from './homeyEnergyMeter.ts';
 import { getHomeScope, getShownPanelHomeId, subscribeToHomeScope } from './homeScope.ts';
 import { getSilentMeterPass } from './planMeasurementSignal.ts';
@@ -63,13 +65,25 @@ const resolveMainBanner = ({ readings, source }: MainBannerRead): PowerReadingsB
   })
 );
 
+/**
+ * A meter is optional. Until the owner chooses a meter or a Flow, a home that
+ * never had a reading is not missing one; setup is where it can add one.
+ */
+const hasNoMeterYet = ({ readings, source }: MainBannerRead): boolean => (
+  readings.state === 'never' && (source === 'homey_energy'
+    ? !hasChosenWholeHomeMeter() : settingsPowerSourceSelect?.value === POWER_SOURCE_NOT_SET_VALUE)
+);
+
+const isMainBannerStoodDown = (read: MainBannerRead): boolean => (
+  isMainPriceOnly() || hasNoMeterYet(read)
+    || (read.readings.state === 'never' && currentSetupJourney() === 'intent')
+    || isNoReadingsCarriedBySetupPath(read.knownSingleHome)
+);
+
 const paintSelectedBanner = (): void => {
   const homeId = getShownPanelHomeId();
   if (homeId === MAIN_HOME_ID) {
-    const askingBeforeMeterSetup = mainRead?.readings.state === 'never' && currentSetupJourney() === 'intent';
-    const content = mainRead && !isMainPriceOnly() && !askingBeforeMeterSetup
-      && !isNoReadingsCarriedBySetupPath(mainRead.knownSingleHome)
-      ? resolveMainBanner(mainRead) : null;
+    const content = mainRead && !isMainBannerStoodDown(mainRead) ? resolveMainBanner(mainRead) : null;
     const useMeterPicker = mainRead?.readings.state === 'received' && mainRead.source === 'homey_energy';
     const anchor = useMeterPicker ? '#settings-homey-energy-meter' : '#settings-power-source';
     paintBanner(content, { target: 'limits', anchor });

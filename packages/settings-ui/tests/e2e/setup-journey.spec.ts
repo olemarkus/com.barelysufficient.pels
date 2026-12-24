@@ -347,6 +347,29 @@ test('a home with only prices can set up heating and review it without a meter',
 
 });
 
+test('a home battery PELS manages by itself does not hide the start with prices', async ({ page }) => {
+  await seedHeatPumpAndCharger(page, false, false, false, true);
+  await page.addInitScript(() => {
+    const { settings } = (window as unknown as { __PELS_HOMEY_STUB__: { settings: Record<string, unknown> } }).__PELS_HOMEY_STUB__;
+    const devices = settings.target_devices_snapshot as Record<string, unknown>[];
+    devices.push({ ...devices[0], id: 'setup-battery', name: 'Home battery', deviceClass: 'battery',
+      deviceType: 'onoff', isBatteryOrSolar: true, batteryControl: 'drivable', targets: [], capabilities: ['measure_battery'] });
+    settings.managed_devices = { 'setup-battery': true };
+  });
+  await page.goto('/');
+  await expect(page.locator('#overview-setup-path')).not.toContainText('Review price-only setup');
+  await page.getByRole('button', { name: 'Start with electricity prices' }).click();
+  await page.getByRole('button', { name: 'Heat in the cheapest hours', exact: true }).click();
+  await expect(page).toHaveURL(/setup=devices/);
+  expect(await stored(page, 'main_power_control_mode')).toEqual({ mode: 'price_only', generation: 1 });
+  const next = page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true });
+  await expect(next).toBeDisabled();
+  await page.getByRole('switch', { name: 'Manage Heat pump', exact: true }).click();
+  await next.click();
+  await expect(page).toHaveURL(/setup=goals/);
+  await expect(page.locator('#devices-panel')).toContainText('Price-based control');
+});
+
 test('a new Swedish home without a meter or grid tariff sets up spot prices and reaches the review', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await seedHeatPumpAndCharger(page, false, false, false, true);
@@ -871,6 +894,31 @@ test('missing readings offer Fluvius help without exposing unrelated limit setti
   await page.getByRole('tab', { name: 'Settings', exact: true }).click();
   await page.locator('.settings-nav-card[data-settings-target="limits"]').click();
   await expect(page.locator('#settings-limits-form')).toBeVisible();
+});
+
+test('a Homey without devices says so instead of offering support or warning about the meter', async ({ page }) => {
+  await seed(page, 'NL', false, false);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __PELS_HOMEY_STUB__: {
+      settings: Record<string, unknown>; apiHandlers: Record<string, () => unknown>;
+    } };
+    Object.assign(w.__PELS_HOMEY_STUB__.settings, {
+      target_devices_snapshot: [], power_tracker_state: null, pels_status: null,
+    });
+    w.__PELS_HOMEY_STUB__.apiHandlers['GET /ui_devices'] = () => ({
+      devices: [], homeyHasNoDevices: true, chargerPhasePresets: { state: 'resolved', presets: {} },
+    });
+  });
+  for (const url of ['/?page=settings/devices', '/?page=settings/devices&setup=devices', '/?page=settings/devices&setup=goals']) {
+    await page.goto(url);
+    await expect(page.locator('#no-homey-devices')).toHaveText(
+      'Homey has no devices yet. Add devices in Homey, and they show up here.',
+    );
+    await expect(page.locator('#missing-device-card')).toBeHidden();
+    await expect(page.locator('#empty-state')).toBeHidden();
+    await expect(page.locator('#device-card-list')).toBeEmpty();
+    await expect(page.locator('#stale-data-banner')).toBeHidden();
+  }
 });
 
 test('unavailable home membership offers a retry instead of claiming there are no suitable devices', async ({ page }) => {

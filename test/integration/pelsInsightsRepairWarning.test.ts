@@ -58,6 +58,7 @@ describe('Insights Repair suggestions', () => {
   it('keeps setup ahead of suggestions and replaces the meter failure after a successful save', async () => {
     const { device, groups, warning, readInsightsSetup } = fixture();
     groups.power = selected;
+    device.homey.settings.set(POWER_SOURCE, 'flow');
     readInsightsSetup.mockReturnValue('no_price_source');
     await warning.start();
     expect(device.warning).toContain('Choose a price source');

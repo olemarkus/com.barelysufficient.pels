@@ -589,11 +589,9 @@ describe('fetchLiveMeterItems', () => {
     ]);
   });
 
-  // No answer must never pass for a meter-less home: the pickers trust an
-  // empty list and tell the owner to add a meter.
-  it('rejects a report listing no items, which is Homey Energy warming up', async () => {
+  it('passes on a report listing no items, which the meter picker judges by the device list', async () => {
     vi.spyOn(homeyApi, 'getEnergyLiveReport').mockResolvedValue({ items: [] });
-    await expect(fetchLiveMeterItems()).rejects.toThrow('lists no devices yet');
+    await expect(fetchLiveMeterItems()).resolves.toEqual([]);
   });
 
   it('rejects when the REST client is not initialized', async () => {
@@ -672,6 +670,7 @@ describe('hasWarmSnapshot — proof that the SDK listed devices', () => {
     }
     expect(rawDevices).toHaveBeenCalled();
     expect(transport.hasInventoryAnswer()).toBe(false);
+    expect(transport.homeyHasNoDevices()).toBe(false);
     expect(transport.readChargerPhasePresets()).toEqual({ state: 'unavailable' });
     expect(transport.readCarAssociationCandidates()).toEqual({ state: 'unavailable' });
 
@@ -683,6 +682,19 @@ describe('hasWarmSnapshot — proof that the SDK listed devices', () => {
     expect(transport.readCarAssociationCandidates()).toEqual({ state: 'resolved', cars: [] });
     // An empty list still proves nothing to the silent-meter escalation.
     expect(transport.hasWarmSnapshot()).toBe(false);
+    expect(transport.homeyHasNoDevices()).toBe(true);
+
+    // PELS's own device does not make a home's Homey any less empty.
+    const insights = {
+      id: 'insights', name: 'PELS Insights', class: 'sensor', available: true, capabilities: ['pels_mode'], capabilitiesObj: {},
+      driverId: 'homey:app:com.barelysufficient.pels:pels_insights', ownerUri: 'homey:app:com.barelysufficient.pels',
+    };
+    rawDevices.mockResolvedValue([insights]);
+    await transport.refreshSnapshot({ meterDeviceIds: [] });
+    expect(transport.homeyHasNoDevices()).toBe(true);
+    rawDevices.mockResolvedValue([insights, { ...insights, id: 'lamp', name: 'Lamp', class: 'light', driverId: 'homey:app:lamp:lamp' }]);
+    await transport.refreshSnapshot({ meterDeviceIds: [] });
+    expect(transport.homeyHasNoDevices()).toBe(false);
   });
 
   it('keeps no Homey Energy reading for a relay whose settings now describe no draw', async () => {

@@ -227,12 +227,26 @@ describe('appDebugHelpers', () => {
     await expect(getHomeyEnergyMetersFromApp(app as never)).resolves.toEqual([]);
   });
 
-  it('rejects without reading the device list while the report lists nothing yet', async () => {
-    const readDeviceInventory = vi.fn().mockResolvedValue([]);
+  it.each([
+    ['a metering plug', { capabilities: ['onoff', 'measure_power'] }],
+    ['a home total', { energyObj: { cumulative: true } }],
+  ])('rejects an empty report while the home has %s, since Homey Energy is not ready', async (_name, fields) => {
     setRestClient({ get: vi.fn().mockResolvedValue({ items: [] }), put: vi.fn() });
-    const app = { deviceManager: { readDeviceInventory }, error: vi.fn() };
+    const app = { deviceManager: buildDeviceManager({
+      devices: [{ ...HOMEY_DEVICE_FIELDS, id: 'meter', name: 'Meter', class: 'sensor', ...fields } as HomeyDeviceLike],
+    }) };
     await expect(getHomeyEnergyMetersFromApp(app as never)).rejects.toThrow('lists no devices yet');
-    expect(readDeviceInventory).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no devices', []],
+    ['only PELS Insights', [{ ...HOMEY_DEVICE_FIELDS, id: 'insights', name: 'PELS Insights', class: 'sensor',
+      driverId: 'homey:app:com.barelysufficient.pels:pels_insights', capabilities: ['measure_power.pels'] }]],
+    ['no device that measures', [{ ...HOMEY_DEVICE_FIELDS, id: 'lamp', name: 'Lamp', class: 'light' }]],
+  ])('finds no meter in a home with %s', async (_name, devices) => {
+    setRestClient({ get: vi.fn().mockResolvedValue({ items: [] }), put: vi.fn() });
+    const app = { deviceManager: buildDeviceManager({ devices: devices as HomeyDeviceLike[] }) };
+    await expect(getHomeyEnergyMetersFromApp(app as never)).resolves.toEqual([]);
   });
 
   it('rejects when the device list comes back empty, since no device item can be classed', async () => {

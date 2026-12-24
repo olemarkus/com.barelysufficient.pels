@@ -4,13 +4,15 @@ import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
 import type { PelsStatus } from '../../lib/plan/pelsStatus';
 import { CurrentPriceLevels } from '../../lib/price/currentPriceLevels';
 import { PriceLevel } from '../../lib/price/priceLevels';
-import { MAIN_HOME_ID, PRICE_SCHEME } from '../../lib/utils/settingsKeys';
+import { MAIN_HOME_ID, POWER_SOURCE, PRICE_SCHEME } from '../../lib/utils/settingsKeys';
 import { partialDouble } from '../helpers/partialDouble';
 import { loadPelsInsightsDeviceClass } from '../helpers/pelsInsightsDeviceHarness';
 
 async function create(initial: InsightsSetup) {
   const Device = await loadPelsInsightsDeviceClass();
   const device = new Device();
+  // Only a home that chose where its readings come from waits for one.
+  device.homey.settings.set(POWER_SOURCE, 'flow');
   const planStatuses = createPlanStatusRegistry();
   const readInsightsSetup = vi.fn<() => InsightsSetup>().mockReturnValue(initial);
   device.homey.app = { planStatuses, readInsightsSetup, readInsightsConfiguration: vi.fn() };
@@ -49,6 +51,20 @@ describe('Insights setup warning', () => {
     readInsightsSetup.mockClear();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(readInsightsSetup).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for a reading in a home without a meter until a source is chosen', async () => {
+    const { device } = await create('no_meter_reading');
+    device.homey.settings.set(POWER_SOURCE, null);
+    await device.onInit();
+    expect(device.warning).toBeNull();
+    device.homey.settings.set(POWER_SOURCE, 'homey_energy');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(device.warning).toBeNull();
+    device.homey.settings.set(POWER_SOURCE, 'flow');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(device.warning).toContain('first power reading');
+    await device.onUninit();
   });
 
   it('clears its recheck timer and settings listener on uninit', async () => {

@@ -158,7 +158,7 @@ describe('savePowerSourceSetting', () => {
       persistedSource: undefined,
       saveResult: async () => ({ ok: true }),
     });
-    select.value = capacity.POWER_SOURCE_NOT_SET_VALUE;
+    select.value = '__pels_power_source_unset__';
 
     await capacity.savePowerSourceSetting();
 

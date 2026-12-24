@@ -1,4 +1,4 @@
-import { settingsPowerSourceSelect } from './dom.ts';
+import { POWER_SOURCE_NOT_SET_VALUE, settingsPowerSourceSelect } from './dom.ts';
 import {
   applySettingsPatch,
   callApi,
@@ -36,13 +36,6 @@ import { ERROR_DURATION_MS, showToast, showToastError } from './toast.ts';
 // source (same discipline as the Whole-home meter picker).
 let powerSourceWriteInFlight = false;
 
-/**
- * The select's placeholder while no source has been chosen (`index.html`).
- * Unset runs as Flow, but showing "Flow card" there made the choice look made,
- * and picking the option already on screen fired no change, so Flow could not
- * be saved. A persisted source paints over it; it is never posted.
- */
-export const POWER_SOURCE_NOT_SET_VALUE = '__pels_power_source_unset__';
 
 const rollbackPowerSourceSelect = (source: PowerSource): void => {
   if (settingsPowerSourceSelect) settingsPowerSourceSelect.value = source;
