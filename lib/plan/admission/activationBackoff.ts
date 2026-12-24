@@ -4,7 +4,10 @@ import type {
   ActivationPenalty,
   PlanEngineState,
 } from '../planState';
-import type { DeviceDiagnosticsBackoffTransition } from '../../ports/deviceDiagnosticsRecorder';
+import {
+  ACTIVATION_BACKOFF_MAX_LEVEL,
+  type DeviceDiagnosticsBackoffTransition,
+} from '../../ports/deviceDiagnosticsRecorder';
 import { isActivelyDrawing } from '../../observer/observedPower';
 import { OVERSHOOT_RESTORE_ATTRIBUTION_WINDOW_MS } from '../planConstants';
 import {
@@ -43,7 +46,6 @@ export const ACTIVATION_ATTEMPT_ATTRIBUTION_WINDOW_MS = OVERSHOOT_RESTORE_ATTRIB
 export const ACTIVATION_INACTIVE_MIN_ELAPSED_MS = 60 * 1000;
 export const ACTIVATION_SETBACK_RESTORE_BLOCK_MS = 5 * 60 * 1000;
 export const ACTIVATION_BACKOFF_CLEAR_WINDOW_MS = ACTIVATION_SETBACK_RESTORE_BLOCK_MS;
-export const ACTIVATION_BACKOFF_MAX_LEVEL = 4;
 
 /**
  * What the activation in/active reads read off a device. Every device that

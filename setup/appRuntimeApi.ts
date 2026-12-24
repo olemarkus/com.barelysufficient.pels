@@ -36,7 +36,7 @@ import {
   requirePlanService,
   requirePriceCoordinator,
 } from './appInit/contextGuards';
-import { buildPeriodicStatusLogFields } from '../lib/diagnostics/periodicStatus';
+import { buildPeriodicStatusLogFields } from '../lib/plan/periodicStatus';
 import type { BackgroundTasksController } from './backgroundTasksController';
 import type { BuiltInControlFlowConflicts } from '../lib/device/builtInControlFlowConflicts';
 import type { AppPowerTracker } from './appPowerTracker';

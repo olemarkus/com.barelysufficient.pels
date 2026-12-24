@@ -265,7 +265,7 @@ non-optional, and each site below is handed a producer-resolved `capacityPaceKw`
 | Site | What it receives today |
 |---|---|
 | `lib/executor/shortfallExecutor.ts` | `capacityPaceKw` (`getCapacityPaceKw`) |
-| `lib/diagnostics/periodicStatus.ts` | `capacityPaceKw` (`capacityPaceKw` param) |
+| `lib/plan/periodicStatus.ts` | `capacityPaceKw` (`capacityPaceKw` param) |
 | `lib/plan/rebuildScheduler/throttle.ts` | `capacityPaceKw` (`AdmittedPowerReading.capacityPaceKw`) |
 | `flowCards/headroomAndEvSocCards.ts` | `capacityPaceKw` (`deps.getCapacityPaceKw`) |
 
@@ -317,7 +317,7 @@ renders ("safe pace starts each period at") rather than restating the helper's n
 **One concept, two names — resolved.** `resolveCapacitySoftLimitKw` was an alias of
 `resolveUsableCapacityKw` that returned `hourlyAllowanceKWh` while its name promised
 `capacityPaceKw`. It is deleted; `resolveUsableCapacityKw` is the only name for the
-quantity, and the mismatch it enabled — `lib/diagnostics/periodicStatus.ts` filing
+quantity, and the mismatch it enabled — `lib/plan/periodicStatus.ts` filing
 `capacityPaceKw` under `softLimitKw` — is renamed away with the overload leg above.
 
 **No name at all — resolved.** `budgetPaceKw` used to be an unnamed intermediate

@@ -7,7 +7,7 @@ const repositoryRoot = process.cwd();
 const guardPath = path.join(repositoryRoot, 'scripts/check-plan-objectives-edge.mjs');
 const fixtureDirectories: string[] = [];
 
-type GuardScope = 'plan' | 'ports' | 'widgets';
+type GuardScope = 'plan' | 'ports' | 'widgets' | 'diagnostics';
 
 // Every fixture sits directly under lib/, outside each directory the real guard scans; a
 // relative specifier from it reaches the real layer directories whatever scope it exercises.
@@ -116,6 +116,21 @@ describe('planner peer source guard', () => {
     const stderr = guardFailure(rejected, 'ports');
     expect(stderr).toContain('deviceType.ts');
     expect(stderr).toContain('planType.ts');
+  });
+
+  it('lets diagnostics import only the plan output from the planner', () => {
+    const fixture = createFixture({
+      'report.ts': "import type { DevicePlan } from '../plan/planTypes.js';\nimport { isTemperaturePlanDevice } from '../plan/planTemperatureDevice.js';\nimport type { Recorder } from '../ports/deviceDiagnosticsRecorder.js';\nvoid isTemperaturePlanDevice;\nexport type { DevicePlan, Recorder };\n",
+    });
+    expect(runGuard(fixture, 'diagnostics')).toContain('arch:grep OK');
+
+    const rejected = createFixture({
+      'ruleValue.ts': "import { resolveShortfallThresholdKw } from '../plan/planBudget.js';\nvoid resolveShortfallThresholdKw;\n",
+      'ruleType.ts': "import type { PlanContext } from '../plan/planContext.js';\nexport type { PlanContext };\n",
+    });
+    const stderr = guardFailure(rejected, 'diagnostics');
+    expect(stderr).toContain('ruleValue.ts');
+    expect(stderr).toContain('ruleType.ts');
   });
 
   it('rejects widget imports of setup modules', () => {

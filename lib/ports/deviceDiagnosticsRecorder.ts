@@ -12,6 +12,9 @@ import type { StarvationTarget, StarvationUnmeasuredReason } from '../../package
  * implements it; diagnostics never feed planner choices.
  */
 
+/** Activation penalty levels run from 0 to this cap; the planner never reports a higher one. */
+export const ACTIVATION_BACKOFF_MAX_LEVEL = 4;
+
 export type DeviceDiagnosticsBlockCause = 'not_blocked' | 'headroom' | 'cooldown_backoff';
 export type DeviceDiagnosticsStarvationSuppressionState = 'counting' | 'paused' | 'none';
 

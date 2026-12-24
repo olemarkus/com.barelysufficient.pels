@@ -206,6 +206,7 @@ device → {flowApi, planContract, phaseFootprint}
 device → actuator   (type-only: command and outcome types)
 objectives → {power, home}   (home is a pure leaf; smart-task Main-home scope reads the membership port)
 diagnostics → {plan, power, home, device, objectives, observer, price, flowApi}
+diagnostics → plan only planTypes and planTemperatureDevice, the finished plan it reports on  (arch:grep, value and type)
 planInput → {plan, observer, device, executor, objectives, home, battery, phaseFootprint, planContract}
 loadForecast ↛ any peer   (no-loadForecast-to-peer: it reads peers through lib/ports, wired in setup)
 schedules → {objectives, overrides}   (never planner, device control or setup: no-schedules-to-control-or-wiring)
