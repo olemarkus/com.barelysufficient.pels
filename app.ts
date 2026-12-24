@@ -259,8 +259,11 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   public readonly surplusPool = AppPowerTracker.createSurplusPoolReachability(
     this.homey.settings,
     () => this.canContributeCurtailmentSurplus?.() === true,
-    () => this.deviceReads.hasProductionCandidate(),
-    freshGenerationReader(this.observedHomePower),
+    {
+      hasProductionDevice: () => this.deviceReads.hasProductionCandidate(),
+      readGenerationW: freshGenerationReader(this.observedHomePower),
+      readCoordinates: () => this.deviceManager?.chargingCurrentControl.homeCoordinates(),
+    },
   );
   public lastKnownPowerKw: LearnedPeaksByDeviceId = {};
   public expectedPowerKwOverrides: DeviceExpectedPowerOverrides = {};

@@ -10,7 +10,7 @@ import {
 } from '../lib/power/homeTrackerPersistence';
 import { createTrackerStore, type TrackerStore } from '../lib/power/trackerStore';
 import { readHomeOperatingMode } from '../lib/app/mainControlMode';
-import { SurplusPoolReachability } from '../lib/power/surplusPoolReachable';
+import { SurplusPoolReachability, type MeterlessSurplusRead } from '../lib/power/surplusPoolReachable';
 import { DeviceHourlyEnergyHistory } from '../lib/power/deviceHourlyEnergy';
 import type { SettingsPort } from '../lib/ports/homeyRuntime';
 import { MAIN_HOME_ID } from '../lib/utils/settingsKeys';
@@ -102,11 +102,10 @@ export class AppPowerTracker {
   static createSurplusPoolReachability(
     settings: SettingsPort,
     canContributeCurtailment: () => boolean,
-    hasProductionDevice: () => boolean,
-    readGenerationW: (nowMs: number) => number | undefined,
+    meterless: Omit<MeterlessSurplusRead, 'isPriceOnly'>,
   ): SurplusPoolReachability {
     return new SurplusPoolReachability(settings, canContributeCurtailment, {
-      isPriceOnly: () => readHomeOperatingMode(settings)?.mode === 'price_only', hasProductionDevice, readGenerationW,
+      ...meterless, isPriceOnly: () => readHomeOperatingMode(settings)?.mode === 'price_only',
     });
   }
 

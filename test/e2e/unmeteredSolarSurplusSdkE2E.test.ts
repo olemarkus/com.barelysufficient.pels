@@ -96,6 +96,31 @@ describe('solar surplus without a whole-home meter (SDK-boundary e2e)', () => {
     expect(isPumpOn()).toBe(true);
   });
 
+  it('switches the pump off after sunset when the inverter still reports production', async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 24, 13, 20));
+    mockHomeyInstance.location._latitude = 59.91;
+    mockHomeyInstance.location._longitude = 10.75;
+    await startHome();
+    productionW = 3000;
+    await runMinutes(10);
+    expect(isPumpOn()).toBe(true);
+
+    // The sun sets at about 14:14 UTC; the figure stays at 3,000 W.
+    await runMinutes(65);
+    expect(isPumpOn()).toBe(false);
+  });
+
+  it('switches the pump off when the panels are removed from Homey', async () => {
+    await startHome();
+    productionW = 2500;
+    await runMinutes(8);
+    expect(isPumpOn()).toBe(true);
+
+    setMockDrivers({ devices: new MockDriver('devices', [pump]) });
+    await runMinutes(90);
+    expect(isPumpOn()).toBe(false);
+  });
+
   it('keeps the power the owner set aside for the house', async () => {
     await startHome({ solar_house_reserve_w: 1500 });
     productionW = 2000;

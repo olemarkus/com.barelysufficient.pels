@@ -84,7 +84,7 @@ export const CAPACITY_ONLY_SCOPE_POLICY = {
   getPriceOptimizationEnabled: () => false,
   getCurrentHourPriceLevel: () => PriceLevel.UNKNOWN,
   getInferredSurplusKw: () => 0,
-  getNetBeforeDevicesKw: () => 0,
+  getNetBeforeDevicesKw: () => null,
   getStorageDischargeObservations: () => new Map(),
   getPriceOptimizationSettings: () => ({}),
   decorateDeferredObjectives: decorateWithoutDeferredObjectives,

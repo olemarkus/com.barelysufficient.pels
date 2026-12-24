@@ -7,7 +7,7 @@ import { isFiniteNumber } from '../numberGuards';
  * PELS estimates how much solar its devices may take.
  *
  * The settings UI writes it (Limits & safety, Home control); the runtime reads
- * it in `lib/solar/meterlessSolar.ts`. Absence means {@link DEFAULT_SOLAR_HOUSE_RESERVE_W}
+ * it in `lib/power/meterlessSolar.ts`. Absence means {@link DEFAULT_SOLAR_HOUSE_RESERVE_W}
  * on both sides.
  *
  * Browser-safe: no Homey SDK types, no runtime imports.

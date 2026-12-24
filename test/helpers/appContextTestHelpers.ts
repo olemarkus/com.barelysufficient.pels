@@ -298,7 +298,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
   const surplusPoolReachability = new SurplusPoolReachability(
     homey.settings,
     () => context.canContributeCurtailmentSurplus?.() === true,
-    { isPriceOnly: () => false, hasProductionDevice: () => false, readGenerationW: () => undefined },
+    { isPriceOnly: () => false, hasProductionDevice: () => false, readGenerationW: () => undefined, readCoordinates: () => undefined },
   );
   surplusPoolReachability.observeExportEvidence(powerTracker);
   const userObjectiveRepository = bindSettingsUserObjectives(homey.settings);

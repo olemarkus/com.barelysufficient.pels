@@ -289,6 +289,11 @@ two validated fields independently. The charger page saves from a fresh full map
 using the bootstrap owner's read when the WebView cannot prove absence. Tasks
 read the resolved settings from their evaluation source.
 
+`solar_house_reserve_w` (watts kept for the house in a home without a whole-home
+meter) belongs to `packages/shared-domain/src/settings/solarHouseReserve.ts`. The
+settings UI writes it (Limits & safety, Home control) within 0..10,000; the runtime
+reads it through `lib/power/surplusPoolReachable.ts`. Any other value reads as 500 W.
+
 `ev_charge_target_settings` (a charger's target battery level) belongs to
 `packages/shared-domain/src/settings/evChargeTarget.ts`. Its reader sanitizes and
 keeps per entry: an active target requires a whole percent in 1..100 and defaults

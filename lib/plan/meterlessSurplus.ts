@@ -37,14 +37,16 @@ export function resolveMeterlessSurplus(
   decoration: DeferredDecorationBundle, state: PlanEngineState,
   deps: Pick<PlanBuilderDeps, 'getPriceOptimizationSettings' | 'getNetBeforeDevicesKw'>, nowTs: number,
 ): MeterlessSurplus {
-  const { admittedDevices: devices } = decoration;
+  const beforeDevicesKw = deps.getNetBeforeDevicesKw(nowTs);
+  // Without solar to follow, a saved solar switch gives a device no job.
+  const devices = beforeDevicesKw === null ? [] : decoration.admittedDevices;
   const excludeIds = resolvePostureExcludeIds(decoration);
   const settings = deps.getPriceOptimizationSettings();
   const willing = selectSurplusCandidates(
     devices, state, id => resolvePriceOptimizationConfig(settings, id), excludeIds,
   );
   const storage: StorageSurplus = { ...NO_STORAGE, sampledAtMs: nowTs };
-  const netKw = deps.getNetBeforeDevicesKw(nowTs) + managedDrawKw(devices);
+  const netKw = (beforeDevicesKw ?? 0) + managedDrawKw(devices);
   resolveSurplusEligibility(willing, state, netKw, 0, storage, nowTs, PHASE_POWER_OFF);
   return {
     hold: resolveSurplusHold(devices, state, excludeIds),
