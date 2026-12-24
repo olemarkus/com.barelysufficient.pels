@@ -11,10 +11,12 @@ import { isSteppedLoadCommandInFlight } from '../../lib/ports/steppedCommand';
  * into the raw maps is answered by a method, and answers the same thing.
  */
 describe('SteppedCommandStore', () => {
+  const high = { id: 'high', planningPowerW: 3000 };
+
   it('keeps a native refusal through an accepted retry until a matching fresh report', () => {
     const { store } = steppedStoresForTest();
-    store.recordNativeStepRejection('main', 'dev-1', 'high', 1_000);
-    store.recordNativeStepRejection('main', 'dev-1', 'high', 2_000);
+    store.recordNativeStepRejection('main', 'dev-1', high, 1_000);
+    store.recordNativeStepRejection('main', 'dev-1', high, 2_000);
     expect(store.getRejectedStepCommands('dev-1')).toMatchObject({ stepId: 'high', count: 2 });
     expect(store.hasTrackedState()).toBe(true);
     expect(store.isLevelUnconfirmed('dev-1')).toBe(false);
@@ -28,18 +30,40 @@ describe('SteppedCommandStore', () => {
 
   it('retires native rejection history with the owning home’s decision or removed session', () => {
     const { store } = steppedStoresForTest();
-    store.recordNativeStepRejection('main', 'dev-1', 'high', 1_000);
-    store.recordNativeStepRejection('main', 'dev-1', 'high', 2_000);
+    store.recordNativeStepRejection('main', 'dev-1', high, 1_000);
+    store.recordNativeStepRejection('main', 'dev-1', high, 2_000);
     store.retainNativeStepRejections('another-home', new Map());
     expect(store.getRejectedStepCommands('dev-1')).toMatchObject({ count: 2 });
     store.retainNativeStepRejections('main', new Map([['dev-1', { level: 'high' }]]));
     expect(store.getRejectedStepCommands('dev-1')).toMatchObject({ count: 2 });
     store.retainNativeStepRejections('main', new Map([['dev-1', { level: 'low' }]]));
     expect(store.getRejectedStepCommands('dev-1')).toBeUndefined();
-    store.recordNativeStepRejection('main', 'dev-1', 'high', 3_000);
+    store.recordNativeStepRejection('main', 'dev-1', high, 3_000);
     expect(store.getRejectedStepCommands('dev-1')).toMatchObject({ count: 1 });
     store.clearCommandSession('dev-1');
     expect(store.getRejectedStepCommands('dev-1')).toBeUndefined();
+  });
+
+  it('keeps refusals above the confirmed ladder until the plan changes or control moves to Flow', () => {
+    const { store } = steppedStoresForTest();
+    const charger = {
+      id: 'charger', name: 'Charger', isEvCharger: true,
+      steppedLoadProfile: { steps: [{ id: '6a', planningPowerW: 1380 }] },
+    };
+    const native = withDeviceConfiguration({
+      ...charger, controlAdapter: { activationEnabled: true, activationAvailable: true },
+    });
+    const probe = { id: '8a', planningPowerW: 1840 };
+    store.recordNativeStepRejection('main', charger.id, probe, 1_000);
+    store.reconcileConfiguration(native);
+    store.retainNativeStepRejections('main', new Map([[charger.id, { level: probe.id }]]));
+    store.recordNativeStepRejection('main', charger.id, probe, 31_000);
+    expect(store.getRejectedStepCommands(charger.id)).toMatchObject({ count: 2 });
+
+    store.recordNativeStepRejection('main', charger.id, { ...probe, planningPowerW: 5520 }, 32_000);
+    expect(store.getRejectedStepCommands(charger.id)).toMatchObject({ count: 1 });
+    store.reconcileConfiguration(withDeviceConfiguration(charger));
+    expect(store.getRejectedStepCommands(charger.id)).toBeUndefined();
   });
 
   it('tracks an issued command as pending and hands it back', () => {
