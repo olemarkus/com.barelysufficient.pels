@@ -209,7 +209,7 @@ type PlanStatusSummary = {
 };
 
 // The `|| limitSource === 'both'` arms these used to carry were dead: the
-// producer (`resolveSoftLimitSource`) answers `'capacity'` when the two paces
+// producer (`resolveLimitBinding`) binds to `'capacity'` when the two paces
 // coincide, never a third "both" state. Not to be confused with `limitReason`
 // below, whose `'both'` is real: more than one limit at once.
 function isDailySourceActive(limitSource: SoftLimitSource): boolean {

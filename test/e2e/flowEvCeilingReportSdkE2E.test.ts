@@ -3,7 +3,7 @@
  *
  * The fixture uses an EV charger under the EV 1-phase
  * preset without built-in control. The owner's Flow reports the charger's power
- * through "Report stepped load power". A car draws a little under nominal, so
+ * through "Report stepped load by power". A car draws a little under nominal, so
  * the reading sits just below a rung, and the card matches it to that rung.
  * The card then refreshes the device list, and a device poll refreshes it again
  * later; both re-read the charger without the report and must keep the rung.

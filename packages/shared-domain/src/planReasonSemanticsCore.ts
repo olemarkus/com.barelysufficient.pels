@@ -10,7 +10,7 @@ export const PLAN_REASON_CODES = {
   dailyBudget: 'daily_budget',
   // Held only by the hourly end-of-hour drain's admission rule: in the last ten
   // minutes nothing is turned on or stepped up unless the next hour's target
-  // can hold it (`resolveCapacityAdmissionHeadroomKw`, notes/end-of-hour-mode.md).
+  // can hold it (`resolveCapacityAdmissionHeadroom`, notes/end-of-hour-mode.md).
   // Like `hourlyBudget` it carries NO numbers: the card states the condition and
   // promises nothing about the next hour.
   endOfHourDrain: 'end_of_hour_drain',

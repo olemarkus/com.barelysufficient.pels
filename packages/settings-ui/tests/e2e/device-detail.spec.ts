@@ -721,7 +721,9 @@ test.describe('Device detail panel', () => {
     await expect(page.locator('#device-detail-stepped-add-step')).toBeEnabled();
 
     await checkFlows.click();
-    await expect(flowSetup).toContainText('PELS could not find “Report stepped load” for this device.');
+    await expect(flowSetup).toContainText(
+      'PELS could not find “Report stepped load by step” or “Report stepped load by power” for this device.',
+    );
     await expect(flowSetup).not.toContainText('Stepped device target changed');
 
     await page.locator('#device-detail-close').click();

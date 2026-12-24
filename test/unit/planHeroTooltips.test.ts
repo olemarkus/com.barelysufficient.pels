@@ -94,7 +94,7 @@ describe('planHeroTooltips', () => {
     });
 
     // The 'both' cases that used to live here are gone with the variant. There
-    // was never a producer for it — `resolveSoftLimitSource` answers 'capacity'
+    // was never a producer for it — `resolveLimitBinding` binds to 'capacity'
     // when the two paces coincide — so those tests asserted copy for a state the
     // app cannot reach.
     it('uses honest generic wording for a daily source without composition', () => {

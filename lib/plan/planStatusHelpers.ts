@@ -114,8 +114,8 @@ export const normalizePlanMeta = (meta: DevicePlan['meta']): DevicePlan['meta'] 
     // required-ness after `roundOptional` widened it to `| undefined`. The
     // overload keeps a required number required, so the tail is gone.
     //
-    // A grid-bound soft limit IS the grid import target (`resolveSoftLimitSource`
-    // answers `'grid'` only when the target is the binding minimum), and the
+    // A grid-bound soft limit IS the grid import target (`resolveLimitBinding`
+    // binds to `'grid'` only when the target is the binding minimum), and the
     // target is not rounded here, so neither is the limit: the two keep reading
     // the same number.
     softLimitKw: meta.softLimitSource === 'grid'

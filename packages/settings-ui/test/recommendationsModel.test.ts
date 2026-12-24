@@ -810,7 +810,7 @@ describe('level report recommendations', () => {
       title: 'Level change not confirmed for Varmekabler Kjøkken',
       target: { kind: 'device', deviceId: 'floor' },
     })]);
-    expect(recommendations[0]?.body).toContain('Report stepped load');
+    expect(recommendations[0]?.body).toContain('Add the Report stepped load by step or by power card');
     expect(recommendations[0]?.body).not.toContain('—');
   });
 

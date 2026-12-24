@@ -24,7 +24,7 @@ export type SettingsUiPlanDeviceStarvation = {
  * The limit binding this plan cycle: the lowest of the enabled capacity pace,
  * daily budget pace and grid import target, `null` when none is enabled. One
  * source, never a "both": the grid wins an exact tie, and capacity wins a near
- * tie with daily pacing (`resolveSoftLimitSource`, `lib/plan/planContext.ts`).
+ * tie with daily pacing (`resolveLimitBinding`, `lib/plan/planContext.ts`).
  */
 export type SoftLimitSource = 'capacity' | 'daily' | 'grid' | null;
 

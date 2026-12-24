@@ -84,7 +84,7 @@ export const gridImportCeilingAxis = (ceiling: ActiveGridImportCeiling): Exclude
 );
 
 // The lower of two enabled limits; grid wins an exact tie, as it does for the live
-// binding source (`resolveSoftLimitSource`, `lib/plan/planContext.ts`).
+// binding source (`resolveLimitBinding`, `lib/plan/planContext.ts`).
 const lowerLimit = (
   capacityKw: number | null,
   grid: GridImportCeiling,
