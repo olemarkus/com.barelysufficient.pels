@@ -6,6 +6,7 @@ import { isSteppedLoadDevice } from '../../lib/plan/planSteppedLoad';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
 import type { DeferredDecorationBundle } from '../../packages/planner-types/src/deferredDecoration';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
+import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { buildPlanInputDevice, steppedInputDevice } from '../utils/planTestUtils';
 
@@ -14,11 +15,12 @@ import { buildPlanInputDevice, steppedInputDevice } from '../utils/planTestUtils
 const START_MS = Date.UTC(2026, 5, 1, 10);
 
 const planAt = (
-  devices: PlanInputDevice[], netBeforeDevicesKw: number,
+  devices: PlanInputDevice[], netBeforeDevicesKw: number | null,
   decisions: DeferredDecorationBundle['decisionsByDeviceId'] = new Map(),
+  wiring: Partial<ReturnType<typeof planBuilderWiring>> = {},
 ) => {
   const state = createPlanEngineState();
-  const deps = { ...planBuilderWiring(), getNetBeforeDevicesKw: () => netBeforeDevicesKw };
+  const deps = { ...planBuilderWiring(), getNetBeforeDevicesKw: () => netBeforeDevicesKw, ...wiring };
   const build = (minutes: number) => withHomeOperatingMode({ mode: 'price_only', generation: 1 }, () => (
     buildPriceOnlyPlan(devices, deps, state, ({ devices: admitted }) => new ChargingInstallationPlan({
       ...buildIdentityDecorationBundle(admitted), decisionsByDeviceId: decisions,
@@ -77,5 +79,22 @@ describe('solar surplus without a whole-home meter', () => {
     const device = planAt([pump({ externalOffHoldActive: true })], -3).get('pump');
     expect(device?.priceOnlyControl).toBeUndefined();
     expect(device?.control.commandAuthority).toBe(false);
+  });
+
+  it('gives a thermostat with a saved solar switch no job in a home without panels', () => {
+    const heater = buildPlanInputDevice({
+      id: 'heater', deviceType: 'temperature', controllable: true, binaryControl: { on: true },
+      targets: [{ id: 'target_temperature', value: 20, unit: '°C' }], currentTemperature: 19, measuredPowerKw: 0, expectedPowerKw: 1,
+    });
+    const wiring = {
+      getPriceOptimizationSettings: () => ({
+        heater: { enabled: false, cheapDelta: 0, expensiveDelta: 0, surplusWilling: true, surplusDelta: 2 },
+      }),
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getModeDeviceTargets: () => ({ Home: { heater: 21 } }) }),
+    };
+    expect(planAt([heater], 0.5, new Map(), wiring).get('heater')?.priceOnlyControl).toBe('temperature');
+    const without = planAt([heater], null, new Map(), wiring).get('heater');
+    expect(without?.priceOnlyControl).toBeUndefined();
+    expect(without?.control.commandAuthority).toBe(false);
   });
 });

@@ -63,7 +63,7 @@ PELS can use your solar surplus without a whole-home meter when your solar panel
 
 Set **Power to keep for the house** under **Settings > Limits & safety > Home control**. It covers everything PELS does not manage, such as the fridge, lights and cooking, and starts at 500 W. Raise it if your devices run on grid power in the middle of the day. Lower it if solar power goes unused.
 
-The solar switches on each device work as described below. When production can no longer be read, PELS stops running devices on solar.
+The solar switches on each device work as described below. When production can no longer be read, or after sunset, PELS stops running devices on solar.
 
 ### Run an on/off device only on solar surplus
 

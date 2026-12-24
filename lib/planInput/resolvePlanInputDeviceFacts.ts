@@ -136,7 +136,7 @@ const resolveSteppedPlanInputFields = (
 const resolvePowerControlEnabled = (
   source: PlanInputProjectionSource, deviceId: string, options: ToPlanDeviceOptions,
 ): boolean => source.isCapacityControlEnabled(deviceId) || (options.surplusPostureEnabled && source.isPriceOnly()
-  && source.getPriceOptimizationSettings(deviceId)?.surplusWilling === true);
+  && source.isSurplusPoolReachable() && source.getPriceOptimizationSettings(deviceId)?.surplusWilling === true);
 
 /** Resolve configuration and observation into the facts used by plan input. */
 function resolveLastResortSetup(source: PlanInputProjectionSource, device: ToPlanDeviceInput) {

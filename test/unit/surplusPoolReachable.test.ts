@@ -50,13 +50,42 @@ describe('resolveSurplusPoolReachable', () => {
 
 describe('a home without a whole-home meter', () => {
   const settings = { get: (key: string) => (key === 'signed_export_observed' ? true : null), getKeys: () => ['signed_export_observed'] };
-  const reachable = (hasProductionDevice: boolean) => new SurplusPoolReachability(
-    settings as never, () => true,
-    { isPriceOnly: () => true, hasProductionDevice: () => hasProductionDevice, readGenerationW: () => undefined },
-  ).isReachable();
+  const OSLO = { latitude: 59.91, longitude: 10.75 };
+  let hasPanels = true;
+  let home: typeof OSLO | undefined = OSLO;
+  const build = () => new SurplusPoolReachability(settings as never, () => true, {
+    isPriceOnly: () => true, hasProductionDevice: () => hasPanels,
+    readGenerationW: () => 3000, readCoordinates: () => home,
+  });
+  const reachable = (panels: boolean) => { hasPanels = panels; return build().isReachable(); };
 
   it('asks for a device that reports production, not what an earlier meter exported', () => {
     expect(reachable(true)).toBe(true);
     expect(reachable(false)).toBe(false);
+  });
+
+  it('estimates nothing without panels, and keeps estimating when they leave Homey', () => {
+    hasPanels = false;
+    const pool = build();
+    const noon = Date.UTC(2026, 5, 1, 11);
+    expect(pool.estimateNetBeforeDevicesKw(noon)).toBeNull();
+    hasPanels = true;
+    expect(pool.isReachable()).toBe(true);
+    hasPanels = false;
+    expect(pool.isReachable()).toBe(true);
+    expect(pool.estimateNetBeforeDevicesKw(noon)).toBeCloseTo(-2.5);
+  });
+
+  it('does not believe a production figure that is still there after sunset', () => {
+    hasPanels = true;
+    home = OSLO;
+    // Oslo on 24 December: the sun is up from about 08:18 to 14:14 UTC.
+    const at = (hour: number, minute: number) => build().estimateNetBeforeDevicesKw(Date.UTC(2026, 11, 24, hour, minute));
+    expect(at(8, 0)).toBeCloseTo(0.5);
+    expect(at(8, 40)).toBeCloseTo(-2.5);
+    expect(at(13, 50)).toBeCloseTo(-2.5);
+    expect(at(14, 30)).toBeCloseTo(0.5);
+    home = undefined;
+    expect(at(14, 30)).toBeCloseTo(-2.5);
   });
 });

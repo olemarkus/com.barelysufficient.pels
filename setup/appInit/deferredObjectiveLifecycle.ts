@@ -68,7 +68,7 @@ export const bindDeadlineLifecycle = (
     getMainDecisionMode(ctx), deviceId,
     id => {
       const config = requirePriceCoordinator(ctx).getPriceOptimizationSettings()[id];
-      return config?.enabled === true || config?.surplusWilling === true;
+      return config?.enabled === true || (config?.surplusWilling === true && ctx.surplusPool.isReachable());
     },
     id => ctx.isCapacityControlEnabled(id),
   ),

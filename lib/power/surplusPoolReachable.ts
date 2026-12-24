@@ -1,4 +1,5 @@
 import type { SettingsPort } from '../ports/homeyRuntime';
+import { isSunUp } from './daylight';
 import { estimateNetBeforeDevicesKw } from './meterlessSolar';
 import type { PowerTrackerState } from './trackerTypes';
 import { SignedExportLatch, type FeedExportEvidence } from './signedExportLatch';
@@ -94,13 +95,18 @@ export type SurplusPoolRead = {
    * unknown, so a reader that releases a device on `true` never acts on a guess.
    */
   havePanelsStopped(): boolean;
-  /** The estimated net without a whole-home meter, before managed devices (`meterlessSolar.ts`). */
-  estimateNetBeforeDevicesKw(nowMs: number): number;
+  /**
+   * The estimated net without a whole-home meter, before managed devices
+   * (`meterlessSolar.ts`), or `null` in a home with no solar to follow.
+   */
+  estimateNetBeforeDevicesKw(nowMs: number): number | null;
 };
 
 /**
  * A home run without a whole-home meter estimates its surplus from production,
- * so its pool opens exactly when a device in Homey can report production. What
+ * so its pool opens once a device in Homey can report production. It stays open
+ * for the run if that device goes away, so a device running on solar is switched
+ * off as production falls to nothing instead of being left on. What
  * an earlier meter once exported says nothing about it.
  */
 export type MeterlessSurplusRead = {
@@ -108,6 +114,8 @@ export type MeterlessSurplusRead = {
   hasProductionDevice(): boolean;
   /** The observer's fresh production reading, `undefined` when there is none. */
   readGenerationW(nowMs: number): number | undefined;
+  /** Where the home is, once Homey has answered; it tells night from day. */
+  readCoordinates(): { latitude: number; longitude: number } | undefined;
 };
 
 /**
@@ -126,6 +134,8 @@ export class SurplusPoolReachability implements SurplusPoolRead {
   private readonly exportLatch: SignedExportLatch;
 
   private readonly production = new SolarProductionPhase();
+
+  private hasSeenProductionDevice = false;
 
   /**
    * @param canContributeCurtailment the curtailment estimator's own standing
@@ -151,12 +161,20 @@ export class SurplusPoolReachability implements SurplusPoolRead {
     return this.production.read() === 'not_producing';
   }
 
-  estimateNetBeforeDevicesKw(nowMs: number): number {
-    return estimateNetBeforeDevicesKw(this.settings, this.meterless.readGenerationW(nowMs));
+  estimateNetBeforeDevicesKw(nowMs: number): number | null {
+    if (!this.isReachable()) return null;
+    // An inverter that stops reporting leaves its last figure in Homey, and no
+    // meter shows the import that follows. After sunset it cannot be true.
+    const home = this.meterless.readCoordinates();
+    const generationW = home && !isSunUp(home, nowMs) ? 0 : this.meterless.readGenerationW(nowMs);
+    return estimateNetBeforeDevicesKw(this.settings, generationW);
   }
 
   isReachable(): boolean {
-    if (this.meterless.isPriceOnly()) return this.meterless.hasProductionDevice();
+    if (this.meterless.isPriceOnly()) {
+      this.hasSeenProductionDevice ||= this.meterless.hasProductionDevice();
+      return this.hasSeenProductionDevice;
+    }
     return resolveSurplusPoolReachable({
       feedExport: this.exportLatch.readEvidence(),
       curtailmentCanContribute: this.canContributeCurtailment(),
