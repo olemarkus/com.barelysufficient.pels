@@ -4,7 +4,7 @@
     "en": "Export price now"
   },
   "desc": {
-    "en": "Feed-in price for the current period."
+    "en": "What you are paid for exported power in the current period."
   },
   "getable": true,
   "setable": false,

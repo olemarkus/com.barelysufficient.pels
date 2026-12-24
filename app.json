@@ -3409,10 +3409,10 @@
     "pels_daily_peak_1": {
       "type": "number",
       "title": {
-        "en": "Monthly peak 1 · hourly average"
+        "en": "Daily peak 1 · hourly average"
       },
       "desc": {
-        "en": "Ranked daily peak this month. The current hour contributes its recorded minimum so far."
+        "en": "One of this month’s three highest hourly averages, each on a different day. The current hour counts with its usage so far."
       },
       "getable": true,
       "setable": false,
@@ -3427,10 +3427,10 @@
     "pels_daily_peak_2": {
       "type": "number",
       "title": {
-        "en": "Monthly peak 2 · hourly average"
+        "en": "Daily peak 2 · hourly average"
       },
       "desc": {
-        "en": "Ranked daily peak this month. The current hour contributes its recorded minimum so far."
+        "en": "One of this month’s three highest hourly averages, each on a different day. The current hour counts with its usage so far."
       },
       "getable": true,
       "setable": false,
@@ -3445,10 +3445,10 @@
     "pels_daily_peak_3": {
       "type": "number",
       "title": {
-        "en": "Monthly peak 3 · hourly average"
+        "en": "Daily peak 3 · hourly average"
       },
       "desc": {
-        "en": "Ranked daily peak this month. The current hour contributes its recorded minimum so far."
+        "en": "One of this month’s three highest hourly averages, each on a different day. The current hour counts with its usage so far."
       },
       "getable": true,
       "setable": false,
@@ -3496,7 +3496,7 @@
         "en": "Export price now"
       },
       "desc": {
-        "en": "Feed-in price for the current period."
+        "en": "What you are paid for exported power in the current period."
       },
       "getable": true,
       "setable": false,
@@ -3508,10 +3508,10 @@
     "pels_following_month_peak": {
       "type": "boolean",
       "title": {
-        "en": "Following this month’s peak"
+        "en": "Target set by this month’s peak"
       },
       "desc": {
-        "en": "Whether this month’s peak sets the current target."
+        "en": "Whether this month’s peak sets the peak demand target right now. Empty while Follow this month’s peak is off."
       },
       "getable": true,
       "setable": false,
@@ -3519,10 +3519,10 @@
       "insights": true,
       "icon": "/assets/capabilities/pels_hourly_limit_kw.svg",
       "insightsTitleTrue": {
-        "en": "Following this month’s peak · Yes"
+        "en": "Target set by this month’s peak · Yes"
       },
       "insightsTitleFalse": {
-        "en": "Following this month’s peak · No"
+        "en": "Target set by this month’s peak · No"
       }
     },
     "pels_headroom": {
@@ -3788,10 +3788,10 @@
     "pels_solar_surplus": {
       "type": "number",
       "title": {
-        "en": "Solar surplus now"
+        "en": "Solar surplus used"
       },
       "desc": {
-        "en": "Surplus power PELS allocates to managed loads in the current plan."
+        "en": "Solar surplus PELS gives to managed devices in the current plan."
       },
       "getable": true,
       "setable": false,

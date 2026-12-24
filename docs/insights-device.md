@@ -42,15 +42,15 @@ The available groups depend on your settings and tariff. **Limit reason** appear
 | **Background usage** | Power currently being drawn outside managed devices |
 | **Price level** | Current price bucket relative to the day average. Updates when the price period changes, even without a new meter reading. Empty during a price gap. |
 | **Price now** | Import price for the current period, including the configured grid tariff. |
-| **Export price now** | Current feed-in price. Both price readings use the price unit in PELS settings and stay empty during gaps. |
-| **Solar surplus now** | Surplus power allocated to managed devices in this plan. |
+| **Export price now** | What you are paid for exported power. Both price readings use the price unit in PELS settings and stay empty during gaps. |
+| **Solar surplus used** | Solar surplus PELS gives to managed devices in this plan. |
 | **Peak demand target now** | The target PELS currently uses, including adjustments for peak hours or the month peak. |
 | **This month’s highest quarter** | Highest 15-minute average import this month, including the meter’s own peak. |
-| **Following this month’s peak** | Whether the month peak raises the target. Empty when following is off. |
+| **Target set by this month’s peak** | Whether this month’s peak sets the peak demand target right now. Empty while **Follow this month’s peak** is off. |
 | **Peak hours now** | Whether the Swedish tariff calendar marks this hour as a peak hour. Empty outside calendar coverage. |
 | **Top three daily peaks · average** | Average of the three highest daily peaks in the Norwegian billing month. Available after three distinct days. |
 | **Estimated tier · lower bound** and **Estimated tier · upper bound** | Capacity tier based on the recorded peaks divided by three, starting on day one. The top tier has no upper bound. |
-| **Monthly peak 1 · hourly average** through **Monthly peak 3 · hourly average** | Highest hourly averages on three different days, in descending order. The current hour can appear with the minimum reached so far. |
+| **Daily peak 1 · hourly average** through **Daily peak 3 · hourly average** | Highest hourly averages on three different days, in descending order. The current hour can appear with the minimum reached so far. |
 | **Devices active** | Number of managed devices not currently limited |
 | **Devices limited** | Number of managed devices currently limited |
 
