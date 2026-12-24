@@ -4,7 +4,6 @@ import { actionHours, type CommittedGoalProjection, type DeviceAllocation, type 
 import { buildKnownEnergyFields } from './diagnosticFields';
 import { projectCommittedSchedule } from './frozenHorizonPlan';
 import { finalizeHorizonPlan } from './currentHourClaim';
-import type { GroupedDevicePlan } from './groupedDevicePlanning';
 import type { CurrentDeviceAction, GroupedGoalReport, ReadyGoal } from './groupedTaskEvaluation';
 import type { CoordinatedDeferredObjective } from './priorityAllocation';
 import { allocatedTaskPlan, NO_TASK_PERMISSIONS } from './taskEvaluation';
@@ -12,8 +11,7 @@ import type { TaskEvaluationReport } from './taskEvaluationCoordinator';
 import { buildAllocatedTaskEvaluation } from './taskEvaluationProducer';
 import type { DeferredObjectiveHorizonPlan } from './types';
 
-type Fresh = Extract<GroupedDevicePlan, { kind: 'allocated' }>;
-type Projection = Fresh['goals'][number];
+type Projection = NonNullable<GroupedGoalReport['projection']>;
 
 type DeviceProjection = {
   task: CoordinatedDeferredObjective;
@@ -21,13 +19,13 @@ type DeviceProjection = {
   nowMs: number;
   allocation: DeviceAllocation;
   currentAction?: CurrentDeviceAction;
-  fresh?: Fresh;
+  fresh: boolean;
   pricedUntil: number | null;
   scheduled: boolean;
   replan: boolean;
 };
 
-/** A frozen projection only accounts for the remaining portion of each physical
+/** Fresh and saved plans alike credit only the remaining portion of each physical
  * span. Heat already present is part of the observed baseline. */
 function frozenProgress(goal: ReadyGoal, device: DeviceProjection): Projection {
   const { objective } = goal.task;
@@ -86,8 +84,7 @@ function projectPlan(
 
 function projectGoal(goal: ReadyGoal, device: DeviceProjection, physical = false): GroupedGoalReport {
   const { task: { objective, deviceId }, progress, profileEnergy, base } = goal;
-  const projection = device.fresh?.goals.find(({ goalId }) => goalId === objective.goalIdentity.id)
-    ?? frozenProgress(goal, device);
+  const projection = frozenProgress(goal, device);
   const horizonPlan = projectPlan(goal, device, projection, physical);
   const active = device.currentAction;
   const permissions = active && (physical || active.witness?.id === projection.goalId)
