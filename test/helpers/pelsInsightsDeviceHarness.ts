@@ -38,6 +38,14 @@ export class FakeInsightsSettings {
     set.add(listener);
     this.listeners.set(event, set);
   }
+
+  off(event: string, listener: (key: string) => void): void {
+    this.listeners.get(event)?.delete(listener);
+  }
+
+  listenerCount(event: string): number {
+    return this.listeners.get(event)?.size ?? 0;
+  }
 }
 
 export class FakeInsightsDeviceBase {
