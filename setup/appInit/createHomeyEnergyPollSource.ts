@@ -5,16 +5,16 @@ import { HomeyEnergyPollSource } from '../../lib/power/sources/homeyEnergyPoll';
 import type { PowerSamplePipeline } from '../powerSamplePipeline';
 import type { TimerRegistry } from '../../lib/utils/timerRegistry';
 import { HomeMeters, type SubHomeMeters } from '../../lib/home/homeMeters';
+import type { SettingsPort } from '../../lib/ports/homeyRuntime';
+import type { LiveMeterReadings, MeterMonthlyPeakRead, MeterPhasesRead } from '../../lib/ports/homeMeterReadings';
+import type { MeterMonthlyPeaks } from '../../lib/power/meterMonthlyPeak';
+import type { PhaseReadingTracker } from '../../lib/power/phaseReading';
 
 // The snapshot refresh reads Main by the same rule as this poll.
 export { resolveMainMeterRead } from '../../lib/home/homeMeters';
 // Re-exported so `app.ts` constructs the store this poll fills without another
 // module dependency (its `import-x/max-dependencies` ceiling is a ratchet).
 export { MeterMonthlyPeaks } from '../../lib/power/meterMonthlyPeak';
-import type { SettingsPort } from '../../lib/ports/homeyRuntime';
-import type { LiveMeterReadings, MeterMonthlyPeakRead, MeterPhasesRead } from '../../lib/ports/homeMeterReadings';
-import type { MeterMonthlyPeaks } from '../../lib/power/meterMonthlyPeak';
-import type { PhaseReadingTracker } from '../../lib/power/phaseReading';
 
 /**
  * The slice of the app this factory reads. Structural rather than `PelsApp` so
@@ -72,8 +72,9 @@ export const createHomeyEnergyPollSource = (
   );
   return new HomeyEnergyPollSource({
     getPowerSource: () => host.getPowerSource(),
-    // A Flow-source home that picked a phase meter still has phases to read.
     onInactive: () => {
+      meterMonthlyPeaks.reset();
+      // A Flow-source home that picked a phase meter still has phases to read.
       const { meterDeviceId } = readMainFusePhaseSource(host.homey.settings);
       if (meterDeviceId === null) host.capacityGuard?.phaseReadings.reset();
     },
