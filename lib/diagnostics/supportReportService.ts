@@ -10,6 +10,7 @@ import type { SupportReportTransport } from './homeyReportTransport';
 import { gzipSupportReportJson } from './supportReportEncoding';
 import { readSupportReportRequest, SupportReportInputError } from './supportReportInput';
 import { HEATING_SHADOW_REPORT_TITLE } from './heatingShadowReport';
+import { SOLAR_FORECAST_DIAGNOSTICS_TITLE } from './solarForecastDiagnostics';
 import { ON_OFF_HISTORY_REPORT_TITLE } from './supportReportOnOffHistory';
 
 type EvidenceSource = {
@@ -128,8 +129,9 @@ const leaveOutUntilItFits = async (
 };
 
 const optionalSectionTitle = ({ trigger, request, sections }: SupportReportDocument): string | undefined => {
-  if (trigger === 'daily' && sections.some(({ title }) => title === HEATING_SHADOW_REPORT_TITLE)) {
-    return HEATING_SHADOW_REPORT_TITLE;
+  if (trigger === 'daily') {
+    return [SOLAR_FORECAST_DIAGNOSTICS_TITLE, HEATING_SHADOW_REPORT_TITLE]
+      .find((optionalTitle) => sections.some(({ title }) => title === optionalTitle));
   }
   if (trigger === 'owner' && request.subject.kind === 'device'
     && sections.some(({ title, values }) => title === ON_OFF_HISTORY_REPORT_TITLE && values.state === 'available')) {

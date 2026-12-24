@@ -45,6 +45,7 @@ export const createSupportReportReads = (
   heatingShadow: Pick<HeatingShadowCollector, 'readDaily'>,
   appMemory: AppMemoryUsageSampler,
   readAppVersions: SupportReportReads['readInstalledAppVersions'],
+  readSolarForecastDaily: SupportReportReads['readSolarForecastDaily'] = () => undefined,
 ): SupportReportReads => ({
   readDeviceDiagnosticConfiguration: app.readDeviceDiagnosticConfiguration,
   readPriceOptimizationSettings: app.readPriceOptimizationSettings,
@@ -98,6 +99,7 @@ export const createSupportReportReads = (
     return read.data;
   },
   readObjectiveProfiles: () => app.powerTracker.objectiveProfiles,
+  readSolarForecastDaily,
   readHeatingShadowDaily: (capturedAtMs) => heatingShadow.readDaily(capturedAtMs),
   readPowerFigureChecks: (nowMs) => (
     app.flowBacked.powerFigureChecks.readAll(app.getSettingsUiManagedDevices(), nowMs)
@@ -124,10 +126,12 @@ export const createSupportReports = (
   readSmartTaskCycle: (deviceId: string) => SmartTaskCycleRecord | undefined,
   heatingShadow: Pick<HeatingShadowCollector, 'readDaily'>,
   appMemory: AppMemoryUsageSampler,
+  readSolarForecastDaily: SupportReportReads['readSolarForecastDaily'],
 ): SupportReportService => new SupportReportService(
   new SupportReportEvidenceSource(
     createSupportReportReads(
       app, homey.settings, readSmartTaskCycle, heatingShadow, appMemory, () => readInstalledAppVersions(homey),
+      readSolarForecastDaily,
     ),
     homey,
     createHomeyWebApiGet(),
