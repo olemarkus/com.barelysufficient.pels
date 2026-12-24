@@ -4,26 +4,26 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectivePlanPreview';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type {
+  SmartTaskCandidateRequest,
   SettingsUiSmartTaskCancelResponse,
   SettingsUiExistingSmartTaskPreviewResponse,
   SettingsUiSmartTaskRejectReason,
   SettingsUiSmartTaskUpdateResponse,
 } from '../../../packages/contracts/src/smartTaskEdit';
 import type { CreateSmartTaskHostApi } from '../../../packages/contracts/src/widgetHostApi';
-import {
-  formatScheduledHoursWindow,
-  formatSmartTaskDeadlineLong,
-} from '../../../packages/shared-domain/src/smartTaskDeadlineFormat';
 import { resolveUserTaskState, type UserObjectiveReader } from './objectiveStore';
 import {
   buildValidSmartTaskCandidate,
   mapSmartTaskAppReason,
-  parseSmartTaskCandidateRequest,
-  resolveSmartTaskRequestDeadline,
   resolveSmartTaskWriteDeadline,
 } from './smartTaskCandidateRequest';
-import { readTaskTimeZone, type SmartTaskLanePorts } from './smartTaskLanePorts';
-import { rejectForSmartTaskHomeScope } from './smartTaskCreateLane';
+import type { SmartTaskLanePorts } from './smartTaskLanePorts';
+import {
+  acceptedSmartTaskPreview,
+  admitSmartTaskRequest,
+  rejectForSmartTaskHomeScope,
+  resolveSmartTaskPreviewDeadline,
+} from './smartTaskCreateLane';
 
 /** The app as the edit lane uses it. Called as methods: they rely on `this`. */
 export type SmartTaskEditLaneHost = Pick<
@@ -42,7 +42,7 @@ export type SmartTaskEditLanePorts = SmartTaskLanePorts<SmartTaskEditLaneHost> &
 };
 
 const withExistingDepartureMode = (
-  request: import('../../../packages/contracts/src/smartTaskEdit').SmartTaskCandidateRequest,
+  request: SmartTaskCandidateRequest,
   entry: DeferredObjectiveSettingsEntry,
 ): typeof request => request.kind === 'ev_soc' && entry.kind === 'ev_soc' && request.departureMode === undefined
   ? { ...request, departureMode: entry.departureMode ?? 'ordinary' }
@@ -73,60 +73,65 @@ const gateEditableTask = (
     : { editable: false, reason: 'task_not_found' };
 };
 
-const withScheduleSource = (
-  candidate: DeferredObjectivePlanPreviewCandidate, previous: StoredObjectiveEntry,
-): DeferredObjectivePlanPreviewCandidate => (
-  previous.scheduleSource ? { ...candidate, scheduleSource: previous.scheduleSource } : candidate
-);
+type AdmittedSmartTaskEdit =
+  | { ok: true; request: SmartTaskCandidateRequest; host: SmartTaskEditLaneHost; entry: StoredObjectiveEntry }
+  | { ok: false; reason: SettingsUiSmartTaskRejectReason };
+
+// Both edit endpoints admit a request in the same order: a parsable body, a
+// wired app, an open task, the revision the editor echoed, then the home scope.
+const admitSmartTaskEdit = (ports: SmartTaskEditLanePorts, body: unknown): AdmittedSmartTaskEdit => {
+  const admitted = admitSmartTaskRequest(ports, body);
+  if (!admitted.ok) return admitted;
+  const { request, host } = admitted;
+  const gate = gateEditableTask(ports.store, request.deviceId);
+  if (!gate.editable) return { ok: false, reason: gate.reason };
+  const { expectedGoalRevision } = request;
+  if (expectedGoalRevision !== undefined && expectedGoalRevision !== smartTaskEditRevision(gate.entry)) {
+    return { ok: false, reason: 'goal_changed' };
+  }
+  const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
+  if (scopeReject !== null) return { ok: false, reason: scopeReject };
+  return { ok: true, request, host, entry: gate.entry };
+};
+
+// Preview ≡ persist BY CONSTRUCTION: preview and save build the same candidate,
+// from the same request and the same standing permissions, so the estimate is
+// priced under exactly the rescue the write will persist, including a
+// permission the user just switched off, which tightens the plan. The builder
+// merges the request over the task's standing permissions per key, so an
+// unmentioned one survives, a `true` keeps its existing mode rather than being
+// upgraded to `'always'`, and a `false` revokes. A revision keeps the run's
+// trusted origin; request bodies cannot supply one.
+const buildSmartTaskEditCandidate = (
+  request: SmartTaskCandidateRequest, entry: StoredObjectiveEntry, deadlineAtMs: number,
+): DeferredObjectivePlanPreviewCandidate | null => {
+  const candidate = buildValidSmartTaskCandidate(withExistingDepartureMode(request, entry), deadlineAtMs, entry.rescue);
+  if (!candidate) return null;
+  return entry.scheduleSource ? { ...candidate, scheduleSource: entry.scheduleSource } : candidate;
+};
 
 /** Preview an edit of the device's open task. Read-only. */
 export const previewSmartTaskEdit = (
   ports: SmartTaskEditLanePorts,
   body: unknown,
 ): SettingsUiExistingSmartTaskPreviewResponse => {
-  const request = parseSmartTaskCandidateRequest(body);
-  if (!request) return previewReject('invalid_request');
-  const { host } = ports;
-  if (!host) return previewReject('unavailable');
-  const gate = gateEditableTask(ports.store, request.deviceId);
-  if (!gate.editable) return previewReject(gate.reason);
-  const revision = smartTaskEditRevision(gate.entry);
-  if (request.expectedGoalRevision !== undefined && request.expectedGoalRevision !== revision) {
-    return previewReject('goal_changed');
-  }
-  const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
-  if (scopeReject !== null) return previewReject(scopeReject);
+  const admitted = admitSmartTaskEdit(ports, body);
+  if (!admitted.ok) return previewReject(admitted.reason);
+  const { request, host, entry } = admitted;
 
-  const timeZone = readTaskTimeZone(ports.clock);
-  if (timeZone === null) return previewReject('unavailable');
   const nowMs = Date.now();
   // The preview always re-resolves the ready-by time fresh (never trusts an
   // echoed deadline) — it is the step that PRODUCES the deadline the update
   // later echoes back.
-  const deadlineAtMs = resolveSmartTaskRequestDeadline(request, timeZone, nowMs);
-  if (deadlineAtMs === null) return previewReject('invalid_ready_by');
-
-  // Preview ≡ persist BY CONSTRUCTION: this builds the same candidate the save
-  // builds, from the same request and the same standing permissions, so the
-  // estimate is priced under exactly the rescue the write will persist —
-  // including a permission the user just switched off, which tightens the plan.
-  // (Merging the standing set over the requested one here, as an earlier shape
-  // did, made the two disagree the moment a toggle changed.)
-  const candidate = buildValidSmartTaskCandidate(
-    withExistingDepartureMode(request, gate.entry), deadlineAtMs, gate.entry.rescue,
-  );
+  const deadline = resolveSmartTaskPreviewDeadline(request, ports.clock, nowMs);
+  if (!deadline.ok) return previewReject(deadline.reason);
+  const candidate = buildSmartTaskEditCandidate(request, entry, deadline.deadlineAtMs);
   if (!candidate) return previewReject('invalid_candidate');
-  const estimate = host.previewDeferredObjectivePlan(request.deviceId, withScheduleSource(candidate, gate.entry));
+  const estimate = host.previewDeferredObjectivePlan(request.deviceId, candidate);
   if (estimate.status === 'rejected') return previewReject(estimate.reason);
   return {
-    ok: true,
-    deadlineAtMs,
-    goalRevision: revision,
-    // Both labels are formatted server-side in the Homey timezone so the
-    // browser does no Date math and the two can never disagree.
-    deadlineLabel: formatSmartTaskDeadlineLong(deadlineAtMs, nowMs, timeZone),
-    scheduledWindowLabel: formatScheduledHoursWindow(estimate.scheduledHours, timeZone),
-    estimate,
+    ...acceptedSmartTaskPreview(estimate, deadline.deadlineAtMs, nowMs, deadline.timeZone),
+    goalRevision: smartTaskEditRevision(entry),
   };
 };
 
@@ -138,35 +143,18 @@ export const updateSmartTask = (
   ports: SmartTaskEditLanePorts,
   body: unknown,
 ): SettingsUiSmartTaskUpdateResponse => {
-  const request = parseSmartTaskCandidateRequest(body);
-  if (!request) return updateReject('invalid_request');
-  const { host } = ports;
-  if (!host) return updateReject('unavailable');
-  const gate = gateEditableTask(ports.store, request.deviceId);
-  if (!gate.editable) return updateReject(gate.reason);
-  const { expectedGoalRevision } = request;
-  if (expectedGoalRevision !== undefined && expectedGoalRevision !== smartTaskEditRevision(gate.entry)) {
-    return updateReject('goal_changed');
-  }
-  const scopeReject = rejectForSmartTaskHomeScope(host.resolveSmartTaskHomeScope(request.deviceId));
-  if (scopeReject !== null) return updateReject(scopeReject);
+  const admitted = admitSmartTaskEdit(ports, body);
+  if (!admitted.ok) return updateReject(admitted.reason);
+  const { request, host, entry } = admitted;
 
   // Persist the EXACT deadline the preview showed (echoed back) after
   // re-validating it is still future and within the sane horizon; without a
   // preview step, re-resolve the ready-by time server-side.
   const deadline = resolveSmartTaskWriteDeadline(request, ports.clock, Date.now());
   if (!deadline.ok) return updateReject(deadline.reason);
-
-  // The candidate carries the COMPLETE desired permission set: the builder
-  // merges the request over the task's standing permissions per key, so an
-  // unmentioned one survives, a `true` keeps its existing mode rather than being
-  // upgraded to `'always'`, and a `false` revokes.
-  const candidate = buildValidSmartTaskCandidate(
-    withExistingDepartureMode(request, gate.entry), deadline.deadlineAtMs, gate.entry.rescue,
-  );
+  const candidate = buildSmartTaskEditCandidate(request, entry, deadline.deadlineAtMs);
   if (!candidate) return updateReject('invalid_candidate');
-  // A revision keeps the run's trusted origin; request bodies cannot supply one.
-  const result = host.createDeferredObjective(request.deviceId, withScheduleSource(candidate, gate.entry));
+  const result = host.createDeferredObjective(request.deviceId, candidate);
   if (result.ok) return { ok: true };
   return updateReject(mapSmartTaskAppReason(result.reason));
 };
