@@ -7,7 +7,7 @@ import type { Logger as PinoLogger } from '../../logging/logger';
 import type { HeadroomReserve, resolveRestoreDecisionPhase } from '../admission';
 import type { DevicePlanDevice, MeteredDevicePlanDevice, ShedBehavior } from '../planTypes';
 import type { SwapLedger } from '../swap';
-import type { DeviceDiagnosticsRecorder } from '../../diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsRecorder } from '../../ports/deviceDiagnosticsRecorder';
 import type { PowerTrackerState } from '../../power/tracker';
 import type { RestoreTiming } from './timing';
 import type { DeviceReason } from '../../../packages/shared-domain/src/planReasonSemantics';

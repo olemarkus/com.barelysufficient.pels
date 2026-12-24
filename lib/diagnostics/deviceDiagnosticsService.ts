@@ -1,14 +1,16 @@
 import type { SettingsUiDeviceDiagnosticsPayload } from '../../packages/contracts/src/deviceDiagnosticsTypes';
 import type { SettingsUiPlanDeviceStarvation } from '../../packages/contracts/src/settingsUi/plan';
 import type {
-  DeviceDiagnosticsBackoffTransition,
-  DeviceDiagnosticsControlEvent,
   DeviceDiagnosticsDaySuppressionTotals,
-  DeviceDiagnosticsPlanObservation,
-  DeviceDiagnosticsRecorder,
   DeviceDiagnosticsServiceDeps,
   LiveDeviceDiagnostics,
 } from './deviceDiagnosticsServiceTypes';
+import type {
+  DeviceDiagnosticsBackoffTransition,
+  DeviceDiagnosticsControlEvent,
+  DeviceDiagnosticsPlanObservation,
+  DeviceDiagnosticsRecorder,
+} from '../ports/deviceDiagnosticsRecorder';
 import { getDebugEmitter } from '../logging/logger';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { clampPenaltyLevel } from './deviceDiagnosticsNumbers';
@@ -28,16 +30,6 @@ import {
   getLimitedNotListedEntries as computeLimitedNotListedEntries,
   type StarvedRescueEntry,
 } from './deviceDiagnosticsUiPayload';
-
-export type {
-  DeviceDiagnosticsBlockCause,
-  DeviceDiagnosticsPlanObservation,
-  DeviceDiagnosticsTrackedTransitionReconciliation,
-  DeviceDiagnosticsControlEvent,
-  DeviceDiagnosticsBackoffTransition,
-  DeviceDiagnosticsRecorder,
-} from './deviceDiagnosticsServiceTypes';
-export type { DeviceDiagnosticsStarvationCountingCause } from '../../packages/contracts/src/deviceDiagnosticsTypes';
 
 const debug = getDebugEmitter('diagnostics', 'diagnostics');
 

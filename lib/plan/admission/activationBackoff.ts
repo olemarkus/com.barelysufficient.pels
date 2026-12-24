@@ -4,7 +4,7 @@ import type {
   ActivationPenalty,
   PlanEngineState,
 } from '../planState';
-import type { DeviceDiagnosticsBackoffTransition } from '../../diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsBackoffTransition } from '../../ports/deviceDiagnosticsRecorder';
 import { isActivelyDrawing } from '../../observer/observedPower';
 import { OVERSHOOT_RESTORE_ATTRIBUTION_WINDOW_MS } from '../planConstants';
 import {

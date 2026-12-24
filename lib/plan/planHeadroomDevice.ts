@@ -4,7 +4,7 @@ import {
   resolveActivationRestoreBlock,
   syncActivationPenaltyState,
 } from './admission';
-import type { DeviceDiagnosticsRecorder } from '../diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsRecorder } from '../ports/deviceDiagnosticsRecorder';
 import {
   emitActivationTransition,
   resolveHeadroomCardCooldown,

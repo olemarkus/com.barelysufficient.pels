@@ -9,7 +9,7 @@ import {
   isCountdownWait,
   type OverviewDecisionFacts,
 } from './deviceOverviewLog';
-import type { DeviceOverviewLogRecorder } from '../diagnostics/deviceActivityRecorder';
+import type { DeviceOverviewLog } from '../ports/deviceOverviewLog';
 import { getDebugEmitter, isDebugTopicEnabled } from '../logging/logger';
 import type {
   SettingsUiPlanDevice,
@@ -33,7 +33,7 @@ export class DeviceOverviewTransitions {
   /** Records log transitions; returns whether any presentation changed for the UI. */
   capture(
     snapshot: SettingsUiPlanSnapshot,
-    logRecorder: DeviceOverviewLogRecorder,
+    logRecorder: DeviceOverviewLog,
     describeDecision: (deviceId: string) => OverviewDecisionFacts,
   ): boolean {
     const debugEnabled = isDebugTopicEnabled('overview');

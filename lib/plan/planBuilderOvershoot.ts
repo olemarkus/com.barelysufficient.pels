@@ -23,7 +23,7 @@ import { isSteppedLoadDevice } from './planSteppedLoad';
 import type { OvershootTrackedPlanDevice, PlanEngineState } from './planState';
 import type { MeasuredPower } from './planContext';
 import { buildPlanCapacityStateSummary } from './planLogging';
-import type { DeviceDiagnosticsRecorder } from '../diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsRecorder } from '../ports/deviceDiagnosticsRecorder';
 import type { Logger as PinoLogger } from '../logging/logger';
 import { recordActivationSetback } from './admission';
 import {

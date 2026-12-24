@@ -1,5 +1,5 @@
 import type { PlannerExecutionFeedback, KeepInvariantShedBlock } from '../ports/plannerExecutionFeedback';
-import type { DeviceDiagnosticsRecorder } from '../diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsRecorder } from '../ports/deviceDiagnosticsRecorder';
 import type { PlanEngineState } from './planState';
 import { closeActivationAttemptForShed, recordActivationAttemptStart } from './admission';
 

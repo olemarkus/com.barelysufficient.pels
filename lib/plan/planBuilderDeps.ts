@@ -12,7 +12,7 @@ import type { PowerTrackerState } from '../power/tracker';
 import type { ShedBehavior } from './planTypes';
 import type { PriceOptDeviceConfig } from './planBuilderSurplus';
 import type { DailyBudgetUiPayload } from '../dailyBudget/dailyBudgetTypes';
-import type { DeviceDiagnosticsRecorder } from '../diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsRecorder } from '../ports/deviceDiagnosticsRecorder';
 import type { Logger as PinoLogger } from '../logging/logger';
 import type { PendingBinaryCommandStore } from '../observer/pendingBinaryCommands';
 import type {

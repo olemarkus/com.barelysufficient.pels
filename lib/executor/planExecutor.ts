@@ -13,7 +13,7 @@ import {
 import type { PendingTargetObservationSource } from '../ports/pendingTargetCommand';
 import type { PlannerExecutionFeedback } from '../ports/plannerExecutionFeedback';
 import type { ExecutionState } from './executionState';
-import type { DeviceDiagnosticsRecorder } from '../diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsRecorder } from '../ports/deviceDiagnosticsRecorder';
 import { getLogger } from '../logging/logger';
 import type { PendingBinaryCommandStore, PendingBinaryConfirmation } from '../observer/pendingBinaryCommands';
 import type { PendingBinaryCommand } from '../ports/pendingBinaryCommand';

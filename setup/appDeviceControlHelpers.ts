@@ -1,4 +1,4 @@
-import type { DeviceControlHelpers } from '../lib/ports/applicationRuntime';
+import type { DeviceControlHelpers } from '../lib/app/deviceControlHelpers';
 import type { AppContext } from '../lib/app/appContext';
 import { DeviceTargetPowerReachabilityOwner } from '../lib/device/deviceTargetPowerReachabilityOwner';
 import { SteppedDeviceControl } from '../lib/executor/steppedDeviceControl';

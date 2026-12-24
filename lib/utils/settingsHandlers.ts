@@ -69,7 +69,7 @@ import {
 import { recordSettingsRebuildRequest } from './settingsRebuildRequest';
 import { getDebugEmitter, getLogger } from '../logging/logger';
 import { normalizeError } from './errorUtils';
-import type { DeviceOverridePlanInputs } from '../overrides/deviceOverrides';
+import type { DeviceOverrideWriteListener } from '../ports/deviceOverrideWrites';
 import { createSettingsWriteDedupe } from './settingsWriteDedupe';
 import { createDebouncedSyncScheduler } from './settingsHandlerDebounce';
 import type { CapacitySettings } from '../../packages/contracts/src/capacitySettings';
@@ -102,7 +102,7 @@ export type SettingsHandlerDeps = {
    * (`CapacitySettingsReloader.recoverAfterSkippedWrite`).
    */
   recoverCapacitySettingsAfterSkippedWrite: (key: string) => void;
-  deviceOverridePlanInputs: DeviceOverridePlanInputs;
+  deviceOverridePlanInputs: DeviceOverrideWriteListener;
   /**
    * Names the SETTINGS SOURCE that moved, not a rebuild trigger. The wiring that
    * supplies this (`setup/appInit/registerSettingsHandler.ts`) is what turns it into the

@@ -18,6 +18,7 @@ import { countRefreshCaller } from './transport/refreshWorkload';
 import { createSingleFlightLoop } from '../utils/singleFlightLoop';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import type { DeviceTransportPort } from './deviceTransport';
+import type { SnapshotRefreshOptions } from '../ports/snapshotRefresh';
 
 const PERIODIC_STATUS_MINUTE_INTERVALS = [25, 55];
 // A target command no device has confirmed this long after PELS sent it is
@@ -48,17 +49,6 @@ const POST_ACTUATION_REFRESH_DELAY_MS = 5_000;
 // fetcher on a coarser schedule adds nothing a 5-minute poll has not already
 // done.
 const DEVICE_POLL_INTERVAL_MS = 5 * 60 * 1000;
-
-export type SnapshotRefreshOptions = {
-  fast?: boolean;
-  targeted?: boolean;
-  /** A report refresh reads these views without taking the scheduled confirmation. */
-  reportedDeviceIds?: readonly string[];
-  recordHomeyEnergySample?: boolean;
-  emitFlowBackedRefresh?: boolean;
-  /** Read only the devices PELS wrote since the last read (`SnapshotRefreshService`). */
-  writtenDevicesOnly?: boolean;
-};
 
 /** One pass of the refresh loop: the transport to read, and the intent. */
 type SnapshotRefreshRequest = {

@@ -13,7 +13,7 @@ import { buildPlanDevice, steppedPlanDevice } from '../utils/planTestUtils';
 import { buildOverviewDeviceCard, overviewReadModelWiring } from '../utils/settingsOverviewFixture';
 import { executionStateFixture } from '../utils/deviceStatusFixture';
 import { DeviceOverviewTransitions } from '../../lib/plan/planOverviewEmit';
-import type { DeviceOverviewLogRecorder } from '../../lib/diagnostics/deviceActivityRecorder';
+import type { DeviceOverviewLog } from '../../lib/ports/deviceOverviewLog';
 import type { SettingsUiPlanSnapshot } from '../../packages/contracts/src/settingsUi/plan';
 import { partialDouble } from '../helpers/partialDouble';
 import { insufficientHeadroomFixtureReason } from '../utils/deviceReasonTestUtils';
@@ -191,7 +191,7 @@ describe('what the activity log keeps of a device PELS leaves on, and of a count
 
   it('records no row when a held device passes through the pause after another device is limited', () => {
     const recorded: string[] = [];
-    const recorder = partialDouble<DeviceOverviewLogRecorder>({
+    const recorder = partialDouble<DeviceOverviewLog>({
       record: (_device, entry) => { recorded.push(entry.statusMsg); }, flush: () => undefined,
     });
     const held = withStatus(overviewLogDevice({ id: 'adrian' }), {
@@ -209,7 +209,7 @@ describe('what the activity log keeps of a device PELS leaves on, and of a count
 
   it('records the reason coming back after a row written during a countdown wait', () => {
     const recorded: string[] = [];
-    const recorder = partialDouble<DeviceOverviewLogRecorder>({
+    const recorder = partialDouble<DeviceOverviewLog>({
       record: (_device, entry) => { recorded.push(`${entry.stateMsg} | ${entry.statusMsg}`); }, flush: () => undefined,
     });
     const shortfall = { text: 'Waiting to resume — 4.1 kW more needed' };
@@ -245,7 +245,7 @@ describe('what the activity log keeps of a stepped device waiting to step up', (
 
   const record = (cycles: DevicePlanDevice[]): string[] => {
     const recorded: string[] = [];
-    const recorder = partialDouble<DeviceOverviewLogRecorder>({
+    const recorder = partialDouble<DeviceOverviewLog>({
       record: (_device, entry) => { recorded.push(`${entry.stateMsg} | ${entry.statusMsg}`); }, flush: () => undefined,
     });
     const transitions = new DeviceOverviewTransitions();

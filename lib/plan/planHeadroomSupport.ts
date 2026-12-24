@@ -1,4 +1,4 @@
-import type { DeviceDiagnosticsTrackedTransitionReconciliation } from '../diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsTrackedTransitionReconciliation } from '../ports/deviceDiagnosticsRecorder';
 import { RESTORE_COOLDOWN_MS, SHED_COOLDOWN_MS } from './planConstants';
 import type { HeadroomCardState, PlanEngineState } from './planState';
 import { hasBinaryControlCapability } from '../../packages/shared-domain/src/binaryControlKind';

@@ -1,11 +1,11 @@
 import { captureLogger, type LoggerCapture } from '../utils/loggerCapture';
 import { setDebugTopics } from '../../lib/logging/logger';
 import { DeviceDiagnosticsService } from '../../lib/diagnostics/deviceDiagnosticsService';
-import type { DeviceDiagnosticsPlanObservation } from '../../lib/diagnostics/deviceDiagnosticsService';
 import type {
+  DeviceDiagnosticsPlanObservation,
   LiveDemandObservation,
   LiveStarvationObservation,
-} from '../../lib/diagnostics/deviceDiagnosticsServiceTypes';
+} from '../../lib/ports/deviceDiagnosticsRecorder';
 import { createInMemoryDeviceDiagnosticsStateStore } from '../helpers/inMemoryDeviceDiagnosticsStateStore';
 import { getDateKeyStartMs } from '../../packages/shared-domain/src/utils/dateUtils';
 

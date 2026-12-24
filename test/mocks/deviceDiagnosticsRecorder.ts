@@ -1,5 +1,5 @@
 import type { Mock } from 'vitest';
-import type { DeviceDiagnosticsRecorder } from '../../lib/diagnostics/deviceDiagnosticsServiceTypes';
+import type { DeviceDiagnosticsRecorder } from '../../lib/ports/deviceDiagnosticsRecorder';
 
 /** Every member of the port, spied, each spy carrying that member's own signature. */
 export type DeviceDiagnosticsRecorderStub = {

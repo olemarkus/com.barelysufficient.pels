@@ -3,9 +3,10 @@ import { isMeteredPlanDevice } from './planMeteredDevice';
 import type {
   DeviceDiagnosticsBlockCause,
   DeviceDiagnosticsPlanObservation,
-  DeviceDiagnosticsStarvationCountingCause,
-} from '../diagnostics/deviceDiagnosticsService';
-import type { HeldBackScope, LiveStarvationObservation } from '../diagnostics/deviceDiagnosticsServiceTypes';
+  HeldBackScope,
+  LiveStarvationObservation,
+} from '../ports/deviceDiagnosticsRecorder';
+import type { DeviceDiagnosticsStarvationCountingCause } from '../../packages/contracts/src/deviceDiagnosticsTypes';
 import type { DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import { resolveStarvationSuppressionSemantics } from '../planContract/planDecisionSemantics';
 import type { MeasuredPower, PlanContext } from './planContext';

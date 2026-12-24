@@ -1,7 +1,7 @@
 import type {
   DeviceDiagnosticsControlEvent,
   LiveDemandObservation,
-} from './deviceDiagnosticsServiceTypes';
+} from '../ports/deviceDiagnosticsRecorder';
 import { getDebugEmitter } from '../logging/logger';
 
 const debug = getDebugEmitter('diagnostics', 'diagnostics');

@@ -1,4 +1,4 @@
-import type { DeviceDiagnosticsRecorder } from '../../diagnostics/deviceDiagnosticsService';
+import type { DeviceDiagnosticsRecorder } from '../../ports/deviceDiagnosticsRecorder';
 import type { MeteredDevicePlanDevice } from '../planTypes';
 import type { PlanEngineState } from '../planState';
 import {

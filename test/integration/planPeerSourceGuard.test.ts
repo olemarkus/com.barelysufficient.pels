@@ -7,6 +7,10 @@ const repositoryRoot = process.cwd();
 const guardPath = path.join(repositoryRoot, 'scripts/check-plan-objectives-edge.mjs');
 const fixtureDirectories: string[] = [];
 
+type GuardScope = 'plan' | 'ports' | 'widgets';
+
+// Every fixture sits directly under lib/, outside each directory the real guard scans; a
+// relative specifier from it reaches the real layer directories whatever scope it exercises.
 function createFixture(files: Readonly<Record<string, string>>): string {
   const fixtureDirectory = mkdtempSync(path.join(repositoryRoot, 'lib/plan-source-guard-fixture-'));
   fixtureDirectories.push(fixtureDirectory);
@@ -18,11 +22,21 @@ function createFixture(files: Readonly<Record<string, string>>): string {
   return fixtureDirectory;
 }
 
-function runGuard(fixtureDirectory: string): string {
-  return execFileSync(process.execPath, [guardPath, fixtureDirectory], {
+function runGuard(fixtureDirectory: string, scope: GuardScope = 'plan'): string {
+  return execFileSync(process.execPath, [guardPath, `--${scope}=${fixtureDirectory}`], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+}
+
+function guardFailure(fixtureDirectory: string, scope: GuardScope = 'plan'): string {
+  try {
+    runGuard(fixtureDirectory, scope);
+  } catch (error) {
+    if (!(error instanceof Error) || !('stderr' in error)) throw error;
+    return String(error.stderr);
+  }
+  return '';
 }
 
 describe('planner peer source guard', () => {
@@ -57,13 +71,7 @@ describe('planner peer source guard', () => {
       'computedRequire.ts': "declare const peer: string;\nvoid require('../' + peer + '/types.js');\n",
       'missingRequireArgument.ts': "declare function require(): unknown;\nvoid require();\n",
     });
-    let stderr = '';
-    try {
-      runGuard(fixture);
-    } catch (error) {
-      if (!(error instanceof Error) || !('stderr' in error)) throw error;
-      stderr = String(error.stderr);
-    }
+    const stderr = guardFailure(fixture);
 
     expect(stderr).toContain('importDeclaration.ts');
     expect(stderr).toContain('exportDeclaration.ts');
@@ -77,5 +85,51 @@ describe('planner peer source guard', () => {
     expect(stderr).toContain("computedDynamicImport.ts:2  imports '<non-static import()>'");
     expect(stderr).toContain("computedRequire.ts:2  imports '<non-static require()>'");
     expect(stderr).toContain("missingRequireArgument.ts:2  imports '<non-static require()>'");
+  });
+
+  it('rejects planner imports of diagnostics and of device modules outside the producer seams', () => {
+    const fixture = createFixture({
+      'deviceSeams.ts': "import { resolveShedIntent } from '../device/deviceActionProjection.js';\nimport type { Residual } from '../device/deviceResidualKw';\nimport type { Recorder } from '../ports/deviceDiagnosticsRecorder.js';\nvoid resolveShedIntent;\nexport type { Recorder, Residual };\n",
+    });
+    expect(runGuard(fixture)).toContain('arch:grep OK');
+
+    const rejected = createFixture({
+      'diagnosticsType.ts': "import type { DeviceDiagnosticsService } from '../diagnostics/deviceDiagnosticsService.js';\nexport type { DeviceDiagnosticsService };\n",
+      'deviceType.ts': "import type { Gate } from '../device/builtInControlFlowGate.js';\nexport type { Gate };\n",
+    });
+    const stderr = guardFailure(rejected);
+    expect(stderr).toContain('diagnosticsType.ts');
+    expect(stderr).toContain('deviceType.ts');
+  });
+
+  it('lets lib/ports import only ports, planContract, utils, logging and packages', () => {
+    const fixture = createFixture({
+      'allowed.ts': "import type { Sibling } from './sibling.js';\nimport type { Port } from '../ports/homeyRuntime.js';\nimport type { Plan } from '../planContract/executionPlan.js';\nimport type { Timers } from '../utils/timerRegistry.js';\nimport type { Logger } from '../logging/logger.js';\nimport type { Contract } from '../../packages/contracts/src/types.js';\nexport type { Contract, Logger, Plan, Port, Sibling, Timers };\n",
+      'sibling.ts': 'export type Sibling = string;\n',
+    });
+    expect(runGuard(fixture, 'ports')).toContain('arch:grep OK');
+
+    const rejected = createFixture({
+      'deviceType.ts': "import type { Options } from '../device/snapshotRefreshScheduler.js';\nexport type { Options };\n",
+      'planType.ts': "type Plan = import('../plan/planTypes.js').DevicePlan;\nexport type { Plan };\n",
+    });
+    const stderr = guardFailure(rejected, 'ports');
+    expect(stderr).toContain('deviceType.ts');
+    expect(stderr).toContain('planType.ts');
+  });
+
+  it('rejects widget imports of setup modules', () => {
+    const fixture = createFixture({
+      'api.ts': "import { classifyPowerStatusRead } from '../power/powerStatusRead.js';\nvoid classifyPowerStatusRead;\n",
+    });
+    expect(runGuard(fixture, 'widgets')).toContain('arch:grep OK');
+
+    const rejected = createFixture({
+      'setupValue.ts': "import { readPlanStatusForUi } from '../../setup/settingsUiAppRuntime.js';\nvoid readPlanStatusForUi;\n",
+      'setupType.ts': "import type { Api } from '../../setup/settingsUiApi.js';\nexport type { Api };\n",
+    });
+    const stderr = guardFailure(rejected, 'widgets');
+    expect(stderr).toContain('setupValue.ts');
+    expect(stderr).toContain('setupType.ts');
   });
 });

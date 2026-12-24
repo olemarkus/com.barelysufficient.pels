@@ -14,6 +14,7 @@ import {
   retainDeviceActivity,
   type DeviceActivityStore,
 } from './deviceActivityHistory';
+import type { DeviceOverviewLog } from '../ports/deviceOverviewLog';
 
 const logger = getLogger('diagnostics/device-activity');
 const RETRY_MS = 30_000;
@@ -34,7 +35,7 @@ export const DEVICE_ACTIVITY_SETTLE_MS = 10_000;
 type SettlingRow = { entry: SettingsUiDeviceActivityEntry; signature: string };
 
 /** History failure cannot interrupt a decision or a device command. */
-export class DeviceOverviewLogRecorder {
+export class DeviceOverviewLogRecorder implements DeviceOverviewLog {
   private readonly recordingStartedAtMs = Date.now();
   private readonly sessionId = randomUUID();
   private sequence = 0;

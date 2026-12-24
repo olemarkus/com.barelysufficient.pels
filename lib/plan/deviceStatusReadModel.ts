@@ -1,7 +1,7 @@
 import { getSteppedLoadOffStep, getSteppedLoadStep } from '../../packages/shared-domain/src/deviceControlProfiles';
 import type { DeviceStatus, DeviceStatusCountdown } from '../../packages/contracts/src/deviceStatus';
 import { isBuiltInSteppedLoadControlEnabled } from '../device/deviceActionProjection';
-import type { UnusedBuiltInControl } from '../device/builtInControlFlowGate';
+import type { UnusedBuiltInControl } from '../ports/unusedBuiltInControl';
 import {
   displayStateLabel, displayStateTone, isHoldReasonCode, resolveDisplayStateKind, resolveIntentStateKind,
 } from '../../packages/shared-domain/src/planCardGrammar';

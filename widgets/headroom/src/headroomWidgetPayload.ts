@@ -32,7 +32,7 @@ type HeadroomWidgetStatus = SettingsUiPowerStatus & { powerLimitKw?: PelsStatus[
 /**
  * The classified status read the widget API hands in — the same shape
  * the app's own composers serve (`classifyPowerStatusRead`,
- * setup/settingsUiAppRuntime.ts), so the widget answers the liveness question
+ * lib/power/powerStatusRead.ts), so the widget answers the liveness question
  * through the one shared classifier instead of trusting a stored status.
  * `live` still gets AGED below (`STALE_AFTER_MS`): a latched home whose meter
  * died keeps its last status, and the not-current presentation is the honest

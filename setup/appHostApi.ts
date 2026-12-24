@@ -77,7 +77,7 @@ import {
 } from './appInit/contextGuards';
 import type { AppSmartTaskApi, SmartTaskWriteResult } from './appSmartTaskApi';
 import type { AppSmartTaskPayloads } from './appSmartTaskPayloads';
-import type { SnapshotRefreshOptions } from '../lib/device/snapshotRefreshScheduler';
+import type { SnapshotRefreshOptions } from '../lib/ports/snapshotRefresh';
 import type { AppRuntimeHandles } from './appRuntimeHandles';
 import { resolveCurrentMonthCapacityPeak, type CapacityMonthPeak } from '../lib/power/capacityPeak';
 import { resolveHeldPowerLimits, type HeldPowerLimitSettings } from '../lib/power/heldCapacityLimit';
