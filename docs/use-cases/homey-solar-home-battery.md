@@ -19,7 +19,7 @@ The battery's Homey app must let Homey set how much the battery charges and disc
 
 A Sessy needs the local connection in control mode in the Sessy Homey app (with its dongle S/N and password), so PELS can set its Control Mode to HOMEY.
 
-A Marstek Venus paired with the Marstek Battery Connector app (its local connection), a Sigenergy system, a Zendure SolarFlow paired with the local Zendure app, a Huawei LUNA2000 paired with the FusionSolar app over Modbus, a SolaX battery paired with the Solax app's Modbus inverter driver, and a Fronius GEN24 battery paired with the Fronius Control app take commands only through their app's own Flow action cards. PELS runs those cards with a Homey API key with **Flow** permission, the same key built-in charger current uses:
+A Marstek Venus paired with the Marstek Battery Connector app (its local connection), a Sigenergy system, a Zendure SolarFlow paired with the local Zendure app, a Huawei LUNA2000 paired with the FusionSolar app over Modbus, a SolaX battery paired with the SolaX app's Modbus inverter driver, and a Fronius GEN24 battery paired with the Fronius Control app take commands only through their app's own Flow action cards. PELS runs those cards with a Homey API key with **Flow** permission, the same key built-in charger current uses:
 
 1. Create the key with [Homey's API-key guide](https://support.homey.app/hc/en-us/articles/8178797067292-Create-and-use-API-Keys-on-Homey-Pro).
 2. Open the battery's device page in PELS and save the key in its **Battery** section. One key works for every device on this Homey, and the same section lets you check, replace or remove it later.

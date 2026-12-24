@@ -110,7 +110,7 @@ If your Homey has dynamic electricity prices configured, PELS can read them dire
 
 Choose the source that reflects your electricity contract. In Norway the built-in price source can include the grid tariff and electricity support. Outside Norway, Homey Energy can supply the prices you have configured in Homey, and PELS can also read prices and markups directly from Power by the Hour.
 
-Until you choose a price source yourself, PELS uses the Norwegian source on a Homey in Norway, Swedish spot prices on a new install in Sweden, and Homey Energy elsewhere, going by the country Homey reports for its location. A Homey in Sweden that already ran PELS on Homey Energy keeps it. If you run the Power by the Hour app and it can price your home (its only price device, or the one you picked), PELS uses that instead, with the markups you set there, as long as no device follows prices yet. A source you choose always takes over.
+Until you choose a price source yourself, PELS uses **Norway (spot + grid tariff)** on a Homey in Norway, **Sweden (spot price)** on a new install in Sweden, and **Homey Energy** elsewhere, going by the country Homey reports for its location. A Homey in Sweden that already ran PELS on Homey Energy keeps it. If you run the Power by the Hour app and it can price your home (its only price device, or the one you picked), PELS uses that instead, with the markups you set there, as long as no device follows prices yet. A source you choose always takes over.
 
 ### Setup
 
