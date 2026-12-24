@@ -2,13 +2,11 @@ import type { ThermalDirection } from '../../../packages/contracts/src/types';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import { resolveObjectiveDeviceInputs, type ObjectiveDeviceSource } from '../types';
-import { assessTaskProgress } from './taskCompletion';
 import type { StoredObjectiveEntry } from './goalIdentity';
-import { resolveObjectiveProgress } from './diagnosticProgress';
 import type { DeferredObjectiveStallClassificationReader } from './diagnosticTypes';
 import type { DeliveredEnergyReader } from './energyDelivery';
 import { inactiveTaskEvaluation, type TaskEvaluation } from './taskEvaluation';
-import { buildUnallocatedTaskEvaluation } from './taskEvaluationProducer';
+import { buildUnallocatedTaskEvaluation, captureTaskProgress } from './taskEvaluationProducer';
 
 /** Undefined means the lifecycle has not observed this exact obligation. */
 export type CurrentTaskEvaluationReader = (
@@ -33,12 +31,9 @@ export const createCurrentTaskEvaluationReader = (deps: CurrentTaskEvaluationDep
   if (!deps.hasObservedTask(deviceId, objective)) return undefined;
   const device = resolveObjectiveDeviceInputs(deps.getDevices(), deps.getThermalDirection)
     .find((candidate) => candidate.id === deviceId);
-  if (device === undefined) {
+  const progress = captureTaskProgress({ device, deviceId, objective }, deps);
+  if (progress === undefined) {
     return inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, resolveObjectiveTargetValue(objective));
   }
-  const progress = resolveObjectiveProgress(objective, device, deps.getDeliveredEnergyKWh);
-  const evidence = objective.kind === 'temperature' && progress.reasonCode === null
-    ? deps.getStallClassification(deviceId) : undefined;
-  return buildUnallocatedTaskEvaluation(deviceId, objective, assessTaskProgress(objective, progress,
-    evidence === undefined ? { kind: 'none' } : { kind: 'accepted', evidence }));
+  return buildUnallocatedTaskEvaluation(deviceId, objective, progress);
 };
