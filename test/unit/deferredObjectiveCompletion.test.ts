@@ -246,6 +246,16 @@ describe('goal outcome boundaries', () => {
     }, 'deadline_passed', false)).toBe('met');
   });
 
+  it('requires some energy delivered before accepting a small shortfall', () => {
+    const run = startRecord(diagnostic({
+      objectiveKind: 'energy', currentValue: 0, targetValue: 0.1,
+    }), 0, undefined);
+    expect(finalizeRecord(run, 60_000, 'replaced').outcome).toBe('replaced');
+    expect(finalizeRecord(run, 60_000, 'abandoned').outcome).toBe('abandoned');
+    expect(finalizeRecord(run, 3_600_000, 'deadline_passed').outcome).toBe('missed');
+    expect(resolveTaskOutcome(run, 'deadline_passed', true)).toBe('device_idle');
+  });
+
   it('reports a confirmed energy stop as idle but leaves a recovering stop missed', () => {
     const record = startRecord(diagnostic({
       objectiveKind: 'energy', currentValue: 3, targetValue: 7,

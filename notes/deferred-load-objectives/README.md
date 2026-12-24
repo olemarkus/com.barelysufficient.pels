@@ -680,8 +680,9 @@ as an in-page route off `index.html`.):
   Unavailable progress preserves the last accepted completion. A run whose final reading ends
   within one unit of its target, on the short side, is also `met` (owner ruling 2026-12-12):
   1 percentage point of battery level, 0.1 kWh of energy, 0.5 °C of temperature
-  (`nearTargetOutcome.ts`). This judges the finished run only; while open, the task works to its
-  exact target. Such a run has no `metAtMs`. An unfinished run is `missed`
+  (`taskCompletion.ts`). An energy task needs positive delivery to qualify for this tolerance.
+  While open, the task works to its exact target. A run accepted on tolerance has no
+  `metAtMs`. An unfinished run is `missed`
   when the deadline passed short of the target, `abandoned` when the user
   clears the objective (or when the diagnostic stops appearing for >1 hour with the deadline
   still in the future), `replaced` when the user picks a new deadline or changes the target
