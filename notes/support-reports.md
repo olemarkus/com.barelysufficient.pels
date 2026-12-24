@@ -239,10 +239,14 @@ For solar homes, the **Solar forecast accuracy** section includes completed loca
 days ending within the report window. From 20:00 local time, PELS saves the first
 available forecast for tomorrow from each source (Homey Energy and PELS's learned
 forecast), regardless of the source chosen for planning. It keeps up to seven
-forecast days locally. At report capture it matches those forecasts to measured
-generation by UTC hour. Missing or incomplete hours stay missing, and each hour
-with usable actuals carries its available net-power evidence. The report gives
-matched-hour errors and a daily total error when every hour is matched.
+forecast days in live storage and expires them even when capture is off. Backups
+written before expiry can contain those snapshots. At report capture PELS
+matches the forecasts to measured generation by UTC hour. Missing or incomplete
+hours stay missing, and each hour with usable actuals carries its available
+net-power evidence. The report gives
+matched-hour errors and a daily total error when every hour is matched. In
+time zones where local midnight falls between UTC hour boundaries, only the
+matched-hour errors are available.
 
 ## Reports on specific events
 

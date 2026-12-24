@@ -115,6 +115,38 @@ describe('solar forecast diagnostics', () => {
     }
   });
 
+  it('expires retained days while diagnostics are off and omits the section after shutdown', async () => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    try {
+      let enabled = true;
+      let now = EVENING;
+      const inputs = {
+        enabled: () => enabled,
+        canReadHomey: () => false,
+        hasGenerationHistory: () => true,
+        now: () => now,
+        timeZone: () => 'Europe/Oslo',
+        readLearned: () => [{ hourStartMs: daylight, generationKwh: 2 }],
+        fetchHomey: async (): Promise<SolarForecastDayRead> => ({ kind: 'unavailable' }),
+        readGeneration: () => ({ hourly: {} }),
+      };
+      const diagnostics = new SolarForecastDiagnostics(db, inputs);
+      await diagnostics.captureEvening();
+      expect(diagnostics.readDaily(DAY_START, DAY_END)).toBeDefined();
+      diagnostics.stop();
+      expect(diagnostics.readDaily(DAY_START, DAY_END)).toBeUndefined();
+
+      const restarted = new SolarForecastDiagnostics(db, inputs);
+      enabled = false;
+      now += 8 * 24 * HOUR;
+      await restarted.captureEvening();
+      enabled = true;
+      expect(restarted.readDaily(DAY_START, DAY_END)).toBeUndefined();
+    } finally {
+      db.close();
+    }
+  });
+
   it('skips daytime and discards a Homey capture if consent is withdrawn during the read', async () => {
     const db = openUserdataDatabase(IN_MEMORY_DATABASE);
     try {
