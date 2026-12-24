@@ -22,7 +22,8 @@
  */
 
 import type { FlowSteppedLoadObservation } from '../ports/flowSteppedLoadAdmission';
-import type { UnansweredStepCommands } from './executablePlan';
+import { matchesNativeStepRejection, type NativeStepRejection, type UnansweredStepCommands } from './executablePlan';
+import type { SteppedLoadStep } from '../../packages/contracts/src/types';
 import { STEP_COMMAND_UNANSWERED_AFTER } from './deviceExecutionState';
 import type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
 import {
@@ -53,13 +54,6 @@ import type { ControlContestRecording } from '../ports/controlContest';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../ports/controlCommandConfirmation';
 import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
-type NativeStepRejection = {
-  homeId: HomeId;
-  stepId: string;
-  count: number;
-  lastAttemptMs: number;
-};
-
 type FlowStepFeedback = {
   stepId: string;
   issuedAtMs: number;
@@ -87,14 +81,16 @@ export class SteppedCommandStore {
 
   // --- Commanded axis: reads -------------------------------------------------
 
-  getRejectedStepCommands(deviceId: string): Readonly<NativeStepRejection> | undefined {
+  getRejectedStepCommands(deviceId: string): NativeStepRejection | undefined {
     return this.nativeRejections.get(deviceId);
   }
 
-  recordNativeStepRejection(homeId: HomeId, deviceId: string, stepId: string, issuedAtMs: number): void {
+  recordNativeStepRejection(homeId: HomeId, deviceId: string, step: SteppedLoadStep, issuedAtMs: number): void {
     const prior = this.nativeRejections.get(deviceId);
-    const count = prior?.homeId === homeId && prior.stepId === stepId ? prior.count + 1 : 1;
-    this.nativeRejections.set(deviceId, { homeId, stepId, count, lastAttemptMs: issuedAtMs });
+    const count = prior && matchesNativeStepRejection(prior, homeId, step) ? prior.count + 1 : 1;
+    this.nativeRejections.set(deviceId, {
+      homeId, stepId: step.id, planningPowerW: step.planningPowerW, count, lastAttemptMs: issuedAtMs,
+    });
   }
 
   retainNativeStepRejections(homeId: HomeId, planned: ReadonlyMap<string, { level: string | null }>): void {
@@ -206,10 +202,9 @@ export class SteppedCommandStore {
       return;
     }
     const profile = configuration.steppedLoadProfile;
-    const rejection = this.nativeRejections.get(configuration.id);
-    if (rejection && (!configuration.builtInSteppedLoadControl || !getSteppedLoadStep(profile, rejection.stepId))) {
-      this.nativeRejections.delete(configuration.id);
-    }
+    // A planning probe can sit above this confirmed ladder. The next plan retires a removed
+    // level through retainNativeStepRejections, even if the device has yet to confirm any step.
+    if (!configuration.builtInSteppedLoadControl) this.nativeRejections.delete(configuration.id);
     const desired = this.getDesired(configuration.id);
     // An EV target-power command carries its planning watts and may name the rung
     // above the confirmed ladder. `TargetPowerCommandLifecycle` retires it against

@@ -1,3 +1,4 @@
+import type { HomeId } from '../utils/settingsKeys';
 import type { DeviceConfigurationRead } from '../ports/deviceConfigurationRead';
 import type {
   PlannedBinaryCommand, PlannedDeviceCommands, PlannedReleaseCommand, PlannedStepBaseline, PlannedSteppedCommand,
@@ -10,6 +11,7 @@ import type {
   MeasuredPowerObservedProbe,
   ObservedDeviceState,
   SteppedLoadProfile,
+  SteppedLoadStep,
 } from '../../packages/contracts/src/types';
 import type { SteppedStepActuationState } from './steppedLoadActuation';
 
@@ -281,8 +283,22 @@ export type ExecutableSteppedLoadCommandSession = {
   /** Whether the device's level reports have stopped answering step requests. */
   unansweredStepCommands: UnansweredStepCommands;
   /** A device's app rejected writes for this level; separate from unconfirmed commands. */
-  rejectedStepCommands?: { readonly stepId: string; readonly count: number };
+  rejectedStepCommands?: NativeStepRejection;
 };
+
+/** Consecutive refusals of one native level command. A changed ladder can reuse the same step id. */
+export type NativeStepRejection = Readonly<{
+  homeId: HomeId;
+  stepId: string;
+  planningPowerW: number;
+  count: number;
+  lastAttemptMs: number;
+}>;
+
+export const matchesNativeStepRejection = (
+  rejection: NativeStepRejection, homeId: HomeId, step: SteppedLoadStep,
+): boolean => rejection.homeId === homeId
+  && rejection.stepId === step.id && rejection.planningPowerW === step.planningPowerW;
 
 /** A step the device was asked for, and how many commands for it in a row drew no report of any level. */
 export type UnansweredStepCommands =

@@ -29,6 +29,7 @@ import { createDeviceActuator } from '../../lib/actuator/deviceActuator';
 import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
 import { createTestExecutorCommandContext, PRIOR_STEP_COMMAND_SESSION } from '../helpers/executorCommandContext';
 import { noStorageTransport } from '../helpers/storageTransportStub';
+import { steppedStoresForTest } from '../helpers/steppedStores';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
 import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
@@ -151,6 +152,17 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     ...overrides,
   },
 );
+
+const nativeRetryContext = (request: ActuatorTransport['requestSteppedLoadStep']) => {
+  const { store } = steppedStoresForTest();
+  const ctx = steppedCommandContext(request, {
+    steppedCommandStore: store,
+    getSteppedLoadCommandSession: (id) => ({
+      ...PRIOR_STEP_COMMAND_SESSION, rejectedStepCommands: store.getRejectedStepCommands(id),
+    }),
+  });
+  return { ctx, store };
+};
 
 const createLogger = () => ({
   log: vi.fn(),
@@ -1344,6 +1356,90 @@ describe('native stepped-load wiring', () => {
     }));
   });
 
+  it('backs off repeated native refusals until the next retry can raise the level', async () => {
+    const request = vi.fn<ActuatorTransport['requestSteppedLoadStep']>()
+      .mockRejectedValue(new HomeyHttpStatusError(500, 'Device rejected level change'));
+    const { ctx } = nativeRetryContext(request);
+    const raise = buildSteppedAction({
+      id: 'heater', name: 'Heater', binaryControl: { on: true }, currentState: 'on', plannedState: 'keep',
+      steppedLoadProfile: steppedProfile, selectedStepId: 'low', desiredStepId: 'medium',
+      reason: { code: 'keep', detail: null },
+    }, 'low');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      let issuedAtMs = Date.now();
+      for (const delay of [30_000, 120_000, 300_000, 900_000, 900_000]) {
+        expect(await applySteppedLoadCommand(ctx, raise!)).toBe(false);
+        expect(request).toHaveBeenCalledTimes(1);
+        request.mockClear();
+        issuedAtMs += delay;
+        vi.setSystemTime(issuedAtMs - 1);
+        expect(await applySteppedLoadCommand(ctx, raise!)).toBe(false);
+        expect(request).not.toHaveBeenCalled();
+        vi.setSystemTime(issuedAtMs);
+      }
+      expect(ctx.markSteppedLoadDesiredStepIssued).not.toHaveBeenCalled();
+      expect(ctx.recordRestoreActuation).not.toHaveBeenCalled();
+      request.mockResolvedValue({ requested: true, acknowledged: true, transport: 'native_capability' });
+      expect(await applySteppedLoadCommand(ctx, raise!)).toBe(true);
+      expect(ctx.markSteppedLoadDesiredStepIssued).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('only holds the refused increase, leaving a reduction to that same level available', async () => {
+    const request = vi.fn<ActuatorTransport['requestSteppedLoadStep']>()
+      .mockResolvedValue({ requested: true, acknowledged: true, transport: 'native_capability' });
+    const { ctx, store } = nativeRetryContext(request);
+    const plan = {
+      id: 'heater', name: 'Heater', binaryControl: { on: true }, currentState: 'on', plannedState: 'shed',
+      steppedLoadProfile: steppedProfile, selectedStepId: 'max', desiredStepId: 'medium',
+      plannedShedStepId: 'medium', reason: { code: 'capacity' },
+    } satisfies SteppedActionInput;
+    const raise = buildSteppedAction(plan, 'low');
+    const lower = buildSteppedAction(plan, 'max');
+    const now = Date.now();
+    store.recordNativeStepRejection('main', 'heater', { id: 'medium', planningPowerW: 1750 }, now);
+    store.noteReportedStep('heater', 'medium', now - 1);
+    expect(await applySteppedLoadCommand(ctx, raise!)).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(await applySteppedLoadCommand(ctx, lower!)).toBe(true);
+    store.noteReportedStep('heater', 'medium', now);
+    expect(await applySteppedLoadCommand(ctx, raise!)).toBe(true);
+    store.recordNativeStepRejection('main', 'heater', { id: 'max', planningPowerW: 3000 }, now);
+    expect(await applySteppedLoadCommand(ctx, raise!)).toBe(true);
+    store.recordNativeStepRejection('main', 'heater', { id: 'medium', planningPowerW: 1500 }, now);
+    expect(await applySteppedLoadCommand(ctx, raise!)).toBe(true);
+    store.recordNativeStepRejection('another-home', 'heater', { id: 'medium', planningPowerW: 1750 }, now);
+    expect(await applySteppedLoadCommand(ctx, raise!)).toBe(true);
+  });
+
+  it.each([
+    ['10a', 'steady', '6a'],
+    ['6a', 'step_up_while_on', '7a'],
+  ])('immediately lowers a live 10 A report when the plan saw %s (%s) and %s was refused', async (selectedStepId, transition, target) => {
+    const request = vi.fn<ActuatorTransport['requestSteppedLoadStep']>()
+      .mockResolvedValue({ requested: true, acknowledged: true, transport: 'native_capability' });
+    const { ctx, store } = nativeRetryContext(request);
+    const low = { id: '6a', planningPowerW: 1380, planningCurrentA: 6 };
+    const high = { id: '7a', planningPowerW: 1610, planningCurrentA: 7 };
+    const desired = target === '6a' ? low : high;
+    const charger = { id: 'charger', name: 'Charger', binaryControl: { on: true }, isEvCharger: true };
+    const action = buildSteppedAction({
+      ...charger, currentState: 'on', plannedState: 'keep', selectedStepId, desiredStepId: desired.id,
+      steppedLoadProfile: { steps: [low, high] },
+      reason: { code: 'keep', detail: null },
+    }, selectedStepId);
+    expect(action?.intent.transition?.effectiveTransition).toBe(transition);
+    store.recordNativeStepRejection('main', charger.id, desired, Date.now());
+    ctx.readDevice = () => ({
+      ...charger, available: true, targets: [], reportedStepId: '10a', reportedStepPowerW: 2300,
+    });
+    expect(await applySteppedLoadCommand(ctx, action!)).toBe(true);
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({ desiredStepId: desired.id }));
+  });
+
   it('retries a rejected Flow reduction while a raise to the same step stays backed off', async () => {
     const requestSteppedLoadStep = vi.fn<ActuatorTransport['requestSteppedLoadStep']>()
       .mockResolvedValueOnce({ requested: false, reason: 'flow_trigger_rejected' })
@@ -1509,7 +1605,9 @@ describe('native stepped-load wiring', () => {
     expect(await applySteppedLoadCommand(ctx, action!)).toBe(false);
     expect(markSteppedLoadDesiredStepIssued).not.toHaveBeenCalled();
     if (failure instanceof HomeyHttpStatusError) {
-      expect(recordNativeStepRejection).toHaveBeenCalledExactlyOnceWith('main', 'hoiax-1', 'medium', expect.any(Number));
+      expect(recordNativeStepRejection).toHaveBeenCalledExactlyOnceWith(
+        'main', 'hoiax-1', { id: 'medium', planningPowerW: 1750 }, expect.any(Number),
+      );
     } else {
       expect(recordNativeStepRejection).not.toHaveBeenCalled();
     }
@@ -1550,7 +1648,9 @@ describe('native stepped-load wiring', () => {
     expect(action).not.toBeNull();
     expect(await applySteppedLoadCommand(ctx, action!)).toBe(false);
     if (fresh) expect(recordNativeStepRejection).not.toHaveBeenCalled();
-    else expect(recordNativeStepRejection).toHaveBeenCalledExactlyOnceWith('main', 'water-heater', 'medium', expect.any(Number));
+    else expect(recordNativeStepRejection).toHaveBeenCalledExactlyOnceWith(
+      'main', 'water-heater', { id: 'medium', planningPowerW: 1750 }, expect.any(Number),
+    );
     expect(logCapture.events).toContainEqual(expect.objectContaining({
       event: 'stepped_load_command_failed', deviceId: 'water-heater',
     }));
