@@ -15,7 +15,6 @@ import { createHomeySolarForecastController } from './createHomeySolarForecastCo
 import type { HomeySolarForecastController } from '../../lib/solar/homeySolarForecastController';
 import { isDailyReportOn } from '../../lib/diagnostics/dailyReportSchedule';
 import { SolarForecastDiagnostics } from '../../lib/diagnostics/solarForecastDiagnostics';
-import { fetchSolarForecastDay } from '../homeyEnergySolarForecastAdapter';
 import type { AppContext } from '../../lib/app/appContext';
 
 export type BackgroundCollectors = {
@@ -50,7 +49,7 @@ export function startBackgroundCollectors(
     now: () => Date.now(),
     timeZone: () => ctx.getTimeZone(),
     readLearned: (hours) => pvForecast.service.forecast(hours),
-    fetchHomey: fetchSolarForecastDay,
+    fetchHomey: (date) => homeySolarForecast.readForecastDayForDiagnostics(date),
     readGeneration: () => pvForecast.service.readGenerationHistory(),
   });
   return { weather, pvForecast, homeySolarForecast, solarForecastDiagnostics, getSelectedPvForecast };

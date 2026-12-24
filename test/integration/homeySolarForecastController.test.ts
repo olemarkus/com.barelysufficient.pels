@@ -95,6 +95,35 @@ describe('HomeySolarForecastController', () => {
     });
   });
 
+  it('rejects a diagnostic response across an eligibility change even with planning pinned to learned', async () => {
+    let candidate = true;
+    let releaseFetch: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => { releaseFetch = resolve; });
+    const fetchForecastDay = vi.fn(async (date: string) => {
+      await gate;
+      return resolvedDay(date);
+    });
+    const controller = createController({
+      fetchForecastDay,
+      getTimeZone: () => 'Europe/Oslo',
+      getNowMs: () => NOW_MS,
+      readSourceSetting: () => 'learned',
+      hasSolarProductionCandidate: () => candidate,
+      isLearnedActive: () => true,
+      logger: createLogger(),
+    });
+    await controller.refresh();
+    const inFlight = controller.readForecastDayForDiagnostics('2026-08-26');
+    candidate = false;
+    await controller.refreshEligibility();
+    candidate = true;
+    await controller.refreshEligibility();
+    releaseFetch?.();
+    expect(await inFlight).toEqual({ kind: 'unavailable' });
+    expect(await controller.readForecastDayForDiagnostics('2026-08-26')).toEqual(resolvedDay('2026-08-26'));
+    expect(fetchForecastDay.mock.calls).toEqual([['2026-08-26'], ['2026-08-26']]);
+  });
+
   describe('probe gating', () => {
     it('never probes when the source is pinned to learned', async () => {
       const { controller, fetches } = makeController({ setting: 'learned' });
