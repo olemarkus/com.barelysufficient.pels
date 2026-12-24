@@ -18,6 +18,8 @@ Use a Smart task when the timing matters for one device:
 - Heat a water heater before a period when hot water matters.
 - Deliver 6 kWh overnight to a water heater on a relay, when it has no temperature reading of its own.
 
+For an on/off device you want to run for a number of hours, set the energy to match: 3 hours of a 2 kW heater is 6 kWh. The form shows how long the device runs for the amount you enter. A device that does not measure its own power can use **Energy used when on** from its Advanced settings in Homey, also in a home without a meter. Repeat the task daily with a schedule.
+
 If you only want the whole home to spend more energy during cheap hours, use [Daily Energy Budget](/daily-budget) instead. If you want a fixed number of cheap hours without a target, use [Book Cheap Hours With Flows](/how-to-book-cheap-hours-with-flows).
 
 ## How a Task Is Created

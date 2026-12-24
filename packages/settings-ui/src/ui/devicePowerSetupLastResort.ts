@@ -3,6 +3,7 @@ import { isLastResortMaximumW } from '../../../shared-domain/src/settings/lastRe
 import { hasUsableSwitch } from './devicePowerSetupChoices.ts';
 import type { SetupFields } from './devicePowerSetupMarkup.ts';
 import type { SetupDraft } from './devicePowerSetupWrites.ts';
+import { isPriceOnlyDevice } from './operatingMode.ts';
 import { state } from './state.ts';
 
 // The last-resort part of a device setup form: the Power-limit control of a
@@ -13,13 +14,18 @@ import { state } from './state.ts';
 export const LAST_RESORT_SENTENCE = 'Last resort: PELS turns it off only when limiting other devices isn’t enough '
   + 'or the household meter stops reporting, and turns it back on when there is room.';
 
+/** Whether a device can be set up as a last resort. A home without a meter has no power limit to hold. */
+export const isLastResortOpen = (entry: DevicePowerSetupEntry | undefined): boolean => (
+  entry?.lastResortAvailable === true && !isPriceOnlyDevice(entry.id)
+);
+
 export function canEnableLastResort(entry: DevicePowerSetupEntry | undefined, switchId: string): boolean {
   return entry?.lastResortAvailable === true && hasUsableSwitch(entry, switchId);
 }
 
 /** Whether a device's last-resort setup applies: an unmetered relay without a socket. */
 export const offersLastResort = (entry: DevicePowerSetupEntry | undefined, draft: SetupDraft): boolean => (
-  (entry?.lastResortAvailable === true || entry?.lastResortMaximumW !== undefined) && !draft.source
+  (isLastResortOpen(entry) || entry?.lastResortMaximumW !== undefined) && !draft.source
 );
 
 /** A last-resort relay that has since gained a power reading: ordinary limiting now applies. */
@@ -68,6 +74,6 @@ function resolveLastResortHelp(usableSwitch: boolean, canEnable: boolean, draft:
 
 /** A device page shows Power-limit control On for an unmetered relay that has it on and no Maximum power yet. */
 export const withPowerLimitIntent = (entry: DevicePowerSetupEntry | undefined, draft: SetupDraft): SetupDraft => (
-  entry && !draft.lastResort && !draft.source && entry.lastResortAvailable && state.controllableMap[entry.id] === true
+  entry && !draft.lastResort && !draft.source && isLastResortOpen(entry) && state.controllableMap[entry.id] === true
     ? { ...draft, lastResort: true } : draft
 );

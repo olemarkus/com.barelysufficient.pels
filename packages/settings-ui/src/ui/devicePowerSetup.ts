@@ -16,8 +16,8 @@ import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDevic
 import { persistDeviceSetup, persistPowerLimitControl, type SetupDraft } from './devicePowerSetupWrites.ts';
 import { applyManagedOptInLimit } from './deviceDetail/managedOptInLimit.ts';
 import {
-  canEnableLastResort, isNowMeasured, LAST_RESORT_SENTENCE, offersLastResort, syncLastResort, typedPowerFigure,
-  withPowerLimitIntent,
+  canEnableLastResort, isLastResortOpen, isNowMeasured, LAST_RESORT_SENTENCE, offersLastResort, syncLastResort,
+  typedPowerFigure, withPowerLimitIntent,
 } from './devicePowerSetupLastResort.ts';
 import { state } from './state.ts';
 import { refreshDeviceTemperatureSetup, renderDeviceTemperatureSetup } from './deviceTemperatureSetup.ts';
@@ -64,12 +64,12 @@ export const resolveLastResortHint = (
 );
 
 export const isLastResortOffered = (deviceId: string): boolean => (
-  findSetupEntry(deviceId)?.lastResortAvailable === true
+  isLastResortOpen(findSetupEntry(deviceId))
 );
 
 export const offersLastResortWithoutMeter = (deviceId: string): boolean => {
   const entry = findSetupEntry(deviceId);
-  return entry?.lastResortAvailable === true && !entry.sourceId && !entry.usedBy;
+  return isLastResortOpen(entry) && !entry?.sourceId && !entry?.usedBy;
 };
 
 export function readLastResortSetup(deviceId: string) {

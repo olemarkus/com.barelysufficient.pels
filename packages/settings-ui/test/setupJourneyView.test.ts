@@ -26,7 +26,7 @@ const battery = (overrides: Partial<SetupGoalChoice> = {}): SetupGoalChoice => (
   smartTask: null,
   solar: null,
   battery: { state: 'ready', enabled: false, capacityKWh: null, simulating: true, othersPlanned: false },
-  noGoalReason: null,
+  powerReadingWays: null,
   ...overrides,
 });
 
@@ -51,14 +51,16 @@ const renderPicker = (devices: SetupGoalChoice[], onBatteryPlan = vi.fn(async ()
 it('explains why a managed relay has no action and links to its device settings', () => {
   const { root, onOpen } = renderPicker([{
     id: 'relay', name: 'Relay', price: null, smartTask: null, solar: null, battery: null,
-    noGoalReason: 'needs_live_power',
+    powerReadingWays: 'Set “Energy used when on” in Homey.',
   }]);
-  expect(root.textContent).toContain('A smart task needs a live power reading from this device.');
+  expect(root.textContent).toContain(
+    'A smart task can run it in the cheapest hours once PELS knows its power. Set “Energy used when on” in Homey.',
+  );
   expect(root.textContent).not.toContain('New smart task');
   expect(root.querySelector('md-switch')).toBeNull();
   const settings = root.querySelector<HTMLElement>('[aria-label="Device settings for Relay"]');
   act(() => settings?.click());
-  expect(onOpen).toHaveBeenCalledWith('relay', 'top');
+  expect(onOpen).toHaveBeenCalledWith('relay', 'power');
 });
 
 describe('Choose what PELS does, battery row', () => {

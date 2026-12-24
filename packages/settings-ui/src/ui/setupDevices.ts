@@ -3,7 +3,8 @@ import { supportsSmartTaskKind } from '../../../shared-domain/src/smartTaskDevic
 import { hasObservedMeasuredPower } from '../../../shared-domain/src/measuredPowerObservedState.ts';
 import { h, render } from 'preact';
 import {
-  devicePowerSetupHint, offersLastResortWithoutMeter, openGuidedDeviceSetup, readDeviceSetupEntries,
+  devicePowerSetupHint, isLastResortOffered,
+  offersLastResortWithoutMeter, openGuidedDeviceSetup, readDeviceSetupEntries,
   readLastResortSetup,
   type GuidedDeviceSetupActions,
 } from './devicePowerSetup.ts';
@@ -136,6 +137,9 @@ const meterIndependentDeviceHint = (device: SettingsUiDeviceListItem): string =>
   if (isEvChargerDevice(device)) return 'PELS can charge it by a set time.';
   if (supportsTemperatureDevice(device)) return 'PELS can adjust its temperature for prices or a Smart task.';
   if (supportsSmartTaskKind(device, 'energy')) return 'PELS can schedule its energy use by a set time.';
+  if (needsHomeyEnergySetup(device)) {
+    return 'PELS can run it in the cheapest hours once “Energy used when on” is set in Homey.';
+  }
   return 'This device has no price-based control or Smart task available.';
 };
 
@@ -181,7 +185,7 @@ export const readGuidedDeviceChoices = (devices: SettingsUiDeviceListItem[], fir
     if (!device) return true;
     const manageability = resolveDeviceManageability(device);
     if (manageability.isManaged) return false;
-    const offersMeterOrLastResort = entry.lastResortAvailable || hasMeteringSocketChoice(entry, true);
+    const offersMeterOrLastResort = isLastResortOffered(entry.id) || hasMeteringSocketChoice(entry, true);
     if (needsHomeyEnergySetup(device) && !manageability.supportsTemperature
       && !readLastResortSetup(device.id) && offersMeterOrLastResort) return true;
     return !manageability.canManage && (!manageability.supportsManage || devicePowerSetupHint(device.id) !== null);

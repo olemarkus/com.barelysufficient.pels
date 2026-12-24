@@ -236,10 +236,12 @@ export const SetupGoalPicker = (props: SetupGoalPickerProps) => (
     {props.choices.state === 'ready' && props.choices.devices.map((device) => (
       <section class="pels-surface-card setup-journey__device" key={device.id} data-device-id={device.id}>
         <h3 class="plan-card__title">{device.name}</h3>
-        {device.noGoalReason && <>
-          <p class="pels-card-supporting">A smart task needs a live power reading from this device.</p>
+        {device.powerReadingWays && <>
+          <p class="pels-card-supporting">
+            A smart task can run it in the cheapest hours once PELS knows its power. {device.powerReadingWays}
+          </p>
           <MdTextButton type="button" aria-label={`Device settings for ${device.name}`}
-            onClick={() => props.onOpen(device.id, 'top')}>Device settings</MdTextButton>
+            onClick={() => props.onOpen(device.id, 'power')}>Device settings</MdTextButton>
         </>}
         {props.preferSolar && device.solar && <SolarGoal id={device.id} name={device.name} solar={device.solar}
           onOpen={props.onOpen} />}

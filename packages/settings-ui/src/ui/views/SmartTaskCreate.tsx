@@ -49,6 +49,8 @@ export type SmartTaskCreateViewProps = {
   simulationNote: string | null;
   // The device has an override in force, which the task waits for; null otherwise.
   overrideNote: string | null;
+  // How long the device runs for the energy asked for; null for any other goal or an unknown power.
+  runTimeNote: string | null;
   actions: SmartTaskCreateActions;
 };
 
@@ -114,6 +116,7 @@ const ComposeFields = ({ step, view }: {
         <small class="field__hint">
           {formatSmartTaskGoalRangeHint(device.goalMin, device.goalMax, device.unitSymbol)}
         </small>
+        {view.runTimeNote && <small class="field__hint" data-run-time-note>{view.runTimeNote}</small>}
         {carLimitNote && <small class="field__hint" data-car-limit-note>{carLimitNote}</small>}
       </label>
       <label class="field">

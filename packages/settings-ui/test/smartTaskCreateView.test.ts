@@ -30,7 +30,8 @@ const composing = (goal: string, device = CHARGER): SmartTaskCreateSnapshot => (
 const root = document.createElement('div');
 const paint = (goal: string, device = CHARGER): Element | null => {
   act(() => renderSmartTaskCreate(root, {
-    snapshot: composing(goal, device), afterTaskLine: null, solarNote: null, simulationNote: null, overrideNote: null, actions,
+    snapshot: composing(goal, device), afterTaskLine: null, solarNote: null, simulationNote: null, overrideNote: null,
+    runTimeNote: null, actions,
   }));
   return root.querySelector('[data-car-limit-note]');
 };
