@@ -42,6 +42,8 @@ export class MeterMonthlyPeaks {
   private lastReadAtMs: number | null = null;
   /** The read under way, so a slow meter device never has two. */
   private inFlight: Promise<void> | null = null;
+  /** Bumped by `reset`, so a read started before it cannot admit a peak after it. */
+  private epoch = 0;
   /** Main's meter as the poll last requested it; null while Main has none selected. */
   private mainMeterDeviceId: string | null = null;
 
@@ -81,21 +83,40 @@ export class MeterMonthlyPeaks {
       return Promise.resolve();
     }
     this.lastReadAtMs = nowMs;
-    const reading = this.readAll(meterDeviceIds, read).finally(() => {
-      this.inFlight = null;
+    const { epoch } = this;
+    const reading = this.readAll(meterDeviceIds, read, epoch).finally(() => {
+      if (epoch === this.epoch) this.inFlight = null;
     });
     this.inFlight = reading;
     return reading;
   }
 
+  /**
+   * The poll stopped: no meter feeds the home, so no peak counts, as after a
+   * restart on another power source. An answer still on its way is dropped, and
+   * a poll that starts again reads at once.
+   */
+  reset(): void {
+    const hadMainPeak = this.currentMain() !== null;
+    this.epoch += 1;
+    this.accepted.clear();
+    this.lastReadAtMs = null;
+    this.inFlight = null;
+    this.mainMeterDeviceId = null;
+    if (hadMainPeak) this.notifyMain();
+  }
+
   private async readAll(
     meterDeviceIds: readonly string[],
     read: (meterDeviceId: string) => Promise<MeterMonthlyPeakRead>,
+    epoch: number,
   ): Promise<void> {
     const forgotten = Array.from(this.accepted.keys()).filter((id) => !meterDeviceIds.includes(id));
     for (const id of forgotten) this.admit(id, { state: 'none' });
     for (const meterDeviceId of meterDeviceIds) {
-      this.admit(meterDeviceId, await read(meterDeviceId));
+      const answer = await read(meterDeviceId);
+      if (epoch !== this.epoch) return;
+      this.admit(meterDeviceId, answer);
     }
   }
 

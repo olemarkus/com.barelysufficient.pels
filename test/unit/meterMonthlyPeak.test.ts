@@ -124,4 +124,26 @@ describe('MeterMonthlyPeaks', () => {
     await peaks.refresh(['area'], null, reader, nowMs + 2);
     expect(peaks.currentMain()).toBeNull();
   });
+
+  it('forgets every peak on reset, drops a read under way, and reads again at once', async () => {
+    const peaks = new MeterMonthlyPeaks();
+    await peaks.refresh(['a', 'b'], 'a', async () => read(5), nowMs);
+    const seen = vi.fn();
+    peaks.subscribeMain(seen);
+    let answer: (value: MeterMonthlyPeakRead) => void = () => undefined;
+    const laterMs = nowMs + METER_MONTHLY_PEAK_READ_INTERVAL_MS;
+    const late = peaks.refresh(['a'], 'a', () => new Promise((resolve) => { answer = resolve; }), laterMs);
+
+    peaks.reset();
+    peaks.reset();
+    expect(peaks.currentMain()).toBeNull();
+    expect(peaks.current('b')).toBeNull();
+    expect(seen).toHaveBeenCalledOnce();
+
+    answer(read(9));
+    await late;
+    expect(peaks.current('a')).toBeNull();
+    await peaks.refresh(['a'], 'a', async () => read(6), laterMs);
+    expect(peaks.currentMain()?.peakKw).toBe(6);
+  });
 });

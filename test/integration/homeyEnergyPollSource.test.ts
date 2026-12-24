@@ -7,6 +7,8 @@ import { requireConfiguredPowerSource } from '../../setup/powerSourceSettings';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
 import type { HomeMeterRequest, LiveMeterReadings, MeterPowerSample } from '../../lib/ports/homeMeterReadings';
 import { readMeterSample } from '../../lib/home/homeMeters';
+import { resolveCurrentMonthCapacityPeak } from '../../lib/power/capacityPeak';
+import { resolveHeldPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { MeterMonthlyPeaks } from '../../lib/power/meterMonthlyPeak';
 
 const mockPowerSource = () => requireConfiguredPowerSource(mockHomeyInstance.settings);
@@ -398,35 +400,45 @@ describe('phases under another power source', () => {
   });
 });
 
-describe('phase source for a Flow-source home', () => {
-  it('keeps the readings when a phase meter was picked', () => {
-    const reset = vi.fn();
-    const source = createHomeyEnergyPollSource({
-      getPowerSource: () => 'flow',
-      timers: new TimerRegistry(),
-      homey: { settings: { get: (key: string) => (key === 'main_fuse_phase_meter_device_id' ? 'meter' : null) } },
-      deviceManager: { readMeters: async () => null, readMeterPhases: async () => ({ state: 'unavailable' as const }),
-        readMeterMonthlyPeak: async () => ({ state: 'none' as const }) },
-      capacityGuard: { phaseReadings: { reset } },
-      getSubHomeMeters: () => undefined,
-      error: vi.fn(),
-    } as never, { recordPowerSample: vi.fn() } as never, new MeterMonthlyPeaks());
-    source.start();
-    expect(reset).not.toHaveBeenCalled();
-  });
-
-  it('resets the readings when no meter was picked', () => {
-    const reset = vi.fn();
+describe('what the poll read from the meter, once a Flow supplies the readings', () => {
+  const startOnFlow = (phaseMeterId: string | null, meterMonthlyPeaks = new MeterMonthlyPeaks()) => {
+    const resetPhases = vi.fn();
     createHomeyEnergyPollSource({
       getPowerSource: () => 'flow',
       timers: new TimerRegistry(),
-      homey: { settings: { get: () => null } },
-      deviceManager: { readMeters: async () => null, readMeterPhases: async () => ({ state: 'unavailable' as const }),
-        readMeterMonthlyPeak: async () => ({ state: 'none' as const }) },
-      capacityGuard: { phaseReadings: { reset } },
+      homey: { settings: { get: (key: string) => (key === 'main_fuse_phase_meter_device_id' ? phaseMeterId : null) } },
+      capacityGuard: { phaseReadings: { reset: resetPhases } },
       getSubHomeMeters: () => undefined,
       error: vi.fn(),
-    } as never, { recordPowerSample: vi.fn() } as never, new MeterMonthlyPeaks()).start();
-    expect(reset).toHaveBeenCalledOnce();
+    } as never, { recordPowerSample: vi.fn() } as never, meterMonthlyPeaks).start();
+    return resetPhases;
+  };
+
+  it('keeps the phase readings when a phase meter was picked', () => {
+    expect(startOnFlow('meter')).not.toHaveBeenCalled();
+  });
+
+  it('resets the phase readings when no meter was picked', () => {
+    expect(startOnFlow(null)).toHaveBeenCalledOnce();
+  });
+
+  it("stops the old meter's month peak from raising the month peak and the held limit", async () => {
+    const nowMs = Date.parse('2026-04-20T12:00:00.000Z');
+    const peaks = new MeterMonthlyPeaks();
+    await peaks.refresh(['meter'], 'meter', async () => ({
+      state: 'read', peakKw: 7, observedAtMs: Date.parse('2026-04-02T18:15:00.000Z'),
+    }), nowMs);
+    const monthPeak = () => resolveCurrentMonthCapacityPeak({}, peaks.currentMain(), 'Europe/Brussels', nowMs);
+    const heldLimitKw = () => resolveHeldPowerLimits({
+      limitKw: 4, marginKw: 0, periodMinutes: 15, dryRun: false, capacityEnabled: true,
+      gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, followMonthPeak: true,
+    }, monthPeak()).limitKw;
+    expect(monthPeak()).toEqual({ state: 'recorded', peakKw: 7, source: 'meter' });
+    expect(heldLimitKw()).toBe(7);
+
+    startOnFlow(null, peaks);
+
+    expect(monthPeak()).toEqual({ state: 'no_completed_quarter' });
+    expect(heldLimitKw()).toBe(4);
   });
 });

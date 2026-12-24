@@ -35,7 +35,7 @@ export class HomeyEnergyPollSource {
 
   constructor(private readonly deps: {
     getPowerSource: () => PowerSource;
-    /** Another source now feeds the home; only this poll reads the meter's phases. */
+    /** Another source now feeds the home; what only this poll reads from the meter goes stale. */
     onInactive: () => void;
     timers: TimerRegistry;
     /** This poll's meters, and where their readings go (`HomeMeters.request`). */
