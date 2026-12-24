@@ -1,4 +1,4 @@
-# Continuous battery plan prototype
+# Continuous battery plan
 
 The battery owns an ongoing energy plan. The device page enables it and shows its
 trajectory and charge, wait, solar-storage and household-supply periods. The
@@ -56,7 +56,7 @@ while its booked power limits simultaneous battery charging.
 
 `lib/battery/batteryDemandForecast.ts` learns non-battery background demand from
 the main meter's net power, simultaneous solar, signed battery power and accepted
-managed-device draw. Known managed draw is modeled separately. The prototype
+managed-device draw. Known managed draw is modeled separately. The learner
 keeps a bounded local-hour profile in memory, and forecasts unobserved hours from
 recent measured background. Completed meter hours with enough coverage also
 teach how far the forecast fell short. The planner adds that shortfall when

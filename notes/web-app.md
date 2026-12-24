@@ -31,8 +31,8 @@ Realtime uses Homey's socket.io v2 protocol (`handshakeClient` with the key,
 then `subscribe` to `homey:app:<id>` on the returned namespace). It carries the
 same events the WebView delivers, `settings.set`/`settings.unset` included. It
 works on the home-network address and on the Homey's own cloud host; the relay
-socket works on a Homey Pro but answers `homey_offline` on the self-hosted test
-Homey.
+socket works on a Homey Pro and answers `homey_offline` for a Homey the relay
+cannot reach.
 
 Homey only sends settings events while the socket is up, and the settings UI
 caches settings until one arrives. After a reconnect the build compares all

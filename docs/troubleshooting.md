@@ -194,8 +194,7 @@ The banner above the Overview tells you which state you are in:
 | **No power readings yet.** | PELS has never received a reading. |
 | **Last new power reading … ago. PELS uses the last reading for its power plan.** | Readings have stopped, or keep the same value while your devices' power changes. |
 | **PELS plans to keep managed devices limited until a new reading arrives.** | The meter outage has triggered the limiting plan. Choose **Check meter** to inspect the configured source. |
-| **No limit is on, so PELS leaves managed devices as they are, apart from solar-surplus loads, until a new reading arrives. In both cases,
-home batteries go back to their own app's control until a new reading arrives.** | The meter is silent and no power limit depends on it. |
+| **No limit is on, so PELS leaves managed devices as they are, apart from solar-surplus loads, until a new reading arrives.** | The meter is silent and no power limit depends on it. |
 
 ## No price data, or cheap hours aren't being used
 

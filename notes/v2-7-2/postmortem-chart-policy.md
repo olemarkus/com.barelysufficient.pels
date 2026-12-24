@@ -12,28 +12,22 @@
 | Historic detail (`DeadlinePlanHistoryDetail.tsx`), outcome=Succeeded | collapsed by default; expand on "View details" | The receipt **is** the answer ("hit 65 °C at 14:32, 28 min before deadline"). The chart is supporting evidence. |
 | Historic detail, outcome=Missed | expanded by default; no toggle | The diagnosis needs the chart shape inline ("plan went flat in the last 2 h"). |
 | Historic detail, outcome=Abandoned / Replaced (v2.7.3) | **no chart card at all**; Material `<details>` body for on-demand evidence | The user-initiated swap is the answer, not a plan diagnosis. Chip + one sentence + disclosure. |
-| Historic detail, outcome=Unknown, **plan was recorded** (v2.9.x) | collapsed by default; expand on "View details" — same shape as Succeeded | A plan WAS made; we just don't know if it ran. The chart is the only available evidence, so we offer it on demand without overriding the muted "we don't know what happened" semantics. |
-| Historic detail, outcome=Unknown, **no plan recorded** (v2.9.x) | **no chart card at all** — same shape as Abandoned | Nothing to draw. Backfill-synthesized entries always land here. |
+| Historic detail, outcome=Device idle | collapsed by default; expand on "View details" | The device stopped taking power while PELS allowed it to run; the chart is evidence on demand. |
+| Historic detail, recorded before upgrade | **no chart card at all**, same shape as Abandoned | Nothing to draw. |
 
 The producer-side flag backing this table is `chartCollapsedByDefault`
-(Succeeded=`true`, Missed=`false`, Abandoned=`true`, Replaced=`true`,
-Unknown=`true`), resolved in
+(Succeeded=`true`, Missed=`false`, Device idle=`true`, Abandoned=`true`,
+Replaced=`true`, recorded before upgrade=`true`), resolved in
 `packages/settings-ui/src/ui/deadlinePlanHistoryDetailHero.ts`. The view
 layer never branches on outcome — it consumes the flat boolean. These are
 the `chartCollapsedByDefault` values only; whether the chart card is
-*rendered at all* is a separate `quietAbandoned` discriminator, and for
-Unknown that discriminator flips per `hasRecordedPlan` (see prose below).
-Abandoned and Replaced additionally carry `quietAbandoned: true` so the
+*rendered at all* is a separate `quietAbandoned` discriminator.
+Abandoned, Replaced and entries recorded before the upgrade additionally carry `quietAbandoned: true` so the
 view drops the chart card section entirely (the boolean alone doesn't
 disambiguate "collapsed chart card with a toggle" from "no chart card at
 all").
 
-`unknown` outcomes split on the presence of `originalPlan` /
-`finalPlan` provenance: with a recorded plan they flip
-`quietAbandoned: false` (chart card renders, collapsed by default); without
-a plan they keep `quietAbandoned: true` (no chart card). Discriminator is
-"plan present" not "outcome value" — copilot reviewer finding on PR #887,
-resolved in v2.9.x.
+A resolved entry never has the `unknown` outcome, so no row covers it.
 
 ## v2.7.3 history-loveable additions
 
@@ -41,20 +35,20 @@ Three asymmetric hero affordances were folded in on top of the chart policy:
 
 - **Succeeded — 3-row receipt timeline.** Producer
   `formatPlanHistoryReceiptTimeline` resolves up to three rows (`Started`,
-  `Largest planned hour`, `Ready`) from `progressSamples`, the largest
+  `Largest planned period`, `Ready`) from `progressSamples`, the largest
   recorded planned hour, and `metAtMs`/`deadlineAtMs`. Suppressed when
   fewer than two rows can be composed honestly — a one-row "timeline"
   reads as a fragmentary log. Rendered beneath the outcome headline.
 - **Missed — shortfall chip.** `formatPlanHistoryShortfallChip` emits a
-  blameless one-line summary ("Delivered 17 of 24 kWh · short ~23 min.")
+  blameless one-line summary (`Delivered 17.0 of 24.0 kWh · short ≈ 23 min`)
   rendered in the muted chip primitive (never red). Lives next to the
   existing diagnosis sentence so the user reads "what" and "how short"
   in sequence.
 - **Cost narrative chip (Succeeded + Missed).** `formatPlanHistoryCostNarrative`
-  emits whole-kroner totals ("≈ 12 kr · 1.20 kr/kWh on average."). The
-  v2.7.3 spec sketched a "% under peak" framing; history entries don't
-  carry per-hour spot prices today, so the producer emits the honest
-  per-kWh average instead of fabricating a peak comparison.
+  emits `≈ 3.10 kr · 0.52 kr/kWh on average · 6.0 kWh delivered` on a
+  Succeeded run (two decimals for kr) and `≈ 12 kr spent` (whole kroner) on
+  a Missed run; a device-idle run shows the amount only. History entries
+  carry no per-hour spot prices, so there is no peak comparison.
 - **Abandoned — quiet `<details>`.** `formatPlanHistoryAbandonedDetails`
   composes the disclosure body (delivered kWh + last device state). The
   view layer renders a Material `<details>` element with an Android

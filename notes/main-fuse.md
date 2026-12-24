@@ -125,7 +125,8 @@ For 30 s after a decision the pass credits undelivered relief, per decision:
 `min(reliefKw, max(0, currentDrawKw - (drawAtDecisionKw - reliefKw)))`, times the device's phase share. A
 decision with undelivered relief stays in the shed set with its reason and step target, so nothing is lost
 between readings. Delivered relief is retired at once, as under grid pressure. The state lives on
-`PlanEngineState.phaseShedDecisions`; `pendingRelief.ts` is not involved.
+`PlanEngineState.phaseShed` (`PhaseShedState.decisions`, `lib/plan/phase/phaseShedState.ts`); `pendingRelief.ts`
+is not involved.
 
 ## Restore
 
@@ -147,8 +148,9 @@ A rebuild is triggered by a meter reading only: `phase_pressure` joins the power
 resolved from the same admitted sample. A device observation never triggers one. A rise under 100 W is not an
 escalation, and a phase with nothing left to limit counts as unactionable while no other limit is over.
 
-Import direction only: an exporting phase is never breached, and a current-only meter acts only while the
-home as a whole imports.
+Load limiting is import direction only: an exporting phase never limits a load (`breached` is import only;
+export past the target is `exportBreached`, handled under Export overload). A current-only meter acts only
+while the home as a whole imports.
 
 ## Forecasting scope
 

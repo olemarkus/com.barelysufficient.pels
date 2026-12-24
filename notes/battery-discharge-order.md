@@ -1,6 +1,6 @@
 # Home battery discharge order
 
-Approved design. Source references describe the baseline on main at `69412418a`.
+Shipped design. Source references describe the baseline on main at `69412418a`. "Baseline before this change" records that baseline; "Shipped behaviour" is current. "Later: limit loads that can wait at no cost" remains forward design.
 
 ## Problem
 
@@ -8,7 +8,7 @@ An owner wanted spare solar to charge the home battery first and the car second.
 
 Charging order expresses who should get scarce solar first. Discharge spends stored energy to avoid a cost. Turning a device down can cost comfort, time or a missed deadline. Discharging incurs losses and wear and leaves less for a later expensive hour or for backup. A single position currently makes both decisions.
 
-## What runs today
+## Baseline before this change
 
 - **One rank per mode.** The mode catalog resolves saved and filled ranks. The home runtime projects the active order onto each planner device in [planDevicePrePass.ts:130](../setup/homeRuntime/planDevicePrePass.ts#L130). The default puts an unranked battery last. The October 6 ruling also preserves the placement of a deliberately moved battery. [settings-key-ownership.md:161](settings-key-ownership.md#L161) · [actuator-write-seam.md:497](state-management/actuator-write-seam.md#L497)
 - **Spare solar.** The storage stage contributes a battery's observed charge, reservable charge and rank as a `StorageSurplusClaimant`. The allocator walks appliances and batteries from highest priority down, with a device ahead on a tie. A waiting device can reserve its runnable share, including available solar the battery was already storing. The battery receives the remainder at its turn and can lower its charge accordingly. A battery above that device gets first use, including new opportunistic charging during a supply or hold period. Pending charge reserves its share without adding it back to measured surplus until reported. [storageRelief.ts:194](../lib/plan/battery/storageRelief.ts#L194) · [planSurplusAbsorb.ts:216](../lib/plan/planSurplusAbsorb.ts#L216) · [planSurplusAbsorb.ts](../lib/plan/planSurplusAbsorb.ts) · [rankedSurplusAllocation.ts](../lib/plan/rankedSurplusAllocation.ts) · [surplus-absorb-safety.md:61](starvation/surplus-absorb-safety.md#L61)
@@ -18,7 +18,7 @@ Charging order expresses who should get scarce solar first. Discharge spends sto
 - **Overshoot grace.** `PacingGrace` can defer new load cuts during ordinary pacing, keeping the shedding latch active. Grid pressure and urgent projected-cap pressure bypass the funded wait. The spent-period directive bypasses it at selection entry. While waiting, `restrictToLeadingStorage` allows only storage candidates before the first load in the ranked walk. The same-meter verdict is a separate gate, which can retain earlier decisions or credit pending relief without re-spending it. [pacingGrace.ts:50](../lib/plan/pacingGrace.ts#L50) · [pacingGrace.ts:126](../lib/plan/pacingGrace.ts#L126) · [buildSheddingPlan.ts:182](../lib/plan/shedding/buildSheddingPlan.ts#L182) · [buildSheddingPlan.ts:251](../lib/plan/shedding/buildSheddingPlan.ts#L251) · [overshoot.ts:32](../lib/plan/shedding/overshoot.ts#L32)
 - **Recovery.** The storage stage eases a negative limit hold toward 0 W. The full restore pass sorts read limit holds alongside load candidates, with ordinary candidates ahead of available-power relays, then ascending priority and device ID. The budget-exempt lane applies its own eligibility filter. A hand-back waiting for room can hold lower-ranked starts and step-ups. An admitted battery returns to PELS-managed idle and can charge or follow the continuous plan on a subsequent measured build. The owner can also release the battery to its own mode on opt-out or a safety condition. That operation has its own claim lifecycle. [storageRelief.ts:239](../lib/plan/battery/storageRelief.ts#L239) · [restore/index.ts:294](../lib/plan/restore/index.ts#L294) · [restore/exemptRestoreLane.ts:50](../lib/plan/restore/exemptRestoreLane.ts#L50) · [restore/devices.ts:63](../lib/plan/restore/devices.ts#L63) · [restore/storageHandBack.ts:46](../lib/plan/restore/storageHandBack.ts#L46) · [restore/candidateLoop.ts:105](../lib/plan/restore/candidateLoop.ts#L105) · [storageLimit.ts:102](../lib/plan/battery/storageLimit.ts#L102) · [actuator-write-seam.md:191](state-management/actuator-write-seam.md#L191)
 
-## Proposed behaviour
+## Shipped behaviour
 
 **Spare solar follows Modes.** Keep the ranked pool, including charge surrendered to a waiting device above the battery. Keep economic planning in its existing order. The battery's position still has a concrete effect on when it gets spare solar.
 

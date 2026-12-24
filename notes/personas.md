@@ -196,18 +196,17 @@ tolerance; cares about øre/kWh and the capacity-tier penalty equally.
 | Surface | Need (the spec) | Today |
 |---|---|---|
 | Overview | "Today's avg price X kr/kWh · N kWh moved to cheap hours." | ○ **gap** |
-| Budget | Projected end-of-day cost in **money**, not just kWh. | ○ **gap** |
+| Budget | Projected end-of-day cost in **money**, not just kWh. | ✅ (the `Projected today` headline carries `≈ X kr`, the estimated cost for the whole day) |
 | Usage | Per-device **cost** column alongside kWh. | ○ **gap — strongest open ask** |
 | Smart-tasks list | Per-task cost recap on the card. | ✅ |
-| Smart-task detail (plan) | The schedule-trust caption (`Picked N of the M hours it can use · avg P kr/kWh`) + the live **Estimated cost** hero stat (`≈ X.XX kr`, planned total; no delivered/planned split). | ✅ |
+| Smart-task detail (plan) | The schedule-trust caption (`Scheduled 3h 15m · avg P kr/kWh`) + the live **Estimated cost** hero stat (`≈ X.XX kr`, planned total; no delivered/planned split). | ✅ |
 | Smart-task history detail | Receipt: `≈ 3.10 kr · 0.52 kr/kWh on average · 6.0 kWh delivered`. | ✅ |
 | Settings | Price source + currency in one obvious place. | ◐ |
 | *(counterfactual)* | "≈ X kr saved vs not using PELS" — the credibility holy grail. | ○ **gap** — no vs-baseline number exists anywhere (the ingredients do). |
 
 > **Do not repeat the stale premise** "cost is answered nowhere as a single
 > number" — it is **false on smart-task surfaces** now. The live frontier is the
-> **aggregate** view (Usage money column, Overview avg-price line, Budget money
-> projection) and the **vs-no-PELS counterfactual**.
+> **aggregate** view (Usage money column, Overview avg-price line) and the **vs-no-PELS counterfactual**.
 
 ---
 
@@ -239,7 +238,7 @@ NL (net-metering phase-out) and DE; nascent in NO.
 |---|---|---|
 | Overview | Self-consumption rate + "surplus going to the EV/tank now." | ◐ — the "Solar now" hero subline shows live production split (`3.2 kW · 1.1 kW at home, 2.1 kW exported`); no self-consumption-*rate* figure on the hero yet. |
 | Budget | Solar-aware budget (own production isn't "spend"). | ✅ — net-import budget, `Before solar:` split, `Export price now` subline, and planning-price scheduling that steers flexible load into sunny hours. |
-| Usage | kWh self-consumed vs exported. | ✅ — the Solar card shows Produced · Used at home (kWh + %) · Exported, plus `Grid cost avoided` / `Earned from export` (today-only). |
+| Usage | kWh self-consumed vs exported. | ✅ — the Solar card shows Produced · Used at home (kWh + %) · Exported, plus `Grid cost avoided today` / `Earned from export today`. |
 | Smart tasks | "Charge from your own surplus by deadline." | ✅ — the planning price steers deadline EV/heat load into surplus hours, and the create-task preview draws its price curve at that same price. A charger can also match surplus directly (`Charge on solar surplus`); while a smart task is active, the task decides when the device runs (owner ruling 2026-09-25). |
 | Settings | PV/inverter source + self-consume-vs-price honesty when they conflict. | ◐ — export-price config (share % / fixed) + the `using your solar` reason line on the Budget and smart-task charts + surplus-outranks-price honesty all ship; solar production is auto-detected, and compatible native inverter production limits are opt-in under Electricity prices to avoid paying to export; battery control and takeover opt-out ship: a Main-home battery appears as a regular device with Managed as its off switch, its own Overview card, and a place in the priority order; a meter area's battery is not controlled. |
 
@@ -330,7 +329,7 @@ persona ordering. P0/P1 weight goes to the highest-emotion, least-served cells
    and budget-cap pushes still land on surfaces that only restate current state. *P0.*
 2. **Usage per-device cost column** (Optimiser) + **per-device kWh** (Orchestrator/Climate)
    — one build serves both; answers "what cost me / what to turn off". *P1.*
-3. **Overview avg-price / kWh-moved line** + **Budget money projection** (Optimiser). *P1.*
+3. **Overview avg-price / kWh-moved line** (Optimiser). *P1.*
 4. **vs-no-PELS counterfactual** (Optimiser) — the credibility grail; ingredients exist. *P1/P2.*
 5. **Family modes / comfort-floor presets** (Set-and-forget). *P2.*
 6. **Solar self-consumption** (Prosumer) — the first surfaces shipped (Usage Solar
@@ -406,8 +405,7 @@ leads with — not the persona list.
 
 ## Old → new mapping
 
-For updating cross-references (`notes/smart-task-ui/README.md` and
-`notes/widget-review.md` cite the old `#1`–`#6`):
+For updating cross-references that still cite the old `#1`–`#6`:
 
 | Old engagement-state persona | New home |
 |---|---|

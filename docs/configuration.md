@@ -241,6 +241,11 @@ device on again hands it straight back to normal PELS control. Devices PELS
 turned off itself still resume on their own; this only applies to an off action
 that did not come from PELS.
 
+A device that switches itself off within 30 seconds of PELS turning it on has
+refused the start, so this setting does not hold it off. PELS tries it again
+after 5 minutes, then 10, then every 15 minutes, and its card says
+`device switched itself off` and `PELS tries again within 15 minutes.`
+
 With this setting on, one off that PELS made also counts: a device PELS was
 keeping off for **Run on solar surplus**. If you turn **Run on solar surplus** off
 while the device is off, PELS leaves it off until it is turned on again, instead
@@ -389,7 +394,7 @@ When you remove a device from Homey, PELS clears its setup.
 
 ### Missing a device?
 
-**Missing a device?** is the last card on the Devices page. Its **Request support** button lists every device in Homey by zone, with a search field for name or zone. Each row shows the device type, and **On Devices** when PELS already supports it. Tap a device PELS does not support to send a device support request: describe the device and what PELS should do with it, and PELS sends the request through Homey with what Homey reports about the device (its type, its app and its capabilities) and the app's logs. Support for a new device usually comes in an app update within 1–2 days, depending on how complex the device is. To hear back, post in the PELS forum thread and quote the reference PELS shows after sending, or email the developer.
+**Missing a device?** is the last card on the Devices page. Its **Request support** button lists every device in Homey by zone, with a search field for name or zone. Each row shows the device type, and **On Devices** when PELS already supports it. Tap a device PELS does not support to send a device support request: describe the device and what PELS should do with it, and PELS sends the request through Homey with what Homey reports about the device (its type, its app and its capabilities) and the app's logs. Support for a new device usually comes in an app update within 1–2 days, depending on how complex the device is. To hear back, post in the PELS forum thread and quote the reference PELS shows after sending, or email the developer. On a Homey with no devices yet, the Devices page says `Homey has no devices yet. Add devices in Homey, and they show up here.` in place of this card.
 
 A device marked **On Devices** opens on Devices when tapped, where **Managed** turns on control. The meter PELS reads whole-home power from is marked **Whole-home meter** and opens **Power source**. The device step of the setup journey shows the same card.
 
@@ -415,6 +420,10 @@ Typical approach:
 - Lower less critical loads in **Away** mode.
 
 Changes save automatically.
+
+## Settings > Schedules
+
+A schedule changes the mode, or creates a Smart task, at the time and on the days you choose. For a mode schedule, turn on **Have devices ready by then** to start heaters early, so they reach the new mode's higher temperature by that time. The **Getting ready for** panel on **Smart tasks** shows the plan. A Smart task schedule uses exactly the extra permissions set in the schedule. See [Smart Tasks](/smart-tasks).
 
 ## Settings > Electricity Prices
 

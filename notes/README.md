@@ -19,7 +19,7 @@ design-of-record behind those digests.
 - `persona-acquisition.md` — the "before" companion to `personas.md`: each persona's trigger,
   search and channel before they install PELS.
 - `ui-terminology.md` — canonical user-facing vocabulary for labels, status strings, tab names.
-- `units.md` — unit conventions for runtime and UI surfaces (and the in-flight kW→W quantization).
+- `units.md` — unit conventions for runtime and UI surfaces, and the posture for moving kW fields to integer W.
 - `overview-hero-spec.md` — Overview hero and device-card design reference.
 - `browser-stub.md` — settings-UI test harness / audit-scenario reference.
 - `testing-taxonomy.md` — the three test tiers (unit / integration / e2e) and where a new test lands.
@@ -52,6 +52,10 @@ design-of-record behind those digests.
 - `power-tracker-allocations.md` — power-tracker sample allocations under the immutable snapshot
   contract.
 - `native-wiring/README.md` — native stepped-load flow-conflict detection + device banner (shipped).
+- `native-wiring/<integration>.md` — one note per charger, car, heat pump, meter or inverter
+  integration: the public capabilities, Flow cards and settings PELS uses and the behaviour it
+  relies on. `native-wiring/inverter-zero-export.md` covers inverters that hold zero export
+  themselves.
 - `persisted-settings-state.md` — see Architecture decision records above.
 
 ## State management
@@ -61,18 +65,29 @@ design-of-record behind those digests.
   design-of-record; the layering rationale that runtime code + `.dependency-cruiser.cjs` point to.
 - `state-management/deferred-objective-lifecycle-carveout.md` — *(shipped)* smart-task
   controller inversion and lifecycle release; remaining follow-ups are marked in the note.
-- `state-management/actuator-write-seam.md` — *(partially shipped)* the actuator as the single
-  device write seam; the snapshot-store move is deferred and the tightening PR outstanding.
+- `state-management/actuator-write-seam.md` — *(shipped)* the actuator as the single device write
+  seam; the snapshot-store move (PR2b) is deferred by decision.
 - `state-management/actuation-clocks-and-settle.md` — settle (executor) vs cooldown (planner)
   ownership and the restore pacing policy.
 - `state-management/snapshot-decomposition.md` — *(shipped)* finishing the observer/transport
   split: narrow device configuration joined with Observer records.
+- `state-management/device-binary-switch.md` — choosing an alternate on/off switch for a generic
+  device.
+- `state-management/external-device-power.md` — a device's power from an unmanaged metering socket.
+- `state-management/external-temperature-sensors.md` — a room sensor that turns an on/off load
+  into a thermostat.
+- `state-management/zwave-relay-shed-recovery.md` — *(shipped)* another look at a Z-Wave relay
+  that keeps drawing power after an off command.
+- `device-power-sources.md` — where a device's power figure comes from, and what a device without
+  one gets.
+- `slow-response-control.md` — pressure decisions versus the delayed electrical effect of a
+  command, with its simulation.
 
 ## Settings UI
 
 - `settings-ui-reorganization.md` — *(partially shipped)* Overview/Budget/Usage/Smart-tasks/Settings
   ownership model.
-- `web-app.md` — *(partially shipped)* the settings UI outside Homey: API-key access, one build
+- `web-app.md` — *(shipped)* the settings UI outside Homey: API-key access, one build
   per PELS version behind a launcher for several Homeys, measured load time.
 - `settings-ui-semantic-map.md` — canonical role/naming map every settings page composes.
 - `widget-review.md` — *(shipped)* 2026-05-30 review of the dashboard widgets and the polish train.
@@ -90,21 +105,25 @@ design-of-record behind those digests.
   (both slices shipped).
 - `deferred-load-objectives/execution-adaptation.md` — *(shipped)* trajectory rebase and
   giving up a booked period the task does not need.
+- `deferred-load-objectives/device-presence.md` — a device missing from an evaluation versus an
+  unavailable app, and what happens to its task reservations.
 - `deferred-load-objectives/preemptive-power-reservation.md` — the "pause lower-priority devices"
   permission: reserving a contiguous power block ahead of a large-step start.
-- `ev-ready-by/README.md` — EV charging deadline feature (admission + trust surfaces shipped; kWh
-  target mode + expanded observability deferred).
-- `planning-horizon-milestones/README.md` — deferred energy-milestone / horizon-scheduling design.
+- `ev-ready-by/README.md` — EV charging deadline feature (admission, trust surfaces and kWh targets
+  shipped; expanded trigger tokens deferred).
+- `planning-horizon-milestones/README.md` — priority-adjusted horizon allocation (shipped) and the
+  deferred energy-milestone design.
 - `status-hysteresis/README.md` — deferred extra status-transition hysteresis after the saved
   active-plan status gate.
 
 ## Smart tasks
 
 - `smart-tasks-surface-spec.md` — governing reference for the Smart tasks settings surface
-  (active list + Past tasks history): the value-contract and look, decided once.
+  (active list and the Past tasks sub-page): the value-contract and look, decided once.
 - `smart-task-flow-cards/README.md` — smart-task trigger-card design (stable-id tokens; shipped).
 - `smart-task-ui/README.md` — smart-task UI product-review / design rationale.
 - `smart-task-miss-attribution.md` — *(shipped)* plan-time miss-attribution on finalized runs.
+- `mode-preparation.md` — *(shipped)* having heating devices ready when a scheduled mode starts.
 - `idle-classification.md` — *(shipped)* near_target_idle / unresponsive / capped_idle device states.
 
 ## Other features
@@ -122,8 +141,23 @@ design-of-record behind those digests.
 - `weather-insight-spec.md` — Weather insight UI copy and state spec.
 - `multi-home-model.md` — design-of-record for Multiple meters (generally available).
 - `multi-home-complement.md` — Main as the membership complement of its meter areas.
+- `main-fuse.md` — *(shipped)* per-phase main fuse protection and each device's phase footprint.
+- `heating-shadow-diagnostics.md` — passive heating observations recorded for problem reports.
+- `charging-control/shared-installation.md` — chargers that share one installation current.
+- `charging-phase-control.md` — physical phase control, separate from the saved EV control model.
 - `charging-control/README.md` — vehicle and charger current control: start/stop, current
   capability, built-in action with an API key, or a Flow.
 - `ev-car-link/README.md` — car-to-charger link probe and its adoption for charge level and limit.
 - `ev-charger-state-copy.md` — what an EV charger card may say, given the four charger and car
   signals.
+
+## Home battery
+
+- `battery-vendor-bindings.md` — how each home battery integration is driven through its Homey app.
+- `continuous-battery-plan.md` — *(shipped)* the battery's ongoing energy plan and its inputs.
+- `managed-load-forecast.md` — *(shipped)* forecast of managed-device draw over the battery plan's
+  horizon.
+- `battery-discharge-order.md` — *(shipped)* battery supply before limiting devices, apart from
+  the charging order.
+- `battery-export-arbitrage.md` — *(first version shipped)* selling stored energy when profitable.
+- `battery-export-evidence.md` — evidence and scope assessment behind battery export.

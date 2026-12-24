@@ -29,6 +29,8 @@ PELS requires the `homey:manager:api` permission to function. This permission gr
 2. **Read device state** – Get current temperatures, power consumption, on/off states, and official EV charging state where available
 3. **Control devices** – Set thermostat target temperatures when allowed for that device, turn devices on/off, and pause/resume official EV chargers through `evcharger_charging`
 
+PELS also requests `homey:app:com.gruijter.powerhour`, which lets it read prices from the Power by the Hour app when that price source is selected.
+
 This permission is what lets PELS act on Homey's full device graph the moment a measurement changes — every managed device, every capability, every state. Homey flags it because it is powerful; PELS uses it because that is exactly what whole-home capacity control requires.
 
 ---
@@ -478,9 +480,10 @@ Flow cards continue to compare hourly prices.
 
 ## Pricing Model
 
-PELS supports four price schemes:
+PELS supports five price schemes:
 
 - **Norway** (spot + grid tariff + taxes/fees + support/adjustment)
+- **Sweden** (spot price for your price area from Elpriset just nu, with VAT and your supplier markup, and an optional grid tariff from the Eltariff catalogue)
 - **Homey Energy** (values as provided by Homey)
 - **Flow tag** (values as provided by flows)
 - **Power by the Hour** (prices read from the Power by the Hour app)

@@ -74,7 +74,7 @@ goes below the sustainable rate unless the remaining energy does.
 
 A device turned on or stepped up in the window keeps running into the next hour.
 So restore and step-up admission spend only the room under the lower of the
-pace and the sustainable rate there (`resolveCapacityAdmissionHeadroomKw`,
+pace and the sustainable rate there (`resolveCapacityAdmissionHeadroom`,
 applied to the restore ledger's capacity axis), while shedding keeps reading the
 falling ceiling. Without this,
 a house that dropped below the ceiling (a thermostat resting, a household load

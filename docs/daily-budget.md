@@ -154,7 +154,7 @@ For exact formulas and worked examples, see [Daily Budget Weighting Math (Advanc
 
 The **Plan** view shows a selected-day chart and live stats:
 
-- **Projected today**: the day's projected kWh against the daily budget, for example `38 / 50 kWh`, with a chip saying **N kWh to spare**, **Close to budget** or **Over by N kWh**.
+- **Projected today**: the day's projected kWh against the daily budget, for example `38 / 50 kWh`, with a chip saying **N kWh to spare**, **On budget**, **Close to budget** or **Over by N kWh** (on Yesterday, **N kWh under**).
 - **Estimated cost**: the projected cost of the day, shown beside the comparison when prices are available.
 - **kWh used so far today**: energy used since local midnight.
 - **Managed** and **Background**: how today's usage splits between managed devices and the rest of the home.

@@ -27,6 +27,10 @@ Every time your whole-home power reading changes, PELS runs the same short loop:
 3. **Act.** Lower, pause, or resume the [managed devices](/glossary#managed-vs-background-usage)
    it controls — gently, with short cool-downs so nothing flaps on and off.
 
+Without a whole-home meter, PELS runs the same loop when prices change and as
+Smart task deadlines approach. It plans devices on prices alone, without power
+limits.
+
 The next reading starts the loop again, so PELS keeps adapting to what actually
 happened.
 
@@ -76,8 +80,9 @@ peak, PELS limits devices for the rest. See
 ## How PELS brings devices back
 
 As power frees up, PELS resumes devices in **priority order**, most important
-first. It waits between steps (60 seconds after limiting, 5–10 minutes after a
-resume) so devices don't rapidly flip on and off. If the day is
+first. It waits between steps (60 seconds after limiting, and after a resume until the
+resumed device starts drawing power, at most 5–10 minutes) so devices don't
+rapidly flip on and off. If the day is
 running ahead of its daily budget, resumes wait a little longer.
 
 ## What you set vs what PELS does

@@ -94,7 +94,7 @@ Layer ownership:
 
 Executor boundary:
 
-- Planner decisions are projected into `ExecutablePlan` intent. Only the planning/admission step
+- Planner decisions are projected into `ExecutionPlan` intent (`lib/planContract/executionPlan.ts`). Only the planning/admission step
   needs observed current state and desired future state together. Execution reads current state from
   `ExecutableObservedDeviceState`, not from planner output carried into execution.
 - `lib/plan` owns desired state, planner reasons, and admission decisions. A finalized plan should
@@ -606,8 +606,10 @@ During that window, PELS should:
 
 ## Practical Rules For Convergence Work
 
-There is one lane: a whole-home meter reading triggers a plan REBUILD, and the rebuild actuates
-when the executor still has work outstanding against the plan it just built. The executor has no
+There is one lane: a fresh decision triggers a plan REBUILD, and the rebuild actuates when the
+executor still has work outstanding against the plan it just built. In a metered home a whole-home
+meter reading is the normal trigger; in Main price-only mode price changes, price settings and the
+Smart task clock trigger it (`PLAN_REBUILD_TRIGGERS`, `lib/plan/planRebuildTrigger.ts`). The executor has no
 clock of its own — `applyPlanActions` is reachable only from `maybeApplyPlanChanges` — so every
 executor tick IS a rebuild. The old second lane, re-applying the committed plan without re-deciding
 it, is gone (see inc_26449fb9 above).

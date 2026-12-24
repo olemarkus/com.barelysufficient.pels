@@ -1,6 +1,6 @@
 # Release tracks
 
-A build whose `app.json` (apart from its version) or store page differs from the Live build waits days for Athom's manual review. Fixes keep shipping during that wait from a release branch.
+A build whose `app.json` (apart from its version and `compatibility`, the minimum Homey version) or store page differs from the Live build waits days for Athom's manual review. Fixes keep shipping during that wait from a release branch.
 
 - **`main`** holds everything. Every PR targets it, including the changes that need Athom review.
 - **`release/X.Y`** exists only while a build from `main` waits for review. It starts at the Live release and gets the fixes picked from `main`. Its patch releases go Live at once.

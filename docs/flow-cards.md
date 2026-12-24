@@ -26,6 +26,8 @@ While **Power source** is **Power meter**, PELS reads the meter itself and ignor
 | **Hard cap breach imminent: manual action needed** | Fires when PELS projects that the current period will end above the peak demand target at the current rate and no more devices can be limited. Exposes a `Home` tag naming which part of the home it came from: `Main home`, or the name of the [meter area](/meter-areas). Put it in the notification so you know where to go. |
 | **Hard cap breach imminent for at least...: manual action needed** | The same situation, but only once it has lasted the time you choose (from 10 seconds up to 10 minutes, in 10-second steps). If the situation clears inside that time, nothing fires. Exposes the same `Home` tag. Use it when a brief spike is not worth a notification. |
 | **Operating mode changed to** | Fires when the current PELS operating mode changes to the selected mode. |
+| **Mode preparation started** | Fires when PELS first plans to use a mode's temperature early for a heater in Main, ahead of a scheduled switch to that mode. It can fire again if PELS restarts during preparation. Exposes an **Operating mode** tag with the mode's name. |
+| **Mode preparation finished** | Fires when the scheduled switch to the prepared mode succeeds after preparation started. Exposes the same **Operating mode** tag. |
 | **Price level changed to** | Fires when the price level changes between Cheap, Normal, Expensive, or Unknown. |
 | **Current price is one of today's lowest** | Fires when the current hour is among the selected number of cheapest hours today. |
 | **Current price is one of the lowest before a time** | Fires when the current hour is among the selected number of cheapest hours in a window before a chosen end hour. |
@@ -64,6 +66,7 @@ passes without a reading. Report power more often than once a minute, for exampl
 | **Is there enough available power?** | Checks whether current available power can fit a specified extra load in kW. |
 | **Is there available power for device?** | Checks whether the house has room for the selected device to draw the requested kW, counting what the device already draws. Useful for stepped devices. |
 | **Operating mode is...** | Checks which mode is active. |
+| **PELS is getting ready for a mode** | True while PELS plans to use the selected mode's temperature early for at least one heater in Main. |
 | **Price level is...** | Checks the current price bucket. |
 | **Price level changes to... within...** | True when a coming price period switches to the chosen level within the number of hours you set. Only a switch counts: if the price is already at that level, a following period at the same level is not a change. The first period after missing prices counts as a change too. Use it to start heating ahead of expensive hours. It reads the prices PELS has now, so the answer can change when tomorrow's prices arrive or a new day starts. If PELS has no price for the current period, the Flow fails instead of answering. |
 | **Current price is one of today's lowest** | True when the current hour is among the selected number of cheapest hours today. |

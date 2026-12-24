@@ -115,7 +115,9 @@ every rebuild. Before re-sending a value the device reported away from, the targ
 and the binary path for a turn-off, ask `ControlContestRecord.reassertHoldUntilMs` and wait 30 s,
 2, 5 and then 15 minutes after each undo in a row (`CONTESTED_REASSERT_DELAYS_MS`). The wait starts
 over when the plan asks for another value, or when the device keeps the value for the longest wait.
-The plan's decision stands throughout; only the re-send waits.
+A comfort setpoint is the exception: a resend undone again within an hour keeps the delay its
+earlier comfort targets reached, so a device that keeps moving its temperature back waits longer
+even when the comfort target changes. The plan's decision stands throughout; only the re-send waits.
 
 A turn-on has one back-off, and it is not this one. A confirmed start the device then reports
 off again, with no PELS command in between, arms the planner's failed-start back-off

@@ -12,9 +12,10 @@ User-facing description: `docs/technical.md` ("Dynamic Capacity Safe Pace").
 ## Independent grid import control
 
 Grid import adds an observed-power constraint alongside the two pacing axes
-described here. When enabled, its target is 95% of the configured grid import
-limit, and `bindingPaceKw` is the minimum of the enabled capacity pace, daily
-pace and grid target. Disabled axes contribute no ceiling. Budget exemptions
+described here. Its target is 95% of the whole-home ceiling (`GridImportCeiling`:
+the lower of the Grid import limit and the main fuse total, see `notes/main-fuse.md`),
+and `bindingPaceKw` is the minimum of the enabled capacity pace, daily pace and
+grid target. Disabled axes contribute no ceiling. Budget exemptions
 bypass only the daily axis; every admission still spends grid and capacity
 room. Grid-only control does not create a period energy allowance or shortfall
 incident. The Main home supports grid control in the MVP; meter areas retain
@@ -24,8 +25,8 @@ and restoration policies.
 Forward-looking plans use `planningCeiling` instead of `sustainableRateKw`: the
 daily budget's hourly caps and allocation warning, smart-task reserved headroom,
 budget-pressure eligibility and the weather budget suggestion. It is
-`sustainableRateKw` while Capacity limit is on, the grid import target while grid
-control is on, and the lower of the two with both; with neither on it is absent,
+`sustainableRateKw` while Capacity limit is on, the grid target while a whole-home
+ceiling is set, and the lower of the two with both; with neither it is absent,
 and those plans apply no power-limit cap; a fully reserved smart task then
 commits its top rung, since nothing is left to verify. Because the grid limit is
 instantaneous, a smart task in a home with no solar production never books a rung
@@ -50,7 +51,7 @@ code, one owner of the data point.** Everything below is written in these terms.
 | Buffer below the ceiling | `safetyMarginKw` | fixed | capacity settings | per home |
 | `hardCapKw - safetyMarginKw`, scaled to the selected period's energy allowance | `capacityPeriodAllowanceKWh` | import | capacity settings | per home |
 | The same value as the steady rate that spends it | `sustainableRateKw` | import | capacity settings | per home |
-| Lower enabled working rate (`sustainableRateKw` with Capacity limit on, grid import target with Grid import limit on); absent with neither | `planningCeiling` | import | `lib/power/capacityModel.ts` | per home |
+| Lower enabled working rate (`sustainableRateKw` with Capacity limit on, the grid target with a whole-home ceiling set); absent with neither | `planningCeiling` | import | `lib/power/capacityModel.ts` | per home |
 | Dynamic selected-period threshold derived from the allowance and the time left | `capacityPaceKw` | import | `lib/plan/planBudget.ts` | per home |
 | Exempt draw including projected power for observed-off devices | `projectedExemptKw` | import | `lib/plan/planUsage.ts` | per home |
 | Exempt draw from measured readings only | `measuredExemptKw` | import | `lib/power/usageAttribution.ts` | per home |
@@ -106,10 +107,10 @@ when something else is already touching those fields, not on its own.
 One qualification on the table above, since the admission-scoped slice of § "Proposed
 model" has now shipped: `bindingPaceKw` is described there as "the threshold the
 planner acts on", which is no longer the whole story. It still drives shedding and the
-display tick, but **restore admission is per-axis** — an exempt candidate reads
-`capacityHeadroomKw`, a non-exempt one reads
-`min(capacityHeadroomKw, budgetHeadroomKw)`, where the budget axis is built from the
-measured exempt sum so an off exempt device reserves nothing on it. The
+display tick, but **restore admission is per-axis**: an exempt candidate spends
+`capacityHeadroom` and `gridHeadroom`, a non-exempt one spends those and `budgetHeadroom`,
+where the budget axis is built from the measured exempt sum so an off exempt device
+reserves nothing on it. The
 should-plan-restores gate is per-axis-aware too: `bindingPaceKw` still gates the full
 restore pass (via the shedding latch), but a budget-driven latch no longer blocks
 exempt candidates — `shouldPlanBudgetExemptRestores` opens a restricted lane
@@ -121,7 +122,7 @@ non-exempt holds — alive longer; that is the boost/exemption priority working 
 intended, not a spiral (the lane closes as soon as the source flips to `capacity`).
 Inside the hourly end-of-hour drain the capacity axis an admission spends is cut to
 the room under the lower of the pace and `sustainableRateKw`
-(`resolveCapacityAdmissionHeadroomKw`): a device turned on then runs into the next
+(`resolveCapacityAdmissionHeadroom`): a device turned on then runs into the next
 hour, while shedding keeps reading the falling pace.
 
 `hardCapKw` is a partial exception: the name is already in wide use across the
@@ -288,17 +289,17 @@ instead of recomputing `hourBudgetKWh`.
 
 An earlier draft of this section said the settings UI should simply receive the
 resolved value through the contract, "because only one side computes". That is wrong for
-**all three** settings-UI sites, and it is the reason the arithmetic sits in
-shared-domain rather than in `lib/power`. Each one renders the pace from values the
-runtime owner has never seen:
+**two of the three** settings-UI sites, and it is the reason the arithmetic sits in
+shared-domain rather than in `lib/power`. Those two render the pace from values the
+runtime owner has never seen; the third reads saved settings:
 
 | Site | Reads |
 |---|---|
 | `reactionKwLabel` (`homeLimits.ts`) | `editor.hardCapValue` — unsaved meter-area form text, parsed mid-keystroke |
 | `BudgetAdjustView` (`views/BudgetOverview.tsx`) | `adjust.powerLimitForm.limitKw`/`marginKw`, built by `readPowerLimitFormView()` (`powerLimitControls.ts`) from the live DOM inputs, `null` when an input is not a finite number |
-| `syncCapacityReactionHint` (`powerLimitControls.ts`) | the same Main capacity form's `limit`/`margin` |
+| `renderSafePaceSummary` (`powerLimitControls.ts`) | the saved Main capacity scalars, the current tariff target or the held month peak |
 
-No contract scalar can answer any of them, because the number exists nowhere but in the
+No contract scalar can answer the first two, because the number exists nowhere but in the
 input box. Everything derived from *persisted* settings still goes through the runtime
 owner — that half of the rule stands — but "the UI never computes" was too strong, and a
 rule stated too strongly is how a duplicate gets re-added later with a good excuse.
@@ -306,7 +307,7 @@ rule stated too strongly is how a duplicate gets re-added later with a good excu
 That is not hypothetical: the first pass at this converted `homeLimits.ts` and
 `BudgetOverview.tsx`, declared the subtraction to exist "exactly once", and left
 the capacity form's reaction hint inline (then in `capacity.ts`, now
-`syncCapacityReactionHint` in `powerLimitControls.ts`) — a site whose sweep the grep missed because it spells its operands
+`renderSafePaceSummary` in `powerLimitControls.ts`) — a site whose sweep the grep missed because it spells its operands
 `limit`/`margin`. Three surfaces render one sentence; all three now go through the
 helper.
 
@@ -426,9 +427,8 @@ the first moments of a new bucket still names the one just ended. Until the
 first reading in the new bucket recomputes it, capacity alone binds.
 
 Exempt netting happens in `resolveDailySoftLimitBucket` (`lib/plan/planDailyBudgetWindow.ts`): the bucket's
-`usedKWh` is `meteredUsedKWh - exemptUsedKWh`. (`buildBudgetUsageViews` in `lib/dailyBudget/dailyBudgetState.ts`
-performs the same subtraction for the daily-budget state and UI view; that is a
-parallel path, not the one the planner paces on.)
+`usedKWh` is the budget-counted energy from `EnergyAccounting` (`lib/power/energyAccounting.ts`, metered
+less exempt), the same accounting the daily budget reads.
 
 The two axes read different sums over different device sets. The power term at
 `lib/plan/planBuilder.ts` reads the PROJECTED sum
@@ -436,10 +436,9 @@ The two axes read different sums over different device sets. The power term at
 which include a smart task's `exemptFromBudget` grant. The energy accrual at
 `lib/power/sampleIngest.ts` reads the MEASURED sum
 (`sumBudgetExemptMeasuredUsageKw`, `lib/power/usageAttribution.ts`) over the raw
-snapshot, which carries only the owner's static `budget_exempt_devices` setting.
-So a smart task's exemption lifts the control threshold but its energy still
-counts as used today: an open gap, not a design choice. The accrual
-must never read the projection: it would book an off exempt device's configured
+snapshot plus the smart-task exemption windows the decoration controller serves
+(`readBudgetExemptions`), so a task's exempt draw accrues as exempt energy only
+inside its accepted interval. The accrual must never read the projection: it would book an off exempt device's configured
 power into a persisted kWh bucket, and because each sample's exempt power is only
 bounded by the whole home's draw, a large parked charger would book the entire
 house as exempt and the budget would count almost nothing as used.
@@ -505,7 +504,7 @@ resolved draw and a device without a reading has no power axis to sum, so the su
 is a plain number and the coercion is gone (`lib/plan/planBuilder.ts`).
 
 **4. The rebase steers `softLimitSource`, which is load-bearing elsewhere.**
-`resolveSoftLimitSource` (`lib/plan/planContext.ts`) compares
+`resolveLimitBinding` (`lib/plan/planContext.ts`) compares
 `capacityPaceKw` against `budgetPaceImportKw`, so a large exempt load pushes the
 budget number up and biases the source toward `'capacity'`.
 
@@ -522,9 +521,9 @@ grid breach makes it true the same way, and sheds under the `'grid'` source).
 while `P_import > capacityPaceKw` is false, so shedding runs with
 `overCapacityPace` false and the predicate has to carry it explicitly:
 
-- **Exhausted hour.** `resolveShedLimitSource` (`lib/plan/shedding/candidates.ts`)
-  deliberately overrides the source to `'daily'` (`hourlyBudgetExhausted
-  ? 'daily' : context.softLimitSource`) precisely so exempt devices stay
+- **Exhausted hour.** `resolveCycleLimitSource` (`lib/plan/shedding/candidates.ts`)
+  deliberately overrides the source to `'daily'` when the hour is exhausted
+  (`shed_everything` or `import_target`) precisely so exempt devices stay
   protected, and `test/integration/planShedding.test.ts` ("sheds all eligible
   non-exempt devices through the shedding planner when hourly budget is
   exhausted") pins that only
@@ -533,7 +532,7 @@ while `P_import > capacityPaceKw` is false, so shedding runs with
   now" devices, which is a behaviour change, not a preservation.
 
 So the rule is: carry the exhausted-hour term into the predicate, and leave the
-override in `resolveShedLimitSource` exactly where it is. Note what the rule may NOT
+override in `resolveCycleLimitSource` exactly where it is. Note what the rule may NOT
 be written as any more — "carry `stale_fail_closed` into the predicate", its
 original wording. That name does not exist inside `lib/plan`, by design: a
 planner branch on a freshness label is the provenance branch the root
@@ -562,7 +561,7 @@ across `lib/executor` and `lib/plan/rebuildScheduler` (`handleShortfall(deficitK
 recreate the exact `softLimit` failure this note exists to remove. Pick a distinct
 name for the two-predicate quantity — or rename the shortfall one first — before
 writing the identifier anywhere. The admission-scoped slice that shipped avoided
-this by naming its axes `capacityHeadroomKw` and `budgetHeadroomKw`.
+this by naming its axes `capacityHeadroom` and `budgetHeadroom`.
 
 `deficitKw` is algebraically identical to today's `P_import - bindingPaceKw`: the
 subtraction distributes over `min`, and neither form clamps. It is a re-expression,
@@ -594,7 +593,7 @@ A raw `argmin` over the two paces is not an alternative, because they are on
 different axes: with `capacityPaceKw = 8`, `budgetPaceKw = 5`, `exemptKw = 7`, the
 raw argmin says `daily`, but `budgetPaceImportKw` is 12, so the 8 kW tick actually
 drawn is capacity-derived. The only correct comparison is the common-axis one,
-which is what `resolveSoftLimitSource` already does.
+which is what `resolveLimitBinding` already does.
 
 So the split is:
 
@@ -633,7 +632,7 @@ consumers before adding the third value; the reason copy, `resolveLimitReason`, 
 the starvation attribution are the others.
 
 `'both'` also does **not** dissolve the open hysteresis item on
-`resolveSoftLimitSource`: the resolver is still stateless, so a difference
+`resolveLimitBinding`: the resolver is still stateless, so a difference
 oscillating across the epsilon boundary still alternates `capacity` / `both` /
 `daily` between rebuilds, and every source-dependent surface (tooltip, reason line,
 the "Let it run now" rescue affordance) still flickers. Real hysteresis needs
@@ -815,7 +814,7 @@ time while `totalKw` showed a held value beside it.
 It needs to land twice, with different exempt sums: the daily-pace add-back uses
 the projected `sumBudgetExemptProjectedUsageKw`, while the measured-only
 `sumBudgetExemptMeasuredUsageKw` feeds the restore-admission budget axis
-(`PlanContext.budgetHeadroomKw` — a control input, so a non-exempt restore cannot
+(`PlanContext.budgetHeadroom`, a control input, so a non-exempt restore cannot
 spend an off exempt device's projection), the exempt kWh integrated at
 `lib/power/sampleIngest.ts`, and, eventually, the hero's display value
 (§ "Overview hero").
@@ -823,7 +822,7 @@ spend an off exempt device's projection), the exempt kWh integrated at
 On the sample path a device is exempt when its own flag says so or the
 smart-task owner holds an effective exemption. The decoration controller
 serves its resolved admission decision directly through
-`readBudgetExemptDeviceIds`; accounting does not infer permission from a
+`readBudgetExemptions`, a per-device exemption window; accounting does not infer permission from a
 published plan. The claim lasts only through its native scheduling interval
 and task deadline, and a disabled, cleared or edited task invalidates it before
 the next decoration. Reading this decision does not evaluate or allocate tasks.
@@ -892,7 +891,7 @@ Revisit when any of these lands or is reported:
   "Safe pace now" jump without a settings or budget change.
 - Work on the deferred-objective rescue or "Get power now" surface, which is what
   makes exempt load common enough for the hero treatment to pay for itself.
-- Any change to `resolveSoftLimitSource`, since the argmin reading of `'both'` and
+- Any change to `resolveLimitBinding`, since the argmin reading of `'both'` and
   the hysteresis item both land there.
 - Any new accessor that hands out a capacity pace with a fallback of its own. Deleting
   `capacityGuard.getSoftLimit()` is what closed the two-quantities defect; a

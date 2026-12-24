@@ -498,9 +498,8 @@ It is persisted like a link from past matches, so a restart can resume it.
 
 ## Known limits (read these before trusting a log)
 
-- **`plugged_in` is lossy.** The Polestar app maps both `CHARGING_STATUS_DONE` and
-  `CHARGING_STATUS_IDLE` to `plugged_in`, and `SCHEDULED` / `SMART_CHARGING*` to
-  `plugged_in_paused`. So `car_not_charging` genuinely cannot distinguish "finished at the
+- **`plugged_in` is lossy.** The Polestar app reports both a finished and an idle charge
+  as `plugged_in`, and a scheduled or smart-charging hold as `plugged_in_paused`. So `car_not_charging` genuinely cannot distinguish "finished at the
   car's limit" from "idle" from "charging fault". That is why the sub-reason is named
   vaguely and why `stopSocPct` carries the real signal.
 - **Polling loses event timing.** Car capability values arrive at realtime cadence via

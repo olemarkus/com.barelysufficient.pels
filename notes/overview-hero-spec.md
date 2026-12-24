@@ -39,7 +39,7 @@ One elevated Material 3 card with tonal background that shifts with state.
 │                                              │
 │ Energy used this hour                        │
 │ 1.0 of 5.0 kWh used                          │
-│ projected 4.4 kWh                            │
+│ projected 4.40 kWh                           │
 │ [====used====|projected|...............]     │
 │                                              │
 │ On track for the 10.0 kW hourly target.      │
@@ -62,12 +62,14 @@ the freshness wire fields (owner ruling 2026-08-31): staleness is the global
 no-readings banner's fact, rendered above the hero — one surface, one truth.
 
 **An unmeasured cycle draws no hero at all** (owner ruling 2026-09-02). The
-plan meta is a union on `powerIsMeasured`; the one unmeasured build — the
-silent-meter fail-closed pass, past the 10-minute shed timeout — carries the
+plan meta is a union on `powerIsMeasured`; the metered unmeasured build, the
+silent-meter fail-closed pass past the 10-minute shed timeout, carries the
 bare signal and no headroom or managed/background split. Nothing derived from
 a reading the meter stopped confirming is honest to draw, so the hero returns
 nothing (no chip, no subline, no bar, no decision sentence) and the no-readings
 banner above it is the whole surface; the device cards below keep rendering.
+Price-only Main also has no measured power; its Overview renders
+`PriceOnlyOverview` in place of the hero.
 Between the 60 s banner threshold and the shed timeout the last reading carries
 forward as measured and the hero shows those real numbers under the banner.
 The planner used to publish a sentinel `-1` headroom for the unmeasured pass,
@@ -80,11 +82,11 @@ numbers it prints, `totalKw` against `softLimitKw` (see "Power now" below).
 
 | Condition | Label | Tone |
 |---|---|---|
-| Power above safe pace | `Above reduction threshold` | warning |
-| Power above the grid import limit's working target while that target binds | `Grid import pressure` | warning |
-| Projected hour above budget (but not past the cap) | `Above budget` | warning |
-| Projected hour above the peak demand target's kWh | `Projected over target` | error |
-| Simulation mode enabled and PELS would act | `Simulation mode` | warning |
+| Power above safe pace | `Above reduction threshold` | warn |
+| Power above the grid import limit's working target while that target binds | `Grid import pressure` | warn |
+| Projected hour above budget (but not past the cap) | `Above budget` | warn |
+| Projected hour above the peak demand target's kWh | `Projected over target` | alert |
+| Simulation mode enabled and PELS would act | `Simulation mode` | warn |
 
 When power is below safe pace and the projected hour is below budget, no chip
 renders.
@@ -245,7 +247,7 @@ Normal:
 ```
 Energy used this hour
 1.0 of 5.0 kWh used
-projected 4.4 kWh
+projected 4.40 kWh
 [ bar ]
 Cheapest hour ahead: 02:00, 0.18 kr/kWh.
 ```
@@ -254,9 +256,11 @@ Projected over budget:
 ```
 Energy used this hour
 1.0 of 5.0 kWh used
-projected 5.4 kWh         (warn tone on the subline)
+projected 5.40 kWh        (warn tone on the subline)
 [ bar with projection marker in warn tone ]
 ```
+
+In Simulation mode the subline reads `With control on: about 1.20 kWh, projected 4.40 kWh`.
 
 Projection tones: `warning` = projected past the hourly budget (usually cap −
 safety margin, but the tighter daily-pacing allocation when that binds — the
@@ -264,7 +268,7 @@ budget exists to absorb exactly this); `critical` = projected past the hard
 cap's kWh, the planner's verdict published on the plan snapshot as
 `capacityPeriodProjection` (checked before the warn tolerance; the same verdict
 the `pels_status` blob carries as `projectedOverHardCap`). Critical is what drives the `Projected over target`
-chip and decision-sentence rule 2. The subline keeps a single warn rung
+chip and decision-sentence rule 1. The subline keeps a single warn rung
 (critical falls through to neutral text) so the red story stays one voice:
 chip + projection marker + cap tick.
 
@@ -278,12 +282,7 @@ overshoot stretched the scale past the budget, which hid it in exactly the
 healthy periods where "over the budget, comfortably under the cap" is the
 reassuring reading.
 
-No projection available:
-```
-Energy used this hour
-1.0 of 5.0 kWh used
-[ bar ]
-```
+No projection available (Capacity limit off, or the period only partly observed), or a zero hourly budget: the energy section is not drawn, including the cheapest-hour line.
 
 Subtractions (v2.7.3 loveable batch):
 - The ⚠ glyph on the projected-overshoot subline was removed. The
@@ -304,7 +303,7 @@ Additions (v2.7.3 loveable batch):
   (`formatCheapestUpcomingHour`) lives in
   `packages/settings-ui/src/ui/planHeroSummary.ts`.
 
-Projection formula: `projectedKWh = usedKWh + (currentKw × minutesRemaining / 60)`
+The projection is the planner's `meta.capacityPeriodProjection.projectedKWh` (`lib/plan/capacityPeriodProjection.ts`); the hero does not compute it.
 
 ### Energy bar
 
@@ -330,7 +329,7 @@ Standard Material linear progress bar with a projected-end marker.
   budget), not the cap; the cap is the marker, not the denominator.
 - The projected-end label sits *above* the bar so the eye reads "projection
   → bar" top-down, matching the Normal/Projected-over-budget text sketches
-  in § "Section 2: Energy this hour" (`projected 4.4 kWh` above `[ bar ]`).
+  in § "Section 2: Energy this hour" (`projected 4.40 kWh` above `[ bar ]`).
 
 ---
 
@@ -355,10 +354,17 @@ and published on the snapshot, so the hero renders them and never recomputes.
 
 Priority order (first matching condition wins):
 
+Before rule 0, a phase at the main fuse with nothing left to ease off, or
+exporting past it, leads, because the net figure can look fine while one phase
+is the problem: `L1 is close to your main fuse and PELS has no more devices to
+ease off. Turn off other appliances to stay under your limit.` / `L1 is
+exporting close to your main fuse. PELS is easing back battery and solar
+output.`
+
 0. Grid import is high (live import above the grid import limit's working
    target, 95% of the limit; the one instantaneous limit, so it leads):
    `Grid import is high. Easing devices off.` while a controllable managed
-   device is still drawing (in simulation, rule 3's voice: `Grid import is
+   device is still drawing (in simulation, rule 2's voice: `Grid import is
    high. 2 devices would be eased off.`, or `Grid import is high. Turn off
    other appliances to stay under your limit.` with none left to ease off).
    Once nothing is left to ease off it names control-off devices that are still
@@ -398,6 +404,12 @@ Priority order (first matching condition wins):
    the first viewport. It stays hypothetical (`would`), never implying PELS
    acted.
 3. Actively limiting: `Holding back 2 devices so the house stays under 12.0 kW.`
+   Devices held so one phase stays under the main fuse read `Holding back 2
+   devices so L1 stays under your main fuse.` While a battery supplies power
+   toward the same limit, its sentence comes first: `Sessy battery is supplying
+   2.4 kW to hold your limit. Holding back 2 devices…`. In simulation, rule 2
+   names the batteries that would supply first: `Sessy battery would supply
+   2.4 kW to hold your limit. 2 devices would be limited right now.`
    The safe pace is always available on a measured cycle (`meta.softLimitKw` is
    required), so this variant always names it. Two more-specific variants win over the
    safe-pace clause when they describe the whole limited set: all limited
@@ -430,12 +442,17 @@ Priority order (first matching condition wins):
    sentence when smart tasks hold the rest, and beside devices a limit holds
    the blend names them: `Holding back 4 devices, 1 waiting to resume one at a
    time, 3 so the house stays under 12.0 kW.`
-4. Restoring: `Bringing 1 device back online. Power has stayed under the safe pace.`
+4. Restoring: `Bringing 1 device back online. Power has stayed below the reduction threshold.`
 5. Projected over budget: `On pace to overshoot this hour’s energy budget.`
    Fires when no devices are being limited or resumed but the projected hour
    energy trips the `warning` projection tone (the `critical` tone — past the
    cap — is rule 1), so the conclusion stays consistent with the
    `Above budget` status chip surfaced by `resolveHeroStatus`.
+
+   Between rules 5 and 6, with no device limited or resuming, a battery that
+   holds the limit leads: `Sessy battery is supplying 2.4 kW to
+   hold your limit.`, or in simulation `Sessy battery would supply 2.4 kW to
+   hold your limit.`
 6. Nothing managed: `PELS is not managing any devices.` The plan carries only
    managed devices, so an empty plan means PELS manages nothing; `Quiet hour`
    there would be a calm verdict on devices PELS does not have, rendered above
@@ -457,6 +474,14 @@ Priority order (first matching condition wins):
    Price-based control acts, and devices with an open Smart task. With neither
    it reads `No limit to hold.`, not positive: a fact, never a nudge, since
    `Choose what PELS does` and its one suggestion are where PELS offers more.
+   A Dutch home with no limit in force reads, in order: a
+   charging home battery (`1 home battery is charging.`), its Price-based
+   control and Smart task counts (`Price-based control is on for 2 devices.`),
+   else the next setup step (`Continue with Set up PELS.`, `Choose what PELS
+   does with your devices.`, or `Set your main fuse so PELS can keep charging
+   and heating from tripping it.`), and otherwise the no-limit sentence above. When every limited device there waits for
+   solar surplus, that leads before rule 2: `1 device is waiting for solar
+   surplus.`
    The counts are the Main home's. While the device list, home membership or
    Respond to prices is not read yet, or under a meter area, nothing is
    counted and it reads `No limit to hold.` rather than claim no jobs.
@@ -487,12 +512,15 @@ one-tap recourse) needs a smart-task signal here. Ladder + copy live in
    (`filterSevenDayWindowEntries`): a streak from weeks ago is history, not a
    live alert, and it used to outrank paused tasks the owner could act on;
 3. live `At risk` (`{Device} — At risk · Ready by HH:MM`, warn);
-4. paused (compressed widget words `Unplugged` / `Not managed`, warn);
-5. steady: `N smart tasks · on track` (muted), counting only genuinely
+4. paused (compressed widget words `Unplugged` / `Not managed` /
+   `Temperature hold`, warn);
+5. `{Device} — Tentatively met` (muted), a task whose device stopped taking
+   power while PELS allowed it to run;
+6. steady: `N smart tasks · on track` (muted), counting only genuinely
    on-track tasks (`on_track`/`queued`) — the row is a fixture, not an
    apparition: rendering only in crisis would make the owner meet an
    unfamiliar element for the first time under stress;
-6. nothing at all when no on-track tasks and no recent misses (a set that is
+7. nothing at all when no on-track tasks and no recent misses (a set that is
    only building-plan or satisfied renders nothing — claiming "on track"
    there would overclaim).
 
@@ -510,7 +538,7 @@ Cooldown details and per-device status belong in the per-device cards below the 
 
 One anatomy for all three card variants (`PlanTemperatureCard`, `PlanSteppedCard`, `PlanGenericCard`). The backend resolves `DeviceStatus` in `lib/plan/deviceStatusReadModel.ts`, using executor-owned execution facts and the shared card grammar. Cards, device detail, and activity logs consume that presentation:
 
-1. **Title row + at most ONE status chip** (ladder: "Let it run now" rescue action → held-back badge `Held back` (warn), only while the card reads held → `Boost` → `Budget exempt`). The **Smart task** badge is an identity/route badge, not a status — it may coexist with the one status chip. The generic card's cooldown countdown ring still anchors on a transient state chip while a countdown runs.
+1. **Title row + at most ONE status chip** (ladder: "Let it run now" rescue action → held-back badge `Held back` (warn), only while the card reads held → `Boost` → `Budget exempt`). The **Smart task** badge is an identity/route badge, not a status — it may coexist with the one status chip. The `Override` and `Last resort` mark chips also coexist with it. The generic card's cooldown countdown ring still anchors on a transient state chip while a countdown runs.
 2. **State row**: the bold canonical state label (`Running` / `Idle` / `Off` / `Limited` / `Resuming` / `Manual` / `Unavailable` — the `notes/ui-terminology.md` device vocabulary) + the right-aligned power fact (`1.2 kW`, `≈ 1.0 kW when active`, `Reported 2.1 kW`). A limited device's label also names its observed physical fact when available: `Limited · Off` or `Limited · Low`; retained targets do not supply that fact. `Off` is shared across card types when the observer-resolved output state is off (binary off or a reported stepped-load off step). A running device without step feedback has no rail position; unavailable observation renders `Unavailable`, with no `Unknown` status variant.
    - A hold/wait reason **upgrades `idle` to `held` for display** — `Idle` beside a "waiting to resume" reason would contradict the canon (Idle = PELS is not holding it back).
    - **Simulation renders the factual device state**: `held`/`resuming` are PELS-acted claims, so under simulation the bold word shows what the device is actually doing and the hypothetical action lives only in the reason line ("Would be limited …"). The rescue action chip is suppressed under simulation (nothing to release).
@@ -548,8 +576,7 @@ softLimitSource         meta.softLimitSource  (capacity | daily | grid | null)
 hardCapKw               meta.hardCapLimitKw
 hourUsedKWh             meta.usedKWh
 hourBudgetKWh           meta.hourBudgetKWh
-minutesRemaining        meta.minutesRemaining
-projectedHourKWh        computed: usedKWh + (currentKw × minutesRemaining / 60)
+projectedHourKWh        meta.capacityPeriodProjection.projectedKWh (planner-resolved)
 dryRunEnabled           bootstrap setting `capacity_dry_run`; show as `Simulation mode` in UI copy
 limitedDeviceCount      count devices where status.limited
 resumingDeviceCount     count devices where status.kind=resuming

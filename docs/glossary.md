@@ -142,7 +142,9 @@ For an EV charger you only want running during booked hours, also turn on
 The electricity price for the period it covers — an hour on most sources, or
 15 minutes where your Homey Energy zone publishes quarter-hour prices. The
 **Norway** source combines spot price, grid tariff, surcharges and your chosen
-support scheme into one hourly price; the **Homey Energy**, **Power by the Hour**
+support scheme into one hourly price; the **Sweden** source prices your price area
+from the spot price, VAT and your supplier markup, with the grid tariff when you
+choose one; the **Homey Energy**, **Power by the Hour**
 and **Flow** sources work anywhere those prices are published, and hand over the
 price as their source states it.
 For most homes this is the price PELS plans around; homes with an export price plan
@@ -186,7 +188,7 @@ See [Solar and Self-Consumption](/solar).
 ### Home battery
 A battery paired with Homey whose app lets PELS set how much it charges or
 discharges. It is a managed device with its own Overview card (**Supplying**,
-**Charging**, **Limited · Charging** or **Own mode**) and a place in your priority list, last by default.
+**Selling to grid**, **Charging**, **Limited · Charging**, **Waiting** or **Own mode**) and a place in your priority list, last by default.
 PELS shares spare solar in priority order and uses available battery power to
 hold your power limit before limiting other devices. **Managed by PELS** turns
 this on or off, and **Power-limit control** decides whether it may hold your limit. See

@@ -94,7 +94,7 @@ The overview hero uses a specific vocabulary to keep the power/energy distinctio
 | kWh allowed for this hour | **Budget this hour** | Hourly energy budget, Hourly target |
 | Projected end-of-hour kWh | **Projected this hour** | Estimate, Forecast, Planner result |
 
-Projection formula: `projectedKWh = usedKWh + (currentKw × minutesRemaining / 60)`
+The projection is the planner's `capacityPeriodProjection.projectedKWh` (`lib/plan/capacityPeriodProjection.ts`); UI surfaces show it and do not compute it.
 
 In **Simulation mode** nothing is limited, so the measured energy runs ahead of
 the period live control would have had. **Energy used this hour** stays the
@@ -139,9 +139,10 @@ Power-now subline, not only in the marker tooltip:
 | `daily` | set by today's budget |
 
 **Capacity and daily pacing have two sources.** There is no "both" pace
-source: the producer (`resolveSoftLimitSource`, `lib/plan/planContext.ts`)
+source: the producer (`resolveLimitBinding`, `lib/plan/planContext.ts`)
 answers `capacity` when those paces coincide within `SOFT_LIMIT_EPSILON`.
-Grid import control adds the independent `grid` source. When every power
+Grid import control adds the independent `grid` source, which wins an exact
+tie with the grid import target. When every power
 constraint is disabled, the source is `null` and the overview states that
 limits are off. Neither state claims a settlement-period pace.
 (Unrelated to `limitReason` in the home-limits payload, which has a real
@@ -474,6 +475,7 @@ executor's `stepCommandUnanswered`):
 | Levels set through the owner's Flow because that Flow holds built-in control back | `Level change not confirmed — disable your Flow to use built-in control` |
 | Levels set by built-in control | `Level change not confirmed by the device` |
 | A charger PELS can set the current of, with built-in control waiting for setup and no Flow setting the current | `Level change not applied — finish Charging current setup` |
+| A charger whose built-in current control needs a newer version of its app, with no Flow setting the current | `Level change not applied — update the charger app` |
 
 A device whose built-in control a Flow holds back (`flowConflict`, see
 `notes/native-wiring/README.md` § "The conflict rule") is pointed at built-in
@@ -484,7 +486,9 @@ Built-in control is always selected. A charger with a charging-current binding
 whose built-in control still waits for setup (a Homey API key, car consent or the
 single-charger confirmation), and whose current no Flow sets
 (`ChargingCurrentControl.unusedBuiltInControl` answers `not_set_up`), has nothing
-applying its level, so there is no Flow to check. Its line names the unfinished setup. **Setup →
+applying its level, so there is no Flow to check. Its line names the unfinished setup.
+When the charger's app is too old for built-in control instead, the answer is
+`needs_app_update` and the line asks for the app update. **Setup →
 Charging current** offers the missing step; it explains how to set up a Flow
 once a Flow sets the current, or for a shared installation. Setup & recommendations shows its charging setup card
 and leaves out the level-report card.
@@ -503,7 +507,8 @@ The same fact also raises a dismissable setup recommendation (source:
 `packages/settings-ui/src/ui/recommendationsModel.ts`, from the device list's
 `levelUnconfirmed`), because the card line reaches only an owner who opens the
 device. Under a Flow it says `Level change not confirmed for <Device>` and
-names the card to add, **Report stepped load**, and the
+names the card to add, **Report stepped load by step** (or **Report stepped
+load by power**), and the
 way out for a device with no levels of its own: another way to control it on its
 device page. When a Flow holds built-in control back it instead says PELS can
 control the device directly and read its level without a Flow, gives the same
@@ -935,7 +940,8 @@ Device-page length: the page reads as a summary first. **Price response** and
 page; each header's hint line is its summary (`deviceDetail/sectionSummaries.ts`):
 `Off`, `On`, `On · +2.5° cheap, −2° expensive`; `Off`, `On · turns off when
 limiting`, `On · lowers to 16° when limiting`, `On · steps down when limiting`,
-`On · last resort`, `Off · no power reading`.
+`On · last resort`, `Last resort · check setup`, `Last resort · requires
+management`, `On · needs Maximum power`, `Off · no power reading`.
 Temperature per mode is one line per mode: name, `Active` chip and priority on
 the left, the temperature on the right. The heating-or-cooling note in Price
 response shows only for a device that reports a mode. `Report a problem` is the
@@ -1052,7 +1058,9 @@ temperature or the measured temperature.
 The field's hint is `PELS lowers the target to this while it limits the device.
 Keep it below each mode's temperature, or PELS cannot limit the device in that
 mode.` A unit that reports heating or cooling starts it with `While heating,
-PELS lowers its target to this instead of turning it off.` instead. Never describe this target as the device's current measured temperature
+PELS lowers its target to this instead of turning it off.` instead, labels the
+field `Limited temperature when heating`, and gives its cooling field the hint
+`While cooling, PELS raises its target to this instead of turning it off.` Never describe this target as the device's current measured temperature
 or promise that it has stopped drawing.
 
 ### A device that doesn't keep PELS's changes
@@ -1061,8 +1069,9 @@ The device page notice above **Managed by PELS** and its recommendation share on
 title, `{device} doesn't keep PELS's changes`, and a body that states what PELS
 measured: `Between {start} and {last}, {device} reported another temperature
 {count} times after PELS set it to {value}, most recently {value}.` (on/off:
-`{device} turned on {count} times after PELS turned it off.`; a level or phase
-setting names no values). The times are clock times in the Homey's time zone;
+`{device} turned on {count} times after PELS turned it off.`; charging current:
+`{device} reported another charging current {count} times after PELS set it to
+{value}, most recently {value}.`; a level or phase setting names no values). The times are clock times in the Homey's time zone;
 a contest that ran for a day or more also dates its start (`6 Dec, 23:53`).
 Homey does not say who set a value, so the body never claims a cause: for a
 temperature it says `The device may not accept {value}, or a schedule, a Flow or
@@ -1240,9 +1249,9 @@ list, `lib/device/powerFigureCheck.ts`). Source of truth for the copy:
   for it in Homey`). The correction opens `Other devices can add to that drop, so
   check the figure before`, since the whole-home drop can include other load. Each ends `If 2.6 kW is right, dismiss this.`: dismissing is the owner
   confirming the figure, so it stays dismissed until that figure changes.
-- A device with no reading, where PELS only assumed a figure, reads `PELS has
-  no power reading for it. Limit it as a last resort with a Maximum power.`. It
-  stays dismissible and prefills nothing.
+- A default figure raises no recommendation. A device still learning its
+  running power needs nothing, and a device without a reading gets the Maximum
+  power recommendation below or its card instead.
 - A figure from the device's own reading reads `<Device> reports 2.6 kW while it
   runs, but your home has often dropped about 4.5 kW…`, and says other devices can add to that drop but the reading may also be low, for
   example from how it is wired, or come from a power setting in its app.
@@ -1267,7 +1276,7 @@ lands on the Power card. With Power-limit control off it is not raised.
 
 ### "Held back" — the Held-back devices widget
 
-The standalone **Held-back devices** dashboard widget (formerly "Get power now") uses **Held back** for a device PELS is restraining, with a per-device **Let it run now** action (a one-device rescue that lifts the budget for it and clears room from lower-priority load — never a hard-cap change). Its confirm states the consequence for today: `This lets the device use power beyond today’s budget until it reaches its normal target.`, or, while no daily budget is on, `This lets the device take power from lower-priority devices until it reaches its normal target, within the peak demand target.` Every rescue keeps its budget exemption either way, because it is one of the conditions under which the planner fully reserves the device's steps; the surfaces choose the wording from whether a daily budget is on, and the permission line leaves out `May go over daily budget` without one. The overview card's chip tooltip, shown before any preview, reads `This lets the device take power ahead of lower-priority devices until it reaches its normal target.` Every row reads `Held back · N min`, rolling over into hours past 60 minutes (`Held back · 2 h 15 min`). The former cause-specific `Waiting · N min` variant went with the `budget`/`capacity` bucket on 2026-08-04: the bucket was a snapshot of whichever constraint bound on the last tick, so a steady device flipped chip word — and rescue button — between cycles. (There is no "manual"/"external" cause either: a device held below its target by its own mode or schedule, not by PELS, is not held back and never appears here.) The only row without a rescue button is one whose device already has its own smart task, which says so in a note. This is a deliberate, widget-scoped synonym of the overview **Limited** state word: the widget's job is the devices PELS has kept below a target temperature or battery level, which the owner can release, so the conversational "held back" reads better there than "Limited". The **device-detail diagnostics** surface now also uses **Held back** (formerly "Starved") for the same condition, so the advanced surface no longer forks the user-facing vocabulary. Keep these two deliberate: **Limited** (overview state word) and **Held back** (the widget and device-detail diagnostics).
+The standalone **Held-back devices** dashboard widget (formerly "Get power now") uses **Held back** for a device PELS is restraining, with a per-device **Let it run now** action (a one-device rescue that lifts the budget for it and clears room from lower-priority load — never a hard-cap change). Its confirm states the consequence for today: `This lets the device use power beyond today’s budget until it reaches its normal target.`, or, while no daily budget is on, `This lets the device take power from lower-priority devices until it reaches its normal target. Any enabled power limits still apply.` Every rescue keeps its budget exemption either way, because it is one of the conditions under which the planner fully reserves the device's steps; the surfaces choose the wording from whether a daily budget is on, and the permission line leaves out `May go over daily budget` without one. The overview card's chip tooltip, shown before any preview, reads `This lets the device take power ahead of lower-priority devices until it reaches its normal target.` Every row reads `Held back · N min`, rolling over into hours past 60 minutes (`Held back · 2 h 15 min`). The former cause-specific `Waiting · N min` variant went with the `budget`/`capacity` bucket on 2026-08-04: the bucket was a snapshot of whichever constraint bound on the last tick, so a steady device flipped chip word — and rescue button — between cycles. (There is no "manual"/"external" cause either: a device held below its target by its own mode or schedule, not by PELS, is not held back and never appears here.) The only row without a rescue button is one whose device already has its own smart task, which says so in a note. This is a deliberate, widget-scoped synonym of the overview **Limited** state word: the widget's job is the devices PELS has kept below a target temperature or battery level, which the owner can release, so the conversational "held back" reads better there than "Limited". The **device-detail diagnostics** surface now also uses **Held back** (formerly "Starved") for the same condition, so the advanced surface no longer forks the user-facing vocabulary. Keep these two deliberate: **Limited** (overview state word) and **Held back** (the widget and device-detail diagnostics).
 
 The widget lists devices PELS has kept below their target for 15 minutes: a temperature device below its mode target, or a charger below its target battery level. A charger's row reads `Held below 80%` where a heater's reads `Held below 65 °C`. Every other device PELS limits is accounted for rather than absent, because a bare "No device is being held back right now" beside two limited devices read as a fault:
 
@@ -1387,8 +1396,8 @@ the safe pace is what the battery would cover):
 | Holding the limit | `Would hold your limit so your devices keep running (simulation)` |
 | Capping its charge | `Would charge slower to hold your limit (simulation)` |
 | Easing discharge for an exporting phase | `Would discharge less so L1 stays under your main fuse (simulation)` |
-| Storing solar the devices leave | `Would store the solar power your devices leave (simulation)` |
-| Capping its charge so a device can use the solar | `Would charge less so a device can use the solar (simulation)` |
+| Pausing scheduled discharge for EV charging | `Would pause scheduled discharge for EV charging (simulation)` |
+| Covering the home without a battery plan | `Would cover your home's use (simulation)` |
 | Battery plan: charge / store solar / supply / sell / keep | `Would buy cheap electricity for later` / `Would store solar for later household use` / `Would use stored energy while power is expensive` / `Would sell stored energy while export pays more` / `Would keep stored energy for later`, each with ` (simulation)` |
 | Overview hero, a battery that would hold the limit | `Sessy battery would supply 2.4 kW to hold your limit.` (`2 batteries would supply 4.2 kW …` for several) |
 | Overview hero, the same while devices would also be limited | `Sessy battery would supply 2.4 kW to hold your limit. 2 devices would be limited right now.` |
@@ -1509,13 +1518,13 @@ The tracking toggle is the one place the label varies by device kind, and it var
 
 **One toggle is the whole control, and that is deliberate.** There is no per-device "what happens when the surplus runs out" setting: when the surplus cannot fund a device's lowest level, PELS stops it, and *where* it stops is the answer the **Power limiting** section already gives for every other kind of stop. A second selector would be the same question asked twice, in two vocabularies and two units, on one panel — and the Power limiting one is the better of the two, because it lets the owner name the level.
 
-The dump-load toggle's helper copy states the reconcile contract explicitly — the user must learn from the toggle itself that a manual ON gets corrected: `PELS keeps this device off and turns it on when you have enough solar surplus to cover it. If you switch it on yourself while there is no surplus, PELS will switch it off again.` ("enough … to cover it" is load-bearing — the allocator reserves the device's own restore draw before engaging, so a trickle of export is not enough.)
+The dump-load toggle's helper copy states the reconcile contract explicitly, because the user must learn from the toggle itself that a manual ON gets corrected. Its hint reads `PELS keeps this device off and turns it on when you have enough solar surplus to cover it. Not for your only water heater: on a run of cloudy days it would stay cold.`, and while the switch is on a second hint adds `If you switch it on yourself while there is no surplus, PELS will switch it off again.` ("enough … to cover it" is load-bearing — the allocator reserves the device's own restore draw before engaging, so a trickle of export is not enough.)
 
 Without a whole-home meter the surplus is an estimate, and the owner-facing name of the house's share is `Power to keep for the house` (Limits & safety, Home control). Copy shared by both kinds of home says `solar surplus`, not `exporting`: a meterless home cannot see export.
 
-The toggle is disabled (with a hint stating why) only while Power-limit control is off in a metered home; without a meter there is no Power-limit control and the toggle itself lets PELS control the device: `Turn on Power-limit control above first — PELS needs it to switch this device on and off.` (It mirrors the runtime gate: the posture only takes effect when PELS actually controls the device's on/off — managed AND power-limit-controllable.) An active Smart task does not disable it, here or on "Charge on solar surplus": between the periods a task books, the device keeps following its surplus setting (owner ruling 2026-11-17), as the note under the switch says.
+The toggle is disabled (with a hint stating why) only while Power-limit control is off in a metered home; without a meter there is no Power-limit control and the toggle itself lets PELS control the device: `Turn on Power-limit control under Power first. PELS needs it to switch this device on and off.` (It mirrors the runtime gate: the posture only takes effect when PELS actually controls the device's on/off — managed AND power-limit-controllable.) An active Smart task does not disable it, here or on "Charge on solar surplus": between the periods a task books, the device keeps following its surplus setting (owner ruling 2026-11-17), as the note under the switch says.
 
-Scope guidance (v1) names the intended devices and warns against the cold-tank trap: `Good for pool pumps, towel dryers, and garage or cabin heaters. Not for your only water heater — on a run of cloudy days it would stay cold.` Do not soften the water-heater warning; a multi-day cloudy stretch means the tank never heats (comfort and legionella risk).
+The hint's second sentence warns against the cold-tank trap. Do not soften the water-heater warning; a multi-day cloudy stretch means the tank never heats (comfort and legionella risk).
 
 Internal terms that stay internal: `dump load`, `surplusOnly`, `surplus hold`, `eligibility`, `posture`. Say what happens ("PELS keeps this device off…"), never "hold"/"shed"/"eligible" in user copy.
 
@@ -1804,9 +1813,12 @@ The smart-task list uses one chip per task. Source: `SMART_TASK_LIST_STATUS_LABE
 | `Paused — unplugged` | EV: charging task is paused because the car is unplugged or the session ended. |
 | `Paused — not managed` | "Managed by PELS" is off for the device, so PELS plans nothing for it. The task is **paused, not ended** — it resumes on the next cycle after the device is managed again, and nothing about it is deleted. Both kinds can reach this state. |
 | `Paused — prices off` | **Respond to prices** is off for the home, so PELS plans no Smart task. The task is paused with its goal kept, also when an earlier plan was committed, and resumes once the switch is on again. Never `Waiting for a plan` for this state. The remedy names one path, `Settings → Price-aware devices` (`RESPOND_TO_PRICES_SETTINGS_PATH` in `smartTaskCopy/pendingReasons.ts`). |
+| `Paused` | A temperature hold on the device takes priority, so the task waits with its goal kept (`A temperature hold takes priority over this task.`). |
+| `Unavailable` | The device moved to a separately metered home, where Smart tasks do not run. |
 | `On track` | PELS currently expects the task to reach the target — including when the plan is allocated and healthy but its first hour is still in the future. |
 | `At risk` | Plan exists but there is limited time or room left, or a live cause outside the plan holds the device back (see "Live causes on an at-risk or cannot-finish task"). |
 | `Cannot finish` | Not enough usable time or energy delivery before the deadline. |
+| `Tentatively met` | An energy task whose device stopped taking power while PELS allowed it to run (see "Tentatively met energy tasks"). |
 | `Satisfied` | The observed target is met. PELS resumes tracking if a later reading drops below it. |
 
 **`Scheduled` is retired as a status chip** (2026-07 coherence sweep): a task
@@ -1826,7 +1838,8 @@ and `on_track` now share one label and tone; the distinction stays internal.
 
 The dashboard widget's compressed row variants are registered:
 `Unplugged` (for `Paused — unplugged`), `Not managed` (for
-`Paused — not managed`) and `Prices off` (for `Paused — prices off`) — the widget row at 320–480 px has roughly half the
+`Paused — not managed`), `Prices off` (for `Paused — prices off`) and
+`Temperature hold` (for `Paused`) — the widget row at 320–480 px has roughly half the
 list card's width and the full em-dash forms truncate. Source:
 `SMART_TASK_WIDGET_STATUS_LABELS` in `smartTaskCopy/listStatus.ts`. The same compressed
 forms are the sanctioned inline status words on the list card's Ready-by line
@@ -1915,7 +1928,8 @@ closed adjective set to label how a finished run ended. Source: `OUTCOME_LABELS`
 | `device_idle` | `Device idle` | muted |
 | `abandoned` | `Abandoned` | muted |
 | `replaced` | `Replaced` | muted |
-| `unknown` | `Unknown` | muted |
+| `recorded_before_upgrade` | `Recorded before upgrade` | muted |
+| `unknown` | `Unknown` | muted (legacy entries only; a resolved entry never shows it) |
 
 `Device idle` describes an ended energy task whose device stopped taking power while
 permitted and had not resumed by the deadline. A thermostat cut-out means the tank is
@@ -2091,6 +2105,7 @@ The smart-task detail page renders a `Recent plan changes` panel (live runs) and
 | `device_unavailable` | `Device was unreachable` | Names the *event the recorder saw* — a single SDK read miss, not a sustained offline state. |
 | `measured_deviation` | `Measured rate differed from plan` | Names the cause-effect; "rate updated" was rejected as ambiguous. |
 | `flow_permission_changed` | `Flow changed what this smart task may do` | Rescue permission toggle (e.g. exempt-from-budget). |
+| `direction_changed` | `Thermostat direction changed` | The thermostat switched between heating and cooling. |
 
 Fallback for an unmapped reason code: `Plan refreshed (details unavailable)`. Used only when the recorder ships a code the resolver hasn't learned about — treat its appearance in prod as a copy-update prompt, not a user-facing default state. The producer label stays the bare `Plan refreshed` (consumed by the live panel's summary subline, and the terser variant a later log breadcrumb should read); the row templates on both the live-task panel and the post-finalization history-detail card swap in the longer `Plan refreshed (details unavailable)` variant so the absent diff chip is self-explained. Fallback rows on both surfaces suppress the hour-diff chip (the chip would otherwise misattribute the diff to a vague "Plan refreshed" line that says nothing about why hours changed); the live-task panel additionally emits a one-shot `console.warn` so the gap doesn't go unnoticed.
 
@@ -2149,8 +2164,8 @@ The settings UI composes the receipt and chart readouts in `packages/settings-ui
 
 **Card titles** (question-shaped, like the live page):
 
-- Trajectory card: `Did it heat up as planned?` / `Did it charge as planned?` / `Was the energy delivered as planned?` (kind-aware; replaces the retired `Progress history`). Legacy v3 entries keep `Scheduled vs observed`.
-- Hourly strip: `When did each hour run, and what did it cost?` — and the title's promise is paid by the strip's pinned readout (per-hour cost on tap), never left rhetorical.
+- Trajectory card: `Did it heat up as planned?` / `Did it cool down as planned?` / `Did it change temperature as planned?` / `Did it charge as planned?` / `Was the energy delivered as planned?` (kind- and direction-aware; replaces the retired `Progress history`). Legacy v3 entries keep `Scheduled vs observed`.
+- Hourly strip: `When did it run, and what did it cost?` — and the title's promise is paid by the strip's pinned readout (per-hour cost on tap), never left rhetorical.
 
 **Hero (Succeeded, receipt-first)**: outcome chip + headline + the 3-row receipt timeline (`Started` / `Largest planned period` / `Ready`) + the cost narrative line `≈ 3.10 kr · 0.52 kr/kWh on average · 6.0 kWh delivered` (fragments suppress individually when data is missing; minor-unit currencies render whole integers). `View details` expands the trajectory chart AND the hourly strip together. Missed keeps the diagnosis-first shape (charts expanded, shortfall chip + Why + recourse) and the whole-kr `≈ 12 kr spent` cost chip — `spent` names what the figure is (money already spent on the failed run), and the shortfall chip already carries the delivered figure.
 
@@ -2241,13 +2256,18 @@ never saw). On Electricity prices:
   countries (not Poland or Switzerland), so the line always names Power by the
   Hour beside it, at the step this Homey has reached: with a price device, `Or
   use Power by the Hour, which already has a price device.` and a `Use Power by
-  the Hour` button; running without one, `Or add a price device with your tariff
-  in Power by the Hour.`; not installed or not running (Homey cannot say which,
-  so the line says "use", not "install"), `Otherwise, use Power by the Hour with
-  your tariff.` and a `Get Power by the Hour` button that opens its App Store
-  page. "Your tariff" because a price device left as it comes prices on spot,
-  which a flat or day/night tariff does not pay. With no answer from Homey about
-  the app: `Or choose another source above.` Its status row reads `Prices found` / `No prices`: whether PELS can
+  the Hour` button; running without one, `Power by the Hour offers European
+  market prices. Add a price device only if it can represent your tariff.`; not
+  installed or not running, `Power by the Hour offers European market prices
+  with your own markups. Check that it covers your tariff before adding it.` and a
+  `Get Power by the Hour` button that opens its App Store page. A price device
+  left as it comes prices on spot, which a flat or day/night tariff does not pay,
+  so neither line promises that Power by the Hour fits. With no answer from Homey
+  about the app: `You can also supply prices from another source with a Flow.` In
+  every case a second paragraph offers Flow prices: `For another tariff, use a
+  Flow to send today’s or tomorrow’s hourly prices to PELS. Send both days when
+  available to plan further ahead. You need to supply the prices for your own
+  contract.`, with `Use Flow prices` and `Set up Flow prices`. Its status row reads `Prices found` / `No prices`: whether PELS can
   use them is the `Price setup` row's to say.
 - Export price on Homey Energy while Power by the Hour has a price device and
   the home has no export price or only amounts the owner entered: `Power by the
@@ -3092,8 +3112,7 @@ setup.
 - **A feature the owner turned off is not suggested.** `Respond to prices` off
   is a choice made, not a feature undiscovered.
 - **The solar copy never says "export".** It must be true of a zero-export home
-  that curtails as well as one that exports: `while your solar produces more
-  than the home is using`.
+  that curtails as well as one that exports: `use more of your own solar`.
 - Outcomes, not features: `heat in cheap hours`, `use more of your own solar`,
   `have something ready by a set time`. In the Netherlands, where households
   pay no measured-peak tariff and come to PELS for their solar, solar leads.
@@ -3340,8 +3359,13 @@ heater shows a status line and `Night 17.0 °C → Home 21.0 °C`:
 - `Waiting for a heating plan`
 - `Starts heating now`
 - `Getting ready for Home`
-- `May not be ready for Home` when the heating plan shows a risk.
 - `Its temperature override comes first`, with **Open device**
+- `Keeps its manual temperature for now`
+
+A heater whose heating plan shows a risk adds the line `May not be ready for
+Home` under its status. The panel ends with **View mode schedule**. Before a plan
+is ready, the panel is titled `Getting ready for a mode` and states the waiting
+reason.
 
 With no participating heater the panel says `No heater needs to start early. A
 heater starts early when its Home temperature is higher than its Night
@@ -3380,8 +3404,6 @@ The results come from `lib/schedules/scheduleService.ts` and `scheduleActions.ts
   available for this Smart task.`, or `the target was outside the device’s
   range.`
 - `Could not run. {reason}`, or `Could not run this schedule.` without one.
-- `Could not run. The Smart task was saved, but an extra permission could not be saved.`
-  if the deadline write succeeded and a later permission write failed.
 
 A scheduled creation replaces the device's existing task immediately, like its
 deadline Flow card. The new task holds exactly the extra permissions enabled in

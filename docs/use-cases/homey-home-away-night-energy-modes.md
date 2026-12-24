@@ -88,6 +88,8 @@ Vacation is the strictest energy-saving mode.
 
 For the Main home, open **Settings > Schedules > New schedule** and choose **Mode**. Under **Set mode to**, pick the mode, then choose the time and days. For example, set **Night** at 23:00 every evening and exclude **Vacation** under **Check mode when the schedule fires**.
 
+Turn on **Have devices ready by then** to have heaters reach the new mode's temperature at that time, in place of starting to heat then. The **Getting ready for** panel on **Smart tasks** shows the plan.
+
 ## Switching modes from Homey Flows
 
 Anything that can trigger a Homey Flow can change the Main home's PELS mode.

@@ -400,8 +400,8 @@ only when the backend-resolved `DeviceStatus` carries no reason, from the smart
 task the UI already holds for the Smart task chip. Stepped chargers state their
 plug or car exception in the status fact line instead. Start/finish come from the active-plan recorder's `latest.hours`; the
 paused state comes from `isPlugOutPaused` (the `objective_invalid_session`
-reason emitted by `resolveEvObjectiveProgress` in
-`lib/objectives/deferredObjectives/diagnosticProgress.ts`, which fires on an inactive
+reason resolved by `resolveEvChargeLevel` in
+`lib/objectives/deferredObjectives/evChargeTowardTarget.ts`, which fires on an inactive
 session (`objectiveSessionInactive`) or a level the producer reports as `not_connected`).
 
 #### Planning speed and estimated duration — shipped

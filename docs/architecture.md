@@ -30,6 +30,7 @@ This page is the public contributor reference. Use it when you are deciding wher
 │   lib/solar · lib/weather · lib/home · lib/diagnostics      │
 │   lib/flowApi · lib/chargingPhases · lib/phaseFootprint     │
 │   lib/schedules · lib/overrides · lib/loadForecast          │
+│   lib/tariff                                                │
 ├─────────────────────────────────────────────────────────────┤
 │ Shared utilities and contracts                              │
 │   lib/utils · lib/logging · lib/store · lib/ports           │

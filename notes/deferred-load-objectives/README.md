@@ -65,8 +65,8 @@ When the home follows a higher monthly peak, the policy horizon uses the held ca
 up to local month-end. A price interval crossing that boundary is split and its
 budget allowance is prorated by duration.
 
-Active-plan schema v2 and history schema v7 store interval ends. Known legacy hourly bookings become
-60-minute intervals, retaining `coversFromMs` and energy. Archived money is retained,
+Active-plan schema v2 and history schema v7 store interval ends. In plan history, known legacy hourly bookings
+become 60-minute intervals, retaining `coversFromMs` and energy. Archived money is retained,
 not reconstructed from today's finer prices. In-progress metered rows have their own version and
 migrate legacy hourly contributions once. Metered delivery crosses native import-price boundaries;
 a missing price keeps the energy and marks the cost incomplete. Restarted runs retain saved totals
@@ -141,9 +141,10 @@ before the broader objective UX is ready.
 
 ## Persisted Settings Slice
 
-Each device's objective is stored under its own settings key,
-`deferred_objective.<deviceId>`, owned by
-`lib/objectives/deferredObjectives/objectiveStore.ts`. The value is one-shot and datetime-bound
+User goals are stored in the userdata user goal store (`userGoalStore.ts`). The legacy
+per-device settings keys `deferred_objective.<deviceId>` (`objectiveStore.ts`) are read only as
+the source of the one-time user goal import; until it completes, Smart tasks pause. Each goal's
+value is one-shot and datetime-bound
 (`DeferredObjectiveSettingsEntry` in `packages/contracts/src/deferredObjectiveSettings.ts`):
 
 ```ts
@@ -176,7 +177,7 @@ The store assembles the entries into a `DeferredObjectiveRoster`
 
 Storage rules:
 
-- Keep configured objective facts in settings and derived planning output out of settings.
+- Keep configured objective facts in the user goal store and derived planning output out of it.
 - One objective per device. Multiple objectives per device require a later schema.
 - Invalid or unsupported settings entries are ignored rather than interpreted with defaults.
 - `targetPercent` must be at least 1 and at or below 100 (the EV flow card enforces this range;
@@ -188,9 +189,9 @@ Storage rules:
   Public status-change Flow cards are revision-backed and have no separate trigger cache.
 - `deadlineAtMs` is an absolute UTC timestamp. Flow cards take a `HH:mm` local-time argument and
   resolve it to the next future local moment **once at write time**; the persisted value never
-  rolls forward on its own. When the lifecycle emitter observes the deadline transition, setup's
-  `handleDeferredDeadlineReached` converges the configured fallback and then auto-disables the
-  entry (`enabled: false`), so the same deadline never replans for the next day. Users re-arm by
+  rolls forward on its own. When the lifecycle emitter observes the deadline transition, the
+  deadline lifecycle (`onDeadlineReached` in `lib/objectives/deferredObjectives/deadlineLifecycleRuntime.ts`)
+  converges the configured fallback and then expires the goal (`enabled: false`), so the same deadline never replans for the next day. Users re-arm by
   creating a new task (Smart tasks page, widget or Flow card).
 - Deadlines are soft-only. The Settings UI must not expose a `'hard'` enforcement mode.
 - `enforcement` is persisted on EV entries (`'soft' | 'hard'`), but no flow card sets `'hard'` (the
@@ -340,7 +341,8 @@ type DeferredObjectivePlanInterval = {
 
 The persisted array name remains `hours`; an entry's duration comes from its bounds, never an
 assumed hour. `coversFromMs` retains legacy partial coverage. The shared envelope normalizer
-upgrades v1 to v2 before runtime or browser consumers validate the plan.
+reads only v2; an active plan saved before interval scheduling is not read, and the task replans.
+Plan history still migrates its older hourly revisions.
 
 The recorder is fed two events: `markPending` (called from the
 `set_temperature_deadline` / `set_ev_charge_deadline` flow cards) and `observe` (called
@@ -693,7 +695,7 @@ as an in-page route off `index.html`.):
 - Flow card writes route through `applyDeferredObjectiveChange`
   (`lib/objectives/deferredObjectives/objectiveChange.ts`) so a user-initiated replace or clear
   finalizes the prior in-progress run immediately rather than waiting for the abandon-grace
-  window. The lifecycle deadline transition routed through `handleDeferredDeadlineReached` stays
+  window. The lifecycle deadline transition (`onDeadlineReached`) stays
   on the `deadline_passed` classification — only user-initiated changes whose prior deadline is
   still in the future produce `replaced` or the prompt `abandoned` for unfinished runs.
   A still-satisfied run records `met` instead. When the prior
@@ -1100,8 +1102,8 @@ What happens after the deadline depends on the per-device Power-limit control se
   hour, so admission emits `binary_release` and the executor pauses the charger and retries after
   the pending window until Homey observation confirms it
   (`test/e2e/deferredObjectiveSatisfiedReleaseSdkE2E.test.ts`). At the deadline the lifecycle
-  clock's `handleDeferredDeadlineReached` (`setup/appInit/deferredObjectiveLifecycle.ts`) converges
-  the fallback and disarms the task.
+  clock's `onDeadlineReached` (`deadlineLifecycleRuntime.ts`) converges the fallback and disarms
+  the task.
 
 ### The car's own charge limit
 
@@ -1736,7 +1738,7 @@ write-time `deadlineAtMs` resolution, price-feature-gated soft-temperature admis
 overrides, the horizon scheduler (budget-friendly buckets with deadline margin), stepped
 `expectedStepId` selection, EV admission (disconnect invalidation, `known`-level gating,
 `satisfied`→pause in every unbooked hour through admission), deadline auto-disable on pass
-(`statusTransitions.ts` + `handleDeferredDeadlineReached`), and the Smart-tasks + per-device plan/history UI with public flow-card
+(`statusTransitions.ts` + `deadlineLifecycleRuntime.ts`), and the Smart-tasks + per-device plan/history UI with public flow-card
 creation/clearing. The freshness doctrine — credit a long-silent temperature (thermostats fall silent
 at setpoint; nothing ages a device observation out) and plan EV SoC only from a `known` level
 within a live session, with no age gate — lives in
