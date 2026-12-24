@@ -66,7 +66,10 @@ export const bindDeadlineLifecycle = (
   hasManualControl: (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
   hasStandingControl: (deviceId) => taskHasStandingControl(
     getMainDecisionMode(ctx), deviceId,
-    id => requirePriceCoordinator(ctx).getPriceOptimizationSettings()[id]?.enabled === true,
+    id => {
+      const config = requirePriceCoordinator(ctx).getPriceOptimizationSettings()[id];
+      return config?.enabled === true || config?.surplusWilling === true;
+    },
     id => ctx.isCapacityControlEnabled(id),
   ),
   readPreparationContinuation: source?.readPreparationContinuation,

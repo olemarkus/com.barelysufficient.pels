@@ -160,6 +160,7 @@ export function createPlanEngineComposition(
     getMainFuse: scope.getMainFuse,
     getPriceOptimizationSettings: scope.getPriceOptimizationSettings,
     getInferredSurplusKw: scope.getInferredSurplusKw,
+    getNetBeforeDevicesKw: scope.getNetBeforeDevicesKw,
     getStorageDischargeObservations: scope.getStorageDischargeObservations,
     // The same hold, recorded at the one moment PELS releases a standing
     // posture of its own on an observed-off device.

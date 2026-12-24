@@ -9,6 +9,7 @@ import {
   type HomeTrackerPersistenceDeps,
 } from '../lib/power/homeTrackerPersistence';
 import { createTrackerStore, type TrackerStore } from '../lib/power/trackerStore';
+import { readHomeOperatingMode } from '../lib/app/mainControlMode';
 import { SurplusPoolReachability } from '../lib/power/surplusPoolReachable';
 import { DeviceHourlyEnergyHistory } from '../lib/power/deviceHourlyEnergy';
 import type { SettingsPort } from '../lib/ports/homeyRuntime';
@@ -101,8 +102,12 @@ export class AppPowerTracker {
   static createSurplusPoolReachability(
     settings: SettingsPort,
     canContributeCurtailment: () => boolean,
+    hasProductionDevice: () => boolean,
+    readGenerationW: (nowMs: number) => number | undefined,
   ): SurplusPoolReachability {
-    return new SurplusPoolReachability(settings, canContributeCurtailment);
+    return new SurplusPoolReachability(settings, canContributeCurtailment, {
+      isPriceOnly: () => readHomeOperatingMode(settings)?.mode === 'price_only', hasProductionDevice, readGenerationW,
+    });
   }
 
   constructor(private readonly deps: AppPowerTrackerDeps) {}

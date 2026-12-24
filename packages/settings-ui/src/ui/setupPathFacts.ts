@@ -27,7 +27,8 @@ import { supportsTemperatureAdjustments } from './deviceDetail/temperaturePolicy
 import { resolveDeviceManageability } from './deviceListPresentation.ts';
 import { readHomeMembership, subscribeToHomeScope } from './homeScope.ts';
 import {
-  hasActiveDeadlineObjective, isHomeBatteryDeviceId, resolveBatteryPowerLimitOn, resolveManagedState, state,
+  hasActiveDeadlineObjective, isHomeBatteryDeviceId, resolveBatteryPowerLimitOn, resolveManagedState,
+  resolveSurplusControlAvailable, state,
 } from './state.ts';
 import { hasBatteryPriceJob } from './setupBatteryPriceSchedule.ts';
 import { isMainPriceOnly, readMainOperatingMode } from './operatingMode.ts';
@@ -393,17 +394,26 @@ export const readSetupPriceBatteryConfig = (id: string) => (
   batteryPlans.state === 'ready' ? batteryPlans.value[id] : undefined
 );
 
-export const hasEnrolledPriceJob = (device: SettingsUiDeviceListItem, job: 'temperature' | 'task'): boolean => (
-  job === 'task' ? hasActiveDeadlineObjective(device.id) : readSetupRespondsToPrices() === true
-    && state.priceOptimizationSettings[device.id]?.enabled === true && supportsTemperatureAdjustments(device)
+const followsSolarSurplus = (device: SettingsUiDeviceListItem): boolean => (
+  resolveSurplusControlAvailable() && state.priceOptimizationSettings[device.id]?.surplusWilling === true
 );
+
+export const hasEnrolledPriceJob = (
+  device: SettingsUiDeviceListItem, job: 'temperature' | 'task' | 'solar',
+): boolean => {
+  if (job === 'task') return hasActiveDeadlineObjective(device.id);
+  if (job === 'solar') return followsSolarSurplus(device);
+  const respondsToPrices = readSetupRespondsToPrices() === true
+    && state.priceOptimizationSettings[device.id]?.enabled === true;
+  return (respondsToPrices || followsSolarSurplus(device)) && supportsTemperatureAdjustments(device);
+};
 
 export const isPriceOnlySetupJob = (device: SettingsUiDeviceListItem): boolean => {
   if (isHomeBatteryDeviceId(device.id)) {
     return device.batteryControl === 'drivable'
       && hasBatteryPriceJob(readSetupPriceBatteryConfig(device.id)?.priceOnly, Date.now());
   }
-  return hasEnrolledPriceJob(device, 'temperature') || hasEnrolledPriceJob(device, 'task');
+  return (['temperature', 'task', 'solar'] as const).some((job) => hasEnrolledPriceJob(device, job));
 };
 
 /**

@@ -1,0 +1,81 @@
+import { ChargingInstallationPlan } from '../../lib/plan/chargingInstallationPlan';
+import { withHomeOperatingMode } from '../../lib/plan/operatingModeDecisionScope';
+import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
+import { buildPriceOnlyPlan } from '../../lib/plan/priceOnlyPlan';
+import { isSteppedLoadDevice } from '../../lib/plan/planSteppedLoad';
+import type { PlanInputDevice } from '../../lib/plan/planTypes';
+import type { DeferredDecorationBundle } from '../../packages/planner-types/src/deferredDecoration';
+import { createPlanEngineState } from '../utils/planEngineStateFixture';
+import { planBuilderWiring } from '../helpers/planBuilderWiring';
+import { buildPlanInputDevice, steppedInputDevice } from '../utils/planTestUtils';
+
+// A home without a whole-home meter: the net draw is estimated from the power
+// kept for the house, the managed devices' draw and the production.
+const START_MS = Date.UTC(2026, 5, 1, 10);
+
+const planAt = (
+  devices: PlanInputDevice[], netBeforeDevicesKw: number,
+  decisions: DeferredDecorationBundle['decisionsByDeviceId'] = new Map(),
+) => {
+  const state = createPlanEngineState();
+  const deps = { ...planBuilderWiring(), getNetBeforeDevicesKw: () => netBeforeDevicesKw };
+  const build = (minutes: number) => withHomeOperatingMode({ mode: 'price_only', generation: 1 }, () => (
+    buildPriceOnlyPlan(devices, deps, state, ({ devices: admitted }) => new ChargingInstallationPlan({
+      ...buildIdentityDecorationBundle(admitted), decisionsByDeviceId: decisions,
+    }), START_MS + minutes * 60_000)
+  ));
+  build(0);
+  const plan = build(3);
+  if (!plan) throw new Error('Expected a price-only plan');
+  return new Map(plan.devices.map(device => [device.id, device]));
+};
+
+const pump = (overrides = {}) => buildPlanInputDevice({
+  id: 'pump', surplusOnly: true, controllable: true, binaryControl: { on: false },
+  measuredPowerKw: 0, expectedPowerKw: 1, ...overrides,
+});
+const charger = (overrides = {}) => steppedInputDevice({
+  id: 'charger', surplusTracking: true, controllable: true, binaryControl: { on: true },
+  selectedStepId: 'low', desiredStepId: 'low', currentDrawKw: 0, ...overrides,
+});
+
+describe('solar surplus without a whole-home meter', () => {
+  it('runs an on/off device once the estimate covers it and holds it off before that', () => {
+    expect(planAt([pump()], -1.1).get('pump')).toMatchObject({
+      plannedState: 'shed', priceOnlyControl: 'solar', reason: { code: 'awaiting_solar_surplus' },
+    });
+    expect(planAt([pump()], -1.5).get('pump')).toMatchObject({ plannedState: 'keep', priceOnlyControl: 'solar' });
+  });
+
+  it('counts what another managed device already takes', () => {
+    const heater = buildPlanInputDevice({ id: 'heater', controllable: true, measuredPowerKw: 1, currentDrawKw: 1 });
+    const devices = planAt([pump(), heater], -1.5);
+    expect(devices.get('pump')).toMatchObject({ plannedState: 'shed' });
+    // Its owner gave it no job, so PELS only watches it.
+    expect(devices.get('heater')?.priceOnlyControl).toBeUndefined();
+    expect(devices.get('heater')?.control.commandAuthority).toBe(false);
+  });
+
+  it('sets a charger to a higher level when there is more solar', () => {
+    const device = charger();
+    if (!isSteppedLoadDevice(device)) throw new Error('Expected a stepped charger');
+    const steps = device.steppedLoadProfile.steps.filter(({ planningPowerW }) => planningPowerW > 0);
+    const [low, high] = [steps[0]!, steps.at(-1)!];
+    const modest = planAt([charger()], -(low.planningPowerW / 1000 + 0.3)).get('charger');
+    const plenty = planAt([charger()], -(high.planningPowerW / 1000 + 1)).get('charger');
+    expect(modest).toMatchObject({ plannedState: 'keep', priceOnlyControl: 'solar', desiredStepId: low.id });
+    expect(plenty).toMatchObject({ plannedState: 'keep', priceOnlyControl: 'solar' });
+    expect(plenty).not.toMatchObject({ desiredStepId: low.id });
+  });
+
+  it('leaves the device to its task in an hour the task books', () => {
+    const decisions: DeferredDecorationBundle['decisionsByDeviceId'] = new Map([['pump', { control: 'planned' }]]);
+    expect(planAt([pump()], 0.5, decisions).get('pump')).toMatchObject({ plannedState: 'keep', priceOnlyControl: 'task' });
+  });
+
+  it('leaves alone a device its owner turned off', () => {
+    const device = planAt([pump({ externalOffHoldActive: true })], -3).get('pump');
+    expect(device?.priceOnlyControl).toBeUndefined();
+    expect(device?.control.commandAuthority).toBe(false);
+  });
+});

@@ -84,6 +84,7 @@ export const CAPACITY_ONLY_SCOPE_POLICY = {
   getPriceOptimizationEnabled: () => false,
   getCurrentHourPriceLevel: () => PriceLevel.UNKNOWN,
   getInferredSurplusKw: () => 0,
+  getNetBeforeDevicesKw: () => 0,
   getStorageDischargeObservations: () => new Map(),
   getPriceOptimizationSettings: () => ({}),
   decorateDeferredObjectives: decorateWithoutDeferredObjectives,
@@ -178,6 +179,8 @@ export type HomeScope = {
    *  the whole of "nothing to absorb": a home with no estimator, an estimator
    *  declining to claim, and a measured nothing spare are one answer here. */
   getInferredSurplusKw: PlanBuilderDeps['getInferredSurplusKw'];
+  /** Main's estimate without a whole-home meter; a meter area always has its meter. */
+  getNetBeforeDevicesKw: PlanBuilderDeps['getNetBeforeDevicesKw'];
   getStorageDischargeObservations: PlanBuilderDeps['getStorageDischargeObservations'];
   // Policy stragglers lifted onto the scope so a sub-home's capacity-only engine
   // no longer inherits MAIN's raw ctx reads. Main binds the identical current
@@ -357,6 +360,7 @@ export function buildMainHomeScope(
     // the same fail-closed nothing the estimator itself reports when it
     // declines to claim a term.
     getInferredSurplusKw: () => ctx.getCurtailedSurplusKw?.() ?? 0,
+    getNetBeforeDevicesKw: (nowMs) => ctx.surplusPool.estimateNetBeforeDevicesKw(nowMs),
     getStorageDischargeObservations: () => projectStorageDischargeObservations(
       readHomeDevices(), (deviceId) => requireBatteryControl(ctx).readControlCapability(deviceId),
     ),

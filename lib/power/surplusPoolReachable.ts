@@ -1,4 +1,5 @@
 import type { SettingsPort } from '../ports/homeyRuntime';
+import { estimateNetBeforeDevicesKw } from './meterlessSolar';
 import type { PowerTrackerState } from './trackerTypes';
 import { SignedExportLatch, type FeedExportEvidence } from './signedExportLatch';
 import { SolarProductionPhase } from './solarProductionPhase';
@@ -93,6 +94,20 @@ export type SurplusPoolRead = {
    * unknown, so a reader that releases a device on `true` never acts on a guess.
    */
   havePanelsStopped(): boolean;
+  /** The estimated net without a whole-home meter, before managed devices (`meterlessSolar.ts`). */
+  estimateNetBeforeDevicesKw(nowMs: number): number;
+};
+
+/**
+ * A home run without a whole-home meter estimates its surplus from production,
+ * so its pool opens exactly when a device in Homey can report production. What
+ * an earlier meter once exported says nothing about it.
+ */
+export type MeterlessSurplusRead = {
+  isPriceOnly(): boolean;
+  hasProductionDevice(): boolean;
+  /** The observer's fresh production reading, `undefined` when there is none. */
+  readGenerationW(nowMs: number): number | undefined;
 };
 
 /**
@@ -117,7 +132,10 @@ export class SurplusPoolReachability implements SurplusPoolRead {
    *   answer (`CurtailmentSurplusEstimator.canContributeSurplus`), which it owns
    *   and persists; false until the estimator is wired.
    */
-  constructor(settings: SettingsPort, private readonly canContributeCurtailment: () => boolean) {
+  constructor(
+    private readonly settings: SettingsPort, private readonly canContributeCurtailment: () => boolean,
+    private readonly meterless: MeterlessSurplusRead,
+  ) {
     this.exportLatch = new SignedExportLatch(settings);
   }
 
@@ -133,7 +151,12 @@ export class SurplusPoolReachability implements SurplusPoolRead {
     return this.production.read() === 'not_producing';
   }
 
+  estimateNetBeforeDevicesKw(nowMs: number): number {
+    return estimateNetBeforeDevicesKw(this.settings, this.meterless.readGenerationW(nowMs));
+  }
+
   isReachable(): boolean {
+    if (this.meterless.isPriceOnly()) return this.meterless.hasProductionDevice();
     return resolveSurplusPoolReachable({
       feedExport: this.exportLatch.readEvidence(),
       curtailmentCanContribute: this.canContributeCurtailment(),

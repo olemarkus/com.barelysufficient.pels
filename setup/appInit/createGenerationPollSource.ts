@@ -1,5 +1,6 @@
 import type { DeviceTransportPort } from '../../lib/device/deviceTransport';
 import type { DeviceReads } from '../../lib/device/deviceReads';
+import { resolveFreshGenerationW } from '../../lib/observer/generationFreshness';
 import type { ObservedHomePower } from '../../lib/observer/observedHomePower';
 import type { PowerSource } from '../../lib/power/powerSource';
 import { GenerationPollSource } from '../../lib/power/sources/generationPoll';
@@ -16,6 +17,13 @@ export type GenerationPollSourceHost = {
   readonly deviceReads: DeviceReads;
   error(...args: unknown[]): void;
 };
+
+/** The observer's fresh production reading, for the surplus of a home without a whole-home meter. */
+export const freshGenerationReader = (observed: ObservedHomePower) => (nowMs: number): number | undefined => (
+  resolveFreshGenerationW({
+    generationW: observed.getGenerationW(), observedAtMs: observed.getGenerationObservedAtMs(), nowMs,
+  })
+);
 
 /**
  * Boot wiring for the production companion poll.

@@ -1,4 +1,4 @@
-import { requireDeviceManager } from './contextGuards';
+import { getMainDecisionMode, requireDeviceManager } from './contextGuards';
 import type { AppContext } from '../../lib/app/appContext';
 import type { PlanInputProjectionSource } from '../../lib/planInput/projectPlanInputDevice';
 import { resolveExternalOffHoldActive } from '../../lib/planInput/externalOffHoldProjection';
@@ -24,6 +24,7 @@ export function createPlanInputProjectionSource(ctx: AppContext): PlanInputProje
     getPowerCalibrationSnapshot: () => ctx.getPowerCalibrationSnapshot(),
     deviceControl: ctx.deviceControlSettings,
     getPriceOptimizationSettings: (deviceId) => ctx.priceOptimizationSettings[deviceId],
+    isPriceOnly: () => getMainDecisionMode(ctx)?.mode === 'price_only',
     isSurplusPoolReachable: () => ctx.surplusPool.isReachable(),
     havePanelsStopped: () => ctx.surplusPool.havePanelsStopped(),
     getShedBehavior: (deviceId) => ctx.getShedBehavior(deviceId),

@@ -184,7 +184,7 @@ export type SettingsUiPlanDeviceSnapshot = Pick<DeviceOverviewSnapshot,
   | 'currentDrawKw'> & {
   status: DeviceStatus;
   /** The enrolled price job the planner actually decided for this device in Main price-only mode. */
-  priceOnlyJob?: 'temperature' | 'task';
+  priceOnlyJob?: 'temperature' | 'task' | 'solar';
   id: string;
   name: string;
   budgetExempt?: boolean;

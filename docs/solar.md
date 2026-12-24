@@ -57,6 +57,14 @@ PELS waits for the surplus to settle before engaging, and — to avoid flapping 
 
 When actual production is below the forecast and the home is drawing little from the grid, PELS can raise the heating target to use the available solar power. If grid import rises, PELS backs off and waits before trying again. The enabled limits still apply. This estimate is disabled in homes with a battery, where charging the battery can look like the inverter holding back production.
 
+### Solar without a whole-home meter
+
+PELS can use your solar surplus without a whole-home meter when your solar panels or inverter report their production to Homey. It then estimates the surplus: what the panels produce, less the power to keep for the house and what your managed devices already use.
+
+Set **Power to keep for the house** under **Settings > Limits & safety > Home control**. It covers everything PELS does not manage, such as the fridge, lights and cooking, and starts at 500 W. Raise it if your devices run on grid power in the middle of the day. Lower it if solar power goes unused.
+
+The solar switches on each device work as described below. When production can no longer be read, PELS stops running devices on solar.
+
 ### Run an on/off device only on solar surplus
 
 On a managed **on/off** device you can turn on **"Run on solar surplus"**. PELS then keeps the device **off** and turns it on only while your export comfortably covers its draw — the same settle-and-hold behaviour as the heating boost, so passing clouds don't flap it. When the surplus is gone, PELS turns it off again.

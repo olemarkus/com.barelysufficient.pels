@@ -1161,7 +1161,7 @@
              under the status header for every kind of device. -->
         <section id="device-detail-temporary" class="pels-surface-card device-detail-temporary" hidden></section>
 
-        <p class="pels-notice-info device-price-only-note">This home uses electricity prices. Connect a whole-home meter for power limits and solar surplus control.</p>
+        <p class="pels-notice-info device-price-only-note">This home uses electricity prices. Connect a whole-home meter for power limits.</p>
         <section class="detail-section" id="device-detail-modes-section">
           <details class="settings-collapse detail-collapse" open>
             <summary>
@@ -1261,18 +1261,19 @@
               <svg class="disclosure-chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6-1.41-1.41z" fill="currentColor"/></svg>
             </summary>
             <div class="collapse-content">
+              <small class="field__hint device-price-only-note">Without a whole-home meter, PELS estimates the surplus: what your panels produce, less the power to keep for the house and what your managed devices use. Set the power to keep under Limits &amp; safety.</small>
               <label class="md-switch-row" id="device-detail-surplus-opt-row" hidden>
                 <md-switch aria-label="Use solar surplus" id="device-detail-surplus-opt"></md-switch>
                 <span class="md-switch-row__content">
                   <span class="md-switch-row__label pels-text-settings-label">Use solar surplus</span>
-                  <small class="field__hint">Raise this device's target while you are exporting solar.</small>
+                  <small class="field__hint">Raise this device's target while you have solar surplus.</small>
                 </span>
               </label>
               <label class="md-switch-row" id="device-detail-dump-load-row" hidden>
                 <md-switch aria-label="Run on solar surplus" id="device-detail-dump-load-opt"></md-switch>
                 <span class="md-switch-row__content">
                   <span class="md-switch-row__label pels-text-settings-label">Run on solar surplus</span>
-                  <small class="field__hint">PELS keeps this device off and turns it on when your home is exporting enough solar power to cover it. Not for your only water heater: on a run of cloudy days it would stay cold.</small>
+                  <small class="field__hint">PELS keeps this device off and turns it on when you have enough solar surplus to cover it. Not for your only water heater: on a run of cloudy days it would stay cold.</small>
                   <small class="field__hint" data-shown-when-on>If you switch it on yourself while there is no surplus, PELS will switch it off again.</small>
                   <small class="field__hint" id="device-detail-dump-load-power-limit-hint" hidden>Turn on Power-limit control under Power first. PELS needs it to switch this device on and off.</small>
                 </span>
@@ -1316,7 +1317,7 @@
                       inputmode="decimal"
                       suffix-text="°C"
                     ></md-filled-text-field>
-                    <small class="field__hint">Added to the target while exporting solar, for example +2 °C.</small>
+                    <small class="field__hint">Added to the target while you have solar surplus, for example +2 °C.</small>
                   </div>
                 </div>
               </div>

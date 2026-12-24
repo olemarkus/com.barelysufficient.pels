@@ -27,6 +27,7 @@ import { findLatestDevice,
   defaultPriceOptimizationConfig } from '../state.ts';
 import { savePriceOptimizationPatch, SURPLUS_ONLY_PRICE_OPTIMIZATION_CONFIG } from './priceOptimizationPatch.ts';
 import { resolveDeviceDetailControlMode } from '../deviceKind.ts';
+import { isPriceOnlyDevice } from '../operatingMode.ts';
 import { resolveDeviceDetailControlState } from './controlState.ts';
 
 const SURPLUS_SAVE_FAILED = 'Failed to save solar surplus settings';
@@ -204,12 +205,15 @@ export const isDumpLoadDeviceShape = (
 };
 
 // The dump-load posture only takes effect when PELS actually controls the device's
-// on/off — runtime `toPlanDevice` gates `surplusOnly` on `isCapacityControlEnabled`
+// on/off — in a metered home, runtime `toPlanDevice` gates `surplusOnly` on `isCapacityControlEnabled`
 // = managed AND power-limit-controllable. Mirror the controllable half here
 // (managed is already in `isDumpLoadDeviceShape`) so the toggle never silently
 // does nothing: with Power-limit control off, the saved `surplusWilling` is
-// ignored at runtime.
-const isPowerLimitControlOn = (deviceId: string): boolean => state.controllableMap[deviceId] === true;
+// ignored at runtime. Without a whole-home meter there is no Power-limit
+// control to turn on, and the solar switch itself is the grant.
+export const allowsSolarControl = (deviceId: string): boolean => (
+  isPriceOnlyDevice(deviceId) || state.controllableMap[deviceId] === true
+);
 
 /**
  * Sync the "Run on solar surplus" row for the open device. Shown when the device
@@ -222,7 +226,7 @@ const isPowerLimitControlOn = (deviceId: string): boolean => state.controllableM
  * the device keeps running on surplus (owner ruling 2026-11-17).
  */
 const applyDumpLoadDisabledState = (deviceId: string): void => {
-  const powerLimitOff = !isPowerLimitControlOn(deviceId);
+  const powerLimitOff = !allowsSolarControl(deviceId);
   if (deviceDetailDumpLoadOpt) deviceDetailDumpLoadOpt.disabled = powerLimitOff;
   if (deviceDetailDumpLoadPowerLimitHint) deviceDetailDumpLoadPowerLimitHint.hidden = !powerLimitOff;
 };

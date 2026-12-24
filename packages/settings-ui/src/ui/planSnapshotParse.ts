@@ -92,7 +92,7 @@ const isStatus = (value: unknown): boolean => {
 };
 
 const isValidPriceOnlyJob = (value: unknown): boolean => (
-  value === undefined || value === 'temperature' || value === 'task'
+  value === undefined || value === 'temperature' || value === 'task' || value === 'solar'
 );
 
 const isPlanDeviceSnapshot = (value: unknown): value is PlanDeviceSnapshot => (

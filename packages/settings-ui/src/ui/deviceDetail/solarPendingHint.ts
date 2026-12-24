@@ -3,6 +3,7 @@ import {
   deviceDetailSurplusTrackRow, settingsPowerSourceSelect,
 } from '../dom.ts';
 import type { SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
+import { isPriceOnlyDevice } from '../operatingMode.ts';
 import { resolveSolarSurplusPending, resolveSolarSurplusPendingNote } from '../state.ts';
 import { resolveDeviceDetailControlState } from './controlState.ts';
 import { isDumpLoadDeviceShape, setDeviceDetailDumpLoadControl } from './solarSurplus.ts';
@@ -37,7 +38,8 @@ const setDeviceDetailSolarPendingHint = (
   );
   const rowShown = [deviceDetailSurplusOptRow, deviceDetailDumpLoadRow, deviceDetailSurplusTrackRow]
     .some((row) => row !== null && !row.hidden);
-  const pending = candidate && !rowShown && resolveSolarSurplusPending();
+  // Without a whole-home meter there is no first surplus to wait for.
+  const pending = candidate && !rowShown && !isPriceOnlyDevice(device.id) && resolveSolarSurplusPending();
   deviceDetailSolarPendingHint.textContent = pending
     ? resolveSolarSurplusPendingNote(settingsPowerSourceSelect?.value !== 'homey_energy') : '';
   deviceDetailSolarPendingHint.hidden = !pending;

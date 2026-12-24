@@ -25,7 +25,7 @@ import {
 import { isEvChargerDevice, resolveDeviceDetailControlMode, resolveDeviceDetailKind } from './deviceKind.ts';
 import { resolveDeviceDetailControlState } from './deviceDetail/controlState.ts';
 import { isSurplusTrackingDeviceShape } from './deviceDetail/solarSurplusTracking.ts';
-import { isDumpLoadDeviceShape } from './deviceDetail/solarSurplus.ts';
+import { allowsSolarControl, isDumpLoadDeviceShape } from './deviceDetail/solarSurplus.ts';
 import { hasActiveDeadlineObjective, resolveHomeHasSolar, resolveManagedState, state } from './state.ts';
 import { readSetupLimitsInForce } from './setupPathFacts.ts';
 import { readSetupIntent } from './setupIntent.ts';
@@ -84,7 +84,7 @@ const solarSetupPrerequisite = (device: SettingsUiDeviceListItem): SolarSetupPre
       focus: 'control-model',
     };
   }
-  if (state.controllableMap[device.id] !== true) {
+  if (!allowsSolarControl(device.id)) {
     return { hint: 'Turn on Power-limit control under Power.', focus: 'power-limit' };
   }
   if (hasActiveDeadlineObjective(device.id)) {

@@ -79,7 +79,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     getTrackerStore: notWired('getTrackerStore'),
     getUserdataDatabase: notWired('getUserdataDatabase'),
     observer: observedDeviceReadsDouble(),
-    surplusPool: { isReachable: () => false, havePanelsStopped: () => false },
+    surplusPool: { isReachable: () => false, havePanelsStopped: () => false, estimateNetBeforeDevicesKw: () => 0 },
     getLatestPlanSnapshotForUi: () => null,
     getPowerCalibrationSnapshot: () => createEmptyPowerCalibrationSnapshot(),
     refreshTargetDevicesSnapshot: async () => undefined,

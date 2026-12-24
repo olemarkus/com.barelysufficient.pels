@@ -79,7 +79,7 @@ If a device's energy data looks off, the canonical fix is in Homey's **Energy** 
 
 ### Requirements
 
-This applies to power limits, the daily budget and solar surplus control. Price-based control and Smart tasks work without a whole-home meter.
+This applies to power limits and the daily budget. Price-based control, Smart tasks and [solar surplus](./solar.md#solar-without-a-whole-home-meter) work without a whole-home meter.
 
 Your power meter must be paired with Homey and appear in Homey Energy — either
 marked **Tracks total home energy consumption** in its device settings (the

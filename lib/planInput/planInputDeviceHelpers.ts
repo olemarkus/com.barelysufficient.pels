@@ -138,7 +138,8 @@ export function resolveSurplusPostureForDevice(
   // the device is no longer held for solar and the planner runs it as any other
   // managed device. Unknown production (none readable, or none yet this run)
   // does not count as stopped, so the device keeps waiting for surplus.
-  if (priceConfig.gridWhenPanelsStop && source.havePanelsStopped()) return none;
+  // Not offered without a whole-home meter, where nothing would run it as usual.
+  if (priceConfig.gridWhenPanelsStop && !source.isPriceOnly() && source.havePanelsStopped()) return none;
   const plainBinaryControlModel = isPlainBinaryControlDevice(
     device.targetPowerConfig,
     device.controlModel,

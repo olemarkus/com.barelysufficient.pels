@@ -141,6 +141,21 @@ describe('Choose what PELS does', () => {
     expect(ready(goals.resolveSetupGoalChoices()).map((device) => device.solar?.label)).toEqual(['Run on solar surplus']);
   });
 
+  it('offers solar without a whole-home meter, and counts it as the device\'s job', async () => {
+    const { goals, facts, state } = await load();
+    const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
+    acceptOperatingMode({ mode: 'price_only', generation: 1 });
+    manage(state, [socket]);
+    state.controllableMap = {};
+    expect(ready(goals.resolveSetupGoalChoices())[0]?.solar).toBeNull();
+    state.surplusPoolReachable = true;
+    expect(ready(goals.resolveSetupGoalChoices())[0]?.solar?.label).toBe('Run on solar surplus');
+    expect(facts.isPriceOnlySetupJob(socket)).toBe(false);
+    state.priceOptimizationSettings = { socket: { enabled: false, cheapDelta: 0, expensiveDelta: 0,
+      priceConfigured: false, surplusWilling: true, surplusDelta: 0, gridWhenPanelsStop: false } };
+    expect(facts.isPriceOnlySetupJob(socket)).toBe(true);
+  });
+
   it('offers solar before any export when a managed battery PELS can drive is soaking the surplus', async () => {
     const { goals, state } = await load();
     const homeBattery = {

@@ -146,7 +146,7 @@ const hasIncompleteChecks = (setupComplete: boolean, tasksKnown: boolean): boole
 const meteredOffers = (price: Extract<PriceSetupState, { state: 'ready' }> | undefined) => {
   const metered = !isMainPriceOnly();
   return {
-    solarSurplusAvailable: metered && price !== undefined && resolveSurplusControlAvailable(),
+    solarSurplusAvailable: price !== undefined && resolveSurplusControlAvailable(),
     belgianHomeOnHourlyPeriod: metered && isBelgianHomeOnHourlyPeriod(),
     solarExportUnpriced: metered && resolveHomeExhibitsSolar() && price?.exportPriced === false,
   };

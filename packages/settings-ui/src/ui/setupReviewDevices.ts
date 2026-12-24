@@ -33,8 +33,8 @@ const solarChargingSetupMissing = (deviceId: string): boolean => (
 // prices, as Power-limit control does while a limit is in force.
 const describeDeviceJobs = (device: SettingsUiDeviceListItem): string | null => {
   if (state.loadedModeHomeId !== MAIN_HOME_ID) return null;
-  if (!isMainPriceOnly() && solarChargingSetupMissing(device.id)) return REVIEW_DEVICE_NO_JOB;
-  const solar = isMainPriceOnly() ? null : resolveSolarSetupAction(device);
+  if (solarChargingSetupMissing(device.id)) return REVIEW_DEVICE_NO_JOB;
+  const solar = resolveSolarSetupAction(device);
   const jobs = [
     supportsTemperatureControlDevice(device) ? 'Follows mode temperatures' : null,
     isSetupDeviceLimitable(device.id) && limitControlActs(device) ? 'Power-limit control on' : null,
@@ -59,7 +59,7 @@ export const readReviewDevices = (preview: SetupPreview): SetupReviewDevice[] =>
       name: formatDisplayDeviceName(device.name),
       control: describeDeviceJobs(device),
       status: statuses.get(device.id) ?? null,
-      ...(!isMainPriceOnly() && solarChargingSetupMissing(device.id) ? {
+      ...(solarChargingSetupMissing(device.id) ? {
         setupAction: { label: FINISH_CHARGING_SETUP, focus: 'charging-control' as const,
           hint: VEHICLE_CHARGING_SETUP_HINT },
       } : {}),
