@@ -22,7 +22,8 @@ export type PlanPriceWidgetReadyPayload = {
   currentIndex: number;
   showNow: boolean;
   labelEvery: number;
-  maxPlan: number;
+  // Highest planned hour or drawn measured-usage marker; the energy axis scales to it.
+  peakKwh: number;
   priceMin: number;
   priceMax: number;
   // Per-kWh price-rate label for the right y-axis (e.g. `øre/kWh`). Empty when
