@@ -32,7 +32,10 @@ import * as goalWindowOptimization from '../../lib/objectives/deferredObjectives
 import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS } from '../../lib/objectives/bands';
-import { buildPlanMeta, buildInitialPlanDevicesForSpec, buildPlanInputDevice, sheddingPlanFixture } from '../utils/planTestUtils';
+import {
+  buildPlanMeta, buildInitialPlanDevicesForSpec, buildPlanInputDevice, sheddingPlanFixture, steppedInputDevice, steppedProfile,
+} from '../utils/planTestUtils';
+import { getSteppedLoadNextRestoreStep } from '../../lib/plan/planSteppedLoad';
 import { resolveStartPolicyHold } from '../../lib/plan/shedding/startPolicyHold';
 import { isRestoreLiveEligibleDevice, isSwapRestoreCandidate } from '../../lib/plan/restore/devices';
 import { buildExecutableDeviceIntent } from '../../lib/plan/planExecutionProjection';
@@ -259,6 +262,46 @@ describe('bounded smart-task planning turns', () => {
     expect(home.heldBack(reports[0]!, now).filter((claim) => !claim.admissionOnly)).toMatchObject([
       { plannedKWh: 6, exemptFromBudget: true }, { plannedKWh: 1, exemptFromBudget: false },
     ]);
+  });
+
+  it('lets a heater use spare power after it meets the preparation target, within the ordinary booking', () => {
+    const home = createGroupedHarness();
+    const { now, id, user, prepare } = home;
+    home.settings.objectivesByDeviceId[id] = { ...user, targetTemperatureC: 70 };
+    home.preparationGoals.set(id, [{ ...prepare, targetTemperatureC: 45 }]);
+    // Allowing for the other device's 3 kW leaves only the lowest step to book.
+    home.setPowerLimits(capacityOnlyPowerLimits(4.5));
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 50, steppedLoadProfile: steppedProfile };
+    home.devices[1] = { ...home.devices[1]!, steppedLoadProfile: steppedProfile };
+    const [report] = home.tick(now);
+    expect(home.heldBack(report!, now)).toMatchObject([
+      { admissionPowerKw: 1.25, plannedKWh: 1, exemptFromBudget: false },
+      { admissionPowerKw: 1.25, plannedKWh: 0.25, exemptFromBudget: true },
+    ]);
+
+    const heater = steppedInputDevice({ id, selectedStepId: 'low' });
+    const admission = (at: number, device = heater) => {
+      const group = home.evaluate(at, SERVING_LANE)[0]!.grouped!;
+      return resolveGroupedAdmission(group, device, at, new Set());
+    };
+    const ordinary = admission(now + 1000);
+    expect(ordinary).toMatchObject({
+      kind: 'planned', deadlineFloorTargetC: 70,
+      budgetExempt: false, engageBoost: false, reservesStartupPower: false,
+    });
+    const { admittedDevices } = applyDeferredAdmissionToInput([heater], new Map([[id, ordinary]]));
+    expect(getSteppedLoadNextRestoreStep(admittedDevices[0]!)?.id).toBe('medium');
+    const borrowed = steppedInputDevice({ id, selectedStepId: 'low', commandAuthority: false });
+    expect(admission(now + 1000, borrowed)).toMatchObject({ maximumStepId: 'low', maximumStepPowerW: 1250 });
+
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 40 };
+    expect(admission(now + 2000)).toMatchObject({
+      budgetExempt: false, maximumStepId: 'low', maximumStepPowerW: 1250,
+    });
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 50 };
+    expect(admission(now + 0.9 * HOUR_MS)).toMatchObject({
+      budgetExempt: true, maximumStepId: 'low', maximumStepPowerW: 1250,
+    });
   });
 
   it.each([true, false])('serves jointly booked battery reservations with an earlier user deadline (%s)', (userFirst) => {

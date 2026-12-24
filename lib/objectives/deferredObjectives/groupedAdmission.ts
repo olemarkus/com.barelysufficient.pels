@@ -49,6 +49,20 @@ function reachedActionBound(action: CurrentDeviceAction, device: PlanInputDevice
   return step !== undefined && step.planningPowerW <= action.plannedAdmissionPowerKw * 1000 + 1e-6;
 }
 
+function needsStepCeiling(
+  action: CurrentDeviceAction, device: PlanInputDevice, goals: readonly GroupedGoalReport[],
+): boolean {
+  if (device.controlModel !== 'stepped_load' || action.plannedKWh === 0) return false;
+  if (action.target.kind !== 'temperature' || action.sponsor !== undefined || !device.control.commandAuthority) {
+    return true;
+  }
+  // With every preparation met, only the user's heating task needs energy.
+  // Its ordinary booking reserves the planned step but the heater can use spare power.
+  return goals.some(({ objective, diagnostic }) => (
+    objective.preparation !== undefined && !isTaskSatisfied(diagnostic.evaluation.completion)
+  ));
+}
+
 function resolveGroupWithoutAction(
   group: GroupedDeviceReport, device: PlanInputDevice, active: readonly GroupedGoalReport[],
 ): DeferredAdmissionDecision {
@@ -108,7 +122,7 @@ export function resolveGroupedAdmission(
     kind: 'planned', budgetExempt: permissions.budgetExempt,
     engageBoost: permissions.limitLowerPriority, reservesStartupPower: permissions.pauseLowerPriority,
     ...(target.kind === 'temperature' ? resolveThermalAction(target.targetC, active, device, nowMs) : {}),
-    ...(device.controlModel === 'stepped_load' && action.plannedKWh > 0 ? {
+    ...(needsStepCeiling(action, device, group.goals) ? {
       maximumStepId: action.stepId, maximumStepPowerW: action.plannedAdmissionPowerKw * 1000,
     } : {}),
     ...(device.controlModel === 'binary_power' ? { releaseIntent: 'binary_restore' } : {}),
