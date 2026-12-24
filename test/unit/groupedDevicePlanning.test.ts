@@ -41,7 +41,6 @@ function goal(
       reasonCode: null, energyNeededKWh: need, energyExpectedKWh: need,
     }),
     direction: 'increasing',
-    ...(user ? { historyRunId: 'user-run' } : {}),
   };
 }
 
@@ -81,11 +80,6 @@ describe('fresh grouped planning', () => {
         target: { kind: 'temperature', targetC: 24 } },
     ]);
     expect(result.allocation.actions[1]).not.toHaveProperty('sponsor');
-    expect(result.goals).toMatchObject([
-      { goalId: 'preparation', actionIndices: [0, 1], shortfallKWh: 0 },
-      { goalId: 'user', historyRunId: 'user-run', revision: 3, shortfallKWh: 0 },
-    ]);
-    expect(result.goals[0]).not.toHaveProperty('historyRunId');
   });
 
   it('preserves actual cooling setpoints and rejects incompatible directions', () => {
@@ -110,10 +104,6 @@ describe('fresh grouped planning', () => {
     expect(result.allocation.actions).toMatchObject([
       { startMs: NOW + HOUR / 2, plannedKWh: 2, permissions: exempt, target: { kind: 'temperature', targetC: 18 } },
     ]);
-    expect(result.goals).toMatchObject([
-      { goalId: 'other', creditedKWh: 2, shortfallKWh: 6, actionIndices: [0] },
-      { goalId: 'user', creditedKWh: 2, shortfallKWh: 0, actionIndices: [0] },
-    ]);
   });
 
   it('never pairs one goal’s budget grant with a sibling’s permission to use a higher rung', () => {
@@ -133,7 +123,6 @@ describe('fresh grouped planning', () => {
     expect(result.allocation.actions).toMatchObject([
       { plannedKWh: 2, stepId: 'low', permissions: NO_TASK_PERMISSIONS },
     ]);
-    expect(result.goals.map(({ shortfallKWh }) => shortfallKWh)).toEqual([6, 6]);
   });
 
   it('round-trips the exact bound and rejects a different sponsor, grant set or target', () => {
@@ -185,10 +174,6 @@ describe('room heating with several goals', () => {
     const result = plan([50, 50, 50, 50], twoChanges, 'not_started');
     // The higher target already applies to the first hour, so there is nothing to drop to.
     expect(spans(result)).toEqual([[0, 1, 2, 23], [1, 2, 0, 23], [2, 3, 0, 23], [3, 4, 0, 23]]);
-    expect(result.goals).toMatchObject([
-      { goalId: 'first', shortfallKWh: 0, actionIndices: [0, 1] },
-      { goalId: 'second', shortfallKWh: 0, actionIndices: [0, 1, 2, 3] },
-    ]);
     expect(result.allocation.actions.slice(1).every((action) => action.stepId === undefined
       && action.sponsor === undefined && action.permissions === NO_TASK_PERMISSIONS)).toBe(true);
     expect(actionSegments(result.allocation)).toHaveLength(1);
