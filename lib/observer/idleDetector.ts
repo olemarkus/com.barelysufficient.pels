@@ -303,39 +303,24 @@ const appendSample = (
   now: number,
 ): IdleSample[] => [...pruneSamplesToWindow(samples, now), next];
 
-// True when the recorded power samples span both the drawing and the idle
-// state inside the window AND drawing samples appear in *both halves* of
-// the window — the genuine cycling signature that distinguishes a device
-// respecting its own internal cap from one that has gone dark.
-//
-// The two-halves requirement guards against the "one brief on-burst then
-// silence" shape (e.g. a tripped breaker mid-burst, child-lock engaged
-// mid-cycle). A water heater with 200L of thermal mass loses well under
-// 1 °C in 20 min even with the heater fully off, so the stable-temperature
-// check alone is not enough to distinguish a real cycling device from a
-// device that drew once and then went dark. Requiring drawing samples in
-// both halves of the window means a single transient burst can't promote
-// to `capped_idle` and silently call a stuck device "succeeded" — that's
-// the failure mode `unresponsive → null` was designed to prevent.
+// Require an idle sample between two draws spanning the window halves.
+// A lone start or stop can keep a slowly warming tank inside the plateau band.
 const samplesShowCycling = (
   samples: readonly IdleSample[],
   windowEndMs: number,
 ): boolean => {
-  if (samples.length === 0) return false;
-  const windowStartMs = windowEndMs - CAPPED_IDLE_MIN_WINDOW_MS;
-  const halfMs = windowStartMs + CAPPED_IDLE_MIN_WINDOW_MS / 2;
-  let sawDrawingFirstHalf = false;
-  let sawDrawingSecondHalf = false;
-  let sawIdle = false;
+  const halfMs = windowEndMs - CAPPED_IDLE_MIN_WINDOW_MS / 2;
+  let drewInFirstHalf = false;
+  let pausedAfterDraw = false;
   for (const sample of samples) {
     if (measuredIsDrawing(sample.powerKw)) {
-      if (sample.atMs < halfMs) sawDrawingFirstHalf = true;
-      else sawDrawingSecondHalf = true;
-    } else if (measuredIsIdle(sample.powerKw)) {
-      sawIdle = true;
+      if (sample.atMs < halfMs) drewInFirstHalf = true;
+      else if (pausedAfterDraw) return true;
+    } else if (drewInFirstHalf && measuredIsIdle(sample.powerKw)) {
+      pausedAfterDraw = true;
     }
   }
-  return sawDrawingFirstHalf && sawDrawingSecondHalf && sawIdle;
+  return false;
 };
 
 // True when temperature readings inside the window stay within a narrow

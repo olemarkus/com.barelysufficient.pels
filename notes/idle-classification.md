@@ -48,9 +48,8 @@ devices.
 
 - A rolling sample window of the last `CAPPED_IDLE_MIN_WINDOW_MS` (20 min)
   shows:
-  - at least one sample drawing power AND at least one sample idle
-    (the cycling discriminator from `unresponsive`, which sees only idle
-    samples), AND
+  - a draw in the first half, an idle sample, then another draw in the
+    second half (a single start or stop does not establish cycling), AND
   - the temperature spread across the window is
     ≤ `CAPPED_IDLE_MAX_TEMPERATURE_SPREAD_C` (1.0 °C — the "stuck"
     discriminator from `active`, which would still be climbing), AND
