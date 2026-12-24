@@ -97,7 +97,7 @@ export const buildDom = () => {
         <select id="target-mode-select"></select>
       </form>
       <div id="device-card-list"></div>
-      <p id="empty-state" hidden></p>
+      <p id="empty-state" hidden></p><p id="no-homey-devices" hidden></p><div id="missing-device-card"></div>
     </section>
     <section class="panel hidden" data-panel="modes">
       <md-filled-select id="mode-select"></md-filled-select>

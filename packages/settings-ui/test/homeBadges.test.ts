@@ -54,7 +54,7 @@ const THREE_DEVICES = [
 const setupDevicesDom = () => {
   document.body.innerHTML = `
     <div id="device-card-list"></div>
-    <p id="empty-state" hidden></p>
+    <p id="empty-state" hidden></p><p id="no-homey-devices" hidden></p><div id="missing-device-card"></div>
     <button id="refresh-button"></button>
   `;
 };

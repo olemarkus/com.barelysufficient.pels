@@ -13,6 +13,7 @@ import { dispatchOpenDeviceDetail } from './cardActivation.ts';
 import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
 import { DEVICE_POWER_SUPPORT_HINT } from './deviceControlAvailability.ts';
 import { deviceCardList, emptyState, refreshButton } from './dom.ts';
+import { renderEmptyHomey } from './emptyHomey.ts';
 import { type SettingsUiDevicesPayload } from '../../../contracts/src/settingsUi/devices.ts';
 import {
   SETTINGS_UI_DEVICES_PATH,
@@ -100,6 +101,7 @@ export const getTargetDevices = async (): Promise<SettingsUiDeviceListItem[]> =>
   // which follows a Homey zone move (`realtime.ts`). Any other device read only
   // fills an index that has not resolved yet.
   if (!hasResolvedHomeBadges()) refreshHomeBadgesAndRepaint();
+  state.homeyHasNoDevices = payload?.homeyHasNoDevices === true;
   state.hasManagedSolarDevice = payload?.hasManagedSolarDevice === true;
   state.hasExhibitedExport = payload?.hasExhibitedExport === true;
   state.surplusPoolReachable = payload?.surplusPoolReachable === true;
@@ -445,6 +447,7 @@ export const renderDevices = (devices: SettingsUiDeviceListItem[]) => {
   const candidates = renderGuidedDeviceChoices(devices, journey);
   const readyDevices = devices.filter(({ id }) => !candidates.has(id));
   emptyState.hidden = true;
+  if (renderEmptyHomey(target)) return;
   if (journey === 'devices') {
     renderSetupDevices(readyDevices, target, candidates.size > 0);
     return;
@@ -488,6 +491,7 @@ const acceptRefreshedDevicePayload = (response: SettingsUiDevicesPayload, device
     surplusPoolReachable: response.surplusPoolReachable === true,
   };
   primeApiCache(SETTINGS_UI_DEVICES_PATH, payload);
+  state.homeyHasNoDevices = response.homeyHasNoDevices === true;
   state.hasManagedSolarDevice = payload.hasManagedSolarDevice;
   state.hasExhibitedExport = payload.hasExhibitedExport;
   state.surplusPoolReachable = payload.surplusPoolReachable;

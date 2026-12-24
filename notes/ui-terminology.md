@@ -2821,16 +2821,20 @@ from tracker fields or persisted-blob fallbacks.
   the meter the Flow reads.
 - The never-received Flow arm names BOTH remedies, **meter first** (`Pick a
   whole-home meter under Limits & safety, or set up a Flow with the Report
-  power usage action.`) — the one state where the install has nothing
-  configured to point at. The meter leads because it is the path with nothing
+  power usage action.`). The meter leads because it is the path with nothing
   to build.
 - **One stand-down (owner ruling 2026-09-20):** while no reading has EVER
   arrived and the setup path card is on screen (Overview, Setup &
   recommendations), the card's Power meter step says this banner's own sentence
-  and the banner hides. It still shows on every panel without the card, and
+  and the banner hides. It shows on every panel without the card, and
   always once readings that had arrived stop: that is an alert about a working
   setup, not a setup step. Single-home only. Source:
   `isNoReadingsCarriedBySetupPath` (`packages/settings-ui/src/ui/setupPathFacts.ts`).
+- **A meter is optional (owner ruling 2026-12-24):** while no reading has ever
+  arrived and Main has no source chosen, or Homey Energy without a meter, the
+  banner hides on every page. The setup path still offers the meter. It shows
+  once the owner has chosen a meter or a Flow and no reading arrives, and PELS
+  Insights waits for a first reading on the same terms.
 - The guided `Connect your meter` page also carries the never-received remedy
   and suppresses its duplicate banner. Stopped readings still use the banner.
 - Before the first reading, **Check power source** opens the source setting.

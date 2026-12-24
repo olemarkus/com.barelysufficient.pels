@@ -176,6 +176,8 @@ export type SettingsUiDevicesPayload = {
   // type is the point — while the payload merely carried the bag, the settings
   // UI's own device type widened straight back to it and read the raw report.
   devices: SettingsUiDeviceSnapshot[];
+  /** Whole-home reads only: Homey itself lists no devices, so an empty `devices` is not about support. */
+  homeyHasNoDevices?: boolean;
   /** Main-home native solar controls; solar telemetry stays outside `devices`. */
   inverterDevices: import('../inverterControl.js').InverterControlOption[];
   /** Owner-resolved plans for visible Main-home batteries; empty for scoped/unavailable rosters. */

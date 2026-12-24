@@ -515,9 +515,11 @@ export class DeviceTransport {
      */
     hasInventoryAnswer(): boolean { return this.refreshState.hasInventoryAnswer(); }
 
-    getBinaryCommandConfirmationSnapshot() {
-        return buildBinaryCommandConfirmationSnapshot(this.snapshotStore.getSnapshot());
-    }
+    /** Homey answered and lists no device of the home's own: a new Homey, not one PELS cannot use. */
+    homeyHasNoDevices(): boolean { return this.hasInventoryAnswer() && this.snapshotStore.listsNoDevices(); }
+
+    getBinaryCommandConfirmationSnapshot = () =>
+        buildBinaryCommandConfirmationSnapshot(this.snapshotStore.getSnapshot());
     /**
      * `TransportDeviceSnapshot`, not the narrower `TargetDeviceSnapshot`: the map
      * holds the transport's own shape, and owner-seam consumers intersect the

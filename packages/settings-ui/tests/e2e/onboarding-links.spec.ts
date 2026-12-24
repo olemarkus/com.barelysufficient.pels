@@ -22,12 +22,22 @@ test.describe('Onboarding links', () => {
     await expect(powerStep).toContainText('set up a Flow with the Report power usage action');
     await expect(banner).toBeHidden();
 
-    // A panel without the card still needs it: nothing else there says why the
-    // page is empty.
+    // A meter is optional, so a home that never chose one is not warned elsewhere.
     await page.getByRole('tab', { name: 'Budget' }).click();
+    await expect(page.locator('#budget-panel')).toBeVisible();
+    await expect(banner).toBeHidden();
+  });
+
+  test('a home that chose a Flow is told on every page while no reading has arrived', async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { __PELS_HOMEY_STUB__: unknown }).__PELS_HOMEY_STUB__ = {
+        settings: { pels_status: null, power_tracker_state: null, power_source: 'flow' },
+      };
+    });
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('tab', { name: 'Budget' }).click();
+    const banner = page.locator('#stale-data-banner');
     await expect(banner).toBeVisible();
-    // The never-received flow arm names BOTH remedies — the one honest arm
-    // for an install where detection found nothing.
     await expect(banner).toContainText('No power readings yet');
     await expect(banner).toContainText('set up a Flow with the Report power usage action');
     await expect(banner.locator('#stale-data-action')).toHaveText('Check power source');
@@ -47,8 +57,8 @@ test.describe('Onboarding links', () => {
     });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
 
-    // The Overview says it on the setup path; Limits & safety, reached below,
-    // has no card and says it on the banner.
+    // The Overview says it on the setup path. Limits & safety, reached below,
+    // does not warn: the home has not chosen where its readings come from.
     const banner = page.locator('#stale-data-banner');
     await expect(page.locator('#overview-setup-path [data-setup-step="power"]'))
       .toContainText('No power readings yet');
@@ -74,7 +84,7 @@ test.describe('Onboarding links', () => {
       });
     }));
     expect(stored).toBeNull();
-    await expect(banner).toContainText('No power readings yet');
+    await expect(banner).toBeHidden();
   });
 
   test('a fresh install leads with the setup path, not a loading state', async ({ page }) => {

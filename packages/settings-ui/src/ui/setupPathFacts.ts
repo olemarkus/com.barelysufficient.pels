@@ -175,9 +175,13 @@ export const isBelgianHomeOnHourlyPeriod = (): boolean => (
   hardCap.state === 'ready' && isBelgianHourlySetup(market, hardCap.value)
 );
 
+/**
+ * A fresh home can go straight to prices. PELS manages a home battery by
+ * itself, so a managed battery is not a sign that the owner has set PELS up.
+ */
 export const canStartPriceOnlyDuringSetup = (): boolean => (
   state.dryRun && state.devicesLoaded && power.state === 'ready' && power.value.state === 'never'
-  && !state.latestDevices.some((device) => resolveManagedState(device.id))
+  && !state.latestDevices.some(({ id }) => resolveManagedState(id) && !isHomeBatteryDeviceId(id))
   && hardCap.state === 'ready' && (hardCap.value.state === 'unset' || hardCap.value.state === 'disabled')
   && mainFuse?.kind === 'off' && prices.state === 'ready' && prices.value.budgetEnabled === false
 );
@@ -402,6 +406,17 @@ export const isPriceOnlySetupJob = (device: SettingsUiDeviceListItem): boolean =
   return hasEnrolledPriceJob(device, 'temperature') || hasEnrolledPriceJob(device, 'task');
 };
 
+/**
+ * PELS manages a home battery by itself, so while setup is open a managed
+ * battery without a price plan does not finish the Devices step when the home
+ * has other devices to choose from.
+ */
+const awaitsPriceOnlyDeviceChoice = (managed: readonly SettingsUiDeviceListItem[]): boolean => (
+  state.dryRun && managed.every(({ id }) => isHomeBatteryDeviceId(id)) && !managed.some(isPriceOnlySetupJob)
+    && state.latestDevices.some((device) => !isHomeBatteryDeviceId(device.id)
+      && !resolveManagedState(device.id) && resolveDeviceManageability(device).canManage)
+);
+
 const readMeteredSetupSteps = (): SetupFactsRead<ReturnType<typeof resolveSetupSteps>> => {
   const facts = readSetupFacts();
   if (facts.state !== 'ready') return facts;
@@ -431,7 +446,8 @@ const readSetupSteps = (): SetupFactsRead<ReturnType<typeof resolveSetupSteps>> 
   const { status, priceTimeline } = prices.value;
   const priceStatus = status.state === 'complete' && !currentPricePeriod(priceTimeline, Date.now())
     ? { state: 'open' as const, summary: 'Waiting for a price for the current period.' } : status;
-  return { state: 'ready', value: resolvePriceOnlySetupSteps(priceStatus, managed.length, jobs.length, state.dryRun) };
+  const chosenCount = awaitsPriceOnlyDeviceChoice(managed) ? 0 : managed.length;
+  return { state: 'ready', value: resolvePriceOnlySetupSteps(priceStatus, chosenCount, jobs.length, state.dryRun) };
 };
 
 export const readSetupPath = (): SetupPathRead => {

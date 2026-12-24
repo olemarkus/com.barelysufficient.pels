@@ -613,7 +613,7 @@ const getWholeHomeDevicesPayload = ({ homey }: ApiContext): SettingsUiDevicesPay
     // A Main-home battery is an ordinary managed device the owner can see and
     // switch; a solar device and a meter area's battery ride the backend
     // snapshot for telemetry only.
-    devices,
+    devices, homeyHasNoDevices: host.deviceManager?.homeyHasNoDevices() === true,
     devicePowerSetup: host.deviceManager?.readDevicePowerSetup(),
     continuousBatteryPlans: readSettingsUiBatteryPlans(host, devices),
     batteryEfficiencyMeasurements: readSettingsUiBatteryEfficiency(host, devices),

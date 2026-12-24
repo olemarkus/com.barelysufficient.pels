@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   homeId: 'main',
   readUsagePower: vi.fn(),
   publishSetupPower: vi.fn(),
+  meterChosen: true,
 }));
 
 vi.mock('../src/ui/homeScope.ts', () => ({
@@ -13,7 +14,7 @@ vi.mock('../src/ui/homeScope.ts', () => ({
 }));
 vi.mock('../src/ui/homeyEnergyMeter.ts', () => ({
   getChosenWholeHomeMeterName: () => 'Main meter',
-  hasChosenWholeHomeMeter: () => true,
+  hasChosenWholeHomeMeter: () => mocks.meterChosen,
 }));
 vi.mock('../src/ui/planMeasurementSignal.ts', () => ({ getSilentMeterPass: () => null }));
 vi.mock('../src/ui/setupPathFacts.ts', () => ({
@@ -30,12 +31,16 @@ const served = (ageMs: number) => ({ state: 'served', payload: { readings: recei
 beforeEach(() => {
   vi.resetModules();
   mocks.homeId = 'main';
+  mocks.meterChosen = true;
   mocks.readUsagePower.mockReset();
   mocks.publishSetupPower.mockClear();
   document.body.innerHTML = `
     <div id="stale-data-banner" hidden>
       <span id="stale-data-text"></span><button id="stale-data-action"></button>
-    </div>`;
+    </div>
+    <select id="settings-power-source">
+      <option value="__pels_power_source_unset__" selected></option><option value="flow"></option>
+    </select>`;
 });
 
 describe('the no-readings banner follows the shown home', () => {
@@ -72,6 +77,29 @@ describe('the no-readings banner follows the shown home', () => {
     expect(action().dataset.settingsTarget).toBe('limits');
     expect(action().dataset.settingsAnchor).toBe('#settings-homey-energy-meter');
     expect(action().dataset.settingsHomeScope).toBe('main');
+  });
+
+  it('does not warn a home that never chose a meter or a Flow, and still tells setup what is missing', async () => {
+    const { renderPowerReadingsBanner } = await import('../src/ui/powerReadingsBanner.ts');
+    const never = { state: 'never' as const };
+    renderPowerReadingsBanner(never, 'flow', true);
+    expect(banner().hidden).toBe(true);
+    expect(mocks.publishSetupPower).toHaveBeenLastCalledWith({
+      state: 'never', remedy: expect.stringContaining('No power readings yet.'),
+    });
+    document.querySelector<HTMLSelectElement>('#settings-power-source')!.value = 'flow';
+    renderPowerReadingsBanner(never, 'flow', true);
+    expect(banner().hidden).toBe(false);
+
+    mocks.meterChosen = false;
+    renderPowerReadingsBanner(never, 'homey_energy', true);
+    expect(banner().hidden).toBe(true);
+    // Readings that stopped are a fault whatever is chosen now.
+    renderPowerReadingsBanner(received(75_000), 'homey_energy', true);
+    expect(banner().hidden).toBe(false);
+    mocks.meterChosen = true;
+    renderPowerReadingsBanner(never, 'homey_energy', true);
+    expect(banner().hidden).toBe(false);
   });
 
   it('drops a delayed area result after switching away and back', async () => {

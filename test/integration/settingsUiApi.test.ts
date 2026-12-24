@@ -310,7 +310,7 @@ describe('settingsUiApi', () => {
       },
       deviceManager: partialDouble<DeviceTransport>({
         readDevicePowerSetup: () => undefined,
-        ...noChargerCarReads, hasInventoryAnswer: () => true, readInverterControlOptions: () => [],
+        ...noChargerCarReads, hasInventoryAnswer: () => true, homeyHasNoDevices: () => false, readInverterControlOptions: () => [],
         getZoneTree: () => options.zoneTree ?? null,
       }),
       controlContests: { contestedControl: () => undefined },
@@ -438,7 +438,7 @@ describe('settingsUiApi', () => {
     Object.assign(homey.app, {
       deviceManager: partialDouble<DeviceTransport>({
         readDevicePowerSetup: () => undefined,
-        ...noChargerCarReads, hasInventoryAnswer: () => true,
+        ...noChargerCarReads, hasInventoryAnswer: () => true, homeyHasNoDevices: () => false,
         getZoneTree: () => null,
         readInverterControlOptions: () => [
           { id: 'pv-main', name: 'Roof', usesHomeyApiKey: true, setupNeed: 'homey_api_key' },
@@ -784,6 +784,7 @@ describe('settingsUiApi', () => {
           phaseFootprintRead: { source: 'none' }, batteryControl: 'not_battery', batteryTakenOver: false, batteryUsesHomeyApiKey: false,
         },
       ],
+      homeyHasNoDevices: false,
       // The fixture's trusted app seam reports a warm snapshot with no charger wiring.
       inverterDevices: [], continuousBatteryPlans: {}, batteryEfficiencyMeasurements: {}, schedules: { ok: false, error: 'Schedules are unavailable for this home.' },
       chargerPhasePresets: { state: 'resolved', presets: {} },

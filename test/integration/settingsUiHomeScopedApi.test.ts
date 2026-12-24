@@ -163,7 +163,7 @@ const installBoundary = (options: {
     getUiPickerDevices: () => [],
   });
   const app: ScopedApiApp = pelsHostDouble<ScopedApiApp>({
-    deviceManager: partialDouble<DeviceTransport>({ readDevicePowerSetup: () => undefined, ...noChargerCarReads, hasInventoryAnswer: () => true, readInverterControlOptions: () => [], getZoneTree: () => null }),
+    deviceManager: partialDouble<DeviceTransport>({ readDevicePowerSetup: () => undefined, ...noChargerCarReads, hasInventoryAnswer: () => true, homeyHasNoDevices: () => false, readInverterControlOptions: () => [], getZoneTree: () => null }),
     getModePrioritiesForUi: createFixturePriorityQuery(),
     settingsUiDeviceReads,
     latestTargetSnapshot: [

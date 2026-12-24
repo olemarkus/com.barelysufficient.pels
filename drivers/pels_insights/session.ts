@@ -15,8 +15,7 @@ import { readSimulationMode } from './simulation';
 
 const driverLogger = getLogger('driver/pels-insights');
 
-const setupHelp = {
-  no_meter_reading: 'PELS is waiting for its first power reading. You can choose a meter in the next step.',
+const setupHelp: Record<Exclude<InsightsSetup, 'no_meter_reading'>, string> = {
   no_price_source: 'Choose a price source in PELS settings.',
   ready: '',
   unknown: 'PELS is still checking your setup.',
@@ -69,16 +68,19 @@ export class InsightsSession {
       }];
     });
     this.offered = groups.map(({ id }) => id);
-    const meterStep = !this.device && needsMeterStep(this.driver.homey);
+    const noMeterChosen = needsMeterStep(this.driver.homey);
+    const meterStep = !this.device && noMeterChosen;
     return {
       repair: Boolean(this.device), meterStep, groups,
-      setup: this.setupHelp(config.setup, meterStep),
+      setup: this.setupHelp(config.setup, noMeterChosen),
       simulation: !this.device && readSimulationMode(this.driver.homey) === true,
     };
   }
 
-  private setupHelp(setup: InsightsSetup, meterStep: boolean): string {
-    if (setup !== 'no_meter_reading' || meterStep) return setupHelp[setup];
+  private setupHelp(setup: InsightsSetup, noMeterChosen: boolean): string {
+    if (setup !== 'no_meter_reading') return setupHelp[setup];
+    // A meter is optional: a home that has not chosen one is not waiting for it.
+    if (noMeterChosen) return '';
     return this.device
       ? 'Waiting for the first power reading. Check the meter under Change whole-home meter.'
       : 'Waiting for the first power reading. Check the power source in PELS settings.';

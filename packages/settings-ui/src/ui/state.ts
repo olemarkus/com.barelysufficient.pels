@@ -167,6 +167,8 @@ export type UiState = {
   // unless this OR `hasExhibitedExport` is true — the feature is meaningless in a
   // home that does not export.
   hasManagedSolarDevice: boolean;
+  /** Homey itself lists no devices (from the `/ui_devices` payload). */
+  homeyHasNoDevices: boolean;
   // Home-level: true when the home has exhibited material accumulated grid export
   // (from the `/ui_devices` payload) even without a role-detected solar device —
   // the meter-only PV case. Also unlocks the "Use solar surplus" control.
@@ -278,6 +280,7 @@ export const state: UiState = {
   priceOptimizationSettings: {},
   priceOptimizationSettingsLoaded: false,
   hasManagedSolarDevice: false,
+  homeyHasNoDevices: false,
   hasExhibitedExport: false,
   surplusPoolReachable: false,
   chargerPhasePresets: {},

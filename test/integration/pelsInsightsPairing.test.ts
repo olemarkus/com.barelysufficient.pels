@@ -64,7 +64,8 @@ describe('Insights pairing and Repair', () => {
   it('lets an unconfigured home pair twice with independent selections in display order', async () => {
     const send = await session();
     const model = await send('read');
-    expect(model).toMatchObject({ repair: false, meterStep: true, setup: expect.stringContaining('first power reading') });
+    // A meter is optional: no notice about one the home never chose.
+    expect(model).toMatchObject({ repair: false, meterStep: true, setup: '' });
     const groups = ['dailyBudget', 'modeDevices'];
     const first = await send('pair', { groups, meterId: null }) as Result;
     expect(first.capabilities).toEqual([...readingGroups.modeDevices, ...readingGroups.dailyBudget]);

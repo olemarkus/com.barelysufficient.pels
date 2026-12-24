@@ -93,7 +93,7 @@ const buildBootDom = () => {
     <div id="dry-run-banner" hidden></div>
     <md-outlined-button id="simulation-disable-button"></md-outlined-button>
     <div id="stale-data-banner" hidden><span id="stale-data-text"></span></div>
-    <p id="empty-state" hidden></p>
+    <p id="empty-state" hidden></p><p id="no-homey-devices" hidden></p><div id="missing-device-card"></div>
     <md-outlined-button id="refresh-button"></md-outlined-button>
     <md-outlined-button id="reset-stats-button"></md-outlined-button>
     <section id="usage-panel" data-loading="true">

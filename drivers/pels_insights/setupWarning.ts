@@ -12,7 +12,7 @@ import {
 } from '../../lib/utils/settingsKeys';
 import { readPowerSourceChoice } from '../../setup/powerSourceChoice';
 import type { PowerSourceSettingsPort } from '../../setup/powerSourceEvidence';
-import { METER_FAILED } from './meter';
+import { METER_FAILED, needsMeterStep } from './meter';
 import { groupIds, groupTitles, readingGroups, SUGGESTIONS } from './readings';
 
 const setupKeys = new Set<string>([
@@ -35,10 +35,11 @@ function supersedesMeterFailure(device: WarningDevice, key: string): boolean {
     && device.getStoreValue(METER_FAILED) === true;
 }
 
-function setupMessage(setup: InsightsSetup, meterFailed: boolean): string | undefined {
+function setupMessage(setup: InsightsSetup, meterFailed: boolean, noMeterChosen: boolean): string | undefined {
   if (setup === 'no_price_source') return 'Choose a price source in PELS settings.';
   if (meterFailed) return 'PELS could not save the selected meter. Repair this device to choose a meter.';
-  if (setup === 'no_meter_reading') {
+  // A meter is optional: only a home that chose a meter or a Flow waits for its reading.
+  if (setup === 'no_meter_reading' && !noMeterChosen) {
     return 'Waiting for the first power reading. Check the selected meter in PELS settings.';
   }
   return undefined;
@@ -121,7 +122,9 @@ export class InsightsSetupWarning {
   private async message(checkGroups: boolean): Promise<string | null | undefined> {
     const host = insightsHostOf(this.device.homey.app);
     const setup = host?.readInsightsSetup() ?? 'unknown';
-    const action = setupMessage(setup, this.device.getStoreValue(METER_FAILED) === true);
+    const action = setupMessage(
+      setup, this.device.getStoreValue(METER_FAILED) === true, needsMeterStep(this.device.homey),
+    );
     if (action) {
       this.suggestion = undefined;
       return action;
