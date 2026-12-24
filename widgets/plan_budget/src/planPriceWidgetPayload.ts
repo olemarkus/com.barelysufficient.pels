@@ -263,6 +263,16 @@ const resolveCurrentState = (
   return { currentIndex, showNow };
 };
 
+// The chart marks measured usage for completed hours only, or for every measured
+// hour when there is no trustworthy current hour (`showNow` false).
+const resolveMarkedKwh = (
+  { actualKwh, showActual }: ReturnType<typeof resolveActualSeries>,
+  { currentIndex, showNow }: ReturnType<typeof resolveCurrentState>,
+): number[] => {
+  if (!showActual) return [];
+  return (showNow ? actualKwh.slice(0, currentIndex) : actualKwh).filter(isFiniteNumber);
+};
+
 const buildEmptyPayload = (
   target: WidgetTarget,
   reason: EmptyStateReason,
@@ -355,8 +365,10 @@ export const buildPlanPriceWidgetPayload = (params: {
   );
   const priceStats = buildPriceStats(priceSeries);
   const isToday = resolvedTarget === 'today';
-  const { actualKwh, showActual } = resolveActualSeries(day, bucketCount, isToday);
-  const { currentIndex, showNow } = resolveCurrentState(day, bucketCount, isToday);
+  const actuals = resolveActualSeries(day, bucketCount, isToday);
+  const { actualKwh, showActual } = actuals;
+  const current = resolveCurrentState(day, bucketCount, isToday);
+  const { currentIndex, showNow } = current;
   // Base the projection on actual usage to date plus planned for the remainder,
   // so an overrun already incurred is reflected (and can't read "On track").
   // Only fold in actuals when we have a trustworthy elapsed boundary
@@ -390,7 +402,7 @@ export const buildPlanPriceWidgetPayload = (params: {
     currentIndex,
     showNow,
     labelEvery: resolveLabelEvery(bucketCount),
-    maxPlan: Math.max(1, ...plannedKwh),
+    peakKwh: Math.max(1, ...plannedKwh, ...resolveMarkedKwh(actuals, current)),
     priceMin: priceStats.priceMin,
     priceMax: priceStats.priceMax,
     priceAxisUnit: costDisplay.priceAxisUnit,
