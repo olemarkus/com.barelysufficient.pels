@@ -313,7 +313,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     recorder.observe([makeDiag({ ...diagnostic, run })], HOUR_MS + 90_000);
     expect(onRevisionWritten).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       eventType: 'revision_written', historyRunId: 'run',
-      previousWasPending: true,
+      previousPlanStatus: null,
     }));
   });
 
@@ -352,7 +352,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(onRevisionWritten).toHaveBeenCalledOnce();
     expect(onRevisionWritten).toHaveBeenCalledWith(expect.objectContaining({
       eventType: 'revision_written', previousPlanStatus: null,
-      previousWasPending: true, effectivePlanStatus: 'on_track',
+      effectivePlanStatus: 'on_track',
     }));
     expect(resumed.getActivePlan('heater')).not.toHaveProperty('pricePausePreviousStatus');
   });
@@ -386,7 +386,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(onRevisionWritten).toHaveBeenCalledTimes(2);
     expect(onRevisionWritten).toHaveBeenLastCalledWith(expect.objectContaining({
       eventType: 'revision_written', previousPlanStatus: null,
-      previousWasPending: true, effectivePlanStatus: 'on_track',
+      effectivePlanStatus: 'on_track',
     }));
   });
 
@@ -472,7 +472,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(onRevisionWritten.mock.calls.map(([event]) => event.eventType)).toEqual([
       'pending_written', 'revision_written',
     ]);
-    expect(onRevisionWritten.mock.calls[1]![0]).toMatchObject({ previousWasPending: true });
+    expect(onRevisionWritten.mock.calls[1]![0]).toMatchObject({ previousPlanStatus: null });
   });
 
   it.each([false, true])('persists a live price-policy pause and reports changed recovery only (deliveryBlocked=%s)', (deliveryBlocked) => {
@@ -2683,7 +2683,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     // and notify even when the hour set is unchanged.
     const events: Array<{
       previousPlanStatus: string | null;
-      previousWasPending: boolean;
       allocationChanged: boolean;
       planStatus: string;
     }> = [];
@@ -2693,7 +2692,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       onRevisionWritten: (event) => {
         events.push({
           previousPlanStatus: event.previousPlanStatus,
-          previousWasPending: event.previousWasPending,
           allocationChanged: event.allocationChanged,
           planStatus: event.revision!.planStatus,
         });
@@ -2724,7 +2722,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(plan?.latest?.revision).toBe(2);
     expect(events).toEqual([{
       previousPlanStatus: 'on_track',
-      previousWasPending: false,
       allocationChanged: false,
       planStatus: 'at_risk',
     }]);
@@ -2793,7 +2790,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
   it('emits a waiting-to-settled revision event when a pending task gets its first plan', () => {
     const events: Array<{
       previousPlanStatus: string | null;
-      previousWasPending: boolean;
       allocationChanged: boolean;
       planStatus: string;
     }> = [];
@@ -2803,7 +2799,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       onRevisionWritten: (event) => {
         events.push({
           previousPlanStatus: event.previousPlanStatus,
-          previousWasPending: event.previousWasPending,
           allocationChanged: event.allocationChanged,
           planStatus: event.revision!.planStatus,
         });
@@ -2815,7 +2810,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     expect(events).toEqual([{
       previousPlanStatus: null,
-      previousWasPending: true,
       allocationChanged: false,
       planStatus: 'on_track',
     }]);
