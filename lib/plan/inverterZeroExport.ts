@@ -33,7 +33,8 @@ export class ZeroExportPlanner {
           ? [{ kind: 'zero_export', deviceId }] : [];
       }
       if (allowed && (cost === 'costly' || waiting)) return [{ kind: 'zero_export', deviceId }];
-      if (cost === 'unavailable') this.spent.add(deviceId);
+      // Turned off by the owner, it may start again as soon as it is turned back on.
+      if (input.enabled && cost === 'unavailable') this.spent.add(deviceId);
       return [{ kind: 'release', deviceId }];
     });
   }
