@@ -1,6 +1,6 @@
 {
   "title": {
-    "en": "Set external prices (today)"
+    "en": "Set today's external prices"
   },
   "titleFormatted": {
     "en": "Set external prices for today from [[prices_json]]"

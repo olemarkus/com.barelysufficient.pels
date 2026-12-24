@@ -2131,7 +2131,7 @@ describe('deadline plan page payload', () => {
     expect(renderInput?.status).toBe('pending');
     if (renderInput?.status !== 'pending') return;
     expect(renderInput.pending.hero.headline).toBe('Waiting for tomorrow’s prices from your Flow');
-    expect(renderInput.pending.hero.metaLine).toContain('Set external prices (tomorrow)');
+    expect(renderInput.pending.hero.metaLine).toContain('Set tomorrow’s external prices');
     expect(renderInput.pending.hero.metaLine).toContain('Last price update:');
   });
 

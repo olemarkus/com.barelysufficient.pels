@@ -479,8 +479,8 @@ On the Norway source the **Right now** card shows the price for the current hour
 If you use external flow tags:
 
 1. Set **Price source** to **Flow (prices from a Flow card)**.
-2. Feed the full JSON payload for today's prices into **Set external prices (today)**.
-3. Feed tomorrow's payload into **Set external prices (tomorrow)** when available.
+2. Feed the full JSON payload for today's prices into **Set today's external prices**.
+3. Feed tomorrow's payload into **Set tomorrow's external prices** when available.
 
 ### Export price (prosumer)
 
