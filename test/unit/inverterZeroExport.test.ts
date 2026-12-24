@@ -39,6 +39,14 @@ describe('inverters that hold export at zero themselves', () => {
     expect(decide(-3000)).toEqual([]);
   });
 
+  it('starts again in the same costly stretch when the owner turns it off and on', () => {
+    const { h, decide } = setup('held');
+    h.pv.enabled = false;
+    expect(decide(-3000)).toEqual(RELEASE);
+    h.pv = { ...h.pv, enabled: true, state: 'free' };
+    expect(decide(-3000)).toEqual(HOLD);
+  });
+
   it('hands back for a silent meter and does not start again in the same costly stretch', () => {
     const { h, planner, decide } = setup('held');
     expect(planner.releaseAll()).toEqual(RELEASE);
