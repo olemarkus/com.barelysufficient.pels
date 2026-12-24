@@ -23,3 +23,9 @@ export type MainMeterSelection =
   | { state: 'resolved'; meterDeviceId: string }
   | { state: 'unconfigured' }
   | { state: 'unavailable' };
+
+/**
+ * The selection as the control fence reads it. `not_needed`: nothing is stored
+ * and Main runs on prices only, so no meter reading reaches its decisions.
+ */
+export type MainMeterControlSelection = MainMeterSelection | { state: 'not_needed' };

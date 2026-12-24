@@ -270,6 +270,8 @@ export function createSettingsHandler(deps: SettingsHandlerDeps): SettingsHandle
       deps.onHomeyEnergyMeterObserved();
       deps.onMainMeterSelectionObserved();
     }
+    // Whether Main needs a chosen meter depends on its mode.
+    if (key === MAIN_POWER_CONTROL_MODE) deps.onMainMeterSelectionObserved();
     if (key === HOMES_CONFIG || key === DEVICE_HOME_ASSIGNMENTS) {
       deps.onHomeOwnershipConfigurationObserved();
     }

@@ -40,7 +40,7 @@ import {
   type SubHomeConfig,
 } from './homeConfig';
 import type { Logger as PinoLogger } from '../logging/logger';
-import type { MainMeterSelection } from '../../packages/contracts/src/mainMeterSelection';
+import type { MainMeterControlSelection } from '../../packages/contracts/src/mainMeterSelection';
 import type { SampledMeterIdentityPort } from '../ports/sampledMeterIdentity';
 import type { ConfiguredPowerSourceRead } from '../ports/configuredPowerSource';
 
@@ -48,7 +48,7 @@ export type MainMeterAuthorityState = 'ready' | 'retry' | 'blocked';
 
 export type MainMeterAuthorityDeps = {
   getLogger: () => PinoLogger;
-  getMainMeterSelection: () => MainMeterSelection;
+  getMainMeterSelection: () => MainMeterControlSelection;
   /**
    * The active power source, classified at the settings boundary. Required:
    * this is one of the two authorities the fence is made of, and the only
@@ -286,6 +286,7 @@ export class MainMeterAuthority {
     // re-opens this seam, so nothing is waiting on a poll.
     if (selection.state === 'unavailable') return 'retry';
     if (selection.state === 'unconfigured') return 'blocked';
+    if (selection.state === 'not_needed') return 'ready';
     if (subHomes.length === 0) {
       this.mainMeterCollisionLogged = false;
       this.loggedSampledFenceReason = null;
@@ -394,7 +395,7 @@ export class MainMeterAuthority {
     // and consumers fail closed on either — `filterDevicesForHome` empties the
     // plan rather than risk commanding a device that is really a meter.
     return {
-      state: mainSelection.state === 'resolved' ? 'resolved' : 'unavailable',
+      state: mainSelection.state === 'resolved' || mainSelection.state === 'not_needed' ? 'resolved' : 'unavailable',
       deviceIds: this.knownConfiguredMeterDeviceIds(subHomes),
     };
   }
@@ -430,8 +431,12 @@ export class MainMeterAuthority {
     return read.value;
   }
 
-  private readMainMeterSelection(): MainMeterSelection {
+  private readMainMeterSelection(): MainMeterControlSelection {
     const selection = this.deps.getMainMeterSelection();
+    if (selection.state === 'not_needed') {
+      this.mainMeterUnavailableLogged = false;
+      return selection;
+    }
     if (selection.state !== 'resolved') {
       // One latch for "the meter fence is closed", with the reason in the
       // payload — the no-state rule budgets this file and a second boolean

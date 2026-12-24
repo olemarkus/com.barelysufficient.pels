@@ -1,5 +1,6 @@
 import { createHomeMembershipService, type HomeMembershipFactoryDeps } from '../lib/home/createHomeMembershipService';
 import type { HomeMembershipService } from '../lib/home/homeMembershipService';
+import { readHomeOperatingMode } from '../lib/app/mainControlMode';
 import { normalizeError } from '../lib/utils/errorUtils';
 import { readConfiguredPowerSource } from './powerSourceSettings';
 
@@ -10,7 +11,9 @@ export type HomeMembershipWiring = {
 };
 
 /** Inputs for constructing the membership service and connecting its triggers. */
-export type HomeMembershipWiringParams = Omit<HomeMembershipFactoryDeps, 'getConfiguredPowerSource'> & {
+export type HomeMembershipWiringParams = Omit<
+  HomeMembershipFactoryDeps, 'getConfiguredPowerSource' | 'isMainPriceOnly'
+> & {
   subscribeToObservedStateRefresh: (listener: () => void) => () => void;
   /** The transport's zone-tree-commit seam; called with `undefined` to detach. */
   setOnZoneTreeCommitted: (callback: (() => void) | undefined) => void;
@@ -29,6 +32,7 @@ export const wireHomeMembershipService = (
   const service = createHomeMembershipService({
     ...params,
     getConfiguredPowerSource: () => readConfiguredPowerSource(params.settings),
+    isMainPriceOnly: () => readHomeOperatingMode(params.settings)?.mode === 'price_only',
   });
   const recomputeContained = (
     trigger: 'startup' | 'snapshot_refresh' | 'zone_tree_commit' | 'realtime_zone_move',

@@ -1,5 +1,5 @@
 import { getDebugEmitter, type Logger as PinoLogger } from '../logging/logger';
-import type { MainMeterSelection } from '../../packages/contracts/src/mainMeterSelection';
+import type { MainMeterControlSelection } from '../../packages/contracts/src/mainMeterSelection';
 import {
   MAIN_HOME_ID,
   type DeviceHomeAssignments,
@@ -55,7 +55,7 @@ export type HomeMembershipServiceDeps = {
    * `unavailable` is a domain authority state; raw SDK values/errors never
    * cross this seam.
    */
-  getMainMeterSelection: () => MainMeterSelection;
+  getMainMeterSelection: () => MainMeterControlSelection;
   /**
    * Semantic active power source, classified at the settings boundary. Passed
    * through to the meter authority, which fences on `suspect` — see
