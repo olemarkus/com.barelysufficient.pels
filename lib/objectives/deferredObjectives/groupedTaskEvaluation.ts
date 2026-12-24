@@ -58,7 +58,7 @@ export type GroupedDeviceReport = {
   currentAction?: CurrentDeviceAction;
   goals: readonly GroupedGoalReport[];
   reason?: Extract<GroupedDevicePlan, { kind: 'unsupported' }>['reason']
-    | 'unavailable' | 'awaiting_plan' | 'unidentified_goal';
+    | 'mixed_goal_kinds' | 'unavailable' | 'awaiting_plan' | 'unidentified_goal';
   replan?: true;
 };
 
@@ -139,7 +139,9 @@ export type ReadyGoal = GroupedPlanningGoal & {
 };
 
 type ReadyGoalEvidence = Pick<ReadyGoal, 'progress' | 'profileEnergy'> & {
-  task: Pick<ReadyGoal['task'], 'objective' | 'rescuePermissions'>;
+  task: Pick<ReadyGoal['task'], 'rescuePermissions'> & {
+    objective: StoredObjectiveEntry & { goalIdentity: GoalIdentity };
+  };
 };
 
 function resolveReadyGoal(
@@ -176,15 +178,17 @@ function assessGoal(
   const evidence = resolveReadyGoal(objective, device, progress, snapshot.profiles);
   if (!evidence) return { report };
   const { task: grant, progress: readyProgress, profileEnergy } = evidence;
-  const { goalIdentity } = grant.objective;
-  const ready: ReadyGoal = {
+  const { objective: identified } = grant;
+  const { goalIdentity } = identified;
+  // Every group holds a temperature preparation, so another kind only waits as mixed.
+  const ready: ReadyGoal | undefined = identified.kind === 'temperature' ? {
     task: {
-      ...task, ...grant, chargingContinuity: { kind: 'off' },
+      ...task, ...grant, objective: identified, chargingContinuity: { kind: 'off' },
       continuousHeating: resolveContinuousHeating(task, objective, readers),
     },
     progress: readyProgress, profileEnergy, direction: readyProgress.progressDirection, historyRunId: run?.historyRunId,
     base,
-  };
+  } : undefined;
   return {
     report: {
       ...report,
@@ -202,9 +206,7 @@ function coversAction(goal: ReadyGoalEvidence, action: DeviceAction): boolean {
   const { objective } = goal.task;
   if (action.startMs < objective.goalIdentity.startsAtMs
     || action.endMs > objective.deadlineAtMs) return false;
-  if (objective.kind === 'energy') return action.target?.kind === 'energy';
-  return objective.kind === 'temperature' && action.target?.kind === 'temperature'
-    && action.target.targetC === objective.targetTemperatureC;
+  return objective.kind === 'temperature' && action.target?.targetC === objective.targetTemperatureC;
 }
 
 /** Keeping a room warm outlasts the goal's need for energy. */

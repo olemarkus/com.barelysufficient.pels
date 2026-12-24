@@ -113,7 +113,7 @@ function holdBetweenBookings(
     price: slices.find((slice) => slice.startMs <= booking.startMs && booking.startMs < slice.endMs)?.price ?? null,
   }));
   const holders = standalones.flatMap(({ goal, heating }) => {
-    if (goal.kind !== 'heating' || heating === 'off') return [];
+    if (heating === 'off') return [];
     const { goalId, targetC, startsAtMs, deadlineAtMs, remainingKWh } = goal;
     const missing = results.find((result) => result.goalId === goalId)?.shortfallKWh ?? 0;
     return [{

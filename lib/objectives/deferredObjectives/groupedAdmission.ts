@@ -26,8 +26,8 @@ const hasLiveWork = (goal: GroupedGoalReport): boolean => (
 function hasWorkForAction(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {
   const { target, plannedKWh } = action;
   // A 0 kWh action keeps the target, also once it is met.
-  return goals.some((goal) => (plannedKWh > 0 ? hasLiveWork(goal) : isLive(goal)) && (target.kind === 'energy'
-    || goal.objective.kind === 'temperature' && goal.objective.targetTemperatureC === target.targetC));
+  return goals.some((goal) => (plannedKWh > 0 ? hasLiveWork(goal) : isLive(goal))
+    && goal.objective.kind === 'temperature' && goal.objective.targetTemperatureC === target.targetC);
 }
 
 function verifiesWitness(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {
@@ -53,7 +53,7 @@ function needsStepCeiling(
   action: CurrentDeviceAction, device: PlanInputDevice, goals: readonly GroupedGoalReport[],
 ): boolean {
   if (device.controlModel !== 'stepped_load' || action.plannedKWh === 0) return false;
-  if (action.target.kind !== 'temperature' || action.sponsor !== undefined || !device.control.commandAuthority) {
+  if (action.sponsor !== undefined || !device.control.commandAuthority) {
     return true;
   }
   // With every preparation met, only the user's heating task needs energy.
@@ -121,7 +121,7 @@ export function resolveGroupedAdmission(
   return {
     kind: 'planned', budgetExempt: permissions.budgetExempt,
     engageBoost: permissions.limitLowerPriority, reservesStartupPower: permissions.pauseLowerPriority,
-    ...(target.kind === 'temperature' ? resolveThermalAction(target.targetC, active, device, nowMs) : {}),
+    ...resolveThermalAction(target.targetC, active, device, nowMs),
     ...(needsStepCeiling(action, device, group.goals) ? {
       maximumStepId: action.stepId, maximumStepPowerW: action.plannedAdmissionPowerKw * 1000,
     } : {}),
@@ -133,7 +133,7 @@ export function resolveGroupedAdmission(
 export function groupedStandingPreparationEnd(
   action: CurrentDeviceAction | undefined, decision: DeferredAdmissionDecision,
 ): number | undefined {
-  if (decision.kind !== 'planned' || !action || action.target.kind !== 'temperature') return undefined;
+  if (decision.kind !== 'planned' || !action) return undefined;
   const { sponsor, witness, permissions } = action;
   if (sponsor !== undefined || witness !== undefined
     || permissions.budgetExempt || permissions.limitLowerPriority || permissions.pauseLowerPriority) return undefined;

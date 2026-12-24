@@ -31,11 +31,11 @@ type DeviceProjection = {
  * span. Heat already present is part of the observed baseline. */
 function frozenProgress(goal: ReadyGoal, device: DeviceProjection): Projection {
   const { objective } = goal.task;
-  const { goalIdentity: { id: goalId, revision, startsAtMs }, deadlineAtMs } = objective;
+  const { goalIdentity: { id: goalId, revision }, deadlineAtMs } = objective;
   let creditedKWh = 0;
   let primaryKWh = 0;
   const actionIndices = device.allocation.actions.flatMap((action, index) => {
-    if (action.endMs > deadlineAtMs || objective.kind === 'energy' && action.startMs < startsAtMs) return [];
+    if (action.endMs > deadlineAtMs) return [];
     const remaining = action.endMs - Math.max(action.startMs, device.nowMs);
     const energy = action.plannedKWh * remaining / (action.endMs - action.startMs);
     creditedKWh += energy;

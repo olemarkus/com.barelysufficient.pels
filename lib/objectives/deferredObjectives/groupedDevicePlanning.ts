@@ -18,7 +18,7 @@ import { horizonRankReserves, resolveHorizonPlanWithRescue } from './rescueRepla
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import type { DeferredObjectiveCommittedInterval, DeferredObjectiveStep } from './types';
 
-type IdentifiedGoal = StoredObjectiveEntry & { goalIdentity: GoalIdentity };
+type IdentifiedGoal = Extract<StoredObjectiveEntry, { kind: 'temperature' }> & { goalIdentity: GoalIdentity };
 
 export type GroupedPlanningGoal = {
   task: ScheduledDeferredObjective & { objective: IdentifiedGoal };
@@ -51,10 +51,9 @@ const goalId = ({ task }: GroupedPlanningGoal) => task.objective.goalIdentity.id
 function independentPlan(
   item: GroupedPlanningGoal, portfolio: DeviceGoalPortfolio,
   ordinary: Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }>,
-): StandaloneGoalAllocation | undefined {
+): StandaloneGoalAllocation {
   const { task, profileEnergy, direction } = item;
   const { objective, priority, rescuePermissions: permissions } = task;
-  if (objective.kind === 'ev_soc') return undefined;
   const { goalIdentity: { id, revision, startsAtMs }, deadlineAtMs } = objective;
   const horizon = {
     ...portfolio.horizonInputs, exemptFromBudget: false, deadlineAtMs,
@@ -66,12 +65,10 @@ function independentPlan(
     ? resolveHorizonPlanWithRescue(task, profileEnergy, portfolio.steps, undefined, ordinary, horizon)
     : undefined;
   // The optimizer uses increasing progress. Restore the actual device target on output.
-  const target = objective.kind === 'energy' ? { kind: 'energy' as const }
-    : { kind: 'heating' as const, targetC: direction === 'decreasing'
-      ? -objective.targetTemperatureC : objective.targetTemperatureC };
+  const targetC = direction === 'decreasing' ? -objective.targetTemperatureC : objective.targetTemperatureC;
   return {
     goal: {
-      ...target, goalId: id, revision, priority, startsAtMs, deadlineAtMs,
+      targetC, goalId: id, revision, priority, startsAtMs, deadlineAtMs,
       reserveStartsAtMs: deadlineAtMs - DEADLINE_RESERVE_MS, remainingKWh: profileEnergy.energyNeededKWh, permissions,
     },
     plan,
@@ -86,8 +83,7 @@ function physicalAction(
   return {
     sourceBucketId, physicalSpanStartMs, startMs, endMs, plannedKWh: booking.usefulKWh,
     plannedAdmissionPowerKw: step.admissionPowerKw, stepId: step.id,
-    target: target.kind === 'energy' ? target
-      : { kind: 'temperature', targetC: cooling ? -target.targetC : target.targetC },
+    target: { kind: 'temperature', targetC: cooling ? -target.targetC : target.targetC },
     ...(authority.kind === 'ordinary' ? { permissions: NO_TASK_PERMISSIONS }
       : { sponsor: indices.get(authority.goal.goalId)!, permissions: authority.permissions }),
   };
@@ -117,18 +113,13 @@ export function planGroupedDeviceGoals(portfolio: DeviceGoalPortfolio): GroupedD
   const indices = new Map(goals.map((goal, index) => [goalId(goal), index]));
   if (!first || goals.length < 2 || indices.size !== goals.length
     || goals.some(({ task }) => task.deviceId !== first.task.deviceId)) return { kind: 'unavailable' };
-  if (goals.some(({ task }) => task.objective.kind !== first.task.objective.kind)) {
-    return { kind: 'unsupported', reason: 'mixed_goal_kinds' };
-  }
-  if (first.task.objective.kind === 'temperature'
-    && (!first.direction || goals.some(({ direction }) => direction !== first.direction))) {
+  if (!first.direction || goals.some(({ direction }) => direction !== first.direction)) {
     return { kind: 'unsupported', reason: 'thermal_direction' };
   }
   const deadlineAtMs = Math.max(...goals.map(({ task }) => task.objective.deadlineAtMs));
   const ordinary = buildDeferredObjectivePolicyHorizon({ ...horizonInputs, deadlineAtMs, exemptFromBudget: false });
   if (ordinary.reasonCode !== null) return { kind: 'unavailable' };
   const witnesses = goals.map((goal) => independentPlan(goal, portfolio, ordinary));
-  if (!witnesses.every((item) => item !== undefined)) return { kind: 'unsupported', reason: 'mixed_goal_kinds' };
   const { result, holds } = allocateGoalsOnDeviceHorizon({
     nowMs: horizonInputs.nowMs, steps, buckets: ordinary.buckets,
     objective: { deadlineAtMs, ...horizonRankReserves(first.task, false) },
