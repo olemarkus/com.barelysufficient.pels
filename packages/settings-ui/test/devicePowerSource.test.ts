@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { DevicePowerSetupEntry, DevicePowerSetupSocket } from '../../contracts/src/settingsUi/devices.ts';
 import { acceptDevicePowerSetup } from '../src/ui/devicePowerSetup.ts';
 import { resolvePowerSourceText } from '../src/ui/deviceDetail/powerSource.ts';
+import { homeScopeMembership } from '../src/ui/homeScopeMembership.ts';
+import { acceptOperatingMode } from '../src/ui/operatingMode.ts';
 import { state, type SettingsUiDeviceView } from '../src/ui/state.ts';
 
 const entry = (overrides: Partial<DevicePowerSetupEntry> = {}): DevicePowerSetupEntry => ({
@@ -73,5 +75,22 @@ describe('device power source', () => {
     expect(text({}, entry({ lastResortAvailable: false }))).toEqual({
       line: 'No power reading', hint: 'Set “Energy used when on” in Homey.', homeyLink: 'Set up power use in Homey',
     });
+  });
+
+  it('asks a home without a meter for Homey Energy, never for a last resort', () => {
+    state.managedMap = { heater: true };
+    homeScopeMembership.state = 'resolved';
+    acceptOperatingMode({ mode: 'price_only', generation: 1 });
+    try {
+      for (const powerLimitControl of [true, false]) {
+        state.controllableMap = { heater: powerLimitControl };
+        expect(text({}, entry())).toEqual({
+          line: 'No power reading', hint: 'Set “Energy used when on” in Homey.', homeyLink: 'Set up power use in Homey',
+        });
+      }
+    } finally {
+      acceptOperatingMode({ mode: 'metered', generation: 0 });
+      homeScopeMembership.state = 'loading';
+    }
   });
 });

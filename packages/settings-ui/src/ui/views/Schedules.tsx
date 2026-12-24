@@ -17,6 +17,7 @@ import {
   SCHEDULE_DAYS, scheduleOverrideDevices, scheduleOverrideEnd, scheduleReadyByDay, scheduleRepeatLabel,
   scheduleTaskUnit,
 } from '../scheduleDraft.ts';
+import { formatEnergyGoalRunTime } from '../energyGoalRunTime.ts';
 import type { SchedulesViewSnapshot } from '../schedulesTypes.ts';
 import { SegmentedControl } from './SegmentedControl.tsx';
 import { SmartTaskPermissionRow } from './DeadlinePlan.tsx';
@@ -228,6 +229,7 @@ const TaskTargetFields = ({ draft, view }: { draft: ScheduleDraft; view: View })
   const device = snapshot.devices.find((candidate) => candidate.deviceId === draft.deviceId);
   const goal = device && resolveSmartTaskCandidateGoal(device, draft.taskKind);
   const unit = scheduleTaskUnit(draft.taskKind);
+  const runTimeNote = draft.taskKind === 'energy' ? formatEnergyGoalRunTime(draft.deviceId, draft.target) : null;
   const disabled = snapshot.busy || snapshot.load !== 'ready';
   return (
     <>
@@ -239,6 +241,7 @@ const TaskTargetFields = ({ draft, view }: { draft: ScheduleDraft; view: View })
         {goal && <small class="field__hint">
           {formatSmartTaskGoalRangeHint(goal.goalMin, goal.goalMax, unit)}
         </small>}
+        {runTimeNote && <small class="field__hint" data-run-time-note>{runTimeNote}</small>}
       </label>
       {device && device.kind !== draft.taskKind && <div class="pels-notice-info">
         <p>This schedule keeps its {TASK_TARGET_NAMES[draft.taskKind]} target.</p>

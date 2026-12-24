@@ -69,10 +69,10 @@ describe('Choose what PELS does', () => {
     expect(ready(goals.resolveSetupGoalChoices())).toEqual([
       {
         id: 'pump', name: 'Heat pump', price: { enabled: false }, smartTask: { state: 'none', charger: false }, solar: null,
-        battery: null, noGoalReason: null,
+        battery: null, powerReadingWays: null,
       },
       { id: 'charger', name: 'Easee', price: null, smartTask: { state: 'none', charger: true }, solar: null,
-        battery: null, noGoalReason: null },
+        battery: null, powerReadingWays: null },
     ]);
     expect(goals.resolveSetupGoalChoices()).toMatchObject({ hasActions: true });
   });
@@ -104,9 +104,9 @@ describe('Choose what PELS does', () => {
     expect(ready(goals.resolveSetupGoalChoices()))
       .toEqual([
         { id: 'pump', name: 'Heat pump', price: null, smartTask: { state: 'none', charger: false }, solar: null,
-          battery: null, noGoalReason: null },
+          battery: null, powerReadingWays: null },
         { id: 'charger', name: 'Easee', price: null, smartTask: { state: 'none', charger: true }, solar: null,
-          battery: null, noGoalReason: null },
+          battery: null, powerReadingWays: null },
       ]);
   });
 
@@ -116,7 +116,7 @@ describe('Choose what PELS does', () => {
     state.managedMap.pump = false;
     expect(goals.resolveSetupGoalChoices()).toMatchObject({
       hasActions: false,
-      devices: [{ id: 'socket', price: null, smartTask: null, solar: null, battery: null, noGoalReason: 'needs_live_power' }],
+      devices: [{ id: 'socket', price: null, smartTask: null, solar: null, battery: null, powerReadingWays: 'Set “Energy used when on” in Homey.' }],
     });
     state.managedMap.socket = false;
     expect(ready(goals.resolveSetupGoalChoices())).toEqual([]);
@@ -125,11 +125,11 @@ describe('Choose what PELS does', () => {
   it('clears the relay explanation once it reports live measured power', async () => {
     const { goals, state } = await load();
     manage(state, [{ ...socket, measuredPowerKw: 0.4, measuredPowerIsDirectMeasurement: false }]);
-    expect(ready(goals.resolveSetupGoalChoices())[0]?.noGoalReason).toBe('needs_live_power');
+    expect(ready(goals.resolveSetupGoalChoices())[0]?.powerReadingWays).toBe('Set “Energy used when on” in Homey.');
     manage(state, [{ ...socket, measuredPowerKw: 0.4, measuredPowerIsDirectMeasurement: true }]);
     expect(goals.resolveSetupGoalChoices()).toMatchObject({
       hasActions: true,
-      devices: [{ id: 'socket', noGoalReason: null, smartTask: { state: 'none', charger: false } }],
+      devices: [{ id: 'socket', powerReadingWays: null, smartTask: { state: 'none', charger: false } }],
     });
   });
 

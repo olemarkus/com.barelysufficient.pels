@@ -27,6 +27,7 @@ import {
 } from '../../../shared-domain/src/smartTaskRowFacts.ts';
 import { flattenPlanHistoryEntries } from '../../../shared-domain/src/deferredPlanHistory.ts';
 import { buildDeadlineHref } from './deadlineUrls.ts';
+import { formatEnergyGoalRunTime } from './energyGoalRunTime.ts';
 import { renderSmartTaskCreate, type SmartTaskCreateActions } from './views/SmartTaskCreate.tsx';
 import {
   backFromSmartTaskCreate,
@@ -482,6 +483,8 @@ const paintSmartTaskCreate = (snapshot: SmartTaskCreateSnapshot | null): void =>
       ? SMART_TASK_SIMULATION_NOTE : null,
     overrideNote: step.kind === 'compose' || step.kind === 'preview'
       ? resolveSmartTaskCreateOverrideNote(step.device.deviceId) : null,
+    runTimeNote: step.kind === 'compose' && step.device.kind === 'energy'
+      ? formatEnergyGoalRunTime(step.device.deviceId, step.draft.goal) : null,
     actions: smartTaskCreateActions,
   });
 };

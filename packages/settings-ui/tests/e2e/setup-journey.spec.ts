@@ -347,6 +347,32 @@ test('a home with only prices can set up heating and review it without a meter',
 
 });
 
+test('a home without a meter sends an unmetered relay to Homey for its power, never to a last resort', async ({ page }) => {
+  await seedHeatPumpAndCharger(page, false, false, false, true);
+  await page.addInitScript(() => {
+    const { settings } = (window as unknown as { __PELS_HOMEY_STUB__: { settings: Record<string, unknown> } }).__PELS_HOMEY_STUB__;
+    const devices = settings.target_devices_snapshot as Record<string, unknown>[];
+    devices.push({ id: 'relay', name: 'Water heater relay', available: true, deviceClass: 'socket', deviceType: 'onoff',
+      targets: [], capabilities: ['onoff'], binaryControllable: true, powerCapable: false, isEvCharger: false,
+      isBatteryOrSolar: false, batteryControl: 'not_battery', expectedPowerKw: 1, expectedPowerSource: 'default' });
+    settings.controllable_devices = { relay: true };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start with electricity prices' }).click();
+  await page.getByRole('button', { name: 'Heat in the cheapest hours', exact: true }).click();
+  await expect(page.locator('#devices-panel')).toContainText(
+    'PELS can run it in the cheapest hours once “Energy used when on” is set in Homey.',
+  );
+  await page.getByRole('switch', { name: 'Manage Water heater relay', exact: true }).click();
+  await page.locator('#devices-panel .setup-journey').getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page).toHaveURL(/setup=goals/);
+  const relay = page.locator('.setup-journey__device[data-device-id="relay"]');
+  await expect(relay).toContainText('Set “Energy used when on” in Homey.');
+  await relay.getByRole('button', { name: 'Device settings for Water heater relay' }).click();
+  await expect(page.locator('#device-detail-homey-energy-setup')).toBeVisible();
+  await expect(page.locator('#device-detail-controllable-row, #device-detail-last-resort').filter({ visible: true })).toHaveCount(0);
+});
+
 test('a home battery PELS manages by itself does not hide the start with prices', async ({ page }) => {
   await seedHeatPumpAndCharger(page, false, false, false, true);
   await page.addInitScript(() => {

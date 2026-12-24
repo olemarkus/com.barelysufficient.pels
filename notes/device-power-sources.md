@@ -88,5 +88,8 @@ entry's `lastResortAvailable`, thermostats included):
   On with an empty Maximum power ("On · needs Maximum power"), and a
   dismissible "Set a Maximum power for <Device>" recommendation replaces the
   Devices-list triangle. Turning the switch off turns Power-limit control off.
+- in a home without a whole-home meter there is no limit to hold, so last
+  resort is never offered: a managed on/off device is asked for "Energy used
+  when on", which its energy Smart task counts from.
 - otherwise: the card, the Devices-list triangle and the Power section ask for
   "Energy used when on" in Homey and link its guide.

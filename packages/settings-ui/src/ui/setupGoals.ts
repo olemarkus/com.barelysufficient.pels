@@ -6,6 +6,7 @@ import type { SettingsUiDeviceListItem } from './deviceUtils.ts';
 import { namePriceSource } from './afterSetupRecommendations.ts';
 import { readAfterSetupFacts } from './afterSetupFacts.ts';
 import { isSmartTaskCapable, readMainHomeDevices } from './mainHomeDevices.ts';
+import { smartTaskPowerWays } from './devicePowerNeed.ts';
 import { keepPriceSchemeInForce } from './priceSettingsPersistence.ts';
 import { readSetupRespondsToPrices } from './setupPathFacts.ts';
 import { resolveSolarSetupAction, type SolarSetupAction } from './setupDevices.ts';
@@ -43,8 +44,8 @@ export type SetupGoalChoice = {
   solar: SolarSetupAction | null;
   /** A home battery's plan; `null` for any other device. */
   battery: SetupBatteryGoal | null;
-  /** Explains the power-reading prerequisite for a relay with no setup action. */
-  noGoalReason: 'needs_live_power' | null;
+  /** The ways to give a relay with no setup action the power reading its Smart task needs. */
+  powerReadingWays: string | null;
 };
 
 export type SetupGoalChoices =
@@ -75,7 +76,7 @@ export const resolveSetupGoalChoices = (): SetupGoalChoices => {
     const name = formatDisplayDeviceName(device.name);
     const battery = resolveSetupBatteryGoal(device);
     if (battery) {
-      return [{ id: device.id, name, price: null, smartTask: null, solar: null, battery, noGoalReason: null }];
+      return [{ id: device.id, name, price: null, smartTask: null, solar: null, battery, powerReadingWays: null }];
     }
     if (!resolveManagedState(device.id)) return [];
     const price = respondsToPrices && supportsTemperatureAdjustments(device)
@@ -83,13 +84,13 @@ export const resolveSetupGoalChoices = (): SetupGoalChoices => {
       : null;
     const smartTask = resolveSmartTask(device);
     const solar = solarReady ? resolveSolarSetupAction(device) : null;
-    let noGoalReason: SetupGoalChoice['noGoalReason'] = null;
+    let ways: string | null = null;
     if (!price && !smartTask && !solar) {
       if (resolveDefaultSmartTaskKind(device) !== 'energy') return [];
-      noGoalReason = 'needs_live_power';
+      ways = smartTaskPowerWays(device.id);
     }
     return [{
-      id: device.id, name, price, smartTask, solar, battery: null, noGoalReason,
+      id: device.id, name, price, smartTask, solar, battery: null, powerReadingWays: ways,
     }];
   });
   return {

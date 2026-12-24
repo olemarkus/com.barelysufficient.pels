@@ -1,5 +1,8 @@
 import { resolveManagedState, state } from '../state.ts';
 import { isLastResortConfigured, readLastResortSetup } from '../devicePowerSetup.ts';
+import { findSetupEntry } from '../devicePowerSetupSockets.ts';
+import { isPriceOnlyDevice } from '../operatingMode.ts';
+import { resolvePowerSourceText } from './powerSource.ts';
 import { usesLastResortControls } from './controlState.ts';
 import { supportsPowerLimiting } from './temperaturePolicy.ts';
 import { supportsTemperatureDevice, type SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
@@ -37,8 +40,9 @@ const limitingAction = (device: SettingsUiDeviceDetailItem): string => {
   return 'turns off';
 };
 
-/** The effective limiting setup, including a saved last-resort relay. */
+/** The effective limiting setup, including a saved last-resort relay. Without a meter, where its power comes from. */
 export const resolvePowerLimitingSummary = (device: SettingsUiDeviceDetailItem): string => {
+  if (isPriceOnlyDevice(device.id)) return resolvePowerSourceText(device, findSetupEntry(device.id)).line;
   const managed = resolveManagedState(device.id);
   if (isLastResortConfigured(device.id)) {
     if (readLastResortSetup(device.id)?.maximumW === undefined) return 'Last resort · check setup';

@@ -72,7 +72,7 @@ describe('setup intent', () => {
     const { prioritizeSetupGoalChoices } = await load();
     const heatPump: SetupGoalChoice = {
       id: 'heat', name: 'Heat pump', price: { enabled: false },
-      smartTask: null, solar: null, battery: null, noGoalReason: null,
+      smartTask: null, solar: null, battery: null, powerReadingWays: null,
     };
     const solarPump: SetupGoalChoice = { ...heatPump, id: 'solar', solar: {
       label: 'Use solar surplus', hint: null, actionLabel: 'Use solar surplus', focus: 'solar', configured: false,

@@ -56,6 +56,17 @@ test.describe('Create smart task from settings', () => {
     await page.setViewportSize({ width: 320, height: 900 });
   });
 
+  test('states how long an on/off device runs for the energy entered', async ({ page }) => {
+    await page.goto('/', { waitUntil: 'domcontentloaded' });
+    await page.getByRole('tab', { name: 'Smart tasks' }).click();
+    await page.getByRole('button', { name: 'New smart task' }).click();
+    const composer = page.locator('#smart-task-create-root');
+    await composer.getByRole('button', { name: /Pool Pump/ }).click();
+    await expect(composer.locator('[data-run-time-note]')).toContainText('About 10 h at 1,000 W.');
+    await composer.locator('md-filled-text-field input').fill('1.5');
+    await expect(composer.locator('[data-run-time-note]')).toContainText('About 1 h 30 min at 1,000 W.');
+  });
+
   test('says a new task waits for an override in force on the device', async ({ page }) => {
     await page.addInitScript(() => {
       const stubWindow = window as typeof window & { __PELS_HOMEY_STUB__?: { settings?: Record<string, unknown> } };

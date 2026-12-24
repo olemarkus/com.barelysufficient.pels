@@ -205,6 +205,13 @@ export class MockDevice {
     this.settings = settings;
   }
 
+  /** Homey's own figure for a device whose owner set "Energy used when on": that draw while on, none while off. */
+  private readHomeyEnergyObj(): { W: number } | null {
+    const wattsWhenOn = this.settings.energy_value_on;
+    if (typeof wattsWhenOn !== 'number') return null;
+    return { W: this.capabilityValues.get('onoff') === true ? wattsWhenOn : 0 };
+  }
+
   getActualCapabilityValue(capabilityId: string): unknown {
     return this.actualCapabilityValues.get(capabilityId);
   }
@@ -320,6 +327,7 @@ export class MockDevice {
       capabilities: caps,
       capabilitiesObj,
       settings: this.settings,
+      energyObj: this.readHomeyEnergyObj(),
       available: this.available,
       ready: true,
       ...(this.zone !== undefined ? { zone: this.zone } : {}),
