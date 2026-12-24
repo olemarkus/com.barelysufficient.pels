@@ -912,7 +912,6 @@ const buildHistoryEntry = (
   startProgressPercent: null,
   finalProgressC: 55,
   finalProgressPercent: null,
-  initialEnergyNeededKWh: 4,
   outcome: 'met',
   metAtMs: NOW - HOUR,
   usedDeadlineReserve: false,

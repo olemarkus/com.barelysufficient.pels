@@ -75,7 +75,6 @@ const historyEntry = (
   startProgressPercent: null,
   finalProgressC: 65,
   finalProgressPercent: null,
-  initialEnergyNeededKWh: 4,
   outcome: 'met',
   metAtMs: NOW - H,
   usedDeadlineReserve: false,

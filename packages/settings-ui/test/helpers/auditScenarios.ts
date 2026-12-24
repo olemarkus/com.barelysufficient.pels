@@ -377,7 +377,6 @@ const buildSampleHistoryEntry = (
   startProgressPercent: null,
   finalProgressC: outcome === 'met' ? 65 : 58,
   finalProgressPercent: null,
-  initialEnergyNeededKWh: 8.5,
   outcome,
   metAtMs: outcome === 'met' ? finalizedAtMs - 30 * 60 * 1000 : null,
   usedDeadlineReserve: false,

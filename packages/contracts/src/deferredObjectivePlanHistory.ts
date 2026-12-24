@@ -172,7 +172,6 @@ export type DeferredObjectivePlanHistoryEntry = {
   startProgressPercent: number | null;
   finalProgressC: number | null;
   finalProgressPercent: number | null;
-  initialEnergyNeededKWh: number;
   // The run's committed MEAN energy requirement, captured once when the
   // recorder first observed this run and never revised — the honest answer to
   // "what did this run set out to need?".

@@ -12,7 +12,7 @@ import type {
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import {
   isCostDisplay, isHourStartBooking, isMetReason, isObservedInterval, isProgressDirection, isRevisionLogEntry,
-  isRevisionSnapshot,
+  isRevisionSnapshot, withoutRetiredEnergyNeed,
 } from './planHistorySettings';
 import type {
   DeferredObjectivePreparationOrigin,
@@ -49,7 +49,7 @@ type MeteredPreparationProgress = Pick<
 /** The bounded history already observed when the app stopped. */
 export type CapturedRun = Pick<InProgressRecord,
   'objectiveKind' | 'targetValue' | 'finalProgressValue' | 'finalProgressDirection'
-  | 'initialEnergyNeededKWh' | 'usedDeadlineReserve' | 'observedIntervals' | 'originalPlan' | 'finalPlan'
+  | 'usedDeadlineReserve' | 'observedIntervals' | 'originalPlan' | 'finalPlan'
   | 'revisionCount' | 'revisions' | 'hasDeliveryContribution'
 > & {
   progressSamples: [number, ResolvedDeferredObjectivePlanHistoryProgressSample][];
@@ -154,7 +154,6 @@ const isSamplePair = (pair: unknown): boolean => (
 const isCapturedRun = (raw: unknown): raw is CapturedRun => {
   if (!isUnknownRecord(raw)) return false;
   return isDeferredObjectiveKind(raw.objectiveKind)
-    && isFiniteNumber(raw.initialEnergyNeededKWh) && raw.initialEnergyNeededKWh >= 0
     && typeof raw.usedDeadlineReserve === 'boolean'
     && typeof raw.hasDeliveryContribution === 'boolean'
     && hasCapturedTrajectory(raw)
@@ -237,7 +236,7 @@ export const parsePersistedMeteredDeliveryState = (raw: unknown): PersistedMeter
   if (!isMeteredDeliveryStateBase(raw)) return undefined;
   if (raw.run !== undefined && !isGoalRun(raw.run)) return undefined;
   const { preparation: rawPreparation, capture, ...core } = raw;
-  const state = isCapturedRun(capture) ? { ...core, capture } : core;
+  const state = isCapturedRun(capture) ? { ...core, capture: withoutRetiredEnergyNeed(capture) } : core;
   if (state.preparationProgress !== undefined
     && (rawPreparation === undefined || !isPreparationProgress(state.preparationProgress))) return undefined;
   if (rawPreparation === undefined) return state;

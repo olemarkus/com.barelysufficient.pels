@@ -265,7 +265,6 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       startProgressPercent: null,
       finalProgressC: 65,
       finalProgressPercent: null,
-      initialEnergyNeededKWh: 22.5,
       outcome: 'met',
       metAtMs: 3_599_999,
       usedDeadlineReserve: false,

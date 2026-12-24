@@ -284,7 +284,6 @@ test.describe('Settings UI chart layout', () => {
       startProgressPercent: null;
       finalProgressC: number;
       finalProgressPercent: null;
-      initialEnergyNeededKWh: number;
       outcome: 'met';
       metAtMs: number;
       usedDeadlineReserve: boolean;
@@ -362,7 +361,6 @@ test.describe('Settings UI chart layout', () => {
       startProgressPercent: null,
       finalProgressC: 65,
       finalProgressPercent: null,
-      initialEnergyNeededKWh: 4.0,
       outcome: 'met',
       metAtMs: T0 + 3 * HOUR,
       usedDeadlineReserve: false,

@@ -988,7 +988,7 @@ describe('support report smart task audit', () => {
   const run = (overrides: Partial<DeferredObjectivePlanHistoryRecord> = {}): DeferredObjectivePlanHistoryRecord => ({
     id: 'run-1', deviceId: 'heater', objectiveKind: 'temperature', targetValue: 65,
     startProgressValue: 45, finalProgressValue: 58, deadlineAtMs: now - 2 * hour, startedAtMs: now - 6 * hour,
-    finalizedAtMs: now - 2 * hour, initialEnergyNeededKWh: 6, initialEnergyExpectedKWh: 6.0004, deliveredKWh: 3.5, totalCost: 410,
+    finalizedAtMs: now - 2 * hour, initialEnergyExpectedKWh: 6.0004, deliveredKWh: 3.5, totalCost: 410,
     costDisplay: { unit: 'kr', divisor: 100 }, outcome: 'missed', metAtMs: null, usedDeadlineReserve: true,
     observedIntervals: [], discoveredFrom: 'observation', originalPlan: null, revisionCount: 3,
     finalPlan: {
