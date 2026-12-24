@@ -13,6 +13,7 @@ import type { AppPowerTracker } from '../appPowerTracker';
 import { createTaskReservationSource } from './createTaskReservationSource';
 import { createChargerTargetEvCharge } from './createChargerTargetEvCharge';
 import { wireCurtailmentSurplus } from './wireCurtailmentSurplus';
+import { SOLAR_FORECAST_DIAGNOSTICS_INTERVAL_MS } from '../../lib/diagnostics/solarForecastDiagnostics';
 import { startSoleMeterAdoption } from '../soleMeterAdoption';
 export { startCapacityMarketDefault } from '../capacityMarketDefault';
 export { startExportPriceMarketDefault } from '../exportPriceMarketDefault';
@@ -48,6 +49,12 @@ export const startPostStartupBackgroundTasks = (
   );
   // eslint-disable-next-line functional/immutable-data, no-param-reassign -- the composition root's handles
   handles.backgroundCollectors = collectors;
+  const captureSolarForecasts = (): void => { void collectors.solarForecastDiagnostics.captureEvening(); };
+  timers.registerInterval(
+    'solarForecastDiagnostics',
+    setInterval(captureSolarForecasts, SOLAR_FORECAST_DIAGNOSTICS_INTERVAL_MS),
+  );
+  captureSolarForecasts();
   // A committed snapshot can make Homey's solar forecast applicable or
   // inapplicable. The controller owns the transition latch, so routine device
   // polls do not fetch forecasts; wiring only connects the snapshot fact.

@@ -107,15 +107,20 @@ const noInsights = async () => { throw new HomeyHttpStatusError(404, ''); };
 const source = (
   app: SupportReportApp, objectives = objectiveStore(), readCycle: (deviceId: string) => SmartTaskCycleRecord | undefined = noCycle,
   heating: HeatingObservations = noHeating, appMemory = appMemoryReading(), readAppVersions = noAppVersions,
-  getInsights: HomeyInsightsGet = noInsights,
+  reads: {
+    getInsights?: HomeyInsightsGet;
+    readSolarForecastDaily?: Parameters<typeof createSupportReportReads>[6];
+  } = {},
 ) => {
   const repository = bindSettingsUserObjectives(objectives);
   const bound: SupportReportApp = Object.assign(Object.create(app) as SupportReportApp, {
     readUserObjectiveStore: () => repository,
   });
-  return new SupportReportEvidenceSource(createSupportReportReads(bound, objectives, readCycle, heating, appMemory, readAppVersions), {
+  return new SupportReportEvidenceSource(createSupportReportReads(
+    bound, objectives, readCycle, heating, appMemory, readAppVersions, reads.readSolarForecastDaily,
+  ), {
     manifest: { version: '9.8.7-running-build' }, version: '12.4.1-running-homey',
-  }, getInsights);
+  }, reads.getInsights ?? noInsights);
 };
 const values = (report: SupportReportEvidence, title: string) => (
   report.sections.find((section) => section.title === title)?.values
@@ -125,7 +130,7 @@ describe('manual device on/off Insights', () => {
   const title = 'Homey on/off history';
   const timelineRow = (atMs: number, v: boolean) => ({ t: new Date(atMs).toISOString(), v });
   const withInsights = (get: HomeyInsightsGet, app = currentHost()) => (
-    source(app, objectiveStore(), noCycle, noHeating, appMemoryReading(), noAppVersions, get)
+    source(app, objectiveStore(), noCycle, noHeating, appMemoryReading(), noAppVersions, { getInsights: get })
   );
 
   it('includes bounded switch history and app or Flow origins without a control contest', async () => {
@@ -313,24 +318,34 @@ describe('app data sizes', () => {
   });
 });
 
-describe('daily heating observations', () => {
+describe('daily-only diagnostics', () => {
   const appRequest: SupportReportRequest = { ...request, subject: { kind: 'app', homeId: 'main' }, historyWindow: 'day' };
 
   it('reads the section only for an actual daily Main app report', async () => {
     const section = { title: 'Daily heating observations', values: { schemaVersion: 1, dateKey: '2026-10-22' } };
     const host = currentHost();
     const read = vi.fn(() => section);
-    const capture = source(host, objectiveStore(), noCycle, { readDaily: read });
-    expect(values(await capture.capture(appRequest, now, 'daily'), section.title)).toEqual(section.values);
+    const solar = { title: 'Solar forecast accuracy', values: { days: [] } };
+    const readSolar = vi.fn(() => solar);
+    const capture = source(host, objectiveStore(), noCycle, { readDaily: read },
+      appMemoryReading(), noAppVersions, { readSolarForecastDaily: readSolar });
+    const daily = await capture.capture(appRequest, now, 'daily');
+    expect(values(daily, section.title)).toEqual(section.values);
+    expect(values(daily, solar.title)).toEqual(solar.values);
     expect(read).toHaveBeenCalledExactlyOnceWith(now);
+    expect(readSolar).toHaveBeenCalledExactlyOnceWith(appRequest.occurredAtMs - 24 * hour, now);
     read.mockClear();
+    readSolar.mockClear();
     for (const trigger of ['owner', 'event'] as const) {
-      expect(values(await capture.capture(appRequest, now, trigger), section.title)).toBeUndefined();
+      const report = await capture.capture(appRequest, now, trigger);
+      expect(values(report, section.title)).toBeUndefined();
+      expect(values(report, solar.title)).toBeUndefined();
     }
     expect(values(await capture.capture(request, now, 'daily'), section.title)).toBeUndefined();
     const cabin = { ...appRequest, subject: { kind: 'app' as const, homeId: 'cabin' } };
     expect(values(await capture.capture(cabin, now, 'daily'), section.title)).toBeUndefined();
     expect(read).not.toHaveBeenCalled();
+    expect(readSolar).not.toHaveBeenCalled();
   });
 
   it('treats an empty passive history as normal and records only failed reads as omissions', async () => {

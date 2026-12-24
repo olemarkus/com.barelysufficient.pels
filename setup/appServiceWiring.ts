@@ -195,6 +195,8 @@ export class AppServiceWiring {
   ) {
     return createSupportReports(
       this.deps.homeyApp.homey, app, this.mainHomeScope.readSmartTaskCycle, heatingShadow, appMemory,
+      (fromMs, capturedAtMs) => this.deps.handles.backgroundCollectors?.solarForecastDiagnostics
+        ?.readDaily(fromMs, capturedAtMs),
     );
   }
 
@@ -714,6 +716,7 @@ export class AppServiceWiring {
     handles.requestMainAuthorityRecovery = undefined;
     handles.homeMembershipService = undefined;
     ctx.homeMembership = undefined;
+    handles.backgroundCollectors?.solarForecastDiagnostics?.stop();
     handles.backgroundCollectors?.pvForecast.stop();
     handles.backgroundCollectors?.homeySolarForecast.stop();
     // Release the warmup gate so any rebuild awaiting it during a partial

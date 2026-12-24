@@ -3,6 +3,8 @@ import type { EvChargingSessionSmoothingPreference }
 import type { PowerFigureCheckEntry } from '../device/powerFigureCheck';
 import type { ExportPriceSetupRead } from '../price/exportPriceSetupRead';
 import type { ContinuousBatteryPlanRead } from '../../packages/contracts/src/continuousBatteryPlan';
+import { HEATING_SHADOW_REPORT_TITLE } from './heatingShadowReport';
+import { SOLAR_FORECAST_DIAGNOSTICS_TITLE } from './solarForecastDiagnostics';
 import { reportBatteryPlan } from './batteryPlanReport';
 import { reportHomeCarLinks, type CarLinkReportReads } from './supportReportCarLinks';
 import type { WriteAnswerTimesEntry } from '../device/transport/writeAnswerTimes';
@@ -116,7 +118,7 @@ export type SupportReportReads = AppDataSizeReads & CarLinkReportReads & {
   readDeviceEvents(deviceIds: readonly string[] | 'all', fromMs: number, toMs: number): SupportReportDeviceEvent[];
   /** PELS's kept log lines in the window that `selection` keeps (`logTailStore.ts`). */
   readLogTail: SupportReportLogReader;
-  /** Retained passive completed-day evidence; no sampling or refresh. */
+  readSolarForecastDaily(fromMs: number, capturedAtMs: number): SupportReportSection | undefined;
   readHeatingShadowDaily(capturedAtMs: number): SupportReportSection | undefined;
   /** The app's memory now: Homey's fresh reading (or the last one, with its age) and V8's. */
   readAppMemory(): Promise<AppMemorySnapshot>;
@@ -471,16 +473,24 @@ const readCarLinkSection = (carLink: CarLinkRead): SectionRead[] => {
   return carLink.link ? [{ state: 'available', section: reportCarLink(carLink.link) }] : [];
 };
 
-const readHeatingShadowSection = (
+const readDailySection = (title: string, read: () => SupportReportSection | undefined): SectionRead[] => {
+  try {
+    const section = read();
+    return section ? [{ state: 'available', section }] : [];
+  } catch {
+    return [{ state: 'unavailable', reason: `${title} is unavailable.` }];
+  }
+};
+
+const readDailySections = (
   host: SupportReportReads, request: SupportReportRequest, capturedAtMs: number, trigger: SupportReportTrigger,
 ): SectionRead[] => {
   if (trigger !== 'daily' || request.subject.kind !== 'app' || request.subject.homeId !== MAIN_HOME_ID) return [];
-  try {
-    const section = host.readHeatingShadowDaily(capturedAtMs);
-    return section ? [{ state: 'available', section }] : [];
-  } catch {
-    return [{ state: 'unavailable', reason: 'Daily heating observations is unavailable.' }];
-  }
+  const { fromMs } = supportReportWindow(request, capturedAtMs);
+  return [
+    ...readDailySection(HEATING_SHADOW_REPORT_TITLE, () => host.readHeatingShadowDaily(capturedAtMs)),
+    ...readDailySection(SOLAR_FORECAST_DIAGNOSTICS_TITLE, () => host.readSolarForecastDaily(fromMs, capturedAtMs)),
+  ];
 };
 
 export const POWER_FIGURE_CHECKS_REPORT_TITLE = 'Power figure checks';
@@ -519,8 +529,7 @@ export class SupportReportEvidenceSource {
     const area = readArea(host, request.subject.homeId);
     const plan = request.subject.homeId === MAIN_HOME_ID
       ? readOptional(() => host.getLatestPlanSnapshotForUi()) : area?.plan;
-    // Read before the log, which gives up the room these take.
-    const heating = readHeatingShadowSection(host, request, capturedAtMs, trigger);
+    const dailySections = readDailySections(host, request, capturedAtMs, trigger);
     const [inventory, installedApps, appMemory, onOffHistory] = await Promise.all([
       inventoryRead,
       readInstalledAppVersionsSection(() => host.readInstalledAppVersions()),
@@ -543,7 +552,7 @@ export class SupportReportEvidenceSource {
         host, request.subject.homeId, inventory, capturedAtMs,
         (id) => plan?.devices?.find((device) => device.id === id)?.status.reason,
       )),
-      ...heating,
+      ...dailySections,
       ...readAppDevicesSection(request, POWER_FIGURE_CHECKS_REPORT_TITLE, () => host.readPowerFigureChecks(at)),
       ...readAppDevicesSection(request, 'Device write answer times', () => host.readWriteAnswerTimes(at)),
       ...readHomeSections(host, request.subject.homeId, plan, area),
