@@ -431,7 +431,7 @@ describe('bounded smart-task planning turns', () => {
     });
     expect(report?.diagnostic.allocation).toBeUndefined();
     expect(buildDeferredObjectiveDebugPayload(report!.diagnostic).budgetExemptApplied).toBe(false);
-    expect(applyDeferredObjectiveAdmission([report!.diagnostic.evaluation]).get(id)).toMatchObject({
+    expect(applyDeferredObjectiveAdmission([report!.diagnostic.evaluation], []).get(id)).toMatchObject({
       kind: 'planned', deadlineFloorTargetC: 22,
       budgetExempt: false, engageBoost: false, reservesStartupPower: false,
     });
@@ -565,7 +565,7 @@ describe('bounded smart-task planning turns', () => {
       expect(plan?.plannedBuckets.at(-1)?.endMs).toBe(deadlineAtMs);
       const decision = report.grouped
         ? resolveGroupedAdmission(report.grouped, buildPlanInputDevice({ id }), at, new Set())
-        : applyDeferredObjectiveAdmission([report.diagnostic.evaluation]).get(id);
+        : applyDeferredObjectiveAdmission([report.diagnostic.evaluation], []).get(id);
       expect(decision).toMatchObject({
         kind: 'planned', deadlineFloorTargetC: 24,
         budgetExempt: false, engageBoost: false, reservesStartupPower: false,
@@ -610,7 +610,7 @@ describe('bounded smart-task planning turns', () => {
     const view = (goal = user) => userPlanReports(snapshot, {
       status: 'resolved', settings: { objectivesByDeviceId: { [id]: goal } },
     }, () => false, restarted.getUserGoalDiagnostic.bind(restarted));
-    const plans = assembleActivePlansUiView(view(), undefined, () => 0, () => true);
+    const plans = assembleActivePlansUiView(view(), undefined, () => 0, () => true, { simulation: false, devices: [] });
     expect(plans.plansByDeviceId[id]?.report.pause).toBe('temperature_hold');
     const visible = plans.plansByDeviceId[id]!;
     expect(visible).toMatchObject({
@@ -684,7 +684,7 @@ describe('bounded smart-task planning turns', () => {
       .toBe('waiting');
     const publicView = assembleActivePlansUiView(userPlanReports(recorder.getPlanningSnapshot(), {
       status: 'resolved', settings: home.settings,
-    }, () => false, () => undefined), undefined, () => 0, () => false);
+    }, () => false, () => undefined), undefined, () => 0, () => false, { simulation: false, devices: [] });
     expect(publicView.plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlansSnapshot().plansByDeviceId[id]).not.toHaveProperty('authority');
     expect(recorder.getActivePlan(id)).not.toHaveProperty('authority');
@@ -1114,7 +1114,7 @@ describe('bounded smart-task planning turns', () => {
     const reservations = buildPriorityReservations(
       reports[0]!.diagnostic.evaluation,
       reservationTask(id, objective, idleHeater, saved.plansByDeviceId[id]?.latest),
-      capacityOnlyPowerLimits(20), restartAt,
+      capacityOnlyPowerLimits(20), restartAt, null,
     );
     const reserved = reservations.flatMap(({ energySegments }) => energySegments)
       .find(({ startMs }) => startMs === firstBooking);
@@ -1195,7 +1195,7 @@ describe('bounded smart-task planning turns', () => {
     const reservations = buildPriorityReservations(
       reports[0]!.diagnostic.evaluation,
       reservationTask(id, objective, home.devices[0], home.recorder.getActivePlansSnapshot().plansByDeviceId[id]?.latest),
-      capacityOnlyPowerLimits(20), readAt,
+      capacityOnlyPowerLimits(20), readAt, null,
     );
     const retained = reservations.flatMap(({ energySegments }) => energySegments)
       .find(({ startMs }) => startMs === firstBooking);
@@ -1417,7 +1417,7 @@ describe('bounded smart-task planning turns', () => {
       hour.plannedKWh > 0 && hour.startsAtMs <= duringBooking && duringBooking < hour.endsAtMs)).toBe(true);
     const serving = home.evaluate(duringBooking, SERVING_LANE);
     expect(lowerReport(serving)?.diagnostic.evaluation.planning.kind).toBe('awaiting_plan');
-    const decisions = applyDeferredObjectiveAdmission(serving.map(({ diagnostic: { evaluation } }) => evaluation));
+    const decisions = applyDeferredObjectiveAdmission(serving.map(({ diagnostic: { evaluation } }) => evaluation), []);
     expect(decisions.get(lowerId)).toEqual({ kind: 'waiting', budgetExempt: false });
     expect(decisions.get(lowerId)?.releaseIntent).toBeUndefined();
 
@@ -1553,7 +1553,7 @@ describe('device control during a queued replan', () => {
 
     const queued = home.evaluate(START_MS + 90_000, SERVING_LANE);
     const evaluations = queued.map(({ diagnostic: { evaluation } }) => evaluation);
-    const decisions = applyDeferredObjectiveAdmission(evaluations);
+    const decisions = applyDeferredObjectiveAdmission(evaluations, []);
     expect(decisions.get(lower.id)).toEqual({ kind: 'waiting', budgetExempt: false });
     expect(decisions.get(lower.id)?.releaseIntent).toBeUndefined();
 
@@ -1563,7 +1563,7 @@ describe('device control during a queued replan', () => {
         ...home.devices[1]!, stateOfCharge: { level: { kind: 'known', percent: 55, carId: null } },
       };
       const met = home.evaluate(START_MS + 91_000, SERVING_LANE);
-      expect(applyDeferredObjectiveAdmission(met.map(({ diagnostic: { evaluation } }) => evaluation)).get(lower.id))
+      expect(applyDeferredObjectiveAdmission(met.map(({ diagnostic: { evaluation } }) => evaluation), []).get(lower.id))
         .toMatchObject({ kind: 'hold_charge_target', hold: { kind: 'target_reached', targetPercent: 55 } });
     }
   });

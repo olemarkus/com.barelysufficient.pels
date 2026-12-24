@@ -31,6 +31,8 @@ import {
   everyReadingLive,
   noDeviceExclusion,
   noStallEvidence,
+  inertTaskDeliveryStore,
+  noMeteredDraw,
 } from '../helpers/deferredObjectiveWiringFixtures';
 import {
   fixtureControlPosture,
@@ -174,7 +176,7 @@ const createScenario = (
     },
   });
   const energyStore = createMemoryEnergyDeliveryStore();
-  let energyTracker = new EnergyTaskDeliveryTracker(energyStore, everyReadingLive);
+  let energyTracker = new EnergyTaskDeliveryTracker(energyStore, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
   const store = createActivePlanStore(openUserdataDatabase(IN_MEMORY_DATABASE));
   const createRecorder = () => new DeferredObjectiveActivePlanRecorder({ load: store.read, save: store.write });
   let turns = new TaskPlanningTurns();
@@ -235,7 +237,7 @@ const createScenario = (
       energyTracker.flushIfDirty();
       recorder = createRecorder();
       turns = new TaskPlanningTurns();
-      energyTracker = new EnergyTaskDeliveryTracker(energyStore, everyReadingLive);
+      energyTracker = new EnergyTaskDeliveryTracker(energyStore, everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     },
   };
 };

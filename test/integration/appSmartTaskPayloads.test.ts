@@ -23,7 +23,9 @@ import {
   type SmartTaskPayloadsContext,
 } from '../../setup/appSmartTaskPayloads';
 import { EnergyTaskDeliveryTracker, type EnergyDeliveryRun } from '../../lib/objectives/deferredObjectives/energyDelivery';
-import { createMemoryEnergyDeliveryStore, everyReadingLive } from '../helpers/deferredObjectiveWiringFixtures';
+import {
+  createMemoryEnergyDeliveryStore, everyReadingLive, inertTaskDeliveryStore, noMeteredDraw,
+} from '../helpers/deferredObjectiveWiringFixtures';
 
 // Read-only payload assembly over the two deferred-objective recorders. Only
 // the recorders (the layer's outward seam) are stubbed; the trajectory stitcher
@@ -143,7 +145,7 @@ const buildPayloads = (
     deferredObjectivePlanHistoryRecorder: options.wireHistoryRecorder === false ? undefined : historyRecorder,
     deferredObjectiveEnergyDelivery: new EnergyTaskDeliveryTracker(
       createMemoryEnergyDeliveryStore(options.energyRuns),
-      everyReadingLive,
+      everyReadingLive, noMeteredDraw, inertTaskDeliveryStore,
     ),
     getDeviceSurfaces: () => devices as never,
     deviceControlSettings: deviceControlSettingsFixture(),

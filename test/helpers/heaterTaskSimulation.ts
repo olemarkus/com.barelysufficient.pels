@@ -65,7 +65,7 @@ export const runHeaterTask = (scenario: {
     enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: TARGET_C, deadlineAtMs,
   } } });
   let turns = new TaskPlanningTurns();
-  let delivery = new TaskDeliveryTracker();
+  let delivery = new TaskDeliveryTracker(() => undefined);
   let recorder = new DeferredObjectiveActivePlanRecorder({ load: () => null, save: () => true });
   let currentPeriodNeedChecks = new CurrentPeriodNeedChecks();
   const cycles: HeaterCycle[] = [];
@@ -79,7 +79,7 @@ export const runHeaterTask = (scenario: {
       turns = new TaskPlanningTurns();
       currentPeriodNeedChecks = new CurrentPeriodNeedChecks();
       recorder = new DeferredObjectiveActivePlanRecorder({ load: () => savedPlans, save: () => true });
-      delivery = new TaskDeliveryTracker();
+      delivery = new TaskDeliveryTracker(() => undefined);
       delivery.restore(savedDelivery);
     }
     const temperatureC = TARGET_C - remainingKWh / KWH_PER_DEGREE;

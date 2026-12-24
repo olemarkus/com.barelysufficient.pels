@@ -75,16 +75,11 @@ export const EMPTY_POLICY_HORIZON: Extract<DeferredObjectivePolicyHorizonResult,
   reasonCode: null,
 };
 
-export const buildDeadlineAwarePolicyHorizon = (
-  params: DeferredObjectivePolicyHorizonInputs,
-): DeferredObjectivePolicyHorizonResult => (
-  params.deadlineAtMs <= params.nowMs ? EMPTY_POLICY_HORIZON : buildDeferredObjectivePolicyHorizon(params)
-);
-
 export const buildTaskAllocationPolicyHorizon = (
   inputs: DeferredObjectivePolicyHorizonInputs,
 ): Extract<DeferredObjectivePolicyHorizonResult, { reasonCode: null }> => {
-  const horizon = buildDeadlineAwarePolicyHorizon(inputs);
+  if (inputs.deadlineAtMs <= inputs.nowMs) return EMPTY_POLICY_HORIZON;
+  const horizon = buildDeferredObjectivePolicyHorizon(inputs);
   return horizon.reasonCode === null ? horizon : EMPTY_POLICY_HORIZON;
 };
 

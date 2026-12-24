@@ -73,7 +73,7 @@ export class TaskDeliveryTracker {
 
   private changed = false;
 
-  constructor(private readonly loadIfNeeded: () => void = () => undefined) {}
+  constructor(private readonly loadIfNeeded: () => void) {}
 
   hasObservedTask = (deviceId: string, objective: StoredObjectiveEntry): boolean => {
     this.loadIfNeeded();

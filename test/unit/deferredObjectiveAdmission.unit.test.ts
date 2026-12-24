@@ -185,7 +185,7 @@ describe('applyDeferredObjectiveAdmission', () => {
       deviceId: 'dev1',
       horizonPlan: buildHorizonPlan(),
     });
-    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []);
     expect(decisions.get('dev1')).toEqual({ kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false, deadlineFloorTargetC: 65 });
   });
 
@@ -218,7 +218,7 @@ describe('applyDeferredObjectiveAdmission', () => {
         currentHourClaim: 'released',
       }),
     });
-    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []);
     expect(decisions.get('dev1')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'cheaper_hours', deadlineFloorTargetC: 65 });
   });
 
@@ -315,7 +315,7 @@ describe('applyDeferredObjectiveAdmission', () => {
       deviceId: 'dev1',
       horizonPlan: buildHorizonPlan({ currentBucket: null, currentHourClaim: 'released' }),
     });
-    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []);
     expect(decisions.get('dev1')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'cheaper_hours', deadlineFloorTargetC: 65 });
   });
 
@@ -337,7 +337,7 @@ describe('applyDeferredObjectiveAdmission', () => {
       trajectory: { kind: 'resolved', status: 'cannot_meet' },
       horizonPlan: buildHorizonPlan(bookedEmptyHour),
     });
-    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []);
     // The deadline floor is what lets a thermostat heat if capacity turns out to be free.
     expect(decisions.get('dev1')).toEqual({
       kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false, deadlineFloorTargetC: 65,
@@ -394,7 +394,7 @@ describe('applyDeferredObjectiveAdmission', () => {
 
   it('holds a satisfied temperature task\'s device in an hour it did not book, at the task\'s setpoint', () => {
     const diagnostic = buildDiagnostic({ deviceId: 'dev1', ...satisfiedUnbooked });
-    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []);
     expect(decisions.get('dev1')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'task_done', deadlineFloorTargetC: 65 });
   });
 
@@ -402,7 +402,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     const diagnostic = buildDiagnostic({
       deviceId: 'dev1', ...satisfiedUnbooked, completion: acceptedThermalCompletion,
     });
-    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []);
     expect(decisions.get('dev1')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'task_done', deadlineFloorTargetC: 65 });
   });
 
@@ -465,7 +465,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     if (assessment.reasonCode !== null) throw new Error('Expected known temperature progress');
     const accepted = buildAllocatedTaskEvaluation('dev1', objective, assessment, buildHorizonPlan());
     expect(accepted.permissions).toEqual({ budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false });
-    const decisions = applyDeferredObjectiveAdmission([accepted]);
+    const decisions = applyDeferredObjectiveAdmission([accepted], []);
     expect(decisions.get('dev1')).toEqual({
       kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false, deadlineFloorTargetC: 65,
     });
@@ -486,7 +486,7 @@ describe('applyDeferredObjectiveAdmission', () => {
         trajectory,
         horizonPlan: undefined,
       });
-      const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
+      const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []);
       expect(decisions.get(`dev_${label}`)).toEqual({ kind: 'inactive', budgetExempt: false });
     }
   });
@@ -509,13 +509,13 @@ describe('applyDeferredObjectiveAdmission', () => {
         currentBucket: { bucketId: 'b0', sourceBucketId: 'b0', plannedUsefulEnergyKWh: 1, keepCharging: false, booked: true, expectedStepId: 'low' },
       }),
     });
-    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []);
     expect(decisions.get('dev1')).toEqual({ kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false, deadlineFloorTargetC: 65 });
   });
 
   it('returns inactive when the horizon plan is missing', () => {
     const diagnostic = buildDiagnostic({ deviceId: 'dev1', horizonPlan: undefined });
-    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []);
     expect(decisions.get('dev1')).toEqual({ kind: 'inactive', budgetExempt: false });
   });
 
@@ -523,7 +523,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     const decisions = applyDeferredObjectiveAdmission(([
       buildDiagnostic({ deviceId: 'dev_a', horizonPlan: buildHorizonPlan() }),
       buildDiagnostic({ deviceId: 'dev_b', trajectory: { kind: 'unavailable', reasonCode: 'objective_progress_stale' }, horizonPlan: undefined }),
-    ]).map((diagnostic) => diagnostic.evaluation));
+    ]).map((diagnostic) => diagnostic.evaluation), []);
     expect(decisions.size).toBe(2);
     expect(decisions.get('dev_a')?.kind).toBe('planned');
     expect(decisions.get('dev_b')?.kind).toBe('inactive');
@@ -531,7 +531,7 @@ describe('applyDeferredObjectiveAdmission', () => {
 
   it('marks the decision budget-exempt when exempt-from-budget is applied to the plan', () => {
     const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { budgetExempt: true }, horizonPlan: buildHorizonPlan() });
-    expect(applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation)).get('dev1'))
+    expect(applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation), []).get('dev1'))
       .toEqual({ kind: 'planned', budgetExempt: true, engageBoost: false, reservesStartupPower: false, deadlineFloorTargetC: 65 });
 
   });
@@ -551,7 +551,7 @@ describe('applyDeferredObjectiveAdmission', () => {
         currentHourClaim: 'released',
       }),
     });
-    const decisions = applyDeferredObjectiveAdmission(([idle]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([idle]).map((diagnostic) => diagnostic.evaluation), []);
     expect(decisions.get('dev1')).toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'cheaper_hours', deadlineFloorTargetC: 65 });
 
     const device = buildEvDevice({ id: 'dev1', controllable: true });
@@ -561,7 +561,7 @@ describe('applyDeferredObjectiveAdmission', () => {
 
   it('sets budgetExempt on the device input cap-agnostically when the decision is budget-exempt', () => {
     const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { budgetExempt: true }, horizonPlan: buildHorizonPlan() });
-    const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation), []);
     const capOnDevice = buildEvDevice({ id: 'dev1', controllable: true });
     const { admittedDevices: devices } = applyDeferredAdmissionToInput([capOnDevice], decisions);
     expect(devices[0]?.budgetExempt).toBe(true);
@@ -569,7 +569,7 @@ describe('applyDeferredObjectiveAdmission', () => {
 
   it('engages boost on a planned limit-lower-priority task, but not once it is satisfied', () => {
     const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { limitLowerPriority: true }, horizonPlan: buildHorizonPlan() });
-    expect(applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation)).get('dev1'))
+    expect(applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation), []).get('dev1'))
       .toEqual({ kind: 'planned', budgetExempt: false, engageBoost: true, reservesStartupPower: false, deadlineFloorTargetC: 65 });
 
     const satisfied = buildDiagnostic({
@@ -581,13 +581,13 @@ describe('applyDeferredObjectiveAdmission', () => {
         status: 'satisfied', currentBucket: null, plannedUsefulEnergyKWh: 0, currentHourClaim: 'released',
       }),
     });
-    expect(applyDeferredObjectiveAdmission(([satisfied]).map((diagnostic) => diagnostic.evaluation)).get('dev2'))
+    expect(applyDeferredObjectiveAdmission(([satisfied]).map((diagnostic) => diagnostic.evaluation), []).get('dev2'))
       .toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'task_done', deadlineFloorTargetC: 65 });
   });
 
   it('sets forceBoostActive on the device input for a planned limit-lower-priority task', () => {
     const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { limitLowerPriority: true }, horizonPlan: buildHorizonPlan() });
-    const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation), []);
     const device = buildEvDevice({ id: 'dev1', controllable: true });
     const { admittedDevices: devices } = applyDeferredAdmissionToInput([device], decisions);
     // Admission only requests the boost (kind-agnostic); the boost resolvers decide whether
@@ -597,7 +597,7 @@ describe('applyDeferredObjectiveAdmission', () => {
 
   it('sets reservesStartupPower (boost-free) on a planned pause-lower-priority task, not once satisfied', () => {
     const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { pauseLowerPriority: true }, horizonPlan: buildHorizonPlan() });
-    expect(applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation)).get('dev1'))
+    expect(applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation), []).get('dev1'))
       .toEqual({ kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: true, deadlineFloorTargetC: 65 });
 
     const satisfied = buildDiagnostic({
@@ -609,13 +609,13 @@ describe('applyDeferredObjectiveAdmission', () => {
         status: 'satisfied', currentBucket: null, plannedUsefulEnergyKWh: 0, currentHourClaim: 'released',
       }),
     });
-    expect(applyDeferredObjectiveAdmission(([satisfied]).map((diagnostic) => diagnostic.evaluation)).get('dev2'))
+    expect(applyDeferredObjectiveAdmission(([satisfied]).map((diagnostic) => diagnostic.evaluation), []).get('dev2'))
       .toEqual({ kind: 'idle', budgetExempt: false, holdCause: 'task_done', deadlineFloorTargetC: 65 });
   });
 
   it('sets reservesStartupPower on the device input WITHOUT forceBoostActive (pause is boost-free)', () => {
     const planned = buildDiagnostic({ deviceId: 'dev1', permissions: { pauseLowerPriority: true }, horizonPlan: buildHorizonPlan() });
-    const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation), []);
     const device = buildEvDevice({ id: 'dev1', controllable: true });
     const { admittedDevices: devices } = applyDeferredAdmissionToInput([device], decisions);
     expect(devices[0]?.reservesStartupPower).toBe(true);
@@ -626,7 +626,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     const planned = buildDiagnostic({
       deviceId: 'dev1', permissions: { limitLowerPriority: true, pauseLowerPriority: true }, horizonPlan: buildHorizonPlan(),
     });
-    const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation));
+    const decisions = applyDeferredObjectiveAdmission(([planned]).map((diagnostic) => diagnostic.evaluation), []);
     const device = buildEvDevice({ id: 'dev1', controllable: true });
     const { admittedDevices: devices } = applyDeferredAdmissionToInput([device], decisions);
     expect(devices[0]?.reservesStartupPower).toBe(true);
@@ -719,7 +719,7 @@ describe('planned admission temperature floor', () => {
       kWhPerUnitBanded: 1,
       horizonPlan: buildHorizonPlan({ kind: 'ev_soc', objectiveId: 'ev1:ev_soc' }),
     });
-    expect(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation)).get(diagnostic.deviceId)).not.toHaveProperty('deadlineFloorTargetC');
+    expect(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []).get(diagnostic.deviceId)).not.toHaveProperty('deadlineFloorTargetC');
   });
 
   it('keeps the task setpoint in an hour the task did not book', () => {
@@ -730,7 +730,7 @@ describe('planned admission temperature floor', () => {
         currentHourClaim: 'released',
       }),
     });
-    expect(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation)).get(diagnostic.deviceId)).toHaveProperty('deadlineFloorTargetC', 65);
+    expect(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []).get(diagnostic.deviceId)).toHaveProperty('deadlineFloorTargetC', 65);
   });
 
   it('keeps the task setpoint in a price-deferred hour', () => {
@@ -743,7 +743,7 @@ describe('planned admission temperature floor', () => {
       targetValue: 65,
       horizonPlan: buildHorizonPlan({ currentHourClaim: 'released' }),
     });
-    expect(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation)).get(diagnostic.deviceId)).toHaveProperty('deadlineFloorTargetC', 65);
+    expect(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []).get(diagnostic.deviceId)).toHaveProperty('deadlineFloorTargetC', 65);
   });
 });
 
@@ -751,7 +751,7 @@ describe('deferred hold decisions', () => {
   // Driven through the real admission: the hold causes cover the devices the task's
   // decision holds idle this hour, so the framing and the hold cannot disagree.
   const holdCauseFor = ({ evaluation }: DeferredObjectiveDiagnostic) => (
-    applyDeferredAdmissionToInput([], applyDeferredObjectiveAdmission([evaluation]))
+    applyDeferredAdmissionToInput([], applyDeferredObjectiveAdmission([evaluation], []))
       .decisionsByDeviceId.get(evaluation.deviceId)?.holdCause
   );
 
@@ -846,7 +846,7 @@ describe('a diagnostic with no trajectory', () => {
     for (const status of ['on_track', 'at_risk', 'cannot_meet', 'satisfied', 'invalid'] as const) {
       expect(resolvedTrajectoryStatus(diagnostic)).not.toBe(status);
     }
-    expect(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation)).get('heater1'))
+    expect(applyDeferredObjectiveAdmission(([diagnostic]).map((diagnostic) => diagnostic.evaluation), []).get('heater1'))
       .toEqual({ kind: 'inactive', budgetExempt: false });
   });
 });

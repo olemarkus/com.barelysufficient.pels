@@ -25,6 +25,7 @@ import {
 import { committedPriorityReservations, orderDeferredObjectives, withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import type { ScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';
+import { taskPlanningPowerLimits } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
 import { noDeliveredEnergy, noDeviceExclusion, noStallEvidence } from '../helpers/deferredObjectiveWiringFixtures';
 
 const HOUR_MS = 3_600_000;
@@ -271,7 +272,7 @@ describe('objective-owned battery task reservations', () => {
     const ordered = orderDeferredObjectives(roster(), new Map([[device.id, device]]),
       () => false, new TaskAllocationRoster(() => new Date(NOW)).read(NOW),
       active(), createFixturePriorityQuery([{ id: device.id, priority: 1 }]));
-    const signed = withTaskAllocationContexts(ordered, active(), 2, 'price-only-revision')[0];
+    const signed = withTaskAllocationContexts(ordered, active(), 2, 'price-only-revision', taskPlanningPowerLimits(limits, true))[0];
     if (!signed) throw new Error('Expected task context');
     const plans = active(plan({ allocationContext: signed.allocationContext }));
     const read = new ObjectiveTaskReservationSource({

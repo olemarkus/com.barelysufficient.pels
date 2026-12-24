@@ -11,6 +11,8 @@ import {
   noReservationSuppression,
   noDeviceExclusion,
   noStallEvidence,
+  inertTaskDeliveryStore,
+  noMeteredDraw,
 } from '../helpers/deferredObjectiveWiringFixtures';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
@@ -134,7 +136,7 @@ const buildDeps = (overrides: LifecycleFixture = {}): DeferredObjectiveLifecycle
     observeDeferredObjectivePlanHistory: () => undefined,
     observeDeferredObjectiveActivePlans: () => undefined,
     deferredObjectiveHoursRemainingBus: createDeferredObjectiveHoursRemainingBus(),
-    deferredObjectiveHoursRemainingTracker: createDeferredObjectiveHoursRemainingTracker(),
+    deferredObjectiveHoursRemainingTracker: createDeferredObjectiveHoursRemainingTracker({ load: () => undefined, save: () => {} }),
     ...deps,
   };
 };
@@ -198,7 +200,7 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
 
   it("counts an energy task's delivered energy before building the diagnostics that read it", () => {
     const deadlineAtMs = NOW_MS + 8 * HOUR_MS;
-    const energyDelivery = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive);
+    const energyDelivery = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore(), everyReadingLive, noMeteredDraw, inertTaskDeliveryStore);
     const observeDeferredObjectivePlanHistory = vi.fn();
     // A relay drawing 2 kW: an on/off device with a live power reading.
     const relay = {
@@ -460,7 +462,7 @@ describe('DeferredObjectiveLifecycleEmitter', () => {
     hoursRemainingBus.onCrossing((event) => crossings.push(event));
     // Real tracker with no persistence backend (in-memory latch), so the first
     // observation of a freshly-armed deadline counts as a crossing.
-    const hoursRemainingTracker = createDeferredObjectiveHoursRemainingTracker();
+    const hoursRemainingTracker = createDeferredObjectiveHoursRemainingTracker({ load: () => undefined, save: () => {} });
 
     const emitter = new DeferredObjectiveLifecycleEmitter(buildDeps({
       getDeferredObjectiveSettings: () => buildEvSettings(NOW_MS + 3 * HOUR_MS),
