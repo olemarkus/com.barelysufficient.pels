@@ -15,7 +15,13 @@ const setupDom = () => {
   refreshBtn.id = 'refresh-button';
   const setupCandidates = document.createElement('div');
   setupCandidates.id = 'device-setup-candidates';
-  root.append(deviceListEl, setupCandidates, cardListEl, emptyStateEl, refreshBtn);
+  const noHomeyDevicesEl = document.createElement('p');
+  noHomeyDevicesEl.id = 'no-homey-devices';
+  const missingDeviceCardEl = document.createElement('div');
+  missingDeviceCardEl.id = 'missing-device-card';
+  root.append(
+    deviceListEl, setupCandidates, cardListEl, emptyStateEl, noHomeyDevicesEl, missingDeviceCardEl, refreshBtn,
+  );
 };
 
 const buildDevice = (overrides: Partial<SettingsUiDeviceSnapshot> = {}): SettingsUiDeviceSnapshot => (withDescriptorIdentity<SettingsUiDeviceSnapshot>({ available: true, expectedPowerKw: 1, expectedPowerSource: 'default',
