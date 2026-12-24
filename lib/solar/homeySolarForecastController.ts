@@ -71,7 +71,7 @@ export class HomeySolarForecastController {
   private eligibilityGeneration = 0;
 
   constructor(
-    fetchForecastDay: (localDateKey: string) => Promise<SolarForecastDayRead>,
+    private readonly fetchForecastDay: (localDateKey: string) => Promise<SolarForecastDayRead>,
     getTimeZone: () => string,
     private readonly getNowMs: () => number,
     private readonly readSourceSetting: () => PvForecastSourceSetting,
@@ -104,6 +104,15 @@ export class HomeySolarForecastController {
   /** Register the refresh-completion hook (invoked only after the cache changed). */
   setOnRefreshed(callback: () => void): void {
     this.onRefreshed = callback;
+  }
+
+  /** Read an evening snapshot without changing the planning source or cache. */
+  async readForecastDayForDiagnostics(date: string): Promise<SolarForecastDayRead> {
+    if (this.stopped || !this.hasSolarProductionCandidate()) return { kind: 'unavailable' };
+    const generation = this.eligibilityGeneration;
+    const read = await this.fetchForecastDay(date);
+    return this.stopped || this.isEligibilityResponseObsolete(this.hasSolarProductionCandidate(), generation)
+      ? { kind: 'unavailable' } : read;
   }
 
   /**
