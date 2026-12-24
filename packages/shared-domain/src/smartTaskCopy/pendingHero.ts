@@ -198,7 +198,7 @@ export const awaitingHorizonCopy = (kindNoun: SmartTaskPlanNoun): DeadlinePendin
     const body = isFlow
       ? `PELS needs prices through the deadline before it can build a ${kindNoun}. `
         + 'In flow price mode, prices arrive only when a Flow calls the '
-        + '“Set external prices (tomorrow)” action. Check the Flow that publishes prices '
+        + '“Set tomorrow’s external prices” action. Check the Flow that publishes prices '
         + 'if this message stays up after tomorrow’s prices should have arrived.'
       : `PELS will build a ${kindNoun} as soon as prices through the deadline are available.`;
     return {

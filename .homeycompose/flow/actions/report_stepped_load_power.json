@@ -1,6 +1,6 @@
 {
   "title": {
-    "en": "Report stepped load"
+    "en": "Report stepped load by power"
   },
   "titleFormatted": {
     "en": "Report stepped load for [[device]] matching [[power_w]]"

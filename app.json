@@ -2395,7 +2395,7 @@
       },
       {
         "title": {
-          "en": "Report stepped load"
+          "en": "Report stepped load by step"
         },
         "titleFormatted": {
           "en": "Report stepped load for [[device]] as [[step]]"
@@ -2429,7 +2429,7 @@
       },
       {
         "title": {
-          "en": "Report stepped load"
+          "en": "Report stepped load by power"
         },
         "titleFormatted": {
           "en": "Report stepped load for [[device]] matching [[power_w]]"
@@ -2910,7 +2910,7 @@
       },
       {
         "title": {
-          "en": "Set external prices (today)"
+          "en": "Set today's external prices"
         },
         "titleFormatted": {
           "en": "Set external prices for today from [[prices_json]]"
@@ -2934,7 +2934,7 @@
       },
       {
         "title": {
-          "en": "Set external prices (tomorrow)"
+          "en": "Set tomorrow's external prices"
         },
         "titleFormatted": {
           "en": "Set external prices for tomorrow from [[prices_json]]"

@@ -97,10 +97,10 @@ The device-aware available-power condition includes built-in hysteresis after re
 | **Set price adjustment for device** | Saves a device's **Cheap-hour boost** or **Expensive-hour reduction** (0 to 20 °C), the same settings as its **Price response** section. Use `0` to stop that adjustment. The device needs **Price-based control** turned on, and the adjustment applies only while **Respond to prices** is on under **Price-aware devices**. Not applied while the device is set to **Keep the new temperature** or **Save as current mode target**. |
 | **Set what happens when a device's temperature changes outside PELS** | Sets the device's **When the temperature changes outside PELS** choice: **Return to mode target**, **Keep the new temperature**, **Save as current mode target**, or **Keep until the next change**. **Keep the new temperature** stops all PELS temperature writes, including power limiting by temperature. **Save as current mode target** stops price and solar adjustments. Power limiting still applies. **Keep until the next change** holds an outside temperature change until an applicable price-level or mode change. The hold pauses Smart task control, and power limiting still applies. During an active Smart task, choose **Return to mode target** or **Keep until the next change**. |
 | **Set expected power for device** | A legacy card: existing Flows can still set the expected draw in watts, and the device page shows it under **Power** as **A Flow sets its expected power to**, with the figure. For new setups, give the device a power reading instead: a power meter, a metering socket, or **Energy used when on** in its Homey settings. Stepped loads use the planning power configured for each step. |
-| **Set external prices (today)** | Stores today's hourly prices from a Flow tag payload. |
-| **Set external prices (tomorrow)** | Stores tomorrow's hourly prices from a Flow tag payload. |
-| **Report stepped load** as **step** | Reports the selected stepped-load level directly, usually after a vendor-specific action card. |
-| **Report stepped load** matching **power** | Reports a power value and lets PELS match it to the configured stepped-load planning power. Accepts values such as `1750` or `1750 W`. |
+| **Set today's external prices** | Stores today's hourly prices from a Flow tag payload. |
+| **Set tomorrow's external prices** | Stores tomorrow's hourly prices from a Flow tag payload. |
+| **Report stepped load by step** | Reports the selected stepped-load level directly, usually after a vendor-specific action card. |
+| **Report stepped load by power** | Reports a power value and lets PELS match it to the configured stepped-load planning power. Accepts values such as `1750` or `1750 W`. |
 | **Report battery level for charger** | Supplies battery percentage from a Flow when the charger’s **Car** selection is empty. Used by charge boost and charging Smart tasks. |
 | **Report car charge limit for charger** | Supplies the connected car’s charge limit for the current session when the charger’s **Car** selection is empty. A charging Smart task plans to that limit when it is below the requested target. Send it after plugging in, when it changes, and after PELS restarts. |
 | **Set EV charging phase** | Tells PELS the charger or car is now in **EV 1-phase** or **EV 3-phase** mode so power calculations match reality. Use it after the phase has already switched — this card does not switch the charger hardware. |
@@ -216,8 +216,8 @@ See [Book Cheap Hours With Flows](/how-to-book-cheap-hours-with-flows).
 
 Check **Settings > Electricity prices** first. If your tariff is available from a built-in source, select it there. To supply prices from another provider by Flow:
 
-1. Send the full-day JSON for today to **Set external prices (today)**.
-2. Send tomorrow's full-day JSON to **Set external prices (tomorrow)**.
+1. Send the full-day JSON for today to **Set today's external prices**.
+2. Send tomorrow's full-day JSON to **Set tomorrow's external prices**.
 3. Let PELS use whichever price window is currently available.
 
 ## Units To Keep Straight

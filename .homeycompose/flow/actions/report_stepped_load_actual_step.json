@@ -1,6 +1,6 @@
 {
   "title": {
-    "en": "Report stepped load"
+    "en": "Report stepped load by step"
   },
   "titleFormatted": {
     "en": "Report stepped load for [[device]] as [[step]]"
