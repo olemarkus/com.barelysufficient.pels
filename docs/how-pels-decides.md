@@ -28,8 +28,9 @@ Every time your whole-home power reading changes, PELS runs the same short loop:
    it controls — gently, with short cool-downs so nothing flaps on and off.
 
 Without a whole-home meter, PELS runs the same loop when prices change and as
-Smart task deadlines approach. It plans devices on prices alone, without power
-limits.
+Smart task deadlines approach. It plans devices on prices and, with solar
+panels, on the [estimated solar surplus](/solar#solar-without-a-whole-home-meter),
+without power limits.
 
 The next reading starts the loop again, so PELS keeps adapting to what actually
 happened.
