@@ -23,6 +23,7 @@ export class SnapshotRefreshState {
   private emptySnapshotGrace: EmptySnapshotGrace | null = null;
   private lastRefreshMetricsKey: string | null = null;
   private warm = false;
+  private inventoryAnswered = false;
   private lastUnknownZoneRefreshAtMs = Number.NEGATIVE_INFINITY;
   private lastZoneTreeFetchAtMs = Number.NEGATIVE_INFINITY;
 
@@ -48,8 +49,14 @@ export class SnapshotRefreshState {
     return this.warm;
   }
 
-  markWarm(warm: boolean): void {
-    this.warm = warm;
+  /** Whether a full device read was ever committed, an empty one included. */
+  hasInventoryAnswer(): boolean {
+    return this.inventoryAnswered;
+  }
+
+  recordFullRead(listedDevices: boolean): void {
+    this.warm = listedDevices;
+    this.inventoryAnswered = true;
   }
 
   getZoneTree(): ZoneTree | null {

@@ -657,6 +657,34 @@ describe('hasWarmSnapshot — proof that the SDK listed devices', () => {
     expect(transport.hasWarmSnapshot()).toBe(true);
   });
 
+  it('answers the settings UI once Homey listed no devices, and not before a read succeeds', async () => {
+    vi.spyOn(homeyApi, 'getEnergyLiveReport').mockResolvedValue(null);
+    const rawDevices = vi.fn().mockRejectedValue(new Error('device read failed'));
+    stubInventory(rawDevices);
+    const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {});
+    vi.useFakeTimers();
+    try {
+      const failed = transport.refreshSnapshot({ meterDeviceIds: [] }).catch(() => undefined);
+      await vi.runAllTimersAsync();
+      await failed;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(rawDevices).toHaveBeenCalled();
+    expect(transport.hasInventoryAnswer()).toBe(false);
+    expect(transport.readChargerPhasePresets()).toEqual({ state: 'unavailable' });
+    expect(transport.readCarAssociationCandidates()).toEqual({ state: 'unavailable' });
+
+    rawDevices.mockResolvedValue([]);
+    await transport.refreshSnapshot({ meterDeviceIds: [] });
+    expect(transport.hasInventoryAnswer()).toBe(true);
+    expect(transport.readInverterControlOptions()).toEqual([]);
+    expect(transport.readChargerPhasePresets()).toEqual({ state: 'resolved', presets: {} });
+    expect(transport.readCarAssociationCandidates()).toEqual({ state: 'resolved', cars: [] });
+    // An empty list still proves nothing to the silent-meter escalation.
+    expect(transport.hasWarmSnapshot()).toBe(false);
+  });
+
   it('keeps no Homey Energy reading for a relay whose settings now describe no draw', async () => {
     vi.spyOn(homeyApi, 'getEnergyLiveReport').mockResolvedValue({
       items: [{ type: 'device', id: 'relay-1', values: { W: 2000 } }],
