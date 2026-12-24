@@ -1,10 +1,10 @@
 {
   "type": "boolean",
   "title": {
-    "en": "Following this month’s peak"
+    "en": "Target set by this month’s peak"
   },
   "desc": {
-    "en": "Whether this month’s peak sets the current target."
+    "en": "Whether this month’s peak sets the peak demand target right now. Empty while Follow this month’s peak is off."
   },
   "getable": true,
   "setable": false,
@@ -12,9 +12,9 @@
   "insights": true,
   "icon": "/assets/capabilities/pels_hourly_limit_kw.svg",
   "insightsTitleTrue": {
-    "en": "Following this month’s peak · Yes"
+    "en": "Target set by this month’s peak · Yes"
   },
   "insightsTitleFalse": {
-    "en": "Following this month’s peak · No"
+    "en": "Target set by this month’s peak · No"
   }
 }

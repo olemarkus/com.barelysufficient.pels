@@ -1,10 +1,10 @@
 {
   "type": "number",
   "title": {
-    "en": "Monthly peak 2 · hourly average"
+    "en": "Daily peak 2 · hourly average"
   },
   "desc": {
-    "en": "Ranked daily peak this month. The current hour contributes its recorded minimum so far."
+    "en": "One of this month’s three highest hourly averages, each on a different day. The current hour counts with its usage so far."
   },
   "getable": true,
   "setable": false,
