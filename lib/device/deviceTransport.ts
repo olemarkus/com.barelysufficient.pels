@@ -509,6 +509,12 @@ export class DeviceTransport {
      */
     hasWarmSnapshot(): boolean { return this.refreshState.isWarm(); }
 
+    /**
+     * Whether Homey has answered a full device read, also with no devices, so the
+     * settings UI can show an empty home. Only `hasWarmSnapshot` proves removal.
+     */
+    hasInventoryAnswer(): boolean { return this.refreshState.hasInventoryAnswer(); }
+
     getBinaryCommandConfirmationSnapshot() {
         return buildBinaryCommandConfirmationSnapshot(this.snapshotStore.getSnapshot());
     }
@@ -537,18 +543,16 @@ export class DeviceTransport {
         return this.hasWarmSnapshot() && this.snapshotStore.getDeviceMembership(deviceId) === 'removed';
     }
     /**
-     * Reported charger wiring after the first trusted full device read, over the
+     * Reported charger wiring after the first answered full device read, over the
      * same raw list the picker parses, so unmanaged chargers count.
      */
     readChargerPhasePresets() {
-        return resolveChargerPhasePresetsRead(this.hasWarmSnapshot(), this.snapshotStore.getLatestRawDevices());
+        return resolveChargerPhasePresetsRead(this.hasInventoryAnswer(), this.snapshotStore.getLatestRawDevices());
     }
-    /** Association-capable cars from the last trusted full read; never starts another SDK fetch. */
+    /** Association-capable cars from the last answered full read; never starts another SDK fetch. */
     readCarAssociationCandidates() {
         return resolveCarAssociationCandidatesRead(
-            this.hasWarmSnapshot(),
-            this.snapshotStore.getLatestRawDevices(),
-            this.observationProducers.evCarLink,
+            this.hasInventoryAnswer(), this.snapshotStore.getLatestRawDevices(), this.observationProducers.evCarLink,
         );
     }
     /**
