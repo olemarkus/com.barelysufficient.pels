@@ -254,8 +254,8 @@ export type DeferredObjectiveActivePlanRevisionV1 = {
   // `DeferredObjectiveActivePlanFloorShortfallCause` doc above for the mapping
   // table and the squeeze-case rationale. Persisting it lets the hero copy
   // resolver route a `cannot_meet` / `at_risk` plan whose cause is `budget` to
-  // the `Open Budget` recourse even when `dailyBudgetExhaustedBucketCount`
-  // stays at zero (the per-bucket background squeeze case). Optional because
+  // the `Open Budget` recourse even when no bucket's budget is exhausted
+  // (the per-bucket background squeeze case). Optional because
   // the recorder suppresses the `none` case for byte-stability, so on a current
   // build ABSENT MEANS "no shortfall" — an ordinary shape, not a legacy one.
   // Consumers must not read absence as "unknown".

@@ -85,7 +85,7 @@ describe('PlanHistoryCard', () => {
       energyNeededKWh: 10,
       planStatus: 'cannot_meet' as const,
       revisedAtMs: start,
-      dailyBudgetExhaustedBucketCount: 3,
+      floorShortfallCause: 'budget' as const,
     };
     const entry: ResolvedDeferredObjectivePlanHistoryEntry = {
       ...buildEntry({

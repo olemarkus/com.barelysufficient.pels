@@ -176,7 +176,6 @@ export const buildFinalizedAttributionEvent = (
     planningSpeedKw: attribution.planningSpeedKw,
     rateConfidence: attribution.rateConfidence,
     acceptedSamples: attribution.acceptedSamples,
-    dailyBudgetExhaustedBucketCount: attribution.dailyBudgetExhaustedBucketCount,
     contributingCauses: attribution.contributors,
   };
 };

@@ -475,10 +475,9 @@ describe('buildSmartTasksWidgetPayload', () => {
   });
 
   test('honors a non-budget floorShortfallCause over run-up bucket noise', () => {
-    // Regression for the Codex producer-precedence finding: a non-budget
-    // producer cause must win even when dailyBudgetExhaustedBucketCount > 0
-    // (the run-up merely brushed the cap). Must read as device-driven, not
-    // budget-driven.
+    // Regression for the producer-precedence finding: a non-budget producer
+    // cause must win even when the run-up merely brushed the cap. Must read as
+    // device-driven, not budget-driven.
     const payload = buildSmartTasksWidgetPayload(buildInput({
       dev: buildPlan({
         deviceId: 'dev',
@@ -1010,8 +1009,8 @@ describe('buildSmartTasksWidgetPayload — recently ended section', () => {
             planStatus: 'cannot_meet',
             revisedAtMs: NOW - 4 * HOUR,
             kwhPerUnitMean: 0.5,
-            // A legacy budget counter does not establish a recorded delivery cause.
-            dailyBudgetExhaustedBucketCount: 4,
+            // A budget shortfall in the plan does not establish a recorded delivery cause.
+            floorShortfallCause: 'budget',
             },
         })],
       }),

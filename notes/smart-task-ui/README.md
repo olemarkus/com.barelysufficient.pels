@@ -91,8 +91,7 @@ already captured:
   `deviceKwh`; `Σ priceValue × deviceKwh` is one number, derivable on
   both live and history surfaces today.
 - **Postmortem for Missed** — the diagnostic stream carries
-  `cannotMeetDailyBudgetExhausted`, `dailyBudgetExhaustedBucketCount`,
-  shortfall, `objective_invalid_session`, abandoned-by-user. The
+  `cannotMeetDailyBudgetExhausted`, shortfall, `objective_invalid_session`, abandoned-by-user. The
   postmortem sentence can be composed from these without a contract
   change. (`deliveredKWh` and `totalCost` have since shipped on the
   entry; see below.)

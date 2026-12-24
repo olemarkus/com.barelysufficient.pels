@@ -15,7 +15,6 @@ export type DeferredPlanHistoryMissAttribution = {
   planningSpeedKw: number | null;
   rateConfidence: 'low' | 'medium' | 'high' | null;
   acceptedSamples: number | null;
-  dailyBudgetExhaustedBucketCount: number;
 };
 type AttributionEntry = Pick<ResolvedDeferredObjectivePlanHistoryEntry,
   'outcome' | 'deliveryExplanation' | 'deliveredKWh' | 'finalPlan' | 'originalPlan' | 'hourStartBookings'>;
@@ -43,7 +42,6 @@ export const resolveDeferredPlanHistoryMissAttribution = (
     planningSpeedKw: snapshot?.planningSpeedKw ?? null,
     rateConfidence: snapshot?.rateConfidence ?? null,
     acceptedSamples: snapshot?.acceptedSamples ?? null,
-    dailyBudgetExhaustedBucketCount: snapshot?.dailyBudgetExhaustedBucketCount ?? 0,
   };
 };
 

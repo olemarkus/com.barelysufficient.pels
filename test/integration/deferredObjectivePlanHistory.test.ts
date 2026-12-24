@@ -142,7 +142,6 @@ const makeDiag = (
     rateConfidence: 'high' as const,
     kwhPerUnitSource: 'learned' as const,
     horizonBucketCount: 6,
-    dailyBudgetExhaustedBucketCount: 0,
     currentDrawKw: null,
     horizonPlan: makeHorizon(),
     ...overrides,
@@ -2439,12 +2438,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       latestHourStarts: number[];
       originalHourStarts?: number[];
       kwhPerUnit?: number | null;
-      // Mirrors `DeferredObjectiveActivePlanRevisionV1.dailyBudgetExhaustedBucketCount`
-      // — applied to the latest revision so v2.7.2 PR 3 can assert the
-      // snapshot capture path. Original revision keeps the field absent
-      // (matches the typical timeline: budget collapse appears mid-run).
-      // Mirrors `DeferredObjectiveActivePlanRevisionV1.floorShortfallCause` —
-      // the signal that REPLACED the retired count above.
+      // Mirrors `DeferredObjectiveActivePlanRevisionV1.floorShortfallCause`.
       latestFloorShortfallCause?: 'budget' | 'step_power' | 'estimate' | 'time_capacity' | 'none';
       latestPlanStatus?: 'at_risk' | 'cannot_meet' | 'invalid' | 'on_track' | 'satisfied';
     }) => ({

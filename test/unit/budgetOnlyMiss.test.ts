@@ -26,7 +26,7 @@ const missed = (
   },
   deadlineAtMs: DEADLINE_MS,
   finalizedAtMs: DEADLINE_MS,
-  finalPlan: plan({ dailyBudgetExhaustedBucketCount: 3 }),
+  finalPlan: plan({ floorShortfallCause: 'budget' }),
   originalPlan: null,
   initialEnergyExpectedKWh: 10,
   deliveredKWh: 8,
@@ -49,13 +49,12 @@ describe('isBudgetOnlyMiss', () => {
   it('uses recorded budget evidence even when the final plan projected no budget shortfall', () => {
     expect(isBudgetOnlyMiss(missed({
       finalPlan: plan({ floorShortfallCause: 'time_capacity' }),
-      originalPlan: plan({ dailyBudgetExhaustedBucketCount: 5 }),
+      originalPlan: plan({ floorShortfallCause: 'budget' }),
     }))).toBe(true);
   });
 
   it('does not turn legacy budget-shaped snapshots into proved damage', () => {
     for (const finalPlan of [
-      plan({ dailyBudgetExhaustedBucketCount: 3 }),
       plan({ floorShortfallCause: 'budget' }),
       null,
     ]) {

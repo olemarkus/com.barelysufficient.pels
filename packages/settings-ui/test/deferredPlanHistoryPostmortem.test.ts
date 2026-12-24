@@ -280,7 +280,7 @@ describe('formatPlanHistoryPostmortem', () => {
     it('retains factual timing for legacy budget-shaped snapshots without claiming a budget cause', () => {
       const entry = buildEntry({
         outcome: 'missed', finalProgressC: 38,
-        finalPlan: buildSnapshot({ planStatus: 'cannot_meet', dailyBudgetExhaustedBucketCount: 4 }),
+        finalPlan: buildSnapshot({ planStatus: 'cannot_meet', floorShortfallCause: 'budget' as const }),
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('missed-by-shortfall');
@@ -292,7 +292,7 @@ describe('formatPlanHistoryPostmortem', () => {
       const entry: ResolvedDeferredObjectivePlanHistoryEntry = {
         ...buildEntry({
           outcome: 'missed', finalProgressC: 38,
-          finalPlan: buildSnapshot({ planStatus: 'cannot_meet', dailyBudgetExhaustedBucketCount: 4 }),
+          finalPlan: buildSnapshot({ planStatus: 'cannot_meet', floorShortfallCause: 'budget' as const }),
         }),
         deliveryExplanation: {
           kind: 'recorded', primary: { kind: 'blocked', cause: 'device_not_accepting' },
@@ -311,7 +311,7 @@ describe('formatPlanHistoryPostmortem', () => {
         targetTemperatureC: 65,
         finalPlan: buildSnapshot({
           planStatus: 'cannot_meet',
-          // No `dailyBudgetExhaustedBucketCount` → not the budget branch.
+          // No recorded budget blocker → not the budget branch.
         }),
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
@@ -423,7 +423,7 @@ describe('formatPlanHistoryMissedReason (recorded delivery explanation)', () => 
   const legacyCopy = 'Delivery blockers were not recorded for this earlier task.';
 
   it.each([
-    { planStatus: 'cannot_meet' as const, dailyBudgetExhaustedBucketCount: 3 },
+    { planStatus: 'cannot_meet' as const, floorShortfallCause: 'budget' as const },
     { planStatus: 'cannot_meet' as const, floorShortfallCause: 'time_capacity' as const },
     { planStatus: 'cannot_meet' as const, rateConfidence: 'low' as const, acceptedSamples: 3 },
   ])('does not turn an older plan snapshot into delivery evidence: %j', (snapshot) => {
@@ -450,7 +450,7 @@ describe('formatPlanHistoryMissedReason (recorded delivery explanation)', () => 
   ] as const)('names the recorded %s cause regardless of plan snapshot or energy ratio', (cause, copy) => {
     const entry = withRecordedCause(buildEntry({
       outcome: 'missed', deliveredKWh: 0.9, initialEnergyExpectedKWh: 2,
-      finalPlan: buildSnapshot({ planStatus: 'cannot_meet', rateConfidence: 'low', dailyBudgetExhaustedBucketCount: 3 }),
+      finalPlan: buildSnapshot({ planStatus: 'cannot_meet', rateConfidence: 'low', floorShortfallCause: 'budget' as const }),
     }), cause);
     expect(formatPlanHistoryMissedReason(entry)).toBe(copy);
   });
@@ -458,7 +458,7 @@ describe('formatPlanHistoryMissedReason (recorded delivery explanation)', () => 
   it('keeps the final device blocker primary and names the longest earlier restriction', () => {
     const entry = withRecordedCause(buildEntry({
       outcome: 'missed', deliveredKWh: 2.5,
-      finalPlan: buildSnapshot({ planStatus: 'cannot_meet', dailyBudgetExhaustedBucketCount: 2 }),
+      finalPlan: buildSnapshot({ planStatus: 'cannot_meet', floorShortfallCause: 'budget' as const }),
     }), 'device_not_accepting', ['budget_limited', 'capacity_limited']);
     expect(formatPlanHistoryMissedReason(entry)).toBe(
       'The device stopped taking power before reaching the target.'

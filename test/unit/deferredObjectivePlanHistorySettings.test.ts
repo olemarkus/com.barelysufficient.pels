@@ -355,13 +355,11 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
     expect(result.entries).toHaveLength(0);
   });
 
-  // v2.7.2 PR 3 added `dailyBudgetExhaustedBucketCount` on the snapshot so
-  // the history-detail postmortem can branch on budget exhaustion. The
-  // validator accepts the field on read, drops it on negative values, and
-  // accepts zero (the recorder writes positive counts only — but legacy
-  // tools that round-trip persisted history might write zero, so the
-  // validator stays lenient).
-  it('accepts a revision snapshot with dailyBudgetExhaustedBucketCount present', () => {
+  // `dailyBudgetExhaustedBucketCount` is retired: nothing writes or reads it,
+  // but history an older build persisted still carries it. The validator
+  // accepts the field on read, drops it on negative values, and accepts zero
+  // (tools that round-trip persisted history might write zero).
+  it('loads a revision snapshot still carrying the retired dailyBudgetExhaustedBucketCount', () => {
     const snapshot = {
       hours: [{ startsAtMs: 0, endsAtMs: (0) + HOUR_MS, plannedKWh: 1.5 }],
       energyNeededKWh: 1.5,
@@ -374,7 +372,6 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       entries: [{ ...v3Entry, id: 'budget-1', originalPlan: snapshot, finalPlan: snapshot }],
     });
     expect(result.entries).toHaveLength(1);
-    expect(result.entries[0]!.finalPlan?.dailyBudgetExhaustedBucketCount).toBe(3);
   });
 
   it('accepts a revision snapshot carrying a valid floorShortfallCause', () => {

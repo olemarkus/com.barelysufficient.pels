@@ -84,8 +84,7 @@ const PROFILE_CONTROLLED_SHARE = 0.42;
 // What the clamped cumulative then does to those two hours:
 //   hour 22 → min(62.5, 60) = 60 → slice 2.0 kWh, minus 3.9 background → 0
 //   hour 23 → min(67.0, 60) = 60 → slice 0.0 kWh                      → 0
-// One squeezed, one plateaued — which is why `dailyBudgetExhaustedBucketCount`
-// counts a single bucket while two are blank.
+// One squeezed, one plateaued.
 const seededPlannedKWh = (): number[] => [
   ...Array.from({ length: 20 }, () => 2.8),
   1, 1,
@@ -324,12 +323,6 @@ describe('smart task on an overspent soft-budget day (SDK-boundary e2e)', () => 
     // (3) The soft budget is what bound this plan — not capacity, not time, not
     // price. True both before and after the tail hours are booked: 10 kWh of
     // demand still outruns the shares on offer.
-    //
-    // Deliberately NOT asserted: `dailyBudgetExhaustedBucketCount`. Today it
-    // reads 1 while TWO hours are blank (hour 22 keeps a positive but
-    // background-swamped clamped slice; only hour 23 is a pure plateau), and it
-    // drops to 0 once the slice stops being read off the clamped curve. It is a
-    // symptom of the defect rather than a property worth pinning.
     expect(plan?.reasonCode).toBe('limited_by_daily_budget');
 
     // (4) Every hour between now and the deadline is booked.

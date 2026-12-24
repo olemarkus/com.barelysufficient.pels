@@ -1278,8 +1278,8 @@ export const DeadlinePlanHistoryDetail = ({ entry, timeZone }: Props) => {
     returnContext: `Showing household usage for ${usageDateLabel}.`,
   };
   // Producer-resolved hero payload. The view layer never branches on outcome
-  // / planStatus / `dailyBudgetExhaustedBucketCount` — all of that resolution
-  // lives in `buildHistoryDetailHero`.
+  // / planStatus / `floorShortfallCause` — all of that resolution lives in
+  // `buildHistoryDetailHero`.
   const hero = buildHistoryDetailHero({
     entry,
     timeZone,
