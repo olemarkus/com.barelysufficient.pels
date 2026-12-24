@@ -433,6 +433,22 @@ describe('classifyIdleState — capped_idle', () => {
     expect(result.temperatureGapC).toBe(7);
   });
 
+  it.each(['start', 'stop'] as const)('keeps a single %s distinct from power cycling', (transition) => {
+    const state: IdleDetectorState = new Map();
+    const t0 = 1_000_000;
+    const sample = (elapsed: number, currentDrawKw: number) => classifyIdleState(baseInput({
+      now: t0 + elapsed,
+      currentDrawKw,
+      currentTemperature: 50 + elapsed / CAPPED_IDLE_MIN_WINDOW_MS,
+      targetTemperature: 65,
+    }), state);
+    sample(0, transition === 'start' ? 0 : 1.2);
+    sample(60_000, 1.2);
+    sample(CAPPED_IDLE_MIN_WINDOW_MS - 60_000, 1.2);
+    const result = sample(CAPPED_IDLE_MIN_WINDOW_MS, transition === 'stop' ? 0 : 1.2);
+    expect(result.classification).toBe('active');
+  });
+
   it('does NOT classify as capped_idle when power is monotonically low (unresponsive shape)', () => {
     // No on-cycles at all → cycling check fails → falls back through to
     // the existing eligibility / unresponsive path. Temperature 55 °C
