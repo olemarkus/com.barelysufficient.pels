@@ -1,5 +1,5 @@
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
-import { ACTIVATION_BACKOFF_MAX_LEVEL } from '../plan/admission';
+import { ACTIVATION_BACKOFF_MAX_LEVEL } from '../ports/deviceDiagnosticsRecorder';
 
 export const clampPenaltyLevel = (value: unknown): number => {
   if (!isFiniteNumber(value)) return 0;

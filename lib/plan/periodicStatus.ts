@@ -5,9 +5,9 @@ import type {
 import type { HeldPowerLimitSettings } from '../power/heldCapacityLimit';
 import { resolveUsableCapacityKw } from '../power/capacityModel';
 import { resolveLastTotalPowerKw } from '../power/lastTotalPower';
-import { resolveShortfallThresholdKw } from '../plan/planBudget';
+import { resolveShortfallThresholdKw } from './planBudget';
 import type { PowerTrackerState } from '../power/tracker';
-import { getCurrentHourContext } from '../plan/planHourContext';
+import { getCurrentHourContext } from './planHourContext';
 import { gridImportCeilingTargetKw } from '../../packages/shared-domain/src/settings/powerLimits';
 import { MAIN_HOME_ID, type HomeId } from '../utils/settingsKeys';
 

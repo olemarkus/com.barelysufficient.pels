@@ -5,7 +5,6 @@
 
 export {
   ACTIVATION_BACKOFF_CLEAR_WINDOW_MS,
-  ACTIVATION_BACKOFF_MAX_LEVEL,
   applyActivationPenalty,
   closeActivationAttemptForDevice,
   closeActivationAttemptForShed,

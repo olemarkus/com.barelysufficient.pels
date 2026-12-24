@@ -19,6 +19,9 @@
 //   - lib/ports/** imports nothing under lib/ except lib/ports, lib/planContract,
 //     lib/utils and lib/logging. Ports are the leaf contracts peers share; an
 //     upward edge from a port would make every importer depend on that peer.
+//   - lib/diagnostics/** imports from lib/plan/** only the plan output it reports
+//     on: planTypes and the planTemperatureDevice guard that narrows it.
+//     Diagnostics reads a finished plan; it never calls planner rules.
 //   - widgets/** imports nothing from setup/. The widget api handlers run
 //     app-side and reach domain modules directly; setup only wires.
 // Flipping tsPreCompilationDeps to true was deliberately rejected (it surfaces
@@ -59,9 +62,9 @@ const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 const scopeArgs = new Map();
 for (const arg of process.argv.slice(2)) {
-  const match = /^--(plan|ports|widgets)=(.+)$/.exec(arg);
+  const match = /^--(plan|ports|widgets|diagnostics)=(.+)$/.exec(arg);
   if (match === null) {
-    process.stderr.write(`Unknown argument '${arg}'. Use --plan=DIR, --ports=DIR or --widgets=DIR.\n`);
+    process.stderr.write(`Unknown argument '${arg}'. Use --plan=DIR, --ports=DIR, --widgets=DIR or --diagnostics=DIR.\n`);
     process.exit(2);
   }
   scopeArgs.set(match[1], path.resolve(match[2]));
@@ -72,6 +75,7 @@ const scopeDir = (name, defaultDir) => (scanAll ? defaultDir : scopeArgs.get(nam
 const planDir = scopeDir('plan', path.join(rootDir, 'lib', 'plan'));
 const portsDir = scopeDir('ports', path.join(rootDir, 'lib', 'ports'));
 const widgetsDir = scopeDir('widgets', path.join(rootDir, 'widgets'));
+const diagnosticsDir = scopeDir('diagnostics', path.join(rootDir, 'lib', 'diagnostics'));
 
 const libDir = path.join(rootDir, 'lib');
 const setupDir = path.join(rootDir, 'setup');
@@ -81,6 +85,10 @@ const forbiddenPeerDirs = ['objectives', 'executor', 'diagnostics', 'device']
 // The producer seams `no-plan-to-device` in .dependency-cruiser.cjs allows.
 const allowedPlanDeviceTargets = ['deviceActionProjection', 'deviceResidualKw']
   .map((name) => path.join(libDir, 'device', name));
+// The plan output diagnostics reports on, and the guard that narrows it.
+const realPlanDir = path.join(libDir, 'plan');
+const allowedDiagnosticsPlanTargets = ['planTypes', 'planTemperatureDevice']
+  .map((name) => path.join(realPlanDir, name));
 const allowedPortTargetDirs = ['ports', 'planContract', 'utils', 'logging']
   .map((dir) => path.join(libDir, dir));
 
@@ -111,6 +119,10 @@ function isForbiddenPortTarget(target) {
   return !allowedPortTargetDirs.some((directory) => isWithin(directory, target));
 }
 
+function isForbiddenDiagnosticsTarget(target) {
+  return isWithin(realPlanDir, target) && !allowedDiagnosticsPlanTargets.includes(withoutExtension(target));
+}
+
 function isForbiddenPeerSpecifier(importerPath, text) {
   const isRelative = text === '.' || text === '..' || text.startsWith('./') || text.startsWith('../');
   if (!isRelative && !path.isAbsolute(text)) return false;
@@ -118,6 +130,9 @@ function isForbiddenPeerSpecifier(importerPath, text) {
   if (planDir !== undefined && isWithin(planDir, importerPath)) return isForbiddenPlanTarget(resolvedTarget);
   if (portsDir !== undefined && isWithin(portsDir, importerPath)) return isForbiddenPortTarget(resolvedTarget);
   if (widgetsDir !== undefined && isWithin(widgetsDir, importerPath)) return isWithin(setupDir, resolvedTarget);
+  if (diagnosticsDir !== undefined && isWithin(diagnosticsDir, importerPath)) {
+    return isForbiddenDiagnosticsTarget(resolvedTarget);
+  }
   return forbiddenTaskReportingTargets.includes(withoutExtension(resolvedTarget));
 }
 
@@ -204,7 +219,7 @@ async function collectTsFiles(dir) {
   return files.flat();
 }
 
-const scannedDirs = [planDir, portsDir, widgetsDir].filter((dir) => dir !== undefined);
+const scannedDirs = [planDir, portsDir, widgetsDir, diagnosticsDir].filter((dir) => dir !== undefined);
 const files = [
   ...(await Promise.all(scannedDirs.map(collectTsFiles))).flat(),
   ...(scanAll ? taskCoreNames.map((name) => path.join(taskCoreDir, `${name}.ts`)) : []),
@@ -224,6 +239,7 @@ if (offenders.length > 0) {
     + 'deviceActionProjection and deviceResidualKw seams) — value OR type imports.\n'
     + 'Operational smart-task core must not import diagnostic/reporting producers or delivery report contracts.\n'
     + 'lib/ports/** may import under lib/ only lib/ports, lib/planContract, lib/utils and lib/logging.\n'
+    + 'lib/diagnostics/** may import from lib/plan/** only planTypes and planTemperatureDevice.\n'
     + 'widgets/** must not import setup/.\n'
     + 'dependency-cruiser runs post-compilation and cannot see `import type` edges,\n'
     + 'so this AST guard enforces the boundary. Offending import(s):\n',
@@ -236,6 +252,6 @@ if (offenders.length > 0) {
 
 process.stdout.write(
   'arch:grep OK — no lib/plan -> objectives/executor/diagnostics/device import edges beyond the device seams, '
-  + 'no smart-task core -> reporting edges, no lib/ports -> upper-layer edges and no widgets -> setup edges '
+  + 'no smart-task core -> reporting edges, no lib/ports -> upper-layer edges, no lib/diagnostics -> planner rule edges and no widgets -> setup edges '
   + `(${files.length} files scanned)\n`,
 );
