@@ -163,11 +163,10 @@ export class FakeInsightsDeviceBase {
  */
 export type PelsInsightsDeviceUnderTest = FakeInsightsDeviceBase & {
   onDeleted: () => Promise<void>;
-  onAdded: () => Promise<void>;
   meterSaved: () => Promise<void>;
   onUninit: () => Promise<void>;
   refreshModeOptions: () => Promise<void>;
-  refreshPricesAfterRepair: () => Promise<void>;
+  refreshPrices: () => Promise<void>;
 };
 
 export const loadPelsInsightsDeviceClass = async (): Promise<

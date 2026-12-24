@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InsightsSetup } from '../../lib/app/insightsConfiguration';
 import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
 import type { PelsStatus } from '../../lib/plan/pelsStatus';
+import { CurrentPriceLevels } from '../../lib/price/currentPriceLevels';
+import { PriceLevel } from '../../lib/price/priceLevels';
 import { MAIN_HOME_ID, PRICE_SCHEME } from '../../lib/utils/settingsKeys';
 import { partialDouble } from '../helpers/partialDouble';
 import { loadPelsInsightsDeviceClass } from '../helpers/pelsInsightsDeviceHarness';
@@ -72,6 +74,28 @@ describe('Insights setup warning', () => {
     expect(readInsightsSetup).not.toHaveBeenCalled();
     expect(setWarning).not.toHaveBeenCalled();
   });
+
+  it.each(['setCapabilityOptions', 'setCapabilityValue'] as const)(
+    'keeps no subscription when uninit lands during a %s of startup', async (step) => {
+      const { device, planStatuses } = await create('ready');
+      const currentPriceLevels = new CurrentPriceLevels();
+      let subscribed = 0;
+      for (const source of [currentPriceLevels, planStatuses]) {
+        const subscribe = source.subscribe.bind(source) as (listener: never) => () => void;
+        vi.spyOn(source, 'subscribe').mockImplementation((listener: unknown) => {
+          const unsubscribe = subscribe(listener as never);
+          subscribed += 1;
+          return () => { subscribed -= 1; unsubscribe(); };
+        });
+      }
+      currentPriceLevels.publish({ level: PriceLevel.CHEAP, prices: null });
+      device.homey.app = { planStatuses, currentPriceLevels };
+      vi.spyOn(device, step).mockImplementationOnce(async () => { await device.onUninit(); });
+      await device.onInit();
+      expect(device.homey.settings.listenerCount('set')).toBe(0);
+      expect(subscribed).toBe(0);
+    },
+  );
 
   it('rechecks after startup and skips absent readings on the first plan publication', async () => {
     const { device, readInsightsSetup, planStatuses, unsetWarning } = await start('unknown');

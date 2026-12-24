@@ -63,7 +63,7 @@ export class MeterPicker {
   }
 }
 
-/** Pairing calls this only from onAdded, never while the user can still cancel.
+/** Pairing leaves this to the added device, never while the user can still cancel.
  * Recheck ownership after the last await so automatic adoption cannot race a stale choice. */
 export async function saveMeter(homey: Hub, input: unknown): Promise<void> {
   const choice = asUnknownRecord(input);

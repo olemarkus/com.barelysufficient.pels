@@ -6,7 +6,7 @@ import {
 import { getHomeyEnergyMetersFromApp } from '../../setup/appDebugHelpers';
 import { createHubMarketRead } from '../../setup/appInit/hubMarketRead';
 import { hubMarketIn, unknownHubMarket } from '../helpers/homeyWebApiStub';
-import { loadPelsInsightsDeviceClass } from '../helpers/pelsInsightsDeviceHarness';
+import { loadPelsInsightsDeviceClass, type PelsInsightsDeviceUnderTest } from '../helpers/pelsInsightsDeviceHarness';
 import { MockSettings } from '../mocks/homey';
 
 vi.mock('../../setup/appDebugHelpers', () => ({ getHomeyEnergyMetersFromApp: vi.fn() }));
@@ -29,6 +29,11 @@ async function fixture() {
   return { homey, device, settings, picker: new MeterPicker() };
 }
 
+async function startAndSettle(device: PelsInsightsDeviceUnderTest) {
+  await device.onInit();
+  await vi.waitFor(() => expect(device.store.has(PENDING_METER)).toBe(false));
+}
+
 describe('Insights meter selection for Main', () => {
   beforeEach(() => {
     inventory.mockReset().mockResolvedValue([main, other]);
@@ -43,12 +48,30 @@ describe('Insights meter selection for Main', () => {
     device.store.set(PENDING_METER, picker.choice(main.id));
     expect(writes).not.toHaveBeenCalled();
 
-    await device.onAdded();
+    await startAndSettle(device);
     expect(writes.mock.calls).toEqual([[HOMEY_ENERGY_METER_DEVICE_ID, main.id], [POWER_SOURCE, 'homey_energy']]);
-    expect(device.store.has(PENDING_METER)).toBe(false);
     expect(device.store.get(METER_FAILED)).not.toBe(true);
-    await device.onAdded();
-    expect(writes).toHaveBeenCalledTimes(2);
+    await device.onUninit();
+  });
+
+  it('saves the chosen meter after a restart interrupts the save', async () => {
+    const { picker, homey, device, settings } = await fixture();
+    await picker.read(homey);
+    device.store.set(PENDING_METER, picker.choice(main.id));
+    // The app stops while Homey is still answering, so the save never finishes.
+    inventory.mockReturnValueOnce(new Promise(() => undefined));
+    await device.onInit();
+    await device.onUninit();
+    expect(settings.get(POWER_SOURCE)).toBeNull();
+
+    const Device = await loadPelsInsightsDeviceClass();
+    const restarted = new Device();
+    restarted.store = device.store;
+    Object.assign(restarted.homey, { settings, app: {} });
+    await startAndSettle(restarted);
+    expect(settings.get(HOMEY_ENERGY_METER_DEVICE_ID)).toBe(main.id);
+    expect(settings.get(POWER_SOURCE)).toBe('homey_energy');
+    await restarted.onUninit();
   });
 
   it('repairs the meter without changing readings or replacing the device', async () => {
@@ -135,10 +158,10 @@ describe('Insights meter selection for Main', () => {
     device.store.set(PENDING_METER, picker.choice(main.id));
     settings.set(HOMEY_ENERGY_METER_DEVICE_ID, main.id);
     settings.set(POWER_SOURCE, 'homey_energy');
-    await device.onAdded();
-    expect(device.store.has(PENDING_METER)).toBe(false);
+    await startAndSettle(device);
     expect(device.store.get(METER_FAILED)).not.toBe(true);
     expect(settings.get(HOMEY_ENERGY_METER_DEVICE_ID)).toBe(main.id);
+    await device.onUninit();
   });
 
   it('keeps a newer selection and lets Repair retry with a fresh preview', async () => {
@@ -147,15 +170,12 @@ describe('Insights meter selection for Main', () => {
     device.store.set(PENDING_METER, picker.choice(main.id));
     settings.set(HOMEY_ENERGY_METER_DEVICE_ID, other.id);
     settings.set(POWER_SOURCE, 'homey_energy');
-    await device.onAdded();
-    expect(settings.get(HOMEY_ENERGY_METER_DEVICE_ID)).toBe(other.id);
-    expect(device.store.has(PENDING_METER)).toBe(false);
-    expect(device.store.get(METER_FAILED)).toBe(true);
-
     device.homey.app = { readInsightsSetup: () => 'ready', readInsightsConfiguration: vi.fn() };
-    await device.onInit();
+    await startAndSettle(device);
     try {
-      expect(device.warning).toContain('Repair');
+      expect(settings.get(HOMEY_ENERGY_METER_DEVICE_ID)).toBe(other.id);
+      expect(device.store.get(METER_FAILED)).toBe(true);
+      await vi.waitFor(() => expect(device.warning).toContain('Repair'));
       const repair = new MeterPicker();
       expect(await repair.read(homey)).toMatchObject({ current: other.id });
       await saveMeter(homey, repair.choice(main.id));
