@@ -172,7 +172,9 @@ function exportPriceGroup(
     return optional('Set an export price or choose a device to use solar surplus in PELS settings.');
   }
   if (price.setup.source !== 'homey_energy' || context.deviceReads.hasProductionCandidate()) return selected;
-  return devices ? optional('No solar panels found in Homey.') : unknown;
+  // The battery read behind `devices` stays open while Homey lists nothing, which itself answers for panels.
+  const answered = devices !== undefined || context.deviceManager?.homeyHasNoDevices() === true;
+  return answered ? optional('No solar panels found in Homey.') : unknown;
 }
 
 function solarGroup(

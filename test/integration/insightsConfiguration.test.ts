@@ -43,7 +43,7 @@ function home() {
     }),
     deviceManager: partialDouble<NonNullable<AppContext['deviceManager']>>({
       readHomeBatteryDevices: () => ({ status: 'resolved', deviceIds: new Set(['battery']) }),
-      isSolarDevice: (id) => id === 'panel',
+      isSolarDevice: (id) => id === 'panel', homeyHasNoDevices: () => false,
     }),
     homeMembership: partialDouble<NonNullable<AppContext['homeMembership']>>({
       isOwnershipReady: () => true,
@@ -210,7 +210,7 @@ describe('Insights configuration for Main', () => {
   });
 
   it('includes solar for a managed Main surplus user or an export price alone', () => {
-    const { source, solarPanels, read } = home();
+    const { context, source, solarPanels, read } = home();
     const ids = ['area'];
     source.readPriceOptimizationSetup = () => ({
       state: 'resolved', setup: { enabled: true, configuredDeviceIds: ids, solarSurplusDeviceIds: ids },
@@ -229,7 +229,18 @@ describe('Insights configuration for Main', () => {
       state: 'resolved', setup: { enabled: false, configuredDeviceIds: [], solarSurplusDeviceIds: [] },
     });
     solarPanels.present = false;
-    expect(read('NL').groups.solar).toEqual({ state: 'optional', reason: 'No solar panels found in Homey.' });
+    const noPanels = { state: 'optional', reason: 'No solar panels found in Homey.' };
+    expect(read('NL').groups.solar).toEqual(noPanels);
+    // A Homey without devices has no panels either; before its first answer nobody knows.
+    const { deviceManager } = context;
+    let empty = true;
+    context.deviceManager = partialDouble<NonNullable<AppContext['deviceManager']>>({
+      readHomeBatteryDevices: () => ({ status: 'unavailable' }), homeyHasNoDevices: () => empty,
+    });
+    expect(read('NL').groups.solar).toEqual(noPanels);
+    empty = false;
+    expect(read('NL').groups.solar.state).toBe('unknown');
+    context.deviceManager = deviceManager;
     source.readExportPriceSetup = () => ({
       state: 'resolved', setup: { enabled: true, source: 'manual', spotFactorPercent: 100, fixedInclVat: 0 },
     });
