@@ -95,6 +95,20 @@ describe('plan price widget payload', () => {
     expect(payload.priceSeries[0]).toBe(75);
   });
 
+  test('scales the energy axis to measured usage in completed hours', () => {
+    const day = buildDay(24);
+    day.buckets.actualKWh[4] = 5; // completed hour, far over plan
+    day.buckets.actualKWh[10] = 9; // current hour: no marker drawn yet
+    const payload = buildPlanPriceWidgetPayload({
+      snapshot: budgetRead({ days: { [day.dateKey]: day }, todayKey: day.dateKey }),
+      combinedPrices: null,
+      target: 'today',
+    });
+
+    if (payload.state !== 'ready') throw new Error('expected ready payload');
+    expect(payload.peakKwh).toBe(5);
+  });
+
   test('projects day totals, cost in kr, and an over-budget tone', () => {
     const day = buildDay(24);
     day.budget.dailyBudgetKWh = 1; // tiny budget → over.

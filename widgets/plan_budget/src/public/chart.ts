@@ -141,7 +141,7 @@ const resolvePlotMetrics = (
   // visually comparable when the user toggles tabs. `kwhMax` is the nice ceiling
   // the bars scale against; its interval count tracks `plotHeight`.
   const axis = resolveYAxis({
-    peakKwh: payload.maxPlan,
+    peakKwh: payload.peakKwh,
     plotHeight,
     priceMin: priceBounds.min,
     priceMax: priceBounds.max,

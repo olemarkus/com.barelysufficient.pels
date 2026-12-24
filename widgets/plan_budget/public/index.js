@@ -261,7 +261,7 @@
     const priceBounds = resolvePriceBounds(payload);
     const priceSpan = Math.max(1, priceBounds.max - priceBounds.min);
     const axis = resolveYAxis({
-      peakKwh: payload.maxPlan,
+      peakKwh: payload.peakKwh,
       plotHeight,
       priceMin: priceBounds.min,
       priceMax: priceBounds.max,
@@ -811,7 +811,7 @@
     currentIndex: 10,
     showNow: true,
     labelEvery: 4,
-    maxPlan: 1.14,
+    peakKwh: 1.14,
     priceMin: 79,
     priceMax: 162,
     priceAxisUnit: "\xF8re/kWh",
@@ -883,7 +883,7 @@
     currentIndex: 0,
     showNow: false,
     labelEvery: 4,
-    maxPlan: 1.09,
+    peakKwh: 1.09,
     priceMin: 72,
     priceMax: 173,
     priceAxisUnit: "\xF8re/kWh",

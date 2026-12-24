@@ -167,7 +167,7 @@ describe('plan budget widget browser', () => {
       showActual: false,
       showNow: false,
       currentIndex: 0,
-      maxPlan: 1,
+      peakKwh: 1,
       priceMin: 100,
       priceMax: 100,
     };
