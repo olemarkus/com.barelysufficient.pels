@@ -13,16 +13,15 @@ import type { ActivePlanPersistDeps } from './activePlanStore';
 import { plannedDurationHours } from './plannedDuration';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeferredObjectivePlanRevisionEvent } from './planRevisionBus';
-import type { GoalRun } from './goalRun';
 
 const isGroupedDevicePlan = (plan: RecordedDevicePlan | undefined) => (
   (plan?.authority?.goals.length ?? 0) > 1
 );
 
 export function publishSingletonOverlay(
-  deps: ActivePlanPersistDeps, plan: RecordedDevicePlan, before: DeferredObjectiveReportedStatus | null, run?: GoalRun,
+  deps: ActivePlanPersistDeps, plan: RecordedDevicePlan, before: DeferredObjectiveReportedStatus | null,
 ): void {
-  if (!isGroupedDevicePlan(plan)) publishOverlayOnlyStatusChange(deps, plan, before, run);
+  if (!isGroupedDevicePlan(plan)) publishOverlayOnlyStatusChange(deps, plan, before);
 }
 
 export function publishSingletonRevision(
@@ -51,7 +50,7 @@ function publishGroupedUserPlanTransition(
   const from = before ? effectivePlanStatusOf(before) : null;
   const to = effectivePlanStatusOf(after);
   if (to === null) {
-    publishOverlayOnlyStatusChange(deps, after, from, diagnostic.run);
+    publishOverlayOnlyStatusChange(deps, after, from);
     return;
   }
   const allocationChanged = before?.latest !== undefined && before.latest !== null && shouldFireNotification(

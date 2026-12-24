@@ -1,15 +1,11 @@
 import type {
   DeferredObjectiveReportedStatus,
-  DeferredObjectiveActivePlanRevisionReason,
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
 
 type DeferredObjectivePlanRevisionEventBase = {
-  historyRunId?: string;
   deviceId: string;
   deviceName: string | null;
-  objectiveKind: DeferredObjectiveSettingsKind;
   previousPlanStatus: DeferredObjectiveReportedStatus | null;
   allocationChanged: boolean;
   // Estimated wall-clock time the device will finish charging under the new
@@ -23,14 +19,11 @@ export type DeferredObjectivePlanRevisionWrittenEvent = DeferredObjectivePlanRev
   revision: DeferredObjectiveActivePlanRevisionV1;
   /** Public assessment captured with this event. A pause can suppress the status token. */
   effectivePlanStatus: DeferredObjectiveReportedStatus | null;
-  reason: DeferredObjectiveActivePlanRevisionReason;
-  progressDirection: 'increasing' | 'decreasing' | 'unknown';
 };
 
 export type DeferredObjectivePlanPendingEvent = DeferredObjectivePlanRevisionEventBase & {
   eventType: 'pending_written';
   revision: null;
-  reason: 'pending';
   allocationChanged: false;
   projectedFinishAtMs: null;
 };

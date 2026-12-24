@@ -2,7 +2,6 @@ import type {
   DeferredObjectivePlanOutcome,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
-import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/src/deferredObjectiveSettings';
 
 // Public outcomes exposed to Flow automations. Maps from the broader internal
 // outcome set (`planHistory.ts`):
@@ -16,21 +15,15 @@ import type { DeferredObjectiveSettingsKind } from '../../../packages/contracts/
 export type DeferredObjectivePublicOutcome = 'succeeded' | 'missed' | 'device_idle' | 'abandoned';
 
 export type DeferredObjectiveEndedEvent = {
-  historyRunId?: string;
   deviceId: string;
   // The name the recorder last saw, or the device id when it never saw one
   // (`finalizeRecord`).
   deviceName: string;
-  objectiveKind: DeferredObjectiveSettingsKind;
   outcome: DeferredObjectivePublicOutcome;
-  // Unit-agnostic deadline target (°C for temperature, % for EV SoC — disambiguate
-  // via `objectiveKind`). Resolved from the entry's kind-split columns at build
-  // time so consumers never branch on kind to pick the value.
+  // Unit-agnostic deadline target (°C for temperature, % for EV SoC). Resolved
+  // from the entry's kind-split columns at build time so consumers never branch
+  // on kind to pick the value.
   targetValue: number | null;
-  deadlineAtMs: number;
-  finalizedAtMs: number;
-  // Only populated when outcome === 'succeeded'.
-  metAtMs: number | null;
   // Unit-agnostic final progress reading (same unit rule as `targetValue`).
   finalProgressValue: number | null;
 };
@@ -81,7 +74,7 @@ export const toPublicOutcome = (
 };
 
 export const buildEndedEventFromEntry = (
-  entry: ResolvedDeferredObjectivePlanHistoryEntry & import('./goalRun').RunScope,
+  entry: ResolvedDeferredObjectivePlanHistoryEntry,
 ): DeferredObjectiveEndedEvent | null => {
   // Only observed user tasks announce an ending through the public Flow.
   if (entry.preparation !== undefined || entry.discoveredFrom === 'backfill') return null;
@@ -89,14 +82,9 @@ export const buildEndedEventFromEntry = (
   if (publicOutcome === null) return null;
   return {
     deviceId: entry.deviceId,
-    ...(entry.run && { historyRunId: entry.run.historyRunId }),
     deviceName: entry.deviceName,
-    objectiveKind: entry.objectiveKind,
     outcome: publicOutcome,
     targetValue: entry.targetValue,
-    deadlineAtMs: entry.deadlineAtMs,
-    finalizedAtMs: entry.finalizedAtMs,
-    metAtMs: entry.metAtMs,
     finalProgressValue: entry.finalProgressValue,
   };
 };

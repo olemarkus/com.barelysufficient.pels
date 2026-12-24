@@ -356,7 +356,7 @@ describe('goal-scoped history', () => {
     readable = true;
     delayed.flushIfDirty();
     expect(next.saved()?.entries).toHaveLength(2);
-    expect(ended).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ historyRunId: run.historyRunId }));
+    expect(ended).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ deviceId }));
   });
 
   it('removes orphaned SQL rows and retains the exact future run when the watermark needs no scan', () => {
@@ -438,7 +438,7 @@ describe('goal-scoped history', () => {
     recorder.finalizeForUserChange(deviceId, 1000, 'abandoned', undefined, goal);
     expect(recorder.getInProgressTrajectory(deviceId, run)).toBeNull();
     recorder.finalizeElapsedDeadline(deviceId, deadlineAtMs);
-    expect(events).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ historyRunId: run.historyRunId }));
+    expect(events).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ deviceId }));
     expect(recorder.getUserHistoryEntries()).toHaveLength(1);
     expect(recorder.getUserHistoryEntries()[0]).not.toHaveProperty('run');
     expect(recorder.getHistorySnapshot().entries).toHaveLength(2);
@@ -489,7 +489,7 @@ describe('goal-scoped history', () => {
       }]);
       expect(events).toHaveBeenCalledTimes(1);
       expect(events).toHaveBeenCalledWith(expect.objectContaining({
-        outcome: 'succeeded', historyRunId: run.historyRunId, finalizedAtMs: deadlineAtMs,
+        deviceId, outcome: 'succeeded',
       }));
     },
   );
@@ -1316,9 +1316,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       snapshot: { entries: [{ preparation, metAtMs: HOUR_MS }, { metAtMs: 2 * HOUR_MS }] },
     });
     expect(recorder.getUserHistoryEntries()).toEqual([expect.objectContaining({ metAtMs: 2 * HOUR_MS })]);
-    expect(ended).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      outcome: 'succeeded', metAtMs: 2 * HOUR_MS,
-    }));
+    expect(ended).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ outcome: 'succeeded' }));
   });
 
   it('caps preparation entries without evicting a user task', () => {
@@ -1918,7 +1916,7 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
           finalProgressValue: 65, outcome: 'met' }),
       ]);
       expect(ended).toHaveBeenCalledOnce();
-      expect(ended).toHaveBeenCalledWith(expect.objectContaining({ deadlineAtMs: 7 * HOUR_MS }));
+      expect(ended).toHaveBeenCalledWith(expect.objectContaining({ targetValue: 65, outcome: 'succeeded' }));
     });
 
     it.each(['on_track', 'at_risk', 'cannot_meet'] as const)(
