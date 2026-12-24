@@ -22,7 +22,7 @@ export type DeviceAction = {
   /** Index into the revision's goals. No privileged action can have two sponsors. */
   sponsor?: number;
   /** Joint actions persist the solver's actual bound and grants, including ordinary spans. */
-  target?: { kind: 'energy' } | { kind: 'temperature'; targetC: number };
+  target?: { kind: 'temperature'; targetC: number };
   permissions?: TaskEvaluation['permissions'];
 };
 
