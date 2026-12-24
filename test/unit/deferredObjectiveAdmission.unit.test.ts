@@ -135,19 +135,29 @@ describe('mode preparation admission', () => {
     const admission = resolveModePreparationAdmission(diagnostic, heater, nowMs);
     expect(admission?.claimEndsAtMs).toBe(atMs);
 
-    expect(admission?.decision).toEqual({
-      kind: 'mode_preparation', budgetExempt: false,
-      temperature: { kind: 'claimed', target: { scheduleId: 'morning', atMs, mode: 'Home', at: '07:00', targetC: 65 } },
-    });
+    const temperature = { kind: 'claimed', target: { scheduleId: 'morning', atMs, mode: 'Home', at: '07:00', targetC: 65 } };
+    expect(admission?.decision).toEqual({ kind: 'mode_preparation', budgetExempt: false, temperature });
     const result = applyDeferredAdmissionToInput([heater], new Map([[heater.id, admission!.decision]]));
     expect(result.admittedDevices[0]).toEqual({
-      ...heater, modePreparationTemperature: admission!.decision.temperature,
+      ...heater, modePreparationTemperature: temperature,
       goalTemperatureIntent: { source: 'mode_preparation', authority: 'standing', targetC: 65 },
     });
     expect(result.decisionsByDeviceId.get(heater.id)).toEqual({});
     expect(resolveModePreparationAdmission(diagnostic, {
       ...heater, externalOffHoldActive: true,
     }, nowMs)).toBeUndefined();
+  });
+
+  it('holds the observed state only for a replacement plan, without renewing the preparation claim', () => {
+    const diagnostic = buildDiagnostic({ deviceId: heater.id, preparation });
+    diagnostic.evaluation.planning = { kind: 'awaiting_plan', device: 'unchanged' };
+    expect(resolveModePreparationAdmission(diagnostic, heater, nowMs)).toBeUndefined();
+
+    diagnostic.evaluation.planning = { kind: 'awaiting_plan', device: 'replanning' };
+    expect(resolveModePreparationAdmission(diagnostic, heater, nowMs)).toEqual({
+      decision: { kind: 'waiting', budgetExempt: false },
+    });
+    expect(resolveModePreparationAdmission(diagnostic, { ...heater, externalOffHoldActive: true }, nowMs)).toBeUndefined();
   });
 
   it('keeps the ordinary device posture in a released final-hour preparation interval', () => {

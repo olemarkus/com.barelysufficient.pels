@@ -155,7 +155,7 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     },
   );
 
-  it.each(['heater', 'charger'])('keeps a running lower-priority %s on through the :58 replan wait', async (kind) => {
+  it.each(['heater', 'charger', 'preparing thermostat'])('keeps a running lower-priority %s on through the :58 replan wait', async (kind) => {
     const nowMs = DAY_MS + 54 * 60_000 + 8_000;
     vi.setSystemTime(nowMs);
     vi.spyOn(mockHomeyInstance.clock, 'getTimezone').mockReturnValue('UTC');
@@ -165,7 +165,9 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     settings.set(DEBUG_LOGGING_TOPICS, ['deferred_objectives', 'plan']);
     settings.set('power_source', 'homey_energy');
     settings.set('homey_energy_meter_device_id', 'meter-main');
-    settings.set(OPERATING_MODE_SETTING, 'Home');
+    const preparing = kind === 'preparing thermostat';
+    const mode = preparing ? 'Night' : 'Home';
+    settings.set(OPERATING_MODE_SETTING, mode);
     settings.set(CAPACITY_LIMIT_KW, 20);
     settings.set(CAPACITY_MARGIN_KW, 0);
     settings.set(CAPACITY_DRY_RUN, false);
@@ -173,9 +175,18 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     settings.set('price_optimization_enabled', true);
     settings.set(MANAGED_DEVICES, enabled);
     settings.set(CONTROLLABLE_DEVICES, enabled);
-    settings.set(CAPACITY_PRIORITIES, { Home: { first: 1, second: 2 } });
+    settings.set(CAPACITY_PRIORITIES, { [mode]: { first: 1, second: 2 } });
     seedHourlyFlowPricesForTests(DAY_MS, Array.from({ length: 24 }, (_, hour) => 70 + hour));
+    if (preparing) {
+      settings.set('mode_device_targets', { Night: { second: 19 }, Home: { second: 23 } });
+      settings.set('schedule.morning', {
+        id: 'morning', name: 'Morning', enabled: true, at: '05:00',
+        repeat: { type: 'once', date: '2026-10-02' }, condition: { type: 'include', modes: ['Night'] },
+        action: { type: 'mode', mode: 'Home', prepare: true },
+      });
+    }
     for (const id of heaterIds) {
+      if (preparing && id === 'second') continue;
       settings.set(`deferred_objective.${id}`, {
         enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 23,
         deadlineAtMs: DAY_MS + 5 * HOUR_MS,
@@ -198,7 +209,7 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
       await heater.setCapabilityValue('onoff', true);
       await heater.setCapabilityValue('measure_power', 1000);
       await heater.setCapabilityValue('measure_temperature', 20);
-      await heater.setCapabilityValue('target_temperature', 23);
+      await heater.setCapabilityValue('target_temperature', preparing && id === 'second' ? 19 : 23);
       return heater;
     }));
     const devices = kind === 'charger' ? [...heaters, await buildTaskCharger()] : heaters;
@@ -232,6 +243,7 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     const before = ['first', 'second'].map(revision);
     expect(before.every((value) => value !== undefined)).toBe(true);
     await expect(devices[1]!.getCapabilityValue(switchId)).resolves.toBe(true);
+    if (preparing) await expect(devices[1]!.getCapabilityValue('target_temperature')).resolves.toBe(23);
     writes.mockClear();
     waitingTimes.length = 0;
 
@@ -245,7 +257,7 @@ describe('smart-task hour boundary (SDK-boundary e2e)', () => {
     const writtenPaths = writes.mock.calls.map(([path]) => path);
     const lowerCapability = (capability: string) => `manager/devices/device/second/capability/${capability}`;
     expect(writtenPaths).not.toContain(lowerCapability(switchId));
-    if (kind === 'heater') expect(writtenPaths).not.toContain(lowerCapability('target_temperature'));
+    if (kind !== 'charger') expect(writtenPaths).not.toContain(lowerCapability('target_temperature'));
     expect(waitingTimes.some((time) => time >= DAY_MS + 58 * 60_000 && time < DAY_MS + HOUR_MS)).toBe(true);
     await expect(devices[1]!.getCapabilityValue(switchId)).resolves.toBe(true);
   });

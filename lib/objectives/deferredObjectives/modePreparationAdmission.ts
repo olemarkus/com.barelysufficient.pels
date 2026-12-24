@@ -8,7 +8,7 @@ import { isTaskSatisfied } from './taskCompletion';
 const QUARTER_MS = 15 * 60 * 1000;
 
 export type ModePreparationAdmission = {
-  decision: Extract<DeferredAdmissionDecision, { kind: 'mode_preparation' }>;
+  decision: Extract<DeferredAdmissionDecision, { kind: 'mode_preparation' | 'waiting' }>;
   claimEndsAtMs?: number;
 };
 
@@ -40,6 +40,10 @@ export function resolveModePreparationAdmission(
   const { evaluation } = diagnostic;
   if (!diagnostic.preparation || evaluation.targetControl.kind !== 'temperature'
     || !device?.control.commandAuthority || !device.control.managed || device.externalOffHoldActive) return undefined;
+  // Keep the observed setpoint between revisions without extending the old preparation claim.
+  if (evaluation.planning.kind === 'awaiting_plan' && evaluation.planning.device === 'replanning') {
+    return { decision: { kind: 'waiting', budgetExempt: false } };
+  }
   const { scheduleId, atMs, mode, occurrenceKey } = diagnostic.preparation;
   const status = resolvedTrajectoryStatus(diagnostic);
   const atRisk = status === 'at_risk' || status === 'cannot_meet';
