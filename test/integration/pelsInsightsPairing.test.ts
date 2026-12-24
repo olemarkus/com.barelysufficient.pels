@@ -8,6 +8,7 @@ import { groupIds, readingGroups, SELECTION, selectedReadings, SUGGESTIONS } fro
 import { loadPelsInsightsDeviceClass, type PelsInsightsDeviceUnderTest } from '../helpers/pelsInsightsDeviceHarness';
 import { CAPACITY_ENABLED, CAPACITY_TARIFF } from '../../lib/utils/settingsKeys';
 import { pelsHostDouble } from '../helpers/pelsHostDouble';
+import { MockSettings } from '../mocks/homey';
 import { partialDouble } from '../helpers/partialDouble';
 
 type Result = { capabilities: string[]; store: Record<string, unknown>; data: { id: string } };
@@ -21,7 +22,7 @@ const selected = { state: 'selected' } as const;
 const hidden = { state: 'hidden', reason: 'Different tariff' } as const;
 const optional = { state: 'optional', reason: 'Off' } as const;
 
-async function session(device?: PelsInsightsDeviceUnderTest) {
+async function session(device?: PelsInsightsDeviceUnderTest, host: object = {}) {
   const handlers = new Map<string, (data?: unknown) => unknown>();
   const channel = { setHandler: (event: string, handler: (data?: unknown) => unknown) => handlers.set(event, handler) };
   const readInsightsConfiguration = async (): Promise<InsightsConfiguration> => ({
@@ -33,7 +34,8 @@ async function session(device?: PelsInsightsDeviceUnderTest) {
   const DriverClass = module.default as unknown as new () => Driver;
   const driver = new DriverClass();
   Object.assign(driver, { homey: {
-    app: { readInsightsConfiguration, readInsightsSetup: () => 'no_meter_reading' },
+    settings: new MockSettings(),
+    app: Object.assign(host, { readInsightsConfiguration, readInsightsSetup: () => 'no_meter_reading' }),
     __: () => 'PELS Insights', manifest: { capabilities: { pels_controlled_power: { title: { en: 'Managed device usage' } } } },
   } });
   if (device) driver.onRepair(channel, device);
@@ -62,7 +64,7 @@ describe('Insights pairing and Repair', () => {
   it('lets an unconfigured home pair twice with independent selections in display order', async () => {
     const send = await session();
     const model = await send('read');
-    expect(model).toMatchObject({ repair: false, setup: expect.stringContaining('first power reading') });
+    expect(model).toMatchObject({ repair: false, meterStep: true, setup: expect.stringContaining('first power reading') });
     const groups = ['dailyBudget', 'modeDevices'];
     const first = await send('pair', { groups, meterId: null }) as Result;
     expect(first.capabilities).toEqual([...readingGroups.modeDevices, ...readingGroups.dailyBudget]);
@@ -75,6 +77,15 @@ describe('Insights pairing and Repair', () => {
     await expect(send('pair', { groups: groupIds, meterId: null })).rejects.toThrow('Review');
     await expect(send('pair', { groups, meterId: 'invented' })).rejects.toThrow('listed');
   });
+
+  it.each([[true, true, true], [false, true, false], [true, false, false]])(
+    'mentions Simulation mode only once it is known to be on (setting %s, read %s)', async (dryRun, accepted, shown) => {
+      const send = await session(undefined, pelsHostDouble({
+        getCapacityScalars: () => ({ dryRun }), capacitySettingsStore: { hasAcceptedScalars: () => accepted },
+      }));
+      expect(await send('read')).toMatchObject({ simulation: shown });
+    },
+  );
 
   it('preserves the original 13 readings on upgrade, including through an abandoned Repair', async () => {
     const { device } = await start();

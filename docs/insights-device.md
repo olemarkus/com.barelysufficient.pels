@@ -11,7 +11,7 @@ PELS includes a virtual device called **PELS Insights**. It is the easiest way t
 
 1. In Homey, open **Devices → Add Device → PELS → PELS Insights**.
 2. On **Choose readings**, review the groups PELS selected from your home settings. Expand a group to see its readings. **Mode and devices** is always included.
-3. Choose **Next**. You can select and confirm a whole-home meter for Main, or choose **Skip and add device** to keep your current power source. Changing the meter affects all devices managed in Main.
+3. If PELS already has a power source, choose **Add device**. Otherwise choose **Next** and select the whole-home meter for Main, or choose **Skip and add device** to set it up later. The meter applies to all devices managed in Main. A new install starts in Simulation mode, and the page says so.
 
 You can add the device before setup. Open **More → Apps → PELS → Settings** to choose managed devices and finish setting up your home. A warning on the device shows the next step. Changing **Mode** keeps Simulation and activation checks in place.
 

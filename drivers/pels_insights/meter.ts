@@ -30,6 +30,17 @@ function meterState(homey: Hub) {
     current: meter.state === 'resolved' ? meter.meterDeviceId : null } as const;
 }
 
+/**
+ * Whether pairing should offer the meter step: only while the home has no power
+ * source of its own yet. An unreadable setting offers it, and the step says why.
+ */
+export function needsMeterStep(homey: Hub): boolean {
+  if (readHomeOperatingMode(homey.settings)?.mode === 'price_only') return false;
+  const source = readPowerSourceChoice(homey.settings);
+  if (source.state !== 'chosen') return true;
+  return source.value === 'homey_energy' && readMainMeterSelection(homey.settings).state !== 'resolved';
+}
+
 async function candidates(homey: Hub): Promise<HomeyEnergyMeterEntry[]> {
   const meters = await getHomeyEnergyMetersFromApp(requirePelsHost(homey));
   const assigned = readAssignedAreaMeters(homey.settings);
