@@ -110,7 +110,7 @@ const NOW_SENTENCES: Record<DeviceStartRule, (subject: string) => string> = {
 
 // After a task, one rule says more: with Power-limit control off, the task's
 // end at the ready-by time applies the device's Power limiting action
-// (`handleDeferredDeadlineReached`, `setup/appInit/deferredObjectiveLifecycle.ts`).
+// (`onDeadlineReached`, `lib/objectives/deferredObjectives/deadlineLifecycleRuntime.ts`).
 // Until then the task decides, also once its goal is reached.
 const AFTER_TASK_SENTENCES: Record<DeviceStartRule, (subject: string) => string> = {
   ...NOW_SENTENCES,

@@ -824,7 +824,7 @@ export type PlanMetaBase = {
   budgetPaceKw: number | null;
   projectedExemptKw: number | null;
   // One binding source (`SoftLimitSource`, shared with the wire), and no
-  // `'both'`: `resolveSoftLimitSource` (`planContext.ts`) answers `'grid'` on
+  // `'both'`: `resolveLimitBinding` (`planContext.ts`) binds to `'grid'` on
   // an exact tie with the grid target, and `'capacity'` when the capacity and
   // daily paces coincide within `SOFT_LIMIT_EPSILON` — never a "they meet
   // here" state. A `'both'` member was once declared here and on the wire with

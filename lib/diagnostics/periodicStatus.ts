@@ -38,7 +38,7 @@ export type PeriodicStatusLogFields = {
   gridImportHeadroomKw: number | null;
   /**
    * Headroom against `capacityPaceKw`, raw. Deliberately NOT
-   * `capacityHeadroomKw`: `MeasuredPower` already owns that name for the
+   * `capacityHeadroom`: `MeasuredPower` already owns that name for the
    * restore-admission axis, and one name for both would be the `softLimit`
    * overload this record just renamed its way out of.
    */
