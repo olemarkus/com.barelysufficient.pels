@@ -247,11 +247,6 @@ export function bindCanonicalUserObjectiveRepository(
   const repository: UserObjectiveRepository = {
     readGoal: (deviceId) => goals.readGoal(deviceId),
     readRoster: () => goals.readRoster(),
-    editGoal: (deviceId, slot) => ({
-      standing: slot.state === 'present' ? slot.entry.rescue : undefined,
-      replace: (entry: StoredObjectiveEntry) => repository.writeGoal(deviceId, slot, entry),
-      clear: () => repository.removeGoal(deviceId, slot),
-    }),
     writeGoal: (deviceId, expected, entry) => {
       if (goals.compareWrite(deviceId, expected, entry) !== 'applied') return false;
       publish();

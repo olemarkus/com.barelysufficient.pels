@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createDeferredObjectivePlanHistoryRecorder } from '../../setup/appInit';
-import {
-  DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK,
-  PER_DEVICE_OBJECTIVE_KEY_PREFIX,
-} from '../../lib/utils/settingsKeys';
+import { DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK } from '../../lib/utils/settingsKeys';
 import type { AppContext } from '../../lib/app/appContext';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import { createInertEnergyDelivery } from '../helpers/deferredObjectiveWiringFixtures';
@@ -20,7 +17,7 @@ const DEVICE_ID = 'heater';
  * window into persisted history, and advances the watermark past it.
  *
  * Driven through the real recorder; only the Homey SDK boundary (settings
- * get/set/unset/getKeys + clock) is faked.
+ * get/set/unset/getKeys + clock) and the user goal repository are faked.
  */
 describe('deferred-objective startup back-fill', () => {
   let store: Map<string, unknown>;
@@ -70,7 +67,8 @@ describe('deferred-objective startup back-fill', () => {
     const oldWatermark = bootMs - 24 * HOUR_MS;
     const elapsedDeadlineMs = bootMs - 6 * HOUR_MS;
     store.set(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK, oldWatermark);
-    store.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`, {
+    const ctx = buildCtx(bootMs);
+    ctx.userGoals.seed(DEVICE_ID, {
       enabled: true,
       kind: 'temperature',
       enforcement: 'soft',
@@ -79,7 +77,7 @@ describe('deferred-objective startup back-fill', () => {
     });
 
     vi.setSystemTime(bootMs);
-    createDeferredObjectivePlanHistoryRecorder(buildCtx(bootMs));
+    createDeferredObjectivePlanHistoryRecorder(ctx);
 
     const backfilled = (planHistoryStore.read()?.entries ?? []).filter(
       (entry) => entry.deviceId === DEVICE_ID && entry.deadlineAtMs === elapsedDeadlineMs,
@@ -89,22 +87,23 @@ describe('deferred-objective startup back-fill', () => {
     expect(store.get(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK)).toBe(bootMs);
   });
 
-  it('retains the offline window until the settings roster recovers', () => {
+  it('retains the offline window until the user goal roster recovers', () => {
     const bootMs = Date.UTC(2026, 3, 16, 12, 0, 0);
     const oldWatermark = bootMs - HOUR_MS;
     const goal = {
       enabled: true, kind: 'temperature', enforcement: 'soft', deadlineAtMs: bootMs - 1000, targetTemperatureC: 65,
-    };
+    } as const;
     store.set(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK, oldWatermark);
-    store.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`, undefined);
-    store.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}future`, { ...goal, deadlineAtMs: bootMs + 1000 });
     const ctx = buildCtx(bootMs);
+    ctx.userGoals.seed('future', { ...goal, deadlineAtMs: bootMs + 1000 });
+    ctx.userGoals.setUnavailable(true);
     const recorder = createDeferredObjectivePlanHistoryRecorder(ctx);
 
     recorder.finish(bootMs + 2000);
     expect(recorder.canFinalizeDeadline(goal.deadlineAtMs)).toBe(false);
     expect(store.get(DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK)).toBe(oldWatermark);
-    store.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${DEVICE_ID}`, goal);
+    ctx.userGoals.setUnavailable(false);
+    ctx.userGoals.seed(DEVICE_ID, goal);
     expect(recorder.canFinalizeDeadline(goal.deadlineAtMs)).toBe(true);
     recorder.finish(bootMs + 2000);
     expect(planHistoryStore.read()?.entries).toEqual([

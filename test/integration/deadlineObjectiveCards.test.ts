@@ -1,4 +1,5 @@
-import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
+import { readStoredObjective } from '../helpers/storedObjectiveRead';
+import { createInMemoryUserObjectives, type InMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
@@ -27,7 +28,6 @@ import {
   type DeferredObjectivePlanRevisionBus,
   type DeferredObjectiveRoster,
 } from '../../lib/objectives/deferredObjectives';
-import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import type {
   DeferredObjectiveActivePlanStatusV1,
@@ -39,7 +39,7 @@ import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
 import { resolveFixtureDescriptorIdentity } from '../utils/deviceSnapshotFixture';
 import type { SmartTaskHomeScope } from '../../packages/contracts/src/smartTaskHomeScope';
 import type { FlowCardDeps } from '../../flowCards/registerFlowCards';
-import { readAllObjectives, readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { readAllObjectives } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { goalRunFor } from '../../lib/objectives/deferredObjectives/goalRun';
 import type { HeadroomForDeviceDecision } from '../../lib/plan/planHeadroomDevice';
 
@@ -88,17 +88,16 @@ const createMockHomey = () => {
       getKeys: () => [...settings.keys()],
     },
   };
-  return { homey, settings, actions, triggers, conditions };
+  const goals = createInMemoryUserObjectives();
+  return { homey, settings, goals, actions, triggers, conditions };
 };
 
-// Per-device-key helpers. Objectives now live under `deferred_objective.<id>`.
+// User goal helpers over the in-memory user goal repository.
 const seedObjectives = (
-  settings: Map<string, unknown>,
+  goals: InMemoryUserObjectives,
   byDeviceId: DeferredObjectiveRoster['objectivesByDeviceId'],
 ): void => {
-  for (const [deviceId, entry] of Object.entries(byDeviceId)) {
-    settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`, entry);
-  }
+  for (const [deviceId, entry] of Object.entries(byDeviceId)) goals.seed(deviceId, entry);
 };
 const withoutGoalIdentity = (row: unknown): unknown => {
   if (!isUnknownRecord(row)) return row;
@@ -107,19 +106,12 @@ const withoutGoalIdentity = (row: unknown): unknown => {
 };
 
 const readObjective = (
-  settings: Map<string, unknown>,
+  goals: InMemoryUserObjectives,
   deviceId: string,
-): unknown => withoutGoalIdentity(settings.get(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`));
+): unknown => withoutGoalIdentity(readStoredObjective(goals, deviceId));
 const readObjectivesMap = (
-  settings: Map<string, unknown>,
-): DeferredObjectiveRoster['objectivesByDeviceId'] => {
-  const out: DeferredObjectiveRoster['objectivesByDeviceId'] = {};
-  for (const [key, value] of settings.entries()) {
-    if (!key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) continue;
-    out[key.slice(PER_DEVICE_OBJECTIVE_KEY_PREFIX.length)] = withoutGoalIdentity(value) as never;
-  }
-  return out;
-};
+  goals: InMemoryUserObjectives,
+): DeferredObjectiveRoster['objectivesByDeviceId'] => readAllObjectives(goals).objectivesByDeviceId;
 
 // The cards read the producer-resolved identity (`isEvCharger`), never the
 // class, so a fixture's charger class is resolved the way the parse producer
@@ -287,7 +279,7 @@ const buildDeps = (overrides: {
   // exactly as appInit does in production — so the cards exercise the real
   // per-device-key write + notify/flush chokepoint.
   const buildWriteDeps = (): DeferredObjectiveDeviceWriteDeps => ({
-    store: bindSettingsUserObjectives(mock.homey.settings),
+    store: mock.goals,
     activePlanRecorder: recorders.activePlanRecorder,
     planHistoryRecorder: recorders.planHistoryRecorder,
     nowMs: MOCK_NOW_MS,
@@ -337,7 +329,7 @@ const buildDeps = (overrides: {
     hasMainHomeSmartTaskAuthority: overrides.hasMainHomeSmartTaskAuthority
       ?? overrides.isDeviceInMainHome
       ?? (() => true),
-    getDeferredObjectiveSettings: () => readAllObjectives(mock.homey.settings),
+    getDeferredObjectiveSettings: () => readAllObjectives(mock.goals),
     updateUserObjectivePermission: ((id, key, mode) => (
       updateUserObjectivePermission(buildWriteDeps(), id, key, mode)
     )) satisfies FlowCardDeps['updateUserObjectivePermission'],
@@ -363,7 +355,7 @@ describe('deadline objective flow cards', () => {
     const card = mock.actions.get('set_temperature_deadline')!;
     await card.run!({ device: 'heater-1', target_c: 55, ready_by: '07:00' });
 
-    const storedMap = readObjectivesMap(mock.settings);
+    const storedMap = readObjectivesMap(mock.goals);
     expect(storedMap['heater-1']).toEqual({
       enabled: true,
       kind: 'temperature',
@@ -391,7 +383,7 @@ describe('deadline objective flow cards', () => {
     const card = mock.actions.get('set_temperature_deadline')!;
     await expect(card.run!({ device: 'heater-1', target_c: 96, ready_by: '07:00' }))
       .rejects.toThrow(/between 5 and 95/);
-    expect(readObjective(mock.settings, 'heater-1')).toBeUndefined();
+    expect(readObjective(mock.goals, 'heater-1')).toBeUndefined();
   });
 
   it('rejects target temperatures outside the device capability bounds', async () => {
@@ -419,19 +411,20 @@ describe('deadline objective flow cards', () => {
       .rejects.toThrow(/was not found/);
   });
 
-  it('set_temperature_deadline THROWS (retryable) when the write refuses on an unreadable key list', async () => {
-    // A key list that throws cannot confirm the device has no task, so the
+  it('set_temperature_deadline THROWS (retryable) when the write refuses on an unreadable store', async () => {
+    // A store that cannot be read cannot confirm the device has no task, so the
     // write refuses. The card must throw so Homey surfaces a retryable failure
     // instead of reporting success while nothing persisted.
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
     });
-    mock.homey.settings.getKeys = () => { throw new Error('settings unavailable'); };
+    mock.goals.setUnavailable(true);
     registerDeadlineObjectiveCards(deps);
     const card = mock.actions.get('set_temperature_deadline')!;
     await expect(card.run!({ device: 'heater-1', target_c: 55, ready_by: '07:00' }))
       .rejects.toThrow(/try again/i);
-    expect(readObjective(mock.settings, 'heater-1')).toBeUndefined(); // nothing persisted
+    mock.goals.setUnavailable(false);
+    expect(readObjective(mock.goals, 'heater-1')).toBeUndefined(); // nothing persisted
   });
 
   it('set_temperature_deadline durably rejects a device used as an electricity meter', async () => {
@@ -443,18 +436,24 @@ describe('deadline objective flow cards', () => {
     const card = mock.actions.get('set_temperature_deadline')!;
     await expect(card.run!({ device: 'meter-1', target_c: 55, ready_by: '07:00' }))
       .rejects.toThrow(/electricity meters/i);
-    expect(readObjective(mock.settings, 'meter-1')).toBeUndefined();
+    expect(readObjective(mock.goals, 'meter-1')).toBeUndefined();
   });
 
   it('clear_deadline leaves an unreadable slot intact', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
     });
-    mock.settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`, undefined);
+    const entry = {
+      enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 55,
+      deadlineAtMs: HH_MM_TO_UTC_MS(7, 0),
+    } as const;
+    seedObjectives(mock.goals, { 'heater-1': entry });
+    mock.goals.setUnavailable(true);
     registerDeadlineObjectiveCards(deps);
     const card = mock.actions.get('clear_deadline')!;
     await expect(card.run!({ device: 'heater-1' })).rejects.toThrow('The Smart task could not be read.');
-    expect(mock.settings.has(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater-1`)).toBe(true);
+    mock.goals.setUnavailable(false);
+    expect(readObjective(mock.goals, 'heater-1')).toEqual(entry);
   });
 
   it('writes an EV objective on set_ev_charge_deadline with normal task behavior', async () => {
@@ -468,7 +467,7 @@ describe('deadline objective flow cards', () => {
       target_percent: 80,
       ready_by: '06:30',
     });
-    const storedMap = readObjectivesMap(mock.settings);
+    const storedMap = readObjectivesMap(mock.goals);
     expect(storedMap['ev-1']).toEqual({
       enabled: true,
       kind: 'ev_soc',
@@ -489,19 +488,20 @@ describe('deadline objective flow cards', () => {
       deadlineAtMs: HH_MM_TO_UTC_MS(6, 30), departureMode: 'latest',
     });
     await card.run!({ device: { id: 'ev-1' }, target_percent: 80, ready_by: '07:00' });
-    expect(readObjective(mock.settings, 'ev-1')).toMatchObject({ departureMode: 'latest', targetPercent: 80 });
+    expect(readObjective(mock.goals, 'ev-1')).toMatchObject({ departureMode: 'latest', targetPercent: 80 });
   });
 
-  it('returns a retryable EV deadline write refusal on an unreadable key list', async () => {
+  it('returns a retryable EV deadline write refusal on an unreadable store', async () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'ev-1', name: 'Charger', deviceClass: 'evcharger' })],
     });
-    mock.homey.settings.getKeys = () => { throw new Error('settings unavailable'); };
+    mock.goals.setUnavailable(true);
     registerDeadlineObjectiveCards(deps);
     const card = mock.actions.get('set_ev_charge_deadline')!;
     await expect(card.run!({ device: 'ev-1', target_percent: 80, ready_by: '07:00' }))
       .rejects.toThrow(/try again/i);
-    expect(readObjective(mock.settings, 'ev-1')).toBeUndefined();
+    mock.goals.setUnavailable(false);
+    expect(readObjective(mock.goals, 'ev-1')).toBeUndefined();
   });
 
   it('ignores any stray enforcement arg and persists soft enforcement', async () => {
@@ -518,7 +518,7 @@ describe('deadline objective flow cards', () => {
       ready_by: '06:30',
       enforcement: { id: 'hard' },
     });
-    const storedMap = readObjectivesMap(mock.settings);
+    const storedMap = readObjectivesMap(mock.goals);
     expect(storedMap['ev-1']?.enforcement).toBe('soft');
   });
 
@@ -574,7 +574,7 @@ describe('deadline objective flow cards', () => {
       registerDeadlineObjectiveCards(deps);
       const card = mock.actions.get('set_energy_deadline')!;
       await card.run!({ device: { id: 'relay-1' }, target_kwh: 6, ready_by: '06:00' });
-      expect(readObjectivesMap(mock.settings)['relay-1']).toEqual({
+      expect(readObjectivesMap(mock.goals)['relay-1']).toEqual({
         enabled: true,
         kind: 'energy',
         enforcement: 'soft',
@@ -594,7 +594,7 @@ describe('deadline objective flow cards', () => {
       await mock.actions.get('set_energy_deadline')!.run!({
         device: 'ev-1', target_kwh: 20, ready_by: '06:00',
       });
-      expect(readObjective(mock.settings, 'ev-1')).toEqual({
+      expect(readObjective(mock.goals, 'ev-1')).toEqual({
         enabled: true, kind: 'energy', enforcement: 'soft',
         targetEnergyKWh: 20, deadlineAtMs: HH_MM_TO_UTC_MS(6, 0),
       });
@@ -617,7 +617,7 @@ describe('deadline objective flow cards', () => {
       await expect(mock.actions.get('set_energy_deadline')!.run!({
         device: device.id, target_kwh: 6, ready_by: '06:00',
       })).rejects.toThrow(/not an on\/off device or EV charger with a live power reading/);
-      expect(readObjective(mock.settings, device.id)).toBeUndefined();
+      expect(readObjective(mock.goals, device.id)).toBeUndefined();
     });
 
     it("refuses an energy amount outside the card's range", async () => {
@@ -636,7 +636,7 @@ describe('deadline objective flow cards', () => {
       hoursRemainingTracker,
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -647,7 +647,7 @@ describe('deadline objective flow cards', () => {
     });
     registerDeadlineObjectiveCards(deps);
     await mock.actions.get('clear_deadline')!.run!({ device: 'heater-1' });
-    expect(readObjective(mock.settings, 'heater-1')).toBeUndefined();
+    expect(readObjective(mock.goals, 'heater-1')).toBeUndefined();
     expect(forgetHours).toHaveBeenCalledWith('heater-1');
   });
 
@@ -666,7 +666,7 @@ describe('deadline objective flow cards', () => {
     const { deps, mock, recorders } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
     });
-    seedObjectives(mock.settings, initial.objectivesByDeviceId);
+    seedObjectives(mock.goals, initial.objectivesByDeviceId);
     registerDeadlineObjectiveCards(deps);
     await mock.actions.get('set_temperature_deadline')!.run!({
       device: 'heater-1', target_c: 60, ready_by: '08:00',
@@ -679,7 +679,7 @@ describe('deadline objective flow cards', () => {
         initial.objectivesByDeviceId['heater-1'],
       );
     expect(recorders.activePlanRecorder.markPending).toHaveBeenCalledTimes(1);
-    const storedMap = readObjectivesMap(mock.settings);
+    const storedMap = readObjectivesMap(mock.goals);
     expect(storedMap['heater-1']).toMatchObject({
       targetTemperatureC: 60,
       deadlineAtMs: HH_MM_TO_UTC_MS(8, 0),
@@ -702,12 +702,12 @@ describe('deadline objective flow cards', () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
     });
-    seedObjectives(mock.settings, initial.objectivesByDeviceId);
+    seedObjectives(mock.goals, initial.objectivesByDeviceId);
     registerDeadlineObjectiveCards(deps);
     await mock.actions.get('set_temperature_deadline')!.run!({
       device: 'heater-1', target_c: 60, ready_by: '08:00',
     });
-    const storedMap = readObjectivesMap(mock.settings);
+    const storedMap = readObjectivesMap(mock.goals);
     // The deadline/target update must not silently drop the standing rescue permission.
     expect(storedMap['heater-1']).toEqual({
       enabled: true,
@@ -734,7 +734,7 @@ describe('deadline objective flow cards', () => {
     const { deps, mock, recorders } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
     });
-    seedObjectives(mock.settings, initial.objectivesByDeviceId);
+    seedObjectives(mock.goals, initial.objectivesByDeviceId);
     registerDeadlineObjectiveCards(deps);
     await mock.actions.get('clear_deadline')!.run!({ device: 'heater-1' });
     // The prior future-deadline run is finalized as abandoned and the active
@@ -759,13 +759,13 @@ describe('deadline objective flow cards', () => {
       enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80,
       deadlineAtMs: MOCK_NOW_MS + 60_000,
     };
-    seedObjectives(mock.settings, { 'other-1': sibling as never });
+    seedObjectives(mock.goals, { 'other-1': sibling as never });
     registerDeadlineObjectiveCards(deps);
     const card = mock.actions.get('set_temperature_deadline')!;
     await card.run!({ device: 'heater-1', target_c: 55, ready_by: '07:00' });
     // The new task is written; the sibling's key is byte-for-byte intact.
-    expect(readObjective(mock.settings, 'heater-1')).toBeDefined();
-    expect(readObjective(mock.settings, 'other-1')).toEqual(sibling);
+    expect(readObjective(mock.goals, 'heater-1')).toBeDefined();
+    expect(readObjective(mock.goals, 'other-1')).toEqual(sibling);
     expect(recorders.activePlanRecorder.markPending).toHaveBeenCalled();
   });
 
@@ -784,11 +784,11 @@ describe('deadline objective flow cards', () => {
     const { deps, mock } = buildDeps({
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
     });
-    seedObjectives(mock.settings, initial.objectivesByDeviceId);
+    seedObjectives(mock.goals, initial.objectivesByDeviceId);
     registerDeadlineObjectiveCards(deps);
     const card = mock.actions.get('clear_deadline')!;
     await card.run!({ device: 'heater-1' });
-    const storedMap = readObjectivesMap(mock.settings);
+    const storedMap = readObjectivesMap(mock.goals);
     expect(storedMap).toEqual({});
   });
 
@@ -810,7 +810,7 @@ describe('deadline objective flow cards', () => {
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
       activePlans: buildActivePlans([buildActivePlan({ planStatus: 'at_risk' })]),
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -835,7 +835,7 @@ describe('deadline objective flow cards', () => {
     deps.getDeferredObjectiveActivePlans = () => assembleActivePlansUiView(
       [{ plan }], undefined, () => 0, () => held,
     );
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       [plan.deviceId]: {
         enabled: true, kind: 'temperature', enforcement: 'soft',
         targetTemperatureC: 55, deadlineAtMs: plan.deadlineAtMs,
@@ -867,7 +867,7 @@ describe('deadline objective flow cards', () => {
       activePlans: buildActivePlans([idlePlan]),
       planRevisionBus,
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true, kind: 'energy', enforcement: 'soft',
         targetEnergyKWh: 6, deadlineAtMs: idlePlan.deadlineAtMs,
@@ -896,7 +896,7 @@ describe('deadline objective flow cards', () => {
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
       activePlans: buildActivePlans([retained]),
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true, kind: 'temperature', enforcement: 'soft',
         targetTemperatureC: 55, deadlineAtMs: HH_MM_TO_UTC_MS(7, 0),
@@ -918,7 +918,7 @@ describe('deadline objective flow cards', () => {
         diagnosticReasonCode: 'objective_device_in_sub_home',
       })]),
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -945,7 +945,7 @@ describe('deadline objective flow cards', () => {
         diagnosticReasonCode: 'objective_device_unmanaged',
       })]),
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -970,7 +970,7 @@ describe('deadline objective flow cards', () => {
       activePlans: buildActivePlans([buildActivePlan({ planStatus: 'on_track' })]),
       isDeviceInMainHome,
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -995,7 +995,7 @@ describe('deadline objective flow cards', () => {
       isDeviceInMainHome,
       hasMainHomeSmartTaskAuthority,
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -1021,7 +1021,7 @@ describe('deadline objective flow cards', () => {
         diagnosticReasonCode: 'objective_device_in_sub_home',
       })]),
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -1047,7 +1047,7 @@ describe('deadline objective flow cards', () => {
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
       activePlans,
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true, kind: 'temperature', enforcement: 'soft',
         targetTemperatureC: 55, deadlineAtMs: HH_MM_TO_UTC_MS(7, 0),
@@ -1073,7 +1073,7 @@ describe('deadline objective flow cards', () => {
     });
     registerDeadlineObjectiveCards(deps);
     const condition = mock.conditions.get('deadline_status_is')!;
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
         'heater-1': {
           enabled: true,
           kind: 'temperature',
@@ -1093,7 +1093,7 @@ describe('deadline objective flow cards', () => {
     });
     registerDeadlineObjectiveCards(deps);
     const condition = mock.conditions.get('deadline_status_is')!;
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -1113,7 +1113,7 @@ describe('deadline objective flow cards', () => {
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
       activePlans,
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -1149,7 +1149,7 @@ describe('deadline objective flow cards', () => {
 
         expect(await condition.run!({ device: 'heater-1', status: 'none' })).toBe(true);
 
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
         'heater-1': {
           enabled: true,
           kind: 'temperature',
@@ -1166,7 +1166,7 @@ describe('deadline objective flow cards', () => {
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
       activePlans: buildActivePlans([buildActivePlan({ planStatus: 'on_track' })]),
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -1363,7 +1363,7 @@ describe('deadline objective flow cards', () => {
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
       activePlans: buildActivePlans([buildActivePlan({ planStatus: 'on_track' })]),
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -1387,7 +1387,7 @@ describe('deadline objective flow cards', () => {
       snapshot: [buildDevice({ id: 'heater-1', name: 'Boiler', deviceType: 'temperature' })],
       activePlans,
     });
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
       'heater-1': {
         enabled: true,
         kind: 'temperature',
@@ -1724,7 +1724,7 @@ describe('deadline objective flow cards', () => {
 
         expect(await condition.run!({ device: 'heater-1' })).toBe(false);
 
-    seedObjectives(mock.settings, {
+    seedObjectives(mock.goals, {
         'heater-1': {
           enabled: true,
           kind: 'temperature',
@@ -1751,7 +1751,7 @@ describe('deadline objective flow cards', () => {
     const deadlineAtMs = HH_MM_TO_UTC_MS(7, 0);
     const nowMs = deadlineAtMs - 2 * 60 * 60 * 1000;
     const observeCurrentRun = () => {
-      const slot = readObjectiveForDeviceState(mock.homey.settings, 'ev-1');
+      const slot = mock.goals.readGoal('ev-1');
       if (slot.state !== 'present') throw new Error('Expected the task created by the Flow');
       const run = goalRunFor(slot.entry);
       expect(run).toBeDefined();

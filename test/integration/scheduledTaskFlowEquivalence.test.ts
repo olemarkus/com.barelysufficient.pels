@@ -1,5 +1,5 @@
 import { readStoredObjective } from '../helpers/storedObjectiveRead';
-import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
+import { createInMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
 import { updateUserObjectivePermission } from '../../lib/objectives/deferredObjectives/objectiveWrite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerDeadlineObjectiveCards } from '../../flowCards/deadlineObjectiveCards';
@@ -44,7 +44,6 @@ const OCCURRENCE_MS = Date.parse('2026-11-11T21:00:00Z');
 const DEADLINE_MS = Date.parse('2026-11-12T05:00:00Z');
 const DEVICE_ID = 'task-device';
 const DEVICE_NAME = 'Scheduled device';
-const TASK_KEY = `deferred_objective.${DEVICE_ID}`;
 const CLOCK = { getTimezone: () => 'Europe/Oslo' };
 const services: ScheduleService[] = [];
 type RunListener = Parameters<FlowCard['registerRunListener']>[0];
@@ -101,13 +100,14 @@ function deviceFor(kind: DeferredObjectiveSettingsKind): DecoratedDeviceSnapshot
 
 function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjectiveSettingsEntry) {
   const settings = new MockSettings();
-  if (existing) settings.set(TASK_KEY, structuredClone(existing));
+  const goals = createInMemoryUserObjectives();
+  if (existing) goals.seed(DEVICE_ID, existing);
   const snapshot = deviceFor(kind);
   const markPending = vi.fn();
   const finalizeForUserChange = vi.fn();
   const finalizeElapsedDeadline = vi.fn();
   const writeDeps: DeferredObjectiveDeviceWriteDeps = {
-    store: bindSettingsUserObjectives(settings),
+    store: goals,
     nowMs: OCCURRENCE_MS + 10_000,
     hoursRemaining: { forgetDevice: vi.fn() },
     activePlanRecorder: partialDouble<DeferredObjectiveDeviceWriteDeps['activePlanRecorder']>({ markPending, clearForDevice: vi.fn(), flushIfDirty: vi.fn() }),
@@ -128,7 +128,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
     handleOperatingModeChange: () => Promise<void>;
     listTaskDevices: () => ReturnType<typeof buildSmartTaskCandidateDevices>;
   } = {
-    getDeferredObjectiveSettings: () => readAllObjectives(settings),
+    getDeferredObjectiveSettings: () => readAllObjectives(goals),
     updateUserObjectivePermission: (deviceId, key, mode) => updateUserObjectivePermission(writeDeps, deviceId, key, mode),
     upsertDeferredObjectiveForDevice: upsert,
     resolveSmartTaskHomeScope: vi.fn<() => SmartTaskHomeScope>(() => 'main'),
@@ -171,7 +171,7 @@ function fixture(kind: DeferredObjectiveSettingsKind, existing?: DeferredObjecti
     if (!listener) throw new Error(`Missing card listener ${id}`);
     return listener(args);
   };
-  return { settings, host, executor, service, execute, receipts, upsert, run,
+  return { settings, goals, host, executor, service, execute, receipts, upsert, run,
     markPending, finalizeForUserChange, finalizeElapsedDeadline };
 }
 
@@ -220,9 +220,9 @@ describe('scheduled task and Flow command equivalence', () => {
         await scheduled.service.tick();
         await runFlow(flow, task, flags);
 
-        const flowEntry = readStoredObjective(flow.settings, DEVICE_ID);
+        const flowEntry = readStoredObjective(flow.goals, DEVICE_ID);
         expect(flowEntry).toBeDefined();
-        const scheduledEntry = readStoredObjective(scheduled.settings, DEVICE_ID);
+        const scheduledEntry = readStoredObjective(scheduled.goals, DEVICE_ID);
         expect(normalizeDeferredObjectiveSettingsEntry(scheduledEntry)).toEqual({
           ...normalizeDeferredObjectiveSettingsEntry(flowEntry), rescue: scheduledRescue, scheduleSource: { id: schedule.id, name: schedule.name },
         });
@@ -279,7 +279,7 @@ describe('scheduled task and Flow command equivalence', () => {
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await scheduled.service.tick();
 
-    expect(normalizeDeferredObjectiveSettingsEntry(readStoredObjective(scheduled.settings, DEVICE_ID))).toEqual({
+    expect(normalizeDeferredObjectiveSettingsEntry(readStoredObjective(scheduled.goals, DEVICE_ID))).toEqual({
       enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DEADLINE_MS,
       ...(expected === undefined ? {} : { departureMode: expected }),
       rescue: { exemptFromBudget: 'always' },
@@ -293,7 +293,7 @@ describe('scheduled task and Flow command equivalence', () => {
     });
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await runFlow(flow, kinds[1], {});
-    expect(readStoredObjective(flow.settings, DEVICE_ID)).toMatchObject({
+    expect(readStoredObjective(flow.goals, DEVICE_ID)).toMatchObject({
       kind: 'ev_soc', targetPercent: 80, deadlineAtMs: DEADLINE_MS, departureMode: 'latest',
     });
   });
@@ -305,7 +305,7 @@ describe('scheduled task and Flow command equivalence', () => {
     f.service.start();
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await f.service.tick();
-    const goal = readStoredObjective(f.settings, DEVICE_ID);
+    const goal = readStoredObjective(f.goals, DEVICE_ID);
     if (!goal?.goalIdentity) throw new Error('Expected the schedule to create an energy goal');
     const { id, startsAtMs } = goal.goalIdentity;
     const tracker = new EnergyTaskDeliveryTracker(createMemoryEnergyDeliveryStore([{
@@ -313,12 +313,12 @@ describe('scheduled task and Flow command equivalence', () => {
     }]), everyReadingLive);
 
     await f.run('set_energy_deadline', { device: DEVICE_ID, target_kwh: 10, ready_by: '06:00' });
-    const revised = readStoredObjective(f.settings, DEVICE_ID);
+    const revised = readStoredObjective(f.goals, DEVICE_ID);
     expect(revised).toMatchObject({ targetEnergyKWh: 10, scheduleSource: { id: schedule.id }, goalIdentity: { id } });
     expect(tracker.getDeliveredKWh(DEVICE_ID, DEADLINE_MS, revised?.goalIdentity)).toBe(6);
 
     await f.run('set_energy_deadline', { device: DEVICE_ID, target_kwh: 10, ready_by: '07:00' });
-    const newGoal = readStoredObjective(f.settings, DEVICE_ID);
+    const newGoal = readStoredObjective(f.goals, DEVICE_ID);
     expect(newGoal?.goalIdentity?.id).not.toBe(id);
     expect(tracker.getDeliveredKWh(DEVICE_ID, DEADLINE_MS + 3_600_000, newGoal?.goalIdentity)).toBe(0);
   });
@@ -347,14 +347,15 @@ describe('scheduled task and Flow command equivalence', () => {
     expect(pending(scheduled)).toEqual(pending(flow));
   });
 
-  it('refuses an unreadable listed task without replacing its stored bytes', async () => {
+  it('refuses an unreadable task without writing over it', async () => {
     const f = fixture('temperature');
-    f.settings.set(TASK_KEY, null);
+    f.goals.setUnavailable(true);
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await expect(f.executor.execute(scheduleFor({
       deviceId: DEVICE_ID, kind: 'temperature', target: 85, readyByLocalTime: '06:00',
     }), OCCURRENCE_MS)).rejects.toThrow('The Smart task could not be saved.');
-    expect(f.settings.get(TASK_KEY)).toBeNull();
+    f.goals.setUnavailable(false);
+    expect(f.goals.readGoal(DEVICE_ID)).toEqual({ state: 'none' });
     expect(f.markPending).not.toHaveBeenCalled();
   });
 
@@ -368,7 +369,7 @@ describe('scheduled task and Flow command equivalence', () => {
     f.service.start();
     vi.setSystemTime(OCCURRENCE_MS + 10_000);
     await f.service.tick();
-    expect(readStoredObjective(f.settings, DEVICE_ID)).toEqual(taskEntry('temperature'));
+    expect(readStoredObjective(f.goals, DEVICE_ID)).toEqual(taskEntry('temperature'));
     expect(f.receipts.get(schedule.id)?.lastResult).toBe(
       'Could not run. The Smart task could not be saved.',
     );

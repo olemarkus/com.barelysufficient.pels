@@ -2,6 +2,7 @@ import { projectFlowInventoryDevice } from '../../lib/device/transport/flowRepor
 import { captureDebugTopic } from '../utils/loggerCapture';
 import { registerFlowCards, type FlowCardDeps } from '../../flowCards/registerFlowCards';
 import { readAllObjectives } from '../../lib/objectives/deferredObjectives/objectiveStore';
+import { createInMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
 import {
   createDeferredObjectiveEndedBus,
   createDeferredObjectiveHoursRemainingBus,
@@ -109,7 +110,7 @@ const buildDeps = (overrides: Partial<FlowCardDeps> = {}) => {
     isDeviceInMainHome: () => true,
     hasMainHomeSmartTaskAuthority: () => true,
     getDeferredObjectiveActivePlans: () => null,
-    getDeferredObjectiveSettings: () => readAllObjectives(deps.homey.settings),
+    getDeferredObjectiveSettings: () => readAllObjectives(createInMemoryUserObjectives()),
     updateUserObjectivePermission: vi.fn(() => ({ persisted: true as const })),
     structuredLog: { info: vi.fn() },
     resolveModeName: (mode) => mode,

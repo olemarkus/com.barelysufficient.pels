@@ -1,21 +1,14 @@
 import { readHomeOperatingMode } from '../../lib/app/mainControlMode';
 import { handleDeferredDeadlineReached } from '../helpers/deferredDeadlineFixture';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
+import { readStoredObjective } from '../helpers/storedObjectiveRead';
 import type { AppContext } from '../../lib/app/appContext';
 
 const DEADLINE = 1_000_000;
 const GRACE_MS = 5 * 60 * 1000;
 
 const buildCtx = () => {
-  const settingsStore = new Map<string, unknown>([
-    ['deferred_objective.d1', {
-      enabled: true,
-      kind: 'temperature',
-      enforcement: 'soft',
-      targetTemperatureC: 21,
-      deadlineAtMs: DEADLINE,
-    }],
-  ]);
+  const settingsStore = new Map<string, unknown>();
   const forgetDevice = vi.fn();
   const clearForDevice = vi.fn();
   const homey = {
@@ -49,28 +42,36 @@ const buildCtx = () => {
       getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),
     } as unknown as AppContext['deferredObjectiveActivePlanRecorder'],
   });
-  return { ctx, settingsStore, forgetDevice };
+  ctx.userGoals.seed('d1', {
+    enabled: true,
+    kind: 'temperature',
+    enforcement: 'soft',
+    targetTemperatureC: 21,
+    deadlineAtMs: DEADLINE,
+  });
+  const readEnabled = () => readStoredObjective(ctx.userGoals, 'd1')?.enabled;
+  return { ctx, readEnabled, forgetDevice };
 };
 
 describe('handleDeferredDeadlineReached — absent device must not disarm within grace', () => {
   it('does NOT disarm a cap-off task while its device is temporarily absent and within grace', () => {
-    const { ctx, settingsStore, forgetDevice } = buildCtx();
+    const { ctx, readEnabled, forgetDevice } = buildCtx();
 
     handleDeferredDeadlineReached(ctx, 'd1', DEADLINE, DEADLINE + 60_000);
 
     // Still enabled — the task survives so a later tick can actuate once the
     // device reappears (regression: previously disarmed immediately, leaving the
     // device running with no diagnostic left to re-fire the release).
-    expect((settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(true);
+    expect(readEnabled()).toBe(true);
     expect(forgetDevice).not.toHaveBeenCalled();
   });
 
   it('gives up and disarms once the grace window has elapsed with the device still absent', () => {
-    const { ctx, settingsStore, forgetDevice } = buildCtx();
+    const { ctx, readEnabled, forgetDevice } = buildCtx();
 
     handleDeferredDeadlineReached(ctx, 'd1', DEADLINE, DEADLINE + GRACE_MS + 1);
 
-    expect((settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(readEnabled()).toBe(false);
     expect(forgetDevice).toHaveBeenCalledWith('d1');
   });
 });
@@ -102,27 +103,27 @@ describe('handleDeferredDeadlineReached — unavailable device must not disarm w
   };
 
   it('does NOT disarm while the device is unavailable and within grace', () => {
-    const { ctx, settingsStore, forgetDevice } = buildCtxWithUnavailableDevice();
+    const { ctx, readEnabled, forgetDevice } = buildCtxWithUnavailableDevice();
 
     handleDeferredDeadlineReached(ctx, 'd1', DEADLINE, DEADLINE + 60_000);
 
-    expect((settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(true);
+    expect(readEnabled()).toBe(true);
     expect(forgetDevice).not.toHaveBeenCalled();
   });
 
   it('gives up and disarms once grace has elapsed with the device still unavailable', () => {
-    const { ctx, settingsStore, forgetDevice } = buildCtxWithUnavailableDevice();
+    const { ctx, readEnabled, forgetDevice } = buildCtxWithUnavailableDevice();
 
     handleDeferredDeadlineReached(ctx, 'd1', DEADLINE, DEADLINE + GRACE_MS + 1);
 
-    expect((settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(readEnabled()).toBe(false);
     expect(forgetDevice).toHaveBeenCalledWith('d1');
   });
 });
 
 describe('handleDeferredDeadlineReached — observer availability is authoritative', () => {
   it('ignores a contradictory stale unavailable plan projection', () => {
-    const { ctx, settingsStore } = buildCtx();
+    const { ctx, readEnabled } = buildCtx();
     const getPlanDevices = vi.fn(() => [
       { id: 'd1', name: 'EV charger', available: false },
     ]);
@@ -152,7 +153,7 @@ describe('handleDeferredDeadlineReached — observer availability is authoritati
 
     expect(converge).toHaveBeenCalledTimes(1);
     expect(getPlanDevices).not.toHaveBeenCalled();
-    expect((settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(readEnabled()).toBe(false);
   });
 });
 
@@ -184,20 +185,20 @@ describe('handleDeferredDeadlineReached — undriveable device must not disarm w
   };
 
   it('does NOT disarm a task whose device has no writable axis while within grace', () => {
-    const { ctx, settingsStore, forgetDevice } = buildCtxWithUndriveableDevice();
+    const { ctx, readEnabled, forgetDevice } = buildCtxWithUndriveableDevice();
 
     handleDeferredDeadlineReached(ctx, 'd1', DEADLINE, DEADLINE + 60_000);
 
-    expect((settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(true);
+    expect(readEnabled()).toBe(true);
     expect(forgetDevice).not.toHaveBeenCalled();
   });
 
   it('gives up and disarms once the grace window has elapsed', () => {
-    const { ctx, settingsStore, forgetDevice } = buildCtxWithUndriveableDevice();
+    const { ctx, readEnabled, forgetDevice } = buildCtxWithUndriveableDevice();
 
     handleDeferredDeadlineReached(ctx, 'd1', DEADLINE, DEADLINE + GRACE_MS + 1);
 
-    expect((settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(readEnabled()).toBe(false);
     expect(forgetDevice).toHaveBeenCalledWith('d1');
   });
 

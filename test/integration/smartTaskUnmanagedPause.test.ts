@@ -32,6 +32,7 @@ import { resolveDiagnosticReasonCode } from '../../lib/objectives/deferredObject
 import type { ResolveObjectiveDeviceExclusion } from '../../lib/objectives/deferredObjectives/deviceExclusion';
 import { resolveSmartTaskDeviceExclusion } from '../../setup/appInit/smartTaskHomeScope';
 import { createAppContextMock } from '../helpers/appContextTestHelpers';
+import { readStoredObjective } from '../helpers/storedObjectiveRead';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import { fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
@@ -295,15 +296,7 @@ describe('resolveSmartTaskDeviceExclusion', () => {
 const DEADLINE_MS_LIFECYCLE = NOW_MS + 60_000;
 
 const buildTerminalFallbackCtx = (managedDevices: Record<string, boolean>) => {
-  const settingsStore = new Map<string, unknown>([
-    ['deferred_objective.d1', {
-      enabled: true,
-      kind: 'temperature',
-      enforcement: 'soft',
-      targetTemperatureC: 21,
-      deadlineAtMs: DEADLINE_MS_LIFECYCLE,
-    }],
-  ]);
+  const settingsStore = new Map<string, unknown>();
   const setCapability = vi.fn().mockResolvedValue(undefined);
   const applyDeviceTargets = vi.fn().mockResolvedValue(undefined);
   const converge = vi.fn(() => ({ settled: true }));
@@ -360,7 +353,15 @@ const buildTerminalFallbackCtx = (managedDevices: Record<string, boolean>) => {
       getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),
     } as unknown as AppContext['deferredObjectiveActivePlanRecorder'],
   });
-  return { ctx, settingsStore, converge, abandon, setCapability, applyDeviceTargets };
+  ctx.userGoals.seed('d1', {
+    enabled: true,
+    kind: 'temperature',
+    enforcement: 'soft',
+    targetTemperatureC: 21,
+    deadlineAtMs: DEADLINE_MS_LIFECYCLE,
+  });
+  const readEnabled = () => readStoredObjective(ctx.userGoals, 'd1')?.enabled;
+  return { ctx, settingsStore, readEnabled, converge, abandon, setCapability, applyDeviceTargets };
 };
 
 describe('handleDeferredDeadlineReached: an un-managed device gets no terminal actuation', () => {
@@ -373,7 +374,7 @@ describe('handleDeferredDeadlineReached: an un-managed device gets no terminal a
     expect(h.setCapability).not.toHaveBeenCalled();
     expect(h.applyDeviceTargets).not.toHaveBeenCalled();
     expect(h.abandon).toHaveBeenCalledWith('d1');
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(h.readEnabled()).toBe(false);
   });
 
   it('control: the same fixture DOES converge once the device is managed again', () => {
@@ -396,6 +397,6 @@ describe('handleDeferredDeadlineReached: an un-managed device gets no terminal a
 
     expect(h.converge).not.toHaveBeenCalled();
     expect(h.abandon).toHaveBeenCalledWith('d1');
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(h.readEnabled()).toBe(false);
   });
 });

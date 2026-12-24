@@ -1,7 +1,8 @@
 import {
   UNAVAILABLE_USER_OBJECTIVES,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
-import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
+import { createInMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
+import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import type { DeviceTransport } from '../../lib/device/deviceTransport';
 import { partialDouble } from '../helpers/partialDouble';
 import { noChargerCarReads } from '../helpers/chargerCarReadsDouble';
@@ -72,6 +73,7 @@ describe('settingsUiApi', () => {
       /** The main home's published status; `null` for a home that has published none this run. */
       planStatus?: Record<string, unknown> | null;
       settings?: Record<string, unknown>;
+      userGoals?: Record<string, StoredObjectiveEntry>;
       latestDevicesOverride?: Record<string, unknown>[];
       uiPickerDevices?: Record<string, unknown>[];
       observedStateById?: Record<string, Record<string, unknown>>;
@@ -249,12 +251,8 @@ describe('settingsUiApi', () => {
       getUiPickerDevices: () => [],
     });
     const capacitySettings = options.capacitySettings ?? { limitKw: 12, marginKw: 0.5, periodMinutes: 60 as const };
-    const userObjectives = bindSettingsUserObjectives({
-      get: (key) => store.get(key),
-      getKeys: () => [...store.keys()],
-      set: (key, value) => { store.set(key, value); },
-      unset: (key) => { store.delete(key); },
-    });
+    const userObjectives = createInMemoryUserObjectives();
+    for (const [deviceId, entry] of Object.entries(options.userGoals ?? {})) userObjectives.seed(deviceId, entry);
     const app = pelsHostDouble({
       readUserObjectiveStore: () => userObjectives,
       readContinuousBatteryPlan: () => ({ status: 'disabled' as const, config: DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG }),
@@ -559,22 +557,12 @@ describe('settingsUiApi', () => {
       .toEqual({ state: 'unavailable', reason: 'no_status_recorded' });
   });
 
-  it('serves the user tasks from the per-device keys on bootstrap and reload', async () => {
+  it('serves the user tasks from the user goal repository on bootstrap and reload', async () => {
     const objective = {
       enabled: true, kind: 'temperature', enforcement: 'soft',
       targetTemperatureC: 21, deadlineAtMs: Date.UTC(2026, 0, 1, 7),
-    };
-    const homey = createHomey({
-      settings: {
-        'deferred_objective.heater-1': objective,
-        'deferred_objective.heater-2': {
-          ...objective,
-          preparation: {
-            scheduleId: 'morning', occurrenceKey: '2026-01-01|07:00', atMs: objective.deadlineAtMs, mode: 'Home',
-          },
-        },
-      },
-    });
+    } as const;
+    const homey = createHomey({ userGoals: { 'heater-1': objective } });
 
     const context = { homey: homey as never };
     const roster = {

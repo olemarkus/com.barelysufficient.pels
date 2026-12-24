@@ -1,11 +1,13 @@
 import type { LegacyEnergyCredit } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectivePreparationOrigin } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { AUTHORITY_KEY_PREFIX, type UserdataDatabase } from '../../store/userdataDatabase';
+import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../utils/settingsKeys';
+import { readSettingsKeyList } from '../../utils/settingsKeyList';
 import { createLegacyEnergyDeliveryReader } from './energyDeliveryStore';
 import { samePreparationOrigin } from './activePlanSignature';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
 import type { ModePreparationLifecycleStore } from './modePreparationLifecycleStore';
-import { isUserObjective, readDeferredObjectiveRoster, type ObjectiveSettingsStore } from './objectiveStore';
+import { isUserObjective, normalizeStoredObjectiveEntry, type ObjectiveSettingsStore } from './objectiveStore';
 import {
   createUserGoalStore, legacyGoalFingerprint, migratedUserGoalId, userGoalTableExists,
   type CanonicalUserGoals, type ImportedUserGoal, type UserGoalRosterRead,
@@ -26,18 +28,45 @@ type LegacyUserGoalRead =
 const USER_GOAL_AUTHORITY_KEY = `${AUTHORITY_KEY_PREFIX}user_goals`;
 const USER_GOAL_AUTHORITY_VALUE = 'sqlite-v1';
 
+/**
+ * Read every `deferred_objective.<deviceId>` key as one source snapshot. The key
+ * list is sampled exactly once; a thrown or malformed list, a blank or duplicate
+ * device id, or an unreadable listed value leaves the whole source unavailable.
+ * An empty list is a source with no tasks.
+ */
+function readLegacyObjectiveRoster(
+  settings: LegacySettingsReader,
+): { objectivesByDeviceId: Record<string, StoredObjectiveEntry> } | undefined {
+  const keyList = readSettingsKeyList(settings);
+  if (keyList.status !== 'resolved') return undefined;
+  const byDeviceId = new Map<string, StoredObjectiveEntry>();
+  try {
+    for (const key of keyList.keys) {
+      if (!key.startsWith(PER_DEVICE_OBJECTIVE_KEY_PREFIX)) continue;
+      const deviceId = key.slice(PER_DEVICE_OBJECTIVE_KEY_PREFIX.length).trim();
+      if (!deviceId || byDeviceId.has(deviceId)) return undefined;
+      const entry = normalizeStoredObjectiveEntry(settings.get(key));
+      if (!entry) return undefined;
+      byDeviceId.set(deviceId, entry);
+    }
+  } catch {
+    return undefined;
+  }
+  return { objectivesByDeviceId: Object.fromEntries(byDeviceId) };
+}
+
 function readLegacyUserGoals(
   settings: LegacySettingsReader, preparation: LegacyPreparationStore,
 ): LegacyUserGoalRead {
-  const roster = readDeferredObjectiveRoster(settings);
-  if (roster.status !== 'resolved') return { kind: 'source_unavailable' };
+  const roster = readLegacyObjectiveRoster(settings);
+  if (!roster) return { kind: 'source_unavailable' };
   let preparationState: ReturnType<LegacyPreparationStore['read']>;
   try {
     preparationState = preparation.read();
   } catch {
     return { kind: 'store_unavailable' };
   }
-  const entries = Object.entries(roster.settings.objectivesByDeviceId)
+  const entries = Object.entries(roster.objectivesByDeviceId)
     .sort(([a], [b]) => Number(a > b) - Number(a < b));
   const displaced = new Map(readDisplacedGoals(preparationState));
 

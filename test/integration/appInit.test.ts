@@ -52,7 +52,6 @@ import { DeferredObjectivePlanHistoryRecorder, normalizeDeferredObjectivePlanHis
 import { createPlanHistoryStore } from '../../lib/objectives/deferredObjectives/planHistoryStore';
 import { WATERMARK_IDLE_REFRESH_MS } from '../../lib/objectives/deferredObjectives/planHistoryObservation';
 import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
-import { readDeferredObjectiveRoster } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import { DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK } from '../../lib/utils/settingsKeys';
 import type { AppContext } from '../../lib/app/appContext';
 import type { Actuator } from '../../lib/actuator/deviceActuator';
@@ -392,7 +391,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       save: () => true,
       offlineRecovery: {
         watermarkStore: createPlanHistoryWatermarkStore(ctx.homey.settings, ctx.getStructuredLogger('deferred_objectives')),
-        readFreshRoster: () => readDeferredObjectiveRoster(ctx.homey.settings),
+        readFreshRoster: () => ctx.readUserObjectiveStore().readRoster(),
         bootAtMs: ctx.getNow().getTime(),
       },
     });
@@ -458,7 +457,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       save: () => false,
       offlineRecovery: {
         watermarkStore: createPlanHistoryWatermarkStore(ctx.homey.settings, ctx.getStructuredLogger('deferred_objectives')),
-        readFreshRoster: () => readDeferredObjectiveRoster(ctx.homey.settings),
+        readFreshRoster: () => ctx.readUserObjectiveStore().readRoster(),
         bootAtMs: ctx.getNow().getTime(),
       },
     });
@@ -524,23 +523,18 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const setSpy = ctx.homey.settings.set as unknown as ReturnType<typeof vi.fn>;
     const oldWatermark = ctx.getNow().getTime() - 48 * 60 * 60 * 1000;
     const passedDeadlineMs = ctx.getNow().getTime() - 24 * 60 * 60 * 1000;
-    // Per-device-key storage: the enabled-but-elapsed objective lives under its
-    // own `deferred_objective.<id>` key, discovered via getKeys()/get().
-    getSpy.mockImplementation((key: string) => {
-      if (key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK) return oldWatermark;
-      if (key === 'deferred_objective.dev_a') {
-        return {
-          enabled: true,
-          kind: 'temperature',
-          enforcement: 'soft',
-          targetTemperatureC: 65,
-          deadlineAtMs: passedDeadlineMs,
-        };
-      }
-      return undefined;
-    });
+    getSpy.mockImplementation((key: string) => (
+      key === DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK ? oldWatermark : undefined
+    ));
     (ctx.homey.settings.getKeys as unknown as ReturnType<typeof vi.fn>)
-      .mockReturnValue(['deferred_objective.dev_a']);
+      .mockReturnValue([DEFERRED_OBJECTIVE_OBSERVATION_WATERMARK]);
+    ctx.userGoals.seed('dev_a', {
+      enabled: true,
+      kind: 'temperature',
+      enforcement: 'soft',
+      targetTemperatureC: 65,
+      deadlineAtMs: passedDeadlineMs,
+    });
     // The recorder's own store writes through the history upsert it prepares:
     // fail that statement as a full disk would.
     const database = ctx.getUserdataDatabase();

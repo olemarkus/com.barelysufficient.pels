@@ -1,6 +1,5 @@
 import { vi } from 'vitest';
 import type { SmartTaskAppContext } from '../../setup/appInit/runtimeUserObjectives';
-import { readObjectiveForDeviceState } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { DeferredObjectivePlanHistoryRecorder } from '../../lib/objectives/deferredObjectives/planHistory';
 import { bindDeadlineLifecycle } from '../../setup/appInit/deferredObjectiveLifecycle';
 import { partialDouble } from './partialDouble';
@@ -11,7 +10,7 @@ const owners = new WeakMap<SmartTaskAppContext, ReturnType<typeof bindDeadlineLi
 export function handleDeferredDeadlineReached(
   ctx: SmartTaskAppContext, deviceId: string, deadlineAtMs: number, nowMs: number,
 ): void {
-  const snapshot = readObjectiveForDeviceState(ctx.readUserObjectiveStore(), deviceId);
+  const snapshot = ctx.readUserObjectiveStore().readGoal(deviceId);
   if (snapshot.state !== 'present' || snapshot.entry.deadlineAtMs !== deadlineAtMs) return;
 
   // eslint-disable-next-line no-param-reassign -- Install the test recorder before binding the deadline owner.

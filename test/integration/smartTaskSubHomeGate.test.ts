@@ -1,6 +1,6 @@
 import { readStoredObjective } from '../helpers/storedObjectiveRead';
 import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferredObjectives/diagnosticDebugPayload';
-import { bindSettingsUserObjectives } from '../helpers/settingsUserObjectives';
+import { createInMemoryUserObjectives, type InMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
 import { taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { noBatteryEvStrategy } from '../helpers/batteryEvHoldFixture';
@@ -48,10 +48,6 @@ import {
   writeObjective,
   type DeferredObjectiveDeviceWriteDeps,
 } from '../../lib/objectives/deferredObjectives/objectiveWrite';
-import {
-  type ObjectiveSettingsStore,
-} from '../../lib/objectives/deferredObjectives/objectiveStore';
-import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
 import type { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import type { DeferredObjectivePlanHistoryRecorder } from '../../lib/objectives/deferredObjectives/planHistory';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
@@ -84,26 +80,14 @@ const heaterEntry: DeferredObjectiveSettingsEntry = {
   deadlineAtMs: DEADLINE_MS,
 };
 
-const keyFor = (deviceId: string): string => `${PER_DEVICE_OBJECTIVE_KEY_PREFIX}${deviceId}`;
-
-// In-memory store standing in for `homey.settings` (structurally an
-// ObjectiveSettingsStore).
-const buildStore = (
-  seed: Record<string, DeferredObjectiveSettingsEntry> = {},
-): ObjectiveSettingsStore & { raw: Map<string, unknown> } => {
-  const raw = new Map<string, unknown>();
-  for (const [deviceId, entry] of Object.entries(seed)) raw.set(keyFor(deviceId), entry);
-  return {
-    raw,
-    get: (key) => raw.get(key),
-    set: (key, value) => { raw.set(key, value); },
-    unset: (key) => { raw.delete(key); },
-    getKeys: () => [...raw.keys()],
-  };
+const buildStore = (seed: Record<string, DeferredObjectiveSettingsEntry> = {}): InMemoryUserObjectives => {
+  const store = createInMemoryUserObjectives();
+  for (const [deviceId, entry] of Object.entries(seed)) store.seed(deviceId, entry);
+  return store;
 };
 
 const buildDeviceDeps = (
-  store: ObjectiveSettingsStore,
+  store: InMemoryUserObjectives,
   resolveDeviceHomeScope?: (deviceId: string) => SmartTaskHomeScope,
 ) => {
   const activePlanRecorder = {
@@ -117,7 +101,7 @@ const buildDeviceDeps = (
     flushIfDirty: vi.fn(),
   } as unknown as DeferredObjectivePlanHistoryRecorder;
   const deps: DeferredObjectiveDeviceWriteDeps = {
-    store: bindSettingsUserObjectives(store),
+    store,
     activePlanRecorder,
     planHistoryRecorder,
     nowMs: NOW_MS,
@@ -327,12 +311,12 @@ describe('settings-UI smart-task edit lane: sub-home rejection', () => {
     settings.set('capacity_limit_kw', 10);
     // Existing, enabled, future-deadline task — the device moved to a sub-home
     // AFTER creation, so the edit gate passes and the membership gate rejects.
-    settings.set('deferred_objective.heater-sub', heaterEntry);
+    const goals = buildStore({ 'heater-sub': heaterEntry });
     const createDeferredObjective = vi.fn(() => ({ ok: true as const }));
     const homey = {
       app: {
         createDeferredObjective,
-        readUserObjectiveStore: () => bindSettingsUserObjectives(settings),
+        readUserObjectiveStore: () => goals,
         resolveSmartTaskHomeScope: (deviceId: string) => (
           deviceId === 'heater-sub' ? 'sub_home' : 'main'
         ),
@@ -351,7 +335,7 @@ describe('settings-UI smart-task edit lane: sub-home rejection', () => {
   it('update rejects through the producer gate while Main ownership is unresolved', () => {
     const settings = new MockSettings();
     settings.set('capacity_limit_kw', 10);
-    settings.set('deferred_objective.heater-sub', heaterEntry);
+    const goals = buildStore({ 'heater-sub': heaterEntry });
     const createDeferredObjective = vi.fn(() => ({ ok: true as const }));
     const ctx = createAppContextMock({
       homeMembership: {
@@ -366,7 +350,7 @@ describe('settings-UI smart-task edit lane: sub-home rejection', () => {
     const homey = {
       app: {
         createDeferredObjective,
-        readUserObjectiveStore: () => bindSettingsUserObjectives(settings),
+        readUserObjectiveStore: () => goals,
         resolveSmartTaskHomeScope: (deviceId: string) => resolveSmartTaskHomeScope(ctx, deviceId),
       },
       clock: { getTimezone: () => 'UTC' },
@@ -573,15 +557,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
     meterDeviceIds = new Set<string>(),
     capacityControlEnabled = false,
   ) => {
-    const settingsStore = new Map<string, unknown>([
-      ['deferred_objective.d1', {
-        enabled: true,
-        kind: 'temperature',
-        enforcement: 'soft',
-        targetTemperatureC: 21,
-        deadlineAtMs: DEADLINE,
-      }],
-    ]);
+    const settingsStore = new Map<string, unknown>();
     const forgetDevice = vi.fn();
     const setCapability = vi.fn().mockResolvedValue(undefined);
     const applyDeviceTargets = vi.fn().mockResolvedValue(undefined);
@@ -673,8 +649,16 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
         getActivePlansSnapshot: () => ({ version: 2, plansByDeviceId: {} }),
       } as unknown as AppContext['deferredObjectiveActivePlanRecorder'],
     });
+    ctx.userGoals.seed('d1', {
+      enabled: true,
+      kind: 'temperature',
+      enforcement: 'soft',
+      targetTemperatureC: 21,
+      deadlineAtMs: DEADLINE,
+    });
     return {
       ctx,
+      readEnabled: () => readStoredObjective(ctx.userGoals, 'd1')?.enabled,
       settingsStore,
       forgetDevice,
       setCapability,
@@ -723,7 +707,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
 
     expect(h.convergeLifecycleFallback).toHaveReturnedWith({ settled: true });
     expect(h.abandonLifecycleFallback).toHaveBeenCalledWith('d1');
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(h.readEnabled()).toBe(false);
     expect(h.forgetDevice).toHaveBeenCalledWith('d1');
   });
 
@@ -735,7 +719,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
     expect(h.setCapability).not.toHaveBeenCalled();
     expect(h.applyDeviceTargets).not.toHaveBeenCalled();
     // Honest existing ending: disarmed immediately (cap-on-style), status forgotten.
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(h.readEnabled()).toBe(false);
     expect(h.forgetDevice).toHaveBeenCalledWith('d1');
   });
 
@@ -747,7 +731,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
 
     expect(h.setCapability).not.toHaveBeenCalled();
     expect(h.applyDeviceTargets).not.toHaveBeenCalled();
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(h.readEnabled()).toBe(false);
     expect(h.forgetDevice).toHaveBeenCalledWith('d1');
   });
 
@@ -759,7 +743,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
 
     expect(h.setCapability).not.toHaveBeenCalled();
     expect(h.applyDeviceTargets).not.toHaveBeenCalled();
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(h.readEnabled()).toBe(false);
     expect(h.forgetDevice).toHaveBeenCalledWith('d1');
   });
 
@@ -769,7 +753,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
     handleDeferredDeadlineReached(h.ctx, 'd1', DEADLINE, DEADLINE + 60_000);
     await settleActuation();
     expect(h.setCapability).not.toHaveBeenCalled();
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(true);
+    expect(h.readEnabled()).toBe(true);
     expect(h.forgetDevice).not.toHaveBeenCalled();
     // A global fence is not durable relocation and must not produce the
     // sub-home diagnostic predicate.
@@ -785,7 +769,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
     );
     await settleActuation();
     expect(h.convergeLifecycleFallback).toHaveBeenCalledTimes(1);
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(true);
+    expect(h.readEnabled()).toBe(true);
     expect(h.forgetDevice).not.toHaveBeenCalled();
 
     // Once the next observation confirms the requested off posture, the next
@@ -798,7 +782,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
       DEADLINE + 2.5 * 60_000,
     );
     await settleActuation();
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(h.readEnabled()).toBe(false);
     expect(h.forgetDevice).toHaveBeenCalledWith('d1');
   });
 
@@ -808,7 +792,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
     // Inside the 5 min grace the fence is assumed transient: keep the task.
     handleDeferredDeadlineReached(h.ctx, 'd1', DEADLINE, DEADLINE + 60_000);
     await settleActuation();
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(true);
+    expect(h.readEnabled()).toBe(true);
     expect(h.forgetDevice).not.toHaveBeenCalled();
 
     // But a fence can also persist: a Main whole-home meter that is also a
@@ -821,7 +805,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
     await settleActuation();
     expect(h.setCapability).not.toHaveBeenCalled();
     expect(h.applyDeviceTargets).not.toHaveBeenCalled();
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(h.readEnabled()).toBe(false);
     expect(h.forgetDevice).toHaveBeenCalledWith('d1');
   });
 
@@ -833,7 +817,7 @@ describe('handleDeferredDeadlineReached: sub-home device gets no terminal actuat
     expect(h.convergeLifecycleFallback).toHaveBeenCalledTimes(1);
     expect(h.abandonLifecycleFallback).toHaveBeenCalledWith('d1');
     expect(h.ordinarySameTargetCanDispatch()).toBe(true);
-    expect((h.settingsStore.get('deferred_objective.d1') as { enabled: boolean }).enabled).toBe(false);
+    expect(h.readEnabled()).toBe(false);
   });
 });
 
