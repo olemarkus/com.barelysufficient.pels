@@ -200,6 +200,7 @@ export const TASK_PROGRESS_TOLERANCE: Readonly<Record<DeferredObjectiveSettingsK
 const FLOAT_SLACK = 1e-9;
 
 const endedNearTarget = (record: FinalTaskProgress, finalValue: number): boolean => {
+  if (record.objectiveKind === 'energy' && finalValue <= 0) return false;
   const tolerance = TASK_PROGRESS_TOLERANCE[record.objectiveKind] + FLOAT_SLACK;
   if (record.finalProgressDirection === 'increasing') return record.targetValue - finalValue <= tolerance;
   if (record.finalProgressDirection === 'decreasing') return finalValue - record.targetValue <= tolerance;
