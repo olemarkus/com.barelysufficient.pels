@@ -278,8 +278,6 @@ function createBundleSamplePipeline(
     () => ctx.getStructuredLogger('plan'),
   );
   const pipeline = createHomePowerPipeline({
-    ctx,
-    homeId: scope.homeId,
     planRebuildThrottle: throttle,
     getPlanEngine: () => planEngine,
     getPlanService: () => planService,
@@ -300,8 +298,7 @@ function createBundleSamplePipeline(
     // No weather/PV/curtailment taps for sub-homes: a sub-home meter's net W is
     // not the home's grid power — feeding it to those estimators would corrupt them.
     // Nor the main home's production: this home reads none of its own.
-    observedHomePower: createUnobservedHomeProduction(),
-  });
+  }, ctx, scope.homeId, createUnobservedHomeProduction());
   return { pipeline, scheduler, throttle };
 }
 

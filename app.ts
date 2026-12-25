@@ -324,8 +324,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   }
 
   protected readonly powerSamplePipeline = createHomePowerPipeline({
-    ctx: this,
-    homeId: MAIN_HOME_ID,
     planRebuildThrottle: this.planRebuildThrottle,
     getPlanEngine: () => this.planEngine,
     getPlanService: () => this.planService,
@@ -353,12 +351,12 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     // main-home tap only (sub-home pipelines omit it — see the pipeline factory).
     recordCurtailmentSample: (netW, genW, nowMs) => this.recordCurtailmentSample?.(netW, genW, nowMs),
     recordBatteryDemandSample: (netW, genW, nowMs) => this.batteryLearning.recordNetSample(netW, genW, nowMs),
-    observeSolarGeneration: (reading, nowMs) => this.surplusPool.observeGeneration(reading, nowMs),
     recordHeatingObservations: (readDevices, nowMs) => this.heatingShadow.record(readDevices, nowMs),
-    // Production for samples that do not carry their own; the factory bounds its
-    // freshness. Main home only — a sub-home must not adopt this production.
-    observedHomePower: this.observedHomePower,
-  });
+  }, this, MAIN_HOME_ID,
+  // Production for samples that do not carry their own; the factory bounds its
+  // freshness. Main home only — a sub-home must not adopt this production.
+  this.observedHomePower,
+  (reading, nowMs) => this.surplusPool.observeGeneration(reading, nowMs));
   // Replaced by `startPostStartupBackgroundTasks` with a read of the live
   // source selector. Until then the seam still answers — `unknown` is the
   // status union's own member for "no provenance to report yet".

@@ -509,9 +509,6 @@ describe('sample-pipeline usage split (createHomePowerPipeline)', () => {
       executeIntent: () => throttle.execute(),
     });
     const pipeline = createHomePowerPipeline({
-      observedHomePower: createUnobservedHomeProduction(),
-      ctx,
-      homeId: MAIN_HOME_ID,
       planRebuildThrottle: throttle,
       getPlanEngine: () => planEngine,
       readTaskBudgetExemptions: () => new Map(),
@@ -525,7 +522,7 @@ describe('sample-pipeline usage split (createHomePowerPipeline)', () => {
       // Write back as production does (`savePowerTracker` -> `setPowerTracker`),
       // so the latch the scheduler reads is the sample just admitted.
       savePowerTracker: (state) => { saved = state; ctx.powerTracker = state; },
-    });
+    }, ctx, MAIN_HOME_ID, createUnobservedHomeProduction());
     await pipeline.recordPowerSample(5000, nowMs);
     return saved;
   };
