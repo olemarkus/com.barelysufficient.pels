@@ -154,6 +154,7 @@ describe('native metered relay OFF through the actuator', () => {
     { error: 'Device did not answer' },
     { error: 'TRANSMIT_COMPLETE_NO_ACK_OTHER' },
     { error: 'Internal error', stack: '(TRANSMIT_COMPLETE_NO_ACK)' },
+    { error: 'Could not send command. Too much Z-Wave traffic. (TRANSMIT_COMPLETE_FAIL)' },
   ])('preserves other write errors', async (body) => {
     const { actuator, put } = await setup(['zwave']);
     const err = new HomeyHttpStatusError(500, JSON.stringify(body));
