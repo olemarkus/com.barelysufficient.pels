@@ -3,8 +3,7 @@ import { startAppServices } from '../../setup/appLifecycleHelpers';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import { createInitializedAppContextMock } from '../helpers/appContextTestHelpers';
 import { openPlanBuildGate } from '../utils/planTestUtils';
-import { PriceLevel } from '../../lib/price/priceLevels';
-import { planServiceWiring } from '../helpers/planServiceWiring';
+import { planServiceWiring, testPlanStatusWriter } from '../helpers/planServiceWiring';
 
 type Deferred<T> = {
   promise: Promise<T>;
@@ -209,7 +208,7 @@ const createGatedPlanService = async (
     readOperatingMode: () => ({ mode: 'metered', generation: 0 }),
   planBuildGate: openPlanBuildGate(),
     homeId: 'main',
-    publishPelsStatus: vi.fn(),
+    planStatusWriter: testPlanStatusWriter(),
     homey: { settings: { set: vi.fn() } } as never,
     planEngine: {
       buildDevicePlanSnapshot,
@@ -227,8 +226,6 @@ const createGatedPlanService = async (
     getSteppedSettleDevices: () => [],
     getCapacityDryRun: () => false,
     readSimulationSetting: () => false,
-    getCurrentHourPriceLevel: () => PriceLevel.UNKNOWN,
-    getLastPowerUpdate: () => 1_745_000_000_000,
     snapshotWarmupGate: warmupGate,
   });
 };

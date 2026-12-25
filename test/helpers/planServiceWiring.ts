@@ -2,6 +2,8 @@ import { createTestDeviceActivityRecorder } from './deviceActivityRecorder';
 import { noPlanServiceObservedReads } from './observedDeviceReadsDouble';
 import type { PlanServiceDeps } from '../../lib/plan/planServiceDeps';
 import { SnapshotWarmupGate } from '../../lib/plan/snapshotWarmupGate';
+import { PlanStatusWriter } from '../../lib/plan/planStatusWriter';
+import { PriceLevel } from '../../lib/price/priceLevels';
 import { testLogger } from '../utils/testLogger';
 
 type PlanServiceWiring = Pick<PlanServiceDeps,
@@ -41,4 +43,19 @@ export const planServiceWiring = (): PlanServiceWiring => ({
   emitsUiRealtime: true,
   readStarvationRescuableDeviceIds: () => [],
   snapshotWarmupGate: new SnapshotWarmupGate({ timeoutMs: 0 }),
+});
+
+/**
+ * The status writer `createPlanService` builds from the home's reads, for a spec
+ * that is not about `pels_status`: a live, unpriced home with a fixed last power
+ * update that publishes nowhere. A spec about the status passes the reads it pins.
+ */
+export const testPlanStatusWriter = (
+  reads: Partial<ConstructorParameters<typeof PlanStatusWriter>[0]> = {},
+): PlanStatusWriter => new PlanStatusWriter({
+  publishPelsStatus: () => undefined,
+  getCurrentHourPriceLevel: () => PriceLevel.UNKNOWN,
+  getLastPowerUpdate: () => 1_745_000_000_000,
+  getCapacityDryRun: () => false,
+  ...reads,
 });

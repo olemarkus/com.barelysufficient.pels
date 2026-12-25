@@ -21,7 +21,6 @@ import type { StallEvidence } from '../../packages/contracts/src/idleClassificat
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import { readObservedTemperatureState } from '../observer/observedDeviceStateProjection';
 import type { PendingBinaryLiveDevice } from '../ports/controlCommandConfirmation';
-import { PlanStatusWriter } from './planStatusWriter';
 import type {
   DevicePlan,
   MeteredDevicePlanDevice,
@@ -67,8 +66,8 @@ import type { DeviceExecutionState } from '../planContract/deviceExecutionState'
  * only happens when the plan's action signature changed (or the executor
  * reports stable-plan actuation) — detail/meta-only changes update snapshots,
  * status, and logs without touching devices. This class also owns the published plan snapshots the
- * settings UI and flow layer read, the `PlanStatusWriter`, and the
- * signature-deduped structured rebuild/overview logging.
+ * settings UI and flow layer read and the signature-deduped structured
+ * rebuild/overview logging, and drives the `PlanStatusWriter` the wiring hands it.
  *
  * There is ONE way to converge a device: `rebuildPlanFromCache` runs the full
  * builder pipeline and then actuates if the plan's actions changed or the
@@ -173,7 +172,6 @@ export class PlanService {
   private readonly overviewTransitions = new DeviceOverviewTransitions();
   private planOperationQueue: Promise<void> = Promise.resolve();
   private queuedRebuilds = 0;
-  private planStatusWriter: PlanStatusWriter;
   private idleClassifier: IdleClassifier;
   private changeTracker: PlanChangeTracker;
   private readonly rebuildHost: PlanRebuildHost;
@@ -183,12 +181,6 @@ export class PlanService {
 
   constructor(private deps: PlanServiceDeps) {
     this.idleClassifier = createIdleClassifier(deps.structuredLog);
-    this.planStatusWriter = new PlanStatusWriter({
-      publishPelsStatus: deps.publishPelsStatus,
-      getCurrentHourPriceLevel: deps.getCurrentHourPriceLevel,
-      getLastPowerUpdate: deps.getLastPowerUpdate,
-      getCapacityDryRun: deps.getCapacityDryRun,
-    });
     this.changeTracker = new PlanChangeTracker();
     this.rebuildHost = {
       deps,
@@ -709,7 +701,7 @@ export class PlanService {
   }
 
   updatePelsStatus(plan: DevicePlan, changes: StatusPlanChanges): number {
-    return this.planStatusWriter.update(plan, changes);
+    return this.deps.planStatusWriter.update(plan, changes);
   }
 
   private decoratePlanWithPendingTargetCommands(plan: DevicePlan): DevicePlan {
