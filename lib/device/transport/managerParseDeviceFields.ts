@@ -59,7 +59,7 @@ import type {
     DeviceParseSources,
     ParseDevicePurpose,
     RetainedMeasurement,
-} from './managerParseDevice';
+} from './managerParseTypes';
 import { estimateDevicePower, resolveDevicePowerState } from './managerParsePowerState';
 import { resolveLastFreshDataMs } from './managerParseFreshness';
 import { withInverterParseFields } from './solarInverterObservation';

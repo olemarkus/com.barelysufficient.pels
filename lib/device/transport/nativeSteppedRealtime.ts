@@ -28,7 +28,7 @@ import {
   normalizeRealtimeCapabilityEventValue,
   recordRealtimeObservation,
 } from './realtimeCapabilityShared';
-import type { RealtimeIngestService } from './transportServices';
+import type { RealtimeIngest } from './realtimeIngest';
 
 const moduleLogger = getLogger('device/transport');
 
@@ -53,7 +53,7 @@ function resolveNativePowerStepUpdate(
 }
 
 function emitNativeSteppedLoadReportedStepChanged(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     previousReportedStepId: string | undefined,
     nextReportedStepId: string | undefined,
@@ -100,7 +100,7 @@ function emitNativeSteppedLoadReportedStepChanged(
  * now, so `reportedStepObservedAtMs` always dates the step the snapshot holds.
  */
 function applyNativeSteppedLoadSnapshotUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     currentSnapshot: TransportDeviceSnapshot,
     capabilityId: string,
     nextReportedStepId: string | undefined,
@@ -170,7 +170,7 @@ function resolveEvStepObservationWattsPerUnit(capabilityId: string, preset: Targ
 // own step capabilities carry one; everything else leaves the snapshot's
 // exact power as it is.
 function resolveNativeReportedStepPowerW(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: unknown,
@@ -200,7 +200,7 @@ function resolveNativeReportedStepPowerW(
 }
 
 function resolveChargingPhaseReportedPowerW(
-    ingest: RealtimeIngestService, snapshot: TransportDeviceSnapshot, currentA: number,
+    ingest: RealtimeIngest, snapshot: TransportDeviceSnapshot, currentA: number,
 ): number | undefined {
     const device = ingest.reader.snapshotStore.getTrackedRawDevice(snapshot.id);
     const profile = device && ingest.reader.sources.chargingPhases.profile(device);
@@ -208,7 +208,7 @@ function resolveChargingPhaseReportedPowerW(
 }
 
 function observeNativeTargetPowerMode(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     profile: SteppedLoadProfile,
     value: unknown,
@@ -226,7 +226,7 @@ function observeNativeTargetPowerMode(
 
 /** `pelsEcho`: Homey's echo of PELS's own write (`handleRealtimeCapabilityUpdate`). */
 export function handleNativeSteppedLoadCapabilityUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: unknown,
@@ -313,7 +313,7 @@ function isNativeCurrentControl(capabilityId: string): boolean {
 }
 
 export function handleTargetPowerSourceCapabilityUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     // Owner seam reading the transport's own snapshot: `TransportDeviceSnapshot`
     // carries `targetPowerConfig` / `steppedLoadProfile` via the descriptor probe
     // (omitted from the base `TargetDeviceSnapshot`).

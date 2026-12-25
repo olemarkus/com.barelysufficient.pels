@@ -36,13 +36,14 @@ import { ObservedStateEmitter } from '../../lib/observer/observedStateEvents';
 import { ObservedHomePower } from '../../lib/observer/observedHomePower';
 import type { ChargingCurrentParseRead } from '../../lib/device/chargingCurrentControl';
 import { DEVICES_API_PATH, setRestClient } from '../../lib/device/transport/managerHomeyApi';
-import type { DeviceTransportOptions, SnapshotRefreshOptions } from '../../lib/device/transport/transportTypes';
-import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSnapshot';
 import type {
-  DeviceParseSources,
+  DeviceTransportOptions,
   FlowBackedRead,
   NativeWiringRead,
-} from '../../lib/device/transport/managerParseDevice';
+  SnapshotRefreshOptions,
+} from '../../lib/device/transport/transportTypes';
+import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSnapshot';
+import type { DeviceParseSources } from '../../lib/device/transport/managerParseTypes';
 import { DeviceManagement } from '../../lib/device/deviceRoleReads';
 import type { BatteryManagedRead } from '../../lib/ports/batteryControlOwner';
 import type { HomeyDeviceLike } from '../../lib/utils/types';

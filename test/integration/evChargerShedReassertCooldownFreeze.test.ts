@@ -58,8 +58,8 @@ import { createDeviceActuator } from '../../lib/actuator/deviceActuator';
 import {
   parseDevice,
   isDevicePowerCapable,
-  type DeviceTransportParseDeps,
 } from '../../lib/device/transport/managerParseDevice';
+import type { DeviceTransportParseDeps } from '../../lib/device/transport/managerParseTypes';
 import { DeviceMeasuredPowerResolver } from '../../lib/device/measuredPowerResolver';
 import { testLogger } from '../utils/testLogger';
 import { buildRestoreTiming, shouldPlanRestores } from '../../lib/plan/restore/timing';

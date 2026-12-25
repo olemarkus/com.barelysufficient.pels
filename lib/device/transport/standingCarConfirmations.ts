@@ -1,5 +1,5 @@
 import type { EvCarLinkEventEmitter, EvCarLinkProducer } from '../evCarLinkProducer';
-import type { DeviceParseSettings } from './managerParseDevice';
+import type { DeviceParseSettings } from './transportTypes';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
 
 /**

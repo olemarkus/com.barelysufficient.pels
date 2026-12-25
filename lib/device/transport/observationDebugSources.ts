@@ -1,5 +1,5 @@
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
-import type { RealtimeDeviceUpdateResult } from './managerRealtimeHandlers';
+import type { RealtimeDeviceUpdateResult } from './transportTypes';
 import type { DeviceFetchSource } from './managerFetch';
 import type {
     DeviceDebugObservedSource,

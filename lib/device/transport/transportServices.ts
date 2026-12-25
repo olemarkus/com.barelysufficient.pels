@@ -14,9 +14,8 @@ import type {
 import type { CarLinkCarStatus, CarLinkDiagnostics } from '../../ports/carLinkDiagnostics';
 import type { CarIdentificationState } from '../../../packages/contracts/src/evCarLink';
 import { EV_CAR_LINK_COINCIDENCE_WINDOW_MS } from '../evCarLink';
-import type { DeviceParseSettings } from './managerParseDevice';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
-import type { DeviceTransportOptions } from './transportTypes';
+import type { DeviceParseSettings, DeviceTransportOptions } from './transportTypes';
 import { StandingCarConfirmations } from './standingCarConfirmations';
 
 import type { TemperatureRecoveryService } from './temperatureRecovery';

@@ -24,7 +24,7 @@ import {
 } from './nativeEvWiring';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from './managerControl';
 import { resolveDeviceCapabilities } from './transport/managerParse';
-import type { DeviceParseSources } from './transport/managerParseDevice';
+import type { DeviceParseSources } from './transport/managerParseTypes';
 import type { ParsedDeviceIdentity } from './transport/managerParseIdentity';
 import {
   AVAILABLE_INSTALLATION_CURRENT_CAPABILITY_ID,

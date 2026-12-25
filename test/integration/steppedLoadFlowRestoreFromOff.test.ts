@@ -53,8 +53,8 @@ import { createDeviceControlHelpersForTest } from '../helpers/deviceControlHelpe
 import {
   parseDevice,
   isDevicePowerCapable,
-  type DeviceTransportParseDeps,
 } from '../../lib/device/transport/managerParseDevice';
+import type { DeviceTransportParseDeps } from '../../lib/device/transport/managerParseTypes';
 import { DeviceMeasuredPowerResolver } from '../../lib/device/measuredPowerResolver';
 import { fixtureDeviceReason } from '../utils/deviceReasonTestUtils';
 import { withGetSnapshotByDeviceId } from '../utils/deviceObservationMock';

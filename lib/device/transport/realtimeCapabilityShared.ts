@@ -17,7 +17,7 @@ import { TARGET_TEMPERATURE_CAPABILITY_ID } from './temperatureObservation';
 import { recordCapabilityObservation } from './managerObservation';
 
 import type { ObservationCursor } from './transportObservationState';
-import type { RealtimeIngestService } from './transportServices';
+import type { RealtimeIngest } from './realtimeIngest';
 import type { ObservedControlStateChangedEvent } from '../../ports/observedStateEvents';
 
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
@@ -25,7 +25,7 @@ const moduleLogger = getLogger('device/transport');
 
 /** Record an accepted realtime capability report on the transport's observation state. */
 export function recordRealtimeObservation(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     deviceId: string,
     capabilityId: string,
     value: unknown,
@@ -44,7 +44,7 @@ export function recordRealtimeObservation(
 
 /** Dispatch an accepted realtime report of `capabilityId`; returns the cursor it stamped. */
 export function dispatchRealtimeObservation(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     deviceId: string,
     capabilityId: string,
 ): ObservationCursor {
@@ -64,7 +64,7 @@ export function dispatchRealtimeObservation(
  * transaction id. A driver can publish a command response independently.
  */
 export function dispatchRealtimeDrift(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     cursor: ObservationCursor,
     capabilityId: string,

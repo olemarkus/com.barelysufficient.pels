@@ -63,7 +63,7 @@ import {
   TemperatureRecoveryService,
   type DeviceDebugObservedSources,
 } from './transport/managerObservation';
-import type { DeviceParseSources } from './transport/managerParseDevice';
+import type { DeviceParseSources } from './transport/managerParseTypes';
 import type { LiveMeterReadings, MeterMonthlyPeakRead, MeterPhasesRead } from '../ports/homeMeterReadings';
 import {
   createEstimateDecisionLogState,

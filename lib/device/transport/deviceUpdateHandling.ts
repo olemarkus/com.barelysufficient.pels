@@ -1,6 +1,7 @@
 /**
  * Whole-device realtime update handling for `DeviceTransport`, extracted as
- * homey-free free functions over a shared `RealtimeIngestService`. Reconciles a
+ * homey-free free functions over a shared `RealtimeIngest` (given by
+ * `RealtimeIngestService`). Reconciles a
  * pushed `device.update` against the held snapshot (binary-settle evidence,
  * native stepped-load adapters, calibration-input detection) and defers the
  * observed-state emission until the snapshot commit is in place.
@@ -27,13 +28,12 @@ import {
   didMeasurePowerBecomeSignificantlyPositive,
   extractRawBinaryValue,
   toRealtimeDeviceUpdateResult,
-  type RealtimeDeviceUpdateResult,
 } from './managerRealtimeHandlers';
 import { reconcileRealtimeDeviceUpdate, type RealtimeReconcileResult } from '../managerRuntime';
 import { TARGET_TEMPERATURE_CAPABILITY_ID } from './temperatureObservation';
 import { buildNativeEvObservationDevice } from '../nativeEvWiring';
-import { MIN_SIGNIFICANT_POWER_W } from './transportTypes';
-import type { RealtimeIngestService } from './transportServices';
+import { MIN_SIGNIFICANT_POWER_W, type RealtimeDeviceUpdateResult } from './transportTypes';
+import type { RealtimeIngest } from './realtimeIngest';
 import type { SnapshotRefreshService } from './snapshotRefresh';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
 import type { ObservedControlStateChangedEvent, ObservedStateChangedEvent } from '../../ports/observedStateEvents';
@@ -96,7 +96,7 @@ function syncRealtimeDeviceUpdateSnapshot(
 // surfaces on the realtime event path (parity with the zone-tree-commit
 // notify in `snapshotRefresh.ts`).
 function notifyDeviceZoneChangeContained(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     previousSnapshot: { zoneId?: string | null } | undefined,
     currentSnapshot: { zoneId?: string | null } | null,
 ): void {
@@ -112,7 +112,7 @@ function notifyDeviceZoneChangeContained(
     }
 }
 
-export function handleRealtimeDeviceUpdateEvent(ingest: RealtimeIngestService, device: HomeyDeviceLike): void {
+export function handleRealtimeDeviceUpdateEvent(ingest: RealtimeIngest, device: HomeyDeviceLike): void {
     // Withhold invalid fields before producers see each view. Valid siblings
     // continue through the device update path.
     const views = resolveDeviceViews(
@@ -133,7 +133,7 @@ export function handleRealtimeDeviceUpdateEvent(ingest: RealtimeIngestService, d
  * listed until then.
  */
 function requestRemovalOfDroppedViews(
-    ingest: RealtimeIngestService, device: HomeyDeviceLike, views: readonly HomeyDeviceLike[],
+    ingest: RealtimeIngest, device: HomeyDeviceLike, views: readonly HomeyDeviceLike[],
 ): void {
     const homeyDeviceId = getDeviceId(device);
     const produced = new Set(views.map(getDeviceId));
@@ -146,7 +146,7 @@ function requestRemovalOfDroppedViews(
     ingest.notifications.notifyInventoryChanged();
 }
 
-function acceptRealtimeView(ingest: RealtimeIngestService, device: HomeyDeviceLike) {
+function acceptRealtimeView(ingest: RealtimeIngest, device: HomeyDeviceLike) {
     const previousAdapter = ingest.reader.snapshotStore.getSnapshotByDeviceId(device.id)?.controlAdapter;
     ingest.reader.snapshotStore.updateAcceptedRawDevice(device);
     forgetWithheldDeviceUpdateValues(ingest.observationBridge.state.getObservationState(), device);
@@ -155,7 +155,7 @@ function acceptRealtimeView(ingest: RealtimeIngestService, device: HomeyDeviceLi
 }
 
 /** One view's whole-device update; temperature recovery also re-admits an accepted read through it. */
-export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiveDevice: HomeyDeviceLike): void {
+export function handleRealtimeViewUpdate(ingest: RealtimeIngest, effectiveDevice: HomeyDeviceLike): void {
     const deviceId = getDeviceId(effectiveDevice);
     const previousAdapter = acceptRealtimeView(ingest, effectiveDevice);
     if (deviceId && !ingest.reader.shouldTrackRealtimeDeviceRead(deviceId, effectiveDevice)) {
@@ -241,7 +241,7 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngestService, effectiv
  * The caller commits the snapshot and then dispatches those events.
  */
 function reconcileRealtimeView(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     device: HomeyDeviceLike,
 ): RealtimeDeviceUpdateResult {
     const deviceId = device.id;
@@ -273,7 +273,7 @@ function reconcileRealtimeView(
  * local write can differ from the old snapshot without being a device report.
  */
 function recordReceiptTimedCapabilities(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     deviceId: string,
     result: RealtimeReconcileResult,
 ): void {
@@ -292,7 +292,7 @@ function recordReceiptTimedCapabilities(
 }
 
 function flushDeferredControlChanges(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     event: ObservedControlStateChangedEvent | null,
     previous: DeviceControlAdapterSnapshot | undefined,
     current: TransportDeviceSnapshot | null,
@@ -326,7 +326,7 @@ type ObservedFlushFacets = Pick<TransportDeviceSnapshot,
 // facet change too, so Observer cannot retain a rejected binary axis.
 // Called AFTER the commit, like every dispatch on this path.
 function flushDeferredObservedState(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     deviceId: string,
     event: ObservedStateChangedEvent | null,
     previousSnapshot: ObservedFlushFacets | undefined,

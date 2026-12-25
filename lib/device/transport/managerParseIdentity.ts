@@ -1,5 +1,5 @@
 import type { HomeyDeviceLike } from '../../utils/types';
-import type { DeviceParseSettings } from './managerParseDevice';
+import type { DeviceParseSettings } from './transportTypes';
 import { applyDeviceCompatibilityMetadata } from '../compatibility';
 import {
   getDeviceId,

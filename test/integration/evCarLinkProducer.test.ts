@@ -1,6 +1,6 @@
 import { createEvCarAssociationControl } from '../../lib/device/transport/transportServices';
 import { TransportSnapshotStore } from '../../lib/device/transport/transportSnapshotStore';
-import type { DeviceParseSettings } from '../../lib/device/transport/managerParseDevice';
+import type { DeviceParseSettings } from '../../lib/device/transport/transportTypes';
 import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSnapshot';
 import { partialDouble } from '../helpers/partialDouble';
 import { TARGETED_DEVICE_MISS_GRACE_MS } from '../../lib/device/transport/targetedSnapshotMerge';

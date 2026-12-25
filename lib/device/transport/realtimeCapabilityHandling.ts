@@ -25,7 +25,7 @@ import {
   handleNativeSteppedLoadCapabilityUpdate,
   handleTargetPowerSourceCapabilityUpdate,
 } from './nativeSteppedRealtime';
-import type { RealtimeIngestService } from './transportServices';
+import type { RealtimeIngest } from './realtimeIngest';
 import {
   diffTemperatureTarget,
   hasControlFacetBesideTemperature,
@@ -48,7 +48,7 @@ const resolveBinaryAxisOn = (snapshot: TransportDeviceSnapshot, capabilityId: st
 
 /* eslint-disable functional/immutable-data -- Event changes are accumulated per accepted realtime update. */
 function applyBinaryCapabilityUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: boolean,
@@ -95,7 +95,7 @@ function applyBinaryCapabilityUpdate(
  * battery's signed reading is no draw to learn.
  */
 function learnPeakFromRealtimePower(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     measuredKw: unknown,
 ): void {
@@ -115,7 +115,7 @@ function learnPeakFromRealtimePower(
 }
 
 function handleFreshnessOnlyCapabilityUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: unknown,
@@ -162,7 +162,7 @@ function handleFreshnessOnlyCapabilityUpdate(
 }
 
 function handleTemperatureFreshnessOutcome(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     result: ReturnType<typeof applyFreshnessOnlyCapabilityUpdate>,
@@ -182,7 +182,7 @@ function handleTemperatureFreshnessOutcome(
  * remains, then publish the removal.
  */
 function dropTemperatureFacet(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
 ): void {
@@ -198,7 +198,7 @@ function dropTemperatureFacet(
 // Event changes and the held target update belong to this accepted report.
 /* eslint-disable functional/immutable-data */
 function handleTemperatureCapabilityUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     value: unknown,
     changes: NonNullable<ObservedControlStateChangedEvent['changes']>,
@@ -222,7 +222,7 @@ function handleTemperatureCapabilityUpdate(
 /* eslint-enable functional/immutable-data */
 
 function handleBinaryCapabilityEvent(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: unknown,
@@ -244,7 +244,7 @@ function handleBinaryCapabilityEvent(
 
 /* eslint-disable functional/immutable-data -- Realtime writes update the transport-owned snapshot before dispatch. */
 function handleReconcileCapabilityUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: unknown,
@@ -300,7 +300,7 @@ function handleReconcileCapabilityUpdate(
 
 /** A stepped-load source event (acknowledged current, native step, installation current), consumed when true. */
 function handleSteppedSourceCapabilityUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: unknown,
@@ -321,7 +321,7 @@ function handleSteppedSourceCapabilityUpdate(
  * Adax heater's setback), and stands.
  */
 function admitControlEvent(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: unknown,
@@ -338,7 +338,7 @@ function admitControlEvent(
  * transaction id (`ownCapabilityWrites.ts`).
  */
 export function handleRealtimeCapabilityUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     deviceId: string,
     capabilityId: string,
     value: unknown,
@@ -387,7 +387,7 @@ export function handleRealtimeCapabilityUpdate(
  * True when the event was one of them.
  */
 function handleObservedOnlyCapabilityUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: unknown,
@@ -411,7 +411,7 @@ function handleObservedOnlyCapabilityUpdate(
 }
 
 function recoverMissingTemperatureSnapshot(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     deviceId: string,
     capabilityId: string,
     value: unknown,
@@ -434,7 +434,7 @@ function recoverMissingTemperatureSnapshot(
  * applied would correlate a charger event against the charger's PREVIOUS state.
  */
 export function handleRealtimeCapabilityUpdateWithProbe(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     deviceId: string,
     capabilityId: string,
     value: unknown,

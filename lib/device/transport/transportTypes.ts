@@ -1,9 +1,4 @@
 import type { ControlContestRecording } from '../../ports/controlContest';
-import type {
-    DeviceParseSettings,
-    FlowBackedRead,
-    NativeWiringRead,
-} from './managerParseDevice';
 import type { DeviceControlSettings } from '../deviceControlSettings';
 import type { BatteryManagedRead } from '../../ports/batteryControlOwner';
 import type { AcceptedFlowConflictSlice } from '../../flowApi/acceptedFlowConflictStore';
@@ -17,13 +12,21 @@ import type { VirtualThermostatStore } from '../virtualThermostatStore';
  *
  * NOT in the Homey-SDK-leaf allowlist — must stay homey-free.
  */
-import type { BinaryControlObservation, TargetDeviceSnapshot } from '../../../packages/contracts/src/types';
+import type {
+    BinaryControlObservation, PendingSteppedLoad, TargetDeviceSnapshot,
+} from '../../../packages/contracts/src/types';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { EvCarLinkSnapshotAccess } from '../evCarLinkWiring';
 import type { DeviceJournal } from '../../ports/deviceJournal';
 import type { PowerEstimateState } from '../devicePowerEstimate';
 import type { PeakReadingWindow } from '../devicePowerPeak';
-import type { ObservedStateEmitterDispatcher } from '../../ports/observedStateEvents';
+import type {
+    ObservedCapabilityChange,
+    ObservedControlStateChangedEvent,
+    ObservedStateChangedEvent,
+    ObservedStateEmitterDispatcher,
+} from '../../ports/observedStateEvents';
+import type { FlowReportedCapabilitiesForDevice } from './flowReportedCapabilities';
 
 /**
  * Hysteresis threshold for the binary-settle EDGE detector
@@ -99,6 +102,51 @@ export type SteppedLoadFlowTriggerCard = {
 };
 
 
+/**
+ * The owner's per-device configuration a parse reads. `DeviceControlSettings`
+ * is the one producer; specs stub the members they are about.
+ */
+export type DeviceParseSettings = Pick<
+    DeviceControlSettings,
+    | 'isManaged'
+    | 'isControllable'
+    | 'deviceStartPolicies'
+    | 'isManagedFilterActive'
+    | 'isBudgetExempt'
+    | 'getDeviceDriverIdOverride'
+    | 'getDeviceControlProfile'
+    | 'getDeviceTargetPowerConfig'
+    | 'getDevicePowerControlMode'
+    | 'resolveDevicePowerControlMode'
+    | 'getEvCarAssociationCarIds'
+    | 'getEvCarAssumedCarId'
+    | 'getDeviceChargingPhaseSettings'
+    | 'getDevicePhaseConnection'
+>;
+
+/**
+ * Whether native wiring is on for a device, and any Flow conflict found for it.
+ * Answered by `BuiltInControlFlowConflicts` (`lib/device/builtInControlFlowConflicts.ts`).
+ */
+export type NativeWiringRead = {
+    /** The user's explicit choice, else the conflict-gated automatic decision. */
+    resolveNativeWiringEnabled(deviceId: string): boolean;
+    resolveGatedStepRoute(device: Pick<TargetDeviceSnapshot, 'id' | 'controlAdapter'>):
+      'native' | 'flow' | 'waiting' | undefined;
+    getFlowConflict(deviceId: string): TargetDeviceSnapshot['flowConflict'];
+    steppedLoadFlowSetup(deviceId: string): PendingSteppedLoad['reason'] | 'ready';
+};
+
+/**
+ * The Flow-backed device state the transport reads and writes: the capability
+ * values Flow cards reported, and the learned peaks it persists when a reading
+ * moves one. Answered by `FlowBackedDeviceState` (`lib/device/flowBackedDeviceState.ts`).
+ */
+export type FlowBackedRead = {
+    getFlowReportedCapabilitiesForDevice(deviceId: string): FlowReportedCapabilitiesForDevice;
+    persistLearnedPeaks(): void;
+};
+
 export type DeviceTransportOptions = {
     externalPower?: {
       settings: Pick<
@@ -171,6 +219,44 @@ export type DeviceTransportOptions = {
     flowBacked: FlowBackedRead;
     /** A home battery's Managed choice (`lib/battery`). */
     batteryManaged: BatteryManagedRead;
+};
+
+/**
+ * What one whole-device realtime update observed, built by
+ * `toRealtimeDeviceUpdateResult` (`managerRealtimeHandlers.ts`).
+ */
+export type RealtimeDeviceUpdateResult = {
+  /**
+   * At least one control-relevant capability moved in this event.
+   *
+   * Read the name as scoped to this result rather than as a universal claim
+   * about the observation: the producer reports which capabilities moved, so a
+   * `measure_temperature` move does not qualify.
+   *
+   * What it is NOT is a plan verb. The producer knows which capabilities are
+   * control-relevant and whether it already dispatched; it does not know what
+   * the plan wants, whether the device disagrees with it, or what should happen
+   * next. Deciding that is the executor's
+   * (`lib/executor/executorConvergence.ts`) and the planner's, in that order.
+   *
+   * Formerly `shouldReconcilePlan` — a producer naming a plan operation, which
+   * is inversion #1 of the drift/reconcile layering problem. Do not reintroduce
+   * an imperative name here. The flag still carries two things — the
+   * observation fact and the dispatch-suppression bit — and they want
+   * splitting into separate fields.
+   */
+  observedControlStateChanged: boolean;
+  changes: ObservedCapabilityChange[];
+  observedCapabilityIds: string[];
+  /** Undefined for an untracked device; null when the update leaves no snapshot entry. */
+  currentSnapshot: TransportDeviceSnapshot | null | undefined;
+  /**
+   * The events this update observed, on one cursor taken before the snapshot
+   * commit; the caller dispatches them after it, so each projects the
+   * committed state.
+   */
+  observedState: ObservedStateChangedEvent | null;
+  controlStateChanged: ObservedControlStateChangedEvent | null;
 };
 
 export const createEstimateDecisionLogState = (): Map<string, { signature: string; emittedAt: number }> => new Map();

@@ -1,4 +1,4 @@
-import type { ParseDevicePurpose } from './managerParseDevice';
+import type { ParseDevicePurpose } from './managerParseTypes';
 import { isBatteryOrSolarClassKey } from './managerHelpers';
 import type { DeviceManagement } from '../deviceRoleReads';
 
