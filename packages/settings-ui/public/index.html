@@ -194,6 +194,9 @@
         <h2 class="pels-appbar__title" id="modes-title">Modes</h2>
         <md-text-button data-open-schedules data-schedule-filter="mode">Mode schedules</md-text-button>
       </div>
+      <!-- The mode PELS uses now, for every home (currentModes.ts). It sits
+           above the Edit mode picker, which only chooses the mode to edit. -->
+      <div id="current-modes-root"></div>
       <form id="priority-form" class="form-grid">
         <div class="field">
           <label class="field__label pels-text-settings-label" for="mode-select">Edit mode</label>
@@ -512,13 +515,14 @@
 
     <section class="panel hidden settings-home-panel" id="settings-panel" data-panel="settings" aria-labelledby="settings-title">
       <!-- Visually-hidden panel landmark heading. The tab bar above already
-           says "Settings"; a visible boxed hero here only restated the page's
-           own name and layout, so the first visible content is the current-mode
-           selector + nav list. The hidden `<h2>` keeps the aria-labelledby
-           target and the document-outline rung (h2 -> h3 "Current mode"). -->
+         says "Settings"; the hidden `<h2>` keeps the aria-labelledby target
+         and the document-outline rung (h2 -> h3 group headings). The rows
+         sit in short groups; the current mode lives at the top of Modes and
+         Activity is reached from Overview and device detail. -->
       <h2 class="visually-hidden" id="settings-title">Settings</h2>
-      <div id="current-modes-root"></div>
-      <md-list class="settings-nav-list">
+      <!-- Shown only while setup or a suggestion is open: recommendations.ts
+           un-hides it with the same signal that drives the row's chip. -->
+      <md-list class="settings-nav-list" id="settings-nav-group-recommendations" aria-label="Setup and recommendations" hidden>
         <md-list-item type="button" class="settings-nav-card" data-settings-target="recommendations">
           <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 11.5 11 13.5 15.5 9M7 3.5h10A1.5 1.5 0 0 1 18.5 5v14A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5zM9 3.5V2h6v1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span slot="headline" class="settings-nav-card__title pels-text-card-title">Setup &amp; recommendations</span>
@@ -526,97 +530,113 @@
           <span slot="end" class="plan-chip plan-chip--info settings-nav-card__chip" id="settings-nav-chip-recommendations" hidden></span>
           <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
         </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="limits">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3zm0 2.1 6 2.25V11c0 4-2.55 7.85-6 9-3.45-1.15-6-5-6-9V6.35L12 4.1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Limits &amp; safety</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Grid import, peak demand, power source</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="budget-adjust">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-12zM8 3v4M16 3v4M5 10h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.8 12 10.4 15.6h2l-1.2 3 2.8-3.6h-2l0.8-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Daily budget</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Budget size, cheaper hours, flexibility</span>
-          <span slot="end" class="plan-chip plan-chip--muted settings-nav-card__chip" id="settings-nav-chip-budget" hidden>Off</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="devices">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm12 0a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm12 0a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Devices</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Managed devices and per-device behavior</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="modes">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 6h8M16 6h3M5 18h3M11 18h8M5 12h12M19 12h0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="14.5" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9.5" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17.5" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Modes</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Priorities and temperatures</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="schedules">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Schedules</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Timed Smart tasks and mode changes</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="electricity-prices">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 3 5 13h5l-1 8 8-10h-5l1-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Electricity prices</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Source, tariffs, cheap and expensive hours</span>
-          <span slot="end" class="plan-chip plan-chip--warn settings-nav-card__chip" id="settings-nav-chip-prices" hidden>Awaiting prices</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="price-aware-devices">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 7 9 13h3l-1 4 4-6h-3l1-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Price-aware devices</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Devices that respond to cheap and expensive hours</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <!-- Always visible: the feature is toggled by the master switch on the
-             sub-page, so the entry point must stay reachable even when off. -->
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="weather" id="weather-insight-nav-card">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 13.5V5a2 2 0 1 0-4 0v8.5a3.5 3.5 0 1 0 4 0z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Weather insight</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Outdoor temperature, tomorrow&rsquo;s forecast</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <!-- Multiple meters (multi-home): entry point to the meter-areas panel. -->
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="homes" id="homes-nav-card">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 13 15.5 9.5M7.5 17.5h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Multiple meters</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Parts of your home with their own meter</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="simulation">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6.5L5.5 17a2 2 0 0 0 1.8 3h9.4a2 2 0 0 0 1.8-3L14 9.5V3M7.5 14h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Simulation mode</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Test behavior without switching devices</span>
-          <span slot="end" class="plan-chip plan-chip--warn settings-nav-card__chip" id="settings-nav-chip-simulation" hidden>On</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="web-app" id="web-app-nav-card">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 2.5h7A1.5 1.5 0 0 1 17 4v16a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 20V4a1.5 1.5 0 0 1 1.5-1.5zM11 18.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Open in a browser</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Use PELS from your phone's home screen or a computer</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="activity">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Activity</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Recent device states and reasons</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card" data-settings-target="report-problem">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4h16v12H9l-5 4V4zm8 3v4m0 2v1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Report a problem</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Describe an incident and share relevant details</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
-        <md-list-item type="button" class="settings-nav-card settings-nav-card--quiet" data-settings-target="advanced">
-          <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-          <span slot="headline" class="settings-nav-card__title pels-text-card-title">Advanced</span>
-          <span slot="supporting-text" class="settings-nav-card__description">Diagnostics, cleanup, logs, experiments</span>
-          <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
-        </md-list-item>
       </md-list>
+      <section class="settings-nav-group" aria-labelledby="settings-nav-group-home-title">
+        <h3 class="eyebrow settings-nav-group__heading" id="settings-nav-group-home-title">Home</h3>
+        <md-list class="settings-nav-list">
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="limits">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3zm0 2.1 6 2.25V11c0 4-2.55 7.85-6 9-3.45-1.15-6-5-6-9V6.35L12 4.1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Limits &amp; safety</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Grid import, peak demand, power source</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="devices">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm12 0a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM6 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zm12 0a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Devices</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Managed devices and per-device behavior</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="modes">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 6h8M16 6h3M5 18h3M11 18h8M5 12h12M19 12h0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="14.5" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9.5" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="17.5" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Modes</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Priorities and temperatures</span>
+            <!-- The active mode, while it is one answer for every home (currentModes.ts). -->
+            <span slot="end" class="plan-chip plan-chip--muted settings-nav-card__chip settings-nav-card__chip--value" id="settings-nav-chip-modes" hidden></span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+          <!-- Multiple meters (multi-home): entry point to the meter-areas panel. -->
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="homes" id="homes-nav-card">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 13 15.5 9.5M7.5 17.5h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Multiple meters</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Parts of your home with their own meter</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="simulation">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3h6M10 3v6.5L5.5 17a2 2 0 0 0 1.8 3h9.4a2 2 0 0 0 1.8-3L14 9.5V3M7.5 14h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Simulation mode</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Test behavior without switching devices</span>
+            <span slot="end" class="plan-chip plan-chip--warn settings-nav-card__chip" id="settings-nav-chip-simulation" hidden>On</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+        </md-list>
+      </section>
+      <section class="settings-nav-group" aria-labelledby="settings-nav-group-prices-title">
+        <h3 class="eyebrow settings-nav-group__heading" id="settings-nav-group-prices-title">Prices &amp; budget</h3>
+        <md-list class="settings-nav-list">
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="electricity-prices">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M13 3 5 13h5l-1 8 8-10h-5l1-8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Electricity prices</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Source, tariffs, cheap and expensive hours</span>
+            <span slot="end" class="plan-chip plan-chip--warn settings-nav-card__chip" id="settings-nav-chip-prices" hidden>Awaiting prices</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="price-aware-devices">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 7 9 13h3l-1 4 4-6h-3l1-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Price-aware devices</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Devices that respond to cheap and expensive hours</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="budget-adjust">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5v-12zM8 3v4M16 3v4M5 10h14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.8 12 10.4 15.6h2l-1.2 3 2.8-3.6h-2l0.8-3z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Daily budget</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Budget size, cheaper hours, flexibility</span>
+            <span slot="end" class="plan-chip plan-chip--muted settings-nav-card__chip" id="settings-nav-chip-budget" hidden>Off</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+          <!-- Always visible: the feature is toggled by the master switch on the
+               sub-page, so the entry point must stay reachable even when off. -->
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="weather" id="weather-insight-nav-card">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 13.5V5a2 2 0 1 0-4 0v8.5a3.5 3.5 0 1 0 4 0z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Weather insight</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Outdoor temperature, tomorrow&rsquo;s forecast</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+        </md-list>
+      </section>
+      <section class="settings-nav-group" aria-labelledby="settings-nav-group-automation-title">
+        <h3 class="eyebrow settings-nav-group__heading" id="settings-nav-group-automation-title">Automation</h3>
+        <md-list class="settings-nav-list">
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="schedules">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Schedules</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Timed Smart tasks and mode changes</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+        </md-list>
+      </section>
+      <section class="settings-nav-group" aria-labelledby="settings-nav-group-help-title">
+        <h3 class="eyebrow settings-nav-group__heading" id="settings-nav-group-help-title">Help</h3>
+        <md-list class="settings-nav-list">
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="report-problem">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4h16v12H9l-5 4V4zm8 3v4m0 2v1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Report a problem</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Describe an incident and share relevant details</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="web-app" id="web-app-nav-card">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8.5 2.5h7A1.5 1.5 0 0 1 17 4v16a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 7 20V4a1.5 1.5 0 0 1 1.5-1.5zM11 18.5h2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Open in a browser</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Use PELS from your phone's home screen or a computer</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+          <md-list-item type="button" class="settings-nav-card settings-nav-card--quiet" data-settings-target="advanced">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.5v3M12 18.5v3M21.5 12h-3M5.5 12h-3M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1M18.7 18.7l-2.1-2.1M7.4 7.4 5.3 5.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Advanced</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Diagnostics, cleanup, logs, experiments</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
+        </md-list>
+      </section>
     </section>
 
     <section class="card panel hidden settings-detail-panel" id="activity-panel" data-panel="activity" aria-label="Activity">
@@ -1915,6 +1935,7 @@
             <div class="collapse-content">
               <p class="muted">The most recent state changes PELS recorded for this device.</p>
               <div id="device-detail-activity-log-body" class="device-log"></div>
+              <md-text-button type="button" id="device-detail-activity-link" class="settings-cross-link" data-settings-target="activity">View all device activity</md-text-button>
             </div>
           </details>
         </section>

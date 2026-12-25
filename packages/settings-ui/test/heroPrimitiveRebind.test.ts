@@ -49,7 +49,7 @@ describe('static panel headings', () => {
     expect(headline?.tagName.toLowerCase()).toBe('h2');
     expect(headline?.classList.contains('plan-hero__headline')).toBe(true);
   });
-  it('labels Settings with a hidden heading followed by the dynamic current-mode view', () => {
+  it('labels Settings with a hidden heading followed by grouped rows under h3 group headings', () => {
     const doc = mountIndexFragment();
     expect(doc.querySelector('#settings-panel .plan-hero')).toBeNull();
     const landmark = doc.querySelector('#settings-panel > h2#settings-title');
@@ -57,8 +57,25 @@ describe('static panel headings', () => {
     expect(landmark?.classList.contains('visually-hidden')).toBe(true);
     expect(landmark?.textContent?.trim()).toBe('Settings');
     expect(doc.querySelector('#settings-panel')?.getAttribute('aria-labelledby')).toBe('settings-title');
-    expect(landmark?.nextElementSibling?.id).toBe('current-modes-root');
-    expect(landmark?.nextElementSibling?.children).toHaveLength(0);
+    // Setup & recommendations leads without a heading and ships hidden.
+    const recommendations = landmark?.nextElementSibling;
+    expect(recommendations?.id).toBe('settings-nav-group-recommendations');
+    expect(recommendations?.hasAttribute('hidden')).toBe(true);
+    const groups = [...doc.querySelectorAll('#settings-panel > .settings-nav-group')].map((group) => ({
+      heading: group.querySelector(':scope > h3.eyebrow')?.textContent?.trim(),
+      targets: [...group.querySelectorAll('[data-settings-target]')]
+        .map((row) => row.getAttribute('data-settings-target')),
+    }));
+    expect(groups).toEqual([
+      { heading: 'Home', targets: ['limits', 'devices', 'modes', 'homes', 'simulation'] },
+      { heading: 'Prices & budget', targets: ['electricity-prices', 'price-aware-devices', 'budget-adjust', 'weather'] },
+      { heading: 'Automation', targets: ['schedules'] },
+      { heading: 'Help', targets: ['report-problem', 'web-app', 'advanced'] },
+    ]);
+    // The current mode sits on Modes, and Activity has no hub row.
+    expect(doc.querySelector('#settings-panel #current-modes-root')).toBeNull();
+    expect(doc.querySelector('#modes-panel > #current-modes-root + #priority-form')).not.toBeNull();
+    expect(doc.querySelector('#settings-panel [data-settings-target="activity"]')).toBeNull();
   });
   it('Advanced panel leads with the shared app-bar back+title row instead of a hero card', () => {
     const doc = mountIndexFragment();

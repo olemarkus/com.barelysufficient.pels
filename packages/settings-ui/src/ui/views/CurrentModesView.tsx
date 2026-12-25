@@ -79,7 +79,8 @@ const CurrentModesView = (props: {
         ))}
       </div>
       <p class="muted settings-current-mode__hint">
-        Priorities and temperatures stay in Modes.
+        {plural ? 'PELS uses these modes now.' : 'PELS uses this mode now.'}
+        {' '}Edit mode below changes a mode without switching to it.
       </p>
     </section>
   );

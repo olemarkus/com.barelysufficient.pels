@@ -9,7 +9,7 @@ import { setMdValue } from './fixtures/materialWeb';
 
 const AREA_ID = 'h_11111111';
 
-test('Settings renders independent Main and meter-area mode selectors without overflow', async ({ page }) => {
+test('Modes renders independent Main and meter-area current-mode selectors without overflow', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await gotoApp(page);
   // `gotoApp` establishes the Homey bridge, but the settings-event router can
@@ -31,7 +31,11 @@ test('Settings renders independent Main and meter-area mode selectors without ov
   await seedRentalArea(page, 'Basement apartment with a very long name');
 
   await page.getByRole('tab', { name: 'Settings' }).click();
-  const rows = page.locator('.settings-current-mode__row');
+  // Main and the area run different modes: the hub's Modes row has no one answer.
+  await expect(page.locator('#settings-nav-chip-modes')).toBeHidden();
+  await page.locator('.settings-nav-card[data-settings-target="modes"]').click();
+  await expect(page.locator('#modes-panel')).toBeVisible();
+  const rows = page.locator('#modes-panel .settings-current-mode__row');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('Main home');
   await expect(rows.nth(1)).toContainText('Basement apartment with a very long name');
@@ -48,8 +52,6 @@ test('Settings renders independent Main and meter-area mode selectors without ov
   await expect(areaSelect).toHaveJSProperty('value', 'Guests');
   await expect(page.locator('#active-mode-select')).toHaveJSProperty('value', 'Home');
 
-  await page.locator('.settings-nav-card[data-settings-target="modes"]').click();
-  await expect(page.locator('#modes-panel')).toBeVisible();
   await pickHomeScope(page, AREA_ID);
   await expect(page.locator('#priority-list .device-row')).toHaveCount(1);
   await expect(page.locator('#priority-list .device-row')).toHaveAttribute('data-device-id', 'dev_bedroom');

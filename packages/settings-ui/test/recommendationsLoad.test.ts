@@ -133,7 +133,9 @@ const installSurfaces = () => {
   document.body.innerHTML = `
     <div id="setup-recommendations-banner-root"></div>
     <div id="setup-recommendations-root"></div>
-    <span id="settings-nav-chip-recommendations"></span>
+    <div id="settings-nav-group-recommendations" hidden>
+      <span id="settings-nav-chip-recommendations"></span>
+    </div>
     <div id="toast"></div>
   `;
 };
@@ -241,6 +243,8 @@ describe('recommendation loading', () => {
       await vi.waitFor(() => expect(banner?.textContent).toContain('1 recommendation'));
       expect(list?.textContent).toContain('PELS uses the lower target of 3 kW');
       expect(document.getElementById('settings-nav-chip-recommendations')?.textContent).toBe('1');
+      // The hub row shows while it has a suggestion to count.
+      expect(document.getElementById('settings-nav-group-recommendations')?.hidden).toBe(false);
       const action = [...(list?.querySelectorAll('md-filled-tonal-button') ?? [])]
         .find((button) => button.textContent?.includes('Review tariff'));
       expect(action).toBeDefined();
@@ -251,6 +255,9 @@ describe('recommendation loading', () => {
       });
       await vi.waitFor(() => expect(banner?.textContent).toBe(''));
       expect(list?.textContent).not.toContain('Peak-hours calendar unavailable');
+      // With nothing open, the row leaves the hub together with its chip.
+      expect(document.getElementById('settings-nav-group-recommendations')?.hidden).toBe(true);
+      expect(document.getElementById('settings-nav-chip-recommendations')?.hidden).toBe(true);
     } finally {
       for (const [type, listener, options] of listeners.mock.calls) {
         document.removeEventListener(type, listener, options);
@@ -460,6 +467,8 @@ describe('recommendation loading', () => {
       expect(surface?.textContent).toContain('Send a daily report');
       expect(document.getElementById('setup-recommendations-banner-root')?.textContent).toBe('');
       expect(document.getElementById('settings-nav-chip-recommendations')?.hidden).toBe(true);
+      // A card that waits on the page does not open the hub row either.
+      expect(document.getElementById('settings-nav-group-recommendations')?.hidden).toBe(true);
 
       const action = [...surface!.querySelectorAll('md-filled-tonal-button')]
         .find((button) => button.textContent?.trim() === 'Send daily reports');

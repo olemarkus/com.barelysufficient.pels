@@ -20,7 +20,7 @@ describe('activity history', () => {
   it('returns to all devices when the selected device disappears from refreshed history', () => {
     const surface = document.createElement('div');
     const show = (entries: SettingsUiDeviceActivityEntry[]) => renderActivityHistoryView(surface, {
-      state: { status: 'ready', payload: history(entries) }, formatTimestamp: String, onRefresh: async () => {},
+      state: { status: 'ready', payload: history(entries) }, formatTimestamp: String, onRefresh: async () => {}, onBack: () => {},
     });
     const charger = entry({ id: 'charger-event', deviceId: 'charger', deviceName: 'Car charger' });
     act(() => show([entry(), charger]));
@@ -48,7 +48,7 @@ describe('activity history', () => {
         entry(), entry({ id: 'e2', deviceId: 'charger', deviceName: 'Car charger' }),
         entry({ id: 'e3', atMs: 500, recordingStartedAtMs: 0 }),
       ]) },
-      formatTimestamp: (atMs) => `t${atMs}`, onRefresh: async () => {},
+      formatTimestamp: (atMs) => `t${atMs}`, onRefresh: async () => {}, onBack: () => {},
     });
     expect(surface.querySelectorAll('.device-log__entry')).toHaveLength(3);
     expect(surface.querySelectorAll('.device-log__session')).toHaveLength(2);
@@ -60,7 +60,7 @@ describe('activity history', () => {
     const surface = document.createElement('div');
     renderActivityHistoryView(surface, {
       state: { status: 'ready', payload: { ...history([entry()]), persistence: 'pending' } },
-      formatTimestamp: String, onRefresh: async () => {},
+      formatTimestamp: String, onRefresh: async () => {}, onBack: () => {},
     });
     expect(surface.textContent).toContain('waiting to be saved');
     expect(surface.textContent).toContain('Waiting for capacity');

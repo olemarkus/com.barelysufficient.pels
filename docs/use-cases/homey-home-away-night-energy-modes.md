@@ -11,8 +11,8 @@ A mode is a name. PELS ships with `Home` as the default; you create the others (
 
 If you use meter areas, each area has its own mode names, targets, priorities,
 and current mode. A new area starts with its own `Home` mode. Choose the area
-under **Showing** on the Modes page. The Settings page then gives Main home and
-every area its own current-mode selector.
+under **Showing** on the Modes page. The **Current modes** card at the top of
+that page gives Main home and every area its own current-mode selector.
 
 ## When this is useful
 
@@ -94,7 +94,7 @@ Turn on **Have devices ready by then** to start heaters early, so they reach the
 
 Anything that can trigger a Homey Flow can change the Main home's PELS mode.
 Use the **Set operating mode** action card. Meter-area modes are currently
-changed from the Settings page.
+changed under **Current modes** at the top of the Modes page.
 
 When the last person leaves:
 

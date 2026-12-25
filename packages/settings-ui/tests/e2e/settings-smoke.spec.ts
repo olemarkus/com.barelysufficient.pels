@@ -94,24 +94,28 @@ test.describe('Settings UI (smoke)', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => typeof (window as { Homey?: unknown }).Homey === 'object');
 
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    await openSettingsSection(page, 'modes');
     const activeSelect = page.locator('#active-mode-select');
     await expect(activeSelect).toBeVisible();
     await expect(activeSelect).toHaveJSProperty('value', 'Home');
     await expect.poll(() => readMdSelectHeadlineText(page, '#active-mode-select')).toBe('Home');
 
-    await openSettingsSection(page, 'modes');
     const modeSelect = page.locator('#mode-select');
     await expect(modeSelect).toBeVisible();
     await expect(modeSelect).toHaveJSProperty('value', 'Home');
     await expect.poll(() => readMdSelectHeadlineText(page, '#mode-select')).toBe('Home');
   });
 
-  test('shows and switches the current mode from Settings', async ({ page }) => {
+  test('shows and switches the current mode on Modes, and the Settings row names it', async ({ page }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => typeof (window as { Homey?: unknown }).Homey === 'object');
 
     await page.getByRole('tab', { name: 'Settings' }).click();
+    const modeChip = page.locator('#settings-nav-chip-modes');
+    await expect(modeChip).toHaveText('Home');
+    await openSettingsSection(page, 'modes');
+    // The current mode leads the page, above the Edit mode picker.
+    await expect(page.locator('#modes-panel > #current-modes-root + #priority-form')).toHaveCount(1);
     const activeSelect = page.locator('#active-mode-select');
     const activeHeading = page.locator('#settings-active-mode-summary');
     await expect(activeHeading).toHaveText('Current mode');
@@ -132,6 +136,10 @@ test.describe('Settings UI (smoke)', () => {
       });
     }));
     expect(stored).toBe('Away');
+
+    await page.locator('#modes-panel .pels-appbar__back').click();
+    await expect(page.locator('#settings-panel')).toBeVisible();
+    await expect(modeChip).toHaveText('Away');
   });
 
   test('keeps Simulation on from setup and the Simulation switch while Main home control is unreadable', async ({ page }) => {

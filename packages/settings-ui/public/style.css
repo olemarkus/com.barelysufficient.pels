@@ -985,6 +985,16 @@ md-primary-tab.tab[active] {
   margin: 0;
 }
 
+/* A Settings hub group: an `.eyebrow` heading above its own nav list. */
+.settings-nav-group {
+  display: grid;
+  gap: var(--spacing-2);
+}
+
+.settings-nav-group__heading {
+  padding-inline: var(--spacing-3);
+}
+
 /* Homey-native grouped Settings nav: one outer surface, rows separated by
    internal 1px dividers (no per-row border or shadow), each row paired with a
    flat outline icon. */
@@ -1077,6 +1087,16 @@ md-primary-tab.tab[active] {
   align-self: center;
   margin-inline-end: var(--spacing-2);
   white-space: nowrap;
+}
+
+/* A chip that shows a user-named value (the Modes row's active mode) stays
+   on one line and ellipsizes, so a long name never pushes the row wider. */
+.plan-chip.settings-nav-card__chip--value {
+  /* Block-level text so the ellipsis applies (a flex chip clips instead). */
+  display: inline-block;
+  max-width: 7.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Device-detail hero: layout, surface, and type roles come from the shared
@@ -3762,6 +3782,12 @@ md-filled-tonal-button.is-busy {
 .plan-cards {
   display: grid;
   gap: var(--spacing-2);
+  margin-top: var(--spacing-2);
+}
+
+/* The Overview's way into Activity, a quiet text button under the cards. */
+.plan-activity-link {
+  display: flex;
   margin-top: var(--spacing-2);
 }
 

@@ -14,6 +14,7 @@ type ActivityHistoryProps = {
   state: ActivityHistoryState;
   formatTimestamp: (atMs: number) => string;
   onRefresh: () => Promise<void>;
+  onBack: () => void;
 };
 
 const PAGE_SIZE = 50;
@@ -66,7 +67,7 @@ const ActivityEntries = ({
   );
 };
 
-const ActivityHistoryRoot = ({ state, formatTimestamp, onRefresh }: ActivityHistoryProps) => {
+const ActivityHistoryRoot = ({ state, formatTimestamp, onRefresh, onBack }: ActivityHistoryProps) => {
   const [deviceId, setDeviceId] = useState('');
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   useEffect(() => {
@@ -78,7 +79,7 @@ const ActivityHistoryRoot = ({ state, formatTimestamp, onRefresh }: ActivityHist
   return (
     <>
       <AppBar
-        back={{ target: 'settings', label: 'Back to Settings' }}
+        back={{ onClick: onBack, label: 'Back' }}
         title="Activity"
         lede="Recent device states and reasons in the Main home, newest first."
       />

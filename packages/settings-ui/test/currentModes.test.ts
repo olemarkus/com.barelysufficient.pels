@@ -25,7 +25,8 @@ const homesPayload = {
 };
 
 const mount = (): void => {
-  document.body.innerHTML = '<div id="toast"></div><div id="current-modes-root"></div>';
+  document.body.innerHTML = '<div id="toast"></div><span id="settings-nav-chip-modes" hidden></span>'
+    + '<div id="current-modes-root"></div>';
 };
 
 const loadView = async (settings: Record<string, unknown>, homes: unknown) => {
@@ -39,7 +40,9 @@ const loadView = async (settings: Record<string, unknown>, homes: unknown) => {
   return homey;
 };
 
-describe('current modes settings hub', () => {
+const hubChip = (): HTMLElement => document.getElementById('settings-nav-chip-modes') as HTMLElement;
+
+describe('current modes on the Modes page', () => {
   beforeEach(() => {
     vi.resetModules();
     mount();
@@ -61,9 +64,13 @@ describe('current modes settings hub', () => {
     expect(document.querySelector('#settings-active-mode-summary')?.textContent).toBe('Current mode');
     const select = document.querySelector('#active-mode-select') as HTMLElement & { value: string };
     expect(select.value).toBe('Home');
+    // One home: the Settings hub's Modes row names its active mode.
+    expect(hubChip().hidden).toBe(false);
+    expect(hubChip().textContent).toBe('Home');
 
     select.value = 'Away';
     select.dispatchEvent(new Event('change'));
+    expect(hubChip().textContent).toBe('Away');
     await vi.waitFor(() => {
       expect(homey.set).toHaveBeenCalledWith('operating_mode', 'Away', expect.any(Function));
     });
@@ -91,6 +98,8 @@ describe('current modes settings hub', () => {
     expect(rows.map((row) => (
       row.querySelector('md-filled-select') as HTMLElement & { value: string }
     ).value)).toEqual(['Home', 'Sleep', 'Eco']);
+    // Homes on different modes have no single answer, so the hub row has no chip.
+    expect(hubChip().hidden).toBe(true);
 
     const areaSelect = rows[1].querySelector('md-filled-select') as HTMLElement & { value: string };
     areaSelect.value = 'Guests';
@@ -119,6 +128,9 @@ describe('current modes settings hub', () => {
       row.querySelector('md-filled-select') as HTMLElement & { value: string }
     ).value)).toEqual(['Home', 'Home']);
     expect(document.body.textContent).not.toContain('Modes couldn’t be loaded.');
+    // Every home on the same mode is one answer.
+    expect(hubChip().hidden).toBe(false);
+    expect(hubChip().textContent).toBe('Home');
   });
 
   it('shows Home when successful missing-key reads return undefined', async () => {
@@ -393,5 +405,22 @@ describe('current modes settings hub', () => {
       };
       expect(areaSelect.value).toBe('Guests');
     });
+  });
+});
+
+describe('hub mode chip', () => {
+  const row = (homeId: string, mode: string, unavailable = false) => ({
+    homeId, homeName: homeId, mode, modes: [mode], unavailable,
+  });
+
+  it('names the mode only while it is one answer for every home', async () => {
+    const { resolveHubModeChipLabel } = await import('../src/ui/currentModes.ts');
+    expect(resolveHubModeChipLabel([])).toBeNull();
+    expect(resolveHubModeChipLabel([row('main', 'Away')])).toBe('Away');
+    expect(resolveHubModeChipLabel([row('main', 'Away'), row(AREA_A, 'Away')])).toBe('Away');
+    expect(resolveHubModeChipLabel([row('main', 'Away'), row(AREA_A, 'Home')])).toBeNull();
+    // An unread catalog carries a placeholder mode, which is no answer.
+    expect(resolveHubModeChipLabel([row('main', 'Home', true)])).toBeNull();
+    expect(resolveHubModeChipLabel([row('main', 'Home'), row(AREA_A, 'Home', true)])).toBeNull();
   });
 });

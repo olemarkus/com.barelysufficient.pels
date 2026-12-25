@@ -66,23 +66,24 @@ contains configuration areas.
 `Settings` should be presented as a card/list navigation page, not nested horizontal tabs.
 This fits the Homey narrow viewport better than a second tab row.
 
-Current order:
+Current order, in short groups under `.eyebrow` headings (h3 under the
+hidden h2 `Settings`):
 
-- `Setup & recommendations`
-- `Limits & safety`
-- `Daily budget`
-- `Devices`
-- `Modes`
-- `Schedules`
-- `Electricity prices`
-- `Price-aware devices`
-- `Weather insight`
-- `Multiple meters`
-- `Simulation mode`
-- `Open in a browser`
-- `Activity`
-- `Report a problem`
-- `Advanced`
+- (no heading) `Setup & recommendations`, listed only while setup is open or a
+  suggestion counts toward its chip (`refreshRecommendationSurfaces` in
+  `recommendations.ts` drives the row and the chip from one signal). Its page
+  stays at `settings/recommendations` for links and the Overview setup card.
+- **Home**: `Limits & safety`, `Devices`, `Modes`, `Multiple meters`, `Simulation mode`
+- **Prices & budget**: `Electricity prices`, `Price-aware devices`, `Daily budget`, `Weather insight`
+- **Automation**: `Schedules` (also opened from the Smart tasks tab's `Task schedules`
+  and the Modes page's `Mode schedules`)
+- **Help**: `Report a problem`, `Open in a browser`, `Advanced`
+
+`Activity` has no row. Its page (`settings/activity`) opens from `View device
+activity` under the Overview device cards (Main home only) and from `View all
+device activity` in a device's Activity log (Main-home devices only). Its back
+arrow returns to the page that opened it (`navigateBackToShellOrigin`, falling
+back to the Overview).
 
 Each row/card opens a detail page.
 
@@ -451,8 +452,11 @@ setting.
 
 `Settings > Modes` owns mode configuration.
 
-The `Current mode` selector sits at the top of the Settings page, not on the Overview. Mode
-configuration belongs under `Settings > Modes`.
+The `Current mode` card sits at the top of `Settings > Modes`, above the `Edit mode` picker, not
+on the Overview. It lists every home's current mode; `Edit mode` only chooses which of the
+selected home's modes to edit. The hub's Modes row carries the active mode as a chip only while
+that is one answer: one home, or every home on the same mode with every catalog read
+(`resolveHubModeChipLabel` in `currentModes.ts`).
 
 The `Current mode` selector changes only the active mode. It must use API/bootstrap state for the
 current active mode, not direct settings reads, so the displayed mode stays live when another

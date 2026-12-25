@@ -19,6 +19,7 @@ import {
 } from './views/CurrentModesView.tsx';
 
 const MOUNT_ID = 'current-modes-root';
+const HUB_CHIP_ID = 'settings-nav-chip-modes';
 let generation = 0;
 let latestRows: readonly CurrentModeRow[] = [];
 const activeModeWriteTails = new Map<string, Promise<void>>();
@@ -105,8 +106,31 @@ const readRow = async (homeId: string, homeName: string): Promise<CurrentModeRow
   }
 };
 
+/**
+ * The Settings hub's Modes chip: the active mode, only while it is one honest
+ * answer. That is one home, or every home on the same mode. A home whose
+ * catalog could not be read carries a placeholder mode, so it voids the answer.
+ */
+export const resolveHubModeChipLabel = (rows: readonly CurrentModeRow[]): string | null => {
+  const mode = rows[0]?.mode;
+  if (mode === undefined || rows.some((row) => row.unavailable)) return null;
+  return rows.every((row) => row.mode === mode) ? mode : null;
+};
+
+const syncHubModeChip = (rows: readonly CurrentModeRow[]): void => {
+  const chip = document.getElementById(HUB_CHIP_ID);
+  if (!chip) return;
+  const label = resolveHubModeChipLabel(rows);
+  chip.hidden = label === null;
+  chip.textContent = label ?? '';
+  // A long mode name ellipsizes in the chip; the full name stays readable.
+  if (label === null) chip.removeAttribute('title');
+  else chip.title = label;
+};
+
 const renderRows = (rows: readonly CurrentModeRow[]): void => {
   latestRows = rows;
+  syncHubModeChip(rows);
   const mount = document.getElementById(MOUNT_ID);
   if (!mount) return;
   renderCurrentModesView(mount, {
