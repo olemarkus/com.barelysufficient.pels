@@ -3,7 +3,9 @@ import { buildSheddingPlanForSpec } from '../helpers/sheddingPlanForSpec';
 import { capacityGuardSpy, sheddingWiring } from '../helpers/sheddingWiring';
 import { buildPlanCycle } from '../utils/planContextPowerFixture';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
-import { applyRestorePlanForSpec, buildPlanDevice, buildPlanInputDevice } from '../utils/planTestUtils';
+import {
+  applyRestorePlanForSpec, buildPlanDevice, buildPlanInputDevice, steppedPlanDevice,
+} from '../utils/planTestUtils';
 import { partialDouble } from '../helpers/partialDouble';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { testLogger } from '../utils/testLogger';
@@ -102,5 +104,31 @@ describe('a device that refused its stop', () => {
       state, sheddingActive: false, deps: restoreDeps,
     });
     expect(byId(room.planDevices, 'socket')).toMatchObject({ plannedState: 'keep' });
+  });
+
+  it('keeps a stepped device that is still on, and lets it step up', () => {
+    const state = createPlanEngineState(start);
+    const restoreDeps = {
+      drawEvidence: noDrawEvidence, structuredLog: testLogger,
+      powerTracker: partialDouble<PowerTrackerState>({ lastTimestamp: start }),
+      temperatureSetpoints: new Map(), getShedBehavior: () => ({ action: 'turn_off' as const }), admissionCeiling: null,
+    };
+    // Stepped down to 1.25 kW under the last limit; its stop was refused, so it
+    // still runs and waits out the back-off.
+    const charger = steppedPlanDevice({
+      id: 'charger', name: 'Charger', priority: 10, currentState: 'on', selectedStepId: 'low', desiredStepId: 'low',
+      currentDrawKw: 1.25, planningPowerKw: 1.25, shedAction: 'turn_off',
+      commandableNow: false, commandabilityReason: 'binary_command_refused',
+    });
+    state.shedDecisions.lastPlannedShedIds = new Set(['charger']);
+    state.shedDecisions.lastPlannedDeviceIds = new Set(['charger']);
+    const result = applyRestorePlanForSpec({
+      planDevices: [charger], ...buildPlanCycle({ total: 3, headroomRaw: 2, headroom: 2 }),
+      state, sheddingActive: false, deps: restoreDeps,
+    });
+    const planned = result.planDevices.find((device) => device.id === 'charger');
+    // Not `inactive` ("Off for now (device refused the command)"), and its step rises.
+    expect(planned).toMatchObject({ plannedState: 'keep', desiredStepId: 'medium' });
+    expect(planned?.reason.code).not.toBe(PLAN_REASON_CODES.inactive);
   });
 });
