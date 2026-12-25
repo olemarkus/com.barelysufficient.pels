@@ -1,6 +1,8 @@
 // Builds the standalone web app into `dist-remote/`, laid out as it is published:
 //
 //   index.html, launcher.js     the Homey list; works for every PELS version
+//   sw.js                       the service worker: shows PELS's notifications,
+//                               scope /app/; no fetch handler, no cache
 //   manifest.webmanifest,       what makes the web app installable
 //   webapp-icons/
 //   versions.json               the PELS versions that have a build
@@ -38,6 +40,7 @@ const BUILD_HEAD = [
   '<meta name="robots" content="noindex">',
   '<link rel="manifest" href="../manifest.webmanifest">',
   '<link rel="icon" href="../webapp-icons/icon-192.png" type="image/png">',
+  '<link rel="apple-touch-icon" href="../webapp-icons/apple-touch-icon.png">',
   SETTINGS_STYLESHEET,
   '<link rel="stylesheet" href="./webapp.css">',
 ].join('\n  ');
@@ -67,6 +70,9 @@ await fs.rm(outDir, { recursive: true, force: true });
 await fs.mkdir(versionDir, { recursive: true });
 
 await bundle('launcherEntry.ts', path.join(outDir, 'launcher.js'));
+// At the root with the launcher, not in a build: its scope is the whole web app,
+// and it must work for every PELS version.
+await bundle('serviceWorker.ts', path.join(outDir, 'sw.js'));
 await fs.copyFile(path.join(publicDir, 'webapp-launcher.html'), path.join(outDir, 'index.html'));
 await copyStyles(outDir);
 await fs.copyFile(path.join(publicDir, 'webapp.webmanifest'), path.join(outDir, 'manifest.webmanifest'));

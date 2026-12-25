@@ -10,6 +10,7 @@ import { requirePlanService } from '../../setup/appInit/contextGuards';
 import type { HomeScope } from '../../setup/homeRuntime/homeScope';
 import type { AppContext } from '../../lib/app/appContext';
 import type { FlowTriggerCard } from '../../lib/ports/homeyRuntime';
+import type { CapacityShortfallAlertListener } from '../../lib/power/capacityShortfallAlertDispatch';
 import { HARD_CAP_SHORTFALLS, MAIN_HOME_ID, type HomeId } from '../../lib/utils/settingsKeys';
 import { resolveHeldPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
@@ -52,7 +53,9 @@ const buildRig = (overrides: {
   immediateTrigger?: TriggerMock;
   sustainedTrigger?: TriggerMock;
   timers?: TimerRegistry;
+  onShortfallAlert?: CapacityShortfallAlertListener['onShortfallAlert'];
 } = {}) => {
+  const onShortfallAlert = vi.fn(overrides.onShortfallAlert ?? (() => undefined));
   const immediateTrigger = overrides.immediateTrigger ?? okTrigger();
   const sustainedTrigger = overrides.sustainedTrigger ?? okTrigger();
   const timers = overrides.timers ?? new TimerRegistry();
@@ -71,8 +74,9 @@ const buildRig = (overrides: {
     isConditionActive: overrides.isConditionActive ?? (() => true),
     getHomeDisplayName: overrides.getHomeDisplayName ?? (() => 'Main home'),
     flow: { getTriggerCard },
+    alertListener: { onShortfallAlert },
   });
-  return { dispatch, immediateTrigger, sustainedTrigger, timers, getTriggerCard };
+  return { dispatch, immediateTrigger, sustainedTrigger, timers, getTriggerCard, onShortfallAlert };
 };
 
 const crossings = (trigger: TriggerMock): unknown[] => (
@@ -104,6 +108,7 @@ describe('capacity shortfall alert dispatch', () => {
       isConditionActive: () => true,
       getHomeDisplayName: () => 'Main home',
       flow: { getTriggerCard: vi.fn() },
+      alertListener: { onShortfallAlert: vi.fn() },
     })).toThrow(/distinct timer keys/);
   });
 
@@ -645,5 +650,67 @@ describe('capacity shortfall alert dispatch', () => {
     dispatch.onCandidate(candidate);
     await vi.advanceTimersByTimeAsync(0);
     expect(immediateTrigger).toHaveBeenCalledTimes(2);
+  });
+
+  it('tells the alert listener once per incident, at the immediate decision', async () => {
+    const { dispatch, onShortfallAlert } = buildRig({ homeId: 'h_annex', getHomeDisplayName: () => 'Annex' });
+
+    dispatch.onCandidate(candidate);
+    await vi.advanceTimersByTimeAsync(STEP_MS * 3);
+    dispatch.onCandidate(candidate);
+    await vi.advanceTimersByTimeAsync(0);
+    // The sustained lane's crossings tell it nothing.
+    expect(onShortfallAlert).toHaveBeenCalledExactlyOnceWith({
+      homeId: 'h_annex', home: 'Annex', incidentId: candidate.incidentId,
+    });
+
+    dispatch.onIncidentCleared();
+    dispatch.onCandidate({ ...candidate, incidentId: 'inc_next' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onShortfallAlert).toHaveBeenCalledTimes(2);
+    expect(onShortfallAlert).toHaveBeenLastCalledWith(expect.objectContaining({ incidentId: 'inc_next' }));
+  });
+
+  it('does not tell the listener again when a rejected Flow is retried', async () => {
+    const immediateTrigger = vi.fn<TriggerFn>()
+      .mockRejectedValueOnce(new Error('Flow unavailable'))
+      .mockResolvedValue(undefined);
+    const { dispatch, onShortfallAlert } = buildRig({ immediateTrigger });
+
+    dispatch.onCandidate(candidate);
+    await vi.advanceTimersByTimeAsync(0);
+    dispatch.onCandidate(candidate);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(immediateTrigger).toHaveBeenCalledTimes(2);
+    expect(onShortfallAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the listener only once a fenced alert is released', async () => {
+    let fenced = true;
+    const { dispatch, onShortfallAlert, immediateTrigger } = buildRig({ isTemporarilyFenced: () => fenced });
+
+    dispatch.onCandidate(candidate);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onShortfallAlert).not.toHaveBeenCalled();
+
+    fenced = false;
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(onShortfallAlert).toHaveBeenCalledTimes(1);
+    expect(immediateTrigger).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires the Flow card even when the listener throws', async () => {
+    const { dispatch, immediateTrigger } = buildRig({
+      onShortfallAlert: () => { throw new Error('listener broke'); },
+    });
+
+    dispatch.onCandidate(candidate);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(immediateTrigger).toHaveBeenCalledExactlyOnceWith({ home: 'Main home' });
+    expect(logCapture.findEvent('hard_cap_shortfall_alert_listener_failed')).toMatchObject({
+      incidentId: candidate.incidentId,
+    });
   });
 });

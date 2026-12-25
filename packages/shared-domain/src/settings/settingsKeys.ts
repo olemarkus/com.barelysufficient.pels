@@ -148,6 +148,11 @@ export const EXPORT_FIXED = 'export_fixed';
 // Settings UI master switch/pickers or via `homey api`).
 export const WEATHER_ADVISOR_SETTINGS = 'weather_advisor_settings';
 export const WEB_APP_CLOUD_HOST = 'web_app_cloud_host';
+// The installed web app's push subscriptions, one per installation, written by
+// its launcher and read by `lib/webPush/`; read policy in
+// packages/shared-domain/src/settings/webPushSubscriptions.ts. Holds private
+// keys, so it is never carried by the settings UI bootstrap.
+export const WEB_PUSH_SUBSCRIPTIONS = 'web_push_subscriptions';
 // The owner's switch for the daily diagnostics report (Settings → Advanced);
 // read policy in packages/shared-domain/src/settings/dailyDiagnosticsReport.ts.
 export const DAILY_DIAGNOSTICS_REPORT = 'daily_diagnostics_report';

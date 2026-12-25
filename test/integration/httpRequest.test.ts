@@ -58,6 +58,21 @@ describe('httpRequest', () => {
     });
   });
 
+  it('sends a byte body as it is', async () => {
+    const bytes = new Uint8Array([0x00, 0xff, 0x80, 0x0a, 0xc3]);
+    let received: Buffer | null = null;
+    handler = (req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk: Buffer) => chunks.push(chunk));
+      req.on('end', () => {
+        received = Buffer.concat(chunks);
+        res.end();
+      });
+    };
+    await httpRequest(`${baseUrl}/push`, { method: 'POST', body: bytes });
+    expect(received).toEqual(Buffer.from(bytes));
+  });
+
   it('resolves an error status with its body, and rejects unreadable JSON on read', async () => {
     handler = (_req, res) => { res.writeHead(503); res.end('down'); };
     const response = await httpRequest(baseUrl);

@@ -110,12 +110,16 @@ export type ApiPort = {
   getApiApp(appId: string): ApiAppPort;
 };
 
+/** The settings and the Homey's own id: what a web app push names its sender by. */
+export type HomeyIdentityRuntime = HomeyRuntime & {
+  cloud: { getHomeyId(): Promise<string> };
+};
+
 /** Bootstrap identity reads used before the PELS runtime has started. */
-export type WebAppRuntime = HomeyRuntime & {
+export type WebAppRuntime = HomeyIdentityRuntime & {
   manifest: { version?: unknown };
   clock: { getTimezone(): string };
   cloud: {
-    getHomeyId(): Promise<string>;
     getLocalAddress(): Promise<string>;
   };
 };

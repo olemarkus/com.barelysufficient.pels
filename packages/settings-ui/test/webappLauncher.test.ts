@@ -116,6 +116,141 @@ describe('web app launcher', () => {
     expect(document.getElementById('webapp-homey-list')?.children).toHaveLength(0);
   });
 
+  describe('notifications', () => {
+    const listHouse = () => window.localStorage.setItem('pels.webapp.homeys.v1', JSON.stringify({
+      homeys: [{ name: 'House', baseUrl: `https://${HOMEY_ID}.connect.athom.com`, homeyId: HOMEY_ID, token: 'u:s:t' }],
+      lastHomeyId: null,
+    }));
+    const panel = () => document.getElementById('webapp-notifications-panel') as HTMLElement;
+    const row = () => document.getElementById('webapp-notifications-row') as HTMLElement;
+    const hint = () => document.getElementById('webapp-notifications-home-screen') as HTMLElement;
+    const versionAnswer = (webPush: boolean) => () => response(
+      200, JSON.stringify({ version: '3.20.0', timeZone: 'Europe/Oslo', ...(webPush ? { webPush } : {}) }),
+    );
+
+    it('says how to add PELS to the Home Screen in an iPhone tab, where Safari offers no push', async () => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+      );
+      listHouse();
+      await loadLauncher(versionAnswer(true), () => expect(panel().hidden).toBe(false));
+
+      expect(hint().hidden).toBe(false);
+      expect(hint().textContent).toContain('Add to Home Screen');
+      expect(row().hidden).toBe(true);
+    });
+
+    it('offers the switch in a browser tab that supports push, and names a Homey whose PELS predates it', async () => {
+      vi.stubGlobal('PushManager', class {});
+      vi.stubGlobal('Notification', Object.assign(class {}, { permission: 'default' }));
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: { getRegistration: async () => undefined },
+      });
+      try {
+        listHouse();
+        await loadLauncher(versionAnswer(false), () => {
+          expect(document.getElementById('webapp-homey-list')?.textContent).toContain('PELS 3.20.0');
+        });
+
+        expect(panel().hidden).toBe(false);
+        expect(row().hidden).toBe(false);
+        expect(hint().hidden).toBe(true);
+        const toggle = document.getElementById('webapp-notifications-switch') as HTMLElement & { disabled: boolean };
+        await vi.waitFor(() => expect(toggle.disabled).toBe(true));
+        expect(document.getElementById('webapp-notifications-status')?.textContent)
+          .toBe('Update PELS on House to get its alerts here.');
+      } finally {
+        Reflect.deleteProperty(navigator, 'serviceWorker');
+      }
+    });
+
+    it('hands the subscription to the Homey on turning on, and takes it back on turning off', async () => {
+      const SETTING = '/api/manager/apps/app/com.barelysufficient.pels/setting/web_push_subscriptions';
+      const point = new Uint8Array(65).fill(7);
+      point[0] = 4;
+      let current: PushSubscription | null = null;
+      const unsubscribe = vi.fn(async () => { current = null; return true; });
+      const subscription = {
+        endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic',
+        getKey: (name: string) => (name === 'p256dh' ? point.buffer : new Uint8Array(16).fill(9).buffer),
+        unsubscribe,
+      } as unknown as PushSubscription;
+      const registration = {
+        pushManager: {
+          getSubscription: async () => current,
+          subscribe: vi.fn(async () => { current = subscription; return subscription; }),
+        },
+      };
+      vi.stubGlobal('PushManager', class {});
+      vi.stubGlobal('Notification', Object.assign(class {}, {
+        permission: 'granted',
+        requestPermission: vi.fn(async () => 'granted'),
+      }));
+      Object.defineProperty(navigator, 'serviceWorker', {
+        configurable: true,
+        value: {
+          register: vi.fn(async () => registration),
+          ready: Promise.resolve(registration),
+          getRegistration: async () => registration,
+        },
+      });
+      let stored: unknown = null;
+      const writes: unknown[] = [];
+      try {
+        listHouse();
+        await loadLauncher((pathname) => {
+          if (pathname === SETTING) return response(200, JSON.stringify(stored));
+          return versionAnswer(true)();
+        }, () => {
+          expect(document.getElementById('webapp-homey-list')?.textContent).toContain('PELS 3.20.0');
+        });
+        const fetchMock = vi.mocked(window.fetch);
+        fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = new URL(String(input));
+          if (url.pathname === SETTING && init?.method === 'PUT') {
+            stored = (JSON.parse(String(init.body)) as { value: unknown }).value;
+            writes.push(stored);
+            return response(200, '');
+          }
+          if (url.pathname === SETTING) return response(200, JSON.stringify(stored));
+          return versionAnswer(true)();
+        });
+
+        const toggle = document.getElementById('webapp-notifications-switch') as HTMLElement & { selected: boolean };
+        toggle.selected = true;
+        toggle.dispatchEvent(new Event('change'));
+        await vi.waitFor(() => expect(writes).toHaveLength(1));
+        const [installId, entry] = Object.entries(stored as Record<string, Record<string, string>>)[0] ?? [];
+        expect(entry).toMatchObject({ endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic' });
+        expect(entry?.vapidPrivateKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        const local = JSON.parse(window.localStorage.getItem('pels.webapp.push.v1') ?? 'null') as
+          { installId: string; syncedHomeyIds: string[] };
+        await vi.waitFor(() => expect(JSON.parse(window.localStorage.getItem('pels.webapp.push.v1') ?? '{}'))
+          .toMatchObject({ installId, syncedHomeyIds: [HOMEY_ID] }));
+        expect(local.installId).toBe(installId);
+        expect(toggle.selected).toBe(true);
+
+        toggle.selected = false;
+        toggle.dispatchEvent(new Event('change'));
+        await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalled());
+        expect(stored).toEqual({});
+        expect(window.localStorage.getItem('pels.webapp.push.v1')).toBeNull();
+        expect(toggle.selected).toBe(false);
+      } finally {
+        Reflect.deleteProperty(navigator, 'serviceWorker');
+      }
+    });
+
+    it('stays out of the way where the browser has no push', async () => {
+      listHouse();
+      await loadLauncher(versionAnswer(true), () => {
+        expect(document.getElementById('webapp-homey-list')?.textContent).toContain('PELS 3.20.0');
+      });
+      expect(panel().hidden).toBe(true);
+    });
+  });
+
   it('finds a build published after the page loaded when checked again', async () => {
     window.localStorage.setItem('pels.webapp.homeys.v1', JSON.stringify({
       homeys: [{ name: 'House', baseUrl: `https://${HOMEY_ID}.connect.athom.com`, homeyId: HOMEY_ID, token: 'u:s:t' }],
