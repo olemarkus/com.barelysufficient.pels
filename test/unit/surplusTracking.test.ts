@@ -241,6 +241,29 @@ describe('surplus tracking — the variable claimant', () => {
     expect(ceiling(state, peer.id)).toBe('low');
   });
 
+  // A car taking a share of a middle step may be offered the next one on spare
+  // power. The trial step stays out of the solar claim; the step it holds does not.
+  const trialAtMedium = (currentDrawKw: number) => buildTracker({
+    selectedStepId: 'medium', reportedStepId: 'medium', currentDrawKw, stepUpSparePowerOnly: true,
+  });
+
+  it('keeps the step the charger holds while the next step is on trial', () => {
+    const state = createPlanEngineState();
+    engage({ state, signedNetKw: -4, devices: [trialAtMedium(1.6)] });
+
+    expect(ceiling(state)).toBe('medium');
+  });
+
+  it('still steps a charger with a trial step down when export no longer covers its step', () => {
+    const state = createPlanEngineState();
+    engage({ state, signedNetKw: -4, devices: [trialAtMedium(1.6)] });
+    expect(ceiling(state)).toBe('medium');
+
+    // Pool = 0 measured + 1.6 added back: `medium` (2.0 kW) is no longer covered.
+    resolve({ state, signedNetKw: 0, nowTs: SURPLUS_ABSORB_SETTLE_MS + 2, devices: [trialAtMedium(1.6)] });
+    expect(ceiling(state)).toBe('low');
+  });
+
   describe('stopping', () => {
     it('stops the device when the surplus cannot fund even the ladder floor', () => {
       const state = createPlanEngineState();
