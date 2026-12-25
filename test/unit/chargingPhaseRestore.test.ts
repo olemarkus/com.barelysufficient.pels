@@ -104,3 +104,25 @@ describe('solar phase admission', () => {
     expect(cycle.state.chargingPhaseCycle.decisions()[0]).toMatchObject({ kind: 'prepare', target: { phases: 3 } });
   });
 });
+
+describe('boosted phase fairness', () => {
+  it.each([
+    { peerPriority: 1, admitted: false },
+    { peerPriority: 3, admitted: true },
+  ])('a boosted phase switch yields to a shed priority-$peerPriority peer: admitted=$admitted', ({
+    peerPriority, admitted,
+  }) => {
+    const { cycle, device } = fixture('automatic', 16);
+    const peer = partialDouble<SteppedPlanDevice & MeteredKind & BinaryControlKind>({
+      id: 'heater', name: 'Heater', priority: peerPriority, plannedState: 'shed',
+      control: { managed: true, commandAuthority: true }, available: true,
+      reason: { code: 'capacity', shortfallKw: 1 },
+    });
+    cycle.deviceMap.set(peer.id, peer);
+    cycle.state.chargingPhaseCycle.offerRestoreBudget(device.id, axes);
+    const result = tryPlanChargingPhaseRestore(cycle, { ...device, priority: 2, boostActive: true },
+      { availableHeadroom: null, restoredOneThisCycle: false });
+    expect(result?.restoredOneThisCycle === true).toBe(admitted);
+    expect(cycle.state.chargingPhaseCycle.decisions().length > 0).toBe(admitted);
+  });
+});
