@@ -42,7 +42,7 @@ describe('binary command reachability', () => {
     vi.setSystemTime(10_000);
     const { reachability, requestRebuild, scheduleRebuild } = buildReachability();
 
-    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'heater', desired: true });
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'heater', desired: true, refused: true });
 
     expect(requestRebuild).toHaveBeenCalledOnce();
     expect(scheduleRebuild).toHaveBeenCalledWith('heater', 910_000);
@@ -63,19 +63,19 @@ describe('binary command reachability', () => {
     const project = (observedOn = false) => reachability
       .project({ deviceId: 'charger', base: true, observedOn, available: true, ...UNCHOSEN });
 
-    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true });
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true, refused: true });
     expect(project()).toEqual({ commandableNow: false, reason: 'binary_command_refused' });
     vi.setSystemTime(15 * 60_000);
     expect(project()).toEqual({ commandableNow: true, reason: 'none' });
 
     // Refused again: the wait grows, and the retry still comes.
-    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true });
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true, refused: true });
     vi.setSystemTime(44 * 60_000);
     expect(project()).toEqual({ commandableNow: false, reason: 'binary_command_refused' });
     vi.setSystemTime(45 * 60_000);
     expect(project()).toEqual({ commandableNow: true, reason: 'none' });
 
-    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true });
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true, refused: true });
     expect(project(true)).toEqual({ commandableNow: true, reason: 'none' });
     expect(project()).toEqual({ commandableNow: true, reason: 'none' });
     vi.useRealTimers();
@@ -85,10 +85,33 @@ describe('binary command reachability', () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);
     const { reachability } = buildReachability();
-    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true });
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true, refused: true });
     reachability.lifecycle.onTimedOut?.({ deviceId: 'charger', desired: true });
     expect(reachability.project({ deviceId: 'charger', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    vi.useRealTimers();
+  });
+
+  it('reads a start whose write failed without a refusal as unanswered, on the same ladder', () => {
+    // A busy or unavailable Homey (an HTTP 503, say) fails the write before the
+    // device has said anything, so the dispatch marks it no refusal.
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability, requestRebuild } = buildReachability();
+    const project = () => reachability
+      .project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN });
+
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'heater', desired: true });
+    expect(requestRebuild).toHaveBeenCalledOnce();
+    expect(project()).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    vi.setSystemTime(15 * 60_000);
+    expect(project()).toEqual({ commandableNow: true, reason: 'none' });
+
+    reachability.lifecycle.onDispatchFailed?.({ deviceId: 'heater', desired: true });
+    vi.setSystemTime(44 * 60_000);
+    expect(project()).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    vi.setSystemTime(45 * 60_000);
+    expect(project()).toEqual({ commandableNow: true, reason: 'none' });
     vi.useRealTimers();
   });
 
