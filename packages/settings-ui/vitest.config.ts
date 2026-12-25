@@ -1,12 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import { resolve } from 'node:path';
 
-// A development host is shared between worktrees, so a local run takes at most
-// two workers. A CI job has its runner's four cores to itself.
-const maxWorkers = process.env.CI ? 4 : 2;
-const configuredWorkers = Number(process.env.PELS_TEST_WORKERS ?? maxWorkers);
-if (!Number.isInteger(configuredWorkers) || configuredWorkers < 1 || configuredWorkers > maxWorkers) {
-  throw new Error(`PELS_TEST_WORKERS must be an integer from 1 to ${maxWorkers}`);
+const configuredWorkers = Number(process.env.PELS_TEST_WORKERS ?? '2');
+if (!Number.isInteger(configuredWorkers) || configuredWorkers < 1 || configuredWorkers > 2) {
+  throw new Error('PELS_TEST_WORKERS must be 1 or 2');
 }
 
 export default defineConfig({
@@ -31,10 +28,12 @@ export default defineConfig({
     // The heavier settings-UI tests `boot()` the full UI behind a per-test
     // `vi.resetModules()`, so each one re-imports the whole boot module graph
     // and re-registers Material Web custom elements. That cold boot is ~1s when
-    // uncontended, but under CPU contention a boot can be starved well past 10s
-    // and the wait-for-render assertions time out — a load-induced flake, not a
-    // logic bug (the failures observed are always `Test timed out`, never
-    // assertion errors). Give the scheduler headroom.
+    // uncontended, but the suite is single-threaded (`maxWorkers: 1`) and shares
+    // a CI runner with the other jobs, so under CPU contention a boot can be
+    // starved well past 10s and the wait-for-render assertions time out — a
+    // load-induced flake, not a logic bug (the failures observed are always
+    // `Test timed out`, never assertion errors). Give the scheduler the same
+    // headroom the sibling layout config already uses.
     testTimeout: 30_000,
     pool: 'forks',
     maxWorkers: configuredWorkers,
