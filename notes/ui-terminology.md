@@ -2867,7 +2867,7 @@ situation is still going on. Source: `packages/settings-ui/src/ui/alertsCopy.ts`
 | Row | Headline | Sentence |
 |---|---|---|
 | Peak demand target | `Manual action needed` | `Peak demand target breach imminent. PELS had no managed devices left to limit.` With meter areas: `... imminent in {home}. ...` |
-| Readings stopped | `No new power readings` | `No new power reading for {age}.` or, for a reading that stopped changing, `Your power reading had not changed for {age} while your devices' readings did.`; then `PELS limited your managed devices.`, or with no limit on `No limit was on, so PELS left your managed devices as they were, apart from solar-surplus loads.` |
+| Readings stopped | `No new power readings` | `No new power reading for {age}.` or, for a reading that stopped changing, `Your power reading did not change for {age}.`; then `PELS limited your managed devices.`, or with no limit on `No limit was on, so PELS left your managed devices as they were, apart from solar-surplus loads.` |
 | Readings back | `Power readings back` | `PELS resumed your managed devices.`, or after a hold `PELS went back to planning your managed devices as usual.` |
 | Conflicting control | `{device} doesn't keep PELS's changes` | `Reported another temperature {count} times after PELS set it to {value}.`; charging current likewise; on/off `Turned on {count} times after PELS turned it off.`; phases `The charger reported another phase setting {count} times after PELS changed the charging phases.`; level `Reported another level {count} times after PELS set its level.` |
 | Smart task missed | `Smart task missed` | `{device} did not reach its target by its ready-by time.` |
