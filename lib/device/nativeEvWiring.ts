@@ -36,7 +36,7 @@ export function buildNativeEvObservationCapabilityObj(
   const values = getDeviceAdapter(device).observation(device);
   return previousSnapshot?.controlAdapter?.activationEnabled === true
     ? getDeviceAdapter(device).finalizeObservation(
-      previousSnapshot.controlAdapter, previousSnapshot.capabilities ?? [], values,
+      previousSnapshot.controlAdapter, previousSnapshot.capabilities, values,
     )
     : values;
 }

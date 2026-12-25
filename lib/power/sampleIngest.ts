@@ -256,7 +256,7 @@ const resolveSampleExemption = (
 ): Pick<RecordPowerSampleParams, 'exemptPowerW' | 'uncontrolledExemptPowerW' | 'taskExemptPowerWindows'> => {
   if (devices.length === 0) return {};
   const taskExemptPowerWindows = devices.flatMap((device) => {
-    if (device.budgetExempt === true || device.currentDrawKw <= 0) return [];
+    if (device.budgetExempt || device.currentDrawKw <= 0) return [];
     const window = taskExemptions.get(device.id);
     return window ? [{
       ...window, powerW: device.currentDrawKw * 1000, uncontrolled: !device.countsAsManagedUsage,
@@ -334,12 +334,11 @@ export async function recordPowerSampleForApp(params: {
   const tariffSchedule = params.tariffSchedule;
   const devices = getDeviceSurfaces();
   // Observer supplies measured readings; DeviceReads supplies class and
-  // controllability metadata. `!== false` preserves the established rule that
-  // an unpopulated controllable flag counts as managed usage.
+  // controllability metadata.
   const usageDevices = devices.map((device) => ({
     ...device,
     currentDrawKw: normalizeMeasuredPowerKw(device.measuredPowerKw) ?? 0,
-    countsAsManagedUsage: device.controllable !== false,
+    countsAsManagedUsage: device.controllable,
   }));
   // Authoritative whole-home actual consumption = net grid import + gross
   // generation. With no generation signal this is exactly `currentPowerW`, so

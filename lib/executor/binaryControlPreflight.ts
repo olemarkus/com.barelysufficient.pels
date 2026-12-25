@@ -27,10 +27,7 @@ const emitExecutorDebug = getDebugEmitter('executor', 'plan');
 export type BinaryControlDecisionSnapshot = Pick<
   ObservedDeviceState, 'targets' | 'binaryControl' | 'binarySwitchGeneration'
 >
-  & Pick<
-    DeviceDescriptor,
-    'capabilities' | 'canSetControl'
-  > & { currentOn?: boolean };
+  & Pick<DeviceDescriptor, 'canSetControl'> & { currentOn?: boolean };
 
 /**
  * The observer's binary axis for one device, live — the only observed read the

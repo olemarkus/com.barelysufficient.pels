@@ -121,6 +121,6 @@ export function normalizeTeslaChargingUpdate(capabilityId: string, value: unknow
   return [{ capabilityId, value }];
 }
 
-export function hasTeslaChargingSurface(snapshot: { capabilities?: readonly string[] }): boolean {
-  return snapshot.capabilities?.includes('charging_on') === true;
+export function hasTeslaChargingSurface(snapshot: { capabilities: readonly string[] }): boolean {
+  return snapshot.capabilities.includes('charging_on');
 }

@@ -64,7 +64,7 @@ const buildDeviceAvailabilityChip = (device: SettingsUiDeviceListItem): HTMLElem
 // the two surfaces cannot drift apart again the way "Always on" did. The
 // tooltip stays list-local: this row has space for the fuller sentence.
 const buildBudgetExemptChip = (device: SettingsUiDeviceListItem): HTMLElement | null => {
-  if (state.budgetExemptMap[device.id] !== true && device.budgetExempt !== true) return null;
+  if (state.budgetExemptMap[device.id] !== true && !device.budgetExempt) return null;
   return buildStateChip(PLAN_CARD_BUDGET_EXEMPT_CHIP_LABEL, 'This device is excluded from daily budget limits.');
 };
 

@@ -14,7 +14,10 @@ const snapshot = {
   binaryControllable: true,
   capabilities: ['onoff', 'measure_power'],
   canSetControl: true,
+  powerCapable: true,
+  controllable: true,
   managed: true,
+  budgetExempt: false,
   expectedPowerKw: 2,
   expectedPowerSource: 'manual',
   steppedLoadProfile: { steps: [{ id: 'low', powerW: 500 }] },
@@ -32,8 +35,10 @@ describe('projectDeviceDescriptor', () => {
     const descriptor = projectDeviceDescriptor(snapshot);
     expect(Object.keys(descriptor).sort()).toEqual([
       'binaryControllable',
+      'budgetExempt',
       'canSetControl',
       'capabilities',
+      'controllable',
       'deviceClass',
       'deviceType',
       'expectedPowerKw',
@@ -43,6 +48,7 @@ describe('projectDeviceDescriptor', () => {
       'isEvCharger',
       'managed',
       'name',
+      'powerCapable',
       'steppedLoadProfile',
     ]);
     expect(descriptor).not.toBe(snapshot);

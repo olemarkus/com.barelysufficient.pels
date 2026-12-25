@@ -7,8 +7,8 @@ type DevicePowerSupport = Pick<DeviceDescriptor,
 export const needsHomeyEnergySetup = (device: DevicePowerSupport | null | undefined): boolean => (
   device?.binaryControllable === true
   && !device.isEvCharger
-  && device.powerCapable === false
-  && device.capabilities?.includes('onoff') === true
+  && !device.powerCapable
+  && device.capabilities.includes('onoff')
 );
 
 export const HOMEY_ENERGY_SETUP_REASON = 'Set “Energy used when on” in this device’s Advanced settings in Homey';

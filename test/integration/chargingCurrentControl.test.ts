@@ -61,7 +61,7 @@ test('a relay and a missing device skip charging settings even with stale built-
   for (const id of ['relay', 'missing']) {
     expect(control.routesBuiltIn(id)).toBe(false);
     const snapshot = partialDouble<TransportDeviceSnapshot>({
-      id, controlAdapter: {
+      id, capabilities: [], controlAdapter: {
         activationEnabled: false, currentControl: 'built_in',
       },
     });
@@ -444,7 +444,7 @@ test('a Flow found setting the current after built-in control was selected holds
   await saveChargingCurrent(control, 'charger', selected);
   const writing = { writes: new Map([['charger', new Map([['available_installation_current', new Map([['f1', 'Night charge']])]])]]), evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {} };
   const clear = { writes: new Map(), evSocReporters: [], powerUsageReporters: { flowCount: 0 }, steppedLoadCards: {} };
-  const snapshot = { id: 'charger', controlAdapter: { activationEnabled: false } };
+  const snapshot = { id: 'charger', capabilities: [], controlAdapter: { activationEnabled: false } };
 
   expect(control.routesBuiltIn('charger')).toBe(true);
   expect(control.acceptFlowFacts(writing)).toEqual(new Set(['charger']));

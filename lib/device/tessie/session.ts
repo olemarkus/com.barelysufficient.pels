@@ -124,7 +124,7 @@ export function createTessieSession(
     observedIds: () => [...devices.keys()],
     observes: (id) => devices.has(id),
     controls: (snapshot) => snapshot.controlAdapter !== undefined
-      && snapshot.capabilities?.includes(TESSIE_CURRENT) === true,
+      && snapshot.capabilities.includes(TESSIE_CURRENT),
     assertAllowed: (device, readSetup, connected) => {
       if (!matches(device)) return;
       if (!connected || readSetup().confirmation !== 'vehicle' || !eligible(devices.get(device.id))) {

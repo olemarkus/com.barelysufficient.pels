@@ -425,7 +425,7 @@ export const resolveSetpointShedLimitRecommendations = (
     ? '' : ', the lowest temperature it accepts';
   const name = formatDisplayDeviceName(device.name);
   // A unit that reports heating or cooling has a second limit, a ceiling while cooling.
-  const body = device.capabilities?.includes('thermostat_mode') === true
+  const body = device.capabilities.includes('thermostat_mode')
     ? `PELS limits ${name} by changing its target: to ${heatingC} while heating${lowest}, `
       + `and ${COOLING_SHED_DEFAULT_C} °C while cooling. Set your own limits, or dismiss this to keep these.`
     : `PELS limits ${name} by lowering its target to ${heatingC}${lowest}. Set a higher limit if it `

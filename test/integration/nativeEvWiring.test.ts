@@ -867,7 +867,7 @@ describe('native EV wiring shim', () => {
     const device = buildZaptecDevice({ capabilitiesObj: capabilityObj });
     const adapter = { activationEnabled: true } as const;
 
-    const observed = buildNativeEvObservationCapabilityObj(device, { controlAdapter: adapter });
+    const observed = buildNativeEvObservationCapabilityObj(device, { controlAdapter: adapter, capabilities: [] });
     const overlay = applyNativeEvWiringOverlay(device, [...device.capabilities!], capabilityObj);
 
     expect(observed.evcharger_charging).toEqual({ value: false, lastUpdated: '2026-04-22T09:00:01.000Z' });
@@ -886,6 +886,7 @@ describe('native EV wiring shim', () => {
     });
 
     const observedCapabilityObj = buildNativeEvObservationCapabilityObj(device, {
+        capabilities: [],
         controlAdapter: {
           activationEnabled: true,
         },

@@ -33,7 +33,8 @@ const CHARGER = 'garage-charger';
 
 const charger = (extra: Partial<SettingsUiDeviceListItem> = {}): SettingsUiDeviceListItem => ({
   id: CHARGER, name: 'Garage charger', available: true, targets: [], deviceClass: 'evcharger', deviceType: 'onoff',
-  powerCapable: true, managed: false, isEvCharger: true, isBatteryOrSolar: false, expectedPowerKw: 7,
+  powerCapable: true, capabilities: [], controllable: true, budgetExempt: false,
+  managed: false, isEvCharger: true, isBatteryOrSolar: false, expectedPowerKw: 7,
   expectedPowerSource: 'default', binaryControllable: true, batteryControl: 'not_battery', batteryTakenOver: false,
   batteryUsesHomeyApiKey: false, ...extra,
 });

@@ -11,8 +11,8 @@ import {
 describe('sumControlledUsageKw', () => {
   it('returns 0 when PELS may command none of the devices', () => {
     const devices = [
-      { expectedPowerKw: 1, countsAsManagedUsage: false, currentDrawKw: 1 },
-      { expectedPowerKw: 1, currentDrawKw: 3, countsAsManagedUsage: false },
+      { budgetExempt: false, expectedPowerKw: 1, countsAsManagedUsage: false, currentDrawKw: 1 },
+      { budgetExempt: false, expectedPowerKw: 1, currentDrawKw: 3, countsAsManagedUsage: false },
     ];
     const result = sumControlledUsageKw(devices);
 
@@ -21,9 +21,9 @@ describe('sumControlledUsageKw', () => {
 
   it('sums the resolved draw of every device PELS may command', () => {
     const devices = [
-      { expectedPowerKw: 1, countsAsManagedUsage: true, currentDrawKw: 1.2 },
-      { expectedPowerKw: 1, currentDrawKw: 0.8, countsAsManagedUsage: true },
-      { expectedPowerKw: 1, countsAsManagedUsage: false, currentDrawKw: 10 },
+      { budgetExempt: false, expectedPowerKw: 1, countsAsManagedUsage: true, currentDrawKw: 1.2 },
+      { budgetExempt: false, expectedPowerKw: 1, currentDrawKw: 0.8, countsAsManagedUsage: true },
+      { budgetExempt: false, expectedPowerKw: 1, countsAsManagedUsage: false, currentDrawKw: 10 },
     ];
     const result = sumControlledUsageKw(devices);
 
@@ -37,6 +37,7 @@ describe('sumControlledUsageKw', () => {
     const devices = [
       {
         countsAsManagedUsage: true,
+        budgetExempt: false,
         plannedState: 'keep',
         currentOn: false,
         currentDrawKw: 0,
@@ -51,8 +52,8 @@ describe('sumControlledUsageKw', () => {
 
   it('keeps counting a shed device that is still drawing', () => {
     const devices = [
-      { countsAsManagedUsage: true, plannedState: 'shed', currentDrawKw: 0.4, expectedPowerKw: 1.2 },
-      { expectedPowerKw: 1, countsAsManagedUsage: true, currentDrawKw: 0.6 },
+      { budgetExempt: false, countsAsManagedUsage: true, plannedState: 'shed', currentDrawKw: 0.4, expectedPowerKw: 1.2 },
+      { budgetExempt: false, expectedPowerKw: 1, countsAsManagedUsage: true, currentDrawKw: 0.6 },
     ];
     const result = sumControlledUsageKw(devices);
 
@@ -61,8 +62,8 @@ describe('sumControlledUsageKw', () => {
 
   it('caps controlled usage at totalKw when splitting controlled and uncontrolled usage', () => {
     const devices = [
-      { expectedPowerKw: 1, countsAsManagedUsage: true, currentDrawKw: 0.7 },
-      { expectedPowerKw: 1, currentDrawKw: 0.8, countsAsManagedUsage: true },
+      { budgetExempt: false, expectedPowerKw: 1, countsAsManagedUsage: true, currentDrawKw: 0.7 },
+      { budgetExempt: false, expectedPowerKw: 1, currentDrawKw: 0.8, countsAsManagedUsage: true },
     ];
     expect(splitControlledUsageKw({
       totalKw: 1,
@@ -75,8 +76,8 @@ describe('sumControlledUsageKw', () => {
 
   it('does not produce negative controlled usage when the total is negative', () => {
     const devices = [
-      { expectedPowerKw: 1, countsAsManagedUsage: true, currentDrawKw: 0.7 },
-      { expectedPowerKw: 1, currentDrawKw: 0.8, countsAsManagedUsage: true },
+      { budgetExempt: false, expectedPowerKw: 1, countsAsManagedUsage: true, currentDrawKw: 0.7 },
+      { budgetExempt: false, expectedPowerKw: 1, currentDrawKw: 0.8, countsAsManagedUsage: true },
     ];
     expect(splitControlledUsageKw({
       totalKw: -1,
@@ -92,9 +93,9 @@ describe('sumControlledUsageKw', () => {
 describe('splitControlledUsageKw', () => {
   it('splits controlled and uncontrolled usage from the same helper', () => {
     const devices = [
-      { expectedPowerKw: 1, currentState: 'on', currentDrawKw: 1.5, countsAsManagedUsage: true },
-      { currentDrawKw: 0.5, currentState: 'on', expectedPowerKw: 0.5, countsAsManagedUsage: true },
-      { expectedPowerKw: 1, currentState: 'on', currentDrawKw: 2, countsAsManagedUsage: false },
+      { budgetExempt: false, expectedPowerKw: 1, currentState: 'on', currentDrawKw: 1.5, countsAsManagedUsage: true },
+      { budgetExempt: false, currentDrawKw: 0.5, currentState: 'on', expectedPowerKw: 0.5, countsAsManagedUsage: true },
+      { budgetExempt: false, expectedPowerKw: 1, currentState: 'on', currentDrawKw: 2, countsAsManagedUsage: false },
     ];
     expect(splitControlledUsageKw({
       totalKw: 4,
@@ -107,8 +108,8 @@ describe('splitControlledUsageKw', () => {
 
   it('does not treat configured fallback power as live controlled usage', () => {
     const devices = [
-      { expectedPowerKw: 1, currentState: 'on', currentDrawKw: 1.5, countsAsManagedUsage: true },
-      { currentDrawKw: 0, currentState: 'on', expectedPowerKw: 1, countsAsManagedUsage: true },
+      { budgetExempt: false, expectedPowerKw: 1, currentState: 'on', currentDrawKw: 1.5, countsAsManagedUsage: true },
+      { budgetExempt: false, currentDrawKw: 0, currentState: 'on', expectedPowerKw: 1, countsAsManagedUsage: true },
     ];
     expect(splitControlledUsageKw({
       totalKw: 4,
@@ -129,6 +130,7 @@ describe('splitControlledUsageKw', () => {
         currentState: 'not_applicable',
         expectedPowerKw: 4,
         countsAsManagedUsage: true,
+        budgetExempt: false,
       },
     ];
     expect(splitControlledUsageKw({
@@ -148,6 +150,7 @@ describe('splitControlledUsageKw', () => {
     const devices = [
       {
         countsAsManagedUsage: true,
+        budgetExempt: false,
         plannedState: 'keep',
         currentDrawKw: 0,
         expectedPowerKw: 2,
@@ -169,7 +172,6 @@ describe('sumBudgetExemptMeasuredUsageKw', () => {
       { budgetExempt: true, countsAsManagedUsage: true, currentDrawKw: 0.3 },
       { budgetExempt: true, countsAsManagedUsage: false, currentDrawKw: 4 },
       { budgetExempt: false, countsAsManagedUsage: true, currentDrawKw: 5 },
-      { countsAsManagedUsage: true, currentDrawKw: 6 },
     ] as const;
     expect(sumBudgetExemptMeasuredUsageKw(devices)).toBeCloseTo(1.5, 6);
   });

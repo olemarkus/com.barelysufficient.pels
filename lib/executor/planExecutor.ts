@@ -132,7 +132,7 @@ export class PlanExecutor {
       binding: (id) => {
         const config = deps.getDeviceConfiguration(id);
         if (!config) return undefined;
-        if (!config.managed || config.controllable === false || 'steppedLoadProfile' in config
+        if (!config.managed || !config.controllable || 'steppedLoadProfile' in config
           || config.isEvCharger) return null;
         if (this.lifecycleFallback.isActive(id)) return undefined;
         return deps.actuator.getNativeRelayBinding?.(id);

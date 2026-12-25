@@ -53,7 +53,7 @@ const measuredLine = (entry: DevicePowerSetupEntry): string | null => {
 /** The reading of a device with no setup entry (a charger, a native-current adapter), named by its origin. */
 const unlistedReadingLine = (device: SettingsUiDeviceView): string => {
   const now = device.measuredPowerKw === undefined ? '' : `, now ${watts(device.measuredPowerKw * 1000)}`;
-  const ownMeter = device.capabilities?.some((id) => id === 'measure_power' || id === 'meter_power') === true;
+  const ownMeter = device.capabilities.some((id) => id === 'measure_power' || id === 'meter_power');
   return `${ownMeter ? 'Measured by this device' : 'From Homey Energy'}${now}`;
 };
 
@@ -72,7 +72,7 @@ export function resolvePowerSourceText(
     const line = `From Homey Energy: ${watts(entry.homeyEnergyW)} when on`;
     return { line, hint: flow, homeyLink: 'Change in Homey' };
   }
-  if (device.powerCapable === true) return { line: unlistedReadingLine(device), hint: flow, homeyLink: null };
+  if (device.powerCapable) return { line: unlistedReadingLine(device), hint: flow, homeyLink: null };
   const need = resolveUnreadPowerNeed(device);
   // A last-resort relay has chosen its way, and one awaiting its Maximum power is told so under the switch.
   const ways = entry && entry.lastResortMaximumW === undefined && need !== 'maximum_power'

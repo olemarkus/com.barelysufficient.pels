@@ -1424,6 +1424,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
       deviceType: 'onoff',
       isEvCharger: false,
       isBatteryOrSolar: false,
+      powerCapable: false, budgetExempt: false,
       binaryControllable: true,
       binaryCapabilityId: 'onoff',
       capabilities: ['onoff'],

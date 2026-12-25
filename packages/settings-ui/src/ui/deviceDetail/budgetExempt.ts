@@ -8,7 +8,7 @@ import type { SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 // enabled — the standing per-device exemption is not cause-gated.
 export const setDeviceDetailBudgetExemptState = (device: SettingsUiDeviceDetailItem | null): void => {
   if (!deviceDetailBudgetExempt || !device) return;
-  deviceDetailBudgetExempt.selected = state.budgetExemptMap[device.id] === true || device.budgetExempt === true;
+  deviceDetailBudgetExempt.selected = state.budgetExemptMap[device.id] === true || device.budgetExempt;
   deviceDetailBudgetExempt.disabled = false;
 };
 

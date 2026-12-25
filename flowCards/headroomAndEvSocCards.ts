@@ -36,7 +36,7 @@ export function registerHeadroomForDeviceCard(deps: FlowCardDeps): void {
       // declares its load is precisely one PELS has a good estimate for. The
       // exclusion mirrored the expected-power card's old refusal, which was
       // removed when a manual value came to outrank the declared load.
-      snapshot.filter((d) => d.controllable !== false),
+      snapshot.filter((d) => d.controllable),
       query,
     );
   });

@@ -118,7 +118,7 @@ function isTrackedCapability(snapshot: TransportDeviceSnapshot, capabilityId: st
         || isFreshnessOnlyCapability(capabilityId)
         || (
             capabilityId === TARGET_TEMPERATURE_CAPABILITY_ID
-            && snapshot.capabilities?.includes(TARGET_TEMPERATURE_CAPABILITY_ID) === true
+            && snapshot.capabilities.includes(TARGET_TEMPERATURE_CAPABILITY_ID)
         );
 }
 

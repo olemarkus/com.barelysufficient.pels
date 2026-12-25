@@ -9,6 +9,7 @@ const chargerSnapshot = (observedCapabilityIds: string[]): TransportDeviceSnapsh
   deviceType: 'onoff',
   isEvCharger: true,
   isBatteryOrSolar: false,
+  capabilities: [], powerCapable: false, controllable: true, budgetExempt: false,
   binaryControllable: true,
   managed: true,
   available: true,

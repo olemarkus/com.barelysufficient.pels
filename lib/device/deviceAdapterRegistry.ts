@@ -105,7 +105,7 @@ export function getCapabilityAdapter(capabilities: readonly string[]): DeviceAda
   return adapters.find((adapter) => adapter.matchesCapabilities(capabilities)) ?? plainDeviceAdapter;
 }
 export function getSnapshotAdapter(snapshot: AdapterObservation): DeviceAdapter {
-  return getCapabilityAdapter(snapshot.capabilities ?? []);
+  return getCapabilityAdapter(snapshot.capabilities);
 }
 
 function without(device: HomeyDeviceLike, withheld: readonly string[]): HomeyDeviceLike {

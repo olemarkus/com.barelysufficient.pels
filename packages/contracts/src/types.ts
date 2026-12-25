@@ -544,10 +544,10 @@ export type DeviceDescriptor = {
     // the banner can name it; absent otherwise (generic copy).
     flowConflict?: { conflictingCapabilities: readonly string[]; flowName?: string };
     flowBacked?: boolean;
-    capabilities?: string[];
+    capabilities: string[];
     canSetControl?: boolean;
-    powerCapable?: boolean;
-    controllable?: boolean;
+    powerCapable: boolean;
+    controllable: boolean;
     /**
      * Whether PELS manages this device. REQUIRED: the device layer resolves it
      * for every device at parse (`resolveManagedState`: an ordinary load from its
@@ -555,7 +555,7 @@ export type DeviceDescriptor = {
      * always), so "unset" is not a state a reader can observe or interpret.
      */
     managed: boolean;
-    budgetExempt?: boolean;
+    budgetExempt: boolean;
     priority?: number;
     /**
      * What this device draws while running — a planning input, NOT measured

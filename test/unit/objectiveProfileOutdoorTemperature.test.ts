@@ -33,6 +33,7 @@ const temperatureDevice = (overrides: TemperatureDeviceOverrides = {}): TargetDe
   deviceType: 'temperature',
   isEvCharger: false,
   isBatteryOrSolar: false,
+  capabilities: [], powerCapable: false, controllable: true, budgetExempt: false,
   binaryControllable: true,
   managed: true,
   binaryControl: { on: true },

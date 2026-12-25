@@ -102,7 +102,7 @@ export function createCurrentSwitchChargerAdapter(charger: CurrentSwitchCharger)
     snapshot: Pick<TransportDeviceSnapshot, 'controlAdapter' | 'capabilities'>,
   ): boolean => snapshot.controlAdapter?.activationAvailable !== undefined
     && snapshot.controlAdapter.activationEnabled === true
-    && snapshot.capabilities?.includes(currentCapabilityId) === true;
+    && snapshot.capabilities.includes(currentCapabilityId);
 
   const withCurrentSwitch = (values: DeviceCapabilityMap): DeviceCapabilityMap => {
     const charging = values.evcharger_charging;

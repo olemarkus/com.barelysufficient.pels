@@ -43,6 +43,7 @@ const evDevice = (
   deviceType: 'onoff',
   isEvCharger: true,
   isBatteryOrSolar: false,
+  capabilities: [], powerCapable: false, controllable: true, budgetExempt: false,
   binaryControllable: true,
   managed: true,
   binaryControl: { on: true },

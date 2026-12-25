@@ -108,6 +108,7 @@ describe('toPlanDevice — R7b per-home options', () => {
       binaryControl: { on: true },
       ...(thermostatMode !== undefined ? { thermostatMode } : {}),
       expectedPowerKw: 1, expectedPowerSource: 'default',
+      powerCapable: false, controllable: true, budgetExempt: false,
     } satisfies DecoratedDeviceSnapshot & TemperatureObservedProbe & ThermostatModeObservedProbe);
 
     // Ranked back into a full `PlanInputDevice` so the production guard narrows
@@ -137,6 +138,7 @@ describe('toPlanDevice — R7b per-home options', () => {
       deviceType: 'temperature',
       isEvCharger: false,
       isBatteryOrSolar: false,
+      powerCapable: false, controllable: true, budgetExempt: false,
       binaryControllable: false,
       managed: true,
       temperature: { currentTemperature: 21, target: { id: 'target_temperature', value: 21, unit: '°C' } },
@@ -231,6 +233,7 @@ describe('toPlanDevice — R7b per-home options', () => {
       selectedStepId: 'high',
       planningPowerKw: 2,
       measuredPowerKw: 2,
+      capabilities: [], powerCapable: false, controllable: true, budgetExempt: false,
     } satisfies DecoratedDeviceSnapshot & MeasuredPowerObservedProbe;
 
     const result = toPlanDevice(ctx, withDeviceConfiguration(steppedSurvivor));
@@ -285,6 +288,7 @@ describe('toPlanDevice — R7b per-home options', () => {
       measuredPowerKw: 0,
       evChargingState,
       ...(currents ? { chargerPhaseCurrentsA: currents } : {}),
+      capabilities: [], powerCapable: false, controllable: true, budgetExempt: false,
     } satisfies DecoratedDeviceSnapshot & MeasuredPowerObservedProbe & EvObservedProbe;
 
     const idsOf = (profile?: SteppedLoadProfile) => profile?.steps.map((step) => step.id);
