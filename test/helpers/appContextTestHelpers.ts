@@ -19,7 +19,6 @@ import { ObservedTemperatureModeUpdates } from '../../lib/home/observedTemperatu
 import { createTrackerStore } from '../../lib/power/trackerStore';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import { createLastControlledRepository, createLastControlledStore } from '../../lib/plan/lastControlledStore';
-import { NO_PRICE_SOURCE_PAYLOADS } from '../../setup/settingsUiApi';
 import type { LearnedPeaksByDeviceId } from '../../lib/device/devicePowerPeak';
 import { steppedStoresForTest } from './steppedStores';
 import { createInertPlanRebuildThrottle } from './powerRebuildScheduler';
@@ -310,7 +309,6 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     hasEnabledContinuousBatteryPlan: () => false,
     forecastBatteryBackground: () => undefined,
     batterySolarScope: { mainDevices: () => [], allDevices: () => [] },
-    getTaskPricePeriodsForUi: () => [],
     deviceManager: partialDouble<NonNullable<AppContext['deviceManager']>>({
       isWaitingForCarAssociation: () => false,
       isCarNotTakingPower: () => false,
@@ -345,12 +343,8 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       () => null,
     ),
     startupBootstrap: undefined,
-    getHomeyPriceFormulaUiStatus: () => ({ kind: 'none' as const }),
-    getPowerhourSourceUiStatus: () => ({ kind: 'unknown' as const }),
-    getPriceSourcePayloadsForUi: () => NO_PRICE_SOURCE_PAYLOADS,
     getPvForecastSourceUiStatus: () => ({ kind: 'unknown' }),
     homey,
-    getCombinedPricesForUi: () => null,
     log: vi.fn(),
     error: vi.fn(),
     getStructuredLogger: vi.fn(() => testLogger),
@@ -441,8 +435,6 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     isTemperatureControlDisabled: vi.fn(() => false),
     getShedBehavior: vi.fn((): ReturnType<AppContext['getShedBehavior']> => ({ action: 'turn_off' })),
     getShedLimitTemperaturesC: vi.fn((): readonly number[] => []),
-    computePhysicalPowerLimit: vi.fn(() => 0),
-    evaluateHeadroomForDevice: vi.fn<() => HeadroomForDeviceDecision>(),
     getLatestPlanSnapshotForUi: vi.fn((): SettingsUiPlanSnapshot | null => null),
     getPowerCalibrationSnapshot: vi.fn(() => createEmptyPowerCalibrationSnapshot()),
     syncLivePlanStateAfterTargetActuation: vi.fn(() => false),

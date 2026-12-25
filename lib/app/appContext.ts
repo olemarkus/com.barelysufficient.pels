@@ -1,4 +1,3 @@
-import type { SettingsUiTaskPricePeriod } from '../../packages/contracts/src/settingsUi/prices';
 import type { AcceptedFlowConflictSlice } from '../flowApi/acceptedFlowConflictStore';
 import type { BatterySolarScopeSource } from '../battery/batterySolarScope';
 import type { BatteryBackgroundForecast } from '../battery/batteryDemandForecast';
@@ -33,7 +32,6 @@ import type { DeferredObjectiveActivePlanRecorder } from '../objectives/deferred
 import type { DeferredObjectivePlanHistoryRecorder } from '../objectives/deferredObjectives/planHistory';
 import type { DeviceDiagnosticsService } from '../diagnostics/deviceDiagnosticsService';
 import type { Logger as PinoLogger } from '../logging/logger';
-import type { HeadroomForDeviceDecision } from '../plan/planHeadroomDevice';
 import type {
   DeferredObjectiveEndedBus,
   DeferredObjectiveHoursRemainingBus,
@@ -74,12 +72,7 @@ import type { SnapshotRefreshOptions } from '../ports/snapshotRefresh';
 import type { TimerRegistry } from '../utils/timerRegistry';
 import type { FlowBackedDeviceState } from '../device/flowBackedDeviceState';
 import type { SettingsUiPlanSnapshot } from '../../packages/contracts/src/settingsUi/plan';
-import type {
-  HomeyPriceFormulaUiStatus,
-  PowerhourSourceUiStatus,
-  PvForecastSourceUiStatus,
-  SettingsUiPriceSourcePayloads,
-} from '../../packages/contracts/src/settingsUi/prices';
+import type { PvForecastSourceUiStatus } from '../../packages/contracts/src/settingsUi/prices';
 import type { PowerCalibrationSnapshot } from '../../packages/contracts/src/powerCalibration';
 import type { PlanRebuildTrigger } from '../plan/planRebuildTrigger';
 import type { EnergyTaskDeliveryTracker } from '../objectives/deferredObjectives/energyDelivery';
@@ -190,16 +183,7 @@ export type AppContext = {
   getShedBehavior: (deviceId: string) => ShedBehavior;
   /** Every setpoint a limit may write to this device, either direction (`resolveTemperaturePolicyShedLimitsC`). */
   getShedLimitTemperaturesC: (deviceId: string) => readonly number[];
-  /**
-   * The planner's live physical limit (`PlanService.computePhysicalPowerLimit`):
-   * the lower of the capacity pace and the grid import target, `null` with both
-   * off. The Flow headroom cards read it (`setup/appInit/registerAppFlowCards.ts`).
-   */
-  computePhysicalPowerLimit: () => number | null;
   syncLivePlanStateAfterTargetActuation: (source: PendingTargetObservationSource) => boolean | void;
-  evaluateHeadroomForDevice: (
-    params: Parameters<PlanService['evaluateHeadroomForDevice']>[0],
-  ) => HeadroomForDeviceDecision;
   getLatestPlanSnapshotForUi: () => SettingsUiPlanSnapshot | null;
   getPowerCalibrationSnapshot: () => PowerCalibrationSnapshot;
   get powerTracker(): PowerTrackerState;
@@ -352,18 +336,6 @@ export type AppContext = {
   /** Battery-neutral background forecast; no prediction before the first accepted observation. */
   forecastBatteryBackground: (hourStartMs: number) => BatteryBackgroundForecast | undefined;
   readonly batterySolarScope: BatterySolarScopeSource;
-  /** Why a Homey-priced home has no prices, for the settings UI to explain. */
-  getHomeyPriceFormulaUiStatus: () => HomeyPriceFormulaUiStatus;
-  /**
-   * What the Power by the Hour app answered when PELS last asked it for prices,
-   * and which of its price devices the owner can choose between.
-   */
-  getPowerhourSourceUiStatus: () => PowerhourSourceUiStatus;
-  /** The payload-fed price sources' stored days and currencies, for the settings UI. */
-  getPriceSourcePayloadsForUi: () => SettingsUiPriceSourcePayloads;
-  /** The stored combined prices as they are, for the settings UI and the plan widget. */
-  getTaskPricePeriodsForUi: () => SettingsUiTaskPricePeriod[];
-  getCombinedPricesForUi: () => unknown;
   planService?: PlanService;
   // Released after the first device snapshot refresh succeeds, or after the
   // configured timeout — whichever comes first. Holds the first

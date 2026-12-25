@@ -79,8 +79,6 @@ const buildContext = () => {
     resolveManagedState: vi.fn(() => false),
     isCapacityControlEnabled: vi.fn(() => false),
     getShedBehavior: vi.fn(() => ({ action: 'turn_off' as ShedAction, temperature: null, stepId: null })),
-    computePhysicalPowerLimit: vi.fn(() => 0),
-    evaluateHeadroomForDevice: vi.fn(() => null),
     getDailyBudgetUiPayload: vi.fn(() => ({ kind: 'unavailable' as const })),
     getLatestPlanSnapshotForUi: vi.fn(() => null),
     get powerTracker() { return {}; },

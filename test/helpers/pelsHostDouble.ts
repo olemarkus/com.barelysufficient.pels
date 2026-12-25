@@ -11,7 +11,6 @@ import type { FlowBackedDeviceState } from '../../lib/device/flowBackedDeviceSta
 import { partialDouble } from './partialDouble';
 import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
 import { createEmptyPowerCalibrationSnapshot } from '../../lib/device/devicePowerCalibration';
-import { NO_PRICE_SOURCE_PAYLOADS } from '../../setup/settingsUiApi';
 import { createFixturePriorityQuery } from './modePriorityFixtures';
 import { observedDeviceReadsDouble } from './observedDeviceReadsDouble';
 import { testLogger } from '../utils/testLogger';
@@ -49,7 +48,6 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
       get: notWired('supportReports.get'),
       send: notWired('supportReports.send'),
     },
-    getTaskPricePeriodsForUi: () => [],
     log: vi.fn(),
     error: vi.fn(),
     planStatuses: createPlanStatusRegistry(),
@@ -98,10 +96,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
       readOptions: async () => ({ kind: 'unavailable', reason: 'directory' }),
     },
     getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),
-    getPriceSourcePayloadsForUi: () => NO_PRICE_SOURCE_PAYLOADS,
     getPvForecastSourceUiStatus: () => ({ kind: 'unknown' }),
-    getHomeyPriceFormulaUiStatus: () => ({ kind: 'unknown' }),
-    getPowerhourSourceUiStatus: () => ({ kind: 'unknown' }),
     getModePrioritiesForUi: createFixturePriorityQuery(),
     readDeviceDiagnosticConfiguration: notWired('readDeviceDiagnosticConfiguration'),
     readGoverningModeTargetC: () => null,

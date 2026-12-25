@@ -60,10 +60,6 @@ const createHostApi = (
       backgroundCollectors: weather ? partialDouble<BackgroundCollectors>({ weather }) : undefined,
     };
 
-    public getTaskPricePeriodsForUi = () => [];
-
-    public getCombinedPricesForUi = (): unknown => null;
-
     protected registerAppFlowCards(): void {}
   }
   return new TestHostApi();
