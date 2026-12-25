@@ -1,3 +1,4 @@
+import { NO_INVERTER_EXECUTION, NO_INVERTER_PLANNER } from '../../lib/ports/inverterControl';
 import { partialDouble } from '../helpers/partialDouble';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { controlContestsForTest } from '../helpers/controlContests';
@@ -75,6 +76,7 @@ describe('app init plan service wiring', () => {
       capacityGuard: ctx.capacityGuard,
       isActuationFenced: () => false,
       storageLane: { kind: 'none' },
+      inverters: { planner: NO_INVERTER_PLANNER, executor: NO_INVERTER_EXECUTION },
       controlContests: controlContestsForTest().contests,
     })).toThrow('DeviceTransport must be initialized before use.');
   });
@@ -120,6 +122,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       capacityGuard: engineCtx.capacityGuard,
       isActuationFenced: () => fenced,
       storageLane: { kind: 'none' },
+      inverters: { planner: NO_INVERTER_PLANNER, executor: NO_INVERTER_EXECUTION },
       controlContests: controlContestsForTest().contests,
     });
     const actuator = (

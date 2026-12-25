@@ -120,6 +120,13 @@ export type InverterExecution = {
   }>;
 };
 
+/**
+ * A home's binding to inverter curtailment: Main's price-driven planner and
+ * executor, or `NO_INVERTER_PLANNER` and `NO_INVERTER_EXECUTION` for a meter
+ * area, which is capacity-only.
+ */
+export type InverterCurtailmentLane = { planner: InverterPlanner; executor: InverterExecution };
+
 export const NO_INVERTER_PLANNER: InverterPlanner = {
   decide: () => [], releaseAll: () => [],
 };
