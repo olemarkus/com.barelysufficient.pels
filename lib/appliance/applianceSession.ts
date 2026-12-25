@@ -3,10 +3,10 @@ import type {
   ApplianceSettings, ApplianceTimeOfDay,
 } from '../../packages/shared-domain/src/settings/applianceSettings';
 import type {
-  ApplianceCommandOutcome, ApplianceDeviceRead, ApplianceGridRead, ApplianceProgramAction,
-  ApplianceProgramObservation,
+  ApplianceAdmissionRequest, ApplianceCommandOutcome, ApplianceDeviceRead, ApplianceGridRead,
+  ApplianceProgramAction, ApplianceProgramObservation,
 } from '../ports/appliance';
-import { capacityAdmitsStart, chooseApplianceStart, type ApplianceStartChoice } from './applianceStartChooser';
+import { chooseApplianceStart, readApplianceRoom, type ApplianceStartChoice } from './applianceStartChooser';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -128,10 +128,10 @@ export type ApplianceTickInput = {
 
 /**
  * Why a command goes out: a start at the cheapest time, at the cheapest time
- * once the capacity period had room, or at the latest start; a pause as the
- * last resort; a resume once there is room, at the hour limit, of a pause that
- * never showed, or before PELS gives up its authority to hold the pause (the
- * clock net, the switch-off, or pause turned off).
+ * once the planner found room after it had none, or at the latest start; a
+ * pause as the last resort; a resume once there is room, at the hour limit,
+ * of a pause that never showed, or before PELS gives up its authority to hold
+ * the pause (the clock net, the switch-off, or pause turned off).
  */
 export type ApplianceCommandReason =
   | 'cheapest' | 'capacity_room' | 'latest_start' | 'last_resort' | 'room' | 'hour_limit' | 'pause_unconfirmed'
@@ -141,25 +141,35 @@ export type ApplianceCommandReason =
  * One tick's answer. `send`: the state already spent the command; `unspent`
  * is the state it was decided on, byte for byte, which a command that cannot
  * leave PELS gives back, so a blocked command writes nothing tick after tick.
+ * `request`: the start or resume the planner must admit (a `hold` that waits
+ * for it), or admitted (a `send` it let go); `null` when none applies.
  */
 export type ApplianceTickDecision =
-  | { kind: 'hold'; state: ApplianceDeviceState; events: ApplianceSessionEvent[] }
+  | {
+    kind: 'hold'; state: ApplianceDeviceState; events: ApplianceSessionEvent[];
+    request: ApplianceAdmissionRequest | null;
+  }
   | {
     kind: 'send'; state: ApplianceDeviceState; command: ApplianceProgramAction; reason: ApplianceCommandReason;
-    unspent: ApplianceDeviceState; events: ApplianceSessionEvent[];
+    unspent: ApplianceDeviceState; events: ApplianceSessionEvent[]; request: ApplianceAdmissionRequest | null;
   };
 
 type Read = Extract<ApplianceProgramObservation, { kind: 'read' }>;
 type Phase<K extends ApplianceSessionPhase['kind']> = Extract<ApplianceSessionPhase, { kind: K }>;
 
+type AdmissionAsk = ApplianceAdmissionRequest | null;
 type Step =
-  | { kind: 'keep'; session: ApplianceSession }
-  | { kind: 'send'; session: ApplianceSession; command: ApplianceProgramAction; reason: ApplianceCommandReason }
+  | { kind: 'keep'; session: ApplianceSession; request: AdmissionAsk }
+  | {
+    kind: 'send'; session: ApplianceSession; command: ApplianceProgramAction; reason: ApplianceCommandReason;
+    request: AdmissionAsk;
+  }
   | { kind: 'end'; reason: ApplianceSessionEndReason };
-const keep = (session: ApplianceSession): Step => ({ kind: 'keep', session });
-const send = (session: ApplianceSession, command: ApplianceProgramAction, reason: ApplianceCommandReason): Step => (
-  { kind: 'send', session, command, reason }
-);
+const keep = (session: ApplianceSession, request: AdmissionAsk = null): Step => ({ kind: 'keep', session, request });
+const send = (
+  session: ApplianceSession, command: ApplianceProgramAction, reason: ApplianceCommandReason,
+  request: AdmissionAsk = null,
+): Step => ({ kind: 'send', session, command, reason, request });
 const end = (reason: ApplianceSessionEndReason): Step => ({ kind: 'end', reason });
 const withPhase = (session: ApplianceSession, phase: ApplianceSessionPhase): ApplianceSession => (
   { ...session, phase }
@@ -199,6 +209,19 @@ function programMinutes(state: ApplianceDeviceState, read: Read): number {
   return known.length === 0 ? APPLIANCE_DEFAULT_PROGRAM_MINUTES : Math.max(...known);
 }
 
+/**
+ * The start or resume the planner admits like a last-resort start, with room
+ * for the whole Maximum power: none without a Maximum power, or under
+ * price-only control, where no room check applies.
+ */
+function admissionRequest(
+  input: ApplianceTickInput, action: ApplianceAdmissionRequest['action'], sinceMs: number, limitedAtMs: number | null,
+): AdmissionAsk {
+  const { maximumW } = input.settings;
+  if (maximumW === undefined || input.grid.room.kind === 'no_limit') return null;
+  return { deviceId: input.device.id, name: input.device.name, action, sinceMs, maximumW, limitedAtMs };
+}
+
 /** The owner started a program by hand: a pausable appliance stays PELS's to pause and resume. */
 function ownerStarted(session: ApplianceSession, input: ApplianceTickInput): Step {
   if (!isPausable(input)) return end('owner_started');
@@ -210,15 +233,20 @@ function stepArmed(session: ApplianceSession, phase: Phase<'armed'>, read: Read,
   if (read.state === 'delayed_start') return end('owner_started');
   if (!read.remoteStartOffered) return end('remote_start_withdrawn');
   const { nowMs } = input;
+  const request = admissionRequest(input, 'start', phase.armedAtMs, null);
   const choice = chooseApplianceStart(
     nowMs, phase.readyByMs - session.programMinutes * MINUTE_MS, session.programMinutes, input.prices,
-    input.grid.capacity,
+    readApplianceRoom(request, input.grid.room),
   );
-  if (choice.kind === 'wait') return keep(withPhase(session, { ...phase, plan: choice }));
+  if (choice.kind === 'wait') {
+    const asks = choice.reason === 'capacity' || choice.reason === 'room_check';
+    return keep(withPhase(session, { ...phase, plan: choice }), asks ? request : null);
+  }
   const reason = choice.reason === 'cheapest' && phase.plan?.reason === 'capacity' ? 'capacity_room' : choice.reason;
   const start: ApplianceRunStart = { kind: 'sent', readyByMs: phase.readyByMs };
   const run: ApplianceRun = { startedAtMs: nowMs, start, pausedMinutes: 0 };
-  return send(withPhase(session, { kind: 'start_sent', run, mark: read.progressMark }), 'start', reason);
+  const sent = withPhase(session, { kind: 'start_sent', run, mark: read.progressMark });
+  return send(sent, 'start', reason, choice.reason === 'cheapest' ? request : null);
 }
 
 function stepRunning(
@@ -238,32 +266,40 @@ function stepRunning(
 
 /**
  * A pause is resumed once the home is no longer past its last resort and the
- * start gate admits the program again, and in any case by the end of the hour
- * after the pause hour. With pause off PELS has no authority to hold it, so it
- * resumes it at once. None needs a reading.
+ * planner admits the program again at its full Maximum power (`request`),
+ * and in any case by the end of the hour after the pause hour. With pause off
+ * PELS has no authority to hold it, so it resumes it at once. None needs a
+ * reading.
  */
-function resumeDue(phase: Phase<'pause_sent'>, input: ApplianceTickInput): ApplianceCommandReason | null {
+function resumeDue(
+  phase: Phase<'pause_sent'>, input: ApplianceTickInput,
+): { reason: ApplianceCommandReason | null; request: AdmissionAsk } {
   const { nowMs } = input;
-  if (nowMs >= phase.hourMs + 2 * HOUR_MS) return phase.confirmed ? 'hour_limit' : 'pause_unconfirmed';
-  if (!isPausable(input)) return 'release';
-  return phase.confirmed && !input.grid.lastResortExhausted && capacityAdmitsStart(input.grid.capacity, nowMs)
-    ? 'room' : null;
+  if (nowMs >= phase.hourMs + 2 * HOUR_MS) {
+    return { reason: phase.confirmed ? 'hour_limit' : 'pause_unconfirmed', request: null };
+  }
+  if (!isPausable(input)) return { reason: 'release', request: null };
+  if (!phase.confirmed || input.grid.lastResortExhausted) return { reason: null, request: null };
+  const request = admissionRequest(input, 'resume', phase.atMs, phase.atMs);
+  return { reason: readApplianceRoom(request, input.grid.room) === 'admitted' ? 'room' : null, request };
 }
 
 /** Send the resume of PELS's own pause; the time it held a confirmed pause is no part of the program. */
 function sendResume(
   session: ApplianceSession, phase: Phase<'pause_sent'>, mark: string, nowMs: number, reason: ApplianceCommandReason,
+  request: AdmissionAsk,
 ): Step {
   const pausedMinutes = phase.run.pausedMinutes + (phase.confirmed ? minutesSince(phase.atMs, nowMs) : 0);
   const run = { ...phase.run, pausedMinutes };
-  return send(withPhase(session, { kind: 'resume_sent', run, atMs: nowMs, mark }), 'resume', reason);
+  return send(withPhase(session, { kind: 'resume_sent', run, atMs: nowMs, mark }), 'resume', reason, request);
 }
 
 function resumeWhenDue(
   session: ApplianceSession, phase: Phase<'pause_sent'>, mark: string, input: ApplianceTickInput,
 ): Step {
-  const due = resumeDue(phase, input);
-  return due === null ? keep(withPhase(session, phase)) : sendResume(session, phase, mark, input.nowMs, due);
+  const { reason, request } = resumeDue(phase, input);
+  return reason === null ? keep(withPhase(session, phase), request)
+    : sendResume(session, phase, mark, input.nowMs, reason, request);
 }
 
 /**
@@ -326,7 +362,7 @@ function pastClockLimit(session: ApplianceSession, nowMs: number): ApplianceSess
 function release(session: ApplianceSession, reason: ApplianceSessionEndReason, nowMs: number): Step {
   const { phase } = session;
   if (phase.kind !== 'pause_sent') return end(reason);
-  return sendResume({ ...session, control: 'observe' }, phase, phase.mark, nowMs, 'release');
+  return sendResume({ ...session, control: 'observe' }, phase, phase.mark, nowMs, 'release', null);
 }
 
 type Followed = { session: ApplianceSession; events: ApplianceSessionEvent[] };
@@ -478,8 +514,8 @@ export function decideApplianceTick(state: ApplianceDeviceState, input: Applianc
     leftToOwner: state.leftToOwner && !isNotRunning(read) && !read.remoteStartOffered,
   };
   if (offered.session === null) {
-    return read === null ? { kind: 'hold', state: offered, events: [] }
-      : { kind: 'hold', ...openSession(offered, read, input) };
+    return read === null ? { kind: 'hold', state: offered, events: [], request: null }
+      : { kind: 'hold', ...openSession(offered, read, input), request: null };
   }
   const followed = followReadyBy(offered.session, input);
   // A blocked command gives back the moved run, so the move logs once.
@@ -487,9 +523,13 @@ export function decideApplianceTick(state: ApplianceDeviceState, input: Applianc
   const step = stepSession(followed.session, read, input, offered.lastPauseHourMs);
   const after = afterStep(decidedOn, step, read, input.nowMs);
   const events = [...followed.events, ...describeStep(followed.session, step)];
-  return step.kind === 'send'
-    ? { kind: 'send', state: after, command: step.command, reason: step.reason, unspent: decidedOn, events }
-    : { kind: 'hold', state: after, events };
+  if (step.kind === 'send') {
+    return {
+      kind: 'send', state: after, command: step.command, reason: step.reason, unspent: decidedOn, events,
+      request: step.request,
+    };
+  }
+  return { kind: 'hold', state: after, events, request: step.kind === 'keep' ? step.request : null };
 }
 
 /** What became of a command the session spent and that left PELS, or was simulated. */

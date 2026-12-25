@@ -1537,6 +1537,7 @@ export const applyShedTemperatureHoldForSpec = (params: {
     headroomAxes: params.ledger.axes(),
     headroomReserves: params.headroomReserves,
     lastResortPriorityHold: null,
+    applianceVerdicts: [],
     restoredOneThisCycle: params.restoredOneThisCycle,
     timing: params.timing,
   },

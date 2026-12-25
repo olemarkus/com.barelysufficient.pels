@@ -2,6 +2,7 @@ import type { PhasePower } from '../../lib/plan/phase/phasePower';
 import type { ExecutionState } from '../../lib/executor/executionState';
 import { syncPendingTargetCommands, prunePendingTargetCommands } from '../../lib/executor/pendingTargetObservation';
 import type { DeviceDiagnosticsRecorder } from '../../lib/ports/deviceDiagnosticsRecorder';
+import type { ApplianceAdmissionRequest, ApplianceStart } from '../../lib/ports/appliance';
 import { syncTrackedSteppedCommands } from '../../lib/executor/syncSteppedCommands';
 import type { SteppedSettleDevice } from '../../lib/observer/steppedSettleSnapshot';
 import type { SteppedCommandStore } from '../../lib/executor/steppedCommandStore';
@@ -64,7 +65,8 @@ export type PlanEngineComposition = {
     | 'getRelayShedNoAck'
     | 'getObservationRevision'
     | 'readStorageClaimHeld'
-    | 'syncStorageCommands'>;
+    | 'syncStorageCommands'
+    | 'recordApplianceStart'>;
   deviceDiagnostics?: DeviceDiagnosticsRecorder;
   structuredLog: PinoLogger;
 };
@@ -95,6 +97,14 @@ export class ComposedPlanEngine implements PlanEngine {
     this.executor = composition.executor;
     this.deviceDiagnostics = composition.deviceDiagnostics;
     this.structuredLog = composition.structuredLog;
+  }
+
+  public submitApplianceRequests(requests: readonly ApplianceAdmissionRequest[], nowMs: number): void {
+    this.state.applianceAdmissions.submit(requests, nowMs);
+  }
+
+  public recordApplianceStart(start: ApplianceStart): void {
+    this.executor.recordApplianceStart(start);
   }
 
   public async buildDevicePlanSnapshot(devices: PlanInputDevice[]): Promise<DevicePlan> {

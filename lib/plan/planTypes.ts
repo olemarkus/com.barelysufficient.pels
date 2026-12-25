@@ -949,6 +949,12 @@ export type DevicePlan = {
    * appliance's last-resort pause answers to (`applianceGridRead.ts`).
    */
   lastResortExhausted?: true;
+  /**
+   * What the restore pass decided on each appliance start or resume request
+   * it saw (`ApplianceRestoreTurns`), read back by the appliance owner
+   * (`applianceGridRead.ts`). Absent when there was none.
+   */
+  applianceVerdicts?: readonly import('../ports/appliance').ApplianceAdmissionVerdict[];
   /** An admitted Smart Task is asking an EV to run this cycle. */
   activeEvTask?: true;
   /** Production caps and hand-backs, separate from consumption-device decisions. */

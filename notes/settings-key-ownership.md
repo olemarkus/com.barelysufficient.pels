@@ -139,8 +139,10 @@ are consumed and never replayed at startup. Existing readings and unreliable
 periods remain in place; recovered aggregate meter totals have no device split.
 
 `appliance_settings` maps an appliance's device ID to its settings (whether
-PELS starts its program, the default ready-by time of day, and whether PELS
-may pause it; fields an earlier version wrote read as absent). It belongs to
+PELS starts its program, the default ready-by time of day, whether PELS
+may pause it, and an optional `maximumW`, the Maximum power in whole watts
+PELS makes room for before it starts or resumes the program, absent until
+the owner sets it; fields an earlier version wrote read as absent). It belongs to
 `packages/shared-domain/src/settings/applianceSettings.ts`: a bad field reads
 as its default, and a write the reader would have to repair is refused. The
 appliance owner (`lib/appliance/applianceController.ts`) keeps the last map it

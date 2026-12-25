@@ -15,6 +15,7 @@ import type { PendingTargetCommandRead } from '../ports/pendingTargetCommand';
 import { RestoreBackoff } from './restoreBackoff';
 import { ShedDecisions } from './shedDecisions';
 import { SwapLedger } from './swap/swapLedger';
+import { ApplianceAdmissionInbox } from './applianceAdmissionInbox';
 import { ChargingPhasePlanningCycle } from './chargingPhasePlanning';
 import { EMPTY_CHARGING_PHASE_READ, type ChargingPhasePlanningRead } from '../ports/chargingPhases';
 import type { HeadroomReserveClock } from './admission/headroomReserveClock';
@@ -472,6 +473,13 @@ export class PlanEngineState {
    * timestamp slot silently discarded it.
    */
   readonly swapLedger = new SwapLedger();
+
+  /**
+   * The appliance owner's start and resume requests, which the restore pass
+   * admits like a last-resort start (`ApplianceAdmissionInbox`). Main only:
+   * no other home is handed any.
+   */
+  readonly applianceAdmissions = new ApplianceAdmissionInbox();
 
   /**
    * The shedding latch: true from the build that decides to shed until a build

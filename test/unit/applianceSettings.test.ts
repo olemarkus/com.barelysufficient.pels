@@ -22,6 +22,13 @@ describe('appliance settings', () => {
     expect(readApplianceSettingsEntry({ ...valid, blockKw: 1.8, blockMinutes: 25, runMinutes: 200 })).toEqual(valid);
   });
 
+  it('keeps a Maximum power only in whole watts', () => {
+    expect(readApplianceSettingsEntry({ ...valid, maximumW: 2000 })).toEqual({ ...valid, maximumW: 2000 });
+    for (const maximumW of [0, -5, 1.5, '2000', null]) {
+      expect(readApplianceSettingsEntry({ ...valid, maximumW })).toEqual(valid);
+    }
+  });
+
   it('reads a key that is not an object as no appliance set up', () => {
     expect(readApplianceSettings(undefined)).toEqual({});
     expect(readApplianceSettings([valid])).toEqual({});
@@ -34,6 +41,10 @@ describe('appliance settings', () => {
     expect(isWritableApplianceSettings({ a: { ...valid, runMinutes: 200 } })).toBe(false);
     expect(isWritableApplianceSettings({ a: { ...valid, readyBy: '6:30' } })).toBe(false);
     expect(isWritableApplianceSettings({ a: { ...valid, extra: 1 } })).toBe(false);
+    expect(isWritableApplianceSettings({ a: { ...valid, maximumW: 2000 } })).toBe(true);
+    expect(isWritableApplianceSettings({ a: { ...valid, maximumW: 0 } })).toBe(false);
+    expect(isWritableApplianceSettings({ a: { ...valid, maximumW: undefined } })).toBe(false);
+    expect(isWritableApplianceSettings({ a: { ...valid, maximumW: 2000, extra: 1 } })).toBe(false);
     expect(isWritableApplianceSettings({ a: { ...valid, enabled: undefined } })).toBe(false);
     expect(isWritableApplianceSettings(null)).toBe(false);
   });

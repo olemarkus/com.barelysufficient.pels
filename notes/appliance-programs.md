@@ -77,15 +77,11 @@ A session is one program run. Outside one PELS sends nothing.
   from a run seen through to its end of cycle from a start PELS saw (its own
   start, or the machine going from ready to running), less the time PELS
   held it paused; an owner stop, the clock net or a program first seen
-  mid-run teaches nothing. With Capacity limit on, a start goes only when the
-  room the planner projects for the capacity period (its budget less its
-  projected use, from the plan's own period) covers an assumed first
-  heating, about 2 kW for up to 30 minutes, for its part in this period. The
-  room reads as unknown, and nothing starts before the latest start, while
-  the meter is silent or the plan belongs to an earlier period; with no hard
-  limit set it is no limit. That assumption serves the gate only, never the
-  price. At the latest start
-  PELS starts whatever prices and capacity say. `appliance_start_sent` says
+  mid-run teaches nothing. With a Maximum power set and the home metered, a
+start at the cheapest time goes only once the planner admits it (see
+[Room under the limit](#room-under-the-limit)); without one, or under
+price-only control, it goes at the cheapest time. At the latest start
+PELS starts whatever prices and capacity say. `appliance_start_sent` says
   why: `cheapest`, `capacity_room` (the cheapest start, once the capacity
   period had room) or `latest_start`. A plan is logged
   (`appliance_start_planned`) only when its start time or reason changes, and
@@ -100,8 +96,8 @@ A session is one program run. Outside one PELS sends nothing.
   and a refused pause spends it. The last-resort read counts only while the
   plan belongs to the current capacity period.
   PELS resumes only its own pauses:
-  when the home is no longer past its last resort and the start gate admits
-  the program again, and in any case by the
+  when the home is no longer past its last resort and, with a Maximum power,
+  the planner admits the resume, and in any case by the
   end of the hour after the pause hour. With pause on, the limit outranks
   ready-by. AEG reads its cloud every few minutes, so a `Running` reading in
   the first 10 minutes after a pause is no answer. At the end of that window
@@ -130,6 +126,58 @@ A session is one program run. Outside one PELS sends nothing.
   on, so no resume follows. The resume of a real pause still goes out when
   Simulation mode comes on mid-pause.
 
+## Room under the limit
+
+With `appliance_settings.maximumW` set, PELS assumes the appliance may draw
+that much for the whole run, and admits its start, and the resume of its own
+pause, as it admits turning a last-resort device back on
+(`decideLastResortStart`, `lib/plan/restore/lastResort.ts`), with no planner
+device of its own:
+
+- After each tick the appliance owner hands the planner the requests it
+  stands on, the whole set, replacing the last (`ApplianceAdmission.submit`,
+  `lib/ports/appliance.ts`): a start whose cheapest time is now, or the
+  resume of a confirmed pause while the home is not past its last resort,
+  and only while the command could leave PELS (ready, or a simulated start).
+  A request names its session (`sinceMs`: the arming for a start, the pause
+  for a resume), so a verdict answers that request and no earlier one. A
+  tick that fails, stops early or is dropped while another runs hands over
+  what it reached, or nothing.
+- The next build's restore pass judges them (`lib/plan/restore/applianceAdmission.ts`,
+  which holds the order): in a pass that may restore at all, before the
+  last-resort relay target, an above-limit relay and ordinary restores; a
+  resume before a start, then the earlier session, then the appliance id;
+  at most one admitted per build. It needs a meter reading after the
+  session began and after the last restore, no other device's recovery
+  unconfirmed, no pending swap, and room for the full maximum plus the
+  restore buffer on every live axis (capacity, grid, daily budget, the
+  lowest phase), after every startup reserve. A resume within five minutes
+  of its pause needs the raised requirement of a device limited just now.
+  With no limit on at all there is nothing to judge against, and it is
+  admitted. It never sheds another device to make room, and while it waits
+  it holds nothing.
+- An admitted request holds every other restore that build, as a
+  last-resort start does (`reserved_for_start`). The plan carries the
+  verdicts (`DevicePlan.applianceVerdicts`), and the next tick starts or
+  resumes on an admitted one (`lib/plan/applianceGridRead.ts`). No measured
+  plan for this period reads as no room.
+- The hold is bounded, in one place (`APPLIANCE_ADMISSION_GRANT_MS`,
+  `lib/plan/applianceAdmissionInbox.ts`, two ticks): a submission counts for
+  that long after it arrived, and a request is admitted for at most that
+  long in one unbroken run of builds that admit it. A build that does not
+  admit it ends the run, so a request that waits again for room can be
+  admitted afresh. A request that was admitted for the whole bound and
+  never went out (a start given back unsent, say) then reads not admitted
+  until the owner has left it out for that long; within its session that
+  leaves it to its latest start, or a resume to its hour limit.
+- A start or resume that may have reached the machine (`sent` or `unknown`)
+  on an appliance with a Maximum power, outside price-only control, is recorded with
+  the executor (`recordApplianceStart`), also when the latest start or the
+  hour limit sent it regardless: its maximum stays reserved for one restore
+  cooldown, which cannot end early, and other restores wait for a reading
+  taken after it, as after a last-resort start. Nothing is debited for the
+  rest of the run: the meter shows it.
+
 A clock net ends a session that outlives its program, and the pauses PELS
 held, by three hours, or that never started within an hour of its latest
 start, or of its arming when it armed later.
@@ -154,7 +202,7 @@ Settings → Devices lists each appliance PELS reads in an Appliances group
 after the class groups, from `/ui_devices` (`appliances`, whole-home reads
 only; a scoped read clears them). An appliance is not a managed device: the
 settings UI reads it beside the devices in the same refresh, and the planner
-never sees it. The appliance owner resolves each
+sees only its start and resume requests. The appliance owner resolves each
 entry (`ApplianceController.readForUi`): whether the machine can pause, what
 the owner must set up first (`need`: a Homey API key, Flow permission, the
 app's start card, remote start at the machine, a machine not ready to start,
@@ -167,18 +215,20 @@ or an appliance PELS cannot read now), and one status:
   when. Neither last outcome shows over a program at the machine: with no
   session of PELS's, a program the reading shows running (`running`, or Home
   Connect progress it offers no start on while remote start is on) reads
-  `running`, and so does one the owner paused at the machine, since
-  `paused` is PELS's own pause. With remote start off, Home Connect progress
+  `running`, and one paused at the machine reads `paused` with `by:
+  'machine'` (`Paused`): the owner's pause, which PELS does not resume. With remote start off, Home Connect progress
   cannot be told from a selected program that has not begun, so it reads as
   no program. A Home Connect program the owner stopped part-way leaves its
   progress, which reads `running` until the machine shows another program,
   ends or is switched off: with no session there is no clock net.
 - `armed` with its ready-by and its start: the cheapest start PELS chose, not
   chosen yet (prices do not reach the latest start, or the machine offers no
-  start now), or waiting for room in the capacity period.
+  start now), or waiting for room under the limit (`capacity` or
+  `room_check`).
 - `starting` (start sent, not yet shown), `running` (also a pause the
   machine has not confirmed; on a machine that cannot show an owner stop,
-  a run PELS started carries its start and ready-by times), `paused` (a confirmed pause, and while PELS's
+  a run PELS started carries its start and ready-by times), `paused` with
+  `by: 'pels'` (`Paused by PELS`: a confirmed pause of PELS's, and while its
   resume is on its way).
 - `unavailable` while PELS cannot read its own session record.
 
@@ -200,13 +250,16 @@ one appliance section in the device page's grammar: the status as the hero
 headline with the need as its subline, the Homey API key block directly under
 the hero while the switch is on and the key or its Flow permission is missing
 (the hero then states no need, as the block does), and one settings card with
-the start switch, Ready by and the pause switch (only on a machine that can
+the start switch, Ready by, Maximum power (not under price-only control,
+where no room is checked) and the pause switch (only on a machine that can
 pause). With the switch off the page, like the row, asks for nothing. No device id is current
 while it is open, so the device repaints pass it by; it repaints on each
 appliances read and closes once its appliance is gone.
 
-The page writes `appliance_settings` (the whole three-field entry, refused
-unless `isWritableApplianceSettings` accepts the map).
+The page writes `appliance_settings` (the whole entry, with `maximumW` only
+while it is set, refused unless `isWritableApplianceSettings` accepts the
+map). Maximum power saves on change; an emptied field clears it, and a value
+that is not whole watts saves nothing and says so under the field.
 
 The owner ticks every 30 seconds, and at once on an `appliance_settings`
 write (the settings handler's `onApplianceSettingsObserved`; a write that

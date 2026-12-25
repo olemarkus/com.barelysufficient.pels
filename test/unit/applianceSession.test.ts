@@ -3,7 +3,9 @@ import {
   APPLIANCE_DEFAULT_PROGRAM_MINUTES, EMPTY_APPLIANCE_DEVICE_STATE, applyApplianceDelivery, decideApplianceTick,
   type ApplianceDeviceState, type ApplianceTickDecision, type ApplianceTickInput,
 } from '../../lib/appliance/applianceSession';
-import type { ApplianceGridRead, ApplianceProgramState } from '../../lib/ports/appliance';
+import type {
+  ApplianceAdmissionRequest, ApplianceAdmissionVerdict, ApplianceGridRead, ApplianceProgramState,
+} from '../../lib/ports/appliance';
 import {
   DEFAULT_APPLIANCE_SETTINGS, type ApplianceSettings,
 } from '../../packages/shared-domain/src/settings/applianceSettings';
@@ -17,10 +19,15 @@ const READY_BY = T0 + 11 * HOUR; // 07:00, so the latest start is 04:00.
 const flatPrices: PriceHorizonEntry[] = Array.from({ length: 36 }, (_, index) => ({
   startMs: T0 - HOUR + index * HOUR, endMs: T0 + index * HOUR, price: 1, moneyPrice: 1,
 }));
-const noLimit: ApplianceGridRead = { capacity: { kind: 'no_limit' }, lastResortExhausted: false };
-const exhausted: ApplianceGridRead = { capacity: { kind: 'unavailable' }, lastResortExhausted: true };
-const unavailable: ApplianceGridRead = { capacity: { kind: 'unavailable' }, lastResortExhausted: false };
-const enabled: ApplianceSettings = { ...DEFAULT_APPLIANCE_SETTINGS, enabled: true, pauseEnabled: true };
+const noLimit: ApplianceGridRead = { room: { kind: 'no_limit' }, lastResortExhausted: false };
+const exhausted: ApplianceGridRead = { room: { kind: 'unavailable' }, lastResortExhausted: true };
+const unavailable: ApplianceGridRead = { room: { kind: 'unavailable' }, lastResortExhausted: false };
+const judged = (...verdicts: ApplianceAdmissionVerdict[]): ApplianceGridRead => (
+  { room: { kind: 'judged', verdicts }, lastResortExhausted: false }
+);
+const enabled: ApplianceSettings = {
+  ...DEFAULT_APPLIANCE_SETTINGS, enabled: true, pauseEnabled: true, maximumW: 2000,
+};
 
 type Reading = {
   state: ApplianceProgramState; offered?: boolean; enabled?: boolean; mark?: string; pausable?: boolean;
@@ -220,6 +227,41 @@ describe('appliance session: arming and starting', () => {
     expect(states.size).toBe(1);
   });
 
+  it('starts at the cheapest time without a Maximum power, with no room check', () => {
+    const noMaximum = { ...DEFAULT_APPLIANCE_SETTINGS, enabled: true, pauseEnabled: true };
+    const ready = { state: 'idle' as const, offered: true };
+    const armed = tick(EMPTY_APPLIANCE_DEVICE_STATE, input(T0, ready, { settings: noMaximum, grid: unavailable })).state;
+    const start = sent(tick(armed, input(T0 + MINUTE, ready, { settings: noMaximum, grid: unavailable })));
+    expect([start.command, start.reason, start.request]).toEqual(['start', 'cheapest', null]);
+  });
+
+  it('asks the planner to admit the start at its full Maximum power, and starts on that verdict alone', () => {
+    const ready = { state: 'idle' as const, offered: true };
+    const armed = tick(EMPTY_APPLIANCE_DEVICE_STATE, input(T0, ready, { grid: judged() })).state;
+    const request: ApplianceAdmissionRequest = {
+      deviceId: 'dw', name: 'Dishwasher', action: 'start', sinceMs: T0, maximumW: 2000, limitedAtMs: null,
+    };
+    // No plan has judged it yet.
+    const unjudged = tick(armed, input(T0 + MINUTE, ready, { grid: judged() }));
+    expect(unjudged).toMatchObject({ kind: 'hold', request });
+    expect(unjudged.state.session?.phase).toMatchObject({ plan: { reason: 'room_check', plannedStartMs: null } });
+    // A verdict on another session's request answers nothing.
+    const other = { request: { ...request, sinceMs: T0 - HOUR }, admitted: true };
+    expect(tick(armed, input(T0 + MINUTE, ready, { grid: judged(other) })).kind).toBe('hold');
+    const refused = tick(armed, input(T0 + MINUTE, ready, { grid: judged({ request, admitted: false }) }));
+    expect(refused).toMatchObject({ kind: 'hold', request });
+    expect(refused.state.session?.phase).toMatchObject({ plan: { reason: 'capacity' } });
+    const admitted = sent(tick(refused.state, input(T0 + 2 * MINUTE, ready, { grid: judged({ request, admitted: true }) })));
+    expect([admitted.command, admitted.reason, admitted.request]).toEqual(['start', 'capacity_room', request]);
+    // While a cheaper start lies ahead, nothing is asked.
+    const cheap = (startMs: number) => startMs >= T0 + 3 * HOUR && startMs < T0 + 6 * HOUR;
+    const prices = flatPrices.map((entry) => ({ ...entry, price: cheap(entry.startMs) ? 0.2 : 1 }));
+    expect(tick(armed, input(T0 + MINUTE, ready, { prices, grid: judged() })).request).toBeNull();
+    // The latest start goes regardless and asks for nothing.
+    const latest = sent(tick(armed, input(T0 + 8 * HOUR, ready, { grid: judged({ request, admitted: false }) })));
+    expect([latest.reason, latest.request]).toEqual(['latest_start', null]);
+  });
+
   it('gives back a start nothing sent, and ends a refused or simulated one', () => {
     const armed = tick(EMPTY_APPLIANCE_DEVICE_STATE, input(T0, { state: 'idle', offered: true })).state;
     const start = sent(tick(armed, input(T0 + MINUTE, { state: 'idle', offered: true })));
@@ -323,10 +365,30 @@ describe('appliance session: last-resort pause', () => {
 
   it('keeps its pause while the home is still past its last resort', () => {
     const confirmed = pausedRun();
-    const stillOver: ApplianceGridRead = { capacity: { kind: 'no_limit' }, lastResortExhausted: true };
+    const stillOver: ApplianceGridRead = { room: { kind: 'no_limit' }, lastResortExhausted: true };
     expect(commandOf(tick(confirmed, input(T0 + 20 * MINUTE, { state: 'paused', mark: 'p' }, { grid: stillOver }))))
       .toBeNull();
     expect(commandOf(tick(confirmed, input(T0 + 20 * MINUTE, { state: 'paused', mark: 'p' })))).toBe('resume');
+  });
+
+  it('asks the planner to admit the resume of its confirmed pause, as limited at the pause', () => {
+    const confirmed = pausedRun();
+    const reading = { state: 'paused' as const, mark: 'p' };
+    const request: ApplianceAdmissionRequest = {
+      deviceId: 'dw', name: 'Dishwasher', action: 'resume', sinceMs: T0 + 10 * MINUTE, maximumW: 2000,
+      limitedAtMs: T0 + 10 * MINUTE,
+    };
+    expect(tick(confirmed, input(T0 + 20 * MINUTE, reading, { grid: judged() }))).toMatchObject({ kind: 'hold', request });
+    expect(tick(confirmed, input(T0 + 20 * MINUTE, reading, { grid: judged({ request, admitted: false }) })).kind)
+      .toBe('hold');
+    const resume = sent(tick(confirmed, input(T0 + 20 * MINUTE, reading, { grid: judged({ request, admitted: true }) })));
+    expect([resume.command, resume.reason, resume.request]).toEqual(['resume', 'room', request]);
+    // Still past the last resort: nothing is asked.
+    const over = { ...judged({ request, admitted: true }), lastResortExhausted: true };
+    expect(tick(confirmed, input(T0 + 20 * MINUTE, reading, { grid: over }))).toMatchObject({ kind: 'hold', request: null });
+    // The hour limit resumes regardless and asks for nothing.
+    const limit = sent(tick(confirmed, input(T0 + 120 * MINUTE, reading, { grid: judged({ request, admitted: false }) })));
+    expect([limit.reason, limit.request]).toEqual(['hour_limit', null]);
   });
 
   it('resumes its pause while the machine cannot be read', () => {

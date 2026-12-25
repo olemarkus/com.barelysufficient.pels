@@ -40,15 +40,19 @@ describe('appliance status for the settings UI', () => {
     expect(status(withPhase({
       kind: 'armed', ...armedAt, plan: { kind: 'wait', plannedStartMs: NOW, reason: 'capacity' },
     }))).toMatchObject({ start: { kind: 'waiting_for_room' } });
+    // No plan has judged its room yet: it waits for room all the same.
+    expect(status(withPhase({
+      kind: 'armed', ...armedAt, plan: { kind: 'wait', plannedStartMs: null, reason: 'room_check' },
+    }))).toMatchObject({ start: { kind: 'waiting_for_room' } });
     expect(status(withPhase({ kind: 'start_sent', run, mark: 'idle' }))).toEqual({ kind: 'starting' });
     expect(status(withPhase({ kind: 'running', run }))).toEqual({ kind: 'running' });
     // A pause shows once the machine confirms it, and while PELS's resume is on its way.
     expect(status(withPhase({ kind: 'pause_sent', run, atMs: NOW, hourMs: NOW, mark: 'm', confirmed: false, settled: false })))
       .toEqual({ kind: 'running' });
     expect(status(withPhase({ kind: 'pause_sent', run, atMs: NOW, hourMs: NOW, mark: 'm', confirmed: true, settled: false })))
-      .toEqual({ kind: 'paused' });
+      .toEqual({ kind: 'paused', by: 'pels' });
     expect(status(withPhase({ kind: 'resume_sent', run, atMs: NOW, mark: 'm' })))
-      .toEqual({ kind: 'paused' });
+      .toEqual({ kind: 'paused', by: 'pels' });
   });
 
   it('shows when a run PELS started should be ready on a machine that shows no owner stop', () => {
@@ -75,7 +79,7 @@ describe('appliance status for the settings UI', () => {
     expect(status(ended(NOW - APPLIANCE_DONE_SHOWN_MS, 'not_started'))).toEqual({ kind: 'idle' });
   });
 
-  it('shows a program PELS holds no session for as running, over the last outcome', () => {
+  it('shows a program PELS holds no session for as running, or paused at the machine, over the last outcome', () => {
     const reading = (
       state: 'running' | 'progress' | 'paused', remoteStartEnabled: boolean, remoteStartOffered = false,
     ): ApplianceDeviceRead => ({
@@ -98,11 +102,12 @@ describe('appliance status for the settings UI', () => {
     expect(status(done, reading('progress', true, true))).toEqual({ kind: 'done', endedAtMs: NOW - HOUR });
     const parked = describeApplianceForUi(reading('progress', false), { kind: 'resolved', state: done }, 'ready', NOW);
     expect(parked).toMatchObject({ status: { kind: 'done' }, need: 'remote_start' });
-    // A program the owner paused is in progress, and asks for nothing at the machine.
+    // A program paused at the machine, not by PELS, shows paused, and asks for nothing at the machine.
     for (const remoteStartEnabled of [true, false]) {
       expect(describeApplianceForUi(reading('paused', remoteStartEnabled), { kind: 'resolved', state: done }, 'ready', NOW))
-        .toMatchObject({ status: { kind: 'running' }, need: 'none' });
+        .toMatchObject({ status: { kind: 'paused', by: 'machine' }, need: 'none' });
     }
+    expect(status(ownerPaused, reading('paused', true))).toEqual({ kind: 'paused', by: 'machine' });
     expect(describeApplianceForUi(reading('running', true), { kind: 'resolved', state: done }, 'ready', NOW).need)
       .toBe('none');
   });

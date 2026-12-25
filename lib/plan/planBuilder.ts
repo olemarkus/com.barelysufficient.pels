@@ -408,9 +408,7 @@ export class PlanBuilder {
       this.stages.buildPlanDevices(heldContext, sheddingPlan),
       heldContext, admissionPower, sheddingPlan, limitedStorage.levers,
     );
-    const storageRelief = this.handBackStorage(
-      limitedStorage, restoreResult, power, heldContext.devices, nowTs,
-    );
+    const storageRelief = this.handBackStorage(limitedStorage, restoreResult, power, heldContext.devices, nowTs);
     this.auditShedRelief(heldContext, power, restoreResult);
 
     const holdResult = this.stages.applyHoldPlan(restoreResult, sheddingPlan, heldContext.temperatureSetpoints);
@@ -459,6 +457,7 @@ export class PlanBuilder {
         ...(decoration.evTaskBooking === 'booked' ? { activeEvTask: true as const } : {}),
         ...(restoreResult.lastResortPriorityHold !== null ? { ordinaryStartsHeld: true as const } : {}),
         ...(sheddingPlan.lastResortExhausted ? { lastResortExhausted: true as const } : {}),
+        ...(restoreResult.applianceVerdicts.length > 0 ? { applianceVerdicts: restoreResult.applianceVerdicts } : {}),
         inverterDecisions: this.decideInverters(
           power, sheddingPlan, decidedDevices, restoreResult, storageRelief, nowTs,
         ),
