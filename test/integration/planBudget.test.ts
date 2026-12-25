@@ -605,8 +605,8 @@ describe('planBudget', () => {
       expect(threshold).toBe(0);
     });
 
-    it('uses 0.01h minimum remaining time at end of hour', () => {
-      const nowMs = Date.UTC(2025, 0, 15, 12, 59, 59, 999);
+    it('uses the actual time left at the end of an hour', () => {
+      const nowMs = Date.UTC(2025, 0, 15, 12, 59, 30);
       vi.useFakeTimers();
       vi.setSystemTime(nowMs);
 
@@ -617,8 +617,8 @@ describe('planBudget', () => {
         Date.now(),
       );
 
-      // remaining = 5kWh, min remaining time = 0.01h => threshold = 500kW
-      expect(threshold).toBeCloseTo(500, 6);
+      // remaining = 5 kWh over the 30 s left => threshold = 600 kW
+      expect(threshold).toBeCloseTo(600, 6);
     });
 
     it('uses the current quarter energy for Belgian shortfall detection', () => {
