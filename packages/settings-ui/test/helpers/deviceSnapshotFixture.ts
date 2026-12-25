@@ -3,7 +3,8 @@ import type { SettingsUiBatteryState } from '../../../contracts/src/settingsUi/d
 import { isBatteryOrSolarClassKey, isHomeBatteryClassKey } from '../../../shared-domain/src/batteryOrSolarRole.ts';
 
 type DescriptorIdentityKey =
-  | 'deviceClass' | 'deviceType' | 'isEvCharger' | 'binaryControllable' | 'isBatteryOrSolar' | 'managed';
+  | 'deviceClass' | 'deviceType' | 'isEvCharger' | 'binaryControllable' | 'isBatteryOrSolar' | 'managed'
+  | 'capabilities' | 'powerCapable' | 'controllable' | 'budgetExempt';
 
 /** The identity facts the parse producer resolves for every inventory device, and whether PELS manages it. */
 type DescriptorIdentity = Pick<DeviceDescriptor, DescriptorIdentityKey>;
@@ -41,9 +42,15 @@ type DescriptorIdentityFixture<T extends DescriptorIdentity> = Omit<T, Descripto
  * - `managed`: `true` unless stated. `/ui_devices` carries the runtime's answer
  *   for every device; the flag used to be optional, and the one reader of it
  *   here (Overview membership) read an unset one as managed.
+ * - `powerCapable`: whether the fixture carries a power reading unless stated,
+ *   the settings UI's own fallback for a device that stated none
+ *   (`supportsPowerDevice`).
+ * - `capabilities`: `[]`, `budgetExempt`: `false` and `controllable`: `true`
+ *   unless stated, as the runtime's readers read an unset field.
  */
 const resolveFixtureDescriptorIdentity = (fixture: Partial<DescriptorIdentity> & {
   targets?: readonly unknown[];
+  measuredPowerKw?: unknown;
 }): DescriptorIdentity => ({
   deviceClass: fixture.deviceClass ?? 'other',
   deviceType: fixture.deviceType ?? ((fixture.targets?.length ?? 0) > 0 ? 'temperature' : 'onoff'),
@@ -51,6 +58,10 @@ const resolveFixtureDescriptorIdentity = (fixture: Partial<DescriptorIdentity> &
   isBatteryOrSolar: fixture.isBatteryOrSolar ?? isBatteryOrSolarClassKey(fixture.deviceClass ?? 'other'),
   binaryControllable: fixture.binaryControllable ?? false,
   managed: fixture.managed ?? true,
+  capabilities: fixture.capabilities ?? [],
+  powerCapable: fixture.powerCapable ?? typeof fixture.measuredPowerKw === 'number',
+  controllable: fixture.controllable ?? true,
+  budgetExempt: fixture.budgetExempt ?? false,
 });
 
 /**
@@ -73,6 +84,7 @@ export const withDescriptorIdentity = <T extends DescriptorIdentity>(
   ...fixture,
   ...resolveFixtureDescriptorIdentity(fixture as Partial<DescriptorIdentity> & {
     targets?: readonly unknown[];
+    measuredPowerKw?: unknown;
   }),
   ...resolveFixtureBatteryState(fixture as Partial<SettingsUiBatteryState> & { deviceClass?: string }),
 }) as unknown as T & SettingsUiBatteryState;

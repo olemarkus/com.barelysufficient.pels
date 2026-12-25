@@ -101,7 +101,7 @@ export function cloneTransportDeviceSnapshotForDebug(
                 target: { ...snapshot.temperature.target },
             },
         } : {}),
-        capabilities: Array.isArray(snapshot.capabilities) ? [...snapshot.capabilities] : snapshot.capabilities,
+        capabilities: [...snapshot.capabilities],
     };
 }
 

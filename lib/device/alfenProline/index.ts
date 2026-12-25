@@ -80,7 +80,7 @@ export const alfenProlineAdapter: DeviceAdapter = {
   normalize: (snapshot, capabilityId, value, device) => {
     const readsCurrent = capabilityId === CURRENT_CAPABILITY_ID && readCurrentA(value) !== undefined;
     const readsPause = capabilityId === PAUSE_CAPABILITY_ID && typeof value === 'boolean';
-    if (!isNativeSteppedLoadControlEnabled(snapshot) || !snapshot.capabilities?.includes(CURRENT_CAPABILITY_ID)
+    if (!isNativeSteppedLoadControlEnabled(snapshot) || !snapshot.capabilities.includes(CURRENT_CAPABILITY_ID)
       || (!readsCurrent && !readsPause)) return currentSwitch.normalize(snapshot, capabilityId, value, device);
     // Transport has already committed the typed source report to this raw read.
     const observation = readSwitch(device.capabilitiesObj);

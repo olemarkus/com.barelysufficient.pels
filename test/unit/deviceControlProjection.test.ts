@@ -12,6 +12,7 @@ const snapshot: RuntimeDeviceRead = {
   targets: [],
   binaryControllable: true,
   isBatteryOrSolar: false,
+  capabilities: [], powerCapable: false, controllable: true, budgetExempt: false,
   isEvCharger: false,
   powerSetupRequirement: null,
   setpointShedFloorC: 10,

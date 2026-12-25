@@ -16,6 +16,7 @@ const battery = (fields: Partial<TransportDeviceSnapshot>): TransportDeviceSnaps
   managed: true,
   isEvCharger: false,
   isBatteryOrSolar: true,
+  capabilities: [], powerCapable: false, controllable: true, budgetExempt: false,
   available: true,
   expectedPowerKw: 0,
   expectedPowerSource: 'default',

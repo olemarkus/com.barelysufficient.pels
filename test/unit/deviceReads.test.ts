@@ -7,6 +7,9 @@ const snapshot = (id: string, overrides: Record<string, unknown> = {}): Transpor
   name: id,
   deviceClass: 'heater',
   capabilities: ['onoff'],
+  controllable: true,
+  budgetExempt: false,
+  powerCapable: true,
   expectedPowerKw: 2,
   expectedPowerSource: 'manual',
   targets: [],
@@ -28,8 +31,9 @@ describe('device reads', () => {
   it('serves inventory descriptors without runtime observations or transport fields', () => {
     const [device] = readsOver([snapshot('a')]).descriptors();
     expect(Object.keys(device!).sort()).toEqual([
-      'binaryControllable', 'capabilities', 'deviceClass', 'deviceType', 'expectedPowerKw',
-      'expectedPowerSource', 'id', 'isBatteryOrSolar', 'isEvCharger', 'managed', 'name',
+      'binaryControllable', 'budgetExempt', 'capabilities', 'controllable', 'deviceClass', 'deviceType',
+      'expectedPowerKw', 'expectedPowerSource', 'id', 'isBatteryOrSolar', 'isEvCharger', 'managed', 'name',
+      'powerCapable',
     ]);
     expect(readsOver([snapshot('a')]).descriptor('a')).toEqual(device);
     expect(readsOver([snapshot('a')]).descriptor('missing')).toBeUndefined();

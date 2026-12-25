@@ -56,6 +56,7 @@ const charger: SettingsUiDeviceSnapshot = {
   id: 'easee-1', name: 'Driveway charger', deviceClass: 'evcharger', isEvCharger: true, isBatteryOrSolar: false,
   managed: false, deviceType: 'onoff', binaryControllable: true, binaryControl: { on: false },
   expectedPowerKw: 7.36, expectedPowerSource: 'default', available: true, powerCapable: true, targets: [],
+  capabilities: [], controllable: true, budgetExempt: false,
   batteryControl: 'not_battery', batteryTakenOver: false, batteryUsesHomeyApiKey: false,
 };
 

@@ -18,7 +18,7 @@ const BATTERY_ID = 'home-battery';
 const SOLAR_ID = 'solar';
 
 const snapshot = [
-  { id: HEATER_ID, name: 'Heater', targets: [], deviceClass: 'heater', controllable: true },
+  { id: HEATER_ID, name: 'Heater', targets: [], deviceClass: 'heater', controllable: true, powerCapable: true },
   {
     id: BATTERY_ID, name: 'Home Battery', targets: [], deviceClass: 'battery', isBatteryOrSolar: true,
     controllable: false, managed: true,

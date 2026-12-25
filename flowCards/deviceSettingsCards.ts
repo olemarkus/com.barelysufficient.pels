@@ -69,8 +69,7 @@ const mayRevokeCapacityControl: DeviceWriteGate = (device) => (
 // unsupported device outside the managed filter would come back marked
 // controllable. A Flow arg is untrusted input, so an unresolvable one is a no-op.
 // `getFlowSnapshot` refreshes an empty snapshot before answering, so this does not
-// turn the boot window into a refusal. `!== false`, not `=== true`: a descriptor
-// without the flag is not a verdict. A home battery is granted only while PELS
+// turn the boot window into a refusal. A home battery is granted only while PELS
 // can drive it (`readBatteryControl`): its limit is priced from its own storage
 // reading, never a load's power support, and a battery PELS can only watch
 // (mode-only, on/off, or its app refusing control) has no Power-limit control
@@ -79,7 +78,7 @@ const buildMayGrantCapacityControl = (deps: FlowCardDeps): DeviceWriteGate => (d
   device !== undefined && (
     isHomeBattery(device)
       ? deps.readBatteryControl(device.id) === 'drivable'
-      : isUserSelectableDevice(device) && device.powerCapable !== false
+      : isUserSelectableDevice(device) && device.powerCapable
   )
 );
 
@@ -142,14 +141,14 @@ export function registerCapacityControlCondition(deps: FlowCardDeps): void {
         ? device.managed
           && deps.readBatteryControl(device.id) === 'drivable'
           && isBatteryPowerLimitEnabled(deps.getControllableDevices(), device.id)
-        : device.controllable === true
+        : device.controllable
     ),
     isCapacityControlDevice,
   );
 }
 
 export function registerBudgetExemptionCondition(deps: FlowCardDeps): void {
-  registerDeviceSnapshotCondition(deps, 'is_device_budget_exempt', (device) => device.budgetExempt === true);
+  registerDeviceSnapshotCondition(deps, 'is_device_budget_exempt', (device) => device.budgetExempt);
 }
 
 function registerDeviceBooleanActionCard(

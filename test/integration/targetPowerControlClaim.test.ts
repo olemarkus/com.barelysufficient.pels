@@ -18,6 +18,7 @@ import { buildPlanMeta, steppedPlanDevice, withDeviceConfiguration } from '../ut
 const charger = {
   available: true, id: 'charger', name: 'Charger', targets: [], deviceClass: 'evcharger', deviceType: 'onoff',
   isEvCharger: true, isBatteryOrSolar: false, binaryControllable: true, managed: true,
+  capabilities: [], powerCapable: false, controllable: true, budgetExempt: false,
   expectedPowerKw: 7, expectedPowerSource: 'default', controlModel: 'stepped_load',
   steppedLoadProfile: { steps: [{ id: 'off', planningPowerW: 0 }, { id: '2530w', planningPowerW: 2530 }] },
   selectedStepId: '2530w', planningPowerKw: 2.53, measuredPowerKw: 0, evChargingState: 'plugged_out',

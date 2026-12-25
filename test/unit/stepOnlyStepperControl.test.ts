@@ -166,11 +166,11 @@ describe('raw-snapshot currentOn stamping (powerSample / headroom seams)', () =>
   // `currentOn`. Reading `!currentOn` directly treats an idle-but-ON binary device
   // as off (and charges expected kW). The seam stamps `currentOn` first.
   it('stamps currentOn from binaryControl so the on/off read is correct', () => {
-    const stampedOn = withHeadroomCurrentOn({ binaryCapabilityId: 'onoff', binaryControl: { on: true } });
+    const stampedOn = withHeadroomCurrentOn({ binaryCapabilityId: 'onoff', binaryControl: { on: true }, controllable: true });
     expect(stampedOn.currentOn).toBe(true);
     expect(isPlanDeviceObservedOff(stampedOn)).toBe(false);
 
-    const stampedOff = withHeadroomCurrentOn({ binaryCapabilityId: 'onoff', binaryControl: { on: false } });
+    const stampedOff = withHeadroomCurrentOn({ binaryCapabilityId: 'onoff', binaryControl: { on: false }, controllable: true });
     expect(stampedOff.currentOn).toBe(false);
     expect(isPlanDeviceObservedOff(stampedOff)).toBe(true);
   });
@@ -181,6 +181,7 @@ describe('sumControlledUsageKw — step-only steppers', () => {
     const devices = [{ expectedPowerKw: 1,
       currentDrawKw: 0,
       countsAsManagedUsage: true,
+      budgetExempt: false,
       plannedState: 'shed',
       steppedLoadProfile: profile,
       selectedStepId: 'off',
@@ -196,6 +197,7 @@ describe('sumControlledUsageKw — step-only steppers', () => {
     const devices = [{
       currentDrawKw: 0.9,
       countsAsManagedUsage: true,
+      budgetExempt: false,
       plannedState: 'keep',
       steppedLoadProfile: profile,
       selectedStepId: 'low',

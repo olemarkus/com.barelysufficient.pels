@@ -2070,6 +2070,13 @@
     batteryControl: device.deviceClass === 'battery' ? 'drivable' : 'not_battery',
     batteryTakenOver: false,
     batteryUsesHomeyApiKey: false,
+    // The device parse always resolves these four. A seeded device is
+    // capacity-controlled, counts toward the budget, and can report power when
+    // it carries a measured reading, unless the spec says otherwise.
+    capabilities: [],
+    controllable: true,
+    budgetExempt: false,
+    powerCapable: typeof device.measuredPowerKw === 'number',
     // The fixture names each device's zone in `zone`; the runtime serves the
     // zone tree's name as `zoneName` (`zone` is Homey's zone id there).
     ...(device.zone ? { zoneName: device.zone } : {}),

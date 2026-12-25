@@ -55,7 +55,7 @@ export function handleThermostatModeCapabilityUpdate(
 ): boolean {
     if (capabilityId !== THERMOSTAT_MODE_CAPABILITY_ID) return false;
     // A device that does not declare a mode axis has no mode to update.
-    if (snapshot.capabilities?.includes(THERMOSTAT_MODE_CAPABILITY_ID) !== true) return true;
+    if (!snapshot.capabilities.includes(THERMOSTAT_MODE_CAPABILITY_ID)) return true;
     if (!isReportedThermostatMode(value)) return true;
     const mode = normalizeReportedThermostatMode(value);
     if (mode === snapshot.thermostatMode) return true;

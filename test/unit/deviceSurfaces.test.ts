@@ -18,7 +18,10 @@ const descriptor = (id: string, name = id): DeviceDescriptorRead => ({
   isEvCharger: false,
   isBatteryOrSolar: false,
   binaryControllable: true,
+  powerCapable: false,
+  controllable: true,
   managed: true,
+  budgetExempt: false,
   capabilities: ['onoff'],
   expectedPowerKw: 2,
   expectedPowerSource: 'manual',
@@ -50,7 +53,10 @@ describe('joinObservedDeviceDescriptors', () => {
       isEvCharger: false,
       isBatteryOrSolar: false,
       binaryControllable: true,
+      powerCapable: false,
+      controllable: true,
       managed: true,
+      budgetExempt: false,
       capabilities: ['onoff'],
       expectedPowerKw: 2,
       expectedPowerSource: 'manual',
@@ -72,9 +78,10 @@ describe('projectDeviceSurfaces', () => {
     } as unknown as TransportDeviceSnapshot;
     const [surfaces] = projectDeviceSurfaces([parsed]);
     expect(Object.keys(surfaces!).sort()).toEqual([
-      'available', 'binaryControl', 'binaryControllable', 'capabilities', 'deviceClass', 'deviceType',
-      'expectedPowerKw', 'expectedPowerSource', 'id', 'isBatteryOrSolar', 'isEvCharger', 'managed',
-      'measuredPowerIsDirectMeasurement', 'measuredPowerKw', 'name', 'targets',
+      'available', 'binaryControl', 'binaryControllable', 'budgetExempt', 'capabilities', 'controllable',
+      'deviceClass', 'deviceType', 'expectedPowerKw', 'expectedPowerSource', 'id', 'isBatteryOrSolar',
+      'isEvCharger', 'managed', 'measuredPowerIsDirectMeasurement', 'measuredPowerKw', 'name', 'powerCapable',
+      'targets',
     ]);
     expect(surfaces).not.toBe(parsed);
     expect(projectDeviceSurfaces([])).toEqual([]);

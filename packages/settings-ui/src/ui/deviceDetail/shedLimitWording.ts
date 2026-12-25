@@ -18,7 +18,7 @@ import { isTemperatureDeviceWithoutOnOff, type SettingsUiDeviceDetailItem } from
  * its one limit is a floor.
  */
 export const reportsThermostatMode = (device: SettingsUiDeviceDetailItem): boolean => (
-  device.capabilities?.includes('thermostat_mode') === true
+  device.capabilities.includes('thermostat_mode')
 );
 
 export const describeLimitFields = (device: SettingsUiDeviceDetailItem): {

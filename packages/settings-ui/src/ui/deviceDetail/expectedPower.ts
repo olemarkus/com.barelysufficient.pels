@@ -40,7 +40,7 @@ const INVALID_EXPECTED_POWER_MESSAGE = 'Power when running must be a positive nu
 export const supportsExpectedPowerDevice = (
   device: SettingsUiDeviceDetailItem | null | undefined,
 ): boolean => (
-  Boolean(device && supportsPowerDevice(device) && device.powerCapable === true
+  Boolean(device && supportsPowerDevice(device) && device.powerCapable
     && device.binaryControllable !== true && !isSteppedLoadProfileActive(device))
 );
 

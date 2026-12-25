@@ -475,10 +475,8 @@ describe('registerFlowCards', () => {
     expect(deps.homey.settings.set).toHaveBeenCalledWith('controllable_devices', { 'dev-1': false });
   });
 
-  it('enables capacity control when the descriptor carries no verdict', async () => {
-    // An absent flag is not a verdict: a descriptor without the field must not
-    // be refused.
-    const { deps, actionListeners } = buildCapacityControlDeps([{ id: 'dev-1', name: 'Heater' }]);
+  it('enables capacity control for a device PELS can limit', async () => {
+    const { deps, actionListeners } = buildCapacityControlDeps([{ id: 'dev-1', name: 'Heater', powerCapable: true }]);
 
     registerFlowCards(deps);
 
@@ -490,7 +488,9 @@ describe('registerFlowCards', () => {
   it('does not save capacity control again when the device already has that value', async () => {
     // A Flow that turns control on every 20 minutes must not save the whole
     // map, and rerun its settings handler, each time.
-    const { deps, actionListeners, structuredInfo } = buildCapacityControlDeps([{ id: 'dev-1', name: 'Heater' }]);
+    const { deps, actionListeners, structuredInfo } = buildCapacityControlDeps([
+      { id: 'dev-1', name: 'Heater', powerCapable: true },
+    ]);
     vi.mocked(deps.homey.settings.getKeys).mockReturnValue(['controllable_devices']);
     vi.mocked(deps.homey.settings.get).mockImplementation((key: string) => (
       key === 'controllable_devices' ? { 'dev-1': true, 'dev-2': false } : null

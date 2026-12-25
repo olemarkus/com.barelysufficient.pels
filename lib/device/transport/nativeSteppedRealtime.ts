@@ -42,7 +42,7 @@ function resolveNativePowerStepUpdate(
         ? true
         : isNativeSteppedLoadControlCapabilityId({
             capabilityId,
-            capabilities: snapshot.capabilities ?? [],
+            capabilities: snapshot.capabilities,
             capabilityObj: {
                 [capabilityId]: { value },
             },

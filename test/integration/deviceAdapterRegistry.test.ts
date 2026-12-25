@@ -132,7 +132,7 @@ test('an amina S reads its switch from onoff, its plug state from the EV status 
 
   // A live report carries the switch and the plug state derived from the device as it now reads.
   expect(getDeviceAdapter(charger(connected)).normalize(
-    partialDouble({ controlAdapter: adapted.kind === 'adapted' ? adapted.controlAdapter : undefined }),
+    partialDouble({ controlAdapter: adapted.kind === 'adapted' ? adapted.controlAdapter : undefined, capabilities: [] }),
     'onoff', false, charger({ ...connected, onoff: false }),
   )).toEqual([
     { capabilityId: 'onoff', value: false },
@@ -188,13 +188,13 @@ test('a go-e reads its switch from is_allowed, its plug state from the status an
 
   const adapter = getDeviceAdapter(charger(waiting));
   const control = adapted.kind === 'adapted' ? adapted.controlAdapter : undefined;
-  expect(adapter.normalize(partialDouble({ controlAdapter: control }), 'is_allowed', false,
+  expect(adapter.normalize(partialDouble({ controlAdapter: control, capabilities: [] }), 'is_allowed', false,
     charger({ ...waiting, is_allowed: false }))).toEqual([
     { capabilityId: 'is_allowed', value: false },
     { capabilityId: 'evcharger_charging', value: false },
     { capabilityId: 'evcharger_charging_state', value: 'plugged_in_paused' },
   ]);
-  expect(adapter.normalize(partialDouble({ controlAdapter: control }), 'current_limit', 10, charger(waiting))).toEqual([
+  expect(adapter.normalize(partialDouble({ controlAdapter: control, capabilities: [] }), 'current_limit', 10, charger(waiting))).toEqual([
     { capabilityId: 'current_limit', value: 10 },
     { capabilityId: 'available_installation_current', value: 10 },
   ]);
@@ -245,13 +245,13 @@ test('a KEBA P30 reads its switch from onoff, its plug state from the status boo
 
   const adapter = getDeviceAdapter(charger(waiting));
   const control = adapted.kind === 'adapted' ? adapted.controlAdapter : undefined;
-  expect(adapter.normalize(partialDouble({ controlAdapter: control }), 'onoff', false,
+  expect(adapter.normalize(partialDouble({ controlAdapter: control, capabilities: [] }), 'onoff', false,
     charger({ ...waiting, onoff: false }))).toEqual([
     { capabilityId: 'onoff', value: false },
     { capabilityId: 'evcharger_charging', value: false },
     { capabilityId: 'evcharger_charging_state', value: 'plugged_in_paused' },
   ]);
-  expect(adapter.normalize(partialDouble({ controlAdapter: control }), 'charge_power', 10, charger(waiting))).toEqual([
+  expect(adapter.normalize(partialDouble({ controlAdapter: control, capabilities: [] }), 'charge_power', 10, charger(waiting))).toEqual([
     { capabilityId: 'charge_power', value: 10 },
     { capabilityId: 'available_installation_current', value: 10 },
   ]);
@@ -396,7 +396,7 @@ test('a Smappee EV Wall reads its switch from the charging mode and writes it as
   expect(adapter.switchWrite(switchSnapshot, { capabilityId: 'evcharger_charging', value: true }))
     .toEqual({ kind: 'write', write: { capabilityId: 'charging_mode', value: 'normal' }, readBackAsWritten: false });
   const control = adapted.kind === 'adapted' ? adapted.controlAdapter : undefined;
-  expect(adapter.normalize(partialDouble({ controlAdapter: control }), 'charging_mode', 'paused',
+  expect(adapter.normalize(partialDouble({ controlAdapter: control, capabilities: [] }), 'charging_mode', 'paused',
     charger({ ...connected, charging_mode: 'paused' }))).toEqual([
     { capabilityId: 'charging_mode', value: 'paused' },
     { capabilityId: 'evcharger_charging', value: false },

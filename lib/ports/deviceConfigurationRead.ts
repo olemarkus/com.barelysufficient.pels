@@ -28,12 +28,12 @@ type DeviceConfigurationFields = {
    * configured target minimum, with a class-specific fallback when unreported.
    */
   setpointShedFloorC: number;
-  capabilities?: DeviceDescriptorRead['capabilities'];
+  capabilities: DeviceDescriptorRead['capabilities'];
   canSetControl?: DeviceDescriptorRead['canSetControl'];
-  powerCapable?: DeviceDescriptorRead['powerCapable'];
-  controllable?: DeviceDescriptorRead['controllable'];
+  powerCapable: DeviceDescriptorRead['powerCapable'];
+  controllable: DeviceDescriptorRead['controllable'];
   managed: DeviceDescriptorRead['managed'];
-  budgetExempt?: DeviceDescriptorRead['budgetExempt'];
+  budgetExempt: DeviceDescriptorRead['budgetExempt'];
   priority?: DeviceDescriptorRead['priority'];
   expectedPowerKw: number;
   expectedPowerSource: DeviceDescriptorRead['expectedPowerSource'];

@@ -32,6 +32,7 @@ const running: CapacityScalarSettings = {
 
 const device = (id: string, name: string, extra: Partial<SettingsUiDeviceListItem> = {}): SettingsUiDeviceListItem => ({
   id, name, available: true, targets: [], deviceClass: 'heater', deviceType: 'onoff', powerCapable: true,
+  capabilities: [], controllable: true, budgetExempt: false,
   managed: false, isEvCharger: false, isBatteryOrSolar: false, expectedPowerKw: 1, expectedPowerSource: 'default',
   binaryControllable: true, batteryControl: 'not_battery', batteryTakenOver: false, batteryUsesHomeyApiKey: false,
   ...extra,

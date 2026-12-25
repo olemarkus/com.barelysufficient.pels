@@ -16,7 +16,7 @@ export type UsageDevice = {
    * Named for the question rather than for the plan's `commandAuthority`,
    * because the three seams that answer it do not compute the same predicate: a
    * plan device answers with its resolved authority (`control.commandAuthority`), while the
-   * two raw-snapshot seams answer `controllable !== false` off the parse stamp,
+   * two raw-snapshot seams answer `controllable` off the parse stamp,
    * which carries neither the temperature-axis term nor a smart task's grant.
    * That fork predates the posture split — both sides spelled it `controllable`
    * — and calling this member `commandAuthority` would assert an agreement that
@@ -26,7 +26,7 @@ export type UsageDevice = {
    * `managed`/`commandAuthority` it genuinely does not hold.
    */
   countsAsManagedUsage: boolean;
-  budgetExempt?: boolean;
+  budgetExempt: boolean;
   currentDrawKw: number;
 };
 
@@ -72,7 +72,7 @@ export const sumBudgetExemptMeasuredUsageKw = (devices: readonly UsageDevice[]):
 );
 
 export const sumBudgetExemptMeasuredUsageKwFor = <T extends {
-  budgetExempt?: boolean;
+  budgetExempt: boolean;
   currentDrawKw: number;
 }>(
   devices: readonly T[],
@@ -80,7 +80,7 @@ export const sumBudgetExemptMeasuredUsageKwFor = <T extends {
 ): number => {
   let totalKw = 0;
   for (const dev of devices) {
-    if (dev.budgetExempt !== true || !countsAsManaged(dev)) continue;
+    if (!dev.budgetExempt || !countsAsManaged(dev)) continue;
     totalKw += dev.currentDrawKw;
   }
   return totalKw;

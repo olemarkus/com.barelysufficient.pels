@@ -58,7 +58,7 @@ function tfSwitchWrite(
   snapshot: Parameters<DeviceAdapter['switchWrite']>[0], request: CapabilityWrite,
 ): SwitchWrite {
   const standard = standardDeviceAdapter.switchWrite(snapshot, request);
-  return standard.kind === 'write' && isProjected({ capabilities: snapshot.capabilities ?? [] })
+  return standard.kind === 'write' && isProjected(snapshot)
     ? { ...standard, write: toModeWrite(standard.write) } : standard;
 }
 

@@ -188,10 +188,10 @@ function readsSwitchFromCurrent(state: EvChargingState): boolean {
 
 /** An Easee charger whose current PELS writes itself (built-in device control on). */
 export function isEaseeUnderBuiltInControl(
-  snapshot: Pick<TransportDeviceSnapshot, 'controlAdapter'> & { capabilities?: readonly string[] },
+  snapshot: Pick<TransportDeviceSnapshot, 'controlAdapter'> & { capabilities: readonly string[] },
 ): boolean {
   return (snapshot.controlAdapter?.chargingInstallation !== undefined || isNativeSteppedLoadControlEnabled(snapshot))
-    && snapshot.capabilities?.includes(EASEE_CHARGER_CURRENT_CAPABILITY_ID) === true;
+    && snapshot.capabilities.includes(EASEE_CHARGER_CURRENT_CAPABILITY_ID);
 }
 
 /**

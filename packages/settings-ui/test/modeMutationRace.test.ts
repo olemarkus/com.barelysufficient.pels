@@ -146,6 +146,7 @@ describe('mode mutations stay bound to their starting meter area', () => {
     renderPriorities([{
       id: 'device-a', name: 'Heater', available: true, targets: [], deviceType: 'onoff', deviceClass: 'heater',
       managed: true, binaryControllable: true, powerCapable: true, expectedPowerKw: 1, expectedPowerSource: 'default',
+      capabilities: [], controllable: true, budgetExempt: false,
       isEvCharger: false, isBatteryOrSolar: false, batteryControl: 'not_battery',
       batteryTakenOver: false, batteryUsesHomeyApiKey: false,
     }]);

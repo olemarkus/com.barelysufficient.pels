@@ -501,7 +501,7 @@ export function retainUnreadHomeyEnergyPower(
         // Only a device Homey Energy still describes keeps its unread figure: one
         // whose settings now describe no draw is not power-capable, and has none.
         if (device.externalPowerSocket?.id !== undefined || retained?.measuredPowerSource !== 'homey_energy'
-            || device.powerCapable !== true
+            || !device.powerCapable
             || device.measuredPowerReading !== undefined || device.measuredPowerObservedAtMs !== undefined) continue;
         Object.assign(device, {
             measuredPowerReading: retained.measuredPowerReading,

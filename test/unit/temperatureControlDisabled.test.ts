@@ -48,6 +48,7 @@ const thermostat = (): TargetDeviceSnapshot & TemperatureObservedProbe => ({
   deviceType: 'temperature',
   isEvCharger: false,
   isBatteryOrSolar: false,
+  powerCapable: false, controllable: true, budgetExempt: false,
   controlModel: 'temperature_target',
   temperature: { currentTemperature: 21, target: { id: 'target_temperature', value: 21, unit: '°C' } },
   targets: [{ id: 'target_temperature', value: 21, unit: '°C' }],

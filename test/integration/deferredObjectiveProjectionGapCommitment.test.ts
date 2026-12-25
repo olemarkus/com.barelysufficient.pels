@@ -93,6 +93,7 @@ const buildDeviceReading = (
   deviceType: 'temperature',
   isEvCharger: false,
   isBatteryOrSolar: false,
+  capabilities: [], powerCapable: false, controllable: true, budgetExempt: false,
   binaryControllable: true,
   managed: true,
   controlModel: 'stepped_load',

@@ -287,7 +287,7 @@ const resolveShedControlCapabilities = (params: {
   const supportsStep = isSteppedLoadControlModel(device) && !forceTurnOffOnly;
   const canConfigure = supportsPower && (forceTurnOffOnly || supportsTemperature || supportsStep);
   const forceTemperatureOnly = canConfigure && !supportsStep && isTemperatureDeviceWithoutOnOff(device);
-  const hasBinaryControl = device?.capabilities?.includes('onoff') === true
+  const hasBinaryControl = device?.capabilities.includes('onoff') === true
     || hasEvChargingControl(device);
   return {
     supportsTemperature,
