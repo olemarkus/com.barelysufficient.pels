@@ -31,17 +31,17 @@ it('suppresses and restores a reservation without a history recorder', () => {
 
 it('keeps suppression across a target revision and drops it for a new goal in the same slot', () => {
   const tracker = new TaskDeliveryTracker(() => undefined);
-  const first = { version: 1, id: 'existing', startsAtMs: 0, revision: 1 } as const;
-  tracker.retainGoals([{ ...goal, identity: first }], true);
-  const scoped = {
-    ...goal, run: { goalId: first.id, historyRunId: 'original', objectiveKind: 'energy', targetValue: 5 } as const,
-  };
+  const runOf = (goalId: string, historyRunId: string) => (
+    { goalId, historyRunId, objectiveKind: 'energy', targetValue: 5 } as const
+  );
+  const scoped = { ...goal, run: runOf('existing', 'original') };
+  tracker.retainGoals([scoped], true);
   for (let at = 0; at <= NON_DELIVERY_HOLD_MS; at += 30_000) tracker.observe(scoped, facts, at);
   expect(tracker.isReservationSuppressed(goal.deviceId, goal.deadlineAtMs)).toBe(true);
 
-  tracker.retainGoals([{ ...goal, identity: { ...first, revision: 2 } }], true);
+  tracker.retainGoals([{ ...goal, run: runOf('existing', 'edited') }], true);
   expect(tracker.isReservationSuppressed(goal.deviceId, goal.deadlineAtMs)).toBe(true);
-  tracker.retainGoals([{ ...goal, identity: { ...first, id: 'new', startsAtMs: NON_DELIVERY_HOLD_MS } }], true);
+  tracker.retainGoals([{ ...goal, run: runOf('new', 'new') }], true);
   expect(tracker.isReservationSuppressed(goal.deviceId, goal.deadlineAtMs)).toBe(false);
 });
 
@@ -52,7 +52,7 @@ it('restores thermal observation for the same report revision while keeping latc
     deadlineAtMs: goal.deadlineAtMs, goalIdentity: identity,
   } as const;
   const tracker = new TaskDeliveryTracker(() => undefined);
-  tracker.retainGoals([{ ...goal, identity }], true);
+  tracker.retainGoals([{ ...goal, run: goalRunFor(objective) }], true);
   tracker.observe({
     ...goal, objectiveKind: objective.kind, run: goalRunFor(objective),
     evaluation: inactiveTaskEvaluation(goal.deviceId, goal.deadlineAtMs, objective.targetTemperatureC),
@@ -115,4 +115,26 @@ it('keeps a preparation through an unavailable read and drops it once the read s
   expect(tracker.hasClaimedPeriod(goal.deviceId, objective)).toBe(true);
   tracker.retainGoals([], true);
   expect(tracker.hasClaimedPeriod(goal.deviceId, objective)).toBe(false);
+});
+
+it('does not adopt a checkpoint without a goal for a goal that has an identity', () => {
+  const objective = {
+    enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 5, deadlineAtMs: goal.deadlineAtMs,
+    goalIdentity: { version: 1, id: 'stamped', startsAtMs: 0, revision: 1 },
+  } as const;
+  const tracker = new TaskDeliveryTracker(() => undefined);
+  tracker.restore([{
+    deviceId: goal.deviceId, deadlineAtMs: goal.deadlineAtMs, startedAtMs: 0, claimedPeriod: true,
+    evidence: { explanation: { kind: 'legacy_unrecorded' }, nonDelivery: { kind: 'stopped', sinceMs: 0 } },
+  }]);
+  const read = () => tracker.getDeliveryEvidence(goal.deviceId, goal.deadlineAtMs, undefined, objective.goalIdentity);
+  expect(read().nonDelivery).toEqual({ kind: 'none' });
+  expect(tracker.hasClaimedPeriod(goal.deviceId, objective)).toBe(false);
+
+  const run = goalRunFor(objective);
+  tracker.retainGoals([{ ...goal, run }], true);
+  expect(tracker.snapshot()).toEqual([]);
+  tracker.observe({ ...goal, run }, { ...facts, observation: { kind: 'drawing', kw: 1 } }, 30_000);
+  expect(tracker.snapshot()).toMatchObject([{ run: { goalId: 'stamped' }, startedAtMs: 30_000 }]);
+  expect(read().nonDelivery).toEqual({ kind: 'none' });
 });
