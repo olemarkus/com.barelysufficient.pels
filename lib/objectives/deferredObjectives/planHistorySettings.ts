@@ -31,9 +31,10 @@ import {
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import { isDeferredObjectiveKind } from '../types';
 
-// v7 records explicit schedule, booking and contribution interval ends. Legacy
-// history keeps its measured cost and hourly geometry; v3-v5 additionally mark
-// causal evidence as unrecorded rather than reconstructing an explanation.
+// v7 records explicit schedule, booking and contribution interval ends. A v5
+// entry (an unversioned userdata row) keeps its measured cost and hourly
+// geometry, and marks causal evidence as unrecorded when it has none rather
+// than reconstructing an explanation.
 export const DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION = 7 as const;
 
 const createEmptyDeferredObjectivePlanHistory = (): DeferredObjectivePlanHistoryV7 => ({
@@ -447,7 +448,7 @@ const migrateLegacyRecordIntervals = (raw: unknown): unknown => {
 const migrateLegacyRecord = (raw: unknown): DeferredObjectivePlanHistoryRecord | null => {
   const entry = migrateLegacyRecordIntervals(raw);
   if (!isUnknownRecord(entry)) return null;
-  // A v3/v4 entry can carry individual compact fields as extensions. Only
+  // A v5 entry can carry individual compact fields as extensions. Only
   // the complete set supersedes the split temperature and percentage fields.
   if ('targetValue' in entry && 'startProgressValue' in entry && 'finalProgressValue' in entry) {
     return parseCurrentRecord('deliveryExplanation' in entry
@@ -473,9 +474,8 @@ const salvagePlanHistory = (
   if (!isUnknownRecord(raw)) return null;
   const { version, entries } = raw;
   if (!Array.isArray(entries)) return null;
-  if (![3, 4, 5, 6, DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION].includes(version as number)) return null;
-  if ((version === 6 || version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION)
-    && entries.some(lacksDeliveryExplanation)) {
+  if (version !== 5 && version !== DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION) return null;
+  if (version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION && entries.some(lacksDeliveryExplanation)) {
     return { snapshot: createEmptyDeferredObjectivePlanHistory(), dropped: entries.length };
   }
   const parseEntry = version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION ? parseCurrentRecord : migrateLegacyRecord;

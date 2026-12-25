@@ -8,10 +8,8 @@ import {
 
 const HOUR_MS = 60 * 60 * 1000;
 
-// The fields every persisted schema from v3 onward shares. Named for what it
-// is rather than for a version: v1/v2 are no longer readable (no released
-// build ever wrote them), so this is simply the common base the v3/v4/v5
-// fixtures below extend.
+// A split-field history entry. The fixtures below extend it and read it in a
+// v5 envelope, the version an unversioned userdata row is read as.
 const baseEntry: Omit<DeferredObjectivePlanHistoryEntry, 'id' | 'originalPlan' | 'finalPlan'> = {
   deviceId: 'dev',
   deviceName: 'Water Heater',
@@ -32,33 +30,28 @@ const baseEntry: Omit<DeferredObjectivePlanHistoryEntry, 'id' | 'originalPlan' |
   discoveredFrom: 'observation',
 };
 
-describe('normalizeDeferredObjectivePlanHistory pre-v3 payloads', () => {
-  it('drops a v1/v2 payload entirely — no released build ever wrote one', () => {
-    // v1, v2 and v3 all landed inside the v2.7.0 development window, so no
-    // published release ever persisted a v1 or v2 envelope. The upgrade path
-    // for them is gone; an envelope claiming those versions is treated as
-    // unreadable rather than silently re-imported with synthesized ids.
-    const v2Payload = { version: 2, entries: [baseEntry] };
-    const normalized = normalizeDeferredObjectivePlanHistory(v2Payload);
+describe('normalizeDeferredObjectivePlanHistory envelope versions', () => {
+  it.each([1, 2, 3, 4, 6])('drops a v%s payload entirely', (version) => {
+    // Userdata rows are unversioned (v5) or v7; no other envelope reaches the parser.
+    const payload = { version, entries: [{ ...baseEntry, id: 'retired', originalPlan: null, finalPlan: null }] };
+    const normalized = normalizeDeferredObjectivePlanHistory(payload);
     expect(normalized.entries).toHaveLength(0);
     // The empty envelope is stamped at the CURRENT version, not echoed back at
-    // the rejected one — a caller persisting this must not re-write `2`.
+    // the rejected one, so a caller persisting this does not re-write it.
     expect(normalized.version).toBe(DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION);
-    expect(parseDeferredObjectivePlanHistory(v2Payload)).toEqual({ state: 'unavailable' });
-    expect(parseDeferredObjectivePlanHistory({ version: 1, entries: [] }))
-      .toEqual({ state: 'unavailable' });
+    expect(parseDeferredObjectivePlanHistory(payload)).toEqual({ state: 'unavailable' });
   });
 
-  it('rejects v3 entries that are missing the id field', () => {
+  it('rejects split-field entries that are missing the id field', () => {
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 3,
+      version: 5,
       entries: [{ ...baseEntry, originalPlan: null, finalPlan: null }],
     });
-    // Entry without `id` is dropped by the v3 validator.
+    // Entry without `id` is dropped by the entry validator.
     expect(result.entries).toHaveLength(0);
   });
 
-  it('accepts well-formed v3 entries unchanged', () => {
+  it('accepts well-formed split-field entries', () => {
     const v3Entry = {
       ...baseEntry,
       id: 'fixed-id-1',
@@ -66,7 +59,7 @@ describe('normalizeDeferredObjectivePlanHistory pre-v3 payloads', () => {
       finalPlan: null,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 3,
+      version: 5,
       entries: [v3Entry],
     });
     expect(result.entries).toHaveLength(1);
@@ -76,7 +69,7 @@ describe('normalizeDeferredObjectivePlanHistory pre-v3 payloads', () => {
   describe('the retired initialEnergyNeededKWh', () => {
     const v3Entry = { ...baseEntry, id: 'need-1', originalPlan: null, finalPlan: null };
     const savedEntries = [
-      ['v3', 3, v3Entry],
+      ['v5', 5, toPlanHistoryRecord(v3Entry)],
       ['v7', DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION, toPlanHistoryRecord(v3Entry)],
     ] as const;
 
@@ -111,7 +104,7 @@ describe('normalizeDeferredObjectivePlanHistory pre-v3 payloads', () => {
       usedPolicyAvoid: true,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 3,
+      version: 5,
       entries: [legacyEntry],
     });
     expect(result.entries).toHaveLength(1);
@@ -119,7 +112,7 @@ describe('normalizeDeferredObjectivePlanHistory pre-v3 payloads', () => {
   });
 });
 
-describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
+describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
   const v3Entry = {
     ...baseEntry,
     id: 'v3-entry-1',
@@ -127,25 +120,25 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
     finalPlan: null,
   };
 
-  it('reads v3 entries with new v4 fields absent — graceful degrade', () => {
+  it('reads split-field entries without the optional delivery fields', () => {
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 3,
+      version: 5,
       entries: [v3Entry],
     });
-    // Schema is upgraded to v4 in-place; entry shape is preserved.
+    // The envelope is upgraded to the current version; entry shape is preserved.
     expect(result.version).toBe(DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION);
     expect(result.version).toBe(7);
     expect(result.entries).toHaveLength(1);
     const migrated = result.entries[0]!;
     expect(migrated.id).toBe('v3-entry-1');
-    // The four v4-only fields read undefined on legacy v3 entries.
+    // The four optional delivery fields read undefined when absent.
     expect(migrated.progressSamples).toBeUndefined();
     expect(migrated.deliveredKWh).toBeUndefined();
     expect(migrated.totalCost).toBeUndefined();
     expect(migrated.revisions).toBeUndefined();
   });
 
-  it('compacts well-formed legacy v4 entries on read', () => {
+  it('compacts well-formed split-field entries on read', () => {
     const v4Entry = {
       ...v3Entry,
       id: 'v4-entry-1',
@@ -161,7 +154,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       ],
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [v4Entry],
     });
     expect(result.entries).toHaveLength(1);
@@ -178,7 +171,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
 
   it('rejects an invalid progress direction on a compact v5 record', () => {
     const validRecord = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [v3Entry],
     }).entries[0]!;
     expect(parseDeferredObjectivePlanHistory({
@@ -221,7 +214,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       ],
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [mixedEntry],
     });
     expect(result.entries).toHaveLength(1);
@@ -230,14 +223,14 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
     );
   });
 
-  it('loads a legacy v4 entry that has totalCost but no costDisplay (absent → fallback on read)', () => {
+  it('loads an entry that has totalCost but no costDisplay (absent → fallback on read)', () => {
     const legacy = {
       ...v3Entry,
       id: 'v4-no-display',
       deliveredKWh: 1.5,
       totalCost: 150,
     };
-    const result = normalizeDeferredObjectivePlanHistory({ version: 4, entries: [legacy] });
+    const result = normalizeDeferredObjectivePlanHistory({ version: 5, entries: [legacy] });
     expect(result.entries).toHaveLength(1);
     expect(result.entries[0]!.totalCost).toBeCloseTo(150);
     // No costDisplay persisted — the archive formatter falls back to øre/kr.
@@ -247,15 +240,15 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
   it('round-trips recorded energy identity and rejects invalid recorded kinds', () => {
     const record = { ...toPlanHistoryRecord(v3Entry), objectiveKind: 'energy',
       targetValue: 20, startProgressValue: 0, finalProgressValue: 20 };
-    expect(normalizeDeferredObjectivePlanHistory({ version: 6, entries: [record] }).entries).toEqual([record]);
+    expect(normalizeDeferredObjectivePlanHistory({ version: 5, entries: [record] }).entries).toEqual([record]);
     expect(normalizeDeferredObjectivePlanHistory({
-      version: 6, entries: [{ ...record, objectiveKind: 'bogus' }],
+      version: 5, entries: [{ ...record, objectiveKind: 'bogus' }],
     }).entries).toEqual([]);
   });
 
   it('normalizes legacy unknown outcomes and identity fields into the compact record', () => {
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, outcome: 'unknown' }],
     });
     expect(result.entries[0]).toMatchObject({
@@ -269,7 +262,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
 
   it('does not mistake a legacy row with a targetValue extension for a compact record', () => {
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, targetValue: 999 }],
     });
     expect(result.entries[0]).toMatchObject({
@@ -303,7 +296,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       costDisplay: { unit: 12, divisor: 1 },
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [goodDisplay, zeroDivisor, nonStringUnit],
     });
     expect(result.entries.map((e) => e.id)).toEqual(['v4-good-display']);
@@ -311,12 +304,12 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
 
   it('rejects a partially valid persistence snapshot instead of exposing the valid subset', () => {
     expect(parseDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [v3Entry, { ...v3Entry, id: 'bad', finalizedAtMs: Number.NaN }],
     })).toEqual({ state: 'unavailable' });
   });
 
-  it('drops entries with malformed v4 extensions but keeps siblings', () => {
+  it('drops entries with malformed extensions but keeps siblings', () => {
     const goodEntry = {
       ...v3Entry,
       id: 'v4-good',
@@ -341,7 +334,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       deliveredKWh: -1,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [goodEntry, badProgressSamples, badRevision, badDelivered],
     });
     expect(result.entries.map((e) => e.id)).toEqual(['v4-good']);
@@ -356,7 +349,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       kwhPerUnitMean: 0.59,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'kwh-1', originalPlan: snapshot, finalPlan: snapshot }],
     });
     expect(result.entries).toHaveLength(1);
@@ -373,7 +366,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       kwhPerUnitMean: 0, // illegal — must be > 0 to be a real rate.
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'kwh-bad', originalPlan: snapshot, finalPlan: null }],
     });
     expect(result.entries).toHaveLength(0);
@@ -392,7 +385,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       dailyBudgetExhaustedBucketCount: 3,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'budget-1', originalPlan: snapshot, finalPlan: snapshot }],
     });
     expect(result.entries).toHaveLength(1);
@@ -407,7 +400,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       floorShortfallCause: 'budget',
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'cause-1', originalPlan: snapshot, finalPlan: snapshot }],
     });
     expect(result.entries).toHaveLength(1);
@@ -426,7 +419,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       floorShortfallCause: 'budget_typo',
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'cause-bad', originalPlan: snapshot, finalPlan: null }],
     });
     expect(result.entries).toHaveLength(0);
@@ -441,7 +434,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       dailyBudgetExhaustedBucketCount: -1,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'budget-bad', originalPlan: snapshot, finalPlan: null }],
     });
     expect(result.entries).toHaveLength(0);
@@ -462,7 +455,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       planningSpeedKw: 3.2,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'attr-1', originalPlan: snapshot, finalPlan: snapshot }],
     });
     expect(result.entries).toHaveLength(1);
@@ -480,7 +473,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       rateConfidence: 'maybe', // illegal band.
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'attr-bad-conf', originalPlan: snapshot, finalPlan: null }],
     });
     expect(result.entries).toHaveLength(0);
@@ -495,7 +488,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       planningSpeedKw: 0, // illegal — a real floor power is > 0.
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'attr-bad-speed', originalPlan: snapshot, finalPlan: null }],
     });
     expect(result.entries).toHaveLength(0);
@@ -516,21 +509,21 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       energyExpectedKWh: 0, // illegal — a real mean is > 0.
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'attr-bad-mean-zero', originalPlan: snapshot, finalPlan: null }],
     });
     expect(result.entries).toHaveLength(0);
 
     const nanSnapshot = { ...snapshot, energyExpectedKWh: Number.NaN };
     const nanResult = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'attr-bad-mean-nan', originalPlan: nanSnapshot, finalPlan: null }],
     });
     expect(nanResult.entries).toHaveLength(0);
 
     const negativeSnapshot = { ...snapshot, energyExpectedKWh: -1.5 };
     const negativeResult = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'attr-bad-mean-neg', originalPlan: negativeSnapshot, finalPlan: null }],
     });
     expect(negativeResult.entries).toHaveLength(0);
@@ -547,7 +540,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       energyExpectedKWh: 3.0,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [{ ...v3Entry, id: 'attr-mean-ok', originalPlan: snapshot, finalPlan: null }],
     });
     expect(result.entries).toHaveLength(1);
@@ -564,7 +557,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       finalProgressC: 61.8,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [stalledEntry],
     });
     expect(result.entries).toHaveLength(1);
@@ -585,7 +578,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       finalProgressC: 58,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [cappedEntry],
     });
     expect(result.entries).toHaveLength(1);
@@ -604,7 +597,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       metAtMs: null,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [malformed],
     });
     expect(result.entries).toHaveLength(0);
@@ -623,7 +616,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       metAtMs: null,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [malformed],
     });
     expect(result.entries).toHaveLength(0);
@@ -638,7 +631,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       metAtMs: HOUR_MS,
     };
     const result = normalizeDeferredObjectivePlanHistory({
-      version: 4,
+      version: 5,
       entries: [malformed],
     });
     expect(result.entries).toHaveLength(0);
@@ -675,7 +668,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         ],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(1);
@@ -693,7 +686,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: [{ ...wellFormedContribution, deliveredKWh: 0 }],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(1);
@@ -706,7 +699,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: [{ ...wellFormedContribution, atMs: Number.NaN }],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(0);
@@ -719,7 +712,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: [{ ...wellFormedContribution, atMs: 0 }],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(0);
@@ -732,7 +725,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: [{ ...wellFormedContribution, deliveredKWh: -0.1 }],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(0);
@@ -745,7 +738,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: [{ ...wellFormedContribution, deliveredKWh: Number.NaN }],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(0);
@@ -758,7 +751,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: [{ ...wellFormedContribution, priceValue: Number.NaN }],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(0);
@@ -774,7 +767,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: [{ ...wellFormedContribution, priceValue: null }],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(0);
@@ -787,7 +780,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: [{ ...wellFormedContribution, tone: 'bogus' }],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(0);
@@ -800,7 +793,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: 'not-an-array',
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [entry],
       });
       expect(result.entries).toHaveLength(0);
@@ -818,7 +811,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
         hourlyContributions: [{ ...wellFormedContribution, tone: 'bogus' }],
       };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [goodEntry, badEntry],
       });
       const ids = result.entries.map(getId);
@@ -827,7 +820,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
 
     it('round-trips hourStartBookings on a compact record, zero bookings included', () => {
       const record = {
-        ...normalizeDeferredObjectivePlanHistory({ version: 4, entries: [v3Entry] }).entries[0]!,
+        ...normalizeDeferredObjectivePlanHistory({ version: 5, entries: [v3Entry] }).entries[0]!,
         hourStartBookings: [{ atMs: 0, endsAtMs: (0) + HOUR_MS, bookedKWh: 2.5 }, { atMs: HOUR_MS, endsAtMs: (HOUR_MS) + HOUR_MS, bookedKWh: 0 }],
       };
       const parsed = parseDeferredObjectivePlanHistory({ version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION, entries: [record] });
@@ -843,7 +836,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       ['a missing booking', { atMs: HOUR_MS }],
     ])('rejects a compact record whose hourStartBookings carry %s', (_label, booking) => {
       const record = {
-        ...normalizeDeferredObjectivePlanHistory({ version: 4, entries: [v3Entry] }).entries[0]!,
+        ...normalizeDeferredObjectivePlanHistory({ version: 5, entries: [v3Entry] }).entries[0]!,
         hourStartBookings: [booking],
       };
       expect(parseDeferredObjectivePlanHistory({
@@ -851,14 +844,14 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
       }).state).toBe('unavailable');
     });
 
-    it('accepts a v3 entry that lacks hourlyContributions entirely', () => {
+    it('accepts an entry that lacks hourlyContributions entirely', () => {
       // Legacy v3 entries (and v4 entries written before the hourly-strip
       // feed shipped) persist without `hourlyContributions`. The optional
       // field must be absent-tolerant so a single tightened validator
       // doesn't drop the bulk of pre-v2.9 prod history.
       const legacy = { ...v3Entry, id: 'hourly-legacy' };
       const result = normalizeDeferredObjectivePlanHistory({
-        version: 4,
+        version: 5,
         entries: [legacy],
       });
       expect(result.entries).toHaveLength(1);
@@ -871,7 +864,7 @@ describe('normalizeDeferredObjectivePlanHistory v3 → v4 migration', () => {
 
 describe('history v7 interval migration', () => {
   const record = () => normalizeDeferredObjectivePlanHistory({
-    version: 4,
+    version: 5,
     entries: [{ ...baseEntry, id: 'interval-migration', originalPlan: null, finalPlan: null }],
   }).entries[0]!;
 
@@ -887,7 +880,7 @@ describe('history v7 interval migration', () => {
       hourlyContributions: [{ atMs: HOUR_MS, deliveredKWh: 3, priceValue: 12.34 / 3, tone: 'normal' }],
       hourStartBookings: [{ atMs: HOUR_MS, bookedKWh: 3 }],
     };
-    const migrated = normalizeDeferredObjectivePlanHistory({ version: 6, entries: [legacy] });
+    const migrated = normalizeDeferredObjectivePlanHistory({ version: 5, entries: [legacy] });
     expect(migrated.version).toBe(7);
     expect(migrated.entries[0]).toMatchObject({
       totalCost: 12.34, deliveredKWh: 3,
