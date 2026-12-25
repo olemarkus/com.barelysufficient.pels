@@ -163,9 +163,10 @@ The web app lives at `https://pels.barelysufficient.org/app/`, next to the docs.
 - GitHub Pages caches files for up to 10 minutes, so a new build can take that
   long to appear; the launcher says to try again in a few minutes meanwhile.
 - `manifest.webmanifest` (start URL and scope `/app/`, standalone) and the icons
-  make it installable from Chrome over HTTPS. The icons are `assets/icon.svg` on the
-  dark background (`#0c111b`) in the accent green (`#4ade80`), rendered with
-  Inkscape; the maskable one keeps the glyph inside the 60 % safe zone.
+  make it installable from Chrome over HTTPS. The icons match the
+  PELS app icon in Homey: `assets/icon.svg` in white on the brand green
+  (`#22c55e`, the app's `brandColor`); the maskable one keeps the glyph inside
+  the 60 % safe zone.
   `apple-touch-icon.png` (180 px) is the maskable icon scaled down, full
   bleed, since iOS rounds the corners itself; the launcher and every build
   name it, so Add to Home Screen on an iPhone or iPad shows the PELS icon.
