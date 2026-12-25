@@ -59,7 +59,7 @@ When actual production is below the forecast and the home is drawing little from
 
 ### Solar without a whole-home meter
 
-PELS can use your solar surplus without a whole-home meter when your solar panels or inverter report their production to Homey. It then estimates the surplus: what the panels produce, less the power to keep for the house and what your managed devices already use.
+PELS can use your solar surplus without a whole-home meter when your solar panels or inverter report their production to Homey. It then estimates the surplus: what the panels produce, less the power to keep for the house, what your managed devices already use and what your home battery is charging with. A discharging battery adds nothing to the surplus.
 
 Set **Power to keep for the house** under **Settings > Limits & safety > Home control**. It covers everything PELS does not manage, such as the fridge, lights and cooking, and starts at 500 W. Raise it if your devices run on grid power in the middle of the day. Lower it if solar power goes unused.
 

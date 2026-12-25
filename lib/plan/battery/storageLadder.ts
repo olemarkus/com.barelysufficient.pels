@@ -120,7 +120,9 @@ export const deadbandWFor = (storage: Pick<ObservedStorageInput, 'range'>): numb
 export const drawMarginWFor = (storage: Pick<ObservedStorageInput, 'range'>): number => deadbandWFor(storage) / 2;
 
 /** The battery's own charge, W: 0 while it is idle or discharging. */
-export const ownChargeWOf = (storage: ObservedStorageInput): number => Math.max(0, storage.signedPowerW);
+export const ownChargeWOf = (storage: Pick<ObservedStorageInput, 'signedPowerW'>): number => (
+  Math.max(0, storage.signedPowerW)
+);
 
 /** How far the limit reduced the charge that was observed when it began. */
 export const resolveChargeAboveLimitW = (lever: StorageLeverState): number => (
