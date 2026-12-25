@@ -545,7 +545,6 @@ export class DeferredObjectiveActivePlanRecorder {
       reason,
       nowMs,
       latest.computedFromPricesUpTo,
-      replaceCommitment ? undefined : latest.reservationSegments,
     ), latest);
     const revision = carryMergedCommitmentFields(nextRevision, latest, replaceCommitment);
     const provenance = resolveProvenance(diag);

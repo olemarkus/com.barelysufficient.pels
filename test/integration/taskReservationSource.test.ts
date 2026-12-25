@@ -22,7 +22,9 @@ import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/ta
 import {
   planningGoalKey, bindDeviceAuthority, type RecordedDevicePlan,
 } from '../../lib/objectives/deferredObjectives/deviceCommitment';
-import { committedPriorityReservations, orderDeferredObjectives, withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import {
+  orderDeferredObjectives, readCommittedTaskReservations, withTaskAllocationContexts,
+} from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
 import type { ScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { taskPlanningPowerLimits } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
@@ -45,12 +47,15 @@ const device: ReservationDevice = {
 };
 const limits = { limitKw: 5, marginKw: 0, periodMinutes: 60 as const, capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' as const } };
 const booking = { startsAtMs: START, endsAtMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 3 };
+// The allocator's ledger for the revision's bookings, as the recorder binds it.
 const booked = (record: DeferredObjectiveActivePlanV1): RecordedDevicePlan => {
   const latest = record.latest!;
   const context = latest.allocationContext;
-  if (context?.kind !== 'revision' || !latest.reservationSegments) return record;
-  const actions = latest.reservationSegments.map((segment) => ({
-    ...segment, stepId: 'on', sponsor: 0, sourceBucketId: 'price-1',
+  if (context?.kind !== 'revision') return record;
+  const actions = latest.hours.map((hour, index) => ({
+    sourceBucketId: `price-${index + 1}`, startMs: hour.startsAtMs, endMs: hour.endsAtMs, plannedKWh: hour.plannedKWh,
+    plannedAdmissionPowerKw: hour.plannedKWh > 0 ? hour.plannedAdmissionPowerKw ?? 0 : 0,
+    ...(hour.plannedKWh > 0 ? { stepId: 'on', sponsor: 0 } : {}),
   }));
   const authority = bindDeviceAuthority(record.deviceId, latest, { context, goals: [planningGoalKey(objective)], actions });
   return { ...record, authority };
@@ -65,7 +70,7 @@ const plan = (latest: Partial<DeferredObjectiveActivePlanRevisionV1> = {}): Defe
       allocationContext: withTaskAllocationContexts([{
         deviceId: device.id, objective, device, priority: 1, reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
       }], { version: 2, plansByDeviceId: {} }, 0, undefined, limits)[0]!.allocationContext,
-      hours: [booking], reservationSegments: [{ startMs: START, endMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 3 }],
+      hours: [booking],
       ...latest,
     }),
   }),
@@ -134,6 +139,24 @@ describe('objective-owned battery task reservations', () => {
     expect(reservationEnergy(read.energy, START, END)).toBeCloseTo(0.56);
   });
 
+  it('reserves each committed action with energy under its source bucket, for energy and admission', () => {
+    const tasks = active(plan({ hours: [{ startsAtMs: NOW, endsAtMs: START, plannedKWh: 0 }, booking] }));
+    const ordered = orderDeferredObjectives(roster(), new Map([[device.id, device]]),
+      () => false, reservationRoster().read(NOW), tasks, createFixturePriorityQuery([{ id: device.id, priority: 1 }]));
+    const [task] = withTaskAllocationContexts(ordered, tasks, 0, undefined, limits);
+    if (task?.commitment.kind !== 'accepted') throw new Error('Expected an accepted commitment');
+    const reservation = {
+      deviceId: device.id, topologyKey: 'price-2', startsAtMs: START, plannedKWh: 0.56, admissionPowerKw: 3,
+      exemptFromBudget: true,
+    };
+    expect(readCommittedTaskReservations(task, task.commitment, NOW, true)).toEqual({
+      bookings: [{ ...reservation, energySegments: [{ startMs: START, endMs: END, plannedKWh: 0.56 }] }],
+      admission: [{ ...reservation, energySegments: [{
+        startMs: START, endMs: expect.closeTo(START + 0.56 / 3 * HOUR_MS, 4), plannedKWh: 0.56,
+      }] }],
+    });
+  });
+
   it('slides started admission from now without squeezing its full energy into the remaining period', () => {
     const nowMs = END - HOUR_MS / 6;
     const read = source().read(nowMs, ids);
@@ -144,87 +167,12 @@ describe('objective-owned battery task reservations', () => {
 
   it('uses useful delivery for duration and rejects an incompatible admission rung', () => {
     const calibrated = { ...device, stepPowerCalibration: { on: 1.5 } };
-    const task = plan({ reservationSegments: [{ startMs: START, endMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 7 }] });
+    const task = plan({ hours: [{ ...booking, plannedAdmissionPowerKw: 7 }] });
     expect(source(active(task), roster(), [calibrated]).read(NOW, ids)).toEqual({ kind: 'waiting' });
     const read = source(active(), roster(), [calibrated]).read(NOW, ids);
     if (read.kind !== 'ready') throw new Error('Expected reservations');
     expect(read.admission[0].admissionPowerKw).toBe(3);
     expect(read.admission[0].endMs).toBeCloseTo(START + 0.56 / 1.5 * HOUR_MS, 4);
-  });
-
-  it.each([true, false])('does not grant legacy admission from a guessed rung or ceiling (device present: %s)', (present) => {
-    const task = plan({ reservationSegments: undefined, hours: [{ ...booking, plannedAdmissionPowerKw: undefined }] });
-    const read = source(active(task), roster(), present ? [device] : []).read(NOW, ids);
-    expect(read).toEqual({ kind: 'waiting' });
-  });
-
-  it('keeps the original booking key while sizing legacy draw over the covered span', () => {
-    const startMs = START + HOUR_MS / 4;
-    const endMs = START + HOUR_MS / 2;
-    const { latest } = plan({
-      reservationSegments: undefined,
-      hours: [
-        { ...booking, coversFromMs: startMs, plannedKWh: 0.5, plannedAdmissionPowerKw: undefined },
-        { ...booking, plannedKWh: 0 },
-        { ...booking, coversFromMs: endMs },
-      ],
-    });
-    if (!latest) throw new Error('Expected a committed fixture');
-    const uncapped = { ...limits, capacityEnabled: false };
-    const task = { deviceId: device.id, objective: { ...objective, deadlineAtMs: endMs } };
-    expect(committedPriorityReservations(task, latest, uncapped, true)).toEqual([{
-      deviceId: device.id,
-      topologyKey: `legacy:${START}:${startMs}-${endMs}`,
-      startsAtMs: START,
-      plannedKWh: 0.5,
-      admissionPowerKw: 2,
-      exemptFromBudget: true,
-      energySegments: [{ startMs, endMs, plannedKWh: 0.5 }],
-    }]);
-  });
-
-  it('does not substitute a held ceiling for unproven booking power', () => {
-    const task = plan({ reservationSegments: undefined, hours: [{ ...booking, plannedAdmissionPowerKw: undefined }] });
-    const devices: ReservationDevice[] = [];
-    const getCapacitySettings = vi.fn(() => ({
-      ...limits, periodMinutes: 15 as const,
-      monthPeak: { limitKw: 7.5, endsAtMs: START + HOUR_MS / 2 },
-    }));
-    const reader = new ObjectiveTaskReservationSource({
-      ...reservationReaders(active(task), devices), getCapacitySettings,
-    }, () => devices, (input) => input);
-
-    const read = reader.read(NOW, ids);
-    expect(getCapacitySettings).toHaveBeenCalledWith(NOW);
-    expect(read).toEqual({ kind: 'waiting' });
-  });
-
-  it('uses the applicable hard cap across Oslo month-end for legacy bookings without an admission rate', () => {
-    const midnight = Date.parse('2026-11-30T23:00:00Z');
-    const now = vi.spyOn(Date, 'now').mockReturnValue(midnight - HOUR_MS / 2);
-    try {
-      const deadline = midnight + 2 * HOUR_MS;
-      const { latest } = plan({
-        reservationSegments: undefined,
-        hours: [
-          { startsAtMs: midnight - HOUR_MS, endsAtMs: midnight, plannedKWh: 1 },
-          { startsAtMs: midnight, endsAtMs: midnight + HOUR_MS, plannedKWh: 1 },
-          { startsAtMs: midnight + HOUR_MS, endsAtMs: deadline, plannedKWh: 1, plannedAdmissionPowerKw: 3 },
-        ],
-      });
-      if (!latest) throw new Error('Expected a committed fixture');
-      const task = { deviceId: device.id, objective: { ...objective, deadlineAtMs: deadline } };
-      const reservations = committedPriorityReservations(task, latest, {
-        ...limits,
-        marginKw: 0.2,
-        monthlyCapacityChoice: { startsAtMs: Date.parse('2026-10-31T23:00:00Z'), endsAtMs: midnight, limitKw: 9.9 },
-      }, false);
-
-      expect(reservations.map(({ admissionPowerKw }) => admissionPowerKw))
-        .toEqual([expect.closeTo(9.7), expect.closeTo(4.8), 3]);
-    } finally {
-      now.mockRestore();
-    }
   });
 
   it.each(['pending', 'signature', 'commitment', 'kind', 'deadline'] as const)('waits for an incoherent %s commitment', (reason) => {
@@ -313,7 +261,7 @@ describe('objective-owned battery task reservations', () => {
     const changed: DeferredObjectiveActivePlansV2 = { ...coordinated, plansByDeviceId: {
       ...coordinated.plansByDeviceId, heater: booked({ ...high, latest: {
         ...high.latest, revision: high.latest.revision + 1, revisedAtMs: NOW + 30_000,
-        reservationSegments: [{ startMs: START, endMs: END, plannedKWh: 0.8, plannedAdmissionPowerKw: 3 }],
+        hours: [{ ...booking, plannedKWh: 0.8 }],
       } }),
     } };
     expect(changed.plansByDeviceId.lower.diagnosticReasonCode).toBeUndefined();
@@ -370,7 +318,7 @@ describe('objective-owned battery task reservations', () => {
   });
 
   it('retains task ownership with zero bookings so standing draw is not counted twice', () => {
-    const read = source(active(plan({ hours: [], reservationSegments: [] }))).read(NOW, ids);
+    const read = source(active(plan({ hours: [] }))).read(NOW, ids);
     expect(read).toEqual({ kind: 'ready', taskDeadlineMsByDeviceId: new Map([['heater', END]]), energy: [], admission: [] });
   });
 

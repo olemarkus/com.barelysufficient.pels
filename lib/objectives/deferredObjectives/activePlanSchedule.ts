@@ -2,11 +2,11 @@ import { sameTaskAllocationContext } from './taskCapacityContext';
 import type { TaskEvaluation } from './taskEvaluation';
 import type {
   DeferredObjectivePlanInterval,
-  DeferredObjectiveActivePlanReservationSegmentV1,
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ActivePlanObservation } from './diagnosticTypes';
 import type { DeferredObjectiveHorizonPlan } from './types';
+import type { ReservationSegment } from './deviceCommitment';
 import { bookingStartMs, hoursWithPlannedEnergy } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { roundKWh } from './activePlanMath';
 
@@ -64,21 +64,9 @@ export const buildHoursFromAllocatedPlan = (
   }));
 };
 
-const clipSegmentToBooking = (
-  segment: DeferredObjectiveActivePlanReservationSegmentV1,
-  hour: DeferredObjectivePlanInterval,
-): DeferredObjectiveActivePlanReservationSegmentV1[] => {
-  const startMs = Math.max(segment.startMs, bookingStartMs(hour));
-  const endMs = Math.min(segment.endMs, hour.endsAtMs);
-  if (endMs <= startMs) return [];
-  if (startMs === segment.startMs && endMs === segment.endMs) return [segment];
-  return [{ ...segment, startMs, endMs,
-    plannedKWh: segment.plannedKWh * (endMs - startMs) / (segment.endMs - segment.startMs) }];
-};
-
 export const buildLiveReservationSegments = (
   plan: DeferredObjectiveHorizonPlan,
-): DeferredObjectiveActivePlanReservationSegmentV1[] => (
+): ReservationSegment[] => (
   plan.plannedBuckets.flatMap((bucket) => {
     if (bucket.plannedUsefulEnergyKWh <= 0) return [];
     const durationHours = (bucket.endMs - bucket.startMs) / ONE_HOUR_MS;
@@ -96,103 +84,6 @@ export const buildLiveReservationSegments = (
     }];
   })
 );
-
-const scaleSegmentsToHour = (params: {
-  segments: readonly DeferredObjectiveActivePlanReservationSegmentV1[];
-  hour: DeferredObjectivePlanInterval;
-}): DeferredObjectiveActivePlanReservationSegmentV1[] => {
-  const totalKWh = params.segments.reduce((sum, segment) => sum + segment.plannedKWh, 0);
-  if (totalKWh <= 0 || params.hour.plannedKWh <= 0) return [];
-  if (totalKWh === params.hour.plannedKWh) return [...params.segments];
-  return params.segments.map((segment) => ({
-    ...segment,
-    plannedKWh: segment.plannedKWh * params.hour.plannedKWh / totalKWh,
-  }));
-};
-
-const totalSegmentKWh = (
-  segments: readonly DeferredObjectiveActivePlanReservationSegmentV1[],
-): number => segments.reduce((sum, segment) => sum + segment.plannedKWh, 0);
-
-const segmentsOverlap = (
-  left: DeferredObjectiveActivePlanReservationSegmentV1,
-  right: DeferredObjectiveActivePlanReservationSegmentV1,
-): boolean => left.startMs < right.endMs && left.endMs > right.startMs;
-
-const overlayLiveAdmissionPower = (params: {
-  previous: readonly DeferredObjectiveActivePlanReservationSegmentV1[];
-  live: readonly DeferredObjectiveActivePlanReservationSegmentV1[];
-}): DeferredObjectiveActivePlanReservationSegmentV1[] => params.previous.map((previous) => {
-  let matchingLiveAdmissionPowerKw = 0;
-  for (const live of params.live) {
-    if (!segmentsOverlap(previous, live)) continue;
-    matchingLiveAdmissionPowerKw = Math.max(
-      matchingLiveAdmissionPowerKw,
-      live.plannedAdmissionPowerKw,
-    );
-  }
-  return matchingLiveAdmissionPowerKw > previous.plannedAdmissionPowerKw
-    ? { ...previous, plannedAdmissionPowerKw: matchingLiveAdmissionPowerKw }
-    : previous;
-});
-
-const selectExactSegmentsForHour = (
-  hour: DeferredObjectivePlanInterval,
-  live: readonly DeferredObjectiveActivePlanReservationSegmentV1[],
-  previous: readonly DeferredObjectiveActivePlanReservationSegmentV1[],
-): readonly DeferredObjectiveActivePlanReservationSegmentV1[] => {
-  if (live.length === 0) return previous;
-  if (previous.length === 0) {
-    // A legacy hour may carry a full-hour commitment floor but have no exact
-    // segment shape yet. A late-hour live plan covers only the remaining
-    // minutes; scaling the full floor into that short interval would fabricate
-    // an extreme physical claim. Fall through to the synthetic full-hour shape
-    // when the live energy cannot represent the committed floor.
-    return hour.plannedKWh > totalSegmentKWh(live) + PLANNED_EPSILON_KWH
-      ? []
-      : live;
-  }
-  const liveDistance = Math.abs(totalSegmentKWh(live) - hour.plannedKWh);
-  const previousDistance = Math.abs(totalSegmentKWh(previous) - hour.plannedKWh);
-  // A tie means the commitment floor did not need new topology. Retaining the
-  // prior exact shape avoids turning the moving current-hour trim into a new
-  // persisted physical claim on every settle. Fresh admission power is still
-  // authoritative for the unelapsed overlap: a step increase must immediately
-  // reserve the larger physical draw for lower-priority tasks and restarts.
-  return previousDistance <= liveDistance
-    ? overlayLiveAdmissionPower({ previous, live })
-    : live;
-};
-
-// Persist the allocator's exact source-bucket geometry alongside the legacy
-// hour-aligned schedule. `effectiveHours` may carry a commitment floor, so its
-// authoritative per-hour kWh is projected onto whichever exact topology won
-// that floor; every segment keeps its own physical admission power. If the live
-// plan dropped a floored hour entirely, retain that hour's prior exact topology;
-// only legacy revisions with no exact shape fall back to a clipped synthetic
-// hour segment whose hourly admission is necessarily conservative.
-export const buildReservationSegmentsFromHorizonPlan = (
-  diag: ActivePlanObservation,
-  effectiveHours: readonly DeferredObjectivePlanInterval[],
-  previousSegments: readonly DeferredObjectiveActivePlanReservationSegmentV1[] = [],
-): DeferredObjectiveActivePlanReservationSegmentV1[] => {
-  const liveSegments = diag.evaluation.planning.kind === 'allocated'
-    ? buildLiveReservationSegments(diag.evaluation.planning.plan)
-    : [];
-  return effectiveHours.flatMap((hour) => {
-    if (hour.plannedKWh <= 0) return [];
-    const liveForHour = liveSegments.flatMap((segment) => clipSegmentToBooking(segment, hour));
-    const previousForHour = previousSegments.flatMap((segment) => clipSegmentToBooking(segment, hour));
-    const exactSegments = selectExactSegmentsForHour(hour, liveForHour, previousForHour);
-    if (exactSegments.length > 0) return scaleSegmentsToHour({ segments: exactSegments, hour });
-    const startMs = bookingStartMs(hour);
-    const endMs = Math.min(hour.endsAtMs, diag.evaluation.deadlineAtMs);
-    if (endMs <= startMs) return [];
-    const durationHours = (endMs - startMs) / ONE_HOUR_MS;
-    const admissionPowerKw = hour.plannedAdmissionPowerKw ?? hour.plannedKWh / durationHours;
-    return [{ startMs, endMs, plannedKWh: hour.plannedKWh, plannedAdmissionPowerKw: admissionPowerKw }];
-  });
-};
 
 export const resolveProjectedFinishAtMs = (
   diag: ActivePlanObservation,

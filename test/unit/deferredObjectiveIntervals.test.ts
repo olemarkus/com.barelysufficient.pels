@@ -1,7 +1,7 @@
 import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { expect, it } from 'vitest';
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives/horizonPlanner';
-import { buildHoursFromHorizonPlan, buildReservationSegmentsFromHorizonPlan, mergeHoursPreservingCommitment, sameHourSchedule, shouldFireNotification } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
+import { buildHoursFromHorizonPlan, mergeHoursPreservingCommitment, sameHourSchedule, shouldFireNotification } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
 import { buildFrozenHorizonPlan } from '../../lib/objectives/deferredObjectives/frozenHorizonPlan';
 import {
   buildDeferredObjectivePolicyHorizon, countDeferredObjectivePolicyHorizonBuckets,
@@ -12,7 +12,6 @@ import { isPastHourSettleMark } from '../../lib/objectives/deferredObjectives/se
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import type { DailyBudgetUiPayload, DailyBudgetDayPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 import type { DeferredObjectivePlanInterval } from '../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
 import { partialDouble } from '../helpers/partialDouble';
 import { capacityOnlyPowerLimits, gridLimitCeiling } from '../helpers/powerLimitSettings';
 
@@ -264,21 +263,3 @@ it('drops an unneeded pending zero-energy booking but preserves elapsed history'
   expect(mergeHoursPreservingCommitment([interval(0, 1, 0)], [], START + QUARTER)).toEqual([interval(0, 1, 0)]);
 });
 
-
-it('carries a larger physical rung across every regridded reservation', () => {
-  const plan = planDeferredObjectiveHorizon({
-    nowMs: START, objective: { id: 'larger-rung', kind: 'energy', enforcement: 'soft', fullyReserved: false, continuousHeating: 'off', lowerRankedReserveKw: 0,
-      energyNeededKWh: 2, deadlineMarginMs: 0, deadlineAtMs: START + HOUR },
-    steps: [{ id: 'run', usefulPowerKw: 2, admissionPowerKw: 4 }], powerLimit: { kind: 'unlimited' },
-    commitment: { kind: 'uncommitted' },
-    buckets: buckets.map((bucket) => ({ ...bucket, price: 10 })),
-  });
-  const evaluation = { ...inactiveTaskEvaluation('task', START + HOUR, 2), planning: { kind: 'allocated' as const, plan } };
-  const hours = mergeHoursPreservingCommitment([{ ...interval(0, 4, 2), plannedAdmissionPowerKw: 2 }],
-    buildHoursFromHorizonPlan(evaluation) ?? [], START);
-  const segments = buildReservationSegmentsFromHorizonPlan(partialDouble<DeferredObjectiveDiagnostic>({
-    evaluation,
-  }), hours, [{ startMs: START, endMs: START + HOUR, plannedKWh: 2, plannedAdmissionPowerKw: 2,
-    sourceBucketId: new Date(START).toISOString() }]);
-  expect(segments.map((segment) => segment.plannedAdmissionPowerKw)).toEqual([4, 4, 4, 4]);
-});

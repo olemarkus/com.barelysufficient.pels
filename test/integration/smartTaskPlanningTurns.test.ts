@@ -716,7 +716,7 @@ describe('bounded smart-task planning turns', () => {
     const [action, ...other] = authority.actions;
     for (const damaged of [
       undefined, { ...authority, revision: 99 }, { ...authority, context: 'other' },
-      ...[{ plannedKWh: 0.4 }, { sourceBucketId: 'other' }, { sponsor: 1 }, { plannedAdmissionPowerKw: 2 }]
+      ...[{ plannedKWh: 0.4 }, { sponsor: 1 }, { plannedAdmissionPowerKw: 2 }]
         .map((change) => ({ ...authority, actions: [{ ...action, ...change }, ...other] })),
     ]) {
       db.prepare('UPDATE deferred_objective_active_plans SET plan_json = ? WHERE device_id = ?')
@@ -740,7 +740,7 @@ describe('bounded smart-task planning turns', () => {
     expect(total(saved)).toBeLessThan(total(previous));
     expect(total(saved)).toBeCloseTo(readDiagnosticPlan(report.diagnostic)!.plannedUsefulEnergyKWh);
     expect(saved.authority!.revision).toBe(saved.latest!.revision);
-    expect(saved.latest?.reservationSegments?.reduce((sum, segment) => sum + segment.plannedKWh, 0))
+    expect(commitments.actionSegments(saved.authority!).reduce((sum, segment) => sum + segment.plannedKWh, 0))
       .toBeCloseTo(total(saved));
   });
 
@@ -1133,8 +1133,8 @@ describe('bounded smart-task planning turns', () => {
     expect(freshIds(reports)).toEqual([]);
     const reservations = buildPriorityReservations(
       reports[0]!.diagnostic.evaluation,
-      reservationTask(id, objective, idleHeater, saved.plansByDeviceId[id]?.latest),
-      capacityOnlyPowerLimits(20), restartAt, null,
+      reservationTask(id, objective, idleHeater, saved.plansByDeviceId[id]),
+      restartAt, null,
     );
     const reserved = reservations.flatMap(({ energySegments }) => energySegments)
       .find(({ startMs }) => startMs === firstBooking);
@@ -1190,13 +1190,12 @@ describe('bounded smart-task planning turns', () => {
     };
 
     expect(freshIds(home.tick(START_MS))).toEqual([id]);
-    expect(home.recorder.getActivePlan(id)?.latest).toMatchObject({
-      planningSpeedKw: 0.5,
-      reservationSegments: expect.arrayContaining([{
-        startMs: firstBooking, endMs: firstBooking + HOUR_MS, plannedKWh: 0.5, plannedAdmissionPowerKw: 2,
-        sourceBucketId: expect.any(String),
-      }]),
-    });
+    expect(home.recorder.getActivePlan(id)?.latest).toMatchObject({ planningSpeedKw: 0.5 });
+    const firstAuthority = home.recorder.getPlanningSnapshot().plansByDeviceId[id]?.authority;
+    expect(commitments.actionSegments(firstAuthority!)).toEqual(expect.arrayContaining([{
+      startMs: firstBooking, endMs: firstBooking + HOUR_MS, plannedKWh: 0.5, plannedAdmissionPowerKw: 2,
+      sourceBucketId: expect.any(String),
+    }]));
 
     const settleAt = START_MS + HOUR_MS;
     home.devices[0] = { ...home.devices[0]!, currentDrawKw: 0.48 };
@@ -1214,8 +1213,8 @@ describe('bounded smart-task planning turns', () => {
     expect(freshIds(reports)).toEqual([]);
     const reservations = buildPriorityReservations(
       reports[0]!.diagnostic.evaluation,
-      reservationTask(id, objective, home.devices[0], home.recorder.getActivePlansSnapshot().plansByDeviceId[id]?.latest),
-      capacityOnlyPowerLimits(20), readAt, null,
+      reservationTask(id, objective, home.devices[0], home.recorder.getPlanningSnapshot().plansByDeviceId[id]),
+      readAt, null,
     );
     const retained = reservations.flatMap(({ energySegments }) => energySegments)
       .find(({ startMs }) => startMs === firstBooking);

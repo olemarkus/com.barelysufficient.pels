@@ -117,7 +117,12 @@ export function actionHours(allocation: DeviceAllocation): DeferredObjectivePlan
   }));
 }
 
-export function actionSegments(allocation: DeviceAllocation) {
+/** One booked draw with energy: its span, energy, admission power and source bucket. */
+export type ReservationSegment = Pick<
+  DeviceAction, 'startMs' | 'endMs' | 'plannedKWh' | 'plannedAdmissionPowerKw' | 'sourceBucketId'
+>;
+
+export function actionSegments(allocation: DeviceAllocation): ReservationSegment[] {
   return allocation.actions.filter((action) => action.plannedKWh > 0)
     .map(({ startMs, endMs, plannedKWh, plannedAdmissionPowerKw, sourceBucketId }) => ({
       startMs, endMs, plannedKWh, plannedAdmissionPowerKw, sourceBucketId,

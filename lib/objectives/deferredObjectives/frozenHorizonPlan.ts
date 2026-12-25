@@ -46,12 +46,11 @@ export type FrozenReadInputs = {
   // would serve stale energy. `latest.hours` is the
   // Math.max-merged floored plan — the freshest thing the device should follow.
   hours: readonly DeferredObjectivePlanInterval[];
-  // When within those hours the booked energy is due: the settled revision's exact
-  // segments (`latest.reservationSegments`), one per allocator bucket that booked
-  // energy. A revision saved before exact segments resolves at the boundary to one
-  // window per booked hour. An hour shared with a higher-priority booking carries
-  // a window over only its own part, so the frozen read promises energy where the
-  // fresh allocation did and nowhere else in the hour.
+  // When within those hours the booked energy is due: the committed actions of
+  // the accepted authority, one per allocator bucket it booked. An hour shared
+  // with a higher-priority booking carries an action over only its own part, so
+  // the frozen read promises energy where the fresh allocation did and nowhere
+  // else in the hour.
   drawWindows: readonly FrozenDrawWindow[];
   partialPriceSchedule?: DeferredObjectivePartialPriceSchedule;
   departureTail?: import('../../../packages/contracts/src/deferredObjectiveActivePlans').DeferredObjectiveDepartureTail;

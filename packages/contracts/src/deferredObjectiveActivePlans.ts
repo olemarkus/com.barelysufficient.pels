@@ -116,23 +116,6 @@ export type DeferredObjectiveActivePlanStatusV1 =
   | 'on_track'
   | 'satisfied';
 
-// Exact physical reservation for a booked allocation segment. A booking may
-// combine adjacent pieces of one source period; these retain the individual
-// step draw and source identity for lower-priority tasks and frozen replay.
-// Legacy revisions may omit the segments and resolve them from their bookings.
-export type DeferredObjectiveActivePlanReservationSegmentV1 = {
-  startMs: number;
-  endMs: number;
-  plannedKWh: number;
-  plannedAdmissionPowerKw: number;
-  // Stable identity of the price-horizon bucket that produced this segment.
-  // A current bucket's `startMs` is trimmed forward on each planning cycle,
-  // while this id stays fixed; priority coordination uses it to distinguish a
-  // real claim-topology change from the passage of time. Optional for plans
-  // persisted before exact source-bucket identity shipped.
-  sourceBucketId?: string;
-};
-
 /** Original scheduling tradeoff, in the amount unit recorded when the runs were joined. */
 export type DeferredObjectiveChargingContinuity = {
   breaksAvoided: number;
@@ -198,7 +181,6 @@ export type DeferredObjectiveActivePlanRevisionV1 = {
   hours: DeferredObjectivePlanInterval[];
   partialPriceSchedule?: DeferredObjectivePartialPriceSchedule;
   chargingContinuity?: DeferredObjectiveChargingContinuity;
-  reservationSegments?: DeferredObjectiveActivePlanReservationSegmentV1[];
   // Total energy the planner thinks is required to meet the deadline. Lets the
   // UI render a meaningful timeline even when allocated hours sum to zero
   // (e.g. `cannot_meet` against a sub-second remaining bucket) and without

@@ -31,12 +31,12 @@ const remainingEnergySegments = (reservation: DeferredObjectivePriorityReservati
 /** Resolve one configured obligation completely before including it in the household read. */
 function readTaskReservations(
   task: ContextualDeferredObjective,
-  snapshot: Pick<TaskAllocationSnapshot, 'activePlans' | 'powerLimits' | 'nowMs' | 'profiles'>,
+  snapshot: Pick<TaskAllocationSnapshot, 'activePlans' | 'nowMs' | 'profiles'>,
   readers: ReservationReaders,
   userGoal: StoredObjectiveEntry,
 ): TaskReservationsRead {
   const { deviceId, commitment, groupedGoals, objective } = task;
-  const { activePlans, powerLimits, nowMs } = snapshot;
+  const { activePlans, nowMs } = snapshot;
   const plan = activePlans.plansByDeviceId[deviceId];
   if (plan === undefined) return { kind: 'waiting' };
   // A charger with no creditable session (no car plugged in, or an EV state
@@ -57,7 +57,7 @@ function readTaskReservations(
   }
   const reservations = groupedGoals
     ? exactActionReservations(task, snapshot, readers)
-    : readCommittedTaskReservations(task, commitment.latest, powerLimits, nowMs, false);
+    : readCommittedTaskReservations(task, commitment, nowMs, false);
   if (!reservations) return { kind: 'waiting' };
   const { bookings, admission } = reservations;
   return {

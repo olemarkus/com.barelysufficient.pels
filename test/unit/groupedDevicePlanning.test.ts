@@ -129,7 +129,7 @@ describe('fresh grouped planning', () => {
     const { allocation } = allocate(portfolio([goal('user', 6, 22), goal('prepare', 8, 24)]));
     const latest = partialDouble<DeferredObjectiveActivePlanRevisionV1>({
       revision: 2, revisedAtMs: NOW, allocationContext: allocation.context,
-      hours: actionHours(allocation), reservationSegments: actionSegments(allocation),
+      hours: actionHours(allocation),
     });
     const plan = partialDouble<DeferredObjectiveActivePlanV1>({
       deviceId: 'device', deadlineAtMs: NOW + HOUR, latest, commitment: { committedAtMs: NOW, hours: latest.hours },
@@ -202,7 +202,7 @@ describe('room heating with several goals', () => {
     const { allocation } = plan([50, 50, 50, 50], twoChanges, 'started');
     const latest = partialDouble<DeferredObjectiveActivePlanRevisionV1>({
       revision: 2, revisedAtMs: NOW, allocationContext: allocation.context,
-      hours: actionHours(allocation), reservationSegments: actionSegments(allocation),
+      hours: actionHours(allocation),
     });
     const saved = partialDouble<DeferredObjectiveActivePlanV1>({
       deviceId: 'device', deadlineAtMs: NOW + 4 * HOUR, latest,

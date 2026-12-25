@@ -1,17 +1,14 @@
-import type { DeferredObjectiveActivePlanRevisionV1 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
-import type { DevicePlanAuthority } from '../../lib/objectives/deferredObjectives/deviceCommitment';
-import { partialDouble } from './partialDouble';
+import type { RecordedDevicePlan } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 
 /** Reservation unit fixtures start after the coordinator has accepted a revision. */
 export function reservationTask(
   deviceId: string, objective: DeferredObjectiveSettingsEntry, device: ObjectiveDeviceInput | undefined,
-  latest?: DeferredObjectiveActivePlanRevisionV1 | null,
+  plan?: RecordedDevicePlan,
 ) {
-  return {
-    deviceId, objective, device,
-    commitment: latest ? { kind: 'accepted' as const, latest, authority: partialDouble<DevicePlanAuthority>({}) }
-      : { kind: 'absent' as const },
-  };
+  if (!plan?.latest) return { deviceId, objective, device, commitment: { kind: 'absent' as const } };
+  const { latest, authority } = plan;
+  if (!authority) throw new Error('An accepted reservation fixture needs the plan authority');
+  return { deviceId, objective, device, commitment: { kind: 'accepted' as const, latest, authority } };
 }
