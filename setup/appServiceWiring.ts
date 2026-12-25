@@ -31,12 +31,11 @@ import {
   createDeferredObjectivePlanHistoryRecorder,
   flushDeferredObjectiveRecorders,
   bindMainDischargeHold, createDeyeDischargeHold, type MainDischargeHold, createDailyBudgetService,
-  createDeviceDiagnosticsService,
-  createSupportReports,
+  createDeviceDiagnosticsService, createSupportReports,
   BATTERY_CONTROL_TEARDOWN_KEY,
   initMainBatteryControl,
   createPriceCoordinator, createPriceFlowTagPublisher, CurrentPriceLevels,
-  mainStorageLane,
+  createMainInverterCurtailment, mainStorageLane,
   requireHomeMembership, requirePlanService, resolvePlanService,
   subscribePlanObservedState, UNAVAILABLE_USER_OBJECTIVES,
 } from './appInit';
@@ -477,6 +476,7 @@ export class AppServiceWiring {
     const { planEngine, planService, lifecycleFallbackPort } = createHomePlanRuntime(ctx, this.mainHomeScope, {
       capacityGuard: ctx.capacityGuard, isActuationFenced: () => this.isMainActuationFenced(),
       storageLane: mainStorageLane(ctx), controlContests: this.deps.controlContests,
+      inverters: createMainInverterCurtailment(ctx, this.mainHomeScope, () => this.isMainActuationFenced()),
       evDischargeHold: bindMainDischargeHold(this.deps.evDischargeHold, () => this.isMainActuationFenced(),
         () => !this.isMainHomeWideFenced() && this.deps.powerTrackerHelpers.hasRecentMeterEvidence()),
       getPreparedModeTargets: bindCurrentPreparedModeTargets(this.deps),

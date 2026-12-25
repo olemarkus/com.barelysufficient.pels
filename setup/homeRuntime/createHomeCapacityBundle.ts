@@ -38,6 +38,7 @@
  * UI, and calibration piggybacks. Teardown stops timers; persisted state stays.
  */
 import type { ControlContestRecording } from '../../lib/ports/controlContest';
+import { NO_INVERTER_EXECUTION, NO_INVERTER_PLANNER } from '../../lib/ports/inverterControl';
 import type { AppContext } from '../../lib/app/appContext';
 import type { HomeModePriorityDevices } from '../../lib/home/homeModeCatalogTypes';
 import type { SubHomeBundle } from '../../lib/home/homeRuntimeRegistry';
@@ -340,8 +341,10 @@ function createBundlePlanningRuntime(
   const { planEngine, planService } = createHomePlanRuntime(
     ctx,
     scope,
-    // Home-battery control is Main only (v1): a meter area builds no storage lane.
+    // Home-battery control and inverter curtailment are Main only: a meter
+    // area builds neither lane.
     { capacityGuard: guard, isActuationFenced, storageLane: { kind: 'none' }, controlContests,
+      inverters: { planner: NO_INVERTER_PLANNER, executor: NO_INVERTER_EXECUTION },
       getPreparedModeTargets: () => new Map(), getChargingPhasePauseTarget: () => undefined },
   );
   const { pipeline, scheduler: planRebuildScheduler, throttle: planRebuildThrottle } = createBundleSamplePipeline(
