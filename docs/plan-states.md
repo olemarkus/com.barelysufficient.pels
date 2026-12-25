@@ -51,7 +51,7 @@ it once under **Power now** (`PELS starts reducing loads near 1.9 kW · set by t
 | **Waiting for a new power reading** | The whole-home meter stopped reporting for over 10 minutes while a peak demand target, grid import limit, main fuse or daily budget was on, so PELS limited every managed device to be safe. This lasts until a new reading arrives. With none of these limits on, PELS leaves managed devices as they are, apart from solar-surplus loads, until a new reading arrives. In both cases, home batteries go back to their own app's control until a new reading arrives. |
 | **Delaying restart after recent failed attempt** | A previous resume caused new pressure, so PELS is waiting longer before trying again. |
 | **Waiting for cheaper hours** | A smart task booked this load into cheaper hours. More power would not start it. |
-| **Smart task done, held until its ready-by time** | The smart task reached its target. Until its ready-by time, the device runs only in the hours the task booked. |
+| **Smart task reached its target** | While the task stays at its target, the device runs only in the hours the task booked. A temperature task that drops below its target is no longer done and can heat again. |
 | **Waiting for solar surplus** | A "run on solar surplus" device, waiting for the home to export enough. |
 | **Waiting for 4.1 kW of solar surplus** | A device set to charge on or match solar surplus, waiting until the export covers its lowest level. |
 | **Turned off elsewhere — turn it on to resume** | The device was switched off outside PELS. |

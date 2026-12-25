@@ -960,7 +960,7 @@ describe('charging installation controlled as one load', () => {
   it.each([
     [PLAN_REASON_CODES.awaitingPelsStart, 'Waiting for a smart task'],
     [PLAN_REASON_CODES.deferredObjectiveAvoid, 'Waiting for cheaper hours'],
-    [PLAN_REASON_CODES.deferredObjectiveSatisfied, 'Smart task done, held until its ready-by time'],
+    [PLAN_REASON_CODES.deferredObjectiveSatisfied, 'Smart task reached its target'],
   ] as const)('keeps a secondary charger’s task hold reason (%s)', (code, text) => {
     const secondary = status(card({ role: 'secondary', mainName: 'Garage' }, {
       plannedState: 'inactive', currentState: 'off', currentDrawKw: 0,

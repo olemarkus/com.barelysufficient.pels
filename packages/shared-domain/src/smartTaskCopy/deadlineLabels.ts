@@ -458,7 +458,7 @@ const DEADLINE_LABELS: Record<DeferredObjectiveSettingsKind, DeadlineLabels> = {
 };
 
 // Added to a satisfied task's page while its device's card shows the done
-// task holding it ("Smart task done, held until its ready-by time"). With price
+// task holding it ("Smart task reached its target"). With price
 // optimisation off, or in an hour the task booked, nothing holds the device, so
 // the page does not say so.
 export const SMART_TASK_SATISFIED_HOLD_SENTENCE = 'PELS holds the device until the ready-by time.';
