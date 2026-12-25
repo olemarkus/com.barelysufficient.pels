@@ -42,7 +42,7 @@ import {
   formatSolarNowSubline,
   resolveSolarNow,
   type SolarNowInput,
-} from '../../../../shared-domain/src/solar/solarNow.ts';
+} from '../solarNow.ts';
 import { MdIconButton } from './materialWebJSX.tsx';
 
 type HeroStatus = 'on-track' | 'above-safe-pace' | 'projected-over-budget' | 'over-hard-cap' | 'dry-run';

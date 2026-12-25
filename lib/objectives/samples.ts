@@ -12,7 +12,7 @@ import { resolveObjectiveProgressDirection } from './types';
 import {
   resolveObjectiveObservedQuantity,
   type ObjectiveObservedQuantity,
-} from '../../packages/shared-domain/src/objectiveObservedQuantity';
+} from './objectiveObservedQuantity';
 
 /**
  * Below this, a reading is standby noise rather than a device doing work.

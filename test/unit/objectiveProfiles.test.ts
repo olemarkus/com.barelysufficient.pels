@@ -1,7 +1,7 @@
 import { captureDebugTopic } from '../utils/loggerCapture';
-import type { ObjectiveObservedQuantity } from '../../packages/shared-domain/src/objectiveObservedQuantity';
+import type { ObjectiveObservedQuantity } from '../../lib/objectives/objectiveObservedQuantity';
 import { withResolvedCurrentDraw } from '../utils/objectiveSampleDevice';
-import { resolveObjectiveObservedQuantity } from '../../packages/shared-domain/src/objectiveObservedQuantity';
+import { resolveObjectiveObservedQuantity } from '../../lib/objectives/objectiveObservedQuantity';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import {
   OBJECTIVE_PROFILE_MAX_DEVICES,

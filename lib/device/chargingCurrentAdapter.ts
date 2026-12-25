@@ -6,7 +6,7 @@ import { resolveDeviceActionCard, type FlowActionCardIds } from './flowActionCar
 import type { ChargingCurrentBinding } from './deviceAdapter';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from './managerControl';
 import type { SteppedLoadProfile, TargetPowerSteppedLoadConfig } from '../../packages/contracts/src/types';
-import { resolveTargetPowerPresetPhaseCount } from '../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from './targetPowerStepping';
 
 import { hasUsableSteppedLoadLadder } from '../../packages/shared-domain/src/deviceControlProfiles';
 import {

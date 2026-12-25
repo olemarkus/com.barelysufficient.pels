@@ -3,7 +3,7 @@ import type {
   ExpectedPowerOverride,
 } from '../../../../contracts/src/types.ts';
 import { DEVICE_EXPECTED_POWER_OVERRIDES } from '../../../../shared-domain/src/settings/settingsKeys.ts';
-import { expectedPowerSourceLine } from '../../../../shared-domain/src/expectedPowerCopy.ts';
+import { expectedPowerSourceLine } from './expectedPowerCopy.ts';
 import { isSteppedLoadProfileActive } from '../deviceControlProfiles.ts';
 import { supportsPowerDevice, type SettingsUiDeviceDetailItem } from '../deviceUtils.ts';
 import {

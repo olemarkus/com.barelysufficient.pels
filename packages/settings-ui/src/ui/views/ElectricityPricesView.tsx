@@ -20,7 +20,7 @@ import type {
 } from '../../../../contracts/src/settingsUi/prices.ts';
 import type { SettingsUiHubMarketRead } from '../../../../contracts/src/settingsUi/webApp.ts';
 import { resolvePriceLevelChip } from '../../../../shared-domain/src/priceLevelChips.ts';
-import { resolvePvForecastStatusLine } from '../../../../shared-domain/src/solar/pvForecastSourceStatus.ts';
+import { resolvePvForecastStatusLine } from '../pvForecastSourceStatus.ts';
 import { isPvForecastSourceSetting } from '../../../../shared-domain/src/settings/pvForecastSource.ts';
 import { EXPORT_PRICE_LABEL, IMPORT_PRICE_LABEL } from '../../../../shared-domain/src/price/planningPrice.ts';
 import {

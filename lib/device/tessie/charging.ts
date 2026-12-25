@@ -1,5 +1,5 @@
 import type { TargetPowerSteppedLoadConfig } from '../../../packages/contracts/src/types';
-import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from '../targetPowerStepping';
 import { ACKNOWLEDGED_CURRENT_CAPABILITY_ID, type DeviceEvOverlay } from '../deviceAdapter';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
 import type { TargetPowerConfigWithReachability } from '../targetPowerReachability';

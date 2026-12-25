@@ -22,7 +22,7 @@ import {
   type PvGenerationHistory,
 } from '../../packages/shared-domain/src/solar/pvGenerationHistory';
 import { fitPvGain, type LearnedPvGain } from '../../packages/shared-domain/src/solar/pvGain';
-import { forecastPvKwh } from '../../packages/shared-domain/src/solar/pvForecast';
+import { forecastPvKwh } from './pvForecast';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { learnPvHourShape, pvHourShapeFactor, type PvHourShape, type PvHourShapeSample } from './pvHourShape';
 

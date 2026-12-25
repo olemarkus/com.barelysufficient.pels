@@ -3,7 +3,7 @@ import {
   resolveObjectiveObservedQuantity,
   type ObjectiveObservedQuantity,
   type ObjectiveQuantityDevice,
-} from '../../packages/shared-domain/src/objectiveObservedQuantity';
+} from '../../lib/objectives/objectiveObservedQuantity';
 import type { MeasuredPowerObservedProbe, ThermalDirection } from '../../packages/contracts/src/types';
 
 /**

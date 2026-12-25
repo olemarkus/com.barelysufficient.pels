@@ -15,7 +15,7 @@
 // scheme); display scaling is the caller's job via the shared
 // CostDisplay {unit, divisor} resolution.
 
-import { isFiniteNumber } from '../numberGuards';
+import { isFiniteNumber } from '../../../shared-domain/src/numberGuards';
 
 export type SolarMoneyPriceRow = {
   /** Hour start, ISO 8601 (any offset — joined on the epoch instant). */

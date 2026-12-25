@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { forecastPvKwh } from '../../packages/shared-domain/src/solar/pvForecast';
+import { forecastPvKwh } from '../../lib/solar/pvForecast';
 
 const GAIN = 0.0005;
 

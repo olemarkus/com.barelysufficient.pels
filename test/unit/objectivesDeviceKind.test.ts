@@ -1,7 +1,7 @@
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import { describe, expect, it } from 'vitest';
 import { buildObjectiveProfileSample, type ObjectiveSampleDevice } from '../../lib/objectives/samples';
-import { resolveObjectiveObservedQuantity } from '../../packages/shared-domain/src/objectiveObservedQuantity';
+import { resolveObjectiveObservedQuantity } from '../../lib/objectives/objectiveObservedQuantity';
 import { resolveObjectiveSteps } from '../../lib/objectives/deferredObjectives/objectiveSteps';
 import { resolvePlanningSpeedKw } from '../../lib/objectives/deferredObjectives/planningSpeed';
 import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput } from '../../lib/objectives/types';

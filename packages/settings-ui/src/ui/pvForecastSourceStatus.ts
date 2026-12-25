@@ -14,7 +14,7 @@ import type {
   PvForecastSourceSelectedStatus,
   PvForecastSourceUiStatus,
 } from '../../../contracts/src/settingsUi/prices.js';
-import { isUnknownRecord } from '../recordGuards';
+import { isUnknownRecord } from '../../../shared-domain/src/recordGuards';
 
 /**
  * Resolve an untrusted `pvForecastSource` payload field into the typed status.

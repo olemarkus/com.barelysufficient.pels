@@ -30,7 +30,7 @@ import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerCon
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { withInstallationCurrentReading, withInstallationCurrentReport } from '../switchedChargerReadings';
-import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from '../targetPowerStepping';
 
 const DRIVER_IDS = new Set(['homey:app:nl.xseth.wallbox:wallbox', 'nl.xseth.wallbox:wallbox']);
 const STATUS_CAPABILITY = 'status';

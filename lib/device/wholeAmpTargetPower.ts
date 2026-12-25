@@ -8,7 +8,7 @@ import type { DeviceAdapter } from './deviceAdapter';
 import { readChargerCurrentA } from './switchedChargerReadings';
 import type { TargetPowerConfigWithReachability } from './targetPowerReachability';
 import type { HomeyDeviceLike } from '../utils/types';
-import { resolveTargetPowerPresetPhaseCount } from '../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from './targetPowerStepping';
 
 const MIN_CURRENT_A = 6;
 const PHASE_VOLTAGE = 230;

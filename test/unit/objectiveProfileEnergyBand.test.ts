@@ -1,5 +1,5 @@
 import { captureDebugTopic } from '../utils/loggerCapture';
-import type { ObjectiveObservedQuantity } from '../../packages/shared-domain/src/objectiveObservedQuantity';
+import type { ObjectiveObservedQuantity } from '../../lib/objectives/objectiveObservedQuantity';
 import { withResolvedCurrentDraw } from '../utils/objectiveSampleDevice';
 import { stateOfChargeFixture } from '../utils/stateOfChargeFixture';
 import {

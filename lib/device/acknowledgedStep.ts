@@ -1,7 +1,7 @@
 import type {
   AcknowledgedStepObservation, TargetPowerSteppedLoadConfig,
 } from '../../packages/contracts/src/types';
-import { resolveTargetPowerPresetPhaseCount } from '../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from './targetPowerStepping';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from './managerControl';
 import { resolveEvTargetPowerExactStep } from './targetPowerReachability';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';

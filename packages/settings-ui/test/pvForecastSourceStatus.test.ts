@@ -7,7 +7,7 @@
 // defend against. The four rendered sentences are covered through the view
 // (electricityPricesView.test.ts) and are deliberately not repeated here.
 import { describe, expect, it } from 'vitest';
-import { resolvePvForecastSourceUiStatus } from '../../shared-domain/src/solar/pvForecastSourceStatus.ts';
+import { resolvePvForecastSourceUiStatus } from '../src/ui/pvForecastSourceStatus.ts';
 
 const UNKNOWN = { kind: 'unknown' };
 

@@ -4,7 +4,7 @@ import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import type { TargetPowerConfigWithReachability } from '../targetPowerReachability';
 import { wholeAmpTargetPower, wholeAmpTargetPowerRange } from '../wholeAmpTargetPower';
-import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from '../targetPowerStepping';
 
 const MIN_CURRENT_A = 6;
 const MAX_CURRENT_A = 32;

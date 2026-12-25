@@ -22,7 +22,7 @@ import type {
 } from '../../packages/contracts/src/types';
 import { withHeadroomCurrentOn } from '../../lib/plan/planHeadroomSupport';
 import { updateObjectiveProfilesFromSnapshot } from '../../lib/objectives/profiles';
-import { resolveObjectiveObservedQuantity } from '../../packages/shared-domain/src/objectiveObservedQuantity';
+import { resolveObjectiveObservedQuantity } from '../../lib/objectives/objectiveObservedQuantity';
 import { deviceSurfacesFixtures } from '../utils/deviceSnapshotFixture';
 import { captureLogger, type LoggerCapture } from '../utils/loggerCapture';
 

@@ -1,7 +1,8 @@
 // PV generation forecast — applies the learned gain to the forecast irradiance.
 //
 // Forward step that closes the loop: shortwave irradiance (W/m², from the forecast
-// source) scaled by the learned device gain (pvGain.ts) gives the expected
+// source) scaled by the learned device gain
+// (`packages/shared-domain/src/solar/pvGain.ts`) gives the expected
 // generation for a future hour. Pure: the runtime supplies the forecast irradiance;
 // this just multiplies.
 
