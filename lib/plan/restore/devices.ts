@@ -118,6 +118,16 @@ function resolveRestoreObservedState(device: DevicePlanDevice): RestoreObservedS
   return device.currentState === 'not_applicable' ? 'target_only' : 'unknown';
 }
 
+/**
+ * The device refused PELS's stop and is still on: it was never off, and its
+ * draw is in the reading. It waits out the refusal back-off with no stop sent
+ * (`isWaitingAfterRefusal`), but it is no start to admit and no device held
+ * off: a stepped one keeps moving its step.
+ */
+function isRunningAfterRefusedStop(device: DevicePlanDevice): boolean {
+  return isWaitingAfterRefusal(device) && resolveRestoreObservedState(device) === 'on';
+}
+
 export function isOffBinaryRestoreHoldCandidate(device: DevicePlanDevice): device is MeteredDevicePlanDevice {
   // This observed-OFF predicate is only used by shed/shortfall hold lanes: an
   // off device must not be commanded ON while the planner is standing down.
@@ -147,10 +157,8 @@ export function isShedPostureBinaryRestoreCandidate(
   // The previous plan's shed posture — or the baseline shed posture of a device
   // absent from that plan — moves to keep only through admission. Its observed
   // on/off value does not classify this transition, with one exception: a
-  // device still on after refusing PELS's stop was never off, and its draw is
-  // in the reading. It is no start to admit, and parking it `inactive` would
-  // card a running device as off (`getInactiveReason`).
-  if (isWaitingAfterRefusal(device) && resolveRestoreObservedState(device) === 'on') return false;
+  // device still on after refusing PELS's stop is no start to admit.
+  if (isRunningAfterRefusedStop(device)) return false;
   return needsRestoreAdmission(device, shedDecisions)
     && isBinaryPlanDevice(device)
     && device.shedAction !== 'set_temperature'
@@ -267,9 +275,12 @@ export function getInactiveReason(dev: DevicePlanDevice): DeviceReason | null {
   // not what keeps it off. Any other block, such as an unplugged car, is. The
   // holds are "Leave off until turned on again", the device's own smart task
   // holding it off this hour, and the charge target.
+  // Nor does the back-off keep off a device still running after it refused
+  // PELS's stop: parking it `inactive` would card it as off and stop its steps.
   const heldOff = dev.externalOffHoldActive === true || dev.deferredHoldActive === true
     || dev.chargeTargetHeld !== undefined;
-  if (dev.commandableNow === false && !(heldOff && isWaitingToRetryCommand(dev))) {
+  if (dev.commandableNow === false && !(heldOff && isWaitingToRetryCommand(dev))
+    && !isRunningAfterRefusedStop(dev)) {
     // The wording is derived from the same observed state the decision was made
     // from, at the surface that shows it — nothing carries a reason string.
     return { code: PLAN_REASON_CODES.inactive, detail: resolveCommandabilityDetail(dev) };
