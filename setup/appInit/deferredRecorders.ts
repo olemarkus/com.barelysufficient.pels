@@ -97,7 +97,7 @@ export function requireDeferredObjectivePlanHistoryRecorder(
 }
 
 type GoalReportContext = Pick<AppContext,
-  'capacityDryRun' | 'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder'
+  'capacity' | 'deferredObjectiveEnergyDelivery' | 'deferredObjectivePlanHistoryRecorder'
   | 'deviceControlSettings' | 'getDeviceSurfaces' | 'deferredObjectiveActivePlanRecorder'
 > & {
   readUserObjectiveStore(): UserObjectiveReader;
@@ -113,7 +113,7 @@ export function readUserPlanView(ctx: GoalReportContext, plans: Parameters<typeo
   const view = assembleActivePlansUiView(
     reports, ctx.deferredObjectivePlanHistoryRecorder, requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh,
     (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
-    { simulation: ctx.capacityDryRun, devices: reports.length ? ctx.getDeviceSurfaces() : [] },
+    { simulation: ctx.capacity.isSimulationOn(), devices: reports.length ? ctx.getDeviceSurfaces() : [] },
   );
   return { view, roster: projectUserObjectiveRoster(roster) };
 }

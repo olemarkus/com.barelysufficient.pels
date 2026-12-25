@@ -80,7 +80,7 @@ export function registerSettingsHandler(
       });
     },
     refreshTargetDevicesSnapshot: () => ctx.refreshTargetDevicesSnapshot(),
-    getCapacitySettings: () => ctx.capacitySettings,
+    getCapacitySettings: () => ctx.capacity.scalars(),
     dailyBudget: new DailyBudgetSettingsReactions(
       dailyBudgetService, (options) => ctx.updateDailyBudgetState(options), ctx.homey.settings,
       async (settingsSource) => { await planService.rebuildPlanFromCache('settings', { detail: settingsSource }); },

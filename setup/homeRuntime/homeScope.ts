@@ -48,9 +48,6 @@ import type { PelsStatus } from '../../lib/plan/pelsStatus';
 import type { PlanBuilderDeps } from '../../lib/plan/planBuilder';
 import type { PriceOptimizationSettings } from '../../lib/price/priceOptimizer';
 import type { DeviceDiagnosticsService } from '../../lib/diagnostics/deviceDiagnosticsService';
-import type { AppContext } from '../../lib/app/appContext';
-import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
-import type { PowerTrackerState } from '../../lib/power/trackerTypes';
 import type { HomeBatteryControlCapability } from '../../packages/contracts/src/types';
 import type { HomeBatteryDelivery } from '../../lib/ports/batteryControlOwner';
 import type { BinaryCommandLifecycleListener } from '../../lib/observer/pendingBinaryCommands';
@@ -64,9 +61,8 @@ import {
 import type { SmartTaskCycleRecord } from '../../lib/objectives/deferredObjectives/smartTaskCycleRecord';
 import { HOMES_MAIN_HOME_NAME } from '../../packages/shared-domain/src/homeNames';
 import { MAIN_HOME_ID } from '../../lib/utils/settingsKeys';
-import { createHeldCapacityLimitRead } from '../../lib/power/heldCapacityLimit';
-import { readMainDailyBudgetSnapshot, readMainFuse, readMainHeldPowerLimits } from './mainLimitReads';
-import type { MeterMonthlyPeak } from '../../lib/power/meterMonthlyPeak';
+import { readMainDailyBudgetSnapshot } from './mainLimitReads';
+import type { HomeCapacity } from '../../lib/power/homeCapacity';
 import { createHomeCommandReachability } from './createHomeCommandReachability';
 import { createHomeSignalWriters } from './homeSignalWriters';
 import { buildStarvedRescueDevices } from '../appInit/smartTaskHomeScope';
@@ -91,23 +87,6 @@ export const CAPACITY_ONLY_SCOPE_POLICY = {
 } satisfies Partial<HomeScope>;
 
 /**
- * A meter area's held limits for its scope (`lib/power/heldCapacityLimit.ts`):
- * its own resolved scalars against its own tracker's and its own meter's month
- * peak. Main resolves the same way through `getCurrentMonthCapacityPeak`.
- */
-export const createHomeHeldPowerLimitsRead = (
-  ctx: Pick<AppContext, 'getTimeZone'>,
-  readScalars: () => CapacityScalarSettings,
-  readTracker: () => PowerTrackerState,
-  readMeterPeak: () => MeterMonthlyPeak | null,
-): HomeScope['getCapacitySettings'] => createHeldCapacityLimitRead({
-  readScalars,
-  readTracker,
-  readMeterPeak,
-  readTimeZone: () => ctx.getTimeZone(),
-});
-
-/**
  * The closure bundle one home hands to its plan engine/service factories.
  * Every member is a live closure (re-read on each call), matching the
  * pre-existing wiring semantics.
@@ -123,22 +102,16 @@ export type HomeScope = {
    * the canonical "Main home" label; a sub-home binds its meter-area name.
    */
   getHomeDisplayName: () => string;
-  // The limits live control holds (`lib/power/heldCapacityLimit.ts`), read by
-  // this home's plan engine, capacity guard and shortfall alerts. For the MAIN
-  // home they resolve over live reads of the in-memory snapshot
-  // (settings-handler maintained); sub-home scopes (R7b) back them with a
-  // per-home `CapacitySettingsStore` as their ONLY capacity source.
-  getCapacitySettings: PlanBuilderDeps['getCapacitySettings'];
-  /** Main's fuse from its settings store; a meter area has none (`capacitySettingsStore`). */
-  getMainFuse: PlanBuilderDeps['getMainFuse'];
-  getCapacityDryRun: PlanBuilderDeps['getCapacityDryRun'];
   /**
-   * The owner's Simulation setting for this home, for presentation: what the
-   * cards call simulated is what the owner switched to simulation, the same flag
-   * the Overview hero reads. A transient write fence is not a simulation.
+   * This home's capacity state (`lib/power/homeCapacity.ts`): the limits live
+   * control holds, read by its plan engine, capacity guard and shortfall alerts,
+   * its main fuse, its tracker, and the owner's Simulation setting, which is
+   * what the cards call simulated (a transient write fence is not a
+   * simulation). Main hands its owner; a meter area builds one over its own
+   * scalars, tracker and meter.
    */
-  readSimulationSetting: () => boolean;
-  getPowerTracker: PlanBuilderDeps['getPowerTracker'];
+  capacity: HomeCapacity;
+  getCapacityDryRun: PlanBuilderDeps['getCapacityDryRun'];
   /**
    * This home's 10-minute meter-silence monitor (`lib/power/meterSilence.ts`):
    * `createPlanService` composes its block into the plan-build gate, and the
@@ -299,9 +272,8 @@ export function buildMainHomeScope(
   return {
     homeId,
     getHomeDisplayName: () => HOMES_MAIN_HOME_NAME,
-    // Shared with Main's meter-silence monitor (`mainLimitReads.ts`).
-    getCapacitySettings: () => readMainHeldPowerLimits(ctx),
-    getMainFuse: () => readMainFuse(ctx),
+    // Shared with Main's meter-silence monitor (`createMainMeterSilenceMonitor`).
+    capacity: ctx.capacity,
     // The EFFECTIVE dry-run, the same composition a meter area makes: the
     // owner's persisted intent OR a home-wide fence that holds for the whole
     // cycle (torn down, ownership not yet trustworthy). Main used to publish
@@ -311,9 +283,7 @@ export function buildMainHomeScope(
     // actuate. Nothing new is blocked: every one of these already answered
     // `requested: false` at the write seam. The block just moves to where the
     // executor can see it, which is also where the status can report it.
-    getCapacityDryRun: () => ctx.capacityDryRun || isHomeWideFenced(),
-    readSimulationSetting: () => ctx.capacityDryRun,
-    getPowerTracker: () => ctx.powerTracker,
+    getCapacityDryRun: () => ctx.capacity.isSimulationOn() || isHomeWideFenced(),
     getMeterSilenceMonitor: () => ctx.meterSilenceMonitor,
     getDailyBudgetSnapshot: () => readMainDailyBudgetSnapshot(ctx),
     getPlanDevices: () => {

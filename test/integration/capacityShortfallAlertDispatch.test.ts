@@ -20,6 +20,8 @@ import { partialDouble } from '../helpers/partialDouble';
 import { planVerdictSummaryFixture } from '../helpers/createTestCapacityGuard';
 import { testLogger } from '../utils/testLogger';
 import { configuredHardCap } from '../helpers/configuredHardCap';
+import type { HomeCapacity } from '../../lib/power/homeCapacity';
+import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
 
 // The guard no longer resolves the hard-cap budget itself; callers pass it in.
 const TEST_SHORTFALL_THRESHOLD_KW = 6;
@@ -136,7 +138,6 @@ describe('capacity shortfall alert dispatch', () => {
     const timers = new TimerRegistry();
     const ctx = {
       timers,
-      capacitySettings: { limitKw: 5, marginKw: 0 },
       homey: { settings: { get: () => null, set: () => undefined },
         flow: { getTriggerCard: vi.fn(() => ({ trigger: triggerAlert })) },
       },
@@ -151,13 +152,16 @@ describe('capacity shortfall alert dispatch', () => {
       },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
-    // The four members the guard reads off a home's scope, bound the way
-    // `buildMainHomeScope` binds them.
+    // The members the guard reads off a home's scope: its id, its name, and
+    // its capacity state's held limits and tracker.
+    const capacitySettings = partialDouble<PowerLimitSettings>({ limitKw: 5, marginKw: 0 });
     const scope = partialDouble<HomeScope>({
       homeId: MAIN_HOME_ID,
       getHomeDisplayName: () => HOMES_MAIN_HOME_NAME,
-      getCapacitySettings: () => configuredHardCap(ctx.capacitySettings),
-      getPowerTracker: () => ctx.powerTracker,
+      capacity: partialDouble<HomeCapacity>({
+        heldLimits: () => configuredHardCap(capacitySettings),
+        tracker: () => ctx.powerTracker,
+      }),
     });
     const { guard } = createHomeCapacityGuard(
       ctx,
@@ -195,7 +199,8 @@ describe('capacity shortfall alert dispatch', () => {
       { state: 'recorded', peakKw: 8, source: 'tracked' },
     );
     const scope = partialDouble<HomeScope>({
-      homeId: MAIN_HOME_ID, getHomeDisplayName: () => HOMES_MAIN_HOME_NAME, getCapacitySettings: () => held,
+      homeId: MAIN_HOME_ID, getHomeDisplayName: () => HOMES_MAIN_HOME_NAME,
+      capacity: partialDouble<HomeCapacity>({ heldLimits: () => held }),
     });
     const { guard } = createHomeCapacityGuard(
       ctx, scope, (suffix) => suffix, () => requirePlanService(ctx),

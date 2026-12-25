@@ -336,8 +336,8 @@ describe('inverter convergence and durable hand-back', () => {
     h.apply.mockClear();
     const tracker = { lastTimestamp: NOW, lastPowerW: 1000 };
     const meterSilence = new MeterSilenceMonitor({
-      homeId: 'main', getPowerTracker: () => tracker, nowMs: Date.now, structuredLog: () => testLogger,
-      ...meterSilenceLimitReads(() => true),
+      homeId: 'main', nowMs: Date.now, structuredLog: () => testLogger,
+      ...meterSilenceLimitReads(() => tracker, () => true),
     });
     const rebuild = vi.fn(async () => {
       const result = await h.executor.apply(h.executor.heldDeviceIds().map((deviceId) => ({ kind: 'release', deviceId })));

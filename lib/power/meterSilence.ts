@@ -3,11 +3,11 @@ import type { HomeId } from '../utils/settingsKeys';
 import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from './sampleFreshness';
 import { resolveMeterEvidenceAtMs } from './lastTotalPower';
 import { resolveFrozenSinceMs } from './heldReading';
-import type { PowerTrackerState } from './trackerTypes';
 import type { SilentMeterDirective } from '../../packages/contracts/src/meterOutage';
-import type { MainFuse, PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
 import type { DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 import { hasMeterDependentLimit } from './meterDependentLimit';
+import type { HomeCapacity } from './homeCapacity';
+import type { PowerTrackerState } from './trackerTypes';
 
 export type MeterSilenceLogger = Pick<PinoLogger, 'info' | 'warn'>;
 
@@ -15,23 +15,21 @@ export type MeterSilenceMonitorDeps = {
   /** The home this monitor watches, named on its events. */
   homeId: HomeId;
   /**
-   * The home's tracker. The monitor ages its evidence stamp
-   * (`resolveMeterEvidenceAtMs`), the one the reading resolver ages too, so
-   * the pass the gate lets through is the pass that finds the meter silent.
+   * The home's capacity state, the one its planner reads, live. Its tracker is
+   * where the monitor ages the evidence stamp (`resolveMeterEvidenceAtMs`), the
+   * one the reading resolver ages too, so the pass the gate lets through is the
+   * pass that finds the meter silent. Its held limits and main fuse answer
+   * whether a limit only the meter can enforce is on (`hasMeterDependentLimit`):
+   * a pass that held the devices is spent only while none is, so a limit turned
+   * on during the silence owes the shed at once (owner ruling 2026-11-28).
    */
-  getPowerTracker: () => PowerTrackerState;
+  capacity: Pick<HomeCapacity, 'tracker' | 'heldLimits' | 'mainFuse'>;
   nowMs: () => number;
   structuredLog: () => MeterSilenceLogger;
   /**
-   * The home's limit reads, the same ports its planner reads, live. They answer
-   * whether a limit only the meter can enforce is on (`hasMeterDependentLimit`):
-   * a pass that held the devices is spent only while none is, so a limit turned
-   * on during the silence owes the shed at once (owner ruling 2026-11-28). A
-   * daily budget whose first snapshot is still being computed reads as off
+   * A daily budget whose first snapshot is still being computed reads as off
    * until it lands; this re-reads it on every tick, so the shed follows then.
    */
-  getCapacitySettings: () => PowerLimitSettings;
-  getMainFuse: () => MainFuse;
   getDailyBudgetSnapshot: () => DailyBudgetUiPayload | null;
 };
 
@@ -219,9 +217,9 @@ export class MeterSilenceMonitor {
   private isSpentOn(silence: MeterSilence): boolean {
     const done = this.passDone;
     if (done === null || !isSameSilence(done, silence)) return false;
-    const { getCapacitySettings, getMainFuse, getDailyBudgetSnapshot } = this.deps;
+    const { capacity, getDailyBudgetSnapshot } = this.deps;
     return done.directive === 'shed'
-      || !hasMeterDependentLimit(getCapacitySettings(), getMainFuse(), getDailyBudgetSnapshot());
+      || !hasMeterDependentLimit(capacity.heldLimits(), capacity.mainFuse(), getDailyBudgetSnapshot());
   }
 
   private logBlockCleared(): void {
@@ -232,7 +230,7 @@ export class MeterSilenceMonitor {
 
   /** The silence under way when the evidence stamp is older than the timeout, else `null`. */
   private currentSilence(): MeterSilence | null {
-    const tracker = this.deps.getPowerTracker();
+    const tracker = this.deps.capacity.tracker();
     const lastTs = resolveMeterEvidenceAtMs(tracker);
     // Never sampled: the measurement gate owns that answer, not this monitor.
     if (lastTs === undefined || this.deps.nowMs() - lastTs < POWER_SAMPLE_STALE_SHED_TIMEOUT_MS) return null;

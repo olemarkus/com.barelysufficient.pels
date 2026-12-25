@@ -60,7 +60,10 @@ describe('Shed vs Restore Logic', () => {
             isInShortfall: () => false,
         });
         app.capacityGuard = mockGuard;
-        app.capacitySettings = { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 };
+        app.capacity.install({
+          ...app.capacity.scalars(),
+          capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
+        });
 
         // Run calculation
         const devices = targetDevices;

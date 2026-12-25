@@ -1,6 +1,6 @@
 import { NorwayCapacityChoice } from '../../lib/power/norwayCapacityChoice';
 import { NORWAY_CAPACITY_CHOICE_REQUEST } from '../../packages/shared-domain/src/settings/norwayCapacityChoice';
-import { describe, expect, it, type Mock } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
@@ -12,6 +12,8 @@ import { buildMainHomeScopeForTest, configureHomeModeCatalog, createAppContextMo
 import type { AppContext } from '../../lib/app/appContext';
 import { createLastControlledRepository } from '../../lib/plan/lastControlledStore';
 import { configuredHardCap } from '../helpers/configuredHardCap';
+import { createTestMainCapacity, NO_TARIFF_STORE } from '../helpers/mainCapacityFixture';
+import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 
 // Identity proof for the main-home scope: the persisted writers must hit the
 // EXACT unsuffixed keys the factories hardwired before the HomeScope refactor
@@ -39,7 +41,7 @@ describe('buildMainHomeScope', () => {
     // actuate. The fence is a dry-run gate now, exactly as a meter area folds
     // its membership and source-epoch gates into `SubHomeRuntime.isEffectiveDryRunForExecution`.
     const ctx = createAppContextMock();
-    ctx.capacityDryRun = false;
+    ctx.capacity.install({ ...ctx.capacity.scalars(), dryRun: false });
     let homeWideFenced = false;
     const scope = buildMainHomeScopeForTest(ctx, () => homeWideFenced);
 
@@ -50,7 +52,7 @@ describe('buildMainHomeScope', () => {
 
     // The persisted intent still stands on its own when nothing is fenced.
     homeWideFenced = false;
-    ctx.capacityDryRun = true;
+    ctx.capacity.install({ ...ctx.capacity.scalars(), dryRun: true });
     expect(scope.getCapacityDryRun()).toBe(true);
   });
 
@@ -69,20 +71,20 @@ describe('buildMainHomeScope', () => {
     expect(setSpy).not.toHaveBeenCalledWith('pels_status', expect.anything());
   });
 
-  it('reads the capacity scalars live off the ctx snapshot, not the settings store', () => {
+  it("hands Main's capacity owner to its scope, read live rather than through the settings store", () => {
     const ctx = createAppContextMock();
     const scope = buildMainHomeScopeForTest(ctx, () => false);
     const getSpy = ctx.homey.settings.get as unknown as Mock;
+    expect(scope.capacity).toBe(ctx.capacity);
 
-    // Mutations AFTER scope construction must be visible on the next read —
-    // the closures are live over `ctx`, not captured copies or store re-reads.
+    // An install AFTER scope construction must be visible on the next read —
+    // the owner's reads are live, not captured copies or store re-reads.
     const nextSettings = { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' as const }, limitKw: 7, marginKw: 0.3, periodMinutes: 15 as const };
-    ctx.capacitySettings = nextSettings;
-    ctx.capacityDryRun = true;
+    ctx.capacity.install({ ...nextSettings, dryRun: true, followMonthPeak: false });
 
     // Live control holds these limits; with the month-peak switch off the hard
     // cap is the configured one.
-    expect(scope.getCapacitySettings()).toEqual(configuredHardCap(nextSettings));
+    expect(scope.capacity.heldLimits()).toEqual(configuredHardCap(nextSettings));
     expect(scope.getCapacityDryRun()).toBe(true);
     expect(getSpy).not.toHaveBeenCalledWith(CAPACITY_LIMIT_KW);
     expect(getSpy).not.toHaveBeenCalledWith(CAPACITY_MARGIN_KW);
@@ -90,28 +92,41 @@ describe('buildMainHomeScope', () => {
   });
 
   it.each([4.8, 9.9])('expires the %s kW choice at Oslo midnight in live and restarted planners', (limitKw) => {
-    const ctx = createAppContextMock();
     const decemberStart = Date.parse('2026-12-01T00:00:00+01:00');
-    let nowMs = decemberStart - 1;
-    const offer = { monthKey: '2026-11', tariffIdentity: 'operator', limitKw, revision: 'fresh' };
-    const normal = { ...ctx.getCapacityScalars(), limitKw: 5, periodMinutes: 60 as const, capacityEnabled: true };
-    ctx.homey.settings.set(CAPACITY_LIMIT_KW, normal.limitKw);
-    let choice = new NorwayCapacityChoice(ctx.homey.settings, () => ({ state: 'supported', tariff: {
-      identity: 'operator', boundariesKw: [0, 5, 10], thresholdIncluded: true,
-    } }));
-    ctx.homey.settings.set(NORWAY_CAPACITY_CHOICE_REQUEST, { id: 'apply', action: 'apply', offer });
-    expect(choice.processRequest(offer, normal, nowMs)).toBe(true);
-    ctx.getCapacityScalars = (purpose) => purpose === 'live' ? choice.applyTo(normal, nowMs) : normal;
-    const scope = buildMainHomeScopeForTest(ctx, () => false);
-    expect(scope.getCapacitySettings().limitKw).toBe(limitKw);
-    nowMs = decemberStart;
-    expect(scope.getCapacitySettings().limitKw).toBe(5);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(decemberStart - 1);
+    try {
+      const { homey } = createAppContextMock();
+      const offer = { monthKey: '2026-11', tariffIdentity: 'operator', limitKw, revision: 'fresh' };
+      const normal: CapacityScalarSettings = {
+        capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 5, marginKw: 0.5,
+        periodMinutes: 60, dryRun: false, followMonthPeak: false,
+      };
+      homey.settings.set(CAPACITY_LIMIT_KW, normal.limitKw);
+      let choice = new NorwayCapacityChoice(homey.settings, () => ({ state: 'supported', tariff: {
+        identity: 'operator', boundariesKw: [0, 5, 10], thresholdIncluded: true,
+      } }));
+      homey.settings.set(NORWAY_CAPACITY_CHOICE_REQUEST, { id: 'apply', action: 'apply', offer });
+      expect(choice.processRequest(offer, normal, Date.now())).toBe(true);
+      // Main's owner reads whichever choice owner the running app holds.
+      const capacity = createTestMainCapacity(normal, () => ({}), NO_TARIFF_STORE, {
+        applyTo: (scalars, atMs) => choice.applyTo(scalars, atMs),
+        forPlanning: (scalars, nowMs) => choice.forPlanning(scalars, nowMs),
+      });
+      const ctx = createAppContextMock({ homey, capacity });
+      const scope = buildMainHomeScopeForTest(ctx, () => false);
+      expect(scope.capacity.heldLimits().limitKw).toBe(limitKw);
+      vi.setSystemTime(decemberStart);
+      expect(scope.capacity.heldLimits().limitKw).toBe(5);
 
-    choice = new NorwayCapacityChoice(ctx.homey.settings, () => ({ state: 'unavailable', reason: 'startup' }));
-    expect(choice.readOutcome()).toMatchObject({ state: 'accepted', requestId: 'apply' });
-    expect(choice.applyTo(normal, decemberStart - 1).limitKw).toBe(limitKw);
-    expect(scope.getCapacitySettings().limitKw).toBe(5);
-    expect(ctx.homey.settings.get(CAPACITY_LIMIT_KW)).toBe(5);
+      choice = new NorwayCapacityChoice(homey.settings, () => ({ state: 'unavailable', reason: 'startup' }));
+      expect(choice.readOutcome()).toMatchObject({ state: 'accepted', requestId: 'apply' });
+      expect(choice.applyTo(normal, decemberStart - 1).limitKw).toBe(limitKw);
+      expect(scope.capacity.heldLimits().limitKw).toBe(5);
+      expect(homey.settings.get(CAPACITY_LIMIT_KW)).toBe(5);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   // R7b Cluster A+B: the policy stragglers and UI/side-effect singletons the

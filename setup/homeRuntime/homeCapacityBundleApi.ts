@@ -14,7 +14,6 @@ import type { SubHomeOwnershipGeneration } from '../../lib/home/subHomeOwnership
 import type { HomeRuntimeDiagnostics } from '../../lib/home/homeRuntimeRead';
 import type { PlanService } from '../../lib/plan/planService';
 import { resolveLastTotalPowerKw } from '../../lib/power/lastTotalPower';
-import { resolveCurrentMonthCapacityPeak } from '../../lib/power/capacityPeak';
 import type { PlanRebuildScheduler } from '../../lib/plan/rebuildScheduler/scheduler';
 import type { PlanEngine } from '../../lib/plan/planEngine';
 import {
@@ -27,7 +26,6 @@ import type { HomeScope } from './homeScope';
 import type { HomeCapacityBundle } from './createHomeCapacityBundle';
 import type { HomeTrackerPersistence } from '../../lib/power/homeTrackerPersistence';
 import type { PlanRebuildThrottle } from '../../lib/plan/rebuildScheduler/throttle';
-import type { MeterMonthlyPeaks } from '../../lib/power/meterMonthlyPeak';
 export const startHomeCapacityBundle = (
   planService: PlanService,
   logger: () => ReturnType<AppContext['getStructuredLogger']>,
@@ -90,13 +88,14 @@ const buildSettingsRebuild = (
 
 /**
  * What the read surface may touch. `modes` is the scope's mode catalog — pure
- * resolution plus an edge-triggered transition log, no recovery arming — handed
- * on alone so the rest of the scope stays out of reach.
+ * resolution plus an edge-triggered transition log, no recovery arming — and
+ * `capacity` its capacity state, plain reads; they are handed on alone so the
+ * rest of the scope stays out of reach.
  */
 type HomeCapacityBundleReadDeps = Pick<
   HomeCapacityBundleApiParams,
-  'ctx' | 'runtime' | 'planEngine' | 'planService' | 'tracker' | 'meterMonthlyPeaks'
-> & Pick<HomeScope, 'modes'>;
+  'runtime' | 'planEngine' | 'planService' | 'tracker'
+> & Pick<HomeScope, 'modes' | 'capacity'>;
 
 /**
  * The bundle's READ surface: the diagnostics block plus the already-committed
@@ -118,7 +117,7 @@ const buildHomeCapacityBundleReads = (
   deps: HomeCapacityBundleReadDeps,
 ): Pick<HomeCapacityBundle, 'getDiagnostics' | 'getReadModel'> => {
   const {
-    ctx, runtime, planEngine, planService, tracker, modes, meterMonthlyPeaks,
+    runtime, planEngine, planService, tracker, modes, capacity,
   } = deps;
   const { homeId } = runtime;
   const readDiagnostics = (): HomeRuntimeDiagnostics => ({
@@ -138,12 +137,7 @@ const buildHomeCapacityBundleReads = (
       plan: planService.getLatestPlanSnapshotForUi(),
       planUpdatedAtMs: planService.getLatestPlanSnapshotUpdatedAtMs(),
       powerTracker: tracker.getState(),
-      currentMonthCapacityPeak: resolveCurrentMonthCapacityPeak(
-        tracker.getState(),
-        meterMonthlyPeaks.current(runtime.getHomeConfig().meterDeviceId),
-        ctx.getTimeZone(),
-        Date.now(),
-      ),
+      currentMonthCapacityPeak: capacity.monthPeak(),
       diagnostics: readDiagnostics(),
     }),
   };
@@ -170,8 +164,6 @@ type HomeCapacityBundleApiParams = {
   isModeCatalogInitialized: () => boolean;
   /** THIS bundle's own rebuild throttle (never main's) — see `OwningHomeHooks`. */
   planRebuildThrottle: PlanRebuildThrottle;
-  /** The month peaks the polled meters report; the read model takes this area's meter's. */
-  meterMonthlyPeaks: MeterMonthlyPeaks;
 };
 
 export function buildHomeCapacityBundleApi(params: HomeCapacityBundleApiParams): HomeCapacityBundle {
@@ -181,7 +173,7 @@ export function buildHomeCapacityBundleApi(params: HomeCapacityBundleApiParams):
     ownershipGeneration, reloadModeCatalog, isModeCatalogInitialized,
   } = params;
   const { homeId, isTornDown } = runtime;
-  const readOperations = buildHomeCapacityBundleReads({ ...params, modes: scope.modes });
+  const readOperations = buildHomeCapacityBundleReads({ ...params, modes: scope.modes, capacity: scope.capacity });
   // When this home re-reads its capacity block, and whether the read rebuilds,
   // is the capacity owner's (`createCapacitySettingsReloader`); the wiring only
   // installs a read and runs the rebuild it is told to.

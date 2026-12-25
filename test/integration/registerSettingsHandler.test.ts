@@ -16,6 +16,7 @@ import {
   TEMPERATURE_CONTROL_DISABLED_DEVICES,
 } from '../../lib/utils/settingsKeys';
 import { testLogger } from '../utils/testLogger';
+import { createTestMainCapacity } from '../helpers/mainCapacityFixture';
 
 // One store for the file: no spec here persists a tracker, the context only needs the seam.
 const trackerStore = createTrackerStore(openUserdataDatabase(IN_MEMORY_DATABASE));
@@ -84,10 +85,10 @@ const buildContext = () => {
     get powerTracker() { return {}; },
     set powerTracker(_value) {},
     resetMainPowerTrackerFreshness: vi.fn(),
-    get capacitySettings() { return { limitKw: 12, marginKw: 0.5, periodMinutes: 60 as const }; },
-    set capacitySettings(_value) {},
-    get capacityDryRun() { return false; },
-    set capacityDryRun(_value) {},
+    capacity: createTestMainCapacity({
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5,
+      periodMinutes: 60, dryRun: false, followMonthPeak: false,
+    }),
     deviceControlSettings: { reloadTemperatureControlPolicy: vi.fn() },
     observedTemperatureModeUpdates: { consumeSettingChange: () => false },
     get debugLoggingTopics() { return new Set<DebugLoggingTopic>(); },

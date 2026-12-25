@@ -8,6 +8,8 @@ import type { HomeMembershipPort } from '../../lib/home/membership';
 import type { BatteryControlRead } from '../../lib/ports/batteryControlOwner';
 import type { SettingsPort } from '../../lib/ports/homeyRuntime';
 import { createMainBatteryControl } from '../../setup/appInit/createBatteryControl';
+import type { MainHomeCapacity } from '../../lib/power/homeCapacity';
+import { partialDouble } from '../helpers/partialDouble';
 
 const BATTERY = 'battery-1';
 
@@ -53,7 +55,7 @@ describe('createMainBatteryControl', () => {
       deviceControlSettings: { isBatteryPowerLimitEnabled: () => true },
       deviceManager: { readBatteryControl: () => battery, requestSteppedLoadStep: vi.fn() },
       homeMembership: membership,
-      capacityDryRun: false,
+      capacity: partialDouble<MainHomeCapacity>({ isSimulationOn: () => false }),
     } as unknown as AppContext;
     const owner = createMainBatteryControl(ctx, () => false);
 

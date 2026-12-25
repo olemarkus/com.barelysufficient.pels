@@ -76,6 +76,8 @@ import { bindTemporaryTemperatureRead } from '../../setup/appInit/temperatureSet
 import { resolveMainMeterRead } from '../../lib/home/homeMeters';
 import { testLogger } from '../utils/testLogger';
 import { meterSilenceLimitReads } from './meterSilenceLimitReads';
+import { NO_NORWAY_CAPACITY_CHOICE } from './mainCapacityFixture';
+import { MainCapacity } from '../../lib/power/homeCapacity';
 
 const homeModeCatalogByContext = new WeakMap<AppContext, HomeModeCatalog>();
 
@@ -192,8 +194,23 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
   const homey = homeyOverride ?? appHomey;
 
   let powerTracker: PowerTrackerState = {};
-  let capacitySettings: import('../../packages/contracts/src/capacitySettings').PowerLimitSettings = { capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5, periodMinutes: 60 as const };
-  let capacityDryRun = false;
+  // Main's owner over the mock's own collaborators, read live the way
+  // `createMainCapacity` binds them, so a spec that replaces the store or the
+  // tracker on the context reaches the capacity reads too.
+  const capacity = new MainCapacity(
+    {
+      tariffSchedule: (scalars) => context.capacitySettingsStore.tariffSchedule(scalars),
+      mainFuse: () => context.capacitySettingsStore.mainFuse(),
+    },
+    NO_NORWAY_CAPACITY_CHOICE,
+    () => context.powerTracker,
+    () => null,
+    () => context.getTimeZone(),
+  );
+  capacity.install({
+    capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5,
+    periodMinutes: 60, dryRun: false, followMonthPeak: false,
+  });
   const lastKnownPowerKw: LearnedPeaksByDeviceId = {};
   let lastNotifiedOperatingMode = 'Home';
   const planRebuildThrottle = createInertPlanRebuildThrottle();
@@ -346,7 +363,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     capacitySettingsStore: {
       read: () => ({
         state: 'resolved',
-        value: { ...capacitySettings, dryRun: capacityDryRun, followMonthPeak: false },
+        value: context.capacity.scalars(),
       }),
       readHardCapConfiguration: () => ({ state: 'resolved', configured: true }),
       noteWrite: () => false,
@@ -356,8 +373,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       tariffSchedule: () => undefined,
       tariffStatus: () => ({ kind: 'none' }),
     },
-    getCapacityScalars: () => ({ ...capacitySettings, dryRun: capacityDryRun, followMonthPeak: false }),
-    getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),
+    capacity,
     notifyOperatingModeChanged: vi.fn(),
     hydratePowerTracker: vi.fn(),
     getTrackerStore: () => trackerStore,
@@ -436,15 +452,10 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     resetMainPowerTrackerFreshness: vi.fn(),
     meterSilenceMonitor: new MeterSilenceMonitor({
       homeId: MAIN_HOME_ID,
-      getPowerTracker: () => powerTracker,
       nowMs: () => Date.now(),
       structuredLog: () => testLogger,
-      ...meterSilenceLimitReads(() => true),
+      ...meterSilenceLimitReads(() => powerTracker, () => true),
     }),
-    get capacitySettings() { return capacitySettings; },
-    set capacitySettings(value) { capacitySettings = value; },
-    get capacityDryRun() { return capacityDryRun; },
-    set capacityDryRun(value) { capacityDryRun = value; },
     deviceControlSettings: deviceControlSettingsFixture(),
     get lastKnownPowerKw() { return lastKnownPowerKw; },
     get expectedPowerKwOverrides() { return {}; },

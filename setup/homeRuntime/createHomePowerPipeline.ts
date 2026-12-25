@@ -26,8 +26,8 @@ import {
 } from '../../lib/observer/generationFreshness';
 import { ObservedHomePower } from '../../lib/observer/observedHomePower';
 import { PowerSamplePipeline, type PowerSamplePipelineDeps } from '../powerSamplePipeline';
-import { MeterSilenceMonitor } from '../../lib/power/meterSilence';
-import { readMainDailyBudgetSnapshot, readMainFuse, readMainHeldPowerLimits } from './mainLimitReads';
+import { MeterSilenceMonitor, type MeterSilenceMonitorDeps } from '../../lib/power/meterSilence';
+import { readMainDailyBudgetSnapshot } from './mainLimitReads';
 
 /**
  * The home's own pipeline inputs: its capacity state, planner getters and
@@ -112,24 +112,29 @@ export function createHomePowerPipeline(
 }
 
 /**
- * Construction seam for Main's `MeterSilenceMonitor`, co-located with the
+ * Construction seam for a home's `MeterSilenceMonitor`, co-located with the
  * pipeline factory because the two read the same tracker latch (the ingest
- * that moves it is what clears the block). The composition root holds the
- * instance; this module only constructs. Its limit reads are the ones Main's
- * planner scope reads (`mainLimitReads.ts`).
+ * that moves it is what clears the block). Its limit reads are the home's
+ * capacity state, the one its planner scope reads, and its daily budget.
  */
-export function createMainMeterSilenceMonitor(
-  ctx: Pick<AppContext,
-    'powerTracker' | 'getStructuredLogger' | 'getCapacityScalars' | 'getCurrentMonthCapacityPeak'
-    | 'capacitySettingsStore' | 'dailyBudgetService'>,
+export function createHomeMeterSilenceMonitor(
+  ctx: Pick<AppContext, 'getStructuredLogger'>,
+  homeId: HomeId,
+  capacity: MeterSilenceMonitorDeps['capacity'],
+  getDailyBudgetSnapshot: MeterSilenceMonitorDeps['getDailyBudgetSnapshot'],
 ): MeterSilenceMonitor {
   return new MeterSilenceMonitor({
-    homeId: MAIN_HOME_ID,
-    getPowerTracker: () => ctx.powerTracker,
+    homeId,
+    capacity,
     nowMs: () => Date.now(),
     structuredLog: () => ctx.getStructuredLogger('power'),
-    getCapacitySettings: () => readMainHeldPowerLimits(ctx),
-    getMainFuse: () => readMainFuse(ctx),
-    getDailyBudgetSnapshot: () => readMainDailyBudgetSnapshot(ctx),
+    getDailyBudgetSnapshot,
   });
 }
+
+/** Main's monitor; the composition root holds the instance. */
+export const createMainMeterSilenceMonitor = (
+  ctx: Pick<AppContext, 'getStructuredLogger' | 'capacity' | 'dailyBudgetService'>,
+): MeterSilenceMonitor => createHomeMeterSilenceMonitor(
+  ctx, MAIN_HOME_ID, ctx.capacity, () => readMainDailyBudgetSnapshot(ctx),
+);

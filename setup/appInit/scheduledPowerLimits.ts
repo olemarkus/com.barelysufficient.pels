@@ -4,11 +4,11 @@ import {
 } from '../../lib/power/heldCapacityLimit';
 
 type ScheduledPowerContext = Pick<AppContext,
-  'getCapacityScalars' | 'getCurrentMonthCapacityPeak' | 'getTimeZone' | 'capacitySettingsStore'>;
+  'capacity' | 'getTimeZone' | 'capacitySettingsStore'>;
 
 export const readScheduledPowerLimits = (ctx: ScheduledPowerContext, nowMs: number) => resolveScheduledPowerLimits(
-  ctx.getCapacityScalars('planning'), (atMs) => ctx.getCurrentMonthCapacityPeak(atMs), ctx.getTimeZone(), nowMs,
-  ctx.capacitySettingsStore.tariffSchedule(ctx.getCapacityScalars()),
+  ctx.capacity.scalars('planning'), ctx.capacity.monthPeak, ctx.getTimeZone(), nowMs,
+  ctx.capacitySettingsStore.tariffSchedule(ctx.capacity.scalars()),
 );
 
 export const readPlanningCeilingSchedule = (ctx: AppContext, nowMs: number) => (

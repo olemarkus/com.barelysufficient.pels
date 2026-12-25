@@ -42,7 +42,6 @@ import {
 import { buildMainHomeScopeForTest, createAppContextMock } from '../helpers/appContextTestHelpers';
 import { mockHomeyInstance, resetMockHomey } from '../mocks/homey';
 import { testLogger } from '../utils/testLogger';
-import { configuredHardCap } from '../helpers/configuredHardCap';
 
 const homeyLike = mockHomeyInstance as unknown as Homey.App['homey'];
 
@@ -514,7 +513,7 @@ describe('sample-pipeline usage split (createHomePowerPipeline)', () => {
       readTaskBudgetExemptions: () => new Map(),
       getPlanService: () => planService,
       getPowerTracker: () => ctx.powerTracker,
-      getHeldPowerLimits: () => configuredHardCap(ctx.capacitySettings),
+      getHeldPowerLimits: ctx.capacity.heldLimits,
       getGridImportCeiling: () => ({ kind: 'off' }),
       getCapacityGuard: () => guard,
       // Never called: these samples carry no meter identity.

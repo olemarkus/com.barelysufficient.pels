@@ -78,15 +78,13 @@ import type { AppSmartTaskApi, SmartTaskWriteResult } from './appSmartTaskApi';
 import type { AppSmartTaskPayloads } from './appSmartTaskPayloads';
 import type { SnapshotRefreshOptions } from '../lib/ports/snapshotRefresh';
 import type { AppRuntimeHandles } from './appRuntimeHandles';
-import { resolveCurrentMonthCapacityPeak, type CapacityMonthPeak } from '../lib/power/capacityPeak';
-import { readMainHeldPowerLimits } from './homeRuntime/mainLimitReads';
+import type { CapacityScalarPurpose } from '../lib/power/homeCapacity';
 import {
   readHomeBatteryDevices,
   resolveCapacityControlEnabled,
   resolveDeviceManagedState,
 } from '../lib/device/deviceRoleReads';
 import type { HomeBatteryDevicesRead } from '../lib/ports/homeBatteryDevices';
-import type { CapacityScalarSettings } from '../packages/contracts/src/capacitySettings';
 import type {
   PriceOptimizationConfigMapRead, PriceOptimizationSetupRead,
 } from '../packages/contracts/src/priceOptimizationSettings';
@@ -115,15 +113,13 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
   protected abstract readonly smartTaskApi: AppSmartTaskApi;
   protected abstract readonly smartTaskPayloads: AppSmartTaskPayloads;
   protected abstract readonly runtime: AppRuntimeHandles;
-  /** Main's month-peak switch, held by `PelsApp` beside the scalars it installs. */
-  protected abstract capacityFollowMonthPeak: boolean;
   public readonly norwayCapacityChoice = new NorwayCapacityChoice(this.homey.settings, (monthKey) => (
     this.context.priceCoordinator ? this.context.priceCoordinator.getNorwayCapacityTariff(monthKey)
       : { state: 'unavailable', reason: 'startup' }
   ));
   public readonly norwayMonthlyCapacity = new NorwayMonthlyCapacityOwner({
     readTracker: () => this.context.powerTracker,
-    readScalars: () => this.getCapacityScalars(),
+    readScalars: () => this.context.capacity.scalars(),
     readTariff: (monthKey) => this.context.priceCoordinator
       ? this.context.priceCoordinator.getNorwayCapacityTariff(monthKey)
       : { state: 'unavailable', reason: 'startup' },
@@ -151,17 +147,8 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
     this.context.capacitySettingsStore.readHardCapConfiguration()
   );
 
-  public getCapacityScalars = (
-    purpose: 'configuration' | 'planning' | 'live' = 'configuration',
-  ): CapacityScalarSettings => {
-    const scalars = {
-      ...this.context.capacitySettings,
-      dryRun: this.context.capacityDryRun,
-      followMonthPeak: this.capacityFollowMonthPeak,
-    };
-    if (purpose === 'live') return this.norwayCapacityChoice.applyTo(scalars, Date.now());
-    return purpose === 'planning' ? this.norwayCapacityChoice.forPlanning(scalars, Date.now()) : scalars;
-  };
+  /** Main's scalars for the host's entry points, from Main's capacity owner. */
+  public getCapacityScalars = (purpose?: CapacityScalarPurpose) => this.context.capacity.scalars(purpose);
 
   public readPriceOptimizationSettings = (): PriceOptimizationConfigMapRead => {
     const coordinator = this.context.priceCoordinator;
@@ -207,18 +194,10 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
     return coordinator.suggestPriceSetup();
   };
 
-  /** Main's limits as live control holds them, read the one way Main reads them (`mainLimitReads.ts`). */
-  public readHeldPowerLimits = () => readMainHeldPowerLimits(this.context);
-
   public subscribeMeterMonthlyPeak = (listener: () => void) => this.meterMonthlyPeaks.subscribeMain(listener);
 
-  /** Main's month peak: its tracker against its selected meter's own peak. */
-  public getCurrentMonthCapacityPeak = (nowMs = Date.now()): CapacityMonthPeak => resolveCurrentMonthCapacityPeak(
-    this.context.powerTracker,
-    this.meterMonthlyPeaks.currentMain(),
-    this.getTimeZone(),
-    nowMs,
-  );
+  /** Main's month peak for the host's entry points, from Main's capacity owner. */
+  public getCurrentMonthCapacityPeak = (nowMs?: number) => this.context.capacity.monthPeak(nowMs);
 
   // The read answers `unavailable` when the service is not wired yet, because
   // that IS the boot window the member is for — the method itself exists from

@@ -415,7 +415,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     writeHomesConfig({ subHomes: [HOME_A, HOME_B] });
     rig.registry.reconcile();
     await drainPending();
-    const mainCapacityBefore = { ...rig.ctx.capacitySettings };
+    const mainCapacityBefore = rig.ctx.capacity.scalars();
 
     mockHomeyInstance.settings.set(`${CAPACITY_LIMIT_KW}:h_a`, 7);
     rig.registry.onHomeScopedSettingChanged(CAPACITY_LIMIT_KW, 'h_a');
@@ -424,7 +424,7 @@ describe('HomeRuntimeRegistry (per-home capacity bundles)', () => {
     expect(diagnosticsFor(rig.registry, 'h_a').capacityScalars.limitKw).toBe(7);
     // The sibling bundle and the MAIN home's in-memory snapshot are untouched.
     expect(diagnosticsFor(rig.registry, 'h_b').capacityScalars.limitKw).toBe(10);
-    expect(rig.ctx.capacitySettings).toEqual(mainCapacityBefore);
+    expect(rig.ctx.capacity.scalars()).toEqual(mainCapacityBefore);
     expect(rig.ctx.loadCapacitySettings).not.toHaveBeenCalled();
   });
 

@@ -18,6 +18,7 @@ import type {
 } from '../../packages/contracts/src/settingsUi/prices';
 import { createHomeyMock } from '../helpers/appContextTestHelpers';
 import { partialDouble } from '../helpers/partialDouble';
+import { createTestMainCapacity } from '../helpers/mainCapacityFixture';
 
 type Source = Parameters<typeof readInsightsConfiguration>[1];
 type Context = Parameters<typeof readInsightsConfiguration>[0];
@@ -33,7 +34,7 @@ function home() {
   const solarPanels = { present: true };
   const context: Context = {
     homey,
-    getCapacityScalars: () => scalars,
+    capacity: createTestMainCapacity(scalars),
     capacitySettingsStore: partialDouble<AppContext['capacitySettingsStore']>({
       hasAcceptedScalars: () => true,
       tariffStatus: () => ({ kind: 'none' }),
@@ -152,17 +153,16 @@ describe('Insights configuration for Main', () => {
   });
 
   it.each(['NL', 'FR', 'SE'])('names Main fuse in %s and accepts the effective grid ceiling alone', (country) => {
-    const { context, scalars, read } = home();
+    const { context, read } = home();
     const { settings } = context.homey;
-    let installed = scalars;
+    const { capacity } = context;
     const store = createCapacitySettingsStore(
-      settings, MAIN_HOME_ID, () => installed, new PeakHoursTariffPolicy(() => ({ kind: 'not_selected' })),
+      settings, MAIN_HOME_ID, () => capacity.scalars(), new PeakHoursTariffPolicy(() => ({ kind: 'not_selected' })),
     );
     context.capacitySettingsStore = store;
-    context.getCapacityScalars = () => installed;
     const reloader = createCapacitySettingsReloader({
       store, timers: new TimerRegistry(), timerKey: 'capacity', isStopped: () => false,
-      install: (block) => { installed = resolveInstalledCapacityScalars(block, installed); },
+      install: (block) => { capacity.install(resolveInstalledCapacityScalars(block, capacity.scalars())); },
       rebuildOnChange: false, rebuild: vi.fn(),
     });
     settings.set(CAPACITY_ENABLED, false);
@@ -179,7 +179,7 @@ describe('Insights configuration for Main', () => {
 
   it('selects limits for the daily budget alone', () => {
     const { scalars, context, read } = home();
-    scalars.capacityEnabled = false;
+    context.capacity.install({ ...scalars, capacityEnabled: false });
     context.dailyBudgetService = partialDouble<NonNullable<AppContext['dailyBudgetService']>>({
       isEnabled: () => true,
     });
@@ -199,9 +199,9 @@ describe('Insights configuration for Main', () => {
 
   it('uses the configured billing period and tariff across markets', () => {
     const { scalars, context, read } = home();
-    scalars.periodMinutes = 15;
+    context.capacity.install({ ...scalars, periodMinutes: 15 });
     expect(read('DE').groups.monthPeak.state).toBe('selected');
-    scalars.capacityEnabled = false;
+    context.capacity.install({ ...scalars, periodMinutes: 15, capacityEnabled: false });
     expect(read('BE').groups.monthPeak.state).toBe('hidden');
     context.capacitySettingsStore.tariffStatus = () => partialDouble<CapacityTariffStatus>({ kind: 'available' });
     expect(read('SE').groups.peakHours.state).toBe('optional');

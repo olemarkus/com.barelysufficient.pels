@@ -39,7 +39,7 @@ type InsightsSource = Pick<PelsHost,
 > & { readonly mainTracker: Pick<HomeTrackerPersistence, 'readMeterSetup'> };
 
 type InsightsContext = Pick<AppContext,
-  'homey' | 'getCapacityScalars' | 'capacitySettingsStore' | 'batteryControl' | 'deviceManager'
+  'homey' | 'capacity' | 'capacitySettingsStore' | 'batteryControl' | 'deviceManager'
   | 'homeMembership' | 'deviceReads' | 'resolveManagedState' | 'dailyBudgetService'
 >;
 
@@ -148,7 +148,7 @@ function capacityGroups(
   }
   // The installed ceiling includes Main fuse. Reading the store here would
   // accept settings outside the capacity reloader's write cycle.
-  const scalars = context.getCapacityScalars();
+  const scalars = context.capacity.scalars();
   const tariff = context.capacitySettingsStore.tariffStatus(scalars, Date.now());
   const limited = scalars.gridImportCeiling.kind === 'on' || scalars.capacityEnabled || enabled;
   return {

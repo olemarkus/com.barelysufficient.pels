@@ -7,5 +7,5 @@ import { buildDeviceActuator } from './buildDeviceActuator';
 export const createCarWake = (ctx: AppContext, source: CarWakeSource): CarWakeExecutor => {
   const actuator = buildDeviceActuator(ctx);
   if (!actuator) throw new Error('Device actuator must be initialized before car wake setup.');
-  return new CarWakeExecutor(source, actuator, () => ctx.capacityDryRun);
+  return new CarWakeExecutor(source, actuator, ctx.capacity.isSimulationOn);
 };
