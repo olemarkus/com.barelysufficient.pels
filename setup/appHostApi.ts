@@ -79,7 +79,7 @@ import type { AppSmartTaskPayloads } from './appSmartTaskPayloads';
 import type { SnapshotRefreshOptions } from '../lib/ports/snapshotRefresh';
 import type { AppRuntimeHandles } from './appRuntimeHandles';
 import { resolveCurrentMonthCapacityPeak, type CapacityMonthPeak } from '../lib/power/capacityPeak';
-import { resolveHeldPowerLimits, type HeldPowerLimitSettings } from '../lib/power/heldCapacityLimit';
+import { readMainHeldPowerLimits } from './homeRuntime/mainLimitReads';
 import {
   readHomeBatteryDevices,
   resolveCapacityControlEnabled,
@@ -207,12 +207,8 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
     return coordinator.suggestPriceSetup();
   };
 
-  /** Main's limits as live control holds them (`lib/power/heldCapacityLimit.ts`). */
-  public readHeldPowerLimits = (): HeldPowerLimitSettings => resolveHeldPowerLimits(
-    this.norwayCapacityChoice.applyTo(this.getCapacityScalars(), Date.now()),
-    this.getCurrentMonthCapacityPeak(),
-    this.context.capacitySettingsStore.tariffSchedule(this.getCapacityScalars()),
-  );
+  /** Main's limits as live control holds them, read the one way Main reads them (`mainLimitReads.ts`). */
+  public readHeldPowerLimits = () => readMainHeldPowerLimits(this.context);
 
   public subscribeMeterMonthlyPeak = (listener: () => void) => this.meterMonthlyPeaks.subscribeMain(listener);
 
