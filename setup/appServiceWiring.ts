@@ -2,8 +2,7 @@ import type { SmartTaskAppContext } from './appInit/runtimeUserObjectives';
 import type { ReadTaskBudgetExemptions } from '../lib/ports/taskBudgetExemption';
 import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import {
-  bindMainObservedTemperatureModeUpdates, type createObservedTemperatureModeUpdates,
-  bindCurrentPreparedModeTargets,
+  bindMainObservedTemperatureModeUpdates, type createObservedTemperatureModeUpdates, bindCurrentPreparedModeTargets,
 } from './appInit/createObservedTemperatureModeUpdates';
 import type { bindTemperatureSetpoints } from './appInit/temperatureSetpointsSeam';
 import type { ControlContestRecording } from '../lib/ports/controlContest';
@@ -71,8 +70,7 @@ import type { HeatingShadowCollector } from '../lib/diagnostics/heatingShadowCol
 import { installMainFreshnessEscalation, installMainMeterSilenceNotice } from './appMainFreshnessEscalation';
 import {
   ExternalOffHoldDetection, invalidateOwningHomeRebuildSuppression, syncOwningHomeLivePlanState,
-  syncExternalOffHoldForObservation,
-  observeOwningHomeDeviceEvidence, canDeviceChangeOwningHomeActionableLoad,
+  syncExternalOffHoldForObservation, observeOwningHomeDeviceEvidence, canDeviceChangeOwningHomeActionableLoad,
 } from './appObservedControlStateRuntime';
 export { createHomeRuntimeRegistryForApp };
 
@@ -440,8 +438,7 @@ export class AppServiceWiring {
       // factory for what each one licenses.
       () => this.deps.shutdown.isStopped(),
       () => this.isMainHomeWideFenced(),
-      () => this.deps.mainPowerSamplePipeline.preparedReconcileFence.isActive(),
-      this.deps.alertsTimeline,
+      () => this.deps.mainPowerSamplePipeline.preparedReconcileFence.isActive(), this.deps.alertsTimeline,
     );
     ctx.capacityGuard = runtime.guard;
     this.deps.handles.mainShortfallSideEffectGate = runtime.shortfallSideEffectGate;
