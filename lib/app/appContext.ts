@@ -28,7 +28,7 @@ import type { DeviceTransportPort } from '../device/deviceTransport';
 import type { BuiltInControlFlowConflicts } from '../device/builtInControlFlowConflicts';
 import type { PowerTrackerState } from '../power/tracker';
 import type { DailyBudgetService } from '../dailyBudget/dailyBudgetService';
-import type { DailyBudgetUiRead, DailyBudgetUpdateStateOptions } from '../dailyBudget/dailyBudgetTypes';
+import type { DailyBudgetUpdateStateOptions } from '../dailyBudget/dailyBudgetTypes';
 import type { DeferredObjectiveActivePlanRecorder } from '../objectives/deferredObjectives/activePlanRecorder';
 import type { DeferredObjectivePlanHistoryRecorder } from '../objectives/deferredObjectives/planHistory';
 import type { DeviceDiagnosticsService } from '../diagnostics/deviceDiagnosticsService';
@@ -200,7 +200,6 @@ export type AppContext = {
   evaluateHeadroomForDevice: (
     params: Parameters<PlanService['evaluateHeadroomForDevice']>[0],
   ) => HeadroomForDeviceDecision;
-  getDailyBudgetUiPayload: () => DailyBudgetUiRead;
   getLatestPlanSnapshotForUi: () => SettingsUiPlanSnapshot | null;
   getPowerCalibrationSnapshot: () => PowerCalibrationSnapshot;
   get powerTracker(): PowerTrackerState;
@@ -235,11 +234,6 @@ export type AppContext = {
    * narrower declared type is the point.
    */
   getFlowDeviceDescriptors(): Promise<DeviceDescriptorRead[]>;
-  /**
-   * The same descriptors, synchronously, for wiring that reads them off the
-   * committed snapshot rather than through the Flow-card lazy refresh.
-   */
-  getDeviceDescriptors(): DeviceDescriptorRead[];
   /**
    * Inventory metadata reads (`lib/device/deviceReads.ts`). Runtime observations
    * are read from Observer; configuration is read from `deviceConfiguration`.
