@@ -169,12 +169,14 @@ function buildSubHomeScope(
   // This home's meter-silence policy: shared by the composed plan-build gate
   // (via the scope), the pipeline's admitted-sample push, and the freshness
   // escalation's shed-pass protocol, which read it from the scope.
-  const meterSilenceMonitor = createHomeMeterSilenceMonitor(ctx, homeId, capacity, getDailyBudgetSnapshot);
+  const meterSilenceMonitor = createHomeMeterSilenceMonitor(
+    () => ctx.getStructuredLogger('power'), homeId, capacity, getDailyBudgetSnapshot,
+  );
   // Same lane the main home wires, with this area's own way of reaching its
   // plan service: a torn-down bundle drops the rebuild rather than driving a
   // service it no longer owns. The scheduled timer key is cleared either way,
   // so teardown leaves nothing behind in the shared registry.
-  const binaryCommandReachability = createHomeCommandReachability(ctx, homeId, (trigger) => {
+  const binaryCommandReachability = createHomeCommandReachability(ctx.timers, homeId, (trigger) => {
     if (!isTornDown()) void getServiceForSync()?.rebuildPlanFromCache(trigger);
   });
   return {
@@ -207,7 +209,7 @@ function buildSubHomeScope(
     },
     commandReachability: binaryCommandReachability,
     // Teardown fence: a post-teardown continuation cannot persist a suffixed key.
-    signals: createHomeSignalWriters(ctx, homeId, isTornDown),
+    signals: createHomeSignalWriters(() => ctx.getLastControlledStore(), ctx.planStatuses, homeId, isTornDown),
     // Capacity-only policy (`CAPACITY_ONLY_SCOPE_POLICY`): no price, surplus,
     // battery or smart-task inputs.
     ...CAPACITY_ONLY_SCOPE_POLICY,
@@ -460,7 +462,7 @@ export function createHomeCapacityBundle(
   startHomeCapacityBundle(planService, logger, runtime);
 
   const bundle = buildHomeCapacityBundleApi({
-    ctx, runtime, logger, timerKey,
+    timers: ctx.timers, planStatuses: ctx.planStatuses, runtime, logger, timerKey,
     planEngine, planService, scope,
     tracker, pipeline, planRebuildScheduler, planRebuildThrottle, capacityStore,
     membershipReadyEdge, ownershipGeneration,

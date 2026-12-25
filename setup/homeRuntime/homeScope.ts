@@ -263,7 +263,7 @@ export function buildMainHomeScope(
   );
   const readHomeDevices = () => requireHomeMembership(ctx).filterDevicesForHome(ctx.getDeviceSurfaces(), homeId);
   const batteryEvHold = createMainBatteryEvHold(ctx);
-  const binaryCommandReachability = createHomeCommandReachability(ctx, homeId, (trigger) => {
+  const binaryCommandReachability = createHomeCommandReachability(ctx.timers, homeId, (trigger) => {
     void requirePlanService(ctx).rebuildPlanFromCache(trigger);
   });
   return {
@@ -311,7 +311,9 @@ export function buildMainHomeScope(
     // `mainTracker` already does — so a rebuild continuation dispatched before
     // uninit could still publish a status and, worse, write the
     // last-controlled rows the next boot hydrates from.
-    signals: createHomeSignalWriters(ctx, homeId, () => shutdown.isStopped()),
+    signals: createHomeSignalWriters(
+      () => ctx.getLastControlledStore(), ctx.planStatuses, homeId, () => shutdown.isStopped(),
+    ),
     getPriceOptimizationEnabled: () => requirePriceCoordinator(ctx).getPriceOptimizationEnabled(),
     getCurrentHourPriceLevel: () => requirePriceCoordinator(ctx).getCurrentHourPriceLevel(),
     // Late-bound closure: the curtailment estimator is wired post-startup

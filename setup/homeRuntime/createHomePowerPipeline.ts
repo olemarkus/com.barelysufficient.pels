@@ -118,7 +118,7 @@ export function createHomePowerPipeline(
  * capacity state, the one its planner scope reads, and its daily budget.
  */
 export function createHomeMeterSilenceMonitor(
-  ctx: Pick<AppContext, 'getStructuredLogger'>,
+  structuredLog: MeterSilenceMonitorDeps['structuredLog'],
   homeId: HomeId,
   capacity: MeterSilenceMonitorDeps['capacity'],
   getDailyBudgetSnapshot: MeterSilenceMonitorDeps['getDailyBudgetSnapshot'],
@@ -127,7 +127,7 @@ export function createHomeMeterSilenceMonitor(
     homeId,
     capacity,
     nowMs: () => Date.now(),
-    structuredLog: () => ctx.getStructuredLogger('power'),
+    structuredLog,
     getDailyBudgetSnapshot,
   });
 }
@@ -136,5 +136,5 @@ export function createHomeMeterSilenceMonitor(
 export const createMainMeterSilenceMonitor = (
   ctx: Pick<AppContext, 'getStructuredLogger' | 'capacity' | 'dailyBudgetService'>,
 ): MeterSilenceMonitor => createHomeMeterSilenceMonitor(
-  ctx, MAIN_HOME_ID, ctx.capacity, () => readMainDailyBudgetSnapshot(ctx),
+  () => ctx.getStructuredLogger('power'), MAIN_HOME_ID, ctx.capacity, () => readMainDailyBudgetSnapshot(ctx),
 );

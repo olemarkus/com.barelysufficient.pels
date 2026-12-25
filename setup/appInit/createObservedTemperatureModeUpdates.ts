@@ -1,8 +1,7 @@
 import type { AppContext } from '../../lib/app/appContext';
 import { ObservedTemperatureModeUpdates } from '../../lib/home/observedTemperatureModeUpdates';
-import type { ResolveOperatingModeForDevice } from '../../lib/home/homeModeDeviceRead';
+import { resolveHomeIdForModeCatalogSeed, type ResolveOperatingModeForDevice } from '../../lib/home/homeModeDeviceRead';
 import type { HomeRuntimeRegistry } from '../homeRuntime/homeRuntimeRegistry';
-import { resolveHomeIdForModeCatalogSeed } from '../homeRuntime/homeOperatingMode';
 import { bindTemporaryTemperatureRead } from './temperatureSetpointsSeam';
 import type { AppServiceWiringDeps } from '../appServiceWiring';
 import type { MainHomeScope } from '../homeRuntime/homeScope';
@@ -25,9 +24,9 @@ export function createObservedTemperatureModeUpdates(
     (deviceId, value) => ctx.deviceManager!.resolveTemperatureTarget(deviceId, value),
     isDeviceLimited,
     (deviceId) => ctx.getShedLimitTemperaturesC(deviceId),
-    bindTemporaryTemperatureRead(ctx),
+    bindTemporaryTemperatureRead(ctx.homey.settings, () => ctx.getNow()),
     readPreparedTemperatureC,
-    (deviceId) => resolveHomeIdForModeCatalogSeed(ctx, deviceId),
+    (deviceId) => resolveHomeIdForModeCatalogSeed(ctx.homeMembership, deviceId),
   );
 }
 

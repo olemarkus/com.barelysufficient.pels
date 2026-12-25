@@ -352,7 +352,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     surplusPool: surplusPoolReachability,
     observedTemperatureModeUpdates: new ObservedTemperatureModeUpdates(
       homey.settings, () => ({ state: 'unavailable' }), () => false, vi.fn(), () => [], (_id, value) => value,
-      () => false, () => [], (id) => bindTemporaryTemperatureRead(context)(id), () => null,
+      () => false, () => [], (id) => bindTemporaryTemperatureRead(context.homey.settings, () => context.getNow())(id), () => null,
       () => null,
     ),
     startupBootstrap: undefined,

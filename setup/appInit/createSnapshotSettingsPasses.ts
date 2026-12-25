@@ -10,7 +10,7 @@
 import type { AppContext } from '../../lib/app/appContext';
 import { ModeDeviceTargetFill } from '../../lib/home/modeDeviceTargetFill';
 import { listModeTargetFillDevices } from '../appDeviceSupport';
-import { resolveHomeIdForModeCatalogSeed } from '../homeRuntime/homeOperatingMode';
+import { resolveHomeIdForModeCatalogSeed } from '../../lib/home/homeModeDeviceRead';
 import { createDefaultToPlanDeviceOptions } from '../../lib/planInput/projectPlanInputDevice';
 import { toPlanDevice } from './toPlanDevice';
 
@@ -29,6 +29,6 @@ export const createModeDeviceTargetFill = (ctx: AppContext): ModeDeviceTargetFil
       createDefaultToPlanDeviceOptions(),
     )),
   ),
-  (deviceId) => resolveHomeIdForModeCatalogSeed(ctx, deviceId),
+  (deviceId) => resolveHomeIdForModeCatalogSeed(ctx.homeMembership, deviceId),
   (event) => ctx.getStructuredLogger('devices').info(event),
 );
