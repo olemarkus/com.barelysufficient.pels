@@ -276,9 +276,8 @@ export class DeferredObjectiveActivePlanRecorder {
     // recovery against its retained verdict because pause has no public token.
     const previousEffective = previousEffectivePlanStatusOf(current);
     const sigDiff = compareObjectiveSignatures(current.objectiveSignature, signature);
-    const committed = this.backfillCommitmentIfMissing(current, sigDiff, nowMs);
-    const withTail = withDepartureTailOverlay(committed, diag);
-    const backfilled = this.storeOverlay(committed, withDiagnosticOverlay(withTail, diag));
+    const withTail = withDepartureTailOverlay(current, diag);
+    const overlaid = this.storeOverlay(current, withDiagnosticOverlay(withTail, diag));
     // End-of-hour settle gate: a replan revision settles at most once per clock
     // hour (at/after :58); a user objective edit bypasses it. The planner's
     // per-cycle admission is unaffected — only the persisted RECORD is
@@ -286,45 +285,12 @@ export class DeferredObjectiveActivePlanRecorder {
     // outcome. The hour's settle slot is consumed only when a revision is actually
     // written (`markReplanSettled` after a truthy write), so a no-op `:58` cycle
     // doesn't starve a real change later in the same `:58` window.
-    if (this.isReplanDueThisCycle(diag, backfilled, sigDiff, nowMs)
-      && this.maybeWriteReplanRevision(diag, signature, sigDiff, backfilled, nowMs, previousEffective)) {
+    if (this.isReplanDueThisCycle(diag, overlaid, sigDiff, nowMs)
+      && this.maybeWriteReplanRevision(diag, signature, sigDiff, overlaid, nowMs, previousEffective)) {
       this.markReplanSettled(deviceId, nowMs);
       return;
     }
-    publishSingletonOverlay(this.deps, this.plans[deviceId] ?? backfilled, previousEffective);
-  }
-
-  // Adopt the booked hours of pre-commitment plans (v2.7.3 and earlier)
-  // without publishing a new revision.
-  // Caller has already ensured `!current.pending` and `current.latest !== null`.
-  // Skipping when `latest.hours` is empty preserves the "no hours scheduled"
-  // shape rather than committing to an empty envelope. We do not race with
-  // `markPending` / `clearForDevice`: both run synchronously from flow card
-  // handlers, and any plan with `latest !== null` has already left the pending
-  // state — so by the time we reach this path the legacy record is stable
-  // enough to commit.
-  //
-  // We also gate the backfill on the persisted `objectiveSignature` matching
-  // the current diagnostic's resolved signature. When they differ (e.g. the
-  // user changed the target/enforcement before the upgrade was observed), the
-  // persisted `latest.hours` correspond to the OLD objective — committing to
-  // them would lock in stale hours for the new target. In that case we skip;
-  // `maybeWriteReplanRevision` will then detect the signature change and
-  // write a fresh revision with the correct commitment via the first-revision
-  // path.
-  private backfillCommitmentIfMissing(
-    current: DeferredObjectiveActivePlanV1,
-    sigDiff: ObjectiveSignatureDiff,
-    nowMs: number,
-  ): DeferredObjectiveActivePlanV1 {
-    if (current.commitment) return current;
-    if (sigDiff.changed) return current;
-    const latest = current.latest as DeferredObjectiveActivePlanRevisionV1;
-    if (latest.hours.length === 0) return current;
-    return this.storeOverlay(current, {
-      ...current,
-      commitment: { committedAtMs: nowMs, hours: latest.hours },
-    });
+    publishSingletonOverlay(this.deps, this.plans[deviceId] ?? overlaid, previousEffective);
   }
 
   private storeOverlay(
