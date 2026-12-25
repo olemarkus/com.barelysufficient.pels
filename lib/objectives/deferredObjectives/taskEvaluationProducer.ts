@@ -9,7 +9,7 @@ import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from
 
 import { resolveObjectiveProgress } from './diagnosticProgress';
 import type { CoordinatedDeferredObjective } from './priorityAllocation';
-import type { TaskEvaluationReaders } from './taskEvaluationCoordinator';
+import type { TaskEvaluationReaders } from './taskEvaluationInputs';
 
 type KnownProgress = Extract<AssessedTaskProgress, { reasonCode: null }>;
 

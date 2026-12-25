@@ -11,9 +11,10 @@ import {
   type JointDeviceGoal,
   type JointDeviceSlice,
 } from './jointDeviceAllocation';
-import { keepsHeating, type ContinuousHeating } from './continuousHeating';
+import { keepsHeating } from './continuousHeating';
 import { getActiveObjectiveSteps, normalizeObjectiveSteps } from './stepSelection';
 import type {
+  ContinuousHeating,
   DeferredObjectiveCommittedInterval,
   DeferredObjectiveHorizonInput,
   DeferredObjectiveHorizonPlan,

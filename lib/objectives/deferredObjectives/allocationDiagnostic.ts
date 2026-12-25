@@ -1,5 +1,5 @@
 import type { ObjectiveDeviceInput } from '../types';
-import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
+import type { TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import type { CoordinatedDeferredObjective, ScheduledDeferredObjective } from './priorityAllocation';
 import type { AssessedTaskProgress } from './taskCompletion';
 import { countDeferredObjectivePolicyHorizonBuckets, type DeferredObjectivePolicyHorizonInputs } from './policyHorizon';

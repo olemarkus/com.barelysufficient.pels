@@ -6,7 +6,7 @@ import type {
   DeferredObjectivePlanMetReason, DeferredObjectivePlanTerminalOutcome,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
-import type { DeferredObjectiveProgressResolution } from './diagnosticProgress';
+import type { DeferredObjectiveProgressResolution } from './types';
 import type { ObjectiveProgressDirection, ObjectiveProgressDirectionRead } from '../types';
 import { stallEvidenceCoversTarget } from '../stallEvidence';
 

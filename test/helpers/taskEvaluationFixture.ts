@@ -2,11 +2,10 @@ import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/t
 import type { DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { taskReaderDefaults } from './taskEvaluationDefaults';
-import {
-  buildDeferredObjectiveDiagnostics,
-  type TaskEvaluationSnapshot,
-  type TaskEvaluationReaders,
-} from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+import { buildDeferredObjectiveDiagnostics } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+import type {
+  TaskEvaluationSnapshot, TaskEvaluationReaders,
+} from '../../lib/objectives/deferredObjectives/taskEvaluationInputs';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { resolveObjectiveDeviceInputs, type ObjectiveDeviceInput, type ObjectiveDeviceSource } from '../../lib/objectives/types';

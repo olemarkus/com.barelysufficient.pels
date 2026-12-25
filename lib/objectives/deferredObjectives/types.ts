@@ -3,15 +3,44 @@ import type {
   DeferredObjectiveActivePlanFloorShortfallCause,
   DeferredObjectiveChargingContinuity, DeferredObjectivePartialPriceSchedule, DeferredObjectivePlanInterval,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-
-import type { ContinuousHeating } from './continuousHeating';
+import type { ObjectiveProgressDirection } from '../types';
 
 export type DeferredObjectiveEnforcement = 'soft' | 'hard';
+
+/**
+ * `off`: the goal is not room heating. A plan that has not started shows the stretch after its first booking.
+ * `continuousHeating.ts` owns the rule.
+ */
+export type ContinuousHeating = 'off' | 'not_started' | 'started';
 
 export type DeferredObjectiveKind =
   | 'ev_soc'
   | 'energy'
   | 'temperature';
+
+// `currentValue` is the reading in the task's own unit (% for an EV task, °C
+// for a temperature task, kWh delivered for an energy task); the diagnostic
+// places it in its kind's column. A resolved read always has one; an
+// unresolved read has one only when the axis still knows it (an energy task
+// paused on its session still knows what it has delivered).
+// `carLimitPercent` is set only on an EV task whose car's own charge limit sits
+// below the requested target: the task plans to that limit and is met there.
+export type DeferredObjectiveProgressResolution = {
+  remainingUnits: number;
+  progressDirection: ObjectiveProgressDirection;
+  currentValue: number;
+  carLimitPercent?: number;
+  reasonCode: null;
+} | {
+  remainingUnits: 0;
+  progressDirection: ObjectiveProgressDirection;
+  currentValue: number | null;
+  reasonCode:
+  | 'objective_invalid_session'
+  | 'objective_missing_temperature'
+  | 'objective_waiting_for_car'
+  | 'objective_progress_stale';
+};
 
 export type DeferredObjectiveHorizonStatus =
   | 'at_risk'
@@ -98,6 +127,20 @@ export type DeferredObjective = {
   allocationOrder?: 'latest';
   continuousHeating: ContinuousHeating;
 };
+
+export type DeferredObjectivePriorityReservation = {
+  deviceId: string;
+  // Stable claim identity used only to detect topology changes. Useful energy
+  // and trimmed interval bounds may drift while the same source bucket remains
+  // claimed, so neither belongs in the coordination signature.
+  topologyKey: string;
+  startsAtMs: number;
+  admissionPowerKw: number;
+  energySegments: Array<{ startMs: number; endMs: number; plannedKWh: number }>;
+} & (
+  | { admissionOnly?: never; plannedKWh: number; exemptFromBudget: boolean }
+  | { admissionOnly: true; plannedKWh: 0; exemptFromBudget?: never }
+);
 
 /**
  * One rung of a device's ladder, as the planner works with it.

@@ -3,11 +3,12 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { CoordinatedDeferredObjective, ContextualDeferredObjective } from './priorityAllocation';
 import type { FrozenReadInputs } from './frozenHorizonPlan';
-import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
+import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import { taskReplanRequested, type TaskAllocationMode } from './taskPlanningTurns';
+import type { DeferredObjectivePriorityReservation } from './types';
 import {
   resolveDeadlineAwarePolicyHorizonReason, resolveKnownPriceCoverageEnd,
-  type DeferredObjectivePolicyHorizonInputs, type DeferredObjectivePriorityReservation,
+  type DeferredObjectivePolicyHorizonInputs,
   type PriceHorizonEntry,
 } from './policyHorizon';
 

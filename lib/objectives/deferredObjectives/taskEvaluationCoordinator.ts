@@ -1,5 +1,5 @@
 import type { EvSmartTaskSettings } from '../../../packages/shared-domain/src/settings/evSmartTaskSettings';
-import type { TaskAllocationRoster, TaskAllocationRosterSnapshot } from './taskAllocationRoster';
+import type { TaskAllocationRoster } from './taskAllocationRoster';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
 import {
@@ -7,44 +7,30 @@ import {
 } from './taskEvaluationProducer';
 import { allocatedTaskPlan, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
-import type { TaskReservationReader } from './taskDeliveryState';
 import {
-  preserveOtherTaskBookings, resolveEnergyIdlePlanning, resolveTaskAllocationDiagnostic, type EnergyTaskIdleReader,
+  preserveOtherTaskBookings, resolveEnergyIdlePlanning, resolveTaskAllocationDiagnostic,
 } from './energyIdlePlanning';
-import type { ModePriorityOrder } from '../../../packages/shared-domain/src/settings/modePriorities';
 import type { PowerTrackerState } from '../../power/tracker';
-import type { ObjectiveProfiles } from '../profileLadder';
-import type { BudgetOverlay } from './taskBudgetOverlay';
 import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
-import type { DeliveredEnergyReader } from './energyDelivery';
 import { resolveHighestObjectiveAdmissionPowerKw } from './objectiveSteps';
-import type {
-  DeferredObjectivePriorityReservation, PriceHorizonEntry, TariffBackgroundForecast,
-} from './policyHorizon';
+import type { PriceHorizonEntry } from './policyHorizon';
+import type { DeferredObjectivePriorityReservation } from './types';
 import type { FrozenReadInputs } from './frozenHorizonPlan';
-import type {
-  DeferredObjectiveSettingsEntry,
-  DeferredObjectiveRoster,
-} from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
   withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw,
   buildPreparationOrdinaryLoad, buildPriorityReservations, resolvePreparationOrdinaryPower,
   withReservationTopology,
   orderDeferredObjectives, withChargingContinuity,
   type ContextualDeferredObjective, type CoordinatedDeferredObjective,
-  type OrderedDeferredObjective, type ChargingContinuityPreference, type ChargingContinuityAllowance,
+  type OrderedDeferredObjective,
 } from './priorityAllocation';
 import {
   buildObjectiveDeviceExclusionPredicate,
   OBJECTIVE_EXCLUSION_REASON_CODES,
   type ResolveObjectiveDeviceExclusion,
 } from './deviceExclusion';
-import {
-  type BuildPriceHorizon, type TaskPriceBasis,
-  type DeferredObjectiveStallClassificationReader,
-  type DeferredObjectiveDiagnostic,
-} from './diagnosticTypes';
+import type { DeferredObjectiveDiagnostic, TaskPriceBasis } from './diagnosticTypes';
 import {
   applySatisfiedTaskControl, buildBatteryLevelWaitDiagnostic, resolveBatteryLevelWaitReason,
   buildDiagnosticBase, buildWaitingForPlanDiagnostic,
@@ -54,13 +40,11 @@ import {
   buildDiagnosticWithPolicyHorizon, buildSatisfiedDiagnostic, buildSavedSatisfiedDiagnostic,
 } from './allocationDiagnostic';
 import { singletonAllocation, type RecordedDevicePlans } from './deviceCommitment';
-import {
-  collectDeviceGoals, evaluateGroupedTask, groupedDeviceClaims, type GroupedDeviceReport, type StampedPreparationGoal,
-} from './groupedTaskEvaluation';
-
-export type {
-  CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport, StampedPreparationGoal,
-} from './groupedTaskEvaluation';
+import { collectDeviceGoals, evaluateGroupedTask, groupedDeviceClaims } from './groupedTaskEvaluation';
+import type {
+  TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationSnapshot,
+} from './taskEvaluationInputs';
+import type { TaskEvaluationReport } from './taskEvaluationReport';
 import { resolveContinuousHeating } from './continuousHeating';
 import { CurrentPeriodNeedChecks } from './currentPeriodNeed';
 import {
@@ -76,11 +60,6 @@ import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
 
 export type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-export type TaskEvaluationReport = {
-  diagnostic: DeferredObjectiveDiagnostic;
-  grouped?: GroupedDeviceReport;
-};
-
 const shouldReplaceCommitment = (
   diagnostic: DeferredObjectiveDiagnostic, fresh: boolean, contextChanged: boolean, higherPriorityLoad: boolean,
 ): boolean => (
@@ -94,63 +73,6 @@ const holdsHigherPriorityLoad = (
   task: CoordinatedDeferredObjective,
   reservations: readonly DeferredObjectivePriorityReservation[],
 ): boolean => reservations.length > 0 || task.higherPriorityUnbookedPowerKw > 0;
-
-/** The shared facts used to order goals and validate their committed actions. */
-export type TaskAllocationSnapshot = {
-  operatingGeneration?: number;
-  nativePriceRevision?: string;
-  allocationRoster: TaskAllocationRosterSnapshot;
-  nowMs: number;
-  devices: ObjectiveDeviceInput[];
-  settings: DeferredObjectiveRoster;
-  preparationGoals?: ReadonlyMap<string, readonly StampedPreparationGoal[]>;
-  profiles: ObjectiveProfiles;
-  activePlans: RecordedDevicePlans;
-  // Configured limits and the active month-end override used by the policy
-  // horizon and reservation ledger.
-  powerLimits: ScheduledPowerLimits;
-};
-
-// What one evaluation cycle observed, shared by every task evaluated in it.
-export type TaskEvaluationSnapshot = TaskAllocationSnapshot & {
-  priceBasis: TaskPriceBasis;
-  timeZone: string;
-  budgetOverlays: readonly BudgetOverlay[];
-  tariffBackground?: TariffBackgroundForecast;
-  priceOptimizationEnabled: boolean;
-  // Whether the home has solar production; see `DeferredObjectivePolicyHorizonInputs`.
-  hasSolarProduction: boolean;
-};
-
-// The readers an evaluation consults, supplied once by the lane that owns them.
-export type TaskEvaluationReaders = {
-  prefersContinuousCharging: (deviceId: string) => ChargingContinuityPreference;
-  getPlanPriceCostDisplay: () => ChargingContinuityAllowance['costDisplay'];
-  // Price-layer source for the allocation horizon (price + grid). The snapshot's
-  // daily budget is only the optional budget overlay.
-  buildPriceHorizon: BuildPriceHorizon;
-  // Current mode-catalog priority producer. The batch allocator projects its
-  // complete visible-plus-grace roster to unique relative ranks on every read.
-  getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder;
-  // Idle-classifier reader. A task whose device is parked at its target holds
-  // no timed task booking; the device returns to ordinary control, where its
-  // maximum known step is reserved for lower-priority tasks. Every allocation
-  // path passes the reader so lifecycle, decoration and preview agree on that
-  // transition. Reporting projects the resolved completion separately.
-  getStallClassification: DeferredObjectiveStallClassificationReader;
-  // History has observed this exact obligation, whether or not prices permitted allocation.
-  hasObservedTask: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => boolean;
-  // The goal has claimed a period, so its heating has started (`continuousHeating.ts`).
-  hasClaimedPeriod: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => boolean;
-  // Durable device-exclusion resolver (this leafward subsystem reads neither
-  // home membership nor the managed-device map itself). A non-null answer
-  // short-circuits the diagnostic to `unknown` with that exclusion's dedicated
-  // code (see `deviceExclusion.ts`); answering `null` everywhere changes nothing.
-  resolveDeviceExclusion: ResolveObjectiveDeviceExclusion;
-  getDeliveredEnergyKWh: DeliveredEnergyReader;
-  isReservationSuppressed: TaskReservationReader;
-  getEnergyIdleState: EnergyTaskIdleReader;
-};
 
 /** The home owns these observations and cached period answers independently of its readers. */
 export type TaskEvaluationState = Readonly<{

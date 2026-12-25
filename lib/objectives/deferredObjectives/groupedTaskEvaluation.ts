@@ -1,6 +1,4 @@
-import type {
-  DeferredObjectivePreparationOrigin, DeferredObjectiveRoster,
-} from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { isRoomHeatingGoal, resolveContinuousHeating } from './continuousHeating';
 import { resolveObjectiveProfileSubject } from '../profileLadder';
 import type { ObjectiveDeviceInput } from '../types';
@@ -17,12 +15,14 @@ import {
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
 import type {
-  TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationReport, TaskEvaluationSnapshot,
-} from './taskEvaluationCoordinator';
+  StampedPreparationGoal, TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationSnapshot,
+} from './taskEvaluationInputs';
+import type {
+  CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport, TaskEvaluationReport,
+} from './taskEvaluationReport';
 import { buildPolicyHorizonInputs } from './taskPricePlanning';
-import {
-  resolvePriceHorizonAvailableUpToMs, type DeferredObjectivePriorityReservation,
-} from './policyHorizon';
+import { resolvePriceHorizonAvailableUpToMs } from './policyHorizon';
+import type { DeferredObjectivePriorityReservation } from './types';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
 import { captureTaskProgress, taskPermissionsForObjective, type TaskProgressReaders } from './taskEvaluationProducer';
@@ -30,37 +30,8 @@ import {
   buildDiagnosticBase, buildKnownEnergyFields, buildWaitingForPlanDiagnostic, resolveProgressEnergy,
   withUnavailableTrajectory, ZERO_ENERGY_RESOLUTION,
 } from './diagnosticFields';
-import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
-import {
-  planGroupedDeviceGoals, type GroupedDevicePlan, type GroupedPlanningGoal,
-} from './groupedDevicePlanning';
-import { projectDeviceGoals } from './groupedGoalProjection';
-import type { JointGoalResult } from './jointDeviceAllocation';
-
-export type StampedPreparationGoal = StoredObjectiveEntry & {
-  goalIdentity: GoalIdentity;
-  preparation: DeferredObjectivePreparationOrigin;
-};
-
-export type CurrentDeviceAction = DeviceAction & Required<Pick<DeviceAction, 'target' | 'permissions'>> & {
-  witness?: GoalIdentity;
-};
-
-export type GroupedGoalReport = {
-  objective: StoredObjectiveEntry;
-  diagnostic: DeferredObjectiveDiagnostic;
-  projection?: JointGoalResult & { historyRunId?: string };
-};
-
-export type GroupedDeviceReport = {
-  kind: 'fresh' | 'frozen' | 'waiting';
-  allocation?: DeviceAllocation;
-  currentAction?: CurrentDeviceAction;
-  goals: readonly GroupedGoalReport[];
-  reason?: Extract<GroupedDevicePlan, { kind: 'unsupported' }>['reason']
-    | 'mixed_goal_kinds' | 'unavailable' | 'awaiting_plan' | 'unidentified_goal';
-  replan?: true;
-};
+import { planGroupedDeviceGoals } from './groupedDevicePlanning';
+import { projectDeviceGoals, type ReadyGoal } from './groupedGoalProjection';
 
 type Lane = 'fresh' | 'serve' | 'preview' | 'preview_frozen';
 const byIdentity = (a: StoredObjectiveEntry, b: StoredObjectiveEntry): number => {
@@ -132,12 +103,6 @@ export function collectDeviceGoals(
   }
   return { roster: { objectivesByDeviceId: Object.fromEntries(entries) }, groups };
 }
-
-export type ReadyGoal = GroupedPlanningGoal & {
-  historyRunId?: string;
-  base: DeferredObjectiveDiagnostic;
-  progress: Extract<AssessedTaskProgress, { reasonCode: null }>;
-};
 
 type ReadyGoalEvidence = Pick<ReadyGoal, 'progress' | 'profileEnergy'> & {
   task: Pick<ReadyGoal['task'], 'rescuePermissions'> & {

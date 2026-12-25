@@ -1,11 +1,13 @@
 import type { TaskAllocationRevisionContext } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { sameTaskAllocationContext } from './taskCapacityContext';
 import type { ContextualDeferredObjective } from './priorityAllocation';
-import type { TaskEvaluationReport, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
+import type { TaskEvaluationSnapshot } from './taskEvaluationInputs';
+import type { TaskEvaluationReport } from './taskEvaluationReport';
 import { resolveDeadlineBoundFrozenReadInputs } from './frozenDiagnostic';
 import type { FrozenReadInputs } from './frozenHorizonPlan';
 import type { TaskEvaluation } from './taskEvaluation';
-import { isObjectiveProgressSatisfied, type DeferredObjectiveProgressResolution } from './diagnosticProgress';
+import { isObjectiveProgressSatisfied } from './diagnosticProgress';
+import type { DeferredObjectiveProgressResolution } from './types';
 import { isPastHourSettleMark, SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
 import {
   bookedHeatingPowerKw, isMaterialHeatingPowerChange, resolveTaskHeatingPowerKw,

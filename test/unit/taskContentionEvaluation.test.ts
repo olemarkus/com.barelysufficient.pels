@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolveHigherPriorityContentionEvaluation } from '../../lib/objectives/deferredObjectives/contentionOverlay';
 import { reportHigherPriorityContention } from '../../lib/objectives/deferredObjectives/contentionReporting';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
-import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives/types';
+import type {
+  DeferredObjectiveHorizonPlan, DeferredObjectivePriorityReservation,
+} from '../../lib/objectives/deferredObjectives/types';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
-import type { DeferredObjectivePriorityReservation } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { partialDouble } from '../helpers/partialDouble';
 
 const evaluation = (
