@@ -65,23 +65,26 @@ const openTarget = (homeyId: string | null): string => (
   homeyId ? `${LAUNCHER}?open=${encodeURIComponent(homeyId)}` : LAUNCHER
 );
 
-// Opens the web app on the Homey that sent the message. `openWindow` is the
-// call browsers allow from a notification click, and it lands on the right
-// Homey whatever is open. Bringing an open window forward comes second: it
-// can show another Homey, and a browser may come forward without switching to
-// it. It is still better than nothing when the browser refuses a new window.
-const openOrFocus = async (homeyId: string | null): Promise<void> => {
-  try {
-    await worker.clients.openWindow(openTarget(homeyId));
-  } catch {
-    const windows = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    await windows.find((client) => client.url.startsWith(LAUNCHER))?.focus();
-  }
+// Does this window show that Homey? A build's address names its Homey in the
+// fragment (`v<version>/#homey=<id>`).
+const showsHomey = (url: string, homeyId: string): boolean => (
+  url.startsWith(LAUNCHER) && new URLSearchParams(new URL(url).hash.slice(1)).get('homey') === homeyId
+);
+
+// The standard notification click: a window already showing the Homey that
+// sent the message is brought forward, and otherwise the web app opens on that
+// Homey. A window on another Homey is not where the message leads, so it is
+// left alone. The search includes windows this worker does not control.
+const focusOrOpen = async (homeyId: string | null): Promise<void> => {
+  const windows = homeyId ? await worker.clients.matchAll({ type: 'window', includeUncontrolled: true }) : [];
+  const open = windows.find((client) => homeyId !== null && showsHomey(client.url, homeyId));
+  if (open) await open.focus();
+  else await worker.clients.openWindow(openTarget(homeyId));
 };
 
 worker.addEventListener('notificationclick', (event: NotificationEvent) => {
   event.notification.close();
   const data = event.notification.data as { homeyId?: unknown } | null;
   const homeyId = typeof data?.homeyId === 'string' && HOMEY_ID_PATTERN.test(data.homeyId) ? data.homeyId : null;
-  event.waitUntil(openOrFocus(homeyId));
+  event.waitUntil(focusOrOpen(homeyId));
 });

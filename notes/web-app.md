@@ -195,11 +195,10 @@ sent by the PELS app on each Homey, with no server in between.
   imminent. PELS has no managed devices left to limit.` The title is the short
   half because a collapsed phone notification cuts it early. English, like the
   timeline notices. Tag and Topic per home, TTL one hour, `Urgency: high`.
-  Tapping it opens `/app/?open=<homeyId>` in a new window (`openWindow`, the
-  call browsers allow from a notification click). Bringing an open web app
-  window forward is only the fallback for a refused window: it can show
-  another Homey, and a browser can come forward on whichever tab it last
-  showed.
+  Tapping it brings forward a window already showing that Homey, and
+  otherwise opens `/app/?open=<homeyId>`: the standard notification click. A
+  window on another Homey is left alone. Whether the tap lands in an
+  installed web app or a browser tab is the browser's doing.
 - **Keys.** A browser holds one subscription per installed web app, tied to
   one sender (VAPID) key, while the web app talks to several Homeys. So the
   browser makes the P-256 key pair (WebCrypto) and hands it, with the
