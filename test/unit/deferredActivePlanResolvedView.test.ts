@@ -50,7 +50,8 @@ describe('toResolvedActivePlan', () => {
   it('publishes the accepted status without recorder or allocator state on any revision', () => {
     const revision = {
       revision: 1, revisedAtMs: 0, computedFromPricesUpTo: null, reason: 'flow_card' as const,
-      hours: [], energyNeededKWh: 1, planStatus: 'on_track' as const, allocationContextSignature: 'private',
+      hours: [], energyNeededKWh: 1, planStatus: 'on_track' as const,
+      allocationContext: { kind: 'reviewed' as const, capacity: null },
     };
     const plan = buildRaw({
       latest: revision, original: revision, history: [revision],
@@ -61,7 +62,7 @@ describe('toResolvedActivePlan', () => {
     expect(view).not.toHaveProperty('pricePausePreviousStatus');
     expect(view).not.toHaveProperty('liveCompletion');
     expect(JSON.stringify(view)).not.toContain('allocationContext');
-    expect(plan.latest?.allocationContextSignature).toBe('private');
+    expect(plan.latest?.allocationContext).toEqual({ kind: 'reviewed', capacity: null });
   });
 
   it('defaults a historical revision without direction to heating', () => {

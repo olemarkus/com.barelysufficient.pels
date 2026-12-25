@@ -122,18 +122,17 @@ describe('activePlanStore', () => {
     expect(JSON.parse(row.plan_json)).toEqual({ version: 2, plan: plans.plansByDeviceId.heater });
   });
 
-  it('restores legacy context authority without changing committed spans or power', () => {
+  it('loads a revision saved with a string context signature without a context, so it waits for its replan', () => {
     const { db, store } = open();
     const recorded = bookedPlans().plansByDeviceId.heater!;
     const startMs = HOUR_MS + 300_000;
     const endMs = HOUR_MS * 1.25;
     const goal = 'temperature obligation';
-    const context = allocationContextFixture(goal);
     const signature = JSON.stringify([JSON.stringify([['device', 1, goal]]), []]);
     const hours = [{ startsAtMs: startMs, endsAtMs: endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 3 }];
     const reservationSegments = [{ startMs, endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 3, sourceBucketId: 'quarter' }];
     const latest = { ...recorded.latest!, allocationContextSignature: signature, hours, reservationSegments };
-    const archived = { ...latest, revision: 1, allocationContext: { kind: 'revision' } };
+    const archived = { ...latest, revision: 1, allocationContextSignature: '' };
     const plan = {
       ...recorded, latest, original: archived, history: [archived], commitment: { committedAtMs: HOUR_MS, hours },
     };
@@ -147,18 +146,16 @@ describe('activePlanStore', () => {
     const loaded = store.read()!;
     const restored = loaded.plansByDeviceId.heater!;
     const rung = { id: 'high', admissionPowerKw: 3, usefulPowerKw: 3 };
-    expect(resolveDeviceCommitment(restored, [goal], context, [rung]).kind).toBe('accepted');
-    expect(restored.latest).toMatchObject({ allocationContext: context, hours, reservationSegments });
-    expect(restored.latest).not.toHaveProperty('allocationContextSignature');
+    expect(restored.authority).toBeUndefined();
+    expect(resolveDeviceCommitment(restored, [goal], allocationContextFixture(goal), [rung]).kind).toBe('waiting');
     expect(restored.commitment?.hours).toEqual(hours);
-    for (const prior of [restored.original, restored.history?.[0]]) {
-      expect(prior).toMatchObject({ hours, reservationSegments });
-      expect(prior).not.toHaveProperty('allocationContext');
-      expect(prior).not.toHaveProperty('allocationContextSignature');
+    for (const revision of [restored.latest, restored.original, restored.history?.[0]]) {
+      expect(revision).toMatchObject({ hours, reservationSegments });
+      expect(revision).not.toHaveProperty('allocationContext');
+      expect(revision).not.toHaveProperty('allocationContextSignature');
     }
     store.write(loaded);
-    expect(createActivePlanStore(db).read()?.plansByDeviceId.heater?.authority?.actions)
-      .toEqual(authority.actions);
+    expect(createActivePlanStore(db).read()?.plansByDeviceId.heater).toEqual(restored);
   });
 
   it('quarantines a row without interval ends, a bare unversioned plan, and a future version', () => {
