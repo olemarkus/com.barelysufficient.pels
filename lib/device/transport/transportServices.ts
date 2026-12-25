@@ -1,7 +1,7 @@
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { CAR_CHARGE_LIMIT_CAPABILITY_ID, isCarChargeLimitPercent } from '../carChargeLimit';
 import { isIgnoredOwnStepEcho } from './nativeSteppedRealtime';
-import { withAcceptedCapabilityReport } from './deviceReadContract';
+import { isWithheldCapabilityReport, withAcceptedCapabilityReport } from './deviceReadContract';
 import { THERMOSTAT_MODE_CAPABILITY_ID } from './thermostatModeRealtime';
 import type { OwnCapabilityWrite } from './ownCapabilityWrites';
 import { isEvObserved } from '../../../packages/shared-domain/src/evObservedState';
@@ -185,6 +185,8 @@ export class RealtimeIngestService {
     if (device.selectedBinarySwitch?.id === capabilityId) {
       return this.handleSelectedSwitchReport(device, capabilityId, value);
     }
+    // A value the device's read contract rejects is no reading: the last accepted one stays.
+    if (isWithheldCapabilityReport(device, capabilityId, value)) return true;
     if (isIgnoredOwnStepEcho(capabilityId, echo)) return false;
     const accepted = withAcceptedCapabilityReport(device, capabilityId, value, Date.now());
     this.reader.snapshotStore.updateAcceptedRawDevice(accepted);
