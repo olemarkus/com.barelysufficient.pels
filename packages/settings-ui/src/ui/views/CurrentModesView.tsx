@@ -33,19 +33,23 @@ const ModeOption = ({ mode }: { mode: string }) => {
 
 const ModeSelect = (props: {
   row: CurrentModeRow;
+  showHomeName: boolean;
   onChange: (homeId: string, mode: string) => void;
 }) => {
-  const { row, onChange } = props;
+  const { row, showHomeName, onChange } = props;
   const ref = useRef<MaterialSelectElement>(null);
   useLayoutEffect(() => {
     if (ref.current) ref.current.value = row.mode;
   }, [row.mode, row.modes]);
   return (
     <div class="settings-current-mode__row">
-      <span class="field__label settings-current-mode__home-name">{row.homeName}</span>
+      {showHomeName && (
+        <span class="field__label settings-current-mode__home-name">{row.homeName}</span>
+      )}
       <MdFilledSelect
         id={row.homeId === MAIN_HOME_ID ? 'active-mode-select' : undefined}
         ref={ref}
+        aria-label={`Current mode for ${row.homeName}`}
         disabled={row.unavailable}
         value={row.mode}
         onChange={(event: Event) => {
@@ -60,31 +64,37 @@ const ModeSelect = (props: {
   );
 };
 
+/**
+ * The mode PELS uses now for the home the Modes page shows. With meter areas
+ * the page's home picker already names that home, so the card does not repeat
+ * it; with one home the card names it. Until the shown home's row is read the
+ * card renders nothing rather than another home's mode.
+ */
 const CurrentModesView = (props: {
-  rows: readonly CurrentModeRow[];
+  row: CurrentModeRow | null;
+  showHomeName: boolean;
   onChange: (homeId: string, mode: string) => void;
-}) => {
-  const plural = props.rows.length > 1;
-  return (
-    <section class="settings-form-card settings-current-mode">
-      <h3
-        class="field__label pels-text-settings-label settings-current-mode__heading"
-        id="settings-active-mode-summary"
-      >
-        {plural ? 'Current modes' : 'Current mode'}
-      </h3>
-      <div class="settings-current-mode__rows">
-        {props.rows.map((row) => (
-          <ModeSelect key={row.homeId} row={row} onChange={props.onChange} />
-        ))}
-      </div>
-      <small class="field__hint settings-current-mode__hint">
-        {plural ? 'PELS uses these modes now.' : 'PELS uses this mode now.'}
-        {' '}Edit mode below changes a mode without switching to it.
-      </small>
-    </section>
-  );
-};
+}) => (props.row === null ? null : (
+  <section class="settings-form-card settings-current-mode">
+    <h3
+      class="field__label pels-text-settings-label settings-current-mode__heading"
+      id="settings-active-mode-summary"
+    >
+      Current mode
+    </h3>
+    <div class="settings-current-mode__rows">
+      <ModeSelect
+        key={props.row.homeId}
+        row={props.row}
+        showHomeName={props.showHomeName}
+        onChange={props.onChange}
+      />
+    </div>
+    <small class="field__hint settings-current-mode__hint">
+      PELS uses this mode now. Edit mode below changes a mode without switching to it.
+    </small>
+  </section>
+));
 
 export const renderCurrentModesView = (
   surface: HTMLElement,

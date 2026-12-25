@@ -58,7 +58,8 @@ import {
  * every new sub-page adds a case here, every new push adds a handler there.
  */
 
-// Every Settings sub-page lights the Settings tab.
+// Every Settings sub-page lights the Settings tab, except Activity, which
+// lights the tab of the page that opened it (`setActiveTabIndicator`).
 const REDESIGN_SETTINGS_SECTIONS = new Set<string>(SETTINGS_SUB_PANELS);
 
 const DEVICE_DEPENDENT_TABS = new Set([
@@ -208,10 +209,18 @@ const discardBudgetAdjustOnLeave = (nextTabId: string) => {
 // shell-nav even though the visible panel is `#deadline-plan-panel` (a sibling
 // of `#deadlines-panel`). Calling the full `showTab('deadlines')` here would
 // hide the deadline-plan panel.
+// The top-level tab a route belongs to.
+const topLevelTabFor = (routeId: string): string => {
+  if (REDESIGN_SETTINGS_SECTIONS.has(routeId) || routeId === 'budget-adjust') return 'settings';
+  if (routeId === DEADLINES_HISTORY_PANEL) return 'deadlines';
+  if (routeId === 'budget-weather') return 'budget';
+  return routeId;
+};
+
 export const setActiveTabIndicator = (tabId: string): void => {
-  let activeTopLevelTab = tabId;
-  if (REDESIGN_SETTINGS_SECTIONS.has(tabId)) activeTopLevelTab = 'settings';
-  if (tabId === DEADLINES_HISTORY_PANEL) activeTopLevelTab = 'deadlines';
+  // Activity is shared by the Overview and the Devices page, so it lights the
+  // tab of the page its back arrow returns to.
+  const activeTopLevelTab = topLevelTabFor(tabId === 'activity' ? activityOrigin() : tabId);
   for (const tab of tabs) {
     const isActive = tab.dataset.tab === activeTopLevelTab;
     tab.classList.toggle('active', isActive);
@@ -330,11 +339,24 @@ export const navigateBackTo = (parentId: string) => {
   showTab(parentId);
 };
 
-// A shared page can be opened from different parents. A direct link still has
-// a defined back destination when there is no in-app history entry.
-export const navigateBackToShellOrigin = (fallback: string): void => {
+// A shared page can be opened from different parents: the page this history
+// entry was opened from. A direct link has no in-app origin, so the caller
+// names the page it falls back to.
+const shellOrigin = (fallback: string): string => {
   const origin = readShellHistoryState()?.pelsFrom;
-  navigateBackTo(origin && isShellPanel(origin) ? origin : fallback);
+  return origin && isShellPanel(origin) ? origin : fallback;
+};
+
+export const navigateBackToShellOrigin = (fallback: string): void => {
+  navigateBackTo(shellOrigin(fallback));
+};
+
+// Activity opens from the Overview and from device detail; a direct link
+// returns to the Overview. Its back arrow and its lit tab both read this.
+const activityOrigin = (): string => shellOrigin('overview');
+
+export const navigateBackFromActivity = (): void => {
+  navigateBackTo(activityOrigin());
 };
 
 // The panel the page opens on: the one its URL names, else the Overview.

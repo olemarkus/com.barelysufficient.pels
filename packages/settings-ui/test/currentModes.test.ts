@@ -42,6 +42,21 @@ const loadView = async (settings: Record<string, unknown>, homes: unknown) => {
 
 const hubChip = (): HTMLElement => document.getElementById('settings-nav-chip-modes') as HTMLElement;
 
+type SelectElement = HTMLElement & { value: string };
+const shownRows = (): HTMLElement[] => Array.from(
+  document.querySelectorAll<HTMLElement>('.settings-current-mode__row'),
+);
+const shownSelect = (): SelectElement => (
+  document.querySelector('.settings-current-mode__row md-filled-select') as SelectElement
+);
+// The Modes page's home picker: the card follows the same selection.
+const showHome = async (homeId: string): Promise<void> => {
+  const { selectHomeScope } = await import('../src/ui/homeScope.ts');
+  const { refreshCurrentModes } = await import('../src/ui/currentModes.ts');
+  selectHomeScope(homeId);
+  await refreshCurrentModes();
+};
+
 describe('current modes on the Modes page', () => {
   beforeEach(() => {
     vi.resetModules();
@@ -62,6 +77,8 @@ describe('current modes on the Modes page', () => {
     });
 
     expect(document.querySelector('#settings-active-mode-summary')?.textContent).toBe('Current mode');
+    // No home picker: the card names the home it shows.
+    expect(document.querySelector('.settings-current-mode__home-name')?.textContent).toBe('Main home');
     const select = document.querySelector('#active-mode-select') as HTMLElement & { value: string };
     expect(select.value).toBe('Home');
     // One home: the Settings hub's Modes row names its active mode.
@@ -76,7 +93,7 @@ describe('current modes on the Modes page', () => {
     });
   });
 
-  it('renders one independently backed selector for Main and every active meter area', async () => {
+  it('shows the picked home\'s independently backed selector and keeps the chip on every home', async () => {
     const homey = await loadView({
       operating_mode: 'Home',
       capacity_priorities: { Home: {}, Away: {} },
@@ -90,20 +107,32 @@ describe('current modes on the Modes page', () => {
       [`mode_device_targets:${AREA_B}`]: { Eco: {} },
       [`mode_catalog_initialized:${AREA_B}`]: true,
     }, homesPayload);
+    const { initCurrentModes } = await import('../src/ui/currentModes.ts');
+    const { selectHomeScope } = await import('../src/ui/homeScope.ts');
+    initCurrentModes();
 
-    expect(document.querySelector('#settings-active-mode-summary')?.textContent).toBe('Current modes');
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-current-mode__row'));
-    expect(rows.map((row) => row.querySelector('.settings-current-mode__home-name')?.textContent))
-      .toEqual(['Main home', 'Basement apartment with a long name', 'Annex']);
-    expect(rows.map((row) => (
-      row.querySelector('md-filled-select') as HTMLElement & { value: string }
-    ).value)).toEqual(['Home', 'Sleep', 'Eco']);
+    // The page's home picker names the home, so the card shows one selector
+    // and no home label.
+    expect(document.querySelector('#settings-active-mode-summary')?.textContent).toBe('Current mode');
+    expect(document.querySelector('.settings-current-mode__hint')?.textContent)
+      .toContain('PELS uses this mode now.');
+    expect(shownRows()).toHaveLength(1);
+    expect(document.querySelector('.settings-current-mode__home-name')).toBeNull();
+    expect((document.querySelector('#active-mode-select') as SelectElement).value).toBe('Home');
     // Homes on different modes have no single answer, so the hub row has no chip.
     expect(hubChip().hidden).toBe(true);
 
-    const areaSelect = rows[1].querySelector('md-filled-select') as HTMLElement & { value: string };
-    areaSelect.value = 'Guests';
-    areaSelect.dispatchEvent(new Event('change'));
+    // Picking a home repaints the card from the rows already read.
+    selectHomeScope(AREA_A);
+    expect(shownRows()).toHaveLength(1);
+    expect(document.querySelector('#active-mode-select')).toBeNull();
+    expect(shownSelect().value).toBe('Sleep');
+    expect(shownSelect().getAttribute('aria-label'))
+      .toBe('Current mode for Basement apartment with a long name');
+    expect(hubChip().hidden).toBe(true);
+
+    shownSelect().value = 'Guests';
+    shownSelect().dispatchEvent(new Event('change'));
     await vi.waitFor(() => {
       expect(homey.set).toHaveBeenCalledWith(
         `operating_mode:${AREA_A}`,
@@ -111,8 +140,10 @@ describe('current modes on the Modes page', () => {
         expect.any(Function),
       );
     });
-    expect((document.querySelector('#active-mode-select') as HTMLElement & { value: string }).value)
-      .toBe('Home');
+    expect(homey.set).not.toHaveBeenCalledWith('operating_mode', expect.anything(), expect.any(Function));
+
+    selectHomeScope(AREA_B);
+    expect(shownSelect().value).toBe('Eco');
   });
 
   it('shows the default Home mode while a new meter-area catalog is still unwritten', async () => {
@@ -122,12 +153,11 @@ describe('current modes on the Modes page', () => {
       mode_device_targets: { Home: {} },
     }, homesPayload);
 
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-current-mode__row'));
-    expect(rows).toHaveLength(3);
-    expect(rows.slice(1).map((row) => (
-      row.querySelector('md-filled-select') as HTMLElement & { value: string }
-    ).value)).toEqual(['Home', 'Home']);
-    expect(document.body.textContent).not.toContain('Modes couldn’t be loaded.');
+    for (const homeId of [AREA_A, AREA_B]) {
+      await showHome(homeId);
+      expect(shownSelect().value).toBe('Home');
+      expect(document.body.textContent).not.toContain('Modes couldn’t be loaded.');
+    }
     // Every home on the same mode is one answer.
     expect(hubChip().hidden).toBe(false);
     expect(hubChip().textContent).toBe('Home');
@@ -153,11 +183,11 @@ describe('current modes on the Modes page', () => {
     await refreshHomeScope();
     await refreshCurrentModes();
 
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-current-mode__row'));
-    expect(rows.slice(1).map((row) => (
-      row.querySelector('md-filled-select') as HTMLElement & { value: string }
-    ).value)).toEqual(['Home', 'Home']);
-    expect(document.body.textContent).not.toContain('Modes couldn’t be loaded.');
+    for (const homeId of [AREA_A, AREA_B]) {
+      await showHome(homeId);
+      expect(shownSelect().value).toBe('Home');
+      expect(document.body.textContent).not.toContain('Modes couldn’t be loaded.');
+    }
   });
 
   it('reports an incomplete meter-area catalog as a load failure', async () => {
@@ -169,8 +199,8 @@ describe('current modes on the Modes page', () => {
       [`capacity_priorities:${AREA_A}`]: { Home: {} },
     }, homesPayload);
 
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-current-mode__row'));
-    expect(rows[1].textContent).toContain('Modes couldn’t be loaded.');
+    await showHome(AREA_A);
+    expect(shownRows()[0].textContent).toContain('Modes couldn’t be loaded.');
   });
 
   it('keeps a fully written meter-area catalog unavailable until its marker lands', async () => {
@@ -183,8 +213,8 @@ describe('current modes on the Modes page', () => {
       [`mode_device_targets:${AREA_A}`]: { Home: {}, Away: {} },
     }, homesPayload);
 
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-current-mode__row'));
-    expect(rows[1].textContent).toContain('Modes couldn’t be loaded.');
+    await showHome(AREA_A);
+    expect(shownRows()[0].textContent).toContain('Modes couldn’t be loaded.');
   });
 
   it('does not fabricate Home when an initialized catalog read misses transiently', async () => {
@@ -216,8 +246,8 @@ describe('current modes on the Modes page', () => {
     await refreshHomeScope();
     await refreshCurrentModes();
 
-    const rows = Array.from(document.querySelectorAll<HTMLElement>('.settings-current-mode__row'));
-    expect(rows[1].textContent).toContain('Modes couldn’t be loaded.');
+    await showHome(AREA_A);
+    expect(shownRows()[0].textContent).toContain('Modes couldn’t be loaded.');
   });
 
   it('persists rapid same-area changes in selection order', async () => {
@@ -381,11 +411,13 @@ describe('current modes on the Modes page', () => {
     mainSelect.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(finishWrite).toBeDefined());
 
-    const { getHomeScope, refreshHomeScope } = await import('../src/ui/homeScope.ts');
+    const { getHomeScope, refreshHomeScope, selectHomeScope } = await import('../src/ui/homeScope.ts');
     const { refreshCurrentModes } = await import('../src/ui/currentModes.ts');
     await refreshHomeScope();
     expect(getHomeScope().areas).toHaveLength(2);
     await refreshCurrentModes();
+    // The card shows the picked home from the rerun's rows.
+    selectHomeScope(AREA_A);
     homey.__settingsStore.operating_mode = 'Away';
     homey.__settingsStore[`operating_mode:${AREA_A}`] = 'Guests';
     const { invalidateSettingCache } = await import('../src/ui/homey.ts');
@@ -397,13 +429,9 @@ describe('current modes on the Modes page', () => {
         .toHaveLength(2);
     });
     await vi.waitFor(() => {
-      const areaRow = [...document.querySelectorAll<HTMLElement>('.settings-current-mode__row')]
-        .find((row) => row.querySelector('.settings-current-mode__home-name')?.textContent
-          === 'Basement apartment with a long name');
-      const areaSelect = areaRow?.querySelector('md-filled-select') as HTMLElement & {
-        value: string;
-      };
-      expect(areaSelect.value).toBe('Guests');
+      expect(shownSelect().getAttribute('aria-label'))
+        .toBe('Current mode for Basement apartment with a long name');
+      expect(shownSelect().value).toBe('Guests');
     });
   });
 });
