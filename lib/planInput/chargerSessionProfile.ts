@@ -50,8 +50,9 @@ type SessionProfile = { profile: SteppedLoadProfile } & Pick<ResolvedPlanInputFa
  * returns once the car draws its step.
  *
  * Many cars always take a little less than they are offered, or a share of it.
- * So one adjacent offer stays open, on spare power only, at the minimum and for
- * as long as the draw follows the offer (`evOfferResponseWatch.ts`).
+ * So one adjacent offer stays open, at the minimum and for as long as the draw
+ * follows the offer (`evOfferResponseWatch.ts`). It takes spare capacity only,
+ * or solar surplus at the charger's rank on Charge on solar surplus.
  */
 const resolveSelfLimitedProfile = (
   source: PlanInputProjectionSource,

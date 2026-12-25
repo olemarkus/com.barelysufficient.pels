@@ -499,33 +499,21 @@ function claimForTrackingDevice(
  * The rung an ELIGIBLE tracking device holds this build. Never null: eligibility
  * has already said the device may run, and the ladder floor is the cheapest way
  * to do that, so "may run but no rung" is not a state worth representing.
+ *
+ * The rung is bought on the planned ladder. For a charger whose car takes less
+ * than it is offered, that ladder ends at its trial step
+ * (`stepUpSparePowerOnly`, `chargerSessionProfile.ts`), and solar surplus may
+ * fund that step at the charger's rank like any other (owner ruling
+ * 2026-12-25). Only the capacity side keeps the trial to spare power.
+ *
+ * Asymmetric, and deliberately the same band the eligibility gate itself uses:
+ * buying a NEW or HIGHER rung must clear `pool − reserve`, while a rung already
+ * held costs only its bare admission power to keep. The reserve is the
+ * hysteresis, exactly as it is for the engage/release decision: without the
+ * keep arm, a pool wandering across the reserve band would re-price the device
+ * every build.
  */
 function resolveTrackingRung(
-  dev: MeteredPlanInputDevice,
-  state: PlanEngineState,
-  poolKw: number,
-  floorStep: SteppedLoadStep,
-  drawPhases: ChargingDrawPhases,
-): SteppedLoadStep {
-  const rung = resolveTrackingRungOnLadder(dev, state, poolKw, floorStep, drawPhases);
-  // A trial can only spend spare capacity, so its step stays out of the ranked
-  // solar claims. The planned ladder ends at that trial step, one above the
-  // reported step; the step the charger holds is still priced as usual.
-  if (!dev.stepUpSparePowerOnly || !isSteppedLoadDevice(dev)) return rung;
-  const reported = getSteppedLoadStep(dev.steppedLoadProfile, dev.selectedStepId);
-  const cap = reported && reported.planningPowerW >= floorStep.planningPowerW ? reported : floorStep;
-  return rung.planningPowerW > cap.planningPowerW ? cap : rung;
-}
-
-/**
- * The rung the pool buys on the planned ladder. Asymmetric, and deliberately
- * the same band the eligibility gate itself uses: buying a NEW or HIGHER rung
- * must clear `pool − reserve`, while a rung already held costs only its bare
- * admission power to keep. The reserve is the hysteresis, exactly as it is for
- * the engage/release decision — without the keep arm, a pool wandering across
- * the reserve band would re-price the device every build.
- */
-function resolveTrackingRungOnLadder(
   dev: MeteredPlanInputDevice,
   state: PlanEngineState,
   poolKw: number,
