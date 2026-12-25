@@ -1125,7 +1125,6 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       energyNeededKWh: readDiagnosticPlan(firstLow)!.energyNeededKWh,
       planStatus: resolvedTrajectoryStatus(firstLow) ?? 'on_track' as const,
       allocationContext: firstLow.allocationContext,
-      devicePriority: 2,
     };
     const activePlans: DeferredObjectiveActivePlansV2 = {
       version: 2,
@@ -1199,7 +1198,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       energyNeededKWh: 1,
       planStatus: 'on_track' as const,
     };
-    const buildPlan = (deviceId: string, deviceName: string, priority: number) => ({
+    const buildPlan = (deviceId: string, deviceName: string) => ({
       liveCompletion: { kind: 'unavailable' as const },
       deviceId,
       deviceName,
@@ -1216,8 +1215,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     progressDirection: 'increasing',
       }),
       commitment: { committedAtMs: NOW_MS, hours },
-      original: { ...latest, devicePriority: priority },
-      latest: { ...latest, devicePriority: priority },
+      original: latest,
+      latest,
     });
     const profile = buildPowerTracker().objectiveProfiles?.['ev-1'];
     const diagnostics = buildPairDiagnostics({
@@ -1230,8 +1229,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       activePlans: {
         version: 2,
         plansByDeviceId: {
-          'ev-1': buildPlan('ev-1', 'Driveway EV', 1),
-          'ev-2': buildPlan('ev-2', 'Second EV', 2),
+          'ev-1': buildPlan('ev-1', 'Driveway EV'),
+          'ev-2': buildPlan('ev-2', 'Second EV'),
         },
       },
     });
@@ -1409,7 +1408,6 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       hours,
       energyNeededKWh: 1,
       planStatus: 'on_track' as const,
-      devicePriority: 1,
     };
     const activePlans: DeferredObjectiveActivePlansV2 = {
       version: 2,

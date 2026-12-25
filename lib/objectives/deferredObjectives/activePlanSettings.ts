@@ -390,34 +390,13 @@ const isActivePlan = (value: unknown): value is StoredActivePlan => {
     && isOptionalRevisionHistory(v.history);
 };
 
-// `devicePriority` left the revision contract once ordering moved to the live
-// mode catalog. A revision persisted by an older build still carries it, and the
-// recorder resubmits whatever it loaded on the next dirty flush — so an
-// unvalidated legacy value (`Infinity`, `null`, an object) would ride back out
-// to the settings store on every write. Drop the key here instead: the plan is
-// still accepted (losing a live commitment over an unread field would be the
-// worse outcome), it just arrives without the retired baggage.
-//
-// Deliberately NOT a general unknown-key strip: a field this build does not
-// recognise may be a FORWARD-compat one a newer build wrote, and those must
-// round-trip intact.
-const stripRetiredRevisionFields = (
-  revision: DeferredObjectiveActivePlanRevisionV1,
-): DeferredObjectiveActivePlanRevisionV1 => {
-  if (!Object.prototype.hasOwnProperty.call(revision, 'devicePriority')) return revision;
-  const { devicePriority: _retired, ...rest } = revision as DeferredObjectiveActivePlanRevisionV1
-    & { devicePriority?: unknown };
-  void _retired;
-  return rest;
-};
-
 // `objective_delivery_restricted` was written by v3.9.3 whenever PELS's own
 // capacity, budget or priority limiting held a task's device back. Those
 // decisions no longer change a task's status, and nothing writes the code.
 // `objective_device_left_off` was written while "Leave off until turned on
 // again" held a task's device; a booked hour now ends that hold, so it is no
 // risk to the task.
-// Dropped here, like `devicePriority` above, so a stored plan keeps its
+// Dropped here so a stored plan keeps its
 // commitment while the retired code never reaches a resolver and is not
 // written back; the next diagnostic sets whatever live code applies.
 const RETIRED_DIAGNOSTIC_REASON_CODES: ReadonlySet<string> = new Set([
@@ -491,13 +470,11 @@ const toLoadedPlan = (plan: StoredActivePlan): DeferredObjectiveActivePlanV1 | u
       : plan.liveCompletion ?? { kind: 'unavailable' },
     targetValue,
     original: plan.original === null ? null : normalizeRevision(plan.original),
-    latest: plan.latest === null ? null : normalizeRevision(stripRetiredRevisionFields(plan.latest)),
+    latest: plan.latest === null ? null : normalizeRevision(plan.latest),
     ...(plan.commitment ? { commitment: {
       ...plan.commitment, hours: normalizeChargingIntervals(plan.commitment.hours),
     } } : {}),
-    ...(plan.history ? { history: plan.history.map((revision) => (
-      normalizeRevision(stripRetiredRevisionFields(revision))
-    )) } : {}),
+    ...(plan.history ? { history: plan.history.map(normalizeRevision) } : {}),
   };
 };
 
