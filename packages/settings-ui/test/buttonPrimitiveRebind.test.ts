@@ -57,8 +57,10 @@ describe('native button primitive', () => {
 
   it('gives the chart disclosure the shared shell and expanded-state semantics', () => {
     const entry = planHistoryEntry();
+    // A recorded rate gives the run a chart for the disclosure to reveal.
     entry.originalPlan = {
-      hours: [], energyNeededKWh: 22.5, planStatus: 'on_track', revisedAtMs: entry.startedAtMs,
+      hours: [{ startsAtMs: entry.startedAtMs, endsAtMs: entry.startedAtMs + 3_600_000, plannedKWh: 2 }],
+      energyNeededKWh: 22.5, planStatus: 'on_track', revisedAtMs: entry.startedAtMs, kwhPerUnitMean: 0.5,
     };
     const toggle = renderHistory(entry).querySelector('button.pels-button.plan-history-detail__chart-toggle');
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');

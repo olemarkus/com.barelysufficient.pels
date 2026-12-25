@@ -23,6 +23,7 @@ import {
   observedValueAt,
   type DeferredPlanHistoryChartData,
   type DeferredPlanHistoryChartPoint,
+  type DeferredPlanHistoryTrajectoryChartData,
 } from '../../../shared-domain/src/deferredPlanHistoryChartData.ts';
 import type {
   DeferredPlanHistoryHourlyStripData, HourlyStripBucket,
@@ -135,20 +136,18 @@ const firstPostStartRevision = (
 /**
  * Resolves the "Plan changed HH:MM" marker for the history trajectory chart.
  *
- * Returns `null` unless the chart is in trajectory mode AND the run actually
- * replanned (producer-resolved `replanned`, the same gate the compare toggle
- * and series selection read) — legacy v3 entries therefore always resolve
- * `null` and keep rendering untouched. The marker instant prefers the
+ * Returns `null` unless the run actually replanned (producer-resolved
+ * `replanned`, the same gate the compare toggle and series selection read).
+ * The marker instant prefers the
  * first post-start `revisions[]` entry (schema v4); entries that replanned
  * before the revision log shipped fall back to the final snapshot's
  * `revisedAtMs` with the bare readout line (no reason to attribute).
  */
 export const resolveHistoryPlanChangeMarker = (
   entry: MarkerEntry,
-  chartData: Pick<DeferredPlanHistoryChartData, 'mode' | 'replanned'>,
+  chartData: Pick<DeferredPlanHistoryTrajectoryChartData, 'replanned'>,
   timeZone: string,
 ): HistoryPlanChangeMarker | null => {
-  if (chartData.mode !== 'trajectory') return null;
   if (!chartData.replanned) return null;
   const revision = firstPostStartRevision(entry);
   if (revision !== null) {
@@ -192,7 +191,7 @@ export type HistoryRunBand = { fromMs: number; toMs: number; label: string | nul
  */
 export const resolveHistoryRunBands = (
   entry: Pick<ResolvedDeferredObjectivePlanHistoryEntry, 'objectiveKind' | 'progressDirection'>,
-  chartData: Pick<DeferredPlanHistoryChartData, 'runBands'>,
+  chartData: Pick<DeferredPlanHistoryTrajectoryChartData, 'runBands'>,
 ): HistoryRunBand[] => chartData.runBands.map((band, index) => ({
   fromMs: band.fromMs,
   toMs: band.toMs,
@@ -275,11 +274,11 @@ const resolveTrajectoryDefaultIndex = (
  * for hours the re-anchored final doesn't cover yet).
  */
 export const resolveHistoryTrajectoryReadout = (
-  chartData: DeferredPlanHistoryChartData,
+  chartData: DeferredPlanHistoryTrajectoryChartData,
   marker: HistoryPlanChangeMarker | null,
   timeZone: string,
 ): HistoryHourReadout => {
-  const unit = chartData.unit ?? '°C';
+  const { unit } = chartData;
   // The producer-resolved visible staircase — the same series the chart
   // draws by default — so the readout's Planned values can never disagree
   // with the line on screen (review round 2 P2 #8).
@@ -490,16 +489,18 @@ const resolveStripAxisLabel = (
  * one-line verdict (ran / skipped-and-why / not scheduled), and carries the
  * per-bucket hour label for the strip's time axis.
  *
- * `chart` is the trajectory payload for the same entry — its producer-resolved
+ * `chart` is the chart payload for the same entry — its producer-resolved
  * `replanned` is the single replan gate shared with the marker and compare
- * toggle, so the skip attribution can't disagree with the chart above.
+ * toggle, so the skip attribution can't disagree with the chart above. A run
+ * with too little data to chart has no replan to attribute.
  */
 export const resolveHistoryStripReadout = (
   strip: Extract<DeferredPlanHistoryHourlyStripData, { mode: 'present' }>,
   entry: StripReadoutEntry,
-  chart: Pick<DeferredPlanHistoryChartData, 'replanned'>,
+  chart: DeferredPlanHistoryChartData,
   timeZone: string,
 ): HistoryStripReadout => {
+  const replanned = chart.mode === 'trajectory' && chart.replanned;
   const rows: HistoryStripReadoutRow[] = [];
   let defaultIndex: number | null = null;
   let tallestDeliveredKwh = 0;
@@ -507,7 +508,7 @@ export const resolveHistoryStripReadout = (
   for (const [index, bucket] of strip.buckets.entries()) {
     let secondary: string | null;
     if (bucket.outlinePresent) {
-      secondary = resolveSkipReason(entry, chart.replanned, bucket.atMs, timeZone);
+      secondary = resolveSkipReason(entry, replanned, bucket.atMs, timeZone);
       if (firstOutlineIndex === null) firstOutlineIndex = index;
     } else if (bucket.delivered) {
       secondary = bucket.planned ? HISTORY_STRIP_RAN_AS_PLANNED : null;

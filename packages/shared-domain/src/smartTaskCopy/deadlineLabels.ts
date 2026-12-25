@@ -80,7 +80,6 @@ export type DeadlineLabels = {
   cannotMeetChipLabel: string;
   deviceSeriesName: string;
   originalDeviceSeriesName: string;
-  actualDeviceSeriesName: string;
   backgroundSeriesName: string;
   // Legend / series name for the target-progress line on the deadline-plan
   // chart. Kind-aware so users see "Charge level" for EV or "Temperature" for
@@ -255,7 +254,6 @@ const DEADLINE_LABELS: Record<DeferredObjectiveSettingsKind, DeadlineLabels> = {
     },
     deviceSeriesName: 'Heating',
     originalDeviceSeriesName: 'Original Heating',
-    actualDeviceSeriesName: 'Measured Heating',
     progressSeriesName: 'Temperature',
     // Thermal `invalid_session` is unreachable today (heaters can't be
     // unplugged); we map it to `device_data_missing` so a future diagnostic
@@ -337,7 +335,6 @@ const DEADLINE_LABELS: Record<DeferredObjectiveSettingsKind, DeadlineLabels> = {
     },
     deviceSeriesName: 'Charging',
     originalDeviceSeriesName: 'Original Charging',
-    actualDeviceSeriesName: 'Measured Charging',
     progressSeriesName: 'Charge level',
     // EV `invalid_session` is the plugged-out / discharging pause state. The
     // body already says "PELS will resume…", the headlineReason restates the
@@ -408,7 +405,6 @@ const DEADLINE_LABELS: Record<DeferredObjectiveSettingsKind, DeadlineLabels> = {
     },
     deviceSeriesName: 'Running',
     originalDeviceSeriesName: 'Original energy',
-    actualDeviceSeriesName: 'Measured energy',
     progressSeriesName: 'Energy delivered',
     pendingHeroByReason: {
       not_yet_planned: notYetPlannedCopy('schedule'),
@@ -477,7 +473,6 @@ export const deadlineLabels = (
       liveStateChipLabel: { ...labels.liveStateChipLabel, active: 'Temperature' },
       deviceSeriesName: 'Temperature',
       originalDeviceSeriesName: 'Original temperature',
-      actualDeviceSeriesName: 'Measured temperature',
       pendingHeroByReason: {
         ...labels.pendingHeroByReason,
         not_yet_planned: notYetPlannedCopy('temperature plan'),
@@ -508,7 +503,6 @@ export const deadlineLabels = (
     liveStateChipLabel: { ...labels.liveStateChipLabel, active: 'Cooling' },
     deviceSeriesName: 'Cooling',
     originalDeviceSeriesName: 'Original Cooling',
-    actualDeviceSeriesName: 'Measured Cooling',
     pendingHeroByReason: {
       ...labels.pendingHeroByReason,
       not_yet_planned: notYetPlannedCopy('cooling plan'),

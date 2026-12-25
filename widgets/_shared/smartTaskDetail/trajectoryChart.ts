@@ -5,8 +5,8 @@ import {
   SMART_TASK_WIDGET_CHART_TARGET_LABEL,
 } from '../../../packages/shared-domain/src/smartTaskCopy/widgetCopy';
 import type {
-  DeferredPlanHistoryChartData,
   DeferredPlanHistoryChartPoint,
+  DeferredPlanHistoryTrajectoryChartData,
 } from '../../../packages/shared-domain/src/deferredPlanHistoryChartData';
 import { measureBox, type BoxSize } from '../widgetChartSize';
 import { clearChildren } from '../widgetDom';
@@ -16,7 +16,7 @@ import { createSvg } from '../widgetSvg';
 // planned progress staircase (where the device should be heading toward target
 // by the deadline) overlaid with the observed progress line so far, against a
 // horizontal target reference. Shares the producer-resolved
-// `DeferredPlanHistoryChartData` shape with the finished-task history chart so a
+// `DeferredPlanHistoryTrajectoryChartData` shape with the finished-task history chart so a
 // tapped on-going OR recently-ended task renders through this one path.
 //
 // Deliberately NOT the settings-UI ECharts trajectory — this is a self-contained
@@ -160,7 +160,7 @@ const buildStepPath = (
 // carries the goal value + unit ("Target 55 °C"). The scheduled-run bands get
 // a swatch item (the band tint is too faint to colour a word legibly, so a
 // small tinted rect carries the colour and the label stays muted text).
-const appendLegend = (container: HTMLElement, data: DeferredPlanHistoryChartData): void => {
+const appendLegend = (container: HTMLElement, data: DeferredPlanHistoryTrajectoryChartData): void => {
   const doc = container.ownerDocument;
   const legend = doc.createElement('div');
   legend.className = 'tchart__legend';
@@ -177,7 +177,7 @@ const appendLegend = (container: HTMLElement, data: DeferredPlanHistoryChartData
   if (isDrawableLine(data.observed)) {
     addItem('measured', SMART_TASK_WIDGET_CHART_MEASURED_LABEL);
   }
-  if (data.target !== null && data.unit !== null) {
+  if (data.target !== null) {
     const rounded = Math.round(data.target * 10) / 10;
     const valueText = rounded % 1 === 0 ? `${Math.round(rounded)}` : rounded.toFixed(1);
     addItem('target', `${SMART_TASK_WIDGET_CHART_TARGET_LABEL} ${valueText} ${data.unit}`);
@@ -197,7 +197,7 @@ const appendLegend = (container: HTMLElement, data: DeferredPlanHistoryChartData
 // that touches the window edge inside the plot.
 const appendRunBands = (
   svg: SVGElement,
-  bands: DeferredPlanHistoryChartData['runBands'],
+  bands: DeferredPlanHistoryTrajectoryChartData['runBands'],
   xScale: (atMs: number) => number,
   frame: Frame,
 ): void => {
@@ -234,7 +234,7 @@ const formatAxisValue = (value: number): string => {
 const Y_LABEL_GAP = 4;
 const appendYAxisLabels = (
   svg: SVGElement,
-  data: DeferredPlanHistoryChartData,
+  data: DeferredPlanHistoryTrajectoryChartData,
   values: readonly number[],
   yScale: (value: number) => number,
   frame: Frame,
@@ -244,7 +244,7 @@ const appendYAxisLabels = (
   const dataMin = Math.min(...values);
   const dataMax = Math.max(...values);
   if (dataMax <= dataMin) return;
-  const maxLabel = unit ? `${formatAxisValue(dataMax)} ${unit}` : formatAxisValue(dataMax);
+  const maxLabel = `${formatAxisValue(dataMax)} ${unit}`;
   // Clamp into the viewBox so the text keeps its ascenders/descenders on the
   // canvas.
   const maxLabelY = Math.max(14, yScale(dataMax) - Y_LABEL_GAP);
@@ -257,7 +257,7 @@ const appendYAxisLabels = (
   }, formatAxisValue(dataMin)));
 };
 
-const collectValues = (data: DeferredPlanHistoryChartData): number[] => {
+const collectValues = (data: DeferredPlanHistoryTrajectoryChartData): number[] => {
   const values: number[] = [];
   for (const point of data.plannedOriginal) values.push(point.value);
   for (const point of data.plannedFinal ?? []) values.push(point.value);
@@ -271,7 +271,7 @@ const collectValues = (data: DeferredPlanHistoryChartData): number[] => {
 // legend has taken its row, and its viewBox is set to that size.
 const mountSvg = (
   container: HTMLElement,
-  data: DeferredPlanHistoryChartData,
+  data: DeferredPlanHistoryTrajectoryChartData,
 ): { svg: SVGSVGElement; frame: Frame } => {
   appendLegend(container, data);
   const svg = createSvg(container.ownerDocument, 'svg', { class: 'tchart', role: 'img' });
@@ -282,17 +282,16 @@ const mountSvg = (
 };
 
 // Renders the trajectory chart into `container` (cleared first). Returns false
-// when there is nothing chartable (legacy/empty mode, or no planned staircase
-// and fewer than two observed points) so the caller hides the chart and falls
+// when there is nothing chartable (no planned staircase and fewer than two
+// observed points) so the caller hides the chart and falls
 // back to the text lines.
 export const renderTrajectoryChart = (
   container: HTMLElement,
-  data: DeferredPlanHistoryChartData,
+  data: DeferredPlanHistoryTrajectoryChartData,
 ): boolean => {
   const doc = container.ownerDocument;
   clearChildren(container);
 
-  if (data.mode !== 'trajectory') return false;
   const hasPlanned = isDrawableLine(data.plannedOriginal);
   const hasRevised = isDrawableLine(data.plannedFinal);
   const hasObserved = isDrawableLine(data.observed);

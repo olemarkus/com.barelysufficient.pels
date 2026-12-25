@@ -12,6 +12,7 @@ import {
 } from '../src/ui/deferredPlanHistoryDetailInteraction.ts';
 import {
   resolveHistoryDetailChartData,
+  type DeferredPlanHistoryTrajectoryChartData,
 } from '../../shared-domain/src/deferredPlanHistoryChartData.ts';
 import {
   resolveHistoryDetailHourlyStrip,
@@ -94,10 +95,20 @@ const revisedEntry = (
   ...overrides,
 });
 
+// Narrows the payload for the trajectory-only producers; fails the test if
+// the producer chose the not-enough-data result instead.
+const resolveTrajectory = (
+  entry: ResolvedDeferredObjectivePlanHistoryEntry,
+): DeferredPlanHistoryTrajectoryChartData => {
+  const data = resolveHistoryDetailChartData(entry);
+  if (data.mode !== 'trajectory') throw new Error(`expected trajectory, got ${data.mode}`);
+  return data;
+};
+
 describe('resolveHistoryPlanChangeMarker', () => {
   it('resolves the marker from the first post-start revision with the canonical reason sentence', () => {
     const entry = revisedEntry();
-    const chartData = resolveHistoryDetailChartData(entry);
+    const chartData = resolveTrajectory(entry);
     expect(chartData.plannedFinal).not.toBeNull();
     const marker = resolveHistoryPlanChangeMarker(entry, chartData, 'UTC');
     expect(marker).not.toBeNull();
@@ -108,20 +119,9 @@ describe('resolveHistoryPlanChangeMarker', () => {
     expect(marker!.readoutLine).toBe('Plan changed here — tomorrow’s prices published (+3h −3h)');
   });
 
-  it('returns null for legacy_kwh entries (v3 fallback path untouched)', () => {
-    const entry = revisedEntry({
-      progressSamples: undefined,
-      originalPlan: buildSnapshot({ kwhPerUnitMean: undefined }),
-      finalPlan: buildSnapshot({ kwhPerUnitMean: undefined }),
-    });
-    const chartData = resolveHistoryDetailChartData(entry);
-    expect(chartData.mode).toBe('legacy_kwh');
-    expect(resolveHistoryPlanChangeMarker(entry, chartData, 'UTC')).toBeNull();
-  });
-
   it('returns null when the run never replanned', () => {
     const entry = buildEntry();
-    const chartData = resolveHistoryDetailChartData(entry);
+    const chartData = resolveTrajectory(entry);
     expect(chartData.plannedFinal).toBeNull();
     expect(resolveHistoryPlanChangeMarker(entry, chartData, 'UTC')).toBeNull();
   });
@@ -132,13 +132,13 @@ describe('resolveHistoryPlanChangeMarker', () => {
         { atMs: START_MS + 2 * HOUR_MS, reasonId: 'some_future_reason', hoursAdded: 3, hoursRemoved: 3 },
       ],
     });
-    const marker = resolveHistoryPlanChangeMarker(entry, resolveHistoryDetailChartData(entry), 'UTC');
+    const marker = resolveHistoryPlanChangeMarker(entry, resolveTrajectory(entry), 'UTC');
     expect(marker!.readoutLine).toBe('Plan changed here');
   });
 
   it('falls back to the final snapshot revisedAtMs when no revision log was recorded', () => {
     const entry = revisedEntry({ revisions: undefined });
-    const marker = resolveHistoryPlanChangeMarker(entry, resolveHistoryDetailChartData(entry), 'UTC');
+    const marker = resolveHistoryPlanChangeMarker(entry, resolveTrajectory(entry), 'UTC');
     expect(marker).not.toBeNull();
     expect(marker!.atMs).toBe(START_MS + 2 * HOUR_MS);
     expect(marker!.readoutLine).toBe('Plan changed here');
@@ -148,7 +148,7 @@ describe('resolveHistoryPlanChangeMarker', () => {
 describe('resolveHistoryTrajectoryReadout', () => {
   it('composes per-hour rows with Measured + Planned values and defaults to the plan-change hour', () => {
     const entry = revisedEntry();
-    const chartData = resolveHistoryDetailChartData(entry);
+    const chartData = resolveTrajectory(entry);
     const marker = resolveHistoryPlanChangeMarker(entry, chartData, 'UTC');
     const readout = resolveHistoryTrajectoryReadout(chartData, marker, 'UTC');
     // 19:00 → 01:00 window = 6 hour rows.
@@ -164,7 +164,7 @@ describe('resolveHistoryTrajectoryReadout', () => {
 
   it('defaults to the met hour when the run never replanned', () => {
     const entry = buildEntry();
-    const chartData = resolveHistoryDetailChartData(entry);
+    const chartData = resolveTrajectory(entry);
     const readout = resolveHistoryTrajectoryReadout(chartData, null, 'UTC');
     // metAtMs = deadline − 1h = index 5 of the 6-hour grid.
     expect(readout.defaultIndex).toBe(5);
@@ -175,7 +175,7 @@ describe('resolveHistoryTrajectoryReadout', () => {
     // `hour12: false` can resolve to the `h24` cycle in some locales and
     // print "24:00"; the producers force `hourCycle: 'h23'`.
     const entry = buildEntry();
-    const chartData = resolveHistoryDetailChartData(entry);
+    const chartData = resolveTrajectory(entry);
     const readout = resolveHistoryTrajectoryReadout(chartData, null, 'UTC');
     expect(readout.rows[5]!.primary).toMatch(/^00:00/);
     for (const row of readout.rows) {
@@ -192,7 +192,7 @@ describe('resolveHistoryTrajectoryReadout', () => {
         { atMs: metAtMs, valueC: 65, valuePercent: null },
       ],
     });
-    const readout = resolveHistoryTrajectoryReadout(resolveHistoryDetailChartData(entry), null, 'UTC');
+    const readout = resolveHistoryTrajectoryReadout(resolveTrajectory(entry), null, 'UTC');
     expect(readout.rows[readout.defaultIndex]!.atMs).toBe(metAtMs);
     expect(readout.rows[readout.defaultIndex]!.primary).toMatch(/^23:07 · Measured 65\.0 °C/);
   });
@@ -202,7 +202,7 @@ describe('resolveHistoryTrajectoryReadout', () => {
     // carries no measured series, so every readout row must suppress the
     // Measured segment instead of echoing the start value for each hour.
     const entry = buildEntry({ progressSamples: undefined, finalProgressC: null });
-    const chartData = resolveHistoryDetailChartData(entry);
+    const chartData = resolveTrajectory(entry);
     expect(chartData.observed).toHaveLength(0);
     const readout = resolveHistoryTrajectoryReadout(chartData, null, 'UTC');
     for (const row of readout.rows) {
@@ -216,7 +216,7 @@ describe('resolveHistoryTrajectoryReadout', () => {
 describe('resolveHistoryRunBands', () => {
   it('labels the chart payload\'s final-preferred merged bands with the kind verb', () => {
     const entry = revisedEntry();
-    const bands = resolveHistoryRunBands(entry, resolveHistoryDetailChartData(entry));
+    const bands = resolveHistoryRunBands(entry, resolveTrajectory(entry));
     // Final plan books 21:00–24:00 contiguously → one band.
     expect(bands).toHaveLength(1);
     expect(bands[0]).toEqual({
@@ -228,7 +228,7 @@ describe('resolveHistoryRunBands', () => {
 
   it('keeps gapped hours as separate bands (label on the first only)', () => {
     const entry = buildEntry();
-    const bands = resolveHistoryRunBands(entry, resolveHistoryDetailChartData(entry));
+    const bands = resolveHistoryRunBands(entry, resolveTrajectory(entry));
     expect(bands).toHaveLength(2);
     expect(bands[0]!.label).toBe('Heating');
     expect(bands[1]!.label).toBeNull();
@@ -236,7 +236,7 @@ describe('resolveHistoryRunBands', () => {
 
   it('uses cooling labels for decreasing temperature tasks', () => {
     const entry = revisedEntry({ progressDirection: 'decreasing' });
-    const bands = resolveHistoryRunBands(entry, resolveHistoryDetailChartData(entry));
+    const bands = resolveHistoryRunBands(entry, resolveTrajectory(entry));
     expect(bands[0]!.label).toBe('Cooling');
   });
 });
@@ -298,6 +298,26 @@ describe('resolveHistoryStripReadout', () => {
         { atMs: START_MS + 2 * HOUR_MS, reasonId: 'schedule_revised', hoursAdded: 2, hoursRemoved: 2 },
       ],
     }));
+    expect(readout.rows[0]!.secondary).toBe(HISTORY_STRIP_PLANNED_NOT_RUN);
+  });
+
+  it('attributes no skip to a replan when the run had too little data to chart', () => {
+    const entry = stripEntry({
+      progressSamples: undefined,
+      originalPlan: buildSnapshot({ kwhPerUnitMean: undefined }),
+      finalPlan: buildSnapshot({
+        kwhPerUnitMean: undefined,
+        hours: [
+          { startsAtMs: START_MS + 2 * HOUR_MS, endsAtMs: (START_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 1.2 },
+          { startsAtMs: START_MS + 3 * HOUR_MS, endsAtMs: (START_MS + 3 * HOUR_MS) + 3_600_000, plannedKWh: 1.0 },
+          { startsAtMs: START_MS + 4 * HOUR_MS, endsAtMs: (START_MS + 4 * HOUR_MS) + 3_600_000, plannedKWh: 0.9 },
+        ],
+        revisedAtMs: START_MS + 2 * HOUR_MS,
+      }),
+    });
+    expect(resolveHistoryDetailChartData(entry).mode).toBe('not_enough_data');
+    const readout = resolveRows(entry);
+    expect(readout.rows[0]!.primary).toBe('19:00–20:00 · 1.0 kWh planned');
     expect(readout.rows[0]!.secondary).toBe(HISTORY_STRIP_PLANNED_NOT_RUN);
   });
 

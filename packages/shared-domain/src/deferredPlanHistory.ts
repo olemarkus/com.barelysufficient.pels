@@ -539,8 +539,7 @@ export const formatPlanHistoryRevisionEntry = (
  * Counts hour buckets, not seconds: M is the number of planned buckets with `plannedKWh > 0`
  * across the final plan (preferred — planner's last word) or original plan (fallback). N is
  * the number of those buckets whose `[startsAtMs, startsAtMs + 1h)` window overlaps any
- * `observedIntervals` slice — matches the same hour-overlap rule used by the chart's
- * `observed` axis (`buildHistoryDetailRows`).
+ * `observedIntervals` slice.
  *
  * Hidden (null) on an entry that records each hour's booking at its start
  * (`hourStartBookings`). A booking is captured only on a tick that also extends
@@ -561,9 +560,8 @@ export const formatPlanHistoryObservedCoverage = (
   if (entry.discoveredFrom === 'backfill') return 'No observations recorded — smart task reconstructed from settings';
   if (entry.hourStartBookings !== undefined) return null;
   // Final plan is the planner's last word; the original plan is the cold-start fallback when
-  // the run finalized before a replan. Mirrors the snapshot-pick rule used by the other
-  // history-detail producers (`pickLastPlan`, `buildHistoryDetailRows`) so the coverage line
-  // doesn't drift from the chart's "planned" axis.
+  // the run finalized before a replan (`pickLastPlan`, shared with the other history-detail
+  // producers).
   const lastPlan = pickLastPlan(entry);
   if (lastPlan === null) return null;
   const plannedBuckets = lastPlan.hours.filter(
@@ -600,6 +598,7 @@ export {
   resolveHistoryDetailChartData,
   type DeferredPlanHistoryChartData,
   type DeferredPlanHistoryChartPoint,
+  type DeferredPlanHistoryTrajectoryChartData,
 } from './deferredPlanHistoryChartData';
 export {
   historyDetailChartLabels,

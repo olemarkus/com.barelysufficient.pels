@@ -1,13 +1,9 @@
-import { bookingStartMs } from '../../../../shared-domain/src/deferredPlanBookedHours.ts';
 import { Chip } from './components/Chip.tsx';
 import { chipToneForOutcome } from './components/chipTone.ts';
-import { buildChargeByStartMs } from '../deadlinePlanHourMaps.ts';
-import { renderDeadlineIntervalBar } from '../deadlineIntervalBar.ts';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type {
   ResolvedDeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionLogEntry,
-  DeferredObjectivePlanHistoryRevisionSnapshot,
 } from '../../../../contracts/src/deferredObjectivePlanHistory.ts';
 import {
   formatPlanHistoryDeadlineLine,
@@ -16,6 +12,7 @@ import {
   historyDetailChartLabels,
   type DeferredPlanHistoryChartData,
   type DeferredPlanHistoryChartPoint,
+  type DeferredPlanHistoryTrajectoryChartData,
   type DeferredPlanHistoryHourlyStripData,
   type HourlyStripBucket,
   type HistoryDetailChartLabels,
@@ -42,7 +39,6 @@ import {
   type HistoryRunBand,
   type HistoryStripReadout,
 } from '../deferredPlanHistoryDetailInteraction.ts';
-import { deadlineLabels } from '../../../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
 import {
   SMART_TASK_HISTORY_EYEBROW,
   SMART_TASK_USAGE_RETURN_LABEL,
@@ -61,7 +57,7 @@ import {
   setSelectionHairline,
 } from '../deadlineChartScrub.ts';
 import { buildUsageDayHref } from '../deadlineUrls.ts';
-import { encodeHtml, useEchartsMount, type EChartsOption, type EChartsType } from '../echartsRegistry.ts';
+import { useEchartsMount, type EChartsOption, type EChartsType } from '../echartsRegistry.ts';
 import { readChartPalette } from '../dayViewChart.ts';
 import { MdSwitch } from './materialWebJSX.tsx';
 import type { DeferredObjectiveUnit } from '../../../../contracts/src/deferredObjectiveSettings.ts';
@@ -71,77 +67,9 @@ type Props = {
   timeZone: string;
 };
 
-// ─── kWh-bar chart (thin-data fallback) ──────────────────────────────────────
-//
-// NOT a v3-only path, despite the `legacy_kwh` mode name. `hasUsableTrajectory`
-// asks for two observed samples OR a positive rate on either snapshot, so any
-// entry that lacks both falls through here — a v3 entry that predates the
-// recorder, yes, but equally a short run today, or one where PELS restarted
-// before a diagnostic cycle landed. Deleting this branch would give those
-// entries an empty card, so it stays until the gate itself changes.
-
-type HourRow = {
-  // `startsAtMs` is the row identity (sort + de-dupe key when both original
-  // and final reference the same hour). `displayLabel` is the localized
-  // string used only for chart axis rendering — keep them separate so the
-  // dedupe logic can never accidentally key off a localized string.
-  startsAtMs: number;
-  endsAtMs: number;
-  displayLabel: string;
-  originalKWh: number;
-  finalKWh: number;
-  observed: boolean;
-};
-
 const ONE_HOUR_MS = 3_600_000;
 
-const formatHourLabel = (startsAtMs: number, timeZone: string): string => (
-  new Date(startsAtMs).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-    timeZone,
-  })
-);
-
-export const buildHistoryDetailRows = (
-  original: DeferredObjectivePlanHistoryRevisionSnapshot | null,
-  final: DeferredObjectivePlanHistoryRevisionSnapshot | null,
-  observedIntervals: ResolvedDeferredObjectivePlanHistoryEntry['observedIntervals'],
-  timeZone: string,
-  window: { startedAtMs: number; deadlineAtMs: number },
-): HourRow[] => {
-  // `finalKWh` is the planner's last word and the "primary" bar series the
-  // chart fills. When only one snapshot was recorded we fall back to it so a
-  // partial recording still renders bars instead of an empty chart. The
-  // `originalKWh` column then mirrors the same source so the
-  // "revisions differ" comparison in DeadlinePlanHistoryDetail short-circuits
-  // cleanly and the overlay series stays suppressed.
-  const primary = final ?? original;
-  const overlay = final ? original : null;
-  const boundaries = [...new Set([
-    window.startedAtMs, window.deadlineAtMs,
-    ...(primary?.hours ?? []).flatMap((hour) => [bookingStartMs(hour), hour.endsAtMs]),
-    ...(overlay?.hours ?? []).flatMap((hour) => [bookingStartMs(hour), hour.endsAtMs]),
-  ])].filter((atMs) => atMs >= window.startedAtMs && atMs <= window.deadlineAtMs)
-    .sort((a, b) => a - b);
-  const periods = boundaries.slice(0, -1).map((startsAtMs, index) => ({ startsAtMs, endMs: boundaries[index + 1]! }));
-  const primaryEnergy = buildChargeByStartMs(primary, periods);
-  const originalEnergy = buildChargeByStartMs(overlay ?? primary, periods);
-  return periods.map((period) => ({
-    startsAtMs: period.startsAtMs,
-    endsAtMs: period.endMs,
-    displayLabel: `${formatHourLabel(period.startsAtMs, timeZone)}–${formatHourLabel(period.endMs, timeZone)}`,
-    originalKWh: originalEnergy.get(period.startsAtMs) ?? 0,
-    finalKWh: primaryEnergy.get(period.startsAtMs) ?? 0,
-    observed: observedIntervals.some((interval) => interval.fromMs < period.endMs && interval.toMs > period.startsAtMs),
-  }));
-};
-
 type Palette = {
-  device: string;
-  deviceMuted: string;
-  observed: string;
   // Accent series colour for the trajectory's measured line + run bands —
   // same `--color-role-accent` the live trajectory card uses so the two
   // surfaces read as one chart family.
@@ -149,218 +77,16 @@ type Palette = {
   text: string;
   muted: string;
   grid: string;
-  tooltipBackground: string;
-  tooltipText: string;
-  tooltipBorder: string;
 };
 
 const PALETTE_VARS = {
-  device: '--color-base-accent-default',
-  deviceMuted: '--pels-surface-container-high',
-  observed: '--color-role-good',
   accent: '--color-role-accent',
   text: '--text',
   muted: '--pels-text-supporting-color',
   grid: '--pels-surface-outline',
-  tooltipBackground: '--color-overlay-toast',
-  tooltipText: '--color-semantic-text-primary',
-  tooltipBorder: '--color-border-medium',
 } as const satisfies Record<keyof Palette, string>;
 
 const resolvePalette = (element: HTMLElement): Palette => readChartPalette<Palette>(element, PALETTE_VARS);
-
-const resolveChartSize = (element: HTMLElement): { height: number; width: number } => {
-  const parent = element.parentElement;
-  const width = element.clientWidth > 0
-    ? element.clientWidth
-    : (parent?.clientWidth ?? Math.min(480, document.documentElement?.clientWidth ?? 360));
-  // Default height matches `.deadline-horizon-chart` in style.css (240 px) so
-  // a cold-mount inside a hidden panel sizes the chart consistently with the
-  // post-resize value.
-  return { width: Math.max(240, width), height: element.clientHeight > 0 ? element.clientHeight : 240 };
-};
-
-const INITIAL_SERIES_NAME = 'Initial schedule';
-const REVISED_SERIES_NAME = 'Revised schedule';
-
-const buildTooltip = (
-  rows: HourRow[],
-  hasOriginalSeries: boolean,
-  hasFinalSeries: boolean,
-  observedSeriesName: string,
-) => (
-  (rawParams: unknown): string => {
-    const params = Array.isArray(rawParams) ? rawParams : [rawParams];
-    const first = params.find((item): item is { dataIndex: number } => (
-      Boolean(item) && typeof item === 'object' && Number.isInteger((item as { dataIndex?: unknown }).dataIndex)
-    ));
-    const row = first ? rows[first.dataIndex] : null;
-    if (!row) return '';
-    const lines = [`<strong>${encodeHtml(row.displayLabel)}</strong>`];
-    if (hasOriginalSeries) lines.push(`${INITIAL_SERIES_NAME} ${row.originalKWh.toFixed(2)} kWh`);
-    if (hasFinalSeries) lines.push(`${REVISED_SERIES_NAME} ${row.finalKWh.toFixed(2)} kWh`);
-    lines.push(`${observedSeriesName} ${row.observed ? 'yes' : 'no'}`);
-    return lines.join('<br>');
-  }
-);
-
-export const buildHistoryDetailChartOption = (
-  rows: HourRow[],
-  palette: Palette,
-  hasOriginalSeries: boolean,
-  hasFinalSeries: boolean,
-  observedSeriesName: string,
-  timeZone = 'UTC',
-  chartWidth = 480,
-): EChartsOption => {
-  const hasObservedSeries = rows.some((row) => row.observed);
-  const windowStart = rows[0]?.startsAtMs ?? 0;
-  const span = (rows[rows.length - 1]?.endsAtMs ?? windowStart) - windowStart;
-  // Time-axis splitNumber is only a hint; ECharts can add crowded ticks at
-  // calendar boundaries. Label an explicit cadence, including short runs.
-  const tickCount = chartWidth <= 360 ? 2 : 4;
-  const tickUnit = [ONE_HOUR_MS, 60_000, 1000]
-    .find((unit) => unit <= span / tickCount) ?? 1;
-  const tickInterval = Math.max(1, Math.ceil(span / tickUnit / tickCount)) * tickUnit;
-  const tickAnchor = Math.ceil(windowStart / tickUnit) * tickUnit;
-  return {
-    // Cadence is UTC-aligned; display labels still use the selected time zone.
-    useUTC: true,
-    animation: false,
-    backgroundColor: 'transparent',
-    textStyle: { color: palette.text, fontFamily: 'inherit' },
-    legend: {
-      top: 0,
-      left: 0,
-      // Pin the legend to the chart's full width and let ECharts wrap onto
-      // additional lines as needed. Without `width: '100%'`, the legend would
-      // assume an unbounded layout and labels like "Measured Heating" / "Measured Cooling" would
-      // truncate to "Measured Heati…" inside a 320–480 px container. Matches
-      // the legend behavior of the live deadline-plan chart.
-      width: '100%',
-      // The initial-schedule series renders as a `transparent` fill + dashed
-      // device-coloured border. Pin its legend swatch to that same border so
-      // the swatch is visible and matches the bar shown on the chart.
-      data: [
-        ...(hasOriginalSeries
-          ? [{
-            name: INITIAL_SERIES_NAME,
-            itemStyle: {
-              color: 'transparent',
-              borderColor: palette.device,
-              borderWidth: 2,
-              borderType: 'dashed' as const,
-            },
-          }]
-          : []),
-        ...(hasFinalSeries ? [{ name: REVISED_SERIES_NAME, itemStyle: { color: palette.device } }] : []),
-        ...(hasObservedSeries ? [{ name: observedSeriesName, itemStyle: { color: palette.observed } }] : []),
-      ],
-      itemWidth: 12,
-      itemHeight: 8,
-      icon: 'roundRect',
-      textStyle: { color: palette.muted, fontSize: 11 },
-      inactiveColor: palette.grid,
-    },
-    // `containLabel: true` lets ECharts auto-expand the grid to fit the
-    // y-axis label width ("1.2 kWh" needs ~50 px, which a fixed `left: 36`
-    // can't hold — the leading digit was rendering under the chart container's
-    // left edge as `.2 kWh` on every history-detail row). `left: 8` is the
-    // padding inside the auto-expanded grid; ECharts adds the label width on
-    // top of it. `bottom: 32` makes equivalent room for the x-axis tick
-    // labels under containLabel. `top: 60` reserves vertical headroom for a
-    // two-line legend wrap at 320 px (the trajectory legend can carry up to
-    // 4 entries — "Planned trajectory" / "Revised trajectory" / "Measured
-    // Heating" / "Target" — and wraps to two rows inside narrow containers).
-    // The legacy bar chart's 3-entry legend stays single-line at every
-    // supported width, but we keep the same reserve so a future series
-    // addition can't silently crowd the chart-top edge here either.
-    grid: { top: 60, left: 8, right: 16, bottom: 32, containLabel: true },
-    tooltip: {
-      trigger: 'axis',
-      appendToBody: true,
-      confine: true,
-      backgroundColor: palette.tooltipBackground,
-      borderColor: palette.tooltipBorder,
-      textStyle: { color: palette.tooltipText },
-      formatter: buildTooltip(rows, hasOriginalSeries, hasFinalSeries, observedSeriesName),
-    },
-    xAxis: {
-      type: 'time',
-      min: rows[0]?.startsAtMs,
-      max: rows[rows.length - 1]?.endsAtMs,
-      maxInterval: tickUnit,
-      axisTick: { show: false },
-      axisLine: { lineStyle: { color: palette.grid } },
-      axisLabel: {
-        color: palette.muted,
-        fontSize: 11,
-        hideOverlap: true,
-        formatter: (atMs: number) => (
-          atMs >= tickAnchor && (atMs - tickAnchor) % tickInterval === 0
-            ? formatTrajectoryClock(atMs, timeZone)
-            : ''
-        ),
-      },
-    },
-    yAxis: {
-      type: 'value',
-      min: 0,
-      splitNumber: 4,
-      splitLine: { lineStyle: { color: palette.grid, opacity: 0.55 } },
-      axisLine: { show: false },
-      axisTick: { show: false },
-      axisLabel: {
-        color: palette.text,
-        fontSize: 11,
-        formatter: (value: number) => (value === 0 ? '' : `${value.toFixed(1)} kWh`),
-      },
-    },
-    series: [
-      ...(hasOriginalSeries ? [{
-        name: INITIAL_SERIES_NAME,
-        type: 'custom' as const,
-        renderItem: renderDeadlineIntervalBar,
-        encode: { x: [0, 1], y: 2 },
-        itemStyle: {
-          color: 'transparent',
-          borderColor: palette.device,
-          borderWidth: 2,
-          borderType: 'dashed' as const,
-          borderRadius: [3, 3, 0, 0] as [number, number, number, number],
-        },
-        data: rows.map((row) => ({
-          value: [row.startsAtMs, row.endsAtMs, row.originalKWh],
-          itemStyle: { opacity: row.originalKWh > 0 ? 1 : 0 },
-        })),
-      }] : []),
-      ...(hasFinalSeries ? [{
-        name: REVISED_SERIES_NAME,
-        type: 'custom' as const,
-        renderItem: renderDeadlineIntervalBar,
-        encode: { x: [0, 1], y: 2 },
-        itemStyle: {
-          color: palette.device,
-          borderRadius: [3, 3, 0, 0] as [number, number, number, number],
-        },
-        data: rows.map((row) => ({
-          value: [row.startsAtMs, row.endsAtMs, row.finalKWh],
-          itemStyle: { opacity: row.finalKWh > 0 ? 1 : 0 },
-        })),
-      }] : []),
-      {
-        name: observedSeriesName,
-        type: 'scatter' as const,
-        symbol: 'rect',
-        symbolSize: [12, 4],
-        symbolOffset: [0, 16],
-        itemStyle: { color: palette.observed },
-        // Keep row indices aligned with the tooltip, including empty gaps.
-        data: rows.map((row) => [(row.startsAtMs + row.endsAtMs) / 2, row.observed ? 0 : null]),
-      },
-    ],
-  };
-};
 
 // ─── Trajectory chart (v2.7.2 PR 4; receipt-first redesign Phase 1B) ──────────
 //
@@ -420,7 +146,7 @@ const toEchartsData = (points: readonly DeferredPlanHistoryChartPoint[]): Trajec
 // legitimately span sub-zero. The 5 %/2 °C padding keeps the observed line
 // from hugging the chart edge.
 const resolveTrajectoryYRange = (
-  data: DeferredPlanHistoryChartData,
+  data: DeferredPlanHistoryTrajectoryChartData,
   showOriginalOverlay: boolean,
 ): { min: number | 'dataMin'; max: number | 'dataMax' } => {
   const values: number[] = [];
@@ -442,7 +168,7 @@ const resolveTrajectoryYRange = (
 // Inputs for the trajectory option. Grouped so the builder stays inside the
 // parameter budget; every field is producer-resolved.
 export type HistoryTrajectoryOptionParams = {
-  data: DeferredPlanHistoryChartData;
+  data: DeferredPlanHistoryTrajectoryChartData;
   marker: HistoryPlanChangeMarker | null;
   runBands: HistoryRunBand[];
   // When true (the "Compare with initial plan" toggle), the dashed original
@@ -460,13 +186,7 @@ export const buildHistoryDetailTrajectoryOption = (
   params: HistoryTrajectoryOptionParams,
 ): EChartsOption => {
   const { data, marker, runBands, showInitialPlan, palette, timeZone, chartWidth } = params;
-  // Trajectory-mode payloads always carry a unit; a `null` unit means a
-  // caller wired a `legacy_kwh` payload through this builder, which would
-  // silently render °C labels on a kWh dataset. Assert at the boundary.
-  if (data.unit === null) {
-    throw new Error('buildHistoryDetailTrajectoryOption requires a trajectory-mode payload (unit must be set)');
-  }
-  const unit: DeferredObjectiveUnit = data.unit;
+  const { unit } = data;
   // The DEFAULT view shows only the planner's last word — the producer-
   // resolved `plannedVisible` staircase (`replanned` gates the overlay), the
   // same semantic source the pinned readout and the strip's skip attribution
@@ -662,55 +382,30 @@ export const buildHistoryDetailTrajectoryOption = (
 
 // ─── Chart React wrapper ──────────────────────────────────────────────────────
 //
-// Both chart wrappers route through the shared `useEchartsMount` primitive in
+// The chart routes through the shared `useEchartsMount` primitive in
 // `echartsRegistry.ts` — it owns the init/setOption/ResizeObserver/tab-shown/
-// dispose lifecycle. The option builders run lazily inside `buildOption` so the
+// dispose lifecycle. The option builder runs lazily inside `buildOption` so the
 // closure captures the fresh palette read off the live container at mount time;
-// `resolveChartSize` is this view's container-specific sizer.
+// `resolveHistoryTrajectoryChartSize` is this view's container-specific sizer.
 
-const LegacyKwhChart = ({ rows, hasOriginalSeries, hasFinalSeries, observedSeriesName, timeZone }: {
-  rows: HourRow[];
-  hasOriginalSeries: boolean;
-  hasFinalSeries: boolean;
-  observedSeriesName: string;
-  timeZone: string;
-}) => {
-  const chartRef = useEchartsMount({
-    buildOption: (container) => buildHistoryDetailChartOption(
-      rows,
-      resolvePalette(container),
-      hasOriginalSeries,
-      hasFinalSeries,
-      observedSeriesName,
-      timeZone,
-      resolveChartSize(container).width,
-    ),
-    resolveSize: resolveChartSize,
-    deps: [rows, hasOriginalSeries, hasFinalSeries, observedSeriesName, timeZone],
-  });
-  return (
-    <div
-      ref={chartRef}
-      class="deadline-horizon-chart"
-      role="img"
-      aria-label="Initial schedule vs revised schedule charging hours"
-    />
-  );
-};
-
-// History trajectory container is shorter than the legacy 240 px chart — no
-// ECharts legend rows to hold. Must match `.deadline-history-trajectory-chart`
-// in style.css (the cold-mount fallback size).
+// Height must match `.deadline-history-trajectory-chart` in style.css (the
+// cold-mount fallback size).
 const HISTORY_TRAJECTORY_CHART_HEIGHT = 180;
-const resolveHistoryTrajectoryChartSize = (element: HTMLElement): { height: number; width: number } => ({
-  ...resolveChartSize(element),
-  height: element.clientHeight > 0 ? element.clientHeight : HISTORY_TRAJECTORY_CHART_HEIGHT,
-});
+const resolveHistoryTrajectoryChartSize = (element: HTMLElement): { height: number; width: number } => {
+  const parent = element.parentElement;
+  const width = element.clientWidth > 0
+    ? element.clientWidth
+    : (parent?.clientWidth ?? Math.min(480, document.documentElement?.clientWidth ?? 360));
+  return {
+    width: Math.max(240, width),
+    height: element.clientHeight > 0 ? element.clientHeight : HISTORY_TRAJECTORY_CHART_HEIGHT,
+  };
+};
 
 const HistoryTrajectoryChart = ({
   data, marker, runBands, showInitialPlan, timeZone, hours, selectedHourMs, onSelect, ariaLabel,
 }: {
-  data: DeferredPlanHistoryChartData;
+  data: DeferredPlanHistoryTrajectoryChartData;
   marker: HistoryPlanChangeMarker | null;
   runBands: HistoryRunBand[];
   showInitialPlan: boolean;
@@ -793,7 +488,7 @@ const HistoryTrajectoryLegend = ({ target, unit, showMeasured }: {
 // keeps its own (the two readouts answer different questions, and the mock
 // shows them selected independently).
 const HistoryTrajectorySection = ({ data, entry, timeZone, ariaLabel }: {
-  data: DeferredPlanHistoryChartData;
+  data: DeferredPlanHistoryTrajectoryChartData;
   entry: ResolvedDeferredObjectivePlanHistoryEntry;
   timeZone: string;
   ariaLabel: string;
@@ -1030,12 +725,9 @@ const formatRevisionUpdatesLine = (revisionCount: number | undefined): string | 
   return `Schedule updated ${count} ${count === 1 ? 'time' : 'times'}.`;
 };
 
-// Card-title + fallback-note copy is resolved by the shared-domain helper
-// `historyDetailChartLabels(mode)` so runtime log breadcrumbs render identical
-// strings (`feedback_ui_text_shared_with_logs`). Trajectory mode reads as
-// "Progress history" so it isn't confused with the live Smart-task price
-// horizon; legacy mode keeps the prior "Scheduled vs observed" + fallback
-// note so v3 entries land on the same wording they did before PR 4.
+// Card-title, fallback-note and not-enough-data copy is resolved by the
+// shared-domain helper `historyDetailChartLabels` so runtime log breadcrumbs
+// render identical strings (`feedback_ui_text_shared_with_logs`).
 
 // Sort revisions chronologically (oldest → newest). The recorder writes them
 // in-order today but we don't want the view to depend on persistence order,
@@ -1170,9 +862,9 @@ const HourlyStripLegend = () => (
 const HourlyStripSection = ({ data, entry, chart, timeZone }: {
   data: Extract<DeferredPlanHistoryHourlyStripData, { mode: 'present' }>;
   entry: ResolvedDeferredObjectivePlanHistoryEntry;
-  // Trajectory payload for the same entry — the producer-resolved `replanned`
+  // Chart payload for the same entry — the producer-resolved `replanned`
   // gate the strip's skip attribution shares with the chart above.
-  chart: Pick<DeferredPlanHistoryChartData, 'replanned'>;
+  chart: DeferredPlanHistoryChartData;
   timeZone: string;
 }) => {
   const [selected, setSelected] = useState<number | null>(null);
@@ -1298,22 +990,6 @@ export const DeadlinePlanHistoryDetail = ({ entry, timeZone }: Props) => {
   // inspects `hourlyContributions` or the snapshot's planned hours. When
   // the producer returns `absent` the strip is suppressed.
   const hourlyStrip = resolveHistoryDetailHourlyStrip(entry);
-  const labels = deadlineLabels(entry.objectiveKind, entry.progressDirection);
-  const observedSeriesName = labels.actualDeviceSeriesName;
-  // Legacy mode also drives the row builder so the existing kWh-bar fallback
-  // keeps rendering for v3 entries. Built unconditionally so the empty-chart
-  // guard below sees a consistent shape; row computation is cheap.
-  const rows = buildHistoryDetailRows(
-    entry.originalPlan,
-    entry.finalPlan,
-    entry.observedIntervals,
-    timeZone,
-    { startedAtMs: entry.startedAtMs, deadlineAtMs: entry.deadlineAtMs },
-  );
-  const hasFinalSeries = Boolean(entry.finalPlan ?? entry.originalPlan);
-  const hasOriginalSeries = Boolean(entry.originalPlan)
-    && Boolean(entry.finalPlan)
-    && rows.some((row) => Math.abs(row.originalKWh - row.finalKWh) > 0.001);
   // Screen-reader label mirrors the visible heading shape: scoping eyebrow
   // ("Smart task") → device name (when present) → timestamp.
   // Trim trailing/leading whitespace so screen readers don't pause on the
@@ -1323,20 +999,28 @@ export const DeadlinePlanHistoryDetail = ({ entry, timeZone }: Props) => {
     ? `${displayHeadingName} — ${deadlineLine}`
     : deadlineLine;
   const chartLabels: HistoryDetailChartLabels = historyDetailChartLabels(
-    chartData.mode,
     entry.objectiveKind,
     entry.progressDirection,
-    // Trajectory mode without a drawable measured series surfaces the
+    // A trajectory without a drawable measured series surfaces the
     // absent-observations caption (`fallbackNote`) instead of implying the
     // staircase was measured.
-    chartData.observed.length > 0,
+    chartData.mode === 'trajectory' && chartData.observed.length > 0,
   );
   const trajectoryAriaLabel = chartLabels.formatTrajectoryAriaLabel(
     displayHeadingName !== '' ? displayHeadingName : 'this smart task',
   );
+  // A run with too little data to chart still gets the card when a schedule
+  // was saved; with no schedule either, the "No schedule was saved" card
+  // stands in.
   const hasChartData = chartData.mode === 'trajectory'
     ? (chartData.plannedOriginal.length > 0 || chartData.observed.length > 0)
     : (entry.originalPlan !== null || entry.finalPlan !== null);
+  // Without a chart, "View details" is offered only when it reveals something
+  // (the per-hour strip or the revision log); the not-enough-data message
+  // itself always shows.
+  const hasDetailsToReveal = chartData.mode === 'trajectory'
+    || hourlyStrip.mode === 'present'
+    || revisionRows.length > 0;
   const chartCardTitle = chartLabels.cardTitle;
   const chartFallbackNote = chartLabels.fallbackNote;
   return (
@@ -1364,7 +1048,7 @@ export const DeadlinePlanHistoryDetail = ({ entry, timeZone }: Props) => {
         <section class="pels-surface-card budget-redesign-card deadline-horizon-card">
           <div class="budget-card-header">
             <h2 class="plan-card__title">{chartCardTitle}</h2>
-            {hero.chartCollapsedByDefault && (
+            {hero.chartCollapsedByDefault && hasDetailsToReveal && (
               <button
                 type="button"
                 class="pels-button plan-history-detail__chart-toggle hy-nostyle"
@@ -1375,25 +1059,22 @@ export const DeadlinePlanHistoryDetail = ({ entry, timeZone }: Props) => {
               </button>
             )}
           </div>
-          {!chartCollapsed && chartFallbackNote !== null && (
-            <p class="pels-card-supporting">{chartFallbackNote}</p>
-          )}
-          {!chartCollapsed && chartData.mode === 'trajectory' && (
-            <HistoryTrajectorySection
-              data={chartData}
-              entry={entry}
-              timeZone={timeZone}
-              ariaLabel={trajectoryAriaLabel}
-            />
-          )}
-          {!chartCollapsed && chartData.mode === 'legacy_kwh' && (
-            <LegacyKwhChart
-              rows={rows}
-              timeZone={timeZone}
-              hasOriginalSeries={hasOriginalSeries}
-              hasFinalSeries={hasFinalSeries}
-              observedSeriesName={observedSeriesName}
-            />
+          {chartData.mode === 'trajectory' ? (
+            !chartCollapsed && (
+              <>
+                {chartFallbackNote !== null && (
+                  <p class="pels-card-supporting">{chartFallbackNote}</p>
+                )}
+                <HistoryTrajectorySection
+                  data={chartData}
+                  entry={entry}
+                  timeZone={timeZone}
+                  ariaLabel={trajectoryAriaLabel}
+                />
+              </>
+            )
+          ) : (
+            <p class="pels-card-supporting">{chartLabels.notEnoughDataMessage}</p>
           )}
           {/* Per-hour bar strip lives inside the chart card so the time
             * axis reads continuous with the trajectory above. Suppressed

@@ -853,7 +853,6 @@
       },
       deviceSeriesName: "Heating",
       originalDeviceSeriesName: "Original Heating",
-      actualDeviceSeriesName: "Measured Heating",
       progressSeriesName: "Temperature",
       // Thermal `invalid_session` is unreachable today (heaters can't be
       // unplugged); we map it to `device_data_missing` so a future diagnostic
@@ -932,7 +931,6 @@
       },
       deviceSeriesName: "Charging",
       originalDeviceSeriesName: "Original Charging",
-      actualDeviceSeriesName: "Measured Charging",
       progressSeriesName: "Charge level",
       // EV `invalid_session` is the plugged-out / discharging pause state. The
       // body already says "PELS will resume…", the headlineReason restates the
@@ -999,7 +997,6 @@
       },
       deviceSeriesName: "Running",
       originalDeviceSeriesName: "Original energy",
-      actualDeviceSeriesName: "Measured energy",
       progressSeriesName: "Energy delivered",
       pendingHeroByReason: {
         not_yet_planned: notYetPlannedCopy("schedule"),
