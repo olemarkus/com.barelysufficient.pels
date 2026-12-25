@@ -76,15 +76,13 @@ const pickSoonest = (
 
 const STEADY_NOUN = (count: number): string => (count === 1 ? 'smart task' : 'smart tasks');
 
-export const resolveOverviewSmartTaskRow = (params: {
-  statuses: readonly OverviewSmartTaskStatusInput[];
+export const resolveOverviewSmartTaskRow = (
+  statuses: readonly OverviewSmartTaskStatusInput[],
   // Device-deduped recent-miss lines, worst/newest first: the past-tasks
   // subhead's `resolveMissStreakBadges`, over the last 7 days' runs only.
-  missStreaks: ReadonlyArray<{ deviceName: string; line: string }>;
-  formatTime: (ms: number) => string;
-}): OverviewSmartTaskRow | null => {
-  const { statuses, missStreaks, formatTime } = params;
-
+  missStreaks: ReadonlyArray<{ deviceName: string; line: string }>,
+  formatTime: (ms: number) => string,
+): OverviewSmartTaskRow | null => {
   const cannotFinish = pickSoonest(statuses, ['cannot_meet']);
   if (cannotFinish !== null) {
     return {

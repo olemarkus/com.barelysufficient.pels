@@ -29,6 +29,8 @@ export function buildDefaultProfile(): number[] {
   return normalizeWeights(weights);
 }
 
+export const DEFAULT_PROFILE = buildDefaultProfile();
+
 export function buildAllowedCumKWh(plannedKWh: number[], dailyBudgetKWh: number): number[] {
   if (dailyBudgetKWh <= 0) return plannedKWh.map(() => 0);
   let total = 0;

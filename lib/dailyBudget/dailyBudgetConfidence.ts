@@ -93,21 +93,14 @@ function createEmptyConfidenceResult(profileBlendConfidence: number): Confidence
   };
 }
 
-export function computeBacktestedConfidence(params: {
-  nowMs: number;
-  timeZone: string;
-  powerTracker: PowerTrackerState;
-  profileBlendConfidence: number;
-  includeBootstrapDebug?: boolean;
-}): ConfidenceResult {
-  const {
-    nowMs,
-    timeZone,
-    powerTracker,
-    profileBlendConfidence,
-    includeBootstrapDebug = false,
-  } = params;
-  const days = collectValidDays({ nowMs, timeZone, powerTracker });
+export function computeBacktestedConfidence(
+  powerTracker: PowerTrackerState,
+  nowMs: number,
+  timeZone: string,
+  profileBlendConfidence: number,
+  includeBootstrapDebug = false,
+): ConfidenceResult {
+  const days = collectValidDays(powerTracker, nowMs, timeZone);
 
   if (days.length === 0) {
     return createEmptyConfidenceResult(profileBlendConfidence);
@@ -115,11 +108,7 @@ export function computeBacktestedConfidence(params: {
 
   const regularity = computeRegularityScore(days);
   const adaptability = computeAdaptabilityScore(days, regularity.centroid);
-  const confidence = combineScores({
-    regularityScore: regularity.score,
-    adaptabilityScore: adaptability.score,
-    adaptabilityInfluence: adaptability.influence,
-  });
+  const confidence = combineScores(regularity.score, adaptability);
   const bootstrap = includeBootstrapDebug
     ? computeBootstrapInterval(days)
     : { low: confidence, high: confidence };
@@ -141,12 +130,7 @@ export function computeBacktestedConfidence(params: {
 }
 
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-function collectValidDays(params: {
-  nowMs: number;
-  timeZone: string;
-  powerTracker: PowerTrackerState;
-}): DayData[] {
-  const { nowMs, timeZone, powerTracker } = params;
+function collectValidDays(powerTracker: PowerTrackerState, nowMs: number, timeZone: string): DayData[] {
   const todayKey = getDateKeyInTimeZone(new Date(nowMs), timeZone);
   const days: DayData[] = [];
   const seen = new Set<string>();
@@ -161,7 +145,7 @@ function collectValidDays(params: {
     if (seen.has(dateKey)) continue;
     seen.add(dateKey);
 
-    const dayData = buildDayData({ prevDayStartUtcMs, dateKey, timeZone, powerTracker });
+    const dayData = buildDayData(powerTracker, prevDayStartUtcMs, dateKey, timeZone);
     if (dayData) days.push(dayData);
   }
 
@@ -169,28 +153,19 @@ function collectValidDays(params: {
 }
 /* eslint-enable functional/immutable-data */
 
-function buildDayData(params: {
-  prevDayStartUtcMs: number;
-  dateKey: string;
-  timeZone: string;
-  powerTracker: PowerTrackerState;
-}): DayData | null {
-  const { prevDayStartUtcMs, dateKey, timeZone, powerTracker } = params;
+function buildDayData(
+  powerTracker: PowerTrackerState,
+  prevDayStartUtcMs: number,
+  dateKey: string,
+  timeZone: string,
+): DayData | null {
   const nextDayStartUtcMs = getNextLocalDayStartUtcMs(prevDayStartUtcMs, timeZone);
 
-  if (hasUnreliableOverlap({
-    startUtcMs: prevDayStartUtcMs,
-    endUtcMs: nextDayStartUtcMs,
-    unreliablePeriods: powerTracker.unreliablePeriods,
-  })) {
+  if (hasUnreliableOverlap(powerTracker.unreliablePeriods, prevDayStartUtcMs, nextDayStartUtcMs)) {
     return null;
   }
 
-  const { bucketStartUtcMs } = buildLocalDayBuckets({
-    dayStartUtcMs: prevDayStartUtcMs,
-    nextDayStartUtcMs,
-    timeZone,
-  });
+  const { bucketStartUtcMs } = buildLocalDayBuckets(prevDayStartUtcMs, nextDayStartUtcMs, timeZone);
 
   const hourly = aggregateHourlyBins(bucketStartUtcMs, timeZone, powerTracker);
   const totalUsage = hourly.total.reduce((sum, v) => sum + v, 0);
@@ -367,11 +342,7 @@ function computeBootstrapInterval(days: DayData[]): { low: number; high: number 
     const sampledDays = sampleDays(days, nextRandom);
     const regularity = computeRegularityScore(sampledDays);
     const adaptability = computeAdaptabilityScore(sampledDays, regularity.centroid);
-    scores.push(combineScores({
-      regularityScore: regularity.score,
-      adaptabilityScore: adaptability.score,
-      adaptabilityInfluence: adaptability.influence,
-    }));
+    scores.push(combineScores(regularity.score, adaptability));
   }
 
   scores.sort((a, b) => a - b);
@@ -413,13 +384,11 @@ function sampleDays(days: DayData[], nextRandom: () => number): DayData[] {
 }
 /* eslint-enable functional/immutable-data */
 
-function combineScores(params: {
-  regularityScore: number;
-  adaptabilityScore: number;
-  adaptabilityInfluence: number;
-}): number {
-  const { regularityScore, adaptabilityScore, adaptabilityInfluence } = params;
-  const w = clamp(adaptabilityInfluence, 0, 1);
-  const combined = regularityScore * (1 - w) + adaptabilityScore * w;
+function combineScores(
+  regularityScore: number,
+  adaptability: { score: number; influence: number },
+): number {
+  const w = clamp(adaptability.influence, 0, 1);
+  const combined = regularityScore * (1 - w) + adaptability.score * w;
   return clamp(combined, 0, 1);
 }

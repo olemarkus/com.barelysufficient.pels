@@ -338,11 +338,7 @@ const summaryHeadline = (fit: EnergySignatureFit, outlookDateKey: string): strin
       slopeKwhPerDegree: fit.slopeKwhPerDegree,
     });
   }
-  return composeSummaryHeadline({
-    baseLoadKwhPerDay: warmDayKwhFor(fit, outlookDateKey),
-    slopeKwhPerDegree: fit.slopeKwhPerDegree,
-    balancePointC: fit.balancePointC ?? 0,
-  });
+  return composeSummaryHeadline(warmDayKwhFor(fit, outlookDateKey), fit.slopeKwhPerDegree, fit.balancePointC ?? 0);
 };
 
 const SummaryCard = ({ readout, fit }: { readout: WeatherAdvisorReadoutPayload; fit: EnergySignatureFit }) => {
@@ -359,13 +355,7 @@ const SummaryCard = ({ readout, fit }: { readout: WeatherAdvisorReadoutPayload; 
       <p class="pels-card-supporting">{composeBasedOnDays(fit.usableDays)}</p>
       {readout.yesterday !== null && (
         <p class="pels-card-supporting">
-          {composeYesterdayLine({
-            kwhTotal: readout.yesterday.kwhTotal,
-            tempMeanC: readout.yesterday.tempMeanC,
-            deviationKwh: readout.yesterday.deviationKwh,
-            typicalLowDeviation: fit.residualQ10,
-            typicalHighDeviation: fit.residualQ90,
-          })}
+          {composeYesterdayLine(readout.yesterday, fit)}
         </p>
       )}
       {readout.driftSuspected && (

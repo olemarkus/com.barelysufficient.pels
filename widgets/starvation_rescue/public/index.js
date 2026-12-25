@@ -1197,13 +1197,13 @@
     if (lowText === highText || planned <= expected) return `${highText} kWh`;
     return `${lowText}\u2013${highText} kWh`;
   };
-  var formatDeadlineCostMetaLine = (params) => {
-    const unit = params.costUnit.trim();
+  var formatDeadlineCostMetaLine = (plannedTotalCost, deliveredCost, costUnit) => {
+    const unit = costUnit.trim();
     if (unit.length === 0) return null;
-    if (!Number.isFinite(params.plannedTotalCost)) return null;
-    const plannedLabel = `${params.plannedTotalCost.toFixed(2)} ${unit}`;
-    if (params.deliveredCost !== null && Number.isFinite(params.deliveredCost)) {
-      const deliveredLabel = `${params.deliveredCost.toFixed(2)} ${unit}`;
+    if (!Number.isFinite(plannedTotalCost)) return null;
+    const plannedLabel = `${plannedTotalCost.toFixed(2)} ${unit}`;
+    if (deliveredCost !== null && Number.isFinite(deliveredCost)) {
+      const deliveredLabel = `${deliveredCost.toFixed(2)} ${unit}`;
       return `Cost ${APPROX_GLYPH} ${deliveredLabel} so far \xB7 ${plannedLabel} planned`;
     }
     return `Cost ${APPROX_GLYPH} ${plannedLabel}`;
@@ -1219,11 +1219,7 @@
   };
   var formatPreviewCostLine = (estimate) => {
     if (estimate.costEstimate === null || !estimate.costUnit) return null;
-    return formatDeadlineCostMetaLine({
-      plannedTotalCost: estimate.costEstimate,
-      deliveredCost: null,
-      costUnit: estimate.costUnit
-    });
+    return formatDeadlineCostMetaLine(estimate.costEstimate, null, estimate.costUnit);
   };
 
   // widgets/starvation_rescue/src/public/render.ts

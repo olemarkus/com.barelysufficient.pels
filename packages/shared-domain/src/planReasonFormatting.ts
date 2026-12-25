@@ -398,22 +398,22 @@ export function readDeviceReasonDetail(reason: unknown): unknown {
 // `unknown` because the upstream `DeviceReason.detail` field is loosely typed
 // at the snapshot boundary; non-string values are dropped silently rather
 // than rendered as `[object Object]`.
-export function resolveReportedLoadAfterPauseText(params: {
-  currentDrawKw: number | undefined;
-  detail: unknown;
+export function resolveReportedLoadAfterPauseText(
+  currentDrawKw: number | undefined,
+  reasonDetail: unknown,
   // Simulation mode: PELS never actually paused the device, so the real-mode
   // "after pause" framing would assert an action that did not happen — the
   // exact self-contradiction the simulation-honesty work exists to kill. State
   // the (real) live draw hypothetically instead, with no phantom pause.
-  dryRun?: boolean;
-}): string {
-  const measured = typeof params.currentDrawKw === 'number' && Number.isFinite(params.currentDrawKw)
-    ? params.currentDrawKw.toFixed(1)
+  dryRun = false,
+): string {
+  const measured = typeof currentDrawKw === 'number' && Number.isFinite(currentDrawKw)
+    ? currentDrawKw.toFixed(1)
     : '–';
-  const detail = typeof params.detail === 'string' && params.detail.trim().length > 0
-    ? params.detail.trim()
+  const detail = typeof reasonDetail === 'string' && reasonDetail.trim().length > 0
+    ? reasonDetail.trim()
     : null;
-  const stem = params.dryRun
+  const stem = dryRun
     ? `Would still draw ${measured} kW`
     : `Still drawing ${measured} kW`;
   // Name the user consequence, not the planner internal: a device that ignores
@@ -423,7 +423,7 @@ export function resolveReportedLoadAfterPauseText(params: {
   // hypothetical variant carries the trailing `(simulation)` tag — with the
   // 2026-07 card grammar the reason line is the card's only hypothetical
   // carrier, so the tag keeps a scrolled card honest on its own.
-  return `${stem} — ${detail ?? 'this still counts toward your usage'}${params.dryRun ? ' (simulation)' : ''}`;
+  return `${stem} — ${detail ?? 'this still counts toward your usage'}${dryRun ? ' (simulation)' : ''}`;
 }
 
 // Reported-load conflict line for a "Run on solar surplus" dump load the user

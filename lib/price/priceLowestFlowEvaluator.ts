@@ -284,27 +284,27 @@ const evaluateLowestBefore = (
   if (!evaluation) return noMatch('missing_window_slot', currentPrice, prices.length);
   return { ...evaluation, reason: 'ok', currentPrice };
 };
-export function evaluateLowestPriceCard(params: {
-  cardId: LowestPriceCardId;
-  args: unknown;
-  combinedPrices: readonly CombinedHourlyPrice[];
-  timeZone: string;
-  now: Date;
-  currentPriceOverride?: number;
-  epsilon?: number;
-}): LowestPriceEvaluationResult {
-  const context = buildEvaluationContext(params.combinedPrices, params.timeZone, params.now);
-  if (params.cardId === 'price_lowest_today') {
-    return evaluateLowestToday(params.args, context, params.currentPriceOverride, params.epsilon);
+export function evaluateLowestPriceCard(
+  cardId: LowestPriceCardId,
+  args: unknown,
+  combinedPrices: readonly CombinedHourlyPrice[],
+  timeZone: string,
+  now: Date,
+  currentPriceOverride?: number,
+  epsilon?: number,
+): LowestPriceEvaluationResult {
+  const context = buildEvaluationContext(combinedPrices, timeZone, now);
+  if (cardId === 'price_lowest_today') {
+    return evaluateLowestToday(args, context, currentPriceOverride, epsilon);
   }
-  return evaluateLowestBefore(params.args, context, params.currentPriceOverride, params.epsilon);
+  return evaluateLowestBefore(args, context, currentPriceOverride, epsilon);
 }
-export function resolveCurrentPriceFromCombined(params: {
-  combinedPrices: readonly CombinedHourlyPrice[];
-  timeZone: string;
-  now: Date;
-}): { currentPrice: number | null; reason: 'ok' | 'missing_current_slot' } {
-  const context = buildEvaluationContext(params.combinedPrices, params.timeZone, params.now);
+export function resolveCurrentPriceFromCombined(
+  combinedPrices: readonly CombinedHourlyPrice[],
+  timeZone: string,
+  now: Date,
+): { currentPrice: number | null; reason: 'ok' | 'missing_current_slot' } {
+  const context = buildEvaluationContext(combinedPrices, timeZone, now);
   const currentHourSlots = context.slotsByDateHour.get(context.todayKey)?.get(context.currentHour) ?? [];
   const current = selectCurrentHourSlot(currentHourSlots, context.nowMs);
   if (!current) {

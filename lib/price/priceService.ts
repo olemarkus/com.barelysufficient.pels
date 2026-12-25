@@ -335,15 +335,15 @@ export default class PriceService {
     scheme: PriceScheme, sweden: ReturnType<SwedenPriceSource['resolve']> | null, now: Date, timeZone: string,
   ) {
     return {
-      ...buildCombinedPricePayload({
-        combined: sweden ? this.getSwedenHourlyPrices(sweden.periods) : this.getCombinedHourlyPrices(),
-        priceScheme: scheme,
-        priceUnit: this.getPriceUnitLabel(),
-        thresholdPercent: this.getNumberSetting(PRICE_THRESHOLD_PERCENT, 25),
-        minDiffOre: this.getNumberSetting(PRICE_MIN_DIFF_ORE, 0),
+      ...buildCombinedPricePayload(
+        sweden ? this.getSwedenHourlyPrices(sweden.periods) : this.getCombinedHourlyPrices(),
+        scheme,
+        this.getPriceUnitLabel(),
+        this.getNumberSetting(PRICE_THRESHOLD_PERCENT, 25),
+        this.getNumberSetting(PRICE_MIN_DIFF_ORE, 0),
         now,
         timeZone,
-      }),
+      ),
       ...swedenCombinedProvenance(sweden),
     };
   }
@@ -678,12 +678,12 @@ export default class PriceService {
       this.updateCombinedPrices();
     }
     const info = buildHomeyEnergyDateInfo(this.getTimeZone());
-    if (shouldUseHomeyEnergyCache({
+    if (shouldUseHomeyEnergyCache(
       info,
       forceRefresh,
-      readCachedPayload: (key) => this.priceDataStore.readFlowPayload(key),
-      updateCombinedPrices: () => this.updateCombinedPrices(),
-    })) {
+      (key) => this.priceDataStore.readFlowPayload(key),
+      () => this.updateCombinedPrices(),
+    )) {
       return;
     }
 

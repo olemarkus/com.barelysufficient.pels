@@ -26,11 +26,7 @@ describe('daily budget learning DST handling', () => {
     const previousDateKey = '2024-10-27';
     const previousDayStartUtcMs = getDateKeyStartMs(previousDateKey, timeZone);
     const nextDayStartUtcMs = getNextLocalDayStartUtcMs(previousDayStartUtcMs, timeZone);
-    const { bucketStartUtcMs } = buildLocalDayBuckets({
-      dayStartUtcMs: previousDayStartUtcMs,
-      nextDayStartUtcMs,
-      timeZone,
-    });
+    const { bucketStartUtcMs } = buildLocalDayBuckets(previousDayStartUtcMs, nextDayStartUtcMs, timeZone);
 
     const hour2Indexes = bucketStartUtcMs
       .map((ts, index) => ({
@@ -47,8 +43,10 @@ describe('daily budget learning DST handling', () => {
     buckets[new Date(bucketStartUtcMs[firstIndex]).toISOString()] = 1;
     buckets[new Date(bucketStartUtcMs[secondIndex]).toISOString()] = 2;
 
-    const result = finalizePreviousDayLearning({
-      state: {
+    const result = finalizePreviousDayLearning(
+      {
+        dateKey: previousDateKey,
+        dayStartUtcMs: previousDayStartUtcMs,
         profileUncontrolled: {
           weights: buildDefaultProfile(),
           sampleCount: 0,
@@ -61,14 +59,11 @@ describe('daily budget learning DST handling', () => {
         profileSampleCount: 0,
         profileSplitSampleCount: 0,
       },
-      timeZone,
-      powerTracker: {
+      {
         buckets,
       },
-      previousDateKey,
-      previousDayStartUtcMs,
-      defaultProfile: buildDefaultProfile(),
-    });
+      timeZone,
+    );
 
     const { nextState } = result;
     const weights = nextState.profileUncontrolled?.weights ?? [];
@@ -84,11 +79,7 @@ describe('daily budget learning DST handling', () => {
     const previousDateKey = '2024-10-27';
     const previousDayStartUtcMs = getDateKeyStartMs(previousDateKey, timeZone);
     const nextDayStartUtcMs = getNextLocalDayStartUtcMs(previousDayStartUtcMs, timeZone);
-    const { bucketStartUtcMs } = buildLocalDayBuckets({
-      dayStartUtcMs: previousDayStartUtcMs,
-      nextDayStartUtcMs,
-      timeZone,
-    });
+    const { bucketStartUtcMs } = buildLocalDayBuckets(previousDayStartUtcMs, nextDayStartUtcMs, timeZone);
 
     const hour2Indexes = bucketStartUtcMs
       .map((ts, index) => ({
@@ -111,8 +102,10 @@ describe('daily budget learning DST handling', () => {
     // Add one bucket in the finalized day so learning itself runs.
     totals[new Date(previousDayStartUtcMs).toISOString()] = 1;
 
-    const result = finalizePreviousDayLearning({
-      state: {
+    const result = finalizePreviousDayLearning(
+      {
+        dateKey: previousDateKey,
+        dayStartUtcMs: previousDayStartUtcMs,
         profileUncontrolled: {
           weights: buildDefaultProfile(),
           sampleCount: 0,
@@ -125,15 +118,12 @@ describe('daily budget learning DST handling', () => {
         profileSampleCount: 0,
         profileSplitSampleCount: 0,
       },
-      timeZone,
-      powerTracker: {
+      {
         buckets: totals,
         controlledBuckets: controlled,
       },
-      previousDateKey,
-      previousDayStartUtcMs,
-      defaultProfile: buildDefaultProfile(),
-    });
+      timeZone,
+    );
 
     expect(result.nextState.profileObservedMaxUncontrolledKWh?.[2]).toBeCloseTo(2, 6);
     expect(result.nextState.profileObservedMaxControlledKWh?.[2]).toBeCloseTo(2, 6);
@@ -223,37 +213,23 @@ describe('daily budget learning utilities', () => {
   });
 
   it('hasUnreliableOverlap handles boundary and overlap cases', () => {
-    expect(hasUnreliableOverlap({
-      startUtcMs: 0,
-      endUtcMs: 100,
-      unreliablePeriods: [{ start: 100, end: 200 }],
-    })).toBe(false);
+    expect(hasUnreliableOverlap([{ start: 100, end: 200 }], 0, 100)).toBe(false);
 
-    expect(hasUnreliableOverlap({
-      startUtcMs: 0,
-      endUtcMs: 100,
-      unreliablePeriods: [{ start: 50, end: 150 }],
-    })).toBe(true);
+    expect(hasUnreliableOverlap([{ start: 50, end: 150 }], 0, 100)).toBe(true);
 
-    expect(hasUnreliableOverlap({
-      startUtcMs: 0,
-      endUtcMs: 100,
-      unreliablePeriods: [{ start: 10, end: 20 }, { start: 80, end: 120 }],
-    })).toBe(true);
+    expect(hasUnreliableOverlap([{ start: 10, end: 20 }, { start: 80, end: 120 }], 0, 100)).toBe(true);
 
-    expect(hasUnreliableOverlap({
-      startUtcMs: 0,
-      endUtcMs: 100,
-      unreliablePeriods: [{ start: -50, end: 0 }],
-    })).toBe(false);
+    expect(hasUnreliableOverlap([{ start: -50, end: 0 }], 0, 100)).toBe(false);
   });
 
   it('finalizePreviousDayLearning skips when totals are missing', () => {
     const timeZone = 'UTC';
     const previousDateKey = '2024-01-14';
     const previousDayStartUtcMs = getDateKeyStartMs(previousDateKey, timeZone);
-    const result = finalizePreviousDayLearning({
-      state: {
+    const result = finalizePreviousDayLearning(
+      {
+        dateKey: previousDateKey,
+        dayStartUtcMs: previousDayStartUtcMs,
         profileUncontrolled: {
           weights: buildDefaultProfile(),
           sampleCount: 0,
@@ -269,12 +245,9 @@ describe('daily budget learning utilities', () => {
         lastPlanBucketStartUtcMs: 123,
         plannedKWh: [1, 2],
       },
+      {},
       timeZone,
-      powerTracker: {},
-      previousDateKey,
-      previousDayStartUtcMs,
-      defaultProfile: buildDefaultProfile(),
-    });
+    );
 
     expect(result.shouldMarkDirty).toBe(true);
     expect(result.logEvent).toMatchObject({ event: 'daily_budget_learning_skipped', reason: 'missing_totals' });
@@ -288,8 +261,10 @@ describe('daily budget learning utilities', () => {
     const previousDateKey = '2024-01-14';
     const previousDayStartUtcMs = getDateKeyStartMs(previousDateKey, timeZone);
     const bucketKey = new Date(previousDayStartUtcMs).toISOString();
-    const result = finalizePreviousDayLearning({
-      state: {
+    const result = finalizePreviousDayLearning(
+      {
+        dateKey: previousDateKey,
+        dayStartUtcMs: previousDayStartUtcMs,
         profileUncontrolled: {
           weights: buildDefaultProfile(),
           sampleCount: 0,
@@ -305,16 +280,13 @@ describe('daily budget learning utilities', () => {
         lastPlanBucketStartUtcMs: 123,
         plannedKWh: [1, 2],
       },
-      timeZone,
-      powerTracker: {
+      {
         buckets: {
           [bucketKey]: 0,
         },
       },
-      previousDateKey,
-      previousDayStartUtcMs,
-      defaultProfile: buildDefaultProfile(),
-    });
+      timeZone,
+    );
 
     expect(result.shouldMarkDirty).toBe(true);
     expect(result.logEvent).toMatchObject({ event: 'daily_budget_learning_skipped', reason: 'zero_kwh' });
@@ -327,8 +299,10 @@ describe('daily budget learning utilities', () => {
     const timeZone = 'UTC';
     const previousDateKey = '2024-01-14';
     const previousDayStartUtcMs = getDateKeyStartMs(previousDateKey, timeZone);
-    const result = finalizePreviousDayLearning({
-      state: {
+    const result = finalizePreviousDayLearning(
+      {
+        dateKey: previousDateKey,
+        dayStartUtcMs: previousDayStartUtcMs,
         profileUncontrolled: {
           weights: buildDefaultProfile(),
           sampleCount: 0,
@@ -344,16 +318,13 @@ describe('daily budget learning utilities', () => {
         lastPlanBucketStartUtcMs: 123,
         plannedKWh: [1, 2],
       },
-      timeZone,
-      powerTracker: {
+      {
         unreliablePeriods: [
           { start: previousDayStartUtcMs + 10, end: previousDayStartUtcMs + 20 },
         ],
       },
-      previousDateKey,
-      previousDayStartUtcMs,
-      defaultProfile: buildDefaultProfile(),
-    });
+      timeZone,
+    );
 
     expect(result.shouldMarkDirty).toBe(true);
     expect(result.logEvent).toMatchObject({ event: 'daily_budget_learning_skipped', reason: 'incomplete_data' });
@@ -366,9 +337,9 @@ describe('daily budget learning utilities', () => {
     const timeZone = 'UTC';
     const nowMs = Date.UTC(2024, 0, 20, 0, 0, 0);
     const bucketKey = new Date(nowMs - 2 * 60 * 60 * 1000).toISOString();
-    const result = ensureObservedHourlyStats({
-      state: {},
-      powerTracker: {
+    const result = ensureObservedHourlyStats(
+      {},
+      {
         buckets: {
           [bucketKey]: 5,
         },
@@ -378,7 +349,7 @@ describe('daily budget learning utilities', () => {
       },
       timeZone,
       nowMs,
-    });
+    );
 
     expect(result.changed).toBe(true);
     expect(result.nextState.profileObservedMaxUncontrolledKWh?.[22]).toBeCloseTo(3, 6);
@@ -392,9 +363,9 @@ describe('daily budget learning utilities', () => {
     const nowMs = Date.UTC(2024, 0, 20, 0, 0, 0);
     const targetHour = 22;
     const bucketKey = new Date(nowMs - 2 * 60 * 60 * 1000).toISOString();
-    const result = ensureObservedHourlyStats({
-      state: {},
-      powerTracker: {
+    const result = ensureObservedHourlyStats(
+      {},
+      {
         buckets: {
           [bucketKey]: 5,
         },
@@ -407,7 +378,7 @@ describe('daily budget learning utilities', () => {
       },
       timeZone,
       nowMs,
-    });
+    );
 
     expect(result.changed).toBe(true);
     expect(result.nextState.profileObservedMaxControlledKWh?.[targetHour]).toBeCloseTo(5, 6);
@@ -421,20 +392,20 @@ describe('daily budget learning utilities', () => {
   it('preserves legacy observed minimums when reserve backfill has no bucket data', () => {
     const legacyMinUncontrolled = Array.from({ length: 24 }, () => 0.25);
     const legacyMinControlled = Array.from({ length: 24 }, () => 0.5);
-    const result = ensureObservedHourlyStats({
-      state: {
+    const result = ensureObservedHourlyStats(
+      {
         profileObservedMaxUncontrolledKWh: Array.from({ length: 24 }, () => 1),
         profileObservedMaxControlledKWh: Array.from({ length: 24 }, () => 2),
         profileObservedMinUncontrolledKWh: legacyMinUncontrolled,
         profileObservedMinControlledKWh: legacyMinControlled,
         profileObservedStatsConfigKey: 'legacy-config',
       },
-      powerTracker: {
+      {
         buckets: {},
       },
-      timeZone: 'UTC',
-      nowMs: Date.UTC(2024, 0, 20, 0, 0, 0),
-    });
+      'UTC',
+      Date.UTC(2024, 0, 20, 0, 0, 0),
+    );
 
     expect(result.changed).toBe(false);
     expect(result.nextState.profileObservedMinUncontrolledKWh).toBe(legacyMinUncontrolled);
@@ -448,9 +419,9 @@ describe('daily budget learning utilities', () => {
     const nowMs = Date.UTC(2024, 0, 20, 10, 30, 0);
     const completedHourKey = new Date(Date.UTC(2024, 0, 20, 9, 0, 0)).toISOString();
     const currentHourKey = new Date(Date.UTC(2024, 0, 20, 10, 0, 0)).toISOString();
-    const result = ensureObservedHourlyStats({
-      state: {},
-      powerTracker: {
+    const result = ensureObservedHourlyStats(
+      {},
+      {
         buckets: {
           [completedHourKey]: 3,
           [currentHourKey]: 1,
@@ -458,7 +429,7 @@ describe('daily budget learning utilities', () => {
       },
       timeZone,
       nowMs,
-    });
+    );
 
     expect(result.changed).toBe(true);
     expect(result.nextState.profileObservedMaxUncontrolledKWh?.[9]).toBeCloseTo(3, 6);
@@ -482,15 +453,15 @@ describe('daily budget learning utilities', () => {
       controlledBuckets[key] = controlled;
     });
 
-    const result = ensureObservedHourlyStats({
-      state: {},
-      powerTracker: {
+    const result = ensureObservedHourlyStats(
+      {},
+      {
         buckets,
         controlledBuckets,
       },
       timeZone,
       nowMs,
-    });
+    );
 
     const observedMin = result.nextState.profileObservedMinControlledKWh?.[targetHour] ?? 0;
     const observedMax = result.nextState.profileObservedMaxControlledKWh?.[targetHour] ?? 0;
@@ -521,15 +492,15 @@ describe('daily budget learning utilities', () => {
       controlledBuckets[key] = controlled;
     });
 
-    const result = ensureObservedHourlyStats({
-      state: {},
-      powerTracker: {
+    const result = ensureObservedHourlyStats(
+      {},
+      {
         buckets,
         controlledBuckets,
       },
       timeZone,
       nowMs,
-    });
+    );
 
     const observedMin = result.nextState.profileObservedMinControlledKWh?.[targetHour] ?? 0;
 
@@ -561,15 +532,15 @@ describe('daily budget learning utilities', () => {
       profileObservedStatsConfigKey: 'legacy-config',
     };
 
-    const result = ensureObservedHourlyStats({
-      state: stateWithLegacyObserved,
-      powerTracker: {
+    const result = ensureObservedHourlyStats(
+      stateWithLegacyObserved,
+      {
         buckets,
         controlledBuckets,
       },
       timeZone,
       nowMs,
-    });
+    );
 
     const observedMin = result.nextState.profileObservedMinControlledKWh?.[targetHour] ?? 0;
     expect(result.changed).toBe(true);
@@ -592,15 +563,15 @@ describe('daily budget learning utilities', () => {
       uncontrolledBuckets[key] = uncontrolled;
     });
 
-    const result = ensureObservedHourlyStats({
-      state: {},
-      powerTracker: {
+    const result = ensureObservedHourlyStats(
+      {},
+      {
         buckets,
         uncontrolledBuckets,
       },
       timeZone,
       nowMs,
-    });
+    );
 
     expect(result.changed).toBe(true);
     expect(result.nextState.profileObservedUncontrolledSampleCounts?.[targetHour]).toBe(4);
@@ -615,16 +586,16 @@ describe('daily budget learning utilities', () => {
     const targetHour = 7;
     const key = new Date(Date.UTC(2024, 0, 19, targetHour, 0, 0)).toISOString();
 
-    const result = ensureObservedHourlyStats({
-      state: {},
-      powerTracker: {
+    const result = ensureObservedHourlyStats(
+      {},
+      {
         buckets: { [key]: 0.5 },
         controlledBuckets: { [key]: 2 },
         uncontrolledBuckets: { [key]: 1 },
       },
       timeZone,
       nowMs,
-    });
+    );
 
     expect(result.changed).toBe(true);
     expect(result.nextState.profileObservedP50UncontrolledKWh?.[targetHour]).toBeCloseTo(0, 6);
@@ -644,8 +615,8 @@ describe('daily budget learning utilities', () => {
     const legacyNetP90 = Array.from({ length: 24 }, () => 2.25);
     const legacyNetSampleCounts = Array.from({ length: 24 }, () => 30);
 
-    const result = ensureObservedHourlyStats({
-      state: {
+    const result = ensureObservedHourlyStats(
+      {
         profileObservedMaxUncontrolledKWh: Array.from({ length: 24 }, () => 3),
         profileObservedMaxControlledKWh: Array.from({ length: 24 }, () => 2),
         profileObservedMinUncontrolledKWh: Array.from({ length: 24 }, () => 0.25),
@@ -656,14 +627,14 @@ describe('daily budget learning utilities', () => {
         profileObservedUncontrolledSampleCounts: legacyNetSampleCounts,
         profileObservedStatsConfigKey: getObservedStatsConfigKey(),
       },
-      powerTracker: {
+      {
         buckets: { [key]: 0.5 },
         controlledBuckets: { [key]: 2 },
         uncontrolledBuckets: { [key]: 1 },
       },
       timeZone,
       nowMs,
-    });
+    );
 
     expect(result.changed).toBe(true);
     expect(result.nextState.profileObservedP50UncontrolledKWh).toBe(legacyNetP50);
@@ -684,8 +655,10 @@ describe('daily budget learning utilities', () => {
     const oldTs = nextDayStartUtcMs - (OBSERVED_HOURLY_PEAK_WINDOW_DAYS + 5) * 24 * 60 * 60 * 1000 + 5 * 60 * 60 * 1000;
     const recentTs = nextDayStartUtcMs - 2 * 24 * 60 * 60 * 1000 + 5 * 60 * 60 * 1000;
 
-    const result = finalizePreviousDayLearning({
-      state: {
+    const result = finalizePreviousDayLearning(
+      {
+        dateKey: previousDateKey,
+        dayStartUtcMs: previousDayStartUtcMs,
         profileUncontrolled: {
           weights: buildDefaultProfile(),
           sampleCount: 0,
@@ -700,19 +673,16 @@ describe('daily budget learning utilities', () => {
         profileObservedMaxUncontrolledKWh: [99, ...Array.from({ length: 23 }, () => 0)],
         profileObservedMaxControlledKWh: [77, ...Array.from({ length: 23 }, () => 0)],
       },
-      timeZone,
-      powerTracker: {
+      {
         buckets: {
           [new Date(previousDayStartUtcMs).toISOString()]: 1,
           [new Date(oldTs).toISOString()]: 12,
           [new Date(recentTs).toISOString()]: 4,
         },
       },
-      previousDateKey,
-      previousDayStartUtcMs,
-      defaultProfile: buildDefaultProfile(),
-      nowMs: nextDayStartUtcMs,
-    });
+      timeZone,
+      nextDayStartUtcMs,
+    );
 
     expect(result.shouldMarkDirty).toBe(true);
     expect(result.nextState.profileObservedMaxUncontrolledKWh?.[5]).toBeCloseTo(4, 6);
@@ -728,8 +698,10 @@ describe('daily budget learning utilities', () => {
     const withinWindowTsB = nextDayStartUtcMs - 1 * 24 * 60 * 60 * 1000 + 6 * 60 * 60 * 1000;
     const outsideWindowTs = nextDayStartUtcMs - (OBSERVED_HOURLY_PEAK_WINDOW_DAYS + 2) * 24 * 60 * 60 * 1000 + 6 * 60 * 60 * 1000;
 
-    const result = finalizePreviousDayLearning({
-      state: {
+    const result = finalizePreviousDayLearning(
+      {
+        dateKey: previousDateKey,
+        dayStartUtcMs: previousDayStartUtcMs,
         profileUncontrolled: {
           weights: buildDefaultProfile(),
           sampleCount: 0,
@@ -742,8 +714,7 @@ describe('daily budget learning utilities', () => {
         profileSampleCount: 0,
         profileSplitSampleCount: 0,
       },
-      timeZone,
-      powerTracker: {
+      {
         buckets: {
           [new Date(previousDayStartUtcMs).toISOString()]: 1,
           [new Date(withinWindowTsA).toISOString()]: 5,
@@ -758,11 +729,9 @@ describe('daily budget learning utilities', () => {
           [new Date(withinWindowTsB).toISOString()]: 3,
         },
       },
-      previousDateKey,
-      previousDayStartUtcMs,
-      defaultProfile: buildDefaultProfile(),
-      nowMs: nextDayStartUtcMs,
-    });
+      timeZone,
+      nextDayStartUtcMs,
+    );
 
     expect(result.shouldMarkDirty).toBe(true);
     expect(result.nextState.profileObservedMaxUncontrolledKWh?.[6]).toBeCloseTo(3, 6);
@@ -779,8 +748,10 @@ describe('daily budget learning utilities', () => {
     const completedHourTs = nextDayStartUtcMs + 1 * 60 * 60 * 1000;
     const inProgressHourTs = nextDayStartUtcMs + 2 * 60 * 60 * 1000;
 
-    const result = finalizePreviousDayLearning({
-      state: {
+    const result = finalizePreviousDayLearning(
+      {
+        dateKey: previousDateKey,
+        dayStartUtcMs: previousDayStartUtcMs,
         profileUncontrolled: {
           weights: buildDefaultProfile(),
           sampleCount: 0,
@@ -793,19 +764,16 @@ describe('daily budget learning utilities', () => {
         profileSampleCount: 0,
         profileSplitSampleCount: 0,
       },
-      timeZone,
-      powerTracker: {
+      {
         buckets: {
           [new Date(previousDayStartUtcMs).toISOString()]: 1,
           [new Date(completedHourTs).toISOString()]: 4,
           [new Date(inProgressHourTs).toISOString()]: 6,
         },
       },
-      previousDateKey,
-      previousDayStartUtcMs,
-      defaultProfile: buildDefaultProfile(),
-      nowMs: inProgressHourTs + 1,
-    });
+      timeZone,
+      inProgressHourTs + 1,
+    );
 
     expect(result.nextState.profileObservedMaxUncontrolledKWh?.[1]).toBeCloseTo(4, 6);
     expect(result.nextState.profileObservedMinUncontrolledKWh?.[1]).toBeCloseTo(4, 6);

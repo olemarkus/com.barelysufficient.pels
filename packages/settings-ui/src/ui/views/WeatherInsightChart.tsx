@@ -179,12 +179,12 @@ export const buildWeatherChartOption = (input: WeatherChartOptionInput): ECharts
           // temperature or sample count has no honest tooltip to compose.
           const [tempBinC, , count] = params.data.value as number[];
           if (tempBinC === undefined || count === undefined) return '';
-          return encodeHtml(composeBinTooltip({
+          return encodeHtml(composeBinTooltip(
             tempBinC,
-            kwhQ1: params.data.binQ1 as number,
-            kwhQ3: params.data.binQ3 as number,
+            params.data.binQ1 as number,
+            params.data.binQ3 as number,
             count,
-          }));
+          ));
         },
       },
     },
@@ -198,12 +198,12 @@ export const buildWeatherChartOption = (input: WeatherChartOptionInput): ECharts
           // describe.
           const [tempMeanC, kwhTotal] = params.data.value as number[];
           if (tempMeanC === undefined || kwhTotal === undefined) return '';
-          return encodeHtml(composeDayDotTooltip({
-            dateKey: params.data.dateKey as string,
+          return encodeHtml(composeDayDotTooltip(
+            params.data.dateKey as string,
             tempMeanC,
             kwhTotal,
-            partial: params.data.partial as boolean,
-          }));
+            params.data.partial as boolean,
+          ));
         },
       },
     },
@@ -246,11 +246,7 @@ export const buildWeatherChartOption = (input: WeatherChartOptionInput): ECharts
       symbolSize: 11,
       itemStyle: { color: 'transparent', borderColor: palette.accent, borderWidth: 2 },
       tooltip: {
-        formatter: () => encodeHtml(composeTomorrowDotTooltip({
-          tempMeanC: prediction.tempMeanC,
-          lowKwh: prediction.lowKwh,
-          highKwh: prediction.highKwh,
-        })),
+        formatter: () => encodeHtml(composeTomorrowDotTooltip(prediction)),
       },
     } satisfies SeriesOption] : []),
   ];

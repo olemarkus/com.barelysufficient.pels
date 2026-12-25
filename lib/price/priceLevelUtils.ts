@@ -141,12 +141,7 @@ const createPriceLevelBandModel = (
       expensiveFrom: Math.max(thresholds.high, avgPrice + band.minDiff),
     },
     classify: (period) => {
-      const flags = getPriceLevelFlags({
-        price: period.totalPrice,
-        avgPrice,
-        thresholds,
-        minDiff: band.minDiff,
-      });
+      const flags = getPriceLevelFlags(period.totalPrice, avgPrice, thresholds, band.minDiff);
       if (flags.isCheap) return PriceLevel.CHEAP;
       if (flags.isExpensive) return PriceLevel.EXPENSIVE;
       return PriceLevel.NORMAL;

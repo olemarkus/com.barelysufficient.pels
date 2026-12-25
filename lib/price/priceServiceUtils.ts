@@ -84,8 +84,8 @@ export async function refreshNorwaySpotPrices(
     existingPrices: store.readSpotPrices() as Array<{ startsAt?: string }> | null,
   })) return true;
 
-  const todayPrices = await fetchSpotPricesForDate({ date: today, priceArea, errorLog: sinks.errorLog });
-  const tomorrowPrices = await fetchSpotPricesForDate({ date: addDays(today, 1), priceArea, errorLog: sinks.errorLog });
+  const todayPrices = await fetchSpotPricesForDate(today, priceArea, sinks.errorLog);
+  const tomorrowPrices = await fetchSpotPricesForDate(addDays(today, 1), priceArea, sinks.errorLog);
   const allPrices = [...todayPrices, ...tomorrowPrices];
   if (allPrices.length === 0) {
     sinks.structuredLog.info({ event: 'spot_prices_no_data' });
@@ -152,21 +152,16 @@ const buildGridTariffCandidateDates = (
 // Try NVE for today and then each historical fallback date, stopping at the
 // first non-empty response. Returns the data (or null), the dates attempted,
 // and the log suffix describing which date succeeded.
-export const fetchGridTariffWithDateFallback = async (params: {
-  settings: GridTariffSettings;
-  todayDate: Date;
-  timeZone: string;
-  structuredInfo: StructuredDebugEmitter;
-  errorLog?: (...args: unknown[]) => void;
-}): Promise<GridTariffNveFetchResult> => {
-  const {
-    settings, todayDate, timeZone, structuredInfo, errorLog,
-  } = params;
+export const fetchGridTariffWithDateFallback = async (
+  settings: GridTariffSettings,
+  todayDate: Date,
+  timeZone: string,
+  structuredInfo: StructuredDebugEmitter,
+  errorLog?: (...args: unknown[]) => void,
+): Promise<GridTariffNveFetchResult> => {
   const candidates = buildGridTariffCandidateDates(todayDate, timeZone);
   for (const [index, candidate] of candidates.entries()) {
-    const data = await fetchAndNormalizeGridTariff({
-      date: candidate.date, settings, structuredInfo, errorLog,
-    });
+    const data = await fetchAndNormalizeGridTariff(settings, candidate.date, structuredInfo, errorLog);
     if (data) {
       const logContext = index === 0 ? '' : ` (fallback ${candidate.label} ${candidate.date})`;
       return { data, attempts: candidates.slice(0, index + 1), logContext };

@@ -588,12 +588,12 @@ const resolveSmartTaskRow = (
   statuses: readonly OverviewSmartTaskStatusInput[],
   missedTask: OverviewMissedTask | null,
 ): OverviewSmartTaskRow | null => (
-  resolveOverviewSmartTaskRow({
+  resolveOverviewSmartTaskRow(
     statuses,
-    missStreaks: missedTask === null ? cachedMissStreaks
+    missedTask === null ? cachedMissStreaks
       : cachedMissStreaks.filter((badge) => badge.deviceId !== missedTask.deviceId),
-    formatTime: formatRowTime,
-  })
+    formatRowTime,
+  )
 );
 
 // Refreshes the overview hero's price-dependent state (e.g. the "Cheapest hour

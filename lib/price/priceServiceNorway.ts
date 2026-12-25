@@ -209,33 +209,22 @@ const getCurrentHourStartMs = (now: Date): number => {
     : Number.NEGATIVE_INFINITY;
 };
 
-const resolveCurrentMonthKey = (params: {
-  now: Date;
-  currentMonthKey?: string;
-  timeZone: string;
-}): string => {
-  const { now, currentMonthKey, timeZone } = params;
+const resolveCurrentMonthKey = (now: Date, currentMonthKey: string | undefined, timeZone: string): string => {
   if (typeof currentMonthKey === 'string' && /^\d{4}-\d{2}$/.test(currentMonthKey)) return currentMonthKey;
   return getZonedTimeInfo(now.toISOString(), timeZone).monthKey;
 };
 
-const buildRemainingCapMap = (params: {
-  currentMonthKey: string;
-  monthlyCapKwh: number;
-  monthUsageKwh: number;
-}): Map<string, number> => {
-  const { currentMonthKey, monthlyCapKwh, monthUsageKwh } = params;
+const buildRemainingCapMap = (
+  currentMonthKey: string,
+  monthlyCapKwh: number,
+  monthUsageKwh: number,
+): Map<string, number> => {
   const remainingByMonth = new Map<string, number>();
   remainingByMonth.set(currentMonthKey, Math.max(0, monthlyCapKwh - monthUsageKwh));
   return remainingByMonth;
 };
 
-const getRemainingCap = (params: {
-  remainingByMonth: Map<string, number>;
-  monthKey: string;
-  monthlyCapKwh: number;
-}): number => {
-  const { remainingByMonth, monthKey, monthlyCapKwh } = params;
+const getRemainingCap = (remainingByMonth: Map<string, number>, monthKey: string, monthlyCapKwh: number): number => {
   const existing = remainingByMonth.get(monthKey);
   if (typeof existing === 'number' && Number.isFinite(existing)) return existing;
   remainingByMonth.set(monthKey, monthlyCapKwh);
@@ -284,16 +273,12 @@ export const buildCombinedHourlyPricesNorway = (params: {
   const gridTariffByDay = buildGridTariffByDay({ gridTariffData, vatMultiplier });
   const effectiveNow = Number.isFinite(now.getTime()) ? now : new Date();
   const currentHourStartMs = getCurrentHourStartMs(effectiveNow);
-  const resolvedCurrentMonthKey = resolveCurrentMonthKey({
-    now: effectiveNow,
-    currentMonthKey,
-    timeZone: normalizedTimeZone,
-  });
-  const remainingNorgesprisCapByMonth = buildRemainingCapMap({
-    currentMonthKey: resolvedCurrentMonthKey,
+  const resolvedCurrentMonthKey = resolveCurrentMonthKey(effectiveNow, currentMonthKey, normalizedTimeZone);
+  const remainingNorgesprisCapByMonth = buildRemainingCapMap(
+    resolvedCurrentMonthKey,
     monthlyCapKwh,
-    monthUsageKwh: validMonthUsageKwh,
-  });
+    validMonthUsageKwh,
+  );
 
   return normalizedSpotList.reduce<CombinedHourlyPrice[]>((prices, { spot, timeInfo }) => {
     const { hour, dateKey, monthKey, startsAtMs } = timeInfo;
@@ -315,11 +300,7 @@ export const buildCombinedHourlyPricesNorway = (params: {
     if (norgesprisEnabled) {
       const norgesprisTargetIncVat = getNorgesprisTarget(vatMultiplier, startsAtMs);
       const isHistoricalHour = Number.isFinite(startsAtMs) && startsAtMs < currentHourStartMs;
-      const remainingNorgesprisKwh = getRemainingCap({
-        remainingByMonth: remainingNorgesprisCapByMonth,
-        monthKey,
-        monthlyCapKwh,
-      });
+      const remainingNorgesprisKwh = getRemainingCap(remainingNorgesprisCapByMonth, monthKey, monthlyCapKwh);
       // Past hours always show full Norgespris eligibility (option a: static 1.0 for history).
       // The monthly cap at execution time was effectively the snapshot that governed each past
       // hour, and re-evaluating it against the live cap would produce misleading retroactive

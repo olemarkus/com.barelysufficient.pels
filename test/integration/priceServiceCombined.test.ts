@@ -22,15 +22,15 @@ describe('buildCombinedPricePayload (V2)', () => {
   test('groups hours by local date key and emits version 2', () => {
     // Local Oslo midnight 2026-03-19 = 2026-03-18T23:00Z
     const start = Date.UTC(2026, 2, 18, 23, 0, 0);
-    const payload = buildCombinedPricePayload({
-      combined: buildHours(start, 48),
-      priceScheme: 'norway',
-      priceUnit: 'NOK/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      now: new Date(start + 5 * 3600_000),
-      timeZone: TZ,
-    });
+    const payload = buildCombinedPricePayload(
+      buildHours(start, 48),
+      'norway',
+      'NOK/kWh',
+      25,
+      0,
+      new Date(start + 5 * 3600_000),
+      TZ,
+    );
     expect(payload.version).toBe(2);
     expect(Object.keys(payload.days).sort()).toEqual(['2026-03-19', '2026-03-20']);
     expect(payload.days['2026-03-19'].hours).toHaveLength(24);
@@ -49,15 +49,15 @@ describe('buildCombinedPricePayload (V2)', () => {
       startsAt: new Date(start + 3600_000).toISOString(),
       totalPrice: 120,
     };
-    const payload = buildCombinedPricePayload({
-      combined: [withExport, withoutExport],
-      priceScheme: 'norway',
-      priceUnit: 'NOK/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      now: new Date(start + 5 * 3600_000),
-      timeZone: TZ,
-    });
+    const payload = buildCombinedPricePayload(
+      [withExport, withoutExport],
+      'norway',
+      'NOK/kWh',
+      25,
+      0,
+      new Date(start + 5 * 3600_000),
+      TZ,
+    );
     const hours = payload.days['2026-03-19'].hours;
     expect(hours[0].exportPrice).toBe(-5);
     expect(hours[1].exportPrice).toBeUndefined();
@@ -65,19 +65,19 @@ describe('buildCombinedPricePayload (V2)', () => {
 
   test('carries budgetPrice + exportPrice (incl negative budgetPrice) into the persisted V2 entry', () => {
     const start = Date.UTC(2026, 2, 18, 23, 0, 0); // local Oslo 2026-03-19 00:00
-    const payload = buildCombinedPricePayload({
-      combined: [
+    const payload = buildCombinedPricePayload(
+      [
         { startsAt: new Date(start).toISOString(), totalPrice: 100, exportPrice: 4, budgetPrice: -2.5 },
         { startsAt: new Date(start + 3600_000).toISOString(), totalPrice: 120 },
         { startsAt: new Date(start + 2 * 3600_000).toISOString(), totalPrice: 110, budgetPrice: Number.NaN },
       ],
-      priceScheme: 'norway',
-      priceUnit: 'NOK/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      now: new Date(start + 5 * 3600_000),
-      timeZone: TZ,
-    });
+      'norway',
+      'NOK/kWh',
+      25,
+      0,
+      new Date(start + 5 * 3600_000),
+      TZ,
+    );
     const hours = payload.days['2026-03-19'].hours;
     // Negative planning prices are legal and persisted unclamped; `total` stays
     // the import money price.
@@ -91,19 +91,19 @@ describe('buildCombinedPricePayload (V2)', () => {
 
   test('computes avg/thresholds/tier flags over the import price, ignoring budgetPrice', () => {
     const start = Date.UTC(2026, 2, 18, 23, 0, 0); // local Oslo 2026-03-19 00:00
-    const payload = buildCombinedPricePayload({
-      combined: [
+    const payload = buildCombinedPricePayload(
+      [
         // Highest total but a surplus-blended planning price of 10.
         { startsAt: new Date(start).toISOString(), totalPrice: 200, budgetPrice: 10 },
         { startsAt: new Date(start + 3600_000).toISOString(), totalPrice: 100 },
       ],
-      priceScheme: 'norway',
-      priceUnit: 'NOK/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      now: new Date(start + 5 * 3600_000),
-      timeZone: TZ,
-    });
+      'norway',
+      'NOK/kWh',
+      25,
+      0,
+      new Date(start + 5 * 3600_000),
+      TZ,
+    );
     // Import avg = (200 + 100) / 2 = 150; low = 112.5, high = 187.5. On the
     // planning price (avg 55) the first hour would read cheap; solar never
     // changes a level, so it stays expensive on what the owner is billed.
@@ -121,19 +121,19 @@ describe('buildCombinedPricePayload (V2)', () => {
 
   test('invariance: no budgetPrice (or budgetPrice === totalPrice) yields the historical flags', () => {
     const start = Date.UTC(2026, 2, 18, 23, 0, 0); // local Oslo 2026-03-19 00:00
-    const build = (withEqualBudget: boolean) => buildCombinedPricePayload({
-      combined: [
+    const build = (withEqualBudget: boolean) => buildCombinedPricePayload(
+      [
         { startsAt: new Date(start).toISOString(), totalPrice: 50, ...(withEqualBudget ? { budgetPrice: 50 } : {}) },
         { startsAt: new Date(start + 3600_000).toISOString(), totalPrice: 100, ...(withEqualBudget ? { budgetPrice: 100 } : {}) },
         { startsAt: new Date(start + 2 * 3600_000).toISOString(), totalPrice: 150, ...(withEqualBudget ? { budgetPrice: 150 } : {}) },
       ],
-      priceScheme: 'norway',
-      priceUnit: 'NOK/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      now: new Date(start + 5 * 3600_000),
-      timeZone: TZ,
-    });
+      'norway',
+      'NOK/kWh',
+      25,
+      0,
+      new Date(start + 5 * 3600_000),
+      TZ,
+    );
     for (const payload of [build(false), build(true)]) {
       // Historical total-based classification: avg 100, low 75, high 125.
       expect(payload.avgPrice).toBe(100);
@@ -149,28 +149,12 @@ describe('buildCombinedPricePayload (V2)', () => {
     const start = Date.UTC(2026, 2, 14, 23, 0, 0); // 2026-03-15 local
     const hours = buildHours(start, 24 * 7);
     const now = new Date(Date.UTC(2026, 2, 18, 12, 0, 0)); // local 2026-03-18
-    const payload = buildCombinedPricePayload({
-      combined: hours,
-      priceScheme: 'norway',
-      priceUnit: 'NOK/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      now,
-      timeZone: TZ,
-    });
+    const payload = buildCombinedPricePayload(hours, 'norway', 'NOK/kWh', 25, 0, now, TZ);
     expect(Object.keys(payload.days).sort()).toEqual(['2026-03-17', '2026-03-18', '2026-03-19']);
   });
 
   test('returns empty days for empty input', () => {
-    const payload = buildCombinedPricePayload({
-      combined: [],
-      priceScheme: 'flow',
-      priceUnit: 'EUR/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      now: new Date('2026-05-10T00:00:00.000Z'),
-      timeZone: TZ,
-    });
+    const payload = buildCombinedPricePayload([], 'flow', 'EUR/kWh', 25, 0, new Date('2026-05-10T00:00:00.000Z'), TZ);
     expect(payload.version).toBe(2);
     expect(payload.days).toEqual({});
   });
@@ -179,15 +163,15 @@ describe('buildCombinedPricePayload (V2)', () => {
     // Europe/Oslo spring forward: 2026-03-29 02:00 local → 03:00 local
     // Local 2026-03-29 covers 2026-03-28T23:00Z through 2026-03-29T22:00Z = 23 hours
     const start = Date.UTC(2026, 2, 28, 23, 0, 0);
-    const payload = buildCombinedPricePayload({
-      combined: buildHours(start, 23),
-      priceScheme: 'norway',
-      priceUnit: 'NOK/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      now: new Date(start + 12 * 3600_000),
-      timeZone: TZ,
-    });
+    const payload = buildCombinedPricePayload(
+      buildHours(start, 23),
+      'norway',
+      'NOK/kWh',
+      25,
+      0,
+      new Date(start + 12 * 3600_000),
+      TZ,
+    );
     expect(payload.days['2026-03-29']?.hours).toHaveLength(23);
   });
 
@@ -195,15 +179,15 @@ describe('buildCombinedPricePayload (V2)', () => {
     // Europe/Oslo fall back: 2026-10-25 03:00 local → 02:00 local
     // Local 2026-10-25 covers 2026-10-24T22:00Z through 2026-10-25T22:00Z = 25 hours
     const start = Date.UTC(2026, 9, 24, 22, 0, 0);
-    const payload = buildCombinedPricePayload({
-      combined: buildHours(start, 25),
-      priceScheme: 'norway',
-      priceUnit: 'NOK/kWh',
-      thresholdPercent: 25,
-      minDiffOre: 0,
-      now: new Date(start + 12 * 3600_000),
-      timeZone: TZ,
-    });
+    const payload = buildCombinedPricePayload(
+      buildHours(start, 25),
+      'norway',
+      'NOK/kWh',
+      25,
+      0,
+      new Date(start + 12 * 3600_000),
+      TZ,
+    );
     expect(payload.days['2026-10-25']?.hours).toHaveLength(25);
   });
 });

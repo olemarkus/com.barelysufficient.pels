@@ -126,27 +126,27 @@ describe('local day bucket labels', () => {
     const nextDayStartUtcMs = dayStartUtcMs + 2 * 60 * 60 * 1000;
 
     for (const timeZone of ['Europe/Oslo', 'Asia/Kolkata', 'Europe/Oslo']) {
-      const { bucketStartLocalLabels } = buildLocalDayBuckets({ dayStartUtcMs, nextDayStartUtcMs, timeZone });
+      const { bucketStartLocalLabels } = buildLocalDayBuckets(dayStartUtcMs, nextDayStartUtcMs, timeZone);
       expect(bucketStartLocalLabels).toEqual(timeZone === 'Europe/Oslo' ? ['01:00', '02:00'] : ['05:30', '06:30']);
     }
   });
 
   it('keeps the same timezone formatter correct across spring and fall DST transitions', () => {
     const timeZone = 'Europe/Oslo';
-    const spring = buildLocalDayBuckets({
-      dayStartUtcMs: Date.parse('2024-03-30T23:00:00.000Z'),
-      nextDayStartUtcMs: Date.parse('2024-03-31T22:00:00.000Z'),
+    const spring = buildLocalDayBuckets(
+      Date.parse('2024-03-30T23:00:00.000Z'),
+      Date.parse('2024-03-31T22:00:00.000Z'),
       timeZone,
-    });
+    );
     expect(spring.bucketStartLocalLabels).toHaveLength(23);
     expect(spring.bucketStartLocalLabels.slice(0, 4)).toEqual(['00:00', '01:00', '03:00', '04:00']);
     expect(spring.bucketStartLocalLabels.at(-1)).toBe('23:00');
 
-    const fall = buildLocalDayBuckets({
-      dayStartUtcMs: Date.parse('2024-10-26T22:00:00.000Z'),
-      nextDayStartUtcMs: Date.parse('2024-10-27T23:00:00.000Z'),
+    const fall = buildLocalDayBuckets(
+      Date.parse('2024-10-26T22:00:00.000Z'),
+      Date.parse('2024-10-27T23:00:00.000Z'),
       timeZone,
-    });
+    );
     expect(fall.bucketStartLocalLabels).toHaveLength(25);
     expect(fall.bucketStartLocalLabels.slice(0, 5)).toEqual(['00:00', '01:00', '02:00', '02:00', '03:00']);
     expect(fall.bucketStartLocalLabels.at(-1)).toBe('23:00');

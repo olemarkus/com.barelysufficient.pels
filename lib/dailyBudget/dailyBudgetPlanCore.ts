@@ -105,20 +105,15 @@ export function buildPlan(
     previousPlannedKWh,
     remainingAllocations,
   );
-  const plannedSplit = buildPlannedSplit({
+  const plannedSplit = buildPlannedSplit(
     plannedKWh,
     splitShares,
-    controlledMinFloors: buildControlledMinFloors(
-      context,
-      observedStats.profileObservedMinControlledKWh,
-      bounds.remainingStartIndex,
-    ),
-    uncontrolledReserveFloors: remainingFloors.uncontrolledReserves,
-    previousPlannedUncontrolledKWh: previous?.plannedUncontrolledKWh,
-    previousPlannedControlledKWh: previous?.plannedControlledKWh,
+    buildControlledMinFloors(context, observedStats.profileObservedMinControlledKWh, bounds.remainingStartIndex),
+    remainingFloors.uncontrolledReserves,
+    previous,
     currentBucketIndex,
-    shouldLockCurrent: bounds.shouldLockCurrent,
-  });
+    bounds.shouldLockCurrent,
+  );
 
   return {
     plannedKWh,

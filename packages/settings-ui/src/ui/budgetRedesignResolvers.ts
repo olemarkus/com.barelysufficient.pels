@@ -46,7 +46,7 @@ import {
   BUDGET_HERO_RECOURSE_OPEN_USAGE,
   composeBudgetUsedSoFar,
   composeBudgetUsedOver,
-  resolveChartSubtitle as resolveSharedChartSubtitle,
+  resolveChartSubtitle,
   resolveNoPlanLine as resolveSharedNoPlanLine,
   resolveTodayLine as resolveSharedTodayLine,
   resolveTomorrowLine as resolveSharedTomorrowLine,
@@ -425,20 +425,6 @@ export const resolveHeroData = (params: {
   };
 };
 
-const resolveChartSubtitle = (params: {
-  payload: DailyBudgetDayPayload;
-  view: BudgetDayView;
-  mode: BudgetRedesignChartMode;
-  status: BudgetStatus;
-  priceReliable: boolean;
-}): string => resolveSharedChartSubtitle({
-  view: params.view,
-  mode: params.mode,
-  status: params.status,
-  priceReliable: params.priceReliable,
-  priceShapingEnabled: Boolean(params.payload.budget.priceShapingEnabled),
-});
-
 // Mirrors the `hasSplit` gate in `buildHourlyOption`: when the planner
 // separated controllable vs. background buckets, the chart renders two
 // stacked series — the legend must follow so its labels match the fills.
@@ -513,7 +499,9 @@ export const resolveChartData = (params: {
     showSplit: isHourly && hasPlannedSplitBuckets(viewPayload),
     costDisplay,
     chartTitle: isHourly ? BUDGET_CHART_TITLE_HOURLY_PLAN : BUDGET_CHART_TITLE_PROGRESS,
-    chartSubtitle: resolveChartSubtitle({ payload: viewPayload, view, mode, status, priceReliable }),
+    chartSubtitle: resolveChartSubtitle(
+      view, mode, status, priceReliable, Boolean(viewPayload.budget.priceShapingEnabled),
+    ),
     planningPriceNote,
     caveat: isHourly && priceShaping && !priceReliable
       ? 'Price alignment unavailable. Add or refresh prices to show cheaper-hour context.'

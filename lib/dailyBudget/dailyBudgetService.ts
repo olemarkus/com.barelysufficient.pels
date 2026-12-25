@@ -38,6 +38,7 @@ import type {
   DailyBudgetStatePersistReason,
   DailyBudgetUiPayload,
   DailyBudgetUiRead,
+  DailyBudgetUpdateStateOptions,
 } from './dailyBudgetTypes';
 import { incPerfCounter } from '../utils/perfCounters';
 import { recordOpDuration, safeRss } from '../utils/opRssTracker';
@@ -207,14 +208,7 @@ export class DailyBudgetService {
    * read the same settings and history; routine updates leave both to the
    * re-seed signature and the confidence cache.
    */
-  updateState(params: {
-    nowMs?: number;
-    forcePlanRebuild?: boolean;
-    refreshObservedStats?: boolean;
-    emitStructuredEvent?: boolean;
-    recomputeFrozenPlan?: boolean;
-    persistReason?: DailyBudgetStatePersistReason;
-  } = {}): void {
+  updateState(params: DailyBudgetUpdateStateOptions = {}): void {
     const stopSpan = startRuntimeSpan('daily_budget_update');
     const start = Date.now();
     const updateRssBefore = safeRss();

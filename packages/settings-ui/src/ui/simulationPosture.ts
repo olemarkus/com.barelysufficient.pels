@@ -84,21 +84,21 @@ export type SimulationBannerContent = {
  *   the conservative Main-scoped claim: it stays truthful even when malformed
  *   state hides a meter area from the WebView.
  */
-export const resolveSimulationBannerContent = (input: {
-  hasMeterAreas: boolean | null;
-  mainSimulating: boolean;
+export const resolveSimulationBannerContent = (
+  hasMeterAreas: boolean | null,
+  mainSimulating: boolean,
   /** Raw persisted names of the ACTIVE meter areas currently simulating. */
-  simulatingAreaNames: readonly string[];
-}): SimulationBannerContent | null => {
-  if (input.hasMeterAreas === false) {
-    if (!input.mainSimulating) return null;
+  simulatingAreaNames: readonly string[],
+): SimulationBannerContent | null => {
+  if (hasMeterAreas === false) {
+    if (!mainSimulating) return null;
     return {
       text: 'Simulation on — devices stay as-is',
       actionLabel: 'Review and start',
       scope: 'all',
     };
   }
-  if (input.mainSimulating) {
+  if (mainSimulating) {
     // The complement is named from the one registered constant, and named the
     // SAME way in both strings: the button used to say bare "Main".
     return {
@@ -107,13 +107,13 @@ export const resolveSimulationBannerContent = (input: {
       scope: 'main',
     };
   }
-  const [firstAreaName] = input.simulatingAreaNames;
+  const [firstAreaName] = simulatingAreaNames;
   if (firstAreaName === undefined) return null;
-  const subject = input.simulatingAreaNames.length === 1
+  const subject = simulatingAreaNames.length === 1
     // Self-resolving like the homesManagementCopy composers: the shared
     // blank-name rule applies here so a blank-named area reads "Meter area".
     ? `“${resolveHomeAreaDisplayName(firstAreaName)}”`
-    : `${input.simulatingAreaNames.length} meter areas`;
+    : `${simulatingAreaNames.length} meter areas`;
   return {
     text: `PELS is only simulating ${subject}. Turn on control under Limits & safety.`,
     actionLabel: 'Open Limits & safety',

@@ -154,9 +154,7 @@ export function fitEnergySignature(records: WeatherDailyRecord[], nowMs: number)
   const pseudoR2 = pseudoR2L1(kwhs, residuals);
   const ci = senSlopeInterval(line.sortedSlopes, usable.length);
   const driftSuspected = detectDrift(residuals);
-  const confidence = resolveConfidence({
-    model, usableDays: usable.length, temps, pseudoR2, slope: line.slope, ci, driftSuspected,
-  });
+  const confidence = resolveConfidence(model, usable.length, temps, pseudoR2, line.slope, ci, driftSuspected);
   const recentSuppressionSuspected = detectRecentSuppression(records);
 
   return {
@@ -461,16 +459,15 @@ function detectColdCurvature(days: FitDay[], balancePointC: number | undefined):
   return coldLine.slope > CURVATURE_STEEPER_FACTOR * warmLine.slope;
 }
 
-function resolveConfidence(params: {
-  model: EnergySignatureModel;
-  usableDays: number;
-  temps: number[];
-  pseudoR2: number;
-  slope: number;
-  ci: { low: number; high: number } | null;
-  driftSuspected: boolean;
-}): EnergySignatureConfidence {
-  const { model, usableDays, temps, pseudoR2, slope, ci, driftSuspected } = params;
+function resolveConfidence(
+  model: EnergySignatureModel,
+  usableDays: number,
+  temps: number[],
+  pseudoR2: number,
+  slope: number,
+  ci: { low: number; high: number } | null,
+  driftSuspected: boolean,
+): EnergySignatureConfidence {
   if (model === 'uncorrelated') return 'learning';
   const range = Math.max(...temps) - Math.min(...temps);
   const iqr = quantile(temps, 0.75) - quantile(temps, 0.25);

@@ -124,7 +124,7 @@ export class EnergyAccounting {
   budgetCountedDay(dateKey: string, timeZone: string): number | undefined {
     const dayStartUtcMs = getDateKeyStartMs(dateKey, timeZone);
     const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, timeZone);
-    const { bucketStartUtcMs } = buildLocalDayBuckets({ dayStartUtcMs, nextDayStartUtcMs, timeZone });
+    const { bucketStartUtcMs } = buildLocalDayBuckets(dayStartUtcMs, nextDayStartUtcMs, timeZone);
     const buckets = bucketStartUtcMs.map((ts) => this.bucket(new Date(ts).toISOString()));
     if (buckets.length === 0 || buckets.some((bucket) => bucket.measurement === 'unrecorded')) return undefined;
     return sum(buckets.map((bucket) => bucket.budgetCountedKwh));
@@ -152,11 +152,11 @@ export function resolveHourlyUsageSplit(
     const totalKWh = Math.max(0, totalRaw);
     // plan.meta DISPLAY split (hourControlledKWh/hourUncontrolledKWh) via the shared
     // gross-preferring resolver, consistent with the Power view and daily-budget view.
-    const { controlled, uncontrolled } = resolveAttributionSplit({
-      totalNet: totalKWh,
-      controlledGross: hasControlled ? controlledRaw : undefined,
-      uncontrolledGross: hasUncontrolled ? uncontrolledRaw : undefined,
-    });
+    const { controlled, uncontrolled } = resolveAttributionSplit(
+      totalKWh,
+      hasControlled ? controlledRaw : undefined,
+      hasUncontrolled ? uncontrolledRaw : undefined,
+    );
     return {
       totalKWh,
       controlledKWh: controlled ?? undefined,

@@ -27,13 +27,12 @@ const isPositiveFinite = (value: number | undefined): value is number => (
  * `coverage = clamp(surplus / expectedManagedDraw, 0, 1)` — a smooth gradient that
  * spreads load rather than over-pulling everything into thin-surplus hours.
  */
-export const resolveBudgetPrice = (params: {
-  totalPrice: number;
-  exportPrice: number | undefined;
-  surplusKwh: number | undefined;
-  expectedManagedDrawKwh: number;
-}): number | undefined => {
-  const { totalPrice, exportPrice, surplusKwh, expectedManagedDrawKwh } = params;
+export const resolveBudgetPrice = (
+  totalPrice: number,
+  exportPrice: number | undefined,
+  surplusKwh: number | undefined,
+  expectedManagedDrawKwh: number,
+): number | undefined => {
   if (typeof exportPrice !== 'number' || !Number.isFinite(exportPrice)) return undefined;
   if (!isPositiveFinite(surplusKwh) || !isPositiveFinite(expectedManagedDrawKwh)) return undefined;
   const coverage = clampUnit(surplusKwh / expectedManagedDrawKwh);
@@ -128,12 +127,7 @@ export const applyBudgetPrices = <T extends CombinedPriceFields>(
     const surplusKwh = Number.isFinite(startsAtMs)
       ? inputs.getSurplusKwh(getHourStartInTimeZone(new Date(startsAtMs), timeZone))
       : undefined;
-    const budgetPrice = resolveBudgetPrice({
-      totalPrice: entry.totalPrice,
-      exportPrice: entry.exportPrice,
-      surplusKwh,
-      expectedManagedDrawKwh,
-    });
+    const budgetPrice = resolveBudgetPrice(entry.totalPrice, entry.exportPrice, surplusKwh, expectedManagedDrawKwh);
     return typeof budgetPrice === 'number' ? { ...entry, budgetPrice } : entry;
   });
 };

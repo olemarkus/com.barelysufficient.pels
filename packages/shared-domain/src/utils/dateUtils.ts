@@ -300,12 +300,11 @@ export function getPreviousLocalDayStartUtcMs(dayStartUtcMs: number, timeZone: s
     return getDateKeyStartMs(shiftDateKey(currentKey, -1), timeZone);
 }
 
-export function buildLocalDayBuckets(params: {
-    dayStartUtcMs: number;
-    nextDayStartUtcMs: number;
-    timeZone: string;
-}): { bucketStartUtcMs: number[]; bucketStartLocalLabels: string[] } {
-    const { dayStartUtcMs, nextDayStartUtcMs, timeZone } = params;
+export function buildLocalDayBuckets(
+  dayStartUtcMs: number,
+  nextDayStartUtcMs: number,
+  timeZone: string,
+): { bucketStartUtcMs: number[]; bucketStartLocalLabels: string[] } {
     const bucketCount = Math.max(0, Math.round((nextDayStartUtcMs - dayStartUtcMs) / (60 * 60 * 1000)));
     const bucketStartUtcMs = Array.from({ length: bucketCount }, (_, index) => (
         dayStartUtcMs + index * 60 * 60 * 1000

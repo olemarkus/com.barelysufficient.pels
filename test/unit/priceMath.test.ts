@@ -33,21 +33,11 @@ describe('priceMath', () => {
     expect(thresholds.high).toBe(-7.5);
     expect(thresholds.low).toBeLessThan(thresholds.high);
 
-    const veryNegative = getPriceLevelFlags({
-      price: -15,
-      avgPrice: -10,
-      thresholds,
-      minDiff: 0,
-    });
+    const veryNegative = getPriceLevelFlags(-15, -10, thresholds, 0);
     expect(veryNegative.isCheap).toBe(true);
     expect(veryNegative.isExpensive).toBe(false);
 
-    const lessNegative = getPriceLevelFlags({
-      price: -5,
-      avgPrice: -10,
-      thresholds,
-      minDiff: 0,
-    });
+    const lessNegative = getPriceLevelFlags(-5, -10, thresholds, 0);
     expect(lessNegative.isCheap).toBe(false);
     expect(lessNegative.isExpensive).toBe(true);
   });
@@ -60,30 +50,15 @@ describe('priceMath', () => {
 
   it('respects minDiff when resolving cheap/expensive', () => {
     const thresholds = { low: 75, high: 125 };
-    const cheap = getPriceLevelFlags({
-      price: 70,
-      avgPrice: 100,
-      thresholds,
-      minDiff: 10,
-    });
+    const cheap = getPriceLevelFlags(70, 100, thresholds, 10);
     expect(cheap.isCheap).toBe(true);
     expect(cheap.isExpensive).toBe(false);
 
-    const blockedByMinDiff = getPriceLevelFlags({
-      price: 74,
-      avgPrice: 100,
-      thresholds,
-      minDiff: 30,
-    });
+    const blockedByMinDiff = getPriceLevelFlags(74, 100, thresholds, 30);
     expect(blockedByMinDiff.isCheap).toBe(false);
     expect(blockedByMinDiff.isExpensive).toBe(false);
 
-    const expensive = getPriceLevelFlags({
-      price: 130,
-      avgPrice: 100,
-      thresholds,
-      minDiff: 10,
-    });
+    const expensive = getPriceLevelFlags(130, 100, thresholds, 10);
     expect(expensive.isCheap).toBe(false);
     expect(expensive.isExpensive).toBe(true);
   });

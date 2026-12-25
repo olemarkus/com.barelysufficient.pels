@@ -24,13 +24,13 @@ export const seedHourlyFlowPricesForTests = (startMs: number, prices: readonly n
   }
   // Budgets still read the persisted hourly projection at boot. Build it from
   // the same source values, while Smart tasks consume the native Flow slots.
-  seedStoredPriceCacheForTests(COMBINED_PRICES, buildCombinedPricePayload({
-    combined: periods.map(({ startsAt, totalPrice }) => ({ startsAt, totalPrice })),
-    priceScheme: 'flow',
-    priceUnit: 'price units',
-    thresholdPercent: 25,
-    minDiffOre: 0,
-    now: new Date(),
+  seedStoredPriceCacheForTests(COMBINED_PRICES, buildCombinedPricePayload(
+    periods.map(({ startsAt, totalPrice }) => ({ startsAt, totalPrice })),
+    'flow',
+    'price units',
+    25,
+    0,
+    new Date(),
     timeZone,
-  }));
+  ));
 };

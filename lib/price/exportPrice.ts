@@ -112,12 +112,11 @@ export const settleExportPriceForSourceChange = (
  * and must NOT be clamped (the planning-price blend in `budgetPrice.ts` uses the
  * signed value; price levels never read it, they classify the import price).
  */
-export const resolveExportPriceInclVat = (params: {
-  spotPriceExVat?: number;
-  vatMultiplier?: number;
-  config: ExportPriceConfig;
-}): number | undefined => {
-  const { spotPriceExVat, vatMultiplier, config } = params;
+export const resolveExportPriceInclVat = (
+  price: Pick<CombinedPriceFields, 'spotPriceExVat' | 'vatMultiplier'>,
+  config: ExportPriceConfig,
+): number | undefined => {
+  const { spotPriceExVat, vatMultiplier } = price;
   if (!config.enabled) return undefined;
   const factor = finiteOr(config.spotFactorPercent, 0) / 100;
   const fixed = finiteOr(config.fixedInclVat, 0);
@@ -155,11 +154,7 @@ export const applyExportPrices = <T extends CombinedPriceFields>(
 ): T[] => {
   if (!config.enabled) return prices;
   return prices.map((entry) => {
-    const exportPrice = resolveExportPriceInclVat({
-      spotPriceExVat: entry.spotPriceExVat,
-      vatMultiplier: entry.vatMultiplier,
-      config,
-    });
+    const exportPrice = resolveExportPriceInclVat(entry, config);
     return typeof exportPrice === 'number' ? { ...entry, exportPrice } : entry;
   });
 };

@@ -108,12 +108,11 @@ export const resolveHomeyEnergyDocument = (
   return response;
 };
 
-export const normalizeHomeyEnergyPrices = (params: {
-  response: HomeyEnergyPricesResponse | unknown;
-  date: Date;
-  timeZone: string;
-}): { payload: FlowPricePayload | null; intervalMinutes: number | null; priceUnit: string | null } => {
-  const { response, date, timeZone } = params;
+export const normalizeHomeyEnergyPrices = (
+  response: HomeyEnergyPricesResponse | unknown,
+  date: Date,
+  timeZone: string,
+): { payload: FlowPricePayload | null; intervalMinutes: number | null; priceUnit: string | null } => {
   const doc = resolveHomeyEnergyDocument(response);
   if (!doc || !Array.isArray(doc.pricesPerInterval)) {
     return { payload: null, intervalMinutes: null, priceUnit: null };
@@ -143,13 +142,12 @@ export const normalizeHomeyEnergyPrices = (params: {
   };
 };
 
-export const fetchHomeyEnergyPricesForDate = async (params: {
-  api: HomeyEnergyApi;
-  date: Date;
-  timeZone: string;
-}): Promise<{ payload: FlowPricePayload | null; intervalMinutes: number | null; priceUnit: string | null }> => {
-  const { api, date, timeZone } = params;
+export const fetchHomeyEnergyPricesForDate = async (
+  api: HomeyEnergyApi,
+  date: Date,
+  timeZone: string,
+): Promise<{ payload: FlowPricePayload | null; intervalMinutes: number | null; priceUnit: string | null }> => {
   const dateKey = getDateKeyInTimeZone(date, timeZone);
   const response = await api.fetchDynamicElectricityPrices({ date: dateKey });
-  return normalizeHomeyEnergyPrices({ response, date, timeZone });
+  return normalizeHomeyEnergyPrices(response, date, timeZone);
 };

@@ -331,15 +331,15 @@ describe('daily budget math helpers', () => {
 
   it('builds a breakdown that sums to planned values', () => {
     const plannedKWh = [4, 2, 0, 6];
-    const breakdown = buildPlanBreakdown({
+    const breakdown = buildPlanBreakdown(
       bucketStartUtcMs,
       timeZone,
       plannedKWh,
-      breakdown: {
+      {
         uncontrolled: [1, 0, 0, 0, ...Array.from({ length: 20 }, () => 0)],
         controlled: [0, 1, 0, 0, ...Array.from({ length: 20 }, () => 0)],
       },
-    });
+    );
     expect(breakdown).not.toBeNull();
     const plannedUncontrolled = breakdown?.plannedUncontrolledKWh ?? [];
     const plannedControlled = breakdown?.plannedControlledKWh ?? [];

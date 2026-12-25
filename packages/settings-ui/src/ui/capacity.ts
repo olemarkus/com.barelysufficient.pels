@@ -162,15 +162,15 @@ export const isSimulationBannerSuppressedOnPanel = (
 // + `state.meterAreaSimulation` + `state.activePanel`, so the dry-run toggle,
 // tab navigation, and the posture refresh below all call it.
 export const syncDryRunBannerVisibility = (): void => {
-  const content = resolveSimulationBannerContent({
+  const content = resolveSimulationBannerContent(
     hasMeterAreas,
-    mainSimulating: state.dryRun,
+    state.dryRun,
     // Only areas KNOWN to simulate are named; an unknown flag (`null`) never
     // puts words in the banner's mouth.
-    simulatingAreaNames: state.meterAreaSimulation
+    state.meterAreaSimulation
       .filter((area) => area.simulating === true)
       .map((area) => area.name),
-  });
+  );
   if (content !== null) {
     renderDryRunBannerText(content.text);
     if (simulationDisableButton) {

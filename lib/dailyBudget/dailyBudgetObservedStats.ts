@@ -127,18 +127,12 @@ const resolveHourlyReserveStats = (
 };
 
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-export const buildObservedHourlyStatsFromWindow = (params: {
-  powerTracker: PowerTrackerState;
-  timeZone: string;
-  windowStartUtcMs: number;
-  windowEndUtcMs: number;
-}): { stats: ObservedHourlyStats; windowBucketCount: number } => {
-  const {
-    powerTracker,
-    timeZone,
-    windowStartUtcMs,
-    windowEndUtcMs,
-  } = params;
+export const buildObservedHourlyStatsFromWindow = (
+  powerTracker: PowerTrackerState,
+  timeZone: string,
+  windowStartUtcMs: number,
+  windowEndUtcMs: number,
+): { stats: ObservedHourlyStats; windowBucketCount: number } => {
   const totalBuckets = powerTracker.buckets || {};
   const accounting = new EnergyAccounting(powerTracker);
   const hourlyUncontrolled = createHourlyBuckets();
@@ -256,30 +250,32 @@ const applyObservedUpdate = (
   return { nextState, changed: maxChanged || minChanged || reserveChanged || configChanged };
 };
 
-const resolveObservedUpdateNeeds = (params: {
-  hasMax: boolean;
-  hasMin: boolean;
-  hasNetReserve: boolean;
-  hasGrossReserve: boolean;
-  needsRefreshRequested: boolean;
-  windowBucketCount: number;
-}): ObservedUpdateNeeds => {
-  const {
-    hasMax,
-    hasMin,
-    hasNetReserve,
-    hasGrossReserve,
-    needsRefreshRequested,
-    windowBucketCount,
-  } = params;
+type MissingObservedSeries = { max: boolean; min: boolean; netReserve: boolean; grossReserve: boolean };
+
+const resolveMissingObservedSeries = (state: DailyBudgetState): MissingObservedSeries => ({
+  max: !hasAnyPositive(state.profileObservedMaxUncontrolledKWh)
+    && !hasAnyPositive(state.profileObservedMaxControlledKWh),
+  min: !hasAnyPositive(state.profileObservedMinUncontrolledKWh)
+    && !hasAnyPositive(state.profileObservedMinControlledKWh),
+  netReserve: !hasAnyPositive(state.profileObservedP50UncontrolledKWh)
+    && !hasAnyPositive(state.profileObservedP75UncontrolledKWh),
+  grossReserve: !hasAnyPositive(state.profileObservedP50GrossUncontrolledKWh)
+    && !hasAnyPositive(state.profileObservedP75GrossUncontrolledKWh),
+});
+
+const resolveObservedUpdateNeeds = (
+  missing: MissingObservedSeries,
+  needsRefreshRequested: boolean,
+  windowBucketCount: number,
+): ObservedUpdateNeeds => {
   const hasWindowData = windowBucketCount > 0;
   const needsRefresh = needsRefreshRequested && hasWindowData;
   return {
-    needsMax: (!hasMax && hasWindowData) || needsRefresh,
-    needsMin: (!hasMin && hasWindowData) || needsRefresh,
-    needsNetReserve: (!hasNetReserve && hasWindowData) || needsRefresh,
-    needsGrossReserve: (!hasGrossReserve && hasWindowData) || needsRefresh,
-    needsConfig: needsRefreshRequested && hasWindowData,
+    needsMax: (missing.max && hasWindowData) || needsRefresh,
+    needsMin: (missing.min && hasWindowData) || needsRefresh,
+    needsNetReserve: (missing.netReserve && hasWindowData) || needsRefresh,
+    needsGrossReserve: (missing.grossReserve && hasWindowData) || needsRefresh,
+    needsConfig: needsRefresh,
     needsRefresh,
   };
 };
@@ -297,29 +293,17 @@ export function resolveObservedGrossBackgroundKwh(state: DailyBudgetState, hourO
   return typeof p50 === 'number' && Number.isFinite(p50) ? p50 : undefined;
 }
 
-export function ensureObservedHourlyStats(params: {
-  state: DailyBudgetState;
-  powerTracker: PowerTrackerState;
-  timeZone: string;
-  nowMs: number;
-}, forceRefresh = false): { nextState: DailyBudgetState; changed: boolean; logEvent?: Record<string, unknown> } {
-  const {
-    state,
-    powerTracker,
-    timeZone,
-    nowMs,
-  } = params;
-  const hasMax = hasAnyPositive(state.profileObservedMaxUncontrolledKWh)
-    || hasAnyPositive(state.profileObservedMaxControlledKWh);
-  const hasMin = hasAnyPositive(state.profileObservedMinUncontrolledKWh)
-    || hasAnyPositive(state.profileObservedMinControlledKWh);
-  const hasNetReserve = hasAnyPositive(state.profileObservedP50UncontrolledKWh)
-    || hasAnyPositive(state.profileObservedP75UncontrolledKWh);
-  const hasGrossReserve = hasAnyPositive(state.profileObservedP50GrossUncontrolledKWh)
-    || hasAnyPositive(state.profileObservedP75GrossUncontrolledKWh);
+export function ensureObservedHourlyStats(
+  state: DailyBudgetState,
+  powerTracker: PowerTrackerState,
+  timeZone: string,
+  nowMs: number,
+  forceRefresh = false,
+): { nextState: DailyBudgetState; changed: boolean; logEvent?: Record<string, unknown> } {
+  const missing = resolveMissingObservedSeries(state);
   const observedConfigKey = getObservedStatsConfigKey();
   const hasMatchingConfig = state.profileObservedStatsConfigKey === observedConfigKey;
-  const needsBackfill = !hasMax || !hasMin || !hasNetReserve || !hasGrossReserve;
+  const needsBackfill = Object.values(missing).some(Boolean);
 
   const needsRefreshRequested = forceRefresh || !hasMatchingConfig;
   if (!needsBackfill && !needsRefreshRequested) {
@@ -329,20 +313,13 @@ export function ensureObservedHourlyStats(params: {
   const hourMs = 60 * 60 * 1000;
   const windowEndUtcMs = Math.floor(nowMs / hourMs) * hourMs;
   const windowStartUtcMs = windowEndUtcMs - OBSERVED_HOURLY_PEAK_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-  const { stats, windowBucketCount } = buildObservedHourlyStatsFromWindow({
+  const { stats, windowBucketCount } = buildObservedHourlyStatsFromWindow(
     powerTracker,
     timeZone,
     windowStartUtcMs,
     windowEndUtcMs,
-  });
-  const needs = resolveObservedUpdateNeeds({
-    hasMax,
-    hasMin,
-    hasNetReserve,
-    hasGrossReserve,
-    needsRefreshRequested,
-    windowBucketCount,
-  });
+  );
+  const needs = resolveObservedUpdateNeeds(missing, needsRefreshRequested, windowBucketCount);
 
   const update = applyObservedUpdate(state, needs, stats, observedConfigKey);
   if (!update.changed) return { nextState: state, changed: false };

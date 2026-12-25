@@ -224,7 +224,7 @@ const parseFlowPriceRaw = (raw: unknown): unknown => {
 export const buildFlowDaySlots = (dateKey: string, timeZone: string): FlowDaySlot[] => {
   const dayStartUtcMs = getDateKeyStartMs(dateKey, timeZone);
   const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, timeZone);
-  const { bucketStartUtcMs } = buildLocalDayBuckets({ dayStartUtcMs, nextDayStartUtcMs, timeZone });
+  const { bucketStartUtcMs } = buildLocalDayBuckets(dayStartUtcMs, nextDayStartUtcMs, timeZone);
   return bucketStartUtcMs.map((bucketStart) => ({
     startsAt: new Date(bucketStart).toISOString(),
     hour: getZonedParts(new Date(bucketStart), timeZone).hour,

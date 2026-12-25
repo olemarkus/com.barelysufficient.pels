@@ -387,13 +387,11 @@ describe('WeatherInsightDetail (localView weather)', () => {
     expect(mount.querySelector('.plan-hero__headline')?.textContent).toBe(WEATHER_INSIGHT_TITLE);
     expect(mount.querySelector('#budget-redesign-mode-toggle')?.textContent).toContain('Done');
     const summary = mount.querySelector('#weather-summary-card');
-    expect(summary?.textContent).toContain(composeSummaryHeadline({
-      baseLoadKwhPerDay: 23, slopeKwhPerDegree: 1.8, balancePointC: 13,
-    }));
+    expect(summary?.textContent).toContain(composeSummaryHeadline(23, 1.8, 13));
     expect(summary?.textContent).toContain(composeBasedOnDays(287));
-    expect(summary?.textContent).toContain(composeYesterdayLine({
-      kwhTotal: 47, tempMeanC: 3, deviationKwh: 1.2, typicalLowDeviation: -5, typicalHighDeviation: 7,
-    }));
+    expect(summary?.textContent).toContain(composeYesterdayLine(
+      { kwhTotal: 47, tempMeanC: 3, deviationKwh: 1.2 }, { residualQ10: -5, residualQ90: 7 },
+    ));
     expect(mount.querySelector('#weather-numbers-card')).not.toBeNull();
     expect(mount.querySelector('#weather-scatter-card')).not.toBeNull();
     const footer = mount.querySelector('#weather-device-footer');
@@ -407,9 +405,7 @@ describe('WeatherInsightDetail (localView weather)', () => {
     const readout = buildReadout({ fit: buildFit({ seasonKwh: 10 }), outlookDateKey: '2026-12-21' });
     renderBudgetOverview(mount, buildProps({ localView: 'weather', weatherInsight: { readout, fetchFailed: false } }));
     // December solstice: the full season term on top of the 23 kWh base load.
-    expect(mount.querySelector('#weather-summary-card')?.textContent).toContain(composeSummaryHeadline({
-      baseLoadKwhPerDay: 33, slopeKwhPerDegree: 1.8, balancePointC: 13,
-    }));
+    expect(mount.querySelector('#weather-summary-card')?.textContent).toContain(composeSummaryHeadline(33, 1.8, 13));
     expect(mount.querySelector('#weather-numbers-card')?.textContent).toContain(formatWarmDayUsage(33));
   });
 

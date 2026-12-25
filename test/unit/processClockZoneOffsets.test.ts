@@ -161,11 +161,9 @@ describe('date helpers reading offsets from the process clock', () => {
         dayStartMs,
         weekStartMs: utils.getWeekStartInTimeZone(date, timeZone),
         monthStartMs: utils.getMonthStartInTimeZone(date, timeZone),
-        buckets: utils.buildLocalDayBuckets({
-          dayStartUtcMs: dayStartMs,
-          nextDayStartUtcMs: utils.getNextLocalDayStartUtcMs(dayStartMs, timeZone),
-          timeZone,
-        }),
+        buckets: utils.buildLocalDayBuckets(
+          dayStartMs, utils.getNextLocalDayStartUtcMs(dayStartMs, timeZone), timeZone,
+        ),
       };
     });
 
@@ -185,11 +183,9 @@ describe('date helpers reading offsets from the process clock', () => {
     utils.readZoneOffsetsFrom(processClockZoneOffsetMinutes);
     const labelsOf = (dateKey: string): string[] => {
       const dayStartUtcMs = utils.getDateKeyStartMs(dateKey, 'Europe/Oslo');
-      return utils.buildLocalDayBuckets({
-        dayStartUtcMs,
-        nextDayStartUtcMs: utils.getNextLocalDayStartUtcMs(dayStartUtcMs, 'Europe/Oslo'),
-        timeZone: 'Europe/Oslo',
-      }).bucketStartLocalLabels;
+      return utils.buildLocalDayBuckets(
+          dayStartUtcMs, utils.getNextLocalDayStartUtcMs(dayStartUtcMs, 'Europe/Oslo'), 'Europe/Oslo',
+        ).bucketStartLocalLabels;
     };
 
     const springForward = labelsOf('2026-03-29');

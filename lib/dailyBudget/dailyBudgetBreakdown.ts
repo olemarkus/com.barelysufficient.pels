@@ -1,13 +1,12 @@
 import { bucketHour } from './dailyBudgetBucketHour';
 
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-export function buildPlanBreakdown(params: {
-  bucketStartUtcMs: number[];
-  timeZone: string;
-  plannedKWh: number[];
-  breakdown: { uncontrolled: number[]; controlled: number[] } | null | undefined;
-}): { plannedUncontrolledKWh: number[]; plannedControlledKWh: number[] } | null {
-  const { bucketStartUtcMs, timeZone, plannedKWh, breakdown } = params;
+export function buildPlanBreakdown(
+  bucketStartUtcMs: number[],
+  timeZone: string,
+  plannedKWh: number[],
+  breakdown: { uncontrolled: number[]; controlled: number[] } | null | undefined,
+): { plannedUncontrolledKWh: number[]; plannedControlledKWh: number[] } | null {
   if (!breakdown) return null;
   const { uncontrolled, controlled } = breakdown;
   if (uncontrolled.length !== 24 || controlled.length !== 24) return null;

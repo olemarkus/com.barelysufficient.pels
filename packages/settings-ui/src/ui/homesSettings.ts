@@ -154,18 +154,18 @@ const LIVE_ERROR_KINDS = new Set<SubHomeDraftError['kind']>([
 
 const buildEditorView = (state: HomesEditorState): HomesEditorView => {
   const zones = latestPayload?.zoneTree ?? {};
-  const validation = validateSubHomeDraft({
-    draft: {
+  const validation = validateSubHomeDraft(
+    {
       homeId: state.homeId,
       name: state.name,
       meterDeviceId: state.meterDeviceId,
       rootZoneId: state.rootZoneId,
     },
-    existing: currentHomes(),
+    currentHomes(),
     zones,
-    meterZoneId: resolveMeterZoneId(state.meterDeviceId),
+    resolveMeterZoneId(state.meterDeviceId),
     mainMeterDeviceId,
-  });
+  );
   const visibleErrors = validation.errors.filter(
     (error) => state.submitAttempted || LIVE_ERROR_KINDS.has(error.kind),
   );
@@ -220,15 +220,15 @@ const buildZoneDeviceCountLine = (
   if (state.rootZoneId === null || deviceZoneById === null) return null;
   const membership = latestPayload?.membershipByDeviceId ?? {};
   if (Object.keys(membership).length > 0) {
-    return formatZoneDeviceCount(previewAreaDeviceCount({
+    return formatZoneDeviceCount(previewAreaDeviceCount(
       zones,
-      rootZoneId: state.rootZoneId,
-      membershipByDeviceId: membership,
-      zoneIdByDeviceId: new Map(
+      state.rootZoneId,
+      membership,
+      new Map(
         [...deviceZoneById.entries()].map(([deviceId, info]) => [deviceId, info.zoneId]),
       ),
-      areaHomeId: state.homeId,
-    }));
+      state.homeId,
+    ));
   }
   return formatZoneDeviceCount(countDevicesInZoneSubtree(
     zones,
@@ -268,11 +268,11 @@ const renderSection = (): void => {
     // degraded lockout, when that payload carried it, already says so.
     refreshFailed: loadFailed && latestPayload !== null && !isConfigDegraded(),
     // The degraded lockout owns the moment — the nudge waits for a healthy read.
-    showMainMeterNotice: !isConfigDegraded() && shouldPromptMainHomeMeter({
-      subHomeCount: currentHomes().length,
+    showMainMeterNotice: !isConfigDegraded() && shouldPromptMainHomeMeter(
+      currentHomes().length,
       powerSource,
       mainMeterDeviceId,
-    }),
+    ),
     // Flow power source: meter areas can't be measured (a Flow reading has no
     // meter identity). Mirror the runtime's `normalizePowerSource`, which treats
     // anything but 'homey_energy' — INCLUDING an absent setting — as Flow. Gate
@@ -555,18 +555,18 @@ const handleSave = async (): Promise<void> => {
   // `mutationsLocked` bars a save composed from a not-yet-refreshed payload.
   if (editor === null || latestPayload === null || writeBusy || isConfigDegraded() || mutationsLocked) return;
   const state = editor;
-  const validation = validateSubHomeDraft({
-    draft: {
+  const validation = validateSubHomeDraft(
+    {
       homeId: state.homeId,
       name: state.name,
       meterDeviceId: state.meterDeviceId,
       rootZoneId: state.rootZoneId,
     },
-    existing: currentHomes(),
-    zones: latestPayload.zoneTree ?? {},
-    meterZoneId: resolveMeterZoneId(state.meterDeviceId),
+    currentHomes(),
+    latestPayload.zoneTree ?? {},
+    resolveMeterZoneId(state.meterDeviceId),
     mainMeterDeviceId,
-  });
+  );
   if (validation.errors.length > 0) {
     state.submitAttempted = true;
     renderSection();

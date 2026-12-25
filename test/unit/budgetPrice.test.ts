@@ -4,30 +4,28 @@ import type { CombinedHourlyPrice } from '../../lib/price/priceTypes';
 import { capacityOnlyPowerLimits, powerLimits } from '../helpers/powerLimitSettings';
 
 describe('resolveBudgetPrice', () => {
-  const base = { totalPrice: 100, exportPrice: 20, surplusKwh: 2, expectedManagedDrawKwh: 4 };
-
   it('falls back (undefined) without an export price', () => {
-    expect(resolveBudgetPrice({ ...base, exportPrice: undefined })).toBeUndefined();
+    expect(resolveBudgetPrice(100, undefined, 2, 4)).toBeUndefined();
   });
 
   it('falls back without trusted surplus or appetite', () => {
-    expect(resolveBudgetPrice({ ...base, surplusKwh: 0 })).toBeUndefined();
-    expect(resolveBudgetPrice({ ...base, surplusKwh: undefined })).toBeUndefined();
-    expect(resolveBudgetPrice({ ...base, expectedManagedDrawKwh: 0 })).toBeUndefined();
+    expect(resolveBudgetPrice(100, 20, 0, 4)).toBeUndefined();
+    expect(resolveBudgetPrice(100, 20, undefined, 4)).toBeUndefined();
+    expect(resolveBudgetPrice(100, 20, 2, 0)).toBeUndefined();
   });
 
   it('blends export and import by coverage', () => {
     // coverage = 2/4 = 0.5 ⇒ 0.5*20 + 0.5*100 = 60
-    expect(resolveBudgetPrice(base)).toBeCloseTo(60, 9);
+    expect(resolveBudgetPrice(100, 20, 2, 4)).toBeCloseTo(60, 9);
   });
 
   it('clamps coverage at 1 — surplus beyond appetite is fully the export price', () => {
-    expect(resolveBudgetPrice({ ...base, surplusKwh: 10 })).toBeCloseTo(20, 9);
+    expect(resolveBudgetPrice(100, 20, 10, 4)).toBeCloseTo(20, 9);
   });
 
   it('honours a negative export price (feed-in fee) in the blend', () => {
     // coverage 0.5 ⇒ 0.5*(-5) + 0.5*100 = 47.5
-    expect(resolveBudgetPrice({ ...base, exportPrice: -5 })).toBeCloseTo(47.5, 9);
+    expect(resolveBudgetPrice(100, -5, 2, 4)).toBeCloseTo(47.5, 9);
   });
 });
 

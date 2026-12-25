@@ -4401,17 +4401,17 @@ describe('shared-domain hero-line formatters', () => {
   // coverage alongside the hero's value-only stat helper above.
   it('formatDeadlineCostMetaLine renders the planned-only and composite forms', async () => {
     const { formatDeadlineCostMetaLine } = await import('../../shared-domain/src/smartTaskCopy/liveDetailCopy.ts');
-    expect(formatDeadlineCostMetaLine({ plannedTotalCost: 6.5, deliveredCost: null, costUnit: 'kr' }))
+    expect(formatDeadlineCostMetaLine(6.5, null, 'kr'))
       .toBe('Cost ≈ 6.50 kr');
-    expect(formatDeadlineCostMetaLine({ plannedTotalCost: 6.5, deliveredCost: 0.3, costUnit: 'kr' }))
+    expect(formatDeadlineCostMetaLine(6.5, 0.3, 'kr'))
       .toBe('Cost ≈ 0.30 kr so far · 6.50 kr planned');
   });
 
   it('formatDeadlineCostMetaLine suppresses on missing unit / non-finite total, renders negative cost', async () => {
     const { formatDeadlineCostMetaLine } = await import('../../shared-domain/src/smartTaskCopy/liveDetailCopy.ts');
-    expect(formatDeadlineCostMetaLine({ plannedTotalCost: 6.5, deliveredCost: null, costUnit: '  ' })).toBeNull();
-    expect(formatDeadlineCostMetaLine({ plannedTotalCost: Number.NaN, deliveredCost: null, costUnit: 'kr' })).toBeNull();
-    expect(formatDeadlineCostMetaLine({ plannedTotalCost: -0.30, deliveredCost: null, costUnit: 'kr' }))
+    expect(formatDeadlineCostMetaLine(6.5, null, '  ')).toBeNull();
+    expect(formatDeadlineCostMetaLine(Number.NaN, null, 'kr')).toBeNull();
+    expect(formatDeadlineCostMetaLine(-0.30, null, 'kr'))
       .toBe('Cost ≈ -0.30 kr');
   });
 

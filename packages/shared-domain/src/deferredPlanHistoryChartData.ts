@@ -373,18 +373,18 @@ const buildRevisedStaircase = (
   snapshot: DeferredObjectivePlanHistoryRevisionSnapshot,
   observed: readonly DeferredPlanHistoryChartPoint[],
   startProgress: number,
-  window: { windowStartMs: number; windowEndMs: number; capValue: number | null },
+  frame: TrajectoryFrame,
 ): DeferredPlanHistoryChartPoint[] => {
-  const { windowStartMs, windowEndMs, capValue } = window;
+  const { windowStartMs, windowEndMs, target } = frame;
   const revisedAtMs = snapshot.revisedAtMs;
   if (Number.isFinite(revisedAtMs) && revisedAtMs > windowStartMs) {
     const bracketed = [{ atMs: windowStartMs, value: startProgress }, ...observed];
     const anchorValue = observedValueAt(bracketed, revisedAtMs);
     if (anchorValue !== null) {
-      return integratePlannedStaircase(snapshot, anchorValue, revisedAtMs, windowEndMs, capValue);
+      return integratePlannedStaircase(snapshot, anchorValue, revisedAtMs, windowEndMs, target);
     }
   }
-  return integratePlannedStaircase(snapshot, startProgress, windowStartMs, windowEndMs, capValue);
+  return integratePlannedStaircase(snapshot, startProgress, windowStartMs, windowEndMs, target);
 };
 
 // Primary staircase for a run with no usable original (no original plan, or a
@@ -397,11 +397,11 @@ const resolveFallbackPrimaryStaircase = (
   finalPlan: DeferredObjectivePlanHistoryRevisionSnapshot | null,
   observed: readonly DeferredPlanHistoryChartPoint[],
   startProgress: number,
-  window: { windowStartMs: number; windowEndMs: number; capValue: number | null },
+  frame: TrajectoryFrame,
 ): DeferredPlanHistoryChartPoint[] => {
   if (finalPlan === null) return [];
-  const anchor = resolveStaircaseAnchor(finalPlan, observed, startProgress, window.windowStartMs);
-  return integratePlannedStaircase(finalPlan, anchor.value, anchor.atMs, window.windowEndMs, window.capValue);
+  const anchor = resolveStaircaseAnchor(finalPlan, observed, startProgress, frame.windowStartMs);
+  return integratePlannedStaircase(finalPlan, anchor.value, anchor.atMs, frame.windowEndMs, frame.target);
 };
 
 const staircasesDiffer = (
@@ -668,7 +668,7 @@ const composeDirectionalTrajectory = (
     && plannedFinalStartAnchored.length > 0
     && staircasesDiffer(plannedOriginal, plannedFinalStartAnchored);
   const plannedFinalCandidate = replanned && entry.finalPlan !== null && startProgress !== null
-    ? buildRevisedStaircase(entry.finalPlan, observed, startProgress, { windowStartMs, windowEndMs, capValue: target })
+    ? buildRevisedStaircase(entry.finalPlan, observed, startProgress, frame)
     : [];
   const plannedFinal = plannedFinalCandidate.length > 0 ? plannedFinalCandidate : null;
   // Legacy entry with no recorded original: the final plan is the only schedule,
@@ -676,9 +676,7 @@ const composeDirectionalTrajectory = (
   // booked work starts rather than floating. The satisfied-then-drift case is
   // handled by the caller's early return.
   const fallbackPrimary = startProgress !== null
-    ? resolveFallbackPrimaryStaircase(
-      entry.finalPlan, observed, startProgress, { windowStartMs, windowEndMs, capValue: target },
-    )
+    ? resolveFallbackPrimaryStaircase(entry.finalPlan, observed, startProgress, frame)
     : [];
   const resolvedOriginal = plannedOriginal.length > 0 ? plannedOriginal : fallbackPrimary;
   return buildTrajectoryPayload(entry, resolvedOriginal, plannedFinal, observed, frame);
@@ -717,9 +715,7 @@ const composeTrajectoryData = (
   // from where booked work starts instead of a flat start-anchored line.
   if (startProgress !== null && target !== null && alreadySatisfiedAtStart) {
     const richest = entry.originalPlan ?? entry.finalPlan;
-    const primary = resolveFallbackPrimaryStaircase(
-      richest, observed, startProgress, { windowStartMs, windowEndMs, capValue: target },
-    );
+    const primary = resolveFallbackPrimaryStaircase(richest, observed, startProgress, frame);
     return buildTrajectoryPayload(entry, primary, null, observed, frame);
   }
   return composeDirectionalTrajectory(entry, observed, frame);

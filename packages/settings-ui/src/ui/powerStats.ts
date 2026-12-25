@@ -168,11 +168,11 @@ export const sumTodayUsageKWh = (
   timeZone: string,
 ): number => {
   const dayStartUtcMs = getDateKeyStartMs(getDateKeyInTimeZone(now, timeZone), timeZone);
-  const { bucketStartUtcMs } = buildLocalDayBuckets({
+  const { bucketStartUtcMs } = buildLocalDayBuckets(
     dayStartUtcMs,
-    nextDayStartUtcMs: getNextLocalDayStartUtcMs(dayStartUtcMs, timeZone),
+    getNextLocalDayStartUtcMs(dayStartUtcMs, timeZone),
     timeZone,
-  });
+  );
   return bucketStartUtcMs.reduce((sum, ts) => sum + (buckets?.[new Date(ts).toISOString()] ?? 0), 0);
 };
 

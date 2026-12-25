@@ -1,12 +1,11 @@
 import { EnergyAccounting } from '../power/energyAccounting';
-import type { DailyCapacityCeiling } from './dailyBudgetCapacity';
 import type { PowerTrackerState } from '../power/tracker';
 import {
   buildLocalDayBuckets,
   getDateKeyInTimeZone,
   getNextLocalDayStartUtcMs,
 } from '../../packages/shared-domain/src/utils/dateUtils';
-import { sumArray, type CombinedPriceData } from './dailyBudgetMath';
+import { sumArray } from './dailyBudgetMath';
 import { buildPriceData } from './dailyBudgetPrices';
 import {
   buildDailyBudgetSnapshot,
@@ -15,44 +14,32 @@ import {
   type DayContext,
 } from './dailyBudgetState';
 import { buildPlanBreakdown } from './dailyBudgetBreakdown';
+import type { DailyBudgetPlanInputs } from './dailyBudgetManagerTypes';
+import type { EffectiveProfileData } from './dailyBudgetProfile';
 import type { DailyBudgetDayPayload } from './dailyBudgetTypes';
 import { CONTROLLED_USAGE_WEIGHT, PRICE_SHAPING_FLEX_SHARE } from './dailyBudgetConstants';
 
-export const buildDailyBudgetHistory = (params: {
-  dayStartUtcMs: number;
-  timeZone: string;
-  powerTracker: PowerTrackerState;
+export const buildDailyBudgetHistory = (
+  dayStartUtcMs: number,
+  timeZone: string,
+  powerTracker: PowerTrackerState,
   /**
    * The budget this day ran with (`DailyBudgetState.closedDayBudget`), or null
    * when none was recorded for it: the day ran without a daily budget, or closed
    * before this was kept. Null reports the day with no budget, never a guess.
    */
-  closedDayBudgetKWh: number | null;
-  combinedPrices: CombinedPriceData | null;
-  priceShapingEnabled: boolean;
-  profileSampleCount: number;
-  profileBreakdown?: { uncontrolled: number[]; controlled: number[] } | null;
-  /** The planning ceiling as the limits stand now; a closed day reports no allocation pressure. */
-  planningCeiling: DailyCapacityCeiling;
-}): DailyBudgetDayPayload | null => {
-  const {
-    dayStartUtcMs,
-    timeZone,
-    powerTracker,
-    closedDayBudgetKWh,
-    combinedPrices,
-    priceShapingEnabled,
-    profileSampleCount,
-    profileBreakdown,
-    planningCeiling,
-  } = params;
-
+  closedDayBudgetKWh: number | null,
+  priceShapingEnabled: boolean,
+  profile: EffectiveProfileData,
+  /** The planning ceiling is the limits as they stand now; a closed day reports no allocation pressure. */
+  inputs: Pick<DailyBudgetPlanInputs, 'combinedPrices' | 'planningCeiling'>,
+): DailyBudgetDayPayload | null => {
   const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, timeZone);
-  const { bucketStartUtcMs, bucketStartLocalLabels } = buildLocalDayBuckets({
+  const { bucketStartUtcMs, bucketStartLocalLabels } = buildLocalDayBuckets(
     dayStartUtcMs,
     nextDayStartUtcMs,
     timeZone,
-  });
+  );
   const usage = new EnergyAccounting(powerTracker).window(bucketStartUtcMs);
   const {
     bucketKeys,
@@ -105,7 +92,7 @@ export const buildDailyBudgetHistory = (params: {
     exemptUsedNowKWh,
   };
 
-  const budget = computeBudgetState(context, enabled, dailyBudgetKWh, plannedKWh, profileSampleCount);
+  const budget = computeBudgetState(context, enabled, dailyBudgetKWh, plannedKWh, profile.sampleCount);
 
   const settings = {
     enabled,
@@ -115,14 +102,9 @@ export const buildDailyBudgetHistory = (params: {
     priceShapingFlexShare: PRICE_SHAPING_FLEX_SHARE,
   };
   // A closed day has no hours left to shape: it carries its prices only.
-  const priceData = buildPriceData(context, settings, combinedPrices, false);
+  const priceData = buildPriceData(context, settings, inputs.combinedPrices, false);
 
-  const planBreakdown = buildPlanBreakdown({
-    bucketStartUtcMs,
-    timeZone,
-    plannedKWh,
-    breakdown: profileBreakdown ?? undefined,
-  });
+  const planBreakdown = buildPlanBreakdown(bucketStartUtcMs, timeZone, plannedKWh, profile.breakdown);
 
   return buildDailyBudgetSnapshot({
     context,
@@ -133,6 +115,6 @@ export const buildDailyBudgetHistory = (params: {
     priceData,
     budget,
     frozen: false,
-    planningCeiling,
+    planningCeiling: inputs.planningCeiling,
   });
 };
