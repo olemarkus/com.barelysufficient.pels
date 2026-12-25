@@ -1,11 +1,20 @@
 import type {
   CapacityScalarSettings,
   MainFuse,
+  PowerLimitCeiling,
   PowerLimitSettings,
 } from '../../packages/contracts/src/capacitySettings';
+import type { PlanningCeilingSchedule } from '../ports/planningCeilingSchedule';
 import { resolveCurrentMonthCapacityPeak, type CapacityMonthPeak } from './capacityPeak';
 import type { CapacitySettingsStore } from './capacitySettingsStore';
-import { resolveHeldPowerLimits, type HeldPowerLimitSettings } from './heldCapacityLimit';
+import {
+  configuredPlanningPowerCeilingOver,
+  planningCeilingSchedule,
+  resolveHeldPowerLimits,
+  resolveScheduledPowerLimits,
+  type HeldPowerLimitSettings,
+  type ScheduledPowerLimits,
+} from './heldCapacityLimit';
 import type { MeterMonthlyPeak } from './meterMonthlyPeak';
 import type { NorwayCapacityChoice } from './norwayCapacityChoice';
 import type { PowerTrackerState } from './trackerTypes';
@@ -40,10 +49,24 @@ export type HomeCapacity = {
   tracker: () => PowerTrackerState;
 };
 
-/** Main's capacity state plus the one write its settings reload makes. */
+/**
+ * Main's capacity state, its dated limits, and the one write its settings
+ * reload makes. Only Main plans ahead against its limits (smart tasks, daily
+ * budget, weather advice, battery horizon), so the dated reads are Main's.
+ */
 export type MainHomeCapacity = HomeCapacity & {
   /** Install a resolved settings read; the next read of every member sees it. */
   install: (scalars: CapacityScalarSettings) => void;
+  /**
+   * The limits as a schedule from `nowMs`: the selected tariff calendar, the
+   * Norwegian monthly choice as a dated window, or the held month peak until
+   * the month ends (`resolveScheduledPowerLimits`).
+   */
+  scheduledLimits: (nowMs: number) => ScheduledPowerLimits;
+  /** The planning ceiling over the schedule from `nowMs` (`planningCeilingSchedule`). */
+  planningCeilingSchedule: (nowMs: number) => PlanningCeilingSchedule;
+  /** The configured ceiling over an interval, without a held month peak (`configuredPlanningPowerCeilingOver`). */
+  configuredPlanningCeilingOver: (nowMs: number, startMs: number, endMs: number) => PowerLimitCeiling | null;
 };
 
 /**
@@ -90,6 +113,18 @@ export class MainCapacity implements MainHomeCapacity {
   readonly monthPeak = (nowMs = Date.now()): CapacityMonthPeak => resolveCurrentMonthCapacityPeak(
     this.readTracker(), this.readMeterPeak(), this.readTimeZone(), nowMs,
   );
+
+  readonly scheduledLimits = (nowMs: number): ScheduledPowerLimits => resolveScheduledPowerLimits(
+    this.scalars('planning'), this.monthPeak, this.readTimeZone(), nowMs, this.store.tariffSchedule(this.scalars()),
+  );
+
+  readonly planningCeilingSchedule = (nowMs: number): PlanningCeilingSchedule => (
+    planningCeilingSchedule(this.scheduledLimits(nowMs))
+  );
+
+  readonly configuredPlanningCeilingOver = (
+    nowMs: number, startMs: number, endMs: number,
+  ): PowerLimitCeiling | null => configuredPlanningPowerCeilingOver(this.scheduledLimits(nowMs), startMs, endMs);
 
   readonly mainFuse = (): MainFuse => this.store.mainFuse();
 

@@ -1,4 +1,3 @@
-import { readConfiguredPlanningCeilingOver } from './scheduledPowerLimits';
 import { createBudgetAdviceHistoryStore } from '../../lib/weather/budgetAdviceHistoryStore';
 import type { AppContext } from '../../lib/app/appContext';
 import { WeatherCollector } from '../../lib/weather/weatherCollector';
@@ -66,7 +65,7 @@ const WEATHER_BACKFILL_STARTUP_DELAY_MS = 2 * 60 * 1000 + 15 * 1000;
 export function createWeatherCollector(
   ctx: Pick<
     AppContext,
-    'homey' | 'getNow' | 'getTimeZone' | 'capacity' | 'capacitySettingsStore'
+    'homey' | 'getNow' | 'getTimeZone' | 'capacity'
     | 'deviceDiagnosticsService' | 'deferredObjectivePlanHistoryRecorder'
     | 'dailyBudgetService' | 'getUserdataDatabase' | 'deviceManager'
   >,
@@ -108,7 +107,7 @@ export function createWeatherCollector(
     // midnight rollup runs before auto-apply writes the new one).
     getAppliedDailyBudgetKwh: () => ctx.dailyBudgetService?.getAppliedBudgetKwh(),
     getPlanningPowerCeiling: (startMs, endMs) => (
-      readConfiguredPlanningCeilingOver(ctx, ctx.getNow().getTime(), startMs, endMs)
+      ctx.capacity.configuredPlanningCeilingOver(ctx.getNow().getTime(), startMs, endMs)
     ),
     getSettings: () => buildWeatherAdvisorSettings({ settings: ctx.homey.settings }),
     // Meter-scope fingerprint for the start()-time invalidation reconcile —
@@ -148,7 +147,7 @@ export function createWeatherCollector(
       getNowMs: () => ctx.getNow().getTime(),
       getTimeZone: () => ctx.getTimeZone(),
       getPlanningPowerCeiling: (startMs, endMs) => (
-        readConfiguredPlanningCeilingOver(ctx, ctx.getNow().getTime(), startMs, endMs)
+        ctx.capacity.configuredPlanningCeilingOver(ctx.getNow().getTime(), startMs, endMs)
       ),
       logger,
     }),

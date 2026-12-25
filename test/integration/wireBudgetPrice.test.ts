@@ -21,13 +21,12 @@ const makeCtx = (params: {
   capacity: createTestMainCapacity(
     { ...capacityOnlyPowerLimits(params.limitKw ?? 5), dryRun: false, followMonthPeak: params.followMonthPeak ?? false },
     () => ({}),
-    NO_TARIFF_STORE,
+    { ...NO_TARIFF_STORE, tariffSchedule: () => params.tariffSchedule },
     // The budget price never reads the live cap, only planning and configuration.
     { applyTo: () => { throw new Error('live capacity read'); }, forPlanning: (scalars) => scalars },
     () => ({ peakKw: 10, observedAtMs: Date.now() }),
     'UTC',
   ),
-  capacitySettingsStore: { tariffSchedule: () => params.tariffSchedule },
   getTimeZone: () => 'UTC',
 } as unknown as AppContext);
 
