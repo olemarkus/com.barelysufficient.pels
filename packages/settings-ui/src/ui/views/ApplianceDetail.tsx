@@ -54,9 +54,9 @@ const unstartedParts = (
   reason: 'not_started' | 'start_refused' | 'cancelled', at: string,
 ): ApplianceStatusParts => {
   if (reason === 'start_refused') {
-    return { headline: `Did not start at ${at}.`, detail: 'The machine refused the start.', join: ' ' };
+    return { headline: `Did not start at ${at}.`, detail: 'Its app refused the start.', join: ' ' };
   }
-  return { headline: reason === 'cancelled' ? `Planned run cancelled at ${at}.` : `Did not start by ${at}.` };
+  return { headline: reason === 'cancelled' ? `Planned run cancelled at ${at}` : `Did not start by ${at}` };
 };
 
 export function applianceStatusParts(
@@ -82,7 +82,10 @@ export function applianceStatusParts(
         headline: `Started ${formatTime(status.started.atMs)}`,
         detail: `Ready by ${formatTime(status.started.readyByMs)}`, join: ' · ',
       } : { headline: 'Running' };
-    case 'paused': return { headline: status.by === 'pels' ? 'Paused by PELS' : 'Paused' };
+    case 'paused':
+      return status.by === 'pels'
+        ? { headline: 'Paused by PELS', detail: 'Resumes when there is room', join: ' · ' }
+        : { headline: 'Paused', detail: 'Resume it on the machine', join: ' · ' };
     case 'done': return { headline: `Done at ${formatTime(status.endedAtMs)}` };
     case 'unavailable':
       return { headline: 'PELS starts no program.', detail: 'It cannot read its record of this appliance.', join: ' ' };
@@ -109,15 +112,28 @@ export const needsHomeyApiKey = ({ need }: SettingsUiAppliance): boolean => (
 const fieldValue = (event: Event): string => (event.currentTarget as HTMLInputElement).value;
 
 export const APPLIANCE_MAXIMUM_POWER_TEXT = {
-  helper: 'Enter the highest power this appliance draws. PELS starts the program, and resumes it after a pause, only when there is room for that amount under your limit.',
-  empty: 'Without a Maximum power, PELS starts the program at the cheapest time without waiting for room under your limit.',
+  helper: 'Enter the highest power this appliance draws. At the cheapest time, PELS waits for room for that amount under your limit before it starts the program. Without room, it still starts in time for Ready by.',
+  empty: 'Enter the highest power this appliance draws, in watts, to have PELS wait for room under your limit. Without it, PELS starts the program at the cheapest time.',
   invalid: 'Enter the maximum power in whole watts.',
 } as const;
 
+const WHOLE_WATTS = /^\d+$/u;
+
+/** The watts a Maximum power field's text holds: digits only, a positive whole number. */
+const readMaximumW = (text: string): number | null => {
+  const trimmed = text.trim();
+  if (!WHOLE_WATTS.test(trimmed)) return null;
+  const watts = Number(trimmed);
+  return isLastResortMaximumW(watts) ? watts : null;
+};
+
 /**
- * The Maximum power field, in the last-resort field's markup. A whole number
- * of watts saves on change and an emptied field clears it; anything else
- * stays a draft that says how to fix it and saves nothing.
+ * The Maximum power field. It is a text field with a numeric keypad: a number
+ * field reads text it cannot parse, such as `1,5`, as empty, which would clear
+ * the saved value. A whole number of watts saves on change and only an
+ * emptied field clears it; anything else stays a draft in the error state
+ * and saves nothing. The helper under the field keeps its text; the field's
+ * error text, under the field, is what is announced.
  */
 type MaximumPowerFieldProps = {
   name: string;
@@ -129,19 +145,20 @@ function MaximumPowerField({ name, maximumW, onChange }: MaximumPowerFieldProps)
   const saved = maximumW === undefined ? '' : String(maximumW);
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? saved;
-  const invalid = shown !== '' && !isLastResortMaximumW(Number(shown));
-  const hint = invalid ? APPLIANCE_MAXIMUM_POWER_TEXT.invalid
-    : (shown === '' ? APPLIANCE_MAXIMUM_POWER_TEXT.empty : APPLIANCE_MAXIMUM_POWER_TEXT.helper);
+  const invalid = shown !== '' && readMaximumW(shown) === null;
+  const hint = shown === '' ? APPLIANCE_MAXIMUM_POWER_TEXT.empty : APPLIANCE_MAXIMUM_POWER_TEXT.helper;
   return (
     <div class="md-field-row">
-      <MdFilledTextField type="number" min="1" step="1" inputmode="numeric" label="Maximum power" suffix-text="W"
+      <MdFilledTextField type="text" inputmode="numeric" label="Maximum power" suffix-text="W"
         value={shown} aria-label={`${name} maximum power`} data-appliance-field="maximumW"
-        aria-describedby="appliance-maximum-help"
+        {...(invalid
+          ? { error: true, 'error-text': APPLIANCE_MAXIMUM_POWER_TEXT.invalid }
+          : { 'aria-describedby': 'appliance-maximum-help' })}
         onInput={(event: Event) => setDraft(fieldValue(event))}
         onChange={(event: Event) => {
-          const value = fieldValue(event).trim();
-          const watts = value === '' ? undefined : Number(value);
-          if (watts !== undefined && !isLastResortMaximumW(watts)) {
+          const value = fieldValue(event);
+          const watts = value === '' ? undefined : readMaximumW(value);
+          if (watts === null) {
             setDraft(value);
             return;
           }
@@ -149,7 +166,7 @@ function MaximumPowerField({ name, maximumW, onChange }: MaximumPowerFieldProps)
           setDraft(null);
           onChange({ maximumW: watts });
         }} />
-      <small class="field__hint" id="appliance-maximum-help" aria-live="polite" data-appliance-maximum-help>{hint}</small>
+      <small class="field__hint" id="appliance-maximum-help" data-appliance-maximum-help>{hint}</small>
     </div>
   );
 }
@@ -205,19 +222,23 @@ export function ApplianceDetail({
         </div>
       )}
       <div class="settings-form-card" data-appliance-settings>
-        <label class="md-switch-row">
-          <MdSwitch
-            key={`enabled-${String(settings.enabled)}`}
-            aria-label={`Let PELS start ${name}`}
-            selected={settings.enabled}
-            data-appliance-field="enabled"
-            onChange={(event: Event) => onChange({ enabled: readSwitchSelected(event) })}
-          />
-          <span class="md-switch-row__content">
-            <span class="md-switch-row__label pels-text-settings-label">Let PELS start this appliance</span>
-            <span class="field__hint">When you turn on remote start on the machine, PELS starts the program once, at the cheapest time before Ready by. Turn this off to cancel a planned run.</span>
-          </span>
-        </label>
+        {/* The description sits under the row, full width, so it stays a short paragraph at 320 px. */}
+        <div>
+          <label class="md-switch-row">
+            <MdSwitch
+              key={`enabled-${String(settings.enabled)}`}
+              aria-label={`Let PELS start ${name}`}
+              aria-describedby="appliance-enabled-hint"
+              selected={settings.enabled}
+              data-appliance-field="enabled"
+              onChange={(event: Event) => onChange({ enabled: readSwitchSelected(event) })}
+            />
+            <span class="md-switch-row__content">
+              <span class="md-switch-row__label pels-text-settings-label">Let PELS start this appliance</span>
+            </span>
+          </label>
+          <p class="pels-card-supporting" id="appliance-enabled-hint">When you turn on remote start on the machine, PELS starts the program once, at the cheapest time before Ready by. Turn this off to cancel a planned run.</p>
+        </div>
         <label class="field">
           <span class="field__label pels-text-settings-label">Ready by</span>
           <input type="time" class="smart-task-edit__time-input" value={settings.readyBy}
@@ -230,19 +251,22 @@ export function ApplianceDetail({
         </label>
         {!priceOnly && <MaximumPowerField name={name} maximumW={settings.maximumW} onChange={onChange} />}
         {canPause && (
-          <label class="md-switch-row">
-            <MdSwitch
-              key={`pause-${String(settings.pauseEnabled)}`}
-              aria-label={`Pause ${name} when nothing else can be limited`}
-              selected={settings.pauseEnabled}
-              data-appliance-field="pauseEnabled"
-              onChange={(event: Event) => onChange({ pauseEnabled: readSwitchSelected(event) })}
-            />
-            <span class="md-switch-row__content">
-              <span class="md-switch-row__label pels-text-settings-label">Pause when nothing else can be limited</span>
-              <span class="field__hint">PELS pauses the program only when every other device is already limited and your home is still over your limit, at most once an hour. It resumes the program when there is room, at the latest by the end of the next hour. The program can then finish after Ready by.</span>
-            </span>
-          </label>
+          <div>
+            <label class="md-switch-row">
+              <MdSwitch
+                key={`pause-${String(settings.pauseEnabled)}`}
+                aria-label={`Pause ${name} when nothing else can be limited`}
+                aria-describedby="appliance-pause-hint"
+                selected={settings.pauseEnabled}
+                data-appliance-field="pauseEnabled"
+                onChange={(event: Event) => onChange({ pauseEnabled: readSwitchSelected(event) })}
+              />
+              <span class="md-switch-row__content">
+                <span class="md-switch-row__label pels-text-settings-label">Pause when nothing else can be limited</span>
+              </span>
+            </label>
+            <p class="pels-card-supporting" id="appliance-pause-hint">PELS pauses the program only when every other device is already limited and your home is still over your limit, at most once an hour. It resumes its own pause when there is room, at the latest by the end of the next hour. A paused program can finish after Ready by.</p>
+          </div>
         )}
       </div>
     </div>

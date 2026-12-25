@@ -228,8 +228,10 @@ or an appliance PELS cannot read now), and one status:
 - `starting` (start sent, not yet shown), `running` (also a pause the
   machine has not confirmed; on a machine that cannot show an owner stop,
   a run PELS started carries its start and ready-by times), `paused` with
-  `by: 'pels'` (`Paused by PELS`: a confirmed pause of PELS's, and while its
-  resume is on its way).
+  `by: 'pels'` (`Paused by PELS`, with `Resumes when there is room` under
+  it: a confirmed pause of PELS's, and while its resume is on its way) or
+  `by: 'machine'` (`Paused`, with `Resume it on the machine` under it: a
+  pause PELS did not send, which it does not resume).
 - `unavailable` while PELS cannot read its own session record.
 
 The field is absent until the post-startup wiring runs the owner, so an empty
@@ -258,8 +260,10 @@ appliances read and closes once its appliance is gone.
 
 The page writes `appliance_settings` (the whole entry, with `maximumW` only
 while it is set, refused unless `isWritableApplianceSettings` accepts the
-map). Maximum power saves on change; an emptied field clears it, and a value
-that is not whole watts saves nothing and says so under the field.
+map). Maximum power is a text field with a numeric keypad, because a number field
+reads text it cannot parse (such as `1,5`) as empty. It saves on change; only
+an emptied field clears it, and a value that is not digits for a positive
+whole number of watts saves nothing and puts the field in its error state.
 
 The owner ticks every 30 seconds, and at once on an `appliance_settings`
 write (the settings handler's `onApplianceSettingsObserved`; a write that

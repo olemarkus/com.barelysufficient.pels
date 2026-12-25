@@ -84,12 +84,12 @@ describe('Appliances group in the Devices list', () => {
       'Starts when there is room under your limit · Ready by 07:00'],
     [{ kind: 'idle' }, 'No run planned'],
     [{ kind: 'idle', unstarted: { reason: 'start_refused', atMs: at(4) } },
-      'Did not start at 04:00. The machine refused the start.'],
-    [{ kind: 'idle', unstarted: { reason: 'not_started', atMs: at(4) } }, 'Did not start by 04:00.'],
-    [{ kind: 'idle', unstarted: { reason: 'cancelled', atMs: at(22, 10) } }, 'Planned run cancelled at 22:10.'],
+      'Did not start at 04:00. Its app refused the start.'],
+    [{ kind: 'idle', unstarted: { reason: 'not_started', atMs: at(4) } }, 'Did not start by 04:00'],
+    [{ kind: 'idle', unstarted: { reason: 'cancelled', atMs: at(22, 10) } }, 'Planned run cancelled at 22:10'],
     [{ kind: 'done', endedAtMs: at(5, 40) }, 'Done at 05:40'],
-    [{ kind: 'paused', by: 'pels' }, 'Paused by PELS'],
-    [{ kind: 'paused', by: 'machine' }, 'Paused'],
+    [{ kind: 'paused', by: 'pels' }, 'Paused by PELS · Resumes when there is room'],
+    [{ kind: 'paused', by: 'machine' }, 'Paused · Resume it on the machine'],
     [{ kind: 'unavailable' }, 'PELS starts no program. It cannot read its record of this appliance.'],
   ] as const)('shows the status %j as %s', async (status, text) => {
     await accept([{ ...running, status } as SettingsUiAppliance]);
@@ -155,7 +155,15 @@ describe('Appliance device page', () => {
       .toEqual(['enabled', 'readyBy', 'maximumW', 'pauseEnabled']);
     expect(page().textContent).toContain('PELS starts the program once, at the cheapest time before Ready by. Turn this off to cancel a planned run.');
     expect(page().textContent).toContain('Used each time you turn on remote start on the machine. Changing it moves a planned run.');
-    expect(page().textContent).toContain('at most once an hour. It resumes the program when there is room, at the latest by the end of the next hour. The program can then finish after Ready by.');
+    expect(page().textContent).toContain('at most once an hour. It resumes its own pause when there is room, at the latest by the end of the next hour. A paused program can finish after Ready by.');
+    // Each switch keeps only its label in the row; its description is the full-width paragraph under it.
+    for (const field of ['enabled', 'pauseEnabled']) {
+      const toggle = page().querySelector(`md-switch[data-appliance-field="${field}"]`) as HTMLElement;
+      const hint = document.getElementById(toggle.getAttribute('aria-describedby') ?? '') as HTMLElement;
+      expect(hint.matches('p.pels-card-supporting')).toBe(true);
+      expect(toggle.closest('.md-switch-row')?.contains(hint)).toBe(false);
+      expect(toggle.closest('.md-switch-row')?.querySelector('.field__hint')).toBeNull();
+    }
     expect(page().textContent).not.toContain('Run once');
 
     await openPage('hc');
@@ -169,6 +177,16 @@ describe('Appliance device page', () => {
     closeApplianceDetail();
     expect(document.getElementById('device-detail-panel')?.hasAttribute('data-appliance-page')).toBe(false);
     expect(page().hidden).toBe(true);
+  });
+
+  it.each([
+    ['pels', 'Paused by PELS', 'Resumes when there is room'],
+    ['machine', 'Paused', 'Resume it on the machine'],
+  ] as const)('heads a program paused by %s with %s and says what happens next', async (by, headline, detail) => {
+    await accept([{ ...running, status: { kind: 'paused', by } }], { aeg: ON });
+    await openPage('aeg');
+    expect(page().querySelector('.plan-hero__headline')?.textContent).toBe(headline);
+    expect(page().querySelector('[data-appliance-status-detail]')?.textContent).toBe(detail);
   });
 
   it('asks for nothing while the switch is off', async () => {
@@ -192,7 +210,14 @@ describe('Appliance device page', () => {
 
   describe('Maximum power', () => {
     const field = () => page().querySelector('[data-appliance-field="maximumW"]') as HTMLElement & {
-      value: string; label: string; suffixText: string;
+      value: string; label: string; suffixText: string; error: boolean;
+    };
+    const FILLED = 'Enter the highest power this appliance draws. At the cheapest time, PELS waits for room for that amount under your limit before it starts the program. Without room, it still starts in time for Ready by.';
+    const expectError = (shown: boolean) => {
+      expect(Boolean(field().error)).toBe(shown);
+      expect(field().getAttribute('error-text')).toBe(shown ? 'Enter the maximum power in whole watts.' : null);
+      // The helper is the field's description only while the field shows no error text.
+      expect(field().getAttribute('aria-describedby')).toBe(shown ? null : 'appliance-maximum-help');
     };
     const help = () => page().querySelector('[data-appliance-maximum-help]')?.textContent;
     const enter = async (value: string) => {
@@ -208,7 +233,10 @@ describe('Appliance device page', () => {
       homey.getSettingFresh.mockResolvedValue({ aeg: ON });
       await openPage('aeg');
       expect([field().label, field().suffixText]).toEqual(['Maximum power', 'W']);
-      expect(help()).toBe('Without a Maximum power, PELS starts the program at the cheapest time without waiting for room under your limit.');
+      // A text field: a number field would read `1,5` as empty and clear the saved value.
+      expect([field().getAttribute('type'), field().getAttribute('inputmode')]).toEqual(['text', 'numeric']);
+      expect(help()).toBe('Enter the highest power this appliance draws, in watts, to have PELS wait for room under your limit. Without it, PELS starts the program at the cheapest time.');
+      expectError(false);
       await enter('2000');
       await vi.waitFor(() => expect(homey.setSetting).toHaveBeenCalledWith('appliance_settings', {
         aeg: { ...ON, maximumW: 2000 },
@@ -216,7 +244,8 @@ describe('Appliance device page', () => {
       // The overlay repaints an open page on every change; here the page is painted again by hand.
       await openPage('aeg');
       expect(field().value).toBe('2000');
-      expect(help()).toBe('Enter the highest power this appliance draws. PELS starts the program, and resumes it after a pause, only when there is room for that amount under your limit.');
+      expect(help()).toBe(FILLED);
+      expectError(false);
     });
 
     it('saves nothing for a value that is not whole watts, and clears the key when emptied', async () => {
@@ -224,10 +253,16 @@ describe('Appliance device page', () => {
       homey.getSettingFresh.mockResolvedValue({ aeg: { ...ON, maximumW: 2000 } });
       await openPage('aeg');
       expect(field().value).toBe('2000');
-      await enter('1.5');
-      expect(help()).toBe('Enter the maximum power in whole watts.');
+      for (const text of ['1,5', '1.5', 'abc', '1e3', '0']) {
+        await enter(text);
+        expect(field().value).toBe(text);
+        expectError(true);
+        // The helper keeps its text under the error.
+        expect(help()).toBe(FILLED);
+      }
       expect(homey.setSetting).not.toHaveBeenCalled();
       await enter('');
+      expectError(false);
       await vi.waitFor(() => expect(homey.setSetting).toHaveBeenCalledWith('appliance_settings', { aeg: ON }));
     });
 
