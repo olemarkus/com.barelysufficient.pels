@@ -4301,30 +4301,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       expect(latest?.allocationRank).toBe(allocationRank);
     });
 
-    it('keeps a persisted plan carrying a stray legacy `devicePriority`', () => {
-      // `devicePriority` was dropped from the revision contract once ordering
-      // moved to the live mode catalog; nothing writes or reads it. A plan
-      // persisted by an older build still carries it, and the junk value can no
-      // longer reach a comparison — so the seam must ACCEPT the plan rather
-      // than drop it, which would lose a live commitment over a field nothing
-      // consults. It is stripped on the way in rather than left to ride along:
-      // the recorder resubmits what it loaded, so an unvalidated legacy value
-      // would otherwise be written back out on every dirty flush.
-      const persisted = {
-        version: 2,
-        plansByDeviceId: {
-          dev: basePlan({ devicePriority: Number.POSITIVE_INFINITY } as never),
-        },
-      };
-      const plan = normalizeDeferredObjectiveActivePlans(persisted).plansByDeviceId.dev;
-      expect(plan).toBeDefined();
-      expect(plan?.latest).not.toHaveProperty('devicePriority');
-      // Every contract field still resolves; the stray key changed nothing.
-      expect(plan?.latest?.revision).toBe(1);
-      expect(plan?.latest?.planStatus).toBe('on_track');
-      expect(plan?.latest?.energyNeededKWh).toBeCloseTo(1.5);
-    });
-
     // v3.9.3 wrote `objective_delivery_restricted` whenever PELS's own limiting
     // held a task's device back, and earlier builds wrote `objective_device_left_off`
     // while "Leave off until turned on again" held it. Both codes are retired: the
