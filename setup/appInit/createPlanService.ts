@@ -3,6 +3,7 @@ import { buildSteppedSettleSnapshot } from '../../lib/observer/steppedSettleSnap
 import { readHomeBatteryCard } from '../../lib/observer/observedDeviceStateProjection';
 import { requireDisplayedPowerUpdateMs } from '../../lib/power/lastTotalPower';
 import { PlanService } from '../../lib/plan/planService';
+import { PlanStatusWriter } from '../../lib/plan/planStatusWriter';
 import { DeviceOverviewLogRecorder } from '../../lib/diagnostics/deviceActivityRecorder';
 import { createDeviceActivityStore } from '../../lib/diagnostics/deviceActivityStore';
 import type { PlanEngine } from '../../lib/plan/planEngine';
@@ -34,13 +35,22 @@ export function createPlanService(
 ): PlanService {
   const deviceManager = requireDeviceManager(ctx);
   const planInputSource = createPlanInputProjectionSource(ctx);
+  const planStatusWriter = new PlanStatusWriter({
+    publishPelsStatus: scope.publishPelsStatus,
+    // Policy closure from the scope (main: the live ctx read; sub-home bundles:
+    // constant UNKNOWN for capacity-only status).
+    getCurrentHourPriceLevel: scope.getCurrentHourPriceLevel,
+    getLastPowerUpdate: () => requireDisplayedPowerUpdateMs(scope.getPowerTracker()),
+    // The same effective posture the plan service gates on below.
+    getCapacityDryRun: scope.getCapacityDryRun,
+  });
   return new PlanService({
     homeId: scope.homeId,
     samplePriceOnlyDevices,
     readOperatingMode: scope.homeId === MAIN_HOME_ID
       ? () => readHomeOperatingMode(ctx.homey.settings) : () => ({ mode: 'metered', generation: 0 }),
     homey: ctx.homey,
-    publishPelsStatus: scope.publishPelsStatus,
+    planStatusWriter,
     planEngine,
     // Home-scoped plan-device source (observed-state pre-pass + eviction +
     // `toPlanDevice` + shared planned-set predicate); the invariants are
@@ -100,10 +110,6 @@ export function createPlanService(
     // simulation, so cards never read the posture above.
     readSimulationSetting: scope.readSimulationSetting,
     structuredLog: ctx.getStructuredLogger('plan'),
-    // Policy closure from the scope (main: the live ctx read; sub-home bundles:
-    // constant UNKNOWN for capacity-only status).
-    getCurrentHourPriceLevel: scope.getCurrentHourPriceLevel,
-    getLastPowerUpdate: () => requireDisplayedPowerUpdateMs(scope.getPowerTracker()),
     schedulePostActuationRefresh: () => ctx.snapshotHelpers.schedulePostActuationRefresh(),
     deviceOverviewLogRecorder: new DeviceOverviewLogRecorder(
       createDeviceActivityStore(ctx.getUserdataDatabase(), scope.homeId),

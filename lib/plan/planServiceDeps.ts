@@ -9,9 +9,8 @@ import type {
   HomeBatteryCardRead,
   PlanServiceObservedReads,
 } from '../observer/observedDeviceStateProjection';
-import type { PelsStatus } from './pelsStatus';
+import type { PlanStatusWriter } from './planStatusWriter';
 import type { UnusedBuiltInControl } from '../ports/unusedBuiltInControl';
-import type { PriceLevel } from '../price/priceLevels';
 import type { PlanEngine } from './planEngine';
 import type { PlanInputDevice } from './planTypes';
 import type {
@@ -78,7 +77,8 @@ export type PlanServiceDeps = {
   /** Main's device-only learning clock. Meter areas have no independent device sampler. */
   samplePriceOnlyDevices?: (nowMs: number) => void;
   homey: { settings: SettingsPort; flow: FlowPort; api: ApiPort };
-  publishPelsStatus: (status: PelsStatus) => void;
+  /** This home's `pels_status` writer, built by the wiring from the home's own reads. */
+  planStatusWriter: PlanStatusWriter;
   planEngine: PlanServicePlanEngine;
   getPlanDevices: () => PlanInputDevice[];
   /**
@@ -151,10 +151,8 @@ export type PlanServiceDeps = {
   getSteppedLoadProfileById: () => Map<string, SteppedLoadProfile>;
   /**
    * The EFFECTIVE (membership-gated) dry-run this home actuates on. Drives the
-   * rebuild outcome AND the `dryRunEffective` the status blob publishes — there
-   * used to be a second dep for the latter, supplied for meter areas and left
-   * off for the main home, which is how the blob ended up encoding home kind in
-   * a field's presence.
+   * rebuild outcome; the wiring hands `planStatusWriter` this same read for the
+   * `dryRunEffective` the status blob publishes, for every home alike.
    */
   getCapacityDryRun: () => boolean;
   /**
@@ -163,11 +161,6 @@ export type PlanServiceDeps = {
    * no-actuation posture above, which also folds in transient write fences.
    */
   readSimulationSetting: () => boolean;
-  // The current hour's RESOLVED price level from ONE combined-series build;
-  // see `PriceService.getCurrentHourPriceLevel`.
-  getCurrentHourPriceLevel: () => PriceLevel;
-  /** The tracker's sample stamp — gated consumers only, so it always exists. */
-  getLastPowerUpdate: () => number;
   schedulePostActuationRefresh: () => void;
   structuredLog: PinoLogger;
   // In-memory recorder for the settings-UI device-log view. Captures the SAME
