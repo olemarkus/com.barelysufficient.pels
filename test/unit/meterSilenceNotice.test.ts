@@ -63,6 +63,36 @@ describe('MeterSilenceNotice', () => {
     expect(excerpts()[1]).toBe('PELS has new power readings again and is resuming your managed devices.');
   });
 
+  it('tells the owner of a pass whose readings returned before the next check, then of their return', async () => {
+    const { state, notice, runPass, excerpts } = build();
+    state.nowMs = T0 + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
+    runPass();
+    // A reading arrives 5 s after the pass, before the notice's next 30 s check.
+    state.nowMs += 5000;
+    state.lastSampleAtMs = state.nowMs;
+    for (let tick = 0; tick < 4; tick += 1) {
+      await notice.check();
+      state.nowMs += 30_000;
+      state.lastSampleAtMs = state.nowMs;
+    }
+    expect(excerpts()).toEqual([
+      expect.stringMatching(/^PELS has had no new power reading for 10 min and has limited your managed devices/),
+      'PELS has new power readings again and is resuming your managed devices.',
+    ]);
+  });
+
+  it('sends no all-clear while a new silence is under way and owed its pass', async () => {
+    const { state, notice, runPass, excerpts } = build();
+    state.nowMs = T0 + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
+    runPass();
+    await notice.check();
+    // One stale reading arrives: the first silence ends, a new one is already past the timeout.
+    state.lastSampleAtMs = T0 + 1000;
+    state.nowMs += 2 * POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
+    await notice.check();
+    expect(excerpts()).toHaveLength(1);
+  });
+
   it('names the Flow remedy for a Flow source and no remedy when the source cannot be read', async () => {
     const flow = build({ source: 'flow' });
     flow.state.nowMs = T0 + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;

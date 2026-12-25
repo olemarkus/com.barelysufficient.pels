@@ -199,12 +199,17 @@ export class MeterSilenceMonitor {
   }
 
   /**
-   * The silence the block holds for right now, or `null` when it is not
-   * engaged. A pure read: the gate's `isBlocked` is the one that logs.
+   * The latest completed pass, kept after its silence ends (a reading can
+   * return seconds after the pass), so whoever reports it does not have to
+   * catch the silence still under way. `null` = no pass has run in this process.
    */
-  blockedSilence(): MeterSilencePass | null {
-    const silence = this.currentSilence();
-    return silence !== null && this.isSpentOn(silence) ? this.passDone : null;
+  lastPass(): MeterSilencePass | null {
+    return this.passDone;
+  }
+
+  /** Whether `silence` is the one under way right now. A pure read. */
+  isUnderWay(silence: MeterSilence): boolean {
+    return isSameSilence(this.currentSilence(), silence);
   }
 
   /**

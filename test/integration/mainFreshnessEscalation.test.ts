@@ -112,7 +112,8 @@ describe('main silent-meter escalation', () => {
     await vi.advanceTimersByTimeAsync(POWER_SAMPLE_STALE_SHED_TIMEOUT_MS + 30_000);
     await drainPending();
     expect(rebuildPlanFromCache).toHaveBeenCalledTimes(2);
-    expect(ctx.meterSilenceMonitor.blockedSilence()).toMatchObject({ directive: 'shed' });
+    expect(ctx.meterSilenceMonitor.isBlocked()).toBe(true);
+    expect(ctx.meterSilenceMonitor.lastPass()).toMatchObject({ directive: 'shed' });
 
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     await drainPending();
