@@ -82,8 +82,10 @@ start at the cheapest time goes only once the planner admits it (see
 [Room under the limit](#room-under-the-limit)); without one, or under
 price-only control, it goes at the cheapest time. At the latest start
 PELS starts whatever prices and capacity say. `appliance_start_sent` says
-  why: `cheapest`, `capacity_room` (the cheapest start, once the capacity
-  period had room) or `latest_start`. A plan is logged
+  why: `cheapest`, `capacity_room` (the cheapest start, after a plan found
+  no room for that request; a request no plan has refused, such as the new
+  one a Ready by change makes, reads `cheapest`) or `latest_start`. A plan
+  is logged
   (`appliance_start_planned`) only when its start time or reason changes, and
   never stored, so a capacity hold logs once and writes nothing. A start is spent before
   it is sent: a missing answer is never retried, and an app that refuses it
