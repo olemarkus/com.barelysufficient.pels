@@ -5,13 +5,15 @@ import { buildPriceOnlyPlan } from '../../lib/plan/priceOnlyPlan';
 import { isSteppedLoadDevice } from '../../lib/plan/planSteppedLoad';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
 import type { DeferredDecorationBundle } from '../../packages/planner-types/src/deferredDecoration';
+import type { StoragePlanInputKind } from '../../packages/planner-types/src/planInputDevice';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { buildPlanInputDevice, steppedInputDevice } from '../utils/planTestUtils';
 
 // A home without a whole-home meter: the net draw is estimated from the power
-// kept for the house, the managed devices' draw and the production.
+// kept for the house, the managed devices' draw, a home battery's measured
+// charge and the production.
 const START_MS = Date.UTC(2026, 5, 1, 10);
 
 const planAt = (
@@ -39,6 +41,40 @@ const pump = (overrides = {}) => buildPlanInputDevice({
 const charger = (overrides = {}) => steppedInputDevice({
   id: 'charger', surplusTracking: true, controllable: true, binaryControl: { on: true },
   selectedStepId: 'low', desiredStepId: 'low', currentDrawKw: 0, ...overrides,
+});
+
+/** A home battery measured at `signedPowerW`: positive charging, negative discharging. */
+const battery = (signedPowerW: number): PlanInputDevice & StoragePlanInputKind => ({
+  ...buildPlanInputDevice({
+    id: 'battery', isBatteryOrSolar: true, commandAuthority: false, binaryControllable: false, currentDrawKw: 0,
+  }),
+  storage: {
+    reading: 'observed',
+    range: { minW: -3000, maxW: 3000, stepW: 5, excludeMinW: 0, excludeMaxW: 0 },
+    handBackDeferred: false, signedPowerW, observedAtMs: START_MS, claimHeld: false, admissible: true,
+    verdict: 'unverified', sent: { kind: 'none' }, deliveryCeilingW: 3000, canSetDischargePower: true,
+    ownModeBalancesMeter: false, chargeCeilingW: 3000, ownModeGridCharge: { kind: 'observed' }, powerLimitControl: true,
+  },
+});
+
+describe('solar surplus without a whole-home meter, with a home battery', () => {
+  // 500 W kept for the house and 3 kW of production.
+  const NET_KW = 0.5 - 3;
+
+  it('counts what a charging battery already takes from the production', () => {
+    expect(planAt([pump(), battery(3000)], NET_KW).get('pump')).toMatchObject({
+      plannedState: 'shed', priceOnlyControl: 'solar', reason: { code: 'awaiting_solar_surplus' },
+    });
+  });
+
+  it('runs the device while the battery is idle or discharging', () => {
+    expect(planAt([pump(), battery(0)], NET_KW).get('pump')).toMatchObject({ plannedState: 'keep', priceOnlyControl: 'solar' });
+    expect(planAt([pump(), battery(-3000)], NET_KW).get('pump')).toMatchObject({ plannedState: 'keep', priceOnlyControl: 'solar' });
+  });
+
+  it('never adds battery discharge to the surplus', () => {
+    expect(planAt([pump(), battery(-3000)], -0.5).get('pump')).toMatchObject({ plannedState: 'shed' });
+  });
 });
 
 describe('solar surplus without a whole-home meter', () => {

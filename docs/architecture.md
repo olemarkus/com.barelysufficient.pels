@@ -255,7 +255,7 @@ See `notes/state-management/observer-transport-split.md` for the layering ration
 
 ### Main home price-only control
 
-The Main home can use electricity prices for an enrolled thermostat, smart task, or battery without taking a household power sample. The price-period clock, device confirmation and task lifecycle wake the planner. A device can also follow solar surplus there: `lib/power/meterlessSolar.ts` estimates it from the panels' production and the power the owner keeps for the house, the planner adds its managed devices' own draw, and the task lifecycle clock replans it. Each plan carries the selected control basis and its generation. A switch invalidates queued work from that generation, including device commands still waiting for transport. Metered homes and meter areas retain their existing power-sample and outage rules.
+The Main home can use electricity prices for an enrolled thermostat, smart task, or battery without taking a household power sample. The price-period clock, device confirmation and task lifecycle wake the planner. A device can also follow solar surplus there: `lib/power/meterlessSolar.ts` estimates it from the panels' production and the power the owner keeps for the house, the planner adds its managed devices' own draw and a home battery's measured charge, and the task lifecycle clock replans it. Each plan carries the selected control basis and its generation. A switch invalidates queued work from that generation, including device commands still waiting for transport. Metered homes and meter areas retain their existing power-sample and outage rules.
 
 ## Boundary enforcement
 

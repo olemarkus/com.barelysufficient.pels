@@ -1,5 +1,6 @@
 import type { DeferredDecorationBundle } from '../../packages/planner-types/src/deferredDecoration';
 import { resolvePriceOptimizationConfig } from '../price/priceOptimizer';
+import { hasStorageInput, ownChargeWOf } from './battery/storageLadder';
 import { PHASE_POWER_OFF } from './phase/phasePower';
 import type { PlanBuilderDeps } from './planBuilderDeps';
 import { resolvePostureExcludeIds } from './planBuilderSurplus';
@@ -15,13 +16,26 @@ export type MeterlessSurplus = {
   liftIds: ReadonlySet<string>;
 };
 
-/** A home battery follows its own price plan without a meter, so it takes no part here. */
+/**
+ * A home battery follows its own price plan without a meter, so it claims no
+ * share of the surplus. Its measured charge is draw (`managedDrawKw`); its
+ * discharge never enlarges the pool.
+ */
 const NO_STORAGE = { claimants: [], dischargeW: 0 };
 
-/** The draw of the devices PELS manages; the rest of the house is the owner's reserve. */
+/**
+ * The draw of the devices PELS manages; the rest of the house is the owner's
+ * reserve. A home battery counts the charge it is measured taking, whatever
+ * drives it: production it stores is no surplus. A battery without a reading
+ * this cycle adds nothing, and solar devices add nothing.
+ */
 function managedDrawKw(devices: readonly PlanInputDevice[]): number {
   let totalKw = 0;
   for (const device of devices) {
+    if (hasStorageInput(device)) {
+      if (device.storage.reading !== 'missing') totalKw += ownChargeWOf(device.storage) / 1000;
+      continue;
+    }
     if (!isMeteredPlanDevice(device) || !device.control.managed || device.isBatteryOrSolar) continue;
     totalKw += Math.max(0, device.currentDrawKw);
   }
@@ -31,7 +45,8 @@ function managedDrawKw(devices: readonly PlanInputDevice[]): number {
 /**
  * Solar surplus in a home without a whole-home meter. The allocator and the
  * hold are the metered home's own; only the net draw they read is estimated:
- * the power kept for the house and the managed devices' draw, less production.
+ * the power kept for the house, the managed devices' draw and a home
+ * battery's measured charge, less production.
  */
 export function resolveMeterlessSurplus(
   decoration: DeferredDecorationBundle, state: PlanEngineState,
