@@ -694,7 +694,7 @@ export class AppServiceWiring {
     // Suppressing its continuation is enough.
     this.deps.shutdown.stop();
     this.deps.evDischargeHold.stop();
-    this.mainHomeScope.disposeBinaryCommandReachability();
+    this.mainHomeScope.commandReachability.dispose();
     // Tear down the per-home bundles BEFORE the global timer sweep so each
     // bundle can flush a pending suffixed tracker persist while its debounce
     // timer is still observable. An in-flight poll resolving after this routes

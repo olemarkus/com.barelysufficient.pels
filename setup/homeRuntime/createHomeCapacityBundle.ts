@@ -187,7 +187,7 @@ function buildSubHomeScope(
     // The canonical no-actuation switch. This is the CONTROL path, so it asks
     // the execution form — the one that also arms source recovery.
     getCapacityDryRun: runtime.isEffectiveDryRunForExecution,
-    getMeterSilenceMonitor: () => meterSilenceMonitor,
+    meterSilenceMonitor,
     getDailyBudgetSnapshot,
     getPlanDevices: () => {
       // Capacity-only overrides: NO surplus posture (a sub-home has no
@@ -205,15 +205,11 @@ function buildSubHomeScope(
         pruneCommandability: binaryCommandReachability.prune,
       });
     },
-    // Home-battery control is Main only (v1): this home drives no battery.
-    readBatteryControlCapability: () => 'not_battery',
-    readBatteryDelivery: () => ({ kind: 'following' }),
-    binaryCommandLifecycle: binaryCommandReachability.lifecycle,
-    disposeBinaryCommandReachability: binaryCommandReachability.dispose,
+    commandReachability: binaryCommandReachability,
     // Teardown fence: a post-teardown continuation cannot persist a suffixed key.
-    ...createHomeSignalWriters(ctx, homeId, isTornDown),
-    // Capacity-only policy (`CAPACITY_ONLY_SCOPE_POLICY`): no price, surplus or
-    // smart-task inputs.
+    signals: createHomeSignalWriters(ctx, homeId, isTornDown),
+    // Capacity-only policy (`CAPACITY_ONLY_SCOPE_POLICY`): no price, surplus,
+    // battery or smart-task inputs.
     ...CAPACITY_ONLY_SCOPE_POLICY,
     // Mode targets are the RESTORE ANCHOR, not a price/budget policy, so they
     // bind live for every home. Binding them to `{}` made the kept setpoint
@@ -301,7 +297,7 @@ function createBundlePlanningRuntime(
   const scope = buildSubHomeScope(
     ctx, runtime, tracker.getState, () => planService, () => planEngine, modeCatalog, meterMonthlyPeaks,
   );
-  const meterSilenceMonitor = scope.getMeterSilenceMonitor();
+  const { meterSilenceMonitor } = scope;
   // The pipeline is built below; its prepared-reconcile fence is asked only at
   // actuation, which needs the finished bundle.
   const isActuationFenced = (): boolean => runtime.isActuationFenced(

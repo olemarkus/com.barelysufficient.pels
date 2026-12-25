@@ -137,7 +137,7 @@ export function createPlanEngineComposition(
   const pendingBinaryCommandStore = createPendingBinaryCommandStore(
     execution.pendingBinaryCommands,
     deviceManager.writeAnswerTimes,
-    scope.binaryCommandLifecycle,
+    scope.commandReachability.lifecycle,
   );
   // Scope-owned diagnostics recorder, resolved LIVE at engine construction
   // (after `initDeviceDiagnosticsService`): main binds the shared app recorder;
@@ -196,7 +196,7 @@ export function createPlanEngineComposition(
     // The id is already a plain scope field (a home id cannot change without a
     // new scope), so log correlation needs no extra getter.
     homeId: scope.homeId,
-    persistLastControlledMs: scope.persistLastControlledMs,
+    persistLastControlledMs: scope.signals.persistLastControlledMs,
     // Runtime configuration and observed state come from their respective
     // owners. Device inventory metadata does not enter planner or executor.
     getDeviceConfiguration: (deviceId: string) => ctx.deviceConfiguration.get(deviceId),

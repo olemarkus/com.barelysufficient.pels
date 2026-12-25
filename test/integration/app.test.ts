@@ -3929,8 +3929,8 @@ describe('periodic snapshot refresh scheduling', () => {
     mockHomeyInstance.settings.set('power_source', 'homey_energy');
     const settingsSet = vi.spyOn(mockHomeyInstance.settings, 'set');
     const disposeReachabilitySpy = vi.spyOn(
-      app['serviceWiring']['mainHomeScope'],
-      'disposeBinaryCommandReachability',
+      app['serviceWiring']['mainHomeScope'].commandReachability,
+      'dispose',
     );
 
     app['powerTrackerHelpers'].startPowerTrackerPruning();

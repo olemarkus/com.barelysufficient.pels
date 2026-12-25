@@ -287,7 +287,7 @@ export function buildHomeCapacityBundleApi(params: HomeCapacityBundleApiParams):
       // A torn-down home has no status: the registry serves `absent` for it
       // from here on, and the fenced writer cannot publish one again.
       ctx.planStatuses.retire(homeId);
-      scope.disposeBinaryCommandReachability();
+      scope.commandReachability.dispose();
       planRebuildScheduler.cancelAll('home_bundle_teardown');
       ctx.timers.clear(timerKey('planRebuild'));
       ctx.timers.clear(timerKey('noTreeWarn'));

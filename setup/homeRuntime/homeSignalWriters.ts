@@ -8,11 +8,16 @@
  * down. `isTornDown` is that difference and the whole of it.
  */
 import type { AppContext } from '../../lib/app/appContext';
+import type { PelsStatus } from '../../lib/plan/pelsStatus';
 import type { HomeId } from '../../lib/utils/settingsKeys';
-import type { HomeScope } from './homeScope';
 
 /** The signals a `HomeScope` writes, for THIS home. */
-export type HomeSignalWriters = Pick<HomeScope, 'persistLastControlledMs' | 'publishPelsStatus'>;
+export type HomeSignalWriters = {
+  /** This home's rows in the last-controlled store. */
+  persistLastControlledMs: (lastControlledMs: Record<string, number>) => void;
+  /** This home's status in the in-memory registry, under its own id. */
+  publishPelsStatus: (status: PelsStatus) => void;
+};
 
 /**
  * This home's signal writers — the home's rows in the last-controlled store,

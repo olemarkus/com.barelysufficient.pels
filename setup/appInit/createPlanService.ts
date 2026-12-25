@@ -36,7 +36,7 @@ export function createPlanService(
   const deviceManager = requireDeviceManager(ctx);
   const planInputSource = createPlanInputProjectionSource(ctx);
   const planStatusWriter = new PlanStatusWriter({
-    publishPelsStatus: scope.publishPelsStatus,
+    publishPelsStatus: scope.signals.publishPelsStatus,
     // Policy closure from the scope (main: the live ctx read; sub-home bundles:
     // constant UNKNOWN for capacity-only status).
     getCurrentHourPriceLevel: scope.getCurrentHourPriceLevel,
@@ -86,12 +86,15 @@ export function createPlanService(
     ),
     isTargetPowerControlRefused: (deviceId) => deviceManager.isTargetPowerControlRefused(deviceId),
     isLastResortAvailable: (deviceId) => deviceManager.isLastResortAvailable(deviceId),
-    getHomeBatteryCard: (deviceId) => readHomeBatteryCard(
-      deviceManager.getSnapshotByDeviceId(deviceId),
-      ctx.observer.getObservedRecord(deviceId),
-      scope.readBatteryControlCapability(deviceId),
-      scope.readBatteryDelivery(deviceId),
-    ),
+    getHomeBatteryCard: (deviceId) => {
+      const batteryControl = scope.getBatteryControl();
+      return readHomeBatteryCard(
+        deviceManager.getSnapshotByDeviceId(deviceId),
+        ctx.observer.getObservedRecord(deviceId),
+        batteryControl.readControlCapability(deviceId),
+        batteryControl.readDelivery(deviceId),
+      );
+    },
     getSteppedLoadProfileById: () => {
       const map = new Map<string, SteppedLoadProfile>();
       for (const deviceId of ctx.deviceConfiguration.ids()) {
@@ -138,7 +141,7 @@ export function createPlanService(
         nowMs: () => Date.now(),
         getPowerSource: () => readConfiguredPowerSource(ctx.homey.settings),
       }),
-      scope.getMeterSilenceMonitor(),
+      scope.meterSilenceMonitor,
       hasRestoredMeterReading,
     ),
   });
@@ -147,7 +150,7 @@ export function createPlanService(
 /** The one plan-build boolean: measured at least once, and not silence-blocked. */
 function composePlanBuildGate(
   measurementGate: PowerMeasurementGate,
-  meterSilence: ReturnType<HomeScope['getMeterSilenceMonitor']>,
+  meterSilence: HomeScope['meterSilenceMonitor'],
   hasRestoredMeterReading?: () => boolean,
 ): { isOpen: () => boolean } {
   return { isOpen: () => measurementGate.isOpenForPlan(meterSilence, hasRestoredMeterReading) };
