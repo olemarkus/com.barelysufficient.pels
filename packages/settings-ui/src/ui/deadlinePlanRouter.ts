@@ -17,12 +17,26 @@ const PANEL_ID = 'deadline-plan-panel';
 // can see they're now under "Smart tasks", not still on "Overview".
 const DEADLINE_PLAN_TAB_ID = 'deadlines';
 
-// The history entry survives reload and Forward. A detail reached from other
-// surfaces continues to use the normal close target.
-const cameFromPastTasks = (): boolean => {
+// Pages that open a run in Smart task history and get it back with a plain
+// Back, so the close arrow and the system Back land on the same page; each
+// names the close arrow. The page is kept on the history entry, which survives
+// reload and Forward. A detail reached from other surfaces continues to use
+// the normal close target.
+const RETURN_PAGES = {
+  [DEADLINES_HISTORY_PANEL]: 'Back to Past tasks',
+  alerts: 'Back to Alerts',
+} as const;
+type ReturnPage = keyof typeof RETURN_PAGES;
+
+const isReturnPage = (panelId: string | null): panelId is ReturnPage => (
+  panelId !== null && Object.prototype.hasOwnProperty.call(RETURN_PAGES, panelId)
+);
+
+const openedFrom = (): ReturnPage | null => {
   const state: unknown = window.history.state;
-  return typeof state === 'object' && state !== null
-    && 'pelsFromPastTasks' in state && state.pelsFromPastTasks === true;
+  if (typeof state !== 'object' || state === null || !('pelsOpenedFrom' in state)) return null;
+  const { pelsOpenedFrom } = state;
+  return typeof pelsOpenedFrom === 'string' && isReturnPage(pelsOpenedFrom) ? pelsOpenedFrom : null;
 };
 
 const showDeadlinePlanPanel = (): void => {
@@ -34,8 +48,9 @@ const showDeadlinePlanPanel = (): void => {
   // would hide the deadline-plan panel a moment later, so we use the
   // indicator-only helper.
   setActiveTabIndicator(DEADLINE_PLAN_TAB_ID);
+  const from = openedFrom();
   document.querySelector('[data-deadline-plan-close]')?.setAttribute(
-    'aria-label', cameFromPastTasks() ? 'Back to Past tasks' : 'Back to Smart tasks',
+    'aria-label', from ? RETURN_PAGES[from] : 'Back to Smart tasks',
   );
 };
 
@@ -67,15 +82,15 @@ export const initDeadlinePlanRouter = (): void => {
   let pendingOnSettled: (() => void) | null = null;
 
   const closeView = (options?: DeadlinePlanCloseOptions): void => {
-    const fromPastTasks = cameFromPastTasks();
-    if (fromPastTasks && !options?.fallbackTab) {
+    const fromReturnPage = openedFrom() !== null;
+    if (fromReturnPage && !options?.fallbackTab) {
       window.history.back();
       return;
     }
     const fallbackTab = options?.fallbackTab ?? 'deadlines';
-    // Explicit destinations replace the detail entry so the archive remains
-    // available via browser Back.
-    if (!fromPastTasks && openedViaPushState && window.history.length > 1) {
+    // Explicit destinations replace the detail entry so the page it was
+    // opened from remains available via browser Back.
+    if (!fromReturnPage && openedViaPushState && window.history.length > 1) {
       pendingFallbackTab = fallbackTab;
       pendingOnSettled = options?.onSettled ?? null;
       window.history.back();
@@ -169,9 +184,9 @@ export const initDeadlinePlanRouter = (): void => {
     if (!isDeadlinePlanRoute(url.search)) return;
     event.preventDefault();
     const target = `${url.pathname}${url.search}${url.hash}`;
-    const fromPastTasks = panelFromSearch(window.location.search) === DEADLINES_HISTORY_PANEL
-      && url.searchParams.has('historyId');
-    window.history.pushState(fromPastTasks ? { pelsFromPastTasks: true } : null, '', target);
+    const origin = panelFromSearch(window.location.search);
+    const returnPage = isReturnPage(origin) && url.searchParams.has('historyId') ? origin : null;
+    window.history.pushState(returnPage ? { pelsOpenedFrom: returnPage } : null, '', target);
     openedViaPushState = true;
     applyRouteFromUrl();
   }, true);

@@ -9895,17 +9895,30 @@ md-switch {
 }
 
 /* Alerts: what PELS alerted the owner about in the last 7 days, newest first.
-   Two-line rows with a tone icon and the time at the end; rows that lead
-   somewhere take the shared nav-card hover and focus treatment. */
+   Rows with a tone icon, the time above the headline and the sentence under
+   it; rows that lead somewhere add the shared nav-card chevron and take its hover and focus
+   treatment. A failed first read shows its line and Try again in place of the
+   list. */
 .alerts-page {
   display: grid;
   gap: var(--spacing-3);
 }
 
 .alerts-page__lede,
-.alerts-page__empty {
+.alerts-page__empty,
+.alerts-page__problem {
   margin: 0;
   padding-inline: var(--spacing-3);
+}
+
+.alerts-page__problem {
+  display: grid;
+  gap: var(--spacing-2);
+  justify-items: start;
+}
+
+.alerts-page__problem-text {
+  margin: 0;
 }
 
 .alerts-page__list {
@@ -9922,12 +9935,9 @@ md-switch {
   --md-list-item-label-text-font: var(--font-sans);
   --md-list-item-label-text-weight: var(--font-weight-bold);
   --md-list-item-label-text-size: var(--font-size-md);
-  --md-list-item-supporting-text-color: var(--muted);
+  --md-list-item-supporting-text-color: var(--pels-text-supporting-color);
   --md-list-item-supporting-text-font: var(--font-sans);
   --md-list-item-supporting-text-size: var(--font-size-sm);
-  --md-list-item-trailing-supporting-text-color: var(--muted);
-  --md-list-item-trailing-supporting-text-font: var(--font-sans);
-  --md-list-item-trailing-supporting-text-size: var(--font-size-sm);
   --md-list-item-leading-space: var(--spacing-3);
   --md-list-item-trailing-space: var(--spacing-3);
   --md-list-item-top-space: var(--spacing-3);
@@ -9948,7 +9958,10 @@ md-switch {
   outline-offset: calc(-1 * var(--spacing-1));
 }
 
+/* On a row whose sentence wraps, the icon stays at the top of the row
+   instead of centring on it; the chevron stays centred. */
 .alerts-row__icon {
+  align-self: flex-start;
   flex: none;
   width: 1.375rem;
   height: 1.375rem;
@@ -9962,10 +9975,9 @@ md-switch {
   color: var(--color-state-positive-text);
 }
 
-/* A clock time keeps to one line; an older row's `24 Dec, 18:42` breaks
-   after the day, so the sentence beside it keeps its width at 320 px. */
+/* The overline slot has no list-item tokens, so the time is styled here. */
 .alerts-row__time {
-  display: block;
-  max-inline-size: 4.5em;
-  text-align: end;
+  color: var(--muted);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
 }

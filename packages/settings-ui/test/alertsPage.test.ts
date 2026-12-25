@@ -87,8 +87,8 @@ describe('Alerts page', () => {
     expect(peak.querySelector('[slot="headline"]')?.textContent).toBe('Manual action needed');
     expect(peak.querySelector('[slot="supporting-text"]')?.textContent)
       .toBe('Peak demand target breach imminent in Garage. PELS had no managed devices left to limit.');
-    expect(peak.querySelector('[slot="trailing-supporting-text"]')?.textContent).toBe('11:00');
-    expect(rows()[4].querySelector('[slot="trailing-supporting-text"]')?.textContent).toBe('24 Dec, 06:00');
+    expect(peak.querySelector('[slot="overline"]')?.textContent).toBe('11:00');
+    expect(rows()[4].querySelector('[slot="overline"]')?.textContent).toBe('24 Dec, 06:00');
     expect(rows()[1].classList.contains('alerts-row--positive')).toBe(true);
     expect(document.querySelector('.alerts-page__lede')?.textContent)
       .toBe('Alerts from the last 7 days. Kept when PELS restarts. Power reading alerts cover the Main home.');
@@ -110,6 +110,10 @@ describe('Alerts page', () => {
     expect(followDeadlineHref).toHaveBeenCalledTimes(1);
     expect(followDeadlineHref.mock.calls[0][0]).toContain('h-1');
 
+    // A row that opens something ends with the chevron; one that leads nowhere has none.
+    expect([peak, back, contest, task].every((row) => row.querySelector('[slot="end"]') !== null)).toBe(true);
+    expect(gone.querySelector('[slot="end"]')).toBeNull();
+
     expect(gone.getAttribute('type')).toBe('text');
     gone.click();
     expect(dispatchOpenDeviceDetail).toHaveBeenCalledTimes(1);
@@ -128,6 +132,37 @@ describe('Alerts page', () => {
     expect(rows()).toHaveLength(0);
     expect(document.querySelector('.alerts-page__empty')?.textContent).toBe('No alerts in the last 7 days.');
     expect(document.getElementById('alerts-nav-description')?.textContent).toBe('No alerts in the last 7 days.');
+  });
+
+  it('shows the page with the problem, not the empty line, when the first read fails, and Try again reads again', async () => {
+    document.body.innerHTML = '<span id="alerts-nav-description">Alerts from the last 7 days</span><div id="alerts-root"></div>';
+    getSetting.mockRejectedValue(new Error('offline'));
+    const alerts = await import('../src/ui/alerts.ts');
+    alerts.initAlerts({ back: vi.fn(), openPanel: vi.fn() });
+    await flush();
+    expect(document.querySelector('#alerts-root .pels-appbar__title')?.textContent).toBe('Alerts');
+    expect(document.querySelector('#alerts-root .pels-appbar__back')).not.toBeNull();
+    expect(document.querySelector('.alerts-page__problem')?.textContent)
+      .toContain('PELS could not read the alerts for this Homey.');
+    expect(document.querySelector('.alerts-page__empty')).toBeNull();
+    expect(document.getElementById('alerts-nav-description')?.textContent).toBe('Alerts from the last 7 days');
+
+    getSetting.mockResolvedValue(timeline);
+    document.querySelector<HTMLElement>('.alerts-page__retry')?.click();
+    await flush();
+    expect(document.querySelector('.alerts-page__problem')).toBeNull();
+    expect(rows()).toHaveLength(5);
+    expect(document.getElementById('alerts-nav-description')?.textContent).toBe('Latest alert 11:00');
+  });
+
+  it('keeps the list it has when a later read fails', async () => {
+    const { alerts } = await mount(timeline);
+    getSetting.mockRejectedValue(new Error('offline'));
+    alerts.reloadAlertsIfChanged('alerts_timeline');
+    await flush();
+    expect(rows()).toHaveLength(5);
+    expect(document.querySelector('.alerts-page__problem')).toBeNull();
+    expect(document.getElementById('alerts-nav-description')?.textContent).toBe('Latest alert 11:00');
   });
 
   it('offers Notification settings only once the web app says that page exists', async () => {
