@@ -427,7 +427,7 @@ describe('applyDeferredObjectiveAdmission', () => {
       id: 'ev1', controllable: true, controlModel: 'binary_power', surplusTracking,
       controlAdapter: {
         activationEnabled: false,
-        chargingInstallation: { id: 'installation', mainId: 'ev2', memberIds: ['ev2', 'ev1'] },
+        chargingInstallation: { id: 'installation', role: 'secondary', mainId: 'ev2', memberIds: ['ev2', 'ev1'] },
       },
     });
     const decisions = applyDeferredObjectiveAdmission([{ ...diagnostic.evaluation, targetControl: batteryHold }], [device]);

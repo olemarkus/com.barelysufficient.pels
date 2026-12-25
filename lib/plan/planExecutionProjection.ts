@@ -45,7 +45,7 @@ function projectControlledAxes(
   const target = planDevice.targetCommand;
   const installation = planDevice.controlAdapter?.chargingInstallation;
   const { binary, release } = resolveSwitchCommands(planDevice, planMeta, ordinaryStartsHeld, currentOnly);
-  const step = installation && installation.mainId !== planDevice.id
+  const step = installation?.role === 'secondary'
     ? undefined : buildPlannedSteppedCommand(planDevice, ordinaryStartsHeld);
   const steppedLoad = installation && step ? installationStepOnly(step) : step;
   // The claim follows from PELS's authority over the device this cycle, a

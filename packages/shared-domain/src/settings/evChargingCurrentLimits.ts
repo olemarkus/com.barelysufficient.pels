@@ -1,6 +1,7 @@
 import type {
   EvChargingCurrentLimitsMap, EvChargingCurrentLimits, SteppedLoadProfile, TargetPowerSteppedLoadPreset,
 } from '../../../contracts/src/types';
+import { currentLadderSteps } from '../deviceControlProfiles';
 import { isUnknownRecord } from '../recordGuards';
 
 /** A car's active charging range; pausing remains available below its minimum. */
@@ -39,6 +40,5 @@ export const chargingLadderCarriesCurrent = (
   profile: SteppedLoadProfile | undefined, preset: TargetPowerSteppedLoadPreset | undefined,
 ): boolean => {
   if (preset === 'ev_charger_1_phase' || preset === 'ev_charger_3_phase') return true;
-  const levels = profile?.steps.filter((step) => step.planningPowerW > 0) ?? [];
-  return levels.length > 0 && levels.every((step) => step.planningCurrentA !== undefined);
+  return currentLadderSteps(profile).length > 0;
 };

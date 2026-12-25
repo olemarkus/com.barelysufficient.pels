@@ -1,13 +1,15 @@
 import { foldChargingInstallations } from '../../lib/planInput/chargingInstallationFold';
 import type { PlanInputSnapshotDevice } from '../../lib/planInput/runtimeDeviceRead';
 
-const adapter = {
+const adapterOf = (id: string) => ({
   activationEnabled: false,
-  chargingInstallation: { id: 'inst', mainId: 'main', memberIds: ['main', 'second', 'third'] },
-};
+  chargingInstallation: {
+    id: 'inst', role: id === 'main' ? 'main' : 'secondary', mainId: 'main', memberIds: ['main', 'second', 'third'],
+  },
+});
 const member = (id: string, drawKw: number, on: boolean) => ({
   id, available: true, controlModel: 'binary_power', measuredPowerKw: drawKw, measuredPowerIsDirectMeasurement: true,
-  binaryControl: { on }, controlAdapter: adapter,
+  binaryControl: { on }, controlAdapter: adapterOf(id),
 }) as unknown as PlanInputSnapshotDevice;
 const noLevel = { readChargingInstallationLevelW: () => undefined };
 

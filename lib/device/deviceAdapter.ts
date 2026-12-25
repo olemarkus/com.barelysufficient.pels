@@ -3,7 +3,7 @@ import type { AppActionControlTarget } from '../ports/storageCommand';
 import type { HubHomeLocation } from './hubHomeLocation';
 import type { ChargingCurrentSetup, ChargingMissingCompanion } from '../../packages/contracts/src/chargingControl';
 import type {
-  DeviceControlAdapterSnapshot, HomeBatteryClaimCapabilityId, HomeBatteryClaimRejection,
+  CurrentLadderProfile, DeviceControlAdapterSnapshot, HomeBatteryClaimCapabilityId, HomeBatteryClaimRejection,
   HomeBatteryMeterModes, HomeBatteryObserveOnlyReason, HomeBatterySetpointRange, SteppedLoadProfile, SteppedLoadStep,
   MeasuredPowerObservedProbe, TargetPowerSteppedLoadConfig, TargetPowerSteppedLoadPreset,
 } from '../../packages/contracts/src/types';
@@ -62,7 +62,7 @@ export type ChargingPhaseBinding = {
   read(device: HomeyDeviceLike): Pick<ChargingPhaseDevice,
     'forceSinglePhase' | 'forceSinglePhaseObservedAtMs' | 'currentLimitA' | 'minimumCurrentA'
     | 'maximumCurrentA' | 'powers' | 'phaseVoltagesV' | 'totalPower'> | undefined;
-  profile(device: HomeyDeviceLike, phases: ChargingPhaseCount): SteppedLoadProfile | undefined;
+  profile(device: HomeyDeviceLike, phases: ChargingPhaseCount): CurrentLadderProfile | undefined;
   command(device: HomeyDeviceLike, command: ChargingPhaseCommand): ChargingPhaseDelivery;
 };
 

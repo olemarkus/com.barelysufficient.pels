@@ -3,11 +3,6 @@ import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { ChargingCurrentRead, ChargingCurrentSetup } from '../../packages/contracts/src/chargingControl';
 import type { ChargingCurrentBinding } from './deviceAdapter';
 
-export function projectedInstallationRole(installation: ChargingInstallation | undefined, deviceId: string) {
-  if (!installation) return undefined;
-  return installation.mainId === deviceId ? 'main' : 'secondary';
-}
-
 export function describeCurrentBinding(adapter: ChargingCurrentBinding | undefined, builtIn: boolean): Pick<
   ChargingCurrentRead, 'scope' | 'capabilityWritable' | 'supportsAppAction' | 'usesHomeyApiKey'
 > {

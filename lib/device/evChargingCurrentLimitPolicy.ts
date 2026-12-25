@@ -17,7 +17,7 @@ import {
   buildEvTargetPowerCandidateProfile, isEvTargetPowerConfig, resolveEvTargetPowerPlannerProfile,
 } from './targetPowerReachability';
 import {
-  hasUsableSteppedLoadLadder, isSteppedLoadOffStep, isSteppedLoadStepOff,
+  currentLadderSteps, hasUsableSteppedLoadLadder, isSteppedLoadOffStep, isSteppedLoadStepOff,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { resolveEvChargeAction } from '../../packages/shared-domain/src/evPlugState';
 import { chargingLadderCarriesCurrent } from '../../packages/shared-domain/src/settings/evChargingCurrentLimits';
@@ -105,7 +105,7 @@ export class EvChargingCurrentLimitPolicy {
     const range = this.installationRange(installation);
     if (range.kind === 'unrestricted') return configuration;
     if (range.kind === 'hold') return { ...configuration, carCurrentRangeUnavailable: true };
-    if (installation.mainId !== configuration.id || configuration.controlModel !== 'stepped_load') return configuration;
+    if (installation.role !== 'main' || configuration.controlModel !== 'stepped_load') return configuration;
     const { steppedLoadProfile, targetPowerConfig } = configuration;
     const steps = steppedLoadProfile.steps.map((step) => ({
       ...step, planningCurrentA: step.planningCurrentA ?? step.planningPowerW / range.wattsPerAmp,
@@ -276,9 +276,8 @@ export class EvChargingCurrentLimitPolicy {
       || !this.hasPhysicalCurrentRange(request.deviceId, config)) {
       throw new Error('The requested charging current is outside the active charging range.');
     }
-    const physical = snapshot.automaticPowerControl?.profile.steps.filter((step) => step.planningPowerW > 0);
-    if (physical?.every((step) => step.planningCurrentA !== undefined)
-      && !physical.some((step) => step.planningCurrentA === request.planningCurrentA)) {
+    const physical = currentLadderSteps(snapshot.automaticPowerControl?.profile);
+    if (physical.length > 0 && !physical.some((step) => step.planningCurrentA === request.planningCurrentA)) {
       throw new Error('The requested charging current is not supported by this charger.');
     }
   }
@@ -286,11 +285,9 @@ export class EvChargingCurrentLimitPolicy {
   private hasPhysicalCurrentRange(deviceId: string, config: TargetPowerSteppedLoadConfig): boolean {
     const limits = config.currentLimits;
     if (!limits) return true;
-    const active = this.snapshots.getSnapshotByDeviceId(deviceId)?.automaticPowerControl?.profile.steps
-      .filter((step) => step.planningPowerW > 0);
-    if (!active || active.some((step) => step.planningCurrentA === undefined)) return true;
-    return active.some((step) => step.planningCurrentA !== undefined
-      && step.planningCurrentA >= limits.minA && step.planningCurrentA <= limits.maxA
+    const active = currentLadderSteps(this.snapshots.getSnapshotByDeviceId(deviceId)?.automaticPowerControl?.profile);
+    if (active.length === 0) return true;
+    return active.some((step) => step.planningCurrentA >= limits.minA && step.planningCurrentA <= limits.maxA
       && (config.max === undefined || !isEvTargetPowerConfig(config)
         || step.planningCurrentA * 230 * (config.preset === 'ev_charger_3_phase' ? 3 : 1) <= config.max));
   }
@@ -306,11 +303,9 @@ export class EvChargingCurrentLimitPolicy {
     // from the confirmed observation ladder and from the owner's Manual model.
     const physical = this.snapshots.getSnapshotByDeviceId(deviceId)?.automaticPowerControl?.profile;
     if (!physical) return effective;
-    const activeSteps = physical.steps.filter((step) => step.planningPowerW > 0);
-    if (activeSteps.every((step) => step.planningCurrentA !== undefined)) {
+    const currents = currentLadderSteps(physical).map((step) => step.planningCurrentA);
+    if (currents.length > 0) {
       const wattsPerAmp = 230 * (effective.preset === 'ev_charger_3_phase' ? 3 : 1);
-      const currents = activeSteps.flatMap((step) => step.planningCurrentA === undefined
-        ? [] : [step.planningCurrentA]).sort((a, b) => a - b);
       const maximumA = effective.max === undefined
         ? currentLimits.maxA : Math.min(currentLimits.maxA, Math.floor(effective.max / wattsPerAmp));
       const supported = currents.filter((current) => current >= currentLimits.minA && current <= maximumA);

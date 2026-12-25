@@ -12,6 +12,7 @@ import type {
 } from '../../packages/contracts/src/types';
 import type { EvChargingSessionSmoothingPreference }
   from '../../packages/shared-domain/src/settings/evChargingSessionSmoothing';
+import { currentLadderSteps } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { hasObservedMeasuredPower } from '../../packages/shared-domain/src/measuredPowerObservedState';
 import { hasObservedTemperature } from '../../packages/shared-domain/src/temperatureObservedState';
 import { hasObservedStateOfCharge } from '../../packages/shared-domain/src/stateOfChargeObservedState';
@@ -124,8 +125,8 @@ const reportLearnedPower = (description: TargetPowerReachabilityDescription): Su
 /** Watts PELS plans per amp, from the lowest charging step of the profile it plans with. */
 const plannedWattsPerAmp = (device: SupportReportDeviceSnapshot): number | undefined => {
   if (!isSteppedLoadSnapshot(device)) return undefined;
-  const step = device.steppedLoadProfile.steps.find((entry) => (entry.planningCurrentA ?? 0) > 0);
-  return step?.planningCurrentA ? Math.round(step.planningPowerW / step.planningCurrentA) : undefined;
+  const [step] = currentLadderSteps(device.steppedLoadProfile);
+  return step ? Math.round(step.planningPowerW / step.planningCurrentA) : undefined;
 };
 
 const reportChargingBreaks = (preference: EvChargingSessionSmoothingPreference | false): SupportReportValue => {

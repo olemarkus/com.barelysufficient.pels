@@ -41,7 +41,7 @@ describe('Easee charging-session observations', () => {
       evChargingState: 'plugged_in_paused',
       controlAdapter: {
         activationEnabled: false,
-        chargingInstallation: { id: 'circuit', mainId: 'master', memberIds: ['master', 'charger'] },
+        chargingInstallation: { id: 'circuit', role: 'secondary', mainId: 'master', memberIds: ['master', 'charger'] },
       },
     });
     expect(() => resolveEaseeSwitchWrite(snapshot, true, raw))

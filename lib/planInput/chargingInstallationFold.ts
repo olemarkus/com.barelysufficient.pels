@@ -21,7 +21,7 @@ export function foldChargingInstallations<T extends PlanInputSnapshotDevice>(
   const byId = new Map(devices.map((device) => [device.id, device]));
   return devices.map((device) => {
     const installation = device.controlAdapter?.chargingInstallation;
-    if (installation?.mainId !== device.id) return device;
+    if (installation?.role !== 'main') return device;
     const members = membersOf(installation.memberIds, byId);
     const levelW = source.readChargingInstallationLevelW(device.id);
     const profile = device.controlModel === 'stepped_load' ? device.steppedLoadProfile : undefined;

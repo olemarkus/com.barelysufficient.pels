@@ -60,6 +60,9 @@ export type SteppedLoadStep = {
   planningCurrentA?: number;
 };
 
+/** A level of a ladder that is set in amps, so its current is always known. */
+export type CurrentLadderStep = SteppedLoadStep & { planningCurrentA: number };
+
 /**
  * A stepped-load control ladder.
  *
@@ -81,6 +84,9 @@ export type SteppedLoadProfile = {
   minComfortTempC?: number;
   maxStorageTempC?: number;
 };
+
+/** A ladder set in amps throughout; its off level is 0 A. */
+export type CurrentLadderProfile = Omit<SteppedLoadProfile, 'steps'> & { steps: CurrentLadderStep[] };
 
 export type DeviceControlProfile = SteppedLoadProfile;
 
@@ -289,6 +295,8 @@ export type AdapterUnavailableStatus = {
 export type ChargingInstallation = {
     /** Opaque: the same for every member of one installation. */
     id: string;
+    /** This device's part in the installation. */
+    role: 'main' | 'secondary';
     mainId: string;
     /** Every member's device id, the main included. */
     memberIds: string[];

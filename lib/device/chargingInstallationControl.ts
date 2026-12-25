@@ -59,7 +59,7 @@ export class ChargingInstallationControl {
     const membership = this.sessions.chargingInstallationOf(device);
     const access = this.resolveDeviceAccess(device, membership);
     const installation = membership && (access === 'main' || access === 'secondary')
-      ? { id: membership.id, mainId: membership.mainId, memberIds: [...membership.memberIds] }
+      ? { id: membership.id, role: access, mainId: membership.mainId, memberIds: [...membership.memberIds] }
       : undefined;
     return { access, installation };
   }

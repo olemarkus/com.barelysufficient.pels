@@ -109,10 +109,8 @@ function highestAffordablePoint(
   candidate: ChargingPhaseCandidate, envelope: ChargingPhaseEnvelope, admission: ChargingPhaseAdmission,
 ): ChargingPhasePoint | undefined {
   if (envelope.footprint.kind !== 'single' && envelope.footprint.kind !== 'all_three') return undefined;
-  const currents = envelope.profile.steps.flatMap((step) => (
-    step.planningCurrentA !== undefined && step.planningCurrentA >= candidate.minimumCurrentA
-      ? [step.planningCurrentA] : []
-  ));
+  const currents = envelope.profile.steps.map((step) => step.planningCurrentA)
+    .filter((currentA) => currentA >= candidate.minimumCurrentA);
   // eslint-disable-next-line functional/immutable-data -- Sorts this new candidate list.
   currents.sort((a, b) => b - a);
   return currents.map((amps) => chargingPhasePoint(envelope, amps)).find((point) => (

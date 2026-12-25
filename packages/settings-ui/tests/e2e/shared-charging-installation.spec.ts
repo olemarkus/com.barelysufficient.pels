@@ -16,12 +16,12 @@ test.beforeEach(async ({ page }) => {
     (window as unknown as StubWindow).__PELS_HOMEY_STUB__ = {
       settings: {
         target_devices_snapshot: [
-          ...chargers.map(({ id, name, measuredPowerKw }) => ({
+          ...chargers.map(({ id, name, measuredPowerKw, role }) => ({
             id, name, measuredPowerKw, available: true, deviceClass: 'evcharger', isEvCharger: true,
             capabilities: ['evcharger_charging', 'measure_power'],
             binaryControllable: true, canSetControl: true, powerCapable: true, targets: [],
             controlAdapter: { activationEnabled: true,
-              chargingInstallation: installation },
+              chargingInstallation: { ...installation, role } },
           })),
           { id: 'heater', name: 'Hall heater', available: true, deviceType: 'temperature',
             capabilities: ['onoff'], measuredPowerKw: 0.3, powerCapable: true,
