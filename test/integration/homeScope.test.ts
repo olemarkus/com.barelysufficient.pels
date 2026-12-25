@@ -131,8 +131,8 @@ describe('buildMainHomeScope', () => {
     });
 
     expect(scope.getPriceOptimizationSettings()).toBe(priceOpt);
-    expect(scope.getOperatingMode()).toBe('away');
-    expect(scope.getModeDeviceTargets()).toEqual({ away: { 'device-1': 21 } });
+    expect(scope.modes.getOperatingMode()).toBe('away');
+    expect(scope.modes.getModeDeviceTargets()).toEqual({ away: { 'device-1': 21 } });
   });
 
   it('binds the R7b UI/side-effect singletons live for main; sub-home neutralizes them', () => {

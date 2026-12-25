@@ -562,11 +562,8 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // Boot/teardown orchestration + per-service construction.
   protected readonly serviceWiring: AppServiceWiring = new AppServiceWiring({
     ctx: this.context,
-    getHomeOperatingMode: this.getHomeOperatingMode,
-    getPrioritiesForDevices: this.homeModeCatalog.getPrioritiesForDevices,
-    getModeDeviceTargets: () => this.homeModeCatalog.getModeDeviceTargets(),
+    homeModeCatalog: this.homeModeCatalog,
     reportActivePreparation: (occurrences) => this.scheduleService?.reportActivePreparation(occurrences),
-    resolveOperatingModeForDevice: (deviceId) => this.homeModeCatalog.resolveOperatingModeForDevice(deviceId),
     createHomeRuntimeRegistry: (membership) => createHomeRuntimeRegistryForApp(
       this, this.homeModeCatalog, membership, this.controlContests, this.meterMonthlyPeaks,
     ),
@@ -584,7 +581,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     observedHomePower: this.observedHomePower,
     observedDeviceStateProjection: this.observer,
     openUserdataStores: () => this.openUserdata(),
-    reloadMainModeCatalog: () => this.homeModeCatalog.reload(),
     closeUserdataDatabase: () => this.closeUserdataDatabase(),
   }, this.gridTariffOwner);
   public readonly currentPriceLevels = this.serviceWiring.currentPriceLevels;

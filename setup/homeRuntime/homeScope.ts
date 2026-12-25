@@ -1,5 +1,6 @@
 import type { SmartTaskAppContext } from '../appInit/runtimeUserObjectives';
 import type { ReadTaskBudgetExemptions } from '../../lib/ports/taskBudgetExemption';
+import type { HomeModeRead } from '../../lib/ports/homeModeRead';
 /**
  * Per-home closure bundle for the plan factories
  * (`setup/appInit/createPlanEngine.ts`, `setup/appInit/createPlanService.ts`)
@@ -25,10 +26,10 @@ import type { ReadTaskBudgetExemptions } from '../../lib/ports/taskBudgetExempti
  * optimization, no smart-task decoration).
  *
  * "Capacity-only" is a claim about POLICY INPUTS, not about the write surface:
- * the operating mode and mode-target members bind live for every home, so a
+ * the mode read (`modes`) binds live for every home, so a
  * sub-home does issue `set_temperature` writes to hold a member at its mode
  * target with no capacity pressure at all — exactly as main does. That is the
- * restore anchor; see `getModeDeviceTargets` below.
+ * restore anchor; see `modes` below.
  */
 import type { MainTaskEvaluationSource } from '../appInit/taskEvaluationSource';
 import {
@@ -185,17 +186,14 @@ export type HomeScope = {
   // Policy stragglers lifted onto the scope so a sub-home's capacity-only engine
   // no longer inherits MAIN's raw ctx reads. Main binds the identical current
   // reads (byte-identical); sub-home scopes bind neutral constants for the
-  // PRICE/BUDGET members — but NOT for the two mode members below.
+  // PRICE/BUDGET members — but NOT for the mode read below.
   /** Per-device price-opt config; feeds the surplus allocator + temperature surplus-absorb. Sub-homes bind `{}`. */
   getPriceOptimizationSettings: () => Record<string, PriceOptimizationSettings>;
   /**
-   * Active operating mode driving `mode_device_targets`. EVERY home binds the
-   * live read — do NOT neutralize this for a sub-home (see below).
-   */
-  getOperatingMode: () => string;
-  /**
-   * Mode→device desired-target map. EVERY home binds the live read, because the
-   * mode target is the **restore anchor**, not a price/budget policy input.
+   * This home's mode catalog: the active operating mode and the mode→device
+   * desired-target map. EVERY home binds its live catalog — do NOT neutralize
+   * it for a sub-home — because the mode target is the **restore anchor**, not
+   * a price/budget policy input.
    * Binding `{}` for a sub-home (as this contract used to require) made
    * the kept setpoint (`lib/thermostat/temperatureSetpoints.ts`) fall back to the device's live
    * setpoint for every device instead of only the boot window; while shed
@@ -206,7 +204,7 @@ export type HomeScope = {
    * config entry, and an empty map has none, so binding these live does not
    * widen policy.
    */
-  getModeDeviceTargets: () => Record<string, Record<string, number>>;
+  modes: HomeModeRead;
   // ---- UI / side-effect singletons (R7b Cluster B) ----
   // Three surfaces `createPlanService` used to bind straight to `ctx` for every
   // home. Main binds the live read (byte-identical); a sub-home neutralizes so
@@ -277,8 +275,7 @@ export function buildMainHomeScope(
   ctx: SmartTaskAppContext,
   taskEvaluationSource: MainTaskEvaluationSource,
   getPrioritiesForDevices: (deviceIds: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder,
-  getOperatingMode: () => string,
-  getModeDeviceTargets: () => Record<string, Record<string, number>>,
+  modes: HomeModeRead,
   shutdown: ShutdownLatch,
   isHomeWideFenced: () => boolean,
 ): MainHomeScope {
@@ -367,8 +364,7 @@ export function buildMainHomeScope(
     // Policy stragglers — the EXACT ctx reads `createPlanEngine`/`toPlanDevice`
     // hardwired before this lift. Byte-identical for the main home.
     getPriceOptimizationSettings: () => ctx.priceOptimizationSettings,
-    getOperatingMode,
-    getModeDeviceTargets,
+    modes,
     decorateDeferredObjectives: bindBatteryEvHoldDecoration(
       deferredObjectiveController, batteryEvHold, readHomeDevices,
     ),

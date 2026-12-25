@@ -42,7 +42,8 @@ export function bindMainObservedTemperatureModeUpdates(
       .get(deviceId)?.targetC ?? null
   );
   return createObservedTemperatureModeUpdates(
-    deps.ctx, deps.resolveOperatingModeForDevice, () => deps.handles.homeRuntimeRegistry?.getLiveBundles() ?? [],
+    deps.ctx, deps.homeModeCatalog.resolveOperatingModeForDevice,
+    () => deps.handles.homeRuntimeRegistry?.getLiveBundles() ?? [],
     isDeviceLimited, bindPreparedTemperatureAuthorization(
       ctx, scope.readPreparedTemperatureC, readPreparedTemperatureC,
     ),
