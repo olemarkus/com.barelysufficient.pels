@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBinaryCommandReachability, TURN_ON_KEPT_MS } from '../../lib/plan/admission/binaryCommandReachability';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../lib/ports/controlCommandConfirmation';
 
+/** A device whose on/off switch was never chosen in setup. */
+const UNCHOSEN = { binarySwitchGeneration: undefined };
+
 const buildReachability = () => {
   const requestRebuild = vi.fn();
   const scheduleRebuild = vi.fn();
@@ -26,11 +29,11 @@ describe('binary command reachability', () => {
       deviceId: 'heater',
       desired: true,
       startedAtMs: 1_000,
-      confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+      confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS, ...UNCHOSEN,
     });
 
     expect(scheduleRebuild).toHaveBeenCalledWith('heater', 91_000);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
   });
 
@@ -43,10 +46,10 @@ describe('binary command reachability', () => {
 
     expect(requestRebuild).toHaveBeenCalledOnce();
     expect(scheduleRebuild).toHaveBeenCalledWith('heater', 910_000);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'binary_command_refused' });
     vi.setSystemTime(910_000);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
     vi.useRealTimers();
   });
@@ -58,7 +61,7 @@ describe('binary command reachability', () => {
     vi.setSystemTime(0);
     const { reachability } = buildReachability();
     const project = (observedOn = false) => reachability
-      .project({ deviceId: 'charger', base: true, observedOn, available: true });
+      .project({ deviceId: 'charger', base: true, observedOn, available: true, ...UNCHOSEN });
 
     reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true });
     expect(project()).toEqual({ commandableNow: false, reason: 'binary_command_refused' });
@@ -84,7 +87,7 @@ describe('binary command reachability', () => {
     const { reachability } = buildReachability();
     reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true });
     reachability.lifecycle.onTimedOut?.({ deviceId: 'charger', desired: true });
-    expect(reachability.project({ deviceId: 'charger', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'charger', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'binary_command_retry' });
     vi.useRealTimers();
   });
@@ -108,7 +111,7 @@ describe('binary command reachability', () => {
     expect(requestRebuild).not.toHaveBeenCalled();
     // ...while losing none of the escalation it is responsible for.
     expect(scheduleRebuild).toHaveBeenCalledWith('heater', 910_000);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'binary_command_retry' });
     vi.useRealTimers();
   });
@@ -118,11 +121,12 @@ describe('binary command reachability', () => {
     vi.setSystemTime(0);
     const { reachability, requestRebuild } = buildReachability();
     const project = (observedOn: boolean) => reachability
-      .project({ deviceId: 'heater', base: true, observedOn, available: true });
+      .project({ deviceId: 'heater', base: true, observedOn, available: true, ...UNCHOSEN });
     const startAndRevert = (atMs: number) => {
       vi.setSystemTime(atMs);
       reachability.lifecycle.onDispatchAccepted?.({
         deviceId: 'heater', desired: true, startedAtMs: atMs, confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+        ...UNCHOSEN,
       });
       reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: atMs });
       // Projected while the device is still on: the start has not yet held.
@@ -149,7 +153,8 @@ describe('binary command reachability', () => {
     const confirmStart = (startAtMs: number) => {
       vi.setSystemTime(startAtMs);
       reachability.lifecycle.onDispatchAccepted?.({
-        deviceId: 'heater', desired: true, startedAtMs: startAtMs, confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+        deviceId: 'heater', desired: true, startedAtMs: startAtMs,
+        confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS, ...UNCHOSEN,
       });
       reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: startAtMs });
     };
@@ -174,12 +179,13 @@ describe('binary command reachability', () => {
     vi.setSystemTime(0);
     const { reachability } = buildReachability();
     const project = (observedOn: boolean) => reachability
-      .project({ deviceId: 'heater', base: true, observedOn, available: true });
+      .project({ deviceId: 'heater', base: true, observedOn, available: true, ...UNCHOSEN });
     reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: 0 });
 
     vi.setSystemTime(5 * 60_000);
     reachability.lifecycle.onDispatchAccepted?.({
       deviceId: 'heater', desired: true, startedAtMs: Date.now(), confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+      ...UNCHOSEN,
     });
     // The device reports ON, and a plan read projects it before the settle
     // sweep confirms the start: that is the retry settling, not a release.
@@ -202,7 +208,7 @@ describe('binary command reachability', () => {
     vi.setSystemTime(0);
     const { reachability } = buildReachability();
     const project = (observedOn: boolean) => reachability
-      .project({ deviceId: 'heater', base: true, observedOn, available: true });
+      .project({ deviceId: 'heater', base: true, observedOn, available: true, ...UNCHOSEN });
     reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: 0 });
     vi.setSystemTime(60_000);
     expect(project(true)).toEqual({ commandableNow: true, reason: 'none' });
@@ -218,22 +224,25 @@ describe('binary command reachability', () => {
     vi.setSystemTime(5 * 60_000);
     reachability.lifecycle.onDispatchAccepted?.({
       deviceId: 'heater', desired: true, startedAtMs: Date.now(), confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+      ...UNCHOSEN,
     });
     reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
     vi.setSystemTime(8 * 60_000);
     reachability.lifecycle.onDispatchAccepted?.({
-      deviceId: 'heater', desired: false, startedAtMs: Date.now(), confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+      deviceId: 'heater', desired: false, startedAtMs: Date.now(),
+      confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS, ...UNCHOSEN,
     });
     vi.setSystemTime(60 * 60_000);
     reachability.lifecycle.onDispatchAccepted?.({
       deviceId: 'heater', desired: true, startedAtMs: Date.now(), confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+      ...UNCHOSEN,
     });
     reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
     vi.setSystemTime(61 * 60_000);
     reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
     // The first step of the ladder again, not the second.
     vi.setSystemTime(66 * 60_000);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
     vi.useRealTimers();
   });
@@ -244,15 +253,16 @@ describe('binary command reachability', () => {
     const { reachability } = buildReachability();
     reachability.lifecycle.onDispatchAccepted?.({
       deviceId: 'heater', desired: true, startedAtMs: 0, confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+      ...UNCHOSEN,
     });
     reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: 0 });
     vi.setSystemTime(12 * 60_000);
     reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
     vi.setSystemTime(17 * 60_000 - 1);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'binary_command_reverted' });
     vi.setSystemTime(17 * 60_000);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
     vi.useRealTimers();
   });
@@ -264,7 +274,7 @@ describe('binary command reachability', () => {
     reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true });
     reachability.lifecycle.onTimedOut?.({ deviceId: 'heater', desired: true });
     vi.setSystemTime(30 * 60_000 - 1);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'binary_command_retry' });
     vi.useRealTimers();
   });
@@ -291,12 +301,13 @@ describe('binary command reachability', () => {
 
     reachability.lifecycle.onDispatchAccepted?.({
       deviceId: 'heater', desired: false, startedAtMs: 1_000, confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+      ...UNCHOSEN,
     });
     reachability.lifecycle.onTimedOut?.({ deviceId: 'heater', desired: false });
 
     expect(requestRebuild).not.toHaveBeenCalled();
     expect(scheduleRebuild).not.toHaveBeenCalled();
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
   });
 
@@ -307,7 +318,7 @@ describe('binary command reachability', () => {
     vi.setSystemTime(0);
     const { reachability, requestRebuild, scheduleRebuild } = buildReachability();
     const project = (observedOn: boolean) => reachability.project({
-      deviceId: 'socket', base: true, observedOn, available: true,
+      deviceId: 'socket', base: true, observedOn, available: true, ...UNCHOSEN,
     });
 
     reachability.lifecycle.onDispatchFailed?.({ deviceId: 'socket', desired: false, refused: true });
@@ -335,7 +346,7 @@ describe('binary command reachability', () => {
 
     expect(requestRebuild).not.toHaveBeenCalled();
     expect(scheduleRebuild).not.toHaveBeenCalled();
-    expect(reachability.project({ deviceId: 'relay', base: true, observedOn: true, available: true }))
+    expect(reachability.project({ deviceId: 'relay', base: true, observedOn: true, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
   });
 
@@ -348,10 +359,10 @@ describe('binary command reachability', () => {
     reachability.lifecycle.onDispatchFailed?.({ deviceId: 'heater', desired: false, refused: true });
     expect(scheduleRebuild).toHaveBeenLastCalledWith('heater', 900_000);
     reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true });
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: true, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: true, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'binary_command_refused' });
     reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: false });
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: true, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: true, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
     vi.useRealTimers();
   });
@@ -359,13 +370,13 @@ describe('binary command reachability', () => {
   it('clears resume backoff from late observed on or unavailable-to-available recovery', () => {
     const { reachability } = buildReachability();
     reachability.lifecycle.onTimedOut?.({ deviceId: 'heater', desired: true });
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: true, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: true, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
 
     reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: true });
-    expect(reachability.project({ deviceId: 'charger', base: false, observedOn: false, available: false }))
+    expect(reachability.project({ deviceId: 'charger', base: false, observedOn: false, available: false, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'none' });
-    expect(reachability.project({ deviceId: 'charger', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'charger', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
   });
 
@@ -376,7 +387,7 @@ describe('binary command reachability', () => {
     vi.setSystemTime(0);
     const { reachability, clearScheduledRebuild } = buildReachability();
     const project = (connectedAtMs?: number) => reachability.project({
-      deviceId: 'charger', base: true, observedOn: false, available: true,
+      deviceId: 'charger', base: true, observedOn: false, available: true, ...UNCHOSEN,
       ...(connectedAtMs !== undefined ? { connectedAtMs } : {}),
     });
 
@@ -405,7 +416,7 @@ describe('binary command reachability', () => {
     vi.setSystemTime(0);
     const { reachability, scheduleRebuild } = buildReachability();
     const project = (connectedAtMs?: number) => reachability.project({
-      deviceId: 'charger', base: true, observedOn: false, available: true,
+      deviceId: 'charger', base: true, observedOn: false, available: true, ...UNCHOSEN,
       ...(connectedAtMs !== undefined ? { connectedAtMs } : {}),
     });
     const failAt = (atMs: number) => {
@@ -434,7 +445,7 @@ describe('binary command reachability', () => {
     vi.setSystemTime(0);
     const { reachability, scheduleRebuild } = buildReachability();
     const project = () => reachability.project({
-      deviceId: 'charger', base: true, observedOn: false, available: true, connectedAtMs: -60 * 60_000,
+      deviceId: 'charger', base: true, observedOn: false, available: true, ...UNCHOSEN, connectedAtMs: -60 * 60_000,
     });
     for (const atMs of [0, 5 * 60_000, 15 * 60_000]) {
       vi.setSystemTime(atMs);
@@ -455,10 +466,10 @@ describe('binary command reachability', () => {
     reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: 0 });
     expect(scheduleRebuild).toHaveBeenLastCalledWith('heater', 5 * 60_000);
     vi.setSystemTime(5 * 60_000 - 1);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'binary_command_reverted' });
     vi.setSystemTime(5 * 60_000);
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: true, reason: 'none' });
     vi.useRealTimers();
   });
@@ -470,16 +481,50 @@ describe('binary command reachability', () => {
     reachability.lifecycle.onDispatchFailed?.({ deviceId: 'charger', desired: false, refused: true });
     vi.setSystemTime(60_000);
     expect(reachability.project({
-      deviceId: 'charger', base: true, observedOn: true, available: true, connectedAtMs: 30_000,
+      deviceId: 'charger', base: true, observedOn: true, available: true, ...UNCHOSEN, connectedAtMs: 30_000,
     })).toEqual({ commandableNow: false, reason: 'binary_command_refused' });
     vi.useRealTimers();
+  });
+
+  it('forgets a back-off earned on a switch the owner has since replaced', () => {
+    // Choosing another on/off switch in setup re-binds the device. The old
+    // switch's unanswered starts say nothing about the new one.
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability, scheduleRebuild, clearScheduledRebuild } = buildReachability();
+    const project = (binarySwitchGeneration: number) => reachability.project({
+      deviceId: 'heater', base: true, observedOn: false, available: true, binarySwitchGeneration,
+    });
+    for (const atMs of [0, 15 * 60_000, 45 * 60_000]) {
+      vi.setSystemTime(atMs);
+      reachability.lifecycle.onTimedOut?.({ deviceId: 'heater', desired: true, binarySwitchGeneration: 1 });
+    }
+    expect(scheduleRebuild).toHaveBeenLastCalledWith('heater', 105 * 60_000);
+    expect(project(1)).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+
+    expect(project(2)).toEqual({ commandableNow: true, reason: 'none' });
+    expect(clearScheduledRebuild).toHaveBeenLastCalledWith('heater');
+
+    // The new switch's first failure waits the first step of the ladder.
+    reachability.lifecycle.onTimedOut?.({ deviceId: 'heater', desired: true, binarySwitchGeneration: 2 });
+    expect(scheduleRebuild).toHaveBeenLastCalledWith('heater', 60 * 60_000);
+    expect(project(2)).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    vi.useRealTimers();
+  });
+
+  it('forgets a back-off when a switch is chosen for the first time', () => {
+    const { reachability } = buildReachability();
+    reachability.lifecycle.onTimedOut?.({ deviceId: 'heater', desired: true, ...UNCHOSEN });
+    expect(reachability.project({
+      deviceId: 'heater', base: true, observedOn: false, available: true, binarySwitchGeneration: 1,
+    })).toEqual({ commandableNow: true, reason: 'none' });
   });
 
   it('does not clear an on-command backoff from an off confirmation', () => {
     const { reachability } = buildReachability();
     reachability.lifecycle.onTimedOut?.({ deviceId: 'heater', desired: true });
     reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: false });
-    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true }))
+    expect(reachability.project({ deviceId: 'heater', base: true, observedOn: false, available: true, ...UNCHOSEN }))
       .toEqual({ commandableNow: false, reason: 'binary_command_retry' });
   });
 
