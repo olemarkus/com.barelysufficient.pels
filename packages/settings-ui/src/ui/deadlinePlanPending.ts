@@ -13,10 +13,9 @@ import {
   type DeadlinePlanPendingReason,
 } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
-import type { ObservedDeviceState } from '../../../contracts/src/types.ts';
 import type { SettingsUiPricesPayload } from '../../../contracts/src/settingsUi/prices.ts';
-import type { DeferredObjectiveSettingsEntry } from '../../../contracts/src/deferredObjectiveSettings.ts';
 import type { DeadlinePlanPendingPayload } from './views/DeadlinePlan.tsx';
+import type { ResolvedObjectiveContext } from './deadlinePlanData.ts';
 import { formatDeadlineFull, formatTarget } from './deadlinePlanFormatters.ts';
 import { findCurrentPriceRow, normalizeCombinedPrices } from './combinedPrices.ts';
 
@@ -66,23 +65,21 @@ export const resolvePendingPriceContext = (prices: SettingsUiPricesPayload, nowM
   };
 };
 
-export const buildPendingHero = (params: {
-  device: ObservedDeviceState;
-  objective: DeferredObjectiveSettingsEntry;
-  labels: DeadlineLabels;
-  deadlineAtMs: number;
-  pendingReason: DeadlinePlanPendingReason;
-  pendingContext: DeadlinePendingContext;
-}): DeadlinePlanPendingPayload['hero'] => {
-  const target = formatTarget(params.objective);
-  const deadline = formatDeadlineFull(params.deadlineAtMs);
-  const copy = params.labels.pendingHeroByReason[params.pendingReason](params.pendingContext);
-  const liveState = resolvePendingLiveState(params.pendingReason);
+export const buildPendingHero = (
+  ctx: ResolvedObjectiveContext,
+  labels: DeadlineLabels,
+  pendingReason: DeadlinePlanPendingReason,
+  pendingContext: DeadlinePendingContext,
+): DeadlinePlanPendingPayload['hero'] => {
+  const target = formatTarget(ctx.objective);
+  const deadline = formatDeadlineFull(ctx.deadlineAtMs);
+  const copy = labels.pendingHeroByReason[pendingReason](pendingContext);
+  const liveState = resolvePendingLiveState(pendingReason);
   return {
     chips: [
-      { text: params.labels.kindChipLabel, tone: 'info' },
+      { text: labels.kindChipLabel, tone: 'info' },
       {
-        text: params.labels.liveStateChipLabel[liveState],
+        text: labels.liveStateChipLabel[liveState],
         tone: pendingChipTone(liveState),
         // Liveness pulse only for the actively-working "Building plan…" chip,
         // never for the settled "Paused — unplugged" chip (where the user
@@ -91,10 +88,10 @@ export const buildPendingHero = (params: {
         pulse: liveState === 'building_plan',
       },
     ],
-    sectionLabel: params.labels.sectionLabel,
+    sectionLabel: labels.sectionLabel,
     headline: copy.headline,
     headlineReason: copy.headlineReason,
-    subline: `${formatDisplayDeviceName(params.device.name)} • Target ${target} by ${deadline}`,
+    subline: `${formatDisplayDeviceName(ctx.device.name)} • Target ${target} by ${deadline}`,
     metaLine: copy.body,
     recourse: copy.recourse,
   };

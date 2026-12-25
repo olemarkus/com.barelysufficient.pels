@@ -202,7 +202,7 @@ describe('resolveDecisionLine', () => {
 
 describe('resolveHeroData', () => {
   it('uses persisted disabled state even when the day payload is still enabled', () => {
-    const hero = resolveHeroData({ viewPayload: buildPayload({ enabled: true }), view: 'today', costDisplay, status: 'within', budgetEnabled: false });
+    const hero = resolveHeroData(buildPayload({ enabled: true }), 'today', costDisplay, 'within', false);
     expect(hero.comparison).toBe('Daily budget off');
     expect(hero.decision).toBe(BUDGET_NO_PLAN_ENABLE_FOR_TODAY);
     expect(hero.headlineLabel).toBeNull();
@@ -210,13 +210,13 @@ describe('resolveHeroData', () => {
 
   it('labels the today headline as projected so it does not read as used-so-far', () => {
     const payload = buildPayload();
-    const hero = resolveHeroData({ viewPayload: payload, view: 'today', costDisplay, status: 'within', budgetEnabled: true });
+    const hero = resolveHeroData(payload, 'today', costDisplay, 'within', true);
     expect(hero.headlineLabel).toBe('Projected today');
   });
 
   it("labels yesterday's headline as a finished total", () => {
     const payload = buildPayload();
-    const hero = resolveHeroData({ viewPayload: payload, view: 'yesterday', costDisplay, status: 'within', budgetEnabled: true });
+    const hero = resolveHeroData(payload, 'yesterday', costDisplay, 'within', true);
     expect(hero.headlineLabel).toBe("Yesterday's total");
   });
 
@@ -225,7 +225,7 @@ describe('resolveHeroData', () => {
     // before PELS kept the day's budget) arrives with the budget off.
     const payload = buildPayload({ enabled: false, budgetKWh: 0, actualKWh: Array.from({ length: 24 }, () => 0.5) });
     const status = resolveStatus(payload, 'yesterday');
-    const hero = resolveHeroData({ viewPayload: payload, view: 'yesterday', costDisplay, status, budgetEnabled: true });
+    const hero = resolveHeroData(payload, 'yesterday', costDisplay, status, true);
     expect(hero.headlineLabel).toBe("Yesterday's total");
     expect(hero.comparison).toBe('12.0 kWh');
     expect(hero.decision).toBe(YESTERDAY_NO_BUDGET_RECORDED);
@@ -234,25 +234,25 @@ describe('resolveHeroData', () => {
     expect(hero.comparison).not.toBe(DAILY_BUDGET_DISABLED_WAITING);
     expect(hero.decision).not.toBe(BUDGET_NO_PLAN_YESTERDAY_WAITING);
     // Today without a plan still waits for it.
-    expect(resolveHeroData({ viewPayload: payload, view: 'today', costDisplay, status, budgetEnabled: true }).comparison)
+    expect(resolveHeroData(payload, 'today', costDisplay, status, true).comparison)
       .toBe(DAILY_BUDGET_DISABLED_WAITING);
   });
 
   it("labels tomorrow's headline as planned", () => {
     const payload = buildPayload();
-    const hero = resolveHeroData({ viewPayload: payload, view: 'tomorrow', costDisplay, status: 'within', budgetEnabled: true });
+    const hero = resolveHeroData(payload, 'tomorrow', costDisplay, 'within', true);
     expect(hero.headlineLabel).toBe('Planned for tomorrow');
   });
 
   it('carries the export subline on the today view only, including the disabled-budget hero', () => {
     const line = 'Export price now: 0.34 kr/kWh';
     const payload = buildPayload();
-    expect(resolveHeroData({ viewPayload: payload, view: 'today', costDisplay, status: 'within', budgetEnabled: true, exportPriceNowLine: line }).exportPriceLine).toBe(line);
-    expect(resolveHeroData({ viewPayload: payload, view: 'tomorrow', costDisplay, status: 'within', budgetEnabled: true, exportPriceNowLine: line }).exportPriceLine).toBeNull();
-    expect(resolveHeroData({ viewPayload: payload, view: 'yesterday', costDisplay, status: 'within', budgetEnabled: true, exportPriceNowLine: line }).exportPriceLine).toBeNull();
+    expect(resolveHeroData(payload, 'today', costDisplay, 'within', true, line).exportPriceLine).toBe(line);
+    expect(resolveHeroData(payload, 'tomorrow', costDisplay, 'within', true, line).exportPriceLine).toBeNull();
+    expect(resolveHeroData(payload, 'yesterday', costDisplay, 'within', true, line).exportPriceLine).toBeNull();
     // A prosumer without the daily budget enabled still sees today's export price.
-    expect(resolveHeroData({ viewPayload: payload, view: 'today', costDisplay, status: 'within', budgetEnabled: false, exportPriceNowLine: line }).exportPriceLine).toBe(line);
-    expect(resolveHeroData({ viewPayload: payload, view: 'today', costDisplay, status: 'within', budgetEnabled: true }).exportPriceLine).toBeNull();
+    expect(resolveHeroData(payload, 'today', costDisplay, 'within', false, line).exportPriceLine).toBe(line);
+    expect(resolveHeroData(payload, 'today', costDisplay, 'within', true).exportPriceLine).toBeNull();
   });
 });
 
@@ -310,29 +310,21 @@ describe('resolveChartData', () => {
 
   it('uses the shared-domain chart titles so the toggle and heading stay in lockstep', () => {
     const payload = buildPayload();
-    const hourly = resolveChartData({
-      viewPayload: payload, view: 'today', mode: 'hourlyPlan', status: 'within', costDisplay,
-    });
-    const progress = resolveChartData({
-      viewPayload: payload, view: 'today', mode: 'progress', status: 'within', costDisplay,
-    });
+    const hourly = resolveChartData(payload, 'today', 'hourlyPlan', 'within', costDisplay);
+    const progress = resolveChartData(payload, 'today', 'progress', 'within', costDisplay);
     expect(hourly?.chartTitle).toBe(BUDGET_CHART_TITLE_HOURLY_PLAN);
     expect(progress?.chartTitle).toBe(BUDGET_CHART_TITLE_PROGRESS);
   });
 
   it('falls the kWh⇄kr unit back to energy and hides the cost view on an unpriced day', () => {
     const payload = buildPayload();
-    const progress = resolveChartData({
-      viewPayload: payload, view: 'today', mode: 'progress', status: 'within', costDisplay, requestedUnit: 'money',
-    });
+    const progress = resolveChartData(payload, 'today', 'progress', 'within', costDisplay, 'money');
     // No producer cost series ⇒ cost view unavailable ⇒ requested money resolves
     // back to energy so the chart never branches on availability itself.
     expect(progress?.costViewAvailable).toBe(false);
     expect(progress?.unit).toBe('energy');
     // The cost view is a progress-mode affordance — never offered in hourly mode.
-    const hourly = resolveChartData({
-      viewPayload: payload, view: 'today', mode: 'hourlyPlan', status: 'within', costDisplay, requestedUnit: 'money',
-    });
+    const hourly = resolveChartData(payload, 'today', 'hourlyPlan', 'within', costDisplay, 'money');
     expect(hourly?.costViewAvailable).toBe(false);
     expect(hourly?.unit).toBe('energy');
   });
@@ -360,9 +352,7 @@ describe('resolveChartData', () => {
       // Hour 3 self-consumes solar → planning price far below the import 100.
       { startsAt: payload.buckets.startUtc[3], total: 100, budgetPrice: 10 },
     ];
-    const chart = resolveChartData({
-      viewPayload: payload, view: 'today', mode: 'hourlyPlan', status: 'within', costDisplay, priceRows,
-    });
+    const chart = resolveChartData(payload, 'today', 'hourlyPlan', 'within', costDisplay, undefined, priceRows);
     expect(chart?.showPrice).toBe(true);
     // Only the diverging hour flips; the rest stay on the import price.
     expect(chart?.payload.buckets.price?.[3]).toBe(10);
@@ -373,16 +363,19 @@ describe('resolveChartData', () => {
   it('is byte-identical (payload untouched, no note) when no hour diverges from import', () => {
     const payload = buildPricedHourlyPayload();
     // No rows at all.
-    const noRows = resolveChartData({
-      viewPayload: payload, view: 'today', mode: 'hourlyPlan', status: 'within', costDisplay,
-    });
+    const noRows = resolveChartData(payload, 'today', 'hourlyPlan', 'within', costDisplay);
     expect(noRows?.payload).toBe(payload); // reference-equal → untouched
     expect(noRows?.planningPriceNote).toBeNull();
     // Rows whose budgetPrice equals total must also leave the payload untouched.
-    const equalRows = resolveChartData({
-      viewPayload: payload, view: 'today', mode: 'hourlyPlan', status: 'within', costDisplay,
-      priceRows: [{ startsAt: payload.buckets.startUtc[3], total: 100, budgetPrice: 100 }],
-    });
+    const equalRows = resolveChartData(
+      payload,
+      'today',
+      'hourlyPlan',
+      'within',
+      costDisplay,
+      undefined,
+      [{ startsAt: payload.buckets.startUtc[3], total: 100, budgetPrice: 100 }],
+    );
     expect(equalRows?.payload).toBe(payload);
     expect(equalRows?.planningPriceNote).toBeNull();
   });
@@ -398,18 +391,12 @@ describe('resolveChartData', () => {
       },
     } as DailyBudgetDayPayload;
     // Fully priced + a real unit (kr) ⇒ money view available and selected.
-    const kr = resolveChartData({
-      viewPayload: priced, view: 'today', mode: 'progress', status: 'within',
-      costDisplay: { unit: 'kr', divisor: 100 }, requestedUnit: 'money',
-    });
+    const kr = resolveChartData(priced, 'today', 'progress', 'within', { unit: 'kr', divisor: 100 }, 'money');
     expect(kr?.costViewAvailable).toBe(true);
     expect(kr?.unit).toBe('money');
     // Same priced day but a blank display unit (flow/homey without a price unit)
     // ⇒ no money view — it would render unit-less numbers under a "kr" label.
-    const noUnit = resolveChartData({
-      viewPayload: priced, view: 'today', mode: 'progress', status: 'within',
-      costDisplay: { unit: '', divisor: 1 }, requestedUnit: 'money',
-    });
+    const noUnit = resolveChartData(priced, 'today', 'progress', 'within', { unit: '', divisor: 1 }, 'money');
     expect(noUnit?.costViewAvailable).toBe(false);
     expect(noUnit?.unit).toBe('energy');
   });
@@ -591,7 +578,7 @@ describe('resolveSplitData', () => {
       actualControlledKWh: Array.from({ length: 24 }, (_, i) => (i < 12 ? 1.0 : null)),
       actualUncontrolledKWh: Array.from({ length: 24 }, (_, i) => (i < 12 ? 1.5 : null)),
     });
-    const today = resolveHeroData({ viewPayload: payload, view: 'today', costDisplay, status: 'within', budgetEnabled: true });
+    const today = resolveHeroData(payload, 'today', costDisplay, 'within', true);
     expect(today.split).toEqual({
       managedKWh: 12.0,
       backgroundKWh: 18.0,
@@ -599,7 +586,7 @@ describe('resolveSplitData', () => {
       budgetKWh: 60,
       usedKWh: 30.0,
     });
-    const yesterday = resolveHeroData({ viewPayload: payload, view: 'yesterday', costDisplay, status: 'within', budgetEnabled: true });
+    const yesterday = resolveHeroData(payload, 'yesterday', costDisplay, 'within', true);
     expect(yesterday.split).toBeNull();
   });
 });

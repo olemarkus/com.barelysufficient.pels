@@ -16,6 +16,7 @@
 // CostDisplay {unit, divisor} resolution.
 
 import { isFiniteNumber } from '../../../shared-domain/src/numberGuards';
+import type { TodaySolarHourMaps } from './solarStats.ts';
 
 export type SolarMoneyPriceRow = {
   /** Hour start, ISO 8601 (any offset — joined on the epoch instant). */
@@ -95,13 +96,10 @@ const resolveSolarHourMoney = (
  * max(0, generated − exported) so a battery-discharge export hour (exported >
  * generated) contributes 0 self-use instead of going negative.
  */
-export const resolveSolarMoneyToday = (params: {
-  priceRows: readonly SolarMoneyPriceRow[];
-  generationKWhByHourMs: ReadonlyMap<number, number>;
-  exportKWhByHourMs: ReadonlyMap<number, number>;
-  todayHourStartsMs: readonly number[];
-}): SolarMoneyToday => {
-  const { priceRows, generationKWhByHourMs, exportKWhByHourMs, todayHourStartsMs } = params;
+export const resolveSolarMoneyToday = (
+  priceRows: readonly SolarMoneyPriceRow[],
+  { generationKWhByHourMs, exportKWhByHourMs, todayHourStartsMs }: TodaySolarHourMaps,
+): SolarMoneyToday => {
   const rowByHourMs = buildPriceRowIndex(priceRows);
   let avoidedMinor: number | null = null;
   let earnedMinor: number | null = null;

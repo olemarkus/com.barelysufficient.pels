@@ -251,14 +251,14 @@ const renderSection = (): void => {
     homes: currentHomes().map((home) => ({
       homeId: home.homeId,
       name: home.name,
-      supportingLine: composeSubHomeSupportingLine({
+      supportingLine: composeSubHomeSupportingLine(
         // While the device list is still loading an unresolved meter name gets
         // a neutral dash, never a premature "Meter not found".
-        meterName: resolveMeterName(home.meterDeviceId)
+        resolveMeterName(home.meterDeviceId)
           ?? (meterDevices === null && home.meterDeviceId !== null ? '—' : null),
-        zoneName: resolveZoneName(home.rootZoneId),
-        deviceCount: countDevicesInHome(home.homeId),
-      }),
+        resolveZoneName(home.rootZoneId),
+        countDevicesInHome(home.homeId),
+      ),
     })),
     zonesAvailable: latestPayload !== null && latestPayload.zoneTree !== null,
     configDegraded: isConfigDegraded(),

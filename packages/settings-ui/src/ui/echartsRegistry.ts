@@ -35,7 +35,7 @@ type EChartsType = {
   // (`{xAxisIndex}`) the value must be the scalar pixel coordinate along
   // that axis — passing an `[x, y]` pair makes ECharts return null.
   convertFromPixel: (
-    finder: { xAxisIndex?: number; yAxisIndex?: number; gridIndex?: number; seriesIndex?: number },
+    finder: { xAxisIndex?: number; gridIndex?: number },
     value: number | number[],
   ) => number | number[] | null;
   // True when the pixel lies inside the referenced coordinate system (grid).

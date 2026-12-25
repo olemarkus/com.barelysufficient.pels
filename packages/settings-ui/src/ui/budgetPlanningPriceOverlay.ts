@@ -83,13 +83,13 @@ const overlayHourlyPlanningPrice = (
  * money/cost cumulatives and the hero's estimated-cost line read the untouched
  * import price elsewhere.
  */
-export const resolveHourlyChartPricePayload = (params: {
-  payload: DailyBudgetDayPayload;
-  showPrice: boolean;
-  priceRows: CombinedPriceRow[];
-  divisor: number;
-}): { payload: DailyBudgetDayPayload; planningPriceNote: string | null } => {
-  if (!params.showPrice) return { payload: params.payload, planningPriceNote: null };
-  const { payload, diverged } = overlayHourlyPlanningPrice(params.payload, params.priceRows, params.divisor);
-  return { payload, planningPriceNote: diverged ? PLANNING_PRICE_REASON_LINE : null };
+export const resolveHourlyChartPricePayload = (
+  payload: DailyBudgetDayPayload,
+  showPrice: boolean,
+  priceRows: CombinedPriceRow[],
+  divisor: number,
+): { payload: DailyBudgetDayPayload; planningPriceNote: string | null } => {
+  if (!showPrice) return { payload, planningPriceNote: null };
+  const overlay = overlayHourlyPlanningPrice(payload, priceRows, divisor);
+  return { payload: overlay.payload, planningPriceNote: overlay.diverged ? PLANNING_PRICE_REASON_LINE : null };
 };

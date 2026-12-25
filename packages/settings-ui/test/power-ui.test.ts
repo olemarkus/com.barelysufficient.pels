@@ -63,9 +63,10 @@ const installHomeyClient = async (tracker: unknown, timeZone = 'UTC') => {
   });
 };
 
+type Charts = typeof import('../src/ui/usageStatsChartsEcharts.ts');
+
 // Observe the stats through the production renderer and its chart seams.
 const captureRenderedPowerStats = async () => {
-  type Charts = typeof import('../src/ui/usageStatsChartsEcharts.ts');
   const dailyHistory = vi.fn<Charts['renderDailyHistoryChartEcharts']>(() => true);
   const hourlyPattern = vi.fn<Charts['renderHourlyPatternChartEcharts']>(() => true);
   vi.doMock('../src/ui/usageStatsChartsEcharts.ts', () => ({
@@ -76,8 +77,8 @@ const captureRenderedPowerStats = async () => {
     const { refreshPowerData } = await import('../src/ui/uiRefreshTasks.ts');
     await refreshPowerData();
     return {
-      dailyHistory: dailyHistory.mock.calls.at(-1)?.[0].points ?? [],
-      hourlyPattern: hourlyPattern.mock.calls.at(-1)?.[0].points ?? [],
+      dailyHistory: dailyHistory.mock.calls.at(-1)?.[1] ?? [],
+      hourlyPattern: hourlyPattern.mock.calls.at(-1)?.[1] ?? [],
     };
   } finally {
     vi.doUnmock('../src/ui/usageStatsChartsEcharts.ts');
@@ -378,13 +379,12 @@ describe('power page stats (buckets-only)', () => {
     const { renderPowerWeekChart } = await import('../src/ui/powerWeekChartEcharts.ts');
     const powerList = document.querySelector('#power-list') as HTMLElement;
 
-    const rendered = renderPowerWeekChart({
-      container: powerList,
-      entries: [{ hour: new Date('2025-01-13T00:00:00.000Z'), kWh: 1.2 }],
-      startMs: Date.parse('2025-01-13T00:00:00.000Z'),
-      endMs: Date.parse('2025-01-20T00:00:00.000Z'),
-      timeZone: 'UTC',
-    });
+    const rendered = renderPowerWeekChart(
+      powerList,
+      [{ hour: new Date('2025-01-13T00:00:00.000Z'), kWh: 1.2 }],
+      { startMs: Date.parse('2025-01-13T00:00:00.000Z'), endMs: Date.parse('2025-01-20T00:00:00.000Z') },
+      'UTC',
+    );
 
     expect(rendered).toBe(false);
     // Container sizing lives in `.power-week-chart` CSS; the renderer must
@@ -410,17 +410,16 @@ describe('power page stats (buckets-only)', () => {
     const { renderPowerWeekChart } = await import('../src/ui/powerWeekChartEcharts.ts');
     const powerList = document.querySelector('#power-list') as HTMLElement;
 
-    const rendered = renderPowerWeekChart({
-      container: powerList,
-      entries: [
+    const rendered = renderPowerWeekChart(
+      powerList,
+      [
         { hour: new Date('2025-10-26T00:00:00.000Z'), kWh: 0.7 },
         { hour: new Date('2025-10-26T01:00:00.000Z'), kWh: 0.8 },
       ],
       // Europe/Oslo local week: 2025-10-20 00:00 through 2025-10-27 00:00.
-      startMs: Date.parse('2025-10-19T22:00:00.000Z'),
-      endMs: Date.parse('2025-10-26T23:00:00.000Z'),
-      timeZone: 'Europe/Oslo',
-    });
+      { startMs: Date.parse('2025-10-19T22:00:00.000Z'), endMs: Date.parse('2025-10-26T23:00:00.000Z') },
+      'Europe/Oslo',
+    );
 
     expect(rendered).toBe(true);
     const option = setOption.mock.calls[0][0] as {
@@ -937,13 +936,9 @@ describe('power page stats (buckets-only)', () => {
     // mark line/readout said 20.0 while the Budget hero said 12.0).
     const buckets = buildBuckets('2025-01-06T00:00:00.000Z', 24, 1.0);
     await installHomeyClient({ buckets });
-    type DailyParams = { points: unknown[]; budgetKWh?: number | null; leadingPartialDay?: boolean };
-    let captured: DailyParams | null = null;
+    const renderDaily = vi.fn<Charts['renderDailyHistoryChartEcharts']>(() => true);
     vi.doMock('../src/ui/usageStatsChartsEcharts.ts', () => ({
-      renderDailyHistoryChartEcharts: vi.fn((params: DailyParams) => {
-        captured = params;
-        return true;
-      }),
+      renderDailyHistoryChartEcharts: renderDaily,
       renderHourlyPatternChartEcharts: vi.fn(() => true),
     }));
     const { setActiveDailyBudgetFromPayload } = await import('../src/ui/activeDailyBudget.ts');
@@ -954,23 +949,19 @@ describe('power page stats (buckets-only)', () => {
     const { refreshPowerData } = await import('../src/ui/uiRefreshTasks.ts');
     await refreshPowerData();
 
-    const params = captured as DailyParams | null;
-    expect(params?.points).toHaveLength(1);
-    expect(params?.budgetKWh).toBe(12);
+    const [, points, , , budgetKWh, leadingPartialDay] = renderDaily.mock.lastCall!;
+    expect(points).toHaveLength(1);
+    expect(budgetKWh).toBe(12);
     // Full-day bucket coverage on the oldest day → no partial-day flag.
-    expect(params?.leadingPartialDay).toBe(false);
+    expect(leadingPartialDay).toBe(false);
   });
 
   it('passes no budget context to the daily-history chart when the budget is disabled', async () => {
     const buckets = buildBuckets('2025-01-06T00:00:00.000Z', 24, 1.0);
     await installHomeyClient({ buckets });
-    type DailyParams = { points: unknown[]; budgetKWh?: number | null };
-    let captured: DailyParams | null = null;
+    const renderDaily = vi.fn<Charts['renderDailyHistoryChartEcharts']>(() => true);
     vi.doMock('../src/ui/usageStatsChartsEcharts.ts', () => ({
-      renderDailyHistoryChartEcharts: vi.fn((params: DailyParams) => {
-        captured = params;
-        return true;
-      }),
+      renderDailyHistoryChartEcharts: renderDaily,
       renderHourlyPatternChartEcharts: vi.fn(() => true),
     }));
     const { setActiveDailyBudgetFromPayload } = await import('../src/ui/activeDailyBudget.ts');
@@ -982,7 +973,7 @@ describe('power page stats (buckets-only)', () => {
     await refreshPowerData();
 
     // null suppresses the mark line and the readout's budget context line.
-    expect((captured as DailyParams | null)?.budgetKWh).toBeNull();
+    expect(renderDaily.mock.lastCall?.[4]).toBeNull();
   });
 
   it('re-renders the daily-history chart when the active budget value changes', async () => {
@@ -992,8 +983,7 @@ describe('power page stats (buckets-only)', () => {
     // listener repaints the chart from the cached stats (no stats refetch).
     const buckets = buildBuckets('2025-01-06T00:00:00.000Z', 24, 1.0);
     await installHomeyClient({ buckets });
-    type DailyParams = { budgetKWh?: number | null };
-    const renderDaily = vi.fn<(params: DailyParams) => boolean>(() => true);
+    const renderDaily = vi.fn<Charts['renderDailyHistoryChartEcharts']>(() => true);
     vi.doMock('../src/ui/usageStatsChartsEcharts.ts', () => ({
       renderDailyHistoryChartEcharts: renderDaily,
       renderHourlyPatternChartEcharts: vi.fn(() => true),
@@ -1006,12 +996,12 @@ describe('power page stats (buckets-only)', () => {
     setActiveDailyBudgetFromPayload(payloadWithBudget(12));
     const { refreshPowerData } = await import('../src/ui/uiRefreshTasks.ts');
     await refreshPowerData();
-    expect(renderDaily.mock.lastCall?.[0]?.budgetKWh).toBe(12);
+    expect(renderDaily.mock.lastCall?.[4]).toBe(12);
 
     renderDaily.mockClear();
     setActiveDailyBudgetFromPayload(payloadWithBudget(8));
     expect(renderDaily).toHaveBeenCalledTimes(1);
-    expect(renderDaily.mock.calls[0]?.[0]?.budgetKWh).toBe(8);
+    expect(renderDaily.mock.calls[0]?.[4]).toBe(8);
 
     // Same stored value again → no redundant repaint.
     renderDaily.mockClear();
@@ -1024,19 +1014,15 @@ describe('power page stats (buckets-only)', () => {
     // local — the producer resolves the partial-day flag for the readout.
     const buckets = buildBuckets('2025-01-06T10:00:00.000Z', 14, 1.0);
     await installHomeyClient({ buckets });
-    type DailyParams = { leadingPartialDay?: boolean };
-    let captured: DailyParams | null = null;
+    const renderDaily = vi.fn<Charts['renderDailyHistoryChartEcharts']>(() => true);
     vi.doMock('../src/ui/usageStatsChartsEcharts.ts', () => ({
-      renderDailyHistoryChartEcharts: vi.fn((params: DailyParams) => {
-        captured = params;
-        return true;
-      }),
+      renderDailyHistoryChartEcharts: renderDaily,
       renderHourlyPatternChartEcharts: vi.fn(() => true),
     }));
     const { refreshPowerData } = await import('../src/ui/uiRefreshTasks.ts');
     await refreshPowerData();
 
-    expect((captured as DailyParams | null)?.leadingPartialDay).toBe(true);
+    expect(renderDaily.mock.lastCall?.[5]).toBe(true);
   });
 
   it('renders consecutive zero-usage hours as valid data', async () => {
@@ -1399,32 +1385,24 @@ describe('isLeadingHistoryDayPartial', () => {
   it('flags the oldest day when its bucket coverage starts after local midnight', async () => {
     const { isLeadingHistoryDayPartial } = await import('../src/ui/powerStats.ts');
     const buckets = buildBuckets('2025-01-06T10:00:00.000Z', 38, 1);
-    expect(isLeadingHistoryDayPartial({
-      history, persistedDailyTotals: undefined, buckets, timeZone,
-    })).toBe(true);
+    expect(isLeadingHistoryDayPartial(history, undefined, buckets, timeZone)).toBe(true);
   });
 
   it('does not flag when coverage starts at the local day start', async () => {
     const { isLeadingHistoryDayPartial } = await import('../src/ui/powerStats.ts');
     const buckets = buildBuckets('2025-01-06T00:00:00.000Z', 48, 1);
-    expect(isLeadingHistoryDayPartial({
-      history, persistedDailyTotals: undefined, buckets, timeZone,
-    })).toBe(false);
+    expect(isLeadingHistoryDayPartial(history, undefined, buckets, timeZone)).toBe(false);
   });
 
   it('trusts a persisted full-day total over late bucket coverage', async () => {
     const { isLeadingHistoryDayPartial } = await import('../src/ui/powerStats.ts');
     const buckets = buildBuckets('2025-01-06T10:00:00.000Z', 38, 1);
-    expect(isLeadingHistoryDayPartial({
-      history, persistedDailyTotals: { '2025-01-06': 14 }, buckets, timeZone,
-    })).toBe(false);
+    expect(isLeadingHistoryDayPartial(history, { '2025-01-06': 14 }, buckets, timeZone)).toBe(false);
   });
 
   it('returns false for an empty history', async () => {
     const { isLeadingHistoryDayPartial } = await import('../src/ui/powerStats.ts');
-    expect(isLeadingHistoryDayPartial({
-      history: [], persistedDailyTotals: undefined, buckets: undefined, timeZone,
-    })).toBe(false);
+    expect(isLeadingHistoryDayPartial([], undefined, undefined, timeZone)).toBe(false);
   });
 });
 
@@ -1451,11 +1429,7 @@ describe('daily-history date labels in negative-offset zones', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);
 
-    const rendered = renderDailyHistoryChartEcharts({
-      container,
-      points: [{ date: '2025-01-06', kWh: 10 }],
-      timeZone: 'America/New_York',
-    });
+    const rendered = renderDailyHistoryChartEcharts(container, [{ date: '2025-01-06', kWh: 10 }], 'America/New_York');
 
     expect(rendered).toBe(true);
     const option = setOption.mock.calls[0]?.[0] as {

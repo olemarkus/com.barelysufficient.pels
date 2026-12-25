@@ -110,7 +110,7 @@ const ensurePlot = (container: HTMLElement, readoutHost: HTMLElement | null): EC
   plot = mountChart(container, resolvePlotSize);
   plotContainer = container;
   if (readoutHost) {
-    plotReadout = attachChartReadout({ chart: plot.chart, host: readoutHost });
+    plotReadout = attachChartReadout(plot.chart, readoutHost);
     plotReadoutHost = readoutHost;
   }
 

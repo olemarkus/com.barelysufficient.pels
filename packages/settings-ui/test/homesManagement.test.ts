@@ -311,9 +311,9 @@ describe('flattenZoneTreeForPicker', () => {
 
 describe('homesManagementCopy', () => {
   it('composes the list supporting line with fallbacks', () => {
-    expect(composeSubHomeSupportingLine({ meterName: 'Måler utleie', zoneName: 'Utleie', deviceCount: 3 }))
+    expect(composeSubHomeSupportingLine('Måler utleie', 'Utleie', 3))
       .toBe('Måler utleie · Utleie · 3 devices');
-    expect(composeSubHomeSupportingLine({ meterName: null, zoneName: null, deviceCount: 1 }))
+    expect(composeSubHomeSupportingLine(null, null, 1))
       .toBe('Meter not found · Zone not found · 1 device');
   });
 

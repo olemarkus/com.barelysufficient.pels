@@ -259,22 +259,14 @@ const renderHourlyPattern = (stats: PowerStatsSummary) => {
     hourlyPatternMeta.textContent = stats.hourlyPatternMeta;
   }
   if (!points.length || !stats.hasPatternData) {
-    renderHourlyPatternChartEcharts({
-      container: hourlyPattern,
-      points: [],
-      readoutHost: hourlyPatternReadout,
-    });
+    renderHourlyPatternChartEcharts(hourlyPattern, [], hourlyPatternReadout);
     const message = document.createElement('div');
     message.className = 'hourly-pattern__empty';
     message.textContent = 'Usage patterns will appear after collecting more data';
     hourlyPattern.appendChild(message);
     return;
   }
-  const rendered = renderHourlyPatternChartEcharts({
-    container: hourlyPattern,
-    points,
-    readoutHost: hourlyPatternReadout,
-  });
+  const rendered = renderHourlyPatternChartEcharts(hourlyPattern, points, hourlyPatternReadout);
   if (rendered) return;
   const message = document.createElement('div');
   message.className = 'hourly-pattern__empty';
@@ -286,30 +278,25 @@ const renderDailyHistory = (stats: PowerStatsSummary, timeZone: string) => {
   if (!dailyList || !dailyEmpty) return;
   const points = getDailyHistoryPoints(stats);
   if (!points.length) {
-    renderDailyHistoryChartEcharts({
-      container: dailyList,
-      points: [],
-      timeZone,
-      readoutHost: dailyHistoryReadout,
-    });
+    renderDailyHistoryChartEcharts(dailyList, [], timeZone, dailyHistoryReadout);
     dailyEmpty.textContent = 'No daily totals yet.';
     dailyEmpty.hidden = false;
     return;
   }
-  const rendered = renderDailyHistoryChartEcharts({
-    container: dailyList,
+  const rendered = renderDailyHistoryChartEcharts(
+    dailyList,
     points,
     timeZone,
+    dailyHistoryReadout,
     // Same active-budget payload the Budget hero renders — never the
     // budget-adjust draft, which clamps the stored value into the slider
     // range on read (see `activeDailyBudget.ts`). Main scope only: the daily
     // budget is a MAIN-home constraint (the service binds Main's tracker), so
     // overlaying it — and the readout's within/over-budget context — on a
     // meter area's history would claim the area is held to a budget it isn't.
-    budgetKWh: getHomeScope().selectedHomeId === MAIN_HOME_ID ? getActiveDailyBudgetKWh() : undefined,
-    leadingPartialDay: stats.dailyHistoryLeadingPartial,
-    readoutHost: dailyHistoryReadout,
-  });
+    getHomeScope().selectedHomeId === MAIN_HOME_ID ? getActiveDailyBudgetKWh() : undefined,
+    stats.dailyHistoryLeadingPartial,
+  );
   dailyEmpty.hidden = rendered;
   if (rendered) return;
   dailyEmpty.textContent = 'Daily history chart unavailable';
@@ -380,12 +367,12 @@ const computePowerStats = (
   const dailyHistory = buildDailyHistory(derivedDailyTotals, timeContext.todayKey);
   // Producer-resolved: consumers (chart + readout) get a flat flag instead of
   // re-deriving bucket coverage for the window's oldest day.
-  const dailyHistoryLeadingPartial = isLeadingHistoryDayPartial({
-    history: dailyHistory,
-    persistedDailyTotals: usageDailyTotals,
-    buckets: usageBuckets,
+  const dailyHistoryLeadingPartial = isLeadingHistoryDayPartial(
+    dailyHistory,
+    usageDailyTotals,
+    usageBuckets,
     timeZone,
-  });
+  );
 
   return {
     stats: {
@@ -424,11 +411,7 @@ export const getPowerUsageFromRead = (read: ServedUsagePowerRead): PowerUsageEnt
         && sampleCount >= MIN_RELIABLE_SAMPLES_PER_HOUR
         && Math.abs(kWh) <= ZERO_KWH_EPSILON;
       const isUnreliable = unreliablePeriods.some((p) => p.start < end && p.end > start) && !hasRepeatedSamples;
-      const split = resolveUsageSplit({
-        totalKWh: kWh,
-        rawControlled: tracker.controlledBuckets?.[iso],
-        rawUncontrolled: tracker.uncontrolledBuckets?.[iso],
-      });
+      const split = resolveUsageSplit(kWh, tracker.controlledBuckets?.[iso], tracker.uncontrolledBuckets?.[iso]);
       return {
         hour: date,
         kWh,
@@ -525,12 +508,12 @@ export const renderPowerStatsFromRead = async (
     // solar gates the devices reader owns.
     // The gate is handed IN because the section awaits its own prices read: a
     // check here would come back too late to stop it painting the card.
-    const { todaySelfUsedKWh } = await renderSolarUsageSection({
-      tracker: read.payload.tracker,
+    const { todaySelfUsedKWh } = await renderSolarUsageSection(
+      read.payload.tracker,
       timeZone,
-      hasManagedSolarDevice: read.payload.hasManagedSolarDevice === true,
+      read.payload.hasManagedSolarDevice === true,
       isCurrentRun,
-    });
+    );
     if (!isCurrentRun()) return;
     renderPowerSummary(stats, timeZone, todaySelfUsedKWh);
     renderPowerAverages(stats);
@@ -592,16 +575,7 @@ export const renderPowerUsage = (entries: PowerUsageEntry[]) => {
 
   const globalRange = resolvePowerWeekChartValueRange(entries, timeZone);
   if (powerEmpty) powerEmpty.hidden = true;
-  const rendered = renderPowerWeekChart({
-    container: powerList,
-    entries: filtered,
-    startMs: range.startMs,
-    endMs: range.endMs,
-    timeZone,
-    readoutHost: powerWeekReadout,
-    globalMinKWh: globalRange.minKWh,
-    globalMaxKWh: globalRange.maxKWh,
-  });
+  const rendered = renderPowerWeekChart(powerList, filtered, range, timeZone, powerWeekReadout, globalRange);
   if (!rendered) {
     powerList.replaceChildren();
     if (powerEmpty) {

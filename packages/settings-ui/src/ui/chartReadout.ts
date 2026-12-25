@@ -75,7 +75,7 @@ export type ChartReadoutState = {
   // column carries the border; line charts pass `[]` to skip the native
   // dispatch entirely (a line point has no visible select state — those
   // charts render their own marker via `onSelectionApplied`). Omitted: the
-  // attach-time `seriesIndex` scalar keeps the original single-series shape.
+  // first series alone.
   selectSeriesIndexes?: number[];
 };
 
@@ -115,18 +115,15 @@ const renderHost = (host: HTMLElement, content: ChartReadoutContent | null): voi
 // survives the realtime refresh cycle. A tap outside the plot grid (or on a
 // position that doesn't resolve to a column) restores the default selection,
 // so the row is never empty.
-export const attachChartReadout = (params: {
-  chart: EChartsType;
-  host: HTMLElement;
-  seriesIndex?: number;
+export const attachChartReadout = (
+  chart: EChartsType,
+  host: HTMLElement,
   // Invoked with the effective index after every selection apply (default
   // render, tap, and post-refresh re-apply). Charts whose native select
   // state is invisible (cumulative line charts) hang their own selection
   // marker off this hook so the visual mark stays in lockstep with the row.
-  onSelectionApplied?: (index: number) => void;
-}): ChartReadoutHandle => {
-  const { chart, host, onSelectionApplied } = params;
-  const seriesIndex = params.seriesIndex ?? 0;
+  onSelectionApplied?: (index: number) => void,
+): ChartReadoutHandle => {
   let state: ChartReadoutState | null = null;
   // Explicit user selection; null means "follow the default index".
   let selected: number | null = null;
@@ -143,10 +140,10 @@ export const attachChartReadout = (params: {
       : fallback;
     // Deterministic re-apply: clear the whole series selection first so
     // neither a `notMerge` wipe nor ECharts' own click-toggle can leave the
-    // visual mark out of sync with the readout row. The per-update override
-    // keeps the scalar attach-time shape when absent; an explicit empty list
-    // skips the native dispatch (marker-carrying line charts).
-    const selectTargets: number | number[] = state.selectSeriesIndexes ?? seriesIndex;
+    // visual mark out of sync with the readout row. Without a per-update
+    // override the first series is selected; an explicit empty list skips the
+    // native dispatch (marker-carrying line charts).
+    const selectTargets: number | number[] = state.selectSeriesIndexes ?? 0;
     if (!Array.isArray(selectTargets) || selectTargets.length > 0) {
       chart.dispatchAction({
         type: 'unselect',

@@ -196,18 +196,18 @@ const buildRow = (
  * resolver is the one home for this copy, so a log breadcrumb added later reads
  * the same labels instead of restating them. No runtime module reads them today.
  */
-export const buildActivePlanRevisionLog = (params: {
-  latest: DeferredObjectiveActivePlanRevisionV1 | null;
-  history: readonly DeferredObjectiveActivePlanRevisionV1[] | undefined;
-  timeZone: string;
-  kind: DeferredObjectiveSettingsKind;
-}): ActivePlanRevisionLogRow[] => {
-  if (!params.latest) return [];
+export const buildActivePlanRevisionLog = (
+  latest: DeferredObjectiveActivePlanRevisionV1 | null,
+  history: readonly DeferredObjectiveActivePlanRevisionV1[] | undefined,
+  timeZone: string,
+  kind: DeferredObjectiveSettingsKind,
+): ActivePlanRevisionLogRow[] => {
+  if (!latest) return [];
   const chain: DeferredObjectiveActivePlanRevisionV1[] = [
-    params.latest,
-    ...(params.history ?? []),
+    latest,
+    ...(history ?? []),
   ];
-  return chain.map((rev, i) => buildRow(rev, chain[i + 1] ?? null, params.timeZone, params.kind));
+  return chain.map((rev, i) => buildRow(rev, chain[i + 1] ?? null, timeZone, kind));
 };
 
 // Interpunct (U+00B7) separates the summary's reason / time / diff clauses
@@ -234,12 +234,11 @@ const formatSummaryText = (head: ActivePlanRevisionLogRow): string => {
  * shape. Returns `{ text: null, count: 0, shouldShowPanel: false }` for an
  * empty log so the view can early-return on the summary alone.
  */
-export const buildActivePlanRevisionLogSummary = (params: {
-  latest: DeferredObjectiveActivePlanRevisionV1 | null;
-  history: readonly DeferredObjectiveActivePlanRevisionV1[] | undefined;
-  rows: readonly ActivePlanRevisionLogRow[];
-}): ActivePlanRevisionLogSummary => {
-  const { latest, history, rows } = params;
+export const buildActivePlanRevisionLogSummary = (
+  latest: DeferredObjectiveActivePlanRevisionV1 | null,
+  history: readonly DeferredObjectiveActivePlanRevisionV1[] | undefined,
+  rows: readonly ActivePlanRevisionLogRow[],
+): ActivePlanRevisionLogSummary => {
   if (rows.length === 0 || latest === null) {
     return { text: null, count: 0, shouldShowPanel: false };
   }

@@ -198,12 +198,7 @@ describe('budget readout content (hourly mode)', () => {
   const costDisplay = { unit: 'kr', divisor: 100 };
 
   it('formats plan with the managed/background split, price, and actual', () => {
-    const bundle = buildBudgetHourlyReadoutBundle({
-      payload: buildDayPayload(),
-      view: 'today',
-      priceReliable: true,
-      costDisplay,
-    });
+    const bundle = buildBudgetHourlyReadoutBundle(buildDayPayload(), 'today', true, costDisplay);
     expect(bundle.readouts[1]).toEqual({
       when: '13:00–14:00',
       values: [
@@ -218,12 +213,7 @@ describe('budget readout content (hourly mode)', () => {
   });
 
   it('omits actual beyond the current bucket and price when unreliable', () => {
-    const bundle = buildBudgetHourlyReadoutBundle({
-      payload: buildDayPayload(),
-      view: 'today',
-      priceReliable: false,
-      costDisplay,
-    });
+    const bundle = buildBudgetHourlyReadoutBundle(buildDayPayload(), 'today', false, costDisplay);
     expect(bundle.readouts[2]).toEqual({
       when: '14:00–15:00',
       values: [
@@ -233,14 +223,14 @@ describe('budget readout content (hourly mode)', () => {
   });
 
   it('falls back to the single Budget line when the split is missing', () => {
-    const bundle = buildBudgetHourlyReadoutBundle({
-      payload: buildDayPayload({
+    const bundle = buildBudgetHourlyReadoutBundle(
+      buildDayPayload({
         buckets: { plannedControlledKWh: [], plannedUncontrolledKWh: [] },
       }),
-      view: 'tomorrow',
-      priceReliable: false,
+      'tomorrow',
+      false,
       costDisplay,
-    });
+    );
     expect(bundle.readouts[1]).toEqual({
       when: '13:00–14:00',
       values: [{ text: nb('Budget 0.92 kWh') }],
@@ -284,13 +274,7 @@ describe('buildProgressOption', () => {
   };
 
   it('marks the daily budget with an end-stop pill on the Budget pace curve', () => {
-    const option = buildProgressOption({
-      payload: buildDayPayload(),
-      view: 'today',
-      palette,
-      readouts: [],
-      costDisplay: COST_DISPLAY,
-    });
+    const option = buildProgressOption(buildDayPayload(), 'today', palette, [], COST_DISPLAY);
     const budgetSeries = (option.series as Array<Record<string, unknown>>)
       .find((series) => series.name === 'Budget');
     expect(budgetSeries).toBeDefined();
@@ -309,13 +293,7 @@ describe('buildProgressOption', () => {
   });
 
   it('gives the three series the stroke grammar the legend promises', () => {
-    const option = buildProgressOption({
-      payload: buildDayPayload(),
-      view: 'today',
-      palette,
-      readouts: [],
-      costDisplay: COST_DISPLAY,
-    });
+    const option = buildProgressOption(buildDayPayload(), 'today', palette, [], COST_DISPLAY);
     const series = option.series as Array<Record<string, unknown>>;
     const byName = (name: string) => series.find((entry) => entry.name === name);
     // Dashed slate budget reference, no area fill claiming data weight.
@@ -339,13 +317,7 @@ describe('buildProgressOption', () => {
   });
 
   it('omits the now dot off the today view', () => {
-    const option = buildProgressOption({
-      payload: buildDayPayload(),
-      view: 'yesterday',
-      palette,
-      readouts: [],
-      costDisplay: COST_DISPLAY,
-    });
+    const option = buildProgressOption(buildDayPayload(), 'yesterday', palette, [], COST_DISPLAY);
     const actualSeries = (option.series as Array<Record<string, unknown>>)
       .find((series) => series.name === 'Actual');
     expect(actualSeries).toBeDefined();
@@ -355,7 +327,7 @@ describe('buildProgressOption', () => {
   it('omits the budget end-stop when no positive daily budget is set', () => {
     const payload = buildDayPayload();
     payload.budget = { ...payload.budget, dailyBudgetKWh: 0 };
-    const option = buildProgressOption({ payload, view: 'today', palette, readouts: [], costDisplay: COST_DISPLAY });
+    const option = buildProgressOption(payload, 'today', palette, [], COST_DISPLAY);
     const budgetSeries = (option.series as Array<Record<string, unknown>>)
       .find((series) => series.name === 'Budget');
     expect(budgetSeries?.markPoint).toBeUndefined();
@@ -366,27 +338,20 @@ describe('buildProgressOption', () => {
     // A producer-sent pace that ends away from the configured budget must not
     // be labelled `Budget N kWh` — the annotation names the hero's number or
     // nothing.
-    const option = buildProgressOption({
-      payload: buildDayPayload({ buckets: { budgetPaceCumKWh: [2, 4, 6, 9] } }),
-      view: 'today',
+    const option = buildProgressOption(
+      buildDayPayload({ buckets: { budgetPaceCumKWh: [2, 4, 6, 9] } }),
+      'today',
       palette,
-      readouts: [],
-      costDisplay: COST_DISPLAY,
-    });
+      [],
+      COST_DISPLAY,
+    );
     const budgetSeries = (option.series as Array<Record<string, unknown>>)
       .find((series) => series.name === 'Budget');
     expect(budgetSeries?.markPoint).toBeUndefined();
   });
 
   it('labels the end-stop in the money unit and at the priced terminal when unit is money', () => {
-    const option = buildProgressOption({
-      payload: buildPricedDayPayload(),
-      view: 'today',
-      palette,
-      readouts: [],
-      unit: 'money',
-      costDisplay: COST_DISPLAY,
-    });
+    const option = buildProgressOption(buildPricedDayPayload(), 'today', palette, [], COST_DISPLAY, 'money');
     const budgetSeries = (option.series as Array<Record<string, unknown>>)
       .find((series) => series.name === 'Budget');
     const markPoint = budgetSeries?.markPoint as {
@@ -399,14 +364,14 @@ describe('buildProgressOption', () => {
   });
 
   it('strips a per-kWh rate suffix from the money end-stop label (kr/kWh ⇒ kr)', () => {
-    const option = buildProgressOption({
-      payload: buildPricedDayPayload(),
-      view: 'today',
+    const option = buildProgressOption(
+      buildPricedDayPayload(),
+      'today',
       palette,
-      readouts: [],
-      unit: 'money',
-      costDisplay: { unit: 'kr/kWh', divisor: 100 },
-    });
+      [],
+      { unit: 'kr/kWh', divisor: 100 },
+      'money',
+    );
     const budgetSeries = (option.series as Array<Record<string, unknown>>)
       .find((series) => series.name === 'Budget');
     const markPoint = budgetSeries?.markPoint as { label?: { formatter?: string } } | undefined;
@@ -416,21 +381,11 @@ describe('buildProgressOption', () => {
 
 describe('Budget redesign chart helpers', () => {
   it('includes the current-hour remainder in the today projection', () => {
-    expect(buildProjectionCumulative({
-      planned: [1, 1, 1],
-      actualCumulative: [0.4, null, null],
-      actualUpToIndex: 0,
-      view: 'today',
-    })).toEqual([1, 2, 3]);
+    expect(buildProjectionCumulative([1, 1, 1], [0.4, null, null], 0, 'today')).toEqual([1, 2, 3]);
   });
 
   it('does not subtract over-plan current-hour usage from the projection', () => {
-    expect(buildProjectionCumulative({
-      planned: [1, 1, 1],
-      actualCumulative: [1.2, null, null],
-      actualUpToIndex: 0,
-      view: 'today',
-    })).toEqual([1.2, 2.2, 3.2]);
+    expect(buildProjectionCumulative([1, 1, 1], [1.2, null, null], 0, 'today')).toEqual([1.2, 2.2, 3.2]);
   });
 });
 

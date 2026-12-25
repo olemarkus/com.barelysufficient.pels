@@ -89,13 +89,9 @@ export const writeShedBehaviors = async (params: ShedBehaviorWriteParams) => (
   }))
 );
 
-const updateShedActionOptions = (params: {
-  canConfigure: boolean;
-  forceTemperatureOnly: boolean;
-  forceStepOnly: boolean;
-  supportsTemperature: boolean;
-  supportsStep: boolean;
-}): void => {
+type ShedControlCapabilities = ReturnType<typeof resolveShedControlCapabilities>;
+
+const updateShedActionOptions = (shedControls: ShedControlCapabilities): void => {
   if (!deviceDetailShedAction) return;
 
   const turnOffOption = deviceDetailShedAction.querySelector<HTMLElement & { disabled: boolean }>(
@@ -109,19 +105,20 @@ const updateShedActionOptions = (params: {
   );
 
   if (turnOffOption) {
-    turnOffOption.disabled = !params.canConfigure || params.forceTemperatureOnly || params.forceStepOnly;
-    turnOffOption.hidden = params.forceTemperatureOnly || params.forceStepOnly;
+    const turnOffExcluded = shedControls.forceTemperatureOnly || shedControls.forceStepOnly;
+    turnOffOption.disabled = !shedControls.canConfigure || turnOffExcluded;
+    turnOffOption.hidden = turnOffExcluded;
   }
   if (setTempOption) {
-    setTempOption.disabled = !params.canConfigure;
-    setTempOption.hidden = !params.supportsTemperature;
+    setTempOption.disabled = !shedControls.canConfigure;
+    setTempOption.hidden = !shedControls.supportsTemperature;
   }
   if (setStepOption) {
-    setStepOption.disabled = !params.canConfigure || !params.supportsStep;
-    setStepOption.hidden = !params.supportsStep;
+    setStepOption.disabled = !shedControls.canConfigure || !shedControls.supportsStep;
+    setStepOption.hidden = !shedControls.supportsStep;
   }
 
-  deviceDetailShedAction.disabled = !params.canConfigure || params.forceTemperatureOnly;
+  deviceDetailShedAction.disabled = !shedControls.canConfigure || shedControls.forceTemperatureOnly;
 };
 
 const isShedActionOptionVisible = (action: ShedAction): boolean => {
@@ -142,24 +139,19 @@ const isShedActionOptionVisible = (action: ShedAction): boolean => {
  * a stepped device with on/off can carry a saved `set_temperature` from before
  * "Disable temperature control" was switched on.
  */
-const resolveShedActionValue = (params: {
-  canConfigure: boolean;
-  forceTurnOffOnly: boolean;
-  forceTemperatureOnly: boolean;
-  forceStepOnly: boolean;
-  supportsTemperature: boolean;
-  supportsStep: boolean;
-  configuredAction: ShedAction;
-}): ShedAction => {
-  if (!params.canConfigure) return 'turn_off';
-  if (params.forceTurnOffOnly) return 'turn_off';
-  if (params.forceTemperatureOnly) return 'set_temperature';
-  if (params.forceStepOnly) return 'set_step';
-  if (params.configuredAction === 'set_step') return params.supportsStep ? 'set_step' : 'turn_off';
-  if (params.configuredAction === 'set_temperature') {
-    return params.supportsTemperature ? 'set_temperature' : 'turn_off';
+const resolveShedActionValue = (
+  shedControls: ShedControlCapabilities,
+  configuredAction: ShedAction,
+): ShedAction => {
+  if (!shedControls.canConfigure) return 'turn_off';
+  if (shedControls.forceTurnOffOnly) return 'turn_off';
+  if (shedControls.forceTemperatureOnly) return 'set_temperature';
+  if (shedControls.forceStepOnly) return 'set_step';
+  if (configuredAction === 'set_step') return shedControls.supportsStep ? 'set_step' : 'turn_off';
+  if (configuredAction === 'set_temperature') {
+    return shedControls.supportsTemperature ? 'set_temperature' : 'turn_off';
   }
-  return params.configuredAction;
+  return configuredAction;
 };
 
 const getShedDefaultTemp = (device: SettingsUiDeviceDetailItem | null): number => {
@@ -185,7 +177,7 @@ const getShedDefaultTemp = (device: SettingsUiDeviceDetailItem | null): number =
  * minimum target).
  */
 const resolveShedTemperatureValue = (
-  shedControls: ReturnType<typeof resolveShedControlCapabilities>,
+  shedControls: ShedControlCapabilities,
   saved: ConfiguredShedBehavior,
   defaultC: number,
 ): string => {
@@ -338,12 +330,11 @@ const resolveChargerShedStatement = (device: SettingsUiDeviceDetailItem, stepOnl
   return 'When limiting this charger, PELS pauses charging and resumes it when power allows.';
 };
 
-const resolveShedStatement = (params: {
-  device: SettingsUiDeviceDetailItem;
-  deviceId: string;
-  shedControls: ReturnType<typeof resolveShedControlCapabilities>;
-}): string | null => {
-  const { device, deviceId, shedControls } = params;
+const resolveShedStatement = (
+  device: SettingsUiDeviceDetailItem,
+  deviceId: string,
+  shedControls: ShedControlCapabilities,
+): string | null => {
   const noun = resolveDeviceDetailKind(device) === 'ev_charger' ? 'charger' : 'device';
 
   if (!supportsPowerLimiting(device)) {
@@ -408,32 +399,18 @@ export const setDeviceDetailShedBehavior = (
   if (shedField) shedField.hidden = lastResort;
   if (!lastResort) {
     // A device that is no longer there is one PELS does not limit.
-    renderShedStatement(device === null ? 'PELS does not limit this device.' : resolveShedStatement({
+    renderShedStatement(device === null ? 'PELS does not limit this device.' : resolveShedStatement(
       device,
       deviceId,
       shedControls,
-    }));
+    ));
     if (deviceDetailShedHint) deviceDetailShedHint.textContent = resolveShedHint(device);
   }
 
-  updateShedActionOptions({
-    canConfigure: shedControls.canConfigure,
-    forceTemperatureOnly: shedControls.forceTemperatureOnly,
-    forceStepOnly: shedControls.forceStepOnly,
-    supportsTemperature: shedControls.supportsTemperature,
-    supportsStep: shedControls.supportsStep,
-  });
+  updateShedActionOptions(shedControls);
 
   if (deviceDetailShedAction) {
-    deviceDetailShedAction.value = resolveShedActionValue({
-      canConfigure: shedControls.canConfigure,
-      forceTurnOffOnly: shedControls.forceTurnOffOnly,
-      forceTemperatureOnly: shedControls.forceTemperatureOnly,
-      forceStepOnly: shedControls.forceStepOnly,
-      supportsTemperature: shedControls.supportsTemperature,
-      supportsStep: shedControls.supportsStep,
-      configuredAction: saved.action,
-    });
+    deviceDetailShedAction.value = resolveShedActionValue(shedControls, saved.action);
     deviceDetailShedAction.dispatchEvent(new Event('pels:segmented-refresh'));
   }
 

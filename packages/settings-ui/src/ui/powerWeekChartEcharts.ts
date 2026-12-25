@@ -129,7 +129,7 @@ const ensurePlot = (container: HTMLElement, readoutHost: HTMLElement | null): EC
   plot = mountChart(container, resolveHeatmapSize);
   plotContainer = container;
   if (readoutHost) {
-    plotReadout = attachChartReadout({ chart: plot.chart, host: readoutHost });
+    plotReadout = attachChartReadout(plot.chart, readoutHost);
     plotReadoutHost = readoutHost;
   }
 
@@ -264,13 +264,13 @@ const buildHeatmapDataFixed = (
 // sums more than one physical hour, so a separate "N measured hours" line is
 // redundant and exposes internal vocabulary (`bucket`).
 const buildCellReadouts = (cells: HeatCell[], dayLabels: string[]): ChartReadoutContent[] => (
-  cells.map((cell) => buildPowerWeekReadout({
-    dayLabel: dayLabels[cell.value[0]] ?? '',
-    hour: cell.value[1],
-    kWh: cell.value[2],
-    aggregated: cell.bucketCount > 1,
-    unreliable: cell.unreliable,
-  }))
+  cells.map((cell) => buildPowerWeekReadout(
+    dayLabels[cell.value[0]] ?? '',
+    cell.value[1],
+    cell.value[2],
+    cell.bucketCount > 1,
+    cell.unreliable,
+  ))
 );
 
 const buildTooltipFormatter = (readouts: ChartReadoutContent[], warnColor: string) => (
@@ -282,25 +282,15 @@ const buildTooltipFormatter = (readouts: ChartReadoutContent[], warnColor: strin
   }
 );
 
-const buildOption = (params: {
-  palette: HeatmapPalette;
-  data: HeatCell[];
-  readouts: ChartReadoutContent[];
-  dayLabels: string[];
-  container: HTMLElement;
-  globalMinKWh: number;
-  globalMaxKWh: number;
-}): EChartsOption => {
-  const {
-    palette,
-    data,
-    readouts,
-    dayLabels,
-    container,
-    globalMinKWh,
-    globalMaxKWh,
-  } = params;
-
+const buildOption = (
+  container: HTMLElement,
+  data: HeatCell[],
+  readouts: ChartReadoutContent[],
+  dayLabels: string[],
+  palette: HeatmapPalette,
+  globalMinKWh: number,
+  globalMaxKWh: number,
+): EChartsOption => {
   const cellRadius = resolveCellRadius(container);
   const hourLabels = buildHourLabels();
 
@@ -389,31 +379,19 @@ const buildOption = (params: {
   };
 };
 
-export const renderPowerWeekChart = (params: {
-  container: HTMLElement;
-  entries: PowerUsageEntry[];
-  startMs: number;
-  endMs: number;
-  timeZone: string;
-  readoutHost?: HTMLElement | null;
-  globalMinKWh?: number;
-  globalMaxKWh?: number;
-}): boolean => {
-  const {
-    container,
-    entries,
-    startMs,
-    endMs,
-    timeZone,
-    readoutHost = null,
-    globalMinKWh,
-    globalMaxKWh,
-  } = params;
+export const renderPowerWeekChart = (
+  container: HTMLElement,
+  entries: PowerUsageEntry[],
+  week: { startMs: number; endMs: number },
+  timeZone: string,
+  readoutHost: HTMLElement | null = null,
+  globalRange?: { minKWh: number; maxKWh: number },
+): boolean => {
   try {
-    const dateKeys = buildDateKeysForRange(startMs, endMs, timeZone);
+    const dateKeys = buildDateKeysForRange(week.startMs, week.endMs, timeZone);
     const localRange = resolvePowerWeekChartValueRange(entries, timeZone, dateKeys);
-    const resolvedGlobalMinKWh = Math.min(localRange.minKWh, globalMinKWh ?? localRange.minKWh);
-    const resolvedGlobalMaxKWh = Math.max(localRange.maxKWh, globalMaxKWh ?? localRange.maxKWh);
+    const resolvedGlobalMinKWh = Math.min(localRange.minKWh, globalRange?.minKWh ?? localRange.minKWh);
+    const resolvedGlobalMaxKWh = Math.max(localRange.maxKWh, globalRange?.maxKWh ?? localRange.maxKWh);
     const chart = ensurePlot(container, readoutHost);
     const palette = resolvePalette(container);
     const dayLabels = buildDayLabels(dateKeys, timeZone);
@@ -421,10 +399,7 @@ export const renderPowerWeekChart = (params: {
     const readouts = buildCellReadouts(data, dayLabels);
     chart.resize(resolveHeatmapSize(container));
     chart.setOption(
-      buildOption({
-        palette, data, readouts, dayLabels, container,
-        globalMinKWh: resolvedGlobalMinKWh, globalMaxKWh: resolvedGlobalMaxKWh,
-      }),
+      buildOption(container, data, readouts, dayLabels, palette, resolvedGlobalMinKWh, resolvedGlobalMaxKWh),
       { notMerge: true },
     );
     if (plotReadout && plotReadoutHost) {

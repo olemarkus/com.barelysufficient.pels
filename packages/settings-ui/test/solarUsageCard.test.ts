@@ -22,16 +22,18 @@ const pricesBoth = [
   { startsAt: iso(H0 - 24 * HOUR_MS), total: 100, exportPrice: 40 },
 ];
 
-const resolveProps = (overrides: Partial<Parameters<typeof resolveSolarUsageCardProps>[0]> = {}) => (
-  resolveSolarUsageCardProps({
-    tracker: solarTracker,
-    combined: pricesBoth,
-    exportPriced: true,
-    timeZone: OSLO,
-    todayKey: TODAY_KEY,
-    hasManagedSolarDevice: true,
-    ...overrides,
-  })
+const resolveProps = ({
+  tracker = solarTracker,
+  combined = pricesBoth,
+  exportPriced = true,
+  hasManagedSolarDevice = true,
+}: {
+  tracker?: Parameters<typeof resolveSolarUsageCardProps>[0];
+  combined?: unknown;
+  exportPriced?: boolean | null;
+  hasManagedSolarDevice?: boolean;
+} = {}) => (
+  resolveSolarUsageCardProps(tracker, { combined, exportPriced }, OSLO, TODAY_KEY, hasManagedSolarDevice)
 );
 
 const renderToContainer = (props: ReturnType<typeof resolveProps>) => {

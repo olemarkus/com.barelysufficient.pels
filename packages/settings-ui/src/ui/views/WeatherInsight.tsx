@@ -144,14 +144,13 @@ const TomorrowCard = ({ readout, onShowDetails, onAdjustBudget }: {
     : (readout.driftSuspected ? WEATHER_REASON_DRIFT_WIDER : null);
   const residualHeadroom = fit ? resolveResidualHeadroom(fit) : null;
   const rawVerdict = prediction && fit && residualHeadroom
-    ? resolveTomorrowVerdict({
-      currentDailyBudgetKwh: suggestion?.currentDailyBudgetKwh ?? null,
-      predictionKwh: prediction.kwh,
-      residualQ50: fit.residualQ50,
-      residualQ80: residualHeadroom.q80,
-      residualQ90: residualHeadroom.q90,
-      coldEveningSuspected: suggestion?.coldEveningSuspected,
-    })
+    ? resolveTomorrowVerdict(
+      suggestion?.currentDailyBudgetKwh ?? null,
+      prediction.kwh,
+      fit.residualQ50,
+      residualHeadroom,
+      suggestion?.coldEveningSuspected,
+    )
     : null;
   // A limit-capped day is never an "ok" landing; an ok-tone verdict would
   // contradict the over-cap banner, so suppress it (the banner is the message).

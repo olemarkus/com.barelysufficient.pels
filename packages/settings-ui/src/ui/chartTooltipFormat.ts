@@ -139,13 +139,12 @@ export const buildHourlyPatternReadout = (
 // `dailyBudgetHeroStrings.ts`). `partialDay` marks the window-clipped oldest
 // day of the 14-day history so a low bar reads as incomplete, not as a
 // genuinely thrifty day.
-export const buildDailyHistoryReadout = (params: {
-  dateLabel: string;
-  kWh: number;
-  budgetKWh: number | null;
-  partialDay?: boolean;
-}): ChartReadoutContent => {
-  const { dateLabel, kWh, budgetKWh, partialDay = false } = params;
+export const buildDailyHistoryReadout = (
+  dateLabel: string,
+  kWh: number,
+  budgetKWh: number | null,
+  partialDay = false,
+): ChartReadoutContent => {
   const values: ChartReadoutValue[] = [
     { text: nonBreaking(`${kWh.toFixed(1)} kWh${partialDay ? ' (partial day)' : ''}`) },
   ];
@@ -165,21 +164,21 @@ export const buildDailyHistoryReadout = (params: {
 // (the hero/budget vocabulary), unlike the two-decimal per-hour buckets.
 // The bundle passes `midnight` as the end-of-day column's `endLabel`
 // (`By midnight` — see `notes/ui-terminology.md`).
-export const buildBudgetProgressReadout = (params: {
-  endLabel: string;
-  budgetKWh: number;
-  actualKWh: number | null;
-  projectionKWh: number | null;
-}): ChartReadoutContent => {
-  const segments = [nonBreaking(`Budget ${params.budgetKWh.toFixed(1)} kWh`)];
-  if (params.actualKWh !== null && Number.isFinite(params.actualKWh)) {
-    segments.push(nonBreaking(`Actual ${params.actualKWh.toFixed(1)} kWh`));
+export const buildBudgetProgressReadout = (
+  endLabel: string,
+  budgetKWh: number,
+  actualKWh: number | null,
+  projectionKWh: number | null,
+): ChartReadoutContent => {
+  const segments = [nonBreaking(`Budget ${budgetKWh.toFixed(1)} kWh`)];
+  if (actualKWh !== null && Number.isFinite(actualKWh)) {
+    segments.push(nonBreaking(`Actual ${actualKWh.toFixed(1)} kWh`));
   }
   const values: ChartReadoutValue[] = [{ text: segments.join(SEPARATOR) }];
-  if (params.projectionKWh !== null && Number.isFinite(params.projectionKWh)) {
-    values.push({ text: nonBreaking(`Projection ${params.projectionKWh.toFixed(1)} kWh`) });
+  if (projectionKWh !== null && Number.isFinite(projectionKWh)) {
+    values.push({ text: nonBreaking(`Projection ${projectionKWh.toFixed(1)} kWh`) });
   }
-  return { when: `By ${params.endLabel}`, values };
+  return { when: `By ${endLabel}`, values };
 };
 
 // Budget progress chart, money (kr) view of the kWh⇄kr toggle: `By 14:00` /
@@ -188,25 +187,25 @@ export const buildBudgetProgressReadout = (params: {
 // consumer applies the shared `CostDisplay` divisor once when building the
 // cumulative series — so this only appends `unit`. Two-decimal precision
 // matches the hero's `formatCost`, the day's other money figure.
-export const buildBudgetMoneyProgressReadout = (params: {
-  endLabel: string;
-  budgetCost: number;
-  actualCost: number | null;
-  projectionCost: number | null;
-  unit: string;
-}): ChartReadoutContent => {
-  const unit = params.unit.trim();
-  const suffix = unit ? ` ${unit}` : '';
+export const buildBudgetMoneyProgressReadout = (
+  endLabel: string,
+  budgetCost: number,
+  actualCost: number | null,
+  projectionCost: number | null,
+  unit: string,
+): ChartReadoutContent => {
+  const trimmedUnit = unit.trim();
+  const suffix = trimmedUnit ? ` ${trimmedUnit}` : '';
   const fmt = (value: number): string => `${value.toFixed(2)}${suffix}`;
-  const segments = [nonBreaking(`Budget ${fmt(params.budgetCost)}`)];
-  if (params.actualCost !== null && Number.isFinite(params.actualCost)) {
-    segments.push(nonBreaking(`Actual ${fmt(params.actualCost)}`));
+  const segments = [nonBreaking(`Budget ${fmt(budgetCost)}`)];
+  if (actualCost !== null && Number.isFinite(actualCost)) {
+    segments.push(nonBreaking(`Actual ${fmt(actualCost)}`));
   }
   const values: ChartReadoutValue[] = [{ text: segments.join(SEPARATOR) }];
-  if (params.projectionCost !== null && Number.isFinite(params.projectionCost)) {
-    values.push({ text: nonBreaking(`Projection ${fmt(params.projectionCost)}`) });
+  if (projectionCost !== null && Number.isFinite(projectionCost)) {
+    values.push({ text: nonBreaking(`Projection ${fmt(projectionCost)}`) });
   }
-  return { when: `By ${params.endLabel}`, values };
+  return { when: `By ${endLabel}`, values };
 };
 
 // Budget hourly-plan chart: `13:00–14:00` / `Budget 0.92 kWh (Managed 0.51 ·
@@ -214,33 +213,41 @@ export const buildBudgetMoneyProgressReadout = (params: {
 // `resolvePriceUnitLabel`) and `Actual 0.71 kWh` when present. The split
 // halves inside the parenthetical drop their unit — the leading Budget figure
 // already names kWh for the whole line.
-export const buildBudgetHourlyReadout = (params: {
-  hourRange: string;
-  budgetKWh: number;
-  managedKWh: number | null;
-  backgroundKWh: number | null;
-  price: { value: number; unitLabel: string | null } | null;
-  actualKWh: number | null;
-}): ChartReadoutContent => {
-  const budget = nonBreaking(`Budget ${params.budgetKWh.toFixed(2)} kWh`);
-  const split = params.managedKWh !== null && params.backgroundKWh !== null
+export const buildBudgetHourlyReadout = (
+  hourRange: string,
+  budgetKWh: number,
+  managedKWh: number | null,
+  backgroundKWh: number | null,
+  price: { value: number; unitLabel: string | null } | null,
+  actualKWh: number | null,
+): ChartReadoutContent => {
+  const budget = nonBreaking(`Budget ${budgetKWh.toFixed(2)} kWh`);
+  const split = managedKWh !== null && backgroundKWh !== null
     ? [
-      nonBreaking(`(Managed ${params.managedKWh.toFixed(2)}`),
-      nonBreaking(`Background ${params.backgroundKWh.toFixed(2)})`),
+      nonBreaking(`(Managed ${managedKWh.toFixed(2)}`),
+      nonBreaking(`Background ${backgroundKWh.toFixed(2)})`),
     ].join(SEPARATOR)
     : null;
   const budgetLine = split === null ? budget : `${budget} ${split}`;
   const values: ChartReadoutValue[] = [{ text: budgetLine }];
-  if (params.price !== null && Number.isFinite(params.price.value)) {
-    const priceText = params.price.unitLabel
-      ? `Price ${params.price.value.toFixed(2)} ${params.price.unitLabel}`
-      : `Price ${params.price.value.toFixed(2)}`;
+  if (price !== null && Number.isFinite(price.value)) {
+    const priceText = price.unitLabel
+      ? `Price ${price.value.toFixed(2)} ${price.unitLabel}`
+      : `Price ${price.value.toFixed(2)}`;
     values.push({ text: nonBreaking(priceText) });
   }
-  if (params.actualKWh !== null && Number.isFinite(params.actualKWh)) {
-    values.push({ text: nonBreaking(`Actual ${params.actualKWh.toFixed(2)} kWh`) });
+  if (actualKWh !== null && Number.isFinite(actualKWh)) {
+    values.push({ text: nonBreaking(`Actual ${actualKWh.toFixed(2)} kWh`) });
   }
-  return { when: params.hourRange, values };
+  return { when: hourRange, values };
+};
+
+// One hour's measured energy and its managed/background split.
+export type UsageDayHour = {
+  measuredKWh: number;
+  controlledKWh: number | null;
+  uncontrolledKWh: number | null;
+  unreliable: boolean;
 };
 
 // Usage-day chart: `13:00–14:00` / `Measured 1.31 kWh`, plus the
@@ -254,34 +261,32 @@ export const buildBudgetHourlyReadout = (params: {
 // is never unexplained subtraction homework. Same `splitCoversMeasured`
 // epsilon as the chart's fully-attributed branch, so the readout and the ink
 // can never disagree about the same hour.
-export const buildUsageDayReadout = (params: {
-  hourRange: string;
-  measuredKWh: number;
-  managedKWh: number | null;
-  backgroundKWh: number | null;
-  unreliable: boolean;
-  inProgress?: boolean;
-}): ChartReadoutContent => {
-  const suffix = params.inProgress ? ' so far' : '';
+export const buildUsageDayReadout = (
+  hourRange: string,
+  hour: UsageDayHour,
+  inProgress = false,
+): ChartReadoutContent => {
+  const { measuredKWh, controlledKWh, uncontrolledKWh, unreliable } = hour;
+  const suffix = inProgress ? ' so far' : '';
   const values: ChartReadoutValue[] = [
-    { text: nonBreaking(`Measured ${params.measuredKWh.toFixed(2)} kWh${suffix}`) },
+    { text: nonBreaking(`Measured ${measuredKWh.toFixed(2)} kWh${suffix}`) },
   ];
-  if (params.managedKWh !== null && params.backgroundKWh !== null) {
-    const splitSum = params.managedKWh + params.backgroundKWh;
-    const exceedsMeasured = splitExceedsMeasured(splitSum, params.measuredKWh);
+  if (controlledKWh !== null && uncontrolledKWh !== null) {
+    const splitSum = controlledKWh + uncontrolledKWh;
+    const exceedsMeasured = splitExceedsMeasured(splitSum, measuredKWh);
     const managed = exceedsMeasured
-      ? `${nonBreaking(BUDGET_SPLIT_BEFORE_SOLAR_PREFIX)} ${nonBreaking(`Managed ${params.managedKWh.toFixed(2)} kWh`)}`
-      : nonBreaking(`Managed ${params.managedKWh.toFixed(2)} kWh`);
-    const background = nonBreaking(`Background ${params.backgroundKWh.toFixed(2)} kWh`);
+      ? `${nonBreaking(BUDGET_SPLIT_BEFORE_SOLAR_PREFIX)} ${nonBreaking(`Managed ${controlledKWh.toFixed(2)} kWh`)}`
+      : nonBreaking(`Managed ${controlledKWh.toFixed(2)} kWh`);
+    const background = nonBreaking(`Background ${uncontrolledKWh.toFixed(2)} kWh`);
     const segments = [managed, background];
-    if (!exceedsMeasured && !splitCoversMeasured(splitSum, params.measuredKWh)) {
-      const remainder = params.measuredKWh - splitSum;
+    if (!exceedsMeasured && !splitCoversMeasured(splitSum, measuredKWh)) {
+      const remainder = measuredKWh - splitSum;
       segments.push(nonBreaking(`${SPLIT_OTHER_LABEL} ${remainder.toFixed(2)} kWh`));
     }
     values.push({ text: segments.join(SEPARATOR) });
   }
-  if (params.unreliable) values.push({ text: UNRELIABLE_HOUR_WARNING, tone: 'warn' });
-  return { when: params.hourRange, values };
+  if (unreliable) values.push({ text: UNRELIABLE_HOUR_WARNING, tone: 'warn' });
+  return { when: hourRange, values };
 };
 
 // Power-week heatmap: `Wed, Jun 4 · 13:00–14:00` / `2.40 kWh total`. The
@@ -289,19 +294,19 @@ export const buildUsageDayReadout = (params: {
 // fall-back collapses two physical hours into one wall-clock cell — see
 // `formatPowerUsageHourlyTotal`); single-bucket cells stay terse (`1.24 kWh`).
 // Unreliable cells get the same consequence line as the usage-day readout.
-export const buildPowerWeekReadout = (params: {
-  dayLabel: string;
-  hour: number;
-  kWh: number;
-  aggregated: boolean;
-  unreliable: boolean;
-}): ChartReadoutContent => {
+export const buildPowerWeekReadout = (
+  dayLabel: string,
+  hour: number,
+  kWh: number,
+  aggregated: boolean,
+  unreliable: boolean,
+): ChartReadoutContent => {
   const values: ChartReadoutValue[] = [
-    { text: nonBreaking(formatPowerUsageHourlyTotal(params.kWh, { aggregated: params.aggregated })) },
+    { text: nonBreaking(formatPowerUsageHourlyTotal(kWh, { aggregated })) },
   ];
-  if (params.unreliable) values.push({ text: UNRELIABLE_HOUR_WARNING, tone: 'warn' });
+  if (unreliable) values.push({ text: UNRELIABLE_HOUR_WARNING, tone: 'warn' });
   return {
-    when: `${params.dayLabel} · ${padHour(params.hour)}:00–${padHour((params.hour + 1) % 24)}:00`,
+    when: `${dayLabel} · ${padHour(hour)}:00–${padHour((hour + 1) % 24)}:00`,
     values,
   };
 };

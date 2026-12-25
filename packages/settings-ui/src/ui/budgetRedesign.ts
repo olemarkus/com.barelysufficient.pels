@@ -244,25 +244,25 @@ const buildProps = (): BudgetOverviewProps => {
   return {
     localView: effectiveLocalView,
     view,
-    hero: resolveHeroData({
+    hero: resolveHeroData(
       viewPayload,
       view,
       costDisplay,
       status,
       budgetEnabled,
-      exportPriceNowLine: resolveExportPriceNowLine(latestRenderState.priceRows, Date.now(), costDisplay),
-    }),
-    chart: resolveChartData({
-      viewPayload: planPayload,
+      resolveExportPriceNowLine(latestRenderState.priceRows, Date.now(), costDisplay),
+    ),
+    chart: resolveChartData(
+      planPayload,
       view,
-      mode: currentChartMode,
+      currentChartMode,
       status,
       costDisplay,
-      requestedUnit: currentChartUnit,
+      currentChartUnit,
       // The hourly price curve follows the planning price (`budgetPrice ??
       // total`) for a prosumer; the rows carry the per-hour `budgetPrice`.
-      priceRows: latestRenderState.priceRows,
-    }),
+      latestRenderState.priceRows,
+    ),
     confidence: resolveConfidenceData(planPayload, view, status),
     adjust,
     allocationWarning: view === 'today' ? resolveAllocationWarning(planPayload) : null,

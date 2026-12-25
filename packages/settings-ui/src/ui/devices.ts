@@ -43,6 +43,7 @@ import {
   getCapacityTitle,
   getRowDisabledReasons,
   type DeviceControlAvailabilityState,
+  type RowDisabledState,
   type RowSwitchTitles,
 } from './deviceControlAvailability.ts';
 import {
@@ -241,7 +242,7 @@ const buildRedesignRowSwitches = (
   device: SettingsUiDeviceListItem,
   manageability: ReturnType<typeof resolveDeviceManageability>,
   titles: RowSwitchTitles,
-  disabled: { managed: boolean; limit: boolean; price: boolean },
+  disabled: RowDisabledState,
 ): HTMLElement[] => {
   const managedToggle = createIconToggle({
     iconTemplateId: 'pels-icon-managed',
@@ -298,7 +299,7 @@ const buildRedesignDeviceRow = (device: SettingsUiDeviceListItem): HTMLElement =
   };
 
   const nameCell = buildRedesignNameCell(device, setup.offersHomeyEnergy);
-  const reasons = getRowDisabledReasons({ isLoadingComplete, manageability, disabled });
+  const reasons = getRowDisabledReasons(isLoadingComplete, manageability, disabled);
   const visibleReasons = { ...reasons,
     managed: setup.managedHint ?? reasons.managed,
     limit: setup.showLimitReason ? reasons.limit : null,

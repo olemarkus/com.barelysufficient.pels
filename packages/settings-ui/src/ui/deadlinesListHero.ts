@@ -298,26 +298,22 @@ const buildPausedSubline = (card: DeadlinesListHeroCard, formatTime: (ms: number
 // buckets present → split-clause headline; exactly one bucket → the pure
 // single-bucket form for that bucket. Caller has already ruled out the
 // at-risk branch and the empty-input case, so at least one count is non-zero.
-const buildNonAtRiskHeadline = (counts: {
-  onTrack: number;
-  pending: number;
-  satisfied: number;
-}): string => {
-  const populatedBuckets = [counts.onTrack, counts.pending, counts.satisfied].filter((n) => n > 0).length;
+const buildNonAtRiskHeadline = (onTrack: number, pending: number, satisfied: number): string => {
+  const populatedBuckets = [onTrack, pending, satisfied].filter((n) => n > 0).length;
   if (populatedBuckets > 1) {
     // Split-clause assembly: emit a clause for each non-zero bucket in
     // fixed priority order (on-track → pending → satisfied). Stable order
     // means a 1-on-track-plus-2-pending hero reads `1 on track, 2 planning.`
     // and never `2 planning, 1 on track.`.
     const clauses: string[] = [];
-    if (counts.onTrack > 0) clauses.push(`${counts.onTrack} ${CLAUSE_LABEL.onTrack}`);
-    if (counts.pending > 0) clauses.push(`${counts.pending} ${CLAUSE_LABEL.pending}`);
-    if (counts.satisfied > 0) clauses.push(`${counts.satisfied} ${CLAUSE_LABEL.satisfied}`);
+    if (onTrack > 0) clauses.push(`${onTrack} ${CLAUSE_LABEL.onTrack}`);
+    if (pending > 0) clauses.push(`${pending} ${CLAUSE_LABEL.pending}`);
+    if (satisfied > 0) clauses.push(`${satisfied} ${CLAUSE_LABEL.satisfied}`);
     return clauses.join(', ');
   }
-  if (counts.onTrack > 0) return `${counts.onTrack} ${deadlinesNoun(counts.onTrack)} on track`;
-  if (counts.pending > 0) return `Planning ${counts.pending} ${deadlinesNoun(counts.pending)}`;
-  return `${counts.satisfied} ${deadlinesNoun(counts.satisfied)} complete`;
+  if (onTrack > 0) return `${onTrack} ${deadlinesNoun(onTrack)} on track`;
+  if (pending > 0) return `Planning ${pending} ${deadlinesNoun(pending)}`;
+  return `${satisfied} ${deadlinesNoun(satisfied)} complete`;
 };
 
 const buildNonWarningHero = (
@@ -341,11 +337,11 @@ const buildNonWarningHero = (
 
   return {
     eyebrow: 'Smart tasks',
-    headline: buildNonAtRiskHeadline({
-      onTrack: cards.filter(isBucket('on_track')).length,
-      pending: cards.filter(isBucket('pending')).length,
-      satisfied: cards.filter(isBucket('satisfied')).length,
-    }),
+    headline: buildNonAtRiskHeadline(
+      cards.filter(isBucket('on_track')).length,
+      cards.filter(isBucket('pending')).length,
+      cards.filter(isBucket('satisfied')).length,
+    ),
     subline: buildSoonestSubline(soonest, formatTime),
     tone: 'good',
     sublineTarget: { deviceId: soonest.deviceId },

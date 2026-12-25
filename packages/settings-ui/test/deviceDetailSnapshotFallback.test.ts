@@ -289,11 +289,7 @@ describe('device detail snapshot-fallback wiring (defense-in-depth)', () => {
       },
     };
 
-    await persistTargetPowerConfig({
-      deviceId: 'charger-2',
-      config: { enabled: true, min: 0, max: 1500, step: 100 },
-      refreshOpenDeviceDetail: vi.fn(),
-    });
+    await persistTargetPowerConfig('charger-2', { enabled: true, min: 0, max: 1500, step: 100 }, vi.fn());
 
     expect(homey.set).toHaveBeenCalledWith(
       'device_target_power_configs',

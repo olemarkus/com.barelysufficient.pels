@@ -145,20 +145,13 @@ const buildReadoutTooltipFormatter = (readouts: ChartReadoutContent[]) => (
   }
 );
 
-const buildBaseOption = (params: {
-  labels: string[];
-  palette: BudgetChartPalette;
-  dataMax: number;
-  scaleKind: ChartScaleKind;
-  readouts: ChartReadoutContent[];
-}): EChartsOption => {
-  const {
-    labels,
-    palette,
-    dataMax,
-    scaleKind,
-    readouts,
-  } = params;
+const buildBaseOption = (
+  labels: string[],
+  palette: BudgetChartPalette,
+  dataMax: number,
+  scaleKind: ChartScaleKind,
+  readouts: ChartReadoutContent[],
+): EChartsOption => {
   const labelEvery = resolveLabelEvery(labels.length);
   const yScale = resolveYAxisScale(dataMax, scaleKind);
   return {
@@ -216,15 +209,14 @@ const buildBaseOption = (params: {
 // Money gates on a positive priced terminal (no cost view renders for a
 // 0-kr day). The label is pre-split onto two lines for the pill chip pinned
 // in the reserved right margin (see `buildBudgetReferencePillLabel`).
-const resolveProgressEndStop = (params: {
-  payload: DailyBudgetDayPayload;
-  labels: string[];
-  planCumulative: number[];
-  referenceFloor: number;
-  isMoney: boolean;
-  costDisplay: CostDisplay;
-}): { show: boolean; label: string; paceTerminal: number } => {
-  const { payload, labels, planCumulative, referenceFloor, isMoney, costDisplay } = params;
+const resolveProgressEndStop = (
+  payload: DailyBudgetDayPayload,
+  labels: string[],
+  planCumulative: number[],
+  referenceFloor: number,
+  isMoney: boolean,
+  costDisplay: CostDisplay,
+): { show: boolean; label: string; paceTerminal: number } => {
   const paceTerminal = planCumulative.length
     ? (planCumulative[planCumulative.length - 1] ?? referenceFloor)
     : referenceFloor;
@@ -245,13 +237,12 @@ const resolveProgressEndStop = (params: {
 // Solid mint Actual stroke, ending at a visible "now" dot on the today view —
 // the handoff point where the dotted projection takes over. Punch-out ring in
 // the card surface tone, the trajectory chart's now-dot idiom.
-const buildActualSeries = (params: {
-  labels: string[];
-  actualCumulative: Array<number | null>;
-  view: BudgetRedesignDayView;
-  palette: BudgetChartPalette;
-}): SeriesOption => {
-  const { labels, actualCumulative, view, palette } = params;
+const buildActualSeries = (
+  labels: string[],
+  actualCumulative: Array<number | null>,
+  view: BudgetRedesignDayView,
+  palette: BudgetChartPalette,
+): SeriesOption => {
   // `reduce<number>` explicitly: the accumulator is an INDEX and is never null,
   // but with an `Array<number | null>` receiver and a `number` seed TypeScript
   // picks the non-generic overload and widens it to `number | null`, which then
@@ -296,29 +287,20 @@ const buildActualSeries = (params: {
   };
 };
 
-export const buildProgressOption = (params: {
-  payload: DailyBudgetDayPayload;
-  view: BudgetRedesignDayView;
-  palette: BudgetChartPalette;
-  readouts: ChartReadoutContent[];
-  dataMaxOverride?: number;
+export const buildProgressOption = (
+  payload: DailyBudgetDayPayload,
+  view: BudgetRedesignDayView,
+  palette: BudgetChartPalette,
+  readouts: ChartReadoutContent[],
+  costDisplay: CostDisplay,
   // The cumulative unit. 'money' reads the producer cost series scaled through
   // the CostDisplay divisor; defaults to 'energy' so existing callers (and the
   // Adjust comparison charts) keep the kWh view unchanged. `costDisplay` is
   // required (never defaulted) so the money path can't silently assume a
   // currency/divisor — the øre→kr 100× trap if a caller forgot to pass it.
-  unit?: BudgetChartUnit;
-  costDisplay: CostDisplay;
-}): EChartsOption => {
-  const {
-    payload,
-    view,
-    palette,
-    readouts,
-    dataMaxOverride,
-    unit = 'energy',
-    costDisplay,
-  } = params;
+  unit: BudgetChartUnit = 'energy',
+  dataMaxOverride?: number,
+): EChartsOption => {
   const isMoney = unit === 'money';
   const { labels, planCumulative, actualCumulative, projection } = isMoney
     ? resolveProgressMoneySeriesData(payload, view, costDisplay)
@@ -333,14 +315,8 @@ export const buildProgressOption = (params: {
   const referenceFloor = isMoney ? 0 : payload.budget.dailyBudgetKWh;
   const computedMax = Math.max(...values, referenceFloor);
   const dataMax = dataMaxOverride !== undefined ? Math.max(computedMax, dataMaxOverride) : computedMax;
-  const option = buildBaseOption({
-    labels,
-    palette,
-    dataMax,
-    scaleKind: 'progress',
-    readouts,
-  });
-  const endStop = resolveProgressEndStop({ payload, labels, planCumulative, referenceFloor, isMoney, costDisplay });
+  const option = buildBaseOption(labels, palette, dataMax, 'progress', readouts);
+  const endStop = resolveProgressEndStop(payload, labels, planCumulative, referenceFloor, isMoney, costDisplay);
   if (endStop.show) {
     // Reserve the right gutter for the budget pill so the annotation sits
     // entirely off the data at 320 and 480 px.
@@ -385,7 +361,7 @@ export const buildProgressOption = (params: {
     },
   ];
   if (view !== 'tomorrow') {
-    series.unshift(buildActualSeries({ labels, actualCumulative, view, palette }));
+    series.unshift(buildActualSeries(labels, actualCumulative, view, palette));
   }
   if (projection.some((value) => Number.isFinite(value))) {
     series.push({
@@ -475,13 +451,7 @@ export const buildHourlyOption = (params: BuildHourlyParams): EChartsOption => {
   const computedMax = Math.max(0, ...planned, ...allActual);
   const dataMax = dataMaxOverride !== undefined ? Math.max(computedMax, dataMaxOverride) : computedMax;
   const priceAxisUnit = resolvePriceAxisUnit(costDisplay);
-  const option = buildBaseOption({
-    labels,
-    palette,
-    dataMax,
-    scaleKind: 'hourly',
-    readouts,
-  });
+  const option = buildBaseOption(labels, palette, dataMax, 'hourly', readouts);
   const priceValues = priceReliable
     ? normalizePriceValues(payload.buckets.price, labels.length, costDisplay)
     : [];

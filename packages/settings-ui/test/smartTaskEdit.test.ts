@@ -126,7 +126,7 @@ describe('smartTaskEdit controller', () => {
     });
     const controller = await loadController();
     const render = vi.fn();
-    controller.initSmartTaskEditController({ render, requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(render, vi.fn(), vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
     controller.setSmartTaskEditTarget('70');
     expect(controller.getSmartTaskEditSnapshot()).toMatchObject({ dirty: true, valid: true });
@@ -208,7 +208,7 @@ describe('smartTaskEdit controller', () => {
       return { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
     controller.setSmartTaskEditTarget('70');
     await vi.advanceTimersByTimeAsync(450);
@@ -243,7 +243,7 @@ describe('smartTaskEdit controller', () => {
       return { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
     controller.setSmartTaskEditTarget('70');
     await vi.advanceTimersByTimeAsync(500);
@@ -270,7 +270,7 @@ describe('smartTaskEdit controller', () => {
     });
     const controller = await loadController();
     const refreshBoot = vi.fn();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), refreshBoot);
     const baselineGoalRevision = 'a'.repeat(64);
     controller.openSmartTaskEditor({ ...CONTEXT, baselineGoalRevision });
     controller.setSmartTaskEditTarget('70');
@@ -296,7 +296,7 @@ describe('smartTaskEdit controller', () => {
       return call.uri === SETTINGS_UI_SMART_TASK_PREVIEW_PATH ? okPreview : { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
     controller.setSmartTaskEditTarget('70');
     await vi.advanceTimersByTimeAsync(500);
@@ -316,7 +316,7 @@ describe('smartTaskEdit controller', () => {
       return { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor({
       ...CONTEXT,
       baselinePermissions: {
@@ -351,7 +351,7 @@ describe('smartTaskEdit controller', () => {
       return { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
     expect(controller.getSmartTaskEditSnapshot()!.dirty).toBe(false);
     controller.setSmartTaskEditPermission('pauseLowerPriorityDevices', true);
@@ -372,7 +372,7 @@ describe('smartTaskEdit controller', () => {
   it('turning the budget exemption off leaves limit-lower-priority alone', async () => {
     await installHomey(() => okPreview);
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor({
       ...CONTEXT,
       baselinePermissions: {
@@ -395,7 +395,7 @@ describe('smartTaskEdit controller', () => {
     // permission used to force it off, and Save then revoked the grant.
     await installHomey(() => okPreview);
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor({
       ...CONTEXT,
       baselinePermissions: {
@@ -420,7 +420,7 @@ describe('smartTaskEdit controller', () => {
       return { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor({
       ...CONTEXT,
       supportsLimitLowerPriority: false,
@@ -446,7 +446,7 @@ describe('smartTaskEdit controller', () => {
         : { ok: true }
     ));
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
     controller.setSmartTaskEditTarget('70');
     await controller.submitSmartTaskUpdate();
@@ -469,7 +469,7 @@ describe('smartTaskEdit controller', () => {
       return { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
     controller.setSmartTaskEditTarget('70');
     await vi.advanceTimersByTimeAsync(500);
@@ -508,7 +508,7 @@ describe('smartTaskEdit controller', () => {
       return { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
     controller.setSmartTaskEditTarget('70');
     // No timer advance — save fires while the preview is still debouncing.
@@ -542,7 +542,7 @@ describe('smartTaskEdit controller', () => {
     ));
     const controller = await loadController();
     const refreshBoot = vi.fn();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose: vi.fn(), refreshBoot });
+    controller.initSmartTaskEditController(vi.fn(), vi.fn(), refreshBoot);
     controller.openSmartTaskEditor(CONTEXT);
     controller.setSmartTaskEditTarget('70');
     const saved = controller.submitSmartTaskUpdate();
@@ -558,7 +558,7 @@ describe('smartTaskEdit controller', () => {
     await installHomey(() => ({ ok: true }));
     const controller = await loadController();
     const render = vi.fn();
-    controller.initSmartTaskEditController({ render, requestClose: vi.fn(), refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(render, vi.fn(), vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
     controller.setSmartTaskEditReadyBy('06:30');
     // Simulate what the mount does on every runtime refresh — including a
@@ -576,7 +576,7 @@ describe('smartTaskEdit controller', () => {
       return { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose, refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), requestClose, vi.fn());
     controller.openSmartTaskEditor(CONTEXT);
 
     await controller.requestSmartTaskClear();
@@ -604,7 +604,7 @@ describe('smartTaskEdit controller', () => {
       return { ok: true };
     });
     const controller = await loadController();
-    controller.initSmartTaskEditController({ render: vi.fn(), requestClose, refreshBoot: vi.fn() });
+    controller.initSmartTaskEditController(vi.fn(), requestClose, vi.fn());
 
     await controller.beginSmartTaskClear(CONTEXT);
     expect(controller.getSmartTaskEditSnapshot()).toMatchObject({

@@ -97,11 +97,7 @@ export const initTargetPowerConfigHandlers = (params: {
     if (!deviceId) return;
     try {
       const config = collectTargetPowerConfig();
-      await persistTargetPowerConfig({
-        deviceId,
-        config,
-        refreshOpenDeviceDetail: params.refreshOpenDeviceDetail,
-      });
+      await persistTargetPowerConfig(deviceId, config, params.refreshOpenDeviceDetail);
     } catch (error) {
       await showToastError(error, 'Failed to save target power model.');
     }
@@ -110,11 +106,7 @@ export const initTargetPowerConfigHandlers = (params: {
   deviceDetailTargetPowerClear?.addEventListener('click', async () => {
     const deviceId = params.getCurrentDetailDeviceId();
     if (!deviceId) return;
-    await persistTargetPowerConfig({
-      deviceId,
-      config: null,
-      refreshOpenDeviceDetail: params.refreshOpenDeviceDetail,
-    });
+    await persistTargetPowerConfig(deviceId, null, params.refreshOpenDeviceDetail);
   });
 };
 
@@ -195,11 +187,11 @@ export async function applyManagedOptInControlMode(
   });
 }
 
-export async function persistTargetPowerConfig(params: {
-  deviceId: string;
-  config: TargetPowerSteppedLoadConfig | null;
-  refreshOpenDeviceDetail: () => void;
-}) {
+export async function persistTargetPowerConfig(
+  deviceId: string,
+  config: TargetPowerSteppedLoadConfig | null,
+  refreshOpenDeviceDetail: () => void,
+) {
   await runSerializedTargetPowerWrite(async () => {
     await writeFreshSetting<DeviceTargetPowerConfigs>({
       key: DEVICE_TARGET_POWER_CONFIGS,
@@ -213,15 +205,15 @@ export async function persistTargetPowerConfig(params: {
       readFresh: readFreshTargetPowerConfigs,
       mutate: (currentMap) => {
         const nextMap = { ...currentMap };
-        if (params.config) nextMap[params.deviceId] = params.config;
-        else delete nextMap[params.deviceId];
+        if (config) nextMap[deviceId] = config;
+        else delete nextMap[deviceId];
         return nextMap;
       },
       commit: (nextMap) => {
         state.deviceTargetPowerConfigs = nextMap;
-        params.refreshOpenDeviceDetail();
+        refreshOpenDeviceDetail();
       },
-      rollback: params.refreshOpenDeviceDetail,
+      rollback: refreshOpenDeviceDetail,
     });
   });
 }

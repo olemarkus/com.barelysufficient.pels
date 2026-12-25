@@ -121,17 +121,17 @@ let renderRequested: () => void = () => {};
 let requestClose: () => void = () => {};
 let refreshBoot: () => void = () => {};
 
-export const initSmartTaskEditController = (hooks: {
-  render: () => void;
-  requestClose: () => void;
+export const initSmartTaskEditController = (
+  render: () => void,
+  close: () => void,
   // Re-fetches the detail page's own boot payload (bootstrap/devices/prices).
   // Needed on the task-ended path: `refreshPlanSurface` only bumps the
   // Overview plan surface, not this page's cached boot.
-  refreshBoot: () => void;
-}): void => {
-  renderRequested = hooks.render;
-  requestClose = hooks.requestClose;
-  refreshBoot = hooks.refreshBoot;
+  refresh: () => void,
+): void => {
+  renderRequested = render;
+  requestClose = close;
+  refreshBoot = refresh;
 };
 
 export const getSmartTaskEditSnapshot = (): SmartTaskEditSnapshot | null => state;

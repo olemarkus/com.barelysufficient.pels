@@ -51,15 +51,15 @@ export const setDeviceDetailDeltaValues = (deviceId: string) => {
 // Why price response cannot apply right now, while it may: the switch is
 // disabled and, if it is on, its fields are too. Only kind-inapplicable devices
 // (no temperature target at all) hide the section outright.
-const resolveDeltaGateHint = (params: {
-  canControlTemperature: boolean;
-  disabledHint: string;
-  isManaged: boolean;
-}): string | null => {
-  if (!params.canControlTemperature) {
-    return params.disabledHint;
+const resolveDeltaGateHint = (
+  canControlTemperature: boolean,
+  disabledHint: string,
+  isManaged: boolean,
+): string | null => {
+  if (!canControlTemperature) {
+    return disabledHint;
   }
-  if (!params.isManaged) return 'Turn on Managed by PELS in Setup to use price response.';
+  if (!isManaged) return 'Turn on Managed by PELS in Setup to use price response.';
   return null;
 };
 
@@ -72,11 +72,11 @@ export const updateDeltaSectionVisibility = (device: SettingsUiDeviceDetailItem 
   }
 
   const isManaged = device ? resolveManagedState(device.id) : false;
-  const gateHint = resolveDeltaGateHint({
-    canControlTemperature: supportsTemperatureAdjustments(device),
-    disabledHint: temperatureAdjustmentGateHint(device),
+  const gateHint = resolveDeltaGateHint(
+    supportsTemperatureAdjustments(device),
+    temperatureAdjustmentGateHint(device),
     isManaged,
-  });
+  );
   deviceDetailDeltaSection.style.display = 'block';
   // The fields are Price-based control's settings: hidden while it is off.
   if (deviceDetailDeltaFields) deviceDetailDeltaFields.hidden = !deviceDetailPriceOpt.selected;

@@ -87,23 +87,19 @@ const ensureReadout = (container: HTMLElement, host: HTMLElement): ChartReadoutH
     if (handle.readoutHost) handle.readoutHost.hidden = true;
   }
   const { chart } = handle;
-  handle.readout = attachChartReadout({
-    chart,
-    host,
-    onSelectionApplied: (index) => {
-      const current = chartHandles.get(container);
-      // Hourly mode (markerValues null): the native bar select border
-      // carries the selection identity; the marker series doesn't exist.
-      const values = current?.markerValues;
-      if (!current || current.chart !== chart || !values) return;
-      const value = values[index];
-      chart.setOption({
-        series: [{
-          id: READOUT_MARKER_SERIES_ID,
-          data: typeof value === 'number' && Number.isFinite(value) ? [[index, value]] : [],
-        }],
-      });
-    },
+  handle.readout = attachChartReadout(chart, host, (index) => {
+    const current = chartHandles.get(container);
+    // Hourly mode (markerValues null): the native bar select border
+    // carries the selection identity; the marker series doesn't exist.
+    const values = current?.markerValues;
+    if (!current || current.chart !== chart || !values) return;
+    const value = values[index];
+    chart.setOption({
+      series: [{
+        id: READOUT_MARKER_SERIES_ID,
+        data: typeof value === 'number' && Number.isFinite(value) ? [[index, value]] : [],
+      }],
+    });
   });
   handle.readoutHost = host;
   return handle.readout;
@@ -125,14 +121,14 @@ export const renderBudgetRedesignChart = (params: BudgetRedesignChartParams) => 
   const isMoney = mode === 'progress' && unit === 'money';
   let bundle: BudgetReadoutBundle;
   if (mode !== 'progress') {
-    bundle = buildBudgetHourlyReadoutBundle({ payload, view, priceReliable, costDisplay });
+    bundle = buildBudgetHourlyReadoutBundle(payload, view, priceReliable, costDisplay);
   } else if (isMoney) {
     bundle = buildBudgetMoneyProgressReadoutBundle(payload, view, costDisplay);
   } else {
     bundle = buildBudgetProgressReadoutBundle(payload, view);
   }
   const option = mode === 'progress'
-    ? buildProgressOption({ payload, view, palette, readouts: bundle.readouts, dataMaxOverride, unit, costDisplay })
+    ? buildProgressOption(payload, view, palette, bundle.readouts, costDisplay, unit, dataMaxOverride)
     : buildHourlyOption({
       payload, view, palette, priceReliable, costDisplay, readouts: bundle.readouts, dataMaxOverride,
     });

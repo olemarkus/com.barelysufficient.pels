@@ -133,7 +133,7 @@ const ensurePlot = (
   state.plot = plot;
   state.container = container;
   if (readoutHost) {
-    state.readout = attachChartReadout({ chart: plot.chart, host: readoutHost });
+    state.readout = attachChartReadout(plot.chart, readoutHost);
     state.readoutHost = readoutHost;
   }
 
@@ -216,16 +216,20 @@ const buildHourlyPatternOption = (params: {
   };
 };
 
-export const renderHourlyPatternChartEcharts = (params: {
-  container: HTMLElement;
-  points: HourlyPatternPoint[];
-  readoutHost?: HTMLElement | null;
-}): boolean => {
-  const { container, points, readoutHost = null } = params;
+const clearPlot = (kind: PlotKind, container: HTMLElement, readoutHost: HTMLElement | null): void => {
+  disposePlot(kind);
+  container.replaceChildren();
+  // eslint-disable-next-line no-param-reassign -- the element's own hidden flag
+  if (readoutHost) readoutHost.hidden = true;
+};
+
+export const renderHourlyPatternChartEcharts = (
+  container: HTMLElement,
+  points: HourlyPatternPoint[],
+  readoutHost: HTMLElement | null = null,
+): boolean => {
   if (!Array.isArray(points) || points.length === 0) {
-    disposePlot('hourly');
-    container.replaceChildren();
-    if (readoutHost) readoutHost.hidden = true;
+    clearPlot('hourly', container, readoutHost);
     return false;
   }
   try {
@@ -245,50 +249,38 @@ export const renderHourlyPatternChartEcharts = (params: {
     return true;
   } catch (error) {
     void logSettingsWarn('Hourly pattern chart: echarts render failed', error, 'hourlyPatternChart');
-    disposePlot('hourly');
-    container.replaceChildren();
-    if (readoutHost) readoutHost.hidden = true;
+    clearPlot('hourly', container, readoutHost);
     return false;
   }
 };
 
-export const renderDailyHistoryChartEcharts = (params: {
-  container: HTMLElement;
-  points: DailyHistoryPoint[];
-  timeZone: string;
-  budgetKWh?: number | null;
+export const renderDailyHistoryChartEcharts = (
+  container: HTMLElement,
+  points: DailyHistoryPoint[],
+  timeZone: string,
+  readoutHost: HTMLElement | null = null,
+  budgetKWh: number | null = null,
   // Producer-resolved flag: the oldest day in the window is window-clipped,
   // so its readout gains the `(partial day)` note.
-  leadingPartialDay?: boolean;
-  readoutHost?: HTMLElement | null;
-}): boolean => {
-  const {
-    container,
-    points,
-    timeZone,
-    budgetKWh = null,
-    leadingPartialDay = false,
-    readoutHost = null,
-  } = params;
+  leadingPartialDay = false,
+): boolean => {
   if (!Array.isArray(points) || points.length === 0) {
-    disposePlot('daily');
-    container.replaceChildren();
-    if (readoutHost) readoutHost.hidden = true;
+    clearPlot('daily', container, readoutHost);
     return false;
   }
   try {
     const chart = ensurePlot('daily', container, readoutHost);
     const ordered = [...points].sort((a, b) => a.date.localeCompare(b.date));
-    const readouts = ordered.map((point, index) => buildDailyHistoryReadout({
-      dateLabel: formatDateKeyLabel(
+    const readouts = ordered.map((point, index) => buildDailyHistoryReadout(
+      formatDateKeyLabel(
         point.date,
         { weekday: 'short', month: 'short', day: 'numeric' },
         timeZone,
       ),
-      kWh: point.kWh,
+      point.kWh,
       budgetKWh,
-      partialDay: leadingPartialDay && index === 0,
-    }));
+      leadingPartialDay && index === 0,
+    ));
     chart.setOption(buildDailyHistoryOption(
       ordered,
       readouts,
@@ -314,9 +306,7 @@ export const renderDailyHistoryChartEcharts = (params: {
     return true;
   } catch (error) {
     void logSettingsWarn('Daily history chart: echarts render failed', error, 'dailyHistoryChart');
-    disposePlot('daily');
-    container.replaceChildren();
-    if (readoutHost) readoutHost.hidden = true;
+    clearPlot('daily', container, readoutHost);
     return false;
   }
 };

@@ -9,12 +9,7 @@ export type UsageSplit = {
 // Power-view per-hour managed vs background split. Uses the shared gross-preferring
 // resolver so it matches the daily-budget breakdown view and the raw tracker buckets
 // (managed + background reflect actual consumption, not the net total reduced by solar).
-export const resolveUsageSplit = (params: {
-  totalKWh: number;
-  rawControlled: unknown;
-  rawUncontrolled: unknown;
-}): UsageSplit => {
-  const { totalKWh, rawControlled, rawUncontrolled } = params;
+export const resolveUsageSplit = (totalKWh: number, rawControlled: unknown, rawUncontrolled: unknown): UsageSplit => {
   const { controlled, uncontrolled } = resolveAttributionSplit(
     totalKWh,
     isFiniteNumber(rawControlled) ? rawControlled : undefined,

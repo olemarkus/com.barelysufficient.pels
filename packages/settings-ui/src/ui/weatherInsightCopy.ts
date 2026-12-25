@@ -215,25 +215,23 @@ export const WEATHER_VERDICT_LIKELY_SHORT = 'Tomorrow likely needs more than you
  * "cold evening" clause is never claimed on a mild day (it is producer-resolved
  * from the forecast's evening hours vs the balance point).
  */
-export const resolveTomorrowVerdict = (params: {
-  currentDailyBudgetKwh: number | null;
-  predictionKwh: number;
-  residualQ50: number;
-  residualQ80: number;
-  residualQ90: number;
-  coldEveningSuspected?: boolean;
-}): WeatherTomorrowVerdict | null => {
-  const { currentDailyBudgetKwh, predictionKwh, residualQ50, residualQ80, residualQ90 } = params;
+export const resolveTomorrowVerdict = (
+  currentDailyBudgetKwh: number | null,
+  predictionKwh: number,
+  residualQ50: number,
+  residualHeadroom: { q80: number; q90: number },
+  coldEveningSuspected = false,
+): WeatherTomorrowVerdict | null => {
   if (currentDailyBudgetKwh === null || !Number.isFinite(currentDailyBudgetKwh)) return null;
-  if (currentDailyBudgetKwh >= predictionKwh + residualQ90) {
+  if (currentDailyBudgetKwh >= predictionKwh + residualHeadroom.q90) {
     return { text: WEATHER_VERDICT_COVERS_WITH_ROOM, tone: 'ok' };
   }
-  if (currentDailyBudgetKwh >= predictionKwh + residualQ80) {
+  if (currentDailyBudgetKwh >= predictionKwh + residualHeadroom.q80) {
     return { text: WEATHER_VERDICT_SHOULD_COVER, tone: 'ok' };
   }
   if (currentDailyBudgetKwh >= predictionKwh + residualQ50) {
     return {
-      text: params.coldEveningSuspected === true
+      text: coldEveningSuspected
         ? WEATHER_VERDICT_MAY_BE_TIGHT_COLD_EVENING
         : WEATHER_VERDICT_MAY_BE_TIGHT,
       tone: 'warn',

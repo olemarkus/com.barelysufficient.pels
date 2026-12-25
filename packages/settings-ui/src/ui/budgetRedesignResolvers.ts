@@ -386,15 +386,14 @@ const resolveYesterdayWithoutBudget = (payload: DailyBudgetDayPayload): BudgetHe
   decision: YESTERDAY_NO_BUDGET_RECORDED,
 });
 
-export const resolveHeroData = (params: {
-  viewPayload: DailyBudgetDayPayload | null;
-  view: BudgetDayView;
-  costDisplay: CostDisplay;
-  status: BudgetStatus;
-  budgetEnabled: boolean;
-  exportPriceNowLine?: string | null;
-}): BudgetHeroData => {
-  const { viewPayload, view, costDisplay, status, budgetEnabled, exportPriceNowLine = null } = params;
+export const resolveHeroData = (
+  viewPayload: DailyBudgetDayPayload | null,
+  view: BudgetDayView,
+  costDisplay: CostDisplay,
+  status: BudgetStatus,
+  budgetEnabled: boolean,
+  exportPriceNowLine: string | null = null,
+): BudgetHeroData => {
   // "Now" is view-independent, but the hero is per-view: only the today view
   // carries the export subline so yesterday/tomorrow never show a live price.
   const exportPriceLine = view === 'today' ? exportPriceNowLine : null;
@@ -456,21 +455,20 @@ const resolveChartUnit = (
   return { unit, costViewAvailable };
 };
 
-export const resolveChartData = (params: {
-  viewPayload: DailyBudgetDayPayload | null;
-  view: BudgetDayView;
-  mode: BudgetRedesignChartMode;
-  status: BudgetStatus;
-  costDisplay: CostDisplay;
+export const resolveChartData = (
+  viewPayload: DailyBudgetDayPayload | null,
+  view: BudgetDayView,
+  mode: BudgetRedesignChartMode,
+  status: BudgetStatus,
+  costDisplay: CostDisplay,
   // Requested progress-chart unit (kWh⇄kr toggle); defaults to energy.
-  requestedUnit?: BudgetChartUnit;
+  requestedUnit: BudgetChartUnit = 'energy',
   // Combined-price rows (carry the per-hour `budgetPrice`) so the hourly price
   // curve can follow the planning price for a prosumer. Empty for the adjust
   // preview and non-prosumers — the chart then renders the import price
   // unchanged.
-  priceRows?: CombinedPriceRow[];
-}): BudgetChartData => {
-  const { viewPayload, view, mode, status, costDisplay, requestedUnit = 'energy', priceRows = [] } = params;
+  priceRows: CombinedPriceRow[] = [],
+): BudgetChartData => {
   if (!viewPayload || viewPayload.budget.enabled !== true || status === 'noPlan') return null;
   const priceReliable = isPriceReliable(viewPayload);
   const priceShaping = Boolean(viewPayload.budget.priceShapingEnabled);
@@ -482,12 +480,12 @@ export const resolveChartData = (params: {
   // note) only when the curve shows AND a prosumer hour diverges — otherwise it
   // returns the payload untouched, so non-prosumers are byte-identical.
   const showPrice = isHourly && priceReliable && priceShaping;
-  const { payload: chartPayload, planningPriceNote } = resolveHourlyChartPricePayload({
-    payload: viewPayload,
+  const { payload: chartPayload, planningPriceNote } = resolveHourlyChartPricePayload(
+    viewPayload,
     showPrice,
     priceRows,
-    divisor: costDisplay.divisor,
-  });
+    costDisplay.divisor,
+  );
   return {
     payload: chartPayload,
     view,

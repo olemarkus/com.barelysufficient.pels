@@ -64,23 +64,18 @@ export const renderEvBoostSettings = (device: SettingsUiDeviceView | null) => {
     config?.boostBelowPercent ?? DEFAULT_BOOST_BELOW_PERCENT,
     DEFAULT_BOOST_BELOW_PERCENT,
   );
-  const statusText = buildEvBoostStatusText({
-    device,
-    enabled,
-    boostBelowPercent,
-  });
+  const statusText = buildEvBoostStatusText(device, enabled, boostBelowPercent);
   deviceDetailEvBoostStatus.textContent = statusText;
   // Don't render an orphan status line when boost is off — the toggle already
   // states the off state; a lone "Disabled." row just restates it.
   deviceDetailEvBoostStatus.hidden = statusText.length === 0;
 };
 
-function buildEvBoostStatusText(params: {
-  device: SettingsUiDeviceDetailItem;
-  enabled: boolean;
-  boostBelowPercent: number;
-}): string {
-  const { device, enabled, boostBelowPercent } = params;
+function buildEvBoostStatusText(
+  device: SettingsUiDeviceDetailItem,
+  enabled: boolean,
+  boostBelowPercent: number,
+): string {
   if (!enabled) return '';
   // Pass the device straight through: the shared resolver narrows EV-ness itself
   // and answers off the same plug-state the runtime boost gate uses, so the panel
