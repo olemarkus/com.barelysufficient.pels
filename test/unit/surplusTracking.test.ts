@@ -228,35 +228,96 @@ describe('surplus tracking — the variable claimant', () => {
     expect(state.surplusEligibilityByDevice.tank?.eligible).toBe(true);
   });
 
-  it('funds the charging floor and leaves the trial increase out of the solar allocation', () => {
+  it('claims the trial step at its rank and hands the remainder down the priority order', () => {
     const state = createPlanEngineState();
     const tracker = buildTracker({
       selectedStepId: 'low', currentDrawKw: 0.2, stepUpSparePowerOnly: true,
       steppedLoadProfile: { steps: steppedProfile.steps.filter((step) => step.id !== 'max') },
     });
     const peer = buildTracker({ id: 'peer', name: 'Peer', priority: 2 });
-    engage({ state, signedNetKw: -2.8, devices: [tracker, peer] });
-
-    expect(ceiling(state)).toBe('low');
-    expect(ceiling(state, peer.id)).toBe('low');
-  });
-
-  // A car taking a share of a middle step may be offered the next one on spare
-  // power. The trial step stays out of the solar claim; the step it holds does not.
-  const trialAtMedium = (currentDrawKw: number) => buildTracker({
-    selectedStepId: 'medium', reportedStepId: 'medium', currentDrawKw, stepUpSparePowerOnly: true,
-  });
-
-  it('keeps the step the charger holds while the next step is on trial', () => {
-    const state = createPlanEngineState();
-    engage({ state, signedNetKw: -4, devices: [trialAtMedium(1.6)] });
+    // Pool = 4.3 measured + 0.2 added back = 4.5 kW. The trial step `medium`
+    // (2.0 kW) clears the reserve, so the peer gets the 2.5 kW left.
+    engage({ state, signedNetKw: -4.3, devices: [tracker, peer] });
 
     expect(ceiling(state)).toBe('medium');
+    expect(ceiling(state, peer.id)).toBe('medium');
+  });
+
+  // A car taking a share of a middle step may be offered the next one. On solar
+  // surplus that trial step is bought from the pool at the charger's rank.
+  const trialAtMedium = (currentDrawKw: number, overrides: Partial<MeteredPlanInputDevice> = {}) => buildTracker({
+    selectedStepId: 'medium', reportedStepId: 'medium', currentDrawKw, stepUpSparePowerOnly: true, ...overrides,
+  });
+
+  it('raises the ceiling to the trial step when export covers it', () => {
+    const state = createPlanEngineState();
+    // Pool = 4.0 measured + 1.6 added back = 5.6 kW: `max` (3.0 kW) clears the reserve.
+    engage({ state, signedNetKw: -4, devices: [trialAtMedium(1.6)] });
+
+    expect(ceiling(state)).toBe('max');
+  });
+
+  it('keeps the step the charger holds while export covers it but not the trial step and reserve', () => {
+    const state = createPlanEngineState();
+    // Pool = 1.6 measured + 1.6 added back = 3.2 kW: `max` needs 3.25 kW to buy.
+    engage({ state, signedNetKw: -1.6, devices: [trialAtMedium(1.6)] });
+    expect(ceiling(state)).toBe('medium');
+
+    resolve({
+      state, signedNetKw: -1.6, nowTs: SURPLUS_ABSORB_SETTLE_MS + 1 + SURPLUS_TRACK_STEP_MIN_INTERVAL_MS,
+      devices: [trialAtMedium(1.6)],
+    });
+    expect(ceiling(state)).toBe('medium');
+  });
+
+  it('climbs from the held step to the trial step once export covers it and the climb wait has passed', () => {
+    const state = createPlanEngineState();
+    engage({ state, signedNetKw: -1.6, devices: [trialAtMedium(1.6)] });
+    expect(ceiling(state)).toBe('medium');
+
+    // Pool = 2.0 measured + 1.6 added back = 3.6 kW.
+    resolve({
+      state, signedNetKw: -2, nowTs: SURPLUS_ABSORB_SETTLE_MS + 1 + SURPLUS_TRACK_STEP_MIN_INTERVAL_MS,
+      devices: [trialAtMedium(1.6)],
+    });
+    expect(ceiling(state)).toBe('max');
+  });
+
+  it('holds the trial step once the charger reports it and the car has not taken more', () => {
+    const state = createPlanEngineState();
+    engage({ state, signedNetKw: -4, devices: [trialAtMedium(1.6)] });
+    expect(ceiling(state)).toBe('max');
+
+    // The car draws what it drew before, so the trial ends: the ladder ends at the
+    // reported step and the flag is gone. Pool = 2.4 measured + 1.6 added back.
+    const unanswered = buildTracker({ selectedStepId: 'max', reportedStepId: 'max', currentDrawKw: 1.6 });
+    for (const nowTs of [SURPLUS_ABSORB_SETTLE_MS + 2, SURPLUS_ABSORB_SETTLE_MS + 2 + SURPLUS_TRACK_STEP_MIN_INTERVAL_MS]) {
+      resolve({ state, signedNetKw: -2.4, nowTs, devices: [unanswered] });
+      expect(ceiling(state)).toBe('max');
+    }
+  });
+
+  it('funds a higher-ranked surplus consumer before the trial step', () => {
+    const state = createPlanEngineState();
+    const first = buildTracker({ id: 'first', name: 'First', priority: 1, currentDrawKw: 0 });
+    // Pool = 4.4 measured + 1.6 added back = 6.0 kW. `first` takes `max` (3.0 kW),
+    // and 3.0 kW left buys `medium` but not the trial step with its reserve.
+    engage({ state, signedNetKw: -4.4, devices: [first, trialAtMedium(1.6, { priority: 2 })] });
+
+    expect(ceiling(state, first.id)).toBe('max');
+    expect(ceiling(state)).toBe('medium');
+  });
+
+  it('leaves a charger that does not follow solar surplus out of the pool, trial or not', () => {
+    const state = createPlanEngineState();
+    engage({ state, signedNetKw: -4, devices: [trialAtMedium(1.6, { surplusTracking: false })] });
+
+    expect(state.surplusTrackingByDevice[CHARGER_ID]).toBeUndefined();
   });
 
   it('still steps a charger with a trial step down when export no longer covers its step', () => {
     const state = createPlanEngineState();
-    engage({ state, signedNetKw: -4, devices: [trialAtMedium(1.6)] });
+    engage({ state, signedNetKw: -1.6, devices: [trialAtMedium(1.6)] });
     expect(ceiling(state)).toBe('medium');
 
     // Pool = 0 measured + 1.6 added back: `medium` (2.0 kW) is no longer covered.
