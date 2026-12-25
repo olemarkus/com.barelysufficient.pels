@@ -21,7 +21,9 @@ import {
   logDeviceTransportRuntimeError,
 } from './managerHomeyApi';
 import { projectMeterDevice, type MeterInventoryPublisher } from './meterInventory';
-import { compactDeviceForTransport, parseHomeyDevicePayload } from './homeyDevicePayload';
+import {
+  compactDeviceForTransport, parseHomeyDevicePayload, readHomeyDevicePayload, type RejectedHomeyDeviceField,
+} from './homeyDevicePayload';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
@@ -66,18 +68,26 @@ const rejectedDeviceId = (entry: unknown): string => (
   isUnknownRecord(entry) && typeof entry.id === 'string' ? entry.id : 'unknown'
 );
 
-/** A rejected device is gone from PELS, so an owner's log has to say which one. */
-function warnRejectedDevicePayloads(logger: Logger, deviceIds: readonly string[]): void {
-  if (deviceIds.length === 0) {
+type RejectedDevicePayload = { deviceId: string; field: RejectedHomeyDeviceField };
+
+/**
+ * A rejected device is gone from PELS, so an owner's log has to say which one,
+ * and which field failed (`fields`, in the order of `deviceIds`).
+ */
+function warnRejectedDevicePayloads(logger: Logger, rejections: readonly RejectedDevicePayload[]): void {
+  if (rejections.length === 0) {
     lastRejectedPayloadWarning.delete(logger);
     return;
   }
+  const deviceIds = rejections.map((rejection) => rejection.deviceId);
   const signature = deviceIds.join(',');
   const now = Date.now();
   const previous = lastRejectedPayloadWarning.get(logger);
   if (previous?.signature === signature && now - previous.emittedAt < REJECTED_PAYLOAD_REPEAT_MS) return;
   lastRejectedPayloadWarning.set(logger, { signature, emittedAt: now });
-  logger.structuredLog.warn({ event: 'device_payload_rejected', deviceIds });
+  logger.structuredLog.warn({
+    event: 'device_payload_rejected', deviceIds, fields: rejections.map((rejection) => rejection.field),
+  });
 }
 
 const DEVICE_FETCH_RETRY_DELAYS_MS = [2000, 4000, 8000, 16000];
@@ -104,9 +114,9 @@ async function readDeviceInventoryWithRetries<T>(logger: Logger, read: () => Pro
   throw lastError;
 }
 
-function logDeviceInventory(logger: Logger, validDevices: number, rejectedIds: readonly string[]): void {
-  warnRejectedDevicePayloads(logger, rejectedIds);
-  emitDeviceDebug({ event: 'manager_api_devices_returned', validDevices, invalidEntries: rejectedIds.length });
+function logDeviceInventory(logger: Logger, validDevices: number, rejections: readonly RejectedDevicePayload[]): void {
+  warnRejectedDevicePayloads(logger, rejections);
+  emitDeviceDebug({ event: 'manager_api_devices_returned', validDevices, invalidEntries: rejections.length });
 }
 
 export async function fetchDevicesWithFallback(
@@ -133,29 +143,29 @@ function collectNormalizedInventory<T>(
 ): Promise<{ result: T; rejectedPayloads: number }> {
   return readDeviceInventoryWithRetries(logger, async () => {
     let keyed = false;
-    const { result, validDevices, rejectedIds, metadata } = await readRawDeviceInventory(async (entries) => {
-      const rejected: string[] = [];
+    const { result, validDevices, rejections, metadata } = await readRawDeviceInventory(async (entries) => {
+      const rejected: RejectedDevicePayload[] = [];
       const rows: ReturnType<typeof projectMeterDevice>[] = [];
       let valid = 0;
       async function* normalized(): AsyncGenerator<HomeyDeviceLike> {
         for await (const entry of entries) {
           // eslint-disable-next-line functional/immutable-data -- Metadata belongs to this complete attempt.
           if (publish && keyed) rows.push(projectMeterDevice(entry));
-          const device = parseHomeyDevicePayload(entry);
-          if (device === null) {
-            /* eslint-disable-next-line functional/immutable-data -- Collect only IDs of rejected wire payloads. */
-            rejected.push(rejectedDeviceId(entry));
+          const read = readHomeyDevicePayload(entry);
+          if (read.kind === 'rejected') {
+            /* eslint-disable-next-line functional/immutable-data -- Collect what each rejected payload lacked. */
+            rejected.push({ deviceId: rejectedDeviceId(entry), field: read.field });
           } else {
             valid += 1;
-            yield device;
+            yield read.device;
           }
         }
       }
-      return { result: await collect(normalized()), validDevices: valid, rejectedIds: rejected, metadata: rows };
+      return { result: await collect(normalized()), validDevices: valid, rejections: rejected, metadata: rows };
     }, 'collection', (value) => { keyed = value; });
     publish?.(keyed ? metadata : undefined);
-    logDeviceInventory(logger, validDevices, rejectedIds);
-    return { result, rejectedPayloads: rejectedIds.length };
+    logDeviceInventory(logger, validDevices, rejections);
+    return { result, rejectedPayloads: rejections.length };
   });
 }
 
