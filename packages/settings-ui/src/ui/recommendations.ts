@@ -336,16 +336,15 @@ export const refreshRecommendationSurfaces = (): void => {
     });
   }
   const setupRead = readSetupPath();
-  // The hub row and its chip show on one signal: with nothing to count, both leave.
-  const hubRowOpen = setupRead.state === 'open' || attention.length > 0;
-  for (const id of ['settings-nav-group-recommendations', 'settings-nav-chip-recommendations']) {
-    document.getElementById(id)?.toggleAttribute('hidden', !hubRowOpen);
-  }
   const chip = document.getElementById('settings-nav-chip-recommendations');
-  // Open setup outranks the suggestion count: it is what the row is for until
-  // it is done, and one chip cannot carry both numbers.
-  if (chip && setupRead.state === 'open') chip.textContent = formatSetupProgress(setupRead.path);
-  else if (chip && hubRowOpen) chip.textContent = String(attention.length);
+  if (chip) {
+    // Open setup outranks the suggestion count: it is what the row is for until
+    // it is done, and one chip cannot carry both numbers.
+    const hasSuggestions = attention.length > 0;
+    chip.hidden = setupRead.state !== 'open' && !hasSuggestions;
+    if (setupRead.state === 'open') chip.textContent = formatSetupProgress(setupRead.path);
+    else if (hasSuggestions) chip.textContent = String(attention.length);
+  }
   if (page) {
     renderSetupRecommendationsView(page, {
       ...groups,

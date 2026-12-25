@@ -13,7 +13,7 @@ Install [PELS on Homey Pro](https://homey.app/a/com.barelysufficient.pels), with
 
 ## Open PELS settings
 
-Open **More → Apps → PELS → Settings**, then **Set up PELS** on Overview. While setup is open, you can also open **Settings > Setup & recommendations**. Use **Continue** to move through the settings that apply to your home.
+Open **More → Apps → PELS → Settings**, then **Set up PELS** on Overview. You can also open **Settings > Setup & recommendations**. Use **Continue** to move through the settings that apply to your home.
 
 ## Use electricity prices without a whole-home meter
 

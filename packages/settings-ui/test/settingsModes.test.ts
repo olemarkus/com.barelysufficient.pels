@@ -702,6 +702,73 @@ describe('settings script: devices, modes and diagnostics', () => {
   });
 
 
+  describe('keeps the Current mode card on the catalog edited below it', () => {
+    // The mock answers reads from fixed values and sends no settings event for
+    // this WebView's own writes, so the card can only follow the page's edits.
+    const installCatalog = () => {
+      installedHomeyMock().set = vi.fn((key, val, cb) => cb && cb(null));
+      installedHomeyMock().get = vi.fn((key, cb) => {
+        if (key === 'capacity_priorities') return cb(null, { Home: { 'dev-1': 1 }, Away: { 'dev-1': 2 } });
+        if (key === 'mode_device_targets') return cb(null, { Home: { 'dev-1': 20 }, Away: { 'dev-1': 16 } });
+        if (key === 'operating_mode') return cb(null, 'Home');
+        return cb(null, [{ id: 'dev-1', name: 'Heater', targets: [{ id: 'target_temperature', value: 21, unit: '°C' }] }]);
+      });
+    };
+    const currentOptions = () => Array.from(
+      (document.querySelector('#active-mode-select') as HTMLSelectElement).options,
+    ).map((option) => option.value);
+    const currentValue = () => (document.querySelector('#active-mode-select') as HTMLSelectElement).value;
+    const hubChip = () => document.getElementById('settings-nav-chip-modes') as HTMLElement;
+    const nameMode = async (button: string, name: string) => {
+      (document.querySelector(button) as HTMLButtonElement).click();
+      (document.querySelector('#mode-new') as HTMLInputElement).value = name;
+      (document.querySelector('#mode-name-confirm') as HTMLButtonElement).click();
+    };
+    const deleteMode = async (mode: string) => {
+      (document.querySelector('#mode-select') as HTMLSelectElement).value = mode;
+      const dialog = document.querySelector('#mode-delete-dialog') as HTMLElement & { returnValue: string };
+      dialog.returnValue = 'delete';
+      dialog.dispatchEvent(new Event('close'));
+    };
+
+    it('lists a mode created below at once', async () => {
+      installCatalog();
+      await loadDeviceAndModeSettings();
+      await nameMode('#add-mode-button', 'Cozy');
+      await waitFor(() => currentOptions().includes('Cozy'));
+      expect(currentOptions()).toEqual(['Away', 'Cozy', 'Home']);
+      expect(currentValue()).toBe('Home');
+    });
+
+    it('follows a rename of the active mode, and the hub chip names it', async () => {
+      installCatalog();
+      await loadDeviceAndModeSettings();
+      await waitFor(() => hubChip().textContent === 'Home');
+      (document.querySelector('#mode-select') as HTMLSelectElement).value = 'Home';
+      await nameMode('#rename-mode-button', 'Cozy');
+      await waitFor(() => currentOptions().includes('Cozy'));
+      expect(currentOptions()).toEqual(['Away', 'Cozy']);
+      expect(currentValue()).toBe('Cozy');
+      expect(hubChip().textContent).toBe('Cozy');
+    });
+
+    it('drops a deleted mode, and moves off a deleted active mode', async () => {
+      installCatalog();
+      await loadDeviceAndModeSettings();
+      await nameMode('#add-mode-button', 'Cozy');
+      await waitFor(() => currentOptions().includes('Cozy'));
+      await deleteMode('Cozy');
+      await waitFor(() => !currentOptions().includes('Cozy'));
+      expect(currentOptions()).toEqual(['Away', 'Home']);
+
+      await deleteMode('Home');
+      await waitFor(() => !currentOptions().includes('Home'));
+      expect(currentOptions()).toEqual(['Away']);
+      expect(currentValue()).toBe('Away');
+      expect(hubChip().textContent).toBe('Away');
+    });
+  });
+
   it('loads device diagnostics through the Homey API when opening device detail', async () => {
     installedHomeyMock().__uiState.deviceDiagnostics = {
       generatedAt: Date.now(),

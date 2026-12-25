@@ -78,10 +78,10 @@ const CurrentModesView = (props: {
           <ModeSelect key={row.homeId} row={row} onChange={props.onChange} />
         ))}
       </div>
-      <p class="muted settings-current-mode__hint">
+      <small class="field__hint settings-current-mode__hint">
         {plural ? 'PELS uses these modes now.' : 'PELS uses this mode now.'}
         {' '}Edit mode below changes a mode without switching to it.
-      </p>
+      </small>
     </section>
   );
 };

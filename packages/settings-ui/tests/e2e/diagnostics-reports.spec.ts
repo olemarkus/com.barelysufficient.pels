@@ -61,11 +61,8 @@ test('offers the daily report on Recommendations once setup is done, and turns i
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   // It asks something of the owner, so it never raises the Overview banner.
   await expect(page.locator('#setup-recommendations-banner-root')).not.toContainText('PELS can do more');
-  // Nor does it open the Settings hub row, which shows only while something
-  // counts there, so the page is opened by its own address.
   await page.getByRole('tab', { name: 'Settings' }).click();
-  await expect(page.locator('#settings-nav-group-recommendations')).toBeHidden();
-  await page.goto('/?page=settings/recommendations', { waitUntil: 'domcontentloaded' });
+  await page.locator('.settings-nav-card[data-settings-target="recommendations"]').click();
   const card = page.locator('#setup-recommendations-root article', { hasText: 'Send a daily report' });
   await expect(card).toBeVisible();
   await card.scrollIntoViewIfNeeded();

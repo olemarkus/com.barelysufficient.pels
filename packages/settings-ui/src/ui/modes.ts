@@ -45,7 +45,7 @@ import {
   type ModeCatalogDraft,
   withModeMutationLock,
 } from './modeRename.ts';
-import { applyCurrentModeRename } from './currentModes.ts';
+import { applyCurrentModeRename, refreshCurrentModes } from './currentModes.ts';
 import { assertWritableModeDeviceTargets, readModeCatalogPair } from './modeCatalogMaps.ts';
 import {
   readBooleanSettingMap, readModeAliases, readModeSettings,
@@ -452,6 +452,9 @@ const handleAddMode = async () => {
       applyModeCatalog(catalog);
       renderModeOptions();
       renderPriorities(state.latestDevices);
+      // The Current mode card above lists the catalog too; this WebView's own
+      // writes bring no settings event, so it re-reads the written catalog now.
+      void refreshCurrentModes();
       modeNewInput.value = '';
       void showToast(`Added mode ${mode}`, 'ok');
     } catch (error) {
@@ -494,6 +497,7 @@ const handleDeleteMode = async () => {
       applyModeCatalog(catalog);
       renderModeOptions();
       renderPriorities(state.latestDevices);
+      void refreshCurrentModes();
       void showToast(`Deleted mode ${mode}`, 'warn');
     } catch (error) {
       await logSettingsError('Failed to delete mode', error, 'handleDeleteMode');
