@@ -60,7 +60,7 @@ import {
 } from '../utils/planTestUtils';
 import { createTestDeviceActivityRecorder } from '../helpers/deviceActivityRecorder';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
-import { planServiceWiring } from '../helpers/planServiceWiring';
+import { planServiceWiring, testPlanStatusWriter } from '../helpers/planServiceWiring';
 import { noPlanServiceObservedReads } from '../helpers/observedDeviceReadsDouble';
 import { testLogger } from '../utils/testLogger';
 import { recordExecutionPlanSource } from '../utils/executionPlanSources';
@@ -202,8 +202,8 @@ const buildPlan = (
 
 // The deps every PlanService in this file shares and no case here is about:
 // the shared wiring, nothing observed and no grant or battery card, an open
-// build gate, no stepped settle devices, the Main home, live writes, no price
-// level and a fixed last power update. A case spreads it first and adds its
+// build gate, no stepped settle devices, the Main home, live writes, and a
+// status writer over no price level and a fixed last power update. A case spreads it first and adds its
 // engine, Homey, device reads and whatever it overrides.
 const planServiceDeps = (): ReturnType<typeof planServiceWiring> & Pick<PlanServiceDeps,
   | 'hasStandingCommandGrant'
@@ -218,11 +218,9 @@ const planServiceDeps = (): ReturnType<typeof planServiceWiring> & Pick<PlanServ
   | 'readOperatingMode'
   | 'getSteppedSettleDevices'
   | 'homeId'
-  | 'publishPelsStatus'
+  | 'planStatusWriter'
   | 'getCapacityDryRun'
-  | 'readSimulationSetting'
-  | 'getCurrentHourPriceLevel'
-  | 'getLastPowerUpdate'> => ({
+  | 'readSimulationSetting'> => ({
   ...planServiceWiring(),
   hasStandingCommandGrant: () => false,
   isCapacityControlEnabled: () => false,
@@ -236,15 +234,16 @@ const planServiceDeps = (): ReturnType<typeof planServiceWiring> & Pick<PlanServ
   planBuildGate: openPlanBuildGate(),
   getSteppedSettleDevices: () => [],
   homeId: 'main',
-  publishPelsStatus: vi.fn(),
+  planStatusWriter: testPlanStatusWriter(),
   getCapacityDryRun: () => false,
   readSimulationSetting: () => false,
-  getCurrentHourPriceLevel: () => PriceLevel.UNKNOWN,
-  getLastPowerUpdate: () => 1_745_000_000_000,
 });
 
+// The status writer reads the same dry-run the service does, as `createPlanService`
+// wires it; `publishPelsStatus` is the spy it publishes through.
 const createPlanService = (overrides: Partial<ConstructorParameters<typeof PlanService>[0]> = {}) => {
-  const deps = {
+  const publishPelsStatus = vi.fn();
+  const base = {
     ...planServiceDeps(),
     homey: stubDepsHomey({ set: vi.fn(), realtime: vi.fn().mockResolvedValue(undefined) }),
     planEngine: partialDouble<PlanServiceDeps['planEngine']>({
@@ -257,8 +256,12 @@ const createPlanService = (overrides: Partial<ConstructorParameters<typeof PlanS
     structuredLog: testLogger,
     ...overrides,
   };
+  const deps = {
+    ...base,
+    planStatusWriter: testPlanStatusWriter({ publishPelsStatus, getCapacityDryRun: base.getCapacityDryRun }),
+  };
 
-  return { service: new PlanService(deps as ConstructorParameters<typeof PlanService>[0]), deps };
+  return { service: new PlanService(deps as ConstructorParameters<typeof PlanService>[0]), deps, publishPelsStatus };
 };
 
 describe('PlanService', () => {
@@ -282,7 +285,7 @@ describe('PlanService', () => {
     const engine = { ...createMockPlanEngine(), getDeviceExecutionStates: vi.fn(() => new Map([[device.id, live]])) };
     const recorder = createTestDeviceActivityRecorder();
     const realtime = vi.fn().mockResolvedValue(undefined);
-    const { service, deps } = createPlanService({ homeId, emitsUiRealtime: homeId === 'main', planEngine: engine,
+    const { service, publishPelsStatus } = createPlanService({ homeId, emitsUiRealtime: homeId === 'main', planEngine: engine,
       deviceOverviewLogRecorder: recorder, homey: stubDepsHomey({ realtime }) });
     service['rebuildHost'].publishPlan(plan, 456);
     await service.syncLivePlanState('device_update');
@@ -298,7 +301,7 @@ describe('PlanService', () => {
       homeId === 'main' ? 'plan_updated' : 'plan_status_published',
       homeId === 'main' ? wire : { homeId },
     );
-    expect(deps.publishPelsStatus).not.toHaveBeenCalled();
+    expect(publishPelsStatus).not.toHaveBeenCalled();
     expect(recorder.getUiPayload().entries.find((entry) => entry.deviceId === device.id)).toMatchObject({
       stateMsg: status.label, statusMsg: status.reason!.text, stateKind: status.kind });
     expect(service.getLatestPlanSnapshot()).toBe(plan);
@@ -2117,7 +2120,7 @@ describe('PlanService', () => {
     const buildDevicePlanSnapshot = vi.fn(() => new Promise<DevicePlan>(resolve => {
       finishBuild = () => resolve(buildPlan(20, 'keep'));
     }));
-    const { service, deps } = createPlanService({
+    const { service, publishPelsStatus } = createPlanService({
       readOperatingMode: () => ({ mode: 'price_only', generation }),
       planEngine: partialDouble<PlanServiceDeps['planEngine']>({ ...createMockPlanEngine(), buildDevicePlanSnapshot }),
     });
@@ -2131,7 +2134,7 @@ describe('PlanService', () => {
     await expect(first).resolves.toMatchObject({ gated: true });
     await expect(queued).resolves.toMatchObject({ gated: true });
     expect(buildDevicePlanSnapshot).toHaveBeenCalledTimes(1);
-    expect(deps.publishPelsStatus).not.toHaveBeenCalled();
+    expect(publishPelsStatus).not.toHaveBeenCalled();
   });
 
   it('skips a queued rebuild when the build gate closes before it runs', async () => {
@@ -2584,8 +2587,11 @@ describe('PlanService', () => {
       getSettleDevices: () => [],
       getCapacityDryRun: () => true,
       readSimulationSetting: () => true,
-      getCurrentHourPriceLevel: () => PriceLevel.CHEAP,
-      getLastPowerUpdate: () => 123456,
+      planStatusWriter: testPlanStatusWriter({
+        getCapacityDryRun: () => true,
+        getCurrentHourPriceLevel: () => PriceLevel.CHEAP,
+        getLastPowerUpdate: () => 123456,
+      }),
           });
 
     const plan: DevicePlan = {
@@ -2628,7 +2634,7 @@ describe('PlanService', () => {
       // The pels_status write is what `statusWriteMs` measures; route the injected
       // writer to the same fake-timer-advancing spy the settings.set used to be, so
       // the phase-timing assertion keeps observing the ~7ms status write cost.
-      publishPelsStatus: settingsSet,
+      planStatusWriter: testPlanStatusWriter({ publishPelsStatus: settingsSet }),
       homey: stubDepsHomey({ set: settingsSet, realtime }),
       planEngine: partialDouble<PlanServiceDeps['planEngine']>(planEngine),
       getPlanDevices: () => [],
