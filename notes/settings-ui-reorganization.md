@@ -81,8 +81,12 @@ hidden h2 `Settings`):
 `Activity` has no row. Its page (`settings/activity`) opens from `View device
 activity` under the Overview device cards (Main home only) and from `View all
 device activity` in a device's Activity log (Main-home devices only). Its back
-arrow returns to the page that opened it (`navigateBackToShellOrigin`, falling
-back to the Overview).
+arrow returns to the page that opened it, falling back to the Overview, and the
+top tab of that page stays lit: Overview when opened from the Overview or from
+a device reached there, Settings when opened from a device reached through
+Settings > Devices. Both read the origin the history entry records
+(`activityOrigin` in `tabNavigation.ts`), so they survive reload and history
+steps and cannot disagree.
 
 Each row/card opens a detail page.
 

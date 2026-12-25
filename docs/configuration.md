@@ -402,7 +402,7 @@ A device marked **On Devices** opens on Devices when tapped, where **Managed** t
 
 Modes let you store different comfort and priority profiles such as **Home**, **Away**, **Night**, or **Vacation**.
 
-![PELS Modes settings showing per-mode priority order and target temperatures, with drag handles to reorder priority](/screenshots/settings/modes.png)
+![PELS Modes settings with the Current mode card on top, then Edit mode and the per-mode priority order and target temperatures, with drag handles to reorder priority](/screenshots/settings/modes.png)
 
 ### What changes per mode
 

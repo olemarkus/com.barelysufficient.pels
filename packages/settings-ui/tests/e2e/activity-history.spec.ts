@@ -1,7 +1,16 @@
-import { expect, test, injectHomeyHostCss } from './fixtures/test';
+import { expect, test, injectHomeyHostCss, type Page } from './fixtures/test';
+
+// Activity lights the tab of the page its back arrow returns to.
+const expectLitTab = async (page: Page, tabId: 'overview' | 'settings') => {
+  await expect(page.locator(`[data-tab="${tabId}"]`)).toHaveAttribute('aria-selected', 'true');
+  const other = tabId === 'overview' ? 'settings' : 'overview';
+  await expect(page.locator(`[data-tab="${other}"]`)).toHaveAttribute('aria-selected', 'false');
+};
 
 test('activity navigation, filtering and session boundaries at narrow widths in both themes', async ({ browser, browserName, baseURL }, testInfo) => {
   test.skip(browserName !== 'chromium', 'Touch emulation uses Chromium');
+  // Four browser contexts in one test.
+  test.slow();
   for (const width of [320, 480]) {
     for (const dark of [false, true]) {
       const context = await browser.newContext({
@@ -41,6 +50,7 @@ test('activity navigation, filtering and session boundaries at narrow widths in 
         const panel = page.locator('#activity-panel');
         await expect(panel).toBeVisible();
         await expect(page).toHaveURL(/page=settings%2Factivity/);
+        await expectLitTab(page, 'overview');
         await expect(panel.locator('.device-log__entry')).toHaveCount(50);
         await expect(panel.locator('.device-log__session')).toHaveCount(2);
         await panel.getByRole('button', { name: 'Show older activity' }).click();
@@ -81,7 +91,47 @@ test('device detail opens Activity from its Activity log, and Back returns to De
   await link.click();
   await expect(page.locator('#device-detail-overlay')).toBeHidden();
   await expect(page.locator('#activity-panel')).toBeVisible();
+  // Reached through Settings > Devices, so Settings stays lit, also after a reload.
+  await expectLitTab(page, 'settings');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#activity-panel')).toBeVisible();
+  await expectLitTab(page, 'settings');
   await page.locator('#activity-panel').getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.locator('#devices-panel')).toBeVisible();
   await expect(page.locator('#device-detail-overlay')).toBeHidden();
+  await expectLitTab(page, 'settings');
+});
+
+test('Activity opened from the Overview keeps Overview lit through reload and history', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.locator('#plan-activity-link').click();
+  const panel = page.locator('#activity-panel');
+  await expect(panel).toBeVisible();
+  await expectLitTab(page, 'overview');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(panel).toBeVisible();
+  await expectLitTab(page, 'overview');
+  // Leaving through the Settings tab and returning with the browser's Back
+  // keeps the origin the history entry recorded.
+  await page.getByRole('tab', { name: 'Settings' }).click();
+  await expect(page.locator('#settings-panel')).toBeVisible();
+  await expectLitTab(page, 'settings');
+  await page.goBack();
+  await expect(panel).toBeVisible();
+  await expectLitTab(page, 'overview');
+  await panel.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('#overview-panel')).toBeVisible();
+  await expectLitTab(page, 'overview');
+});
+
+test('a direct link to Activity lights the Overview tab its back arrow returns to', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto('/?page=settings/activity', { waitUntil: 'domcontentloaded' });
+  const panel = page.locator('#activity-panel');
+  await expect(panel).toBeVisible();
+  await expectLitTab(page, 'overview');
+  await panel.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('#overview-panel')).toBeVisible();
+  await expectLitTab(page, 'overview');
 });

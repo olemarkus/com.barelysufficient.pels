@@ -759,7 +759,8 @@ Logs do not select a separate ceiling/swap sentence from the planner reason. The
 shows recorded device states and reasons for the Main home, newest first. It has no
 Settings row: `View device activity` under the Overview device cards and `View all
 device activity` in a device's Activity log open it, both only for the Main home, and
-its back arrow (`Back`) returns to the page that opened it. History
+its back arrow (`Back`) returns to the page that opened it, whose top tab stays
+lit. History
 survives app restarts, with up to seven days, 100 entries per device and 1,000 per
 home. Recording-session labels distinguish observations across restarts; a first
 observation is not evidence of a change while PELS was stopped. Power fluctuations
@@ -3457,13 +3458,15 @@ Source: `SupportContact` in `packages/settings-ui/src/ui/views/SupportReportView
 
 ## Mode label
 
-With one home, the top of the Modes page renders one selector labelled `Current mode`.
-With meter areas, the card is labelled `Current modes` and renders one selector
-for **Main home** and each meter area. Each selector uses that home's
-independent catalog. Selected options remain untranslated user-authored names
-(Home, Away, Night, or `Hjemme`). The card sits above `Edit mode`, which only
-chooses the mode to edit, and says so: `PELS uses this mode now. Edit mode below
-changes a mode without switching to it.` (`these modes` with meter areas).
+The top of the Modes page renders one `Current mode` selector for the home the
+page shows. With one home the card names it (**Main home**) above the
+selector. With meter areas the page's `Showing` picker already names the home,
+so the card shows only the selector for that home and follows the picker, as
+Edit mode and the priority list do. Each selector uses that home's independent
+catalog. Selected options remain untranslated user-authored names (Home, Away,
+Night, or `Hjemme`). The card sits above `Edit mode`, which only chooses the
+mode to edit, and says so: `PELS uses this mode now. Edit mode below changes a
+mode without switching to it.`
 
 The Settings hub's Modes row carries the active mode name as a muted chip
 (`settings-nav-chip-modes`) only while it is one answer: one home, or every

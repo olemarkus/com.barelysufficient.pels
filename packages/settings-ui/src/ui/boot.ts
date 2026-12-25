@@ -155,8 +155,8 @@ import {
 import {
   initShellRouter,
   initialShellPanel,
+  navigateBackFromActivity,
   navigateBackTo,
-  navigateBackToShellOrigin,
   renderPanel,
 } from './tabNavigation.ts';
 import { setActivityBackNavigator } from './activityHistory.ts';
@@ -174,7 +174,7 @@ const initTabHandlers = () => {
   setBudgetAdjustSettingsNavigator(() => navigateBackTo('settings'));
   // Activity has no Settings row: Back returns to the Overview or Devices page
   // that opened it, and a direct link falls back to the Overview.
-  setActivityBackNavigator(() => navigateBackToShellOrigin('overview'));
+  setActivityBackNavigator(navigateBackFromActivity);
   setBudgetUsageNavigator(() => {
     // The recourse answers "what used the energy TODAY" — reset a lingering
     // Yesterday selection before the jump.

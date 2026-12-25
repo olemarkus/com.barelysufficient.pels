@@ -9,7 +9,12 @@ import {
 import { DEFAULT_MODE_NAME } from '../../../shared-domain/src/modeLabels.ts';
 import { MAIN_HOME_NAME } from './homeScopeCopy.ts';
 import { getSetting, setSetting } from './homey.ts';
-import { getHomeScope, readHomeMembership, subscribeToHomeScope } from './homeScope.ts';
+import {
+  areMeterAreasInUse,
+  getHomeScope,
+  readHomeMembership,
+  subscribeToHomeScope,
+} from './homeScope.ts';
 import { logSettingsError } from './logging.ts';
 import { showToast, showToastError } from './toast.ts';
 import { parseModeNumberMap, readModeDeviceTargetsSetting } from './modeCatalogMaps.ts';
@@ -128,13 +133,19 @@ const syncHubModeChip = (rows: readonly CurrentModeRow[]): void => {
   else chip.title = label;
 };
 
+// The rows hold every home: the hub chip, renames and write rollbacks need them
+// all. The Modes page card shows only the home its picker selects, the same
+// selection Edit mode reads; with no meter areas that is the Main home. The
+// picker names the shown home, so the card names it only when there is none.
 const renderRows = (rows: readonly CurrentModeRow[]): void => {
   latestRows = rows;
   syncHubModeChip(rows);
   const mount = document.getElementById(MOUNT_ID);
   if (!mount) return;
+  const { selectedHomeId } = getHomeScope();
   renderCurrentModesView(mount, {
-    rows,
+    row: rows.find((row) => row.homeId === selectedHomeId) ?? null,
+    showHomeName: !areMeterAreasInUse(),
     onChange: (homeId, mode) => {
       advanceWriteVersion(homeId);
       renderRows(latestRows.map((row) => (
@@ -226,6 +237,11 @@ const refreshCurrentModesForMembership = (): void => {
 };
 
 export const initCurrentModes = (): void => {
-  subscribeToHomeScope(refreshCurrentModesForMembership);
+  subscribeToHomeScope(() => {
+    // Show the newly selected home at once: a refresh that overlaps a mode
+    // write waits for the write before it renders.
+    if (latestRows.length > 0) renderRows(latestRows);
+    refreshCurrentModesForMembership();
+  });
   refreshCurrentModesForMembership();
 };

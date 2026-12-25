@@ -9,7 +9,7 @@ import { setMdValue } from './fixtures/materialWeb';
 
 const AREA_ID = 'h_11111111';
 
-test('Modes renders independent Main and meter-area current-mode selectors without overflow', async ({ page }) => {
+test('the Current mode card follows the Modes page home picker without overflow', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 760 });
   await gotoApp(page);
   // `gotoApp` establishes the Homey bridge, but the settings-event router can
@@ -35,11 +35,23 @@ test('Modes renders independent Main and meter-area current-mode selectors witho
   await expect(page.locator('#settings-nav-chip-modes')).toBeHidden();
   await page.locator('.settings-nav-card[data-settings-target="modes"]').click();
   await expect(page.locator('#modes-panel')).toBeVisible();
-  const rows = page.locator('#modes-panel .settings-current-mode__row');
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText('Main home');
-  await expect(rows.nth(1)).toContainText('Basement apartment with a very long name');
-  const areaSelect = rows.nth(1).locator('md-filled-select');
+  await expect(page.locator('#home-scope-chip')).toContainText('Main home');
+  const card = page.locator('#current-modes-root');
+  const rows = card.locator('.settings-current-mode__row');
+  // The picker names the home, so the card shows its one selector unlabelled.
+  await expect(card.locator('#settings-active-mode-summary')).toHaveText('Current mode');
+  await expect(card.locator('.settings-current-mode__hint')).toContainText('PELS uses this mode now.');
+  await expect(rows).toHaveCount(1);
+  await expect(card.locator('.settings-current-mode__home-name')).toHaveCount(0);
+  await expect(page.locator('#active-mode-select')).toHaveJSProperty('value', 'Home');
+
+  await pickHomeScope(page, AREA_ID);
+  await expect(page.locator('#home-scope-chip')).toContainText('Basement apartment with a very long name');
+  await expect(page.locator('#priority-list .device-row')).toHaveCount(1);
+  await expect(page.locator('#priority-list .device-row')).toHaveAttribute('data-device-id', 'dev_bedroom');
+  await expect(rows).toHaveCount(1);
+  await expect(page.locator('#active-mode-select')).toHaveCount(0);
+  const areaSelect = rows.locator('md-filled-select');
   await expect(areaSelect).toHaveJSProperty('value', 'Sleep');
   await expect.poll(() => areaSelect.locator('md-select-option')
     .evaluateAll((options) => (
@@ -48,13 +60,13 @@ test('Modes renders independent Main and meter-area current-mode selectors witho
       ).value === 'Guests').length
     ))).toBe(1);
 
-  await setMdValue(page, '.settings-current-mode__row:nth-child(2) md-filled-select', 'Guests');
+  await setMdValue(page, '#current-modes-root md-filled-select', 'Guests');
   await expect(areaSelect).toHaveJSProperty('value', 'Guests');
-  await expect(page.locator('#active-mode-select')).toHaveJSProperty('value', 'Home');
 
-  await pickHomeScope(page, AREA_ID);
-  await expect(page.locator('#priority-list .device-row')).toHaveCount(1);
-  await expect(page.locator('#priority-list .device-row')).toHaveAttribute('data-device-id', 'dev_bedroom');
+  // Back on Main, the card shows Main's own mode, untouched by the area's change.
+  await pickHomeScope(page, 'main');
+  await expect(rows).toHaveCount(1);
+  await expect(page.locator('#active-mode-select')).toHaveJSProperty('value', 'Home');
 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(1);
@@ -90,16 +102,16 @@ test('mode catalog initialization refreshes the current and selected-home mode s
     }).Homey?.__stub;
     if (!stub) throw new Error('Homey stub missing');
     const modeSelect = document.querySelector('#mode-select') as HTMLElement & { value: string };
-    const currentModeSelect = document.querySelectorAll<HTMLElement>(
-      '.settings-current-mode__row md-filled-select',
-    )[1] as HTMLElement & { value: string };
+    const currentModeSelect = document.querySelector(
+      '#current-modes-root md-filled-select',
+    ) as HTMLElement & { value: string };
     modeSelect.value = 'Guests';
     currentModeSelect.value = 'Guests';
     stub.emitSettingsSet(`mode_catalog_initialized:${areaId}`);
   }, AREA_ID);
 
   await expect(page.locator('#mode-select')).toHaveJSProperty('value', 'Sleep');
-  const areaCurrentMode = page.locator('.settings-current-mode__row').nth(1).locator('md-filled-select');
+  const areaCurrentMode = page.locator('#current-modes-root md-filled-select');
   await expect(areaCurrentMode).toHaveJSProperty('value', 'Sleep');
 });
 

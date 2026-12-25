@@ -11,8 +11,8 @@ A mode is a name. PELS ships with `Home` as the default; you create the others (
 
 If you use meter areas, each area has its own mode names, targets, priorities,
 and current mode. A new area starts with its own `Home` mode. Choose the area
-under **Showing** on the Modes page. The **Current modes** card at the top of
-that page gives Main home and every area its own current-mode selector.
+under **Showing** on the Modes page. The **Current mode** card at the top of
+that page then shows and changes that area's current mode.
 
 ## When this is useful
 
@@ -38,7 +38,7 @@ That is the entire per-mode surface. Everything else — the selected-period pea
 This is usually enough. Lowering heating targets in `Away` and dropping living-room priority during `Night` is what causes the behavior people want; PELS does the rest the same way it always does.
 
 <figure class="docs-figure">
-  <img class="docs-screenshot" src="/screenshots/settings/modes.png" alt="PELS Settings Modes page showing per-mode priorities and target temperatures for managed devices." />
+  <img class="docs-screenshot" src="/screenshots/settings/modes.png" alt="PELS Settings Modes page with the Current mode card on top, then per-mode priorities and target temperatures for managed devices." />
   <figcaption>Settings &gt; Modes: per-device target temperature and priority for the selected mode.</figcaption>
 </figure>
 
@@ -94,7 +94,8 @@ Turn on **Have devices ready by then** to start heaters early, so they reach the
 
 Anything that can trigger a Homey Flow can change the Main home's PELS mode.
 Use the **Set operating mode** action card. Meter-area modes are currently
-changed under **Current modes** at the top of the Modes page.
+changed under **Current mode** at the top of the Modes page, with the area
+chosen under **Showing**.
 
 When the last person leaves:
 
