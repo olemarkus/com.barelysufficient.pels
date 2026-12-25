@@ -29,7 +29,7 @@ function fixture() {
     getKeys: () => [...values.keys()],
   };
   let device: ChargingPhaseDevice = {
-    deviceId: ID, available: true, connected: true, managed: true, controlEnabled: true, releaseCanRestartSession: true,
+    deviceId: ID, deviceName: 'Garage charger', available: true, connected: true, managed: true, controlEnabled: true, releaseCanRestartSession: true,
     forceSinglePhase: false, forceSinglePhaseObservedAtMs: NOW,
     currentLimitA: 6, minimumCurrentA: 6, maximumCurrentA: 16, configuredPhases: 3, planningPhases: 3, drawingPhases: 3,
     powers: [{ watts: 1380, observedAtMs: NOW }, { watts: 1380, observedAtMs: NOW }, { watts: 1380, observedAtMs: NOW }],
@@ -58,12 +58,13 @@ function fixture() {
   const contest: ControlContestRecording = {
     commandSent: vi.fn(), controlReported: vi.fn(), reassertHoldUntilMs: vi.fn(), commandReleased: vi.fn(), retainPlanned: vi.fn(),
   };
-  const pauses: ChargingPhasePauseRecording = {
-    forDevice: () => ({ onStarting: vi.fn(), onAccepted: vi.fn(), onFailed: vi.fn() }),
+  const pauses = {
+    forDevice: vi.fn<ChargingPhasePauseRecording['forDevice']>(
+      () => ({ onStarting: vi.fn(), onAccepted: vi.fn(), onFailed: vi.fn() })),
   };
   const create = () => new ChargingPhaseControlOwner(settings, source, actuation, contest, pauses);
   return {
-    values, settings, source, apply, create, contest, owner: create(),
+    values, settings, source, apply, create, contest, pauses, owner: create(),
     setDevice: (patch: Partial<ChargingPhaseDevice>) => { device = { ...device, ...patch }; },
     setSimulation: (enabled: boolean) => { simulation = enabled; },
   };
@@ -255,6 +256,21 @@ describe('physical charging-phase ownership', () => {
     expect(f.owner.blocksIncrease(ID)).toBe(false);
   });
 
+  it('names the device, not its id, on every send the contest record hears', async () => {
+    const f = fixture();
+    f.owner.readPlanning(NOW);
+    await f.owner.apply(switchDecision(1), NOW + 1);
+    expect(f.contest.commandSent).toHaveBeenLastCalledWith(expect.objectContaining({
+      deviceId: ID, deviceName: 'Garage charger', setting: 'charging_phases', value: true,
+    }));
+    f.owner.readPlanning(NOW + CHARGING_PHASE_CONFIRMATION_MS + 2);
+    await f.owner.apply({ kind: 'release', deviceId: ID }, NOW + CHARGING_PHASE_CONFIRMATION_MS + 3);
+    expect(f.apply).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'charging_phase_release' }));
+    expect(f.pauses.forDevice).toHaveBeenCalledWith(expect.objectContaining({
+      deviceId: ID, deviceName: 'Garage charger',
+    }));
+  });
+
   it('prepares a high-current one-phase session before requesting three phases', async () => {
     const f = fixture();
     f.values.set(CHARGING_PHASE_SETTINGS_KEY, { [ID]: { mode: 'three', installationConfirmed: true } });
@@ -267,6 +283,9 @@ describe('physical charging-phase ownership', () => {
     const preparation: ChargingPhaseDecision = { ...target, kind: 'prepare' };
     await f.owner.apply(preparation, NOW + 1);
     expect(f.apply).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'charging_phase_prepare', currentA: 6 }));
+    expect(f.contest.commandSent).toHaveBeenLastCalledWith(expect.objectContaining({
+      deviceId: ID, deviceName: 'Garage charger', setting: 'level', value: '6a',
+    }));
     f.setDevice({ currentLimitA: 6 }); // Setting echo precedes independently measured relief.
     f.owner.readPlanning(NOW + 1000);
     await f.owner.apply(target, NOW + 1001);

@@ -89,6 +89,34 @@ describe('AlertsTimeline', () => {
     expect(stored().some((entry) => entry.id === 'task-missed:old')).toBe(false);
   });
 
+  it('waits no longer than the spacing when the wall clock is set back after a write', async () => {
+    const { settings, timeline } = rig();
+    const set = vi.spyOn(settings, 'set');
+    timeline.onSmartTaskEnded(missed('run-1', START_MS));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(set).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(START_MS - 60 * MINUTE_MS);
+    timeline.onSmartTaskEnded(missed('run-2', START_MS - 60 * MINUTE_MS));
+    await vi.advanceTimersByTimeAsync(ALERTS_TIMELINE_WRITE_SPACING_MS);
+    expect(set).toHaveBeenCalledTimes(2);
+  });
+
+  it('writes no row later than now, so a time ahead of the clock cannot stay on top', async () => {
+    const settings = new MockSettings();
+    settings.set(ALERTS_TIMELINE, [{ ...missedEntry('stored-ahead'), atMs: START_MS + DAY_MS }]);
+    const { timeline, stored } = rig(settings);
+
+    timeline.onSmartTaskEnded(missed('ahead', START_MS + DAY_MS));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stored().map((entry) => entry.atMs)).toEqual([START_MS, START_MS]);
+
+    await vi.advanceTimersByTimeAsync(MINUTE_MS);
+    timeline.onSmartTaskEnded(missed('later', START_MS + MINUTE_MS));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stored()[0]?.id).toBe('task-missed:later');
+  });
+
   it('reads back what it wrote after a restart and drops stored rows that do not read as alerts', async () => {
     const first = rig();
     first.timeline.onSmartTaskEnded(missed('run-1', START_MS - MINUTE_MS));
@@ -119,9 +147,15 @@ describe('AlertsTimeline', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(set).not.toHaveBeenCalled();
 
+    await vi.advanceTimersByTimeAsync(3 * 30_000);
+    expect(set).not.toHaveBeenCalled();
+    // One warning for the spell, however many retries find the same.
+    expect(logs.findEvents('alerts_timeline_read_unavailable')).toHaveLength(1);
+
     get.mockRestore();
     await vi.advanceTimersByTimeAsync(30_000);
     expect(stored().map((entry) => entry.id)).toEqual(['task-missed:new', 'kept']);
+    expect(logs.findEvents('alerts_timeline_read_recovered')).toHaveLength(1);
   });
 
   it('writes what waits at shutdown', () => {
@@ -213,8 +247,10 @@ describe('AlertsTimeline', () => {
       const { timeline, stored } = rig();
       const { contests } = controlContestsForTest(undefined, timeline);
       const round = (index: number) => {
-        contests.controlReported(reported(START_MS + index * 10 * MINUTE_MS - MINUTE_MS, 19));
-        contests.commandSent(sent(START_MS + index * 10 * MINUTE_MS, 22));
+        const atMs = START_MS + index * 10 * MINUTE_MS;
+        vi.setSystemTime(atMs);
+        contests.controlReported(reported(atMs - MINUTE_MS, 19));
+        contests.commandSent(sent(atMs, 22));
       };
       contests.commandSent(sent(START_MS, 22));
       for (let index = 1; index <= 3; index += 1) round(index);
@@ -231,7 +267,6 @@ describe('AlertsTimeline', () => {
       }]);
       expect(contests.contestedControl(DEVICE, START_MS + 40 * MINUTE_MS)).toMatchObject({ sinceMs, count: 4 });
 
-      vi.setSystemTime(START_MS + 50 * MINUTE_MS);
       round(5);
       round(6);
       await vi.advanceTimersByTimeAsync(ALERTS_TIMELINE_WRITE_SPACING_MS);

@@ -15,6 +15,8 @@ export const CHARGING_PHASE_POWER_NOISE_W = 100;
 /** An admitted device read. Capability publication acknowledges a setting, never physical convergence. */
 export type ChargingPhaseDevice = {
   deviceId: string;
+  /** The device's Homey name, as every other command PELS sends names it. */
+  deviceName: string;
   available: boolean;
   connected: boolean;
   managed: boolean;
@@ -58,7 +60,7 @@ export type ChargingPhasePauseLifecycle = {
 };
 
 export type ChargingPhasePauseRecording = {
-  forDevice(deviceId: string): ChargingPhasePauseLifecycle;
+  forDevice(device: ChargingPhaseDevice): ChargingPhasePauseLifecycle;
 };
 
 export type ChargingPhaseCommand = (

@@ -16,6 +16,7 @@ import type {
   TemperatureCommandPurpose,
 } from '../ports/controlContest';
 import type { DeviceJournal } from '../ports/deviceJournal';
+import { normalizeError } from '../utils/errorUtils';
 import type { HomeId } from '../utils/settingsKeys';
 import { CONTESTED_REASSERT_DELAYS_MS } from './commandRetrySchedule';
 
@@ -278,8 +279,11 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
   private tellListener(update: ControlContestUpdate): void {
     try {
       this.listener.onContestUpdated(update);
-    } catch {
-      logger.warn({ event: 'control_contest_listener_failed', deviceId: update.deviceId, setting: update.setting });
+    } catch (error) {
+      logger.warn({
+        event: 'control_contest_listener_failed', deviceId: update.deviceId, setting: update.setting,
+        err: normalizeError(error),
+      });
     }
   }
 
@@ -330,9 +334,10 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     this.journal.record([sent.deviceId], event);
     try {
       this.collectEvidence(event);
-    } catch {
+    } catch (error) {
       logger.warn({
         event: 'control_contest_evidence_dispatch_failed', deviceId: sent.deviceId, setting: sent.setting,
+        err: normalizeError(error),
       });
     }
   }

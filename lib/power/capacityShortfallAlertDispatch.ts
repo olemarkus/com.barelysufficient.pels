@@ -228,8 +228,10 @@ const createImmediateLane = (env: AlertLaneEnv): CapacityShortfallAlertDispatch 
   // retry: the listener hears about an incident once, retry or not.
   let announcedIncidentId: string | null = null;
 
-  // Each listener hears the incident on its own: one that throws, or a home
-  // name that cannot be read, keeps no other from hearing it.
+  // Each listener hears the incident on its own: one that throws keeps no
+  // other from hearing it. A home name that cannot be read is logged and no
+  // listener hears this incident: the alert carries the name, and the
+  // incident counts as announced, so it is not tried again.
   const announce = (incidentId: string): void => {
     if (announcedIncidentId === incidentId) return;
     announcedIncidentId = incidentId;
