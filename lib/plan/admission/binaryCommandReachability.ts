@@ -54,7 +54,8 @@ type ReachabilityState = {
   /**
    * The direction that failed. A start backs off after any failure; a stop
    * only after the device refused it (`onDispatchFailed` with `refused`). Either
-   * is forgotten once the device is observed in that state.
+   * is forgotten once the device is observed in that state, unless that state
+   * is a start PELS sent that is still settling ({@link isStartSettling}).
    */
   desired: boolean;
   failures: number;
@@ -75,6 +76,15 @@ type ReachabilityState = {
    * again soon after each start backs off longer each time.
    */
   confirmedAtMs?: number;
+  /**
+   * The confirmation deadline of a start PELS sent after earlier failures, set
+   * when the transport accepts it and dropped when it is confirmed, times out
+   * or is undone. Until then an ON report is that start settling, not the
+   * device coming on by itself, so it keeps the count for `onConfirmed`. It
+   * lapses at the deadline, so a pending entry that ends with no lifecycle
+   * event (a re-bound switch, say) leaves it inert.
+   */
+  startDueAtMs?: number;
 };
 
 export type BinaryCommandabilityProjection = {
@@ -143,11 +153,30 @@ const keptAfterConfirmedStart = (
   };
 };
 
-/** The device is on after a confirmed start, but has not yet kept it for {@link TURN_ON_KEPT_MS}. */
-const isStartSettling = (current: ReachabilityState, observedOn: boolean): boolean => (
-  observedOn && current.confirmedAtMs !== undefined
-  && Date.now() < current.confirmedAtMs + TURN_ON_KEPT_MS
-);
+/**
+ * The device is on after a start PELS sent following earlier failures: either
+ * that start awaits its confirmation, or it is confirmed but not yet kept for
+ * {@link TURN_ON_KEPT_MS}.
+ */
+const isStartSettling = (current: ReachabilityState, observedOn: boolean): boolean => {
+  if (!observedOn) return false;
+  const nowMs = Date.now();
+  if (current.startDueAtMs !== undefined && nowMs < current.startDueAtMs) return true;
+  return current.confirmedAtMs !== undefined && nowMs < current.confirmedAtMs + TURN_ON_KEPT_MS;
+};
+
+/** A start the transport accepted keeps the earlier failures; after any, it is in flight until `dueAtMs`. */
+const acceptedStart = (startState: ReachabilityState | undefined, dueAtMs: number): ReachabilityState => {
+  const failures = startState?.failures ?? 0;
+  return {
+    desired: true,
+    failures,
+    retryAtMs: startState?.retryAtMs,
+    failedAtMs: startState?.failedAtMs,
+    cause: startState?.cause,
+    ...(failures > 0 ? { startDueAtMs: dueAtMs } : {}),
+  };
+};
 
 /** The failures counted before this one: none once the last confirmed start was kept long enough. */
 const priorFailureCount = (
@@ -161,7 +190,7 @@ const priorFailureCount = (
 
 /** PELS turning off a start it still watches ends that start: its count does not carry over. */
 const endsWatchedStart = (current: ReachabilityState | undefined, desired: boolean): boolean => (
-  !desired && current?.confirmedAtMs !== undefined
+  !desired && (current?.confirmedAtMs !== undefined || current?.startDueAtMs !== undefined)
 );
 
 const releasesBackoff = (
@@ -256,14 +285,7 @@ export function createBinaryCommandReachability(
         const dueAtMs = event.startedAtMs + event.confirmationWindowMs;
         const current = stateByDevice.get(event.deviceId);
         if (current !== undefined && !current.desired) clear(event.deviceId);
-        const startState = current?.desired === true ? current : undefined;
-        stateByDevice.set(event.deviceId, {
-          desired: true,
-          failures: startState?.failures ?? 0,
-          retryAtMs: startState?.retryAtMs,
-          failedAtMs: startState?.failedAtMs,
-          cause: startState?.cause,
-        });
+        stateByDevice.set(event.deviceId, acceptedStart(current?.desired === true ? current : undefined, dueAtMs));
         scheduleRebuild(event.deviceId, dueAtMs);
       },
       // The DISPATCH lane. A definite answer from the transport — a rejection,

@@ -228,7 +228,9 @@ does not enter the key), with no knowledge of device class or plug-state:
 - **Early release.** Three things clear it before the timer: `onConfirmed` (the
   write settled; after earlier failures, once the device has stayed on for
   `TURN_ON_KEPT_MS`), `observedOn` (the `evcharger_charging` readback came back on,
-  by any route), and `available && sawUnavailable` (the device had gone offline
+  by any route, except for the ON of a start PELS sent after earlier failures
+  that is still inside its confirmation window: that start is settling, and the
+  count waits for `onConfirmed`), and `available && sawUnavailable` (the device had gone offline
   and has returned). `prune` drops entries for devices that leave the roster and
   `dispose` clears them on teardown.
 
