@@ -1,10 +1,5 @@
-import { fixtureListStatus } from '../helpers/activePlanFixtures';
 import { describe, expect, it } from 'vitest';
 import { applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
-import {
-  resolveEffectivePlanStatus,
-} from '../../packages/shared-domain/src/smartTaskCopy/listStatus';
-import { resolveSmartTaskLiveCause } from '../../packages/shared-domain/src/smartTaskCopy/shortfallCauses';
 import { withBinaryDiscriminant, type PlanInputDevice } from '../../lib/plan/planTypes';
 import type { DeferredAdmissionDecision } from '../../lib/objectives/deferredObjectives/admission';
 import { fixtureControlPosture, withFixtureResidualKw } from '../utils/planTestUtils';
@@ -66,28 +61,5 @@ describe('external-off hold — a booked smart-task hour ends it', () => {
     // Already off by its owner's hand: the task lends no authority to release it.
     expect(device.control.commandAuthority).toBe(false);
     expect(admission.decisionsByDeviceId.get(device.id)?.lentAuthority).toBe(false);
-  });
-});
-
-// Earlier builds persisted `objective_device_left_off` while the hold was on.
-// A booked hour now ends the hold, so it is no risk to the task: the stored code
-// is dropped on load (`deferredObjectiveActivePlan.test.ts`) and inert in every
-// resolver a browser may reach first.
-describe('external-off hold — the retired objective_device_left_off code', () => {
-  const retired = 'objective_device_left_off' as never;
-  const cachedOnTrackPlan = {
-    pending: false,
-    latest: { planStatus: 'on_track' as const, hours: [] },
-    targetValue: 55,
-  };
-
-  it('is ignored by every resolver', () => {
-    expect(fixtureListStatus({
-      liveCompletion: { kind: 'unavailable' }, ...cachedOnTrackPlan, diagnosticReasonCode: retired,
-    }, 1_000_000)).toBe('on_track');
-    expect(resolveEffectivePlanStatus('on_track', {
-      liveCompletion: { kind: 'unavailable' }, targetValue: 55, diagnosticReasonCode: retired,
-    })).toBe('on_track');
-    expect(resolveSmartTaskLiveCause(retired)).toBeNull();
   });
 });

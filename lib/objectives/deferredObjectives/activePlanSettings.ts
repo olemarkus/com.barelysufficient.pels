@@ -390,27 +390,6 @@ const isActivePlan = (value: unknown): value is StoredActivePlan => {
     && isOptionalRevisionHistory(v.history);
 };
 
-// `objective_delivery_restricted` was written by v3.9.3 whenever PELS's own
-// capacity, budget or priority limiting held a task's device back. Those
-// decisions no longer change a task's status, and nothing writes the code.
-// `objective_device_left_off` was written while "Leave off until turned on
-// again" held a task's device; a booked hour now ends that hold, so it is no
-// risk to the task.
-// Dropped here so a stored plan keeps its
-// commitment while the retired code never reaches a resolver and is not
-// written back; the next diagnostic sets whatever live code applies.
-const RETIRED_DIAGNOSTIC_REASON_CODES: ReadonlySet<string> = new Set([
-  'objective_delivery_restricted',
-  'objective_device_left_off',
-]);
-const stripRetiredDiagnosticReasonCode = <T extends { diagnosticReasonCode?: unknown }>(plan: T): T => {
-  if (typeof plan.diagnosticReasonCode !== 'string'
-    || !RETIRED_DIAGNOSTIC_REASON_CODES.has(plan.diagnosticReasonCode)) return plan;
-  const { diagnosticReasonCode: _retired, ...rest } = plan;
-  void _retired;
-  return rest as T;
-};
-
 // A plan with no readable target has nothing to plan toward: dropped like any
 // other malformed plan.
 const normalizeChargingIntervals = (hours: DeferredObjectivePlanInterval[]): DeferredObjectivePlanInterval[] => (
@@ -461,7 +440,7 @@ const toLoadedPlan = (plan: StoredActivePlan): DeferredObjectiveActivePlanV1 | u
   if (rawPreparation !== undefined && (!preparation || plan.objectiveKind !== 'temperature'
     || preparation.atMs !== plan.deadlineAtMs)) return undefined;
   return {
-    ...stripRetiredDiagnosticReasonCode(current),
+    ...current,
     ...(preparation ? { preparation } : {}),
     ...(departureTail ? { departureTail } : {}),
     // The permitted-idle window cannot be verified across app downtime.

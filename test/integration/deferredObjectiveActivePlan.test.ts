@@ -4301,36 +4301,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       expect(latest?.allocationRank).toBe(allocationRank);
     });
 
-    // v3.9.3 wrote `objective_delivery_restricted` whenever PELS's own limiting
-    // held a task's device back, and earlier builds wrote `objective_device_left_off`
-    // while "Leave off until turned on again" held it. Both codes are retired: the
-    // plan must load with its commitment, report its committed verdict, and never
-    // write the code back.
-    it.each([
-      'objective_delivery_restricted', 'objective_device_left_off',
-    ])('loads a plan carrying the retired `%s` without it', (retiredCode) => {
-      const persisted = {
-        version: 2,
-        plansByDeviceId: { dev: { ...basePlan(), diagnosticReasonCode: retiredCode } },
-      };
-      const plan = normalizeDeferredObjectiveActivePlans(persisted).plansByDeviceId.dev;
-      expect(plan).toBeDefined();
-      expect(plan).not.toHaveProperty('diagnosticReasonCode');
-      expect(plan?.latest?.planStatus).toBe('on_track');
-      expect(plan && effectivePlanStatusOf(plan)).toBe('on_track');
-
-      // The next diagnostic writes the live cause, if any, and never the retired one.
-      const recorder = new DeferredObjectiveActivePlanRecorder({
-        load: () => normalizeDeferredObjectiveActivePlans(persisted),
-        save: () => undefined,
-      });
-      recorder.observe([makeDiag({
-        deviceId: 'dev', deadlineAtMs: 6 * HOUR_MS,
-        horizonPlan: makeHorizon([makeBucket(2 * HOUR_MS, 1.5)]),
-      })], 1.5 * HOUR_MS);
-      expect(recorder.getActivePlansSnapshot()?.plansByDeviceId.dev?.diagnosticReasonCode).toBeUndefined();
-    });
-
     it('drops a committed plan without a latest revision', () => {
       // Runtime consumers read committed active plans through a coherent accessor:
       // `commitment` is the execution envelope, while `latest` carries the
