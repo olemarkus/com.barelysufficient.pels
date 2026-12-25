@@ -11,8 +11,9 @@ export type SettingsUiVersionRead = {
   // has been served from that host. The web app then keeps the address it has.
   cloudHost: string | null;
   // This PELS sends the installed web app's notifications from the
-  // `web_push_subscriptions` setting. Absent on a PELS from before them, so the
-  // web app offers notifications only for a Homey that answers `true`.
+  // `web_push_subscriptions` setting. Absent on a PELS from before them. The
+  // web app no longer reads it: its Notifications page is in each version's
+  // own build, which talks only to the PELS it belongs to.
   webPush: true;
 };
 

@@ -37,11 +37,7 @@ import {
   readHomeyVersion,
   type LaunchDecision,
 } from './launchDecision.ts';
-import {
-  NOTIFICATIONS_PANEL_ID,
-  createLauncherNotifications,
-  revealNotificationsCard,
-} from './launcherNotifications.ts';
+import { forgetHomey } from './webPushSync.ts';
 import { drawPairingCodes } from './pairingCodes.ts';
 import { readPairing, type PairingRead } from './phonePairing.ts';
 import {
@@ -127,23 +123,19 @@ const requestFor = async (homey: StoredHomey): Promise<RemoteRequest> => createR
   () => {},
 );
 
-const notifications = createLauncherNotifications(storage, requestFor);
-
 const checkHomey = async (homey: StoredHomey, onBusy: (busy: boolean) => void): Promise<HomeyCheck> => {
   const readVersion = async () => {
     const target = createRemoteTarget(homey, await chooseAddress(homey, fetchImpl));
     const request = createRemoteRequest(target, fetchImpl, onBusy);
-    return { target, request, read: await readHomeyVersion(request, homey.homeyId) };
+    return { target, read: await readHomeyVersion(request, homey.homeyId) };
   };
-  const [published, { target, request, read }] = await Promise.all([loadPublishedVersions(), readVersion()]);
+  const [published, { target, read }] = await Promise.all([loadPublishedVersions(), readVersion()]);
   const reported = read.state === 'version' ? read : null;
   const withLocal = (reported ? learnLocalUrl(storage, homey.homeyId, reported.localUrl) : null) ?? homey;
   // On the cloud, the host PELS reports serves this open already; at home it
   // is kept for later without holding the open up.
   const adopting = reported?.cloudHost ? adoptCloudHost(storage, withLocal, reported.cloudHost, fetchImpl) : null;
   const learned = adopting && target.address() === 'cloud' ? await adopting : withLocal;
-  // Before the launcher may open this Homey and leave the page.
-  if (reported) await notifications.onChecked(learned, reported.webPush, request);
   return {
     homey: learned,
     // A home-network address the Homey has just reported is tried before
@@ -226,7 +218,8 @@ const confirmRemoval = (row: HTMLElement, homey: StoredHomey, actions: HTMLEleme
   confirm.append(
     button('md-filled-tonal-button', 'Remove', () => {
       void (async () => {
-        await notifications.onRemoving(homey, await requestFor(homey)).catch(() => undefined);
+        // It stops sending to this browser first.
+        await forgetHomey(storage, await requestFor(homey), homey.homeyId).catch(() => undefined);
         removeStoredHomey(storage, homey.homeyId);
         await render();
       })();
@@ -293,7 +286,6 @@ const render = async () => {
   list.replaceChildren();
   emptyHint.hidden = homeys.length > 0;
   homeysTitle.textContent = homeys.length === 0 ? 'Get started' : 'Your Homeys';
-  notifications.render(homeys);
   addButton.hidden = !addPanel.hidden;
   pairButton.hidden = homeys.length === 0;
   // A code drawn for the list as it was would still carry a removed key.
@@ -574,19 +566,12 @@ const start = async () => {
   if (!reauth && !params.has('choose') && target) {
     emptyHint.hidden = true;
     const check = await checkAndRender(target);
-    // Once per browser the list stays up instead, so the Notifications card
-    // is seen; a tapped notification's `open` always goes straight there.
-    const stops = !params.has('open') && notifications.stopsBeforeOpening(check.homey);
-    if (check.status.state === 'open' && !stops) {
+    if (check.status.state === 'open') {
       openHomey(check.homey, check.status.version, check.address);
       return;
     }
   }
-  // `render` shows the Notifications card before its first wait; the open
-  // app's bell links here with the card's id.
-  const rendering = render();
-  if (window.location.hash === `#${NOTIFICATIONS_PANEL_ID}`) revealNotificationsCard();
-  await rendering;
+  await render();
   if (reauth) showAddPanel(reauth);
 };
 

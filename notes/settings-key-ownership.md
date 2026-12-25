@@ -386,16 +386,25 @@ and the `combined_prices` built from them live in the price cache.
 
 `web_push_subscriptions` is the installed web app's push subscriptions, one
 entry per browser installation under a random id: the push endpoint, the
-browser's `p256dh` and `auth`, and the sender key pair the browser made. The
+browser's `p256dh` and `auth`, the sender key pair the browser made, and
+`alerts`, the alert types the installation wants from that Homey
+(`capacity_shortfall`, `meter_silence`). An entry without `alerts` was written before they could be
+chosen and wants `capacity_shortfall` only. The
 shape and the read and write policies live in
 `packages/shared-domain/src/settings/webPushSubscriptions.ts`: an entry is
-read on its own and dropped when malformed or when its endpoint is not an
-`https:` URL on a known push service, and the record keeps at most 8 entries.
-The web app's launcher writes only its own entry (`remote/webPushSync.ts`);
-`lib/webPush/webPushSender.ts` reads the record at each send, treats an
+read on its own and dropped when malformed, when `alerts` is present but not a
+list of names, or when its endpoint is not an
+`https:` URL on a known push service; an unknown alert name is skipped. The
+record keeps at most 8 entries.
+The web app writes only its own entry: a Homey's Notifications page writes
+it with that Homey's chosen alerts and removes it when the last is turned off
+(`remote/webAppNotifications.ts`), and the launcher removes it from a Homey
+taken off its list (`remote/webPushSync.ts`);
+`lib/webPush/webPushSender.ts` reads the record at each send, sends each
+message only to the entries that want its alert, treats an
 unreadable one as no subscriptions, and removes an entry the push service
 answers 404 or 410 for, reading the key again first. It sits in
-`homey.settings` because the launcher can write it without a route of its own
+`homey.settings` because the web app can write it without a route of its own
 (see `notes/web-app.md` § "Notifications"). It holds private keys, so the
 settings UI bootstrap never carries it.
 

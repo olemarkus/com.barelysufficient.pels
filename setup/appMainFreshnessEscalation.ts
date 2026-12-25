@@ -1,6 +1,8 @@
 import { usesHouseholdMeter } from '../lib/app/mainControlMode';
 import { MeterSilenceEscalation } from '../lib/power/meterSilenceEscalation';
 import { MeterSilenceNotice } from '../lib/power/meterSilenceNotice';
+import { MeterSilencePush } from '../lib/webPush/meterSilencePush';
+import { WebPushSender } from '../lib/webPush/webPushSender';
 import { readConfiguredPowerSource } from './powerSourceSettings';
 import { requireDeviceManager, requirePlanService } from './appInit/contextGuards';
 import { MAIN_HOME_ID } from '../lib/utils/settingsKeys';
@@ -37,11 +39,15 @@ export function installMainFreshnessEscalation(
 
 const MAIN_METER_SILENCE_NOTICE_CHECK_MS = 30 * 1000;
 
-/** Main's timeline notice for the fail-closed pass and its end (`lib/power/meterSilenceNotice.ts`). */
+/**
+ * Main's timeline notice for the fail-closed pass and its end
+ * (`lib/power/meterSilenceNotice.ts`), and the web app's push riding it.
+ */
 export function installMainMeterSilenceNotice(ctx: AppContext, isTornDown: () => boolean): void {
   const notice = new MeterSilenceNotice({
     meterSilence: ctx.meterSilenceMonitor,
     notifications: ctx.homey.notifications,
+    listener: new MeterSilencePush(ctx.homey, new WebPushSender(ctx.homey.settings)),
     readPowerSource: () => {
       const read = readConfiguredPowerSource(ctx.homey.settings);
       return read.state === 'resolved' ? read.value : null;

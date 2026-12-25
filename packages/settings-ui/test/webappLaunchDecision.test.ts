@@ -13,7 +13,7 @@ describe('readHomeyVersion', () => {
   it('asks PELS for its version', async () => {
     const request = answering({ version: '3.20.0', timeZone: 'Europe/Oslo' });
     await expect(readHomeyVersion(request, HOMEY_ID)).resolves
-      .toEqual({ state: 'version', version: '3.20.0', timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null, webPush: false });
+      .toEqual({ state: 'version', version: '3.20.0', timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null });
     expect(request).toHaveBeenCalledWith('GET', '/api/app/com.barelysufficient.pels/ui_version');
   });
 
@@ -32,13 +32,6 @@ describe('readHomeyVersion', () => {
       .resolves.toMatchObject({ cloudHost: null });
     await expect(readHomeyVersion(answering({ version: '3.21.1', timeZone: 'Europe/Oslo', cloudHost: 'https://example.com' }), HOMEY_ID))
       .resolves.toMatchObject({ cloudHost: null });
-  });
-
-  it('offers notifications only for a PELS that says it sends them', async () => {
-    await expect(readHomeyVersion(answering({ version: '3.61.0', timeZone: 'Europe/Oslo', webPush: true }), HOMEY_ID))
-      .resolves.toMatchObject({ webPush: true });
-    await expect(readHomeyVersion(answering({ version: '3.61.0', timeZone: 'Europe/Oslo', webPush: 'yes' }), HOMEY_ID))
-      .resolves.toMatchObject({ webPush: false });
   });
 
   it('treats an answer without a timezone as unreadable', async () => {
@@ -62,17 +55,17 @@ describe('decideLaunch', () => {
   const published = ['3.20.0', '3.20.1', '3.21.0'];
 
   it('opens the build of the version the Homey runs', () => {
-    expect(decideLaunch({ state: 'version', version: '3.20.1', timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null, webPush: false }, published))
+    expect(decideLaunch({ state: 'version', version: '3.20.1', timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null }, published))
       .toEqual({ state: 'open', version: '3.20.1' });
   });
 
   it('waits for the build of a release newer than every published one', () => {
-    expect(decideLaunch({ state: 'version', version: '3.22.0', timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null, webPush: false }, published))
+    expect(decideLaunch({ state: 'version', version: '3.22.0', timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null }, published))
       .toEqual({ state: 'build-not-published', version: '3.22.0' });
   });
 
   it('asks for a PELS update for a version without a build', () => {
-    expect(decideLaunch({ state: 'version', version: '3.19.0', timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null, webPush: false }, published))
+    expect(decideLaunch({ state: 'version', version: '3.19.0', timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null }, published))
       .toEqual({ state: 'update-pels', version: '3.19.0' });
   });
 

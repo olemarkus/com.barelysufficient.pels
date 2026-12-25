@@ -16,7 +16,10 @@ const TOKEN_LIFETIME_SEC = 12 * 60 * 60;
 const encodeJson = (value: unknown): string => Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
 
 /** The `Authorization` header for a request to the entry's endpoint, signed with its key pair, from `nowMs`. */
-export const vapidAuthorization = (entry: WebPushSubscriptionEntry, nowMs: number): string => {
+export const vapidAuthorization = (
+  entry: Pick<WebPushSubscriptionEntry, 'endpoint' | 'vapidPublicKey' | 'vapidPrivateKey'>,
+  nowMs: number,
+): string => {
   const point = Buffer.from(entry.vapidPublicKey, 'base64url');
   if (point.length !== 65 || point[0] !== 0x04) throw new Error('VAPID public key is not an uncompressed P-256 point');
   const key = createPrivateKey({

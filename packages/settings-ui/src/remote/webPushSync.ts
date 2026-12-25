@@ -3,18 +3,24 @@
 // A browser holds one push subscription per installed web app, tied to one
 // sender key, and the web app talks to several Homeys. So this browser makes
 // the sender key pair itself and hands it, with the subscription, to each
-// Homey it knows, through the `web_push_subscriptions` setting
-// (`shared-domain/src/settings/webPushSubscriptions.ts`). Each PELS then sends
-// its own notifications (`lib/webPush/`); no server sits in between.
+// Homey whose alerts the owner turns on, through the `web_push_subscriptions`
+// setting (`shared-domain/src/settings/webPushSubscriptions.ts`). Each Homey's
+// entry carries the alerts chosen for that Homey, on its Notifications page
+// (`webAppNotifications.ts`). Each PELS then sends its own notifications
+// (`lib/webPush/`); no server sits in between.
 
 import { WEB_PUSH_SUBSCRIPTIONS } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import {
-  isWebPushEntry,
+  isSameWebPushEntry,
   isWebPushInstallId,
+  readWebPushKeys,
   readWebPushSubscriptions,
+  WEB_PUSH_ALERT_TYPES,
   withWebPushSubscription,
   withoutWebPushSubscriptions,
+  type WebPushAlertType,
   type WebPushSubscriptionEntry,
+  type WebPushSubscriptionKeys,
 } from '../../../shared-domain/src/settings/webPushSubscriptions.ts';
 import { RemoteHomeyError, settingPath, type RemoteRequest } from './remoteHomeyClient.ts';
 
@@ -23,71 +29,50 @@ import { RemoteHomeyError, settingPath, type RemoteRequest } from './remoteHomey
 // belong to this browser alone.
 const STORAGE_KEY = 'pels.webapp.push.v1';
 
-/** What this browser handed its Homeys, and which Homeys hold it. */
+/** What this browser hands its Homeys, and which Homeys hold it. */
 export type LocalWebPush = {
   installId: string;
-  entry: WebPushSubscriptionEntry;
-  /** The Homeys whose PELS holds `entry` as it is now. */
+  /** The subscription and sender key pair; each Homey's entry adds the alerts chosen for it. */
+  entry: WebPushSubscriptionKeys;
+  /**
+   * The Homeys that hold an entry for this browser, as far as it knows. The
+   * browser stays subscribed while one does.
+   */
   syncedHomeyIds: string[];
 };
 
-const isLocalWebPush = (value: unknown): value is LocalWebPush => {
-  if (typeof value !== 'object' || value === null) return false;
+// A record from an earlier web app may carry other fields (an `offerShown`
+// flag, alerts in its entry); they are not read.
+const readLocalWebPush = (value: unknown): LocalWebPush | null => {
+  if (typeof value !== 'object' || value === null) return null;
   const record = value as Partial<Record<keyof LocalWebPush, unknown>>;
-  if (typeof record.installId !== 'string' || !Array.isArray(record.syncedHomeyIds)) return false;
-  if (!record.syncedHomeyIds.every((id) => typeof id === 'string')) return false;
-  // The same test a Homey applies, so this browser never keeps what no Homey would send to.
-  return isWebPushInstallId(record.installId) && isWebPushEntry(record.entry);
+  if (typeof record.installId !== 'string' || !Array.isArray(record.syncedHomeyIds)) return null;
+  const { installId, syncedHomeyIds } = record;
+  if (!syncedHomeyIds.every((id): id is string => typeof id === 'string')) return null;
+  // The same read a Homey applies, so this browser never keeps what no Homey would send to.
+  const entry = readWebPushKeys(record.entry);
+  return isWebPushInstallId(installId) && entry ? { installId, entry, syncedHomeyIds } : null;
 };
 
-/**
- * The whole record: this browser's subscription, when it has one, and whether
- * the launcher has shown the Notifications card's offer here. The offer is
- * shown while there is no subscription, so it is kept beside it, not in it.
- */
-export type WebPushRecord = {
-  subscription: LocalWebPush | null;
-  offerShown: boolean;
-};
-
-export const loadWebPushRecord = (storage: Storage | null): WebPushRecord => {
+export const loadLocalWebPush = (storage: Storage | null): LocalWebPush | null => {
   try {
     const raw = storage?.getItem(STORAGE_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : null;
-    const offerShown = typeof parsed === 'object' && parsed !== null
-      && (parsed as { offerShown?: unknown }).offerShown === true;
-    if (!isLocalWebPush(parsed)) return { subscription: null, offerShown };
-    const { installId, entry, syncedHomeyIds } = parsed;
-    return { subscription: { installId, entry, syncedHomeyIds }, offerShown };
+    return readLocalWebPush(raw ? JSON.parse(raw) : null);
   } catch {
-    return { subscription: null, offerShown: false };
+    return null;
   }
 };
 
-const saveWebPushRecord = (storage: Storage | null, record: WebPushRecord): boolean => {
+/** Replaces the record, or forgets it with null. */
+export const saveLocalWebPush = (storage: Storage | null, value: LocalWebPush | null): boolean => {
   try {
     if (!storage) return false;
-    if (!record.subscription && !record.offerShown) storage.removeItem(STORAGE_KEY);
-    else storage.setItem(STORAGE_KEY, JSON.stringify({ ...record.subscription, offerShown: record.offerShown }));
+    if (!value) storage.removeItem(STORAGE_KEY);
+    else storage.setItem(STORAGE_KEY, JSON.stringify(value));
     return true;
   } catch {
     return false;
   }
-};
-
-export const loadLocalWebPush = (storage: Storage | null): LocalWebPush | null => (
-  loadWebPushRecord(storage).subscription
-);
-
-/** Replaces the subscription, or forgets it with null; the offer stays recorded as it is. */
-export const saveLocalWebPush = (storage: Storage | null, value: LocalWebPush | null): boolean => (
-  saveWebPushRecord(storage, { ...loadWebPushRecord(storage), subscription: value })
-);
-
-/** Records that the launcher has shown the Notifications card's offer in this browser. */
-export const markOfferShown = (storage: Storage | null): void => {
-  const current = loadWebPushRecord(storage);
-  if (!current.offerShown) saveWebPushRecord(storage, { ...current, offerShown: true });
 };
 
 export const markSynced = (storage: Storage | null, homeyId: string, synced: boolean): void => {
@@ -126,19 +111,32 @@ export const generateVapidKeys = async (
 export const newInstallId = (random: Crypto): string => toBase64Url(random.getRandomValues(new Uint8Array(16)));
 
 /**
- * The entry for a subscription the browser made with these keys; null when the
- * browser left out its keys or its push service is not one PELS sends to.
+ * The keys for a subscription the browser made with this sender key pair;
+ * null when the browser left out its keys or its push service is not one PELS
+ * sends to.
  */
-export const entryFromSubscription = (
+export const keysFromSubscription = (
   subscription: PushSubscription,
-  keys: { vapidPublicKey: string; vapidPrivateKey: string },
-): WebPushSubscriptionEntry | null => {
+  sender: Pick<WebPushSubscriptionKeys, 'vapidPublicKey' | 'vapidPrivateKey'>,
+): WebPushSubscriptionKeys | null => {
   const p256dh = subscription.getKey('p256dh');
   const auth = subscription.getKey('auth');
   if (!p256dh || !auth) return null;
-  const entry = { endpoint: subscription.endpoint, p256dh: toBase64Url(p256dh), auth: toBase64Url(auth), ...keys };
-  return isWebPushEntry(entry) ? entry : null;
+  return readWebPushKeys({
+    endpoint: subscription.endpoint,
+    p256dh: toBase64Url(p256dh),
+    auth: toBase64Url(auth),
+    vapidPublicKey: sender.vapidPublicKey,
+    vapidPrivateKey: sender.vapidPrivateKey,
+  });
 };
+
+/** This browser's alerts with one switched on or off, in their listed order. */
+export const withAlertChosen = (
+  alerts: readonly WebPushAlertType[],
+  alert: WebPushAlertType,
+  chosen: boolean,
+): WebPushAlertType[] => WEB_PUSH_ALERT_TYPES.filter((type) => (type === alert ? chosen : alerts.includes(type)));
 
 // An unwritten setting reads as null, or as 404 on some Homeys.
 const readHomeySubscriptions = async (request: RemoteRequest) => {
@@ -150,20 +148,26 @@ const readHomeySubscriptions = async (request: RemoteRequest) => {
   }
 };
 
-const sameEntry = (left: WebPushSubscriptionEntry | undefined, right: WebPushSubscriptionEntry): boolean => (
-  left !== undefined && (Object.keys(right) as (keyof WebPushSubscriptionEntry)[])
-    .every((field) => left[field] === right[field])
-);
+/** This installation's entry on one Homey, or null when it holds none. Throws when the Homey could not be read. */
+export const readHomeyEntry = async (
+  request: RemoteRequest,
+  installId: string,
+): Promise<WebPushSubscriptionEntry | null> => (await readHomeySubscriptions(request))[installId] ?? null;
 
 /**
  * Puts this installation's entry on one Homey, leaving every other
  * installation's entry as it is. Throws when the Homey could not be read or
- * written; the caller tries again on a later visit.
+ * written.
  */
-export const putOnHomey = async (request: RemoteRequest, local: LocalWebPush): Promise<void> => {
+export const putOnHomey = async (
+  request: RemoteRequest,
+  installId: string,
+  entry: WebPushSubscriptionEntry,
+): Promise<void> => {
   const current = await readHomeySubscriptions(request);
-  if (sameEntry(current[local.installId], local.entry)) return;
-  const next = withWebPushSubscription(current, local.installId, local.entry);
+  const held = current[installId];
+  if (held && isSameWebPushEntry(held, entry)) return;
+  const next = withWebPushSubscription(current, installId, entry);
   if (!next) throw new Error('This subscription is not one PELS can send to');
   await request('PUT', settingPath(WEB_PUSH_SUBSCRIPTIONS), { value: next });
 };
@@ -175,6 +179,41 @@ export const removeFromHomey = async (request: RemoteRequest, installId: string)
   await request('PUT', settingPath(WEB_PUSH_SUBSCRIPTIONS), {
     value: withoutWebPushSubscriptions(current, new Set([installId])),
   });
+};
+
+/**
+ * Drops the browser's subscription and its record. The service worker stays
+ * registered; it shows nothing without a subscription.
+ */
+export const unsubscribeThisBrowser = async (storage: Storage | null): Promise<void> => {
+  const registration = await navigator.serviceWorker.getRegistration();
+  await (await registration?.pushManager.getSubscription())?.unsubscribe();
+  saveLocalWebPush(storage, null);
+};
+
+// A Homey that has not answered by then keeps the entry; its next alert finds
+// the subscription gone (or, while another Homey keeps it, still sends).
+const REMOVE_WAIT_MS = 5_000;
+
+const within = <T>(promise: Promise<T>, ms: number): Promise<T> => new Promise<T>((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('timed out')), ms);
+  promise.then(
+    (value) => { clearTimeout(timer); resolve(value); },
+    (error: unknown) => { clearTimeout(timer); reject(error instanceof Error ? error : new Error(String(error))); },
+  );
+});
+
+/**
+ * A Homey is about to be removed from this browser: it stops sending here
+ * first, and when no Homey holds an entry any more, the browser drops its
+ * subscription.
+ */
+export const forgetHomey = async (storage: Storage | null, request: RemoteRequest, homeyId: string): Promise<void> => {
+  const local = loadLocalWebPush(storage);
+  if (!local || !local.syncedHomeyIds.includes(homeyId)) return;
+  await within(removeFromHomey(request, local.installId), REMOVE_WAIT_MS).catch(() => undefined);
+  markSynced(storage, homeyId, false);
+  if (loadLocalWebPush(storage)?.syncedHomeyIds.length === 0) await unsubscribeThisBrowser(storage);
 };
 
 /** What this browser offers: notifications, a hint to add PELS to the Home Screen first, or nothing. */
@@ -197,33 +236,14 @@ const isAppleTouchDevice = (userAgent: string, maxTouchPoints: number): boolean 
 
 /**
  * Safari on iPhone and iPad offers push only to a web app added to the Home
- * Screen, and in a tab exposes no push support at all, so there the launcher
- * says how to add it instead.
+ * Screen, and in a tab exposes no push support at all, so there the
+ * Notifications page says how to add it instead.
  */
 export const decideWebPushOffer = (facts: BrowserFacts): WebPushOffer => {
   if (facts.hasServiceWorker && facts.hasPushManager && facts.hasNotification) return 'notifications';
   if (!facts.standalone && isAppleTouchDevice(facts.userAgent, facts.maxTouchPoints)) return 'add-to-home-screen';
   return 'none';
 };
-
-/**
- * Whether the Notifications card offers this browser something to act on: the
- * Home Screen hint, or the switch, off, while a Homey answered that its PELS
- * sends. A card that only asks for a PELS update, or notifications already on,
- * offers nothing.
- */
-export const offersWebPush = (offer: WebPushOffer, record: WebPushRecord, homeySends: boolean): boolean => (
-  offer === 'add-to-home-screen' || (offer === 'notifications' && record.subscription === null && homeySends)
-);
-
-/**
- * Whether the launcher, about to open a Homey, stays on its list instead, so
- * the Notifications card is seen: once per browser, while the card offers
- * something for the Homey it was about to open.
- */
-export const stopsForWebPushOffer = (offer: WebPushOffer, record: WebPushRecord, homeySends: boolean): boolean => (
-  !record.offerShown && offersWebPush(offer, record, homeySends)
-);
 
 export const readBrowserFacts = (): BrowserFacts => ({
   hasServiceWorker: 'serviceWorker' in navigator,

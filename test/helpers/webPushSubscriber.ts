@@ -1,5 +1,11 @@
 import { createDecipheriv, createECDH, createPublicKey, hkdfSync, verify } from 'node:crypto';
-import type { WebPushSubscriptionEntry } from '../../packages/shared-domain/src/settings/webPushSubscriptions';
+import type {
+  WebPushAlertType,
+  WebPushSubscriptionEntry,
+} from '../../packages/shared-domain/src/settings/webPushSubscriptions';
+
+/** An entry as the setting stores it: without `alerts` when written before alerts could be chosen. */
+export type StoredWebPushEntry = Omit<WebPushSubscriptionEntry, 'alerts'> & { alerts?: readonly WebPushAlertType[] };
 
 /**
  * The receiving end of a Web Push message, as a browser would be: a
@@ -7,7 +13,8 @@ import type { WebPushSubscriptionEntry } from '../../packages/shared-domain/src/
  * and an RFC 8292 token check. Synthetic keys, made for each test.
  */
 export type TestSubscriber = {
-  entry: (endpoint: string) => WebPushSubscriptionEntry;
+  /** This subscriber's entry; with no alerts given, as written before alerts could be chosen. */
+  entry: (endpoint: string, alerts?: readonly WebPushAlertType[]) => StoredWebPushEntry;
   decrypt: (body: Uint8Array) => Buffer;
 };
 
@@ -49,12 +56,13 @@ export const createTestSubscriber = (): TestSubscriber => {
   const vapid = newKeyPair();
   const auth = Buffer.from('synthetic-auth!!', 'ascii');
   return {
-    entry: (endpoint) => ({
+    entry: (endpoint, alerts) => ({
       endpoint,
       p256dh: subscriber.publicKey.toString('base64url'),
       auth: auth.toString('base64url'),
       vapidPublicKey: vapid.publicKey.toString('base64url'),
       vapidPrivateKey: vapid.privateKey.toString('base64url'),
+      ...(alerts ? { alerts } : {}),
     }),
     decrypt: (body) => decryptWebPush(body, subscriber.privateKey, auth),
   };

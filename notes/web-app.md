@@ -180,11 +180,13 @@ The web app lives at `https://pels.barelysufficient.org/app/`, next to the docs.
 
 ## Notifications
 
-The web app can show a notification from PELS when a home is on pace to exceed
-its peak demand target and PELS has nothing left it can turn down: Web Push,
-sent by the PELS app on each Homey, with no server in between.
+The web app can show two kinds of notification from PELS, each with its own
+switch on each Homey's Notifications page: a home is on pace to exceed its
+peak demand target and PELS has nothing left it can turn down, and PELS has
+stopped getting power readings (and has them again). Web Push, sent by the
+PELS app on each Homey, with no server in between.
 
-- **When.** The `capacity_shortfall` alert's own decision: the immediate lane
+- **When (peak demand).** The `capacity_shortfall` alert's own decision: the immediate lane
   of `lib/power/capacityShortfallAlertDispatch.ts` tells its
   `CapacityShortfallAlertListener` once per incident, at the moment it fires
   the Flow card (after the authority fence, whatever became of the card, and
@@ -192,7 +194,7 @@ sent by the PELS app on each Homey, with no server in between.
   nothing. The listener is `lib/webPush/capacityShortfallPush.ts`, built with
   each home's guard in `createHomeCapacityGuard`; it returns at once, and a
   push failure never reaches the lane or the guard.
-- **What.** Title `Manual action needed`, `… in <home>` when the Homey has
+- **What (peak demand).** Title `Manual action needed`, `… in <home>` when the Homey has
   meter areas (the Flow card's `Home` value); body `Peak demand target breach
   imminent. PELS has no managed devices left to limit.` The title is the short
   half because a collapsed phone notification cuts it early. English, like the
@@ -201,16 +203,57 @@ sent by the PELS app on each Homey, with no server in between.
   otherwise opens `/app/?open=<homeyId>`: the standard notification click. A
   window on another Homey is left alone. Whether the tap lands in an
   installed web app or a browser tab is the browser's doing.
+- **When (power readings).** The timeline notice's own two decisions
+  (`lib/power/meterSilenceNotice.ts`): when Main's fail-closed pass has run
+  for a silent meter or a frozen reading, and when readings for that pass
+  return. The notice tells its `MeterSilenceAnnouncementListener` once per
+  announcement, at the decision, before the timeline write; a write Homey
+  refuses is retried on the next check without telling it again. The
+  listener is `lib/webPush/meterSilencePush.ts`, built with the notice in
+  `setup/appMainFreshnessEscalation.ts`; it returns at once, and a push
+  failure never reaches the notice or the silence policy. So it is sent when
+  the notice speaks and not otherwise: never in Simulation mode (the pass
+  never latches), never in price-only control or without a household meter
+  (the notice's check does not run), never for a gap that ends before the
+  pass, and again after a restart once the restarted app's pass runs, as the
+  timeline notice is. A hold (no limit on) is announced as well as a shed;
+  a shed that follows a hold on the same silence is a second announcement.
+  The notice is Main's alone, so a meter area's silent meter sends nothing.
+- **What (power readings).** Title `No new power readings` when readings
+  stop, `Power readings back` when they return. Bodies cut the timeline
+  notice to its meaning: `No new reading for 10 min. PELS has limited your
+  managed devices until one arrives.`; for a frozen reading `Your power
+  reading has not changed for 25 min while your devices' did. PELS has
+  limited your managed devices until it changes.`; in a hold the second
+  sentence is `No limit is on, so PELS leaves your managed devices as they
+  are, apart from solar-surplus loads.`; on the return `PELS is resuming your
+  managed devices.` or, after a hold, `PELS is planning your managed devices
+  as usual.` No remedy: the tap opens PELS, where the no-readings banner
+  names it. One Topic (`meter-silence`), so the push service keeps only the
+  latest undelivered message; a tag per silence, so its return replaces it on
+  the phone, while a later outage shows as a notification of its own (one
+  that replaced an earlier return under the same tag would show without an
+  alert). TTL 12 hours: a stopped message stays true until its return
+  replaces it, and that carries either across a phone off overnight.
+- **Which alerts.** Each entry in `web_push_subscriptions` lists the alerts
+  its installation wants from that Homey (`alerts`: `capacity_shortfall`,
+  `meter_silence`).
+  An entry without it was written before alerts could be chosen and wants the
+  peak demand alert only; an unknown name is skipped, not a reason to drop
+  the entry. `WebPushSender` sends a message only to the entries that want
+  its alert (`WebPushDelivery.alert`).
 - **Keys.** A browser holds one subscription per installed web app, tied to
   one sender (VAPID) key, while the web app talks to several Homeys. So the
   browser makes the P-256 key pair (WebCrypto) and hands it, with the
-  subscription, to every Homey it lists, in the `web_push_subscriptions`
+  subscription, to every Homey whose alerts are turned on, in the `web_push_subscriptions`
   setting: one entry per installation, under a random id, holding the
-  endpoint, `p256dh`, `auth` and the key pair. No new route: the launcher
-  writes the setting with the app-settings call the add form already uses,
-  reading it first and changing only its own entry. The browser keeps its
-  side in localStorage `pels.webapp.push.v1`, apart from the Homey list,
-  because that list goes into phone codes.
+  endpoint, `p256dh`, `auth`, the key pair and the alerts chosen for that
+  Homey. No new route: the web app writes the setting with the app-settings
+  call the launcher's add form already uses, reading it first and changing
+  only its own entry. The browser keeps its side in localStorage
+  `pels.webapp.push.v1`, apart from the Homey list, because that list goes
+  into phone codes; fields an earlier web app wrote there (`offerShown`,
+  alerts in the entry) are not read.
 - **Sending.** `lib/webPush/` encrypts per RFC 8291 (`aes128gcm`) and signs
   per RFC 8292 (ES256, `aud` the push service origin, `sub`
   `https://pels.barelysufficient.org/app/`) with `node:crypto` alone, and
@@ -220,50 +263,49 @@ sent by the PELS app on each Homey, with no server in between.
   `*.notify.windows.com`), so the setting cannot point a Homey anywhere else.
   A 404 or 410 removes that entry; anything else is logged with the push
   service's host and status, never an endpoint or key.
-- **Which Homeys.** `ui_version` answers `webPush: true` on a PELS that sends.
-  The launcher hands the subscription only to those, names the others in the
-  card (`Update PELS on Cabin to get its alerts here.`), and disables the
-  switch while every listed Homey predates it.
-- **Hand-over.** On turning the switch on, and whenever the launcher shows its
-  list and reaches a listed Homey (one added later, or offline before, or
-  whose PELS lost the entry): it reads the setting and writes only when this
-  browser's entry is missing or different. Opening a Homey straight away
-  trusts the browser's record of which Homeys hold the entry, so a start
-  costs no extra call; a Homey not yet holding it is written before the
-  launcher leaves, waiting at most 5 s. Turning it off removes the entry from each Homey the
-  launcher reaches, then unsubscribes; a Homey it cannot reach gets 410 from
-  the push service on its next alert and drops the entry itself. Removing a
-  Homey from the list removes this browser's entry from it first.
-- **Where.** The launcher shows the Notifications card wherever the browser
-  supports push (service worker, `PushManager`, `Notification`), in a tab or
+- **The page.** Settings → Notifications (`settings/notifications`), in the
+  web app only: `src/remote/webAppNotifications.ts` renders
+  `ui/views/WebAppNotificationsView.tsx` into the page and un-hides its hub
+  row. The markup ships in `index.html` with the row `hidden`; the settings
+  page inside Homey runs `script.ts`, which never installs the controller,
+  so the row stays hidden there. The page is one switch per alert, for the
+  Homey the build shows: they write that Homey's entry and no other. A build
+  is the settings UI of one PELS version and opens only on a Homey running
+  it, so every alert the page offers is one that PELS sends; `ui_version`'s
+  `webPush: true` is no longer read by the web app.
+- **Hand-over.** The browser side is shared. The first switch turned on, on
+  any Homey, asks for permission from the tap, registers the service worker
+  (`../sw.js`, scope `/app/`), makes the key pair and subscribes; later
+  switches, there or on another Homey, reuse that subscription. Each change
+  reads this Homey's setting and writes only this browser's entry, only when
+  it differs; the last switch off on a Homey takes the entry off it. The
+  browser keeps `syncedHomeyIds` in `pels.webapp.push.v1`: the Homeys that
+  hold an entry for it, as far as it knows. A write adds the Homey, a removal
+  takes it out, and opening the page corrects it from what the Homey holds.
+  Once a removal leaves it empty, the browser drops its subscription and the
+  record. Opening the page also follows the browser: a subscription it no
+  longer holds (permission revoked, site data cleared) clears the record,
+  and a renewed one is written to this Homey again with the alerts it held;
+  another Homey gets it when its own page opens. Removing a Homey from the
+  launcher's list removes this browser's entry from it first, waiting at most
+  5 s, and drops the subscription when no Homey is left holding one. A Homey
+  that is never reached gets 410 from the push service once the browser has
+  unsubscribed and drops the entry itself.
+- **Where.** The page and its hub row are there wherever the browser supports
+  push (service worker, `PushManager`, `Notification`), in a tab or
   installed. Safari on an iPhone or iPad offers push only to a web app added
   to the Home Screen and exposes none of it in a tab, so there
-  (`decideWebPushOffer`, `remote/webPushSync.ts`) the card says how to add it
-  instead, with or without Homeys listed. A Home Screen web app on iOS keeps
-  its own storage, apart from Safari's, so the Homeys listed in Safari are not
-  there and the hint says to add them there. A phone code opens in Safari, so
-  on an iPhone the Home Screen app's Homeys come from its own add form. The
-  settings page inside Homey never shows the card.
-- **Finding it.** The card sits on the launcher's list, which a start
-  normally skips. So the first time the card has something to act on, a start
-  without `open` stays on the list instead of opening the Homey used last:
-  `stopsForWebPushOffer` (`remote/webPushSync.ts`) is true for the Home Screen
-  hint, or for the switch off while that Homey's version read (the one the
-  start already makes) answered `webPush: true`. A card that only asks for a
-  PELS update, or notifications already on, is no reason to stop.
-  `offerShown` in `pels.webapp.push.v1` records that the card was on screen
-  with such an offer, on any visit to the list, so later starts open straight
-  away; it outlives turning notifications off, and a record without it reads
-  as not shown. `?open=` (a tapped notification, the settings page, a build
-  sending the owner back), `?reauth` and `?choose` behave as before. In an
-  open Homey, the Homey bar has a bell icon button named `Notifications`
-  beside `Your Homeys`, wherever the launcher shows the card
-  (`decideWebPushOffer`). It links to `../?choose#webapp-notifications-panel`;
-  the launcher scrolls the card into view and focuses the card itself
-  (`tabindex="-1"`) once it is unhidden. The heading would not keep focus: the
-  browser's own move to the fragment comes after the script and, while the
-  target was hidden, would focus the page. Published builds keep this link,
-  so the card's id stays.
+  (`decideWebPushOffer`, `remote/webPushSync.ts`) the page says how to add it
+  instead. A Home Screen web app on iOS keeps its own storage, apart from
+  Safari's, so the Homeys listed in Safari are not there and the hint says to
+  add them there. A phone code opens in Safari, so on an iPhone the Home
+  Screen app's Homeys come from its own add form. Where push cannot work at
+  all, there is no hub row and no bell.
+- **Finding it.** In an open Homey, the Homey bar has a bell icon button
+  named `Notifications` beside `Your Homeys`, wherever the page is; it opens
+  the page (`showTab`). Builds published before the page link the bell to
+  `../?choose#webapp-notifications-panel`, a card the launcher no longer has;
+  that link now shows the list.
 
 ## From the Homey settings page
 

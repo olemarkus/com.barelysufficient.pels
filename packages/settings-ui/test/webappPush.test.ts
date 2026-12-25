@@ -1,26 +1,31 @@
-import { readWebPushSubscriptions } from '../../shared-domain/src/settings/webPushSubscriptions.ts';
+import {
+  readWebPushSubscriptions,
+  type WebPushAlertType,
+} from '../../shared-domain/src/settings/webPushSubscriptions.ts';
 import { RemoteHomeyError, type RemoteRequest } from '../src/remote/remoteHomeyClient.ts';
 import {
   decideWebPushOffer,
   generateVapidKeys,
   loadLocalWebPush,
-  loadWebPushRecord,
-  markOfferShown,
   markSynced,
   putOnHomey,
+  readHomeyEntry,
   removeFromHomey,
   saveLocalWebPush,
-  stopsForWebPushOffer,
+  withAlertChosen,
   type LocalWebPush,
-  type WebPushRecord,
 } from '../src/remote/webPushSync.ts';
 
 const SETTING = '/api/manager/apps/app/com.barelysufficient.pels/setting/web_push_subscriptions';
 const POINT = `B${'A'.repeat(86)}`;
-const entry = (endpoint = 'https://fcm.googleapis.com/fcm/send/synthetic') => ({
+const keys = (endpoint = 'https://fcm.googleapis.com/fcm/send/synthetic') => ({
   endpoint, p256dh: POINT, auth: 'D'.repeat(22), vapidPublicKey: POINT, vapidPrivateKey: 'C'.repeat(43),
 });
-const local = (): LocalWebPush => ({ installId: 'this-browser-0001', entry: entry(), syncedHomeyIds: [] });
+const entry = (
+  endpoint?: string,
+  alerts: readonly WebPushAlertType[] = ['capacity_shortfall'],
+) => ({ ...keys(endpoint), alerts });
+const local = (): LocalWebPush => ({ installId: 'this-browser-0001', entry: keys(), syncedHomeyIds: [] });
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) '
   + 'Version/18.2 Mobile/15E148 Safari/604.1';
@@ -62,31 +67,6 @@ describe('decideWebPushOffer', () => {
   });
 });
 
-describe('stopsForWebPushOffer', () => {
-  const record = (overrides: Partial<WebPushRecord> = {}): WebPushRecord => ({
-    subscription: null, offerShown: false, ...overrides,
-  });
-
-  it('stops once for a switch that is off while the Homey sends', () => {
-    expect(stopsForWebPushOffer('notifications', record(), true)).toBe(true);
-    expect(stopsForWebPushOffer('notifications', record({ offerShown: true }), true)).toBe(false);
-  });
-
-  it('does not stop for a Homey whose PELS does not send, or with notifications already on', () => {
-    expect(stopsForWebPushOffer('notifications', record(), false)).toBe(false);
-    expect(stopsForWebPushOffer('notifications', record({ subscription: local() }), true)).toBe(false);
-  });
-
-  it('stops once for the Home Screen hint, whatever the Homey answered', () => {
-    expect(stopsForWebPushOffer('add-to-home-screen', record(), false)).toBe(true);
-    expect(stopsForWebPushOffer('add-to-home-screen', record({ offerShown: true }), false)).toBe(false);
-  });
-
-  it('never stops where the card is not shown', () => {
-    expect(stopsForWebPushOffer('none', record(), true)).toBe(false);
-  });
-});
-
 describe('the local record', () => {
   beforeEach(() => window.localStorage.clear());
 
@@ -100,34 +80,18 @@ describe('the local record', () => {
 
   it('drops a record no Homey would send to', () => {
     window.localStorage.setItem('pels.webapp.push.v1', JSON.stringify({
-      ...local(), entry: entry('https://collector.example/push'),
+      ...local(), entry: keys('https://collector.example/push'),
     }));
     expect(loadLocalWebPush(window.localStorage)).toBeNull();
   });
 
-  it('reads a record written before the offer was recorded as not shown', () => {
-    window.localStorage.setItem('pels.webapp.push.v1', JSON.stringify(local()));
-    expect(loadWebPushRecord(window.localStorage)).toEqual({ subscription: local(), offerShown: false });
-  });
-
-  it('keeps the offer recorded through turning notifications on and off', () => {
-    markOfferShown(window.localStorage);
-    expect(loadWebPushRecord(window.localStorage)).toEqual({ subscription: null, offerShown: true });
-    saveLocalWebPush(window.localStorage, local());
-    markSynced(window.localStorage, 'aaaaaaaaaaaaaaaaaaaaaaaa', true);
-    expect(loadWebPushRecord(window.localStorage)).toEqual({
-      subscription: { ...local(), syncedHomeyIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'] },
-      offerShown: true,
-    });
-    saveLocalWebPush(window.localStorage, null);
-    expect(loadWebPushRecord(window.localStorage)).toEqual({ subscription: null, offerShown: true });
-  });
-
-  it('keeps the offer recorded beside a subscription no Homey would send to', () => {
+  it('reads a record an earlier web app wrote, ignoring what it no longer uses', () => {
     window.localStorage.setItem('pels.webapp.push.v1', JSON.stringify({
-      ...local(), entry: entry('https://collector.example/push'), offerShown: true,
+      ...local(), entry: entry(), syncedHomeyIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'], offerShown: true,
     }));
-    expect(loadWebPushRecord(window.localStorage)).toEqual({ subscription: null, offerShown: true });
+    expect(loadLocalWebPush(window.localStorage)).toEqual({ ...local(), syncedHomeyIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'] });
+    window.localStorage.setItem('pels.webapp.push.v1', JSON.stringify({ offerShown: true }));
+    expect(loadLocalWebPush(window.localStorage)).toBeNull();
   });
 });
 
@@ -147,9 +111,9 @@ describe('handing the subscription to a Homey', () => {
   };
 
   it('adds this browser\'s entry next to another installation\'s', async () => {
-    const other = entry('https://updates.push.services.mozilla.com/wpush/v2/other');
+    const other = entry('https://updates.push.services.mozilla.com/wpush/v2/other', ['meter_silence']);
     const homey = homeyHolding({ 'other-install-0001': other });
-    await putOnHomey(homey.request, local());
+    await putOnHomey(homey.request, 'this-browser-0001', entry());
     expect(readWebPushSubscriptions(homey.stored())).toEqual({
       'other-install-0001': other,
       'this-browser-0001': entry(),
@@ -158,9 +122,24 @@ describe('handing the subscription to a Homey', () => {
 
   it('writes to a Homey that has no record yet, and not again when it already holds the entry', async () => {
     const homey = homeyHolding(undefined);
-    await putOnHomey(homey.request, local());
-    await putOnHomey(homey.request, local());
+    await putOnHomey(homey.request, 'this-browser-0001', entry());
+    await putOnHomey(homey.request, 'this-browser-0001', entry());
     expect(homey.request.mock.calls.map(([method]) => method)).toEqual(['GET', 'PUT', 'GET']);
+  });
+
+  it('writes again for other alerts, and not when only their order differs', async () => {
+    const homey = homeyHolding({ 'this-browser-0001': keys() });
+    await putOnHomey(homey.request, 'this-browser-0001', entry(undefined, ['capacity_shortfall', 'meter_silence']));
+    await expect(readHomeyEntry(homey.request, 'this-browser-0001')).resolves
+      .toEqual(entry(undefined, ['capacity_shortfall', 'meter_silence']));
+    await putOnHomey(homey.request, 'this-browser-0001', entry(undefined, ['meter_silence', 'capacity_shortfall']));
+    expect(homey.request.mock.calls.map(([method]) => method)).toEqual(['GET', 'PUT', 'GET', 'GET']);
+  });
+
+  it('reads an entry written before alerts could be chosen as the peak demand alert, and none as null', async () => {
+    const homey = homeyHolding({ 'this-browser-0001': keys() });
+    await expect(readHomeyEntry(homey.request, 'this-browser-0001')).resolves.toEqual(entry());
+    await expect(readHomeyEntry(homeyHolding(undefined).request, 'this-browser-0001')).resolves.toBeNull();
   });
 
   it('takes only this browser\'s entry off', async () => {
@@ -171,8 +150,16 @@ describe('handing the subscription to a Homey', () => {
   });
 
   it('makes a key pair the setting accepts', async () => {
-    const keys = await generateVapidKeys(globalThis.crypto.subtle);
-    expect(keys.vapidPublicKey).toMatch(/^B[A-Za-z0-9_-]{86}$/);
-    expect(keys.vapidPrivateKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const pair = await generateVapidKeys(globalThis.crypto.subtle);
+    expect(pair.vapidPublicKey).toMatch(/^B[A-Za-z0-9_-]{86}$/);
+    expect(pair.vapidPrivateKey).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
+});
+
+describe('withAlertChosen', () => {
+  it('switches one alert, keeping the listed order', () => {
+    expect(withAlertChosen(['meter_silence'], 'capacity_shortfall', true)).toEqual(['capacity_shortfall', 'meter_silence']);
+    expect(withAlertChosen(['capacity_shortfall', 'meter_silence'], 'capacity_shortfall', false)).toEqual(['meter_silence']);
+    expect(withAlertChosen(['meter_silence'], 'meter_silence', false)).toEqual([]);
   });
 });

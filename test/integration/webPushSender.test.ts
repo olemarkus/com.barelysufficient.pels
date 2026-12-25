@@ -1,4 +1,6 @@
 import { CapacityShortfallPush, capacityShortfallMessage } from '../../lib/webPush/capacityShortfallPush';
+import { MeterSilencePush, meterSilenceMessage } from '../../lib/webPush/meterSilencePush';
+import type { MeterSilenceAnnouncement } from '../../lib/power/meterSilenceNotice';
 import { WebPushSender } from '../../lib/webPush/webPushSender';
 import { VAPID_SUBJECT } from '../../lib/webPush/vapid';
 import type { HttpRequest } from '../../lib/utils/httpRequest';
@@ -191,5 +193,126 @@ describe('capacity shortfall message', () => {
     expect(JSON.parse(subscriber.decrypt(body as Uint8Array).toString('utf8'))).toMatchObject({
       title: 'Manual action needed in Main home',
     });
+  });
+});
+
+describe('alerts per installation', () => {
+  const TABLET = 'tablet-install-0003';
+  const TABLET_ENDPOINT = 'https://web.push.apple.com/synthetic-tablet';
+  const phone = createTestSubscriber();
+  const laptop = createTestSubscriber();
+  const tablet = createTestSubscriber();
+  let logs: LoggerCapture;
+  let settings: MockSettings;
+  let requests: Array<{ url: string; init: HttpRequest }>;
+
+  beforeEach(() => {
+    logs = captureLogger();
+    settings = new MockSettings();
+    // The phone was subscribed before alerts could be chosen; the laptop
+    // wants power reading alerts only; the tablet wants both.
+    settings.set(WEB_PUSH_SUBSCRIPTIONS, {
+      [PHONE]: phone.entry(PHONE_ENDPOINT),
+      [LAPTOP]: laptop.entry(LAPTOP_ENDPOINT, ['meter_silence']),
+      [TABLET]: tablet.entry(TABLET_ENDPOINT, ['capacity_shortfall', 'meter_silence', 'a_later_alert' as never]),
+    });
+    requests = [];
+    stubHttpRequest(async (url: string, init: HttpRequest) => {
+      requests.push({ url, init });
+      return answer(201);
+    });
+  });
+  afterEach(() => logs.restore());
+
+  const homey = () => ({ settings, cloud: { getHomeyId: async () => HOMEY_ID } });
+  const stopped: MeterSilenceAnnouncement = {
+    state: 'stopped',
+    pass: { silentSinceMs: 1_800_000_000_000, cause: 'no_samples', directive: 'shed' },
+    silentForMs: 10 * 60 * 1000,
+  };
+
+  it('sends the peak demand alert to installations that want it, including one that never chose', async () => {
+    new CapacityShortfallPush(homey(), new WebPushSender(settings)).onShortfallAlert(alert);
+    await vi.waitFor(() => expect(logs.findEvent('web_push_capacity_shortfall_sent')).toBeDefined());
+    expect(requests.map((request) => request.url).sort()).toEqual([PHONE_ENDPOINT, TABLET_ENDPOINT].sort());
+  });
+
+  it('sends the power reading alert only to installations that chose it', async () => {
+    new MeterSilencePush(homey(), new WebPushSender(settings)).onMeterSilenceAnnouncement(stopped);
+    await vi.waitFor(() => expect(logs.findEvent('web_push_meter_silence_sent')).toBeDefined());
+
+    expect(requests.map((request) => request.url).sort()).toEqual([LAPTOP_ENDPOINT, TABLET_ENDPOINT].sort());
+    const toLaptop = requests.find((request) => request.url === LAPTOP_ENDPOINT)?.init;
+    expect(toLaptop?.headers).toMatchObject({ TTL: '43200', Topic: 'meter-silence', Urgency: 'high' });
+    expect(JSON.parse(laptop.decrypt(toLaptop?.body as Uint8Array).toString('utf8'))).toEqual({
+      title: 'No new power readings',
+      body: 'No new reading for 10 min. PELS has limited your managed devices until one arrives.',
+      tag: 'meter-silence-no_samples-1800000000000',
+      homeyId: HOMEY_ID,
+    });
+  });
+
+  it('asks Homey for nothing when no installation wants the alert', async () => {
+    settings.set(WEB_PUSH_SUBSCRIPTIONS, { [PHONE]: phone.entry(PHONE_ENDPOINT) });
+    const getHomeyId = vi.fn(async () => HOMEY_ID);
+    new MeterSilencePush({ cloud: { getHomeyId } }, new WebPushSender(settings)).onMeterSilenceAnnouncement(stopped);
+    await new Promise((resolve) => { setImmediate(resolve); });
+    expect(getHomeyId).not.toHaveBeenCalled();
+    expect(requests).toEqual([]);
+  });
+
+  it('keeps every other installation\'s choice when it removes one that is gone', async () => {
+    stubHttpRequest(async (url: string) => answer(url === PHONE_ENDPOINT ? 410 : 201));
+    new CapacityShortfallPush(homey(), new WebPushSender(settings)).onShortfallAlert(alert);
+    await vi.waitFor(() => expect(logs.findEvent('web_push_subscriptions_removed')).toBeDefined());
+    const kept = settings.get(WEB_PUSH_SUBSCRIPTIONS) as Record<string, { alerts: unknown }>;
+    expect(Object.keys(kept)).toEqual([LAPTOP, TABLET]);
+    expect(kept[LAPTOP]?.alerts).toEqual(['meter_silence']);
+    expect(kept[TABLET]?.alerts).toEqual(['capacity_shortfall', 'meter_silence']);
+  });
+});
+
+describe('power reading messages', () => {
+  const pass = { silentSinceMs: 1_800_000_000_000, cause: 'no_samples', directive: 'shed' } as const;
+  const message = (announcement: MeterSilenceAnnouncement) => meterSilenceMessage(announcement, HOMEY_ID);
+  const TEN_MIN = 10 * 60 * 1000;
+
+  it.each([
+    ['no new reading, devices limited', pass,
+      'No new reading for 10 min. PELS has limited your managed devices until one arrives.'],
+    ['a frozen reading, devices limited', { ...pass, cause: 'frozen_reading' },
+      'Your power reading has not changed for 10 min while your devices\' did. PELS has limited your managed devices until it changes.'],
+    ['no new reading, no limit on', { ...pass, directive: 'hold' },
+      'No new reading for 10 min. No limit is on, so PELS leaves your managed devices as they are, apart from solar-surplus loads.'],
+    ['a frozen reading, no limit on', { ...pass, cause: 'frozen_reading', directive: 'hold' },
+      'Your power reading has not changed for 10 min while your devices\' did. No limit is on, so PELS leaves your managed devices as they are, apart from solar-surplus loads.'],
+  ] as const)('says what happened when readings stop: %s', (_case, stoppedPass, body) => {
+    expect(message({ state: 'stopped', pass: stoppedPass, silentForMs: TEN_MIN })).toMatchObject({
+      title: 'No new power readings',
+      body,
+    });
+  });
+
+  it('says readings are back under the stopped message\'s tag', () => {
+    const stopped = message({ state: 'stopped', pass, silentForMs: TEN_MIN });
+    expect(message({ state: 'resumed', pass })).toEqual({
+      title: 'Power readings back',
+      body: 'PELS is resuming your managed devices.',
+      tag: stopped.tag,
+      homeyId: HOMEY_ID,
+    });
+    expect(message({ state: 'resumed', pass: { ...pass, directive: 'hold' } }).body)
+      .toBe('PELS is planning your managed devices as usual.');
+  });
+
+  it('gives a later outage a notification of its own', () => {
+    const first = message({ state: 'stopped', pass, silentForMs: TEN_MIN });
+    const later = message({ state: 'stopped', pass: { ...pass, silentSinceMs: pass.silentSinceMs + TEN_MIN }, silentForMs: TEN_MIN });
+    expect(later.tag).not.toBe(first.tag);
+  });
+
+  it('keeps each title short enough for a collapsed notification', () => {
+    expect(message({ state: 'stopped', pass, silentForMs: TEN_MIN }).title.length).toBeLessThanOrEqual(21);
+    expect(message({ state: 'resumed', pass }).title.length).toBeLessThanOrEqual(21);
   });
 });

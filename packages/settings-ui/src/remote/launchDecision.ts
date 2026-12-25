@@ -22,15 +22,13 @@ type HomeyVersionProblem =
 
 export type HomeyVersionRead =
   // `localUrl` and `cloudHost` are null when the Homey offered no usable
-  // home-network address or cloud host (`SettingsUiVersionRead`). `webPush` is
-  // whether this PELS sends the web app's notifications.
+  // home-network address or cloud host (`SettingsUiVersionRead`).
   | {
     state: 'version';
     version: string;
     timeZone: string;
     localUrl: string | null;
     cloudHost: string | null;
-    webPush: boolean;
   }
   | HomeyVersionProblem;
 
@@ -39,7 +37,6 @@ export type HomeyVersionRead =
 type VersionAnswer = Pick<SettingsUiVersionRead, 'version' | 'timeZone'> & {
   localAddress?: unknown;
   cloudHost?: unknown;
-  webPush?: unknown;
 };
 
 const isVersionRead = (value: unknown): value is VersionAnswer => (
@@ -59,7 +56,6 @@ export const readHomeyVersion = async (request: RemoteRequest, homeyId: string):
         timeZone: read.timeZone,
         localUrl: localUrlFromAddress(read.localAddress),
         cloudHost: readWebAppCloudHost(read.cloudHost, homeyId),
-        webPush: read.webPush === true,
       }
       : { state: 'unreachable', detail: 'unexpected version answer' };
   } catch (error) {

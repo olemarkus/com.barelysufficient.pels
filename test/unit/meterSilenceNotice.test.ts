@@ -1,5 +1,5 @@
 import { MeterSilenceMonitor } from '../../lib/power/meterSilence';
-import { MeterSilenceNotice } from '../../lib/power/meterSilenceNotice';
+import { MeterSilenceNotice, type MeterSilenceAnnouncement } from '../../lib/power/meterSilenceNotice';
 import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../lib/power/sampleFreshness';
 import type { PowerTrackerState } from '../../lib/power/trackerTypes';
 import { MAIN_HOME_ID } from '../../lib/utils/settingsKeys';
@@ -20,9 +20,11 @@ const build = (options: { source?: 'homey_energy' | 'flow' | null; tracker?: () 
     ),
   });
   const createNotification = vi.fn(async (_options: { excerpt: string }) => undefined);
+  const onMeterSilenceAnnouncement = vi.fn((_announcement: MeterSilenceAnnouncement) => undefined);
   const notice = new MeterSilenceNotice({
     meterSilence: monitor,
     notifications: { createNotification },
+    listener: { onMeterSilenceAnnouncement },
     readPowerSource: () => (options.source === undefined ? 'homey_energy' : options.source),
     nowMs: () => state.nowMs,
     logger: () => ({ info: vi.fn(), warn: vi.fn() }),
@@ -33,7 +35,8 @@ const build = (options: { source?: 'homey_energy' | 'flow' | null; tracker?: () 
     monitor.noteShedPassCompleted(owed, directive);
   };
   const excerpts = () => createNotification.mock.calls.map(([call]) => call.excerpt);
-  return { state, monitor, notice, runPass, createNotification, excerpts };
+  const told = () => onMeterSilenceAnnouncement.mock.calls.map(([announcement]) => announcement);
+  return { state, monitor, notice, runPass, createNotification, excerpts, onMeterSilenceAnnouncement, told };
 };
 
 describe('MeterSilenceNotice', () => {
@@ -190,6 +193,79 @@ describe('MeterSilenceNotice', () => {
       await notice.check();
       expect(excerpts()).toHaveLength(2);
       expect(excerpts()[1]).toMatch(/^PELS has had no new power reading for 10 min and has limited your managed devices/);
+    });
+  });
+  describe('its listener', () => {
+    it('hears that readings stopped and that they returned, once each', async () => {
+      const { state, notice, runPass, told } = build();
+      state.nowMs = T0 + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
+      runPass();
+      await notice.check();
+      await notice.check();
+      state.lastSampleAtMs = state.nowMs + MINUTE;
+      state.nowMs += MINUTE;
+      await notice.check();
+      await notice.check();
+      const pass = { silentSinceMs: T0, cause: 'no_samples', directive: 'shed' };
+      expect(told()).toEqual([
+        { state: 'stopped', pass, silentForMs: POWER_SAMPLE_STALE_SHED_TIMEOUT_MS },
+        { state: 'resumed', pass },
+      ]);
+    });
+
+    it('is not told again when Homey refused the timeline write and the notice retries it', async () => {
+      const { state, notice, runPass, createNotification, told } = build();
+      state.nowMs = T0 + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
+      runPass();
+      createNotification.mockRejectedValueOnce(new Error('timeline unavailable'));
+      await notice.check();
+      state.nowMs += 30_000;
+      await notice.check();
+      expect(createNotification).toHaveBeenCalledTimes(2);
+      expect(told().map((announcement) => announcement.state)).toEqual(['stopped']);
+
+      state.lastSampleAtMs = state.nowMs;
+      createNotification.mockRejectedValueOnce(new Error('timeline unavailable'));
+      await notice.check();
+      await notice.check();
+      expect(createNotification).toHaveBeenCalledTimes(4);
+      expect(told().map((announcement) => announcement.state)).toEqual(['stopped', 'resumed']);
+    });
+
+    it('hears nothing before the fail-closed pass has run', async () => {
+      const { state, notice, told } = build();
+      state.nowMs = T0 + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS + MINUTE;
+      await notice.check();
+      expect(told()).toEqual([]);
+    });
+
+    it('hears a hold, then the shed of the same silence once a limit is on', async () => {
+      const { state, notice, runPass, told } = build();
+      state.limitOn = false;
+      state.nowMs = T0 + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
+      runPass('hold');
+      await notice.check();
+      state.limitOn = true;
+      await notice.check();
+      runPass('shed');
+      await notice.check();
+      expect(told().map((announcement) => [announcement.state, announcement.pass.directive])).toEqual([
+        ['stopped', 'hold'],
+        ['stopped', 'shed'],
+      ]);
+    });
+
+    it('cannot disturb the timeline notice when it throws', async () => {
+      const { state, notice, runPass, onMeterSilenceAnnouncement, excerpts } = build();
+      onMeterSilenceAnnouncement.mockImplementation(() => {
+        throw new Error('listener broke');
+      });
+      state.nowMs = T0 + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
+      runPass();
+      await notice.check();
+      state.lastSampleAtMs = state.nowMs;
+      await notice.check();
+      expect(excerpts()).toHaveLength(2);
     });
   });
 });
