@@ -82,7 +82,7 @@ Main control. Meter discovery and loss leave the selection in place.
 
 Keys with owners so far include `mode_aliases`, `mode_device_targets`, `pv_forecast_source`,
 `ev_charge_target_settings`,
-`homey_price_formula`, `price_scheme` + `powerhour_device_id`, `web_app_cloud_host`,
+`homey_price_formula`, `price_scheme` + `powerhour_device_id`, `web_app_cloud_host`, `web_push_subscriptions`,
 `daily_diagnostics_report`, `event_diagnostics_reports`, `device_start_policies`
 (`deviceStartPolicy.ts`), `device_phase_connections` (`devicePhaseConnections.ts`, read by
 `lib/device/deviceControlSettings.ts` and resolved in `lib/phaseFootprint/`), `main_fuse_phase_capabilities` and `main_fuse_phase_meter_device_id` (`mainFusePhaseSource.ts`, read by
@@ -364,6 +364,21 @@ it is one short string, rewritten perhaps once a year, so the write cost the
 out: the raw slot payloads of every payload-fed source (Flow, Homey Energy and
 Power by the Hour, with their currencies and Power by the Hour's device marker)
 and the `combined_prices` built from them live in the price cache.
+
+`web_push_subscriptions` is the installed web app's push subscriptions, one
+entry per browser installation under a random id: the push endpoint, the
+browser's `p256dh` and `auth`, and the sender key pair the browser made. The
+shape and the read and write policies live in
+`packages/shared-domain/src/settings/webPushSubscriptions.ts`: an entry is
+read on its own and dropped when malformed or when its endpoint is not an
+`https:` URL on a known push service, and the record keeps at most 8 entries.
+The web app's launcher writes only its own entry (`remote/webPushSync.ts`);
+`lib/webPush/webPushSender.ts` reads the record at each send, treats an
+unreadable one as no subscriptions, and removes an entry the push service
+answers 404 or 410 for, reading the key again first. It sits in
+`homey.settings` because the launcher can write it without a route of its own
+(see `notes/web-app.md` § "Notifications"). It holds private keys, so the
+settings UI bootstrap never carries it.
 
 `web_app_cloud_host` is the same call made the same way: the Homey's own Athom
 cloud host, learned from the settings page for the web app

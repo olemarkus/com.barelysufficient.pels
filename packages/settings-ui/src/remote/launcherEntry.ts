@@ -37,6 +37,7 @@ import {
   readHomeyVersion,
   type LaunchDecision,
 } from './launchDecision.ts';
+import { createLauncherNotifications } from './launcherNotifications.ts';
 import { drawPairingCodes } from './pairingCodes.ts';
 import { readPairing, type PairingRead } from './phonePairing.ts';
 import {
@@ -116,18 +117,29 @@ const loadPublishedVersions = async (): Promise<string[] | null> => {
 // taught about itself (the home-network address and cloud host it reports).
 type HomeyCheck = { homey: StoredHomey; address: AddressChoice; status: RowStatus };
 
+const requestFor = async (homey: StoredHomey): Promise<RemoteRequest> => createRemoteRequest(
+  createRemoteTarget(homey, await chooseAddress(homey, fetchImpl)),
+  fetchImpl,
+  () => {},
+);
+
+const notifications = createLauncherNotifications(storage, requestFor);
+
 const checkHomey = async (homey: StoredHomey, onBusy: (busy: boolean) => void): Promise<HomeyCheck> => {
   const readVersion = async () => {
     const target = createRemoteTarget(homey, await chooseAddress(homey, fetchImpl));
-    return { target, read: await readHomeyVersion(createRemoteRequest(target, fetchImpl, onBusy), homey.homeyId) };
+    const request = createRemoteRequest(target, fetchImpl, onBusy);
+    return { target, request, read: await readHomeyVersion(request, homey.homeyId) };
   };
-  const [published, { target, read }] = await Promise.all([loadPublishedVersions(), readVersion()]);
+  const [published, { target, request, read }] = await Promise.all([loadPublishedVersions(), readVersion()]);
   const reported = read.state === 'version' ? read : null;
   const withLocal = (reported ? learnLocalUrl(storage, homey.homeyId, reported.localUrl) : null) ?? homey;
   // On the cloud, the host PELS reports serves this open already; at home it
   // is kept for later without holding the open up.
   const adopting = reported?.cloudHost ? adoptCloudHost(storage, withLocal, reported.cloudHost, fetchImpl) : null;
   const learned = adopting && target.address() === 'cloud' ? await adopting : withLocal;
+  // Before the launcher may open this Homey and leave the page.
+  if (reported) await notifications.onChecked(learned, reported.webPush, request);
   return {
     homey: learned,
     // A home-network address the Homey has just reported is tried before
@@ -209,8 +221,11 @@ const confirmRemoval = (row: HTMLElement, homey: StoredHomey, actions: HTMLEleme
   confirm.className = 'webapp-homey-row__actions';
   confirm.append(
     button('md-filled-tonal-button', 'Remove', () => {
-      removeStoredHomey(storage, homey.homeyId);
-      void render();
+      void (async () => {
+        await notifications.onRemoving(homey, await requestFor(homey)).catch(() => undefined);
+        removeStoredHomey(storage, homey.homeyId);
+        await render();
+      })();
     }),
     button('md-text-button', 'Keep', () => {
       question.replaceWith(actions);
@@ -274,6 +289,7 @@ const render = async () => {
   list.replaceChildren();
   emptyHint.hidden = homeys.length > 0;
   homeysTitle.textContent = homeys.length === 0 ? 'Get started' : 'Your Homeys';
+  notifications.render(homeys);
   addButton.hidden = !addPanel.hidden;
   pairButton.hidden = homeys.length === 0;
   // A code drawn for the list as it was would still carry a removed key.

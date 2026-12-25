@@ -128,7 +128,7 @@ Each limit is checked against your home's own usage as you edit it. A grid impor
 Important:
 
 - Overview shows a separate status when grid import is high. Urgent manual-action Flows apply to projected average import.
-- The **Peak demand target breach imminent: manual action needed** trigger fires only when PELS projects that the current period will exceed the peak demand target and cannot limit any more load.
+- The **Peak demand target breach imminent: manual action needed** trigger fires only when PELS projects that the current period will exceed the peak demand target and cannot limit any more load. The web app can send the same alert as a [notification](#web-app-notifications).
 
 ## Settings > Devices
 
@@ -533,6 +533,18 @@ Use this while you are tuning priorities, power estimates, and limits. Turn it o
 While simulating, PELS paces each hour (or quarter) and your daily budget as if the devices it would limit had been limited, so for the rest of the hour it keeps showing what it would do with control on. **Energy used this hour** (**this quarter** with quarter-hour limits) still shows what your meter measured, and the line under it shows the energy with control on, which the projection follows. A home battery is planned the same way: it stays in its own mode, and its card says what PELS would have it do.
 
 Simulation mode covers your Main home. Each [meter area](/meter-areas) has its own **Control devices in this area** switch under **Limits & safety**, so an area can keep limiting its devices while Simulation mode is on.
+
+## Settings > Open in a browser
+
+The PELS web app at [pels.barelysufficient.org/app/](https://pels.barelysufficient.org/app/) opens PELS settings for your Homeys in any browser, on a computer or a phone. **Open in a browser** walks you through adding a Homey with an API key, and through moving your Homeys to a phone with a code.
+
+### Notifications from the web app {#web-app-notifications}
+
+Turn on **Peak demand target alerts** under **Notifications** in the web app, and that browser gets a notification from PELS the moment a home is on pace to exceed the peak demand target and PELS has nothing left it can turn down. It is the same moment the **Peak demand target breach imminent: manual action needed** trigger fires, once for each breach, and it needs no Flow. With meter areas, the notification names the part of the home. Tapping it opens the web app.
+
+Every Homey listed in that browser sends to it. A Homey added to the web app later, or one that was offline, starts sending the next time the web app reaches it. A Homey on an older PELS version is named in the card; update PELS on it to get its alerts.
+
+On an iPhone or iPad, notifications work in the web app added to the Home Screen: open the web app in Safari, tap the Share button, choose **Add to Home Screen**, and open PELS from the Home Screen. PELS on the Home Screen keeps its own list of Homeys, apart from Safari's, so add your Homeys there. The **Notifications** card then shows the switch.
 
 ## Settings > Report a problem
 

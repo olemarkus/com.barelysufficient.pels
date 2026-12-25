@@ -15,5 +15,6 @@ export async function readWebAppVersion(homey: WebAppRuntime): Promise<SettingsU
     // A missing local address leaves the existing cloud route usable.
     localAddress: await homey.cloud.getLocalAddress().catch(() => null),
     cloudHost: readWebAppCloudHost(homey.settings.get(WEB_APP_CLOUD_HOST), homeyId),
+    webPush: true,
   };
 }

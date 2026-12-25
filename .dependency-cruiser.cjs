@@ -387,6 +387,19 @@ module.exports = {
       to: { path: '^lib/', pathNot: '^lib/(loadForecast|ports|utils|logging)/' },
     },
     {
+      name: 'no-webPush-to-peer',
+      comment: 'lib/webPush sends the web app\'s notifications (notes/web-app.md). It hears the hard-cap '
+        + 'alert through the listener port lib/power declares and asks lib/home how many homes there are; '
+        + 'it reaches no other domain.',
+      severity: 'error',
+      from: { path: '^lib/webPush/' },
+      to: {
+        path: '^lib/',
+        pathNot: '^lib/((webPush|ports|utils|logging)/|home/(homeRegistryStore|homeConfig)\\.ts$'
+          + '|power/capacityShortfallAlertDispatch\\.ts$)',
+      },
+    },
+    {
       name: 'no-plan-to-battery',
       comment: 'The planner decides outcomes from planner input; it never reaches the battery control '
         + 'owner, whose claim records and hand-back are runtime state the planner must not see. When '

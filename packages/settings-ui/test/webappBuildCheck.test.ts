@@ -7,7 +7,7 @@ import type { HomeyVersionRead } from '../src/remote/launchDecision.ts';
 const BUILD = '3.57.8';
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const runs = (version: string): HomeyVersionRead => (
-  { state: 'version', version, timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null }
+  { state: 'version', version, timeZone: 'Europe/Oslo', localUrl: null, cloudHost: null, webPush: false }
 );
 
 const setup = (first: HomeyVersionRead) => {

@@ -10,6 +10,10 @@ export type SettingsUiVersionRead = {
   // which the settings page saves (`web_app_cloud_host`); null before the page
   // has been served from that host. The web app then keeps the address it has.
   cloudHost: string | null;
+  // This PELS sends the installed web app's notifications from the
+  // `web_push_subscriptions` setting. Absent on a PELS from before them, so the
+  // web app offers notifications only for a Homey that answers `true`.
+  webPush: true;
 };
 
 /**

@@ -16,7 +16,8 @@ import https from 'node:https';
 export type HttpRequest = {
   method?: 'GET' | 'POST';
   headers?: Readonly<Record<string, string>>;
-  body?: string;
+  /** Text is sent as UTF-8; bytes are sent as they are. */
+  body?: string | Uint8Array<ArrayBuffer>;
   signal?: AbortSignal;
   /** Reject a 3xx as a network failure, like `fetch`'s `redirect: 'error'`. Otherwise a 3xx resolves. */
   rejectRedirects?: boolean;
@@ -77,13 +78,17 @@ const selectTransport = (url: URL): typeof http | typeof https | null => {
   return null;
 };
 
+const toBodyBuffer = (body: string | Uint8Array<ArrayBuffer>): Buffer => (
+  typeof body === 'string' ? Buffer.from(body, 'utf8') : Buffer.from(body.buffer, body.byteOffset, body.byteLength)
+);
+
 export const httpRequest: HttpRequester = (url, request = {}) => {
   const target = typeof url === 'string' ? new URL(url) : url;
   const transport = selectTransport(target);
   if (!transport) return Promise.reject(new TypeError(`Unsupported protocol ${target.protocol}`));
   const { signal } = request;
   if (signal?.aborted) return Promise.reject(signal.reason);
-  const body = request.body === undefined ? undefined : Buffer.from(request.body, 'utf8');
+  const body = request.body === undefined ? undefined : toBodyBuffer(request.body);
 
   return new Promise<HttpResponse>((resolve, reject) => {
     const req = transport.request(target, {

@@ -1,6 +1,6 @@
 # Standalone web app
 
-*(shipped: client, launcher, `ui_version`, publishing at `/app/`)*
+*(shipped: client, launcher, `ui_version`, publishing at `/app/`, notifications)*
 
 The web app runs the settings UI outside Homey: from a browser or an installed
 PWA, against one or more Homeys. It is the same settings bundle as the Homey
@@ -163,10 +163,80 @@ The web app lives at `https://pels.barelysufficient.org/app/`, next to the docs.
 - GitHub Pages caches files for up to 10 minutes, so a new build can take that
   long to appear; the launcher says to try again in a few minutes meanwhile.
 - `manifest.webmanifest` (start URL and scope `/app/`, standalone) and the icons
-  make it installable from Chrome over HTTPS; no service worker is needed for
-  that, and the data is live anyway. The icons are `assets/icon.svg` on the
+  make it installable from Chrome over HTTPS. The icons are `assets/icon.svg` on the
   dark background (`#0c111b`) in the accent green (`#4ade80`), rendered with
   Inkscape; the maskable one keeps the glyph inside the 60 % safe zone.
+  `apple-touch-icon.png` (180 px) is the maskable icon scaled down, full
+  bleed, since iOS rounds the corners itself; the launcher and every build
+  name it, so Add to Home Screen on an iPhone or iPad shows the PELS icon.
+- `sw.js`, the service worker (`remote/serviceWorker.ts`), sits at the root
+  with the launcher, scope `/app/`, so it is built from main and serves every
+  version's build. It only shows notifications (below): no fetch handler, no
+  cache, so pages load from the network as before and are never controlled
+  by it.
+
+## Notifications
+
+The web app can show a notification from PELS when a home is on pace to exceed
+its peak demand target and PELS has nothing left it can turn down: Web Push,
+sent by the PELS app on each Homey, with no server in between.
+
+- **When.** The `capacity_shortfall` alert's own decision: the immediate lane
+  of `lib/power/capacityShortfallAlertDispatch.ts` tells its
+  `CapacityShortfallAlertListener` once per incident, at the moment it fires
+  the Flow card (after the authority fence, whatever became of the card, and
+  not again when a rejected card is retried). The sustained lane tells it
+  nothing. The listener is `lib/webPush/capacityShortfallPush.ts`, built with
+  each home's guard in `createHomeCapacityGuard`; it returns at once, and a
+  push failure never reaches the lane or the guard.
+- **What.** Title `Peak demand target breach imminent`, `… in <home>` when the
+  Homey has meter areas (the Flow card's `Home` value); body `PELS has no
+  managed devices left to limit. Manual action needed.` English, like the
+  timeline notices. Tag and Topic per home, TTL one hour, `Urgency: high`.
+  Tapping it focuses an open web app window, or opens `/app/?open=<homeyId>`.
+- **Keys.** A browser holds one subscription per installed web app, tied to
+  one sender (VAPID) key, while the web app talks to several Homeys. So the
+  browser makes the P-256 key pair (WebCrypto) and hands it, with the
+  subscription, to every Homey it lists, in the `web_push_subscriptions`
+  setting: one entry per installation, under a random id, holding the
+  endpoint, `p256dh`, `auth` and the key pair. No new route: the launcher
+  writes the setting with the app-settings call the add form already uses,
+  reading it first and changing only its own entry. The browser keeps its
+  side in localStorage `pels.webapp.push.v1`, apart from the Homey list,
+  because that list goes into phone codes.
+- **Sending.** `lib/webPush/` encrypts per RFC 8291 (`aes128gcm`) and signs
+  per RFC 8292 (ES256, `aud` the push service origin, `sub`
+  `https://pels.barelysufficient.org/app/`) with `node:crypto` alone, and
+  POSTs through `lib/utils/httpRequest.ts` with a 10 s timeout and no
+  redirects. It sends only to an `https:` endpoint on a known push service
+  (`fcm.googleapis.com`, `*.push.services.mozilla.com`, `*.push.apple.com`,
+  `*.notify.windows.com`), so the setting cannot point a Homey anywhere else.
+  A 404 or 410 removes that entry; anything else is logged with the push
+  service's host and status, never an endpoint or key.
+- **Which Homeys.** `ui_version` answers `webPush: true` on a PELS that sends.
+  The launcher hands the subscription only to those, names the others in the
+  card (`Update PELS on Cabin to get its alerts here.`), and disables the
+  switch while every listed Homey predates it.
+- **Hand-over.** On turning the switch on, and whenever the launcher shows its
+  list and reaches a listed Homey (one added later, or offline before, or
+  whose PELS lost the entry): it reads the setting and writes only when this
+  browser's entry is missing or different. Opening a Homey straight away
+  trusts the browser's record of which Homeys hold the entry, so a start
+  costs no extra call; a Homey not yet holding it is written before the
+  launcher leaves, waiting at most 5 s. Turning it off removes the entry from each Homey the
+  launcher reaches, then unsubscribes; a Homey it cannot reach gets 410 from
+  the push service on its next alert and drops the entry itself. Removing a
+  Homey from the list removes this browser's entry from it first.
+- **Where.** The launcher shows the Notifications card wherever the browser
+  supports push (service worker, `PushManager`, `Notification`), in a tab or
+  installed. Safari on an iPhone or iPad offers push only to a web app added
+  to the Home Screen and exposes none of it in a tab, so there
+  (`decideWebPushOffer`, `remote/webPushSync.ts`) the card says how to add it
+  instead, with or without Homeys listed. A Home Screen web app on iOS keeps
+  its own storage, apart from Safari's, so the Homeys listed in Safari are not
+  there and the hint says to add them there. A phone code opens in Safari, so
+  on an iPhone the Home Screen app's Homeys come from its own add form. The
+  settings page inside Homey never shows the card.
 
 ## From the Homey settings page
 

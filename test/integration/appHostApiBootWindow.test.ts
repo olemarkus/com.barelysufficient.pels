@@ -153,6 +153,7 @@ describe('web app version API', () => {
       homeyId: 'aaaaaaaaaaaaaaaaaaaaaaaa',
       localAddress: '192.168.1.50:80',
       cloudHost: null,
+      webPush: true,
     });
   });
 

@@ -30,6 +30,8 @@ import { configuredPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { normalizeError } from '../../lib/utils/errorUtils';
 import { createCapacityShortfallAlertDispatch } from '../../lib/power/capacityShortfallAlertDispatch';
 import { CapacityShortfallSideEffectGate } from '../../lib/power/capacityShortfallSideEffectGate';
+import { CapacityShortfallPush } from '../../lib/webPush/capacityShortfallPush';
+import { WebPushSender } from '../../lib/webPush/webPushSender';
 import type { HomeScope } from './homeScope';
 
 export type HomeCapacityGuardRuntime = {
@@ -113,6 +115,8 @@ export const createHomeCapacityGuard = (
     ),
     getHomeDisplayName: scope.getHomeDisplayName,
     flow: ctx.homey.flow,
+    // The installed web app's notification rides the immediate alert.
+    alertListener: new CapacityShortfallPush(ctx.homey, new WebPushSender(ctx.homey.settings)),
   });
   const guard = new CapacityGuard({
     homeId: scope.homeId,

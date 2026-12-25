@@ -36,6 +36,27 @@ const MAX_STEPS_PER_RUN = Math.floor(
   CAPACITY_SHORTFALL_SUSTAINED_MAX_SECONDS / CAPACITY_SHORTFALL_SUSTAINED_STEP_SECONDS,
 );
 
+/**
+ * One home's hard-cap alert, as the immediate lane decided it: the moment PELS
+ * ran out of managed load to turn down in `homeId`, named `home` the way the
+ * Flow card's `home` tag names it.
+ */
+export type CapacityShortfallAlert = {
+  homeId: HomeId;
+  home: string;
+  incidentId: string;
+};
+
+/**
+ * Told about each incident's immediate alert once, at the same decision that
+ * fires the `capacity_shortfall` Flow card, whatever became of the card. It
+ * must return at once and never throw: it rides a hard-cap breach and may not
+ * hold up or disturb the Flow trigger or the capacity guard.
+ */
+export type CapacityShortfallAlertListener = {
+  onShortfallAlert(alert: CapacityShortfallAlert): void;
+};
+
 export type CapacityShortfallAlertDispatch = {
   onCandidate: (candidate: CapacityShortfallAlertCandidate) => void;
   onConditionCleared: () => void;
@@ -114,6 +135,7 @@ type AlertLaneEnv = {
   isConditionActive: () => boolean;
   getHomeDisplayName: () => string;
   flow: Pick<FlowPort, 'getTriggerCard'>;
+  alertListener: CapacityShortfallAlertListener;
   nowMs: () => number;
 };
 
@@ -202,6 +224,24 @@ const scheduleLaneTimer = (env: AlertLaneEnv, params: {
 const createImmediateLane = (env: AlertLaneEnv): CapacityShortfallAlertDispatch => {
   let deferred: { candidate: CapacityShortfallAlertCandidate; deferredAtMs: number } | null = null;
   let deliveredIncidentId: string | null = null;
+  // Kept apart from the Flow claim, which a rejected trigger releases for a
+  // retry: the listener hears about an incident once, retry or not.
+  let announcedIncidentId: string | null = null;
+
+  const announce = (incidentId: string): void => {
+    if (announcedIncidentId === incidentId) return;
+    announcedIncidentId = incidentId;
+    try {
+      env.alertListener.onShortfallAlert({ homeId: env.homeId, home: env.getHomeDisplayName(), incidentId });
+    } catch (err) {
+      logger.error({
+        event: 'hard_cap_shortfall_alert_listener_failed',
+        homeId: env.homeId,
+        incidentId,
+        err,
+      });
+    }
+  };
 
   // The incident is claimed while its trigger is in flight, so a republished
   // candidate cannot fire it twice, and released again if the SDK rejected the
@@ -209,6 +249,7 @@ const createImmediateLane = (env: AlertLaneEnv): CapacityShortfallAlertDispatch 
   // candidate for the same incident retries it.
   const fire = async (incidentId: string): Promise<AlertDelivery> => {
     deliveredIncidentId = incidentId;
+    announce(incidentId);
     const delivery = await triggerAlertCard(env, { lane: 'immediate', incidentId });
     if (delivery === 'rejected' && deliveredIncidentId === incidentId) deliveredIncidentId = null;
     return delivery;
@@ -289,6 +330,7 @@ const createImmediateLane = (env: AlertLaneEnv): CapacityShortfallAlertDispatch 
     onIncidentCleared: () => {
       if (deferred) dropDeferred('incident_cleared');
       deliveredIncidentId = null;
+      announcedIncidentId = null;
     },
   };
 };
@@ -483,6 +525,8 @@ export const createCapacityShortfallAlertDispatch = (params: {
   isConditionActive: () => boolean;
   getHomeDisplayName: () => string;
   flow: Pick<FlowPort, 'getTriggerCard'>;
+  /** Hears the immediate lane's alert, once per incident; the sustained lane tells it nothing. */
+  alertListener: CapacityShortfallAlertListener;
   nowMs?: () => number;
 }): CapacityShortfallAlertDispatch => {
   if (params.immediateTimerKey === params.sustainedTimerKey) {

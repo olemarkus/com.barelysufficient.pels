@@ -19,6 +19,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./webapp-icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="./webapp-icons/apple-touch-icon.png">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./webapp.css">
 </head>
@@ -52,6 +53,19 @@
         <md-text-button type="button" id="webapp-pair-phone" hidden>Show code for a phone</md-text-button>
         <md-text-button type="button" id="webapp-install" hidden>Install app</md-text-button>
       </div>
+    </section>
+
+    <section class="card panel" id="webapp-notifications-panel" aria-labelledby="webapp-notifications-title" hidden>
+      <h2 id="webapp-notifications-title">Notifications</h2>
+      <label class="md-switch-row" id="webapp-notifications-row" hidden>
+        <md-switch aria-label="Peak demand target alerts" id="webapp-notifications-switch"></md-switch>
+        <span class="md-switch-row__content">
+          <span class="md-switch-row__label pels-text-settings-label" id="webapp-notifications-label">Peak demand target alerts</span>
+          <small class="field__hint">PELS notifies this device when a home is on pace to exceed the peak demand target and PELS has nothing left it can turn down.</small>
+        </span>
+      </label>
+      <p class="field__hint" id="webapp-notifications-status" hidden></p>
+      <p class="field__hint" id="webapp-notifications-home-screen" hidden>To get notifications on this iPhone or iPad, tap the Share button, choose Add to Home Screen, and open PELS from the Home Screen. PELS on the Home Screen keeps its own list of Homeys, so add them there.</p>
     </section>
 
     <section class="card panel" id="webapp-pair-panel" aria-labelledby="webapp-pair-title" hidden>
