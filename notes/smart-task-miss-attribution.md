@@ -94,11 +94,6 @@ plans to it, and a car that stopped there reads satisfied. A car unplugged befor
 it reached that limit is just unplugged (`resolveReportedCarChargeLimit`). Durable exclusions (separate meter, not
 managed) and a pending plan outrank every overlay.
 
-v3.9.3 also persisted `objective_delivery_restricted` for capacity, budget and
-priority limiting, and earlier builds persisted `objective_device_left_off` for
-the hold. The active-plan loader drops both (`activePlanSettings.ts`), and the
-resolvers ignore them if a browser reads a stored plan first.
-
 ## Recorded explanations
 
 At expiry, the recorder can conclude **Device idle** when the last trusted
