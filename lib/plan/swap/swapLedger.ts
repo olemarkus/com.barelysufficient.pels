@@ -313,7 +313,7 @@ export class SwapLedger {
    * dependent for one `setRestorePlanDevice` call.
    */
   blockingTarget(
-    dev: DevicePlanDevice,
+    dev: Pick<DevicePlanDevice, 'id' | 'priority'>,
     deviceMap: ReadonlyMap<string, DevicePlanDevice>,
   ): DevicePlanDevice | undefined {
     // A donor held for several targets names the highest-ranked of them.

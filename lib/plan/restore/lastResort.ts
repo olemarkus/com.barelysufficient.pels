@@ -81,53 +81,97 @@ function applyLastResortRestore(
   return result.restoredOneThisCycle;
 }
 
+/**
+ * What asks for a last-resort start: a relay in the plan, held off by PELS or
+ * found off. The rule below reads only what admission needs from it.
+ */
+export type LastResortStarter = { kind: 'relay'; device: LastResortRestoreCandidate };
+
+/**
+ * The one admission rule for a last-resort start, whoever asks for it
+ * (`decideLastResortStart`):
+ * - `waiting`: the meter has not read since the last change, another device's
+ *   recovery is unconfirmed, or a swap target of at least its rank waits;
+ * - `reserved`: the room is there but promised to a device of higher rank;
+ * - `admitted`: measured room covers its full maximum plus the restore buffer
+ *   (`computeRestoreRequirementKw`) on every axis that applies;
+ * - `short`: it does not fit, by the figures its rejection reports.
+ */
+export type LastResortStartDecision =
+  | { kind: 'waiting'; reason: DeviceReason }
+  | { kind: 'reserved'; reason: DeviceReason }
+  | { kind: 'admitted'; neededKw: number }
+  | { kind: 'short'; neededKw: number; maximumKw: number; availableKw: number; marginKw: number };
+
+const starterId = (starter: LastResortStarter): string => starter.device.id;
+
+const starterRank = (starter: LastResortStarter): Pick<DevicePlanDevice, 'id' | 'priority'> => starter.device;
+
+const starterMaximumKw = (starter: LastResortStarter): number => starter.device.lastResort.maximumW / 1000;
+
+/** The change the meter must have read past before the start is judged. */
+const starterChangedAtMs = (starter: LastResortStarter): number => (
+  Math.max(starter.device.lastResort.observedOffAtMs, starter.device.lastResortOwnedOffAtMs ?? 0)
+);
+
+/** When PELS last limited it, for the recent-limit inflation of its requirement. */
+const starterLimitedAtMs = (cycle: RestoreCycle, starter: LastResortStarter): number | undefined => (
+  cycle.state.actuation.lastDeviceShedMs[starterId(starter)]
+);
+
+export function decideLastResortStart(
+  cycle: RestoreCycle, starter: LastResortStarter, availableHeadroom: number | null,
+): LastResortStartDecision {
+  const { state, timing } = cycle;
+  const id = starterId(starter);
+  const afterLastChange = Math.max(starterChangedAtMs(starter), state.actuation.lastRestoreMs ?? 0);
+  const waitingForReading = resolveMeterSettlingReason(timing, afterLastChange);
+  if (waitingForReading || shouldWaitForOtherRecovery(cycle.deviceMap, id, false)) {
+    return { kind: 'waiting', reason: waitingForReading ?? { code: PLAN_REASON_CODES.waitingForOtherDevices } };
+  }
+  const blockingTarget = cycle.swapLedger.blockingTarget(starterRank(starter), cycle.deviceMap);
+  if (blockingTarget !== undefined) {
+    return { kind: 'waiting', reason: { code: PLAN_REASON_CODES.swapPending, targetName: blockingTarget.name } };
+  }
+  const maximumKw = starterMaximumKw(starter);
+  const neededKw = computeRestoreRequirementKw(maximumKw, starterLimitedAtMs(cycle, starter), timing.nowTs);
+  const reserved = resolveReserveAdmission(starterRank(starter), availableHeadroom, neededKw, cycle.headroomReserves);
+  if (isReserveAdmitted(reserved)) return { kind: 'admitted', neededKw };
+  if (reserved.kind === 'blocked_by_reserve') {
+    return { kind: 'reserved', reason: buildReservedForStartReason(reserved.holderName) };
+  }
+  return {
+    kind: 'short', neededKw, maximumKw, availableKw: reserved.availableKw, marginKw: reserved.admission.marginKw,
+  };
+}
+
 function planLastResortRestore(
   cycle: RestoreCycle, device: LastResortRestoreCandidate, loop: RestoreLoopState, allowSwap: boolean,
 ): RestoreLoopState {
-  const { lastResort } = device;
   // An above-limit relay keeps its owner-action warning through transient waits.
   const aboveLimit = allowSwap ? null : resolveLastResortAboveLimitReason(device, cycle.deps.admissionCeiling);
-  const afterLastChange = Math.max(
-    lastResort.observedOffAtMs, device.lastResortOwnedOffAtMs ?? 0, cycle.state.actuation.lastRestoreMs ?? 0,
-  );
-  const waitingForReading = resolveMeterSettlingReason(cycle.timing, afterLastChange);
-  if (waitingForReading || shouldWaitForOtherRecovery(cycle.deviceMap, device.id, false)) {
-    const waiting = waitingForReading ?? { code: PLAN_REASON_CODES.waitingForOtherDevices };
-    return keepRelayOff(cycle, device, aboveLimit ?? waiting, loop);
-  }
-  const { state, timing } = cycle;
-  const blockingTarget = cycle.swapLedger.blockingTarget(device, cycle.deviceMap);
-  if (blockingTarget !== undefined) {
-    const swapPending = { code: PLAN_REASON_CODES.swapPending, targetName: blockingTarget.name } as const;
-    return keepRelayOff(cycle, device, aboveLimit ?? swapPending, loop);
-  }
-
-  const devPower = lastResort.maximumW / 1000;
-  const needed = computeRestoreRequirementKw(devPower, state.actuation.lastDeviceShedMs[device.id], timing.nowTs);
-  const reserved = resolveReserveAdmission(device, loop.availableHeadroom, needed, cycle.headroomReserves);
+  const decision = decideLastResortStart(cycle, { kind: 'relay', device }, loop.availableHeadroom);
+  if (decision.kind === 'waiting') return keepRelayOff(cycle, device, aboveLimit ?? decision.reason, loop);
+  if (decision.kind === 'reserved') return keepRelayOff(cycle, device, decision.reason, loop);
   const admitted = {
     plannedState: 'keep', lastResortCommand: 'on', reason: { code: PLAN_REASON_CODES.keep, detail: null },
   } as const;
-  if (isReserveAdmitted(reserved)) {
+  if (decision.kind === 'admitted') {
     setRestorePlanDevice(cycle.deviceMap, device.id, admitted);
     cycle.restoredThisCycle.add(device.id);
     return {
-      availableHeadroom: spendPowerHeadroom(loop.availableHeadroom, needed),
+      availableHeadroom: spendPowerHeadroom(loop.availableHeadroom, decision.neededKw),
       restoredOneThisCycle: true,
     };
   }
-  if (reserved.kind === 'blocked_by_reserve') {
-    return keepRelayOff(cycle, device, buildReservedForStartReason(reserved.holderName), loop);
-  }
   if (aboveLimit !== null) return keepRelayOff(cycle, device, aboveLimit, loop);
-  const rejected = buildInsufficientHeadroomUpdate(
-    needed, reserved.availableKw, reserved.admission.marginKw, null, null, null,
-  );
+  const { neededKw: needed, maximumKw: devPower } = decision;
+  const rejected = buildInsufficientHeadroomUpdate(needed, decision.availableKw, decision.marginKw, null, null, null);
   const onDevices = getOnDevices(
     [...cycle.deviceMap.values()], cycle.deps.getShedBehavior, cycle.deps.temperatureSetpoints,
   );
   const swap = attemptSwapRestore(
-    cycle, onDevices, device, reserved.availableKw,
+    cycle, onDevices, device, decision.availableKw,
     { needed, devPower, penaltyLevel: 0, penaltyExtraKw: 0 },
     `binary:${device.id}`, { admitted, rejected },
   );
