@@ -261,10 +261,10 @@ const formatTrajectoryReadoutPrimary = (
 // hour → first row. Never empty (matches the live page's "readout is never
 // blank" contract).
 const resolveTrajectoryDefaultIndex = (
-  indices: { markerIndex: number | null; metIndex: number | null; lastMeasuredIndex: number | null },
-): number => (
-  indices.markerIndex ?? indices.metIndex ?? indices.lastMeasuredIndex ?? 0
-);
+  markerIndex: number | null,
+  metIndex: number | null,
+  lastMeasuredIndex: number | null,
+): number => markerIndex ?? metIndex ?? lastMeasuredIndex ?? 0;
 
 /**
  * Per-hour pinned-readout rows for the trajectory chart. One row per hour
@@ -325,7 +325,7 @@ export const resolveHistoryTrajectoryReadout = (
   }
   return {
     rows,
-    defaultIndex: resolveTrajectoryDefaultIndex({ markerIndex, metIndex, lastMeasuredIndex }),
+    defaultIndex: resolveTrajectoryDefaultIndex(markerIndex, metIndex, lastMeasuredIndex),
   };
 };
 

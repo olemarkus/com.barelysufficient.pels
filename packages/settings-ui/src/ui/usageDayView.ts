@@ -15,7 +15,7 @@ import {
 import { getHomeyTimezone } from './homey.ts';
 import { createToggleGroup } from './components.ts';
 import type { DayViewBar } from './dayViewChart.ts';
-import { buildUsageDayReadout, type ChartReadoutContent } from './chartTooltipFormat.ts';
+import { buildUsageDayReadout, type ChartReadoutContent, type UsageDayHour } from './chartTooltipFormat.ts';
 import { renderUsageDayChartEcharts, type UsageDaySplit } from './usageDayChartEcharts.ts';
 import {
   buildLocalDayBuckets,
@@ -36,13 +36,9 @@ export type UsageDayEntry = {
   unreliable?: boolean;
 };
 
-type UsageDayBucket = {
+type UsageDayBucket = UsageDayHour & {
   startMs: number;
   label: string;
-  measuredKWh: number;
-  controlledKWh: number | null;
-  uncontrolledKWh: number | null;
-  unreliable: boolean;
   hasMeasurement: boolean;
 };
 
@@ -140,17 +136,10 @@ const getCurrentUsageDayBucketIndex = (buckets: UsageDayBucket[], nextDayStartUt
 // Today view — its measurement is still accumulating, so the readout reads
 // `Measured … kWh so far`. Exported for unit tests.
 export const buildUsageDayBucketReadout = (
-  bucket: Pick<UsageDayBucket, 'label' | 'measuredKWh' | 'controlledKWh' | 'uncontrolledKWh' | 'unreliable'>,
+  bucket: UsageDayHour & { label: string },
   nextLabel: string | undefined,
   inProgress = false,
-): ChartReadoutContent => buildUsageDayReadout({
-  hourRange: `${bucket.label}–${nextLabel ?? '00:00'}`,
-  measuredKWh: bucket.measuredKWh,
-  managedKWh: bucket.controlledKWh,
-  backgroundKWh: bucket.uncontrolledKWh,
-  unreliable: bucket.unreliable,
-  inProgress,
-});
+): ChartReadoutContent => buildUsageDayReadout(`${bucket.label}–${nextLabel ?? '00:00'}`, bucket, inProgress);
 
 const renderUsageDayHeader = (dateKey: string, timeZone: string) => {
   if (!usageDayTitle || !usageDayLabel) return;

@@ -467,13 +467,13 @@ const initDeadlinePlanChrome = (): void => {
   initDeadlinePlanRecourseDispatcher();
   initDeadlinePlanUsageLinkDispatcher();
   initDeviceDetailCloseRepaint();
-  initSmartTaskEditController({
-    render: renderActiveMount,
-    requestClose: () => onCloseDeadlinePlan(),
+  initSmartTaskEditController(
+    renderActiveMount,
+    () => onCloseDeadlinePlan(),
     // Full re-boot (fresh generation + fetch) so the task-ended path repaints
     // from live data instead of the cached boot that still holds the task.
-    refreshBoot: () => { void mountDeadlinePlan(); },
-  });
+    () => { void mountDeadlinePlan(); },
+  );
 };
 
 const openEditorFromRoute = (): void => {

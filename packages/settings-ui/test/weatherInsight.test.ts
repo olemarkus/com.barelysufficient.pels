@@ -257,9 +257,7 @@ describe('WeatherBudgetCard (Budget plan slot)', () => {
     expect(card?.textContent).toContain(formatKwhRange(38, 50));
     expect(card?.textContent).toContain(formatDailyKwh(48));
     expect(card?.textContent).toContain(formatDailyKwh(50));
-    const verdict = resolveTomorrowVerdict({
-      currentDailyBudgetKwh: 50, predictionKwh: 42.8, residualQ50: 0, residualQ80: 5, residualQ90: 7,
-    });
+    const verdict = resolveTomorrowVerdict(50, 42.8, 0, { q80: 5, q90: 7 });
     expect(verdict).not.toBeNull();
     expect(card?.querySelector('.weather-card__verdict')?.textContent).toBe(verdict?.text);
     expect(card?.querySelector('#weather-adjust-budget')).not.toBeNull();
@@ -267,14 +265,16 @@ describe('WeatherBudgetCard (Budget plan slot)', () => {
   });
 
   it('only claims a "cold evening" in the tight verdict when one is actually forecast', () => {
-    const tight = { currentDailyBudgetKwh: 40, predictionKwh: 38, residualQ50: 0, residualQ80: 5, residualQ90: 9 };
+    const tightVerdict = (coldEveningSuspected?: boolean) => (
+      resolveTomorrowVerdict(40, 38, 0, { q80: 5, q90: 9 }, coldEveningSuspected)
+    );
     // q50 ≤ budget < q80 → tight tier either way; the clause depends on the flag.
-    expect(resolveTomorrowVerdict({ ...tight, coldEveningSuspected: true })?.text).toContain('cold evening');
-    expect(resolveTomorrowVerdict({ ...tight, coldEveningSuspected: false })?.text).not.toContain('cold evening');
-    expect(resolveTomorrowVerdict({ ...tight })?.text).not.toContain('cold evening'); // absent ⇒ neutral
+    expect(tightVerdict(true)?.text).toContain('cold evening');
+    expect(tightVerdict(false)?.text).not.toContain('cold evening');
+    expect(tightVerdict()?.text).not.toContain('cold evening'); // absent ⇒ neutral
     // Both stay warn-toned and never contradict the tier.
-    expect(resolveTomorrowVerdict({ ...tight, coldEveningSuspected: true })?.tone).toBe('warn');
-    expect(resolveTomorrowVerdict({ ...tight, coldEveningSuspected: false })?.tone).toBe('warn');
+    expect(tightVerdict(true)?.tone).toBe('warn');
+    expect(tightVerdict(false)?.tone).toBe('warn');
   });
 
   it('shows the auto-apply status line only when auto-apply is on AND the daily budget is on', () => {

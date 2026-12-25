@@ -27,22 +27,17 @@ const revision = (
 
 describe('buildActivePlanRevisionLog', () => {
   it('returns an empty array when there is no latest revision', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: null,
-      history: undefined,
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+    const rows = buildActivePlanRevisionLog(null, undefined, TZ, 'temperature');
     expect(rows).toEqual([]);
   });
 
   it('returns a single row when only the latest revision exists (no history)', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({ revision: 1, reason: 'flow_card' }),
-      history: undefined,
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+    const rows = buildActivePlanRevisionLog(
+      revision({ revision: 1, reason: 'flow_card' }),
+      undefined,
+      TZ,
+      'temperature',
+    );
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       revision: 1,
@@ -52,15 +47,15 @@ describe('buildActivePlanRevisionLog', () => {
   });
 
   it('lists revisions most-recent first with latest at the head', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({ revision: 3, reason: 'schedule_revised', revisedAtMs: 3 * HOUR_MS }),
-      history: [
+    const rows = buildActivePlanRevisionLog(
+      revision({ revision: 3, reason: 'schedule_revised', revisedAtMs: 3 * HOUR_MS }),
+      [
         revision({ revision: 2, reason: 'prices_arrived', revisedAtMs: 2 * HOUR_MS }),
         revision({ revision: 1, reason: 'flow_card', revisedAtMs: HOUR_MS }),
       ],
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      TZ,
+      'temperature',
+    );
     expect(rows.map((r) => r.revision)).toEqual([3, 2, 1]);
     expect(rows.map((r) => r.reason)).toEqual([
       'Schedule revised',
@@ -72,8 +67,8 @@ describe('buildActivePlanRevisionLog', () => {
   it('renders an hour-diff string comparing each row against the prior revision', () => {
     // Latest adds hour 5 on top of revision 2 (which had hours 2, 3).
     // Revision 2 removed hour 1 from revision 1 (which had hours 1, 2, 3).
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 3,
         reason: 'schedule_revised',
         revisedAtMs: 3 * HOUR_MS,
@@ -83,7 +78,7 @@ describe('buildActivePlanRevisionLog', () => {
           { startsAtMs: 5 * HOUR_MS, endsAtMs: (5 * HOUR_MS) + 3_600_000, plannedKWh: 1 },
         ],
       }),
-      history: [
+      [
         revision({
           revision: 2,
           reason: 'schedule_revised',
@@ -104,17 +99,17 @@ describe('buildActivePlanRevisionLog', () => {
           ],
         }),
       ],
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.hourDiff).toBe('+1h');
     expect(rows[1]?.hourDiff).toBe('−1h');
     expect(rows[2]?.hourDiff).toBeNull();
   });
 
   it('renders null hourDiff when a revision only redistributed kWh across the same hours', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         revisedAtMs: 2 * HOUR_MS,
         reason: 'rate_refined',
@@ -123,7 +118,7 @@ describe('buildActivePlanRevisionLog', () => {
           { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 0.5 },
         ],
       }),
-      history: [
+      [
         revision({
           revision: 1,
           reason: 'flow_card',
@@ -133,29 +128,29 @@ describe('buildActivePlanRevisionLog', () => {
           ],
         }),
       ],
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.hourDiff).toBeNull();
   });
 
   it('falls back to "—" timeLabel when revisedAtMs is non-finite (defensive against corrupt persistence)', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({ revision: 1, revisedAtMs: Number.NaN }),
-      history: undefined,
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+    const rows = buildActivePlanRevisionLog(
+      revision({ revision: 1, revisedAtMs: Number.NaN }),
+      undefined,
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.timeLabel).toBe('—');
   });
 
   it('marks isFallback=false on rows with known reason codes', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({ revision: 1, reason: 'flow_card' }),
-      history: undefined,
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+    const rows = buildActivePlanRevisionLog(
+      revision({ revision: 1, reason: 'flow_card' }),
+      undefined,
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.isFallback).toBe(false);
   });
 
@@ -163,12 +158,12 @@ describe('buildActivePlanRevisionLog', () => {
     // Cast through unknown — the contract type is a union, but the resolver
     // intentionally accepts string so persisted plans with a recorder code
     // newer than the running settings UI don't drop rows.
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({ revision: 1, reason: 'newly_added_recorder_code' as never }),
-      history: undefined,
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+    const rows = buildActivePlanRevisionLog(
+      revision({ revision: 1, reason: 'newly_added_recorder_code' as never }),
+      undefined,
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.isFallback).toBe(true);
     expect(rows[0]?.reason).toBe('Plan refreshed');
   });
@@ -187,40 +182,40 @@ describe('buildActivePlanRevisionLog schedule_revised disambiguation', () => {
   });
 
   it('emits "daily budget shifted" when floorShortfallCause is "budget"', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         reason: 'schedule_revised',
         revisedAtMs: 2 * HOUR_MS,
         hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
         floorShortfallCause: 'budget',
       }),
-      history: [priorRev],
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      [priorRev],
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.reason).toBe('Schedule revised — daily budget shifted');
   });
 
   it('emits "risk changed" when planStatus transitioned and no budget signal is set', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         reason: 'schedule_revised',
         revisedAtMs: 2 * HOUR_MS,
         planStatus: 'at_risk',
         hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
       }),
-      history: [priorRev], // priorRev.planStatus === 'on_track'
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      [priorRev],
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.reason).toBe('Schedule revised — risk changed');
   });
 
   it('emits "more hours booked" when hours grew with no budget pressure and no risk transition', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         reason: 'schedule_revised',
         revisedAtMs: 2 * HOUR_MS,
@@ -230,10 +225,10 @@ describe('buildActivePlanRevisionLog schedule_revised disambiguation', () => {
           { startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1 },
         ],
       }),
-      history: [priorRev], // priorRev has only the [2*HOUR_MS] bucket
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      [priorRev],
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.reason).toBe('Schedule revised — more hours booked');
   });
 
@@ -241,24 +236,24 @@ describe('buildActivePlanRevisionLog schedule_revised disambiguation', () => {
     // Same hours, same planStatus, no budget pressure — recorder fired the
     // reason but the signals we carry don't resolve to one of the variants.
     // Better to under-promise than mislabel.
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         reason: 'schedule_revised',
         revisedAtMs: 2 * HOUR_MS,
         planStatus: 'on_track',
         hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
       }),
-      history: [priorRev],
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      [priorRev],
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.reason).toBe('Schedule revised');
   });
 
   it('budget signal beats risk transition when both are present (most-actionable wins)', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         reason: 'schedule_revised',
         revisedAtMs: 2 * HOUR_MS,
@@ -266,43 +261,43 @@ describe('buildActivePlanRevisionLog schedule_revised disambiguation', () => {
         floorShortfallCause: 'budget',
         hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
       }),
-      history: [priorRev], // priorRev planStatus 'on_track' → risk transition
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      [priorRev],
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.reason).toBe('Schedule revised — daily budget shifted');
   });
 
   it('falls through to bare label on a mixed-diff swap (1 hour added + 1 removed) — not unambiguously "more hours booked"', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         reason: 'schedule_revised',
         revisedAtMs: 2 * HOUR_MS,
         planStatus: 'on_track',
         hours: [{ startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1 }], // swapped: dropped 2*, added 3*
       }),
-      history: [priorRev], // priorRev has [2*HOUR_MS]
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      [priorRev],
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.reason).toBe('Schedule revised');
   });
 
   it('does not disambiguate schedule_revised on the oldest row (no prior to compare against)', () => {
     // The recorder still emits the reason, but we can't compute planStatusChanged
     // without a prior — only budget signals can drive disambiguation here.
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 1,
         reason: 'schedule_revised',
         planStatus: 'at_risk',
         hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
       }),
-      history: undefined,
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      undefined,
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.reason).toBe('Schedule revised');
   });
 });
@@ -312,8 +307,8 @@ describe('buildActivePlanRevisionLog hourDiffAriaLabel', () => {
   // chip. The chip's `aria-label` / `title` is bound to this string so
   // screen readers don't pronounce `+1h` as "plus one h".
   it('emits `1 hour added` (singular) for hoursAdded === 1, hoursRemoved === 0', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         reason: 'schedule_revised',
         revisedAtMs: 2 * HOUR_MS,
@@ -322,26 +317,26 @@ describe('buildActivePlanRevisionLog hourDiffAriaLabel', () => {
           { startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1 },
         ],
       }),
-      history: [revision({
+      [revision({
         revision: 1,
         reason: 'flow_card',
         hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
       })],
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.hourDiffAriaLabel).toBe('1 hour added');
   });
 
   it('emits `2 hours dropped` (plural) for hoursRemoved === 2, hoursAdded === 0', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         reason: 'schedule_revised',
         revisedAtMs: 2 * HOUR_MS,
         hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
       }),
-      history: [revision({
+      [revision({
         revision: 1,
         reason: 'flow_card',
         hours: [
@@ -350,15 +345,15 @@ describe('buildActivePlanRevisionLog hourDiffAriaLabel', () => {
           { startsAtMs: 4 * HOUR_MS, endsAtMs: (4 * HOUR_MS) + 3_600_000, plannedKWh: 1 },
         ],
       })],
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.hourDiffAriaLabel).toBe('2 hours dropped');
   });
 
   it('emits combined `N hour(s) added, M hour(s) dropped` for mixed-diff swaps', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 2,
         reason: 'schedule_revised',
         revisedAtMs: 2 * HOUR_MS,
@@ -367,28 +362,28 @@ describe('buildActivePlanRevisionLog hourDiffAriaLabel', () => {
           { startsAtMs: 4 * HOUR_MS, endsAtMs: (4 * HOUR_MS) + 3_600_000, plannedKWh: 1 },
         ],
       }),
-      history: [revision({
+      [revision({
         revision: 1,
         reason: 'flow_card',
         hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
       })],
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.hourDiffAriaLabel).toBe('2 hours added, 1 hour dropped');
   });
 
   it('returns null when both added and removed are zero (silent revision)', () => {
-    const rows = buildActivePlanRevisionLog({
-      latest: revision({
+    const rows = buildActivePlanRevisionLog(
+      revision({
         revision: 1,
         reason: 'flow_card',
         hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
       }),
-      history: undefined,
-      timeZone: TZ,
-      kind: 'temperature',
-    });
+      undefined,
+      TZ,
+      'temperature',
+    );
     expect(rows[0]?.hourDiffAriaLabel).toBeNull();
   });
 });
@@ -399,22 +394,14 @@ describe('buildActivePlanRevisionLogSummary', () => {
   // revision was a direct user action (flow_card today) so the panel adds
   // no system-narrative value.
   it('returns shouldShowPanel=false for an empty rows array', () => {
-    const summary = buildActivePlanRevisionLogSummary({
-      latest: null,
-      history: undefined,
-      rows: [],
-    });
+    const summary = buildActivePlanRevisionLogSummary(null, undefined, []);
     expect(summary).toEqual({ text: null, count: 0, shouldShowPanel: false });
   });
 
   it('returns shouldShowPanel=false when the only revision is a user-fired Flow card', () => {
     const latest = revision({ revision: 1, reason: 'flow_card' });
-    const rows = buildActivePlanRevisionLog({
-      latest, history: undefined, timeZone: TZ, kind: 'temperature',
-    });
-    const summary = buildActivePlanRevisionLogSummary({
-      latest, history: undefined, rows,
-    });
+    const rows = buildActivePlanRevisionLog(latest, undefined, TZ, 'temperature');
+    const summary = buildActivePlanRevisionLogSummary(latest, undefined, rows);
     expect(summary.shouldShowPanel).toBe(false);
     expect(summary.count).toBe(1);
   });
@@ -425,8 +412,8 @@ describe('buildActivePlanRevisionLogSummary', () => {
       revision({ revision: 2, reason: 'flow_card', revisedAtMs: 2 * HOUR_MS }),
       revision({ revision: 1, reason: 'flow_card', revisedAtMs: HOUR_MS }),
     ];
-    const rows = buildActivePlanRevisionLog({ latest, history, timeZone: TZ, kind: 'temperature' });
-    const summary = buildActivePlanRevisionLogSummary({ latest, history, rows });
+    const rows = buildActivePlanRevisionLog(latest, history, TZ, 'temperature');
+    const summary = buildActivePlanRevisionLogSummary(latest, history, rows);
     expect(summary.shouldShowPanel).toBe(false);
     expect(summary.count).toBe(3);
   });
@@ -434,8 +421,8 @@ describe('buildActivePlanRevisionLogSummary', () => {
   it('returns shouldShowPanel=true as soon as one revision is system-initiated', () => {
     const latest = revision({ revision: 2, reason: 'prices_arrived', revisedAtMs: 2 * HOUR_MS });
     const history = [revision({ revision: 1, reason: 'flow_card', revisedAtMs: HOUR_MS })];
-    const rows = buildActivePlanRevisionLog({ latest, history, timeZone: TZ, kind: 'temperature' });
-    const summary = buildActivePlanRevisionLogSummary({ latest, history, rows });
+    const rows = buildActivePlanRevisionLog(latest, history, TZ, 'temperature');
+    const summary = buildActivePlanRevisionLogSummary(latest, history, rows);
     expect(summary.shouldShowPanel).toBe(true);
     expect(summary.count).toBe(2);
   });
@@ -455,8 +442,8 @@ describe('buildActivePlanRevisionLogSummary', () => {
       reason: 'flow_card',
       hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
     })];
-    const rows = buildActivePlanRevisionLog({ latest, history, timeZone: TZ, kind: 'temperature' });
-    const summary = buildActivePlanRevisionLogSummary({ latest, history, rows });
+    const rows = buildActivePlanRevisionLog(latest, history, TZ, 'temperature');
+    const summary = buildActivePlanRevisionLogSummary(latest, history, rows);
     // Time format is locale-pinned `HH:MM` via Intl; with Europe/Oslo and
     // 2 * HOUR_MS the UTC timestamp lands at 03:00 local (CET, UTC+1).
     // Interpunct U+00B7 separates the three clauses so reason labels whose
@@ -483,8 +470,8 @@ describe('buildActivePlanRevisionLogSummary', () => {
       reason: 'flow_card',
       hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
     })];
-    const rows = buildActivePlanRevisionLog({ latest, history, timeZone: TZ, kind: 'temperature' });
-    const summary = buildActivePlanRevisionLogSummary({ latest, history, rows });
+    const rows = buildActivePlanRevisionLog(latest, history, TZ, 'temperature');
+    const summary = buildActivePlanRevisionLogSummary(latest, history, rows);
     expect(summary.text).toBe('Plan refreshed · 03:00');
   });
 
@@ -515,8 +502,8 @@ describe('buildActivePlanRevisionLogSummary', () => {
       }),
       revision({ revision: 1, reason: 'flow_card', revisedAtMs: HOUR_MS }),
     ];
-    const rows = buildActivePlanRevisionLog({ latest, history, timeZone: TZ, kind: 'temperature' });
-    const summary = buildActivePlanRevisionLogSummary({ latest, history, rows });
+    const rows = buildActivePlanRevisionLog(latest, history, TZ, 'temperature');
+    const summary = buildActivePlanRevisionLogSummary(latest, history, rows);
     expect(summary.shouldShowPanel).toBe(true);
     // 2 * HOUR_MS → 03:00 in Europe/Oslo (CET).
     expect(summary.text).toContain('Prices arrived');

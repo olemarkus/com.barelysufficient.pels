@@ -94,15 +94,15 @@ export const applyModeCatalog = (catalog: ModeCatalogDraft): void => {
  * therefore leaves an addressable target record instead of a mode that could
  * strand a temperature device at its lowered setpoint.
  */
-export const persistModeRename = async (params: {
-  oldName: string;
-  newName: string;
-  homeId: string;
-  catalog: ModeCatalogDraft;
-}): Promise<ModeRenameOutcome> => {
-  const oldKey = params.oldName.trim();
-  const newKey = params.newName.trim();
-  const catalog = cloneCatalog(params.catalog);
+export const persistModeRename = async (
+  oldName: string,
+  newName: string,
+  homeId: string,
+  current: ModeCatalogDraft,
+): Promise<ModeRenameOutcome> => {
+  const oldKey = oldName.trim();
+  const newKey = newName.trim();
+  const catalog = cloneCatalog(current);
   if (!oldKey || !newKey || oldKey === newKey) return { result: 'noop', catalog };
   if (catalog.priorities[newKey] || catalog.targets[newKey]) {
     return { result: 'duplicate', catalog };
@@ -130,7 +130,7 @@ export const persistModeRename = async (params: {
   const transitionTargets = oldTargets === undefined
     ? catalog.targets
     : { ...catalog.targets, [oldKey]: oldTargets };
-  const key = (base: string): string => homeScopedSettingsKey(base, params.homeId);
+  const key = (base: string): string => homeScopedSettingsKey(base, homeId);
   await setSetting(key(CAPACITY_PRIORITIES), transitionPriorities);
   await setSetting(key(MODE_DEVICE_TARGETS), assertWritableModeDeviceTargets(transitionTargets));
   if (catalog.activeMode === oldKey) {

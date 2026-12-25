@@ -113,17 +113,11 @@ export const updateCurrentDeviceNativeWiringSnapshot = (
   }
 };
 
-export const initDeviceDetailNativeWiringHandler = (params: {
-  getCurrentDetailDeviceId: () => string | null;
-  refreshCurrentDeviceControlStates: () => void;
-  refreshSharedDeviceViews: () => void;
-}) => {
-  const {
-    getCurrentDetailDeviceId,
-    refreshCurrentDeviceControlStates,
-    refreshSharedDeviceViews,
-  } = params;
-
+export const initDeviceDetailNativeWiringHandler = (
+  getCurrentDetailDeviceId: () => string | null,
+  refreshCurrentDeviceControlStates: () => void,
+  refreshSharedDeviceViews: () => void,
+) => {
   const persistNativeWiringEnabled = async (deviceId: string, nativeWiringEnabled: boolean) => {
     await writeFreshSetting<Record<string, boolean>>({
       key: NATIVE_EV_WIRING_DEVICES,

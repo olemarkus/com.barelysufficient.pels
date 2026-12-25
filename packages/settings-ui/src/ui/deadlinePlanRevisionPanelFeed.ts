@@ -20,21 +20,12 @@ export type RevisionPanelFeed = {
   summary: ActivePlanRevisionLogSummary;
 };
 
-export const buildRevisionPanelFeed = (params: {
-  latest: DeferredObjectiveActivePlanRevisionV1;
-  history: readonly DeferredObjectiveActivePlanRevisionV1[] | undefined;
-  kind: DeferredObjectiveSettingsKind;
-}): RevisionPanelFeed => {
-  const rows = buildActivePlanRevisionLog({
-    latest: params.latest,
-    history: params.history,
-    timeZone: resolveBrowserTimeZone(),
-    kind: params.kind,
-  });
-  const summary = buildActivePlanRevisionLogSummary({
-    latest: params.latest,
-    history: params.history,
-    rows,
-  });
+export const buildRevisionPanelFeed = (
+  latest: DeferredObjectiveActivePlanRevisionV1,
+  history: readonly DeferredObjectiveActivePlanRevisionV1[] | undefined,
+  kind: DeferredObjectiveSettingsKind,
+): RevisionPanelFeed => {
+  const rows = buildActivePlanRevisionLog(latest, history, resolveBrowserTimeZone(), kind);
+  const summary = buildActivePlanRevisionLogSummary(latest, history, rows);
   return { rows, summary };
 };

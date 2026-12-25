@@ -57,14 +57,14 @@ export const formatHomeDeviceCount = (count: number): string => (
 );
 
 /** List-row supporting line: `⟨meter⟩ · ⟨zone⟩ · N devices`. */
-export const composeSubHomeSupportingLine = (params: {
-  meterName: string | null;
-  zoneName: string | null;
-  deviceCount: number;
-}): string => [
-  params.meterName ?? HOMES_METER_NOT_FOUND,
-  params.zoneName ?? HOMES_ZONE_NOT_FOUND,
-  formatHomeDeviceCount(params.deviceCount),
+export const composeSubHomeSupportingLine = (
+  meterName: string | null,
+  zoneName: string | null,
+  deviceCount: number,
+): string => [
+  meterName ?? HOMES_METER_NOT_FOUND,
+  zoneName ?? HOMES_ZONE_NOT_FOUND,
+  formatHomeDeviceCount(deviceCount),
 ].join(' · ');
 
 // ── Home badges (Devices + Modes lists) ────────────────────────────────────

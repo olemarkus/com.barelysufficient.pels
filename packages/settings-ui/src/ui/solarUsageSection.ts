@@ -23,6 +23,7 @@ import {
   buildTodaySolarHourMaps,
   resolveSolarCardVisible,
   type SolarDayRow,
+  type TodaySolarHourMaps,
 } from './solarStats.ts';
 import { getDateKeyInTimeZone, getDateKeyStartMs } from '../../../shared-domain/src/utils/dateUtils.ts';
 import { formatDayFirstInTimeZone } from './zonedDateFormat.ts';
@@ -47,33 +48,27 @@ const formatMoneyValue = (minor: number, combined: unknown, someHoursUnpriced: b
   + (someHoursUnpriced ? UNPRICED_HOURS_SUFFIX : '')
 );
 
-const resolveMoneyBlock = (params: {
-  combined: unknown;
-  exportPriced: boolean | null;
-  layout: 'full' | 'export-only';
-  generationBuckets?: Record<string, number>;
-  exportBuckets?: Record<string, number>;
-  timeZone: string;
-  todayKey: string;
-}): SolarMoneyBlock | null => {
-  const { combined, layout, generationBuckets, exportBuckets, timeZone, todayKey } = params;
+type SolarPrices = { combined: unknown; exportPriced: boolean | null };
+
+const resolveMoneyBlock = (
+  { combined, exportPriced }: SolarPrices,
+  layout: 'full' | 'export-only',
+  hourMaps: TodaySolarHourMaps,
+): SolarMoneyBlock | null => {
   // Blank-unit price schemes (Flow/Homey payloads without a usable unit)
   // degrade to kWh-only — the same gate the Budget money view uses, so a bare
   // unit-less money number is never shown.
   if (resolveCostDisplayFromCombinedPrices(combined).unit.trim() === '') return null;
   const priceRows = normalizeCombinedPrices(combined);
   if (priceRows.length === 0) return null;
-  const money = resolveSolarMoneyToday({
-    priceRows,
-    ...buildTodaySolarHourMaps({ generationBuckets, exportBuckets, timeZone, todayKey }),
-  });
+  const money = resolveSolarMoneyToday(priceRows, hourMaps);
   // Each line carries its own coverage suffix: import-price coverage flags the
   // avoided line, export-price coverage flags the earned line (they are
   // independent axes — see resolveSolarMoneyToday).
   if (money.avoidedMinor === null) return null;
   let exportHint: SolarMoneyBlock['exportHint'] = null;
   if (money.earnedMinor === null) {
-    if (params.exportPriced === false) exportHint = 'check_price';
+    if (exportPriced === false) exportHint = 'check_price';
     else if (money.unpricedExportHours > 0) exportHint = 'unpriced_hours';
   }
   if (layout === 'export-only' && money.earnedMinor === null && exportHint === null) return null;
@@ -105,7 +100,7 @@ const hasGenerationEvidence = (
   || Object.values(generationBuckets ?? {}).some((value) => typeof value === 'number' && value > 0)
 );
 
-const readSolarPrices = async () => {
+const readSolarPrices = async (): Promise<SolarPrices> => {
   // Prices are a bonus tier — a failed fetch degrades the card to kWh-only
   // rather than blocking it.
   try {
@@ -116,19 +111,17 @@ const readSolarPrices = async () => {
   }
 };
 
-export const resolveSolarUsageCardProps = (params: {
-  tracker: SettingsUiPowerTracker | null;
-  combined: unknown;
-  exportPriced: boolean | null;
-  timeZone: string;
-  todayKey: string;
-  hasManagedSolarDevice: boolean;
-}): SolarUsageCardProps | null => {
-  const { tracker, combined, exportPriced, timeZone, todayKey, hasManagedSolarDevice } = params;
+export const resolveSolarUsageCardProps = (
+  tracker: SettingsUiPowerTracker | null,
+  prices: SolarPrices,
+  timeZone: string,
+  todayKey: string,
+  hasManagedSolarDevice: boolean,
+): SolarUsageCardProps | null => {
   const generationBuckets = asBuckets(tracker?.generationBuckets);
   const exportBuckets = asBuckets(tracker?.exportBuckets);
-  const rows = buildSolarDayRows({ generationBuckets, exportBuckets, timeZone, todayKey });
-  if (!resolveSolarCardVisible({ hasManagedSolarDevice, generationBuckets, rows })) return null;
+  const rows = buildSolarDayRows(generationBuckets, exportBuckets, timeZone, todayKey);
+  if (!resolveSolarCardVisible(hasManagedSolarDevice, generationBuckets, rows)) return null;
   if (rows.length === 0) {
     // Gate passed but the displayed 7-day window has no data — a tracked-solar
     // home with no accounting yet, or one whose solar history is all older
@@ -151,7 +144,11 @@ export const resolveSolarUsageCardProps = (params: {
     layout,
     today,
     history,
-    money: resolveMoneyBlock({ combined, exportPriced, layout, generationBuckets, exportBuckets, timeZone, todayKey }),
+    money: resolveMoneyBlock(
+      prices,
+      layout,
+      buildTodaySolarHourMaps(generationBuckets, exportBuckets, timeZone, todayKey),
+    ),
     // Only meaningful when production IS measured (full layout): in a battery
     // home an odd hour/day can honestly export more than the panels produced —
     // including a pure-battery-export day where production is zero.
@@ -182,11 +179,11 @@ export type SolarUsageSectionResult = {
 };
 
 /** Usage-tab render hook — called from `power.ts` on each stats render. */
-export const renderSolarUsageSection = async (params: {
-  tracker: SettingsUiPowerTracker | null;
-  timeZone: string;
+export const renderSolarUsageSection = async (
+  tracker: SettingsUiPowerTracker | null,
+  timeZone: string,
   /** Home-level solar signal from the /ui_power payload (absence = false). */
-  hasManagedSolarDevice: boolean;
+  hasManagedSolarDevice: boolean,
   /**
    * Staleness gate owned by the caller's refresh pass (`refreshPowerData`'s run
    * generation). This section awaits its OWN read (prices) after the caller's
@@ -197,23 +194,16 @@ export const renderSolarUsageSection = async (params: {
    * home's solar under another's hero. Required, not defaulted: every path into
    * this section must name the run it belongs to.
    */
-  isCurrentRun: () => boolean;
-}): Promise<SolarUsageSectionResult> => {
+  isCurrentRun: () => boolean,
+): Promise<SolarUsageSectionResult> => {
   const mount = document.getElementById('solar-usage-mount');
   if (!mount) return { todaySelfUsedKWh: null };
-  const { tracker, timeZone, hasManagedSolarDevice, isCurrentRun } = params;
   const todayKey = getDateKeyInTimeZone(new Date(), timeZone);
   const prices = await readSolarPrices();
   // Fence BEFORE the mutation, not after: this is the last statement that can
   // still drop a superseded run without having touched the DOM.
   if (!isCurrentRun()) return { todaySelfUsedKWh: null };
-  const props = resolveSolarUsageCardProps({
-    tracker,
-    ...prices,
-    timeZone,
-    todayKey,
-    hasManagedSolarDevice,
-  });
+  const props = resolveSolarUsageCardProps(tracker, prices, timeZone, todayKey, hasManagedSolarDevice);
   renderSolarUsageCard(mount, props);
   const todaySelfUsedKWh = props?.layout === 'full' && props.today !== null
     && props.today.selfUsedKWh > HERO_SUPPLEMENT_MIN_KWH

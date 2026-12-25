@@ -40,18 +40,18 @@ export const showDeviceDetailActivityLogLoading = (): void => {
   renderState({ status: 'loading' });
 };
 
-export const refreshDeviceDetailActivityLog = async (params: {
-  deviceId: string;
-  isCurrentDevice: () => boolean;
-  showLoading?: boolean;
-}): Promise<void> => {
+export const refreshDeviceDetailActivityLog = async (
+  deviceId: string,
+  isCurrentDevice: () => boolean,
+  showLoading?: boolean,
+): Promise<void> => {
   const requestSeq = activityLogRequestSeq + 1;
   activityLogRequestSeq = requestSeq;
   // Honest not-supported state (multi-home locked decision 5): the payload is
   // the Main home's history, which cannot answer for a meter-area device. So
   // "No activity recorded yet" would read as a quiet, healthy device. Say the
   // truth instead, and skip the fetch the answer cannot come from.
-  const inMeterArea = isDeviceInMeterArea(params.deviceId);
+  const inMeterArea = isDeviceInMeterArea(deviceId);
   // Activity holds the Main home's history too, so it is offered for a Main
   // home device only.
   const activityLink = document.getElementById('device-detail-activity-link');
@@ -60,16 +60,16 @@ export const refreshDeviceDetailActivityLog = async (params: {
     renderState({ status: 'notRecorded' });
     return;
   }
-  if (params.showLoading) {
+  if (showLoading) {
     showDeviceDetailActivityLogLoading();
   }
   try {
     const payload = parseDeviceActivityPayload(await getApiReadModel<unknown>(SETTINGS_UI_DEVICE_LOG_PATH));
-    if (!params.isCurrentDevice() || activityLogRequestSeq !== requestSeq) return;
-    const entries = payload.entries.filter((entry) => entry.deviceId === params.deviceId);
+    if (!isCurrentDevice() || activityLogRequestSeq !== requestSeq) return;
+    const entries = payload.entries.filter((entry) => entry.deviceId === deviceId);
     renderState({ status: 'ready', entries, persistence: payload.persistence });
   } catch (error) {
-    if (!params.isCurrentDevice() || activityLogRequestSeq !== requestSeq) return;
+    if (!isCurrentDevice() || activityLogRequestSeq !== requestSeq) return;
     renderState({ status: 'error' });
     await logSettingsError('Failed to load device activity log', error, 'device detail');
   }
@@ -89,10 +89,10 @@ export const initDeviceDetailActivityLogToggleHandler = (
       return;
     }
     showDeviceDetailActivityLogLoading();
-    void refreshDeviceDetailActivityLog({
+    void refreshDeviceDetailActivityLog(
       deviceId,
-      isCurrentDevice: () => getCurrentDeviceId() === deviceId && isDeviceDetailActivityLogExpanded(),
-    });
+      () => getCurrentDeviceId() === deviceId && isDeviceDetailActivityLogExpanded(),
+    );
   });
 };
 
@@ -103,8 +103,8 @@ export const refreshDeviceDetailActivityLogIfExpanded = (
   getCurrentDeviceId: () => string | null,
 ): void => {
   if (!isDeviceDetailActivityLogExpanded()) return;
-  void refreshDeviceDetailActivityLog({
+  void refreshDeviceDetailActivityLog(
     deviceId,
-    isCurrentDevice: () => getCurrentDeviceId() === deviceId && isDeviceDetailActivityLogExpanded(),
-  });
+    () => getCurrentDeviceId() === deviceId && isDeviceDetailActivityLogExpanded(),
+  );
 };

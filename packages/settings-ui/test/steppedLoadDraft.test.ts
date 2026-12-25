@@ -223,11 +223,7 @@ describe('steppedLoadDraft step card disclosure', () => {
     vi.resetModules();
     const details = setupDisclosureDom();
     const module = await import('../src/ui/deviceDetail/steppedLoadDraft.ts');
-    module.initSteppedLoadDraftHandlers({
-      getCurrentDetailDeviceId: () => null,
-      persistDeviceControlProfile: async () => true,
-      refreshOpenDeviceDetail: () => undefined,
-    });
+    module.initSteppedLoadDraftHandlers(() => null, async () => true, () => undefined);
     return { module, details };
   };
 

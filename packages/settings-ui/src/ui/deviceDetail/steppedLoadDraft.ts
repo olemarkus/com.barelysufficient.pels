@@ -138,35 +138,30 @@ const isSteppedDraftDirty = (device: SettingsUiDeviceDetailItem): boolean => {
 // Muted trash icon at rest; the error tone only surfaces on hover/focus/press
 // (see `.detail-stepped-remove` in style.css) so a full profile is not a wall
 // of red "Remove" links.
-const buildSteppedRemoveButton = (params: {
-  stepId: string;
-  disabled: boolean;
-  onRemove: () => void;
-}): HTMLElement => {
+const buildSteppedRemoveButton = (stepId: string, disabled: boolean, onRemove: () => void): HTMLElement => {
   const removeButton = document.createElement('md-icon-button') as HTMLElement & { disabled: boolean };
   removeButton.classList.add('detail-stepped-remove');
-  removeButton.disabled = params.disabled;
+  removeButton.disabled = disabled;
   // A locked profile's rows can never be removed: a dimmed trash can is a dead
   // affordance, so it hides and the locked note above explains why.
-  removeButton.hidden = params.disabled;
-  removeButton.setAttribute('aria-label', `Remove step ${params.stepId}`);
+  removeButton.hidden = disabled;
+  removeButton.setAttribute('aria-label', `Remove step ${stepId}`);
   const trashTemplate = document.getElementById('pels-icon-trash') as HTMLTemplateElement | null;
   if (trashTemplate) {
     removeButton.appendChild(trashTemplate.content.cloneNode(true));
   }
-  removeButton.addEventListener('click', params.onRemove);
+  removeButton.addEventListener('click', onRemove);
   return removeButton;
 };
 
-const buildSteppedLoadStepRow = (params: {
-  step: SteppedLoadProfile['steps'][number];
-  onDraftChanged: () => void;
-  disabled?: boolean;
-}): HTMLElement => {
+const buildSteppedLoadStepRow = (
+  step: SteppedLoadProfile['steps'][number],
+  onDraftChanged: () => void,
+  disabled = false,
+): HTMLElement => {
   const row = document.createElement('div');
   row.className = 'device-row detail-stepped-row';
   row.dataset.stepRow = 'true';
-  const disabled = params.disabled === true;
 
   // Per-row field labels are dropped in favour of the shared column headers
   // (`.detail-stepped-header`) so each row reads value-first. The step column
@@ -177,7 +172,7 @@ const buildSteppedLoadStepRow = (params: {
   };
   idInput.setAttribute('placeholder', 'Step');
   idInput.setAttribute('aria-label', 'Step');
-  idInput.value = params.step.id;
+  idInput.value = step.id;
   idInput.dataset.stepField = 'id';
   idInput.disabled = disabled;
 
@@ -191,20 +186,20 @@ const buildSteppedLoadStepRow = (params: {
   planningInput.setAttribute('min', '0');
   planningInput.setAttribute('inputmode', 'numeric');
   planningInput.setAttribute('suffix-text', 'W');
-  planningInput.value = String(params.step.planningPowerW);
+  planningInput.value = String(step.planningPowerW);
   planningInput.dataset.stepField = 'planningPowerW';
   planningInput.disabled = disabled;
 
-  attachDraftSyncOnChange(params.onDraftChanged, idInput, planningInput);
+  attachDraftSyncOnChange(onDraftChanged, idInput, planningInput);
 
-  const removeButton = buildSteppedRemoveButton({
-    stepId: params.step.id,
+  const removeButton = buildSteppedRemoveButton(
+    step.id,
     disabled,
-    onRemove: () => {
+    () => {
       row.remove();
-      params.onDraftChanged();
+      onDraftChanged();
     },
-  });
+  );
 
   row.append(idInput, planningInput, removeButton);
   return row;
@@ -373,9 +368,11 @@ export const renderSteppedLoadDraft = (device: SettingsUiDeviceDetailItem) => {
   renderSteppedSectionHint(device, profile);
   const rows = isAutomaticPowerControlActive(device)
     ? renderAutomaticPowerLevelRows(profile)
-    : sortSteppedLoadSteps(profile.steps).map((step) => buildSteppedLoadStepRow({
-      step, onDraftChanged: syncSteppedLoadDraftState, disabled: nativeProfileLocked,
-    }));
+    : sortSteppedLoadSteps(profile.steps).map((step) => buildSteppedLoadStepRow(
+      step,
+      syncSteppedLoadDraftState,
+      nativeProfileLocked,
+    ));
   deviceDetailSteppedSteps.replaceChildren(...rows);
   refreshEditorDirtyState();
 };
@@ -390,17 +387,17 @@ export const closeSteppedLoadDraft = (deviceId: string): void => {
   steppedLoadDraftsByDeviceId.delete(deviceId);
 };
 
-export const initSteppedLoadDraftHandlers = (params: {
-  getCurrentDetailDeviceId: () => string | null;
-  persistDeviceControlProfile: (deviceId: string, profile: SteppedLoadProfile | null) => Promise<boolean>;
-  refreshOpenDeviceDetail: () => void;
-}) => {
+export const initSteppedLoadDraftHandlers = (
+  getCurrentDetailDeviceId: () => string | null,
+  persistDeviceControlProfile: (deviceId: string, profile: SteppedLoadProfile | null) => Promise<boolean>,
+  refreshOpenDeviceDetail: () => void,
+) => {
   const disclosure = stepEditorDisclosure();
   disclosure?.addEventListener('toggle', () => {
     if (stepEditorDeviceId) stepEditorOpenByDeviceId.set(stepEditorDeviceId, disclosure.open);
   });
   const appendDraftSteppedLoadStep = () => {
-    const deviceId = params.getCurrentDetailDeviceId();
+    const deviceId = getCurrentDetailDeviceId();
     if (!deviceId) return;
 
     const device = findLatestDevice(deviceId);
@@ -431,7 +428,7 @@ export const initSteppedLoadDraftHandlers = (params: {
   };
 
   const resetSteppedLoadDraft = () => {
-    const deviceId = params.getCurrentDetailDeviceId();
+    const deviceId = getCurrentDetailDeviceId();
     if (!deviceId) return;
 
     const device = findLatestDevice(deviceId);
@@ -447,7 +444,7 @@ export const initSteppedLoadDraftHandlers = (params: {
   };
 
   const saveSteppedLoadProfile = async () => {
-    const deviceId = params.getCurrentDetailDeviceId();
+    const deviceId = getCurrentDetailDeviceId();
     if (!deviceId) return;
 
     const device = findLatestDevice(deviceId);
@@ -489,9 +486,9 @@ export const initSteppedLoadDraftHandlers = (params: {
       if (!nextBehaviors) return;
     }
 
-    const didPersist = await params.persistDeviceControlProfile(deviceId, profile);
+    const didPersist = await persistDeviceControlProfile(deviceId, profile);
     if (didPersist) {
-      params.refreshOpenDeviceDetail();
+      refreshOpenDeviceDetail();
     }
   };
 

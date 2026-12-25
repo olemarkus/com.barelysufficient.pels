@@ -36,14 +36,14 @@ describe('chart readout content resolvers', () => {
   });
 
   it('formats the daily history readout without budget context when no budget is set', () => {
-    expect(buildDailyHistoryReadout({ dateLabel: 'Thu 4 Jun', kWh: 12.6, budgetKWh: null })).toEqual({
+    expect(buildDailyHistoryReadout('Thu 4 Jun', 12.6, null)).toEqual({
       when: 'Thu 4 Jun',
       values: [{ text: nb('12.6 kWh') }],
     });
   });
 
   it('adds a warn-toned over-budget line when the day exceeds the budget', () => {
-    expect(buildDailyHistoryReadout({ dateLabel: 'Thu 4 Jun', kWh: 15.2, budgetKWh: 14 })).toEqual({
+    expect(buildDailyHistoryReadout('Thu 4 Jun', 15.2, 14)).toEqual({
       when: 'Thu 4 Jun',
       values: [
         { text: nb('15.2 kWh') },
@@ -53,7 +53,7 @@ describe('chart readout content resolvers', () => {
   });
 
   it('adds a within-budget line when the day stays under the budget', () => {
-    expect(buildDailyHistoryReadout({ dateLabel: 'Thu 4 Jun', kWh: 12.6, budgetKWh: 14 })).toEqual({
+    expect(buildDailyHistoryReadout('Thu 4 Jun', 12.6, 14)).toEqual({
       when: 'Thu 4 Jun',
       values: [
         { text: nb('12.6 kWh') },
@@ -65,27 +65,21 @@ describe('chart readout content resolvers', () => {
   it('uses the stored budget value even below the adjust slider floor', () => {
     // Regression: the budget context must come from the active budget, not
     // the budget-adjust draft (which clamps a stored 12 kWh up to 20 on read).
-    expect(buildDailyHistoryReadout({ dateLabel: 'Thu 4 Jun', kWh: 9.5, budgetKWh: 12 }).values).toEqual([
+    expect(buildDailyHistoryReadout('Thu 4 Jun', 9.5, 12).values).toEqual([
       { text: nb('9.5 kWh') },
       { text: nb('Within budget of 12.0 kWh') },
     ]);
   });
 
   it('marks the window-clipped oldest day as a partial day', () => {
-    expect(buildDailyHistoryReadout({
-      dateLabel: 'Thu 4 Jun',
-      kWh: 9.1,
-      budgetKWh: null,
-      partialDay: true,
-    }).values).toEqual([{ text: nb('9.1 kWh (partial day)') }]);
+    expect(buildDailyHistoryReadout('Thu 4 Jun', 9.1, null, true).values).toEqual([{ text: nb('9.1 kWh (partial day)') }]);
   });
 
   it('formats the usage day readout with the managed/background split and warning', () => {
-    expect(buildUsageDayReadout({
-      hourRange: '13:00–14:00',
+    expect(buildUsageDayReadout('13:00–14:00', {
       measuredKWh: 1.31,
-      managedKWh: 0.8,
-      backgroundKWh: 0.51,
+      controlledKWh: 0.8,
+      uncontrolledKWh: 0.51,
       unreliable: true,
     })).toEqual({
       when: '13:00–14:00',
@@ -102,11 +96,10 @@ describe('chart readout content resolvers', () => {
   });
 
   it('labels the usage split as before solar when gross attribution exceeds measured net', () => {
-    expect(buildUsageDayReadout({
-      hourRange: '13:00–14:00',
+    expect(buildUsageDayReadout('13:00–14:00', {
       measuredKWh: 0.5,
-      managedKWh: 2,
-      backgroundKWh: 1,
+      controlledKWh: 2,
+      uncontrolledKWh: 1,
       unreliable: false,
     }).values).toEqual([
       { text: nb('Measured 0.50 kWh') },
@@ -117,11 +110,10 @@ describe('chart readout content resolvers', () => {
   it('names the unattributed remainder as Other when the split leaves real ink', () => {
     // 0.70 + 0.49 = 1.19 against 1.31 measured → 0.12 kWh remainder, well
     // past SPLIT_KWH_EPSILON, so the neutral third stack segment gets named.
-    expect(buildUsageDayReadout({
-      hourRange: '13:00–14:00',
+    expect(buildUsageDayReadout('13:00–14:00', {
       measuredKWh: 1.31,
-      managedKWh: 0.7,
-      backgroundKWh: 0.49,
+      controlledKWh: 0.7,
+      uncontrolledKWh: 0.49,
       unreliable: false,
     }).values).toEqual([
       { text: nb('Measured 1.31 kWh') },
@@ -133,11 +125,10 @@ describe('chart readout content resolvers', () => {
     // 0.60 + 0.398 = 0.998 against 1.0 measured → 0.002 shortfall, inside
     // SPLIT_KWH_EPSILON (0.005): treated as fully attributed, so no Other
     // segment (and never an "Other 0.00 kWh").
-    expect(buildUsageDayReadout({
-      hourRange: '13:00–14:00',
+    expect(buildUsageDayReadout('13:00–14:00', {
       measuredKWh: 1,
-      managedKWh: 0.6,
-      backgroundKWh: 0.398,
+      controlledKWh: 0.6,
+      uncontrolledKWh: 0.398,
       unreliable: false,
     }).values).toEqual([
       { text: nb('Measured 1.00 kWh') },
@@ -146,22 +137,19 @@ describe('chart readout content resolvers', () => {
   });
 
   it('suffixes the in-progress hour measurement with "so far"', () => {
-    expect(buildUsageDayReadout({
-      hourRange: '12:00–13:00',
+    expect(buildUsageDayReadout('12:00–13:00', {
       measuredKWh: 0.45,
-      managedKWh: null,
-      backgroundKWh: null,
+      controlledKWh: null,
+      uncontrolledKWh: null,
       unreliable: false,
-      inProgress: true,
-    }).values).toEqual([{ text: nb('Measured 0.45 kWh so far') }]);
+    }, true).values).toEqual([{ text: nb('Measured 0.45 kWh so far') }]);
   });
 
   it('omits the split line when either half is missing', () => {
-    expect(buildUsageDayReadout({
-      hourRange: '13:00–14:00',
+    expect(buildUsageDayReadout('13:00–14:00', {
       measuredKWh: 1.31,
-      managedKWh: null,
-      backgroundKWh: null,
+      controlledKWh: null,
+      uncontrolledKWh: null,
       unreliable: false,
     }).values).toEqual([{ text: nb('Measured 1.31 kWh') }]);
   });
@@ -193,36 +181,18 @@ describe('chart readout content resolvers', () => {
   });
 
   it('formats the power-week heatmap readout as day · hour range / total', () => {
-    expect(buildPowerWeekReadout({
-      dayLabel: 'Thu, 4 Jun',
-      hour: 13,
-      kWh: 1.243,
-      aggregated: false,
-      unreliable: false,
-    })).toEqual({
+    expect(buildPowerWeekReadout('Thu, 4 Jun', 13, 1.243, false, false)).toEqual({
       when: 'Thu, 4 Jun · 13:00–14:00',
       values: [{ text: nb('1.24 kWh') }],
     });
   });
 
   it('keeps the aggregated-cell "kWh total" suffix on the heatmap readout', () => {
-    expect(buildPowerWeekReadout({
-      dayLabel: 'Sun, 25 Oct',
-      hour: 2,
-      kWh: 2.4,
-      aggregated: true,
-      unreliable: false,
-    }).values).toEqual([{ text: nb('2.40 kWh total') }]);
+    expect(buildPowerWeekReadout('Sun, 25 Oct', 2, 2.4, true, false).values).toEqual([{ text: nb('2.40 kWh total') }]);
   });
 
   it('adds the unreliable consequence line to flagged heatmap cells', () => {
-    expect(buildPowerWeekReadout({
-      dayLabel: 'Thu, 4 Jun',
-      hour: 19,
-      kWh: 0.92,
-      aggregated: false,
-      unreliable: true,
-    }).values).toEqual([
+    expect(buildPowerWeekReadout('Thu, 4 Jun', 19, 0.92, false, true).values).toEqual([
       { text: nb('0.92 kWh') },
       // Same canonical consequence string as the usage-day readout — keeps
       // normal spaces so the prose stays wrappable at 320 px.
@@ -231,13 +201,7 @@ describe('chart readout content resolvers', () => {
   });
 
   it('wraps the heatmap hour range across midnight', () => {
-    expect(buildPowerWeekReadout({
-      dayLabel: 'Thu, 4 Jun',
-      hour: 23,
-      kWh: 0.5,
-      aggregated: false,
-      unreliable: false,
-    }).when).toBe('Thu, 4 Jun · 23:00–00:00');
+    expect(buildPowerWeekReadout('Thu, 4 Jun', 23, 0.5, false, false).when).toBe('Thu, 4 Jun · 23:00–00:00');
   });
 
   it('labels heatmap days from local-day midnight in negative-offset zones', () => {
@@ -263,12 +227,7 @@ describe('chart readout content resolvers', () => {
   });
 
   it('formats the budget progress readout with the spec example figures', () => {
-    expect(buildBudgetProgressReadout({
-      endLabel: '14:00',
-      budgetKWh: 8.4,
-      actualKWh: 7.9,
-      projectionKWh: 8.6,
-    })).toEqual({
+    expect(buildBudgetProgressReadout('14:00', 8.4, 7.9, 8.6)).toEqual({
       when: 'By 14:00',
       values: [
         { text: `${nb('Budget 8.4 kWh')}${sep}${nb('Actual 7.9 kWh')}` },
@@ -278,14 +237,14 @@ describe('chart readout content resolvers', () => {
   });
 
   it('formats the budget hourly readout with the spec example figures', () => {
-    expect(buildBudgetHourlyReadout({
-      hourRange: '13:00–14:00',
-      budgetKWh: 0.92,
-      managedKWh: 0.51,
-      backgroundKWh: 0.41,
-      price: { value: 0.84, unitLabel: 'kr/kWh' },
-      actualKWh: 0.71,
-    })).toEqual({
+    expect(buildBudgetHourlyReadout(
+      '13:00–14:00',
+      0.92,
+      0.51,
+      0.41,
+      { value: 0.84, unitLabel: 'kr/kWh' },
+      0.71,
+    )).toEqual({
       when: '13:00–14:00',
       values: [
         { text: `${nb('Budget 0.92 kWh')} ${nb('(Managed 0.51')}${sep}${nb('Background 0.41)')}` },
@@ -296,14 +255,14 @@ describe('chart readout content resolvers', () => {
   });
 
   it('renders a bare price value when the payload supplies no price unit', () => {
-    expect(buildBudgetHourlyReadout({
-      hourRange: '13:00–14:00',
-      budgetKWh: 0.92,
-      managedKWh: null,
-      backgroundKWh: null,
-      price: { value: 0.84, unitLabel: null },
-      actualKWh: null,
-    }).values).toEqual([
+    expect(buildBudgetHourlyReadout(
+      '13:00–14:00',
+      0.92,
+      null,
+      null,
+      { value: 0.84, unitLabel: null },
+      null,
+    ).values).toEqual([
       { text: nb('Budget 0.92 kWh') },
       { text: nb('Price 0.84') },
     ]);
@@ -423,7 +382,7 @@ describe('attachChartReadout', () => {
   it('renders the default selection on update and dispatches the select action', () => {
     const fake = createFakeChart();
     const host = document.createElement('div');
-    const handle = attachChartReadout({ chart: fake.chart, host });
+    const handle = attachChartReadout(fake.chart, host);
     handle.update({ itemCount: 24, defaultIndex: 7, resolveContent: contentFor });
 
     expect(host.querySelector('.chart-readout__primary')?.textContent).toBe('hour 7');
@@ -435,7 +394,7 @@ describe('attachChartReadout', () => {
   it('selects the tapped column and updates the readout', () => {
     const fake = createFakeChart();
     const host = document.createElement('div');
-    const handle = attachChartReadout({ chart: fake.chart, host });
+    const handle = attachChartReadout(fake.chart, host);
     handle.update({ itemCount: 24, defaultIndex: 7, resolveContent: contentFor });
 
     fake.setPixelIndex(13);
@@ -449,7 +408,7 @@ describe('attachChartReadout', () => {
   it('restores the default selection on a tap outside the plot grid', () => {
     const fake = createFakeChart();
     const host = document.createElement('div');
-    const handle = attachChartReadout({ chart: fake.chart, host });
+    const handle = attachChartReadout(fake.chart, host);
     handle.update({ itemCount: 24, defaultIndex: 7, resolveContent: contentFor });
 
     fake.setPixelIndex(13);
@@ -464,7 +423,7 @@ describe('attachChartReadout', () => {
   it('re-applies an explicit selection after a notMerge refresh', () => {
     const fake = createFakeChart();
     const host = document.createElement('div');
-    const handle = attachChartReadout({ chart: fake.chart, host });
+    const handle = attachChartReadout(fake.chart, host);
     handle.update({ itemCount: 24, defaultIndex: 7, resolveContent: contentFor });
 
     fake.setPixelIndex(13);
@@ -483,7 +442,7 @@ describe('attachChartReadout', () => {
   it('drops a stale explicit selection when the data shrinks below it', () => {
     const fake = createFakeChart();
     const host = document.createElement('div');
-    const handle = attachChartReadout({ chart: fake.chart, host });
+    const handle = attachChartReadout(fake.chart, host);
     handle.update({ itemCount: 24, defaultIndex: 3, resolveContent: contentFor });
 
     fake.setPixelIndex(20);
@@ -496,7 +455,7 @@ describe('attachChartReadout', () => {
   it('marks warn-toned values with the warn class', () => {
     const fake = createFakeChart();
     const host = document.createElement('div');
-    const handle = attachChartReadout({ chart: fake.chart, host });
+    const handle = attachChartReadout(fake.chart, host);
     handle.update({
       itemCount: 1,
       defaultIndex: 0,
@@ -520,7 +479,7 @@ describe('attachChartReadout', () => {
   it('skips the native select/unselect dispatch when selectSeriesIndexes is empty', () => {
     const fake = createFakeChart();
     const host = document.createElement('div');
-    const handle = attachChartReadout({ chart: fake.chart, host });
+    const handle = attachChartReadout(fake.chart, host);
     handle.update({
       itemCount: 24,
       defaultIndex: 7,
@@ -538,7 +497,7 @@ describe('attachChartReadout', () => {
   it('routes taps through a custom pixel resolver when one is supplied', () => {
     const fake = createFakeChart();
     const host = document.createElement('div');
-    const handle = attachChartReadout({ chart: fake.chart, host });
+    const handle = attachChartReadout(fake.chart, host);
     // The 1D fallback would resolve to 13 — the override must win.
     fake.setPixelIndex(13);
     handle.update({
@@ -559,7 +518,7 @@ describe('attachChartReadout', () => {
   it('clears the host and ignores taps after detach', () => {
     const fake = createFakeChart();
     const host = document.createElement('div');
-    const handle = attachChartReadout({ chart: fake.chart, host });
+    const handle = attachChartReadout(fake.chart, host);
     handle.update({ itemCount: 24, defaultIndex: 7, resolveContent: contentFor });
     handle.detach();
 

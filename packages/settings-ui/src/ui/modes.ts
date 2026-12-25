@@ -312,12 +312,7 @@ export const renameMode = async (oldName: string, newName: string) => {
   const homeId = getHomeScope().selectedHomeId;
   if (state.loadedModeHomeId !== homeId) return;
   await withModeMutationLock(homeId, async () => {
-    const { result, catalog } = await persistModeRename({
-      oldName,
-      newName,
-      homeId,
-      catalog: captureModeCatalog(),
-    });
+    const { result, catalog } = await persistModeRename(oldName, newName, homeId, captureModeCatalog());
     if (result === 'duplicate') {
       await showToast('Mode name already exists.', 'warn');
       return;

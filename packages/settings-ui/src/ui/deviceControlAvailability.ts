@@ -77,15 +77,13 @@ export const getCapacityTitle = (
   return `${label} (requires Managed by PELS)`;
 };
 
-export const getLimitDisabledReason = (params: {
-  isLoadingComplete: boolean;
-  supportsPower: boolean;
-  isManaged: boolean;
-}): string | null => {
-  const { isLoadingComplete, supportsPower, isManaged } = params;
+export const getLimitDisabledReason = (
+  isLoadingComplete: boolean,
+  manageability: DeviceControlAvailabilityState,
+): string | null => {
   if (!isLoadingComplete) return 'Controls are available after device settings load.';
-  if (!supportsPower) return `Limit needs a power reading: ${POWER_READING_REMEDY}.`;
-  if (!isManaged) return LIMIT_NEEDS_MANAGED_REASON;
+  if (!manageability.supportsPower) return `Limit needs a power reading: ${POWER_READING_REMEDY}.`;
+  if (!manageability.isManaged) return LIMIT_NEEDS_MANAGED_REASON;
   return null;
 };
 
@@ -99,22 +97,17 @@ export const getPriceDisabledReason = (
   return null;
 };
 
-export const getRowDisabledReasons = (params: {
-  isLoadingComplete: boolean;
-  manageability: DeviceControlAvailabilityState;
-  disabled: RowDisabledState;
-}): RowDisabledReasons => {
-  const { isLoadingComplete, manageability, disabled } = params;
+export const getRowDisabledReasons = (
+  isLoadingComplete: boolean,
+  manageability: DeviceControlAvailabilityState,
+  disabled: RowDisabledState,
+): RowDisabledReasons => {
   return {
     managed: disabled.managed
       ? getManagedDisabledReason(isLoadingComplete, manageability.supportsManage)
       : null,
     limit: disabled.limit
-      ? getLimitDisabledReason({
-        isLoadingComplete,
-        supportsPower: manageability.supportsPower,
-        isManaged: manageability.isManaged,
-      })
+      ? getLimitDisabledReason(isLoadingComplete, manageability)
       : null,
     price: disabled.price
       ? getPriceDisabledReason(isLoadingComplete, manageability)

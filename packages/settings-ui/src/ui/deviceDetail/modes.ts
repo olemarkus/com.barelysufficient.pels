@@ -188,17 +188,14 @@ const buildDeviceDetailModeInput = (
   return tempInput;
 };
 
-const bindDeviceDetailModeInput = (params: {
-  tempInput: MdFilledTextFieldElement;
-  mode: string;
-  device: SettingsUiDeviceDetailItem;
-  target: ReturnType<typeof getPrimaryTargetCapability>;
-  draft: DetailModeDraft;
-  homeId: string;
-}) => {
-  const {
-    tempInput, mode, device, target, draft, homeId,
-  } = params;
+const bindDeviceDetailModeInput = (
+  tempInput: MdFilledTextFieldElement,
+  mode: string,
+  device: SettingsUiDeviceDetailItem,
+  target: ReturnType<typeof getPrimaryTargetCapability>,
+  draft: DetailModeDraft,
+  homeId: string,
+) => {
   const inputElement = tempInput;
   tempInput.addEventListener('change', async () => {
     if (!supportsTemperatureControlDevice(device)) return;
@@ -211,6 +208,7 @@ const bindDeviceDetailModeInput = (params: {
       ...(draft.current.targets[mode] ?? {}),
       [device.id]: normalizedValue,
     };
+    // eslint-disable-next-line no-param-reassign -- the shared draft is updated in place
     draft.current = {
       ...draft.current,
       targets: { ...draft.current.targets, [mode]: nextModeTargets },
@@ -277,7 +275,7 @@ const buildDeviceDetailModeRow = (
 
   const target = getPrimaryTargetCapability(device.targets);
   const tempInput = buildDeviceDetailModeInput(mode, device, target, catalog);
-  bindDeviceDetailModeInput({ tempInput, mode, device, target, draft, homeId });
+  bindDeviceDetailModeInput(tempInput, mode, device, target, draft, homeId);
 
   row.append(nameWrap, tempInput);
   return row;

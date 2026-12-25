@@ -240,12 +240,14 @@ const setDeviceDetailControlStates = (deviceId: string, device: SettingsUiDevice
   // use price-based temperature control, so the row hides instead of promising
   // "adjust temperature" on a charger or socket.
   void syncPriceOptRow(controlState.supportsTemperature);
-  setTemperatureGatedSwitch(deviceDetailPriceOpt, priceConfig?.enabled, controlState);
-  setTemperatureGatedSwitch(deviceDetailSurplusOpt, priceConfig?.surplusWilling, {
-    ...controlState,
+  const priceControlAvailable = controlState.canControlTemperature && controlState.isManaged;
+  setTemperatureGatedSwitch(deviceDetailPriceOpt, priceConfig?.enabled, priceControlAvailable);
+  setTemperatureGatedSwitch(
+    deviceDetailSurplusOpt,
+    priceConfig?.surplusWilling,
     // The surplus lift reaches only a device with a power reading.
-    canControlTemperature: controlState.canControlTemperature && controlState.supportsPower,
-  });
+    priceControlAvailable && controlState.supportsPower,
+  );
   if (deviceDetailSurplusOptRow) {
     // Hidden outright rather than shown disabled, so the control never clutters
     // a home where the surplus engine has nothing to allocate.
@@ -448,11 +450,7 @@ const initDeviceDetailControlModelHandler = () => {
       : null;
     const didPersist = await persistDeviceControlProfile(deviceId, nextProfile);
     if (!didPersist) return;
-    await persistTargetPowerConfig({
-      deviceId,
-      config: nextTargetPowerConfig,
-      refreshOpenDeviceDetail,
-    });
+    await persistTargetPowerConfig(deviceId, nextTargetPowerConfig, refreshOpenDeviceDetail);
     if (controlMode === 'default' || controlMode === 'stepped_load') {
       refreshOpenDeviceDetail();
     }
@@ -498,11 +496,11 @@ export const initDeviceDetailHandlers = () => {
     pendingDeviceDetailOpen,
   };
   initDeviceDetailOverlayChrome(overlayContext);
-  initDeviceDetailNativeWiringHandler({
+  initDeviceDetailNativeWiringHandler(
     getCurrentDetailDeviceId,
     refreshCurrentDeviceControlStates,
     refreshSharedDeviceViews,
-  });
+  );
   initDeviceDetailManagedControlHandlers(
     getCurrentDetailDeviceId,
     refreshCurrentDeviceControlStates,
@@ -550,11 +548,7 @@ export const initDeviceDetailHandlers = () => {
   initDeviceDetailShedHandlers({
     getCurrentDetailDeviceId,
   });
-  initSteppedLoadDraftHandlers({
-    getCurrentDetailDeviceId,
-    persistDeviceControlProfile,
-    refreshOpenDeviceDetail,
-  });
+  initSteppedLoadDraftHandlers(getCurrentDetailDeviceId, persistDeviceControlProfile, refreshOpenDeviceDetail);
   initTargetPowerConfigHandlers({
     getCurrentDetailDeviceId,
     refreshOpenDeviceDetail,

@@ -74,13 +74,12 @@ describe('heatmap cell-radius token (--pels-chart-cell-radius)', () => {
       const container = document.createElement('div');
       document.body.appendChild(container);
 
-      const rendered = renderPowerWeekChart({
+      const rendered = renderPowerWeekChart(
         container,
-        entries: [{ hour: new Date('2025-01-13T00:00:00.000Z'), kWh: 1.2 }],
-        startMs: Date.parse('2025-01-13T00:00:00.000Z'),
-        endMs: Date.parse('2025-01-20T00:00:00.000Z'),
-        timeZone: 'UTC',
-      });
+        [{ hour: new Date('2025-01-13T00:00:00.000Z'), kWh: 1.2 }],
+        { startMs: Date.parse('2025-01-13T00:00:00.000Z'), endMs: Date.parse('2025-01-20T00:00:00.000Z') },
+        'UTC',
+      );
 
       expect(rendered).toBe(true);
       const results = initEcharts.mock.results;
@@ -126,13 +125,12 @@ describe('heatmap cell-radius token (--pels-chart-cell-radius)', () => {
       const container = document.createElement('div');
       document.body.appendChild(container);
 
-      const rendered = renderPowerWeekChart({
+      const rendered = renderPowerWeekChart(
         container,
-        entries: [{ hour: new Date('2025-01-13T00:00:00.000Z'), kWh: 1.2 }],
-        startMs: Date.parse('2025-01-13T00:00:00.000Z'),
-        endMs: Date.parse('2025-01-20T00:00:00.000Z'),
-        timeZone: 'UTC',
-      });
+        [{ hour: new Date('2025-01-13T00:00:00.000Z'), kWh: 1.2 }],
+        { startMs: Date.parse('2025-01-13T00:00:00.000Z'), endMs: Date.parse('2025-01-20T00:00:00.000Z') },
+        'UTC',
+      );
 
       expect(rendered).toBe(true);
       const results = initEcharts.mock.results;

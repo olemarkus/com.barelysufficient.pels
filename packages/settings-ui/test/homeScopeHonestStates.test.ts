@@ -122,7 +122,7 @@ describe('device-detail honest states for a meter-area device', () => {
     await primeMembership(homey);
     const { refreshDeviceDetailActivityLog } = await import('../src/ui/deviceDetail/activityLog.ts');
 
-    await refreshDeviceDetailActivityLog({ deviceId: 'dev-rental-heater', isCurrentDevice: () => true });
+    await refreshDeviceDetailActivityLog('dev-rental-heater', () => true);
 
     expect(document.getElementById('device-detail-activity-log-body')?.textContent)
       .toBe(HOME_SCOPE_ACTIVITY_NOT_RECORDED);
@@ -135,7 +135,7 @@ describe('device-detail honest states for a meter-area device', () => {
     await primeMembership(homey);
     const { refreshDeviceDetailActivityLog } = await import('../src/ui/deviceDetail/activityLog.ts');
 
-    await refreshDeviceDetailActivityLog({ deviceId: 'dev-hall-heater', isCurrentDevice: () => true });
+    await refreshDeviceDetailActivityLog('dev-hall-heater', () => true);
 
     expect(apiPathsCalled(homey)).toContain('/ui_device_log');
     expect(document.getElementById('device-detail-activity-log-body')?.textContent)

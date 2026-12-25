@@ -191,7 +191,7 @@ type PeriodTotals = {
 
 const sumDailyTotals = (
   dailyTotals: Record<string, number> | undefined,
-  timeContext: { todayKey: string; weekStart: number; monthStart: number },
+  timeContext: ReturnType<typeof getPowerTimeContext>,
   timeZone: string,
 ): PeriodTotals => {
   const totals = { week: 0, month: 0 };
@@ -210,7 +210,7 @@ const sumDailyTotals = (
 // would double-count days that live in both maps once we merge them.
 export const getWeekMonthTotals = (
   mergedDailyTotals: Record<string, number>,
-  timeContext: { todayKey: string; weekStart: number; monthStart: number },
+  timeContext: ReturnType<typeof getPowerTimeContext>,
   today: number,
   timeZone: string,
 ) => {
@@ -297,13 +297,12 @@ export const buildDailyHistory = (dailyTotals: Record<string, number>, todayKey:
 // `history` is the desc-sorted output of `buildDailyHistory` (oldest last).
 // A day present in the persisted `dailyTotals` is a full-day aggregate
 // (`tracker.ts` folds whole days only) and is never flagged.
-export const isLeadingHistoryDayPartial = (params: {
-  history: DailyHistoryPoint[];
-  persistedDailyTotals: Record<string, number> | null | undefined;
-  buckets: Record<string, number> | undefined;
-  timeZone: string;
-}): boolean => {
-  const { history, persistedDailyTotals, buckets, timeZone } = params;
+export const isLeadingHistoryDayPartial = (
+  history: DailyHistoryPoint[],
+  persistedDailyTotals: Record<string, number> | null | undefined,
+  buckets: Record<string, number> | undefined,
+  timeZone: string,
+): boolean => {
   const oldest = history.length > 0 ? history[history.length - 1] : undefined;
   if (!oldest) return false;
   if (typeof persistedDailyTotals?.[oldest.date] === 'number') return false;

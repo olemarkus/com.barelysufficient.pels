@@ -122,21 +122,14 @@ const resolveHeldForPhase = (limited: readonly PlanDeviceSnapshot[]): { heldForP
   return phases.size === 1 && only !== undefined ? { heldForPhase: only } : {};
 };
 
-const buildDecisionSentence = ({
-  devices,
-  context,
-  projectedOverHardCap,
-  peakTargetOnTrackKw,
-  projectionTone,
-  meta,
-}: {
-  devices: PlanDeviceSnapshot[];
-  context: HeroContext;
-  projectedOverHardCap: boolean;
-  peakTargetOnTrackKw?: number;
-  projectionTone: ProjectionTone | null;
-  meta: PlanMetaSnapshot;
-}): { text: string; positive: boolean } => {
+const buildDecisionSentence = (
+  devices: PlanDeviceSnapshot[],
+  context: HeroContext,
+  meta: PlanMetaSnapshot,
+  projectedOverHardCap: boolean,
+  projectionTone: ProjectionTone | null,
+  peakTargetOnTrackKw: number | undefined,
+): { text: string; positive: boolean } => {
   const limited = devices.filter(isLimitedDevice);
   return buildSharedDecisionSentence({
     managedDeviceCount: devices.length,
@@ -787,14 +780,14 @@ export const PlanHero = ({
   const projectedOverHardCap = meta.capacityPeriodProjection.kind === 'projected'
     && meta.capacityPeriodProjection.overHardCap;
   const heroStatus = resolveHeroStatus(headline, devices, context.dryRun, projectionTone, projectedOverHardCap);
-  const decision = buildDecisionSentence({
+  const decision = buildDecisionSentence(
     devices,
     context,
-    projectedOverHardCap,
-    peakTargetOnTrackKw: resolvePeakTargetOnTrackKw(meta, energyScale, context.dryRun, headline.overSoftLimit),
-    projectionTone,
     meta,
-  });
+    projectedOverHardCap,
+    projectionTone,
+    resolvePeakTargetOnTrackKw(meta, energyScale, context.dryRun, headline.overSoftLimit),
+  );
   // The breathing animation runs only while the hero is actually limiting —
   // gated by an active limiting status (`above-safe-pace` or `over-hard-cap`)
   // *and* the presence of held devices, so a transient over-safe-pace blip

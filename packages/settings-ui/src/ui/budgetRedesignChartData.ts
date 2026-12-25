@@ -108,13 +108,12 @@ const buildActualCumulative = (
   });
 };
 
-export const buildProjectionCumulative = (params: {
-  planned: number[];
-  actualCumulative: Array<number | null>;
-  actualUpToIndex: number;
-  view: BudgetRedesignDayView;
-}): Array<number | null> => {
-  const { planned, actualCumulative, actualUpToIndex, view } = params;
+export const buildProjectionCumulative = (
+  planned: number[],
+  actualCumulative: Array<number | null>,
+  actualUpToIndex: number,
+  view: BudgetRedesignDayView,
+): Array<number | null> => {
   const projection = planned.map(() => null as number | null);
   if (view !== 'today' || actualUpToIndex < 0 || actualUpToIndex >= planned.length) return projection;
   const startValue = actualCumulative[actualUpToIndex];
@@ -264,7 +263,7 @@ export const resolveProgressSeriesData = (
   } else if (isFiniteSeriesOfLength(producerProjection, labels.length)) {
     projection = producerProjection.map((value, index): number | null => (index < actualUpToIndex ? null : value));
   } else {
-    projection = buildProjectionCumulative({ planned, actualCumulative, actualUpToIndex, view });
+    projection = buildProjectionCumulative(planned, actualCumulative, actualUpToIndex, view);
   }
   return { labels, planCumulative, actualCumulative, projection };
 };
@@ -323,12 +322,12 @@ export const buildBudgetProgressReadoutBundle = (
   view: BudgetRedesignDayView,
 ): BudgetReadoutBundle => {
   const { labels, planCumulative, actualCumulative, projection } = resolveProgressSeriesData(payload, view);
-  const readouts = labels.map((_label, index) => buildBudgetProgressReadout({
-    endLabel: resolveProgressEndLabel(labels, index),
-    budgetKWh: planCumulative[index] ?? 0,
-    actualKWh: actualCumulative[index] ?? null,
-    projectionKWh: projection[index] ?? null,
-  }));
+  const readouts = labels.map((_label, index) => buildBudgetProgressReadout(
+    resolveProgressEndLabel(labels, index),
+    planCumulative[index] ?? 0,
+    actualCumulative[index] ?? null,
+    projection[index] ?? null,
+  ));
   const markerValues = labels.map((_label, index) => (
     actualCumulative[index] ?? projection[index] ?? planCumulative[index] ?? null
   ));
@@ -363,13 +362,13 @@ export const buildBudgetMoneyProgressReadoutBundle = (
   // suffix: a "kr/kWh" display unit must read "kr" on a cumulative cost, not
   // "kr/kWh" (matches the deferred-history cost surfaces).
   const unit = priceRateLabelToAmountUnit(costDisplay.unit);
-  const readouts = labels.map((_label, index) => buildBudgetMoneyProgressReadout({
-    endLabel: resolveProgressEndLabel(labels, index),
-    budgetCost: planCumulative[index] ?? 0,
-    actualCost: actualCumulative[index] ?? null,
-    projectionCost: projection[index] ?? null,
+  const readouts = labels.map((_label, index) => buildBudgetMoneyProgressReadout(
+    resolveProgressEndLabel(labels, index),
+    planCumulative[index] ?? 0,
+    actualCumulative[index] ?? null,
+    projection[index] ?? null,
     unit,
-  }));
+  ));
   const markerValues = labels.map((_label, index) => (
     actualCumulative[index] ?? projection[index] ?? planCumulative[index] ?? null
   ));
@@ -386,13 +385,12 @@ export const buildBudgetMoneyProgressReadoutBundle = (
 // Hourly mode content: `13:00–14:00` / `Budget 0.92 kWh (Managed 0.51 ·
 // Background 0.41)` + `Price 0.84 kr/kWh` + `Actual 0.71 kWh`. Exported for
 // the exact-string content-resolver suites.
-export const buildBudgetHourlyReadoutBundle = (params: {
-  payload: DailyBudgetDayPayload;
-  view: BudgetRedesignDayView;
-  priceReliable: boolean;
-  costDisplay: CostDisplay;
-}): BudgetReadoutBundle => {
-  const { payload, view, priceReliable, costDisplay } = params;
+export const buildBudgetHourlyReadoutBundle = (
+  payload: DailyBudgetDayPayload,
+  view: BudgetRedesignDayView,
+  priceReliable: boolean,
+  costDisplay: CostDisplay,
+): BudgetReadoutBundle => {
   const planned = payload.buckets.plannedKWh || [];
   const actual = payload.buckets.actualKWh || [];
   const labels = payload.buckets.startLocalLabels || [];
@@ -412,16 +410,16 @@ export const buildBudgetHourlyReadoutBundle = (params: {
     // a zero kWh or a free price.
     const priceValue = priceValues[index];
     const actualValue = actual[index];
-    return buildBudgetHourlyReadout({
-      hourRange: resolveBucketHourRange(labels, index),
-      budgetKWh: bucketOrZero(planned[index]),
-      managedKWh: hasSplit ? plannedManaged[index] ?? null : null,
-      backgroundKWh: hasSplit ? plannedBackground[index] ?? null : null,
-      price: hasPrice && priceValue !== undefined ? { value: priceValue, unitLabel: priceUnit } : null,
-      actualKWh: index <= actualUpToIndex && actualValue !== undefined && Number.isFinite(actualValue)
+    return buildBudgetHourlyReadout(
+      resolveBucketHourRange(labels, index),
+      bucketOrZero(planned[index]),
+      hasSplit ? plannedManaged[index] ?? null : null,
+      hasSplit ? plannedBackground[index] ?? null : null,
+      hasPrice && priceValue !== undefined ? { value: priceValue, unitLabel: priceUnit } : null,
+      index <= actualUpToIndex && actualValue !== undefined && Number.isFinite(actualValue)
         ? actualValue
         : null,
-    });
+    );
   });
   return {
     readouts,

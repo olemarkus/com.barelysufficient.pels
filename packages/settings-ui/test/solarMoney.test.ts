@@ -10,11 +10,10 @@ const iso = (ms: number) => new Date(ms).toISOString();
 
 describe('resolveSolarMoneyToday', () => {
   it('computes avoided (self-used × total) and signed earned (exported × exportPrice) per hour', () => {
-    const result = resolveSolarMoneyToday({
-      priceRows: [
+    const result = resolveSolarMoneyToday([
         { startsAt: iso(H0), total: 100, exportPrice: 40 },
         { startsAt: iso(H1), total: 200, exportPrice: 50 },
-      ],
+      ], {
       generationKWhByHourMs: new Map([[H0, 2], [H1, 1]]),
       exportKWhByHourMs: new Map([[H0, 0.5], [H1, 0.25]]),
       todayHourStartsMs: [H0, H1],
@@ -27,8 +26,7 @@ describe('resolveSolarMoneyToday', () => {
   });
 
   it('shows negative earnings for a negative feed-in price', () => {
-    const result = resolveSolarMoneyToday({
-      priceRows: [{ startsAt: iso(H0), total: 100, exportPrice: -30 }],
+    const result = resolveSolarMoneyToday([{ startsAt: iso(H0), total: 100, exportPrice: -30 }], {
       generationKWhByHourMs: new Map([[H0, 1]]),
       exportKWhByHourMs: new Map([[H0, 1]]),
       todayHourStartsMs: [H0],
@@ -39,11 +37,10 @@ describe('resolveSolarMoneyToday', () => {
   });
 
   it('per-hour floor: an export-exceeds-generation hour contributes zero self-use', () => {
-    const result = resolveSolarMoneyToday({
-      priceRows: [
+    const result = resolveSolarMoneyToday([
         { startsAt: iso(H0), total: 100 },
         { startsAt: iso(H1), total: 100 },
-      ],
+      ], {
       generationKWhByHourMs: new Map([[H0, 1], [H1, 2]]),
       exportKWhByHourMs: new Map([[H0, 3], [H1, 0]]),
       todayHourStartsMs: [H0, H1],
@@ -53,8 +50,7 @@ describe('resolveSolarMoneyToday', () => {
   });
 
   it('import-only prices yield avoided only (earned null)', () => {
-    const result = resolveSolarMoneyToday({
-      priceRows: [{ startsAt: iso(H0), total: 120 }],
+    const result = resolveSolarMoneyToday([{ startsAt: iso(H0), total: 120 }], {
       generationKWhByHourMs: new Map([[H0, 1]]),
       exportKWhByHourMs: new Map(),
       todayHourStartsMs: [H0],
@@ -64,8 +60,7 @@ describe('resolveSolarMoneyToday', () => {
   });
 
   it('no prices at all yields nulls', () => {
-    const result = resolveSolarMoneyToday({
-      priceRows: [],
+    const result = resolveSolarMoneyToday([], {
       generationKWhByHourMs: new Map([[H0, 1]]),
       exportKWhByHourMs: new Map([[H0, 0.5]]),
       todayHourStartsMs: [H0],
@@ -79,8 +74,7 @@ describe('resolveSolarMoneyToday', () => {
   });
 
   it('counts unpriced solar hours under partial coverage and skips non-solar hours', () => {
-    const result = resolveSolarMoneyToday({
-      priceRows: [{ startsAt: iso(H0), total: 100 }],
+    const result = resolveSolarMoneyToday([{ startsAt: iso(H0), total: 100 }], {
       generationKWhByHourMs: new Map([[H0, 1], [H1, 1]]),
       exportKWhByHourMs: new Map(),
       todayHourStartsMs: [H0, H1, H2], // H2 has no solar → not counted as unpriced
@@ -90,11 +84,10 @@ describe('resolveSolarMoneyToday', () => {
   });
 
   it('tracks export-price coverage on its own axis (fully import-priced, partially export-priced)', () => {
-    const result = resolveSolarMoneyToday({
-      priceRows: [
+    const result = resolveSolarMoneyToday([
         { startsAt: iso(H0), total: 100, exportPrice: 40 },
         { startsAt: iso(H1), total: 100 }, // import priced, export NOT priced
-      ],
+      ], {
       generationKWhByHourMs: new Map([[H0, 2], [H1, 2]]),
       exportKWhByHourMs: new Map([[H0, 1], [H1, 1]]),
       todayHourStartsMs: [H0, H1],
@@ -108,11 +101,10 @@ describe('resolveSolarMoneyToday', () => {
   });
 
   it('does not flag export coverage for hours without export', () => {
-    const result = resolveSolarMoneyToday({
-      priceRows: [
+    const result = resolveSolarMoneyToday([
         { startsAt: iso(H0), total: 100, exportPrice: 40 },
         { startsAt: iso(H1), total: 100 }, // generation-only hour, no export
-      ],
+      ], {
       generationKWhByHourMs: new Map([[H0, 2], [H1, 2]]),
       exportKWhByHourMs: new Map([[H0, 1]]),
       todayHourStartsMs: [H0, H1],
@@ -122,8 +114,7 @@ describe('resolveSolarMoneyToday', () => {
 
   it('joins on the epoch instant regardless of the startsAt offset spelling', () => {
     // 12:00 +02:00 === 10:00 UTC — the tracker key.
-    const result = resolveSolarMoneyToday({
-      priceRows: [{ startsAt: '2026-06-15T12:00:00.000+02:00', total: 100 }],
+    const result = resolveSolarMoneyToday([{ startsAt: '2026-06-15T12:00:00.000+02:00', total: 100 }], {
       generationKWhByHourMs: new Map([[H0, 1]]),
       exportKWhByHourMs: new Map(),
       todayHourStartsMs: [H0],

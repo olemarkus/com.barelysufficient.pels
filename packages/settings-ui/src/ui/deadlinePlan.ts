@@ -133,10 +133,7 @@ const buildPendingPayload = (
     deviceName: ctx.device.name ?? '',
     deadlineTime: formatHourLabel(ctx.deadlineAtMs),
   };
-  const hero = buildPendingHero({
-    device: ctx.device, objective: ctx.objective, labels, deadlineAtMs: ctx.deadlineAtMs,
-    pendingReason: reason, pendingContext,
-  });
+  const hero = buildPendingHero(ctx, labels, reason, pendingContext);
   const held = reason === 'temperature_hold' && ctx.activePlan;
   const reading = held && formatSmartTaskNowValueLine({
     currentValue: resolveCurrentValue(ctx.device, held), unitSymbol: labels.targetUnit,
@@ -288,11 +285,7 @@ const buildReadyPayload = (input: ObjectivePayloadReady): DeadlinePlanPayload =>
     originalChargeByStartMs: buildChargeByStartMs(activePlan.original ?? latest, displayedHours),
     currentChargeByStartMs: buildChargeByStartMs(latest, displayedHours),
   };
-  const revisionPanelFeed = buildRevisionPanelFeed({
-    latest,
-    history: activePlan.history,
-    kind: objective.kind,
-  });
+  const revisionPanelFeed = buildRevisionPanelFeed(latest, activePlan.history, objective.kind);
 
   return {
     kind: objective.kind,

@@ -69,15 +69,13 @@ const collectHourTotals = (
  * Days without any solar data are omitted — the card renders presence, not a
  * dense calendar.
  */
-export const buildSolarDayRows = (params: {
-  generationBuckets?: Record<string, number>;
-  exportBuckets?: Record<string, number>;
-  timeZone: string;
-  todayKey: string;
-  days?: number;
-}): SolarDayRow[] => {
-  const { generationBuckets, exportBuckets, timeZone, todayKey } = params;
-  const days = params.days ?? SOLAR_DAY_WINDOW_DAYS;
+export const buildSolarDayRows = (
+  generationBuckets: Record<string, number> | undefined,
+  exportBuckets: Record<string, number> | undefined,
+  timeZone: string,
+  todayKey: string,
+  days = SOLAR_DAY_WINDOW_DAYS,
+): SolarDayRow[] => {
   const windowKeys = new Set<string>();
   for (let offset = 0; offset < days; offset += 1) {
     windowKeys.add(shiftDateKey(todayKey, -offset));
@@ -110,22 +108,23 @@ export const buildSolarDayRows = (params: {
     }));
 };
 
+export type TodaySolarHourMaps = {
+  generationKWhByHourMs: ReadonlyMap<number, number>;
+  exportKWhByHourMs: ReadonlyMap<number, number>;
+  todayHourStartsMs: readonly number[];
+};
+
 /**
  * Today's per-UTC-hour kWh maps + hour list for the money join
  * (`resolveSolarMoneyToday`). Keys are epoch hour-start ms so the tracker's
  * ISO keys and the price rows' `startsAt` meet on the same instant.
  */
-export const buildTodaySolarHourMaps = (params: {
-  generationBuckets?: Record<string, number>;
-  exportBuckets?: Record<string, number>;
-  timeZone: string;
-  todayKey: string;
-}): {
-  generationKWhByHourMs: Map<number, number>;
-  exportKWhByHourMs: Map<number, number>;
-  todayHourStartsMs: number[];
-} => {
-  const { generationBuckets, exportBuckets, timeZone, todayKey } = params;
+export const buildTodaySolarHourMaps = (
+  generationBuckets: Record<string, number> | undefined,
+  exportBuckets: Record<string, number> | undefined,
+  timeZone: string,
+  todayKey: string,
+): TodaySolarHourMaps => {
   const generationKWhByHourMs = new Map<number, number>();
   const exportKWhByHourMs = new Map<number, number>();
   const todayHourStartsMs: number[] = [];
@@ -146,12 +145,11 @@ export const buildTodaySolarHourMaps = (params: {
  * export alone shows it only past the 7-day materiality floor — so a single
  * junk-negative net sample in a non-solar home stays invisible.
  */
-export const resolveSolarCardVisible = (params: {
-  hasManagedSolarDevice: boolean;
-  generationBuckets?: Record<string, number>;
-  rows: readonly SolarDayRow[];
-}): boolean => {
-  const { hasManagedSolarDevice, generationBuckets, rows } = params;
+export const resolveSolarCardVisible = (
+  hasManagedSolarDevice: boolean,
+  generationBuckets: Record<string, number> | undefined,
+  rows: readonly SolarDayRow[],
+): boolean => {
   if (hasManagedSolarDevice) return true;
   const totalGeneratedKWh = Object.values(generationBuckets ?? {})
     .reduce((sum, value) => sum + toKWh(value), 0);

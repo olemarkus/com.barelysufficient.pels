@@ -53,12 +53,12 @@ export const resolveDeviceDetailControlState = (
 export const setTemperatureGatedSwitch = (
   switchEl: { selected: boolean; disabled: boolean } | null,
   active: boolean | undefined,
-  controlState: { supportsTemperature: boolean; canControlTemperature: boolean; isManaged: boolean },
+  available: boolean,
 ): void => {
   if (!switchEl) return;
   /* eslint-disable no-param-reassign -- intentional DOM element mutation via a shared helper */
-  switchEl.selected = controlState.canControlTemperature && controlState.isManaged && active === true;
-  switchEl.disabled = !controlState.canControlTemperature || !controlState.isManaged;
+  switchEl.selected = available && active === true;
+  switchEl.disabled = !available;
   /* eslint-enable no-param-reassign */
 };
 
