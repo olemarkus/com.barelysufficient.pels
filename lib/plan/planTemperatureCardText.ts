@@ -15,7 +15,7 @@ import type { DeviceStatus } from '../../packages/contracts/src/deviceStatus';
 import type { IdleClassification } from '../../packages/contracts/src/idleClassification';
 import type { ManualTemperatureHold, PriceTargetShift } from '../../packages/planner-types/src/temperatureSetpoints';
 import type { DeviceStatusInput } from './deviceStatusInput';
-import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
+import { formatDeviceReasonUserFacing, PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 
 type TemperatureDevice = DeviceOverviewSnapshot & {
   stateKind?: PlanStateKind;
@@ -201,6 +201,10 @@ const resolveTemperaturePlanReasonLine = (device: TemperatureDevice): string | n
   // temperature facts. It deliberately has no planned temperature, so answer
   // before the temperature-evidence gate below.
   if (kind === 'held' && device.shedAction === 'turn_off') return resolveHeldLine(device);
+  // PELS is not sending this device a turn-on (`getInactiveReason`): a failed
+  // start waiting for its retry, say. That is a binary fact too, and the card
+  // gives the same line an on/off card does.
+  if (reasonCode === PLAN_REASON_CODES.inactive) return formatDeviceReasonUserFacing(device.reason);
 
   if (!device.temperature) return null;
 

@@ -3,6 +3,7 @@ import type { DeviceStatusInput } from '../../lib/plan/deviceStatusInput';
 import { withChargingInstallation } from '../../lib/plan/chargingInstallationCardText';
 import { PLAN_REASON_CODES, type DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import { formatDeviceStatusReason } from '../../packages/shared-domain/src/deviceStatusText';
+import { BINARY_COMMAND_RETRY_REASON } from '../../packages/shared-domain/src/commandableNowReason';
 
 const runningPowerHold = (overrides: Partial<DeviceStatusInput> = {}): DeviceStatusInput => ({
   currentState: 'on', plannedState: 'shed', binaryControllable: true, isEvCharger: false,
@@ -1042,5 +1043,26 @@ describe('a device the silent-meter pass left as it is', () => {
     expect(status.limited).toBe(false);
     expect(status.label).toBe('Off');
     expect(status.reason).toEqual({ text: 'Waiting for a new power reading' });
+  });
+});
+
+describe('a device PELS is not sending a turn-on', () => {
+  // A turn-on whose write failed waits for its retry. A thermostat switched by
+  // PELS states that wait as an on/off card does.
+  const waiting = (overrides: Partial<DeviceStatusInput> = {}): DeviceStatusInput => runningPowerHold({
+    plannedState: 'inactive', currentState: 'off', currentDrawKw: 0,
+    reason: { code: PLAN_REASON_CODES.inactive, detail: BINARY_COMMAND_RETRY_REASON },
+    execution: { ...runningPowerHold().execution, physicalState: 'off', desiredBinary: null, binaryProgress: 'undriven' },
+    ...overrides,
+  });
+
+  it('gives a temperature card the same line as an on/off card', () => {
+    const line = { text: 'Off for now (device did not respond). PELS tries again within an hour.' };
+    expect(buildDeviceStatus(waiting(), false, 0).reason).toEqual(line);
+    const thermostat = buildDeviceStatus(waiting({
+      temperature: { currentTemperature: 18, currentTarget: 18, plannedTarget: 18, thermalDirection: 'heating' },
+    }), false, 0);
+    expect(thermostat.label).toBe('Off');
+    expect(thermostat.reason).toEqual(line);
   });
 });
