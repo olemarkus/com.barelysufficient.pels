@@ -219,12 +219,7 @@ describe('registerFlowCards', () => {
 
   it('keeps runtime reachability out of the user config when Flow selects a phase', async () => {
     const base = createEvTargetPowerConfig('ev_charger_1_phase');
-    const reachability = buildTargetPowerReachabilityState({
-      config: base,
-      maxReachedPowerW: 5_750,
-      probeFailureCount: 1,
-      nextProbeAtMs: 900_000,
-    });
+    const reachability = buildTargetPowerReachabilityState(base, 5_750, 1, 900_000);
     const existing = { 'ev-1': { ...base, reachability } };
     const { deps, actionListeners } = buildDeps({
       getSnapshot: vi.fn().mockResolvedValue([{

@@ -119,7 +119,7 @@ export const appendEvLinkHistory = (
 ): EvLinkEdgeHistory => {
     const next = { ...history, [side]: [...history[side], edge] };
     if (next[side].length <= EV_CAR_LINK_MAX_EDGES_PER_SIDE) return next;
-    const match = matchCoincidentEdges({ ...next, nowMs: edge.atMs, admits });
+    const match = matchCoincidentEdges(next, edge.atMs, admits);
     return {
         carEdges: next.carEdges.slice(-EV_CAR_LINK_MAX_EDGES_PER_SIDE),
         chargerEdges: rememberEvLinkAmbiguities(next.chargerEdges, match.ambiguousChargerEdges)
@@ -138,7 +138,7 @@ export const dropEvLinkCarEdges = (
     nowMs: number,
     admits: (carId: string, chargerId: string) => boolean,
 ): EvLinkEdgeHistory => {
-    const match = matchCoincidentEdges({ ...history, nowMs, admits });
+    const match = matchCoincidentEdges(history, nowMs, admits);
     const losing = match.ambiguousBursts.filter((burst) => burst.evidence.some((edge) => edge.deviceId === carId));
     return {
         carEdges: history.carEdges.filter((edge) => edge.deviceId !== carId),
@@ -262,13 +262,10 @@ export type EvLinkMatchResult = {
  * as away sessions.
  */
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export const matchCoincidentEdges = (params: {
-    carEdges: readonly EvLinkEdge[];
-    /** ALL retained charger edges — settled or not. See the contention note. */
-    chargerEdges: readonly EvLinkEdge[];
-    nowMs: number;
-    windowMs?: number;
-    settleMs?: number;
+export const matchCoincidentEdges = (
+    /** ALL retained charger edges, settled or not. See the contention note. */
+    { carEdges, chargerEdges }: EvLinkEdgeHistory,
+    nowMs: number,
     /**
      * The owner's selection for a charger (`admitsCar`). A car edge that fits a
      * charger admitting the car is set aside at chargers that do not: neither a
@@ -277,17 +274,10 @@ export const matchCoincidentEdges = (params: {
      * everywhere: a car selected nowhere it fits, plugged into a charger that
      * selects another car, must still block that car's link.
      */
-    admits?: (carId: string, chargerId: string) => boolean;
-}): EvLinkMatchResult => {
-    const {
-        carEdges,
-        chargerEdges,
-        nowMs,
-        windowMs = EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
-        settleMs = EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
-        admits = () => true,
-    } = params;
-    const isSettled = (edge: EvLinkEdge): boolean => nowMs - edge.atMs >= settleMs;
+    admits: (carId: string, chargerId: string) => boolean = () => true,
+    windowMs = EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
+): EvLinkMatchResult => {
+    const isSettled = (edge: EvLinkEdge): boolean => nowMs - edge.atMs >= EV_CAR_LINK_COINCIDENCE_WINDOW_MS;
     const scored = scoreChargerEdges(carEdges, chargerEdges, windowMs, admits);
     const withCandidates = scored.flatMap(({ chargerEdge, candidates }): ScoredChargerEdge[] => (
         hasEdges(candidates) ? [{ chargerEdge, candidates }] : []
@@ -722,12 +712,11 @@ export const EV_CAR_LINK_ELSEWHERE_MIN_RISE_PCT = 1;
  * All inputs are required and resolved; the caller skips the check when it has
  * no idle-period reading yet.
  */
-export const isChargingElsewhere = (params: {
-    lowestIdleSocPct: number;
-    currentSocPct: number;
-    chargerPowerW: number;
-}): boolean => {
-    const { lowestIdleSocPct, currentSocPct, chargerPowerW } = params;
+export const isChargingElsewhere = (
+    lowestIdleSocPct: number,
+    currentSocPct: number,
+    chargerPowerW: number,
+): boolean => {
     if (chargerPowerW > EV_CAR_LINK_IDLE_POWER_W) return false;
     // Rounded to the tenths cars report, so 63.1 -> 64.1 is a full point rather
     // than binary64's 0.99999.

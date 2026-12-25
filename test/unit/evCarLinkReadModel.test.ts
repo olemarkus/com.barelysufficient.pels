@@ -19,11 +19,11 @@ const resolve = (params: {
   cars?: Array<[string, CarObservation]>;
   links?: Array<[string, ActiveLinkView]>;
   chargerId?: string;
-}) => resolveAssociatedCarSnapshot({
-  cars: new Map(params.cars ?? [['car-1', car()]]),
-  links: new Map(params.links ?? [['charger-1', { carId: 'car-1', sinceMs: 1_000 }]]),
-  chargerId: params.chargerId ?? 'charger-1',
-});
+}) => resolveAssociatedCarSnapshot(
+  new Map(params.cars ?? [['car-1', car()]]),
+  new Map(params.links ?? [['charger-1', { carId: 'car-1', sinceMs: 1_000 }]]),
+  params.chargerId ?? 'charger-1',
+);
 
 describe('resolveAssociatedCarSnapshot', () => {
   it('resolves the associated car with its charging state and current charge', () => {

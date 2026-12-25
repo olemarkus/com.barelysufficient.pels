@@ -55,11 +55,11 @@ describe('mock Homey backend', () => {
     connectLiveFeed();
     const onDeviceUpdate = vi.fn();
     const onCapabilityUpdate = vi.fn();
-    const feed = createDeviceLiveFeed({
-      homey: new Homey.App(),
-      logger: { log: vi.fn(), error: vi.fn(), structuredLog: getLogger('mock-backend-test') },
-      callbacks: { onDeviceUpdate, onCapabilityUpdate, onDeviceInventoryChanged: vi.fn().mockResolvedValue(undefined) },
-    });
+    const feed = createDeviceLiveFeed(
+      new Homey.App(),
+      { log: vi.fn(), error: vi.fn(), structuredLog: getLogger('mock-backend-test') },
+      { onDeviceUpdate, onCapabilityUpdate, onDeviceInventoryChanged: vi.fn().mockResolvedValue(undefined) },
+    );
     await feed.start();
     feed.updateTrackedDevices(['dev-1']);
     await settleLiveFeed();

@@ -421,12 +421,7 @@ describe('DeviceControlSettings device overrides and target power configs', () =
       excludeMin: 1,
       excludeMax: 1_380,
     };
-    const reachability = buildTargetPowerReachabilityState({
-      config,
-      maxReachedPowerW: 5_750,
-      probeFailureCount: 1,
-      nextProbeAtMs: 900_000,
-    });
+    const reachability = buildTargetPowerReachabilityState(config, 5_750, 1, 900_000);
     const { port } = settingsDouble({
       [DEVICE_TARGET_POWER_CONFIGS]: { charger: config },
       [DEVICE_TARGET_POWER_REACHABILITY]: { charger: reachability },
@@ -441,16 +436,8 @@ describe('DeviceControlSettings device overrides and target power configs', () =
       preset: 'ev_charger_1_phase' as const,
       max: 7_360,
     };
-    const stale = buildTargetPowerReachabilityState({
-      config,
-      maxReachedPowerW: 5_520,
-    });
-    const current = buildTargetPowerReachabilityState({
-      config,
-      maxReachedPowerW: 5_750,
-      probeFailureCount: 1,
-      nextProbeAtMs: 900_000,
-    });
+    const stale = buildTargetPowerReachabilityState(config, 5_520);
+    const current = buildTargetPowerReachabilityState(config, 5_750, 1, 900_000);
     const { port } = settingsDouble({
       [DEVICE_TARGET_POWER_CONFIGS]: { charger: config },
       [DEVICE_TARGET_POWER_REACHABILITY]: { charger: stale },
@@ -468,10 +455,7 @@ describe('DeviceControlSettings device overrides and target power configs', () =
       preset: 'ev_charger_1_phase' as const,
       max: 7_360,
     };
-    const reachability = buildTargetPowerReachabilityState({
-      config,
-      maxReachedPowerW: 5_750,
-    });
+    const reachability = buildTargetPowerReachabilityState(config, 5_750);
     const { port } = settingsDouble({
       [DEVICE_TARGET_POWER_CONFIGS]: { charger: config },
       [DEVICE_TARGET_POWER_REACHABILITY]: { charger: reachability, sibling: { maxReachedPowerW: 'bad' } },

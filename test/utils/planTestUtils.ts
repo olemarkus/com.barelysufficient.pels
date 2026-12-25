@@ -472,20 +472,23 @@ export const fixtureExpectedPowerKw = (o: {
   const key = isEv ? 'ev_charger' : 'generic';
   const memoised = evidenceFreeEstimateByCapability.get(key);
   if (memoised !== undefined) return memoised;
-  const resolved = estimatePower({
-    device: { ...HOMEY_DEVICE_FIELDS, id: 'fixture', name: 'fixture' } as HomeyDeviceLike,
-    deviceId: 'fixture',
-    deviceLabel: 'fixture',
-    binaryCapabilityId: isEv ? 'evcharger_charging' : undefined,
-    powerReading: false,
-    now: 0,
-    state: {
+  const resolved = estimatePower(
+    {
+      deviceId: 'fixture',
+      effectiveDevice: { ...HOMEY_DEVICE_FIELDS, id: 'fixture', name: 'fixture' } as HomeyDeviceLike,
+      deviceClassKey: isEv ? 'evcharger' : 'socket',
+      deviceLabel: 'fixture',
+    },
+    false,
+    0,
+    {
       expectedPowerKwOverrides: {},
       lastKnownPowerKw: {},
       lastEstimateDecisionLogByDevice: new Map(),
       lastPeakPowerLogByDevice: new Map(),
     },
-  }).expectedPowerKw;
+    isEv ? 'evcharger_charging' : undefined,
+  ).expectedPowerKw;
   evidenceFreeEstimateByCapability.set(key, resolved);
   return resolved;
 };

@@ -172,14 +172,14 @@ function resolveCommittedRefreshSnapshot(
     const failedSources = new Set(failedIds);
     const failedViewIds = previousSnapshot.map((device) => device.id)
         .filter((id) => failedSources.has(refresh.reader.snapshotStore.sourceDeviceId(id)));
-    const { snapshot, graceExceededIds } = mergeTargetedRefreshSnapshot({
-        presentSnapshot,
-        previousSnapshot,
-        targetedViewIds,
-        failedIds: [...new Set([...failedIds, ...failedViewIds])],
-        missByDeviceId: refresh.refreshState.getTargetedMisses(),
-        nowMs,
-    });
+    const { snapshot, graceExceededIds } = mergeTargetedRefreshSnapshot(
+      presentSnapshot,
+      previousSnapshot,
+      targetedViewIds,
+      [...new Set([...failedIds, ...failedViewIds])],
+      refresh.refreshState.getTargetedMisses(),
+      nowMs,
+    );
     appendRecoveredTemperatureDevices(refresh, presentSnapshot, snapshot);
     for (const deviceId of graceExceededIds) {
         moduleLogger.warn({
@@ -270,11 +270,11 @@ function adoptCommittedDeviceList(
     const isFullRead = fetchSource === 'raw_manager_devices';
     const trackingList = isFullRead
         ? effectiveList
-        : overlayRetainedTrackedDevices({
-            effectiveList,
-            committedSnapshot,
-            priorRawById: refresh.reader.snapshotStore.getTrackedRawDevicesById(),
-        });
+        : overlayRetainedTrackedDevices(
+          effectiveList,
+          committedSnapshot,
+          refresh.reader.snapshotStore.getTrackedRawDevicesById(),
+        );
     refresh.reader.syncTrackedDevices(trackingList, !isFullRead);
 }
 
@@ -599,12 +599,12 @@ export class SnapshotRefreshService {
     retainUnreadHomeyEnergyPower(previousSnapshot, presentSnapshot, options.includeLivePower !== false);
     // Carry the observations the realtime path made since the last refresh
     // over a read that may be older than them.
-    mergeFresherCapabilityObservations({
-        state: this.observationBridge.state.getObservationState(),
-        previousSnapshot,
-        nextSnapshot: presentSnapshot,
-        devices: effectiveList,
-    });
+    mergeFresherCapabilityObservations(
+      this.observationBridge.state.getObservationState(),
+      previousSnapshot,
+      presentSnapshot,
+      effectiveList,
+    );
     // `fetchSource` resolves whether this committed read is a targeted
     // overlay or a full read — a targeted refresh that fell back to full
     // (every id failed) reports `raw_manager_devices`, so it is treated as
@@ -650,12 +650,12 @@ export class SnapshotRefreshService {
     );
     // Before any plan is built on this read: the plan may raise the offer at once.
     this.observationProducers.evOfferResponse.observe(Date.now());
-    recordSnapshotRefreshObservations({
-        state: this.observationBridge.state.getObservationState(),
-        snapshot,
-        readSnapshot: isTargetedOverlay ? presentSnapshot : snapshot,
-        fetchSource,
-    });
+    recordSnapshotRefreshObservations(
+      this.observationBridge.state.getObservationState(),
+      snapshot,
+      fetchSource,
+      isTargetedOverlay ? presentSnapshot : snapshot,
+    );
     emitDeviceDebug({
         event: 'device_snapshot_refresh_processed',
         devicesTotal: snapshot.length,

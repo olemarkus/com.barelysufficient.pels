@@ -40,13 +40,13 @@ function resolveNativePowerStepUpdate(
 ): boolean | null {
     const isNativePowerStepUpdate = capabilityId === 'target_power'
         ? true
-        : isNativeSteppedLoadControlCapabilityId({
+        : isNativeSteppedLoadControlCapabilityId(
             capabilityId,
-            capabilities: snapshot.capabilities,
-            capabilityObj: {
+            snapshot.capabilities,
+            {
                 [capabilityId]: { value },
             },
-        });
+        );
     const isNativeBinaryUpdate = capabilityId === snapshot.binaryCapabilityId && typeof value === 'boolean';
     if (!isNativePowerStepUpdate && !isNativeBinaryUpdate) return null;
     return isNativePowerStepUpdate;
@@ -268,13 +268,13 @@ export function handleNativeSteppedLoadCapabilityUpdate(
     }
 
     const fallbackReportedStepId = value === false
-        ? resolveNativeSteppedLoadReportedStepId({
+        ? resolveNativeSteppedLoadReportedStepId(
             profile,
-            capabilities: [],
-            capabilityObj: {
+            [],
+            {
                 onoff: { value: false },
             },
-        })
+        )
         : undefined;
     const nextReportedStepId = adapters.getReportedStepId(
         deviceId, snapshot.steppedLoadProfile ?? profile, snapshot.targetPowerConfig,

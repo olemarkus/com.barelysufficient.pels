@@ -101,13 +101,13 @@ const resolveSteppedPlanInputFields = (
 > => {
   const isSteppedDevice = isSteppedLoadSnapshot(device);
   const limitedSteppedLoadProfile = isSteppedDevice
-    ? resolveEvTargetPowerPlannerProfile({
-      config: device.targetPowerConfig?.preset
+    ? resolveEvTargetPowerPlannerProfile(
+      device.targetPowerConfig?.preset
         ? { ...source.deviceControl.getDeviceTargetPowerConfig(device.id), ...device.targetPowerConfig }
         : device.targetPowerConfig,
-      confirmedProfile: device.steppedLoadProfile,
-      nowMs: source.getNow().getTime(),
-    })
+      device.steppedLoadProfile,
+      source.getNow().getTime(),
+    )
     : undefined;
   const carCurrentRangeUnavailable = device.carCurrentRangeUnavailable === true
     || (device.targetPowerConfig?.currentLimits !== undefined

@@ -152,18 +152,12 @@ export class BinarySettleEvidenceService {
         }
         this.applyCachedBinarySettleEvidenceToSnapshot(device);
     }
-    applyFromDeviceUpdate(params: {
-    deviceId: string;
-    device: HomeyDeviceLike;
-    snapshot: TransportDeviceSnapshot | null;
-    previousSnapshot: TransportDeviceSnapshot | undefined;
-}): void {
-    const {
-        deviceId,
-        device,
-        snapshot,
-        previousSnapshot,
-    } = params;
+    applyFromDeviceUpdate(
+        deviceId: string,
+        device: HomeyDeviceLike,
+        snapshot: TransportDeviceSnapshot | null,
+        previousSnapshot: TransportDeviceSnapshot | undefined,
+    ): void {
     if (!snapshot || snapshot.binaryCapabilityId === undefined) {
         this.clearBinarySettleEvidence(deviceId);
         return;
@@ -239,13 +233,13 @@ private isRetainedBinaryObservation(
     }
 }
     recordRealtimeCapabilityObservation(deviceId: string, capabilityIds: string[]): void {
-    recordSnapshotCapabilityObservations({
-        state: this.observationState.getObservationState(),
-        latestSnapshot: this.snapshotStore.getSnapshot(),
+    recordSnapshotCapabilityObservations(
+        this.observationState.getObservationState(),
+        this.snapshotStore.getSnapshot(),
         deviceId,
-        source: 'realtime_capability',
+        'realtime_capability',
         capabilityIds,
-    });
+    );
 }
 
 }

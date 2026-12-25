@@ -73,9 +73,7 @@ export class CapabilityNativeSteppedLoadCommandAdapter implements NativeSteppedL
     profile: SteppedLoadProfile, desiredStepId: string,
     setCapability: (capabilityId: string, value: unknown) => Promise<unknown>,
   ): Promise<NativeSteppedLoadStepResult> {
-    const command = resolveNativeSteppedLoadCommand({
-      profile, desiredStepId, capabilities: this.capabilities, capabilityObj: this.capabilityObj,
-    });
+    const command = resolveNativeSteppedLoadCommand(profile, desiredStepId, this.capabilities, this.capabilityObj);
     const step = getSteppedLoadStep(profile, desiredStepId);
     if (!command || !step) return false;
     if (this.usesManualCurrentRoute() && command.capabilityId === 'target_power') return false;
@@ -99,9 +97,10 @@ export class CapabilityNativeSteppedLoadCommandAdapter implements NativeSteppedL
 
   /** Whether PELS steps this device through its watt target, so that Homey must hold it. */
   controlsTargetPower(): boolean {
-    return !this.usesManualCurrentRoute() && isTargetPowerSteppedLoadCandidate({
-      capabilities: this.capabilities, capabilityObj: getCapabilityObj(this.raw),
-    });
+    return !this.usesManualCurrentRoute() && isTargetPowerSteppedLoadCandidate(
+      this.capabilities,
+      getCapabilityObj(this.raw),
+    );
   }
 
   /**
@@ -186,9 +185,7 @@ function resolveAdapterReportedStep(
     ? { ...capabilityObj, target_power: { ...target,
       value: getDeviceAdapter(device).targetPowerReading(device, config, target.value) } }
     : capabilityObj;
-  return resolveNativeSteppedLoadReportedStepId({
-    profile, capabilities: device.capabilities, capabilityObj: values,
-  });
+  return resolveNativeSteppedLoadReportedStepId(profile, device.capabilities, values);
 }
 
 function supportsAutomaticStep(

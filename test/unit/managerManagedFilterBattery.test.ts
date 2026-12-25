@@ -12,29 +12,19 @@ const managedDecision: ManagedFilterDecision = { filterActive: true, isManaged: 
 
 describe('shouldDropAfterControlState — home battery', () => {
   it('KEEPS a battery on the runtime path despite undefined currentOn', () => {
-    expect(shouldDropAfterControlState({
-      purpose: 'runtime',
-      decision: managedDecision,
-      currentOn: undefined,
-      deviceClassKey: 'battery',
-    })).toBe(false);
+    expect(shouldDropAfterControlState('runtime', managedDecision, undefined, 'battery')).toBe(false);
   });
 
   it('DROPS a battery from the ui_picker (its "manage" toggle is a no-op)', () => {
-    expect(shouldDropAfterControlState({
-      purpose: 'ui_picker',
-      decision: managedDecision,
-      currentOn: undefined,
-      deviceClassKey: 'battery',
-    })).toBe(true);
+    expect(shouldDropAfterControlState('ui_picker', managedDecision, undefined, 'battery')).toBe(true);
   });
 
   it('still drops a NON-battery with undefined currentOn on the runtime path (unchanged)', () => {
-    expect(shouldDropAfterControlState({
-      purpose: 'runtime',
-      decision: { filterActive: true, isManaged: true },
-      currentOn: undefined,
-      deviceClassKey: 'heater',
-    })).toBe(true);
+    expect(shouldDropAfterControlState(
+      'runtime',
+      { filterActive: true, isManaged: true },
+      undefined,
+      'heater',
+    )).toBe(true);
   });
 });

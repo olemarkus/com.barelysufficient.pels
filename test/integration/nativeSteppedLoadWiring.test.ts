@@ -290,11 +290,11 @@ const buildMyUplinkHoiax = (
   };
 };
 
-const suggestFor = (device: HomeyDeviceLike) => resolveNativeSteppedLoadProfileSuggestion({
+const suggestFor = (device: HomeyDeviceLike) => resolveNativeSteppedLoadProfileSuggestion(
   device,
-  capabilities: device.capabilities,
-  capabilityObj: device.capabilitiesObj as unknown as DeviceCapabilityMap,
-});
+  device.capabilities,
+  device.capabilitiesObj as unknown as DeviceCapabilityMap,
+);
 
 describe('Høiax ladder from the heater element wattages', () => {
   it('sizes a myUplink Connected 300 from the wattages it reports', () => {
@@ -324,18 +324,18 @@ describe('Høiax ladder from the heater element wattages', () => {
         { id: 'max', planningPowerW: 1500 },
       ],
     });
-    expect(resolveNativeSteppedLoadCommand({
-      profile: profile!,
-      desiredStepId: 'low',
-      capabilities: device.capabilities,
-      capabilityObj: device.capabilitiesObj as unknown as DeviceCapabilityMap,
-    })).toEqual({ capabilityId: 'max_power_2elem', value: '1' });
-    expect(resolveNativeSteppedLoadCommand({
-      profile: profile!,
-      desiredStepId: 'max',
-      capabilities: device.capabilities,
-      capabilityObj: device.capabilitiesObj as unknown as DeviceCapabilityMap,
-    })).toEqual({ capabilityId: 'max_power_2elem', value: '3' });
+    expect(resolveNativeSteppedLoadCommand(
+      profile!,
+      'low',
+      device.capabilities,
+      device.capabilitiesObj as unknown as DeviceCapabilityMap,
+    )).toEqual({ capabilityId: 'max_power_2elem', value: '1' });
+    expect(resolveNativeSteppedLoadCommand(
+      profile!,
+      'max',
+      device.capabilities,
+      device.capabilitiesObj as unknown as DeviceCapabilityMap,
+    )).toEqual({ capabilityId: 'max_power_2elem', value: '3' });
   });
 
   it('leaves a two-element heater without readable wattages on on/off control', () => {
@@ -385,31 +385,31 @@ describe('Høiax ladder from the heater element wattages', () => {
 
 describe('native stepped-load wiring', () => {
   it('maps Høiax max_power values to the configured stepped-load profile', () => {
-    expect(resolveNativeSteppedLoadReportedStepId({
-      profile: steppedProfile,
-      capabilities: ['max_power_3000'],
-      capabilityObj: { max_power_3000: { value: 'low_power' }, onoff: { value: true } },
-    })).toBe('low');
-    expect(resolveNativeSteppedLoadReportedStepId({
-      profile: steppedProfile,
-      capabilities: ['max_power_3000'],
-      capabilityObj: { max_power_3000: { value: '2' }, onoff: { value: true } },
-    })).toBe('medium');
-    expect(resolveNativeSteppedLoadReportedStepId({
-      profile: steppedProfile,
-      capabilities: ['max_power_3000'],
-      capabilityObj: { max_power_3000: { value: '3' }, onoff: { value: true } },
-    })).toBe('max');
-    expect(resolveNativeSteppedLoadReportedStepId({
-      profile: steppedProfile,
-      capabilities: ['max_power_3000'],
-      capabilityObj: { max_power_3000: { value: 'high_power' }, onoff: { value: false } },
-    })).toBe('max');
-    expect(resolveNativeSteppedLoadReportedStepId({
-      profile: steppedProfile,
-      capabilities: ['max_power_3000'],
-      capabilityObj: { max_power_3000: { value: undefined }, onoff: { value: false } },
-    })).toBe('off');
+    expect(resolveNativeSteppedLoadReportedStepId(
+      steppedProfile,
+      ['max_power_3000'],
+      { max_power_3000: { value: 'low_power' }, onoff: { value: true } },
+    )).toBe('low');
+    expect(resolveNativeSteppedLoadReportedStepId(
+      steppedProfile,
+      ['max_power_3000'],
+      { max_power_3000: { value: '2' }, onoff: { value: true } },
+    )).toBe('medium');
+    expect(resolveNativeSteppedLoadReportedStepId(
+      steppedProfile,
+      ['max_power_3000'],
+      { max_power_3000: { value: '3' }, onoff: { value: true } },
+    )).toBe('max');
+    expect(resolveNativeSteppedLoadReportedStepId(
+      steppedProfile,
+      ['max_power_3000'],
+      { max_power_3000: { value: 'high_power' }, onoff: { value: false } },
+    )).toBe('max');
+    expect(resolveNativeSteppedLoadReportedStepId(
+      steppedProfile,
+      ['max_power_3000'],
+      { max_power_3000: { value: undefined }, onoff: { value: false } },
+    )).toBe('off');
   });
 
   it('writes the enum ids the Høiax capability declares', () => {
@@ -419,71 +419,67 @@ describe('native stepped-load wiring', () => {
       values: [{ id: 'low_power', title: 'Low' }, { id: 'medium_power', title: 'Medium' }, { id: 'high_power', title: 'High' }],
     };
     const numeric = { value: 'high_power', values: [{ id: '1' }, { id: '2' }, { id: '3' }] };
-    expect(resolveNativeSteppedLoadCommand({
-      profile: steppedProfile,
-      desiredStepId: 'low',
-      capabilities: ['onoff', 'max_power_3000'],
-      capabilityObj: { max_power_3000: named },
-    })).toEqual({ capabilityId: 'max_power_3000', value: 'low_power' });
-    expect(resolveNativeSteppedLoadCommand({
-      profile: steppedProfile,
-      desiredStepId: 'max',
-      capabilities: ['onoff', 'max_power_3000'],
-      capabilityObj: { max_power_3000: numeric },
-    })).toEqual({ capabilityId: 'max_power_3000', value: '3' });
+    expect(resolveNativeSteppedLoadCommand(
+      steppedProfile,
+      'low',
+      ['onoff', 'max_power_3000'],
+      { max_power_3000: named },
+    )).toEqual({ capabilityId: 'max_power_3000', value: 'low_power' });
+    expect(resolveNativeSteppedLoadCommand(
+      steppedProfile,
+      'max',
+      ['onoff', 'max_power_3000'],
+      { max_power_3000: numeric },
+    )).toEqual({ capabilityId: 'max_power_3000', value: '3' });
   });
 
   it('maps desired stepped-load steps to native Høiax writes', () => {
-    expect(resolveNativeSteppedLoadCommand({
-      profile: steppedProfile,
-      desiredStepId: 'medium',
-      capabilities: ['onoff', 'max_power_3000'],
-      capabilityObj: { max_power_3000: { value: 'high_power' } },
-    })).toEqual({ capabilityId: 'max_power_3000', value: 'medium_power' });
-    expect(resolveNativeSteppedLoadCommand({
-      profile: steppedProfile,
-      desiredStepId: 'medium',
-      capabilities: ['onoff', 'max_power_3000'],
-      capabilityObj: { max_power_3000: { value: '3' } },
-    })).toEqual({ capabilityId: 'max_power_3000', value: '2' });
-    expect(resolveNativeSteppedLoadCommand({
-      profile: steppedProfile,
-      desiredStepId: 'medium',
-      capabilities: ['onoff', 'max_power_3000'],
-      capabilityObj: { max_power_3000: { value: undefined } },
-    })).toEqual({ capabilityId: 'max_power_3000', value: '2' });
-    expect(resolveNativeSteppedLoadCommand({
-      profile: steppedProfile,
-      desiredStepId: 'medium',
-      capabilities: ['onoff', 'max_power'],
-      capabilityObj: { max_power: { value: undefined } },
-    })).toEqual({ capabilityId: 'max_power', value: '2' });
-    expect(resolveNativeSteppedLoadCommand({
-      profile: steppedProfile,
-      desiredStepId: 'off',
-      capabilities: ['onoff', 'max_power_3000'],
-    })).toEqual({ capabilityId: 'onoff', value: false });
-    expect(resolveNativeSteppedLoadCommand({
-      profile: {
+    expect(resolveNativeSteppedLoadCommand(
+      steppedProfile,
+      'medium',
+      ['onoff', 'max_power_3000'],
+      { max_power_3000: { value: 'high_power' } },
+    )).toEqual({ capabilityId: 'max_power_3000', value: 'medium_power' });
+    expect(resolveNativeSteppedLoadCommand(
+      steppedProfile,
+      'medium',
+      ['onoff', 'max_power_3000'],
+      { max_power_3000: { value: '3' } },
+    )).toEqual({ capabilityId: 'max_power_3000', value: '2' });
+    expect(resolveNativeSteppedLoadCommand(
+      steppedProfile,
+      'medium',
+      ['onoff', 'max_power_3000'],
+      { max_power_3000: { value: undefined } },
+    )).toEqual({ capabilityId: 'max_power_3000', value: '2' });
+    expect(resolveNativeSteppedLoadCommand(
+      steppedProfile,
+      'medium',
+      ['onoff', 'max_power'],
+      { max_power: { value: undefined } },
+    )).toEqual({ capabilityId: 'max_power', value: '2' });
+    expect(resolveNativeSteppedLoadCommand(steppedProfile, 'off', ['onoff', 'max_power_3000'])).toEqual({ capabilityId: 'onoff', value: false });
+    expect(resolveNativeSteppedLoadCommand(
+      {
         steps: [
           { id: 'off', planningPowerW: 0 },
           { id: 'max', planningPowerW: 3000 },
         ],
       },
-      desiredStepId: 'max',
-      capabilities: ['onoff', 'max_power_3000'],
-      capabilityObj: { max_power_3000: { value: 'medium_power' } },
-    })).toEqual({ capabilityId: 'max_power_3000', value: 'high_power' });
+      'max',
+      ['onoff', 'max_power_3000'],
+      { max_power_3000: { value: 'medium_power' } },
+    )).toEqual({ capabilityId: 'max_power_3000', value: 'high_power' });
   });
 
   it('builds a stepped-load profile from setable target_power capability options', () => {
     const device = buildTargetPowerDevice();
 
-    expect(resolveNativeSteppedLoadProfileSuggestion({
+    expect(resolveNativeSteppedLoadProfileSuggestion(
       device,
-      capabilities: device.capabilities ?? [],
-      capabilityObj: device.capabilitiesObj as unknown as DeviceCapabilityMap,
-    })).toEqual({
+      device.capabilities ?? [],
+      device.capabilitiesObj as unknown as DeviceCapabilityMap,
+    )).toEqual({
       steps: [
         { id: 'off', planningPowerW: 0 },
         { id: '1380w', planningPowerW: 1380 },
@@ -501,11 +497,11 @@ describe('native stepped-load wiring', () => {
       settings: { pelsTargetPowerPreset: 'ev_charger_3_phase' },
     });
 
-    expect(resolveNativeSteppedLoadProfileSuggestion({
+    expect(resolveNativeSteppedLoadProfileSuggestion(
       device,
-      capabilities: device.capabilities ?? [],
-      capabilityObj: device.capabilitiesObj as unknown as DeviceCapabilityMap,
-    })).toEqual({
+      device.capabilities ?? [],
+      device.capabilitiesObj as unknown as DeviceCapabilityMap,
+    )).toEqual({
       steps: expect.arrayContaining([
         { id: 'off', planningPowerW: 0 },
         { id: '1380w', planningPowerW: 1380 },
@@ -519,11 +515,11 @@ describe('native stepped-load wiring', () => {
       settings: { pels_target_power_preset: 'ev_charger_1_phase' },
     });
 
-    expect(resolveNativeSteppedLoadProfileSuggestion({
+    expect(resolveNativeSteppedLoadProfileSuggestion(
       device,
-      capabilities: device.capabilities ?? [],
-      capabilityObj: device.capabilitiesObj as unknown as DeviceCapabilityMap,
-    })).toEqual({
+      device.capabilities ?? [],
+      device.capabilitiesObj as unknown as DeviceCapabilityMap,
+    )).toEqual({
       steps: expect.arrayContaining([
         { id: 'off', planningPowerW: 0 },
         { id: '1380w', planningPowerW: 1380 },
@@ -543,11 +539,11 @@ describe('native stepped-load wiring', () => {
       capabilitiesObj: { target_power: { value: 1380, setable: true, lastUpdated: TARGET_POWER_READ_AT } },
     });
 
-    const profile = resolveNativeSteppedLoadProfileSuggestion({
+    const profile = resolveNativeSteppedLoadProfileSuggestion(
       device,
-      capabilities: device.capabilities ?? [],
-      capabilityObj: device.capabilitiesObj as unknown as DeviceCapabilityMap,
-    });
+      device.capabilities ?? [],
+      device.capabilitiesObj as unknown as DeviceCapabilityMap,
+    );
 
     expect(profile).not.toBeUndefined();
     for (const step of profile!.steps) {
@@ -565,23 +561,23 @@ describe('native stepped-load wiring', () => {
       ],
     };
 
-    expect(resolveNativeSteppedLoadReportedStepId({
+    expect(resolveNativeSteppedLoadReportedStepId(
       profile,
-      capabilities: ['target_power'],
-      capabilityObj: { target_power: { value: 1840, setable: true } },
-    })).toBe('8a');
-    expect(resolveNativeSteppedLoadCommand({
+      ['target_power'],
+      { target_power: { value: 1840, setable: true } },
+    )).toBe('8a');
+    expect(resolveNativeSteppedLoadCommand(
       profile,
-      desiredStepId: 'off',
-      capabilities: ['target_power'],
-      capabilityObj: { target_power: { value: 1840, setable: true } },
-    })).toEqual({ capabilityId: 'target_power', value: 0 });
-    expect(resolveNativeSteppedLoadCommand({
+      'off',
+      ['target_power'],
+      { target_power: { value: 1840, setable: true } },
+    )).toEqual({ capabilityId: 'target_power', value: 0 });
+    expect(resolveNativeSteppedLoadCommand(
       profile,
-      desiredStepId: '6a',
-      capabilities: ['target_power'],
-      capabilityObj: { target_power: { value: 1840, setable: true } },
-    })).toEqual({ capabilityId: 'target_power', value: 1380 });
+      '6a',
+      ['target_power'],
+      { target_power: { value: 1840, setable: true } },
+    )).toEqual({ capabilityId: 'target_power', value: 1380 });
   });
 
   it('exposes native stepped-load wiring from the device-supported profile', async () => {
@@ -722,10 +718,7 @@ describe('native stepped-load wiring', () => {
     };
     const config = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({
-        config: baseConfig,
-        maxReachedPowerW: 5_520,
-      }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5_520),
     };
     const onSnapshotMutated = vi.fn();
     const deviceManager = createTestDeviceTransport(

@@ -184,18 +184,20 @@ describe('retained power persistence', () => {
   // restart in between must not cost the first.
   it('keeps a first meter anchor across a restart, so the next reading resolves a draw', () => {
     const before = new RetainedPowerPersistence(createRetainedPowerStore(db));
-    const first = before.resolver.resolve({
-      deviceId: 'thermostat-1', deviceLabel: 'Thermostat',
-      observation: { meterEnergy: { kwh: 10, observedAtMs: T0 } },
-    });
+    const first = before.resolver.resolve(
+      'thermostat-1',
+      'Thermostat',
+      { meterEnergy: { kwh: 10, observedAtMs: T0 } },
+    );
     expect(first.measuredPowerKw).toBeUndefined();
     before.persist([meterOnly(false)], T0);
 
     const after = new RetainedPowerPersistence(createRetainedPowerStore(db));
-    const second = after.resolver.resolve({
-      deviceId: 'thermostat-1', deviceLabel: 'Thermostat',
-      observation: { meterEnergy: { kwh: 10.05, observedAtMs: T0 + 60_000 } },
-    });
+    const second = after.resolver.resolve(
+      'thermostat-1',
+      'Thermostat',
+      { meterEnergy: { kwh: 10.05, observedAtMs: T0 + 60_000 } },
+    );
     expect(second.measuredPowerKw).toBeCloseTo(3);
   });
 });

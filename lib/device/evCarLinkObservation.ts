@@ -169,21 +169,15 @@ export const mergeCarObservation = (
     previous: CarObservation | undefined,
     reading: CarReading,
 ): CarObservation | null => {
-    const plug = mergeObservation({
-        previousValue: previous?.state,
-        previousAtMs: previous?.stateAtMs ?? 0,
-        nextValue: reading.state,
-        nextAtMs: reading.stateAtMs,
-        isReadable: (value) => value !== undefined,
-    });
+    const plug = mergeObservation(
+        { value: previous?.state, atMs: previous?.stateAtMs ?? 0 },
+        { value: reading.state, atMs: reading.stateAtMs },
+    );
     if (plug.value === undefined) return null;
-    const charge = mergeObservation({
-        previousValue: previous?.socPct,
-        previousAtMs: previous?.socAtMs ?? 0,
-        nextValue: reading.socPct,
-        nextAtMs: reading.socAtMs,
-        isReadable: (value) => value !== undefined,
-    });
+    const charge = mergeObservation(
+        { value: previous?.socPct, atMs: previous?.socAtMs ?? 0 },
+        { value: reading.socPct, atMs: reading.socAtMs },
+    );
     const heldLimit = previous?.configuredLimit;
     const incomingLimit = reading.configuredLimit;
     const configuredLimit = incomingLimit && (!heldLimit || incomingLimit.observedAtMs > heldLimit.observedAtMs)
@@ -210,19 +204,12 @@ export const mergeCarObservation = (
  * Where a device supplies no capability timestamp the arrival time stands in,
  * which cannot distinguish those two cases — the honest limit of the data.
  */
-const mergeObservation = <T>(params: {
-    previousValue: T;
-    previousAtMs: number;
-    nextValue: T;
-    nextAtMs: number;
-    isReadable: (value: T) => boolean;
-}): { value: T; atMs: number } => {
-    const { previousValue, previousAtMs, nextValue, nextAtMs, isReadable } = params;
-    if (!isReadable(nextValue)) return { value: previousValue, atMs: previousAtMs };
-    if (isReadable(previousValue) && nextAtMs < previousAtMs) {
-        return { value: previousValue, atMs: previousAtMs };
-    }
-    return { value: nextValue, atMs: nextAtMs };
+const mergeObservation = <T>(
+    previous: { value: T | undefined; atMs: number },
+    next: { value: T | undefined; atMs: number },
+): { value: T | undefined; atMs: number } => {
+    if (next.value === undefined) return previous;
+    return previous.value !== undefined && next.atMs < previous.atMs ? previous : next;
 };
 
 /**
@@ -238,9 +225,10 @@ const mergeObservation = <T>(params: {
  */
 export const applyCarCapability = (
     previous: CarObservation,
-    params: { capabilityId: string; value: unknown; atMs: number },
+    capabilityId: string,
+    value: unknown,
+    atMs: number,
 ): CarObservation | null => {
-    const { capabilityId, value, atMs } = params;
     if (capabilityId === 'ev_charging_state') {
         if (!isEvChargingState(value)) return null;
         if (atMs < previous.stateAtMs || value === previous.state) return null;

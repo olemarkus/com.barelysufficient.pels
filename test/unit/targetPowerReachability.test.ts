@@ -28,10 +28,7 @@ const buildConfig = (maxReachedPowerW = 5_750): TargetPowerConfigWithReachabilit
   };
   return {
     ...base,
-    reachability: buildTargetPowerReachabilityState({
-      config: base,
-      maxReachedPowerW,
-    }),
+    reachability: buildTargetPowerReachabilityState(base, maxReachedPowerW),
   };
 };
 
@@ -53,7 +50,7 @@ describe('targetPowerReachability', () => {
       const phaseCount = preset === 'ev_charger_3_phase' ? 3 : 1;
       const confirmed = resolveEvTargetPowerConfirmedProfile(config, 25 * 230 * phaseCount);
       expect(confirmed.steps.at(-1)?.id).toBe('25a');
-      expect(resolveEvTargetPowerPlannerProfile({ config, confirmedProfile: confirmed, nowMs: 1_000 }))
+      expect(resolveEvTargetPowerPlannerProfile(config, confirmed, 1_000))
         .toEqual(confirmed);
     },
   );
@@ -84,7 +81,7 @@ describe('targetPowerReachability', () => {
 
   describe('charger evidence on a ladder capped below the saved one', () => {
     const charger: TargetPowerSteppedLoadConfig = { enabled: true, preset: 'ev_charger_3_phase' };
-    const saved = buildTargetPowerReachabilityState({ config: charger, maxReachedPowerW: 9_660 });
+    const saved = buildTargetPowerReachabilityState(charger, 9_660);
     // A car range of 6-16 A and a charger reporting 16 A as its maximum current.
     const capped: TargetPowerConfigWithReachability = {
       ...charger, currentLimits: { minA: 6, maxA: 16 }, max: 11_040, reachability: saved,
@@ -100,15 +97,13 @@ describe('targetPowerReachability', () => {
     });
 
     it('caps a saved maximum above the capped ladder at its top rung', () => {
-      const high = buildTargetPowerReachabilityState({ config: charger, maxReachedPowerW: 22_080 });
+      const high = buildTargetPowerReachabilityState(charger, 22_080);
       expect(resolveValidTargetPowerReachability({ ...capped, reachability: high }))
         .toMatchObject({ maxReachedPowerW: 11_040 });
     });
 
     it('rejects evidence from a ladder with other rung watts', () => {
-      const onePhase = buildTargetPowerReachabilityState({
-        config: { enabled: true, preset: 'ev_charger_1_phase' }, maxReachedPowerW: 3_220,
-      });
+      const onePhase = buildTargetPowerReachabilityState({ enabled: true, preset: 'ev_charger_1_phase' }, 3_220);
       expect(resolveValidTargetPowerReachability({ ...capped, reachability: onePhase })).toBeUndefined();
       const rewired = saved && { ...saved, profileFingerprint: saved.profileFingerprint.replace('6a=4140', '6a=4000') };
       expect(resolveValidTargetPowerReachability({ ...capped, reachability: rewired })).toBeUndefined();
@@ -188,7 +183,7 @@ describe('targetPowerReachability', () => {
   it('offers only the next candidate when a probe is due', () => {
     const config = buildConfig();
     const confirmedProfile = resolveEvTargetPowerConfirmedProfile(config);
-    const due = resolveEvTargetPowerPlannerProfile({ config, confirmedProfile, nowMs: 1_000 });
+    const due = resolveEvTargetPowerPlannerProfile(config, confirmedProfile, 1_000);
 
     expect(due.steps.at(-1)).toMatchObject({ id: '28a', planningPowerW: 6_440 });
     expect(due.steps.some((step) => step.id === '32a')).toBe(false);
@@ -201,7 +196,7 @@ describe('targetPowerReachability', () => {
       max: 7_360,
     };
     const confirmed = resolveEvTargetPowerConfirmedProfile(config);
-    const planner = resolveEvTargetPowerPlannerProfile({ config, confirmedProfile: confirmed, nowMs: 1_000 });
+    const planner = resolveEvTargetPowerPlannerProfile(config, confirmed, 1_000);
 
     expect(confirmed.steps.map((step) => step.id)).toEqual(['off', '6a']);
     expect(planner.steps.map((step) => step.id)).toEqual(['off', '6a', '8a']);
@@ -235,19 +230,15 @@ describe('targetPowerReachability', () => {
     };
     const confirmedProfile = resolveEvTargetPowerConfirmedProfile(config);
 
-    expect(resolveEvTargetPowerPlannerProfile({ config, confirmedProfile, nowMs: 1_999 }))
+    expect(resolveEvTargetPowerPlannerProfile(config, confirmedProfile, 1_999))
       .toBe(confirmedProfile);
-    expect(resolveEvTargetPowerPlannerProfile({ config, confirmedProfile, nowMs: 2_000 }).steps.at(-1)?.id)
+    expect(resolveEvTargetPowerPlannerProfile(config, confirmedProfile, 2_000).steps.at(-1)?.id)
       .toBe('28a');
   });
 
   it('uses the confirmed maximum for synthetic target-power emulation', () => {
     const config = buildConfig();
-    const capabilityObj = buildSyntheticTargetPowerCapabilityMap({
-      capabilityObj: {},
-      config,
-      observedValue: 5_750,
-    });
+    const capabilityObj = buildSyntheticTargetPowerCapabilityMap({}, config, 5_750);
 
     expect(capabilityObj.target_power?.max).toBe(5_750);
     expect(capabilityObj.target_power?.value).toBe(5_750);

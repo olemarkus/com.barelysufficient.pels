@@ -27,11 +27,11 @@ describe('device live feed subscriptions', () => {
     onDeviceInventoryChanged.mockReset().mockResolvedValue(undefined);
     sockets = createLiveFeedSocketHarness();
     vi.mocked(io).mockReturnValue(sockets.root);
-    feed = createDeviceLiveFeed({
-      homey: new Homey.App(),
-      logger: { log: vi.fn(), error: vi.fn(), structuredLog: getLogger('live-feed-test') },
-      callbacks: { onDeviceUpdate, onCapabilityUpdate, onDeviceInventoryChanged, onInventoryInvalidated },
-    });
+    feed = createDeviceLiveFeed(
+      new Homey.App(),
+      { log: vi.fn(), error: vi.fn(), structuredLog: getLogger('live-feed-test') },
+      { onDeviceUpdate, onCapabilityUpdate, onDeviceInventoryChanged, onInventoryInvalidated },
+    );
     await feed.start();
   });
 
@@ -181,11 +181,11 @@ describe('device live feed subscriptions', () => {
     const info = vi.fn();
     const structuredLog = partialDouble<ReturnType<typeof getLogger>>({ info, warn: vi.fn(), error: vi.fn(), debug: vi.fn() });
     await feed.stop();
-    feed = createDeviceLiveFeed({
-      homey: new Homey.App(),
-      logger: { log: vi.fn(), error: vi.fn(), structuredLog },
-      callbacks: { onDeviceUpdate, onCapabilityUpdate, onDeviceInventoryChanged, onInventoryInvalidated },
-    });
+    feed = createDeviceLiveFeed(
+      new Homey.App(),
+      { log: vi.fn(), error: vi.fn(), structuredLog },
+      { onDeviceUpdate, onCapabilityUpdate, onDeviceInventoryChanged, onInventoryInvalidated },
+    );
     await feed.start();
     await settle();
     const quietLines = () => info.mock.calls

@@ -147,11 +147,7 @@ describe('device manager support helpers', () => {
     expect(getEvCharging(capabilityObj)).toBe(false);
     expect(getEvChargingState(capabilityObj)).toBe('plugged_in_paused');
     expect(getCurrentTemperature(capabilityObj)).toBe(21);
-    expect(buildTargets({
-      targetCaps: ['target_temperature'],
-      capabilityObj,
-      deviceLabel: 'Device',
-    })).toEqual([{
+    expect(buildTargets(['target_temperature'], capabilityObj, 'Device')).toEqual([{
       id: 'target_temperature',
       value: 22,
       unit: 'C',
@@ -160,14 +156,14 @@ describe('device manager support helpers', () => {
       step: 5,
     }]);
 
-    expect(buildTargets({
-      targetCaps: ['target_temperature'],
-      capabilityObj: {
+    expect(buildTargets(
+      ['target_temperature'],
+      {
         target_temperature: { value: 'invalid', units: 'C', min: 35, max: 75, step: 5 },
       },
-      deviceId: 'broken-device',
-      deviceLabel: 'Broken Device',
-    })).toEqual([]);
+      'Broken Device',
+      'broken-device',
+    )).toEqual([]);
     expect(logCapture.events).toContainEqual(expect.objectContaining({
       event: 'target_capability_value_malformed',
       deviceId: 'broken-device',
@@ -200,12 +196,7 @@ describe('device manager support helpers', () => {
   });
 
   it('resolves device parse capabilities and power capability lookup', () => {
-    expect(resolveDeviceCapabilities({
-      deviceClassKey: 'evcharger',
-      deviceId: 'ev1',
-      deviceLabel: 'EV 1',
-      capabilities: ['measure_power'],
-    })).toBeNull();
+    expect(resolveDeviceCapabilities('evcharger', 'ev1', 'EV 1', ['measure_power'])).toBeNull();
     expect(logCapture.events).toContainEqual(expect.objectContaining({
       event: 'device_skipped_missing_capability',
       deviceId: 'ev1',
@@ -225,24 +216,14 @@ describe('device manager support helpers', () => {
     expect(logCapture.events).not.toContainEqual(expect.objectContaining({
       event: 'device_skipped_missing_capability', missingCapability: 'evcharger_charging_state',
     }));
-    expect(resolveDeviceCapabilities({
-      deviceClassKey: 'heater',
-      deviceId: 'heater1',
-      deviceLabel: 'Heater',
-      capabilities: ['measure_temperature', 'target_temperature', 'measure_power'],
-    })).toEqual({ targetCaps: ['target_temperature'], hasPower: true });
-    expect(resolveDeviceCapabilities({
-      deviceClassKey: 'socket',
-      deviceId: 'socket1',
-      deviceLabel: 'Socket',
-      capabilities: ['measure_power', 'onoff'],
-    })).toEqual({ targetCaps: [], hasPower: true });
-    expect(resolveDeviceCapabilities({
-      deviceClassKey: 'socket',
-      deviceId: 'socket2',
-      deviceLabel: 'Socket 2',
-      capabilities: ['measure_power.internal', 'onoff'],
-    })).toEqual({ targetCaps: [], hasPower: false });
+    expect(resolveDeviceCapabilities(
+      'heater',
+      'heater1',
+      'Heater',
+      ['measure_temperature', 'target_temperature', 'measure_power'],
+    )).toEqual({ targetCaps: ['target_temperature'], hasPower: true });
+    expect(resolveDeviceCapabilities('socket', 'socket1', 'Socket', ['measure_power', 'onoff'])).toEqual({ targetCaps: [], hasPower: true });
+    expect(resolveDeviceCapabilities('socket', 'socket2', 'Socket 2', ['measure_power.internal', 'onoff'])).toEqual({ targetCaps: [], hasPower: false });
     expect(getExactPowerCapabilityValue(
       ['measure_power'],
       { measure_power: { value: 400 } },
@@ -741,12 +722,12 @@ describe('parser-valid device without onoff is not eligible for turn_off actuati
   it('resolveDeviceCapabilities accepts a temperature-capable device even without onoff', () => {
     // A stepped temperature water heater with target_temperature + measure_temperature
     // but no onoff capability — the parser accepts it because it has a target.
-    const result = resolveDeviceCapabilities({
-      deviceClassKey: 'thermostat',
-      deviceId: 'dev-temp',
-      deviceLabel: 'Hot Water Tank',
-      capabilities: ['target_temperature', 'measure_temperature', 'measure_power'],
-    });
+    const result = resolveDeviceCapabilities(
+      'thermostat',
+      'dev-temp',
+      'Hot Water Tank',
+      ['target_temperature', 'measure_temperature', 'measure_power'],
+    );
 
     // Parser accepts the device (returns non-null)
     expect(result).not.toBeNull();
@@ -771,12 +752,12 @@ describe('parser-valid device without onoff is not eligible for turn_off actuati
   it('a parser-valid temperature device without onoff is rejected at the actuation gate', () => {
     // This is the combined assertion: the two facts above form a deliberate invariant.
     // Parser acceptance and actuation eligibility are distinct properties.
-    const parseResult = resolveDeviceCapabilities({
-      deviceClassKey: 'thermostat',
-      deviceId: 'dev-temp',
-      deviceLabel: 'Hot Water Tank',
-      capabilities: ['target_temperature', 'measure_temperature', 'measure_power'],
-    });
+    const parseResult = resolveDeviceCapabilities(
+      'thermostat',
+      'dev-temp',
+      'Hot Water Tank',
+      ['target_temperature', 'measure_temperature', 'measure_power'],
+    );
     const actuationGate = getBinaryControlPlan({
       id: 'dev-temp',
       name: 'Hot Water Tank',

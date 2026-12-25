@@ -53,12 +53,11 @@ export type ActiveLinkView = {
  * car's disconnect transition ends the session. Explicit confirmation may
  * identify a car whose cached plug report has not caught up yet.
  */
-export const resolveAssociatedCarSnapshot = (params: {
-    cars: ReadonlyMap<string, CarObservation>;
-    links: ReadonlyMap<string, ActiveLinkView>;
-    chargerId: string;
-}): AssociatedCarSnapshot | undefined => {
-    const { cars, links, chargerId } = params;
+export const resolveAssociatedCarSnapshot = (
+    cars: ReadonlyMap<string, CarObservation>,
+    links: ReadonlyMap<string, ActiveLinkView>,
+    chargerId: string,
+): AssociatedCarSnapshot | undefined => {
     const link = links.get(chargerId);
     if (!link) return undefined;
     const car = cars.get(link.carId);

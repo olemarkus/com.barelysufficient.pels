@@ -85,20 +85,16 @@ export class DeviceHomeySdk {
     }
 
     this.ready = true;
-    this.liveFeed = createDeviceLiveFeed({
-      homey: this.homey,
-      logger: this.logger,
-      callbacks: {
-        onDeviceUpdate: (device) => {
-          this.meterInventory.observeDevice(device.id, device.capabilities);
-          this.externalTemperature.handleDeviceUpdate(device);
-        },
-        onInventoryInvalidated: () => this.meterInventory.invalidate(),
-        onDeviceInventoryChanged: this.onDeviceInventoryChanged,
-        onCapabilityUpdate: (deviceId, capabilityId, value, transactionId) => (
-          this.externalTemperature.handleCapabilityUpdate(deviceId, capabilityId, value, transactionId)
-        ),
+    this.liveFeed = createDeviceLiveFeed(this.homey, this.logger, {
+      onDeviceUpdate: (device) => {
+        this.meterInventory.observeDevice(device.id, device.capabilities);
+        this.externalTemperature.handleDeviceUpdate(device);
       },
+      onInventoryInvalidated: () => this.meterInventory.invalidate(),
+      onDeviceInventoryChanged: this.onDeviceInventoryChanged,
+      onCapabilityUpdate: (deviceId, capabilityId, value, transactionId) => (
+        this.externalTemperature.handleCapabilityUpdate(deviceId, capabilityId, value, transactionId)
+      ),
     });
     await this.liveFeed.start();
     this.logger.structuredLog.info({

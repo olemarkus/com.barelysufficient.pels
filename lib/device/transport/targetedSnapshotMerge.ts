@@ -74,15 +74,14 @@ export type TargetedRefreshMergeResult = {
  * removed immediately.
  */
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export function mergeTargetedRefreshSnapshot(params: {
-    presentSnapshot: TransportDeviceSnapshot[];
-    previousSnapshot: readonly TransportDeviceSnapshot[];
-    targetedViewIds: ReadonlySet<string>;
-    failedIds: readonly string[];
-    missByDeviceId: Map<string, TargetedMissState>;
-    nowMs: number;
-}): TargetedRefreshMergeResult {
-    const { presentSnapshot, previousSnapshot, targetedViewIds, failedIds, missByDeviceId, nowMs } = params;
+export function mergeTargetedRefreshSnapshot(
+    presentSnapshot: TransportDeviceSnapshot[],
+    previousSnapshot: readonly TransportDeviceSnapshot[],
+    targetedViewIds: ReadonlySet<string>,
+    failedIds: readonly string[],
+    missByDeviceId: Map<string, TargetedMissState>,
+    nowMs: number,
+): TargetedRefreshMergeResult {
     const presentById = new Map(presentSnapshot.map((device) => [device.id, device]));
     const networkFailedIds = new Set(failedIds);
     // Clear counters for views that have left the live snapshot.
@@ -133,12 +132,11 @@ export function mergeTargetedRefreshSnapshot(params: {
  * events and native adapters across the miss.
  */
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export function overlayRetainedTrackedDevices(params: {
-    effectiveList: HomeyDeviceLike[];
-    committedSnapshot: readonly TargetDeviceSnapshot[];
-    priorRawById: ReadonlyMap<string, HomeyDeviceLike>;
-}): HomeyDeviceLike[] {
-    const { effectiveList, committedSnapshot, priorRawById } = params;
+export function overlayRetainedTrackedDevices(
+    effectiveList: HomeyDeviceLike[],
+    committedSnapshot: readonly TargetDeviceSnapshot[],
+    priorRawById: ReadonlyMap<string, HomeyDeviceLike>,
+): HomeyDeviceLike[] {
     const presentIds = new Set(effectiveList.map((device) => getDeviceId(device)));
     const trackingList = [...effectiveList];
     for (const committed of committedSnapshot) {

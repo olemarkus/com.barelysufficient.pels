@@ -57,20 +57,14 @@ describe('resolveFlowAugmentedDeviceType — solar exclusion', () => {
 
 describe('shouldDropAfterControlState — solar device', () => {
   it('KEEPS a solar device on the runtime path despite undefined currentOn', () => {
-    expect(shouldDropAfterControlState({
-      purpose: 'runtime', decision: managedDecision, currentOn: undefined, deviceClassKey: 'solarpanel',
-    })).toBe(false);
+    expect(shouldDropAfterControlState('runtime', managedDecision, undefined, 'solarpanel')).toBe(false);
   });
 
   it('DROPS a solar device from the ui_picker (its "manage" toggle is a no-op)', () => {
-    expect(shouldDropAfterControlState({
-      purpose: 'ui_picker', decision: managedDecision, currentOn: undefined, deviceClassKey: 'solarpanel',
-    })).toBe(true);
+    expect(shouldDropAfterControlState('ui_picker', managedDecision, undefined, 'solarpanel')).toBe(true);
   });
 
   it('still drops a NON-observe-only device with undefined currentOn on the runtime path (unchanged)', () => {
-    expect(shouldDropAfterControlState({
-      purpose: 'runtime', decision: managedDecision, currentOn: undefined, deviceClassKey: 'heater',
-    })).toBe(true);
+    expect(shouldDropAfterControlState('runtime', managedDecision, undefined, 'heater')).toBe(true);
   });
 });

@@ -53,9 +53,7 @@ const setup = (ranges: EvCarCurrentLimits, settings: Pick<DeviceControlSettings,
   const planned = (id = 'charger') => {
     const configuration = configurations.get(id);
     if (configuration?.controlModel !== 'stepped_load') throw new Error('Expected a stepped charger');
-    return resolveEvTargetPowerPlannerProfile({
-      config: configuration.targetPowerConfig, confirmedProfile: configuration.steppedLoadProfile, nowMs: 1,
-    });
+    return resolveEvTargetPowerPlannerProfile(configuration.targetPowerConfig, configuration.steppedLoadProfile, 1);
   };
   return { links, confirmations, snapshots, owner, configurations, planned };
 };

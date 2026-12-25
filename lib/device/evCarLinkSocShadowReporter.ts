@@ -126,10 +126,6 @@ export class EvCarLinkSocShadowReporter {
             return false;
         }
         if (reading.socPct < low.socPct) this.idleLows.set(carId, { ...low, socPct: reading.socPct });
-        return isChargingElsewhere({
-            lowestIdleSocPct: low.socPct,
-            currentSocPct: reading.socPct,
-            chargerPowerW: charger.measuredPowerW,
-        });
+        return isChargingElsewhere(low.socPct, reading.socPct, charger.measuredPowerW);
     }
 }

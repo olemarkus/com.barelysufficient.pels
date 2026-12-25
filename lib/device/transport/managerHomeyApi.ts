@@ -75,14 +75,13 @@ const lateResponseLogger = getLogger('device/transport');
  * distinguishes a rejection from a slow acknowledgement. It does not report
  * the device's actual setpoint.
  */
-function logLateResponse(params: {
-  method: string;
-  urlPath: string;
-  statusCode?: number;
-  raw: string;
-  startedAtMs: number;
-}): void {
-  const { method, urlPath, statusCode, raw, startedAtMs } = params;
+function logLateResponse(
+  method: string,
+  urlPath: string,
+  statusCode: number | undefined,
+  raw: string,
+  startedAtMs: number,
+): void {
   const accepted = statusCode !== undefined && statusCode < 400;
   lateResponseLogger.warn({
     event: 'homey_request_late_response',
@@ -98,13 +97,7 @@ function logLateResponse(params: {
 }
 
 /** The abandoned request never produced a response at all. */
-function logLateFailure(params: {
-  method: string;
-  urlPath: string;
-  error: Error;
-  startedAtMs: number;
-}): void {
-  const { method, urlPath, error, startedAtMs } = params;
+function logLateFailure(method: string, urlPath: string, error: Error, startedAtMs: number): void {
   lateResponseLogger.warn({
     event: 'homey_request_late_failure',
     reasonCode: 'no_response_after_abandon',
@@ -483,9 +476,7 @@ function homeyHttpRequest(
         // owning app's real error is ever visible — so log it and stop.
         if (abandoned) {
           stopListening();
-          logInRequestContext(() => logLateResponse({
-            method, urlPath, statusCode: res.statusCode, raw, startedAtMs,
-          }));
+          logInRequestContext(() => logLateResponse(method, urlPath, res.statusCode, raw, startedAtMs));
           return;
         }
         reportBodyBytes(onBodyBytes, responseBody.byteLength);
@@ -508,7 +499,7 @@ function homeyHttpRequest(
     req.on('error', (error: Error) => {
       if (abandoned) {
         stopListening();
-        logInRequestContext(() => logLateFailure({ method, urlPath, error, startedAtMs }));
+        logInRequestContext(() => logLateFailure(method, urlPath, error, startedAtMs));
         return;
       }
       reject(error);

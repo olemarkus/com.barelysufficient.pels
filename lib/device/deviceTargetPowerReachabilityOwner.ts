@@ -72,12 +72,12 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
   ): 'saved' | TargetPowerEvidenceNotSavedCause {
     const config = this.getConfig(deviceId);
     if (!config) return 'no_saved_config';
-    const resolved = buildTargetPowerReachabilityState({
+    const resolved = buildTargetPowerReachabilityState(
       config,
-      maxReachedPowerW: reachability.maxReachedPowerW,
-      probeFailureCount: reachability.probeFailureCount,
-      nextProbeAtMs: reachability.nextProbeAtMs,
-    });
+      reachability.maxReachedPowerW,
+      reachability.probeFailureCount,
+      reachability.nextProbeAtMs,
+    );
     if (!resolved) return 'off_saved_ladder';
     if (!this.persist(deviceId, resolved)) return 'write_failed';
     this.onApplied(deviceId);
@@ -115,12 +115,12 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
     if (planningPowerW <= 0 || (current && current.maxReachedPowerW >= planningPowerW)) {
       return { kind: 'not_above_maximum' };
     }
-    const next = buildTargetPowerReachabilityState({
+    const next = buildTargetPowerReachabilityState(
       config,
-      maxReachedPowerW: planningPowerW,
-      probeFailureCount: current?.probeFailureCount,
-      nextProbeAtMs: current?.nextProbeAtMs,
-    });
+      planningPowerW,
+      current?.probeFailureCount,
+      current?.nextProbeAtMs,
+    );
     // A report off the active ladder is not a new maximum.
     if (!next) return { kind: 'not_above_maximum' };
     const outcome = this.persistEvidence(deviceId, next);
@@ -140,11 +140,7 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
     const configuration = this.getConfiguration(command.deviceId);
     if (!isEvTargetPowerConfig(config) || configuration?.controlModel !== 'stepped_load') return {};
     const confirmedProfile = configuration.steppedLoadProfile;
-    const profile = resolveEvTargetPowerPlannerProfile({
-      config,
-      confirmedProfile,
-      nowMs: command.issuedAtMs ?? Date.now(),
-    });
+    const profile = resolveEvTargetPowerPlannerProfile(config, confirmedProfile, command.issuedAtMs ?? Date.now());
     const desiredPowerW = profile.steps.find((step) => step.id === command.desiredStepId)?.planningPowerW;
     const confirmedMaxPowerW = Math.max(...confirmedProfile.steps.map((step) => step.planningPowerW));
     return {

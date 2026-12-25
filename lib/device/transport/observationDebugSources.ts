@@ -32,19 +32,13 @@ export function getDebugObservedSources(
 }
 
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export function recordSnapshotRefreshObservations(params: {
-    state: DeviceTransportObservationState;
-    snapshot: TransportDeviceSnapshot[];
+export function recordSnapshotRefreshObservations(
+    state: DeviceTransportObservationState,
+    snapshot: TransportDeviceSnapshot[],
+    fetchSource: DeviceFetchSource,
     /** When this read covered only some of the committed snapshot. */
-    readSnapshot?: TransportDeviceSnapshot[];
-    fetchSource: DeviceFetchSource;
-}): void {
-    const {
-        state,
-        snapshot,
-        fetchSource,
-        readSnapshot = snapshot,
-    } = params;
+    readSnapshot: TransportDeviceSnapshot[] = snapshot,
+): void {
     const observedAt = Date.now();
     const activeDeviceIds = new Set(snapshot.map((device) => device.id));
     for (const deviceId of state.debugObservedSourcesByDeviceId.keys()) {
@@ -65,18 +59,12 @@ export function recordSnapshotRefreshObservations(params: {
 /* eslint-enable functional/immutable-data */
 
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export function recordDeviceUpdateObservation(params: {
-    state: DeviceTransportObservationState;
-    latestSnapshot: TransportDeviceSnapshot[];
-    deviceId: string;
-    result: RealtimeDeviceUpdateResult;
-}): void {
-    const {
-        state,
-        latestSnapshot,
-        deviceId,
-        result,
-    } = params;
+export function recordDeviceUpdateObservation(
+    state: DeviceTransportObservationState,
+    latestSnapshot: TransportDeviceSnapshot[],
+    deviceId: string,
+    result: RealtimeDeviceUpdateResult,
+): void {
     const sources = getOrCreateDebugObservedSources(state, deviceId);
     sources.deviceUpdate = {
         observedAt: Date.now(),

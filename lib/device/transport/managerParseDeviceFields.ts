@@ -48,7 +48,7 @@ import {
     resolveStateOfChargeSnapshot,
     withRetainedEvSessionState,
 } from './stateOfCharge';
-import { resolveDeviceParsedControlState } from './managerParsedControlState';
+import { resolveDeviceParsedControlState, type ParsedControlStateResult } from './managerParsedControlState';
 import type { ParsedDeviceIdentity } from './managerParseIdentity';
 import {
     shouldDropAfterControlState,
@@ -80,7 +80,7 @@ type DeviceCapabilityProfile = {
     capsStatus: NonNullable<ReturnType<typeof resolveDeviceCapabilities>>;
 };
 
-export function resolveDeviceCapabilityProfile(
+function resolveDeviceCapabilityProfile(
     identity: ParsedDeviceIdentity,
     deps: DeviceTransportParseDeps,
 ): DeviceCapabilityProfile | null {
@@ -178,52 +178,20 @@ function resolveRetainedMeasuredPower(
     };
 }
 
-function resolveDeviceSnapshotControl(params: {
-    identity: ParsedDeviceIdentity;
-    deps: DeviceTransportParseDeps;
-    overlay: DeviceCapabilityProfile['overlay'];
-    capsStatus: DeviceCapabilityProfile['capsStatus'];
-    binaryCapabilityId?: TransportDeviceSnapshot['binaryCapabilityId'];
-    measuredPower: ReturnType<typeof resolveMeasuredPowerKw>;
-    previousSnapshot?: TransportDeviceSnapshot;
-    retainedReading: RetainedMeasurement | undefined;
-    admittedTemperature: boolean;
-    purpose: ParseDevicePurpose;
-    managedDecision: ManagedFilterDecision;
-}): DeviceSnapshotControl | null {
-    const {
-        identity, deps, overlay, capsStatus, binaryCapabilityId, measuredPower,
-        previousSnapshot, retainedReading, admittedTemperature, purpose, managedDecision,
-    } = params;
-    const { effectiveDevice, deviceClassKey } = identity;
-    const { logger, isPowerCapable } = deps;
-    const {
-        resolvedOn, binaryControl, canSetControl, observedCurrentOn,
-        evCharging, evChargingState,
-    } = resolveDeviceParsedControlState(
-        identity, logger, overlay, binaryCapabilityId, previousSnapshot, purpose === 'ui_picker',
-    );
-    if (shouldDropAfterControlState({
-        purpose, decision: managedDecision, currentOn: resolvedOn, deviceClassKey,
-        admittedTemperature: effectiveDevice.genericSetupEnabled && admittedTemperature,
-    })) {
-        return null;
-    }
-    const available = getIsAvailable(effectiveDevice);
-    const powerCapable = isPowerCapable(effectiveDevice, capsStatus, measuredPower, retainedReading);
-    if (shouldSkipFlowBackedCandidate({
-        flowAugmentedDeviceType: overlay.flowAugmentedDeviceType,
-        flowBackedCapabilityIds: overlay.flowBackedCapabilityIds,
-        capabilities: overlay.capabilities, capabilityObj: overlay.capabilityObj,
-        requiredFlowCapabilityIds: overlay.requiredFlowCapabilityIds,
-        reportedCapabilities: overlay.reportedCapabilities, powerCapable,
-        nativeOnOffControl: binaryCapabilityId === 'onoff' && binaryControl !== undefined,
-    })) {
-        return null;
-    }
+/** The device's control facts, or nothing for a device whose Flow support is incomplete. */
+function resolveDeviceSnapshotControl(
+    device: HomeyDeviceLike,
+    overlay: DeviceCapabilityProfile['overlay'],
+    controlState: ParsedControlStateResult,
+    binaryCapabilityId: TransportDeviceSnapshot['binaryCapabilityId'],
+    powerCapable: boolean,
+): DeviceSnapshotControl | null {
+    const { binaryControl, canSetControl, observedCurrentOn, evCharging, evChargingState } = controlState;
+    const nativeOnOffControl = binaryCapabilityId === 'onoff' && binaryControl !== undefined;
+    if (shouldSkipFlowBackedCandidate(overlay, powerCapable, nativeOnOffControl)) return null;
     return {
         binaryCapabilityId, evCharging, evChargingState, binaryControl, canSetControl,
-        hasObservedBinaryControl: observedCurrentOn !== undefined, available, powerCapable,
+        hasObservedBinaryControl: observedCurrentOn !== undefined, available: getIsAvailable(device), powerCapable,
     };
 }
 
@@ -262,6 +230,22 @@ function resolveSelectedBinaryCapability(
     return field?.setable === true && typeof field.value === 'boolean' ? id : undefined;
 }
 
+function resolveBinaryCapabilityId(
+    { effectiveDevice, deviceClassKey }: ParsedDeviceIdentity,
+    overlay: DeviceCapabilityProfile['overlay'],
+): TransportDeviceSnapshot['binaryCapabilityId'] {
+    return effectiveDevice.selectedBinarySwitch !== undefined
+        ? resolveSelectedBinaryCapability(effectiveDevice, overlay)
+        : getControlCapabilityId({ deviceClassKey, capabilities: overlay.capabilities });
+}
+
+/** A rejected member gates its temperature facet, not valid sibling controls. */
+function hasNonTemperatureControl(
+    overlay: DeviceCapabilityProfile['overlay'], control: DeviceSnapshotControl,
+): boolean {
+    return Boolean(control.binaryCapabilityId || overlay.steppedLoadProfile || overlay.pendingSteppedLoad);
+}
+
 function resolveAdmittedTemperature(
     device: HomeyDeviceLike, currentTemperature: number | undefined, targets: TransportDeviceSnapshot['targets'],
 ): TransportDeviceSnapshot['temperature'] {
@@ -270,31 +254,25 @@ function resolveAdmittedTemperature(
     return resolveTemperatureObservation(currentTemperature, targets);
 }
 
-export function assembleDeviceSnapshot(params: {
-    identity: ParsedDeviceIdentity;
-    deps: DeviceTransportParseDeps;
-    overlay: DeviceCapabilityProfile['overlay'];
-    capsStatus: DeviceCapabilityProfile['capsStatus'];
-    now: number;
-    livePowerWByDeviceId: LiveDevicePowerWatts;
-    previousSnapshot?: TransportDeviceSnapshot;
-    purpose: ParseDevicePurpose;
-    managedDecision: ManagedFilterDecision;
-}): TransportDeviceSnapshot | null {
-    const { identity, deps, overlay, capsStatus, now, livePowerWByDeviceId,
-        previousSnapshot, purpose, managedDecision } = params;
+export function assembleDeviceSnapshot(
+    identity: ParsedDeviceIdentity,
+    deps: DeviceTransportParseDeps,
+    now: number,
+    livePowerWByDeviceId: LiveDevicePowerWatts,
+    previousSnapshot: TransportDeviceSnapshot | undefined,
+    purpose: ParseDevicePurpose,
+    managedDecision: ManagedFilterDecision,
+): TransportDeviceSnapshot | null {
+    const profile = resolveDeviceCapabilityProfile(identity, deps);
+    if (!profile) return null;
+    const { overlay, capsStatus } = profile;
     const { effectiveDevice, deviceId, deviceClassKey, deviceLabel } = identity;
     // Resolved once here and handed to both consumers: the power estimate needs it
     // for the EV rung of its default, and the snapshot control needs it for
     // everything else. It is a pure function of (deviceClassKey, capabilities), so
     // a second call could not disagree — but one call is one fewer thing to keep
     // in step.
-    const binaryCapabilityId = effectiveDevice.selectedBinarySwitch !== undefined
-        ? resolveSelectedBinaryCapability(effectiveDevice, overlay)
-        : getControlCapabilityId({
-        deviceClassKey,
-        capabilities: overlay.capabilities,
-    });
+    const binaryCapabilityId = resolveBinaryCapabilityId(identity, overlay);
     const { currentTemperature, measuredPower } = resolveDevicePowerState(
         identity, deps, overlay, livePowerWByDeviceId, now,
     );
@@ -304,20 +282,22 @@ export function assembleDeviceSnapshot(params: {
     const resolvedMeasuredPower = resolveRetainedMeasuredPower(
         effectiveDevice, capsStatus, measuredPower, retainedReading, deps.externalPower,
     );
-    const candidateTargets = buildTargets({
-        targetCaps: capsStatus.targetCaps, capabilityObj: overlay.capabilityObj, deviceId, deviceLabel,
-    });
+    const candidateTargets = buildTargets(capsStatus.targetCaps, overlay.capabilityObj, deviceLabel, deviceId);
     const temperature = resolveAdmittedTemperature(effectiveDevice, currentTemperature, candidateTargets);
     const thermostatMode = readReportedThermostatMode(overlay);
-    const control = resolveDeviceSnapshotControl({
-        identity, deps, overlay, capsStatus, binaryCapabilityId,
-        measuredPower: resolvedMeasuredPower,
-        previousSnapshot, retainedReading, admittedTemperature: temperature !== undefined, purpose, managedDecision,
-    });
+    const controlState = resolveDeviceParsedControlState(
+        identity, deps.logger, overlay, binaryCapabilityId, previousSnapshot, purpose === 'ui_picker',
+    );
+    if (shouldDropAfterControlState(
+        purpose, managedDecision, controlState.resolvedOn, deviceClassKey,
+        effectiveDevice.genericSetupEnabled && temperature !== undefined,
+    )) return null;
+    const control = resolveDeviceSnapshotControl(
+        effectiveDevice, overlay, controlState, binaryCapabilityId,
+        deps.isPowerCapable(effectiveDevice, capsStatus, resolvedMeasuredPower, retainedReading),
+    );
     if (!control) return null;
-    // A rejected member gates its temperature facet, not valid sibling controls.
-    if (capsStatus.targetCaps.length > 0 && !temperature
-        && !control.binaryCapabilityId && !overlay.steppedLoadProfile && !overlay.pendingSteppedLoad) return null;
+    if (capsStatus.targetCaps.length > 0 && !temperature && !hasNonTemperatureControl(overlay, control)) return null;
     const lastFreshDataMs = resolveLastFreshDataMs(overlay, control, temperature !== undefined, measuredPower);
     const evChargingObservedAtMs = toCapabilityTimestampMs(overlay.capabilityObj.evcharger_charging?.lastUpdated);
     const evChargingStateObservedAtMs = toCapabilityTimestampMs(

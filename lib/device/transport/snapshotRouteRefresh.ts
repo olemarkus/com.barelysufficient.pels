@@ -48,10 +48,12 @@ export async function refreshRouteViews(
     );
     const parsed = refresh.reader.parseFetchedDeviceList(effective, start, {});
     retainUnreadHomeyEnergyPower(previous, parsed, false);
-    mergeFresherCapabilityObservations({
-        state: refresh.observationBridge.state.getObservationState(),
-        previousSnapshot: previous, nextSnapshot: parsed, devices: effective,
-    });
+    mergeFresherCapabilityObservations(
+        refresh.observationBridge.state.getObservationState(),
+        previous,
+        parsed,
+        effective,
+    );
     const fresh = parsed.map((device) => refresh.reader.chargingCurrentControl.projectControl(device));
     commitRouteViews(refresh, sourceIds, accepted, fresh, previous);
 }
@@ -82,10 +84,12 @@ function commitRouteViews(
     refresh.reader.syncTrackedDevices([...accepted, ...tracked]);
     updateSnapshotSubscriptions(refresh, next);
     refresh.observationBridge.dispatchViewsRead(fresh, removed, previousById, accepted);
-    recordSnapshotRefreshObservations({
-        state: refresh.observationBridge.state.getObservationState(), snapshot: next,
-        fetchSource: 'targeted_by_id', readSnapshot: fresh,
-    });
+    recordSnapshotRefreshObservations(
+        refresh.observationBridge.state.getObservationState(),
+        next,
+        'targeted_by_id',
+        fresh,
+    );
     try {
         fireSnapshotMutatedForRefresh(refresh, fresh, previous);
     } catch (error) {

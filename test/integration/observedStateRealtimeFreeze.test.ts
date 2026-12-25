@@ -238,7 +238,7 @@ describe('published observed state stays frozen on the realtime path', () => {
     const baseConfig = { enabled: true, preset: 'ev_charger_3_phase' as const };
     const config = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({ config: baseConfig, maxReachedPowerW: 4140 }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 4140),
     };
     const h = await buildHarness({
       settings: { getDeviceTargetPowerConfig: (deviceId) => (deviceId === 'zaptec-go-1' ? config : undefined) },

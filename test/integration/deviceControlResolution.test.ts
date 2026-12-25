@@ -149,9 +149,10 @@ describe('device owner control resolution', () => {
   it.each(['same preset', 'new phase count'] as const)(
     'retains confirmed EV capacity when merging newer telemetry under %s', async (change) => {
       const baseConfig = { preset: 'ev_charger_1_phase' as const, max: 7360 };
-      let config: TargetPowerConfigWithReachability = { ...baseConfig, reachability: buildTargetPowerReachabilityState({
-        config: baseConfig, maxReachedPowerW: 6440,
-      }) };
+      let config: TargetPowerConfigWithReachability = { ...baseConfig, reachability: buildTargetPowerReachabilityState(
+        baseConfig,
+        6440,
+      ) };
       const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
         settings: { getDeviceTargetPowerConfig: () => config },
       });
@@ -173,9 +174,7 @@ describe('device owner control resolution', () => {
       const nextDevice = { ...device, capabilitiesObj: { ...device.capabilitiesObj } };
       if (change === 'new phase count') {
         config = { preset: 'ev_charger_3_phase', max: 22080 };
-        config = { ...config, reachability: buildTargetPowerReachabilityState({
-          config, maxReachedPowerW: 19320,
-        }) };
+        config = { ...config, reachability: buildTargetPowerReachabilityState(config, 19320) };
         nextDevice.capabilitiesObj.target_power = {
           value: 4140, setable: true, lastUpdated: '2026-09-30T08:00:00.000Z',
         };
@@ -332,9 +331,10 @@ describe('device owner control resolution', () => {
     // The report card names the rung a measured draw is on. A refresh re-parses
     // the charger without that report and must carry the rung forward.
     const baseConfig = { enabled: true, preset: 'ev_charger_1_phase' as const, max: 7_360 };
-    const config: TargetPowerConfigWithReachability = { ...baseConfig, reachability: buildTargetPowerReachabilityState({
-      config: baseConfig, maxReachedPowerW: 5_520,
-    }) };
+    const config: TargetPowerConfigWithReachability = { ...baseConfig, reachability: buildTargetPowerReachabilityState(
+      baseConfig,
+      5_520,
+    ) };
     const transport = createTestDeviceTransport(mockHomeyInstance as unknown as Homey.App, logger, {
       settings: { getDeviceTargetPowerConfig: () => config },
     });

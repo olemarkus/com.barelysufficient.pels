@@ -453,51 +453,41 @@ describe('Easee native charger current', () => {
   it('writes a step as its whole-amp charger current, and the off step as 0 A', () => {
     const capabilityObj = buildEaseeCapabilityObj();
 
-    expect(resolveNativeSteppedLoadCommand({
-      profile: presetProfile,
-      desiredStepId: '10a',
-      capabilities: EASEE_CAPABILITIES,
-      capabilityObj,
-    })).toEqual({ capabilityId: 'target_charger_current', value: 10 });
-    expect(resolveNativeSteppedLoadCommand({
-      profile: presetProfile,
-      desiredStepId: 'off',
-      capabilities: EASEE_CAPABILITIES,
-      capabilityObj,
-    })).toEqual({ capabilityId: 'target_charger_current', value: 0 });
+    expect(resolveNativeSteppedLoadCommand(presetProfile, '10a', EASEE_CAPABILITIES, capabilityObj)).toEqual({ capabilityId: 'target_charger_current', value: 10 });
+    expect(resolveNativeSteppedLoadCommand(presetProfile, 'off', EASEE_CAPABILITIES, capabilityObj)).toEqual({ capabilityId: 'target_charger_current', value: 0 });
   });
 
   it('reads the step from the charger current, not from whether it is charging', () => {
     // The 32 A an Easee resets to on every start is reported as the 32 A rung.
-    expect(resolveNativeSteppedLoadReportedStepId({
-      profile: presetProfile,
-      capabilities: EASEE_CAPABILITIES,
-      capabilityObj: buildEaseeCapabilityObj({ target_charger_current: { value: 32, setable: true } }),
-    })).toBe('32a');
-    expect(resolveNativeSteppedLoadReportedStepId({
-      profile: presetProfile,
-      capabilities: EASEE_CAPABILITIES,
-      capabilityObj: buildEaseeCapabilityObj({ target_charger_current: { value: 0, setable: true } }),
-    })).toBe('off');
+    expect(resolveNativeSteppedLoadReportedStepId(
+      presetProfile,
+      EASEE_CAPABILITIES,
+      buildEaseeCapabilityObj({ target_charger_current: { value: 32, setable: true } }),
+    )).toBe('32a');
+    expect(resolveNativeSteppedLoadReportedStepId(
+      presetProfile,
+      EASEE_CAPABILITIES,
+      buildEaseeCapabilityObj({ target_charger_current: { value: 0, setable: true } }),
+    )).toBe('off');
     // 1-5 A is too little to charge at: the charger pauses, so it is the off step.
     for (const pausedA of [3, 5]) {
-      expect(resolveNativeSteppedLoadReportedStepId({
-        profile: presetProfile,
-        capabilities: EASEE_CAPABILITIES,
-        capabilityObj: buildEaseeCapabilityObj({ target_charger_current: { value: pausedA, setable: true } }),
-      })).toBe('off');
+      expect(resolveNativeSteppedLoadReportedStepId(
+        presetProfile,
+        EASEE_CAPABILITIES,
+        buildEaseeCapabilityObj({ target_charger_current: { value: pausedA, setable: true } }),
+      )).toBe('off');
     }
-    expect(resolveNativeSteppedLoadReportedStepId({
-      profile: presetProfile,
-      capabilities: EASEE_CAPABILITIES,
-      capabilityObj: buildEaseeCapabilityObj({ target_charger_current: { value: 6, setable: true } }),
-    })).toBe('6a');
+    expect(resolveNativeSteppedLoadReportedStepId(
+      presetProfile,
+      EASEE_CAPABILITIES,
+      buildEaseeCapabilityObj({ target_charger_current: { value: 6, setable: true } }),
+    )).toBe('6a');
     // Paused (`onoff` false) while holding 16 A stays on the 16 A rung.
-    expect(resolveNativeSteppedLoadReportedStepId({
-      profile: presetProfile,
-      capabilities: EASEE_CAPABILITIES,
-      capabilityObj: buildEaseeCapabilityObj({ onoff: { value: false, setable: true } }),
-    })).toBe('16a');
+    expect(resolveNativeSteppedLoadReportedStepId(
+      presetProfile,
+      EASEE_CAPABILITIES,
+      buildEaseeCapabilityObj({ onoff: { value: false, setable: true } }),
+    )).toBe('16a');
   });
 
   it('offers built-in control on an EV preset and reads the step back when it is on', async () => {
@@ -600,7 +590,7 @@ describe('Easee native charger current', () => {
     // confirmed ladder carries the rung the start-of-session reset lands on.
     const config = {
       ...evPreset,
-      reachability: buildTargetPowerReachabilityState({ config: evPreset, maxReachedPowerW: 7_360 }),
+      reachability: buildTargetPowerReachabilityState(evPreset, 7_360),
     };
     const onSnapshotMutated = vi.fn();
     const deviceManager = createTestDeviceTransport(

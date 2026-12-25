@@ -1,40 +1,24 @@
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { TARGET_TEMPERATURE_CAPABILITY_ID } from './temperatureObservation';
 import {
-    EV_SOC_NATIVE_CAPABILITY_IDS,
     isStateOfChargeCapabilityId,
 } from './stateOfCharge';
 import {
     buildCapabilityObservationKey,
+    type CapabilityObservation,
     type CapabilityObservationSource,
     type DeviceTransportObservationState,
 } from './observationState';
 import { buildCurrentDebugSnapshot, getOrCreateDebugObservedSources } from './observationDebugSources';
 
-type RecordSnapshotObservationOptions = {
-    state: DeviceTransportObservationState;
-    deviceId: string;
-    snapshot: TransportDeviceSnapshot;
-    source: CapabilityObservationSource;
-    observedAt: number;
-    capabilityIdSet: ReadonlySet<string>;
-};
-
 /* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export function recordLocalWriteObservation(params: {
-    state: DeviceTransportObservationState;
-    latestSnapshot: TransportDeviceSnapshot[];
-    deviceId: string;
-    capabilityId: string;
-    value: unknown;
-}): void {
-    const {
-        state,
-        latestSnapshot,
-        deviceId,
-        capabilityId,
-        value,
-    } = params;
+export function recordLocalWriteObservation(
+    state: DeviceTransportObservationState,
+    latestSnapshot: TransportDeviceSnapshot[],
+    deviceId: string,
+    capabilityId: string,
+    value: unknown,
+): void {
     const observedAt = Date.now();
     const sources = getOrCreateDebugObservedSources(state, deviceId);
     sources.localWrites[capabilityId] = {
@@ -47,223 +31,73 @@ export function recordLocalWriteObservation(params: {
     // A setpoint write is evidence of intent. Only an echo or device report
     // can change the target baseline used for adoption.
     if (capabilityId === TARGET_TEMPERATURE_CAPABILITY_ID) return;
-    recordCapabilityObservation({
-        state,
-        latestSnapshot,
-        deviceId,
-        capabilityId,
-        value,
-        source: 'local_write',
-        observedAt,
-        countsTowardDeviceFreshness: false,
+    recordCapabilityObservation(state, deviceId, capabilityId, {
+        value, observedAt, source: 'local_write', countsTowardDeviceFreshness: false,
     });
 }
 /* eslint-enable functional/immutable-data */
 
-/* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export function recordSnapshotCapabilityObservations(params: {
-    state: DeviceTransportObservationState;
-    latestSnapshot: TransportDeviceSnapshot[];
-    deviceId: string;
-    source: CapabilityObservationSource;
-    capabilityIds: readonly string[];
-}): void {
-    const {
-        state,
-        latestSnapshot,
-        deviceId,
-        source,
-        capabilityIds,
-    } = params;
+export function recordSnapshotCapabilityObservations(
+    state: DeviceTransportObservationState,
+    latestSnapshot: TransportDeviceSnapshot[],
+    deviceId: string,
+    source: CapabilityObservationSource,
+    capabilityIds: readonly string[],
+): void {
     const snapshot = latestSnapshot.find((entry) => entry.id === deviceId);
     if (!snapshot) return;
     const observedAt = Date.now();
     const capabilityIdSet: ReadonlySet<string> = new Set(capabilityIds);
-    const recordedFreshData = [
-        capabilityIdSet.has('measure_power') && snapshot.measuredPowerReading !== undefined,
-        recordSnapshotControlObservation({ state, deviceId, snapshot, source, observedAt, capabilityIdSet }),
-        recordSnapshotTargetObservations({ state, deviceId, snapshot, source, observedAt, capabilityIdSet }),
-        recordSnapshotScalarObservation(state, snapshot, {
-            deviceId,
-            capabilityId: 'measure_temperature',
-            value: snapshot.temperature?.currentTemperature,
-            source,
-            observedAt,
-            capabilityIdSet,
-            countsTowardDeviceFreshness: true,
-        }),
-        recordSnapshotScalarObservation(state, snapshot, {
-            deviceId,
-            capabilityId: 'evcharger_charging_state',
-            value: snapshot.evChargingState,
-            source,
-            observedAt,
-            capabilityIdSet,
-            countsTowardDeviceFreshness: true,
-        }),
-    ].some(Boolean);
-    const stateOfChargeCapabilityId = snapshot.stateOfCharge?.capabilityId;
-    const observedStateOfChargeCapabilityId = stateOfChargeCapabilityId
-        && isStateOfChargeCapabilityId(stateOfChargeCapabilityId)
-        ? stateOfChargeCapabilityId
-        : 'measure_battery';
-    recordSnapshotScalarObservation(state, snapshot, {
-        deviceId,
-        capabilityId: observedStateOfChargeCapabilityId,
-        value: snapshot.stateOfCharge?.report.percent,
-        source,
-        observedAt,
-        capabilityIdSet,
-        countsTowardDeviceFreshness: false,
-    });
-    if (recordedFreshData) {
-        snapshot.lastFreshDataMs = Math.max(snapshot.lastFreshDataMs ?? 0, observedAt);
-        snapshot.lastUpdated = snapshot.lastFreshDataMs;
+    const record = (capabilityId: string, value: unknown, countsTowardDeviceFreshness: boolean): void => {
+        if (value === undefined || !capabilityIdSet.has(capabilityId)) return;
+        recordCapabilityObservation(
+            state, deviceId, capabilityId, { value, observedAt, source, countsTowardDeviceFreshness }, snapshot,
+        );
+    };
+    if (capabilityIdSet.has('measure_power') && snapshot.measuredPowerReading !== undefined) {
+        markFreshData(snapshot, observedAt);
     }
+    if (snapshot.binaryCapabilityId) {
+        record(
+            snapshot.binaryCapabilityId,
+            snapshot.binaryCapabilityId === 'evcharger_charging' ? snapshot.evCharging : snapshot.binaryControl?.on,
+            true,
+        );
+    }
+    for (const target of snapshot.targets) record(target.id, target.value, true);
+    record('measure_temperature', snapshot.temperature?.currentTemperature, true);
+    record('evcharger_charging_state', snapshot.evChargingState, true);
+    const stateOfChargeCapabilityId = snapshot.stateOfCharge?.capabilityId;
+    record(
+        stateOfChargeCapabilityId && isStateOfChargeCapabilityId(stateOfChargeCapabilityId)
+            ? stateOfChargeCapabilityId
+            : 'measure_battery',
+        snapshot.stateOfCharge?.report.percent,
+        false,
+    );
 }
-/* eslint-enable functional/immutable-data */
 
-/* eslint-disable functional/immutable-data -- In-place update avoids another state or accumulator copy. */
-export function recordCapabilityObservation(params: {
-    state: DeviceTransportObservationState;
-    latestSnapshot: TransportDeviceSnapshot[];
-    deviceId: string;
-    capabilityId: string;
-    value: unknown;
-    source: CapabilityObservationSource;
-    observedAt?: number;
-    snapshot?: TransportDeviceSnapshot;
-    countsTowardDeviceFreshness: boolean;
-}): void {
-    const {
-        state,
-        latestSnapshot,
-        deviceId,
-        capabilityId,
-        value,
-        source,
-        observedAt = Date.now(),
-        snapshot,
-        countsTowardDeviceFreshness,
-    } = params;
+/** Retain one accepted observation; `snapshot` is the device entry whose freshness it moves, when there is one. */
+export function recordCapabilityObservation(
+    state: DeviceTransportObservationState,
+    deviceId: string,
+    capabilityId: string,
+    observation: CapabilityObservation,
+    snapshot?: TransportDeviceSnapshot,
+): void {
     // Power retains its typed source interval on the snapshot, never a scalar receipt-time echo.
     if (capabilityId !== 'measure_power') {
-        state.capabilityObservations.set(buildCapabilityObservationKey(deviceId, capabilityId), {
-            value,
-            observedAt,
-            source,
-            countsTowardDeviceFreshness,
-        });
+        state.capabilityObservations.set(buildCapabilityObservationKey(deviceId, capabilityId), observation);
     }
-    const resolvedSnapshot = snapshot ?? latestSnapshot.find((entry) => entry.id === deviceId);
-    if (!resolvedSnapshot) return;
     // PELS's own write is not news about the device: it moves no freshness stamp.
-    if (source === 'local_write') return;
-    if (!countsTowardDeviceFreshness) return;
-    resolvedSnapshot.lastFreshDataMs = Math.max(resolvedSnapshot.lastFreshDataMs ?? 0, observedAt);
-    resolvedSnapshot.lastUpdated = resolvedSnapshot.lastFreshDataMs;
-}
-/* eslint-enable functional/immutable-data */
-
-function recordSnapshotControlObservation(options: RecordSnapshotObservationOptions): boolean {
-    const {
-        state,
-        deviceId,
-        snapshot,
-        source,
-        observedAt,
-        capabilityIdSet,
-    } = options;
-    if (
-        !snapshot.binaryCapabilityId
-        || !capabilityIdSet.has(snapshot.binaryCapabilityId)
-    ) {
-        return false;
-    }
-    const controlValue = snapshot.binaryCapabilityId === 'evcharger_charging'
-        ? snapshot.evCharging
-        : snapshot.binaryControl?.on;
-    if (typeof controlValue !== 'boolean') {
-        return false;
-    }
-    recordCapabilityObservation({
-        state,
-        latestSnapshot: [],
-        deviceId,
-        capabilityId: snapshot.binaryCapabilityId,
-        value: controlValue,
-        source,
-        observedAt,
-        snapshot,
-        countsTowardDeviceFreshness: true,
-    });
-    return true;
+    if (!snapshot || observation.source === 'local_write' || !observation.countsTowardDeviceFreshness) return;
+    markFreshData(snapshot, observation.observedAt);
 }
 
-function recordSnapshotTargetObservations(options: RecordSnapshotObservationOptions): boolean {
-    const {
-        state,
-        deviceId,
-        snapshot,
-        source,
-        observedAt,
-        capabilityIdSet,
-    } = options;
-    let recorded = false;
-    for (const target of snapshot.targets) {
-        if (!capabilityIdSet.has(target.id)) continue;
-        recordCapabilityObservation({
-            state,
-            latestSnapshot: [],
-            deviceId,
-            capabilityId: target.id,
-            value: target.value,
-            source,
-            observedAt,
-            snapshot,
-            countsTowardDeviceFreshness: true,
-        });
-        recorded = true;
-    }
-    return recorded;
+/* eslint-disable functional/immutable-data, no-param-reassign --
+   In-place update avoids another state or accumulator copy. */
+function markFreshData(snapshot: TransportDeviceSnapshot, observedAt: number): void {
+    snapshot.lastFreshDataMs = Math.max(snapshot.lastFreshDataMs ?? 0, observedAt);
+    snapshot.lastUpdated = snapshot.lastFreshDataMs;
 }
-
-function recordSnapshotScalarObservation(
-    state: DeviceTransportObservationState,
-    snapshot: TransportDeviceSnapshot,
-    params: {
-        deviceId: string;
-        capabilityId: 'measure_temperature' | 'evcharger_charging_state'
-            | (typeof EV_SOC_NATIVE_CAPABILITY_IDS)[number];
-        value: number | string | undefined;
-        source: CapabilityObservationSource;
-        observedAt: number;
-        capabilityIdSet: ReadonlySet<string>;
-        countsTowardDeviceFreshness: boolean;
-    },
-): boolean {
-    const {
-        deviceId,
-        capabilityId,
-        value,
-        source,
-        observedAt,
-        capabilityIdSet,
-        countsTowardDeviceFreshness,
-    } = params;
-    if (typeof value !== 'number' && typeof value !== 'string') return false;
-    if (!capabilityIdSet.has(capabilityId)) return false;
-    recordCapabilityObservation({
-        state,
-        latestSnapshot: [],
-        deviceId,
-        capabilityId,
-        value,
-        source,
-        observedAt,
-        snapshot,
-        countsTowardDeviceFreshness,
-    });
-    return true;
-}
-
+/* eslint-enable functional/immutable-data, no-param-reassign */
