@@ -9,6 +9,9 @@
 
 import type {
   EnergySignatureConfidence,
+  EnergySignatureFit,
+  WeatherAdvisorPrediction,
+  WeatherAdvisorYesterday,
   WeatherCoverageBin,
   WeatherAdvisorSettingsEcho,
   WeatherDeviceReading,
@@ -242,14 +245,14 @@ export const resolveTomorrowVerdict = (params: {
 // ── Detail view: summary card ──────────────────────────────────────────────
 
 /** Ready-state headline — the whole feature in one breath. */
-export const composeSummaryHeadline = (params: {
-  baseLoadKwhPerDay: number;
-  slopeKwhPerDegree: number;
-  balancePointC: number;
-}): string => (
-  `Your home uses about ${formatDailyKwh(params.baseLoadKwhPerDay)} on a warm day, `
-  + `and about ${Math.abs(params.slopeKwhPerDegree).toFixed(1)} kWh more for each degree below `
-  + `${formatApproxTempC(params.balancePointC)}.`
+export const composeSummaryHeadline = (
+  baseLoadKwhPerDay: number,
+  slopeKwhPerDegree: number,
+  balancePointC: number,
+): string => (
+  `Your home uses about ${formatDailyKwh(baseLoadKwhPerDay)} on a warm day, `
+  + `and about ${Math.abs(slopeKwhPerDegree).toFixed(1)} kWh more for each degree below `
+  + `${formatApproxTempC(balancePointC)}.`
 );
 
 /** S4 winter-only headline — anchored at 0 °C, no balance point claimed. */
@@ -276,17 +279,14 @@ export const composeBasedOnDays = (usableDays: number): string => (
  * (residual q10..q90) reads as "about what's typical"; outside it names the
  * signed difference. Today is never judged — it is incomplete.
  */
-export const composeYesterdayLine = (params: {
-  kwhTotal: number;
-  tempMeanC: number;
-  deviationKwh: number | null;
-  typicalLowDeviation: number;
-  typicalHighDeviation: number;
-}): string => {
-  const { kwhTotal, tempMeanC, deviationKwh, typicalLowDeviation, typicalHighDeviation } = params;
+export const composeYesterdayLine = (
+  yesterday: Pick<WeatherAdvisorYesterday, 'kwhTotal' | 'tempMeanC' | 'deviationKwh'>,
+  fit: Pick<EnergySignatureFit, 'residualQ10' | 'residualQ90'>,
+): string => {
+  const { kwhTotal, tempMeanC, deviationKwh } = yesterday;
   const prefix = `Yesterday: ${formatDailyKwh(kwhTotal)} — `;
   const temp = formatTempC(tempMeanC);
-  if (deviationKwh === null || (deviationKwh >= typicalLowDeviation && deviationKwh <= typicalHighDeviation)) {
+  if (deviationKwh === null || (deviationKwh >= fit.residualQ10 && deviationKwh <= fit.residualQ90)) {
     return `${prefix}about what’s typical for ${temp}.`;
   }
   const magnitude = formatDailyKwh(Math.abs(deviationKwh));
@@ -363,33 +363,26 @@ export const composeBalanceTooltip = (balancePointC: number): string => (
   `Below about ${formatTempC(balancePointC)}, heating pushes usage up.`
 );
 
-export const composeTomorrowDotTooltip = (params: {
-  tempMeanC: number;
-  lowKwh: number;
-  highKwh: number;
-}): string => (
-  `Tomorrow ≈ ${formatTempC(params.tempMeanC)} — expect ${formatKwhRange(params.lowKwh, params.highKwh)}.`
+export const composeTomorrowDotTooltip = (
+  prediction: Pick<WeatherAdvisorPrediction, 'tempMeanC' | 'lowKwh' | 'highKwh'>,
+): string => (
+  `Tomorrow ≈ ${formatTempC(prediction.tempMeanC)} — expect ${formatKwhRange(prediction.lowKwh, prediction.highKwh)}.`
 );
 
-export const composeDayDotTooltip = (params: {
-  dateKey: string;
-  tempMeanC: number;
-  kwhTotal: number;
-  partial: boolean;
-}): string => {
-  const base = `${formatTooltipDate(params.dateKey)} · ${formatTempC(params.tempMeanC)} · `
-    + `${formatDailyKwh(params.kwhTotal)}`;
-  return params.partial ? `${base} · partial day` : base;
+export const composeDayDotTooltip = (
+  dateKey: string,
+  tempMeanC: number,
+  kwhTotal: number,
+  partial: boolean,
+): string => {
+  const base = `${formatTooltipDate(dateKey)} · ${formatTempC(tempMeanC)} · `
+    + `${formatDailyKwh(kwhTotal)}`;
+  return partial ? `${base} · partial day` : base;
 };
 
-export const composeBinTooltip = (params: {
-  tempBinC: number;
-  kwhQ1: number;
-  kwhQ3: number;
-  count: number;
-}): string => (
-  `Around ${formatTempC(params.tempBinC)}: typically ${formatKwhRange(params.kwhQ1, params.kwhQ3)} `
-  + `(${formatDays(params.count)})`
+export const composeBinTooltip = (tempBinC: number, kwhQ1: number, kwhQ3: number, count: number): string => (
+  `Around ${formatTempC(tempBinC)}: typically ${formatKwhRange(kwhQ1, kwhQ3)} `
+  + `(${formatDays(count)})`
 );
 
 export const WEATHER_COVERAGE_LEGEND = 'Darker = more days measured.';

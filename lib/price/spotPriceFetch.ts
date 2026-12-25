@@ -9,12 +9,11 @@ export type SpotPriceEntry = {
   currency: string;
 };
 
-export const fetchSpotPricesForDate = async (params: {
-  date: Date;
-  priceArea: string;
-  errorLog?: (...args: unknown[]) => void;
-}): Promise<SpotPriceEntry[]> => {
-  const { date, priceArea, errorLog } = params;
+export const fetchSpotPricesForDate = async (
+  date: Date,
+  priceArea: string,
+  errorLog?: (...args: unknown[]) => void,
+): Promise<SpotPriceEntry[]> => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');

@@ -189,20 +189,20 @@ describe('resolveSmartTaskDefaultGoal', () => {
   const tempBounds = { unit: '°C' as const, min: 5, max: 95, step: 0.5 };
 
   it('seeds EV at the 80% common-case when current is below it', () => {
-    expect(resolveSmartTaskDefaultGoal({ kind: 'ev_soc', bounds: evBounds, currentValue: 42 })).toBe(80);
+    expect(resolveSmartTaskDefaultGoal('ev_soc', evBounds, 42)).toBe(80);
   });
 
   it('never seeds below the current reading', () => {
-    expect(resolveSmartTaskDefaultGoal({ kind: 'ev_soc', bounds: evBounds, currentValue: 90 })).toBe(90);
+    expect(resolveSmartTaskDefaultGoal('ev_soc', evBounds, 90)).toBe(90);
   });
 
   it('seeds temperature at the 60 °C common-case with no reading', () => {
-    expect(resolveSmartTaskDefaultGoal({ kind: 'temperature', bounds: tempBounds, currentValue: null })).toBe(60);
+    expect(resolveSmartTaskDefaultGoal('temperature', tempBounds, null)).toBe(60);
   });
 
   it('clamps the seed into the device bounds', () => {
     const lowMax = { unit: '°C' as const, min: 5, max: 40, step: 0.5 };
-    expect(resolveSmartTaskDefaultGoal({ kind: 'temperature', bounds: lowMax, currentValue: null })).toBe(40);
+    expect(resolveSmartTaskDefaultGoal('temperature', lowMax, null)).toBe(40);
   });
 });
 

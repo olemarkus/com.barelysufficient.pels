@@ -40,13 +40,9 @@ export class DailyBudgetStatePersistencePolicy {
     return stateJson === this.lastPersistedStateJson;
   }
 
-  recordPersisted(params: {
-    reason: DailyBudgetStatePersistReason;
-    stateJson: string;
-    nowMs: number;
-  }): void {
-    this.lastPersistedStateJson = params.stateJson;
-    this.lastPersistMs = params.nowMs;
+  recordPersisted(stateJson: string, nowMs: number): void {
+    this.lastPersistedStateJson = stateJson;
+    this.lastPersistMs = nowMs;
   }
 
   /**
@@ -123,7 +119,7 @@ export function persistDailyBudgetState(params: PersistDailyBudgetStateParams): 
   }
   const persistStart = Date.now();
   params.stateStore.write(params.state);
-  params.policy.recordPersisted({ reason: params.reason, stateJson, nowMs: params.nowMs });
+  params.policy.recordPersisted(stateJson, params.nowMs);
   incPerfCounter(`daily_budget_persist_reason.${params.reason}_total`);
   incPerfCounter('daily_budget_persist_total');
   addPerfDuration('daily_budget_persist_ms', Date.now() - persistStart);

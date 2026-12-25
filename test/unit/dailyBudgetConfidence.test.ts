@@ -52,7 +52,7 @@ function addDayUsage(params: {
   } = params;
   const dayStartUtcMs = getDateKeyStartMs(dateKey, TZ);
   const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, TZ);
-  const { bucketStartUtcMs } = buildLocalDayBuckets({ dayStartUtcMs, nextDayStartUtcMs, timeZone: TZ });
+  const { bucketStartUtcMs } = buildLocalDayBuckets(dayStartUtcMs, nextDayStartUtcMs, TZ);
 
   for (const [index, ts] of bucketStartUtcMs.entries()) {
     const key = new Date(ts).toISOString();
@@ -74,12 +74,17 @@ function buildDateKey(daysAgo: number, baseDate: Date = new Date('2025-03-15T12:
 const NOW_MS = new Date('2025-03-15T12:00:00Z').getTime();
 
 function computeConfidence(
-  params: Parameters<typeof computeBacktestedConfidence>[0],
+  { powerTracker, nowMs, timeZone, profileBlendConfidence, includeBootstrapDebug }: {
+    powerTracker: PowerTrackerState;
+    nowMs: number;
+    timeZone: string;
+    profileBlendConfidence: number;
+    includeBootstrapDebug?: boolean;
+  },
 ) {
-  return computeBacktestedConfidence({
-    includeBootstrapDebug: false,
-    ...params,
-  });
+  return computeBacktestedConfidence(
+    powerTracker, nowMs, timeZone, profileBlendConfidence, includeBootstrapDebug,
+  );
 }
 
 describe('computeBacktestedConfidence', () => {
@@ -247,9 +252,7 @@ describe('computeBacktestedConfidence', () => {
       const dateKey = buildDateKey(i);
       const dayStartUtcMs = getDateKeyStartMs(dateKey, TZ);
       const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, TZ);
-      const { bucketStartUtcMs } = buildLocalDayBuckets({
-        dayStartUtcMs, nextDayStartUtcMs, timeZone: TZ,
-      });
+      const { bucketStartUtcMs } = buildLocalDayBuckets(dayStartUtcMs, nextDayStartUtcMs, TZ);
 
       const activeHour = i % 2 === 0 ? 6 : 18;
       const activeKey = new Date(bucketStartUtcMs[activeHour]!).toISOString();
@@ -315,11 +318,7 @@ describe('computeBacktestedConfidence', () => {
       const dateKey = d.toISOString().slice(0, 10);
       const dayStart = getDateKeyStartMs(dateKey, TZ);
       const nextDay = getNextLocalDayStartUtcMs(dayStart, TZ);
-      const { bucketStartUtcMs } = buildLocalDayBuckets({
-        dayStartUtcMs: dayStart,
-        nextDayStartUtcMs: nextDay,
-        timeZone: TZ,
-      });
+      const { bucketStartUtcMs } = buildLocalDayBuckets(dayStart, nextDay, TZ);
       for (const ts of bucketStartUtcMs) {
         buckets[new Date(ts).toISOString()] = 1;
       }
@@ -381,9 +380,7 @@ describe('computeBacktestedConfidence', () => {
       const dateKey = buildDateKey(i);
       const dayStartUtcMs = getDateKeyStartMs(dateKey, TZ);
       const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, TZ);
-      const { bucketStartUtcMs } = buildLocalDayBuckets({
-        dayStartUtcMs, nextDayStartUtcMs, timeZone: TZ,
-      });
+      const { bucketStartUtcMs } = buildLocalDayBuckets(dayStartUtcMs, nextDayStartUtcMs, TZ);
 
       for (const [index, ts] of bucketStartUtcMs.entries()) {
         const key = new Date(ts).toISOString();
@@ -950,9 +947,7 @@ describe('computeBacktestedConfidence', () => {
       const dateKey = buildDateKey(i);
       const dayStartUtcMs = getDateKeyStartMs(dateKey, TZ);
       const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, TZ);
-      const { bucketStartUtcMs } = buildLocalDayBuckets({
-        dayStartUtcMs, nextDayStartUtcMs, timeZone: TZ,
-      });
+      const { bucketStartUtcMs } = buildLocalDayBuckets(dayStartUtcMs, nextDayStartUtcMs, TZ);
 
       for (const [index, ts] of bucketStartUtcMs.entries()) {
         const key = new Date(ts).toISOString();

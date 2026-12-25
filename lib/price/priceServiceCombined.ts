@@ -127,12 +127,7 @@ const buildEntry = (
   // Tier flags classify the IMPORT price, matching the live level classification
   // in `priceLevelUtils`: solar never changes a price level. `budgetPrice` is
   // carried separately for the planning consumers.
-  const flags = getPriceLevelFlags({
-    price: source.totalPrice,
-    avgPrice,
-    thresholds,
-    minDiff: minDiffOre,
-  });
+  const flags = getPriceLevelFlags(source.totalPrice, avgPrice, thresholds, minDiffOre);
   const base: CombinedPriceEntry = {
     startsAt: source.startsAt,
     total: source.totalPrice,
@@ -191,25 +186,15 @@ const groupEntriesByDateKey = (
 };
 /* eslint-enable functional/immutable-data */
 
-export const buildCombinedPricePayload = (params: {
-  combined: CombinedHourlyPrice[];
-  priceScheme: PriceScheme;
-  priceUnit: string;
-  thresholdPercent: number;
-  minDiffOre: number;
-  now: Date;
-  timeZone: string;
-}): CombinedPricesV2 => {
-  const {
-    combined,
-    priceScheme,
-    priceUnit,
-    thresholdPercent,
-    minDiffOre,
-    now,
-    timeZone,
-  } = params;
-
+export const buildCombinedPricePayload = (
+  combined: CombinedHourlyPrice[],
+  priceScheme: PriceScheme,
+  priceUnit: string,
+  thresholdPercent: number,
+  minDiffOre: number,
+  now: Date,
+  timeZone: string,
+): CombinedPricesV2 => {
   if (combined.length === 0) {
     return {
       version: COMBINED_PRICES_VERSION,

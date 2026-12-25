@@ -264,14 +264,13 @@ export const resolveTomorrowLine = (priceShapingActive: boolean): string => (
 // Chart subtitle for the progress / hourly-plan charts. Mirrors the
 // `resolveDecisionLine` taxonomy but with chart-specific phrasing that drops
 // the time anchor (the chart title already names the day).
-export const resolveChartSubtitle = (params: {
-  view: DailyBudgetHeroDayView;
-  mode: DailyBudgetHeroChartMode;
-  status: DailyBudgetHeroStatus;
-  priceReliable: boolean;
-  priceShapingEnabled: boolean;
-}): string => {
-  const { view, mode, status, priceReliable, priceShapingEnabled } = params;
+export const resolveChartSubtitle = (
+  view: DailyBudgetHeroDayView,
+  mode: DailyBudgetHeroChartMode,
+  status: DailyBudgetHeroStatus,
+  priceReliable: boolean,
+  priceShapingEnabled: boolean,
+): string => {
   if (mode === 'hourlyPlan') {
     if (priceReliable && priceShapingEnabled) return 'Budget follows cheaper hours.';
     if (priceShapingEnabled) return 'Cheaper-hour context needs price data.';

@@ -65,11 +65,11 @@ export const buildDayContext = (nowMs: number, timeZone: string, powerTracker: P
   const dateKey = getDateKeyInTimeZone(new Date(nowMs), timeZone);
   const dayStartUtcMs = getDateKeyStartMs(dateKey, timeZone);
   const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, timeZone);
-  const { bucketStartUtcMs, bucketStartLocalLabels } = buildLocalDayBuckets({
+  const { bucketStartUtcMs, bucketStartLocalLabels } = buildLocalDayBuckets(
     dayStartUtcMs,
     nextDayStartUtcMs,
     timeZone,
-  });
+  );
   const usage = new EnergyAccounting(powerTracker).window(bucketStartUtcMs);
   const {
     bucketKeys,

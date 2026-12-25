@@ -15,11 +15,11 @@ export const resolveUsageSplit = (params: {
   rawUncontrolled: unknown;
 }): UsageSplit => {
   const { totalKWh, rawControlled, rawUncontrolled } = params;
-  const { controlled, uncontrolled } = resolveAttributionSplit({
-    totalNet: totalKWh,
-    controlledGross: isFiniteNumber(rawControlled) ? rawControlled : undefined,
-    uncontrolledGross: isFiniteNumber(rawUncontrolled) ? rawUncontrolled : undefined,
-  });
+  const { controlled, uncontrolled } = resolveAttributionSplit(
+    totalKWh,
+    isFiniteNumber(rawControlled) ? rawControlled : undefined,
+    isFiniteNumber(rawUncontrolled) ? rawUncontrolled : undefined,
+  );
   return {
     controlledKWh: controlled ?? undefined,
     uncontrolledKWh: uncontrolled ?? undefined,

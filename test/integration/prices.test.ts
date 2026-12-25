@@ -1569,11 +1569,7 @@ describe('Price optimization', () => {
     const dayStartUtcMs = getDateKeyStartMs(dateKey, APP_TIME_ZONE);
     const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, APP_TIME_ZONE);
     return {
-      bucketStartUtcMs: buildLocalDayBuckets({
-        dayStartUtcMs,
-        nextDayStartUtcMs,
-        timeZone: APP_TIME_ZONE,
-      }).bucketStartUtcMs,
+      bucketStartUtcMs: buildLocalDayBuckets(dayStartUtcMs, nextDayStartUtcMs, APP_TIME_ZONE).bucketStartUtcMs,
       nextDayStartUtcMs,
     };
   };

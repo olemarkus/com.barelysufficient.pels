@@ -8,7 +8,7 @@ import {
 import { zeroHourProfile } from './hourProfile';
 import { OBSERVED_HOURLY_PEAK_WINDOW_DAYS } from './dailyBudgetConstants';
 import { buildObservedHourlyStatsFromWindow } from './dailyBudgetObservedStats';
-import { normalizeWeights, sumArray } from './dailyBudgetMath';
+import { DEFAULT_PROFILE, normalizeWeights, sumArray } from './dailyBudgetMath';
 import type { DailyBudgetProfile, DailyBudgetState } from './dailyBudgetTypes';
 import type { ObservedHourlyStats } from './observedHourlyStats';
 
@@ -32,12 +32,11 @@ export function buildBucketUsageSplit(params: {
   };
 }
 
-export function hasUnreliableOverlap(params: {
-  startUtcMs: number;
-  endUtcMs: number;
-  unreliablePeriods?: Array<{ start: number; end: number }>;
-}): boolean {
-  const { startUtcMs, endUtcMs, unreliablePeriods } = params;
+export function hasUnreliableOverlap(
+  unreliablePeriods: Array<{ start: number; end: number }> | undefined,
+  startUtcMs: number,
+  endUtcMs: number,
+): boolean {
   if (!Array.isArray(unreliablePeriods) || unreliablePeriods.length === 0) return false;
   return unreliablePeriods.some((period) => {
     const start = Math.max(startUtcMs, period.start);
@@ -84,18 +83,10 @@ const resolveLearningWindow = (
   powerTracker: PowerTrackerState,
 ): LearningWindow | null => {
   const previousNextDayStartUtcMs = getNextLocalDayStartUtcMs(previousDayStartUtcMs, timeZone);
-  if (hasUnreliableOverlap({
-    startUtcMs: previousDayStartUtcMs,
-    endUtcMs: previousNextDayStartUtcMs,
-    unreliablePeriods: powerTracker.unreliablePeriods,
-  })) {
+  if (hasUnreliableOverlap(powerTracker.unreliablePeriods, previousDayStartUtcMs, previousNextDayStartUtcMs)) {
     return null;
   }
-  const { bucketStartUtcMs } = buildLocalDayBuckets({
-    dayStartUtcMs: previousDayStartUtcMs,
-    nextDayStartUtcMs: previousNextDayStartUtcMs,
-    timeZone,
-  });
+  const { bucketStartUtcMs } = buildLocalDayBuckets(previousDayStartUtcMs, previousNextDayStartUtcMs, timeZone);
   return {
     bucketStartUtcMs,
     windowEndUtcMs: previousNextDayStartUtcMs,
@@ -161,7 +152,6 @@ const resolveProfileSplitSampleCount = (state: DailyBudgetState): number => Math
 
 const buildNextLearningState = (
   state: DailyBudgetState,
-  defaultProfile: number[],
   totals: LearningTotals,
   dayWeights: DayWeights,
   observedStats: ObservedHourlyStats,
@@ -173,19 +163,19 @@ const buildNextLearningState = (
     ? previousSplitSampleCount + 1
     : previousSplitSampleCount;
   const controlledShare = totals.totalControlledKWh / totals.totalKWh;
-  const nextControlledShare = buildNextShare({
-    previousShare: typeof state.profileControlledShare === 'number' ? state.profileControlledShare : 0,
-    previousCount: previousSampleCount,
-    dayShare: controlledShare,
-    nextCount: nextSampleCount,
-  });
+  const nextControlledShare = buildNextShare(
+    typeof state.profileControlledShare === 'number' ? state.profileControlledShare : 0,
+    previousSampleCount,
+    controlledShare,
+    nextSampleCount,
+  );
   const nextUncontrolled = buildNextProfile(
-    state.profileUncontrolled ?? buildProfileFallback(defaultProfile),
+    state.profileUncontrolled ?? buildProfileFallback(),
     previousSampleCount,
     dayWeights.dayUncontrolledWeights,
   );
   const nextControlled = buildNextProfile(
-    state.profileControlled ?? buildProfileFallback(defaultProfile),
+    state.profileControlled ?? buildProfileFallback(),
     previousSplitSampleCount,
     dayWeights.dayControlledWeights,
   );
@@ -201,25 +191,14 @@ const buildNextLearningState = (
 };
 
 
-export function finalizePreviousDayLearning(params: {
-  state: DailyBudgetState;
-  timeZone: string;
-  powerTracker: PowerTrackerState;
-  previousDateKey: string;
-  previousDayStartUtcMs: number | null;
-  defaultProfile: number[];
-  nowMs?: number;
-}): { nextState: DailyBudgetState; shouldMarkDirty: boolean; logEvent?: Record<string, unknown> } {
-  const {
-    state,
-    timeZone,
-    powerTracker,
-    previousDateKey,
-    previousDayStartUtcMs,
-    defaultProfile,
-    nowMs,
-  } = params;
-  if (previousDayStartUtcMs === null) {
+export function finalizePreviousDayLearning(
+  state: DailyBudgetState,
+  powerTracker: PowerTrackerState,
+  timeZone: string,
+  nowMs?: number,
+): { nextState: DailyBudgetState; shouldMarkDirty: boolean; logEvent?: Record<string, unknown> } {
+  const { dateKey: previousDateKey, dayStartUtcMs: previousDayStartUtcMs } = state;
+  if (!previousDateKey || typeof previousDayStartUtcMs !== 'number') {
     return { nextState: state, shouldMarkDirty: false };
   }
   const learningWindow = resolveLearningWindow(previousDayStartUtcMs, timeZone, powerTracker);
@@ -233,13 +212,13 @@ export function finalizePreviousDayLearning(params: {
   const dayWeights = buildDayWeights(buildHourlyTotals(totals, timeZone), totals);
   const observedWindowEndMs = resolveObservedWindowEndMs(nowMs, learningWindow.windowEndUtcMs);
   const observedWindowStartMs = observedWindowEndMs - OBSERVED_HOURLY_PEAK_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-  const { stats: observedStats, windowBucketCount } = buildObservedHourlyStatsFromWindow({
+  const { stats: observedStats, windowBucketCount } = buildObservedHourlyStatsFromWindow(
     powerTracker,
     timeZone,
-    windowStartUtcMs: observedWindowStartMs,
-    windowEndUtcMs: observedWindowEndMs,
-  });
-  const nextState = buildNextLearningState(state, defaultProfile, totals, dayWeights, observedStats);
+    observedWindowStartMs,
+    observedWindowEndMs,
+  );
+  const nextState = buildNextLearningState(state, totals, dayWeights, observedStats);
 
   const usageKindLabel = totals.bucketUsage.usedControlledData ? 'split' : 'total';
   return {
@@ -262,9 +241,9 @@ function resolveObservedWindowEndMs(nowMs: number | undefined, fallbackEndMs: nu
 }
 
 
-function buildProfileFallback(defaultProfile: number[]): DailyBudgetProfile {
+function buildProfileFallback(): DailyBudgetProfile {
   return {
-    weights: [...defaultProfile],
+    weights: [...DEFAULT_PROFILE],
     sampleCount: 0,
   };
 }
@@ -292,13 +271,7 @@ function buildNextProfile(
   };
 }
 
-function buildNextShare(params: {
-  previousShare: number;
-  previousCount: number;
-  dayShare: number;
-  nextCount: number;
-}): number {
-  const { previousShare, previousCount, dayShare, nextCount } = params;
+function buildNextShare(previousShare: number, previousCount: number, dayShare: number, nextCount: number): number {
   if (nextCount <= 0) return Math.max(0, Math.min(1, dayShare));
   const weighted = (previousShare * previousCount + dayShare) / nextCount;
   return Math.max(0, Math.min(1, weighted));

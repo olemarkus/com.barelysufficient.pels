@@ -327,17 +327,17 @@ export const formatSmartTaskTrajectoryStatelineShort = (params: {
 // total is non-finite. Zero / negative planned cost still renders (Norwegian
 // Nordpool spot prices go negative during oversupply — "you got paid to
 // charge" is a real outcome the owner should see).
-export const formatDeadlineCostMetaLine = (params: {
-  plannedTotalCost: number;
-  deliveredCost: number | null;
-  costUnit: string;
-}): string | null => {
-  const unit = params.costUnit.trim();
+export const formatDeadlineCostMetaLine = (
+  plannedTotalCost: number,
+  deliveredCost: number | null,
+  costUnit: string,
+): string | null => {
+  const unit = costUnit.trim();
   if (unit.length === 0) return null;
-  if (!Number.isFinite(params.plannedTotalCost)) return null;
-  const plannedLabel = `${params.plannedTotalCost.toFixed(2)} ${unit}`;
-  if (params.deliveredCost !== null && Number.isFinite(params.deliveredCost)) {
-    const deliveredLabel = `${params.deliveredCost.toFixed(2)} ${unit}`;
+  if (!Number.isFinite(plannedTotalCost)) return null;
+  const plannedLabel = `${plannedTotalCost.toFixed(2)} ${unit}`;
+  if (deliveredCost !== null && Number.isFinite(deliveredCost)) {
+    const deliveredLabel = `${deliveredCost.toFixed(2)} ${unit}`;
     return `Cost ${APPROX_GLYPH} ${deliveredLabel} so far · ${plannedLabel} planned`;
   }
   return `Cost ${APPROX_GLYPH} ${plannedLabel}`;

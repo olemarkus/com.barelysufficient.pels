@@ -88,6 +88,9 @@ export type DailyBudgetStatePersistReason =
 export type DailyBudgetUpdateStateOptions = {
   nowMs?: number;
   forcePlanRebuild?: boolean;
+  refreshObservedStats?: boolean;
+  emitStructuredEvent?: boolean;
+  recomputeFrozenPlan?: boolean;
   persistReason?: DailyBudgetStatePersistReason;
 };
 

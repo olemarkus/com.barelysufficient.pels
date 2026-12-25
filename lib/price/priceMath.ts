@@ -65,13 +65,12 @@ export const calculateThresholds = (avgPrice: number, thresholdPercent: number):
   return { low: Math.min(lower, upper), high: Math.max(lower, upper) };
 };
 
-export const getPriceLevelFlags = (params: {
-  price: number;
-  avgPrice: number;
-  thresholds: PriceThresholds;
-  minDiff: number;
-}): { isCheap: boolean; isExpensive: boolean } => {
-  const { price, avgPrice, thresholds, minDiff } = params;
+export const getPriceLevelFlags = (
+  price: number,
+  avgPrice: number,
+  thresholds: PriceThresholds,
+  minDiff: number,
+): { isCheap: boolean; isExpensive: boolean } => {
   const safePrice = toNumber(price, 0);
   const safeAvg = toNumber(avgPrice, 0);
   const safeMinDiff = toNumber(minDiff, 0);

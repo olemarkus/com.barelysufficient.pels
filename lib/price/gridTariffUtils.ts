@@ -58,19 +58,14 @@ export const shouldUseGridTariffCache = (
   return true;
 };
 
-export const buildGridTariffUrl = (params: {
-  date: string;
-  tariffGroup: string;
-  countyCode: string;
-  organizationNumber: string;
-}): string => {
+export const buildGridTariffUrl = (settings: GridTariffSettings, date: string): string => {
   const baseUrl = 'https://nettleietariffer.dataplattform.nve.no/v1/'
     + 'NettleiePerOmradePrTimeHusholdningFritidEffekttariffer';
   const search = new URLSearchParams({
-    ValgtDato: params.date,
-    Tariffgruppe: params.tariffGroup,
-    FylkeNr: params.countyCode,
-    OrganisasjonsNr: params.organizationNumber,
+    ValgtDato: date,
+    Tariffgruppe: settings.tariffGroup,
+    FylkeNr: settings.countyCode,
+    OrganisasjonsNr: settings.organizationNumber,
   });
   return `${baseUrl}?${search.toString()}`;
 };
@@ -147,19 +142,13 @@ export const normalizeGridTariffData = (
   })))
 );
 
-export const fetchAndNormalizeGridTariff = async (params: {
-  date: string;
-  settings: GridTariffSettings;
-  structuredInfo: StructuredDebugEmitter;
-  errorLog?: (...args: unknown[]) => void;
-}): Promise<Array<Record<string, unknown>> | null> => {
-  const { date, settings, structuredInfo, errorLog } = params;
-  const url = buildGridTariffUrl({
-    date,
-    countyCode: settings.countyCode,
-    organizationNumber: settings.organizationNumber,
-    tariffGroup: settings.tariffGroup,
-  });
+export const fetchAndNormalizeGridTariff = async (
+  settings: GridTariffSettings,
+  date: string,
+  structuredInfo: StructuredDebugEmitter,
+  errorLog?: (...args: unknown[]) => void,
+): Promise<Array<Record<string, unknown>> | null> => {
+  const url = buildGridTariffUrl(settings, date);
   structuredInfo({
     event: 'grid_tariff_fetch_started',
     date,

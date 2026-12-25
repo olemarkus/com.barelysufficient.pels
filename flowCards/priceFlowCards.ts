@@ -135,14 +135,14 @@ function evaluateLowestPriceFlowCard(
   const triggeredAt = typeof triggeredAtRaw === 'string' ? new Date(triggeredAtRaw) : null;
   const now = triggeredAt && Number.isFinite(triggeredAt.getTime()) ? triggeredAt : deps.getNow();
 
-  const result = evaluateLowestPriceCard({
+  const result = evaluateLowestPriceCard(
     cardId,
     args,
-    combinedPrices: deps.getCombinedHourlyPrices(),
-    timeZone: deps.getTimeZone(),
+    deps.getCombinedHourlyPrices(),
+    deps.getTimeZone(),
     now,
     currentPriceOverride,
-  });
+  );
 
   emitFlowDebug({
     event: 'price_lowest_card_evaluated',

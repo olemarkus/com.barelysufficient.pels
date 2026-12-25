@@ -28,11 +28,11 @@ export type DailyBudgetPreview = {
 /** The context of a local day that has not started: no usage, no current bucket. */
 export const buildPreviewDayContext = (dayStartUtcMs: number, timeZone: string): DayContext => {
   const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, timeZone);
-  const { bucketStartUtcMs, bucketStartLocalLabels } = buildLocalDayBuckets({
+  const { bucketStartUtcMs, bucketStartLocalLabels } = buildLocalDayBuckets(
     dayStartUtcMs,
     nextDayStartUtcMs,
     timeZone,
-  });
+  );
   const bucketUsage = bucketStartUtcMs.map(() => 0);
   return {
     nowMs: dayStartUtcMs,

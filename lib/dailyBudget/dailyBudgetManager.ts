@@ -1,6 +1,6 @@
 import { ceilingForBucket, readDayCapacity, type DailyCapacityCeiling } from './dailyBudgetCapacity';
 import type { PowerTrackerState } from '../power/tracker';
-import { buildDefaultProfile, buildPlan } from './dailyBudgetMath';
+import { buildPlan, DEFAULT_PROFILE } from './dailyBudgetMath';
 import { buildSnapshotAndLogDebug } from './dailyBudgetManagerSnapshot';
 import {
   describePlanningCeiling,
@@ -56,7 +56,6 @@ import { resolveDailyBudgetPersistReason } from './dailyBudgetStatePersistence';
 import { resolveStoredPlanBreakdown, type StoredPlanBreakdown } from './dailyBudgetStoredPlanBreakdown';
 import { buildHouseLoadForecastKWh } from './dailyBudgetPlanCaps';
 
-const DEFAULT_PROFILE = buildDefaultProfile();
 
 export class DailyBudgetManager {
   private state: DailyBudgetState = {};
@@ -185,19 +184,7 @@ export class DailyBudgetManager {
     ).deviationKWh;
     this.maybeFreezeFromDeviation(enabled, budgetControlDeviationKWh);
     this.maybeUnfreezeFromDeviation(context, enabled, budgetControlDeviationKWh);
-    const snapshot = buildSnapshotAndLogDebug({
-      deps: this.deps,
-      state: this.state,
-      settings,
-      enabled,
-      plan,
-      budget,
-      context,
-      defaultProfile: DEFAULT_PROFILE,
-      confidenceDebug: cr.debug,
-      planningCeiling,
-      priceOptimizationEnabled,
-    });
+    const snapshot = buildSnapshotAndLogDebug(this.deps, this.state, params, context, plan, budget, cr.debug);
     this.snapshot = snapshot;
     this.recordRuntimeState(context);
     return { snapshot, persistReason: this.consumePersistReason() };
@@ -238,15 +225,7 @@ export class DailyBudgetManager {
    */
   private handleRollover(context: DayContext, powerTracker: PowerTrackerState): void {
     if (!this.state.dateKey || this.state.dateKey === context.dateKey) return;
-    const result = finalizePreviousDayLearning({
-      state: this.state,
-      timeZone: context.timeZone,
-      powerTracker,
-      previousDateKey: this.state.dateKey,
-      previousDayStartUtcMs: this.state.dayStartUtcMs ?? null,
-      defaultProfile: DEFAULT_PROFILE,
-      nowMs: context.nowMs,
-    });
+    const result = finalizePreviousDayLearning(this.state, powerTracker, context.timeZone, context.nowMs);
     if (result.logEvent) this.deps.debugStructured(result.logEvent);
     if (result.shouldMarkDirty) this.markDirty('rollover');
     this.state = result.nextState;
@@ -300,22 +279,12 @@ export class DailyBudgetManager {
     const priceSignature = computeAdjacentDaysSeedSignature(context.dateKey, params.combinedPrices ?? null);
     const ceilingMoved = hasPlanningCeilingMoved(this.lastPlanCeilingMark, this.planningCeilingMark);
     const refreshFrozenCapacity = this.shouldRefreshFrozenCapacity(context, params, planState, ceilingMoved);
-    const shouldRebuildPlan = shouldRebuildDailyBudgetPlan({
-      context,
-      enabled,
-      planStateMismatch: planState.planStateMismatch,
-      forcePlanRebuild: params.forcePlanRebuild,
-      recomputeFrozenPlan: params.recomputeFrozenPlan,
-      frozen: Boolean(this.state.frozen),
-      lastPlanBucketStartUtcMs: this.state.lastPlanBucketStartUtcMs,
-      lastUsedNowKWh: this.state.lastUsedNowKWh,
-      lastPlanRebuildMs: this.lastPlanRebuildMs,
-      pricesChanged: this.lastPlanPriceSignature !== null && priceSignature !== this.lastPlanPriceSignature,
-      planningCeilingChanged: ceilingMoved,
-      refreshFrozenCapacity,
-    });
+    const pricesChanged = this.lastPlanPriceSignature !== null && priceSignature !== this.lastPlanPriceSignature;
+    const planInputsMoved = planState.planStateMismatch || pricesChanged || ceilingMoved;
 
-    if (enabled && shouldRebuildPlan) {
+    if (enabled && shouldRebuildDailyBudgetPlan(
+      context, params, this.state, this.lastPlanRebuildMs, planInputsMoved, refreshFrozenCapacity,
+    )) {
       const rebuilt = this.rebuildPlan(
         context, settings, planState.existingPlan, priceData, params.planningCeiling, refreshFrozenCapacity,
       );
@@ -431,7 +400,7 @@ export class DailyBudgetManager {
   private maybeUpdateObservedStats(
     powerTracker: PowerTrackerState, timeZone: string, nowMs: number, forceRefresh: boolean,
   ): void {
-    const result = ensureObservedHourlyStats({ state: this.state, powerTracker, timeZone, nowMs }, forceRefresh);
+    const result = ensureObservedHourlyStats(this.state, powerTracker, timeZone, nowMs, forceRefresh);
     if (result.changed) {
       this.state = result.nextState;
       this.learnedModelRevision += 1;
@@ -491,21 +460,20 @@ export class DailyBudgetManager {
     // live plan uses. The legacy `profile` field is absent on current installs
     // and only catches up on export on older ones, so its count reads 0 or stale.
     const profile = getEffectiveProfileData(this.state, settings, DEFAULT_PROFILE);
+    const planningCeiling = inputs.planningCeilingAt
+      ? readDayCapacity(buildPreviewDayContext(dayStartUtcMs, timeZone), inputs.planningCeilingAt)
+      : inputs.planningCeiling;
     const closed = this.state.closedDayBudget;
     const dateKey = getDateKeyInTimeZone(new Date(dayStartUtcMs), timeZone);
-    return buildDailyBudgetHistory({
+    return buildDailyBudgetHistory(
       dayStartUtcMs,
       timeZone,
       powerTracker,
-      closedDayBudgetKWh: closed?.dateKey === dateKey ? closed.dailyBudgetKWh : null,
-      combinedPrices: inputs.combinedPrices,
-      priceShapingEnabled: settings.priceShapingEnabled,
-      profileSampleCount: profile.sampleCount,
-      profileBreakdown: profile.breakdown,
-      planningCeiling: inputs.planningCeilingAt
-        ? readDayCapacity(buildPreviewDayContext(dayStartUtcMs, timeZone), inputs.planningCeilingAt)
-        : inputs.planningCeiling,
-    });
+      closed?.dateKey === dateKey ? closed.dailyBudgetKWh : null,
+      settings.priceShapingEnabled,
+      profile,
+      { ...inputs, planningCeiling },
+    );
   }
 
   buildPreview(
@@ -540,23 +508,16 @@ export class DailyBudgetManager {
    */
   logNextDayPlan(preview: DailyBudgetPreview, settings: DailyBudgetSettings, inputs: DailyBudgetPlanInputs): void {
     if (!isDailyBudgetEnabled(settings) || !this.deps.isDebugTopicEnabled('daily_budget')) return;
-    logDailyBudgetPlanDebug({
-      debugStructured: this.deps.debugStructured,
-      snapshot: preview.snapshot,
-      priceData: preview.priceData,
-      priceOptimizationEnabled: inputs.priceOptimizationEnabled,
-      planningCeiling: inputs.planningCeilingAt
-        ? readDayCapacity(
-          buildPreviewDayContext(Date.parse(preview.snapshot.dayStartUtc), preview.snapshot.timeZone),
-          inputs.planningCeilingAt,
-        )
-        : inputs.planningCeiling,
-      settings,
-      state: this.state,
-      defaultProfile: DEFAULT_PROFILE,
-      variant: 'next_day',
-      bounds: preview.bounds,
-    });
+    const planningCeiling = inputs.planningCeilingAt
+      ? readDayCapacity(
+        buildPreviewDayContext(Date.parse(preview.snapshot.dayStartUtc), preview.snapshot.timeZone),
+        inputs.planningCeilingAt,
+      )
+      : inputs.planningCeiling;
+    logDailyBudgetPlanDebug(
+      this.deps.debugStructured, this.state, settings, { ...inputs, planningCeiling },
+      preview, preview.snapshot, 'next_day',
+    );
   }
 
   private markDirty(reason: DailyBudgetStatePersistReason): void { this.persistReasons.add(reason); }

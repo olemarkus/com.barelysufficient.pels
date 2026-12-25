@@ -22,7 +22,7 @@ const HOUR_MS = 60 * 60 * 1000;
 const bucketsForLocalDay = (dateKey: string): number[] => {
   const dayStartUtcMs = getDateKeyStartMs(dateKey, OSLO);
   const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, OSLO);
-  return buildLocalDayBuckets({ dayStartUtcMs, nextDayStartUtcMs, timeZone: OSLO }).bucketStartUtcMs;
+  return buildLocalDayBuckets(dayStartUtcMs, nextDayStartUtcMs, OSLO).bucketStartUtcMs;
 };
 
 describe('buildPriceSeriesPair — DST-sized local days (Europe/Oslo app zone)', () => {

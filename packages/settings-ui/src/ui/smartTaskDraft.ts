@@ -58,11 +58,7 @@ export const toSmartTaskPreviewView = (
   deadlineAtMs: response.deadlineAtMs,
   whenLine,
   costLine: response.estimate.costEstimate !== null && response.estimate.costUnit
-    ? formatDeadlineCostMetaLine({
-      plannedTotalCost: response.estimate.costEstimate,
-      deliveredCost: null,
-      costUnit: response.estimate.costUnit,
-    })
+    ? formatDeadlineCostMetaLine(response.estimate.costEstimate, null, response.estimate.costUnit)
     : null,
   verdictLine: resolveSmartTaskPreviewStatusCopy(response.estimate),
   verdictTone: resolveSmartTaskPreviewTone(response.estimate.status),

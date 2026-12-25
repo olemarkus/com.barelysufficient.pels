@@ -21,12 +21,12 @@ type SuggestionSeries = {
 };
 
 /** The classifier's answer for one price at a band, over the series average. */
-const flagsAt = (series: SuggestionSeries, price: number, band: PriceLevelBand) => getPriceLevelFlags({
+const flagsAt = (series: SuggestionSeries, price: number, band: PriceLevelBand) => getPriceLevelFlags(
   price,
-  avgPrice: series.average,
-  thresholds: calculateThresholds(series.average, band.thresholdPercent),
-  minDiff: band.minDiff,
-});
+  series.average,
+  calculateThresholds(series.average, band.thresholdPercent),
+  band.minDiff,
+);
 
 const countsAsCheap = (series: SuggestionSeries, band: PriceLevelBand): boolean => (
   flagsAt(series, series.cheapUpTo, band).isCheap

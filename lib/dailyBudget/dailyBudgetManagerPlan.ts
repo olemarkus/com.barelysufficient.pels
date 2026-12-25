@@ -1,10 +1,13 @@
 import type { DailyCapacityCeiling } from './dailyBudgetCapacity';
 import { computePlanDeviation, type DayContext } from './dailyBudgetState';
-import type { ExistingPlanState } from './dailyBudgetManagerTypes';
-import { getProfileBlendConfidence } from './dailyBudgetMath';
-import type { UncontrolledReservePlanDiagnostics } from './dailyBudgetPlanCaps';
+import type {
+  DailyBudgetPlanInputs,
+  DailyBudgetUpdateParams,
+  ExistingPlanState,
+  PlanResult,
+} from './dailyBudgetManagerTypes';
+import { DEFAULT_PROFILE, getProfileBlendConfidence } from './dailyBudgetMath';
 import type { PlanBounds } from './dailyBudgetPlanCore';
-import type { PriceData } from './dailyBudgetPrices';
 import type { StructuredDebugEmitter } from '../logging/logger';
 import {
   OBSERVED_HOURLY_MAX_QUANTILE,
@@ -82,88 +85,43 @@ export const hasPlanningCeilingMoved = (lastPlanMark: string | null, mark: strin
   lastPlanMark !== null && mark !== lastPlanMark
 );
 
-export function shouldRebuildDailyBudgetPlan(params: {
-  context: DayContext;
-  enabled: boolean;
-  planStateMismatch: boolean;
-  forcePlanRebuild?: boolean;
-  recomputeFrozenPlan?: boolean;
-  frozen: boolean;
-  lastPlanBucketStartUtcMs?: number | null;
-  lastUsedNowKWh?: number;
-  lastPlanRebuildMs: number;
-  /** The prices the plan is shaped on differ from those of the last build. */
-  pricesChanged?: boolean;
-  /** The planning ceiling that caps the hours differs from the last build's. */
-  planningCeilingChanged: boolean;
+export function shouldRebuildDailyBudgetPlan(
+  context: DayContext,
+  params: Pick<DailyBudgetUpdateParams, 'forcePlanRebuild' | 'recomputeFrozenPlan'>,
+  state: DailyBudgetState,
+  lastPlanRebuildMs: number,
+  /** The stored plan no longer fits the day, or the prices or the planning ceiling it was built on moved. */
+  planInputsMoved: boolean,
   /** A dated tariff changes the physically available future allocation, even while frozen. */
-  refreshFrozenCapacity?: boolean;
-}): boolean {
-  const {
-    context,
-    enabled,
-    planStateMismatch,
-    forcePlanRebuild,
-    recomputeFrozenPlan,
-    frozen,
-    lastPlanBucketStartUtcMs,
-    lastUsedNowKWh,
-    lastPlanRebuildMs,
-    pricesChanged,
-    planningCeilingChanged,
-    refreshFrozenCapacity,
-  } = params;
-  if (!enabled) return false;
-  if (frozen && !recomputeFrozenPlan && !refreshFrozenCapacity) return false;
+  refreshFrozenCapacity: boolean,
+): boolean {
+  if (state.frozen && !params.recomputeFrozenPlan && !refreshFrozenCapacity) return false;
   const currentBucketStartUtcMs = context.bucketStartUtcMs[context.currentBucketIndex];
-  const usageDeltaKWh = typeof lastUsedNowKWh === 'number'
-    ? Math.abs(context.budgetControlUsedNowKWh - lastUsedNowKWh)
+  const usageDeltaKWh = typeof state.lastUsedNowKWh === 'number'
+    ? Math.abs(context.budgetControlUsedNowKWh - state.lastUsedNowKWh)
     : 0;
   const usageChanged = usageDeltaKWh >= PLAN_REBUILD_USAGE_DELTA_KWH
     && context.nowMs - lastPlanRebuildMs >= PLAN_REBUILD_USAGE_MIN_INTERVAL_MS;
   return (
-    planStateMismatch
-    || Boolean(forcePlanRebuild)
-    || Boolean(pricesChanged)
-    || planningCeilingChanged
-    || Boolean(refreshFrozenCapacity)
+    planInputsMoved
+    || Boolean(params.forcePlanRebuild)
+    || refreshFrozenCapacity
     || usageChanged
-    || lastPlanBucketStartUtcMs !== currentBucketStartUtcMs
+    || state.lastPlanBucketStartUtcMs !== currentBucketStartUtcMs
     || context.nowMs - lastPlanRebuildMs >= PLAN_REBUILD_INTERVAL_MS
   );
 }
 
-export function logDailyBudgetPlanDebug(params: {
-  debugStructured: StructuredDebugEmitter;
-  snapshot: DailyBudgetDayPayload;
-  priceData: PriceData;
-  priceOptimizationEnabled: boolean;
-  planningCeiling: DailyCapacityCeiling;
-  settings: DailyBudgetSettings;
-  state: DailyBudgetState;
-  defaultProfile: number[];
-  variant?: 'current' | 'next_day';
-  bounds: PlanBounds;
-  uncontrolledReserveDiagnostics?: UncontrolledReservePlanDiagnostics;
-}): void {
-  const {
-    debugStructured,
-    snapshot,
-    priceData,
-    priceOptimizationEnabled,
-    planningCeiling,
-    settings,
-    state,
-    defaultProfile,
-    variant,
-    bounds,
-    uncontrolledReserveDiagnostics,
-  } = params;
-  const { combinedWeights, learnedWeights, profileMeta } = getProfileDebugSummary(
-    state,
-    settings,
-    defaultProfile,
-  );
+export function logDailyBudgetPlanDebug(
+  debugStructured: StructuredDebugEmitter,
+  state: DailyBudgetState,
+  settings: DailyBudgetSettings,
+  inputs: Pick<DailyBudgetPlanInputs, 'priceOptimizationEnabled' | 'planningCeiling'>,
+  plan: Pick<PlanResult, 'priceData' | 'uncontrolledReserveDiagnostics'> & { bounds: PlanBounds },
+  snapshot: DailyBudgetDayPayload,
+  variant: 'current' | 'next_day',
+): void {
+  const { combinedWeights, learnedWeights, profileMeta } = getProfileDebugSummary(state, settings, DEFAULT_PROFILE);
   debugStructured({
     event: 'daily_budget_profile_samples',
     sampleCount: profileMeta.sampleCount,
@@ -179,12 +137,12 @@ export function logDailyBudgetPlanDebug(params: {
         controlledUsageWeight: settings.controlledUsageWeight,
         priceShapingFlexShare: settings.priceShapingFlexShare,
       },
-      priceOptimizationEnabled,
-      planningCeiling,
+      priceOptimizationEnabled: inputs.priceOptimizationEnabled,
+      planningCeiling: inputs.planningCeiling,
       profileSampleCount: profileMeta.sampleCount,
       profileSplitSampleCount: profileMeta.splitSampleCount,
       profileBlendConfidence: getProfileBlendConfidence(profileMeta.sampleCount),
-      profileDefaultWeights: summarizeNumericArray(defaultProfile),
+      profileDefaultWeights: summarizeNumericArray(DEFAULT_PROFILE),
       profileLearnedWeights: summarizeNumericArray(learnedWeights),
       profileEffectiveWeights: summarizeNumericArray(combinedWeights),
       profileWeightsUncontrolled: summarizeNumericArray(state.profileUncontrolled?.weights),
@@ -198,13 +156,13 @@ export function logDailyBudgetPlanDebug(params: {
       uncontrolledReserveBaseQuantile: UNCONTROLLED_RESERVE_BASE_QUANTILE,
       uncontrolledReserveMaxQuantile: UNCONTROLLED_RESERVE_MAX_QUANTILE,
       ...buildObservedStatsDebugMeta(state),
-      uncontrolledReserveDiagnostics: uncontrolledReserveDiagnostics ?? null,
-      priceSpreadFactor: priceData.priceSpreadFactor,
-      effectivePriceShapingFlexShare: priceData.effectivePriceShapingFlexShare,
-      planDebug: bounds,
+      uncontrolledReserveDiagnostics: plan.uncontrolledReserveDiagnostics ?? null,
+      priceSpreadFactor: plan.priceData.priceSpreadFactor,
+      effectivePriceShapingFlexShare: plan.priceData.effectivePriceShapingFlexShare,
+      planDebug: plan.bounds,
     },
     event: 'daily_budget_plan_debug',
-    variant: variant ?? 'current',
+    variant,
   });
 }
 

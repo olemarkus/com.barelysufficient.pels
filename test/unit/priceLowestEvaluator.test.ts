@@ -36,13 +36,13 @@ describe('priceLowestFlowEvaluator', () => {
     values[5] = 10;
     values[10] = 10;
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_today',
-      args: { number: 1 },
-      combinedPrices: buildUtcDay('2026-03-03', values),
+    const result = evaluateLowestPriceCard(
+      'price_lowest_today',
+      { number: 1 },
+      buildUtcDay('2026-03-03', values),
       timeZone,
-      now: new Date('2026-03-03T10:15:00.000Z'),
-    });
+      new Date('2026-03-03T10:15:00.000Z'),
+    );
 
     expect(result.matches).toBe(true);
     expect(result.reason).toBe('ok');
@@ -54,13 +54,13 @@ describe('priceLowestFlowEvaluator', () => {
     values[5] = 12;
     values[6] = 30;
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_before',
-      args: { period: 3, number: 1, time: 7 },
-      combinedPrices: buildUtcDay('2026-03-03', values),
+    const result = evaluateLowestPriceCard(
+      'price_lowest_before',
+      { period: 3, number: 1, time: 7 },
+      buildUtcDay('2026-03-03', values),
       timeZone,
-      now: new Date('2026-03-03T05:05:00.000Z'),
-    });
+      new Date('2026-03-03T05:05:00.000Z'),
+    );
 
     expect(result.matches).toBe(true);
     expect(result.reason).toBe('ok');
@@ -72,13 +72,13 @@ describe('priceLowestFlowEvaluator', () => {
     values[5] = 12;
     values[6] = 30;
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_before',
-      args: { period: 3, number: 1, time: 7 },
-      combinedPrices: buildUtcDay('2026-03-03', values),
+    const result = evaluateLowestPriceCard(
+      'price_lowest_before',
+      { period: 3, number: 1, time: 7 },
+      buildUtcDay('2026-03-03', values),
       timeZone,
-      now: new Date('2026-03-03T08:10:00.000Z'),
-    });
+      new Date('2026-03-03T08:10:00.000Z'),
+    );
 
     expect(result.matches).toBe(false);
     expect(result.reason).toBe('outside_window');
@@ -91,16 +91,16 @@ describe('priceLowestFlowEvaluator', () => {
     tomorrowValues[0] = 30;
     tomorrowValues[1] = 20;
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_before',
-      args: { period: 3, number: 1, time: 2 },
-      combinedPrices: [
+    const result = evaluateLowestPriceCard(
+      'price_lowest_before',
+      { period: 3, number: 1, time: 2 },
+      [
         ...buildUtcDay('2026-03-03', todayValues),
         ...buildUtcDay('2026-03-04', tomorrowValues),
       ],
       timeZone,
-      now: new Date('2026-03-03T23:20:00.000Z'),
-    });
+      new Date('2026-03-03T23:20:00.000Z'),
+    );
 
     expect(result.matches).toBe(true);
     expect(result.reason).toBe('ok');
@@ -117,13 +117,13 @@ describe('priceLowestFlowEvaluator', () => {
       .filter((entry) => entry.hour !== 10)
       .map(({ startsAt, totalPrice }) => ({ startsAt, totalPrice }));
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_today',
-      args: { number: 3 },
-      combinedPrices: entries,
+    const result = evaluateLowestPriceCard(
+      'price_lowest_today',
+      { number: 3 },
+      entries,
       timeZone,
-      now: new Date('2026-03-03T10:00:00.000Z'),
-    });
+      new Date('2026-03-03T10:00:00.000Z'),
+    );
 
     expect(result.matches).toBe(false);
     expect(['missing_current_slot', 'incomplete_day_slots']).toContain(result.reason);
@@ -131,13 +131,13 @@ describe('priceLowestFlowEvaluator', () => {
 
   it('returns missing_current_slot when all current-hour slots start in the future', () => {
     const values = buildFlatDay(70);
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_today',
-      args: { number: 3 },
-      combinedPrices: buildUtcDayWithMinuteOffset('2026-03-03', values, 30),
+    const result = evaluateLowestPriceCard(
+      'price_lowest_today',
+      { number: 3 },
+      buildUtcDayWithMinuteOffset('2026-03-03', values, 30),
       timeZone,
-      now: new Date('2026-03-03T10:05:00.000Z'),
-    });
+      new Date('2026-03-03T10:05:00.000Z'),
+    );
     expect(result.matches).toBe(false);
     expect(result.reason).toBe('missing_current_slot');
   });
@@ -147,13 +147,13 @@ describe('priceLowestFlowEvaluator', () => {
     fallbackDayValues[2] = 1;
     fallbackDayValues[3] = 80;
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_today',
-      args: { number: 1 },
-      combinedPrices: buildUtcRange('2026-10-24T22:00:00.000Z', fallbackDayValues).reverse(),
-      timeZone: 'Europe/Oslo',
-      now: new Date('2026-10-25T01:30:00.000Z'),
-    });
+    const result = evaluateLowestPriceCard(
+      'price_lowest_today',
+      { number: 1 },
+      buildUtcRange('2026-10-24T22:00:00.000Z', fallbackDayValues).reverse(),
+      'Europe/Oslo',
+      new Date('2026-10-25T01:30:00.000Z'),
+    );
 
     expect(result.reason).toBe('ok');
     expect(result.candidateCount).toBe(25);
@@ -167,13 +167,13 @@ describe('priceLowestFlowEvaluator', () => {
     fallbackDayValues[3] = 110;
     fallbackDayValues[4] = 90;
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_before',
-      args: { period: 2, number: 1, time: 4 },
-      combinedPrices: buildUtcRange('2026-10-24T22:00:00.000Z', fallbackDayValues).reverse(),
-      timeZone: 'Europe/Oslo',
-      now: new Date('2026-10-25T01:30:00.000Z'),
-    });
+    const result = evaluateLowestPriceCard(
+      'price_lowest_before',
+      { period: 2, number: 1, time: 4 },
+      buildUtcRange('2026-10-24T22:00:00.000Z', fallbackDayValues).reverse(),
+      'Europe/Oslo',
+      new Date('2026-10-25T01:30:00.000Z'),
+    );
 
     expect(result.reason).toBe('ok');
     expect(result.candidateCount).toBe(2);
@@ -184,13 +184,13 @@ describe('priceLowestFlowEvaluator', () => {
   it('returns invalid_args when before-window period is outside flow-card bounds', () => {
     const values = buildFlatDay(70);
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_before',
-      args: { period: 1, number: 1, time: 7 },
-      combinedPrices: buildUtcDay('2026-03-03', values),
+    const result = evaluateLowestPriceCard(
+      'price_lowest_before',
+      { period: 1, number: 1, time: 7 },
+      buildUtcDay('2026-03-03', values),
       timeZone,
-      now: new Date('2026-03-03T05:00:00.000Z'),
-    });
+      new Date('2026-03-03T05:00:00.000Z'),
+    );
 
     expect(result.matches).toBe(false);
     expect(result.reason).toBe('invalid_args');
@@ -202,14 +202,15 @@ describe('priceLowestFlowEvaluator', () => {
     values[7] = 20;
     values[10] = 20.0000005;
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_today',
-      args: { number: 2 },
-      combinedPrices: buildUtcDay('2026-03-03', values),
+    const result = evaluateLowestPriceCard(
+      'price_lowest_today',
+      { number: 2 },
+      buildUtcDay('2026-03-03', values),
       timeZone,
-      now: new Date('2026-03-03T10:30:00.000Z'),
-      epsilon: 0.000001,
-    });
+      new Date('2026-03-03T10:30:00.000Z'),
+      undefined,
+      0.000001,
+    );
 
     expect(result.matches).toBe(true);
     expect(result.cutoff).toBe(20);
@@ -218,13 +219,13 @@ describe('priceLowestFlowEvaluator', () => {
   it('returns invalid_args when number exceeds flow-card bounds', () => {
     const values = buildFlatDay(70);
 
-    const result = evaluateLowestPriceCard({
-      cardId: 'price_lowest_today',
-      args: { number: 25 },
-      combinedPrices: buildUtcDay('2026-03-03', values),
+    const result = evaluateLowestPriceCard(
+      'price_lowest_today',
+      { number: 25 },
+      buildUtcDay('2026-03-03', values),
       timeZone,
-      now: new Date('2026-03-03T10:00:00.000Z'),
-    });
+      new Date('2026-03-03T10:00:00.000Z'),
+    );
 
     expect(result.matches).toBe(false);
     expect(result.reason).toBe('invalid_args');

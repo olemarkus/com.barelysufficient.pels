@@ -22,9 +22,5 @@ export const formatPreviewEnergyLine = (
 // "Cost ≈ 4.20 kr", or null when no price was available for the scheduled hours.
 export const formatPreviewCostLine = (estimate: DeferredObjectivePlanPreviewEstimate): string | null => {
   if (estimate.costEstimate === null || !estimate.costUnit) return null;
-  return formatDeadlineCostMetaLine({
-    plannedTotalCost: estimate.costEstimate,
-    deliveredCost: null,
-    costUnit: estimate.costUnit,
-  });
+  return formatDeadlineCostMetaLine(estimate.costEstimate, null, estimate.costUnit);
 };

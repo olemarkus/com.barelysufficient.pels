@@ -87,11 +87,11 @@ const buildUsageDayBuckets = (
 ): { buckets: UsageDayBucket[]; nextDayStartUtcMs: number } => {
   const dayStartUtcMs = getDateKeyStartMs(dateKey, timeZone);
   const nextDayStartUtcMs = getNextLocalDayStartUtcMs(dayStartUtcMs, timeZone);
-  const { bucketStartUtcMs, bucketStartLocalLabels } = buildLocalDayBuckets({
+  const { bucketStartUtcMs, bucketStartLocalLabels } = buildLocalDayBuckets(
     dayStartUtcMs,
     nextDayStartUtcMs,
     timeZone,
-  });
+  );
   const entriesByStart = new Map<number, UsageDayEntry>();
   entries.forEach((entry) => {
     entriesByStart.set(entry.hour.getTime(), entry);

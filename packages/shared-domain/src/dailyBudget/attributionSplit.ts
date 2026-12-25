@@ -20,15 +20,14 @@
  * Budget exemption is resolved by the internal power accounting service; actual
  * consumption retains its managed/background identity regardless of exemption.
  */
-export const resolveAttributionSplit = (params: {
+export const resolveAttributionSplit = (
   /** Net grid total for the bucket (kWh). Negative inputs are floored to 0. */
-  totalNet: number;
+  totalNet: number,
   /** Gross managed device draw (kWh), or undefined when no controlled bucket exists. */
-  controlledGross?: number;
+  controlledGross?: number,
   /** Gross background (kWh), or undefined when no uncontrolled bucket exists. */
-  uncontrolledGross?: number;
-}): { controlled: number | null; uncontrolled: number | null } => {
-  const { totalNet, controlledGross, uncontrolledGross } = params;
+  uncontrolledGross?: number,
+): { controlled: number | null; uncontrolled: number | null } => {
   const total = Number.isFinite(totalNet) ? Math.max(0, totalNet) : 0;
   const hasControlled = typeof controlledGross === 'number' && Number.isFinite(controlledGross);
   const hasUncontrolled = typeof uncontrolledGross === 'number' && Number.isFinite(uncontrolledGross);

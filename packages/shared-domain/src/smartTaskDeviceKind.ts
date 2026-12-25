@@ -204,12 +204,11 @@ const COMMON_CASE_GOAL: Record<DeferredObjectiveSettingsKind, number> = {
 // instead (`lib/objectives/deferredObjectives/smartTaskCandidateDevices.ts`):
 // the 60 °C common case is a water heater's, and clamped into a room
 // thermostat's range it seeded 40 °C.
-export const resolveSmartTaskDefaultGoal = (params: {
-  kind: DeferredObjectiveSettingsKind;
-  bounds: SmartTaskGoalBounds;
-  currentValue: number | null;
-}): number => {
-  const { kind, bounds, currentValue } = params;
+export const resolveSmartTaskDefaultGoal = (
+  kind: DeferredObjectiveSettingsKind,
+  bounds: SmartTaskGoalBounds,
+  currentValue: number | null,
+): number => {
   const commonCase = COMMON_CASE_GOAL[kind];
   const target = currentValue !== null ? Math.max(commonCase, currentValue) : commonCase;
   const clamped = Math.min(bounds.max, Math.max(bounds.min, target));

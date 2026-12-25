@@ -138,9 +138,7 @@ it('paces a capacity-off charger as exempt and learns it as background', async (
   const learned = buildBucketUsageSplit({ bucketStartUtcMs: [T0], powerTracker: tracker });
   expect(learned.bucketUsageControlled).toEqual([0]);
   expect(learned.bucketUsageUncontrolled[0]).toBeCloseTo(4.4);
-  const { stats } = buildObservedHourlyStatsFromWindow({
-    powerTracker: tracker, timeZone: 'UTC', windowStartUtcMs: T0, windowEndUtcMs: T0 + 60 * 60_000,
-  });
+  const { stats } = buildObservedHourlyStatsFromWindow(tracker, 'UTC', T0, T0 + 60 * 60_000);
   expect(stats.profileObservedMaxUncontrolledKWh[10]).toBeCloseTo(4.4);
   expect(stats.profileObservedP50GrossUncontrolledKWh[10]).toBeCloseTo(4.4);
 });

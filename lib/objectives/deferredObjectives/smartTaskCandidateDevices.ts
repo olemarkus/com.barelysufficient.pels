@@ -57,7 +57,7 @@ const buildCandidateDevice = (
     // A temperature device seeds from its first quick target: the common-case
     // 60 °C is a water heater's, and clamped into a room's range it seeded 40 °C.
     defaultGoal: (kind === 'temperature' ? quickTargets[0] : undefined)
-      ?? resolveSmartTaskDefaultGoal({ kind, bounds, currentValue }),
+      ?? resolveSmartTaskDefaultGoal(kind, bounds, currentValue),
     currentValue,
     ...(carChargeLimitPercent === undefined ? {} : { carChargeLimitPercent }),
     offersQuickTargets: quickTargets.length > 0,

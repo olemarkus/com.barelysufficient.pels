@@ -161,13 +161,13 @@ export function resolveConfidence(
     Object.assign(cache, { entry: { ...entry, historyMark } });
     return withProfileBlendConfidence(entry.result, profileBlendConfidence);
   }
-  const result = computeBacktestedConfidence({
-    nowMs: context.nowMs,
-    timeZone: context.timeZone,
+  const result = computeBacktestedConfidence(
     powerTracker,
+    context.nowMs,
+    context.timeZone,
     profileBlendConfidence,
     includeBootstrapDebug,
-  });
+  );
   Object.assign(cache, {
     entry: {
       historyMark,

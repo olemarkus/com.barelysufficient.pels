@@ -65,13 +65,12 @@ export const isHomeyNextDayOutstanding = (params: {
   return getFlowPricePayload(readCachedPayload(HOMEY_PRICES_TOMORROW))?.dateKey !== info.tomorrowKey;
 };
 
-export const shouldUseHomeyEnergyCache = (params: {
-  info: HomeyEnergyDateInfo;
-  forceRefresh: boolean;
-  readCachedPayload: (key: PricePayloadKey) => unknown;
-  updateCombinedPrices: () => void;
-}): boolean => {
-  const { info, forceRefresh, readCachedPayload, updateCombinedPrices } = params;
+export const shouldUseHomeyEnergyCache = (
+  info: HomeyEnergyDateInfo,
+  forceRefresh: boolean,
+  readCachedPayload: (key: PricePayloadKey) => unknown,
+  updateCombinedPrices: () => void,
+): boolean => {
   if (forceRefresh) return false;
   const cachedToday = getFlowPricePayload(readCachedPayload(HOMEY_PRICES_TODAY));
   const cachedTomorrow = getFlowPricePayload(readCachedPayload(HOMEY_PRICES_TOMORROW));
@@ -88,16 +87,8 @@ export const fetchHomeyEnergyResults = async (
   info: HomeyEnergyDateInfo,
 ): Promise<HomeyEnergyResults | null> => {
   const [todayOutcome, tomorrowOutcome] = await Promise.allSettled([
-    fetchHomeyEnergyPricesForDate({
-      api: energyApi,
-      date: info.today,
-      timeZone: info.timeZone,
-    }),
-    fetchHomeyEnergyPricesForDate({
-      api: energyApi,
-      date: info.tomorrow,
-      timeZone: info.timeZone,
-    }),
+    fetchHomeyEnergyPricesForDate(energyApi, info.today, info.timeZone),
+    fetchHomeyEnergyPricesForDate(energyApi, info.tomorrow, info.timeZone),
   ]);
   if (todayOutcome.status === 'rejected') {
     priceLogger.error({

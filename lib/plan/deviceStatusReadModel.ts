@@ -114,8 +114,7 @@ function resolveReportedLoadReason(device: DeviceStatusInput, held: boolean, dry
   if (device.reason.code === PLAN_REASON_CODES.awaitingSolarSurplus) {
     return resolveSurplusHoldReportedLoadText({ currentDrawKw: device.currentDrawKw, dryRun });
   }
-  return resolveReportedLoadAfterPauseText({ currentDrawKw: device.currentDrawKw,
-    detail: readDeviceReasonDetail(device.reason), dryRun });
+  return resolveReportedLoadAfterPauseText(device.currentDrawKw, readDeviceReasonDetail(device.reason), dryRun);
 }
 
 function resolveBinaryReason(device: DeviceStatusInput, kind: PlanStateKind, held: boolean): string | null {

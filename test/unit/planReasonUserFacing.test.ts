@@ -264,37 +264,37 @@ describe('resolveReportedLoadAfterPauseText', () => {
   };
 
   it('renders the plain "Still drawing … kW" sentence with the usage-consequence tail', () => {
-    expect(resolveReportedLoadAfterPauseText({ currentDrawKw: 1.234, detail: null }))
+    expect(resolveReportedLoadAfterPauseText(1.234, null))
       .toBe('Still drawing 1.2 kW — this still counts toward your usage');
   });
 
   it('appends the trimmed detail with an em-dash separator when present', () => {
-    expect(resolveReportedLoadAfterPauseText({ currentDrawKw: 7.2, detail: '  EV charger ignored pause  ' }))
+    expect(resolveReportedLoadAfterPauseText(7.2, '  EV charger ignored pause  '))
       .toBe('Still drawing 7.2 kW — EV charger ignored pause');
   });
 
   it('drops the phantom "after pause" framing in simulation mode (dryRun)', () => {
     // Simulation never actually paused the device, so the real-mode "after
     // pause" wording would assert an action that did not happen.
-    expect(resolveReportedLoadAfterPauseText({ currentDrawKw: 2.1, detail: null, dryRun: true }))
+    expect(resolveReportedLoadAfterPauseText(2.1, null, true))
       .toBe('Would still draw 2.1 kW — this still counts toward your usage (simulation)');
-    expect(resolveReportedLoadAfterPauseText({ currentDrawKw: 2.1, detail: 'high household load', dryRun: true }))
+    expect(resolveReportedLoadAfterPauseText(2.1, 'high household load', true))
       .toBe('Would still draw 2.1 kW — high household load (simulation)');
   });
 
   it('falls back to "–" when currentDrawKw is missing or non-finite', () => {
-    expect(resolveReportedLoadAfterPauseText({ currentDrawKw: undefined, detail: null }))
+    expect(resolveReportedLoadAfterPauseText(undefined, null))
       .toBe('Still drawing – kW — this still counts toward your usage');
-    expect(resolveReportedLoadAfterPauseText({ currentDrawKw: Number.NaN, detail: null }))
+    expect(resolveReportedLoadAfterPauseText(Number.NaN, null))
       .toBe('Still drawing – kW — this still counts toward your usage');
   });
 
   it('drops non-string and empty detail values silently', () => {
-    expect(resolveReportedLoadAfterPauseText({ currentDrawKw: 2, detail: undefined }))
+    expect(resolveReportedLoadAfterPauseText(2, undefined))
       .toBe('Still drawing 2.0 kW — this still counts toward your usage');
-    expect(resolveReportedLoadAfterPauseText({ currentDrawKw: 2, detail: '   ' }))
+    expect(resolveReportedLoadAfterPauseText(2, '   '))
       .toBe('Still drawing 2.0 kW — this still counts toward your usage');
-    expect(resolveReportedLoadAfterPauseText({ currentDrawKw: 2, detail: 42 }))
+    expect(resolveReportedLoadAfterPauseText(2, 42))
       .toBe('Still drawing 2.0 kW — this still counts toward your usage');
   });
 
@@ -308,7 +308,7 @@ describe('resolveReportedLoadAfterPauseText', () => {
       { currentDrawKw: 2, detail: '   ' },
     ];
     for (const c of cases) {
-      expect(resolveReportedLoadAfterPauseText(c)).toBe(referenceFormat(c.currentDrawKw, c.detail));
+      expect(resolveReportedLoadAfterPauseText(c.currentDrawKw, c.detail)).toBe(referenceFormat(c.currentDrawKw, c.detail));
     }
   });
 });

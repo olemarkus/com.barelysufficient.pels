@@ -256,19 +256,16 @@ const validateDraftZone = (
   });
 };
 
-export const validateSubHomeDraft = (params: {
-  draft: SubHomeDraft;
-  existing: readonly SubHomeListEntry[];
-  zones: HomesZoneTree;
+export const validateSubHomeDraft = (
+  draft: SubHomeDraft,
+  existing: readonly SubHomeListEntry[],
+  zones: HomesZoneTree,
   /** The picked meter's zone when known; `null` disables the subtree warning. */
-  meterZoneId: string | null;
+  meterZoneId: string | null,
   /** Main home's explicit meter; `null` means not chosen yet and cannot identity-clash. */
-  mainMeterDeviceId?: string | null;
-}): SubHomeDraftValidation => {
-  const {
-    draft, zones, meterZoneId, mainMeterDeviceId = null,
-  } = params;
-  const others = params.existing.filter((entry) => entry.homeId !== draft.homeId);
+  mainMeterDeviceId: string | null = null,
+): SubHomeDraftValidation => {
+  const others = existing.filter((entry) => entry.homeId !== draft.homeId);
   const errors: SubHomeDraftError[] = [
     ...validateDraftName(draft.name, others),
     ...validateDraftMeter(draft.meterDeviceId, others, mainMeterDeviceId),
@@ -311,20 +308,20 @@ export type PreviewMembershipEntry = {
  * count). Consumes the resolved membership from `ui_homes` joined with the
  * device-zone map, so the preview matches what saving would actually do.
  */
-export const previewAreaDeviceCount = (params: {
-  zones: HomesZoneTree;
-  rootZoneId: string;
-  membershipByDeviceId: Readonly<Record<string, PreviewMembershipEntry>>;
+export const previewAreaDeviceCount = (
+  zones: HomesZoneTree,
+  rootZoneId: string,
+  membershipByDeviceId: Readonly<Record<string, PreviewMembershipEntry>>,
   /** Device-id → zone-id lookup (null when the zone is unknown). */
-  zoneIdByDeviceId: ReadonlyMap<string, string | null>;
+  zoneIdByDeviceId: ReadonlyMap<string, string | null>,
   /** The edited area's id (its pinned-in devices count); null while creating. */
-  areaHomeId: string | null;
-}): number => Object.entries(params.membershipByDeviceId).filter(([deviceId, entry]) => {
+  areaHomeId: string | null,
+): number => Object.entries(membershipByDeviceId).filter(([deviceId, entry]) => {
   if (entry.source === 'pin') {
-    return params.areaHomeId !== null && entry.homeId === params.areaHomeId;
+    return areaHomeId !== null && entry.homeId === areaHomeId;
   }
-  const zoneId = params.zoneIdByDeviceId.get(deviceId) ?? null;
-  return zoneId !== null && isZoneInSubtree(params.zones, zoneId, params.rootZoneId) === true;
+  const zoneId = zoneIdByDeviceId.get(deviceId) ?? null;
+  return zoneId !== null && isZoneInSubtree(zones, zoneId, rootZoneId) === true;
 }).length;
 
 /**
@@ -332,16 +329,16 @@ export const previewAreaDeviceCount = (params: {
  * only a chosen meter can prove which physical meter belongs to the Main home.
  * Pure display predicate — a UX nudge, never a gate.
  */
-export const shouldPromptMainHomeMeter = (params: {
-  subHomeCount: number;
+export const shouldPromptMainHomeMeter = (
+  subHomeCount: number,
   /** Normalized `power_source` setting (`'homey_energy'` / `'flow'`), `null` when unknown. */
-  powerSource: string | null;
+  powerSource: string | null,
   /** Normalized `homey_energy_meter_device_id` setting; `null` = not chosen yet. */
-  mainMeterDeviceId: string | null;
-}): boolean => (
-  params.subHomeCount > 0
-  && params.powerSource === 'homey_energy'
-  && params.mainMeterDeviceId === null
+  mainMeterDeviceId: string | null,
+): boolean => (
+  subHomeCount > 0
+  && powerSource === 'homey_energy'
+  && mainMeterDeviceId === null
 );
 
 /** One zone as the zone picker lists it; `depth` drives the indent. */

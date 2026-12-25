@@ -31,7 +31,7 @@ describe('Homey energy price fetch', () => {
       pricesPerInterval: intervals,
       priceUnit: 'NOK',
     };
-    const result = normalizeHomeyEnergyPrices({ response, date, timeZone });
+    const result = normalizeHomeyEnergyPrices(response, date, timeZone);
 
     expect(result.payload?.dateKey).toBe(dateKey);
     expect(result.payload?.pricesByHour['0']).toBeCloseTo(4);
@@ -42,11 +42,11 @@ describe('Homey energy price fetch', () => {
 
   it('keeps each 15-minute period, at its own length', () => {
     const intervals = buildIntervals(localMidnightUtcMs, [1, 3, 5, 7], 15);
-    const result = normalizeHomeyEnergyPrices({
-      response: { priceInterval: '15', pricesPerInterval: intervals, priceUnit: 'NOK' },
+    const result = normalizeHomeyEnergyPrices(
+      { priceInterval: '15', pricesPerInterval: intervals, priceUnit: 'NOK' },
       date,
       timeZone,
-    });
+    );
 
     expect(result.payload?.pricesByPeriod).toEqual([
       { startsAt: new Date(localMidnightUtcMs).toISOString(), totalPrice: 1, durationMinutes: 15 },
@@ -60,11 +60,11 @@ describe('Homey energy price fetch', () => {
   // `pricesBySlot`, which has always meant one entry per local hour.
   it('stores a 15-minute zone\'s periods without an hourly copy, keeping the hour map', () => {
     const intervals = buildIntervals(localMidnightUtcMs, [1, 3, 5, 7], 15);
-    const result = normalizeHomeyEnergyPrices({
-      response: { priceInterval: '15', pricesPerInterval: intervals, priceUnit: 'NOK' },
+    const result = normalizeHomeyEnergyPrices(
+      { priceInterval: '15', pricesPerInterval: intervals, priceUnit: 'NOK' },
       date,
       timeZone,
-    });
+    );
 
     expect(result.payload).not.toHaveProperty('pricesBySlot');
     expect(result.payload?.pricesByPeriod).toHaveLength(4);
@@ -73,11 +73,11 @@ describe('Homey energy price fetch', () => {
 
   it('writes no separate period series for an hourly zone', () => {
     const intervals = buildIntervals(localMidnightUtcMs, [0.5, 1.5], 60);
-    const result = normalizeHomeyEnergyPrices({
-      response: { interval: 60, pricesPerInterval: intervals, priceUnit: 'NOK' },
+    const result = normalizeHomeyEnergyPrices(
+      { interval: 60, pricesPerInterval: intervals, priceUnit: 'NOK' },
       date,
       timeZone,
-    });
+    );
 
     expect(result.payload?.pricesByPeriod).toBeUndefined();
     expect(result.payload?.pricesBySlot).toHaveLength(2);
@@ -89,11 +89,11 @@ describe('Homey energy price fetch', () => {
   it('drops the duplicate listing of each 15-minute period', () => {
     const intervals = buildIntervals(localMidnightUtcMs, [1, 3, 5, 7], 15);
     const doubled = intervals.flatMap((interval) => [interval, { ...interval }]);
-    const result = normalizeHomeyEnergyPrices({
-      response: { priceInterval: '15', pricesPerInterval: doubled, priceUnit: 'NOK' },
+    const result = normalizeHomeyEnergyPrices(
+      { priceInterval: '15', pricesPerInterval: doubled, priceUnit: 'NOK' },
       date,
       timeZone,
-    });
+    );
 
     expect(result.payload?.pricesByPeriod).toHaveLength(4);
     // The hour average is unchanged by the repeats — as it was when every
@@ -104,24 +104,24 @@ describe('Homey energy price fetch', () => {
   it('falls back to the document interval when a period carries no end', () => {
     const intervals = buildIntervals(localMidnightUtcMs, [1, 3], 15)
       .map(({ periodStart, value }) => ({ periodStart, value }));
-    const result = normalizeHomeyEnergyPrices({
-      response: { interval: 15, pricesPerInterval: intervals, priceUnit: 'NOK' },
+    const result = normalizeHomeyEnergyPrices(
+      { interval: 15, pricesPerInterval: intervals, priceUnit: 'NOK' },
       date,
       timeZone,
-    });
+    );
 
     expect(result.payload?.pricesByPeriod?.map((entry) => entry.durationMinutes)).toEqual([15, 15]);
   });
 
   it('treats a period as an hour when neither it nor the document says otherwise', () => {
-    const result = normalizeHomeyEnergyPrices({
-      response: {
+    const result = normalizeHomeyEnergyPrices(
+      {
         pricesPerInterval: [{ periodStart: new Date(localMidnightUtcMs).toISOString(), value: 2 }],
         priceUnit: 'NOK',
       },
       date,
       timeZone,
-    });
+    );
 
     expect(result.payload?.pricesByPeriod).toBeUndefined();
     expect(result.payload?.pricesBySlot).toEqual([
@@ -136,7 +136,7 @@ describe('Homey energy price fetch', () => {
       pricesPerInterval: intervals,
       priceUnit: 'EUR',
     };
-    const result = normalizeHomeyEnergyPrices({ response, date, timeZone });
+    const result = normalizeHomeyEnergyPrices(response, date, timeZone);
 
     expect(result.payload?.pricesByHour['0']).toBeCloseTo(0.5);
     expect(result.payload?.pricesByHour['1']).toBeCloseTo(1.5);
@@ -154,7 +154,7 @@ describe('Homey energy price fetch', () => {
       }),
     };
 
-    const result = await fetchHomeyEnergyPricesForDate({ api, date, timeZone });
+    const result = await fetchHomeyEnergyPricesForDate(api, date, timeZone);
 
     expect(api.fetchDynamicElectricityPrices).toHaveBeenCalledWith({ date: dateKey });
     expect(result.payload?.pricesByHour['0']).toBeCloseTo(2);
@@ -176,14 +176,14 @@ describe('Homey energy price fetch', () => {
       pricesPerInterval: intervals,
       priceUnit: 'NOK',
     };
-    const result = normalizeHomeyEnergyPrices({ response, date, timeZone });
+    const result = normalizeHomeyEnergyPrices(response, date, timeZone);
 
     expect(result.payload).toBeNull();
     expect(result.intervalMinutes).toBe(60);
   });
 
   it('returns null payload for empty responses', () => {
-    const result = normalizeHomeyEnergyPrices({ response: [], date, timeZone });
+    const result = normalizeHomeyEnergyPrices([], date, timeZone);
 
     expect(result.payload).toBeNull();
     expect(result.intervalMinutes).toBeNull();
@@ -202,7 +202,7 @@ describe('Homey energy price fetch', () => {
       priceUnit: 'NOK',
     }];
 
-    const result = normalizeHomeyEnergyPrices({ response, date, timeZone });
+    const result = normalizeHomeyEnergyPrices(response, date, timeZone);
     expect(result.priceUnit).toBe('NOK');
     expect(result.payload?.pricesByHour['0']).toBe(1);
     expect(result.payload?.pricesByHour['1']).toBeUndefined();
@@ -222,7 +222,7 @@ describe('Homey energy price fetch', () => {
       priceUnit: 'NOK',
     };
 
-    const result = normalizeHomeyEnergyPrices({ response, date: springDate, timeZone });
+    const result = normalizeHomeyEnergyPrices(response, springDate, timeZone);
 
     expect(springSlots).toHaveLength(23);
     expect(result.payload?.pricesBySlot).toHaveLength(23);
@@ -245,7 +245,7 @@ describe('Homey energy price fetch', () => {
       priceUnit: 'NOK',
     };
 
-    const result = normalizeHomeyEnergyPrices({ response, date: fallDate, timeZone });
+    const result = normalizeHomeyEnergyPrices(response, fallDate, timeZone);
     const repeatedEntries = result.payload?.pricesBySlot?.filter(
       (entry) => repeatedHourSlots.some((slot) => slot.startsAt === entry.startsAt),
     );

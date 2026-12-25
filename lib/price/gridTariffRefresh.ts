@@ -176,20 +176,20 @@ export const refreshGridTariff = async (
   const fromFriNettleie = friNettleieFile === undefined ? null : await refreshFromFriNettleie(friNettleieFile);
   if (fromFriNettleie) return fromFriNettleie;
 
-  const { data, attempts, logContext } = await fetchGridTariffWithDateFallback({
-    settings: request,
+  const { data, attempts, logContext } = await fetchGridTariffWithDateFallback(
+    request,
     todayDate,
     timeZone,
-    structuredInfo: (payload) => sinks.structuredLog.info(payload),
-    errorLog: sinks.errorLog,
-  });
+    (payload) => sinks.structuredLog.info(payload),
+    sinks.errorLog,
+  );
   if (data) {
-    const tomorrowData = await fetchAndNormalizeGridTariff({
-      date: tomorrow,
-      settings: request,
-      structuredInfo: (payload) => sinks.structuredLog.info(payload),
-      errorLog: sinks.errorLog,
-    });
+    const tomorrowData = await fetchAndNormalizeGridTariff(
+      request,
+      tomorrow,
+      (payload) => sinks.structuredLog.info(payload),
+      sinks.errorLog,
+    );
     // An earlier day's tariff, served when NVE had nothing for today, stands in
     // for today. It loses to a real tariff already cached for today, unless the
     // refresh was forced, which a change of grid company does.

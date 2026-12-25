@@ -29,7 +29,7 @@ const currentPrices = (
   let exportPrice: number | null = null;
   if (setup?.enabled) {
     exportPrice = setup.source === 'manual'
-      ? resolveExportPriceInclVat({ ...period, config: setup }) ?? null
+      ? resolveExportPriceInclVat(period, setup) ?? null
       : period.exportPrice ?? null;
   }
   return {

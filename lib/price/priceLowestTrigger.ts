@@ -33,11 +33,7 @@ const triggerLowestPriceCards = async (
   timeZone: string,
   hourKey: string,
 ): Promise<void> => {
-  const currentPriceResult = resolveCurrentPriceFromCombined({
-    combinedPrices: deps.getCombinedHourlyPrices(),
-    timeZone,
-    now,
-  });
+  const currentPriceResult = resolveCurrentPriceFromCombined(deps.getCombinedHourlyPrices(), timeZone, now);
   const currentPrice = currentPriceResult.currentPrice;
   if (typeof currentPrice !== 'number' || !Number.isFinite(currentPrice)) {
     emitPriceDebug({ event: 'price_lowest_trigger_skipped', hourKey, reason: currentPriceResult.reason });

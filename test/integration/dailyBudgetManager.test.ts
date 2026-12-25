@@ -56,21 +56,13 @@ describe('daily budget time boundaries', () => {
     const springKey = '2024-03-31';
     const springStart = getDateKeyStartMs(springKey, TZ);
     const springNext = getNextLocalDayStartUtcMs(springStart, TZ);
-    const springBuckets = buildLocalDayBuckets({
-      dayStartUtcMs: springStart,
-      nextDayStartUtcMs: springNext,
-      timeZone: TZ,
-    }).bucketStartUtcMs;
+    const springBuckets = buildLocalDayBuckets(springStart, springNext, TZ).bucketStartUtcMs;
     expect(springBuckets.length).toBe(23);
 
     const fallKey = '2024-10-27';
     const fallStart = getDateKeyStartMs(fallKey, TZ);
     const fallNext = getNextLocalDayStartUtcMs(fallStart, TZ);
-    const fallBuckets = buildLocalDayBuckets({
-      dayStartUtcMs: fallStart,
-      nextDayStartUtcMs: fallNext,
-      timeZone: TZ,
-    }).bucketStartUtcMs;
+    const fallBuckets = buildLocalDayBuckets(fallStart, fallNext, TZ).bucketStartUtcMs;
     expect(fallBuckets.length).toBe(25);
   });
 });
@@ -154,9 +146,7 @@ describe('daily budget profile blending', () => {
     const manager = buildManager();
     const dayStart = getDateKeyStartMs('2024-01-14', TZ);
     const nextDayStart = getDateKeyStartMs('2024-01-15', TZ);
-    const { bucketStartUtcMs } = buildLocalDayBuckets({
-      dayStartUtcMs: dayStart, nextDayStartUtcMs: nextDayStart, timeZone: TZ,
-    });
+    const { bucketStartUtcMs } = buildLocalDayBuckets(dayStart, nextDayStart, TZ);
     const keys = bucketStartUtcMs.map((ms) => new Date(ms).toISOString());
     const powerTracker = {
       buckets: Object.fromEntries(keys.map((key) => [key, 3])),
@@ -217,11 +207,11 @@ describe('daily budget profile blending', () => {
     const flatBuckets: Record<string, number> = {};
     for (let dayOffset = 1; dayOffset <= 14; dayOffset += 1) {
       const priorDayStart = dayStart - dayOffset * 24 * 60 * 60 * 1000;
-      const { bucketStartUtcMs } = buildLocalDayBuckets({
-        dayStartUtcMs: priorDayStart,
-        nextDayStartUtcMs: getNextLocalDayStartUtcMs(priorDayStart, TZ),
-        timeZone: TZ,
-      });
+      const { bucketStartUtcMs } = buildLocalDayBuckets(
+        priorDayStart,
+        getNextLocalDayStartUtcMs(priorDayStart, TZ),
+        TZ,
+      );
       for (const ts of bucketStartUtcMs) {
         flatBuckets[new Date(ts).toISOString()] = 1;
       }
@@ -260,11 +250,11 @@ describe('daily budget profile blending', () => {
     const flatBuckets: Record<string, number> = {};
     for (let dayOffset = 1; dayOffset <= 14; dayOffset += 1) {
       const priorDayStart = dayStart - dayOffset * 24 * 60 * 60 * 1000;
-      const { bucketStartUtcMs } = buildLocalDayBuckets({
-        dayStartUtcMs: priorDayStart,
-        nextDayStartUtcMs: getNextLocalDayStartUtcMs(priorDayStart, TZ),
-        timeZone: TZ,
-      });
+      const { bucketStartUtcMs } = buildLocalDayBuckets(
+        priorDayStart,
+        getNextLocalDayStartUtcMs(priorDayStart, TZ),
+        TZ,
+      );
       for (const ts of bucketStartUtcMs) {
         flatBuckets[new Date(ts).toISOString()] = 1;
       }
@@ -291,11 +281,11 @@ describe('daily budget profile blending', () => {
     const buckets: Record<string, number> = {};
     for (let dayOffset = 1; dayOffset <= 7; dayOffset += 1) {
       const priorDayStart = dayStart - dayOffset * 24 * 60 * 60 * 1000;
-      const { bucketStartUtcMs } = buildLocalDayBuckets({
-        dayStartUtcMs: priorDayStart,
-        nextDayStartUtcMs: getNextLocalDayStartUtcMs(priorDayStart, TZ),
-        timeZone: TZ,
-      });
+      const { bucketStartUtcMs } = buildLocalDayBuckets(
+        priorDayStart,
+        getNextLocalDayStartUtcMs(priorDayStart, TZ),
+        TZ,
+      );
       for (const ts of bucketStartUtcMs) buckets[new Date(ts).toISOString()] = 1;
     }
     const powerTracker = { buckets, uncontrolledBuckets: buckets, lastTimestamp: dayStart + 60_000 };
@@ -2174,11 +2164,11 @@ describe('daily budget profile learning with the budget off', () => {
 
   // The closed day: a flat background with managed load in the small hours.
   const buildClosedDayTracker = () => {
-    const { bucketStartUtcMs } = buildLocalDayBuckets({
-      dayStartUtcMs: previousStart,
-      nextDayStartUtcMs: getNextLocalDayStartUtcMs(previousStart, TZ),
-      timeZone: TZ,
-    });
+    const { bucketStartUtcMs } = buildLocalDayBuckets(
+      previousStart,
+      getNextLocalDayStartUtcMs(previousStart, TZ),
+      TZ,
+    );
     const buckets: Record<string, number> = {};
     const controlledBuckets: Record<string, number> = {};
     bucketStartUtcMs.forEach((ts, hour) => {
@@ -2299,11 +2289,11 @@ describe('daily budget profile learning with the budget off', () => {
 
     // The next day closes: the reset profile learns from it alone.
     const nextDayMs = rolloverMs + 24 * 60 * 60 * 1000;
-    const { bucketStartUtcMs } = buildLocalDayBuckets({
-      dayStartUtcMs: getDateKeyStartMs('2024-01-15', TZ),
-      nextDayStartUtcMs: getNextLocalDayStartUtcMs(getDateKeyStartMs('2024-01-15', TZ), TZ),
-      timeZone: TZ,
-    });
+    const { bucketStartUtcMs } = buildLocalDayBuckets(
+      getDateKeyStartMs('2024-01-15', TZ),
+      getNextLocalDayStartUtcMs(getDateKeyStartMs('2024-01-15', TZ), TZ),
+      TZ,
+    );
     const buckets = Object.fromEntries(bucketStartUtcMs.map((ts) => [new Date(ts).toISOString(), 1]));
     off.update({
       planningCeiling: null,

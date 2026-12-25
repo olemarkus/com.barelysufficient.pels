@@ -205,7 +205,7 @@ describe('Norway norgespris pricing', () => {
 
     await service.refreshSpotPrices(true);
 
-    expect(fetch.mock.calls.map(([request]) => request.priceArea)).toEqual(['NO3', 'NO3', 'NO3', 'NO3']);
+    expect(fetch.mock.calls.map(([, priceArea]) => priceArea)).toEqual(['NO3', 'NO3', 'NO3', 'NO3']);
     expect(priceCache.read('spot_price_area')).toBe('NO3');
     expect(service.getCombinedHourlyPrices()).toHaveLength(1);
     expect(service.getPriceTimeline().state).toBe('ready');
@@ -223,7 +223,7 @@ describe('Norway norgespris pricing', () => {
       .mockResolvedValueOnce([]);
     const service = createService();
     const pending = service.refreshSpotPrices(true);
-    expect(fetch).toHaveBeenCalledWith(expect.objectContaining({ priceArea: 'NO1' }));
+    expect(fetch).toHaveBeenCalledWith(expect.any(Date), 'NO1', undefined);
 
     mockHomeyInstance.settings.set('price_area', 'NO3');
     finishFetch(oldPrices);
@@ -259,7 +259,7 @@ describe('Norway norgespris pricing', () => {
     finishOldFetch(oldPrices);
     await oldRefresh;
 
-    expect(fetch.mock.calls.map(([request]) => request.priceArea)).toEqual(['NO1', 'NO3', 'NO3', 'NO1']);
+    expect(fetch.mock.calls.map(([, priceArea]) => priceArea)).toEqual(['NO1', 'NO3', 'NO3', 'NO1']);
     expect(priceCache.read('spot_prices')).toEqual(newPrices);
     expect(priceCache.read('spot_price_area')).toBe('NO3');
     expect(service.getPriceTimeline()).toEqual(newAreaTimeline);

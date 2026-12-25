@@ -211,11 +211,7 @@ describe('simulation banner button target', () => {
 
 describe('simulation banner content', () => {
   it('keeps the single-home copy when no meter areas exist', () => {
-    expect(resolveSimulationBannerContent({
-      hasMeterAreas: false,
-      mainSimulating: true,
-      simulatingAreaNames: [],
-    })).toEqual({
+    expect(resolveSimulationBannerContent(false, true, [])).toEqual({
       text: 'Simulation on — devices stay as-is',
       actionLabel: 'Review and start',
       scope: 'all',
@@ -223,22 +219,14 @@ describe('simulation banner content', () => {
   });
 
   it('hides with no meter areas while Main is live', () => {
-    expect(resolveSimulationBannerContent({
-      hasMeterAreas: false,
-      mainSimulating: false,
-      simulatingAreaNames: [],
-    })).toBeNull();
+    expect(resolveSimulationBannerContent(false, false, [])).toBeNull();
   });
 
   it('scopes both claims to Main when a meter area exists and Main simulates', () => {
     // Regardless of whether the areas simulate too: the Main claim is the one
     // the button acts on, and it never overclaims about the areas.
     for (const simulatingAreaNames of [[], ['Rental unit']]) {
-      expect(resolveSimulationBannerContent({
-        hasMeterAreas: true,
-        mainSimulating: true,
-        simulatingAreaNames,
-      })).toEqual({
+      expect(resolveSimulationBannerContent(true, true, simulatingAreaNames)).toEqual({
         text: 'Main home simulation on — Main home devices stay as-is',
         actionLabel: 'Review Main home setup',
         scope: 'main',
@@ -247,11 +235,7 @@ describe('simulation banner content', () => {
   });
 
   it('keeps the conservative Main-scoped copy when the roster is unclassifiable', () => {
-    expect(resolveSimulationBannerContent({
-      hasMeterAreas: null,
-      mainSimulating: true,
-      simulatingAreaNames: [],
-    })).toEqual({
+    expect(resolveSimulationBannerContent(null, true, [])).toEqual({
       text: 'Main home simulation on — Main home devices stay as-is',
       actionLabel: 'Review Main home setup',
       scope: 'main',
@@ -259,11 +243,7 @@ describe('simulation banner content', () => {
   });
 
   it('names the one simulating area while Main is live, and opens its limits', () => {
-    expect(resolveSimulationBannerContent({
-      hasMeterAreas: true,
-      mainSimulating: false,
-      simulatingAreaNames: ['Rental unit'],
-    })).toEqual({
+    expect(resolveSimulationBannerContent(true, false, ['Rental unit'])).toEqual({
       text: 'PELS is only simulating “Rental unit”. Turn on control under Limits & safety.',
       actionLabel: 'Open Limits & safety',
       scope: 'areas',
@@ -271,19 +251,11 @@ describe('simulation banner content', () => {
   });
 
   it('resolves a blank persisted area name through the shared display rule', () => {
-    expect(resolveSimulationBannerContent({
-      hasMeterAreas: true,
-      mainSimulating: false,
-      simulatingAreaNames: ['   '],
-    })?.text).toBe('PELS is only simulating “Meter area”. Turn on control under Limits & safety.');
+    expect(resolveSimulationBannerContent(true, false, ['   '])?.text).toBe('PELS is only simulating “Meter area”. Turn on control under Limits & safety.');
   });
 
   it('counts multiple simulating areas while Main is live', () => {
-    expect(resolveSimulationBannerContent({
-      hasMeterAreas: true,
-      mainSimulating: false,
-      simulatingAreaNames: ['Rental unit', 'Cabin'],
-    })).toEqual({
+    expect(resolveSimulationBannerContent(true, false, ['Rental unit', 'Cabin'])).toEqual({
       text: 'PELS is only simulating 2 meter areas. Turn on control under Limits & safety.',
       actionLabel: 'Open Limits & safety',
       scope: 'areas',
@@ -291,11 +263,7 @@ describe('simulation banner content', () => {
   });
 
   it('hides when Main and every area are live', () => {
-    expect(resolveSimulationBannerContent({
-      hasMeterAreas: true,
-      mainSimulating: false,
-      simulatingAreaNames: [],
-    })).toBeNull();
+    expect(resolveSimulationBannerContent(true, false, [])).toBeNull();
   });
 });
 

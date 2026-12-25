@@ -168,13 +168,9 @@ describe('previewAreaDeviceCount', () => {
     // Creating a new area over Utleie: the zone-rule device in Stue counts;
     // the device pinned out (despite sitting in Bod) does not; the device
     // pinned into the EXISTING rental area does not count for a NEW area.
-    expect(previewAreaDeviceCount({
-      zones, rootZoneId: 'utleie', membershipByDeviceId, zoneIdByDeviceId, areaHomeId: null,
-    })).toBe(1);
+    expect(previewAreaDeviceCount(zones, 'utleie', membershipByDeviceId, zoneIdByDeviceId, null)).toBe(1);
     // Editing the rental area itself: its pinned-in device joins the count.
-    expect(previewAreaDeviceCount({
-      zones, rootZoneId: 'utleie', membershipByDeviceId, zoneIdByDeviceId, areaHomeId: 'h_11111111',
-    })).toBe(2);
+    expect(previewAreaDeviceCount(zones, 'utleie', membershipByDeviceId, zoneIdByDeviceId, 'h_11111111')).toBe(2);
   });
 });
 
@@ -187,66 +183,45 @@ describe('validateSubHomeDraft', () => {
   };
 
   it('accepts a clean draft', () => {
-    const result = validateSubHomeDraft({
-      draft: validDraft, existing: [rentalHome], zones, meterZoneId: 'teknisk',
-    });
+    const result = validateSubHomeDraft(validDraft, [rentalHome], zones, 'teknisk');
     expect(result).toEqual({ errors: [], warnings: [] });
   });
 
   it('requires a name, a meter, and a zone', () => {
-    const result = validateSubHomeDraft({
-      draft: { homeId: null, name: '  ', meterDeviceId: null, rootZoneId: null },
-      existing: [],
+    const result = validateSubHomeDraft(
+      { homeId: null, name: '  ', meterDeviceId: null, rootZoneId: null },
+      [],
       zones,
-      meterZoneId: null,
-    });
+      null,
+    );
     expect(result.errors.map((error) => error.kind))
       .toEqual(['name_missing', 'meter_missing', 'zone_missing']);
   });
 
   it('refuses inline the names the save refuses: too long, or the Main home\'s own name', () => {
-    const tooLong = validateSubHomeDraft({
-      draft: { ...validDraft, name: 'A'.repeat(41) }, existing: [], zones, meterZoneId: null,
-    });
+    const tooLong = validateSubHomeDraft({ ...validDraft, name: 'A'.repeat(41) }, [], zones, null);
     expect(tooLong.errors).toContainEqual({ kind: 'name_too_long', maxLength: 40 });
-    const reserved = validateSubHomeDraft({
-      draft: { ...validDraft, name: ' main HOME ' }, existing: [], zones, meterZoneId: null,
-    });
+    const reserved = validateSubHomeDraft({ ...validDraft, name: ' main HOME ' }, [], zones, null);
     expect(reserved.errors).toContainEqual({ kind: 'name_reserved', reservedName: 'Main home' });
   });
 
   it('flags a duplicate name case-insensitively, naming the clash', () => {
-    const result = validateSubHomeDraft({
-      draft: { ...validDraft, name: ' utleie ' }, existing: [rentalHome], zones, meterZoneId: null,
-    });
+    const result = validateSubHomeDraft({ ...validDraft, name: ' utleie ' }, [rentalHome], zones, null);
     expect(result.errors).toContainEqual({ kind: 'name_duplicate', otherName: 'Utleie' });
   });
 
   it('flags a meter already metering another area', () => {
-    const result = validateSubHomeDraft({
-      draft: { ...validDraft, meterDeviceId: 'meter-rental' },
-      existing: [rentalHome],
-      zones,
-      meterZoneId: null,
-    });
+    const result = validateSubHomeDraft({ ...validDraft, meterDeviceId: 'meter-rental' }, [rentalHome], zones, null);
     expect(result.errors).toContainEqual({ kind: 'meter_in_use', otherName: 'Utleie' });
   });
 
   it('flags the Main home explicit meter as already owned', () => {
-    const result = validateSubHomeDraft({
-      draft: validDraft,
-      existing: [],
-      zones,
-      meterZoneId: null,
-      mainMeterDeviceId: 'meter-annex',
-    });
+    const result = validateSubHomeDraft(validDraft, [], zones, null, 'meter-annex');
     expect(result.errors).toContainEqual({ kind: 'meter_in_use', otherName: 'Main home' });
   });
 
   it('flags a root zone overlapping another area (either direction)', () => {
-    const nested = validateSubHomeDraft({
-      draft: { ...validDraft, rootZoneId: 'stue' }, existing: [rentalHome], zones, meterZoneId: null,
-    });
+    const nested = validateSubHomeDraft({ ...validDraft, rootZoneId: 'stue' }, [rentalHome], zones, null);
     expect(nested.errors).toContainEqual({ kind: 'zone_overlap', otherName: 'Utleie' });
     // Containing direction needs a NON-root container (the root itself is
     // rejected as zone_is_root before overlap checks run): home → wing → utleie.
@@ -255,46 +230,38 @@ describe('validateSubHomeDraft', () => {
       wing: { id: 'wing', name: 'Wing', parent: 'home' },
       utleie: { id: 'utleie', name: 'Utleie', parent: 'wing' },
     };
-    const containing = validateSubHomeDraft({
-      draft: { ...validDraft, rootZoneId: 'wing' }, existing: [rentalHome], zones: wingZones, meterZoneId: null,
-    });
+    const containing = validateSubHomeDraft({ ...validDraft, rootZoneId: 'wing' }, [rentalHome], wingZones, null);
     expect(containing.errors).toContainEqual({ kind: 'zone_overlap', otherName: 'Utleie' });
   });
 
   it('rejects a zone-forest root as an area root (strict-subpart invariant)', () => {
-    const result = validateSubHomeDraft({
-      draft: { ...validDraft, rootZoneId: 'home' }, existing: [], zones, meterZoneId: null,
-    });
+    const result = validateSubHomeDraft({ ...validDraft, rootZoneId: 'home' }, [], zones, null);
     expect(result.errors).toContainEqual({ kind: 'zone_is_root' });
   });
 
   it('warns — without blocking — when the meter sits outside the chosen zone', () => {
-    const result = validateSubHomeDraft({
-      draft: validDraft, existing: [], zones, meterZoneId: 'kitchen',
-    });
+    const result = validateSubHomeDraft(validDraft, [], zones, 'kitchen');
     expect(result.errors).toEqual([]);
     expect(result.warnings).toEqual([{ kind: 'meter_outside_zone' }]);
   });
 
   it('does not warn when the meter zone chain is broken', () => {
-    const result = validateSubHomeDraft({
-      draft: validDraft, existing: [], zones, meterZoneId: 'ghost',
-    });
+    const result = validateSubHomeDraft(validDraft, [], zones, 'ghost');
     expect(result.warnings).toEqual([]);
   });
 
   it('excludes the edited area itself from clash checks', () => {
-    const result = validateSubHomeDraft({
-      draft: {
+    const result = validateSubHomeDraft(
+      {
         homeId: rentalHome.homeId,
         name: rentalHome.name,
         meterDeviceId: rentalHome.meterDeviceId,
         rootZoneId: rentalHome.rootZoneId,
       },
-      existing: [rentalHome],
+      [rentalHome],
       zones,
-      meterZoneId: 'bod',
-    });
+      'bod',
+    );
     expect(result).toEqual({ errors: [], warnings: [] });
   });
 });
@@ -310,12 +277,11 @@ describe('countDevicesInZoneSubtree', () => {
 
 describe('shouldPromptMainHomeMeter', () => {
   it('prompts exactly when areas exist on Homey Energy without an explicit whole-home meter', () => {
-    const base = { subHomeCount: 1, powerSource: 'homey_energy', mainMeterDeviceId: null };
-    expect(shouldPromptMainHomeMeter(base)).toBe(true);
-    expect(shouldPromptMainHomeMeter({ ...base, subHomeCount: 0 })).toBe(false);
-    expect(shouldPromptMainHomeMeter({ ...base, powerSource: 'flow' })).toBe(false);
-    expect(shouldPromptMainHomeMeter({ ...base, powerSource: null })).toBe(false);
-    expect(shouldPromptMainHomeMeter({ ...base, mainMeterDeviceId: 'dev_meter' })).toBe(false);
+    expect(shouldPromptMainHomeMeter(1, 'homey_energy', null)).toBe(true);
+    expect(shouldPromptMainHomeMeter(0, 'homey_energy', null)).toBe(false);
+    expect(shouldPromptMainHomeMeter(1, 'flow', null)).toBe(false);
+    expect(shouldPromptMainHomeMeter(1, null, null)).toBe(false);
+    expect(shouldPromptMainHomeMeter(1, 'homey_energy', 'dev_meter')).toBe(false);
   });
 });
 
