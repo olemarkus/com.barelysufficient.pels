@@ -29,6 +29,11 @@ import { PowerSamplePipeline, type PowerSamplePipelineDeps } from '../powerSampl
 import { MeterSilenceMonitor } from '../../lib/power/meterSilence';
 import { readMainDailyBudgetSnapshot, readMainFuse, readMainHeldPowerLimits } from './mainLimitReads';
 
+/**
+ * The home's own pipeline inputs: its capacity state, planner getters and
+ * sample taps. They reach the pipeline as given; the factory adds only what it
+ * derives from the context and this home's production holder.
+ */
 export type HomePowerPipelineDeps = Pick<PowerSamplePipelineDeps,
   | 'getPlanEngine'
   | 'getPlanService'
@@ -45,20 +50,7 @@ export type HomePowerPipelineDeps = Pick<PowerSamplePipelineDeps,
   | 'recordBatteryDemandSample'
   | 'recordHeatingObservations'
   | 'noteResolvedHomeMeter'
-> & {
-  ctx: AppContext;
-  /** The home this pipeline samples for; scopes the snapshot view below. */
-  homeId: HomeId;
-  /**
-   * Observer's whole-home production holder. The MAIN home passes the one the
-   * production readers write; a sub-home passes {@link createUnobservedHomeProduction},
-   * which no reader writes, so it co-samples and accrues no production.
-   * Sub-homes are capacity-only and must never adopt the main home's production.
-   */
-  observedHomePower: ObservedHomePower;
-  /** Main only: the solar production phase, handed this home's held production reading per sample. */
-  observeSolarGeneration?: (reading: FreshGenerationReading, nowMs: number) => void;
-};
+>;
 
 /**
  * The production holder for a home that has no production reader (a meter
@@ -70,21 +62,28 @@ export function createUnobservedHomeProduction(): ObservedHomePower {
   return new ObservedHomePower();
 }
 
-export function createHomePowerPipeline(deps: HomePowerPipelineDeps): PowerSamplePipeline {
-  const { ctx, observedHomePower } = deps;
+/**
+ * `homeId` scopes the snapshot view below. `observedHomePower` is Observer's
+ * whole-home production holder: the MAIN home passes the one the production
+ * readers write; a sub-home passes {@link createUnobservedHomeProduction}, which
+ * no reader writes, so it co-samples and accrues no production. Sub-homes are
+ * capacity-only and must never adopt the main home's production.
+ * `observeSolarGeneration` is Main only: the solar production phase, handed this
+ * home's held production reading per sample.
+ */
+export function createHomePowerPipeline(
+  home: HomePowerPipelineDeps,
+  ctx: AppContext,
+  homeId: HomeId,
+  observedHomePower: ObservedHomePower,
+  observeSolarGeneration?: (reading: FreshGenerationReading, nowMs: number) => void,
+): PowerSamplePipeline {
   return new PowerSamplePipeline({
+    ...home,
     ingestQueue: createSampleIngestQueue(),
-    getPowerTracker: deps.getPowerTracker,
-    getHeldPowerLimits: deps.getHeldPowerLimits,
-    getGridImportCeiling: deps.getGridImportCeiling,
     getTimeZone: ctx.getTimeZone,
-    getCapacityGuard: deps.getCapacityGuard,
-    getPlanEngine: deps.getPlanEngine,
-    getPlanService: deps.getPlanService,
     getDeviceDrawCoveredSince: (id) => ctx.observer.getDeviceDrawCoveredSince(id),
-    usesDeviceProfileClock: () => deps.homeId === MAIN_HOME_ID && deps.getPlanService().isPriceOnlyControl(),
-    readTaskBudgetExemptions: deps.readTaskBudgetExemptions,
-    planRebuildThrottle: deps.planRebuildThrottle,
+    usesDeviceProfileClock: () => homeId === MAIN_HOME_ID && home.getPlanService().isPriceOnlyControl(),
     getThermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),
     // Power attribution needs inventory class and Observer measurements. Use
     // the explicit joined read here; planner input intentionally carries
@@ -95,11 +94,9 @@ export function createHomePowerPipeline(deps: HomePowerPipelineDeps): PowerSampl
     getDeviceSurfaces: () => {
       const devices = ctx.getDeviceSurfaces();
       const membership = ctx.homeMembership;
-      if (membership) return membership.filterDevicesForHome(devices, deps.homeId);
-      return deps.homeId === MAIN_HOME_ID ? devices : [];
+      if (membership) return membership.filterDevicesForHome(devices, homeId);
+      return homeId === MAIN_HOME_ID ? devices : [];
     },
-    savePowerTracker: deps.savePowerTracker,
-    getOutdoorTemperatureC: deps.getOutdoorTemperatureC,
     getCoSampledGenerationW: (nowMs) => resolveFreshGenerationW({
       generationW: observedHomePower.getGenerationW(),
       observedAtMs: observedHomePower.getGenerationObservedAtMs(),
@@ -108,14 +105,9 @@ export function createHomePowerPipeline(deps: HomePowerPipelineDeps): PowerSampl
     getObservedGenerationSegments: (nowMs) => (
       resolveGenerationSegments(observedHomePower.getGenerationReadings(), nowMs)
     ),
-    recordPvGenerationSample: deps.recordPvGenerationSample,
-    recordCurtailmentSample: deps.recordCurtailmentSample,
-    recordBatteryDemandSample: deps.recordBatteryDemandSample,
     observeSolarGeneration: (nowMs) => (
-      deps.observeSolarGeneration?.(resolveFreshGenerationReading(observedHomePower, nowMs), nowMs)
+      observeSolarGeneration?.(resolveFreshGenerationReading(observedHomePower, nowMs), nowMs)
     ),
-    recordHeatingObservations: deps.recordHeatingObservations,
-    noteResolvedHomeMeter: deps.noteResolvedHomeMeter,
   });
 }
 
