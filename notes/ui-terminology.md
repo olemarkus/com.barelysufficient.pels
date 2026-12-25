@@ -438,7 +438,9 @@ or did not answer ends `PELS tries again within an hour.`, which the 15, 30, the
 reads `Off for now (device switched itself off). PELS tries again within 15
 minutes.`, which its 5, 10, then 15 minute backoff keeps true. A device with
 "Leave off until turned on again" that was switched off more than 30 seconds
-after PELS turned it on reads the hold's line instead. An unplugged
+after PELS turned it on reads the hold's line instead. So does a device its own
+smart task holds off this hour, or a charger its target battery level holds off,
+since PELS sends neither one a turn-on while the hold lasts (`getInactiveReason`). An unplugged
 charger needs no follow-up.
 
 The plugged-in-idle states (`plugged_in`, and a session that waits for a start)
