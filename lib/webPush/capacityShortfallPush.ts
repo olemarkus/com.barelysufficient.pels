@@ -18,7 +18,8 @@ const ALERT = 'capacity_shortfall' satisfies WebPushAlertType;
 // decision. The title is the short half: a collapsed notification shows about
 // twenty characters of it.
 const TITLE = 'Manual action needed';
-const BODY = 'Peak demand target breach imminent. PELS has no managed devices left to limit.';
+const BREACH = 'Peak demand target breach imminent';
+const NOTHING_LEFT = 'PELS has no managed devices left to limit.';
 
 // A breach is about the capacity period under way; a message held past an
 // hour would describe one that is over.
@@ -33,14 +34,17 @@ const topicFor = (homeId: HomeId): string => {
   return TOPIC_PATTERN.test(topic) ? topic : 'shortfall';
 };
 
-/** The notification for one home's alert, naming the home when the Homey has more than one. */
+/**
+ * The notification for one home's alert. The body names the home when the
+ * Homey has more than one; the title stays whole in a collapsed notification.
+ */
 export const capacityShortfallMessage = (
   alert: CapacityShortfallAlert,
   homeyId: string,
   namesHome: boolean,
 ): WebPushMessage => ({
-  title: namesHome ? `${TITLE} in ${alert.home}` : TITLE,
-  body: BODY,
+  title: TITLE,
+  body: namesHome ? `${BREACH} in ${alert.home}. ${NOTHING_LEFT}` : `${BREACH}. ${NOTHING_LEFT}`,
   tag: `capacity-shortfall-${alert.homeId}`,
   homeyId,
 });

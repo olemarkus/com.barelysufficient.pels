@@ -48,7 +48,7 @@ const BLOCKED = 'Notifications are blocked for this site. Allow them in the brow
 const FAILED = 'This browser could not turn on notifications. Try again.';
 const UNSUPPORTED = 'PELS cannot send notifications through this browser.';
 const NOT_SAVED = 'The change did not reach this Homey. Try again.';
-const NOT_READ = 'PELS could not read this Homey\'s notification choices. Open this page again to retry.';
+const NOT_READ = 'PELS could not read the notification choices for this Homey.';
 
 const PROBLEMS = { blocked: BLOCKED, unsupported: UNSUPPORTED, failed: FAILED } as const;
 
@@ -127,6 +127,7 @@ export const installWebAppNotifications = (
       busy,
       problem,
       onChange: (alert, selected) => change(alert, selected),
+      onRetry: () => open(),
     };
     renderWebAppNotifications(mount, props);
   };
@@ -161,7 +162,9 @@ export const installWebAppNotifications = (
     }
     chosen = alerts;
     if (alerts.length === 0 && loadLocalWebPush(storage)?.syncedHomeyIds.length === 0) {
-      await unsubscribeThisBrowser(storage);
+      // This Homey's entry is already gone, so the change is done whether or
+      // not the browser lets go of its subscription.
+      await unsubscribeThisBrowser(storage).catch(() => undefined);
     }
   };
 
@@ -204,7 +207,7 @@ export const installWebAppNotifications = (
       });
   }
 
-  const open = () => {
+  function open(): void {
     chosen = null;
     problem = null;
     show();
@@ -214,7 +217,7 @@ export const installWebAppNotifications = (
         problem = NOT_READ;
       })
       .finally(show);
-  };
+  }
 
   document.addEventListener('pels:tab-shown', (event) => {
     if ((event as CustomEvent<{ tabId?: unknown }>).detail?.tabId === NOTIFICATIONS_PAGE) open();

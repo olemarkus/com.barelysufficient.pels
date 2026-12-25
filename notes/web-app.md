@@ -181,7 +181,7 @@ The web app lives at `https://pels.barelysufficient.org/app/`, next to the docs.
 ## Notifications
 
 The web app can show two kinds of notification from PELS, each with its own
-switch on each Homey's Notifications page: a home is on pace to exceed its
+switch on each Homey's Notifications page: your home is on pace to exceed its
 peak demand target and PELS has nothing left it can turn down, and PELS has
 stopped getting power readings (and has them again). Web Push, sent by the
 PELS app on each Homey, with no server in between.
@@ -194,10 +194,11 @@ PELS app on each Homey, with no server in between.
   nothing. The listener is `lib/webPush/capacityShortfallPush.ts`, built with
   each home's guard in `createHomeCapacityGuard`; it returns at once, and a
   push failure never reaches the lane or the guard.
-- **What (peak demand).** Title `Manual action needed`, `… in <home>` when the Homey has
-  meter areas (the Flow card's `Home` value); body `Peak demand target breach
-  imminent. PELS has no managed devices left to limit.` The title is the short
-  half because a collapsed phone notification cuts it early. English, like the
+- **What (peak demand).** Title `Manual action needed`; body `Peak demand target
+  breach imminent. PELS has no managed devices left to limit.`, with `… breach
+  imminent in <home>.` when the Homey has meter areas (the Flow card's `Home`
+  value). The title is the short half and stays whole, because a collapsed
+  phone notification cuts it early. English, like the
   timeline notices. Tag and Topic per home, TTL one hour, `Urgency: high`.
   Tapping it brings forward a window already showing that Homey, and
   otherwise opens `/app/?open=<homeyId>`: the standard notification click. A
@@ -221,9 +222,9 @@ PELS app on each Homey, with no server in between.
   The notice is Main's alone, so a meter area's silent meter sends nothing.
 - **What (power readings).** Title `No new power readings` when readings
   stop, `Power readings back` when they return. Bodies cut the timeline
-  notice to its meaning: `No new reading for 10 min. PELS has limited your
+  notice to its meaning: `No new power reading for 10 min. PELS has limited your
   managed devices until one arrives.`; for a frozen reading `Your power
-  reading has not changed for 25 min while your devices' did. PELS has
+  reading has not changed for 25 min while your devices' readings did. PELS has
   limited your managed devices until it changes.`; in a hold the second
   sentence is `No limit is on, so PELS leaves your managed devices as they
   are, apart from solar-surplus loads.`; on the return `PELS is resuming your

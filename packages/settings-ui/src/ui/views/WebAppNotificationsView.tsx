@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { WebPushAlertType } from '../../../../shared-domain/src/settings/webPushSubscriptions.ts';
 import type { MdSwitchElement } from '../dom.ts';
-import { MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
+import { MdOutlinedButton, MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
 
 // The web app's Notifications page under Settings: which alerts this Homey
 // sends to this device. Rendered into `#webapp-notifications-mount` by the web
@@ -13,7 +13,7 @@ const ALERT_SWITCHES: ReadonlyArray<{ alert: WebPushAlertType; label: string; hi
   {
     alert: 'capacity_shortfall',
     label: 'Peak demand target alerts',
-    hint: 'PELS notifies this device when a home is on pace to exceed the peak demand target and PELS has '
+    hint: 'PELS notifies this device when your home is on pace to exceed the peak demand target and PELS has '
       + 'nothing left it can turn down.',
   },
   {
@@ -42,6 +42,8 @@ export type WebAppNotificationsViewProps =
     busy: boolean;
     problem: string | null;
     onChange: (alert: WebPushAlertType, selected: boolean) => void;
+    /** Reads this Homey's entry again, after a read that failed. */
+    onRetry: () => void;
   };
 
 type SwitchRowProps = {
@@ -78,23 +80,47 @@ const AlertSwitchRow = ({ alert, label, hint, selected, disabled, onChange }: Sw
   );
 };
 
-const AlertSwitches = ({ props }: { props: Extract<WebAppNotificationsViewProps, { kind: 'switches' }> }) => (
-  <div class="settings-form-card">
-    <p class="field__hint">Choose which alerts PELS on {props.homeyName} sends to this device.</p>
-    {ALERT_SWITCHES.map(({ alert, label, hint }) => (
-      <AlertSwitchRow
-        key={alert}
-        alert={alert}
-        label={label}
-        hint={hint}
-        selected={props.chosen?.includes(alert) === true}
-        disabled={props.busy || props.chosen === null}
-        onChange={props.onChange}
-      />
-    ))}
-    {props.problem !== null && <p class="field__hint" id="webapp-notifications-problem">{props.problem}</p>}
-  </div>
+type SwitchesProps = Extract<WebAppNotificationsViewProps, { kind: 'switches' }>;
+
+const Problem = ({ text }: { text: string }) => (
+  <p class="field__hint field__hint--alert" id="webapp-notifications-problem" role="status">{text}</p>
 );
+
+// Until this Homey's entry has been read there is nothing truthful to show on
+// a switch, so none is drawn: a line says it is being read, or that the read
+// failed and can be tried again.
+const UnreadChoices = ({ props }: { props: SwitchesProps }) => (
+  props.problem === null
+    ? <p class="field__hint" id="webapp-notifications-reading" role="status">Reading the choices for this Homey.</p>
+    : (
+      <>
+        <Problem text={props.problem} />
+        <MdOutlinedButton id="webapp-notifications-retry" onClick={props.onRetry}>Try again</MdOutlinedButton>
+      </>
+    )
+);
+
+const AlertSwitches = ({ props }: { props: SwitchesProps }) => {
+  const { chosen } = props;
+  return (
+    <div class="settings-form-card">
+      <p class="field__hint">Choose which alerts PELS on {props.homeyName} sends to this device.</p>
+      {chosen === null && <UnreadChoices props={props} />}
+      {chosen !== null && props.problem !== null && <Problem text={props.problem} />}
+      {chosen !== null && ALERT_SWITCHES.map(({ alert, label, hint }) => (
+        <AlertSwitchRow
+          key={alert}
+          alert={alert}
+          label={label}
+          hint={hint}
+          selected={chosen.includes(alert)}
+          disabled={props.busy}
+          onChange={props.onChange}
+        />
+      ))}
+    </div>
+  );
+};
 
 const WebAppNotificationsView = (props: WebAppNotificationsViewProps) => (
   props.kind === 'add-to-home-screen'

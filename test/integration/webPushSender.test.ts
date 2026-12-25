@@ -163,9 +163,14 @@ describe('web push sender', () => {
 
 describe('capacity shortfall message', () => {
   it('names the home only when the Homey has more than one', () => {
-    expect(capacityShortfallMessage(alert, HOMEY_ID, false).title).toBe('Manual action needed');
-    expect(capacityShortfallMessage({ ...alert, homeId: 'h_annex', home: 'Annex' }, HOMEY_ID, true).title)
-      .toBe('Manual action needed in Annex');
+    expect(capacityShortfallMessage(alert, HOMEY_ID, false)).toMatchObject({
+      title: 'Manual action needed',
+      body: 'Peak demand target breach imminent. PELS has no managed devices left to limit.',
+    });
+    expect(capacityShortfallMessage({ ...alert, homeId: 'h_annex', home: 'Annex' }, HOMEY_ID, true)).toMatchObject({
+      title: 'Manual action needed',
+      body: 'Peak demand target breach imminent in Annex. PELS has no managed devices left to limit.',
+    });
   });
 
   it('counts the meter areas from the homes record', async () => {
@@ -191,7 +196,7 @@ describe('capacity shortfall message', () => {
     }
     const [body] = bodies;
     expect(JSON.parse(subscriber.decrypt(body as Uint8Array).toString('utf8'))).toMatchObject({
-      title: 'Manual action needed in Main home',
+      body: 'Peak demand target breach imminent in Main home. PELS has no managed devices left to limit.',
     });
   });
 });
@@ -246,7 +251,7 @@ describe('alerts per installation', () => {
     expect(toLaptop?.headers).toMatchObject({ TTL: '43200', Topic: 'meter-silence', Urgency: 'high' });
     expect(JSON.parse(laptop.decrypt(toLaptop?.body as Uint8Array).toString('utf8'))).toEqual({
       title: 'No new power readings',
-      body: 'No new reading for 10 min. PELS has limited your managed devices until one arrives.',
+      body: 'No new power reading for 10 min. PELS has limited your managed devices until one arrives.',
       tag: 'meter-silence-no_samples-1800000000000',
       homeyId: HOMEY_ID,
     });
@@ -279,13 +284,13 @@ describe('power reading messages', () => {
 
   it.each([
     ['no new reading, devices limited', pass,
-      'No new reading for 10 min. PELS has limited your managed devices until one arrives.'],
+      'No new power reading for 10 min. PELS has limited your managed devices until one arrives.'],
     ['a frozen reading, devices limited', { ...pass, cause: 'frozen_reading' },
-      'Your power reading has not changed for 10 min while your devices\' did. PELS has limited your managed devices until it changes.'],
+      'Your power reading has not changed for 10 min while your devices\' readings did. PELS has limited your managed devices until it changes.'],
     ['no new reading, no limit on', { ...pass, directive: 'hold' },
-      'No new reading for 10 min. No limit is on, so PELS leaves your managed devices as they are, apart from solar-surplus loads.'],
+      'No new power reading for 10 min. No limit is on, so PELS leaves your managed devices as they are, apart from solar-surplus loads.'],
     ['a frozen reading, no limit on', { ...pass, cause: 'frozen_reading', directive: 'hold' },
-      'Your power reading has not changed for 10 min while your devices\' did. No limit is on, so PELS leaves your managed devices as they are, apart from solar-surplus loads.'],
+      'Your power reading has not changed for 10 min while your devices\' readings did. No limit is on, so PELS leaves your managed devices as they are, apart from solar-surplus loads.'],
   ] as const)('says what happened when readings stop: %s', (_case, stoppedPass, body) => {
     expect(message({ state: 'stopped', pass: stoppedPass, silentForMs: TEN_MIN })).toMatchObject({
       title: 'No new power readings',

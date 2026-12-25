@@ -208,6 +208,27 @@ describe('the web app Notifications page', () => {
     expect(toggle('meter_silence').selected).toBe(false);
   });
 
+  it('draws no switch until this Homey has answered, and offers another try when it could not be read', async () => {
+    pushBrowser({ subscribed: true });
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      installId: 'this-browser-0001', entry: subscriptionKeys(), syncedHomeyIds: [HOMEY_ID],
+    }));
+    const homey = homeyHolding({ 'this-browser-0001': { ...subscriptionKeys(), alerts: ['meter_silence'] } });
+    const answer = homey.request.getMockImplementation();
+    homey.request.mockRejectedValue(new RemoteHomeyError('Bad Gateway', 502));
+    await mountPage(homey.request);
+
+    await vi.waitFor(() => expect(document.getElementById('webapp-notifications-problem')?.textContent)
+      .toBe('PELS could not read the notification choices for this Homey.'));
+    expect(document.getElementById('webapp-notifications-capacity_shortfall')).toBeNull();
+
+    if (answer) homey.request.mockImplementation(answer);
+    document.getElementById('webapp-notifications-retry')?.dispatchEvent(new Event('click'));
+    await ready();
+    expect(toggle('meter_silence').selected).toBe(true);
+    expect(document.getElementById('webapp-notifications-problem')).toBeNull();
+  });
+
   it('says how to add PELS to the Home Screen in an iPhone tab', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(IPHONE);
     await mountPage(homeyHolding(undefined).request);
