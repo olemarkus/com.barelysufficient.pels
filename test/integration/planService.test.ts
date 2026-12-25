@@ -5,7 +5,11 @@ import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import { ObservedDeviceStateProjection } from '../../lib/observer/observedDeviceStateProjection';
 import { subscribeObservedStateProjection } from '../../setup/appInit/wireDeviceTransport';
 import { ObservedStateEmitter } from '../../lib/observer/observedStateEvents';
-import { invalidateOwningHomeRebuildSuppression, observeOwningHomeDeviceEvidence } from '../../setup/appObservedControlStateRuntime';
+import {
+  canDeviceChangeOwningHomeActionableLoad,
+  invalidateOwningHomeRebuildSuppression,
+  observeOwningHomeDeviceEvidence,
+} from '../../setup/appObservedControlStateRuntime';
 import { subscribePlanObservedState } from '../../setup/appInit/planObservedStateSubscription';
 import type { Mock } from 'vitest';
 import { IDLE_HOLD_MIN_DURATION_MS } from '../../lib/observer/idleDetector';
@@ -420,7 +424,8 @@ describe('PlanService', () => {
       service['rebuildHost'].publishPlan(plan, Date.now());
       const ctx = createAppContextMock({ planService: service });
       subscribePlanObservedState({
-        ctx, observedStateEmitter: emitter, getHomeRuntimeRegistry: () => undefined,
+        observedStateEmitter: emitter,
+        canDeviceChangeActionableLoad: (id) => canDeviceChangeOwningHomeActionableLoad(ctx, id, undefined),
         observeDeviceEvidence: (id) => observeOwningHomeDeviceEvidence(ctx, id, undefined),
         syncLivePlanState: (event) => service.syncLivePlanState(event.source),
         syncExternalOffHold: vi.fn(), invalidateRebuildSuppression: vi.fn(),
@@ -1884,13 +1889,14 @@ describe('PlanService', () => {
     const onObservation = vi.spyOn(ctx.planRebuildThrottle, 'onObservation');
     const emitter = new ObservedStateEmitter();
     subscribePlanObservedState({
-      ctx,
       observedStateEmitter: emitter,
-      getHomeRuntimeRegistry: () => undefined,
+      canDeviceChangeActionableLoad: (id) => canDeviceChangeOwningHomeActionableLoad(ctx, id, undefined),
       syncLivePlanState: () => Promise.resolve(false),
       observeDeviceEvidence: service.observeDeviceEvidence.bind(service),
       syncExternalOffHold: vi.fn(),
-      invalidateRebuildSuppression: (deviceId) => invalidateOwningHomeRebuildSuppression(ctx, deviceId, undefined),
+      invalidateRebuildSuppression: (deviceId) => invalidateOwningHomeRebuildSuppression(
+        ctx.planRebuildThrottle, deviceId, undefined,
+      ),
     });
 
     emitter.emitObservedStateChanged({

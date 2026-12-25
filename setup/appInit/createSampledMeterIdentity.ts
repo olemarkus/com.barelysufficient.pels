@@ -1,9 +1,9 @@
-import type { AppContext } from '../../lib/app/appContext';
+import type { MainPowerTracker } from '../../lib/power/homeTrackerPersistence';
 import { SampledMeterIdentity } from '../../lib/power/sampledMeterIdentity';
 
 /** Bind sample provenance to the current tracker stamp, including restored samples. */
-export function createSampledMeterIdentity(ctx: AppContext): SampledMeterIdentity {
+export function createSampledMeterIdentity(mainTracker: MainPowerTracker): SampledMeterIdentity {
   return new SampledMeterIdentity({
-    getRestoredSampleAtMs: () => ctx.mainTracker.getState().lastTimestamp,
+    getRestoredSampleAtMs: () => mainTracker.getState().lastTimestamp,
   });
 }

@@ -21,12 +21,7 @@ describe('wirePlanStatusRealtime', () => {
   const rig = (realtime: ReturnType<typeof vi.fn>) => {
     const planStatuses = createPlanStatusRegistry();
     const error = vi.fn();
-    const ctx = partialDouble<AppContext>({
-      planStatuses,
-      error,
-      homey: { api: { realtime } } as never,
-    });
-    wirePlanStatusRealtime(ctx);
+    wirePlanStatusRealtime(planStatuses, partialDouble<AppContext['homey']>({ api: { realtime } } as never), error);
     return { planStatuses, error };
   };
 

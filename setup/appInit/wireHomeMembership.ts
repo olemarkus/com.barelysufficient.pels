@@ -53,7 +53,7 @@ export const wireHomeMembership = (
   );
   const wiring = wireHomeMembershipService({
     settings: ctx.homey.settings,
-    sampledMeterIdentity: createSampledMeterIdentity(ctx),
+    sampledMeterIdentity: createSampledMeterIdentity(ctx.mainTracker),
     subscribeToObservedStateRefresh,
     onZoneTreeCommitReady: () => {
       ctx.deviceManager?.refreshExternalDevicePowers();

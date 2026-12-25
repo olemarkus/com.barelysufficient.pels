@@ -4,8 +4,6 @@ import type {
   ObservedControlStateChangedEvent,
 } from '../../lib/ports/observedStateEvents';
 import { incPerfCounter } from '../../lib/utils/perfCounters';
-import type { AppContext } from '../../lib/app/appContext';
-import { canDeviceChangeOwningHomeActionableLoad, type OwningHomeRouter } from '../appObservedControlStateRuntime';
 
 /**
  * The slice of the transport wiring the PLAN-side subscription needs. Narrower
@@ -14,7 +12,6 @@ import { canDeviceChangeOwningHomeActionableLoad, type OwningHomeRouter } from '
  * reason to run any earlier.
  */
 export type PlanObservedStateSubscriptionDeps = {
-  ctx: AppContext;
   /** Synchronous evidence withdrawal, after the observer has admitted this delta or refresh. */
   observeDeviceEvidence: (deviceId: string) => void;
   syncLivePlanState: (event: ObservedStateChangedEvent) => Promise<boolean>;
@@ -33,18 +30,12 @@ export type PlanObservedStateSubscriptionDeps = {
    */
   invalidateRebuildSuppression: (deviceId: string) => void;
   /**
-   * The home-runtime registry, so the actionable-load question below reaches
-   * the plan of the home that OWNS the device. Undefined before
-   * `initHomeRuntimeRegistry` and with no sub-homes: main answers.
+   * Whether this device's move can change the actionable load of the home that
+   * OWNS it, asked of that home's plan. Only such a move can falsify a
+   * "nothing is actionable" verdict, so only it clears the suppressions above.
    */
-  getHomeRuntimeRegistry: () => OwningHomeRouter | undefined;
+  canDeviceChangeActionableLoad: (deviceId: string) => boolean;
 };
-
-// Only a device whose move can change the actionable load can falsify a
-// "nothing is actionable" verdict; the owning home's plan says which.
-const canFalsifyUnactionableVerdict = (deps: PlanObservedStateSubscriptionDeps, deviceId: string): boolean => (
-  canDeviceChangeOwningHomeActionableLoad(deps.ctx, deviceId, deps.getHomeRuntimeRegistry())
-);
 
 /**
  * The plan-dependent half of the observed-state fan-out, registered by its own
@@ -93,7 +84,7 @@ export function subscribePlanObservedState(deps: PlanObservedStateSubscriptionDe
   });
   emitter.onObservedControlStateChanged((event: ObservedControlStateChangedEvent) => {
     deps.syncExternalOffHold(event);
-    if (!canFalsifyUnactionableVerdict(deps, event.deviceId)) return;
+    if (!deps.canDeviceChangeActionableLoad(event.deviceId)) return;
     incPerfCounter('plan_rebuild_suppression_invalidate_requested.control_state_total');
     deps.invalidateRebuildSuppression(event.deviceId);
   });
@@ -101,7 +92,7 @@ export function subscribePlanObservedState(deps: PlanObservedStateSubscriptionDe
     deps.observeDeviceEvidence(event.deviceId);
     if (
       event.measurePowerBecameSignificantlyPositive === true
-      && canFalsifyUnactionableVerdict(deps, event.deviceId)
+      && deps.canDeviceChangeActionableLoad(event.deviceId)
     ) {
       incPerfCounter('plan_rebuild_suppression_invalidate_requested.measure_power_total');
       deps.invalidateRebuildSuppression(event.deviceId);

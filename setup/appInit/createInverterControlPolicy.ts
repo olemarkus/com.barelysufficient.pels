@@ -1,8 +1,8 @@
-import type { AppContext } from '../../lib/app/appContext';
 import { InverterCurtailmentSettings } from '../../lib/solar/inverterCurtailmentSettings';
 import type { InverterControlPolicy } from '../../lib/ports/inverterControl';
+import type { SettingsPort } from '../../lib/ports/homeyRuntime';
 
 /** The solar owner's settings policy for this app lifetime. */
-export const createInverterControlPolicy = (ctx: AppContext): InverterControlPolicy => (
-  new InverterCurtailmentSettings(ctx.homey.settings)
+export const createInverterControlPolicy = (settings: SettingsPort): InverterControlPolicy => (
+  new InverterCurtailmentSettings(settings)
 );

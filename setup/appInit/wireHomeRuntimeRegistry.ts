@@ -72,9 +72,13 @@ export const buildHomeRuntimeReadPort = (
  * home's freshness. Subscribed once, before the first plan can build; the
  * registry dies with the app, so there is nothing to unsubscribe at uninit.
  */
-export const wirePlanStatusRealtime = (ctx: AppContext): void => {
-  ctx.planStatuses.subscribe((homeId) => {
-    emitPlanStatusPublishedForApp(ctx.homey, homeId, (message, error) => ctx.error(message, error));
+export const wirePlanStatusRealtime = (
+  planStatuses: AppContext['planStatuses'],
+  homey: AppContext['homey'],
+  onError: (message: string, error: Error) => void,
+): void => {
+  planStatuses.subscribe((homeId) => {
+    emitPlanStatusPublishedForApp(homey, homeId, onError);
   });
 };
 

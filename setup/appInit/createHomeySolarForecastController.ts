@@ -13,22 +13,24 @@ import {
 import { resolvePvForecastSourceSetting } from '../pvForecastSourceSetting';
 import { fetchSolarForecastDay } from '../homeyEnergySolarForecastAdapter';
 import { getLogger } from '../../lib/logging/logger';
-import type { AppContext } from '../../lib/app/appContext';
+import type { SettingsPort } from '../../lib/ports/homeyRuntime';
 
 /**
- * Construct AND start the Homey solar-forecast controller from the app context.
- * Pure data — it never touches shed/capacity decisions.
+ * Construct AND start the Homey solar-forecast controller. Pure data — it
+ * never touches shed/capacity decisions.
  */
 export function createHomeySolarForecastController(
-  ctx: AppContext,
+  getTimeZone: () => string,
+  settings: SettingsPort,
+  hasSolarProductionCandidate: () => boolean,
   isLearnedActive: () => boolean,
 ): HomeySolarForecastController {
   const controller = new HomeySolarForecastController(
     fetchSolarForecastDay,
-    () => ctx.getTimeZone(),
+    getTimeZone,
     () => Date.now(),
-    () => resolvePvForecastSourceSetting(ctx.homey.settings),
-    () => ctx.deviceReads.hasProductionCandidate(),
+    () => resolvePvForecastSourceSetting(settings),
+    hasSolarProductionCandidate,
     isLearnedActive,
     getLogger('solar'),
   );
