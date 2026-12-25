@@ -56,7 +56,7 @@ const AlertRow = ({ row }: { row: AlertsViewRow }) => {
       <span slot="overline" class="alerts-row__time">{time}</span>
       <span slot="headline" class="alerts-row__title">{copy.title}</span>
       <span slot="supporting-text" class="alerts-row__body">{copy.body}</span>
-      {onOpen && <ChevronRightIcon slot="end" class="settings-nav-card__chevron alerts-row__chevron" />}
+      {onOpen && <ChevronRightIcon slot="end" class="settings-nav-card__chevron" />}
     </MdListItem>
   );
 };

@@ -102,21 +102,6 @@ describe('AlertsTimeline', () => {
     expect(set).toHaveBeenCalledTimes(2);
   });
 
-  it('writes no row later than now, so a time ahead of the clock cannot stay on top', async () => {
-    const settings = new MockSettings();
-    settings.set(ALERTS_TIMELINE, [{ ...missedEntry('stored-ahead'), atMs: START_MS + DAY_MS }]);
-    const { timeline, stored } = rig(settings);
-
-    timeline.onSmartTaskEnded(missed('ahead', START_MS + DAY_MS));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(stored().map((entry) => entry.atMs)).toEqual([START_MS, START_MS]);
-
-    await vi.advanceTimersByTimeAsync(MINUTE_MS);
-    timeline.onSmartTaskEnded(missed('later', START_MS + MINUTE_MS));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(stored()[0]?.id).toBe('task-missed:later');
-  });
-
   it('reads back what it wrote after a restart and drops stored rows that do not read as alerts', async () => {
     const first = rig();
     first.timeline.onSmartTaskEnded(missed('run-1', START_MS - MINUTE_MS));

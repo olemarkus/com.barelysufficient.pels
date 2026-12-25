@@ -171,11 +171,7 @@ export class AlertsTimeline implements
     const stored = this.stored ?? this.readStored();
     if (stored === null) return false;
     const nowMs = this.nowMs();
-    // No row is later than now: a time ahead of the clock (a device's, or one
-    // stamped before the wall clock was set back) would otherwise stay on top.
-    const rows = [...this.unsaved.values(), ...stored]
-      .map((entry) => (entry.atMs > nowMs ? { ...entry, atMs: nowMs } : entry));
-    const next = retainAlerts(rows, nowMs);
+    const next = retainAlerts([...this.unsaved.values(), ...stored], nowMs);
     try {
       this.settings.set(ALERTS_TIMELINE, next);
     } catch (error) {
