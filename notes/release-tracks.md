@@ -36,13 +36,14 @@ All run from the primary checkout, as for a normal release.
 
 ## Releasing fixes while a build waits
 
-The Live build cannot change while another build waits for certification, and a waiting build cannot pick up a fix. Each fix release during review therefore restarts the review wait.
+The Live build cannot change while another build waits for certification, and a waiting build cannot pick up a fix. Each fix release during review therefore restarts the review wait. The waiting build keeps its place until both new builds are uploaded, so a cut that fails on the way costs no review time.
 
 1. `backport <pr>` for each fix, and let the backport PRs merge.
-2. `retract <waiting build id>`.
-3. `start patch <changelog-file> --branch release/X.Y`, `finish`, then `git switch --detach origin/release/X.Y` and `publish`. Promote the build to Live.
-4. From `main`: `start patch <changelog-file>`, `finish`, `publish`. The fixes are already on `main`, so the old review build is replaced by one that has them.
-5. `submit <new build id>`.
+2. `start patch <changelog-file> --branch release/X.Y`, `finish`, then `git switch --detach origin/release/X.Y` and `publish`.
+3. From `main`: `start patch <changelog-file>`, `finish`, `publish`. The fixes are already on `main`, so this build replaces the old review build with one that has them.
+4. With both builds uploaded and in draft, `retract <waiting build id>`.
+5. Promote the release-branch build to Live.
+6. `submit <new main build id>`.
 
 ## After approval
 
