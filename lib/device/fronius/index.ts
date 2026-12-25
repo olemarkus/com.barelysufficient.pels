@@ -1,7 +1,6 @@
 import type { HomeBatterySetpointRange } from '../../../packages/contracts/src/types';
 import type { HomeyDeviceLike } from '../../utils/types';
-import type { DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions } from '../deviceAdapter';
-import type { DeviceActionStep } from '../flowActionCards';
+import type { DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions, DeviceActionStep } from '../deviceAdapter';
 import type { InverterZeroExportBinding } from '../inverterZeroExportBinding';
 import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';

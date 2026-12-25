@@ -7,12 +7,10 @@ import { chargingSingleHousePhase, resolveChargingPhaseFootprint, resolveChargin
   from '../phaseFootprint/chargingPhaseFootprints';
 import type { HomeyDeviceLike } from '../utils/types';
 import type { DeviceControlSettings } from './deviceControlSettings';
-import type { ChargingPhaseBinding } from './deviceAdapter';
+import type { ChargingPhaseBinding, DeviceActionStep } from './deviceAdapter';
 import type { CapabilityWrite } from './deviceAdapter';
 import { getDeviceAdapter } from './deviceAdapterRegistry';
-import {
-  resolveDeviceActionCard, type DeviceActionStep,
-} from './flowActionCards';
+import { resolveDeviceActionCard } from './flowActionCards';
 import type { HomeyActionAccess } from './transport/homeyActionAccess';
 import type { FlowActionCardInventory } from './flowActionCardInventory';
 import type { TransportSnapshotStore } from './transport/transportSnapshotStore';

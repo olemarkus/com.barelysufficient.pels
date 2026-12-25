@@ -8,7 +8,7 @@
  */
 import type { EvChargingState } from '../../packages/contracts/src/types';
 import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
-import type { CarPresence } from './carPresence';
+import type { CarPresence } from './deviceAdapter';
 import { EV_CAR_LINK_COINCIDENCE_WINDOW_MS, type EvLinkResolution } from './evCarLink';
 import { admitsCar, type EvCarLinkChargerView } from './evCarLinkChargerView';
 import { isWaitingForCar, pickCarAtHome, resolveCarPresence, type CarLocationSource } from './evCarLinkLocation';

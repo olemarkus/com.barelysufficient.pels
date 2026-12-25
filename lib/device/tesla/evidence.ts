@@ -3,7 +3,8 @@ import type { HomeyDeviceLike } from '../../utils/types';
 import { toCapabilityTimestampMs } from '../managerControl';
 
 import { distanceM, HOME_RADIUS_M, readCoordinates, type Coordinates } from '../deviceCoordinates';
-import { resolvePresenceAt, type CarPresence } from '../carPresence';
+import { resolvePresenceAt } from '../carPresence';
+import type { CarPresence } from '../deviceAdapter';
 /** The hub's home coordinates; none until the first location read is accepted, so home authorization fails closed. */
 export type HomeLocation = { coordinates(): Coordinates | undefined };
 

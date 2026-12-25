@@ -22,7 +22,7 @@ import { isEvCarDeviceClass } from './evCarDeviceClass';
 import { applyCarLocationReport, mergeCarLocation, readCarLocation, type CarLocation } from './evCarLinkLocation';
 import { isEvChargingState } from '../../packages/shared-domain/src/evPlugState';
 import { toCapabilityTimestampMs } from './managerControl';
-import { normalizeStateOfChargePercent } from './transport/stateOfCharge';
+import { normalizeStateOfChargePercent } from './stateOfChargePercent';
 
 /**
  * The capabilities a car must publish for an association to be possible at all.

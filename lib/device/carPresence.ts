@@ -5,10 +5,8 @@
  * (`evCarLinkLocation.ts`). See `notes/ev-car-link/README.md` § "Location evidence".
  */
 import type { CarCapabilityBinding } from './carCapabilityProjection';
+import type { CarPresence } from './deviceAdapter';
 import { distanceM, HOME_RADIUS_M, type Coordinates } from './deviceCoordinates';
-
-/** Where a car is. No value is unknown: the car reports neither, or PELS has no home to compare with. */
-export type CarPresence = 'home' | 'away';
 
 export const CAR_AT_HOME_CAPABILITY_ID = 'pels_car_at_home';
 export const CAR_LATITUDE_CAPABILITY_ID = 'pels_car_latitude';

@@ -19,12 +19,11 @@
  * charger draws. It owns nothing else here, so no state is held.
  */
 import type {
-  CapabilityWrite, DeviceAdapter, NativeCurrentControl, SwitchWrite,
+  CapabilityWrite, DeviceAdapter, NativeCurrentControl, SwitchWrite, ChargerPhaseReport,
 } from './deviceAdapter';
 import type { DeviceCapabilityMap } from './managerControl';
 import type { HomeyDeviceLike } from '../utils/types';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
-import type { ChargerPhaseReport } from './chargerPhasePreset';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import { standardDeviceAdapter } from './standardDeviceAdapter';
 import { sortSteppedLoadSteps, isSteppedLoadOffStep } from '../../packages/shared-domain/src/deviceControlProfiles';

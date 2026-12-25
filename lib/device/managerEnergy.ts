@@ -1,5 +1,5 @@
 import type { HomeyDeviceLike } from '../utils/types';
-import { normalizeStateOfChargePercent } from './transport/stateOfCharge';
+import { normalizeStateOfChargePercent } from './stateOfChargePercent';
 import { asUnknownRecord, type UnknownRecord } from '../../packages/shared-domain/src/recordGuards';
 
 export type LiveDevicePowerWatts = Record<string, number>;

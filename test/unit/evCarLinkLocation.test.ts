@@ -3,7 +3,7 @@ import {
   applyCarLocationReport, mergeCarLocation, pickCarAtHome, readCarLocation, resolveCarPresence, type CarLocation,
 } from '../../lib/device/evCarLinkLocation';
 import { resolvePresenceAt } from '../../lib/device/carPresence';
-import type { CarPresence } from '../../lib/device/carPresence';
+import type { CarPresence } from '../../lib/device/deviceAdapter';
 
 const HOME = { latitude: 59.9139, longitude: 10.7522 };
 const at = <T>(value: T, atMs: number) => ({ value, atMs });

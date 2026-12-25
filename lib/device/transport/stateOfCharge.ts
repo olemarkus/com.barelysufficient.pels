@@ -12,6 +12,7 @@ import type {
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { hasCarStateOfChargeChanged } from './carStateOfChargeWrite';
 import { stateOfChargeLevelsDiffer } from './stateOfChargeLevel';
+import { normalizeStateOfChargePercent } from '../stateOfChargePercent';
 
 /**
  * The level arrived on the charger device (a battery capability or the flow
@@ -311,12 +312,6 @@ export function isStateOfChargeCapabilityId(
   capabilityId: string,
 ): capabilityId is (typeof EV_SOC_NATIVE_CAPABILITY_IDS)[number] {
   return (EV_SOC_NATIVE_CAPABILITY_IDS as readonly string[]).includes(capabilityId);
-}
-
-export function normalizeStateOfChargePercent(value: unknown): number | undefined {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
-  if (value < 0 || value > 100) return undefined;
-  return Math.round(value * 10) / 10;
 }
 
 function resolveRealtimeSessionStartedAtMs(

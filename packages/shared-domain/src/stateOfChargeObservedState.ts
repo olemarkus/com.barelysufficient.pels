@@ -26,7 +26,7 @@
  * NB it proves the carrier object, not the finiteness of the percentage inside
  * it. "Present ⇒ finite, in-range percentage" is a separate producer invariant
  * owned upstream by `normalizeStateOfChargePercent`
- * (`lib/device/transport/stateOfCharge.ts`), which refuses to build a bag for a
+ * (`lib/device/stateOfChargePercent.ts`), which refuses to build a bag for a
  * non-finite/out-of-range reading.
  */
 export const hasObservedStateOfCharge = <T extends { stateOfCharge?: unknown }>(

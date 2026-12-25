@@ -43,11 +43,12 @@ import type {
 import type { HomeyDeviceLike, Logger } from '../utils/types';
 import { toTargetPowerCapabilityValue } from '../utils/storageSetpoint';
 import type {
-  HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryActionsResolution, HomeBatteryCommandLifetime,
+  DeviceActionStep, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryActionsResolution,
+  HomeBatteryCommandLifetime,
 } from './deviceAdapter';
 import { getDeviceAdapter } from './deviceAdapterRegistry';
 import type { FlowActionCardInventory } from './flowActionCardInventory';
-import { resolveDeviceActionCard, type DeviceActionStep, type FlowActionCardIds } from './flowActionCards';
+import { resolveDeviceActionCard, type FlowActionCardIds } from './flowActionCards';
 import type { HomeyActionAccess, HomeyFlowAction } from './transport/homeyActionAccess';
 
 const UNREPORTED_CONTROL_MODE: HomeBatteryControlMode = { kind: 'unreported' };
