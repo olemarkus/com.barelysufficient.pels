@@ -31,13 +31,14 @@ import type {
 } from '../../packages/planner-types/src/planInputDevice';
 import type { ShedBehavior } from '../../packages/planner-types/src/shedBehavior';
 import type {
-  AcceptedTemperatureHold, GoalTemperatureIntent, PrepareTemperatureSetpoints, PriceTargetShift,
+  AcceptedTemperatureHold, GoalTemperatureIntent, PriceTargetShift,
   ModePreparationOccurrence, PreparedModeTarget,
   ResolveManualTemperatureHold,
   TemperatureHoldsByDevice,
   ResolvedShedBehavior,
   TemperatureSetpoints,
 } from '../../packages/planner-types/src/temperatureSetpoints';
+import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperaturePlanningCycle';
 import { isTemperatureControlDevice } from '../../packages/shared-domain/src/temperatureDeviceKind';
 import { PriceLevel } from '../price/priceLevels';
 import {

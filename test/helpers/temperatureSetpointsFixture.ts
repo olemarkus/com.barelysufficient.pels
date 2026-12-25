@@ -3,8 +3,8 @@ import {
   type TemperatureIntentReads,
 } from '../../lib/thermostat/temperatureSetpoints';
 import { PriceLevel } from '../../lib/price/priceLevels';
+import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperaturePlanningCycle';
 import type {
-  PrepareTemperatureSetpoints,
   ResolvedShedBehavior,
   TemperatureSetpoints,
   TemperatureSetpointsByDevice,

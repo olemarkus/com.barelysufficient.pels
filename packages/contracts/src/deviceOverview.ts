@@ -5,7 +5,7 @@ import type {
   SteppedLoadProfile,
   ThermalDirection,
 } from './types.js';
-import type { DeviceReason } from '../../shared-domain/src/planReasonSemantics.js';
+import type { DeviceReason } from '../../shared-domain/src/planReasonSemanticsCore.js';
 import type { PlannedTemperatureState } from '../../shared-domain/src/plannedTemperatureState.js';
 
 /**
