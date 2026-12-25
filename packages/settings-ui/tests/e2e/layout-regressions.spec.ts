@@ -389,7 +389,13 @@ test.describe('settings shell layout regressions', () => {
     expect(modesLabel, 'direct labels and span labels share the same text role').toEqual(limitsLabel);
     expect(limits, 'limits app bar must render').not.toBeNull();
     for (const target of ['electricity-prices', 'homes', 'web-app', 'weather', 'report-problem', 'activity', 'schedules']) {
-      await openSettingsSection(page, target);
+      if (target === 'activity') {
+        // Activity has no Settings row; the Overview opens it.
+        await openTopTab(page, 'Overview');
+        await page.locator('#plan-activity-link').click();
+      } else {
+        await openSettingsSection(page, target);
+      }
       await expect(page.locator(`#${target}-panel .pels-appbar`)).toBeVisible();
       expect(await readAppbar(), `${target} app bar`).toEqual(limits);
       if (target === 'weather') {
