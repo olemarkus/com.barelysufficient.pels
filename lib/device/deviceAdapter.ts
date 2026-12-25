@@ -19,6 +19,7 @@ import type { ChargingPhaseCommand, ChargingPhaseDevice } from '../ports/chargin
 import type { ChargingPhaseCount } from '../../packages/contracts/src/chargingPhases';
 import type { MeterMonthlyPeakRead } from '../ports/homeMeterReadings';
 import type { InverterZeroExportBinding } from './inverterZeroExportBinding';
+import type { ApplianceProgramObservation } from '../ports/appliance';
 
 /**
  * One app action card run on one device, as an integration states it: the
@@ -322,6 +323,24 @@ export type HomeBatteryBinding =
 /** The app action card that wakes a car, for an app that offers one. */
 export type CarWakeAction = { kind: 'none' } | { kind: 'app_action'; appUri: string; step: DeviceActionStep };
 
+/**
+ * A household appliance whose app starts (and maybe pauses and resumes) its
+ * selected program through Flow action cards (`applianceAppActions.ts`). The
+ * integration reads its program and names its cards; the host owns I/O. PELS
+ * never stops a program and never writes the appliance's `onoff`.
+ */
+export type ApplianceBinding =
+  | { kind: 'none' }
+  | {
+    kind: 'appliance';
+    appUri: string;
+    readProgram(device: HomeyDeviceLike): ApplianceProgramObservation;
+    /** Its app shows an owner's stop apart from a program in progress. */
+    showsOwnerStop: boolean;
+    start: DeviceActionStep;
+    pauseResume: { kind: 'none' } | { kind: 'cards'; pause: DeviceActionStep; resume: DeviceActionStep };
+  };
+
 export type DeviceAdapter = {
   matches(device: HomeyDeviceLike): boolean;
   matchesCapabilities(capabilities: readonly string[]): boolean;
@@ -372,6 +391,8 @@ export type DeviceAdapter = {
   vehicleCurrentHandoff(device: HomeyDeviceLike): CapabilityWrite | undefined;
   /** How this device is woken when it is a car (`carWakeHost.ts`). */
   carWakeAction(device: HomeyDeviceLike): CarWakeAction;
+  /** How PELS starts this device's program when it is an appliance (`applianceAppActions.ts`). */
+  applianceBinding(device: HomeyDeviceLike): ApplianceBinding;
   /**
    * The month peak a whole-home meter reports itself, read only for a home's
    * meter (`MeterMonthlyPeakRead`). An app that publishes one names it its own

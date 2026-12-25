@@ -15,6 +15,7 @@ import { createChargerTargetEvCharge } from './createChargerTargetEvCharge';
 import { wireCurtailmentSurplus } from './wireCurtailmentSurplus';
 import { SOLAR_FORECAST_DIAGNOSTICS_INTERVAL_MS } from '../../lib/diagnostics/solarForecastDiagnostics';
 import { startSoleMeterAdoption } from '../soleMeterAdoption';
+import { wireAppliancePrograms } from './wireAppliancePrograms';
 export { startCapacityMarketDefault } from '../capacityMarketDefault';
 export { startExportPriceMarketDefault } from '../exportPriceMarketDefault';
 export { markSetupMessagePending } from '../../lib/diagnostics/setupMessagePrompt';
@@ -118,6 +119,8 @@ export const startPostStartupBackgroundTasks = (
       (nowMs) => handles.userGoals?.tick(nowMs) ?? false,
     ),
   );
+  // eslint-disable-next-line functional/immutable-data, no-param-reassign -- the composition root's handles
+  handles.appliancePrograms = wireAppliancePrograms(ctx, timers);
   ctx.builtInControlFlowConflicts.runBackgroundScan('startup');
   const requery = (): void => ctx.builtInControlFlowConflicts.runBackgroundScan('scheduled');
   timers.registerTimeout('nativeWiringRequery', setTimeout(() => {

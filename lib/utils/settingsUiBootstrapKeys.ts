@@ -77,6 +77,7 @@ const BOOTSTRAP_KEYS: Record<SettingsUiBootstrapKey, true> = {
   ev_charging_session_smoothing: true,
   ev_smart_task_settings: true,
   ev_charge_target_settings: true,
+  appliance_settings: true,
   device_expected_power_overrides: true,
   ev_car_associations: true,
   ev_car_current_limits: true,

@@ -95,6 +95,7 @@ import { ShutdownLatch } from './lib/utils/shutdownLatch';
 import type { AppRuntimeHandles } from './setup/appRuntimeHandles';
 import type { FlowReportedCapabilitiesByDevice } from './lib/device/transport/flowReportedCapabilities';
 import type { EnergyTaskDeliveryTracker } from './lib/objectives/deferredObjectives/energyDelivery';
+import type { SettingsUiAppliance } from './packages/contracts/src/settingsUi/appliances';
 
 const PelsAppBase = withAppApi(Homey.App);
 
@@ -601,7 +602,11 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     }
   }
 
-  private readonly scheduleSettingsChanged = (key: string): void => { this.scheduleService?.onSettingsChanged(key); };
+  public readAppliancesForUi(): SettingsUiAppliance[] | undefined {
+    return this.runtime.appliancePrograms?.readForUi(Date.now());
+  }
+
+  private readonly scheduleSettingsChanged =(key: string): void => { this.scheduleService?.onSettingsChanged(key); };
 
   protected startSchedules(): void {
     const schedules = createAppModePreparationSchedules(

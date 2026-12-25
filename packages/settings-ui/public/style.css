@@ -821,6 +821,11 @@ md-primary-tab.tab[active] {
   line-height: var(--font-line-height-normal);
 }
 
+/* An appliance's device page shows its one section and none of a load's. */
+#device-detail-panel[data-appliance-page] .slide-panel__content > :not(.device-detail-appliance) {
+  display: none;
+}
+
 .pels-device-card__title-line {
   display: flex;
   align-items: center;
@@ -1290,6 +1295,20 @@ md-primary-tab.tab[active] {
   display: grid;
   padding-inline: var(--spacing-1);
   gap: var(--spacing-3);
+  min-width: 0;
+}
+
+/* The shared Homey API key block, where a page offers it on its own: its
+   state, how-to, field and actions get the device page's form rhythm. */
+.battery-api-key,
+.battery-api-key > :is(div, details):not(.form__actions) {
+  display: grid;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+
+.battery-api-key md-filled-text-field {
+  width: 100%;
   min-width: 0;
 }
 

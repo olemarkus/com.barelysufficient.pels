@@ -30,7 +30,7 @@ This page is the public contributor reference. Use it when you are deciding wher
 │   lib/solar · lib/weather · lib/home · lib/diagnostics      │
 │   lib/flowApi · lib/chargingPhases · lib/phaseFootprint     │
 │   lib/schedules · lib/overrides · lib/loadForecast          │
-│   lib/tariff                                                │
+│   lib/tariff · lib/appliance                                │
 ├─────────────────────────────────────────────────────────────┤
 │ Shared utilities and contracts                              │
 │   lib/utils · lib/logging · lib/store · lib/ports           │
@@ -209,6 +209,7 @@ diagnostics → {plan, power, home, device, objectives, observer, price, flowApi
 diagnostics → plan only planTypes and planTemperatureDevice, the finished plan it reports on  (arch:grep, value and type)
 planInput → {plan, observer, device, executor, objectives, home, battery, phaseFootprint, planContract}
 loadForecast ↛ any peer   (no-loadForecast-to-peer: it reads peers through lib/ports, wired in setup)
+appliance ↛ any peer      (no-appliance-to-peer, no-peer-to-appliance: ports in, only setup reaches it)
 schedules → {objectives, overrides}   (never planner, device control or setup: no-schedules-to-control-or-wiring)
 ports → {planContract, utils, logging} and packages only   (arch:grep, value and type)
 widgets ↛ setup   (arch:grep, value and type)

@@ -45,6 +45,18 @@ function canEscalateLastResort(
     && power.sampledAtMs > Math.max(lastSettledMs, state.lastResortShedReadingMs);
 }
 
+/**
+ * The last-resort lane's answer for one build: a relay to cut, `exhausted`
+ * when the lane may escalate but no configured relay is left to cut (every
+ * limitable device is at its floor and the home is still over its limit), or
+ * `none`. `exhausted` is the one condition an appliance's last-resort pause
+ * answers to (`DevicePlan.lastResortExhausted`).
+ */
+export type LastResortVerdict =
+  | { kind: 'cut'; deviceId: string; reason: ReturnType<typeof resolveShedReason> }
+  | { kind: 'exhausted' }
+  | { kind: 'none' };
+
 export function selectLastResortCut(
   context: PlanContext,
   power: MeasuredPower,
@@ -52,14 +64,14 @@ export function selectLastResortCut(
   scalar: PlanSheddingResult,
   phase: PhaseShedOutcome,
   pending: SheddingDeps['pendingBinaryCommandStore'],
-): { deviceId: string; reason: ReturnType<typeof resolveShedReason> } | undefined {
+): LastResortVerdict {
   const hourSpent = state.capacityPeriodSpentFor(context);
   const scalarPressure = (scalar.remainingDeficitKw ?? 0) > 0 || hourSpent;
   if (!scalarPressure && phase.openPhases.length === 0) {
     if (power.headroom.kind !== 'on' || power.headroom.kw >= 0) state.lastResortShedAttempts.clear();
-    return undefined;
+    return { kind: 'none' };
   }
-  if (!canEscalateLastResort(context, power, state, scalar, phase, pending)) return undefined;
+  if (!canEscalateLastResort(context, power, state, scalar, phase, pending)) return { kind: 'none' };
 
   const candidates = context.devices.filter((device) => (
     device.lastResort !== undefined && device.control.commandAuthority && device.commandableNow
@@ -68,7 +80,7 @@ export function selectLastResortCut(
         || phase.openPhases.some((open) => phaseShare(device.phaseFootprint, open) > 0))
   )).sort((a, b) => b.priority - a.priority || compareDeviceIdAsc(a, b));
   const candidate = candidates.find(({ id }) => !state.lastResortShedAttempts.has(id));
-  if (!candidate) return undefined;
+  if (!candidate) return { kind: 'exhausted' };
   state.lastResortPriorCutId = candidate.id;
   state.lastResortDecisionAtMs = context.nowTs;
   state.lastResortShedReadingMs = power.sampledAtMs;
@@ -76,6 +88,6 @@ export function selectLastResortCut(
   const source = context.binding.kind === 'bound' ? context.binding.source : 'none';
   const reason = scalarPressure ? resolveShedReason(source, power.physicalLimitBreached, hourSpent)
     : { code: PLAN_REASON_CODES.gridImport };
-  return { deviceId: candidate.id, reason };
+  return { kind: 'cut', deviceId: candidate.id, reason };
 }
 /* eslint-enable functional/immutable-data, no-param-reassign */

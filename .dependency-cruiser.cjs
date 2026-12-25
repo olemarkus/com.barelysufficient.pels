@@ -400,6 +400,22 @@ module.exports = {
       },
     },
     {
+      name: 'no-appliance-to-peer',
+      comment: 'lib/appliance owns appliance program sessions (notes/appliance-programs.md). It reads '
+        + 'the device layer, the plan and prices through ports wired in setup, so it imports only '
+        + 'lib/ports, lib/utils, lib/logging and the shared packages.',
+      severity: 'error',
+      from: { path: '^lib/appliance/' },
+      to: { path: '^lib/', pathNot: '^lib/(appliance|ports|utils|logging)/' },
+    },
+    {
+      name: 'no-peer-to-appliance',
+      comment: 'Only setup constructs and ticks the appliance owner; no domain module reaches into it.',
+      severity: 'error',
+      from: { path: '^lib/', pathNot: '^lib/appliance/' },
+      to: { path: '^lib/appliance/' },
+    },
+    {
       name: 'no-plan-to-battery',
       comment: 'The planner decides outcomes from planner input; it never reaches the battery control '
         + 'owner, whose claim records and hand-back are runtime state the planner must not see. When '

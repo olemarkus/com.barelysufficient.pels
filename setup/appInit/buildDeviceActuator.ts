@@ -1,9 +1,10 @@
 import { assertDeviceWriteCurrent, withDeviceWriteFence } from '../../lib/utils/deviceWriteFence';
 import type { BinaryControlCapabilityId } from '../../packages/contracts/src/types';
-import type { AppContext } from '../../lib/app/appContext';
+import type { AppContext, InitializedAppContext } from '../../lib/app/appContext';
 import { DeyeCloudClient } from '../../lib/actuator/deyeCloudClient';
 import type { DeyeDischargeLimitPort } from '../../lib/ports/deyeDischargeLimit';
-import { createDeviceActuator, type Actuator } from '../../lib/actuator/deviceActuator';
+import { createApplianceCommandSink, createDeviceActuator, type Actuator } from '../../lib/actuator/deviceActuator';
+import type { ApplianceCommandSink } from '../../lib/ports/appliance';
 import type { ActuatorTransport, DeviceCommand } from '../../lib/actuator/deviceCommand';
 import { resolveFlowBackedBinaryTriggerCardId } from '../../flowCards/flowBackedDeviceCards';
 
@@ -110,6 +111,12 @@ export const buildDeviceActuator = (ctx: AppContext): Actuator | null => {
     (command) => shouldFenceTemperatureCommand(ctx, command),
     (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
   );
+};
+
+/** The appliance programs' write seam over the device transport's app actions. */
+export const buildApplianceCommandSink = (ctx: InitializedAppContext): ApplianceCommandSink => {
+  const { applianceAppActions } = ctx.deviceManager;
+  return createApplianceCommandSink((command) => applianceAppActions.run(command));
 };
 
 export const buildDeyeDischargeLimitActuator = (): DeyeDischargeLimitPort => new DeyeCloudClient();

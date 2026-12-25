@@ -1,3 +1,5 @@
+import type { SettingsUiAppliance } from '../../../contracts/src/settingsUi/appliances.ts';
+import type { ApplianceSettingsMap } from '../../../shared-domain/src/settings/applianceSettings.ts';
 import type { EvSmartTaskSettings } from '../../../shared-domain/src/settings/evSmartTaskSettings.ts';
 import { ModePriorityCatalog } from '../../../shared-domain/src/settings/modePriorities.ts';
 import { uiHomeMembership } from './homeScopeMembership.ts';
@@ -183,6 +185,11 @@ export type UiState = {
   // declines the posture without it: offering the toggle here would let a user
   // switch on a feature that cannot engage.
   surplusPoolReachable: boolean;
+  // The appliances PELS starts once at a cheap time, from a whole-home
+  // `/ui_devices` read (`appliances.tsx`); a scoped read clears them. Their
+  // settings come from `appliance_settings`.
+  appliances: SettingsUiAppliance[];
+  applianceSettings: ApplianceSettingsMap;
   // How each charger's own app reports it is wired, from the `/ui_devices`
   // payload; only reporting chargers are keys. Read once, when the owner turns
   // Managed on, to pick a starting control mode (`applyManagedOptInControlMode`).
@@ -283,6 +290,8 @@ export const state: UiState = {
   homeyHasNoDevices: false,
   hasExhibitedExport: false,
   surplusPoolReachable: false,
+  appliances: [],
+  applianceSettings: {},
   chargerPhasePresets: {},
   meterAreaSimulation: [],
 };

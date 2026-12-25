@@ -1,4 +1,5 @@
 import { CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
+import { APPLIANCE_SETTINGS } from '../../packages/shared-domain/src/settings/applianceSettings';
 import type { Mock } from 'vitest';
 import { createSettingsHandler, type SettingsHandlerDeps } from '../../lib/utils/settingsHandlers';
 import { settingsHandlerDepsDouble } from '../helpers/settingsHandlerDepsDouble';
@@ -108,6 +109,19 @@ describe('createSettingsHandler', () => {
     expect(deps.noteCapacitySettingWritten).toHaveBeenCalledTimes(2);
     expect(deps.loadCapacitySettings).toHaveBeenCalledTimes(1);
     expect(deps.recoverCapacitySettingsAfterSkippedWrite).toHaveBeenCalledWith('grid_import_limit_kw');
+  });
+
+  it('runs the appliance tick on an appliance settings write, and rebuilds no plan', async () => {
+    const deps = buildDeps();
+    vi.mocked(deps.homey.settings.get).mockImplementation((key: string) => (
+      key === APPLIANCE_SETTINGS ? { dw: { enabled: false } } : undefined
+    ));
+    const handler = createSettingsHandler(deps);
+
+    await handler(APPLIANCE_SETTINGS);
+
+    expect(deps.onApplianceSettingsObserved).toHaveBeenCalledTimes(1);
+    expect(deps.rebuildPlanFromCache).not.toHaveBeenCalled();
   });
 
   it('fetches prices when the owner changes price source', async () => {

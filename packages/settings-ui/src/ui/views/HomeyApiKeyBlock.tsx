@@ -3,7 +3,7 @@ import { HomeyApiKeySetup, resolveHomeyApiKeySaveLabel, type HomeyApiKeyCopy } f
 import { MdOutlinedButton } from './materialWebJSX.tsx';
 
 /** How to create the key, on every page that offers it on its own. */
-export const HOMEY_API_KEY_HINT = 'In the Homey Web App → Settings → API Keys, create a key with Flow permission. One key works for all supported batteries, inverters, cars and chargers.';
+export const HOMEY_API_KEY_HINT = 'In the Homey Web App → Settings → API Keys, create a key with Flow permission. One key works for all supported batteries, inverters, cars, chargers and appliances.';
 
 /** The Homey API key with its loading, failure and check states, for a page whose devices need nothing else set up. */
 export function HomeyApiKeyBlock({ keyAccess, copy }: { keyAccess: HomeyApiKeyAccessProps; copy: HomeyApiKeyCopy }) {

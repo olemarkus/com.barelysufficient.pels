@@ -123,7 +123,7 @@ function jsonLdScript(data: Record<string, unknown>): HeadConfig {
 }
 
 export default defineConfig({
-  srcExclude: ['images/README.md'],
+  srcExclude: ['images/README.md', ...(docsChannel === 'live' ? ['appliances.md'] : [])],
   ...(outDir ? { outDir } : {}),
   base,
   lang: 'en-US',

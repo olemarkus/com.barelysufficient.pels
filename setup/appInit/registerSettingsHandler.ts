@@ -21,7 +21,8 @@ import { startSoleMeterAdoption } from '../soleMeterAdoption';
  * step, and until then a suffixed write is dropped here and absorbed by the
  * registry's boot-time reconcile. Returns the listener teardown.
  */
-export const registerSettingsHandler = (
+// eslint-disable-next-line max-params -- Direct wiring hooks, not an argument bag.
+export function registerSettingsHandler(
   ctx: AppContext,
   getHomeOperatingMode: () => string,
   getHomeRuntimeRegistry: () => HomeRuntimeRegistry | undefined,
@@ -29,7 +30,8 @@ export const registerSettingsHandler = (
   observeOwnershipConfigurationChanged: () => void,
   onPvForecastSourceObserved: () => void,
   syncGridTariffSelection: () => void,
-): (() => void) => {
+  onApplianceSettingsObserved: () => void,
+): (() => void) {
   const planService = requirePlanService(ctx);
   const dailyBudgetService = requireDailyBudgetService(ctx);
   const batteryControl = requireBatteryControl(ctx);
@@ -52,6 +54,7 @@ export const registerSettingsHandler = (
       startSoleMeterAdoption(ctx.homey, ctx.timers, ctx.getTrackerStore(), () => ctx.powerTracker.lastTimestamp);
     },
     onPvForecastSourceObserved,
+    onApplianceSettingsObserved,
     onMainMeterSelectionObserved: () => requestMainAuthorityRecovery(),
     onHomeOwnershipConfigurationObserved: observeOwnershipConfigurationChanged,
     // Lazy read on purpose: the membership service is assigned by a separate
@@ -107,4 +110,4 @@ export const registerSettingsHandler = (
     detachPowerHistory();
     detachSettings();
   };
-};
+}

@@ -45,6 +45,8 @@ export const hasGenericSetupControls = (device: HomeyDeviceLike): boolean => {
   if (isHomeBatteryDevice(device) || isSolarPanelDevice(device)) return false;
   const integration = getDeviceAdapter(device);
   if (integration.identity(device).class === 'evcharger' || integration.nativeCurrentControls.length > 0) return false;
+  // An appliance's switch is its machine power, never a load switch: its program is the appliance owner's.
+  if (integration.applianceBinding(device).kind === 'appliance') return false;
   // Apply only to generic controls, keeping special devices under their owners.
   const caps = device.capabilities;
   return caps.includes('onoff') || (caps.includes('target_temperature') && caps.includes('measure_temperature'))

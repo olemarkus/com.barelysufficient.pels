@@ -459,6 +459,22 @@ describe('settingsUiApi', () => {
       .toEqual([{ id: 'pv-main', name: 'Roof', usesHomeyApiKey: true, setupNeed: 'homey_api_key' }]);
   });
 
+  it('carries the appliance owner read on ui_devices only once the owner runs', () => {
+    const homey = createHomey();
+    expect(getSettingsUiDevicesPayload({ homey: homey as never }).appliances).toBeUndefined();
+    const appliance = {
+      id: 'dw', name: 'Dishwasher', canPause: true, need: 'none' as const,
+      status: { kind: 'armed' as const, readyByMs: 2, start: { kind: 'planned' as const, atMs: 1 } },
+    };
+    const readAppliancesForUi = vi.fn(() => [appliance]);
+    Object.assign(homey.app, { readAppliancesForUi });
+    expect(getSettingsUiDevicesPayload({ homey: homey as never }).appliances).toEqual([appliance]);
+    expect(readAppliancesForUi).toHaveBeenCalledTimes(1);
+    // A scoped read never carries it.
+    expect(getSettingsUiDevicesPayload({ homey: homey as never, query: { homeId: 'garage' } }).appliances)
+      .toBeUndefined();
+  });
+
   it('serves the running Main simulation posture even when its setting is absent', () => {
     const homey = createHomey({
       capacityDryRun: false,

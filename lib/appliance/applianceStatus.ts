@@ -1,0 +1,118 @@
+import type {
+  SettingsUiAppliance, SettingsUiApplianceNeed, SettingsUiApplianceStatus,
+} from '../../packages/contracts/src/settingsUi/appliances';
+import type { ApplianceCommandReadiness, ApplianceDeviceRead } from '../ports/appliance';
+import {
+  showsProgramRunning, type ApplianceDeviceState, type ApplianceRun, type ApplianceSession,
+  type ApplianceSessionEndReason, type ApplianceSessionPhase,
+} from './applianceSession';
+import type { ApplianceStateRead } from './applianceSessionStore';
+
+/** How long after its end a run still shows as done, or as not started. */
+export const APPLIANCE_DONE_SHOWN_MS = 12 * 60 * 60_000;
+
+function armedStart(
+  { plan }: Extract<ApplianceSessionPhase, { kind: 'armed' }>,
+): Extract<SettingsUiApplianceStatus, { kind: 'armed' }>['start'] {
+  if (plan?.kind !== 'wait') return { kind: 'choosing' };
+  if (plan.reason === 'capacity') return { kind: 'waiting_for_room' };
+  return plan.plannedStartMs === null ? { kind: 'choosing' } : { kind: 'planned', atMs: plan.plannedStartMs };
+}
+
+/**
+ * A session's phase as the owner sees it: a pause shows once the machine
+ * confirmed it, and stays shown while PELS's resume is on its way; an
+ * unconfirmed pause is a program that still runs.
+ */
+function sessionStatus({ phase }: ApplianceSession, device: ApplianceDeviceRead): SettingsUiApplianceStatus {
+  const runningStatus = ({ start, startedAtMs }: ApplianceRun): SettingsUiApplianceStatus => (
+    start.kind === 'sent' && !device.showsOwnerStop
+      ? { kind: 'running', started: { atMs: startedAtMs, readyByMs: start.readyByMs } } : { kind: 'running' }
+  );
+  switch (phase.kind) {
+    case 'armed':
+      return { kind: 'armed', readyByMs: phase.readyByMs, start: armedStart(phase) };
+    case 'start_sent': return { kind: 'starting' };
+    case 'running': return runningStatus(phase.run);
+    case 'pause_sent': return phase.confirmed ? { kind: 'paused' } : runningStatus(phase.run);
+    case 'resume_sent': return { kind: 'paused' };
+    default: {
+      const exhaustive: never = phase;
+      return exhaustive;
+    }
+  }
+}
+
+/** The ends of a run that never ran, as the owner reads them. */
+const UNSTARTED: Partial<Record<ApplianceSessionEndReason, 'not_started' | 'start_refused' | 'cancelled'>> = {
+  not_started: 'not_started', start_refused: 'start_refused',
+  remote_start_withdrawn: 'cancelled', cancelled: 'cancelled',
+};
+
+function deviceStatus(
+  state: ApplianceDeviceState, device: ApplianceDeviceRead, nowMs: number,
+): SettingsUiApplianceStatus {
+  if (state.session !== null) return sessionStatus(state.session, device);
+  // A program in progress outranks the last outcome, also one the owner paused: `paused` is PELS's own pause.
+  const { observation } = device;
+  if (observation.kind === 'read' && (showsProgramRunning(observation) || observation.state === 'paused')) {
+    return { kind: 'running' };
+  }
+  const { lastEnd } = state;
+  if (lastEnd === null || nowMs - lastEnd.atMs >= APPLIANCE_DONE_SHOWN_MS) return { kind: 'idle' };
+  if (lastEnd.reason === 'cycle_end') return { kind: 'done', endedAtMs: lastEnd.atMs };
+  const unstarted = UNSTARTED[lastEnd.reason];
+  return unstarted === undefined ? { kind: 'idle' }
+    : { kind: 'idle', unstarted: { reason: unstarted, atMs: lastEnd.atMs } };
+}
+
+/**
+ * What stops PELS from starting the appliance, first what only the owner's
+ * Homey can fix, then the switch at the machine. Remote start matters only
+ * while PELS may arm or start a run: while one runs it has no bearing.
+ */
+function deviceNeed(
+  device: ApplianceDeviceRead, readiness: ApplianceCommandReadiness, status: SettingsUiApplianceStatus,
+  episodeConsumed: boolean,
+): SettingsUiApplianceNeed {
+  if (readiness !== 'ready') return readiness;
+  const { observation } = device;
+  if (observation.kind === 'unreadable') return 'unavailable';
+  const canArm = status.kind === 'idle' || status.kind === 'done' || status.kind === 'armed';
+  if (!canArm) return 'none';
+  if (!observation.remoteStartEnabled) return 'remote_start';
+  if (observation.remoteStartOffered) return episodeConsumed && status.kind !== 'armed' ? 'rearm_remote_start' : 'none';
+  // A program the owner runs, with no session of PELS's on it, is no machine to make ready.
+  return observation.state === 'idle' || observation.state === 'ended' ? 'machine_not_ready' : 'none';
+}
+
+/**
+ * One appliance as the settings UI shows it, apart from what a command's
+ * readiness adds to its need: the owner compares it tick to tick to tell an
+ * open page to read again, and asking readiness can read the card inventory.
+ */
+export function describeApplianceShown(
+  device: ApplianceDeviceRead, stateRead: ApplianceStateRead, nowMs: number,
+): SettingsUiAppliance {
+  return describeApplianceForUi(device, stateRead, 'ready', nowMs);
+}
+
+/**
+ * One appliance as the settings UI shows it, from the session owner's own
+ * record, the device layer's reading and whether a start can be sent.
+ */
+export function describeApplianceForUi(
+  device: ApplianceDeviceRead, stateRead: ApplianceStateRead, startReadiness: ApplianceCommandReadiness,
+  nowMs: number,
+): SettingsUiAppliance {
+  const status: SettingsUiApplianceStatus = stateRead.kind === 'unavailable'
+    ? { kind: 'unavailable' } : deviceStatus(stateRead.state, device, nowMs);
+  const consumed = stateRead.kind === 'resolved' && stateRead.state.episodeConsumed;
+  return {
+    id: device.id,
+    name: device.name,
+    canPause: device.pausable,
+    need: deviceNeed(device, startReadiness, status, consumed),
+    status,
+  };
+}

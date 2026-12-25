@@ -132,6 +132,7 @@ export class DeviceTransport {
     readonly batteryAppActions: HomeBatteryAppActions;
     /** The host of every inverter whose own app holds export at zero, on the same key. */
     readonly inverterAppActions: InverterAppActions;
+    readonly applianceAppActions: HomeyActionOwners['applianceAppActions'];
     private readonly deviceSdk: DeviceHomeySdk;
     /** How fast Homey answers PELS's writes to each device, and the on/off confirmation window from it. */
     readonly writeAnswerTimes: HomeyActionOwners['answerTimes'];
@@ -269,6 +270,7 @@ export class DeviceTransport {
         this.writeAnswerTimes = actionOwners.answerTimes;
         this.batteryAppActions = actionOwners.batteryAppActions;
         this.inverterAppActions = actionOwners.inverterAppActions;
+        this.applianceAppActions = actionOwners.applianceAppActions;
         this.chargingCurrentControl = actionOwners.chargingCurrentControl;
         this.chargingPhases = this.createChargingPhaseTransport(actionOwners);
         // Roles and saved current choices are resolved by their owning services.
@@ -340,9 +342,8 @@ export class DeviceTransport {
             this.sources,
             this.powerState,
             this.retainedPower,
-            this.logger,
-            this.chargingCurrentControl,
-            this.batteryAppActions, this.inverterAppActions, this.writeService,
+            this.logger, this.chargingCurrentControl,
+            this.batteryAppActions, this.inverterAppActions, this.writeService, this.applianceAppActions,
         );
         this.refreshService = new SnapshotRefreshService(
             this.refreshState,
