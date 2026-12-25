@@ -57,7 +57,7 @@ The available groups depend on your settings and tariff. **Limit reason** appear
 ## When it is most useful
 
 - Pin it to Homey favorites if you want a quick read on whether the system is under pressure.
-- Use it as a visual companion to the **Hard cap breach imminent: manual action needed** trigger.
+- Use it as a visual companion to the **Peak demand target breach imminent: manual action needed** trigger.
 - Check **Limit reason** and **Available power** before assuming something is wrong with a device.
 
 ## What the manual-action alert means {#what-the-hard-cap-breach-alarm-means}

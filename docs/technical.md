@@ -55,7 +55,7 @@ When Homey Energy reports solar production, PELS keeps two accounting figures se
 
 - **Peak demand target**: The configured average-power ceiling (`limitKw`) for the selected period.
 - **Capacity safe pace**: A dynamic run-rate limit derived from the period allowance after the safety margin and the time remaining. PELS starts limiting managed devices when power exceeds this, giving time to react.
-- **Manual action needed**: Triggered when PELS projects that the current period will exceed the peak demand target and cannot limit any more devices. The **Hard cap breach imminent for at least...** trigger fires the same condition only once it has lasted a chosen number of seconds. Diagnostics may still call this `shortfall`.
+- **Manual action needed**: Triggered when PELS projects that the current period will exceed the peak demand target and cannot limit any more devices. The **Peak demand target breach imminent for at least...** trigger fires the same condition only once it has lasted a chosen number of seconds. Diagnostics may still call this `shortfall`.
 
 Overview labels the dynamic power marker **Reduction threshold** and explains which limit or budget sets it. This section describes the capacity side.
 

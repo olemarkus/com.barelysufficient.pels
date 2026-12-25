@@ -6,7 +6,7 @@
     "en": "Set capacity limit to [[limit_kw]] kW"
   },
 "hint": {
-    "en": "Changes the hard cap, for example by time of day. It does not turn on Capacity limit."
+    "en": "Changes the peak demand target, for example by time of day. It does not turn on Peak demand target."
   },
   "args": [
     {
