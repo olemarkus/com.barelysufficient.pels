@@ -208,26 +208,28 @@ describe('planHistoryStore interval schema', () => {
     db.prepare('SELECT entry_json FROM deferred_objective_plan_history WHERE id = ?').get(id)?.entry_json
   );
 
-  it.each([3, 4, 5, 6])('upgrades a version %i envelope once and keeps the resulting diff base', (version) => {
+  it.each([false, true])('upgrades an unversioned row (delivery explanation: %s) once and keeps the resulting diff base', (
+    withExplanation,
+  ) => {
     const { db, store } = open();
     const split = entry('old', 7_200_000);
     const { deliveryExplanation: _omitted, ...compact } = v5(split).entries[0]!;
     const old = {
-      ...(version < 5 ? split : compact),
-      ...(version === 6 ? { deliveryExplanation: {
+      ...compact,
+      ...(withExplanation ? { deliveryExplanation: {
         kind: 'recorded', primary: { kind: 'clear' }, contributors: [], intervals: [],
       } } : {}),
       hourStartBookings: [{ atMs: 3_600_000, bookedKWh: 1 }],
       totalCost: -2,
     };
-    insertRow(db, split.id, { version, entries: [old] });
+    insertRow(db, split.id, old);
     const before = totalChanges(db);
     const current = store.read()!;
     expect(current).toMatchObject({
       version: 7,
       entries: [{
         id: split.id, targetValue: 65, totalCost: -2,
-        deliveryExplanation: { kind: version === 6 ? 'recorded' : 'legacy_unrecorded' },
+        deliveryExplanation: { kind: withExplanation ? 'recorded' : 'legacy_unrecorded' },
         hourStartBookings: [{ atMs: 3_600_000, endsAtMs: 7_200_000, bookedKWh: 1 }],
       }],
     });
@@ -239,7 +241,7 @@ describe('planHistoryStore interval schema', () => {
 
   it('rolls back earlier upgrades on an I/O failure and retries them on the next read', () => {
     const { db, store } = open();
-    const first = { version: 4, entries: [entry('a', 7_200_000)] };
+    const first = v5(entry('a', 7_200_000)).entries[0]!;
     insertRow(db, 'a', first);
     const second = v5(entry('b', 7_200_000)).entries[0]!;
     insertRow(db, 'b', second);
@@ -257,26 +259,23 @@ describe('planHistoryStore interval schema', () => {
   it('quarantines invalid rows before upgrading and preserves valid siblings', () => {
     const { db, store } = open();
     const record = (id: string) => v5(entry(id, 7_200_000)).entries[0]!;
-    for (const version of [6, 7]) {
-      const id = 'no-evidence-' + String(version);
-      const { deliveryExplanation: _omitted, ...incomplete } = record(id);
-      insertRow(db, id, { version, entries: [incomplete] });
-    }
-    insertRow(db, 'wrong-id', { version: 4, entries: [entry('other', 7_200_000)] });
-    insertRow(db, 'bad-origin', { version: 6, entries: [{ ...record('bad-origin'), preparation: {} }] });
+    const { deliveryExplanation: _omitted, ...incomplete } = record('no-evidence');
+    insertRow(db, 'no-evidence', { version: 7, entries: [incomplete] });
+    insertRow(db, 'wrong-id', { version: 7, entries: [record('other')] });
+    insertRow(db, 'bad-origin', { version: 7, entries: [{ ...record('bad-origin'), preparation: {} }] });
+    insertRow(db, 'retired-version', { version: 6, entries: [record('retired-version')] });
     insertRow(db, 'multiple', { version: 5, entries: [record('multiple'), record('other')] });
     insertRow(db, 'mismatch', record('other'));
     insertRow(db, 'bad-time', { ...record('bad-time'), finalizedAtMs: 42 });
     insertRow(db, 'bad-value', 'corrupt');
     insertRow(db, 'bare', record('bare'));
     insertRow(db, 'current', { version: 7, entries: [record('current')] });
-    insertRow(db, 'good', { version: 6, entries: [record('good')] });
     const before = totalChanges(db);
-    const valid = [record('bare'), record('current'), record('good')];
+    const valid = [record('bare'), record('current')];
     expect(store.read()?.entries).toEqual(valid);
     expect(createPlanHistoryStore(db).read()?.entries).toEqual(valid);
-    // Eight invalid rows removed and two legacy siblings upgraded once.
-    expect(totalChanges(db) - before).toBe(10);
+    // Eight invalid rows removed and the unversioned sibling upgraded once.
+    expect(totalChanges(db) - before).toBe(9);
   });
 
   it('reloads native quarters from a versioned row without applying hourly migration', () => {

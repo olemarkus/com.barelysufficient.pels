@@ -273,7 +273,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       originalPlan: null,
       finalPlan: null,
     };
-    createPlanHistoryStore(ctx.getUserdataDatabase()).write(normalizeDeferredObjectivePlanHistory({ version: 4, entries: [legacyEntry] }));
+    createPlanHistoryStore(ctx.getUserdataDatabase()).write(normalizeDeferredObjectivePlanHistory({ version: 5, entries: [legacyEntry] }));
 
     const recorder = createDeferredObjectivePlanHistoryRecorder(ctx);
     expect(recorder.getHistorySnapshot().entries[0]).toMatchObject({ id: 'stored-1', targetValue: 65 });
@@ -294,7 +294,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const ctx = createAppContextMock({ deferredObjectiveEnergyDelivery: createInertEnergyDelivery() });
     const database = ctx.getUserdataDatabase();
     const store = createPlanHistoryStore(database);
-    store.write(normalizeDeferredObjectivePlanHistory({ version: 6, entries: [] }));
+    store.write(normalizeDeferredObjectivePlanHistory({ version: 7, entries: [] }));
     // The recorder builds its own repository on the same database; its first
     // read fails at the database (I/O), every later one answers.
     let transactions = 0;
