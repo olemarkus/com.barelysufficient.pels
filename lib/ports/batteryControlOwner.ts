@@ -490,6 +490,22 @@ export type BatteryControlOwner = {
  * (`lib/planInput/storageProjection.ts`) and builds no storage lane
  * (`lib/executor/batteryExecutor.ts`).
  */
+/**
+ * What a home battery's card asks the battery control owner of its home: can
+ * PELS drive it now, and does it follow PELS's setpoints.
+ */
+export type HomeBatteryCardReads = Pick<BatteryControlOwner, 'readControlCapability' | 'readDelivery'>;
+
+/**
+ * The card reads of a home that drives no battery (a meter area; home-battery
+ * control is Main only): no device is a battery PELS controls there, and none
+ * is judged to ignore PELS.
+ */
+export const NO_HOME_BATTERY_CONTROL: HomeBatteryCardReads = {
+  readControlCapability: () => 'not_battery',
+  readDelivery: () => ({ kind: 'following' }),
+};
+
 export type StorageLaneBinding =
   | { kind: 'battery_control'; owner: BatteryControlOwner }
   | { kind: 'none' };

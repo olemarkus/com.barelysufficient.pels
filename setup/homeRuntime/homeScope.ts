@@ -2,11 +2,13 @@ import type { SmartTaskAppContext } from '../appInit/runtimeUserObjectives';
 import type { ReadTaskBudgetExemptions } from '../../lib/ports/taskBudgetExemption';
 import type { HomeModeRead } from '../../lib/ports/homeModeRead';
 /**
- * Per-home closure bundle for the plan factories
+ * What one home hands its plan factories
  * (`setup/appInit/createPlanEngine.ts`, `setup/appInit/createPlanService.ts`)
- * and, through them, for `createHomePlanRuntime.ts`. It is also what
- * `createHomeCapacityGuard.ts` reads a home's scalars, tracker, id and display
- * name from, so the guard never asks which home it serves either.
+ * and, through them, `createHomePlanRuntime.ts`: the home's owners where one
+ * exists (capacity, modes, meter-silence monitor, signal writers, command
+ * reachability, battery control) and a live read for each remaining answer.
+ * It is also what `createHomeCapacityGuard.ts` reads a home's capacity, id and
+ * display name from, so the guard never asks which home it serves either.
  *
  * Today the app runs exactly one always-on home (`MAIN_HOME_ID`); the
  * factories used to hardwire singleton closures over `AppContext`. `HomeScope`
@@ -44,13 +46,11 @@ import type { MeterSilenceMonitor } from '../../lib/power/meterSilence';
 import type { PendingTargetObservationSource, PlanInputDevice } from '../../lib/plan/planTypes';
 import { PriceLevel } from '../../lib/price/priceLevels';
 import { decorateWithoutDeferredObjectives } from '../../lib/plan/planBuilderDecoration';
-import type { PelsStatus } from '../../lib/plan/pelsStatus';
 import type { PlanBuilderDeps } from '../../lib/plan/planBuilder';
 import type { PriceOptimizationSettings } from '../../lib/price/priceOptimizer';
 import type { DeviceDiagnosticsService } from '../../lib/diagnostics/deviceDiagnosticsService';
-import type { HomeBatteryControlCapability } from '../../packages/contracts/src/types';
-import type { HomeBatteryDelivery } from '../../lib/ports/batteryControlOwner';
-import type { BinaryCommandLifecycleListener } from '../../lib/observer/pendingBinaryCommands';
+import { NO_HOME_BATTERY_CONTROL, type HomeBatteryCardReads } from '../../lib/ports/batteryControlOwner';
+import type { BinaryCommandReachability } from '../../lib/plan/admission/binaryCommandReachability';
 // Direct file imports (not the `setup/appInit.ts` barrel): the barrel also
 // exports the plan factories, which import this module — going through the
 // barrel would create a module cycle.
@@ -64,7 +64,7 @@ import { MAIN_HOME_ID } from '../../lib/utils/settingsKeys';
 import { readMainDailyBudgetSnapshot } from './mainLimitReads';
 import type { HomeCapacity } from '../../lib/power/homeCapacity';
 import { createHomeCommandReachability } from './createHomeCommandReachability';
-import { createHomeSignalWriters } from './homeSignalWriters';
+import { createHomeSignalWriters, type HomeSignalWriters } from './homeSignalWriters';
 import { buildStarvedRescueDevices } from '../appInit/smartTaskHomeScope';
 import { selectRescuableDeviceIds } from '../../packages/shared-domain/src/starvationRescueShared';
 import type { ShutdownLatch } from '../../lib/utils/shutdownLatch';
@@ -72,7 +72,8 @@ import type { ShutdownLatch } from '../../lib/utils/shutdownLatch';
 /**
  * The policy members of a capacity-only home (a meter area). No price
  * optimization and no price level, so its status reads UNKNOWN. No surplus term, no
- * storage discharge and no per-device price settings. No smart tasks either
+ * storage discharge and no per-device price settings. No battery control:
+ * home-battery control is Main only (v1). No smart tasks either
  * (multi-home v1 defers them per home), so the decoration seam is the identity
  * one, named rather than omitted.
  */
@@ -83,13 +84,13 @@ export const CAPACITY_ONLY_SCOPE_POLICY = {
   getNetBeforeDevicesKw: () => null,
   getStorageDischargeObservations: () => new Map(),
   getPriceOptimizationSettings: () => ({}),
+  getBatteryControl: () => NO_HOME_BATTERY_CONTROL,
   decorateDeferredObjectives: decorateWithoutDeferredObjectives,
 } satisfies Partial<HomeScope>;
 
 /**
- * The closure bundle one home hands to its plan engine/service factories.
- * Every member is a live closure (re-read on each call), matching the
- * pre-existing wiring semantics.
+ * What one home hands to its plan engine/service factories. Function members
+ * are live reads (re-read on each call); object members are the home's owners.
  */
 export type HomeScope = {
   homeId: HomeId;
@@ -115,32 +116,28 @@ export type HomeScope = {
   /**
    * This home's 10-minute meter-silence monitor (`lib/power/meterSilence.ts`):
    * `createPlanService` composes its block into the plan-build gate, and the
-   * freshness escalation drives its one shed pass. Main binds the ctx-owned
-   * instance; a bundle binds its own over the per-home tracker.
+   * freshness escalation drives its one shed pass. Main hands the ctx-owned
+   * instance; a bundle builds its own over the per-home tracker first.
    */
-  getMeterSilenceMonitor: () => MeterSilenceMonitor;
+  meterSilenceMonitor: MeterSilenceMonitor;
   getDailyBudgetSnapshot: PlanBuilderDeps['getDailyBudgetSnapshot'];
   /** Active planned devices with a unique, gap-free relative priority in this home. */
   getPlanDevices: () => PlanInputDevice[];
   /**
-   * Whether PELS can drive this home battery now, for its card
-   * (`BatteryControlOwner.readControlCapability`). Main binds its battery
-   * control owner; a meter area controls no battery, so it answers
-   * `not_battery`.
+   * This home's battery control owner, for a battery's card: whether PELS can
+   * drive it now and whether it follows PELS's setpoints. Resolved per read,
+   * because Main's owner is built by a startup step after this scope (and
+   * before any plan reads a card). A meter area drives no battery
+   * (`NO_HOME_BATTERY_CONTROL`).
    */
-  readBatteryControlCapability: (deviceId: string) => HomeBatteryControlCapability | 'not_battery';
+  getBatteryControl: () => HomeBatteryCardReads;
   /**
-   * Whether this home battery follows PELS's setpoints, for its card
-   * (`BatteryControlOwner.readDelivery`). A meter area drives no battery, so
-   * it answers `following`.
+   * This home's binary-command reachability lane (`createHomeCommandReachability`):
+   * the engine listens to its lifecycle, and the home's teardown disposes it.
    */
-  readBatteryDelivery: (deviceId: string) => HomeBatteryDelivery;
-  binaryCommandLifecycle: BinaryCommandLifecycleListener;
-  disposeBinaryCommandReachability: () => void;
-  // Signal writers: this home's rows in the last-controlled store, and its
-  // status in the in-memory registry under this home's id.
-  persistLastControlledMs: (lastControlledMs: Record<string, number>) => void;
-  publishPelsStatus: (status: PelsStatus) => void;
+  commandReachability: Pick<BinaryCommandReachability, 'lifecycle' | 'dispose'>;
+  /** This home's signal writers (`createHomeSignalWriters`), fenced by its teardown. */
+  signals: HomeSignalWriters;
   // ---- Policy block (R7b) ----
   // Main binds live ctx reads; sub-home scopes bind disabled constants so
   // their engines collapse to pure capacity control.
@@ -284,7 +281,7 @@ export function buildMainHomeScope(
     // `requested: false` at the write seam. The block just moves to where the
     // executor can see it, which is also where the status can report it.
     getCapacityDryRun: () => ctx.capacity.isSimulationOn() || isHomeWideFenced(),
-    getMeterSilenceMonitor: () => ctx.meterSilenceMonitor,
+    meterSilenceMonitor: ctx.meterSilenceMonitor,
     getDailyBudgetSnapshot: () => readMainDailyBudgetSnapshot(ctx),
     getPlanDevices: () => {
       // Runtime configuration and accepted Observer records are joined before
@@ -305,10 +302,8 @@ export function buildMainHomeScope(
       });
     },
     // Built by its startup step before the plan stack reads a card.
-    readBatteryControlCapability: (deviceId) => requireBatteryControl(ctx).readControlCapability(deviceId),
-    readBatteryDelivery: (deviceId) => requireBatteryControl(ctx).readDelivery(deviceId),
-    binaryCommandLifecycle: binaryCommandReachability.lifecycle,
-    disposeBinaryCommandReachability: binaryCommandReachability.dispose,
+    getBatteryControl: () => requireBatteryControl(ctx),
+    commandReachability: binaryCommandReachability,
     // Main has a teardown edge like any other home: `runUninit` trips the
     // shutdown latch as its FIRST statement, to "close the final Main write
     // seam before any awaited or synchronous cleanup". Its persisted
@@ -316,7 +311,7 @@ export function buildMainHomeScope(
     // `mainTracker` already does — so a rebuild continuation dispatched before
     // uninit could still publish a status and, worse, write the
     // last-controlled rows the next boot hydrates from.
-    ...createHomeSignalWriters(ctx, homeId, () => shutdown.isStopped()),
+    signals: createHomeSignalWriters(ctx, homeId, () => shutdown.isStopped()),
     getPriceOptimizationEnabled: () => requirePriceCoordinator(ctx).getPriceOptimizationEnabled(),
     getCurrentHourPriceLevel: () => requirePriceCoordinator(ctx).getCurrentHourPriceLevel(),
     // Late-bound closure: the curtailment estimator is wired post-startup

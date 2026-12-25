@@ -61,8 +61,8 @@ describe('buildMainHomeScope', () => {
     const scope = buildMainHomeScopeForTest(ctx, () => false);
     const setSpy = ctx.homey.settings.set as unknown as Mock;
 
-    scope.persistLastControlledMs({ 'device-1': 123 });
-    scope.publishPelsStatus(minimalStatus);
+    scope.signals.persistLastControlledMs({ 'device-1': 123 });
+    scope.signals.publishPelsStatus(minimalStatus);
 
     expect(scope.homeId).toBe(MAIN_HOME_ID);
     expect(createLastControlledRepository(ctx.getUserdataDatabase()).read(MAIN_HOME_ID)).toEqual({ 'device-1': 123 });

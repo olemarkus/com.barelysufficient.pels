@@ -34,7 +34,7 @@ setup/homeRuntime/createHomeCapacityGuard.ts 2  # plan, power
 setup/homeRuntime/createHomePowerPipeline.ts 2  # observer, power
 setup/homeRuntime/homeCapacityBundleApi.ts 3  # home, plan, power
 setup/homeRuntime/homeRuntimeRegistry.ts 2  # home, power
-setup/homeRuntime/homeScope.ts 5  # objectives, observer, plan, power, price
+setup/homeRuntime/homeScope.ts 4  # objectives, plan, power, price
 setup/homeRuntime/homeTrackerConfigSafety.ts 2  # home, power
 setup/homeyEnergySolarForecastAdapter.ts 2  # device, solar
 setup/homeyLocationAdapter.ts 2  # device, solar
