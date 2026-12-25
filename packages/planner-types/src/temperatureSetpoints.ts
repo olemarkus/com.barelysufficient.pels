@@ -1,5 +1,3 @@
-import type { PlanInputDevice } from './planInputDevice.js';
-
 /**
  * What the owner's temperature intent means for ONE temperature device this
  * build: the setpoints the planner chooses between, and the facts it reads
@@ -143,11 +141,3 @@ export type GoalTemperatureIntent = {
   authority: 'standing' | 'borrowed';
   targetC: number;
 };
-
-/** One accepted hold snapshot surrounds deferred admission in both plan modes. */
-export type TemperaturePlanningCycle = {
-  holds: TemperatureHoldsByDevice;
-  resolveSetpoints: (admittedDevices: readonly PlanInputDevice[]) => TemperatureSetpointsByDevice;
-};
-
-export type PrepareTemperatureSetpoints = (devices: readonly PlanInputDevice[]) => TemperaturePlanningCycle;
