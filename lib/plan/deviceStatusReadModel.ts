@@ -88,10 +88,14 @@ function resolveRunningLastResortReadingKw(device: DeviceStatusInput): number | 
 
 const TARGET_POWER_CONTROL_REFUSED_LINE = 'PELS can only turn it on and off: its app does not accept level control';
 
-function relayPowerReason(device: DeviceStatusInput): string | null {
-  if (device.execution.physicalState !== 'off') return null;
+/**
+ * What a relay PELS holds off reported since its switch-off, on any card
+ * variant. A temperature card keeps its own line until there is a draw to report.
+ */
+function relayPowerReason(device: DeviceStatusInput, held: boolean, dryRun: boolean): string | null {
+  if (!held || dryRun || device.execution.physicalState !== 'off') return null;
   const evidence = device.execution.relayShedPowerEvidence;
-  if (evidence === 'awaiting_power') return 'Waiting for a power reading after switch-off';
+  if (evidence === 'awaiting_power') return device.temperature ? null : 'Waiting for a power reading after switch-off';
   if (device.currentDrawKw === undefined || device.currentDrawKw <= 0.05) return null;
   const draw = `${device.currentDrawKw.toFixed(1)} kW`;
   if (evidence === 'off_with_draw') return `Reports off, still drawing ${draw}`;
@@ -103,10 +107,9 @@ const isTimedHoldWhileOff = (device: DeviceStatusInput): boolean => device.execu
   && (device.reason as { remainingSec?: number }).remainingSec !== undefined;
 
 function resolveReportedLoadReason(device: DeviceStatusInput, held: boolean, dryRun: boolean): string | null {
-  if (!held) return null;
-  const relayEvidence = dryRun ? null : relayPowerReason(device);
+  const relayEvidence = relayPowerReason(device, held, dryRun);
   if (relayEvidence) return relayEvidence;
-  if (device.currentDrawKw === undefined || device.currentDrawKw <= 0.05) return null;
+  if (!held || device.currentDrawKw === undefined || device.currentDrawKw <= 0.05) return null;
   if (!dryRun && isTimedHoldWhileOff(device)) return null;
   if (device.reason.code === PLAN_REASON_CODES.awaitingSolarSurplus) {
     return resolveSurplusHoldReportedLoadText({ currentDrawKw: device.currentDrawKw, dryRun });
@@ -177,7 +180,8 @@ function resolveReason(
     return reason ?? resolveModePreparationLine(device, dryRun, held);
   }
   if (device.temperature) {
-    return resolveTemperatureReasonLine(resolved, dryRun) ?? resolveModePreparationLine(device, dryRun, held);
+    return relayPowerReason(device, held, dryRun) ?? resolveTemperatureReasonLine(resolved, dryRun)
+      ?? resolveModePreparationLine(device, dryRun, held);
   }
   const reported = powerPredatesSwitchOff ? null : resolveReportedLoadReason(device, held, dryRun);
   return reported ?? resolveBinaryReason(device, kind, held);
