@@ -4,14 +4,17 @@ import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecorat
 import type { DevicePlanDevice, PlanInputDevice } from '../../lib/plan/planTypes';
 import { buildPlanDevice, buildPlanInputDevice, buildPlanMeta, buildUnmeasuredPlanMeta } from '../utils/planTestUtils';
 
-const adapter = {
+const adapterOf = (id: string) => ({
   activationEnabled: false,
-  chargingInstallation: { id: 'installation', mainId: 'main', memberIds: ['main', 'second'] },
-};
+  chargingInstallation: {
+    id: 'installation', role: id === 'main' ? 'main' as const : 'secondary' as const,
+    mainId: 'main', memberIds: ['main', 'second'],
+  },
+});
 
 const main = buildPlanInputDevice({
   id: 'main', isEvCharger: true, controllable: true, currentDrawKw: 1.5, budgetExempt: true,
-  controlAdapter: adapter, chargingInstallationLoad: {
+  controlAdapter: adapterOf('main'), chargingInstallationLoad: {
     level: { stepId: 'steady', watts: 3000 }, control: 'switch_only', currentDrawKw: 3, running: true,
   },
 });
@@ -19,7 +22,7 @@ const main = buildPlanInputDevice({
 describe('a charger that refused its last stop', () => {
   const load = { level: { stepId: 'steady', watts: 3000 }, control: 'switch_only' as const, currentDrawKw: 3, running: true };
   const member = (id: string, refused: boolean, extra: Partial<PlanInputDevice> = {}) => buildPlanInputDevice({
-    id, isEvCharger: true, controllable: true, currentDrawKw: 1.5, binaryControl: { on: true }, controlAdapter: adapter,
+    id, isEvCharger: true, controllable: true, currentDrawKw: 1.5, binaryControl: { on: true }, controlAdapter: adapterOf(id),
     ...(id === 'main' ? { chargingInstallationLoad: load } : {}),
     ...(refused ? { commandableNow: false, commandabilityReason: 'binary_command_refused' as const } : {}), ...extra,
   });
@@ -27,7 +30,7 @@ describe('a charger that refused its last stop', () => {
     const plan = new ChargingInstallationPlan(buildIdentityDecorationBundle(devices)).withSwitches({
       meta, inverterDecisions: [], chargingPhaseDecisions: [], storageReleases: [],
       devices: devices.map(({ id }) => buildPlanDevice({
-        id, isEvCharger: true, controlAdapter: adapter, ...(id === 'main' ? group : {}),
+        id, isEvCharger: true, controlAdapter: adapterOf(id), ...(id === 'main' ? group : {}),
       })),
     });
     return new Map(plan.devices.map((device) => [device.id, device]));
@@ -62,7 +65,7 @@ describe('shared charging current authority', () => {
   it('does not combine an exemption and boost from distinct members', () => {
     const second = buildPlanInputDevice({
       id: 'second', isEvCharger: true, controllable: true, currentDrawKw: 1.5, forceBoostActive: true,
-      controlAdapter: adapter, reservesStartupPower: true,
+      controlAdapter: adapterOf('second'), reservesStartupPower: true,
     });
     const installation = new ChargingInstallationPlan(buildIdentityDecorationBundle([main, second]));
     const shared = installation.forCapacity().admittedDevices.find(({ id }) => id === 'main');

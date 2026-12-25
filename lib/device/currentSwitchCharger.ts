@@ -26,7 +26,9 @@ import type { HomeyDeviceLike } from '../utils/types';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { SteppedLoadProfile } from '../../packages/contracts/src/types';
 import { standardDeviceAdapter } from './standardDeviceAdapter';
-import { sortSteppedLoadSteps, isSteppedLoadOffStep } from '../../packages/shared-domain/src/deviceControlProfiles';
+import {
+  currentLadderSteps, sortSteppedLoadSteps, isSteppedLoadOffStep,
+} from '../../packages/shared-domain/src/deviceControlProfiles';
 import { TARGET_POWER_MAX_GENERATED_STEPS } from '../../packages/shared-domain/src/targetPowerLadder';
 
 /** The smallest current a car charges at; below it the charger pauses. */
@@ -68,30 +70,22 @@ function automaticProfile(
 }
 
 /** The rung nearest the current the charger holds; under 6 A is the off step. */
-function resolveCurrentStep(
-  capabilityId: string, profile: SteppedLoadProfile, values: DeviceCapabilityMap,
-): string | undefined {
-  const currentA = readCurrentA(values[capabilityId]?.value);
-  if (currentA === undefined) return undefined;
-  const sortedSteps = sortSteppedLoadSteps(profile.steps);
+export function resolveCurrentStep(profile: SteppedLoadProfile, currentA: number): string | undefined {
   if (currentA < CURRENT_SWITCH_MIN_CHARGING_A) {
-    return sortedSteps.find((step) => isSteppedLoadOffStep(profile, step.id))?.id;
+    return sortSteppedLoadSteps(profile.steps).find((step) => isSteppedLoadOffStep(profile, step.id))?.id;
   }
-  // eslint-disable-next-line functional/immutable-data -- Sorts a newly allocated candidate array.
-  return sortedSteps
-    .flatMap((step) => (
-      step.planningCurrentA === undefined || isSteppedLoadOffStep(profile, step.id)
-        ? [] : [{ id: step.id, distanceA: Math.abs(step.planningCurrentA - currentA) }]
-    ))
+  // A tie goes to the lower rung, which the stable sort over the ascending ladder keeps first.
+
+  return currentLadderSteps(profile)
+    .map(({ id, planningCurrentA }) => ({ id, distanceA: Math.abs(planningCurrentA - currentA) }))
     .sort((left, right) => left.distanceA - right.distanceA)[0]?.id;
 }
 
 /** The lowest current the ladder charges at. */
 function resumeCurrent(snapshot: TransportDeviceSnapshot): number {
-  const currents = (snapshot.steppedLoadProfile?.steps ?? [])
-    .flatMap((step) => (step.planningCurrentA !== undefined && step.planningCurrentA >= CURRENT_SWITCH_MIN_CHARGING_A
-      ? [step.planningCurrentA] : []));
-  return currents.length > 0 ? Math.min(...currents) : CURRENT_SWITCH_MIN_CHARGING_A;
+  return currentLadderSteps(snapshot.steppedLoadProfile)
+    .find((step) => step.planningCurrentA >= CURRENT_SWITCH_MIN_CHARGING_A)?.planningCurrentA
+    ?? CURRENT_SWITCH_MIN_CHARGING_A;
 }
 
 
@@ -136,7 +130,8 @@ export function createCurrentSwitchChargerAdapter(charger: CurrentSwitchCharger)
     accepts: (device, values) => charger.matches(device) && values[currentCapabilityId]?.setable === true,
     automaticProfile: (device, values) => automaticProfile(charger, device, values),
     stepObservations: (profile, values) => {
-      const step = resolveCurrentStep(currentCapabilityId, profile, values);
+      const currentA = readCurrentA(values[currentCapabilityId]?.value);
+      const step = currentA === undefined ? undefined : resolveCurrentStep(profile, currentA);
       return step === undefined ? [] : [step];
     },
   };

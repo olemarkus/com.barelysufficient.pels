@@ -12,7 +12,7 @@ import type { CapabilityValue, HomeyDeviceLike } from '../../utils/types';
 import type { DeviceCapabilityMap } from '../managerControl';
 import { toCapabilityTimestampMs } from '../managerControl';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
-import { isSteppedLoadOffStep } from '../../../packages/shared-domain/src/deviceControlProfiles';
+import { currentLadderSteps, isSteppedLoadOffStep } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import type { EvChargingState } from '../../../packages/contracts/src/types';
 import { isEvChargingState, resolveEvChargeAction } from '../../../packages/shared-domain/src/evPlugState';
 import {
@@ -88,10 +88,10 @@ function resumeCurrent(snapshot: TransportDeviceSnapshot): number {
   if (!limits) return EASEE_MIN_CHARGING_CURRENT_A;
   const profile = isEvTargetPowerConfig(config)
     ? buildEvTargetPowerCandidateProfile(config) : snapshot.steppedLoadProfile;
-  const allowed = profile?.steps.filter((step) => step.planningCurrentA !== undefined
-    && step.planningCurrentA >= limits.minA && step.planningCurrentA <= limits.maxA);
   // A car whose minimum exceeds the charger's maximum cannot resume here.
-  return allowed?.[0]?.planningCurrentA ?? 0;
+  return currentLadderSteps(profile).find((step) => (
+    step.planningCurrentA >= limits.minA && step.planningCurrentA <= limits.maxA
+  ))?.planningCurrentA ?? 0;
 }
 const SWITCH: EaseeSwitchWrite = { kind: 'switch' };
 const NOTHING: EaseeSwitchWrite = { kind: 'none' };

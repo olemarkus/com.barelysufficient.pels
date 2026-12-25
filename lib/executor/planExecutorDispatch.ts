@@ -262,7 +262,7 @@ const applySteppedShedRestoreIntent = async (
   if (steppedAction) {
     if (await applySteppedLoadCommand(ctx, steppedAction, snapshot)) commandRequestCount += 1;
     const { intent } = steppedAction;
-    if (intent.controlAdapter?.chargingInstallation?.mainId === intent.id) {
+    if (intent.controlAdapter?.chargingInstallation?.role === 'main') {
       return delta(Number(await applyIndependentBinaryIntent(ctx, device)), commandRequestCount);
     }
     if (await applySteppedLoadShedOff(ctx, steppedAction, snapshot)) deviceWriteCount += 1;

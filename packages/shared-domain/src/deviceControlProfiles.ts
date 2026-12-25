@@ -1,4 +1,5 @@
 import type {
+  CurrentLadderStep,
   DeviceControlProfile,
   DeviceControlProfiles,
   SteppedLoadProfile,
@@ -88,6 +89,16 @@ export const isSteppedLoadOffStep = (profile: SteppedLoadProfile, stepId?: strin
 export const hasUsableSteppedLoadLadder = (
   profile: Pick<SteppedLoadProfile, 'steps'> | null | undefined,
 ): boolean => profile?.steps.some((step) => !isSteppedLoadStepOff(step)) === true;
+
+/**
+ * The active levels of a ladder set in amps, lowest first. Empty for a ladder
+ * set in watts: a ladder carries a current on every active level or on none.
+ */
+export const currentLadderSteps = (profile: SteppedLoadProfile | undefined): CurrentLadderStep[] => {
+  const active = sortSteppedLoadSteps(profile?.steps ?? []).filter((step) => !isSteppedLoadStepOff(step));
+  const carriesCurrent = (step: SteppedLoadStep): step is CurrentLadderStep => step.planningCurrentA !== undefined;
+  return active.every(carriesCurrent) ? active : [];
+};
 
 export const resolveSteppedLoadPlanningPowerKw = (
   profile: SteppedLoadProfile,

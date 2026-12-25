@@ -3,6 +3,7 @@ import type { ChargingPhasePoint } from '../../packages/planner-types/src/chargi
 import type { PhaseFootprint } from '../../packages/planner-types/src/phaseFootprint';
 import type { DevicePhaseConnection } from '../../packages/shared-domain/src/settings/devicePhaseConnections';
 import type { SteppedLoadProfile, SteppedLoadStep } from '../../packages/contracts/src/types';
+import { currentLadderSteps } from '../../packages/shared-domain/src/deviceControlProfiles';
 
 /** The phases an amp rung is priced at: 230 W per amp per phase, or undefined for any other rung. */
 export function resolveStepChargingPhases(
@@ -19,7 +20,7 @@ export function resolveStepChargingPhases(
 export function resolveOperatingChargingPhases(
   profile: SteppedLoadProfile | undefined,
 ): ChargingPhaseCount | undefined {
-  const step = profile?.steps.find((entry) => (entry.planningCurrentA ?? 0) > 0);
+  const [step] = currentLadderSteps(profile);
   return step ? resolveStepChargingPhases(step) : undefined;
 }
 type ChargingPhaseMeasurement = {

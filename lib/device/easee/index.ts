@@ -5,7 +5,7 @@ import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { isEaseeDevice, resolveEaseePhaseReport } from './phases';
 import { isEaseeChargerDevice, isEaseeChargerCurrentCandidate, EASEE_CHARGER_CURRENT_CAPABILITY_ID,
-  EASEE_CHARGER_CURRENT_FLOW_CARD_ID, EASEE_MIN_CHARGING_CURRENT_A, resolveCurrentStep } from './current';
+  EASEE_CHARGER_CURRENT_FLOW_CARD_ID, EASEE_MIN_CHARGING_CURRENT_A, resolveReportedCurrentStep } from './current';
 import { isEaseeUnderBuiltInControl, resolveEaseeRealtimeUpdates, withEaseeObservedCharging,
   resolveEaseeSwitchWrite, recoverEaseeSwitchWrite, type EaseeSwitchWrite } from './switch';
 import { EASEE_CHARGER_STATUS, withEaseeChargingState } from './chargingState';
@@ -18,7 +18,7 @@ const currentControl: NativeCurrentControl = {
   writeCapabilities: [EASEE_CHARGER_CURRENT_CAPABILITY_ID, EASEE_CHARGER_CURRENT_FLOW_CARD_ID],
   minimumChargingA: EASEE_MIN_CHARGING_CURRENT_A,
   stepObservations: (profile, values) => {
-    const step = resolveCurrentStep(profile, values);
+    const step = resolveReportedCurrentStep(profile, values);
     return step === undefined ? [] : [step];
   },
   accepts: isEaseeChargerCurrentCandidate,

@@ -1,13 +1,13 @@
 import type {
   ChargingPhaseCount, ChargingPhaseMode, ChargingPhaseVector,
 } from '../../contracts/src/chargingPhases.js';
-import type { SteppedLoadProfile } from '../../contracts/src/types.js';
+import type { CurrentLadderProfile } from '../../contracts/src/types.js';
 import type { PhaseFootprint } from './phaseFootprint.js';
 
 /** A permitted future operating envelope, never a replacement for the observed ladder. */
 export type ChargingPhaseEnvelope = {
   phases: ChargingPhaseCount;
-  profile: SteppedLoadProfile;
+  profile: CurrentLadderProfile;
   footprint: PhaseFootprint;
 };
 

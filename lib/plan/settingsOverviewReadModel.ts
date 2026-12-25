@@ -225,7 +225,7 @@ function resolveChargingInstallationCard(
   if (observing) return undefined;
   const installation = deps.getDeviceControlAdapter(deviceId)?.chargingInstallation;
   if (!installation) return undefined;
-  if (installation.mainId !== deviceId) {
+  if (installation.role === 'secondary') {
     return { role: 'secondary', mainName: nameById.get(installation.mainId) };
   }
   const draws = installation.memberIds.flatMap((id) => {

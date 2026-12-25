@@ -44,7 +44,7 @@ function fixture() {
     }),
     envelopes: () => ([1, 3] as const).map((phases) => ({
       phases, footprint: phases === 1 ? { kind: 'single' as const, phase: 'L1' as const } : { kind: 'all_three' as const },
-      profile: { steps: [{ id: 'off', planningPowerW: 0 },
+      profile: { steps: [{ id: 'off', planningCurrentA: 0, planningPowerW: 0 },
         { id: '6a', planningCurrentA: 6, planningPowerW: phases * 1380 },
         { id: '16a', planningCurrentA: 16, planningPowerW: phases * 3680 }] },
     })),

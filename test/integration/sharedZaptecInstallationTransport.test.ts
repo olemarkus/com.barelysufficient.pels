@@ -88,8 +88,8 @@ test('each member carries the neutral installation fact; only the main keeps its
   const main = transport.getSnapshotByDeviceId(MAIN);
   const secondary = transport.getSnapshotByDeviceId(SECONDARY);
   const fact = { id: 'zaptec-installation', mainId: MAIN, memberIds: [MAIN, SECONDARY] };
-  expect(main?.controlAdapter?.chargingInstallation).toEqual(fact);
-  expect(secondary?.controlAdapter?.chargingInstallation).toEqual(fact);
+  expect(main?.controlAdapter?.chargingInstallation).toEqual({ ...fact, role: 'main' });
+  expect(secondary?.controlAdapter?.chargingInstallation).toEqual({ ...fact, role: 'secondary' });
   expect(main).toMatchObject({ nativeWriteCapabilities: ['target_power'] });
   expect(secondary?.nativeWriteCapabilities).toBeUndefined();
   expect(secondary?.steppedLoadProfile).toBeUndefined();

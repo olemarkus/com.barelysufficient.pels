@@ -40,17 +40,17 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const fact = {
+const fact = (role: 'main' | 'secondary') => ({
   activationEnabled: false,
-  chargingInstallation: { id: 'inst', mainId: 'main', memberIds: ['main', 'secondary'] },
-};
+  chargingInstallation: { id: 'inst', role, mainId: 'main', memberIds: ['main', 'secondary'] },
+});
 // Two cars sharing 23 A; the main's own watt target reads 0 W, its off step.
 const members = (mainAvailable = true): PlanInputSnapshotDevice[] => [
   { id: 'main', available: mainAvailable, controlModel: 'stepped_load',
     steppedLoadProfile: installationLadder, selectedStepId: 'off',
-    measuredPowerKw: INSTALLATION_KW / 2, binaryControl: { on: true }, controlAdapter: fact },
+    measuredPowerKw: INSTALLATION_KW / 2, binaryControl: { on: true }, controlAdapter: fact('main') },
   { id: 'secondary', available: true, controlModel: 'binary_power',
-    measuredPowerKw: INSTALLATION_KW / 2, binaryControl: { on: true }, controlAdapter: fact },
+    measuredPowerKw: INSTALLATION_KW / 2, binaryControl: { on: true }, controlAdapter: fact('secondary') },
 ] as unknown as PlanInputSnapshotDevice[];
 const levelSource = { readChargingInstallationLevelW: () => 23 * WATTS_PER_AMP };
 

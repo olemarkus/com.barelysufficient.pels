@@ -142,8 +142,9 @@ describe('shared Easee circuit at the Homey boundary', () => {
     const { devices } = await api.ui_devices({ homey: homey() });
     const master = devices.find((d) => d.id === MASTER);
     const member = devices.find((d) => d.id === MEMBER);
-    expect(master?.controlAdapter?.chargingInstallation).toMatchObject({ mainId: MASTER });
-    expect(member?.controlAdapter?.chargingInstallation).toEqual(master?.controlAdapter?.chargingInstallation);
+    expect(master?.controlAdapter?.chargingInstallation).toMatchObject({ role: 'main', mainId: MASTER });
+    expect(member?.controlAdapter?.chargingInstallation)
+      .toEqual({ ...master?.controlAdapter?.chargingInstallation, role: 'secondary' });
     expect(master?.steppedLoadProfile?.steps.map((step) => step.planningCurrentA)).toEqual(
       [0, ...Array.from({ length: 15 }, (_, i) => i + 6)],
     );

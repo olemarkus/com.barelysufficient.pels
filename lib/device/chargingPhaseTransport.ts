@@ -173,7 +173,7 @@ export class ChargingPhaseTransport {
       const full = binding.profile(raw, phases);
       const maximumW = this.settings.getDeviceTargetPowerConfig(device.deviceId)?.max;
       const profile = full && { ...full, steps: full.steps.filter((step) => step.planningCurrentA === 0
-        || (step.planningCurrentA !== undefined && step.planningCurrentA >= device.minimumCurrentA
+        || (step.planningCurrentA >= device.minimumCurrentA
           && step.planningCurrentA <= device.maximumCurrentA
           && (maximumW === undefined || step.planningPowerW <= maximumW))) };
       return profile === undefined ? [] : [{ phases, profile,

@@ -40,7 +40,7 @@ export const isReportedStepDescent = (
   desiredStep: SteppedLoadStep,
 ): boolean => {
   const profile = intent.steppedLoadProfile;
-  const sharedLevel = intent.controlAdapter?.chargingInstallation?.mainId === intent.id;
+  const sharedLevel = intent.controlAdapter?.chargingInstallation?.role === 'main';
   if (!live || (!sharedLevel && !isBinaryOnOrUnknown(live)) || live.reportedStepId === undefined
     || isSteppedLoadOffStep(profile, live.reportedStepId)) return false;
   const reportedPowerW = getSteppedLoadStep(profile, live.reportedStepId)?.planningPowerW ?? live.reportedStepPowerW;

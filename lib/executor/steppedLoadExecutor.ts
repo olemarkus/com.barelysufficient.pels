@@ -108,7 +108,7 @@ export const applySteppedLoadCommand = async (
   // commands are real actuation too: suppress every one while the durable hold
   // is active, just as the binary restore funnels do.
   const { intent } = action;
-  if (intent.controlAdapter?.chargingInstallation?.mainId !== intent.id && ctx.feedback.isExternalOffHeld(intent.id)) {
+  if (intent.controlAdapter?.chargingInstallation?.role !== 'main' && ctx.feedback.isExternalOffHeld(intent.id)) {
     emitExecutorDebug({
       event: 'stepped_load_command_skipped',
       deviceId: intent.id,

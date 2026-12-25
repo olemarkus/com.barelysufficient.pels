@@ -161,7 +161,7 @@ export class ChargingInstallationPlan {
       admittedDevices: admittedDevices.map((device) => {
         const installation = installationOf(device);
         if (!installation) return device;
-        if (installation.mainId !== device.id) return withoutDraw(device);
+        if (installation.role === 'secondary') return withoutDraw(device);
         const members = membersOf(installation.memberIds, this.members);
         return planInstallationLoad(device, members, decisionsByDeviceId.get(device.id)?.lentAuthority === true);
       }),

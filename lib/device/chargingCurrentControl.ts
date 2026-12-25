@@ -25,7 +25,7 @@ import {
 } from './chargingCurrentFlowRoutes';
 import {
   describeCurrentBinding, describeCurrentFlowCheck, describeInstallationCurrent, assertSaveScopeAndFlowInventory,
-  projectedInstallationRole, withChargingInstallation, assertBuiltInActivationAllowed, SECONDARY_CURRENT_ERROR,
+  withChargingInstallation, assertBuiltInActivationAllowed, SECONDARY_CURRENT_ERROR,
   lazyChargingCurrentSetup, readChargingCurrentSetup, trustEpochOf, withCurrentActionHold, withCurrentRoute,
 } from './chargingCurrentProjection';
 import {
@@ -436,7 +436,7 @@ export class ChargingCurrentControl {
         || ((!device || resolveChargingCurrentAdapter(device)?.sharedCircuit === undefined)
           && snapshot.automaticPowerControl?.mode === 'automatic');
     }
-    return access !== projectedInstallationRole(snapshot.controlAdapter?.chargingInstallation, snapshot.id);
+    return access !== snapshot.controlAdapter?.chargingInstallation?.role;
   }
 
   /**
