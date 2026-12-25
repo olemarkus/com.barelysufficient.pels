@@ -1,5 +1,3 @@
-import { migrateLegacyHistoryIntervals } from './planHistoryIntervals';
-import { migrateLegacyRevisionIntervals } from './deferredObjectiveActivePlanShape';
 import { isTaskDeliveryExplanation } from './taskDeliveryValidation';
 import type {
   DeferredObjectiveActivePlanFloorShortfallCause,
@@ -28,10 +26,8 @@ import {
 } from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
 import { isDeferredObjectiveKind } from '../types';
 
-// v7 records explicit schedule, booking and contribution interval ends. A v5
-// entry (an unversioned userdata row) keeps its measured cost and hourly
-// geometry, and marks causal evidence as unrecorded when it has none rather
-// than reconstructing an explanation.
+// v7 records explicit schedule, booking and contribution interval ends and
+// delivery evidence. No other version is read.
 export const DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION = 7 as const;
 
 const createEmptyDeferredObjectivePlanHistory = (): DeferredObjectivePlanHistoryV7 => ({
@@ -352,35 +348,6 @@ const parseCurrentRecord = (value: unknown): DeferredObjectivePlanHistoryRecord 
   return { ...record, preparation };
 };
 
-const lacksDeliveryExplanation = (entry: unknown): boolean => (
-  !entry || typeof entry !== 'object' || !('deliveryExplanation' in entry)
-);
-
-const migrateLegacyRecordIntervals = (raw: unknown): unknown => {
-  if (!raw || typeof raw !== 'object') return raw;
-  const record = raw as Record<string, unknown>;
-  return {
-    ...record,
-    originalPlan: migrateLegacyRevisionIntervals(record.originalPlan, record.deadlineAtMs),
-    finalPlan: migrateLegacyRevisionIntervals(record.finalPlan, record.deadlineAtMs),
-    ...(record.hourStartBookings === undefined ? {} : {
-      hourStartBookings: migrateLegacyHistoryIntervals(record.hourStartBookings),
-    }),
-    ...(record.hourlyContributions === undefined ? {} : {
-      hourlyContributions: migrateLegacyHistoryIntervals(record.hourlyContributions),
-    }),
-  };
-};
-
-// A v5 entry is a compact record that may predate explicit interval ends and
-// delivery evidence.
-const migrateLegacyRecord = (raw: unknown): DeferredObjectivePlanHistoryRecord | null => {
-  const entry = migrateLegacyRecordIntervals(raw);
-  if (!isUnknownRecord(entry)) return null;
-  return parseCurrentRecord('deliveryExplanation' in entry
-    ? entry : { ...entry, deliveryExplanation: { kind: 'legacy_unrecorded' } });
-};
-
 /**
  * `initialEnergyNeededKWh` is retired: nothing reads it. Rows and run captures
  * an older build saved still carry it, so it is accepted and dropped on read.
@@ -398,14 +365,10 @@ const salvagePlanHistory = (
   if (!isUnknownRecord(raw)) return null;
   const { version, entries } = raw;
   if (!Array.isArray(entries)) return null;
-  if (version !== 5 && version !== DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION) return null;
-  if (version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION && entries.some(lacksDeliveryExplanation)) {
-    return { snapshot: createEmptyDeferredObjectivePlanHistory(), dropped: entries.length };
-  }
-  const parseEntry = version === DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION ? parseCurrentRecord : migrateLegacyRecord;
+  if (version !== DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION) return null;
   const snapshot: DeferredObjectivePlanHistoryV7 = {
     version: DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
-    entries: entries.flatMap((entry: unknown) => parseEntry(withoutRetiredEnergyNeed(entry)) ?? []),
+    entries: entries.flatMap((entry: unknown) => parseCurrentRecord(withoutRetiredEnergyNeed(entry)) ?? []),
   };
   return { snapshot, dropped: entries.length - snapshot.entries.length };
 };

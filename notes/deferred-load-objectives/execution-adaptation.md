@@ -27,8 +27,7 @@ floors preserve coverage and energy if a source changes its period grid, and sch
 compares covered time.
 
 Trajectory and run-band producers read `[coversFromMs ?? startsAtMs, endsAtMs)` rather than adding
-an hour to every start. Active plans saved as v1 are not read; history v7 migrates legacy hourly
-bookings to explicit 60-minute ends and also migrates legacy snapshots and measured contributions while retaining their recorded costs.
+an hour to every start. Active plans saved as v1 and history rows without a v7 envelope are not read.
 The `planned_hours` Flow token measures positive-energy coverage duration in fractional hours;
 equal-duration rescheduling and energy-only revisions do not fire **Smart task schedule changed**.
 The **Capacity period** setting, hourly daily-budget learning and the existing safety gates remain

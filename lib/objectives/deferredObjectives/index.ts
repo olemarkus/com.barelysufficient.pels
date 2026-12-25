@@ -23,9 +23,6 @@ export {
   emitDeferredObjectiveLifecycleTransitions,
 } from './statusTransitions';
 export { DeferredObjectivePlanHistoryRecorder } from './planHistory';
-export {
-  normalizeDeferredObjectivePlanHistory,
-} from './planHistorySettings';
 export { DeferredObjectiveActivePlanRecorder } from './activePlanRecorder';
 export {
   applyDeferredObjectiveChange,

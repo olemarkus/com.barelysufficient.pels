@@ -75,10 +75,8 @@ export type DeferredObjectivePlanHistoryRevisionSnapshot = Pick<DeferredObjectiv
 export type DeferredObjectivePlanHistoryHourlyTone = 'cheap' | 'normal' | 'expensive';
 
 // Measured energy and its import price over an actual source period. Endpoint
-// bounds are explicit from schema v7; legacy hourly contributions migrate to
-// 60-minute intervals without repricing their recorded cost. The historical
-// field/type names remain for storage compatibility. A source correction
-// within a period keeps the delivery-weighted price used in totalCost.
+// bounds are explicit. The historical field/type names remain for storage
+// compatibility. A source correction within a period keeps the delivery-weighted price used in totalCost.
 export type DeferredObjectivePlanHistoryHourlyContribution = {
   atMs: number;
   endsAtMs: number;

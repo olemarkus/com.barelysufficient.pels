@@ -6,22 +6,16 @@ import type { DeferredObjectiveSettingsKind } from '../../packages/contracts/src
 import type { TaskDeliveryExplanation } from '../../packages/contracts/src/taskDelivery';
 import { toResolvedPlanHistoryEntry } from '../../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
 
-/**
- * A compact history row as an unversioned (v5) userdata row holds it: no
- * delivery evidence, and the task kind only when the writer retained it.
- */
-export type CompactPlanHistoryRow = Omit<DeferredObjectivePlanHistoryRecord, 'deliveryExplanation'>
-  & Partial<Pick<DeferredObjectivePlanHistoryRecord, 'deliveryExplanation'>>;
-
 const HOUR_MS = 60 * 60 * 1000;
+const LEGACY_UNRECORDED: TaskDeliveryExplanation = { kind: 'legacy_unrecorded' };
 
 /**
- * A met one-hour heating run as a compact row, with no task kind and no
- * delivery evidence: the oldest compact shape the store still reads.
+ * A met one-hour heating run as a compact record, with no task kind and its
+ * delivery evidence marked unrecorded: the sparsest shape the store reads.
  */
 export const compactPlanHistoryRow = (
-  overrides: Partial<CompactPlanHistoryRow> = {},
-): CompactPlanHistoryRow => ({
+  overrides: Partial<DeferredObjectivePlanHistoryRecord> = {},
+): DeferredObjectivePlanHistoryRecord => ({
   id: 'history-1',
   deviceId: 'dev',
   targetValue: 65,
@@ -37,22 +31,21 @@ export const compactPlanHistoryRow = (
   discoveredFrom: 'observation',
   originalPlan: null,
   finalPlan: null,
+  deliveryExplanation: LEGACY_UNRECORDED,
   ...overrides,
 });
 
 /** A self-describing fixture row: a compact record that names its own device. */
-export type PlanHistoryFixture = Omit<CompactPlanHistoryRow, 'objectiveKind'> & {
+export type PlanHistoryFixture = Omit<DeferredObjectivePlanHistoryRecord, 'objectiveKind' | 'deliveryExplanation'> & {
+  deliveryExplanation?: TaskDeliveryExplanation;
   deviceName: string;
   objectiveKind: DeferredObjectiveSettingsKind;
 };
 
-const LEGACY_UNRECORDED: TaskDeliveryExplanation = { kind: 'legacy_unrecorded' };
-
 /**
  * Resolves a self-describing fixture row, taking the device name and
  * objective kind from the row itself. A row without delivery evidence reads as
- * `legacy_unrecorded`, as the store reads an unversioned row. Production
- * resolves with current device data through `toResolvedPlanHistoryEntry`.
+ * `legacy_unrecorded`. Production resolves with current device data through `toResolvedPlanHistoryEntry`.
  */
 export const resolvedPlanHistoryEntry = ({
   deviceName,

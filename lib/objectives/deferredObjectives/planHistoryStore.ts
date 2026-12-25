@@ -4,14 +4,13 @@
  *
  * History holds up to 30 finalized runs per origin class. The database stores one row per run id,
  * so finalizing a run writes only the new row and removes the one it displaced.
- * Reads validate each row, upgrade legacy records in place and delete malformed
- * rows without discarding valid siblings. An empty store returns null.
+ * Reads validate each row and delete the ones they cannot read, unversioned rows
+ * included, without discarding valid siblings. An empty store returns null.
  */
 import type {
   DeferredObjectivePlanHistoryRecord,
   DeferredObjectivePlanHistoryV7,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
-import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../../logging/logger';
 import { createJsonRowTable, parseJsonRow, sameJson } from '../../store/jsonRowTable';
 import type { UserdataDatabase } from '../../store/userdataDatabase';
@@ -98,16 +97,11 @@ export const createPlanHistoryStore = (db: UserdataDatabase): PlanHistoryStore =
     const rows = s.load.all() as Array<{ id: string; finalized_at_ms: number; entry_json: string }>;
     if (rows.length === 0) return null;
     const entries = rows.flatMap((row) => {
-      const raw = parseJsonRow(row.entry_json);
-      // Unversioned rows used the v5 format, even when they carry newer fields.
-      const envelope = isUnknownRecord(raw) && 'version' in raw ? raw : { version: 5, entries: [raw] };
-      const parsed = parseDeferredObjectivePlanHistory(envelope);
+      const parsed = parseDeferredObjectivePlanHistory(parseJsonRow(row.entry_json));
       const entry = parsed.state === 'resolved' && parsed.snapshot.entries.length === 1
         ? parsed.snapshot.entries[0] : undefined;
       if (entry !== undefined && entry.id === row.id && entry.finalizedAtMs === row.finalized_at_ms) {
-        const record = decodeHistoryEntry(entry);
-        if (envelope.version !== DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION) writeEntry(record);
-        return [record];
+        return [decodeHistoryEntry(entry)];
       }
       storeLogger.error({ event: 'deferred_objective_plan_history_row_quarantined', id: row.id });
       s.remove.run(row.id);

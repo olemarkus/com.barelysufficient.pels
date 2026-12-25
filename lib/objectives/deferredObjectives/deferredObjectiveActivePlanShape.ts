@@ -6,8 +6,7 @@ import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuard
 // recorder (`activePlanSettings.ts`, `normalizeDeferredObjectiveActivePlans`)
 // normalises it here: raw is an object, has the recognised `version`,
 // `plansByDeviceId` is an object, and only the entries that pass the caller's
-// per-device predicate are kept. The plan history (`planHistorySettings.ts`)
-// shares the legacy revision-interval migration below.
+// per-device predicate are kept.
 
 export const DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION = 2 as const;
 
@@ -49,29 +48,4 @@ export function normalizeDeferredObjectiveActivePlansShape<TPlan, TEmpty>(
     version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
     plansByDeviceId: Object.fromEntries(entries),
   };
-}
-
-// A revision saved before interval scheduling holds hourly bookings without an
-// end; the plan history's older entries still do. Values remain untrusted until
-// the caller validates the result. A legacy hour ends at the next hour or at
-// the task's deadline, whichever is first: legacy allocation clipped its last
-// bucket to the deadline, and a live plan's coverage ends there too.
-export function migrateLegacyRevisionIntervals(raw: unknown, deadlineAtMs: unknown): unknown {
-  if (!isUnknownRecord(raw) || !Array.isArray(raw.hours)) return raw;
-  return {
-    ...raw,
-    hours: raw.hours.map((hour: unknown) => (
-      isUnknownRecord(hour) && typeof hour.startsAtMs === 'number'
-        ? { ...hour, endsAtMs: legacyIntervalEnd(hour.startsAtMs, hour.coversFromMs, deadlineAtMs) }
-        : hour
-    )),
-  };
-}
-
-function legacyIntervalEnd(startsAtMs: number, rawCoversFromMs: unknown, deadlineAtMs: unknown): number {
-  const hourEndMs = startsAtMs + 3_600_000;
-  const coversFromMs = typeof rawCoversFromMs === 'number' ? rawCoversFromMs : startsAtMs;
-  return typeof deadlineAtMs === 'number' && deadlineAtMs > coversFromMs && deadlineAtMs < hourEndMs
-    ? deadlineAtMs
-    : hourEndMs;
 }
