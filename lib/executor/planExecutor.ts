@@ -299,9 +299,7 @@ export class PlanExecutor {
         this.deviceLimitEpisodes?.noteRunning(deviceId);
         this.execution.actuation.markConfirmedBinaryRestore(deviceId, pending.startedMs, now);
         if (pending.lastResortMaximumW !== undefined) {
-          this.execution.actuation.reserveLastResortRestore(
-            deviceId, pending.lastResortMaximumW, now + this.feedback.getRestoreCooldownMs(),
-          );
+          this.reserveLastResortStart(deviceId, pending.lastResortMaximumW, now);
         }
         this.recordRestoreControlEvent(deviceId, liveDevice.name, now);
         if (pending.lastResortMaximumW === undefined) {
@@ -319,6 +317,17 @@ export class PlanExecutor {
     }
 
     this.flushLastControlledPersistence();
+  }
+
+  /**
+   * A last-resort start PELS sent: its whole maximum stays reserved for one
+   * restore cooldown, which then cannot end early, and other restores wait for
+   * a reading taken after it (`restore/timing.ts`).
+   */
+  private reserveLastResortStart(deviceId: string, maximumW: number, startedAtMs: number): void {
+    this.execution.actuation.reserveLastResortRestore(
+      deviceId, maximumW, startedAtMs + this.feedback.getRestoreCooldownMs(),
+    );
   }
 
   private flushLastControlledPersistence(): void {
