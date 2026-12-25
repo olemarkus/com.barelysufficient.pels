@@ -39,17 +39,24 @@ boost (which is the separate `limit lower-priority devices` permission) like any
 reservation that survived into a step-up would be charging other devices for a climb, which is not
 what the permission promises.
 
-**Release on confirmed step evidence, not on draw.** For a stepped device the reserve dies when
-`reportedStepId` confirms step 1 or above. A draw threshold is wrong at this boundary: a charger
-correctly sitting on 6 A while it ramps, or a heater holding its lowest element at setpoint, reads
-well below half its nameplate step, and a draw-only test would keep the reserve alive long after
-the device had started. Same rule and rationale as `isPromiseKept`
+**Release on confirmed step evidence, not on draw.** For a stepped device without an on/off
+switch the reserve dies when `reportedStepId` confirms step 1 or above. A draw threshold is wrong at
+this boundary: a charger correctly sitting on 6 A while it ramps, or a heater holding its lowest
+element at setpoint, reads well below half its nameplate step, and a draw-only test would keep the
+reserve alive long after the device had started. Same rule and rationale as `isPromiseKept`
 (`lib/plan/swap/swapLedger.ts`): decide from confirmed evidence, never the planner-effective
 `selectedStepId`.
 
-Two further release paths sit alongside it, both of which can only release EARLIER, never later: a
-device whose binary control is confirmed on has started by definition, and a measured draw at or
-above half the startup figure means the same. The draw path is the only signal a device with no
+A stepped device with an on/off switch is released by its switch instead. Such a device can report
+an active step while switched off: a paused charger keeps its current setting at 6 A, and the
+planner itself prepares the lowest step before it sends the turn-on. Its step therefore says
+nothing about a start, and counting it would release the reserve on the first cycle, before the
+start the reserve exists for. Its `currentOn` already reads off while it sits at its off step, so a
+switched-on device parked at the off step keeps its reserve too.
+
+The switch path applies to any device with one, stepped or not: a device whose binary control is
+confirmed on has started by definition. A measured draw at or above half the startup figure means
+the same and can only release EARLIER; it is the only signal a device with neither a switch nor a
 step axis has. The binary path matters more than it looks: without it any duty-cycling load —
 a water heater PELS keeps on, drawing its element power and then nothing at setpoint — would
 alternate between satisfied and waiting forever, re-arming the bound on every cycle so it never
