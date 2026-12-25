@@ -65,9 +65,8 @@ When the home follows a higher monthly peak, the policy horizon uses the held ca
 up to local month-end. A price interval crossing that boundary is split and its
 budget allowance is prorated by duration.
 
-Active-plan schema v2 and history schema v7 store interval ends. In plan history, known legacy hourly bookings
-become 60-minute intervals, retaining `coversFromMs` and energy. Archived money is retained,
-not reconstructed from today's finer prices. In-progress metered rows have their own version and
+Active-plan schema v2 and history schema v7 store interval ends. A history row without a
+v7 envelope is not read. In-progress metered rows have their own version and
 migrate legacy hourly contributions once. Metered delivery crosses native import-price boundaries;
 a missing price keeps the energy and marks the cost incomplete. Restarted runs retain saved totals
 and re-anchor measurement after startup, without billing downtime.
@@ -731,9 +730,8 @@ as an in-page route off `index.html`.):
 - History v7 retains import-price contributions with interval endpoints and their recorded cost.
   Integration splits held meter readings at actual price boundaries; unpriced spans still add
   energy and leave total cost incomplete. A source correction within the same period retains the
-  energy-weighted price actually accumulated. Legacy coarse contributions are not reconstructed
-  as historical quarter prices. New SQL rows have a versioned envelope so their native intervals
-  are not mistaken for legacy hourly records on the next read.
+  energy-weighted price actually accumulated. Each SQL row is a versioned envelope;
+  a row without one is removed on read.
 - The run's committed need, `initialEnergyExpectedKWh`, is captured once, on the first cycle
   that can state it while nothing has been delivered (`backfillCommitment`); after delivery a
   stated figure is a remainder. Its readers set it against delivery: budget-damage sizing of a

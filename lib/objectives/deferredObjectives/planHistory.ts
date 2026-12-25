@@ -99,9 +99,8 @@ const synthesizeBackfillEntry = (
 
 export type PlanHistoryPersistDeps = {
   // Persisted history reader. Returns null when no payload exists yet
-  // (first install / settings purge). Migration from older schemas is done
-  // upstream by `normalizeDeferredObjectivePlanHistory`, so the recorder
-  // accepts only the current compact v5 envelope.
+  // (first install / settings purge). The store hands over the current
+  // envelope only.
   load: () => PlanHistoryLoadResult;
   // Persist the snapshot. Return `true` on success, `false` on failure (e.g. the underlying
   // settings.set threw and the host swallowed it). A `false` return keeps the recorder dirty

@@ -49,7 +49,7 @@ import {
   createPlanEngineComposition,
   createPlanService,
 } from '../../setup/appInit';
-import { DeferredObjectivePlanHistoryRecorder, normalizeDeferredObjectivePlanHistory } from '../../lib/objectives/deferredObjectives';
+import { DeferredObjectivePlanHistoryRecorder } from '../../lib/objectives/deferredObjectives';
 import { createPlanHistoryStore } from '../../lib/objectives/deferredObjectives/planHistoryStore';
 import { WATERMARK_IDLE_REFRESH_MS } from '../../lib/objectives/deferredObjectives/planHistoryObservation';
 import { createPlanHistoryWatermarkStore } from '../../lib/objectives/deferredObjectives/planHistoryWatermarkStore';
@@ -254,8 +254,8 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
 
   it('loads the history from the store and persists a finalized run back to it', () => {
     const ctx = createAppContextMock({ deferredObjectiveEnergyDelivery: createInertEnergyDelivery() });
-    const legacyEntry = compactPlanHistoryRow({ id: 'stored-1' });
-    createPlanHistoryStore(ctx.getUserdataDatabase()).write(normalizeDeferredObjectivePlanHistory({ version: 5, entries: [legacyEntry] }));
+    createPlanHistoryStore(ctx.getUserdataDatabase())
+      .write({ version: 7, entries: [compactPlanHistoryRow({ id: 'stored-1' })] });
 
     const recorder = createDeferredObjectivePlanHistoryRecorder(ctx);
     expect(recorder.getHistorySnapshot().entries[0]).toMatchObject({ id: 'stored-1', targetValue: 65 });
@@ -276,7 +276,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const ctx = createAppContextMock({ deferredObjectiveEnergyDelivery: createInertEnergyDelivery() });
     const database = ctx.getUserdataDatabase();
     const store = createPlanHistoryStore(database);
-    store.write(normalizeDeferredObjectivePlanHistory({ version: 7, entries: [] }));
+    store.write({ version: 7, entries: [] });
     // The recorder builds its own repository on the same database; its first
     // read fails at the database (I/O), every later one answers.
     let transactions = 0;

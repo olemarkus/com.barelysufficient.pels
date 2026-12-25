@@ -1,6 +1,5 @@
 import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
-  migrateLegacyRevisionIntervals,
   normalizeDeferredObjectiveActivePlansShape,
 } from '../../lib/objectives/deferredObjectives/deferredObjectiveActivePlanShape';
 
@@ -61,29 +60,5 @@ describe('normalizeDeferredObjectiveActivePlansShape', () => {
     expect(result).not.toBe(raw);
     if (result === EMPTY_ENVELOPE) throw new Error('expected a populated envelope');
     expect(result.plansByDeviceId).not.toBe(raw.plansByDeviceId);
-  });
-});
-
-describe('migrateLegacyRevisionIntervals', () => {
-  it('ends each hour without changing its energy or milestones', () => {
-    const hour = { startsAtMs: 1_000, coversFromMs: 2_000, plannedKWh: 3, plannedUnitMilestone: 65 };
-    expect(migrateLegacyRevisionIntervals({ hours: [hour] }, undefined))
-      .toEqual({ hours: [{ ...hour, endsAtMs: 3_601_000 }] });
-  });
-
-  // Legacy allocation clipped the last bucket to a 07:30 deadline and stored it
-  // as the 07:00 hour. Ending it at 08:00 would leave a floor no live plan can
-  // cover, so the task would keep its old commitment until the deadline.
-  it('ends a legacy hour at the task deadline when the deadline falls inside it', () => {
-    const sevenMs = 7 * 3_600_000;
-    const deadlineAtMs = sevenMs + 1_800_000;
-    const revision = { hours: [
-      { startsAtMs: sevenMs - 3_600_000, plannedKWh: 2 },
-      { startsAtMs: sevenMs, plannedKWh: 1 },
-    ] };
-    expect(migrateLegacyRevisionIntervals(revision, deadlineAtMs)).toEqual({ hours: [
-      { startsAtMs: sevenMs - 3_600_000, plannedKWh: 2, endsAtMs: sevenMs },
-      { startsAtMs: sevenMs, plannedKWh: 1, endsAtMs: deadlineAtMs },
-    ] });
   });
 });

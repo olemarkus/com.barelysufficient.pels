@@ -124,9 +124,8 @@ permitted delivery. Physical/time feasibility and uncertain estimates are
 separate planner facts. No delivered-versus-estimated ratio implies capacity
 pressure, and energy tasks never remap an estimate cause into capacity.
 
-History v6 requires a typed explanation. Reads of v3-v5 preserve measurements,
-costs, progress, outcomes and old completion reasons, marking causal evidence
-`legacy_unrecorded`. Older in-progress rows retain metered delivery and carry
+History requires a typed explanation. Runs recorded before that evidence existed
+carry `legacy_unrecorded`. Older in-progress rows retain metered delivery and carry
 that evidence gap into later contributors. Runtime and browser formatting read
 the same recorded explanation. Migration never rewrites an earlier outcome or
 fabricates capacity attribution.
