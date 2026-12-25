@@ -36,6 +36,7 @@ import type { ScheduleEntry, SchedulesSnapshot } from '../../packages/contracts/
 import type { HeatingShadowCollector } from '../../lib/diagnostics/heatingShadowCollector';
 import type { AppMemoryUsageSampler } from '../../lib/diagnostics/appMemoryFootprint';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
+import type { DevicePlan } from '../../lib/plan/planTypes';
 import { parseHomeyDevicePayload } from '../../lib/device/transport/homeyDevicePayload';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { httpRequestStub } from '../helpers/httpRequestStub';
@@ -485,6 +486,22 @@ describe('support report evidence capture', () => {
       control: { activationEnabled: true, activationAvailable: true, currentControl: 'built_in' }, evChargingState: 'plugged_in_charging',
       measuredPowerKw: 1.84, phaseCurrentsA: [8, 0, 0],
     }] });
+  });
+
+  it('lists no chargers for a plan without one, and calls only a missing plan unavailable', async () => {
+    const host = currentHost();
+    const heater = buildPlanDevice({ id: 'heater', name: 'Heater' });
+    let plan: DevicePlan | null = {
+      generatedAtMs: now, meta: buildPlanMeta(), devices: [heater],
+      chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [],
+    };
+    host.planService = partialDouble<NonNullable<PelsHost['planService']>>({ getLatestPlanSnapshot: () => plan });
+    const appRequest = { ...request, subject: { kind: 'app' as const, homeId: 'main' } };
+    const report = await source(host).capture(appRequest, now);
+    expect(values(report, 'Current EV chargers')).toEqual({ chargers: [] });
+    expect(report.omissions).not.toContain('Current EV chargers is unavailable.');
+    plan = null;
+    expect((await source(host).capture(appRequest, now)).omissions).toContain('Current EV chargers is unavailable.');
   });
 
   it.each([[false, 'off'], [true, 'automatic']] as const)(
