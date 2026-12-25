@@ -65,6 +65,11 @@ export type BinaryCommandDispatchAcceptedEvent = {
   startedAtMs: number;
   /** The window the command was sent with; it is due for confirmation at `startedAtMs` plus this. */
   confirmationWindowMs: number;
+  /**
+   * The switch binding the command was sent on, as the pending entry holds it:
+   * `undefined` for a device whose on/off switch was never chosen in setup.
+   */
+  binarySwitchGeneration: number | undefined;
 };
 
 export type BinaryCommandLifecycleListener = {
@@ -217,6 +222,7 @@ export class PendingBinaryCommandStore {
       desired: command.desired,
       startedAtMs: pending.startedMs,
       confirmationWindowMs: pending.confirmationWindowMs,
+      binarySwitchGeneration: pending.binarySwitchGeneration,
     });
     // Nothing is replayed here. An echo that arrived before acceptance is not a
     // consumed event — `binaryCommandConfirmation` is a projection of the
@@ -254,6 +260,7 @@ export class PendingBinaryCommandStore {
     this.lifecycle?.onConfirmed?.({
       deviceId,
       desired: command.desired,
+      binarySwitchGeneration: command.binarySwitchGeneration,
       startedAtMs: command.startedMs,
       settledAtMs: observation.observedAtMs,
     });
@@ -265,6 +272,7 @@ export class PendingBinaryCommandStore {
     this.lifecycle?.onTimedOut?.({
       deviceId,
       desired: command.desired,
+      binarySwitchGeneration: command.binarySwitchGeneration,
       startedAtMs: command.startedMs,
       settledAtMs: Date.now(),
     });

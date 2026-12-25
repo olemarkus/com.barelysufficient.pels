@@ -58,6 +58,7 @@ export function resolvePlanCommandability(
     observedOn: resolveCurrentOn(device),
     available: device.available,
     ...(connectedAtMs !== undefined ? { connectedAtMs } : {}),
+    binarySwitchGeneration: device.binarySwitchGeneration,
   });
 }
 
