@@ -59,6 +59,11 @@
 //     to look and one place to fix.
 //   - Inline object literals in RETURN types and in variable declarations. This
 //     rule is about argument lists.
+//   - The props of a Preact component: the only parameter of a function in a
+//     `.tsx` file bound to a capitalised name (`const Card = ({ a, b, c }: { … })`).
+//     Preact calls a component with one props object, so there is no argument
+//     list to restore. A lowercase helper in the same file still counts, and so
+//     does a function nested in a component's props type or body.
 //   - Test files. They construct fixtures; a bag there costs nothing.
 //
 // THE ALLOWLIST IS A RATCHET. `scripts/param-bundle-allowlist.txt` records
@@ -124,25 +129,38 @@ function inlineMemberCount(type) {
   return 0;
 }
 
+// `parent` is the function's enclosing node: a component written as an arrow or
+// function expression takes its name from the variable it is assigned to.
+function isComponent(node, parent) {
+  if (node.parameters.length !== 1) return false;
+  let name;
+  if (ts.isFunctionDeclaration(node)) name = node.name;
+  else if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
+    name = ts.isVariableDeclaration(parent) ? parent.name : undefined;
+  }
+  return name !== undefined && ts.isIdentifier(name) && /^[A-Z]/.test(name.text);
+}
+
 // Returns the number of parameters typed as an inline object literal (alone or
 // inside an intersection or union) carrying >= MIN_PROPERTIES members, anywhere
 // in the file, at any layout.
 function countBundles(path, text) {
+  const isTsx = path.endsWith('.tsx');
   const source = ts.createSourceFile(
     path,
     text,
     ts.ScriptTarget.Latest,
     /* setParentNodes */ false,
-    path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
   let sites = 0;
-  const visit = (node) => {
-    if (ts.isParameter(node) && node.type !== undefined) {
-      if (inlineMemberCount(node.type) >= MIN_PROPERTIES) sites += 1;
-    }
-    ts.forEachChild(node, visit);
+  const visit = (node, parent, grandparent) => {
+    if (ts.isParameter(node) && node.type !== undefined
+      && inlineMemberCount(node.type) >= MIN_PROPERTIES
+      && !(isTsx && isComponent(parent, grandparent))) sites += 1;
+    ts.forEachChild(node, (child) => visit(child, node, parent));
   };
-  ts.forEachChild(source, visit);
+  visit(source);
   return sites;
 }
 
