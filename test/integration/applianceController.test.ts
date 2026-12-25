@@ -12,7 +12,9 @@ import { HOMEY_FLOW_API_KEY } from '../../lib/device/transport/homeyActionAccess
 import { HomeyActionAccessError } from '../../lib/device/transport/homeyActionAccessError';
 import { HomeyActionRunError } from '../../lib/device/transport/homeyActionRunError';
 import { HomeyRequestInFlightError } from '../../lib/utils/homeyRequestInFlightError';
-import type { ApplianceGridRead } from '../../lib/ports/appliance';
+import type {
+  ApplianceAdmission, ApplianceAdmissionRequest, ApplianceAdmissionVerdict, ApplianceGridRead,
+} from '../../lib/ports/appliance';
 import type { HomeyDeviceLike, Logger } from '../../lib/utils/types';
 import type { PriceHorizonEntry } from '../../packages/planner-types/src/priceHorizon';
 import {
@@ -61,7 +63,17 @@ const homeConnect = (progress: string | null, remaining: string | null): HomeyDe
 const prices: PriceHorizonEntry[] = Array.from({ length: 60 }, (_, index) => ({
   startMs: T0 - HOUR + index * HOUR, endMs: T0 + index * HOUR, price: 1, moneyPrice: 1,
 }));
-const noLimit: ApplianceGridRead = { capacity: { kind: 'no_limit' }, lastResortExhausted: false };
+const noLimit: ApplianceGridRead = { room: { kind: 'no_limit' }, lastResortExhausted: false };
+const unavailable: ApplianceGridRead = { room: { kind: 'unavailable' }, lastResortExhausted: false };
+const exhausted: ApplianceGridRead = { room: { kind: 'unavailable' }, lastResortExhausted: true };
+const judged = (...verdicts: ApplianceAdmissionVerdict[]): ApplianceGridRead => (
+  { room: { kind: 'judged', verdicts }, lastResortExhausted: false }
+);
+/** The start the session armed at T0 asks the planner to admit. */
+const startRequest: ApplianceAdmissionRequest = {
+  deviceId: 'aeg', name: 'Dishwasher', action: 'start', sinceMs: T0, maximumW: 2000, limitedAtMs: null,
+};
+const enabledSettings = { ...DEFAULT_APPLIANCE_SETTINGS, enabled: true, pauseEnabled: true, maximumW: 2000 };
 
 const setup = async (
   state: string | HomeyDeviceLike,
@@ -80,14 +92,21 @@ const setup = async (
   const grid = { current: options.grid ?? noLimit };
   const simulation = { current: options.simulation === true };
   const uiChanged = vi.fn();
+  const admission = {
+    read: vi.fn(() => grid.current),
+    submit: vi.fn<ApplianceAdmission['submit']>(),
+    recordStart: vi.fn<ApplianceAdmission['recordStart']>(),
+  };
   const controller = () => new ApplianceController(
-    transport.applianceAppActions, settings, () => grid.current, () => prices, sink,
+    transport.applianceAppActions, settings, admission, () => prices, sink,
     () => simulation.current, () => options.timeZone ?? 'UTC', uiChanged,
   );
   const reads = async (next: string | HomeyDeviceLike) => { await seedTransportDevices(transport, [device(next)]); };
-  return { run, controller, reads, grid, simulation, uiChanged, appActions: transport.applianceAppActions };
+  return { run, controller, reads, grid, simulation, uiChanged, admission, appActions: transport.applianceAppActions };
 };
 
+/** The request set each tick handed the planner, in order. */
+const submitted = (admission: { submit: ReturnType<typeof vi.fn> }) => admission.submit.mock.calls.map(([requests]) => requests);
 const what = (run: ReturnType<typeof vi.fn>) => run.mock.calls.map((call) => (call[1] as { args: { what: string } }).args.what);
 
 describe('appliance sessions', () => {
@@ -95,7 +114,7 @@ describe('appliance sessions', () => {
   beforeEach(() => {
     capture = captureLogger('info');
     settings.set(HOMEY_FLOW_API_KEY, 'saved-key');
-    settings.set(APPLIANCE_SETTINGS, { aeg: { ...DEFAULT_APPLIANCE_SETTINGS, enabled: true, pauseEnabled: true } });
+    settings.set(APPLIANCE_SETTINGS, { aeg: enabledSettings });
   });
   afterEach(() => {
     capture.restore();
@@ -160,7 +179,7 @@ describe('appliance sessions', () => {
   });
 
   it('says once per tick that what the settings UI shows changed, and asks no command readiness for it', async () => {
-    const h = await setup('Ready To Start', { grid: { capacity: { kind: 'unavailable' }, lastResortExhausted: false } });
+    const h = await setup('Ready To Start', { grid: unavailable });
     const readiness = vi.spyOn(h.appActions, 'readiness');
     const controller = h.controller();
     // Armed: the status changes from no run planned.
@@ -172,7 +191,8 @@ describe('appliance sessions', () => {
     await controller.tick(T0 + 2 * MINUTE);
     await controller.tick(T0 + 3 * MINUTE);
     expect(h.uiChanged).toHaveBeenCalledTimes(2);
-    expect(readiness).not.toHaveBeenCalled();
+    // Each hold asks only whether the start it waits on could leave PELS, to hand the planner its request.
+    expect(readiness.mock.calls).toEqual([['aeg', 'start'], ['aeg', 'start'], ['aeg', 'start']]);
     // Switched off: the armed run ends cancelled, and that tick says so once.
     settings.set(APPLIANCE_SETTINGS, { aeg: { ...DEFAULT_APPLIANCE_SETTINGS, enabled: false } });
     await controller.tick(T0 + 4 * MINUTE);
@@ -182,17 +202,17 @@ describe('appliance sessions', () => {
       .toEqual({ kind: 'idle', unstarted: { reason: 'cancelled', atMs: T0 + 4 * MINUTE } });
     await controller.tick(T0 + 5 * MINUTE);
     expect(h.uiChanged).toHaveBeenCalledTimes(3);
-    // Only the page's own read asked it.
-    expect(readiness).toHaveBeenCalledTimes(1);
+    // Past the holds, only the page's own read asked it.
+    expect(readiness).toHaveBeenCalledTimes(4);
   });
 
   it('moves an armed run when Ready by changes, and starts it at once past its latest start', async () => {
-    const h = await setup('Ready To Start', { grid: { capacity: { kind: 'unavailable' }, lastResortExhausted: false } });
+    const h = await setup('Ready To Start', { grid: unavailable });
     const controller = h.controller();
     await controller.tick(T0);
     await controller.tick(T0 + MINUTE);
     expect(h.run).not.toHaveBeenCalled();
-    settings.set(APPLIANCE_SETTINGS, { aeg: { ...DEFAULT_APPLIANCE_SETTINGS, enabled: true, readyBy: '21:30' } });
+    settings.set(APPLIANCE_SETTINGS, { aeg: { ...enabledSettings, readyBy: '21:30' } });
     await controller.tick(T0 + 2 * MINUTE);
     expect(capture.findEvent('appliance_ready_by_changed')).toMatchObject({
       deviceId: 'aeg', readyByMs: Date.UTC(2026, 0, 10, 21, 30), previousReadyByMs: Date.UTC(2026, 0, 11, 7, 0),
@@ -229,7 +249,6 @@ describe('appliance sessions', () => {
   });
 
   it('sends the resume of a real pause after Simulation mode came on', async () => {
-    const exhausted: ApplianceGridRead = { capacity: { kind: 'unavailable' }, lastResortExhausted: true };
     const h = await setup('Running', { grid: exhausted });
     const controller = h.controller();
     await controller.tick(T0);
@@ -245,7 +264,6 @@ describe('appliance sessions', () => {
 
   it('resumes by the end of the hour after the pause on the home\'s own clock', async () => {
     // At UTC+05:30 the pause at 20:01 UTC falls in the hour from 19:30 UTC, so the resume is due at 21:30 UTC.
-    const exhausted: ApplianceGridRead = { capacity: { kind: 'unavailable' }, lastResortExhausted: true };
     const h = await setup('Running', { grid: exhausted, timeZone: 'Asia/Kolkata' });
     const controller = h.controller();
     await controller.tick(T0);
@@ -260,7 +278,6 @@ describe('appliance sessions', () => {
   });
 
   it('pauses a program the owner started only as a last resort', async () => {
-    const exhausted: ApplianceGridRead = { capacity: { kind: 'unavailable' }, lastResortExhausted: true };
     const h = await setup('Running', { grid: exhausted });
     const controller = h.controller();
     await controller.tick(T0);
@@ -272,7 +289,6 @@ describe('appliance sessions', () => {
   });
 
   it('leaves a program the owner paused alone after the owner resumes it, until the end of cycle', async () => {
-    const exhausted: ApplianceGridRead = { capacity: { kind: 'unavailable' }, lastResortExhausted: true };
     const h = await setup('Running');
     const controller = h.controller();
     await controller.tick(T0);
@@ -307,7 +323,6 @@ describe('appliance sessions', () => {
   });
 
   it('logs a refused pause as not applied and spends the hour on it', async () => {
-    const exhausted: ApplianceGridRead = { capacity: { kind: 'unavailable' }, lastResortExhausted: true };
     const h = await setup('Running', { grid: exhausted });
     h.run.mockRejectedValueOnce(new HomeyActionRunError('action_error'));
     const controller = h.controller();
@@ -337,7 +352,6 @@ describe('appliance sessions', () => {
 
   it('writes nothing tick after tick while a pause cannot leave PELS', async () => {
     settings.unset(HOMEY_FLOW_API_KEY);
-    const exhausted: ApplianceGridRead = { capacity: { kind: 'unavailable' }, lastResortExhausted: true };
     const h = await setup('Running', { grid: exhausted });
     const controller = h.controller();
     await controller.tick(T0);
@@ -367,10 +381,7 @@ describe('appliance sessions', () => {
   });
 
   it('writes and logs a capacity hold once while it lasts', async () => {
-    const full: ApplianceGridRead = {
-      capacity: { kind: 'room', periodEndMs: T0 + HOUR, roomKWh: 0 }, lastResortExhausted: false,
-    };
-    const h = await setup('Ready To Start', { grid: full });
+    const h = await setup('Ready To Start', { grid: judged({ request: startRequest, admitted: false }) });
     const set = vi.spyOn(settings, 'set');
     const controller = h.controller();
     for (let minute = 0; minute <= 13; minute += 0.5) await controller.tick(T0 + minute * MINUTE);
@@ -380,8 +391,93 @@ describe('appliance sessions', () => {
     ]);
     // The arming alone: the hold is a plan, which is never stored.
     expect(writes).toHaveLength(1);
-    h.grid.current = noLimit;
+    h.grid.current = judged({ request: startRequest, admitted: true });
     await controller.tick(T0 + 14 * MINUTE);
     expect(capture.findEvent('appliance_start_sent')).toMatchObject({ reason: 'capacity_room' });
   });
+
+  it('hands the planner the request it stands on after every tick, and records the start that left PELS', async () => {
+    const h = await setup('Ready To Start', { grid: judged() });
+    const controller = h.controller();
+    await controller.tick(T0);
+    await controller.tick(T0 + MINUTE);
+    expect(h.run).not.toHaveBeenCalled();
+    expect(capture.findEvent('appliance_start_planned')).toMatchObject({ reason: 'room_check' });
+    h.grid.current = judged({ request: startRequest, admitted: true });
+    await controller.tick(T0 + 2 * MINUTE);
+    expect(what(h.run)).toEqual(['START']);
+    // Arming asks nothing; the start waits on its request; once sent it asks nothing more.
+    expect(submitted(h.admission)).toEqual([[], [startRequest], []]);
+    expect(h.admission.recordStart.mock.calls).toEqual([[{ deviceId: 'aeg', maximumW: 2000, atMs: T0 + 2 * MINUTE }]]);
+    expect(h.admission.recordStart.mock.invocationCallOrder[0])
+      .toBeLessThan(h.admission.submit.mock.invocationCallOrder[2] ?? 0);
+  });
+
+  it('asks nothing while the start cannot leave PELS, and records no start that did not go', async () => {
+    settings.unset(HOMEY_FLOW_API_KEY);
+    const h = await setup('Ready To Start', { grid: judged() });
+    const controller = h.controller();
+    await controller.tick(T0);
+    await controller.tick(T0 + MINUTE);
+    expect(submitted(h.admission)).toEqual([[], []]);
+    settings.set(HOMEY_FLOW_API_KEY, 'saved-key');
+    h.run.mockRejectedValueOnce(new HomeyActionRunError('action_error'));
+    h.grid.current = judged({ request: startRequest, admitted: true });
+    await controller.tick(T0 + 2 * MINUTE);
+    expect(what(h.run)).toEqual(['START']);
+    expect(capture.findEvent('appliance_start_sent')).toMatchObject({ delivery: 'refused' });
+    expect(submitted(h.admission).at(-1)).toEqual([]);
+    expect(h.admission.recordStart).not.toHaveBeenCalled();
+  });
+
+  it('records no room for a start in Simulation mode', async () => {
+    const h = await setup('Ready To Start', { simulation: true, grid: judged({ request: startRequest, admitted: true }) });
+    const controller = h.controller();
+    await controller.tick(T0);
+    await controller.tick(T0 + MINUTE);
+    expect(capture.findEvent('appliance_start_sent')).toMatchObject({ delivery: 'simulated' });
+    expect(h.admission.recordStart).not.toHaveBeenCalled();
+  });
+
+  it('starts at the cheapest time without a Maximum power, asking and recording nothing', async () => {
+    settings.set(APPLIANCE_SETTINGS, { aeg: { ...DEFAULT_APPLIANCE_SETTINGS, enabled: true } });
+    const h = await setup('Ready To Start', { grid: judged() });
+    const controller = h.controller();
+    await controller.tick(T0);
+    await controller.tick(T0 + MINUTE);
+    expect(capture.findEvent('appliance_start_sent')).toMatchObject({ delivery: 'sent', reason: 'cheapest' });
+    expect(submitted(h.admission)).toEqual([[], []]);
+    expect(h.admission.recordStart).not.toHaveBeenCalled();
+  });
+
+  it('records room for a start the latest start sends regardless', async () => {
+    const h = await setup('Ready To Start', { grid: judged({ request: startRequest, admitted: false }) });
+    const controller = h.controller();
+    await controller.tick(T0);
+    settings.set(APPLIANCE_SETTINGS, { aeg: { ...enabledSettings, readyBy: '21:30' } });
+    await controller.tick(T0 + MINUTE);
+    expect(capture.findEvent('appliance_start_sent')).toMatchObject({ reason: 'latest_start' });
+    expect(h.admission.recordStart.mock.calls).toEqual([[{ deviceId: 'aeg', maximumW: 2000, atMs: T0 + MINUTE }]]);
+  });
+
+  it('replaces the request set when a tick fails or is dropped', async () => {
+    const h = await setup('Ready To Start', { grid: judged() });
+    const controller = h.controller();
+    await controller.tick(T0);
+    await controller.tick(T0 + MINUTE);
+    expect(submitted(h.admission).at(-1)).toEqual([startRequest]);
+    const devices = vi.spyOn(h.appActions, 'devices').mockImplementationOnce(() => { throw new Error('read failed'); });
+    await controller.tick(T0 + 2 * MINUTE);
+    expect(capture.findEvent('appliance_tick_failed')).toBeDefined();
+    expect(submitted(h.admission).at(-1)).toEqual([]);
+    devices.mockRestore();
+    await controller.tick(T0 + 3 * MINUTE);
+    expect(submitted(h.admission).at(-1)).toEqual([startRequest]);
+    // A tick that finds one still running hands over nothing; the running one then hands over its set.
+    const first = controller.tick(T0 + 4 * MINUTE);
+    await controller.tick(T0 + 4 * MINUTE + 1000);
+    await first;
+    expect(submitted(h.admission).slice(-2)).toEqual([[], [startRequest]]);
+  });
+
 });

@@ -18,11 +18,12 @@
  *   period has no room for the program's start.
  * - `starting`: PELS sent the start and waits for the machine to show it.
  * - `running`: a program runs, started by PELS or by the owner, whether or
- *   not PELS holds a session for it; also a program the owner paused at the
- *   machine, which PELS does not resume. `started`:
+ *   not PELS holds a session for it. `started`:
  *   PELS started it, on a machine whose app does not show an owner's stop
  *   apart from a run, so PELS can say only when it started it.
- * - `paused`: PELS paused the program as a last resort; it resumes it.
+ * - `paused`: `by: 'pels'` when PELS paused the program as a last resort and
+ *   resumes it; `by: 'machine'` when the machine reports a pause PELS did not
+ *   send (the owner's, at the machine), which PELS does not resume.
  * - `done`: the last run reached its end of cycle at `endedAtMs`, within the
  *   last few hours. Neither it nor `unstarted` shows while a program runs or
  *   is paused at the machine.
@@ -38,7 +39,7 @@ export type SettingsUiApplianceStatus =
   }
   | { kind: 'starting' }
   | { kind: 'running'; started?: { atMs: number; readyByMs: number } }
-  | { kind: 'paused' }
+  | { kind: 'paused'; by: 'pels' | 'machine' }
   | { kind: 'done'; endedAtMs: number }
   | { kind: 'unavailable' };
 

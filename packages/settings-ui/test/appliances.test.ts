@@ -14,6 +14,7 @@ vi.mock('../src/ui/toast.ts', () => toast);
 const {
   acceptAppliancesPayload, buildApplianceGroupCard, closeApplianceDetail, openApplianceDetail,
 } = await import('../src/ui/appliances.tsx');
+const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
 
 const HOUR = 3_600_000;
 const MIDNIGHT = Date.UTC(2026, 0, 11, 0, 0);
@@ -87,10 +88,18 @@ describe('Appliances group in the Devices list', () => {
     [{ kind: 'idle', unstarted: { reason: 'not_started', atMs: at(4) } }, 'Did not start by 04:00.'],
     [{ kind: 'idle', unstarted: { reason: 'cancelled', atMs: at(22, 10) } }, 'Planned run cancelled at 22:10.'],
     [{ kind: 'done', endedAtMs: at(5, 40) }, 'Done at 05:40'],
+    [{ kind: 'paused', by: 'pels' }, 'Paused by PELS'],
+    [{ kind: 'paused', by: 'machine' }, 'Paused'],
     [{ kind: 'unavailable' }, 'PELS starts no program. It cannot read its record of this appliance.'],
   ] as const)('shows the status %j as %s', async (status, text) => {
     await accept([{ ...running, status } as SettingsUiAppliance]);
     expect(statusOf('aeg')).toBe(text);
+  });
+
+  it('keeps the last list when a paused status does not say who paused it', async () => {
+    await accept([running]);
+    await accept([{ ...running, status: { kind: 'paused' } } as unknown as SettingsUiAppliance]);
+    expect(statusOf('aeg')).toBe('Running');
   });
 
   it('shows what the machine needs only while PELS may start it, and a missing reading always', async () => {
@@ -143,7 +152,7 @@ describe('Appliance device page', () => {
     const cards = page().querySelectorAll('.settings-form-card');
     expect(cards).toHaveLength(1);
     expect([...cards[0].querySelectorAll('[data-appliance-field]')].map((field) => (field as HTMLElement).dataset.applianceField))
-      .toEqual(['enabled', 'readyBy', 'pauseEnabled']);
+      .toEqual(['enabled', 'readyBy', 'maximumW', 'pauseEnabled']);
     expect(page().textContent).toContain('PELS starts the program once, at the cheapest time before Ready by. Turn this off to cancel a planned run.');
     expect(page().textContent).toContain('Used each time you turn on remote start on the machine. Changing it moves a planned run.');
     expect(page().textContent).toContain('at most once an hour. It resumes the program when there is room, at the latest by the end of the next hour. The program can then finish after Ready by.');
@@ -179,5 +188,58 @@ describe('Appliance device page', () => {
     expect(sections).toEqual(['hero', 'key', 'settings']);
     expect(page().querySelector('[data-appliance-need]')).toBeNull();
     expect(page().textContent).toContain('cars, chargers and appliances.');
+  });
+
+  describe('Maximum power', () => {
+    const field = () => page().querySelector('[data-appliance-field="maximumW"]') as HTMLElement & {
+      value: string; label: string; suffixText: string;
+    };
+    const help = () => page().querySelector('[data-appliance-maximum-help]')?.textContent;
+    const enter = async (value: string) => {
+      await act(async () => {
+        field().value = value;
+        field().dispatchEvent(new Event('input'));
+        field().dispatchEvent(new Event('change'));
+      });
+    };
+
+    it('says what an empty field means, and saves whole watts', async () => {
+      await accept([running], { aeg: ON });
+      homey.getSettingFresh.mockResolvedValue({ aeg: ON });
+      await openPage('aeg');
+      expect([field().label, field().suffixText]).toEqual(['Maximum power', 'W']);
+      expect(help()).toBe('Without a Maximum power, PELS starts the program at the cheapest time without waiting for room under your limit.');
+      await enter('2000');
+      await vi.waitFor(() => expect(homey.setSetting).toHaveBeenCalledWith('appliance_settings', {
+        aeg: { ...ON, maximumW: 2000 },
+      }));
+      // The overlay repaints an open page on every change; here the page is painted again by hand.
+      await openPage('aeg');
+      expect(field().value).toBe('2000');
+      expect(help()).toBe('Enter the highest power this appliance draws. PELS starts the program, and resumes it after a pause, only when there is room for that amount under your limit.');
+    });
+
+    it('saves nothing for a value that is not whole watts, and clears the key when emptied', async () => {
+      await accept([running], { aeg: { ...ON, maximumW: 2000 } });
+      homey.getSettingFresh.mockResolvedValue({ aeg: { ...ON, maximumW: 2000 } });
+      await openPage('aeg');
+      expect(field().value).toBe('2000');
+      await enter('1.5');
+      expect(help()).toBe('Enter the maximum power in whole watts.');
+      expect(homey.setSetting).not.toHaveBeenCalled();
+      await enter('');
+      await vi.waitFor(() => expect(homey.setSetting).toHaveBeenCalledWith('appliance_settings', { aeg: ON }));
+    });
+
+    it('is not offered under price-only control', async () => {
+      acceptOperatingMode({ mode: 'price_only', generation: 1 });
+      try {
+        await accept([running], { aeg: ON });
+        await openPage('aeg');
+        expect(field()).toBeNull();
+      } finally {
+        acceptOperatingMode(null);
+      }
+    });
   });
 });

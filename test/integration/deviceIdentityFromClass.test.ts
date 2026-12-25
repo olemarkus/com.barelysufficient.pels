@@ -149,6 +149,7 @@ const emptyRestoreResult: RestorePlanResult = {
   storageHandedBack: new Set<string>(),
   headroomReserves: [],
   lastResortPriorityHold: null,
+  applianceVerdicts: [],
   availableHeadroom: 8,
   restoredOneThisCycle: false,
   timing: restoreTimingFixture({ nowTs: FIXTURE_NOW_MS, restoreCooldownMs: 60 * 1000 }),

@@ -1,13 +1,15 @@
+import { useState } from 'preact/hooks';
 import type {
   SettingsUiAppliance, SettingsUiApplianceNeed, SettingsUiApplianceStatus,
 } from '../../../../contracts/src/settingsUi/appliances.ts';
 import {
   isApplianceTimeOfDay, type ApplianceSettings,
 } from '../../../../shared-domain/src/settings/applianceSettings.ts';
+import { isLastResortMaximumW } from '../../../../shared-domain/src/settings/lastResortDevices.ts';
 import type { HomeyApiKeyAccessProps } from '../homeyApiKeyAccess.ts';
 import { HOMEY_API_KEY_HINT, HomeyApiKeyBlock } from './HomeyApiKeyBlock.tsx';
 import type { HomeyApiKeyCopy } from './HomeyApiKeySetup.tsx';
-import { MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
+import { MdFilledTextField, MdSwitch, readSwitchSelected } from './materialWebJSX.tsx';
 
 export const APPLIANCE_NEED_TEXT: Record<Exclude<SettingsUiApplianceNeed, 'none'>, string> = {
   homey_api_key: 'Add a Homey API key with Flow permission to let PELS start this appliance.',
@@ -80,7 +82,7 @@ export function applianceStatusParts(
         headline: `Started ${formatTime(status.started.atMs)}`,
         detail: `Ready by ${formatTime(status.started.readyByMs)}`, join: ' · ',
       } : { headline: 'Running' };
-    case 'paused': return { headline: 'Paused by PELS' };
+    case 'paused': return { headline: status.by === 'pels' ? 'Paused by PELS' : 'Paused' };
     case 'done': return { headline: `Done at ${formatTime(status.endedAtMs)}` };
     case 'unavailable':
       return { headline: 'PELS starts no program.', detail: 'It cannot read its record of this appliance.', join: ' ' };
@@ -106,9 +108,57 @@ export const needsHomeyApiKey = ({ need }: SettingsUiAppliance): boolean => (
 
 const fieldValue = (event: Event): string => (event.currentTarget as HTMLInputElement).value;
 
+export const APPLIANCE_MAXIMUM_POWER_TEXT = {
+  helper: 'Enter the highest power this appliance draws. PELS starts the program, and resumes it after a pause, only when there is room for that amount under your limit.',
+  empty: 'Without a Maximum power, PELS starts the program at the cheapest time without waiting for room under your limit.',
+  invalid: 'Enter the maximum power in whole watts.',
+} as const;
+
+/**
+ * The Maximum power field, in the last-resort field's markup. A whole number
+ * of watts saves on change and an emptied field clears it; anything else
+ * stays a draft that says how to fix it and saves nothing.
+ */
+type MaximumPowerFieldProps = {
+  name: string;
+  maximumW: number | undefined;
+  onChange(patch: Partial<ApplianceSettings>): void;
+};
+
+function MaximumPowerField({ name, maximumW, onChange }: MaximumPowerFieldProps) {
+  const saved = maximumW === undefined ? '' : String(maximumW);
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? saved;
+  const invalid = shown !== '' && !isLastResortMaximumW(Number(shown));
+  const hint = invalid ? APPLIANCE_MAXIMUM_POWER_TEXT.invalid
+    : (shown === '' ? APPLIANCE_MAXIMUM_POWER_TEXT.empty : APPLIANCE_MAXIMUM_POWER_TEXT.helper);
+  return (
+    <div class="md-field-row">
+      <MdFilledTextField type="number" min="1" step="1" inputmode="numeric" label="Maximum power" suffix-text="W"
+        value={shown} aria-label={`${name} maximum power`} data-appliance-field="maximumW"
+        aria-describedby="appliance-maximum-help"
+        onInput={(event: Event) => setDraft(fieldValue(event))}
+        onChange={(event: Event) => {
+          const value = fieldValue(event).trim();
+          const watts = value === '' ? undefined : Number(value);
+          if (watts !== undefined && !isLastResortMaximumW(watts)) {
+            setDraft(value);
+            return;
+          }
+          // Saved: the field shows the saved value again, also when the write is put back.
+          setDraft(null);
+          onChange({ maximumW: watts });
+        }} />
+      <small class="field__hint" id="appliance-maximum-help" aria-live="polite" data-appliance-maximum-help>{hint}</small>
+    </div>
+  );
+}
+
 export type ApplianceDetailProps = {
   appliance: SettingsUiAppliance;
   settings: ApplianceSettings;
+  /** Main runs price-only control: no room is checked, so Maximum power is not offered. */
+  priceOnly: boolean;
   keyAccess: HomeyApiKeyAccessProps;
   /** Formats a time as the home's clock shows it, `HH:MM`. */
   formatTime(atMs: number): string;
@@ -121,7 +171,7 @@ export type ApplianceDetailProps = {
  * under it when the key is what is missing, then one card of settings.
  */
 export function ApplianceDetail({
-  appliance, settings, keyAccess, formatTime, onChange,
+  appliance, settings, priceOnly, keyAccess, formatTime, onChange,
 }: ApplianceDetailProps) {
   const { name, status, canPause } = appliance;
   const keyNeeded = settings.enabled && needsHomeyApiKey(appliance);
@@ -178,6 +228,7 @@ export function ApplianceDetail({
             }} />
           <span class="field__hint">Used each time you turn on remote start on the machine. Changing it moves a planned run.</span>
         </label>
+        {!priceOnly && <MaximumPowerField name={name} maximumW={settings.maximumW} onChange={onChange} />}
         {canPause && (
           <label class="md-switch-row">
             <MdSwitch

@@ -1,4 +1,5 @@
 import type { DeviceLimitChange, DeviceLimitEvent } from '../ports/deviceLimitEvents';
+import type { ApplianceStart } from '../ports/appliance';
 import { DeviceLimitEpisodes, readDeviceLimitRelease } from './deviceLimitEpisodes';
 import { resolveLatchedMeterReading, resolveMeterEvidenceAtMs } from '../power/lastTotalPower';
 import type { RelayMeterObservation } from '../ports/nativeRelay';
@@ -317,6 +318,17 @@ export class PlanExecutor {
     }
 
     this.flushLastControlledPersistence();
+  }
+
+  /**
+   * An appliance program start or resume that left PELS, on an appliance with
+   * a Maximum power (`notes/appliance-programs.md`): it counts as a restore,
+   * and its maximum is reserved as a last-resort start's is. The appliance is
+   * no managed device, so nothing else about it is recorded here.
+   */
+  public recordApplianceStart(start: ApplianceStart): void {
+    this.execution.actuation.markRestore(start.deviceId, start.atMs);
+    this.reserveLastResortStart(start.deviceId, start.maximumW, start.atMs);
   }
 
   /**

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readApplianceGrid } from '../../lib/plan/applianceGridRead';
 import type { DevicePlan, PlanMeta } from '../../lib/plan/planTypes';
+import type { ApplianceAdmissionRequest } from '../../lib/ports/appliance';
 import { partialDouble } from '../helpers/partialDouble';
 
 const MINUTE = 60_000;
@@ -9,43 +10,46 @@ const BUILT = HOUR_START + 40 * MINUTE;
 const plan = (meta: Partial<Record<keyof PlanMeta | string, unknown>>, exhausted = false): DevicePlan => ({
   generatedAtMs: BUILT,
   meta: partialDouble<PlanMeta>({
-    powerIsMeasured: true, capacitySoftLimitKw: 5, capacityPeriodMinutes: 60, budgetKWh: 5,
-    capacityPeriodProjection: { kind: 'projected', projectedKWh: 3.8, overHardCap: false }, ...meta,
+    powerIsMeasured: true, capacitySoftLimitKw: 5, capacityPeriodMinutes: 60, ...meta,
   } as Partial<PlanMeta>),
   devices: [], inverterDecisions: [], chargingPhaseDecisions: [], storageReleases: [],
   ...(exhausted ? { lastResortExhausted: true as const } : {}),
 });
 
+const request: ApplianceAdmissionRequest = {
+  deviceId: 'dw', name: 'Dishwasher', action: 'start', sinceMs: BUILT, maximumW: 2000, limitedAtMs: null,
+};
+
 describe('appliance grid read', () => {
-  it('reads the room the planner projects for the period the plan was built in', () => {
-    const read = readApplianceGrid(plan({}, true), BUILT + 5 * MINUTE);
-    expect(read.lastResortExhausted).toBe(true);
-    expect(read.capacity).toMatchObject({ kind: 'room', periodEndMs: HOUR_START + 60 * MINUTE });
-    expect(read.capacity.kind === 'room' && read.capacity.roomKWh).toBeCloseTo(1.2);
+  it('reads the verdicts of the plan built in this period, and its last resort', () => {
+    const judgedPlan = { ...plan({}, true), applianceVerdicts: [{ request, admitted: true }] };
+    expect(readApplianceGrid(judgedPlan, BUILT + 5 * MINUTE)).toEqual({
+      room: { kind: 'judged', verdicts: [{ request, admitted: true }] }, lastResortExhausted: true,
+    });
+    expect(readApplianceGrid(plan({}), BUILT).room).toEqual({ kind: 'judged', verdicts: [] });
   });
 
   it('reads a quarter-hour period from its own boundaries', () => {
-    expect(readApplianceGrid(plan({ capacityPeriodMinutes: 15 }), BUILT).capacity)
-      .toMatchObject({ kind: 'room', periodEndMs: HOUR_START + 45 * MINUTE });
+    const quarter = plan({ capacityPeriodMinutes: 15 });
+    expect(readApplianceGrid(quarter, HOUR_START + 44 * MINUTE).room.kind).toBe('judged');
+    expect(readApplianceGrid(quarter, HOUR_START + 45 * MINUTE).room).toEqual({ kind: 'unavailable' });
   });
 
-  it('reads no limit with Capacity limit off, also on a silent meter, or price-only control', () => {
-    expect(readApplianceGrid(plan({ capacitySoftLimitKw: null }), BUILT).capacity).toEqual({ kind: 'no_limit' });
-    expect(readApplianceGrid(plan({ capacitySoftLimitKw: null, powerIsMeasured: false }), BUILT).capacity)
-      .toEqual({ kind: 'no_limit' });
-    expect(readApplianceGrid(plan({ operatingMode: 'price_only', powerIsMeasured: false }), BUILT).capacity)
-      .toEqual({ kind: 'no_limit' });
+  it('leaves the judgement to the plan with Capacity limit off, and reads no limit only under price-only control', () => {
+    expect(readApplianceGrid(plan({ capacitySoftLimitKw: null }), BUILT).room).toEqual({ kind: 'judged', verdicts: [] });
+    expect(readApplianceGrid(plan({ operatingMode: 'price_only', powerIsMeasured: false }), BUILT))
+      .toEqual({ room: { kind: 'no_limit' }, lastResortExhausted: false });
   });
 
-  it('reads nothing to start on without the planner judging this period', () => {
-    expect(readApplianceGrid(null, BUILT)).toEqual({ capacity: { kind: 'unavailable' }, lastResortExhausted: false });
-    expect(readApplianceGrid(plan({ powerIsMeasured: false }), BUILT).capacity).toEqual({ kind: 'unavailable' });
-    expect(readApplianceGrid(plan({ capacityPeriodProjection: { kind: 'none' } }), BUILT).capacity)
+  it('reads nothing to start on without a measured plan for this period', () => {
+    expect(readApplianceGrid(null, BUILT)).toEqual({ room: { kind: 'unavailable' }, lastResortExhausted: false });
+    expect(readApplianceGrid(plan({ powerIsMeasured: false }), BUILT).room).toEqual({ kind: 'unavailable' });
+    expect(readApplianceGrid(plan({ capacitySoftLimitKw: null, powerIsMeasured: false }), BUILT).room)
       .toEqual({ kind: 'unavailable' });
   });
 
   it('reads an earlier period as no judgement, its last resort included', () => {
     expect(readApplianceGrid(plan({}, true), HOUR_START + 60 * MINUTE))
-      .toEqual({ capacity: { kind: 'unavailable' }, lastResortExhausted: false });
+      .toEqual({ room: { kind: 'unavailable' }, lastResortExhausted: false });
   });
 });

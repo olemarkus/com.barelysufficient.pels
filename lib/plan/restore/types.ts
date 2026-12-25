@@ -12,6 +12,7 @@ import type { PowerTrackerState } from '../../power/tracker';
 import type { RestoreTiming } from './timing';
 import type { DeviceReason } from '../../../packages/shared-domain/src/planReasonSemantics';
 import type { PlanEngineState, StorageLeverState } from '../planState';
+import type { ApplianceAdmissionVerdict } from '../../ports/appliance';
 import type { TemperatureSetpointsByDevice } from '../../../packages/planner-types/src/temperatureSetpoints';
 
 export type RestoreDeps = {
@@ -151,6 +152,8 @@ export type RestorePlanResult = {
   // block away to any set_temperature restore.
   headroomReserves: readonly HeadroomReserve[];
   lastResortPriorityHold: DeviceReason | null;
+  /** What this pass decided on each appliance request it saw (`ApplianceRestoreTurns`); empty with none. */
+  applianceVerdicts: readonly ApplianceAdmissionVerdict[];
   restoredOneThisCycle: boolean;
   /**
    * This cycle's EFFECTIVE timing — the one the pass decided from, with the

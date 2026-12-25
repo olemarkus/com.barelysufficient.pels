@@ -1,6 +1,7 @@
 import type { ChargingPhaseRead } from '../../packages/contracts/src/chargingPhases';
 import type { ChargingPhaseEnvelope } from '../../packages/planner-types/src/chargingPhases';
 import type { PhasePower } from './phase/phasePower';
+import type { ApplianceAdmissionRequest, ApplianceStart } from '../ports/appliance';
 /**
  * Narrow behavior exposed by the setup-composed planning runtime. Construction
  * and shared mutable state binding belong in `setup/`; planner consumers cannot
@@ -101,6 +102,10 @@ export type PlanEngine = {
   /** The snapshot refresh's sync: every device in the refreshed snapshot, and cleanup of the ones that left. */
   syncHeadroomCardState: (devices: HeadroomCardDeviceLike[]) => void;
   syncHeadroomUsageObservation: (deviceId: string, usageKw: number) => void;
+  /** The appliance owner's start and resume requests after its tick (`ApplianceAdmissionInbox`). */
+  submitApplianceRequests: (requests: readonly ApplianceAdmissionRequest[], nowMs: number) => void;
+  /** An appliance start or resume that left PELS: its maximum is reserved like a last-resort start's. */
+  recordApplianceStart: (start: ApplianceStart) => void;
   beginStartupRestoreStabilization: (nowMs: number) => void;
   clearStartupRestoreStabilization: (nowTs: number) => boolean;
 };

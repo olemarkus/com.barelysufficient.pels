@@ -43,6 +43,8 @@ import {
   markRestoreCandidatesStayShedForShortfall,
 } from './marking';
 import { applyRestoreLanes } from './candidateLoop';
+import type { ApplianceAdmissionRequest } from '../../ports/appliance';
+import { ApplianceRestoreTurns } from './applianceAdmission';
 import type {
   RestoreCycle,
   RestoreDeps,
@@ -161,8 +163,13 @@ export function applyRestorePlan(
   };
 
   const rankedSetpointDecisions = new Set<string>();
-  const restoredOneThisCycle = applyResolvedRestorePass(pass, cycle, ledger, sheddingPlan, rankedSetpointDecisions)
-    || (pass.kind === 'full' && admitChargerCurrentHandoff(cycle, ledger));
+  const appliances = new ApplianceRestoreTurns(state.applianceAdmissions.read(context.nowTs));
+  const restoredOneThisCycle = applyResolvedRestorePass(
+    pass, cycle, ledger, sheddingPlan, rankedSetpointDecisions, appliances,
+  ) || (pass.kind === 'full' && admitChargerCurrentHandoff(cycle, ledger));
+  const applianceAdmitted = appliances.admitted;
+  const applianceVerdicts = appliances.verdicts();
+  state.applianceAdmissions.noteVerdicts(applianceVerdicts, context.nowTs);
   markUnrestoredLastResort(cycle, guardInShortfall || sheddingActive);
   yieldAvailablePower(deviceMap, availablePowerDevices, ledger);
   return {
@@ -173,7 +180,8 @@ export function applyRestorePlan(
     availableHeadroom: ledger.summaryAvailableKw(),
     headroomAxes: ledger.axes(),
     headroomReserves,
-    lastResortPriorityHold: 'hold' in pass ? pass.hold : null,
+    lastResortPriorityHold: resolvePriorityHold(pass, applianceAdmitted),
+    applianceVerdicts,
     restoredOneThisCycle,
     timing: effectiveTiming,
   };
@@ -185,8 +193,11 @@ function applyResolvedRestorePass(
   ledger: RestoreHeadroomLedger,
   sheddingPlan: SheddingPlan,
   rankedSetpointDecisions: Set<string>,
+  appliances: ApplianceRestoreTurns,
 ): boolean {
   const { sheddingActive } = sheddingPlan;
+  const mayRestore = pass.kind === 'last_resort' || pass.kind === 'full';
+  if (mayRestore && admitApplianceFirst(cycle, ledger, appliances)) return true;
   switch (pass.kind) {
     case 'shortfall':
       markRestoreCandidatesStayShedForShortfall(cycle.deviceMap);
@@ -215,6 +226,24 @@ function applyResolvedRestorePass(
     default:
       return false;
   }
+}
+
+/** An admitted appliance holds the rest as a relay start does; otherwise the pass's own hold. */
+function resolvePriorityHold(
+  pass: RestorePass, applianceAdmitted: ApplianceAdmissionRequest | null,
+): DeviceReason | null {
+  if (applianceAdmitted !== null) return buildReservedForStartReason(applianceAdmitted.name);
+  return 'hold' in pass ? pass.hold : null;
+}
+
+/** An appliance request, tried ahead of everything else and admitted, holds every other restore this build. */
+function admitApplianceFirst(
+  cycle: RestoreCycle, ledger: RestoreHeadroomLedger, appliances: ApplianceRestoreTurns,
+): boolean {
+  const admitted = appliances.tryFirst(cycle, ledger);
+  if (admitted === null) return false;
+  markRestoreCandidatesHeld(cycle.deviceMap, cycle.swapLedger, buildReservedForStartReason(admitted.name));
+  return true;
 }
 
 function markRestoreLanesWaiting(cycle: RestoreCycle, sheddingActive: boolean): boolean {

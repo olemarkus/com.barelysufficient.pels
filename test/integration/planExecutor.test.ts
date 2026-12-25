@@ -3,7 +3,7 @@ import { syncSteppedCommands } from '../../lib/executor/syncSteppedCommands';
 import { steppedStoresForTest } from '../helpers/steppedStores';
 import { getTestExecutionState } from '../utils/planEngineStateFixture';
 import type { ExecutableSteppedLoadCommandSession } from '../../lib/executor/executablePlan';
-import { buildExecutionPlan } from '../../lib/plan/planExecutionProjection';
+import { buildExecutionPlan, buildPlannedBinaryCommand } from '../../lib/plan/planExecutionProjection';
 import { createTestPlanExecutor, getTestControlContests } from '../utils/planEngineStateFixture';
 import { NO_INVERTER_EXECUTION } from '../../lib/ports/inverterControl';
 import { NO_CHARGING_PHASE_OWNER } from '../../lib/ports/chargingPhases';
@@ -70,6 +70,8 @@ import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import { normalizeTargetCapabilityValue } from '../../packages/shared-domain/src/targetCapabilities';
 import { isSteppedLoadDevice as isSteppedLoadDeviceFixture } from '../../lib/plan/planSteppedLoad';
 import {
+  applyRestorePlanForSpec,
+  buildPlanDevice,
   buildPlanMeta,
   fixtureControlPosture,
   fixtureResidualKw,
@@ -79,6 +81,9 @@ import {
   withFixtureTargetCommand,
 } from '../utils/planTestUtils';
 import { transportSnapshotFixture } from '../utils/deviceSnapshotFixture';
+import { buildMeasuredPower, buildPlanContextFixture } from '../utils/planContextPowerFixture';
+import { testLogger } from '../utils/testLogger';
+import type { PowerTrackerState } from '../../lib/power/tracker';
 import { noStorageTransport } from '../helpers/storageTransportStub';
 import type { BatteryControlOwner } from '../../lib/ports/batteryControlOwner';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
@@ -6033,4 +6038,35 @@ test('applies an admitted vehicle handoff on a stable charger step', async () =>
   expect(executor.hasStablePlanActuation(plan)).toBe(true);
   await expect(executor.applyPlanActions(plan)).resolves.toMatchObject({ commandRequestCount: 1 });
   expect(apply).toHaveBeenCalledExactlyOnceWith(handoff);
+});
+
+describe('PlanExecutor appliance starts', () => {
+  it('keeps room for an appliance start as for a last-resort start, and holds restores until the meter reads after it', () => {
+    const state = createPlanEngineState();
+    const { executor } = buildExecutor(state);
+    const atMs = 1_800_000_000_000;
+    executor.recordApplianceStart({ deviceId: 'dw', maximumW: 2000, atMs });
+    expect(state.actuation.lastRestoreMs).toBe(atMs);
+    expect(state.actuation.readRestoreDrawEvidence()).toContainEqual(expect.objectContaining({
+      deviceId: 'dw', restoredAtMs: atMs,
+      lastResortReserve: { maximumW: 2000, untilMs: atMs + state.restoreBackoff.restoreCooldownMs },
+    }));
+    const heater = buildPlanDevice({
+      id: 'heater', priority: 2, currentOn: false, currentDrawKw: 0, expectedPowerKw: 1,
+      control: { managed: true, commandAuthority: true }, commandableNow: true, shedAction: 'turn_off',
+    });
+    const restoreAfter = (nowTs: number, measurementTs: number) => applyRestorePlanForSpec({
+      planDevices: [heater], context: buildPlanContextFixture({ nowTs }),
+      power: buildMeasuredPower({ headroomKw: 7, capacityHeadroomKw: 7 }), state, sheddingActive: false,
+      deps: {
+        getShedBehavior: () => ({ action: 'turn_off' }),
+        powerTracker: partialDouble<PowerTrackerState>({ lastTimestamp: measurementTs }),
+        temperatureSetpoints: new Map(), structuredLog: testLogger,
+      },
+    }).planDevices[0];
+    // Past the cooldown, but no reading since the start: the heater waits.
+    const pastCooldown = atMs + state.restoreBackoff.restoreCooldownMs + 1;
+    expect(buildPlannedBinaryCommand(restoreAfter(pastCooldown, atMs - 1)!)).toBeUndefined();
+    expect(buildPlannedBinaryCommand(restoreAfter(pastCooldown, pastCooldown)!)).toMatchObject({ desiredOn: true });
+  });
 });

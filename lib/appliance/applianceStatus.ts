@@ -15,7 +15,7 @@ function armedStart(
   { plan }: Extract<ApplianceSessionPhase, { kind: 'armed' }>,
 ): Extract<SettingsUiApplianceStatus, { kind: 'armed' }>['start'] {
   if (plan?.kind !== 'wait') return { kind: 'choosing' };
-  if (plan.reason === 'capacity') return { kind: 'waiting_for_room' };
+  if (plan.reason === 'capacity' || plan.reason === 'room_check') return { kind: 'waiting_for_room' };
   return plan.plannedStartMs === null ? { kind: 'choosing' } : { kind: 'planned', atMs: plan.plannedStartMs };
 }
 
@@ -34,8 +34,8 @@ function sessionStatus({ phase }: ApplianceSession, device: ApplianceDeviceRead)
       return { kind: 'armed', readyByMs: phase.readyByMs, start: armedStart(phase) };
     case 'start_sent': return { kind: 'starting' };
     case 'running': return runningStatus(phase.run);
-    case 'pause_sent': return phase.confirmed ? { kind: 'paused' } : runningStatus(phase.run);
-    case 'resume_sent': return { kind: 'paused' };
+    case 'pause_sent': return phase.confirmed ? { kind: 'paused', by: 'pels' } : runningStatus(phase.run);
+    case 'resume_sent': return { kind: 'paused', by: 'pels' };
     default: {
       const exhaustive: never = phase;
       return exhaustive;
@@ -53,11 +53,10 @@ function deviceStatus(
   state: ApplianceDeviceState, device: ApplianceDeviceRead, nowMs: number,
 ): SettingsUiApplianceStatus {
   if (state.session !== null) return sessionStatus(state.session, device);
-  // A program in progress outranks the last outcome, also one the owner paused: `paused` is PELS's own pause.
+  // A program in progress outranks the last outcome, also one paused at the machine, which PELS did not pause.
   const { observation } = device;
-  if (observation.kind === 'read' && (showsProgramRunning(observation) || observation.state === 'paused')) {
-    return { kind: 'running' };
-  }
+  if (observation.kind === 'read' && observation.state === 'paused') return { kind: 'paused', by: 'machine' };
+  if (observation.kind === 'read' && showsProgramRunning(observation)) return { kind: 'running' };
   const { lastEnd } = state;
   if (lastEnd === null || nowMs - lastEnd.atMs >= APPLIANCE_DONE_SHOWN_MS) return { kind: 'idle' };
   if (lastEnd.reason === 'cycle_end') return { kind: 'done', endedAtMs: lastEnd.atMs };

@@ -1,24 +1,29 @@
 import type { PriceHorizonEntry } from '../../packages/planner-types/src/priceHorizon';
-import type { ApplianceCapacityRead } from '../ports/appliance';
+import type { ApplianceAdmissionRequest, ApplianceRoomRead } from '../ports/appliance';
 
 const MINUTE_MS = 60_000;
 
 /**
- * The draw the capacity gate assumes a program starts with, and nothing else
- * uses: its first heating comes early, about 2 kW for up to 30 minutes.
+ * Whether the planner lets a start or resume go now (`notes/appliance-programs.md`):
+ * - `admitted`: the latest measured plan admitted this very request, or no
+ *   room check applies (no request: no Maximum power, or price-only control);
+ * - `waiting`: the plan judged it and found no room, or there is no measured
+ *   plan for this period;
+ * - `unjudged`: no plan has seen this request yet.
  */
-const ASSUMED_FIRST_HEATING = { kw: 2, minutes: 30 } as const;
+export type ApplianceRoom = 'admitted' | 'waiting' | 'unjudged';
 
-/**
- * Whether the capacity period lets a program start or resume now: the room
- * the planner projects for it covers the part of the assumed first heating
- * that falls in this period. With Capacity limit off nothing holds it back;
- * without the planner's judgement nothing starts early.
- */
-export function capacityAdmitsStart(capacity: ApplianceCapacityRead, nowMs: number): boolean {
-  if (capacity.kind !== 'room') return capacity.kind === 'no_limit';
-  const minutesLeft = Math.max(0, (capacity.periodEndMs - nowMs) / MINUTE_MS);
-  return capacity.roomKWh >= (ASSUMED_FIRST_HEATING.kw * Math.min(ASSUMED_FIRST_HEATING.minutes, minutesLeft)) / 60;
+const sameRequest = (left: ApplianceAdmissionRequest, right: ApplianceAdmissionRequest): boolean => (
+  left.deviceId === right.deviceId && left.action === right.action && left.sinceMs === right.sinceMs
+  && left.maximumW === right.maximumW && left.limitedAtMs === right.limitedAtMs
+);
+
+export function readApplianceRoom(request: ApplianceAdmissionRequest | null, room: ApplianceRoomRead): ApplianceRoom {
+  if (request === null || room.kind === 'no_limit') return 'admitted';
+  if (room.kind === 'unavailable') return 'waiting';
+  const verdict = room.verdicts.find((candidate) => sameRequest(candidate.request, request));
+  if (verdict === undefined) return 'unjudged';
+  return verdict.admitted ? 'admitted' : 'waiting';
 }
 
 /**
@@ -60,24 +65,28 @@ export type ApplianceStartChoice =
   /**
    * `plannedStartMs`: the cheapest start, or `null` while prices do not yet
    * cover the program from the latest start, and while the cheapest start is
-   * now and the capacity period has no room (it starts as soon as there is).
+   * now and the planner has not admitted it (`capacity`: no room;
+   * `room_check`: no plan has judged it yet). It starts as soon as it is.
    */
-  | { kind: 'wait'; plannedStartMs: number | null; reason: 'cheaper_later' | 'prices_incomplete' | 'capacity' };
+  | {
+    kind: 'wait'; plannedStartMs: number | null;
+    reason: 'cheaper_later' | 'prices_incomplete' | 'capacity' | 'room_check';
+  };
 
 /**
  * When to start a program that must be done by its ready-by time. The latest
  * start (ready-by less the program length) always wins. Before it, the start
  * with the cheapest average price over the whole program is chosen once
  * prices cover every start up to the latest one, and taken now only when the
- * capacity period admits it. Called again every tick, so a start chosen later
- * can move as prices arrive.
+ * planner admits it (`room`). Called again every tick, so a start chosen
+ * later can move as prices arrive.
  */
 export function chooseApplianceStart(
   nowMs: number,
   latestStartMs: number,
   programMinutes: number,
   prices: readonly PriceHorizonEntry[],
-  capacity: ApplianceCapacityRead,
+  room: ApplianceRoom,
 ): ApplianceStartChoice {
   if (nowMs >= latestStartMs) return { kind: 'start_now', reason: 'latest_start' };
   const priced = candidateStarts(prices, programMinutes, nowMs, latestStartMs)
@@ -88,7 +97,6 @@ export function chooseApplianceStart(
   // Earliest of equal prices: the sooner a program is done, the better.
   const cheapest = priced.reduce((best, next) => ((next.price ?? 0) < (best.price ?? 0) - 1e-9 ? next : best));
   if (cheapest.startMs > nowMs) return { kind: 'wait', plannedStartMs: cheapest.startMs, reason: 'cheaper_later' };
-  return capacityAdmitsStart(capacity, nowMs)
-    ? { kind: 'start_now', reason: 'cheapest' }
-    : { kind: 'wait', plannedStartMs: null, reason: 'capacity' };
+  if (room === 'admitted') return { kind: 'start_now', reason: 'cheapest' };
+  return { kind: 'wait', plannedStartMs: null, reason: room === 'waiting' ? 'capacity' : 'room_check' };
 }

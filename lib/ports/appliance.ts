@@ -85,26 +85,62 @@ export type ApplianceCommandSink = {
   applyApplianceProgram(command: ApplianceProgramCommand): Promise<Exclude<ApplianceCommandOutcome, 'simulated'>>;
 };
 
+/** The appliance owner's clock: its decisions are time-based, like the car-link probe's 30 s heartbeat. */
+export const APPLIANCE_TICK_INTERVAL_MS = 30 * 1000;
+
 /**
- * The capacity period as the latest measured plan judged it
- * (`lib/plan/applianceGridRead.ts`), for the appliance start and resume gate.
- * `no_limit`: Capacity limit is off, price alone decides. `unavailable`: no
- * judgement for this period, so nothing may start early. `room`: the energy
- * the period has left under its budget at its end if the house holds its draw.
+ * A start, or the resume of PELS's own pause, that the appliance owner asks
+ * the planner to admit the way it admits turning a last-resort device back
+ * on: room for the full `maximumW` plus the restore buffer under the
+ * tightest live limit. `sinceMs` is the session's own identity (its arming
+ * for a start, the pause for a resume), so a verdict answers this request and
+ * no earlier one. `limitedAtMs`: when PELS paused it, for a resume.
  */
-export type ApplianceCapacityRead =
+export type ApplianceAdmissionRequest = {
+  deviceId: string;
+  name: string;
+  action: Extract<ApplianceProgramAction, 'start' | 'resume'>;
+  sinceMs: number;
+  maximumW: number;
+  limitedAtMs: number | null;
+};
+
+/** What a plan decided on a request it saw (`DevicePlan.applianceVerdicts`). */
+export type ApplianceAdmissionVerdict = { request: ApplianceAdmissionRequest; admitted: boolean };
+
+/** A start or resume that left PELS on an appliance with a Maximum power: the planner keeps room for it. */
+export type ApplianceStart = { deviceId: string; maximumW: number; atMs: number };
+
+/**
+ * The room question as the latest plan answers it (`lib/plan/applianceGridRead.ts`):
+ * - `no_limit`: price-only control, with no meter to judge room on: price alone decides;
+ * - `unavailable`: no measured plan for this period, so nothing is admitted;
+ * - `judged`: the verdicts of the latest measured plan on the requests it saw.
+ */
+export type ApplianceRoomRead =
   | { kind: 'no_limit' }
   | { kind: 'unavailable' }
-  | { kind: 'room'; periodEndMs: number; roomKWh: number };
+  | { kind: 'judged'; verdicts: readonly ApplianceAdmissionVerdict[] };
 
 export type ApplianceGridRead = {
-  capacity: ApplianceCapacityRead;
+  room: ApplianceRoomRead;
   /**
    * The last-resort lane admitted escalation on the latest measured plan and
    * found no configured last-resort relay left to cut: every limitable device
    * is at its floor and the home is still over its limit.
    */
   lastResortExhausted: boolean;
+};
+
+/**
+ * The planner as the appliance owner reaches it: the latest plan's read, the
+ * requests the owner stands on after each tick (the whole set, replacing the
+ * last one), and each start or resume that left PELS.
+ */
+export type ApplianceAdmission = {
+  read(nowMs: number): ApplianceGridRead;
+  submit(requests: readonly ApplianceAdmissionRequest[], nowMs: number): void;
+  recordStart(start: ApplianceStart): void;
 };
 
 /**

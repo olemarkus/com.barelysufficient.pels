@@ -6,6 +6,7 @@
  * Browser-safe: no Homey SDK types, no runtime imports.
  */
 import { isUnknownRecord } from '../recordGuards';
+import { isLastResortMaximumW } from './lastResortDevices';
 
 export const APPLIANCE_SETTINGS = 'appliance_settings';
 
@@ -20,11 +21,16 @@ export type ApplianceTimeOfDay = string;
  *   occurrence. A change moves a run still waiting for its start.
  * - `pauseEnabled`: PELS may pause the program as a last resort (only on an
  *   appliance whose app offers pause and resume).
+ * - `maximumW`: the most the appliance draws, in whole watts, with the bounds
+ *   of a last-resort device's Maximum power. PELS assumes it may draw this
+ *   for the whole run, and starts or resumes it only when there is room for
+ *   it. Absent: PELS checks no room for it.
  */
 export type ApplianceSettings = {
   enabled: boolean;
   readyBy: ApplianceTimeOfDay;
   pauseEnabled: boolean;
+  maximumW?: number;
 };
 
 export type ApplianceSettingsMap = Readonly<Record<string, ApplianceSettings>>;
@@ -55,6 +61,7 @@ export function readApplianceSettingsEntry(raw: unknown): ApplianceSettings {
     enabled: entry.enabled === true,
     readyBy: isApplianceTimeOfDay(entry.readyBy) ? entry.readyBy : DEFAULT_APPLIANCE_SETTINGS.readyBy,
     pauseEnabled: entry.pauseEnabled === true,
+    ...(isLastResortMaximumW(entry.maximumW) ? { maximumW: entry.maximumW } : {}),
   };
 }
 
@@ -72,6 +79,6 @@ export function isWritableApplianceSettings(value: unknown): value is ApplianceS
     && typeof entry.enabled === 'boolean'
     && typeof entry.pauseEnabled === 'boolean'
     && isApplianceTimeOfDay(entry.readyBy)
-    && Object.keys(entry).length === 3
+    && (Object.keys(entry).length === 3 || (Object.keys(entry).length === 4 && isLastResortMaximumW(entry.maximumW)))
   ));
 }

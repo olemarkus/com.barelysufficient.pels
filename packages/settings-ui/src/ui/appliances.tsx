@@ -14,6 +14,7 @@ import { createSerializedAsyncRunner, writeFreshSetting } from './deviceDetail/s
 import { getHomeyTimezone, getSetting } from './homey.ts';
 import { HomeyApiKeyAccessController } from './homeyApiKeyAccess.ts';
 import { logSettingsWarn } from './logging.ts';
+import { isMainPriceOnly } from './operatingMode.ts';
 import { state } from './state.ts';
 import { formatTimeInTimeZone } from './zonedDateFormat.ts';
 import {
@@ -63,6 +64,9 @@ const isArmedStart = (value: unknown): boolean => {
     || (start.kind === 'planned' && Number.isFinite(start.atMs)));
 };
 
+type PausedBy = Extract<SettingsUiApplianceStatus, { kind: 'paused' }>['by'];
+const PAUSED_BY: readonly unknown[] = Object.keys({ pels: true, machine: true } satisfies Record<PausedBy, true>);
+
 const isStatus = (value: unknown): value is SettingsUiApplianceStatus => {
   const status = asUnknownRecord(value);
   if (!status || !STATUS_KINDS.includes(status.kind)) return false;
@@ -71,6 +75,7 @@ const isStatus = (value: unknown): value is SettingsUiApplianceStatus => {
     case 'idle': return isOptionalUnstarted(status.unstarted);
     case 'running': return isOptionalStarted(status.started);
     case 'armed': return Number.isFinite(status.readyByMs) && isArmedStart(status.start);
+    case 'paused': return PAUSED_BY.includes(status.by);
     default: return true;
   }
 };
@@ -127,6 +132,12 @@ const formatHomeTime = (atMs: number): string => formatTimeInTimeZone(
   new Date(atMs), { hour: '2-digit', minute: '2-digit', hour12: false }, getHomeyTimezone(),
 );
 
+/** One appliance's settings with a patch applied; a cleared Maximum power leaves the key out. */
+const patched = (entry: ApplianceSettings, patch: Partial<ApplianceSettings>): ApplianceSettings => {
+  const { maximumW, ...rest } = { ...entry, ...patch };
+  return maximumW === undefined ? rest : { ...rest, maximumW };
+};
+
 const runSerialized = createSerializedAsyncRunner();
 let savesInFlight = 0;
 
@@ -134,7 +145,7 @@ let savesInFlight = 0;
 /** Write one appliance's settings into the fresh map: shown at once, put back when the write fails. */
 export async function saveApplianceSettings(deviceId: string, patch: Partial<ApplianceSettings>): Promise<void> {
   const previous = state.applianceSettings;
-  state.applianceSettings = { ...previous, [deviceId]: { ...settingsFor(deviceId), ...patch } };
+  state.applianceSettings = { ...previous, [deviceId]: patched(settingsFor(deviceId), patch) };
   notifyAppliancesUpdated();
   savesInFlight += 1;
   await runSerialized(async () => writeFreshSetting<ApplianceSettingsMap>({
@@ -145,7 +156,7 @@ export async function saveApplianceSettings(deviceId: string, patch: Partial<App
     fallbackValue: previous,
     readFresh: (value) => (isUnknownRecord(value) ? readApplianceSettings(value) : null),
     mutate: (current) => {
-      const next = { ...current, [deviceId]: { ...(current[deviceId] ?? DEFAULT_APPLIANCE_SETTINGS), ...patch } };
+      const next = { ...current, [deviceId]: patched(current[deviceId] ?? DEFAULT_APPLIANCE_SETTINGS, patch) };
       if (!isWritableApplianceSettings(next)) throw new Error('These appliance settings cannot be saved.');
       return next;
     },
@@ -260,6 +271,7 @@ const paintPage = (): void => {
       key={deviceId}
       appliance={appliance}
       settings={settingsFor(deviceId)}
+      priceOnly={isMainPriceOnly()}
       keyAccess={keyAccess.props()}
       formatTime={formatHomeTime}
       onChange={(patch) => { void saveApplianceSettings(deviceId, patch); }}
