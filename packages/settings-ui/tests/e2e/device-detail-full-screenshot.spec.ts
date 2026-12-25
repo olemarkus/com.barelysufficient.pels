@@ -3,7 +3,7 @@
  * Run locally:
  *   npx playwright test device-detail-full-screenshot.spec.ts --project=chromium-mobile-width
  */
-import { expect, renderTest as test, type Page } from './fixtures/test';
+import { expect, loadSpaceGrotesk, renderTest as test, type Page } from './fixtures/test';
 
 const OUT = '../../docs/public/screenshots/device-detail';
 
@@ -85,13 +85,18 @@ const seedPopulatedStates = async (page: Page) => {
       },
     };
     const stubWindow = window as {
-      __PELS_HOMEY_STUB__?: { apiHandlers?: Record<string, unknown> };
+      __PELS_HOMEY_STUB__?: {
+        apiHandlers?: Record<string, unknown>;
+        settings?: Record<string, unknown>;
+      };
     };
     const existing = stubWindow.__PELS_HOMEY_STUB__ ?? {};
     const apiHandlers = existing.apiHandlers ?? {};
     apiHandlers['GET /ui_device_log'] = () => logPayload;
     apiHandlers['GET /ui_device_diagnostics'] = () => diagnosticsPayload;
-    stubWindow.__PELS_HOMEY_STUB__ = { ...existing, apiHandlers };
+    // The docs describe a device PELS controls, not the simulation sentence.
+    const settings = { ...existing.settings, capacity_dry_run: false };
+    stubWindow.__PELS_HOMEY_STUB__ = { ...existing, apiHandlers, settings };
   });
 };
 
@@ -129,6 +134,8 @@ const openDeviceDetail = async (page: Page, deviceId: string) => {
   await expect(row).toBeVisible();
   await row.locator('.pels-device-card__detail-button').click();
   await expect(page.locator('#device-detail-overlay')).toBeVisible();
+  // The app's font, so a capture does not depend on the machine's fonts.
+  await loadSpaceGrotesk(page);
   await page.evaluate(() => {
     document.querySelector<HTMLElement>('#dry-run-banner')?.style.setProperty('display', 'none');
   });
