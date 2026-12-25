@@ -9,7 +9,7 @@ import type {
   MeteredPlanInputKind, PlanInputDevice, TemperaturePlanInputKind,
 } from '../../packages/planner-types/src/planInputDevice';
 import { partialDouble } from '../helpers/partialDouble';
-import { resolveFixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { fixtureModeRead, resolveFixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
 import { PriceLevel } from '../../lib/price/priceLevels';
 
 const HOUR_MS = 3_600_000;
@@ -118,8 +118,7 @@ describe('scheduled mode preparation', () => {
       ...base, modePreparationTemperature: { kind: 'unclaimed_at_risk', target: { ...target, atRisk: true } },
     };
     const reads = {
-      getOperatingMode: () => 'Night',
-      getModeDeviceTargets: () => targets,
+      modes: fixtureModeRead(targets, 'Night'),
       getPriceOptimizationEnabled: () => true,
       getCurrentHourPriceLevel: () => PriceLevel.EXPENSIVE,
       getPriceOptimizationSettings: () => ({
@@ -143,8 +142,7 @@ describe('scheduled mode preparation', () => {
     const unit = heater('slow', 17);
     const prepared = new Map([['slow', { ...occurrence, targetC: 21 }]]);
     const withPrice = (level: PriceLevel, cheapDelta: number) => resolveFixtureTemperatureSetpoints([unit], {
-      getOperatingMode: () => 'Night',
-      getModeDeviceTargets: () => ({ Night: { slow: 17 } }),
+      modes: fixtureModeRead({ Night: { slow: 17 } }, 'Night'),
       getPreparedModeTargets: () => prepared,
       getPriceOptimizationEnabled: () => true,
       getCurrentHourPriceLevel: () => level,

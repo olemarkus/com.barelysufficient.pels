@@ -41,6 +41,7 @@ import type {
 import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperaturePlanningCycle';
 import { isTemperatureControlDevice } from '../../packages/shared-domain/src/temperatureDeviceKind';
 import { PriceLevel } from '../price/priceLevels';
+import type { HomeModeRead } from '../ports/homeModeRead';
 import {
   resolvePriceOptimizationConfig,
   type PriceOptimizationSettings,
@@ -63,8 +64,8 @@ import {
  * same reads the plan builder used to take for itself.
  */
 export type TemperatureIntentReads = {
-  getOperatingMode: () => string;
-  getModeDeviceTargets: () => Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** The home's mode catalog: the active mode and each mode's device targets. */
+  modes: Pick<HomeModeRead, 'getOperatingMode' | 'getModeDeviceTargets'>;
   getPriceOptimizationEnabled: () => boolean;
   getPriceOptimizationSettings: () => Readonly<Record<string, PriceOptimizationSettings>>;
   /** Expensive on a Homey Pro; asked at most once per build, and only when a device can spend it. */
@@ -114,7 +115,7 @@ export function createTemperatureSetpointResolver(reads: TemperatureIntentReads)
         },
       };
     }
-    const mode = reads.getOperatingMode();
+    const mode = reads.modes.getOperatingMode();
     const intent = resolveBuildIntent(reads, mode, temperatureDevices);
     const resolveManualHold = reads.beginManualTemperaturePlan(mode);
     const holds = new Map(temperatureDevices.flatMap((device) => {
@@ -154,7 +155,7 @@ function resolveTemperatureSetpoints(
 function resolveBuildIntent(
   reads: TemperatureIntentReads, mode: string, devices: readonly TemperatureInputDevice[],
 ): BuildIntent {
-  const modeTargets = reads.getModeDeviceTargets()[mode] ?? {};
+  const modeTargets = reads.modes.getModeDeviceTargets()[mode] ?? {};
   const settings = reads.getPriceOptimizationSettings();
   const priceShiftActive = reads.getPriceOptimizationEnabled()
     && devices.some((device) => resolvePriceOptimizationConfig(settings, device.id).enabled);

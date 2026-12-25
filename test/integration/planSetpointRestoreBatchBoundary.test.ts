@@ -7,7 +7,7 @@ import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { buildPlanInputDevice } from '../utils/planTestUtils';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
-import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { fixtureTemperatureSetpoints, fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 import { withCapacityPace } from '../helpers/capacityPaceFixture';
 import { configuredHardCap } from '../helpers/configuredHardCap';
 import { withGridImportLimit } from '../helpers/powerLimitSettings';
@@ -52,7 +52,7 @@ async function recoveryPlan(
     getShedBehavior,
     prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
       getShedBehavior,
-      getModeDeviceTargets: () => ({ Home: Object.fromEntries([...temperatureIds].map((id) => [id, REQUESTED_TARGET])) }),
+      modes: fixtureModeRead({ Home: Object.fromEntries([...temperatureIds].map((id) => [id, REQUESTED_TARGET])) }),
     }),
   }, state);
   return builder.buildDevicePlanSnapshot(devices);

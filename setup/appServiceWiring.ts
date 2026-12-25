@@ -23,7 +23,6 @@ import type { TimerRegistry } from '../lib/utils/timerRegistry';
 import {
   requireInitializedAppContext, type StartupBootstrapConfig,
 } from '../lib/app/appContext';
-import type { ModePriorityOrder } from '../packages/shared-domain/src/settings/modePriorities';
 import { buildTaskEvaluationSource } from './appInit/taskEvaluationSource';
 import {
   createDeferredObjectiveActivePlanRecorder,
@@ -117,7 +116,6 @@ const SETTINGS_HANDLER_TEARDOWN_KEY = 'settingsHandler';
 
 /** Main's mode catalog (`HomeModeCatalog`): its scope's mode read, plus what this wiring reads itself. */
 type MainModeCatalog = MainHomeScope['modes'] & {
-  getPrioritiesForDevices: (ids: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder;
   resolveOperatingModeForDevice: Parameters<typeof createObservedTemperatureModeUpdates>[1];
   reload: () => void;
 };
@@ -177,10 +175,9 @@ export class AppServiceWiring {
 
   constructor(private readonly deps: AppServiceWiringDeps, private readonly gridTariffOwner: GridTariffOwner) {
     const { ctx, homeModeCatalog: catalog } = deps;
-    this.taskEvaluationSource = buildTaskEvaluationSource(ctx, catalog.getPrioritiesForDevices, deps.handles);
+    this.taskEvaluationSource = buildTaskEvaluationSource(ctx, catalog, deps.handles);
     this.mainHomeScope = buildMainHomeScope(
-      deps.ctx, this.taskEvaluationSource, catalog.getPrioritiesForDevices, catalog, deps.shutdown,
-      () => this.isMainHomeWideFenced());
+      deps.ctx, this.taskEvaluationSource, catalog, deps.shutdown, () => this.isMainHomeWideFenced());
     ctx.rebuildOwningHomePlanForDevice = (deviceId, trigger) => (
       this.rebuildOwningHomePlanForDevice(deviceId, trigger)
     );

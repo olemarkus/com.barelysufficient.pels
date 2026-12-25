@@ -89,14 +89,14 @@ const buildSettingsRebuild = (
 };
 
 /**
- * What the read surface may touch. `getOperatingMode` reads the scope's mode
- * catalog — pure resolution plus an edge-triggered transition log, no recovery
- * arming — lifted out at the call site so the scope itself stays out of reach.
+ * What the read surface may touch. `modes` is the scope's mode catalog — pure
+ * resolution plus an edge-triggered transition log, no recovery arming — handed
+ * on alone so the rest of the scope stays out of reach.
  */
 type HomeCapacityBundleReadDeps = Pick<
   HomeCapacityBundleApiParams,
   'ctx' | 'runtime' | 'planEngine' | 'planService' | 'tracker' | 'meterMonthlyPeaks'
-> & { getOperatingMode: () => string };
+> & Pick<HomeScope, 'modes'>;
 
 /**
  * The bundle's READ surface: the diagnostics block plus the already-committed
@@ -118,13 +118,13 @@ const buildHomeCapacityBundleReads = (
   deps: HomeCapacityBundleReadDeps,
 ): Pick<HomeCapacityBundle, 'getDiagnostics' | 'getReadModel'> => {
   const {
-    ctx, runtime, planEngine, planService, tracker, getOperatingMode, meterMonthlyPeaks,
+    ctx, runtime, planEngine, planService, tracker, modes, meterMonthlyPeaks,
   } = deps;
   const { homeId } = runtime;
   const readDiagnostics = (): HomeRuntimeDiagnostics => ({
     homeId,
     meterDeviceId: runtime.getHomeConfig().meterDeviceId,
-    operatingMode: getOperatingMode(),
+    operatingMode: modes.getOperatingMode(),
     capacityScalars: { ...runtime.getCapacityScalars() },
     dryRunEffective: runtime.readEffectiveDryRun(),
     lastMeterPowerKw: resolveLastTotalPowerKw(tracker.getState()),
@@ -181,9 +181,7 @@ export function buildHomeCapacityBundleApi(params: HomeCapacityBundleApiParams):
     ownershipGeneration, reloadModeCatalog, isModeCatalogInitialized,
   } = params;
   const { homeId, isTornDown } = runtime;
-  const readOperations = buildHomeCapacityBundleReads({
-    ...params, getOperatingMode: () => scope.modes.getOperatingMode(),
-  });
+  const readOperations = buildHomeCapacityBundleReads({ ...params, modes: scope.modes });
   // When this home re-reads its capacity block, and whether the read rebuilds,
   // is the capacity owner's (`createCapacitySettingsReloader`); the wiring only
   // installs a read and runs the rebuild it is told to.

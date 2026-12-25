@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PriceLevel } from '../../lib/price/priceLevels';
-import { resolveFixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { resolveFixtureTemperatureSetpoints, fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 import type { TemperatureIntentReads } from '../../lib/thermostat/temperatureSetpoints';
 import type { PlanInputDevice, TemperaturePlanInputKind } from '../../packages/planner-types/src/planInputDevice';
 import { partialDouble } from '../helpers/partialDouble';
@@ -36,7 +36,7 @@ const priced = (level: PriceLevel, cheapDelta: number, expensiveDelta: number): 
 });
 
 const modeTarget = (targetC: number): Partial<TemperatureIntentReads> => ({
-  getModeDeviceTargets: () => ({ Home: { unit: targetC } }),
+  modes: fixtureModeRead({ Home: { unit: targetC } }),
 });
 
 describe('temperature setpoints, resolved before the planner', () => {

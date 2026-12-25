@@ -6,6 +6,7 @@ import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { createPendingBinaryCommandStore } from '../../lib/observer/pendingBinaryCommands';
 import { buildInitialPlanDevicesForSpec, buildPlanInputDevice } from '../utils/planTestUtils';
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
+import { fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 
 // The plan device carries the price shift behind its planned target, resolved
 // from the same setpoints the planner commanded, so the card's reason line
@@ -35,7 +36,7 @@ const planDevice = (params: {
       }),
     ],
     intent: {
-      getModeDeviceTargets: () => ({ Home: { [DEVICE_ID]: MODE_C } }),
+      modes: fixtureModeRead({ Home: { [DEVICE_ID]: MODE_C } }),
       getPriceOptimizationEnabled: () => true,
       getPriceOptimizationSettings: () => priceSettings,
       getCurrentHourPriceLevel: () => params.level,

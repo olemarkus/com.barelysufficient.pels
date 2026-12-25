@@ -216,7 +216,7 @@ export function createPlanEngineComposition(
     // lib/plan to re-derive it for a log line.
     getShortfallThresholdKw: () => builder.computeShortfallThreshold(),
     getCapacityDryRun: scope.getCapacityDryRun,
-    getOperatingMode: () => scope.modes.getOperatingMode(),
+    modes: scope.modes,
     steppedCommandStore: ctx.steppedCommandStore,
     retireStepDown: (deviceId, retirement) => ctx.steppedCommandStore.retireStepDown(deviceId, retirement),
     markSteppedLoadDesiredStepIssued: (params) => ctx.deviceControlHelpers.markSteppedLoadDesiredStepIssued(params),

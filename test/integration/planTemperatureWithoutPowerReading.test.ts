@@ -4,7 +4,7 @@ import { isTemperaturePlanDevice } from '../../lib/plan/planTemperatureDevice';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import type { DevicePlan } from '../../lib/plan/planTypes';
 import { buildPlanInputDevice } from '../utils/planTestUtils';
-import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { fixtureTemperatureSetpoints, fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { withCapacityPace } from '../helpers/capacityPaceFixture';
 import { configuredHardCap } from '../helpers/configuredHardCap';
@@ -43,7 +43,7 @@ describe('temperature device without a power reading', () => {
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
     getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0, periodMinutes: 60 }),
     prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
-      getModeDeviceTargets: () => MODE_TARGETS,
+      modes: fixtureModeRead(MODE_TARGETS),
       getShedBehavior: () => shedBehavior,
     }),
     getPowerTracker: () => withCapacityPace(({ lastTimestamp: Date.now(), lastPowerW: 5400 }), ({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 6, marginKw: 0, periodMinutes: 60 }), 1.84),

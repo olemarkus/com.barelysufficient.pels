@@ -49,6 +49,7 @@ import type { ChargingPhaseOwner } from '../ports/chargingPhases';
 import type { EvDischargeHoldLane } from '../ports/evDischargeHold';
 import { ChargingPhaseExecutor } from './chargingPhaseExecutor';
 import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
+import type { HomeModeRead } from '../ports/homeModeRead';
 
 const logger = getLogger('executor/plan');
 
@@ -82,7 +83,8 @@ export type PlanExecutorDeps = ShortfallExecutorDeps & ExecutorDeviceReadDeps & 
    */
   actuator: Actuator;
   getCapacityDryRun: () => boolean;
-  getOperatingMode: () => string;
+  /** The home's mode catalog; the executor reads the active mode for its command logs. */
+  modes: Pick<HomeModeRead, 'getOperatingMode'>;
   retireStepDown: SteppedCommandStore['retireStepDown'];
   steppedCommandStore: Pick<SteppedCommandStore, 'recordNativeStepRejection' | 'retainNativeStepRejections'>;
   markSteppedLoadDesiredStepIssued: (params: MarkSteppedLoadDesiredStepIssuedParams) => void;
@@ -157,7 +159,7 @@ export class PlanExecutor {
       getObservedState: deps.getObservedState,
       readDevice: (deviceId) => readExecutorDevice(deps, deviceId),
       getCapacityDryRun: deps.getCapacityDryRun,
-      getOperatingMode: deps.getOperatingMode,
+      modes: deps.modes,
       getSteppedLoadCommandSession: deps.getSteppedLoadCommandSession,
       steppedCommandStore: deps.steppedCommandStore,
       markSteppedLoadDesiredStepIssued: deps.markSteppedLoadDesiredStepIssued,

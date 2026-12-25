@@ -126,7 +126,7 @@ export const applyTargetUpdate = async (
       previousValue: update.observedValue ?? null,
       attemptType: result.attemptType,
       reasonCode: resolveTargetCommandReasonCode(update.isRestoring, result.attemptType),
-      operatingMode: ctx.getOperatingMode(),
+      operatingMode: ctx.modes.getOperatingMode(),
     });
 
     if (update.isRestoring) {

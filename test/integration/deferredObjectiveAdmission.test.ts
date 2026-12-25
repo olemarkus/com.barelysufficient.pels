@@ -242,7 +242,10 @@ const buildBuilder = (
     capacityGuard: capacityGuard,
     getCapacitySettings: () => configuredHardCap(capacitySettings),
     prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
-      getOperatingMode: () => overrides.modeRef?.current ?? 'Home',
+      modes: {
+        getOperatingMode: () => overrides.modeRef?.current ?? 'Home',
+        getModeDeviceTargets: () => ({}),
+      },
       getPriceOptimizationEnabled: () => true,
     }),
     getPowerTracker: () => powerTrackerRef.current,
@@ -398,8 +401,10 @@ describe('PlanBuilder deferred-objective admission walkthrough', () => {
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
       getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 100, marginKw: 0, periodMinutes: 60 }),
       prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
-        getOperatingMode: () => modeRef.current,
-        getModeDeviceTargets: () => ({ [modeRef.current]: { [DEVICE_ID]: TARGET_C - 3 } }),
+        modes: {
+          getOperatingMode: () => modeRef.current,
+          getModeDeviceTargets: () => ({ [modeRef.current]: { [DEVICE_ID]: TARGET_C - 3 } }),
+        },
         getPriceOptimizationEnabled: () => true,
       }),
       // Mode target sits 3 °C below the deadline target — exactly the bug this test pins.

@@ -36,6 +36,7 @@ import { overviewReadModelWiring } from '../utils/settingsOverviewFixture';
 import { noPlanServiceObservedReads } from '../helpers/observedDeviceReadsDouble';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
+import { fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 
 const noop = (): void => undefined;
 const loggerMock: Logger = {
@@ -186,7 +187,7 @@ const planFromRawDevices = async (): Promise<{ context: PlanCycle; planDevices: 
     gridImportLimitKw: null,
     gridImportTargetKw: null,
     devices,
-    intent: { getModeDeviceTargets: () => ({ Home: { [THERMOSTAT_ID]: 21 } }) },
+    intent: { modes: fixtureModeRead({ Home: { [THERMOSTAT_ID]: 21 } }) },
     total: 2,
     hourBucketKey: '2026-01-01T12',
     softLimit: 10,
