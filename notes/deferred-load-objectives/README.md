@@ -408,10 +408,12 @@ the allocator actually applies stacks three caps via `Math.min`:
   safety margin, or the grid import target when lower or when Capacity limit is off.
   Higher-priority admission power combines timed step-power bookings of
   governing higher-priority tasks with the maximum known steps of higher-ranked devices
-  outside task control. A task that has reached its target contributes no booking, but its
-  device may resume ordinary control and is reserved at its maximum step. A task that no
-  longer governs its device (inactive, or past its deadline) is reserved at that maximum
-  instead of its settled bookings, never both; only a device with no known maximum keeps
+  outside task control. A task with no work left (target or car limit reached) contributes no
+  booking and still governs its device, so it is not reserved at its maximum step either. A
+  task accepted near its target contributes only its booked top-ups, at their booked power.
+  A task governs from its first plan to its deadline (`resolveTaskPriorityHold`, for single
+  and grouped goals alike). A task that no longer governs its device (inactive, or past its
+  deadline) is reserved at its device's maximum step instead of its settled bookings, never both; only a device with no known maximum keeps
   its bookings. A device without a ladder is bounded at the larger of its live draw and
   its expected power. A device whose task has confirmed non-delivery contributes nothing
   until it draws again, so the tasks below take its room at the next settle. A device

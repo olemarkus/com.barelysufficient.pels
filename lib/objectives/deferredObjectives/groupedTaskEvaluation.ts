@@ -9,7 +9,7 @@ import {
   actionSegments, planningGoalKey, type DeviceAction, type DeviceAllocation,
 } from './deviceCommitment';
 import {
-  buildPreparationOrdinaryLoad, reservationsFromSegments, type ContextualDeferredObjective,
+  buildPreparationOrdinaryLoad, reservationsFromSegments, resolveTaskPriorityHold, type ContextualDeferredObjective,
   type CoordinatedDeferredObjective,
 } from './priorityAllocation';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
@@ -24,7 +24,7 @@ import { buildPolicyHorizonInputs } from './taskPricePlanning';
 import { resolvePriceHorizonAvailableUpToMs } from './policyHorizon';
 import type { DeferredObjectivePriorityReservation } from './types';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
-import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
+import { isTaskSatisfied, resolveTaskRemainingWork, type AssessedTaskProgress } from './taskCompletion';
 import { captureTaskProgress, taskPermissionsForObjective, type TaskProgressReaders } from './taskEvaluationProducer';
 import {
   buildDiagnosticBase, buildKnownEnergyFields, buildWaitingForPlanDiagnostic, resolveProgressEnergy,
@@ -116,14 +116,15 @@ function resolveReadyGoal(
 ): ReadyGoalEvidence | undefined {
   const { goalIdentity } = objective;
   if (!goalIdentity || !device || !progress || progress.reasonCode) return undefined;
-  const satisfied = isTaskSatisfied(progress.completion);
-  const profileEnergy = satisfied || progress.remainingUnits <= 0 ? ZERO_ENERGY_RESOLUTION
+  // A goal accepted near its target is planned its remaining energy as a top-up, without rescue permissions.
+  const work = resolveTaskRemainingWork(progress.completion);
+  const profileEnergy = work === 'none' ? ZERO_ENERGY_RESOLUTION
     : resolveProgressEnergy(profiles, device, objective, progress.remainingUnits, progress);
   if (profileEnergy.reasonCode !== null) return undefined;
   return {
     task: {
       objective: { ...objective, goalIdentity },
-      rescuePermissions: satisfied ? NO_TASK_PERMISSIONS : taskPermissionsForObjective(objective),
+      rescuePermissions: work === 'ordinary' ? taskPermissionsForObjective(objective) : NO_TASK_PERMISSIONS,
     },
     progress, profileEnergy,
   };
@@ -177,7 +178,8 @@ function coversAction(goal: ReadyGoalEvidence, action: DeviceAction): boolean {
 
 /** Keeping a room warm outlasts the goal's need for energy. */
 const supportsAction = (goal: ReadyGoalEvidence, action: DeviceAction): boolean => (
-  coversAction(goal, action) && (action.plannedKWh === 0 || !isTaskSatisfied(goal.progress.completion))
+  coversAction(goal, action)
+  && (action.plannedKWh === 0 || resolveTaskRemainingWork(goal.progress.completion) !== 'none')
 );
 
 /** Never pool grants. The active revision already matched the complete canonical roster. */
@@ -237,6 +239,15 @@ function readCurrentAction(
   return { ...action, target: action.target, permissions: action.permissions, ...(witness ? { witness } : {}) };
 }
 
+// The ordinary preparation load keeps its own condition, the user goal's
+// window, apart from whether the user goal governs the device.
+function groupedOrdinaryPowerKw(
+  user: StoredObjectiveEntry | undefined, device: ObjectiveDeviceInput | undefined, nowMs: number,
+): number | null {
+  const userWindowOpen = user?.goalIdentity && user.goalIdentity.startsAtMs <= nowMs && user.deadlineAtMs > nowMs;
+  return !userWindowOpen && device?.control.commandAuthority ? resolveHighestObjectiveAdmissionPowerKw(device) : null;
+}
+
 export function groupedDeviceClaims(
   report: TaskEvaluationReport, task: Pick<CoordinatedDeferredObjective, 'deviceId' | 'device' | 'reservationEligible'>,
   readers: TaskEvaluationReaders,
@@ -245,26 +256,25 @@ export function groupedDeviceClaims(
   const { grouped, diagnostic: { evaluation } } = report;
   if (!grouped?.allocation || !task.reservationEligible) return { reservations: [], loadAccountedFor: false };
   const { deviceId, device } = task;
-  const suppressed = grouped.goals.every(({ objective, diagnostic: { evaluation: goal } }) => (
-    isTaskSatisfied(goal.completion) || readers.isReservationSuppressed(
-      deviceId, objective.deadlineAtMs, objective.preparation, objective.goalIdentity,
-    )
+  // Each goal answers for itself. Its served actions already carry only the
+  // energy some goal with work backs, so the device holds them while one goal does.
+  const holds = grouped.goals.map(({ objective, diagnostic: { evaluation: goal } }) => (
+    resolveTaskPriorityHold({ ...task, objective }, goal, readers, nowMs)
   ));
-  const bookings = suppressed ? [] : grouped.allocation.actions.flatMap((action) => (
+  const bookings = holds.some(({ holdsBookings }) => holdsBookings) ? grouped.allocation.actions.flatMap((action) => (
     reservationsFromSegments(
       deviceId, actionSegments({ ...grouped.allocation!, actions: [action] }), action.permissions!.budgetExempt,
     )
-  ));
-  const user = grouped.goals.find(({ objective }) => !objective.preparation)?.objective;
-  const governs = user?.goalIdentity && user.goalIdentity.startsAtMs <= nowMs && user.deadlineAtMs > nowMs;
-  const ordinaryPower = !governs && device?.control.commandAuthority ? resolveHighestObjectiveAdmissionPowerKw(device)
-    : null;
+  )) : [];
+  const userIndex = grouped.goals.findIndex(({ objective }) => !objective.preparation);
+  const userHold = holds[userIndex];
+  const ordinaryPower = groupedOrdinaryPowerKw(grouped.goals[userIndex]?.objective, device, nowMs);
   const ordinary = ordinaryPower === null ? [] : buildPreparationOrdinaryLoad(
     evaluation, bookings, ordinaryPower, nowMs, reservationEndMs, false,
   );
   return {
     reservations: [...bookings, ...ordinary],
-    loadAccountedFor: Boolean(governs) || ordinaryPower !== null,
+    loadAccountedFor: userHold?.governs === true || userHold?.suppressed === true || ordinaryPower !== null,
   };
 }
 

@@ -30,9 +30,11 @@ import { buildPriorityReservations } from '../../lib/objectives/deferredObjectiv
 import * as priority from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import * as commitments from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
+import * as pricePlanning from '../../lib/objectives/deferredObjectives/taskPricePlanning';
 import * as goalWindowOptimization from '../../lib/objectives/deferredObjectives/goalWindowOptimization';
 import { applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
+import type { DeferredObjectivePriorityReservation } from '../../lib/objectives/deferredObjectives/types';
 import { OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS } from '../../lib/objectives/bands';
 import {
   buildPlanMeta, buildInitialPlanDevicesForSpec, buildPlanInputDevice, sheddingPlanFixture, steppedInputDevice, steppedProfile,
@@ -1712,5 +1714,203 @@ describe('device control during a queued replan', () => {
     expect(replanned.decisions.get('load-2')).toMatchObject({ kind: 'planned' });
     expect(replanned.input.decisionsByDeviceId.get('load-2')?.forceShed).toBe(false);
     expect(replanned.lowerPlan?.plannedState).toBe('keep');
+  });
+});
+
+// A higher heater with a 2.5 kW and a 4 kW step above a lower 2 kW load, under a
+// 4 kW limit. The lower task plans against the heater's bookings at their booked
+// power while the heater governs, and against its 4 kW maximum step everywhere
+// while it does not.
+describe('what a higher Smart task holds back from the tasks below', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const LOWER_ID = 'load-2';
+  const heaterSteps = { steps: [
+    { id: 'off', planningPowerW: 0 }, { id: 'low', planningPowerW: 2500 }, { id: 'high', planningPowerW: 4000 },
+  ] };
+
+  const createHome = (currentTemperature: number) => {
+    const home = createHeatingHarness(undefined, 2);
+    const [heater, lower] = home.devices;
+    home.devices[0] = { ...heater!, currentTemperature, expectedPowerKw: 4, steppedLoadProfile: heaterSteps };
+    home.devices[1] = { ...lower!, expectedPowerKw: 2, steppedLoadProfile: {
+      steps: [{ id: 'off', planningPowerW: 0 }, { id: 'run', planningPowerW: 2000 }],
+    } };
+    home.settings.objectivesByDeviceId[LOWER_ID] = {
+      enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 2, deadlineAtMs: DEADLINE_MS,
+    };
+    home.setPowerLimits(capacityOnlyPowerLimits(4));
+    // The observer has seen the heater park at its 21 °C target.
+    home.readers.hasObservedTask = (deviceId) => deviceId === home.id;
+    home.readers.getStallClassification = (deviceId) => (deviceId === home.id ? {
+      classification: 'near_target_idle', classifiedAgainstTargetValue: 21, temperatureGapC: 1,
+    } : undefined);
+    return home;
+  };
+
+  // The user goal shares the heater with a 20 °C preparation, which a reading of 20 °C or more meets.
+  const createGroupedHome = (currentTemperature: number) => {
+    const home = createHome(currentTemperature);
+    const identity = (id: string) => ({ version: 1 as const, id, revision: 1, startsAtMs: START_MS });
+    const user = { ...home.objective, rescue: { exemptFromBudget: 'always' as const }, goalIdentity: identity('user') };
+    home.settings.objectivesByDeviceId[home.id] = user;
+    home.preparationGoals.set(home.id, [{
+      ...home.objective, targetTemperatureC: 20, goalIdentity: identity('prepare'),
+      preparation: { scheduleId: 'schedule', occurrenceKey: '2026-01-15|02:00', atMs: DEADLINE_MS, mode: 'home' },
+    }]);
+    // Only the user goal's 21 °C target has been observed.
+    home.readers.hasObservedTask = (deviceId, objective) => (
+      deviceId === home.id && objective.kind === 'temperature' && objective.targetTemperatureC === 21
+    );
+    return home;
+  };
+
+  /** What the lower task's planning receives from the tasks above it. */
+  const lowerPlanningInputs = (evaluate: () => TaskEvaluationReport[]) => {
+    const inputs = vi.spyOn(pricePlanning, 'buildTaskPolicyHorizonInputs');
+    const reports = evaluate();
+    const call = inputs.mock.calls.find(([, , task]) => task.deviceId === LOWER_ID);
+    if (!call) throw new Error('Expected the lower task to be planned');
+    const [, , task, held] = call;
+    inputs.mockRestore();
+    return { reports, held, unbookedPowerKw: task.higherPriorityUnbookedPowerKw };
+  };
+
+  const heldPeriods = (held: readonly DeferredObjectivePriorityReservation[]) => held.map((reservation) => ({
+    deviceId: reservation.deviceId, admissionOnly: reservation.admissionOnly === true,
+    startsAtMs: reservation.startsAtMs, admissionPowerKw: reservation.admissionPowerKw,
+    plannedKWh: Number(reservation.plannedKWh.toFixed(6)),
+  }));
+
+  const bookedPeriods = (report: TaskEvaluationReport | undefined) => (
+    readDiagnosticPlan(report?.diagnostic)?.plannedBuckets.filter((bucket) => bucket.plannedUsefulEnergyKWh > 0) ?? []
+  );
+
+  const bookedEnergy = (report: TaskEvaluationReport | undefined) => bookedPeriods(report)
+    .reduce((sum, bucket) => sum + bucket.plannedUsefulEnergyKWh, 0);
+
+  it('holds back only the booked top-up of a task accepted near its target, at its booked power', () => {
+    const home = createHome(20);
+    const [heater] = home.tick(START_MS);
+    expect(heater!.diagnostic.evaluation.completion.kind).toBe('accepted_near_target');
+    // One degree at 0.5 kWh per degree, planned on the lower step without rescue permissions.
+    expect(bookedEnergy(heater)).toBeCloseTo(0.5, 6);
+    const topUps = bookedPeriods(heater);
+    // Its plan reads on track while its completion stays accepted.
+    expect(readDiagnosticPlan(heater!.diagnostic)?.status).toBe('on_track');
+
+    const { reports, held, unbookedPowerKw } = lowerPlanningInputs(() => home.tick(START_MS + 30_000));
+    expect(freshIds(reports)).toEqual([LOWER_ID]);
+    // Not the heater's 4 kW maximum step across the horizon, and not nothing.
+    expect(unbookedPowerKw).toBe(0);
+    expect(heldPeriods(held)).toEqual(topUps.map((bucket) => ({
+      deviceId: home.id, admissionOnly: false, startsAtMs: bucket.startMs, admissionPowerKw: 2.5,
+      plannedKWh: Number(bucket.plannedUsefulEnergyKWh.toFixed(6)),
+    })));
+
+    // The lower task books its whole need outside the top-up's draw.
+    const lower = reports.find(({ diagnostic }) => diagnostic.deviceId === LOWER_ID);
+    expect(bookedEnergy(lower)).toBeCloseTo(2, 6);
+    const drawWindows = held.flatMap(({ energySegments }) => energySegments);
+    for (const bucket of bookedPeriods(lower)) {
+      for (const window of drawWindows) {
+        expect(bucket.endMs <= window.startMs || bucket.startMs >= window.endMs).toBe(true);
+      }
+    }
+  });
+
+  it('plans a near-target goal sharing its heater its top-up without a grant, and holds back only that', () => {
+    const home = createGroupedHome(20.5);
+    const [heater] = home.tick(START_MS);
+    const group = heater!.grouped!;
+    const goal = (id: string) => group.goals.find(({ objective }) => objective.goalIdentity?.id === id)!;
+    expect(goal('user').diagnostic.evaluation.completion.kind).toBe('accepted_near_target');
+    expect(goal('prepare').diagnostic.evaluation.completion.kind).toBe('target_reached');
+    // Half a degree at 0.5 kWh per degree, planned without the user's budget exemption.
+    expect(goal('user').diagnostic.energyNeededKWh).toBeCloseTo(0.25, 6);
+    expect(goal('user').projection).toMatchObject({ shortfallKWh: 0 });
+    // As a single goal's top-up, its plan reads on track.
+    expect(readDiagnosticPlan(goal('user').diagnostic)?.status).toBe('on_track');
+    const topUps = group.allocation!.actions.filter(({ plannedKWh }) => plannedKWh > 0);
+    expect(topUps.reduce((sum, { plannedKWh }) => sum + plannedKWh, 0)).toBeCloseTo(0.25, 6);
+    expect(topUps.map(({ permissions }) => permissions)).toEqual(topUps.map(() => ({
+      budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false,
+    })));
+    const expected = topUps.map((action) => ({
+      deviceId: home.id, admissionOnly: false, startsAtMs: action.startMs, admissionPowerKw: 2.5,
+      plannedKWh: Number(action.plannedKWh.toFixed(6)),
+    }));
+    expect(heldPeriods(home.heldBack(heater!, START_MS))).toEqual(expected);
+
+    // The top-up runs when its period comes.
+    const at = Math.max(topUps[0]!.startMs, START_MS + 1000);
+    const served = home.evaluate(at, SERVING_LANE)[0]!.grouped!;
+    expect(served.currentAction).toMatchObject({ plannedKWh: topUps[0]!.plannedKWh });
+    const admitted = resolveGroupedAdmission(served, buildPlanInputDevice({ id: home.id }), at, new Set());
+    expect(admitted).toMatchObject({ kind: 'planned', budgetExempt: false, deadlineFloorTargetC: 21 });
+
+    const { held, unbookedPowerKw } = lowerPlanningInputs(() => home.tick(START_MS + 30_000));
+    expect(unbookedPowerKw).toBe(0);
+    expect(heldPeriods(held)).toEqual(expected);
+  });
+
+  it('holds back a near-target preparation top-up at its booked power, with its mode load outside it', () => {
+    const home = createHome(20);
+    delete home.settings.objectivesByDeviceId[home.id];
+    home.preparationGoals.set(home.id, [{
+      ...home.objective, goalIdentity: { version: 1, id: 'prepare', revision: 1, startsAtMs: START_MS },
+      preparation: { scheduleId: 'schedule', occurrenceKey: '2026-01-15|02:00', atMs: DEADLINE_MS, mode: 'home' },
+    }]);
+    const [heater] = home.tick(START_MS);
+    expect(heater!.grouped).toBeUndefined();
+    expect(heater!.diagnostic.evaluation.completion.kind).toBe('accepted_near_target');
+    expect(bookedEnergy(heater)).toBeCloseTo(0.5, 6);
+    const topUps = bookedPeriods(heater);
+    const { held, unbookedPowerKw } = lowerPlanningInputs(() => home.tick(START_MS + 30_000));
+    // The same answer as a user task: the top-up at its booked power, not the
+    // maximum step across the horizon.
+    expect(unbookedPowerKw).toBe(0);
+    expect(heldPeriods(held.filter(({ admissionOnly }) => admissionOnly !== true))).toEqual(topUps.map((bucket) => ({
+      deviceId: home.id, admissionOnly: false, startsAtMs: bucket.startMs, admissionPowerKw: 2.5,
+      plannedKWh: Number(bucket.plannedUsefulEnergyKWh.toFixed(6)),
+    })));
+    // Outside its bookings the heater follows its mode, so those periods carry its maximum step.
+    const modeLoad = held.filter(({ admissionOnly }) => admissionOnly === true);
+    expect(heldPeriods(modeLoad)).toEqual([{
+      deviceId: home.id, admissionOnly: true, startsAtMs: START_MS + 30_000, admissionPowerKw: 4, plannedKWh: 0,
+    }]);
+    const bookedWindows = held.filter(({ admissionOnly }) => admissionOnly !== true)
+      .flatMap(({ energySegments }) => energySegments);
+    for (const gap of modeLoad[0]!.energySegments) {
+      for (const window of bookedWindows) {
+        expect(gap.endMs <= window.startMs || gap.startMs >= window.endMs).toBe(true);
+      }
+    }
+  });
+
+  it.each([false, true])('holds nothing back for a task with no work left, which still governs (grouped: %s)', (grouped) => {
+    const home = grouped ? createGroupedHome(21.5) : createHome(21.5);
+    const [heater] = home.tick(START_MS);
+    const completions = heater!.grouped
+      ? heater!.grouped.goals.map(({ diagnostic }) => diagnostic.evaluation.completion.kind)
+      : [heater!.diagnostic.evaluation.completion.kind];
+    expect(new Set(completions)).toEqual(new Set(['target_reached']));
+    expect(heater!.diagnostic.evaluation.planning.kind).toBe('allocated');
+
+    const { reports, held, unbookedPowerKw } = lowerPlanningInputs(() => home.tick(START_MS + 30_000));
+    expect(held).toEqual([]);
+    // It governs its device until its deadline, so its device is not charged at its maximum step either.
+    expect(unbookedPowerKw).toBe(0);
+    expect(bookedEnergy(reports.find(({ diagnostic }) => diagnostic.deviceId === LOWER_ID))).toBeCloseTo(2, 6);
+  });
+
+  it.each([false, true])('does not govern a device before it has a plan (grouped: %s)', (grouped) => {
+    const home = grouped ? createGroupedHome(20) : createHome(20);
+    const { reports, held, unbookedPowerKw } = lowerPlanningInputs(() => home.evaluate(START_MS, SERVING_LANE));
+    const [heater] = reports;
+    expect(heater!.diagnostic.evaluation.planning.kind).not.toBe('allocated');
+    expect(heater!.grouped?.allocation).toBeUndefined();
+    expect(held).toEqual([]);
+    expect(unbookedPowerKw).toBe(4);
   });
 });

@@ -3,7 +3,7 @@ import type { PlanInputDevice } from '../../../packages/planner-types/src/planIn
 import { resolveReleasedDecision, type DeferredAdmissionDecision } from './admission';
 import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from './taskEvaluationReport';
 import { matchesGoalRevision } from './goalIdentity';
-import { isTaskSatisfied } from './taskCompletion';
+import { isTaskSatisfied, resolveTaskRemainingWork } from './taskCompletion';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
 
@@ -19,8 +19,9 @@ const isLive = ({ diagnostic: { evaluation } }: GroupedGoalReport): boolean => (
   && evaluation.completion.kind !== 'inactive' && evaluation.usesAvailablePower !== true
 );
 
+// A goal accepted near its target still has its top-up to run.
 const hasLiveWork = (goal: GroupedGoalReport): boolean => (
-  isLive(goal) && !isTaskSatisfied(goal.diagnostic.evaluation.completion)
+  isLive(goal) && resolveTaskRemainingWork(goal.diagnostic.evaluation.completion) !== 'none'
 );
 
 function hasWorkForAction(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {

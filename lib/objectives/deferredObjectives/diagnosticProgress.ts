@@ -180,6 +180,3 @@ export const resolveObjectiveProgress = (
   };
 };
 
-export const isObjectiveProgressSatisfied = (progress: DeferredObjectiveProgressResolution): boolean => (
-  progress.reasonCode === null && progress.remainingUnits <= 0
-);

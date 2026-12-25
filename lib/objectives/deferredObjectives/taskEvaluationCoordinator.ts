@@ -5,22 +5,21 @@ import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
 import {
   captureTaskProgress, taskPermissionsForObjective, withDeadlineRecovery,
 } from './taskEvaluationProducer';
-import { allocatedTaskPlan, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
-import { isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
+import { allocatedTaskPlan, NO_TASK_PERMISSIONS } from './taskEvaluation';
+import { resolveTaskRemainingWork, type AssessedTaskProgress } from './taskCompletion';
 import {
   preserveOtherTaskBookings, resolveEnergyIdlePlanning, resolveTaskAllocationDiagnostic,
 } from './energyIdlePlanning';
 import type { PowerTrackerState } from '../../power/tracker';
 import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
-import { resolveHighestObjectiveAdmissionPowerKw } from './objectiveSteps';
 import type { PriceHorizonEntry } from './policyHorizon';
 import type { DeferredObjectivePriorityReservation } from './types';
 import type { FrozenReadInputs } from './frozenHorizonPlan';
 import {
   withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw,
   buildPreparationOrdinaryLoad, buildPriorityReservations, resolvePreparationOrdinaryPower,
-  withReservationTopology,
+  resolveTaskPriorityHold, withReservationTopology,
   orderDeferredObjectives, withChargingContinuity,
   type ContextualDeferredObjective, type CoordinatedDeferredObjective,
   type OrderedDeferredObjective,
@@ -118,44 +117,6 @@ type PreviewLane = { kind: 'preview'; candidateDeviceId: string };
 export type TaskEvaluationLane = LiveLane | PreviewLane;
 export type TaskEvaluationTurn = (LiveLane & { needChecks: CurrentPeriodNeedChecks }) | PreviewLane;
 
-// A task holds its bookings against the tasks below while it may reserve, has not
-// been accepted as finished at its target, and its reservations are not
-// suppressed.
-const holdsItsBookings = (
-  task: OrderedDeferredObjective,
-  completion: TaskEvaluation['completion'],
-  reservationSuppressed: boolean,
-): boolean => task.reservationEligible && completion.kind !== 'accepted_near_target'
-  && !reservationSuppressed;
-
-const suppressesReservations = (
-  evaluation: TaskEvaluation,
-  task: OrderedDeferredObjective,
-  readers: TaskEvaluationReaders,
-): boolean => evaluation.usesAvailablePower === true
-  || readers.isReservationSuppressed(
-    task.deviceId, task.objective.deadlineAtMs, task.objective.preparation, task.objective.goalIdentity,
-  );
-
-// A task that no longer governs its device reaches the tasks below as the
-// device's maximum step, not also as the bookings it settled. Only a device with
-// no known maximum (one missing through grace) keeps its settled bookings.
-const reservesItsBookings = (
-  holdsBookings: boolean,
-  governs: boolean,
-  device: ObjectiveDeviceInput | undefined,
-): boolean => governs || (holdsBookings && (device === undefined
-  || resolveHighestObjectiveAdmissionPowerKw(device) === null));
-
-// A task governs its bookings while allocated and before its deadline. Only
-// ordinary Smart tasks hold the device off in hours they release.
-const governsItsDevice = (
-  task: OrderedDeferredObjective,
-  evaluation: TaskEvaluation,
-  nowMs: number,
-): boolean => task.objective.deadlineAtMs > nowMs
-  && evaluation.planning.kind === 'allocated';
-
 const resolvePriorityReservationEnd = (ordered: readonly OrderedDeferredObjective[], nowMs: number): number => {
   let endMs = nowMs + MAX_MODE_PREPARATION_LEAD_MS;
   for (const { objective } of ordered) endMs = Math.max(endMs, objective.deadlineAtMs);
@@ -170,15 +131,13 @@ const accountHigherPriorityTask = (
   reservationEndMs: number,
   serveLiveRelease: boolean,
 ): { reservations: DeferredObjectivePriorityReservation[]; loadAccountedFor: boolean } => {
-  const { objective, device } = task;
+  const { objective } = task;
   const { nowMs } = snapshot;
   if (task.groupedGoals) return groupedDeviceClaims(report, task, readers, nowMs, reservationEndMs);
   const { evaluation, learnedHeatingDeliveryKw } = report.diagnostic;
-  const suppressed = suppressesReservations(evaluation, task, readers);
-  const holdsBookings = holdsItsBookings(task, evaluation.completion, suppressed);
-  const governs = holdsBookings && governsItsDevice(task, evaluation, nowMs);
-  const keepBookings = (isFreshTaskEvaluation(evaluation) || task.commitment.kind === 'accepted')
-    && evaluation.planning.kind !== 'awaiting_plan' && reservesItsBookings(holdsBookings, governs, device);
+  const { holdsBookings, governs, suppressed } = resolveTaskPriorityHold(task, evaluation, readers, nowMs);
+  const keepBookings = holdsBookings && evaluation.planning.kind !== 'awaiting_plan'
+    && (isFreshTaskEvaluation(evaluation) || task.commitment.kind === 'accepted');
   const bookings = keepBookings
     ? buildPriorityReservations(evaluation, task, nowMs, learnedHeatingDeliveryKw ?? null) : [];
   const ordinaryPreparationKw = resolvePreparationOrdinaryPower(task, governs, bookings);
@@ -417,7 +376,8 @@ const buildDeferredObjectiveDiagnostic = (
   const horizonInputs = buildTaskPolicyHorizonInputs(
     snapshot, readers, task, higherPriorityReservations, allocation, frozenFallback,
   );
-  if (progress.reasonCode === null && progress.remainingUnits <= 0) {
+  const work = resolveTaskRemainingWork(progress.completion);
+  if (progress.reasonCode === null && work === 'none') {
     return resolveSatisfiedDiagnostic(
       snapshot, task, progress, horizonInputs.priceHorizon, allocation, frozenFallback,
     );
@@ -451,7 +411,8 @@ const buildDeferredObjectiveDiagnostic = (
 
   const continuity = isEvDevice(task.device) && readers.prefersContinuousCharging(deviceId);
   const scheduledTask = withChargingContinuity(task, continuity, readers.getPlanPriceCostDisplay);
-  const planningTask = isTaskSatisfied(progress.completion)
+  // A top-up is planned its remaining energy, without rescue permissions.
+  const planningTask = work === 'top_up'
     ? { ...scheduledTask, rescuePermissions: NO_TASK_PERMISSIONS } : scheduledTask;
   // Serve frozen unless we are re-planning; `replan` already required the horizon
   // to be available, so the fresh path can build a usable policy horizon.
