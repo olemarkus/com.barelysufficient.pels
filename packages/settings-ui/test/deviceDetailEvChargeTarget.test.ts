@@ -8,6 +8,9 @@ import { createHomeyMock } from './helpers/homeyApiMock.ts';
 import type { SettingsUiDeviceSnapshot } from '../../contracts/src/settingsUi/devices';
 import type { EvChargingState } from '../../contracts/src/types';
 
+// A save confirms itself with a toast 400 ms later, after the test that made it.
+vi.mock('../src/ui/toast.ts', () => ({ showToast: vi.fn(), showToastError: vi.fn() }));
+
 const IDS = [
   ['div', 'device-detail-charge-target'],
   ['md-switch', 'device-detail-charge-target-enabled'],
