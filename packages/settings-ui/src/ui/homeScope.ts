@@ -335,6 +335,11 @@ export const refreshHomeScope = async (): Promise<boolean> => {
   // A newer refresh started while this one was in flight; its answer wins and
   // will paint. Applying this stale one could resurrect a just-deleted area.
   if (generation !== rosterGeneration) return listenerPublicationRevision !== publicationRevisionAtStart;
+  publishRosterRead(envelope);
+  return listenerPublicationRevision !== publicationRevisionAtStart;
+};
+
+const publishRosterRead = (envelope: HomesEnvelope | null): void => {
   const read = envelope?.roster;
   const previousHealth = lastRosterHealth;
   if (read) lastRosterHealth = read.status;
@@ -342,7 +347,20 @@ export const refreshHomeScope = async (): Promise<boolean> => {
   const membershipChanged = admitMembership(read);
   renderScopeBar();
   if (modeChanged || previousHealth !== lastRosterHealth || membershipChanged) notifyListeners();
-  return listenerPublicationRevision !== publicationRevisionAtStart;
+};
+
+/**
+ * Admit a `ui_homes` answer the Multiple meters section has just read, after
+ * its own save or on opening, so one read serves both owners. It is the newest
+ * roster, so a refresh still in flight gives way to it.
+ */
+export const acceptHomesRead = (payload: unknown): void => {
+  rosterGeneration += 1;
+  const envelope = readHomesEnvelope(payload);
+  if (envelope?.roster.status !== 'resolved') {
+    void logSettingsError('Unusable meter-area roster payload', undefined, 'homeScope');
+  }
+  publishRosterRead(envelope);
 };
 
 /** Refresh ownership and then publish the settled last-good scope to consumers. */

@@ -98,6 +98,11 @@ test('moves the whole priority group when its secondary charger moves', async ({
   await expect(rows.nth(1)).toHaveAttribute('data-device-id', 'south-charger');
   await expect(rows.getByText('Shares priority with the other chargers on this installation.')).toHaveCount(2);
 
+  // Boot's last data load re-renders the list; drag only the settled rows.
+  await page.waitForFunction(() => performance.getEntriesByName('pels-settings-ui:boot:data-loaded').length > 0);
+  // The Current mode card sits above the list, so bring the drop target (the
+  // last row) on screen as well: the drag works in viewport coordinates.
+  await rows.nth(2).scrollIntoViewIfNeeded();
   const handle = rows.nth(1).locator('.drag-handle');
   await handle.scrollIntoViewIfNeeded();
   const handleBox = await handle.boundingBox();
