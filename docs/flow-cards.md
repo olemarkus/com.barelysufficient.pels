@@ -86,7 +86,7 @@ The device-aware available-power condition includes built-in hysteresis after re
 | Card | What it does |
 | --- | --- |
 | **Report power usage** | Feeds live meter data into PELS. Required unless the power source is Power meter. |
-| **Set capacity limit** | Changes the configured peak demand target dynamically. It does not turn on **Peak demand target**. |
+| **Set peak demand target** | Changes the configured peak demand target dynamically. It does not turn on **Peak demand target**. |
 | **Set operating mode** | Switches between stored modes such as Home or Night. |
 | **Prepare operating mode** | Heats eligible devices early and switches mode at the ready-by time. |
 | **Set daily budget** | Sets the daily budget from a Flow. Use `0` to disable daily budget. |

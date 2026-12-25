@@ -327,7 +327,7 @@ explicit home argument are out of scope): cards that act on a **device** work
 wherever that device lives, including inside a meter area; cards about modes,
 prices, and the daily budget are app-global settings and behave as before;
 cards that read or write a **capacity number** (`Is there enough available
-power?`, `Is there available power for device?`, `Set capacity limit`) work
+power?`, `Is there available power for device?`, `Set peak demand target`) work
 from the Main home. Two triggers are area-aware: `capacity_shortfall` ("Peak demand
 target breach imminent: manual action needed") and `capacity_shortfall_sustained`
 ("Peak demand target breach imminent for at least...: manual action needed") each carry a
