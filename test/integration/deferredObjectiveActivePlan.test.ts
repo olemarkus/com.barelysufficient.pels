@@ -4257,7 +4257,6 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     it.each([
       ['non-positive admission power', { hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5, plannedAdmissionPowerKw: 0 }] }],
-      ['an empty legacy allocation context', { allocationContextSignature: '' }],
       ['an inverted reservation segment', {
         reservationSegments: [{
           startMs: 3 * HOUR_MS,

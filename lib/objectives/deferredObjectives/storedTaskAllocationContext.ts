@@ -9,8 +9,6 @@ const isString = (value: unknown): value is string => typeof value === 'string';
 const isNullableString = (value: unknown): value is string | null => value === null || isString(value);
 const isNullableNumber = (value: unknown): value is number | null => value === null || isFiniteNumber(value);
 
-const isArray = (value: unknown): value is unknown[] => Array.isArray(value);
-
 function isList<T>(value: unknown, accept: (item: unknown) => item is T): value is T[] {
   return Array.isArray(value) && value.every(accept);
 }
@@ -54,74 +52,7 @@ function isTypedContext(value: unknown): value is TaskAllocationContext {
     || (value.kind === 'topology' && isList(value.higherClaims, isTopologyClaim));
 }
 
-function parseJson(value: unknown): unknown {
-  if (!isString(value)) return undefined;
-  try {
-    return JSON.parse(value) as unknown;
-  } catch {
-    return undefined;
-  }
-}
-
-function readLegacyCapacity(value: unknown): TaskCapacityContext | undefined {
-  const fields: unknown = parseJson(value);
-  if (!isArray(fields) || fields.length !== 9) return undefined;
-  const [capacityEnabled, limitKw, marginKw, periodMinutes, gridImportLimitKw,
-    startsAtMs, endsAtMs, monthlyLimitKw, tariffFingerprint]: unknown[] = fields;
-  const capacity = {
-    capacityEnabled, limitKw, marginKw, periodMinutes, gridImportLimitKw, tariffFingerprint,
-    monthlyChoice: startsAtMs === null && endsAtMs === null && monthlyLimitKw === null
-      ? null : { startsAtMs, endsAtMs, limitKw: monthlyLimitKw },
-  };
-  return isCapacity(capacity) ? capacity : undefined;
-}
-
-function readLegacyRosterEntry(value: unknown): TaskAllocationRosterEntry | undefined {
-  if (!isArray(value) || value.length < 3 || value.length > 5) return undefined;
-  const [deviceId, priority, objectiveSignature, fourth, fifth]: unknown[] = value;
-  const groupedGoalKeys = isList(fourth, isString) ? fourth : null;
-  if (value.length === 4 && groupedGoalKeys === null && !isFiniteNumber(fourth)) return undefined;
-  if (value.length === 5 && (groupedGoalKeys === null || !isFiniteNumber(fifth))) return undefined;
-  const entry = {
-    deviceId, priority, objectiveSignature, groupedGoalKeys,
-    usableEvBatteryKWh: (groupedGoalKeys === null ? fourth : fifth) ?? null,
-  };
-  return isRosterEntry(entry) ? entry : undefined;
-}
-
-function readLegacyPrefix(raw: unknown) {
-  const value = parseJson(raw);
-  if (!Array.isArray(value)) return undefined;
-  const rows: unknown[] = value.slice();
-  const first = rows[0];
-  const operating = isOperating(first) ? first : null;
-  const policyIndex = operating === null ? 0 : 1;
-  const policy = rows[policyIndex];
-  const hasPolicy = Array.isArray(policy) && policy.length === 2 && policy[0] === 'tariff_capacity';
-  const capacity = hasPolicy ? readLegacyCapacity(policy[1]) : null;
-  if (capacity === undefined) return undefined;
-  const roster = rows.slice(hasPolicy ? policyIndex + 1 : policyIndex).map(readLegacyRosterEntry);
-  return roster.every((entry) => entry !== undefined) ? { operating, capacity, roster } : undefined;
-}
-
-function readLegacyContext(value: unknown): TaskAllocationContext | undefined {
-  const envelope = parseJson(value);
-  if (!isArray(envelope) || envelope.length !== 2) return undefined;
-  const [key, claims]: unknown[] = envelope;
-  if (key === 'reviewed') {
-    const reviewed = parseJson(claims);
-    const prefix = Array.isArray(reviewed) && readLegacyPrefix(reviewed[0]);
-    return prefix ? { kind: 'reviewed', capacity: prefix.capacity } : undefined;
-  }
-  const prefix = readLegacyPrefix(key);
-  if (!prefix) return undefined;
-  if (isList(claims, isRevisionClaim)) return { ...prefix, kind: 'revision', higherClaims: claims };
-  if (isList(claims, isTopologyClaim)) return { ...prefix, kind: 'topology', higherClaims: claims };
-  return undefined;
-}
-
-/** Interpret old signatures and validate typed context only as plans reenter from storage. */
+/** Validate typed context only as plans reenter from storage; anything else carries no context. */
 export function readStoredTaskAllocationContext(raw: unknown): TaskAllocationContext | undefined {
-  if (isString(raw)) return readLegacyContext(raw);
   return isTypedContext(raw) ? raw : undefined;
 }

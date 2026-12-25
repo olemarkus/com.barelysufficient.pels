@@ -285,8 +285,6 @@ export type DeferredObjectiveActivePlanRevisionV1 = {
   estimatedDurationText?: string;
   /** The priority prefix and policy that authorized this allocation. */
   allocationContext?: TaskAllocationContext;
-  /** Read-only migration input for plans written before typed context. */
-  allocationContextSignature?: string;
   /** Identity still valid for lower tasks when this revision frees or takes only unused room. */
   lowerPriorityContext?: { revision: number; revisedAtMs: number };
   /** One-based rank used to allocate this revision. Older revisions omit it. */
@@ -527,9 +525,7 @@ export type SmartTaskAssessment = {
   carChargeLimit: { limitValue: number; targetValue: number; reached: boolean } | null;
 };
 
-type PublishedRevision = Omit<
-  DeferredObjectiveActivePlanRevisionV1, 'allocationContext' | 'allocationContextSignature'
->;
+type PublishedRevision = Omit<DeferredObjectiveActivePlanRevisionV1, 'allocationContext'>;
 
 type ResolvedDeferredObjectiveActivePlanBase = Omit<
   DeferredObjectiveActivePlanV1,

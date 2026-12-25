@@ -245,7 +245,6 @@ const isRevision = (value: unknown): value is DeferredObjectiveActivePlanRevisio
     && isOptionalProgressDirection(v.progressDirection)
     && hasValidRevisionSchedule(v)
     && isOptionalAllocationRank(v.allocationRank)
-    && isOptionalNonEmptyString(v.allocationContextSignature)
     && isOptionalLowerPriorityContext(v.lowerPriorityContext)
     && hasValidRevisionEnergyFields(v)
     && hasValidRevisionDurationFields(v);
@@ -407,11 +406,15 @@ const isChargingContinuity = (value: unknown): value is DeferredObjectiveChargin
     && isFiniteNumber(value.extraCost) && typeof value.priceUnit === 'string'
 );
 
-function normalizeRevision(stored: DeferredObjectiveActivePlanRevisionV1): DeferredObjectiveActivePlanRevisionV1 {
-  const { chargingContinuity, allocationContext: rawContext, allocationContextSignature, ...revision } = stored;
-  const allocationContext = readStoredTaskAllocationContext(
-    rawContext === undefined ? allocationContextSignature : rawContext,
-  );
+// Releases before 3.60.2 saved the allocation context as a string signature.
+// Such a revision loads without a context and waits for its replan.
+type StoredRevision = DeferredObjectiveActivePlanRevisionV1 & { allocationContextSignature?: unknown };
+
+function normalizeRevision(stored: StoredRevision): DeferredObjectiveActivePlanRevisionV1 {
+  const {
+    chargingContinuity, allocationContext: rawContext, allocationContextSignature: _signature, ...revision
+  } = stored;
+  const allocationContext = readStoredTaskAllocationContext(rawContext);
   return {
     ...revision,
     hours: normalizeChargingIntervals(revision.hours),

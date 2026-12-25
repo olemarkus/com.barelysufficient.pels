@@ -13,7 +13,7 @@ import type {
 } from '../../contracts/src/deferredObjectiveActivePlans';
 
 function publishRevision(revision: DeferredObjectiveActivePlanRevisionV1) {
-  const { allocationContext: _context, allocationContextSignature: _signature, ...published } = revision;
+  const { allocationContext: _context, ...published } = revision;
   return published;
 }
 
