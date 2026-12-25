@@ -1466,9 +1466,6 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     // The executor's drift check holds the observed RECORD, which is a separate
     // accessor from the base read — stubbing only the latter used to serve both.
     vi.mocked(rig.ctx.observer.getObservedRecord).mockImplementation(() => load);
-    // The executor's device read is the descriptor joined with that record
-    // (stage 5); the mock context's descriptor reads default to nothing.
-    rig.ctx.getDeviceDescriptors = vi.fn(() => deviceManager.getSnapshot());
     rig.ctx.homeMembership = {
       hasSubHomes: () => true,
       getHomeIdForDevice: () => 'h_a',

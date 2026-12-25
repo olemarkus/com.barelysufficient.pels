@@ -45,7 +45,6 @@ import { createCombinedPricesReader } from '../../lib/price/combinedPricesReader
 import { createPriceDataStore } from '../../lib/price/priceDataStore';
 import { createPriceCacheStore } from '../../lib/price/priceCacheStore';
 import type { PowerTrackerState } from '../../lib/power/tracker';
-import type { DailyBudgetUiRead } from '../../lib/dailyBudget/dailyBudgetTypes';
 import { createPlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
 import { SnapshotWarmupGate } from '../../lib/plan/snapshotWarmupGate';
 import type { PriceOptimizationSettings } from '../../lib/price/priceOptimizer';
@@ -438,14 +437,12 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       },
     ),
     getFlowDeviceDescriptors: vi.fn(async () => []),
-    getDeviceDescriptors: vi.fn(() => []),
     isCapacityControlEnabled: vi.fn(() => false),
     isTemperatureControlDisabled: vi.fn(() => false),
     getShedBehavior: vi.fn((): ReturnType<AppContext['getShedBehavior']> => ({ action: 'turn_off' })),
     getShedLimitTemperaturesC: vi.fn((): readonly number[] => []),
     computePhysicalPowerLimit: vi.fn(() => 0),
     evaluateHeadroomForDevice: vi.fn<() => HeadroomForDeviceDecision>(),
-    getDailyBudgetUiPayload: vi.fn((): DailyBudgetUiRead => ({ kind: 'unavailable' })),
     getLatestPlanSnapshotForUi: vi.fn((): SettingsUiPlanSnapshot | null => null),
     getPowerCalibrationSnapshot: vi.fn(() => createEmptyPowerCalibrationSnapshot()),
     syncLivePlanStateAfterTargetActuation: vi.fn(() => false),
