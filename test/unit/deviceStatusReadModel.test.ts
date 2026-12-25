@@ -761,6 +761,27 @@ describe('power readings on a held relay', () => {
       execution: { ...held.execution, physicalState: 'off', relayShedPowerEvidence } };
     expect(buildDeviceStatus(device, false, 0).reason?.text).toContain(expected);
   });
+
+  // A thermostat plug switched off by its relay that keeps heating on its own
+  // thermostat: its card says what the plug reports, not a wait for power.
+  it.each([
+    ['post_command', 'Reported 2.2 kW after switch-off'],
+    ['off_with_draw', 'Reports off, still drawing 2.2 kW'],
+  ] as const)('describes %s on a temperature card under an observed OFF', (relayShedPowerEvidence, expected) => {
+    const device: DeviceStatusInput = { ...held, currentState: 'off', plannedState: 'shed', currentDrawKw: 2.2,
+      temperature: { currentTemperature: 9.4, currentTarget: 10, plannedTarget: 10, thermalDirection: 'heating' },
+      execution: { ...held.execution, physicalState: 'off', relayShedPowerEvidence } };
+    expect(buildDeviceStatus(device, false, 0).reason?.text).toBe(expected);
+  });
+
+  it('keeps a temperature card\'s own line while its relay has no reading after switch-off', () => {
+    const device = (relayShedPowerEvidence?: 'awaiting_power'): DeviceStatusInput => ({
+      ...held, currentState: 'off', plannedState: 'shed', currentDrawKw: 0,
+      temperature: { currentTemperature: 9.4, currentTarget: 10, plannedTarget: 10, thermalDirection: 'heating' },
+      execution: { ...held.execution, physicalState: 'off', relayShedPowerEvidence } });
+    expect(buildDeviceStatus(device('awaiting_power'), false, 0).reason)
+      .toEqual(buildDeviceStatus(device(), false, 0).reason);
+  });
 });
 
 describe('charger app update warning', () => {
