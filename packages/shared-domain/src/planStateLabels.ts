@@ -141,10 +141,12 @@ export const PLAN_STATE_DEFERRED_OBJECTIVE_WAITING_FOR_PLAN_STATUS = 'Waiting fo
 export const PLAN_STATE_DEFERRED_OBJECTIVE_BATTERY_DISCHARGE_STATUS = 'Charging paused to protect the home battery';
 
 // Status line for a device whose smart task has reached its target: the task
-// holds it in every hour it did not book until the ready-by time (owner ruling
-// 2026-10-17), so it is not waiting for cheaper hours. Set by
-// `normalizeShedReasons` in `lib/plan/planReasons.ts` from the admission decisions.
-export const PLAN_STATE_DEFERRED_OBJECTIVE_SATISFIED_STATUS = 'Smart task done, held until its ready-by time';
+// holds it in every hour it did not book while it stays there (owner ruling
+// 2026-10-17), so it is not waiting for cheaper hours. It promises no hold until
+// the ready-by time: a temperature task has no resume margin, so a dip below its
+// target reopens it. Set by `normalizeShedReasons` in `lib/plan/planReasons.ts`
+// from the admission decisions.
+export const PLAN_STATE_DEFERRED_OBJECTIVE_SATISFIED_STATUS = 'Smart task reached its target';
 
 // Status line for a device standing down so a more important device's reserved
 // startup block stays intact. Not "Limited": nothing was switched off to build

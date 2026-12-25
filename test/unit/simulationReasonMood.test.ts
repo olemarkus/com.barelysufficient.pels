@@ -54,9 +54,8 @@ describe('toSimulationReasonLine — held/limited reasons read hypothetically in
       .toBe('Would wait for cheaper hours (simulation)');
   });
 
-  it('flips the done smart task’s hold, keeping the task done as fact', () => {
-    expect(toSimulationReasonLine('Smart task done, held until its ready-by time', true))
-      .toBe('Smart task done, would be held until its ready-by time (simulation)');
+  it('keeps a smart task that reached its target factual', () => {
+    expect(toSimulationReasonLine('Smart task reached its target', true)).toBe('Smart task reached its target');
   });
 
   it('leaves non-acted reasons factual in simulation (physical / resuming / normal)', () => {

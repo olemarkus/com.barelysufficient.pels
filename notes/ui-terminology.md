@@ -654,9 +654,11 @@ Holds where power is not the blocker keep naming their cause, because freeing
 power would not start them and a kW figure would be a lie. A smart task's hold
 keeps its line through a shed cooldown, a shortfall, a grid import hold and a spent
 capacity period too, since none of them releases a device its own task holds: `Waiting for cheaper
-hours` (smart task), `Smart task done, held until its ready-by time` (a smart task
-that reached its target holds its device in the hours it did not book until the
-ready-by time, owner ruling 2026-10-17; never `Waiting for cheaper hours`, which
+hours` (smart task), `Smart task reached its target` (a smart task
+that reached its target holds its device in the hours it did not book while it
+stays there, owner ruling 2026-10-17; the line promises no hold until the ready-by
+time, since a temperature task has no resume margin and a dip below its target
+reopens it; never `Waiting for cheaper hours`, which
 would say the task still needs energy; a percentage task keeps this line while a
 car that reached its target this plug session stays within the 3-point resume
 margin, by the rule the charge-target hold uses, `isChargeTargetReached`), `Waiting for solar surplus`, `Waiting for a smart task` (held off by `Only PELS starts this
