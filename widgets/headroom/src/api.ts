@@ -29,7 +29,10 @@ const toStatusRead = (app: unknown): PowerStatusBlobRead => {
 
 const toLatchEvidence = (app: unknown): PowerMeasurementEvidence => {
   if (app === null || typeof app !== 'object') return { state: 'none' };
-  const tracker = (app as { powerTracker?: unknown }).powerTracker;
+  // Main's tracker owner (`AppContext.mainTracker`); the app is untyped here.
+  const owner = (app as { mainTracker?: { getState?: () => unknown } }).mainTracker;
+  if (!owner || typeof owner.getState !== 'function') return { state: 'none' };
+  const tracker: unknown = owner.getState();
   if (tracker === null || tracker === undefined || typeof tracker !== 'object') {
     return { state: 'none' };
   }

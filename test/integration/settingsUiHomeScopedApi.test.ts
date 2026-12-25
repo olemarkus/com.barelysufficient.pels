@@ -26,6 +26,7 @@ import {
   getSettingsUiPowerPayload,
 } from '../../setup/settingsUiApi';
 import type { HomeRuntimeReadPort, HomeRuntimeReading } from '../../lib/home/homeRuntimeRead';
+import type { MainPowerTracker } from '../../lib/power/homeTrackerPersistence';
 import type { HomeMembershipPort } from '../../lib/home/membership';
 import { buildSettingsUiPlanMeta } from '../utils/planTestUtils';
 import { createPlanStatusRegistry, type PlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
@@ -109,7 +110,7 @@ type ScopedApiApp = {
   getUiPickerDevices: () => Record<string, unknown>[];
   getLatestPlanSnapshotForUi: () => Record<string, unknown> | null;
   getCapacityScalars: () => CapacityScalarSettings;
-  powerTracker: Record<string, unknown>;
+  mainTracker: Pick<MainPowerTracker, 'getState'>;
   homeRuntimeRead?: HomeRuntimeReadPort;
   homeMembership?: HomeMembershipPort;
   planStatuses: PlanStatusRegistry;
@@ -177,7 +178,7 @@ const installBoundary = (options: {
     getCapacityScalars: () => ({
       limitKw: 10, marginKw: 0.2, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, dryRun: false, followMonthPeak: false,
     }),
-    powerTracker: { lastPowerW: 5200, lastTimestamp: 4242, buckets: {} },
+    mainTracker: { getState: () => ({ lastPowerW: 5200, lastTimestamp: 4242, buckets: {} }) },
     // The battery control owner is built before any device can be listed; this
     // home has no battery, so it answers `not_battery` for every device.
     batteryControl: {

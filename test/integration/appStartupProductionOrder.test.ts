@@ -171,7 +171,7 @@ describe('app boot in production order (PELS_ASYNC_STARTUP=1)', () => {
     await drainPending();
 
     // The meter reading is in, and with it a request for the `initial` rebuild...
-    expect(app.powerTracker.lastPowerW).toBe(HOME_POWER_W);
+    expect(app.mainTracker.getState().lastPowerW).toBe(HOME_POWER_W);
     // ...which the warmup gate holds, because no device has been fetched yet.
     expect(app.planService.getLatestPlanSnapshot()).toBeNull();
     expect(timeline).toEqual([]);
@@ -220,7 +220,7 @@ describe('app boot in production order (PELS_ASYNC_STARTUP=1)', () => {
     // Other normal triggers must also wait for the first live reading.
     const outcome = await app.planService.rebuildPlanFromCache('settings');
     expect(outcome.gated).toBe(true);
-    expect(app.powerTracker.lastPowerW).toBe(100);
+    expect(app.mainTracker.getState().lastPowerW).toBe(100);
     expect(app.planService.getLatestPlanSnapshot()).toBeNull();
     expect(putSpy).not.toHaveBeenCalledWith(ONOFF_CAPABILITY_PATH, expect.anything());
 
@@ -228,7 +228,7 @@ describe('app boot in production order (PELS_ASYNC_STARTUP=1)', () => {
     await drainUntilCalledWith(putSpy, ONOFF_CAPABILITY_PATH, pelsCapabilityWrite(false));
     await drainPending();
 
-    expect(app.powerTracker.lastPowerW).toBe(HOME_POWER_W);
+    expect(app.mainTracker.getState().lastPowerW).toBe(HOME_POWER_W);
     expect(timeline.filter((event) => event.startsWith('plan_built:'))).toEqual(['plan_built:initial']);
   });
 

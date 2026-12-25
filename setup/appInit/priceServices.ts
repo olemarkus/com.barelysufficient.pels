@@ -26,7 +26,7 @@ export function createPriceCoordinator(
     priceDataStore: createPriceDataStore(createPriceCacheStore(ctx.getUserdataDatabase())),
     getTimeZone: () => ctx.getTimeZone(),
     usesHouseholdMeter: () => usesHouseholdMeter(ctx.homey.settings),
-    getPowerTracker: () => ctx.powerTracker,
+    getPowerTracker: () => ctx.mainTracker.getState(),
     isPowerHistoryRead,
     homeyWebApiGet: createHomeyWebApiGet(),
     readHubMarket: createHubMarketRead(),

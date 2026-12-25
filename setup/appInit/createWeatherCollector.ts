@@ -66,7 +66,7 @@ const WEATHER_BACKFILL_STARTUP_DELAY_MS = 2 * 60 * 1000 + 15 * 1000;
 export function createWeatherCollector(
   ctx: Pick<
     AppContext,
-    'homey' | 'powerTracker' | 'getNow' | 'getTimeZone' | 'capacity' | 'capacitySettingsStore'
+    'homey' | 'getNow' | 'getTimeZone' | 'capacity' | 'capacitySettingsStore'
     | 'deviceDiagnosticsService' | 'deferredObjectivePlanHistoryRecorder'
     | 'dailyBudgetService' | 'getUserdataDatabase' | 'deviceManager'
   >,
@@ -101,7 +101,7 @@ export function createWeatherCollector(
     // The tracker also records sub-hour gaps that merely cross an hour
     // boundary (routine in flow mode); only genuinely long outages should
     // taint a weather day as unreliable, per the WeatherDailyQuality contract.
-    getUnreliablePeriods: () => (ctx.powerTracker.unreliablePeriods ?? [])
+    getUnreliablePeriods: () => (ctx.capacity.tracker().unreliablePeriods ?? [])
       .filter((period) => period.end - period.start > LONG_GAP_THRESHOLD_MS),
     // The daily budget in force right now. The collector only stamps it onto a
     // day that just closed, so the value it reads still describes that day (the

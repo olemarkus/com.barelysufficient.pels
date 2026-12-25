@@ -164,7 +164,7 @@ export const emitDeferredObjectiveRosterUpdatedForApp = (
  * the current hour kept, handed to the app, which persists and republishes it.
  */
 export const resetPowerStatsForUi = (host: PelsHost): PowerTrackerState => {
-  const currentState = host.powerTracker;
+  const currentState = host.mainTracker.getState();
   const currentHourKey = getHourBucketKey();
   const preserveCurrentHour = (collection?: Record<string, number>): Record<string, number> => (
     collection && collection[currentHourKey] !== undefined
@@ -206,5 +206,5 @@ export const resetPowerStatsForUi = (host: PelsHost): PowerTrackerState => {
     capacityMonthlyPeak: undefined,
   };
   host.replacePowerTrackerForUi(nextState);
-  return host.powerTracker;
+  return host.mainTracker.getState();
 };

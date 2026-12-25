@@ -30,7 +30,7 @@ const createEnabledCollector = () => {
     homey: mockHomeyInstance as unknown as AppContext['homey'],
   });
   return createWeatherCollector(context, (dateKey) => (
-    resolveDailyKwh(context.powerTracker, dateKey, context.getTimeZone())
+    resolveDailyKwh(context.mainTracker.getState(), dateKey, context.getTimeZone())
   ));
 };
 

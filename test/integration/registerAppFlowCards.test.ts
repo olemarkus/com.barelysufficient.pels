@@ -76,8 +76,7 @@ describe('registerAppFlowCards', () => {
       log: vi.fn(),
       error: vi.fn(),
       timers: params.timers ?? new TimerRegistry(),
-      get powerTracker() { return params.powerTracker ?? {}; },
-      set powerTracker(_value) {},
+      mainTracker: { getState: () => params.powerTracker ?? {} },
     } as unknown as AppContext;
     const objectiveStore = createInMemoryUserObjectives();
     return Object.assign(context, { readUserObjectiveStore: () => objectiveStore });
@@ -113,7 +112,7 @@ describe('registerAppFlowCards', () => {
       log: vi.fn(),
       error: vi.fn(),
       timers: new TimerRegistry(),
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
     } as unknown as AppContext;
     const ctx = Object.assign(context, { readUserObjectiveStore: () => UNAVAILABLE_USER_OBJECTIVES });
 

@@ -17,7 +17,7 @@ export function createDailyBudgetService(ctx: AppContext): DailyBudgetService {
   const priceCoordinator = requirePriceCoordinator(ctx);
   return new DailyBudgetService({
     getTimeZone: () => ctx.getTimeZone(),
-    getPowerTracker: () => ctx.powerTracker,
+    getPowerTracker: () => ctx.mainTracker.getState(),
     getPriceOptimizationEnabled: () => priceCoordinator.getPriceOptimizationEnabled(),
     getCapacitySettings: (nowMs) => readScheduledPowerLimits(ctx, nowMs),
     combinedPricesReader: priceCoordinator.combinedPricesReader,

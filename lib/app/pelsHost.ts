@@ -11,6 +11,7 @@ import type { BatteryEfficiencyMeasurement } from '../../packages/contracts/src/
 import type { ControlContestReading } from '../ports/controlContest';
 import type { DeviceControlHelpers } from './deviceControlHelpers';
 import type { AppContext } from './appContext';
+import type { PowerTrackerState } from '../power/trackerTypes';
 import type { UserObjectiveRepository } from '../objectives/deferredObjectives/objectiveStore';
 import type { GridTariffOwner } from '../tariff/gridTariffOwner';
 import type { SupportReportService } from '../diagnostics/supportReportService';
@@ -69,7 +70,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'readContinuousBatteryPlan'
   | 'homeMembership'
   | 'homeRuntimeRead'
-  | 'powerTracker'
+  | 'mainTracker'
   | 'getTrackerStore'
   | 'getUserdataDatabase'
   | 'observer'
@@ -104,7 +105,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   refreshFlowConflictsForUi(): Promise<FlowConflictRefreshResult>;
   readChargingCurrentForUi(): Promise<ChargingCurrentRead[]>;
   saveChargingCurrentForUi(deviceId: string, body: unknown): Promise<void>;
-  replacePowerTrackerForUi(nextState: AppContext['powerTracker']): void;
+  replacePowerTrackerForUi(nextState: PowerTrackerState): void;
   hasLiveMainMeterForControl(): boolean;
   readHardCapConfiguration(): SettingsUiHardCapConfigurationRead;
   /** Main's capacity scalars, read from its owner (`AppContext.capacity`). */

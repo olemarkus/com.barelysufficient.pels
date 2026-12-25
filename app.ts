@@ -86,7 +86,6 @@ import {
   AppServiceWiring, createDeyeDischargeHold, createHomeRuntimeRegistryForApp,
   createLastControlledStoreForApp, buildHomeRuntimeReadPort,
 } from './setup/appServiceWiring';
-import type { PowerTrackerState } from './lib/power/trackerTypes';
 import {
   AppPowerTracker, createLearnedPowerPeakStoreForApp, createPowerCalibrationStoreForApp, createTrackerStoreForApp,
 } from './setup/appPowerTracker';
@@ -111,9 +110,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // that must not act on a stopping app reads it.
   protected readonly shutdown = new ShutdownLatch();
   public startupBootstrap?: StartupBootstrapConfig;
-  public get powerTracker(): PowerTrackerState { return this.mainTracker.getState(); }
-  public set powerTracker(value: PowerTrackerState) { this.mainTracker.adopt(value); }
-  public resetMainPowerTrackerFreshness(): void { this.mainTracker.resetFreshness(); }
   public capacityGuard!: CapacityGuard;
   public readonly planStatuses: PlanStatusRegistry = createPlanStatusRegistry();
   public readonly deferredObjectivePlanRevisionBus: DeferredObjectivePlanRevisionBus
@@ -327,7 +323,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     // own. These reads are ambient on the app context, which is why the factory
     // used to default to them; the pipeline is a per-home component either way,
     // so the home it serves says where its state lives.
-    getPowerTracker: () => this.powerTracker,
+    getPowerTracker: () => this.mainTracker.getState(),
     getHeldPowerLimits: this.capacity.heldLimits,
     getGridImportCeiling: () => this.capacity.scalars().gridImportCeiling,
     getCapacityGuard: () => this.capacityGuard,

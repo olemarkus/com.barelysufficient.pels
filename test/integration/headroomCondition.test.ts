@@ -27,7 +27,7 @@ describe('Headroom for device condition', () => {
     const app = createApp();
     await app.onInit();
     steerCapacityPace(app, 0.4); // kW
-    app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
+    app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 0 });
 
     const runCondition = mockHomeyInstance.flow._conditionCardListeners.has_headroom_for_device;
     expect(runCondition).toBeDefined();
@@ -51,7 +51,7 @@ describe('Headroom for device condition', () => {
     await app.onInit();
 
     steerCapacityPace(app, 0.4);
-    app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
+    app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 0 });
 
     const runCondition = mockHomeyInstance.flow._conditionCardListeners.has_headroom_for_device;
     expect(runCondition).toBeDefined();
@@ -76,7 +76,7 @@ describe('Headroom for device condition', () => {
     await app.onInit();
 
     steerCapacityPace(app, 0.4);
-    app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
+    app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 0 });
 
     const runCondition = mockHomeyInstance.flow._conditionCardListeners.has_headroom_for_device;
     expect(runCondition).toBeDefined();
@@ -104,7 +104,7 @@ describe('Headroom for device condition', () => {
     await app.onInit();
 
     steerCapacityPace(app, 1.35);
-    app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
+    app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 0 });
 
     const runCondition = mockHomeyInstance.flow._conditionCardListeners.has_headroom_for_device;
     const runSetExpected = mockHomeyInstance.flow._actionCardListeners.set_expected_power_usage;
@@ -163,7 +163,7 @@ describe('Headroom for device condition', () => {
     await app.onInit();
 
     steerCapacityPace(app, 2.28);
-    app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
+    app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 0 });
 
     const runCondition = mockHomeyInstance.flow._conditionCardListeners.has_headroom_for_device;
     const runSetExpected = mockHomeyInstance.flow._actionCardListeners.set_expected_power_usage;
@@ -207,7 +207,7 @@ describe('Headroom for device condition', () => {
 
     steerCapacityPace(app, 4.5);
     const setPowerKw = (kw: number) => {
-      app.powerTracker = { ...app.powerTracker, lastPowerW: kw * 1000 };
+      app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: kw * 1000 });
     };
     setPowerKw(4.28);
 
@@ -257,7 +257,7 @@ describe('Headroom for device condition', () => {
     await app.onInit();
 
     steerCapacityPace(app, 0.4);
-    app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
+    app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 0 });
 
     const runCondition = mockHomeyInstance.flow._conditionCardListeners.has_headroom_for_device;
     expect(runCondition).toBeDefined();

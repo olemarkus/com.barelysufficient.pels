@@ -28,6 +28,7 @@ import { reasonText } from '../utils/deviceReasonTestUtils';
 import { PLAN_REASON_CODES, type DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import { steerCapacityPace } from '../helpers/capacityPaceFixture';
 import type { HomeCapacity } from '../../lib/power/homeCapacity';
+import type { MainPowerTracker } from '../../lib/power/homeTrackerPersistence';
 
 type EaseeChargingState =
   | 'plugged_in_charging'
@@ -51,10 +52,7 @@ type InternalApp = {
   dailyBudgetService: {
     getSnapshot(): DailyBudgetUiPayload | null;
   };
-  powerTracker: {
-    lastTimestamp?: number;
-    lastPowerW?: number;
-  };
+  readonly mainTracker: MainPowerTracker;
   readonly capacity: Pick<HomeCapacity, 'scalars'>;
 };
 
@@ -267,7 +265,7 @@ describe('EV charger integration', { retry: 2 }, () => {
 
     setTestClock(currentTimeMs + 61_000);
     steerCapacityPace(app, 10.0);
-    app.powerTracker.lastPowerW = 400;
+    app.mainTracker.getState().lastPowerW = 400;
     // Deactivate the guard after restoring headroom so shedding hysteresis allows it.
     app.planEngine.state.sheddingActive = false;
     app.planEngine.state.restoreBackoff.lastRecoveryMs = currentTimeMs - 61_000;
@@ -530,22 +528,21 @@ describe('EV charger integration', { retry: 2 }, () => {
       evDeadlinePricesByRelativeHour: [1, 50, 50, 50],
     });
 
-    const appState = app as InternalApp & { powerTracker: { lastTimestamp?: number } };
-    steerCapacityPace(appState, 10.0);
-    appState.powerTracker.lastPowerW = 400;
-    appState.powerTracker.lastTimestamp = currentTimeMs - 10 * 60 * 1000;
+    steerCapacityPace(app, 10.0);
+    app.mainTracker.getState().lastPowerW = 400;
+    app.mainTracker.getState().lastTimestamp = currentTimeMs - 10 * 60 * 1000;
     // The stamp is past the silence timeout with no pass completed, so the
     // rebuild below is the escalation's one fail-closed pass — the outage
     // clock is the stamp alone, whether or not this process saw a sample.
-    await appState.planService.rebuildPlanFromCache('ev_deadline_stale_power_test');
+    await app.planService.rebuildPlanFromCache('ev_deadline_stale_power_test');
     await flushPromises();
 
     const plan = getLatestPlanSnapshotForTests() as { devices: PlanDeviceEntry[] };
     expectDeferredReleaseIntent(getPlanEntry(plan, charger.idValue), undefined);
     expect(charger.getCommandSequence()).toEqual([]);
 
-    appState.powerTracker.lastTimestamp = currentTimeMs;
-    await appState.planService.rebuildPlanFromCache('ev_deadline_power_fresh_test');
+    app.mainTracker.getState().lastTimestamp = currentTimeMs;
+    await app.planService.rebuildPlanFromCache('ev_deadline_power_fresh_test');
     await flushPromises();
 
     // A paused EV is a binary device that is OFF, so the stale-fail-closed cycle
@@ -817,13 +814,11 @@ async function rebuildPlan(
   app: InternalApp,
   options: { totalPowerKw: number; softLimitKw: number },
 ): Promise<{ devices: PlanDeviceEntry[] }> {
-  const appState = app as InternalApp & {
-    powerTracker: { lastTimestamp?: number; lastPowerW?: number };
-  };
-  steerCapacityPace(appState, options.softLimitKw);
-  appState.powerTracker.lastPowerW = options.totalPowerKw * 1000;
-  appState.powerTracker.lastTimestamp = currentTimeMs;
-  await appState.planService.rebuildPlanFromCache('ev_integration_test');
+  steerCapacityPace(app, options.softLimitKw);
+  const tracker = app.mainTracker.getState();
+  tracker.lastPowerW = options.totalPowerKw * 1000;
+  tracker.lastTimestamp = currentTimeMs;
+  await app.planService.rebuildPlanFromCache('ev_integration_test');
   await flushPromises();
   return getLatestPlanSnapshotForTests() as { devices: PlanDeviceEntry[] };
 }

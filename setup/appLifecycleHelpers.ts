@@ -134,7 +134,7 @@ export async function startAppServices(
     },
     ...appContext.startupBootstrap,
   };
-  await runStep('hydratePowerTracker', async () => appContext.hydratePowerTracker());
+  await runStep('hydratePowerTracker', async () => appContext.mainTracker.hydrate());
   await runStep('loadPriceOptimizationSettings', async () => priceCoordinator.loadPriceOptimizationSettings());
   scheduleBackgroundTask(
     'startup_update_overhead_token',
