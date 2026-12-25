@@ -1,4 +1,4 @@
-import type { AppContext } from '../../lib/app/appContext';
+import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
 import {
   createPlanHistoryStore,
   type PlanHistoryStore,
@@ -11,6 +11,6 @@ import {
  * and a wiring file naming every domain would be the cross-peer composition
  * the layer's rules forbid.
  */
-export const createPlanHistoryStoreForApp = (ctx: AppContext): PlanHistoryStore => (
-  createPlanHistoryStore(ctx.getUserdataDatabase())
+export const createPlanHistoryStoreForApp = (database: UserdataDatabase): PlanHistoryStore => (
+  createPlanHistoryStore(database)
 );

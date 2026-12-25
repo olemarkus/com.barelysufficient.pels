@@ -491,7 +491,8 @@ export class AppServiceWiring {
 
   initDeviceDiagnosticsService(): void {
     const { ctx } = this.deps;
-    ctx.deviceDiagnosticsService = createDeviceDiagnosticsService(ctx);
+    ctx.deviceDiagnosticsService = createDeviceDiagnosticsService(
+      ctx.getUserdataDatabase(), () => ctx.getTimeZone(), ctx.getStructuredLogger('diagnostics'));
   }
 
   private initSnapshotWarmupGate(): void {

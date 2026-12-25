@@ -1,11 +1,16 @@
 import { DeviceDiagnosticsService } from '../../lib/diagnostics/deviceDiagnosticsService';
 import { createDeviceDiagnosticsStateStoreForApp } from './deviceDiagnosticsStateStore';
-import type { AppContext } from '../../lib/app/appContext';
+import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
+import type { Logger as PinoLogger } from '../../lib/logging/logger';
 
-export const createDeviceDiagnosticsService = (ctx: AppContext): DeviceDiagnosticsService => (
+export const createDeviceDiagnosticsService = (
+  database: UserdataDatabase,
+  getTimeZone: () => string,
+  structuredLog: PinoLogger,
+): DeviceDiagnosticsService => (
   new DeviceDiagnosticsService({
-    diagnosticsStateStore: createDeviceDiagnosticsStateStoreForApp(ctx),
-    getTimeZone: () => ctx.getTimeZone(),
-    structuredLog: ctx.getStructuredLogger('diagnostics'),
+    diagnosticsStateStore: createDeviceDiagnosticsStateStoreForApp(database),
+    getTimeZone,
+    structuredLog,
   })
 );

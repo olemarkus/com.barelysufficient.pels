@@ -33,7 +33,7 @@ import { emitDeferredObjectiveActivePlansUpdatedForApp } from '../settingsUiAppR
 export function createDeferredObjectivePlanHistoryRecorder(
   ctx: SmartTaskAppContext,
 ): DeferredObjectivePlanHistoryRecorder {
-  const store = createPlanHistoryStoreForApp(ctx);
+  const store = createPlanHistoryStoreForApp(ctx.getUserdataDatabase());
   const delivery = requireDeferredObjectiveEnergyDelivery(ctx);
   return new DeferredObjectivePlanHistoryRecorder({
     ...createPlanHistoryPersistence(store, ctx.getStructuredLogger('deferred_objectives')),
