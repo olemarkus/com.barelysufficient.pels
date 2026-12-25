@@ -12,10 +12,14 @@
  */
 import type { HomeBatteryDevicesRead } from '../ports/homeBatteryDevices';
 import type { BatteryManagedRead } from '../ports/batteryControlOwner';
-import type { DeviceTransportPort } from './deviceTransport';
 import type { DeviceControlSettings } from './deviceControlSettings';
 
-type DeviceRoles = Pick<DeviceTransportPort, 'isBatteryDevice' | 'isSolarDevice' | 'readHomeBatteryDevices'>;
+/** The device layer's role answers, given by `DeviceTransport`. */
+type DeviceRoles = {
+  isBatteryDevice(id: string): boolean;
+  isSolarDevice(id: string): boolean;
+  readHomeBatteryDevices(): HomeBatteryDevicesRead;
+};
 /** The role sets the device layer detected: which ids are home batteries and solar devices. */
 export type DeviceRoleMembership = Pick<DeviceRoles, 'isBatteryDevice' | 'isSolarDevice'>;
 

@@ -66,8 +66,8 @@ import { NativeSteppedLoadCommandAdapters } from '../../lib/device/managerNative
 import {
   parseDevice,
   isDevicePowerCapable,
-  type DeviceTransportParseDeps,
 } from '../../lib/device/transport/managerParseDevice';
+import type { DeviceTransportParseDeps } from '../../lib/device/transport/managerParseTypes';
 import { DeviceMeasuredPowerResolver } from '../../lib/device/measuredPowerResolver';
 import { CONNECTED_200_STEPPED_LOAD_PROFILE } from '../../lib/device/nativeSteppedLoadWiring';
 import { fixtureDeviceReason } from '../utils/deviceReasonTestUtils';

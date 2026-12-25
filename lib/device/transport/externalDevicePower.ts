@@ -12,8 +12,9 @@ import { getHomeyEnergyEstimateWatts } from '../devicePowerEstimate';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
 import { resolveZoneId } from './managerHelpers';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
-import type { TransportSnapshotStore } from './transportSnapshotStore';
-import { availableBinarySwitches, hasAcceptedBinarySwitch, hasOrdinaryLoadSwitch } from './binarySwitchBinding';
+import {
+  availableBinarySwitches, hasAcceptedBinarySwitch, hasOrdinaryLoadSwitch, type BinarySwitchBindings,
+} from './binarySwitchBinding';
 
 type PowerSourceRead = { kind: 'device' }
   | {
@@ -23,6 +24,17 @@ type PowerSourceRead = { kind: 'device' }
   };
 
 export type PowerSourceHome = (deviceId: string, zoneId: string | null) => string | undefined;
+
+/**
+ * The device inventory the association reads: the last accepted raw devices,
+ * their snapshots and switch bindings, kept by `TransportSnapshotStore`.
+ */
+type PowerSourceInventory = {
+  readonly binarySwitches: BinarySwitchBindings;
+  readonly getLastAcceptedRawDevice: (deviceId: string) => HomeyDeviceLike | undefined;
+  getLastAcceptedRawDevicesById(): ReadonlyMap<string, HomeyDeviceLike>;
+  getSnapshotByDeviceId(deviceId: string): TransportDeviceSnapshot | undefined;
+};
 
 const supportsSocketPower = (device: HomeyDeviceLike): boolean => (
   device.class === 'socket' && !isHomeBatteryDevice(device) && !isSolarPanelDevice(device)
@@ -100,7 +112,7 @@ export class ExternalDevicePower {
     private readonly settings: Pick<
       DeviceControlSettings, 'devicePowerSources' | 'managedDevices' | 'isMainFusePhaseMeter'
     > & Partial<Pick<DeviceControlSettings, 'isMeteringSocketReserved' | 'lastResortDevices'>>,
-    private readonly inventory: TransportSnapshotStore,
+    private readonly inventory: PowerSourceInventory,
     private readonly resolveHome: PowerSourceHome,
   ) {}
 

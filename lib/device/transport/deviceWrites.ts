@@ -33,7 +33,7 @@ import type { ExternalTemperatureSensors } from './externalTemperatureSensors';
 import { recordLocalWriteObservation } from './managerObservation';
 import { isNativeSteppedLoadControlEnabled, type CapabilityWrite } from '../nativeSteppedLoadWiring';
 import { getDeviceAdapter } from '../deviceAdapterRegistry';
-import type { SteppedLoadFlowTriggerCard } from './transportTypes';
+import type { NativeWiringRead, SteppedLoadFlowTriggerCard } from './transportTypes';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { HomeyDeviceLike, Logger } from '../../utils/types';
 import type { ObservationProducers } from '../observationProducers';
@@ -48,7 +48,6 @@ import {
   requireDrivableSurface, requireHomeBatteryBinding, writeBatteryClaim, writeBatteryTarget,
 } from './homeBatteryCapabilityWrites';
 import type { TransportSnapshotStore } from './transportSnapshotStore';
-import type { NativeWiringRead } from './managerParseDevice';
 import type { TransportObservationState } from './transportObservationState';
 import type { OwnCapabilityWrite } from './ownCapabilityWrites';
 import type { InverterAppActions } from '../inverterAppActions';

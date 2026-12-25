@@ -1,22 +1,15 @@
 import { withExternalPowerCapability } from './externalDevicePower';
-import type { RetainedPowerReading } from '../retainedPowerStore';
-import type { DeviceControlSettings } from '../deviceControlSettings';
-import type { ChargingCurrentParseRead } from '../chargingCurrentControl';
-import type { ChargingPhaseTransport } from '../chargingPhaseTransport';
-import type { FlowBackedDeviceState } from '../flowBackedDeviceState';
-import type { DeviceManagement } from '../deviceRoleReads';
+import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
+import type { HomeyDeviceLike } from '../../utils/types';
 import type {
-  PendingSteppedLoad, TargetDeviceSnapshot,
-} from '../../../packages/contracts/src/types';
-import type { MeasuredPowerSource, MeteredPowerReading, TransportDeviceSnapshot } from '../transportDeviceSnapshot';
-import type { HomeyDeviceLike, Logger } from '../../utils/types';
-import type { ResolvedTransportPowerState } from './transportTypes';
-import { type DeviceCapabilityMap } from '../managerControl';
+    DeviceTransportParseDeps,
+    ParseDevicePurpose,
+    RetainedMeasurement,
+} from './managerParseTypes';
 import {
     hasPotentialHomeyEnergyEstimate,
     type LiveDevicePowerWatts,
 } from '../managerEnergy';
-import type { DeviceMeasuredPowerResolver } from '../measuredPowerResolver';
 import { resolveParseDeviceIdentity } from './managerParseIdentity';
 import { isHomeBatteryDevice } from '../managerEnergy';
 export { applyDeviceDriverOverride } from './managerParseIdentity';
@@ -28,99 +21,6 @@ import {
     assembleDeviceSnapshot,
     resolveDeviceCapabilityProfile,
 } from './managerParseDeviceFields';
-
-/**
- * The power reading a parse carries forward for a device that reports none this
- * read: the previous snapshot's (which keeps its delivery-interval record,
- * already booked this run) or, on the first read after a restart, the one the
- * retained-power store restored (which has none). Dated when the entry it came
- * from was.
- */
-export type RetainedMeasurement = {
-    measuredPowerKw: number;
-    observedAtMs?: number;
-    reading?: MeteredPowerReading;
-    source?: MeasuredPowerSource;
-};
-
-/**
- * The owner's per-device configuration a parse reads. `DeviceControlSettings`
- * is the one producer; specs stub the members they are about.
- */
-export type DeviceParseSettings = Pick<
-    DeviceControlSettings,
-    | 'isManaged'
-    | 'isControllable'
-    | 'deviceStartPolicies'
-    | 'isManagedFilterActive'
-    | 'isBudgetExempt'
-    | 'getDeviceDriverIdOverride'
-    | 'getDeviceControlProfile'
-    | 'getDeviceTargetPowerConfig'
-    | 'getDevicePowerControlMode'
-    | 'resolveDevicePowerControlMode'
-    | 'getEvCarAssociationCarIds'
-    | 'getEvCarAssumedCarId'
-    | 'getDeviceChargingPhaseSettings'
-    | 'getDevicePhaseConnection'
->;
-
-/**
- * Whether native wiring is on for a device, and any Flow conflict found for it.
- * Answered by `BuiltInControlFlowConflicts` (`lib/device/builtInControlFlowConflicts.ts`).
- */
-export type NativeWiringRead = {
-    /** The user's explicit choice, else the conflict-gated automatic decision. */
-    resolveNativeWiringEnabled(deviceId: string): boolean;
-    resolveGatedStepRoute(device: Pick<TargetDeviceSnapshot, 'id' | 'controlAdapter'>):
-      'native' | 'flow' | 'waiting' | undefined;
-    getFlowConflict(deviceId: string): TargetDeviceSnapshot['flowConflict'];
-    steppedLoadFlowSetup(deviceId: string): PendingSteppedLoad['reason'] | 'ready';
-};
-
-/**
- * The Flow-backed device state the transport reads and writes: the capability
- * values Flow cards reported, and the learned peaks it persists when a reading
- * moves one (`FlowBackedDeviceState`).
- */
-export type FlowBackedRead = Pick<
-    FlowBackedDeviceState,
-    'getFlowReportedCapabilitiesForDevice' | 'persistLearnedPeaks'
->;
-
-export type DeviceTransportParseDeps = {
-    logger: Logger;
-    settings: DeviceParseSettings;
-    nativeWiring: NativeWiringRead;
-    chargingCurrent: ChargingCurrentParseRead;
-    chargingPhases: Pick<ChargingPhaseTransport, 'profile'>;
-    flowBacked: FlowBackedRead;
-    management: DeviceManagement;
-    powerState: ResolvedTransportPowerState;
-    measuredPowerResolver: DeviceMeasuredPowerResolver;
-    externalPower?: ReturnType<import('./externalDevicePower').ExternalDevicePower['read']>;
-    getCapabilityObj: (device: HomeyDeviceLike) => DeviceCapabilityMap;
-    isPowerCapable: (
-        device: HomeyDeviceLike,
-        capsStatus: { hasPower: boolean },
-        measuredPower: { measuredPowerKw?: number },
-        retainedReading: RetainedMeasurement | undefined,
-    ) => boolean;
-    /** The reading the retained-power store restored for a device (`retainedPowerPersistence.ts`). */
-    getRestoredPowerReading: (deviceId: string) => RetainedPowerReading | undefined;
-};
-
-/**
- * The owners a parse asks about a device: its configuration, native wiring,
- * Flow reports, and whether it is managed and under Power-limit control. The transport holds
- * them for the reader that builds each parse's dependencies.
- */
-export type DeviceParseSources = Pick<
-    DeviceTransportParseDeps,
-    'settings' | 'nativeWiring' | 'flowBacked' | 'management' | 'chargingCurrent' | 'chargingPhases'
->;
-
-export type ParseDevicePurpose = 'runtime' | 'ui_picker';
 
 export function parseDevice(
     device: HomeyDeviceLike,

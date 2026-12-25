@@ -12,7 +12,7 @@ import type { TransportSnapshotStore } from './transportSnapshotStore';
 import { getSteppedLoadStep } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import { isEvPlugStateConnected } from '../../../packages/shared-domain/src/evPlugState';
 
-import type { DeviceParseSources } from './managerParseDevice';
+import type { DeviceParseSources } from './managerParseTypes';
 import type { TransportObservationState } from './transportObservationState';
 import { hasVehicleChargingGrant } from '../vehicleChargingAuthority';
 import { setRawCapabilityValue } from './managerHomeyApi';

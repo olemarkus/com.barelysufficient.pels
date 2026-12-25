@@ -12,9 +12,8 @@ import {
   applyDeviceDriverOverride,
   isDevicePowerCapable,
   parseDevice,
-  type DeviceParseSources,
-  type ParseDevicePurpose,
 } from './managerParseDevice';
+import type { DeviceParseSources, ParseDevicePurpose } from './managerParseTypes';
 import type { ResolvedTransportPowerState } from './transportTypes';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { TransportSnapshotStore } from './transportSnapshotStore';

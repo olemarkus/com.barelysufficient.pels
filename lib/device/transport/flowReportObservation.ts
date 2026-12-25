@@ -1,4 +1,4 @@
-import type { RealtimeIngestService } from './transportServices';
+import type { RealtimeIngest } from './realtimeIngest';
 import type { FlowReportedCapabilityEntry, FlowReportedCapabilityId } from './flowReportedCapabilities';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { mergeDeviceUpdateObservations, retainUnreadHomeyEnergyPower } from './observationMerge';
@@ -11,7 +11,7 @@ import { stateOfChargeLevelsDiffer } from './stateOfChargeLevel';
  * do not send the cached raw read through whole-device observation producers.
  */
 export function reprojectFlowReport(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     deviceId: string,
     capabilityId: FlowReportedCapabilityId,
     report: FlowReportedCapabilityEntry,
@@ -59,7 +59,7 @@ export function reprojectFlowReport(
 }
 
 function emitBinaryChange(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     capabilityId: FlowReportedCapabilityId,
     previous: TransportDeviceSnapshot | undefined,
     next: TransportDeviceSnapshot,

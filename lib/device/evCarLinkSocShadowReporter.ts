@@ -1,8 +1,15 @@
 /** Reports observed car battery changes against the charger serving that session. */
-import type { EvCarLinkProducerDeps } from './evCarLinkProducer';
+import type { EvCarLinkEvent } from './evCarLinkEvents';
+import type { AssociatedCarLevel } from './evCarLinkReadModel';
 import type { EvCarSelfStopWatcher } from './evCarLinkSelfStop';
 import { hasSessionPowerEvidence, type EvCarLinkChargerView } from './evCarLinkChargerView';
 import { isChargingElsewhere } from './evCarLink';
+
+/** Where the reporter sends what it finds: the producer's emitter and level callback (`EvCarLinkProducerDeps`). */
+type SocShadowSinks = {
+    emit: (payload: EvCarLinkEvent) => void;
+    onAssociatedCarStateOfCharge?: (reading: AssociatedCarLevel) => void;
+};
 
 /** A car's charge reading held until its charger link resolves. */
 export type PendingSocShadow = { socPct: number; socAtMs: number; configuredChargeLimitPct: number | null };
@@ -23,7 +30,7 @@ export class EvCarLinkSocShadowReporter {
     private readonly idleLows = new Map<string, IdleChargeLow>();
 
     constructor(
-        private readonly deps: EvCarLinkProducerDeps,
+        private readonly deps: SocShadowSinks,
         private readonly selfStop: EvCarSelfStopWatcher,
         private readonly carName: (carId: string) => string,
     ) {}

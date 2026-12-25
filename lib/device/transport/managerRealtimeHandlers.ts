@@ -8,11 +8,8 @@ import type { HomeyDeviceLike } from '../../utils/types';
 import type { ObservationCursor } from './transportObservationState';
 import type { RealtimeReconcileResult } from '../managerRuntime';
 import { isStateOfChargeCapabilityId } from './stateOfCharge';
-import type {
-  ObservedCapabilityChange,
-  ObservedControlStateChangedEvent,
-  ObservedStateChangedEvent,
-} from '../../ports/observedStateEvents';
+import type { ObservedCapabilityChange } from '../../ports/observedStateEvents';
+import type { RealtimeDeviceUpdateResult } from './transportTypes';
 
 export type DeviceUpdateProcessedDebugEvent = {
   event: 'device_update_processed';
@@ -32,40 +29,6 @@ export type DeviceUpdateProcessedDebugEvent = {
   previousMeasuredPowerKw: number | null;
   nextMeasuredPowerKw: number | null;
   measurePowerBecameSignificantlyPositive: boolean;
-};
-
-export type RealtimeDeviceUpdateResult = {
-  /**
-   * At least one control-relevant capability moved in this event.
-   *
-   * Read the name as scoped to this result rather than as a universal claim
-   * about the observation: the producer reports which capabilities moved, so a
-   * `measure_temperature` move does not qualify.
-   *
-   * What it is NOT is a plan verb. The producer knows which capabilities are
-   * control-relevant and whether it already dispatched; it does not know what
-   * the plan wants, whether the device disagrees with it, or what should happen
-   * next. Deciding that is the executor's
-   * (`lib/executor/executorConvergence.ts`) and the planner's, in that order.
-   *
-   * Formerly `shouldReconcilePlan` — a producer naming a plan operation, which
-   * is inversion #1 of the drift/reconcile layering problem. Do not reintroduce
-   * an imperative name here. The flag still carries two things — the
-   * observation fact and the dispatch-suppression bit — and they want
-   * splitting into separate fields.
-   */
-  observedControlStateChanged: boolean;
-  changes: ObservedCapabilityChange[];
-  observedCapabilityIds: string[];
-  /** Undefined for an untracked device; null when the update leaves no snapshot entry. */
-  currentSnapshot: TransportDeviceSnapshot | null | undefined;
-  /**
-   * The events this update observed, on one cursor taken before the snapshot
-   * commit; the caller dispatches them after it, so each projects the
-   * committed state.
-   */
-  observedState: ObservedStateChangedEvent | null;
-  controlStateChanged: ObservedControlStateChangedEvent | null;
 };
 
 /** A device update for a device the transport does not track: nothing observed, the snapshot untouched. */

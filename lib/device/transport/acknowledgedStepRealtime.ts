@@ -12,11 +12,11 @@ import { ACKNOWLEDGED_CURRENT_CAPABILITY_ID } from '../deviceAdapter';
 import { resolveAcknowledgedCurrentStepId } from '../acknowledgedStep';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import { dispatchRealtimeObservation } from './realtimeCapabilityShared';
-import type { RealtimeIngestService } from './transportServices';
+import type { RealtimeIngest } from './realtimeIngest';
 
 /** True when the event was an acknowledged current, consumed here whether or not it named a step. */
 export function handleAcknowledgedCurrentUpdate(
-    ingest: RealtimeIngestService,
+    ingest: RealtimeIngest,
     snapshot: TransportDeviceSnapshot,
     capabilityId: string,
     value: unknown,

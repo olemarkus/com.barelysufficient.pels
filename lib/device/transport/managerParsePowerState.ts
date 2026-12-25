@@ -6,7 +6,7 @@ import {
   hasHomeyEnergySettingsWithoutDraw, readHomeyEnergyDeviceWatts, type LiveDevicePowerWatts,
 } from '../managerEnergy';
 import type { resolveFlowCapabilityOverlay } from '../managerNativeEv';
-import type { DeviceTransportParseDeps } from './managerParseDevice';
+import type { DeviceTransportParseDeps } from './managerParseTypes';
 import type { ParsedDeviceIdentity } from './managerParseIdentity';
 
 export function resolveDevicePowerState(
