@@ -238,6 +238,26 @@ sent by the PELS app on each Homey, with no server in between.
   there and the hint says to add them there. A phone code opens in Safari, so
   on an iPhone the Home Screen app's Homeys come from its own add form. The
   settings page inside Homey never shows the card.
+- **Finding it.** The card sits on the launcher's list, which a start
+  normally skips. So the first time the card has something to act on, a start
+  without `open` stays on the list instead of opening the Homey used last:
+  `stopsForWebPushOffer` (`remote/webPushSync.ts`) is true for the Home Screen
+  hint, or for the switch off while that Homey's version read (the one the
+  start already makes) answered `webPush: true`. A card that only asks for a
+  PELS update, or notifications already on, is no reason to stop.
+  `offerShown` in `pels.webapp.push.v1` records that the card was on screen
+  with such an offer, on any visit to the list, so later starts open straight
+  away; it outlives turning notifications off, and a record without it reads
+  as not shown. `?open=` (a tapped notification, the settings page, a build
+  sending the owner back), `?reauth` and `?choose` behave as before. In an
+  open Homey, the Homey bar has a bell icon button named `Notifications`
+  beside `Your Homeys`, wherever the launcher shows the card
+  (`decideWebPushOffer`). It links to `../?choose#webapp-notifications-panel`;
+  the launcher scrolls the card into view and focuses the card itself
+  (`tabindex="-1"`) once it is unhidden. The heading would not keep focus: the
+  browser's own move to the fragment comes after the script and, while the
+  target was hidden, would focus the page. Published builds keep this link,
+  so the card's id stays.
 
 ## From the Homey settings page
 

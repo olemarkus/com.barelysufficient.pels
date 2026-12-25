@@ -40,25 +40,54 @@ const isLocalWebPush = (value: unknown): value is LocalWebPush => {
   return isWebPushInstallId(record.installId) && isWebPushEntry(record.entry);
 };
 
-export const loadLocalWebPush = (storage: Storage | null): LocalWebPush | null => {
+/**
+ * The whole record: this browser's subscription, when it has one, and whether
+ * the launcher has shown the Notifications card's offer here. The offer is
+ * shown while there is no subscription, so it is kept beside it, not in it.
+ */
+export type WebPushRecord = {
+  subscription: LocalWebPush | null;
+  offerShown: boolean;
+};
+
+export const loadWebPushRecord = (storage: Storage | null): WebPushRecord => {
   try {
     const raw = storage?.getItem(STORAGE_KEY);
     const parsed: unknown = raw ? JSON.parse(raw) : null;
-    return isLocalWebPush(parsed) ? parsed : null;
+    const offerShown = typeof parsed === 'object' && parsed !== null
+      && (parsed as { offerShown?: unknown }).offerShown === true;
+    if (!isLocalWebPush(parsed)) return { subscription: null, offerShown };
+    const { installId, entry, syncedHomeyIds } = parsed;
+    return { subscription: { installId, entry, syncedHomeyIds }, offerShown };
   } catch {
-    return null;
+    return { subscription: null, offerShown: false };
   }
 };
 
-export const saveLocalWebPush = (storage: Storage | null, value: LocalWebPush | null): boolean => {
+const saveWebPushRecord = (storage: Storage | null, record: WebPushRecord): boolean => {
   try {
     if (!storage) return false;
-    if (value === null) storage.removeItem(STORAGE_KEY);
-    else storage.setItem(STORAGE_KEY, JSON.stringify(value));
+    if (!record.subscription && !record.offerShown) storage.removeItem(STORAGE_KEY);
+    else storage.setItem(STORAGE_KEY, JSON.stringify({ ...record.subscription, offerShown: record.offerShown }));
     return true;
   } catch {
     return false;
   }
+};
+
+export const loadLocalWebPush = (storage: Storage | null): LocalWebPush | null => (
+  loadWebPushRecord(storage).subscription
+);
+
+/** Replaces the subscription, or forgets it with null; the offer stays recorded as it is. */
+export const saveLocalWebPush = (storage: Storage | null, value: LocalWebPush | null): boolean => (
+  saveWebPushRecord(storage, { ...loadWebPushRecord(storage), subscription: value })
+);
+
+/** Records that the launcher has shown the Notifications card's offer in this browser. */
+export const markOfferShown = (storage: Storage | null): void => {
+  const current = loadWebPushRecord(storage);
+  if (!current.offerShown) saveWebPushRecord(storage, { ...current, offerShown: true });
 };
 
 export const markSynced = (storage: Storage | null, homeyId: string, synced: boolean): void => {
@@ -176,6 +205,25 @@ export const decideWebPushOffer = (facts: BrowserFacts): WebPushOffer => {
   if (!facts.standalone && isAppleTouchDevice(facts.userAgent, facts.maxTouchPoints)) return 'add-to-home-screen';
   return 'none';
 };
+
+/**
+ * Whether the Notifications card offers this browser something to act on: the
+ * Home Screen hint, or the switch, off, while a Homey answered that its PELS
+ * sends. A card that only asks for a PELS update, or notifications already on,
+ * offers nothing.
+ */
+export const offersWebPush = (offer: WebPushOffer, record: WebPushRecord, homeySends: boolean): boolean => (
+  offer === 'add-to-home-screen' || (offer === 'notifications' && record.subscription === null && homeySends)
+);
+
+/**
+ * Whether the launcher, about to open a Homey, stays on its list instead, so
+ * the Notifications card is seen: once per browser, while the card offers
+ * something for the Homey it was about to open.
+ */
+export const stopsForWebPushOffer = (offer: WebPushOffer, record: WebPushRecord, homeySends: boolean): boolean => (
+  !record.offerShown && offersWebPush(offer, record, homeySends)
+);
 
 export const readBrowserFacts = (): BrowserFacts => ({
   hasServiceWorker: 'serviceWorker' in navigator,

@@ -23,6 +23,8 @@ import { connectRemoteRealtime } from './remoteRealtime.ts';
 import { createSettingsResync } from './remoteSettingsResync.ts';
 import { readHomeyVersion } from './launchDecision.ts';
 import { createBuildCheck } from './remoteBuildCheck.ts';
+import { NOTIFICATIONS_PANEL_ID } from './launcherNotifications.ts';
+import { decideWebPushOffer, readBrowserFacts } from './webPushSync.ts';
 import {
   adoptCloudHost,
   chooseAddress,
@@ -61,18 +63,48 @@ const rememberTabHomey = (homeyId: string) => {
   }
 };
 
-// The Homey this page shows, with a way back to the list of Homeys and a
-// line for while Homey's cloud holds calls back.
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const BELL_PATH = 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67'
+  + '-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z';
+
+// The launcher's Notifications card, where this browser's notifications are
+// turned on; offered only where the launcher shows that card.
+const notificationsLink = (): HTMLElement | null => {
+  if (decideWebPushOffer(readBrowserFacts()) === 'none') return null;
+  const link = document.createElement('md-icon-button');
+  link.className = 'webapp-homey-bar__notifications';
+  link.setAttribute('href', `${LAUNCHER}?choose#${NOTIFICATIONS_PANEL_ID}`);
+  link.setAttribute('aria-label', 'Notifications');
+  const icon = document.createElementNS(SVG_NS, 'svg');
+  icon.setAttribute('viewBox', '0 0 24 24');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.setAttribute('focusable', 'false');
+  const path = document.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', BELL_PATH);
+  path.setAttribute('fill', 'currentColor');
+  icon.append(path);
+  link.append(icon);
+  return link;
+};
+
+// The Homey this page shows, with a way back to the list of Homeys and to
+// the launcher's Notifications card, and a line for while Homey's cloud holds
+// calls back.
 const renderHomeyBar = (homey: StoredHomey) => {
   const bar = document.createElement('div');
   bar.className = 'webapp-homey-bar';
   const name = document.createElement('span');
   name.className = 'webapp-homey-bar__name';
   name.textContent = homey.name;
+  const actions = document.createElement('div');
+  actions.className = 'webapp-homey-bar__actions';
+  const notifications = notificationsLink();
+  if (notifications) actions.append(notifications);
   const switcher = document.createElement('md-text-button');
   switcher.setAttribute('href', `${LAUNCHER}?choose`);
   switcher.textContent = 'Your Homeys';
-  bar.append(name, switcher);
+  actions.append(switcher);
+  bar.append(name, actions);
   const busy = document.createElement('p');
   busy.className = 'webapp-homey-bar__busy';
   busy.textContent = 'Homey\'s cloud connection is busy. Trying again…';

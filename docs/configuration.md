@@ -540,7 +540,9 @@ The PELS web app at [pels.barelysufficient.org/app/](https://pels.barelysufficie
 
 ### Notifications from the web app {#web-app-notifications}
 
-Turn on **Peak demand target alerts** under **Notifications** in the web app, and that browser gets a notification from PELS the moment a home is on pace to exceed the peak demand target and PELS has nothing left it can turn down. It is the same moment the **Peak demand target breach imminent: manual action needed** trigger fires, once for each breach, and it needs no Flow. With meter areas, the notification names the part of the home. Tapping it opens the web app.
+Turn on **Peak demand target alerts** in the **Notifications** card of the web app, and that browser gets a notification from PELS the moment a home is on pace to exceed the peak demand target and PELS has nothing left it can turn down. It is the same moment the **Peak demand target breach imminent: manual action needed** trigger fires, once for each breach, and it needs no Flow. With meter areas, the notification names the part of the home. Tapping it opens the web app.
+
+The card sits below **Your Homeys** on the web app's start page. The first time the web app has notifications to offer, it stays on that page instead of opening your Homey. From an open Homey, tap the bell next to **Your Homeys** at the top to get to the card.
 
 Every Homey listed in that browser sends to it. A Homey added to the web app later, or one that was offline, starts sending the next time the web app reaches it. A Homey on an older PELS version is named in the card; update PELS on it to get its alerts.
 

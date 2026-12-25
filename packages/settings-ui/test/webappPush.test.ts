@@ -4,11 +4,15 @@ import {
   decideWebPushOffer,
   generateVapidKeys,
   loadLocalWebPush,
+  loadWebPushRecord,
+  markOfferShown,
   markSynced,
   putOnHomey,
   removeFromHomey,
   saveLocalWebPush,
+  stopsForWebPushOffer,
   type LocalWebPush,
+  type WebPushRecord,
 } from '../src/remote/webPushSync.ts';
 
 const SETTING = '/api/manager/apps/app/com.barelysufficient.pels/setting/web_push_subscriptions';
@@ -58,6 +62,31 @@ describe('decideWebPushOffer', () => {
   });
 });
 
+describe('stopsForWebPushOffer', () => {
+  const record = (overrides: Partial<WebPushRecord> = {}): WebPushRecord => ({
+    subscription: null, offerShown: false, ...overrides,
+  });
+
+  it('stops once for a switch that is off while the Homey sends', () => {
+    expect(stopsForWebPushOffer('notifications', record(), true)).toBe(true);
+    expect(stopsForWebPushOffer('notifications', record({ offerShown: true }), true)).toBe(false);
+  });
+
+  it('does not stop for a Homey whose PELS does not send, or with notifications already on', () => {
+    expect(stopsForWebPushOffer('notifications', record(), false)).toBe(false);
+    expect(stopsForWebPushOffer('notifications', record({ subscription: local() }), true)).toBe(false);
+  });
+
+  it('stops once for the Home Screen hint, whatever the Homey answered', () => {
+    expect(stopsForWebPushOffer('add-to-home-screen', record(), false)).toBe(true);
+    expect(stopsForWebPushOffer('add-to-home-screen', record({ offerShown: true }), false)).toBe(false);
+  });
+
+  it('never stops where the card is not shown', () => {
+    expect(stopsForWebPushOffer('none', record(), true)).toBe(false);
+  });
+});
+
 describe('the local record', () => {
   beforeEach(() => window.localStorage.clear());
 
@@ -74,6 +103,31 @@ describe('the local record', () => {
       ...local(), entry: entry('https://collector.example/push'),
     }));
     expect(loadLocalWebPush(window.localStorage)).toBeNull();
+  });
+
+  it('reads a record written before the offer was recorded as not shown', () => {
+    window.localStorage.setItem('pels.webapp.push.v1', JSON.stringify(local()));
+    expect(loadWebPushRecord(window.localStorage)).toEqual({ subscription: local(), offerShown: false });
+  });
+
+  it('keeps the offer recorded through turning notifications on and off', () => {
+    markOfferShown(window.localStorage);
+    expect(loadWebPushRecord(window.localStorage)).toEqual({ subscription: null, offerShown: true });
+    saveLocalWebPush(window.localStorage, local());
+    markSynced(window.localStorage, 'aaaaaaaaaaaaaaaaaaaaaaaa', true);
+    expect(loadWebPushRecord(window.localStorage)).toEqual({
+      subscription: { ...local(), syncedHomeyIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'] },
+      offerShown: true,
+    });
+    saveLocalWebPush(window.localStorage, null);
+    expect(loadWebPushRecord(window.localStorage)).toEqual({ subscription: null, offerShown: true });
+  });
+
+  it('keeps the offer recorded beside a subscription no Homey would send to', () => {
+    window.localStorage.setItem('pels.webapp.push.v1', JSON.stringify({
+      ...local(), entry: entry('https://collector.example/push'), offerShown: true,
+    }));
+    expect(loadWebPushRecord(window.localStorage)).toEqual({ subscription: null, offerShown: true });
   });
 });
 

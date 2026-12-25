@@ -94,6 +94,27 @@
   white-space: nowrap;
 }
 
+/* Only the name gives way on a narrow screen. */
+.webapp-homey-bar__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+/* The svg sits in the component's slot and does not inherit the host colour,
+   so the glyph colour goes through the icon button's own tokens. */
+.webapp-homey-bar__notifications {
+  width: var(--pels-touch-target-min);
+  height: var(--pels-touch-target-min);
+  --md-icon-button-icon-color: var(--pels-text-primary);
+  --md-icon-button-hover-icon-color: var(--pels-text-primary);
+  --md-icon-button-focus-icon-color: var(--pels-text-primary);
+  --md-icon-button-pressed-icon-color: var(--pels-text-primary);
+  --md-icon-button-state-layer-color: var(--pels-text-primary);
+  --md-icon-button-hover-state-layer-color: var(--pels-text-primary);
+  --md-icon-button-pressed-state-layer-color: var(--pels-text-primary);
+}
+
 .webapp-pair-codes {
   display: grid;
   gap: var(--spacing-3);
