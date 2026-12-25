@@ -3,9 +3,9 @@
 // what did each hour cost?" surface — every conditional (cheap-hour glow,
 // planned-but-skipped outline, kWh fallback) is flattened here so the view
 // layer never branches on the entry shape.
+import type { PlanHistoryFixture } from '../utils/planHistoryFixtures';
 import { resolveHistoryDetailHourlyStrip } from '../../packages/shared-domain/src/deferredPlanHistory';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryHourlyContribution,
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
 
@@ -14,21 +14,18 @@ const DEADLINE_MS = Date.UTC(2026, 4, 17, 8, 0, 0); // Sun 17 May 08:00 UTC
 const START_MS = DEADLINE_MS - 4 * HOUR_MS; // 4-hour run
 
 const buildEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): DeferredObjectivePlanHistoryEntry => ({
+  overrides: Partial<PlanHistoryFixture> = {},
+): PlanHistoryFixture => ({
   id: 'entry-1',
   deviceId: 'dev-1',
   deviceName: 'Tesla',
   objectiveKind: 'ev_soc',
-  targetTemperatureC: null,
-  targetPercent: 80,
+  targetValue: 80,
   deadlineAtMs: DEADLINE_MS,
   startedAtMs: START_MS,
   finalizedAtMs: DEADLINE_MS,
-  startProgressC: null,
-  startProgressPercent: 40,
-  finalProgressC: null,
-  finalProgressPercent: 80,
+  startProgressValue: 40,
+  finalProgressValue: 80,
   outcome: 'met',
   metAtMs: DEADLINE_MS - HOUR_MS,
   usedDeadlineReserve: false,

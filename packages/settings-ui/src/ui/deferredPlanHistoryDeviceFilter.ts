@@ -7,21 +7,20 @@
 // the question recovering-from-mistake personas almost always ask first
 // ("show me just the Connected 300").
 
-import type { DeferredObjectivePlanHistoryEntry } from '../../../contracts/src/deferredObjectivePlanHistory.ts';
+import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../../contracts/src/deferredObjectivePlanHistory.ts';
 
 // Unique-device summary used by the chip row. Entries are returned in the
 // order their device first appears in `entries`; callers MUST already pass
 // entries newest-first (matching `resolveDeadlinesHistoryEntries`) so the chip
 // order reflects "most recently active first", not insertion order from
-// persistence. `deviceName` falls back to `deviceId` when the recorder did not
-// capture a name, mirroring the row card's display-name fallback.
+// persistence.
 export type SmartTaskHistoryFilterDevice = {
   deviceId: string;
   deviceName: string;
 };
 
 export const resolveSmartTaskHistoryFilterDevices = (
-  entries: ReadonlyArray<Pick<DeferredObjectivePlanHistoryEntry, 'deviceId' | 'deviceName'>>,
+  entries: ReadonlyArray<Pick<ResolvedDeferredObjectivePlanHistoryEntry, 'deviceId' | 'deviceName'>>,
 ): SmartTaskHistoryFilterDevice[] => {
   const seen = new Set<string>();
   const devices: SmartTaskHistoryFilterDevice[] = [];
@@ -30,7 +29,7 @@ export const resolveSmartTaskHistoryFilterDevices = (
     seen.add(entry.deviceId);
     devices.push({
       deviceId: entry.deviceId,
-      deviceName: entry.deviceName ?? entry.deviceId,
+      deviceName: entry.deviceName,
     });
   }
   return devices;
@@ -41,7 +40,7 @@ export const resolveSmartTaskHistoryFilterDevices = (
 // the input unchanged so a stale persisted filter that points at a removed
 // device gracefully collapses to the "All" view rather than rendering an empty
 // archive that hides every run.
-export const filterPlanHistoryByDevice = <T extends Pick<DeferredObjectivePlanHistoryEntry, 'deviceId'>>(
+export const filterPlanHistoryByDevice = <T extends Pick<ResolvedDeferredObjectivePlanHistoryEntry, 'deviceId'>>(
   entries: ReadonlyArray<T>,
   deviceId: string | null,
 ): T[] => {

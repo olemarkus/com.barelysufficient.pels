@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry } from '../../../../test/utils/planHistoryFixtures.ts';
 import { captureOutputDir, expect, injectHomeyHostCss, test, type Page } from './fixtures/test';
 
 // Baseline whole-surface render of the Smart tasks tab. Not a CI assertion — a
@@ -95,8 +95,7 @@ const makeEntry = (params: {
   const progressSamples = revised
     ? Array.from({ length: 7 }, (_, hour) => ({
       atMs: startedAtMs + hour * HOUR,
-      valueC: Number((startC + ((finalC - startC) * hour) / 6).toFixed(1)),
-      valuePercent: null,
+      value: Number((startC + ((finalC - startC) * hour) / 6).toFixed(1)),
     }))
     : undefined;
   // Per-hour delivery against the FINAL plan's hours so the Phase 1B hourly
@@ -111,20 +110,17 @@ const makeEntry = (params: {
       { atMs: startedAtMs + 5 * HOUR, endsAtMs: (startedAtMs + 5 * HOUR) + 3_600_000, deliveredKWh: 1.1, priceValue: 60, tone: 'expensive' as const },
     ]
     : undefined;
-  return toResolvedLegacyPlanHistoryEntry({
+  return resolvedPlanHistoryEntry({
     id,
     deviceId,
     deviceName,
     objectiveKind: 'temperature',
-    targetTemperatureC: targetC,
-    targetPercent: null,
+    targetValue: targetC,
     deadlineAtMs,
     startedAtMs,
     finalizedAtMs,
-    startProgressC: startC,
-    startProgressPercent: null,
-    finalProgressC: finalC,
-    finalProgressPercent: null,
+    startProgressValue: startC,
+    finalProgressValue: finalC,
     outcome,
     metAtMs: outcome === 'met' ? deadlineAtMs - HOUR : null,
     usedDeadlineReserve: false,

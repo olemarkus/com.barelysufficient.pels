@@ -6,19 +6,17 @@
 // `feedback_ui_text_shared_with_logs.md`). The active-filter empty-state copy
 // was removed in PR-29: the self-heal makes the filtered list never empty, so
 // the branch and its string were dead.
+import type { PlanHistoryFixture } from '../../../test/utils/planHistoryFixtures.ts';
 import {
   filterPlanHistoryByDevice,
   resolveSmartTaskHistoryFilterDevices,
 } from '../src/ui/deferredPlanHistoryDeviceFilter.ts';
-import type {
-  DeferredObjectivePlanHistoryEntry,
-} from '../../contracts/src/deferredObjectivePlanHistory.ts';
 
-type EntryShape = Pick<DeferredObjectivePlanHistoryEntry, 'deviceId' | 'deviceName'>;
+type EntryShape = Pick<PlanHistoryFixture, 'deviceId' | 'deviceName'>;
 
-const buildEntry = (deviceId: string, deviceName: string | null = null): EntryShape => ({
+const buildEntry = (deviceId: string, deviceName: string = deviceId): EntryShape => ({
   deviceId,
-  deviceName: deviceName ?? deviceId,
+  deviceName,
 });
 
 describe('resolveSmartTaskHistoryFilterDevices', () => {
@@ -31,13 +29,6 @@ describe('resolveSmartTaskHistoryFilterDevices', () => {
     ]);
     expect(result.map((d) => d.deviceId)).toEqual(['dev_a', 'dev_b', 'dev_c']);
     expect(result.map((d) => d.deviceName)).toEqual(['Boiler', 'Connected 300', 'Tesla']);
-  });
-
-  it('falls back to deviceId when deviceName is null', () => {
-    const result = resolveSmartTaskHistoryFilterDevices([
-      { deviceId: 'dev_a', deviceName: null },
-    ]);
-    expect(result).toEqual([{ deviceId: 'dev_a', deviceName: 'dev_a' }]);
   });
 
   it('returns an empty list for an empty input', () => {

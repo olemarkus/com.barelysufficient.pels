@@ -14,13 +14,12 @@ import type {
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import { type ActivePlanFixture, resolveActivePlanFixtures } from '../helpers/activePlanFixtures';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
 import type {
   SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toResolvedLegacyPlanHistoryEntry } from '../utils/planHistoryFixtures';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../utils/planHistoryFixtures';
 import type { TargetDeviceSnapshot, TemperatureObservedProbe } from '../../packages/contracts/src/types';
 import type { SmartTaskHistoryHostApi } from '../../packages/contracts/src/widgetHostApi';
 
@@ -60,21 +59,18 @@ const device = (o: Partial<TargetDeviceSnapshot & TemperatureObservedProbe> = {}
 } as TargetDeviceSnapshot);
 
 const historyEntry = (
-  o: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  o: Partial<PlanHistoryFixture> = {},
+): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
   id: `e${Math.random()}`,
   deviceId: 'wh',
   deviceName: 'Water heater',
   objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: NOW - H,
   startedAtMs: NOW - 5 * H,
   finalizedAtMs: NOW - H,
-  startProgressC: 40,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
+  startProgressValue: 40,
+  finalProgressValue: 65,
   outcome: 'met',
   metAtMs: NOW - H,
   usedDeadlineReserve: false,
@@ -89,8 +85,8 @@ const historyEntry = (
   },
   finalPlan: null,
   progressSamples: [
-    { atMs: NOW - 5 * H, valueC: 40, valuePercent: null },
-    { atMs: NOW - 4 * H, valueC: 50, valuePercent: null },
+    { atMs: NOW - 5 * H, value: 40 },
+    { atMs: NOW - 4 * H, value: 50 },
   ],
   ...o,
 });
@@ -185,7 +181,7 @@ describe('smart_tasks widget API — mocked SDK/settings scenarios', () => {
             deviceId: 'wh2',
             outcome: 'missed',
             metAtMs: null,
-            finalProgressC: 48,
+            finalProgressValue: 48,
             finalizedAtMs: NOW - 2 * H,
             finalPlan: {
               hours: [{ startsAtMs: NOW - 5 * H, endsAtMs: (NOW - 5 * H) + 3_600_000, plannedKWh: 1 }],

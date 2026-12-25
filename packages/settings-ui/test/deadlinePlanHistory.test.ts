@@ -2,29 +2,25 @@ import { h, render, type ComponentChild } from 'preact';
 import { describe, expect, it } from 'vitest';
 import { PlanHistoryCard } from '../src/ui/views/DeadlinePlanHistory.tsx';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../contracts/src/deferredObjectivePlanHistory';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../../../test/utils/planHistoryFixtures.ts';
 
 const buildEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  overrides: Partial<PlanHistoryFixture> = {},
+): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
   id: 'entry-test-1',
   originalPlan: null,
   finalPlan: null,
   deviceId: 'dev_water_heater',
   deviceName: 'Connected 300',
   objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: Date.UTC(2026, 4, 6, 6, 0, 0),
   startedAtMs: Date.UTC(2026, 4, 6, 0, 0, 0),
   finalizedAtMs: Date.UTC(2026, 4, 6, 6, 0, 0),
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
+  startProgressValue: 50,
+  finalProgressValue: 65,
   outcome: 'met',
   metAtMs: Date.UTC(2026, 4, 6, 4, 42, 0),
   usedDeadlineReserve: false,
@@ -56,7 +52,7 @@ describe('PlanHistoryCard', () => {
   });
 
   it('renders a missed entry with a warn chip and no reached-at line', () => {
-    const entry = buildEntry({ outcome: 'missed', metAtMs: null, finalProgressC: 58 });
+    const entry = buildEntry({ outcome: 'missed', metAtMs: null, finalProgressValue: 58 });
     const mount = mountIntoBody(h(PlanHistoryCard, { entry: entry, timeZone: 'UTC' }));
     const chip = mount.querySelector('.plan-chip--warn');
     expect(chip?.textContent).toBe('Missed');
@@ -71,7 +67,7 @@ describe('PlanHistoryCard', () => {
   // helper's output reaches `.plan-history-card__reason` in the rendered list
   // card and stays hidden on Succeeded / Abandoned rows.
   it('renders the muted reason line on Missed list cards', () => {
-    const entry = buildEntry({ outcome: 'missed', metAtMs: null, finalProgressC: 58 });
+    const entry = buildEntry({ outcome: 'missed', metAtMs: null, finalProgressValue: 58 });
     const mount = mountIntoBody(h(PlanHistoryCard, { entry: entry, timeZone: 'UTC' }));
     const reason = mount.querySelector('.plan-history-card__reason');
     expect(reason?.textContent).toBe("Why: Delivery blockers were not recorded for this earlier task.");
@@ -90,7 +86,7 @@ describe('PlanHistoryCard', () => {
       ...buildEntry({
         outcome: 'missed',
         metAtMs: null,
-        finalProgressC: 58,
+        finalProgressValue: 58,
         finalPlan,
         originalPlan: finalPlan,
       }),
@@ -116,13 +112,13 @@ describe('PlanHistoryCard', () => {
     expect(mount.querySelector('.plan-history-card__reason')).toBeNull();
   });
 
-  it('renders a legacy-unknown backfill as abandoned with a reconstruction note', () => {
+  it('renders an abandoned backfill with a reconstruction note', () => {
     const entry = buildEntry({
-      outcome: 'unknown',
+      outcome: 'abandoned',
       discoveredFrom: 'backfill',
       observedIntervals: [],
-      startProgressC: null,
-      finalProgressC: null,
+      startProgressValue: null,
+      finalProgressValue: null,
       metAtMs: null,
     });
     const mount = mountIntoBody(h(PlanHistoryCard, { entry: entry, timeZone: 'UTC' }));
@@ -159,7 +155,7 @@ describe('PlanHistoryCard', () => {
       originalPlan: finalPlan,
       observedIntervals: [],
       outcome: 'missed',
-      finalProgressC: 50,
+      finalProgressValue: 50,
       metAtMs: null,
     });
     const mount = mountIntoBody(h(PlanHistoryCard, { entry: entry, timeZone: 'UTC' }));
@@ -202,9 +198,9 @@ describe('PlanHistoryCard', () => {
     const entry = buildEntry({
       outcome: 'abandoned',
       metAtMs: null,
-      startProgressC: 57.6,
-      finalProgressC: 26.0,
-      targetTemperatureC: 40,
+      startProgressValue: 57.6,
+      finalProgressValue: 26.0,
+      targetValue: 40,
     });
     const mount = mountIntoBody(h(PlanHistoryCard, { entry: entry, timeZone: 'UTC' }));
     const progress = mount.querySelector('.plan-history-card__progress');
@@ -223,9 +219,9 @@ describe('PlanHistoryCard', () => {
   it('renders the muted overshoot line on the past-list card when a Succeeded run overshoots > 5 °C', () => {
     const entry = buildEntry({
       outcome: 'met',
-      startProgressC: 29.3,
-      finalProgressC: 77.7,
-      targetTemperatureC: 65,
+      startProgressValue: 29.3,
+      finalProgressValue: 77.7,
+      targetValue: 65,
     });
     const mount = mountIntoBody(h(PlanHistoryCard, { entry: entry, timeZone: 'UTC' }));
     const overshoot = mount.querySelector('.plan-history-card__overshoot');

@@ -59,7 +59,7 @@ export class AppSmartTaskPayloads {
           temperatureAdjustmentsDisabled: undefined,
         });
         if (objectiveKind === null) continue;
-        // Resolve kind-split °C/% pairs to unit-agnostic numbers at this producer boundary.
+        // Enrich device identity once at this producer boundary.
         entriesByDeviceId[deviceId] = list
           .sort((a, b) => b.finalizedAtMs - a.finalizedAtMs)
           .map((entry) => toResolvedPlanHistoryEntry(entry, { name: device.name, objectiveKind }));

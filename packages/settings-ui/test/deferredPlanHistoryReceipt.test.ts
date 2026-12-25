@@ -19,11 +19,10 @@ import {
   RECEIPT_WEEK_THIS,
 } from '../../shared-domain/src/deferredPlanHistoryReceiptStrings.ts';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../contracts/src/deferredObjectivePlanHistory.ts';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../../../test/utils/planHistoryFixtures.ts';
 import { filterSevenDayWindowEntries } from '../src/ui/deferredPlanHistory7DayStrip.ts';
 import { resolveMissStreakBadges } from '../../shared-domain/src/deferredPlanHistory.ts';
 
@@ -45,21 +44,18 @@ const buildSnapshot = (
 });
 
 const buildEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  overrides: Partial<PlanHistoryFixture> = {},
+): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
   id: 'entry-1',
   deviceId: 'dev-1',
   deviceName: 'Connected 300',
   objectiveKind: 'ev_soc',
-  targetTemperatureC: null,
-  targetPercent: 80,
+  targetValue: 80,
   deadlineAtMs: DEADLINE_MS,
   startedAtMs: DEADLINE_MS - 8 * HOUR_MS,
   finalizedAtMs: DEADLINE_MS - HOUR_MS,
-  startProgressC: null,
-  startProgressPercent: 20,
-  finalProgressC: null,
-  finalProgressPercent: 80,
+  startProgressValue: 20,
+  finalProgressValue: 80,
   outcome: 'met',
   metAtMs: DEADLINE_MS - 18 * 60 * 1000, // 18 min before deadline
   usedDeadlineReserve: false,
@@ -75,8 +71,8 @@ describe('formatPlanHistoryReceiptTimeline (Succeeded)', () => {
     const rows = formatPlanHistoryReceiptTimeline(
       buildEntry({
         progressSamples: [
-          { atMs: DEADLINE_MS - 8 * HOUR_MS, valueC: null, valuePercent: 20 },
-          { atMs: DEADLINE_MS - 7 * HOUR_MS, valueC: null, valuePercent: 24 },
+          { atMs: DEADLINE_MS - 8 * HOUR_MS, value: 20 },
+          { atMs: DEADLINE_MS - 7 * HOUR_MS, value: 24 },
         ],
       }),
       'UTC',
@@ -105,11 +101,11 @@ describe('formatPlanHistoryReceiptTimeline (Succeeded)', () => {
   it('treats a 0.6 % SoC shift as motion and anchors on the sample before it', () => {
     const rows = formatPlanHistoryReceiptTimeline(
       buildEntry({
-        startProgressPercent: 20,
+        startProgressValue: 20,
         progressSamples: [
-          { atMs: DEADLINE_MS - 8 * HOUR_MS, valueC: null, valuePercent: 20 },
-          { atMs: DEADLINE_MS - 6 * HOUR_MS, valueC: null, valuePercent: 20 },
-          { atMs: DEADLINE_MS - 5 * HOUR_MS, valueC: null, valuePercent: 20.6 },
+          { atMs: DEADLINE_MS - 8 * HOUR_MS, value: 20 },
+          { atMs: DEADLINE_MS - 6 * HOUR_MS, value: 20 },
+          { atMs: DEADLINE_MS - 5 * HOUR_MS, value: 20.6 },
         ],
       }),
       'UTC',
@@ -124,10 +120,10 @@ describe('formatPlanHistoryReceiptTimeline (Succeeded)', () => {
     const rows = formatPlanHistoryReceiptTimeline(
       buildEntry({
         startedAtMs: DEADLINE_MS - 8 * HOUR_MS,
-        startProgressPercent: 20,
+        startProgressValue: 20,
         progressSamples: [
-          { atMs: DEADLINE_MS - 8 * HOUR_MS, valueC: null, valuePercent: 20 },
-          { atMs: DEADLINE_MS - 6 * HOUR_MS, valueC: null, valuePercent: 20.4 },
+          { atMs: DEADLINE_MS - 8 * HOUR_MS, value: 20 },
+          { atMs: DEADLINE_MS - 6 * HOUR_MS, value: 20.4 },
         ],
       }),
       'UTC',
@@ -168,7 +164,7 @@ describe('formatPlanHistoryShortfallChip (Missed)', () => {
   it('emits a blameless "Delivered X of Y · short ~Zm" string when both numbers exist', () => {
     const line = formatPlanHistoryShortfallChip(buildEntry({
       outcome: 'missed',
-      finalProgressPercent: 60,
+      finalProgressValue: 60,
       deliveredKWh: 17,
       initialEnergyExpectedKWh: 24,
       finalPlan: buildSnapshot({
@@ -194,7 +190,7 @@ describe('formatPlanHistoryShortfallChip (Missed)', () => {
     // need, energy wasn't the limiter: show the bare figure.
     const line = formatPlanHistoryShortfallChip(buildEntry({
       outcome: 'missed',
-      finalProgressPercent: 60,
+      finalProgressValue: 60,
       deliveredKWh: 14.2,
       initialEnergyExpectedKWh: 9.9,
       finalPlan: buildSnapshot({
@@ -214,7 +210,7 @@ describe('formatPlanHistoryShortfallChip (Missed)', () => {
   it('divides by the committed need, not the re-booked hour-start total', () => {
     const line = formatPlanHistoryShortfallChip(buildEntry({
       outcome: 'missed',
-      finalProgressPercent: 60,
+      finalProgressValue: 60,
       deliveredKWh: 4,
       initialEnergyExpectedKWh: 10,
       finalPlan: buildSnapshot({
@@ -234,7 +230,7 @@ describe('formatPlanHistoryShortfallChip (Missed)', () => {
     // No stand-in denominator: neither the scheduled hours nor the final plan.
     const line = formatPlanHistoryShortfallChip(buildEntry({
       outcome: 'missed',
-      finalProgressPercent: 60,
+      finalProgressValue: 60,
       deliveredKWh: 17,
       finalPlan: buildSnapshot({
         hours: [
@@ -256,7 +252,7 @@ describe('formatPlanHistoryShortfallChip (Missed)', () => {
     expect(formatPlanHistoryShortfallChip(buildEntry({
       outcome: 'missed',
       deliveredKWh: undefined,
-      finalProgressPercent: 80,
+      finalProgressValue: 80,
       finalPlan: null,
       originalPlan: null,
     }))).toBeNull();
@@ -267,12 +263,9 @@ describe('formatPlanHistoryShortfallChip (Missed)', () => {
       outcome: 'missed',
       objectiveKind: 'temperature',
       progressDirection: 'decreasing',
-      targetTemperatureC: 22,
-      targetPercent: null,
-      startProgressC: 30,
-      startProgressPercent: null,
-      finalProgressC: 26,
-      finalProgressPercent: null,
+      targetValue: 22,
+      startProgressValue: 30,
+      finalProgressValue: 26,
       deliveredKWh: 1,
     }));
     expect(line).toContain('short ≈\u00a04\u00a0h');
@@ -396,12 +389,9 @@ describe('formatPlanHistoryAbandonedDetails', () => {
       outcome: 'abandoned',
       objectiveKind: 'temperature',
       progressDirection: 'decreasing',
-      targetTemperatureC: 22,
-      targetPercent: null,
-      startProgressC: 30,
-      startProgressPercent: null,
-      finalProgressC: 26,
-      finalProgressPercent: null,
+      targetValue: 22,
+      startProgressValue: 30,
+      finalProgressValue: 26,
       finalPlan: buildSnapshot({ planStatus: 'on_track' }),
     }), 'UTC');
     expect(details?.lines).toContain('Last device state: cooling on schedule.');
@@ -917,8 +907,8 @@ describe('receipt strings are sourced from the shared strings module', () => {
     const rows = formatPlanHistoryReceiptTimeline(
       buildEntry({
         progressSamples: [
-          { atMs: DEADLINE_MS - 8 * HOUR_MS, valueC: null, valuePercent: 20 },
-          { atMs: DEADLINE_MS - 7 * HOUR_MS, valueC: null, valuePercent: 24 },
+          { atMs: DEADLINE_MS - 8 * HOUR_MS, value: 20 },
+          { atMs: DEADLINE_MS - 7 * HOUR_MS, value: 24 },
         ],
       }),
       'UTC',
@@ -933,7 +923,7 @@ describe('receipt strings are sourced from the shared strings module', () => {
   it('builds the Missed "Delivered X of Y" chip via the shared formatter', () => {
     const line = formatPlanHistoryShortfallChip(buildEntry({
       outcome: 'missed',
-      finalProgressPercent: 60,
+      finalProgressValue: 60,
       deliveredKWh: 17,
       initialEnergyExpectedKWh: 24,
       finalPlan: buildSnapshot({

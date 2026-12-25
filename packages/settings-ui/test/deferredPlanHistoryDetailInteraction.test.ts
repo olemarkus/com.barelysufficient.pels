@@ -18,11 +18,10 @@ import {
   resolveHistoryDetailHourlyStrip,
 } from '../../shared-domain/src/deferredPlanHistoryHourlyStrip.ts';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../contracts/src/deferredObjectivePlanHistory.ts';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../../../test/utils/planHistoryFixtures.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 // 2026-05-15: start 19:00 UTC, deadline 01:00 UTC next day (the mock's window).
@@ -45,21 +44,18 @@ const buildSnapshot = (
 });
 
 const buildEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  overrides: Partial<PlanHistoryFixture> = {},
+): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
   id: 'entry-1',
   deviceId: 'dev-1',
   deviceName: 'Connected 300',
   objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: DEADLINE_MS,
   startedAtMs: START_MS,
   finalizedAtMs: DEADLINE_MS,
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
+  startProgressValue: 50,
+  finalProgressValue: 65,
   outcome: 'met',
   metAtMs: DEADLINE_MS - HOUR_MS,
   usedDeadlineReserve: false,
@@ -68,9 +64,9 @@ const buildEntry = (
   originalPlan: buildSnapshot(),
   finalPlan: null,
   progressSamples: [
-    { atMs: START_MS, valueC: 50, valuePercent: null },
-    { atMs: START_MS + 2 * HOUR_MS, valueC: 56.1, valuePercent: null },
-    { atMs: DEADLINE_MS - HOUR_MS, valueC: 65, valuePercent: null },
+    { atMs: START_MS, value: 50 },
+    { atMs: START_MS + 2 * HOUR_MS, value: 56.1 },
+    { atMs: DEADLINE_MS - HOUR_MS, value: 65 },
   ],
   ...overrides,
 });
@@ -78,7 +74,7 @@ const buildEntry = (
 // A genuinely different final plan (later, heavier hours) so the chart-data
 // producer's replan detection fires and `plannedFinal` populates.
 const revisedEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
+  overrides: Partial<PlanHistoryFixture> = {},
 ): ResolvedDeferredObjectivePlanHistoryEntry => buildEntry({
   finalPlan: buildSnapshot({
     hours: [
@@ -188,8 +184,8 @@ describe('resolveHistoryTrajectoryReadout', () => {
     const entry = buildEntry({
       metAtMs,
       progressSamples: [
-        { atMs: START_MS, valueC: 50, valuePercent: null },
-        { atMs: metAtMs, valueC: 65, valuePercent: null },
+        { atMs: START_MS, value: 50 },
+        { atMs: metAtMs, value: 65 },
       ],
     });
     const readout = resolveHistoryTrajectoryReadout(resolveTrajectory(entry), null, 'UTC');
@@ -201,7 +197,7 @@ describe('resolveHistoryTrajectoryReadout', () => {
     // Sample-less entry with no final reading either: the chart payload
     // carries no measured series, so every readout row must suppress the
     // Measured segment instead of echoing the start value for each hour.
-    const entry = buildEntry({ progressSamples: undefined, finalProgressC: null });
+    const entry = buildEntry({ progressSamples: undefined, finalProgressValue: null });
     const chartData = resolveTrajectory(entry);
     expect(chartData.observed).toHaveLength(0);
     const readout = resolveHistoryTrajectoryReadout(chartData, null, 'UTC');
@@ -243,7 +239,7 @@ describe('resolveHistoryRunBands', () => {
 
 describe('resolveHistoryStripReadout', () => {
   const stripEntry = (
-    overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
+    overrides: Partial<PlanHistoryFixture> = {},
   ): ResolvedDeferredObjectivePlanHistoryEntry => revisedEntry({
     // Raw øre prices (the recorder's accumulation unit under the default
     // øre→kr scheme); display scaling happens in the readout producer.

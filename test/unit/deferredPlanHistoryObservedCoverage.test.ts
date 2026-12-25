@@ -2,11 +2,11 @@
 // flips the actionable "N=0 of M=5 scheduled periods" case from invisible (the old
 // time-based ≥99 %-of-window heuristic dropped to null) to visible. The string
 // feeds the past-tasks list card and the smart-task history-detail hero.
+import type { PlanHistoryFixture } from '../utils/planHistoryFixtures';
 import {
   formatPlanHistoryObservedCoverage,
 } from '../../packages/shared-domain/src/deferredPlanHistory';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
 
@@ -31,21 +31,18 @@ const buildSnapshot = (
 });
 
 const buildEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): DeferredObjectivePlanHistoryEntry => ({
+  overrides: Partial<PlanHistoryFixture> = {},
+): PlanHistoryFixture => ({
   id: 'entry-1',
   deviceId: 'dev-1',
   deviceName: 'Connected 300',
   objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: DEADLINE_MS,
   startedAtMs: STARTED_MS,
   finalizedAtMs: DEADLINE_MS,
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
+  startProgressValue: 50,
+  finalProgressValue: 65,
   outcome: 'met',
   metAtMs: DEADLINE_MS - 18 * 60 * 1000,
   usedDeadlineReserve: false,

@@ -1,6 +1,6 @@
 import type { DeferredObjectiveSettingsKind } from '../../contracts/src/deferredObjectiveSettings';
 import type {
-  DeferredObjectivePlanHistoryEntry,
+  DeferredObjectivePlanHistoryRecord,
   DeferredObjectivePlanHistoryRevisionLogEntry,
   DeferredObjectivePlanMetReason,
   DeferredObjectivePlanOutcome,
@@ -45,7 +45,7 @@ export const formatSmartTaskListDateTime = (
 };
 
 export const formatPlanHistoryDeadlineLine = (
-  entry: Pick<DeferredObjectivePlanHistoryEntry, 'deadlineAtMs'>,
+  entry: Pick<DeferredObjectivePlanHistoryRecord, 'deadlineAtMs'>,
   timeZone = 'UTC',
 ): string => formatSmartTaskListDateTime(entry.deadlineAtMs, timeZone);
 
@@ -139,7 +139,7 @@ export const formatPlanHistoryProgressLine = (
 // or the car's own charge limit, all named by `metReason`) was DONE then, not
 // "reached": the row beside it shows a final reading below the target.
 export const formatPlanHistoryReachedAtLine = (
-  entry: Pick<DeferredObjectivePlanHistoryEntry, 'metAtMs' | 'outcome' | 'metReason'>,
+  entry: Pick<DeferredObjectivePlanHistoryRecord, 'metAtMs' | 'outcome' | 'metReason'>,
   timeZone = 'UTC',
 ): string | null => {
   if (entry.outcome !== 'met' || entry.metAtMs === null) return null;
@@ -281,11 +281,11 @@ const MISS_STREAK_THRESHOLD = 0.5;
  * Lives in shared-domain so runtime log breadcrumbs and the UI share the same wording.
  */
 export const formatMissStreakAggregateLine = (
-  entries: ReadonlyArray<Pick<DeferredObjectivePlanHistoryEntry, 'outcome' | 'deviceId'>>,
+  entries: ReadonlyArray<Pick<DeferredObjectivePlanHistoryRecord, 'outcome' | 'deviceId'>>,
   deviceId: string,
 ): string | null => {
   if (entries.length < 2) return null;
-  const recent: Array<Pick<DeferredObjectivePlanHistoryEntry, 'outcome'>> = [];
+  const recent: Array<Pick<DeferredObjectivePlanHistoryRecord, 'outcome'>> = [];
   for (const entry of entries) {
     if (entry.deviceId !== deviceId || entry.outcome === 'recorded_before_upgrade') continue;
     recent.push(entry);
@@ -322,7 +322,7 @@ export type MissStreakBadge = { deviceId: string; deviceName: string; line: stri
 // mistake user's "pattern at a glance" signal without forcing them to
 // mentally aggregate the chip column.
 export const resolveMissStreakBadges = (
-  entries: ReadonlyArray<Pick<DeferredObjectivePlanHistoryEntry, 'outcome' | 'deviceId' | 'deviceName'>>,
+  entries: ReadonlyArray<Pick<ResolvedDeferredObjectivePlanHistoryEntry, 'outcome' | 'deviceId' | 'deviceName'>>,
 ): MissStreakBadge[] => {
   const seenDevices = new Set<string>();
   const badges: MissStreakBadge[] = [];
@@ -333,7 +333,7 @@ export const resolveMissStreakBadges = (
     if (line === null) continue;
     badges.push({
       deviceId: entry.deviceId,
-      deviceName: entry.deviceName ?? entry.deviceId,
+      deviceName: entry.deviceName,
       line,
     });
   }
@@ -376,7 +376,7 @@ export {
 // better than fabricating "0 kWh delivered" for entries with no record. The
 // approximation glyph matches the live hero so cost reads identically.
 export const formatPlanHistoryCostAndDelivered = (
-  entry: Pick<DeferredObjectivePlanHistoryEntry, 'deliveredKWh' | 'totalCost' | 'costDisplay'>,
+  entry: Pick<DeferredObjectivePlanHistoryRecord, 'deliveredKWh' | 'totalCost' | 'costDisplay'>,
   costSuffix: string,
 ): string | null => {
   const hasDelivery = typeof entry.deliveredKWh === 'number'
@@ -406,7 +406,7 @@ export const formatPlanHistoryCostAndDelivered = (
 // through to null when neither delivery nor a plan total is known.
 export const formatPlanHistoryAbandonedSecondary = (
   entry: Pick<
-    DeferredObjectivePlanHistoryEntry,
+    DeferredObjectivePlanHistoryRecord,
     'deliveredKWh' | 'finalPlan' | 'originalPlan'
   >,
 ): string | null => {
@@ -553,7 +553,7 @@ export const formatPlanHistoryRevisionEntry = (
  */
 export const formatPlanHistoryObservedCoverage = (
   entry: Pick<
-    DeferredObjectivePlanHistoryEntry,
+    DeferredObjectivePlanHistoryRecord,
     'observedIntervals' | 'discoveredFrom' | 'originalPlan' | 'finalPlan' | 'hourStartBookings'
   >,
 ): string | null => {

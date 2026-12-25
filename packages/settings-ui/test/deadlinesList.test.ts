@@ -17,7 +17,7 @@ import type {
   DeferredObjectiveSettingsEntry,
 } from '../../contracts/src/deferredObjectiveSettings.ts';
 import type { ObservedStateOfChargeProbe, TargetDeviceSnapshot, TemperatureObservedProbe } from '../../contracts/src/types.ts';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
 import { toResolvedActivePlan } from '../../shared-domain/src/deferredActivePlanResolvedView.ts';
 
 // The history surface renders from the payload `refreshDeadlinesHistory()`
@@ -637,19 +637,16 @@ describe('resolveDeadlinesListCards', () => {
 });
 
 describe('resolveDeadlinesHistoryEntries', () => {
-  const buildEntry = (deviceId: string, finalizedAtMs: number) => toResolvedLegacyPlanHistoryEntry({
+  const buildEntry = (deviceId: string, finalizedAtMs: number) => resolvedPlanHistoryEntry({
     deviceId,
     deviceName: deviceId,
     objectiveKind: 'temperature' as const,
-    targetTemperatureC: 21,
-    targetPercent: null,
+    targetValue: 21,
     deadlineAtMs: finalizedAtMs,
     startedAtMs: finalizedAtMs - HOUR_MS,
     finalizedAtMs,
-    startProgressC: 18,
-    startProgressPercent: null,
-    finalProgressC: 21,
-    finalProgressPercent: null,
+    startProgressValue: 18,
+    finalProgressValue: 21,
     outcome: 'met' as const,
     metAtMs: finalizedAtMs,
     usedDeadlineReserve: false,
@@ -759,20 +756,17 @@ const renderHistoryThroughRefresh = async (
 describe('history device-filter persistence', () => {
   let refreshDeadlinesHistory: () => Promise<void>;
 
-  const buildHistoryPayloadEntry = (deviceId: string, finalizedAtMs: number, deviceName: string) => toResolvedLegacyPlanHistoryEntry({
+  const buildHistoryPayloadEntry = (deviceId: string, finalizedAtMs: number, deviceName: string) => resolvedPlanHistoryEntry({
     id: `${deviceId}-${finalizedAtMs}`,
     deviceId,
     deviceName,
     objectiveKind: 'temperature' as const,
-    targetTemperatureC: 21,
-    targetPercent: null,
+    targetValue: 21,
     deadlineAtMs: finalizedAtMs,
     startedAtMs: finalizedAtMs - HOUR_MS,
     finalizedAtMs,
-    startProgressC: 18,
-    startProgressPercent: null,
-    finalProgressC: 21,
-    finalProgressPercent: null,
+    startProgressValue: 18,
+    finalProgressValue: 21,
     outcome: 'met' as const,
     metAtMs: finalizedAtMs,
     usedDeadlineReserve: false,
@@ -878,20 +872,17 @@ describe('history cost meta line (real state path)', () => {
   // `totalCost` is the RAW persisted total in the scheme's minor unit (øre for
   // the default kr/100 scheme), exactly as the runtime accumulates it from
   // combined-price totals.
-  const buildCostEntry = (totalCost: number, deliveredKWh: number) => toResolvedLegacyPlanHistoryEntry({
+  const buildCostEntry = (totalCost: number, deliveredKWh: number) => resolvedPlanHistoryEntry({
     id: `dev_cost-${totalCost}`,
     deviceId: 'dev_cost',
     deviceName: 'Connected 300',
     objectiveKind: 'temperature' as const,
-    targetTemperatureC: 65,
-    targetPercent: null,
+    targetValue: 65,
     deadlineAtMs: T0 + 6 * HOUR_MS,
     startedAtMs: T0,
     finalizedAtMs: T0 + 5 * HOUR_MS,
-    startProgressC: 50,
-    startProgressPercent: null,
-    finalProgressC: 65,
-    finalProgressPercent: null,
+    startProgressValue: 50,
+    finalProgressValue: 65,
     outcome: 'met' as const,
     metAtMs: T0 + 4 * HOUR_MS,
     usedDeadlineReserve: false,

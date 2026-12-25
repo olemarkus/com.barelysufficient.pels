@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../../contracts/src/deferredObjectivePlanHistory.ts';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
 
 // Stale-history-refresh race guard. PR1 made the independently-fetched history
 // callback re-render the active list (to thread the resolved `historyPresent`
@@ -50,20 +50,17 @@ const emptyBootstrap = {
 };
 const emptyDevices = { devices: [] };
 
-const historyEntry = () => toResolvedLegacyPlanHistoryEntry({
+const historyEntry = () => resolvedPlanHistoryEntry({
   id: 'entry-1',
   deviceId: 'dev_a',
   deviceName: 'Boiler',
   objectiveKind: 'temperature' as const,
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: T0 + HOUR_MS,
   startedAtMs: T0,
   finalizedAtMs: T0 + HOUR_MS,
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
+  startProgressValue: 50,
+  finalProgressValue: 65,
   outcome: 'met' as const,
   metAtMs: T0 + HOUR_MS,
   usedDeadlineReserve: false,

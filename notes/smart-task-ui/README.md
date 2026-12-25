@@ -95,9 +95,9 @@ already captured:
   postmortem sentence can be composed from these without a contract
   change. (`deliveredKWh` and `totalCost` have since shipped on the
   entry; see below.)
-- **Overshoot line on Succeeded** — `startProgressC`, `finalProgressC`,
-  `targetTemperatureC` already on the entry. `finalProgressC - target
-  > 5 °C` is a one-line resolver.
+- **Overshoot line on Succeeded** — `startProgressValue`,
+  `finalProgressValue` and `targetValue` already on the entry.
+  `finalProgressValue - targetValue > 5 °C` is a one-line resolver.
 - **Picked-N-of-M caption** — `priceValue` + `planned` flag per hour
   give "PELS picked the N cheapest hours of the next M (avg P kr/kWh
   vs Q baseline)" trivially.

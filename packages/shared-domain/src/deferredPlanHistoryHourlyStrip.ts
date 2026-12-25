@@ -1,6 +1,6 @@
 import { bookingStartMs } from './deferredPlanBookedHours';
 import type {
-  DeferredObjectivePlanHistoryEntry,
+  DeferredObjectivePlanHistoryRecord,
   DeferredObjectivePlanHistoryHourlyTone,
   DeferredObjectivePlanHistoryHourlyContribution,
 } from '../../contracts/src/deferredObjectivePlanHistory';
@@ -101,7 +101,7 @@ const collectRecordedCostSpans = (
 // period removed by a replan could still explain its missing delivery. Prefer
 // the final allocation where they overlap without counting either plan twice.
 const resolveStripBookings = (
-  entry: Pick<DeferredObjectivePlanHistoryEntry, 'hourStartBookings' | 'originalPlan' | 'finalPlan'>,
+  entry: Pick<DeferredObjectivePlanHistoryRecord, 'hourStartBookings' | 'originalPlan' | 'finalPlan'>,
 ): readonly ScheduledHistoryHour[] => {
   if (entry.hourStartBookings !== undefined) return pickScheduledHours(entry) ?? [];
   const original = (entry.originalPlan?.hours ?? []).filter((period) => period.plannedKWh > 0);
@@ -125,7 +125,7 @@ const resolveStripBookings = (
 };
 
 export const resolveHistoryDetailHourlyStrip = (
-  entry: Pick<DeferredObjectivePlanHistoryEntry,
+  entry: Pick<DeferredObjectivePlanHistoryRecord,
     'startedAtMs' | 'deadlineAtMs' | 'hourlyContributions' | 'hourStartBookings' | 'originalPlan' | 'finalPlan'>,
 ): DeferredPlanHistoryHourlyStripData => {
   const spans = collectRecordedCostSpans(entry.hourlyContributions ?? [], entry.startedAtMs, entry.deadlineAtMs);

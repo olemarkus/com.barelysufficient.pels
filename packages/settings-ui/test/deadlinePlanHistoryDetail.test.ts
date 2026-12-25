@@ -2,11 +2,10 @@ import { h, render } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { describe, expect, it, vi } from 'vitest';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../contracts/src/deferredObjectivePlanHistory';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../../../test/utils/planHistoryFixtures.ts';
 
 // Mock the ECharts registry to avoid mounting real ECharts in JSDOM. The
 // `useEchartsMount` stub mirrors the production hook's shape — it still runs
@@ -55,21 +54,18 @@ const buildRevision = (
 });
 
 const buildEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  overrides: Partial<PlanHistoryFixture> = {},
+): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
   id: 'entry-test-1',
   deviceId: 'dev_water_heater',
   deviceName: 'Connected 300',
   objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: DEADLINE_MS,
   startedAtMs: DEADLINE_MS - 6 * HOUR_MS,
   finalizedAtMs: DEADLINE_MS,
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
+  startProgressValue: 50,
+  finalProgressValue: 65,
   outcome: 'met',
   metAtMs: DEADLINE_MS - HOUR_MS,
   usedDeadlineReserve: false,
@@ -169,7 +165,7 @@ describe('DeadlinePlanHistoryDetail', () => {
     const revision = buildRevision({ planStatus: 'cannot_meet' });
     const root = await mount(buildEntry({
       outcome: 'missed',
-      finalProgressC: 38,
+      finalProgressValue: 38,
       originalPlan: revision,
       finalPlan: revision,
       progressSamples: undefined,
@@ -201,7 +197,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       // Made real progress toward the 65 °C target (start 50 → 55) so the run
       // doesn't classify as `no_delivery`, and no delivery was recorded so the
       // delivery split is inconclusive — leaving the cannot_meet fallback copy.
-      finalProgressC: 55,
+      finalProgressValue: 55,
       originalPlan: finalCannotMeet,
       finalPlan: finalCannotMeet,
     }));
@@ -227,9 +223,9 @@ describe('DeadlinePlanHistoryDetail', () => {
   it('retires the legacy progress paragraph on missed entries (shortfall chip carries the signal)', async () => {
     const root = await mount(buildEntry({
       outcome: 'missed',
-      startProgressC: 50,
-      finalProgressC: 38,
-      targetTemperatureC: 65,
+      startProgressValue: 50,
+      finalProgressValue: 38,
+      targetValue: 65,
     }));
     // No `__progress` paragraph (the legacy "Charged X → Y, target Z" line
     // is gone). The reachedAtLine fallback may render the same element
@@ -244,7 +240,7 @@ describe('DeadlinePlanHistoryDetail', () => {
   it('retires the legacy progress paragraph on succeeded entries (receipt timeline carries the signal)', async () => {
     const root = await mount(buildEntry({
       outcome: 'met',
-      finalProgressC: 65,
+      finalProgressValue: 65,
       metAtMs: DEADLINE_MS - 18 * 60 * 1000,
     }));
     expect(root.querySelector('.plan-history-detail__progress')).toBeNull();
@@ -263,9 +259,9 @@ describe('DeadlinePlanHistoryDetail', () => {
     it('renders the muted overshoot line when a Succeeded thermal run overshoots > 5 °C', async () => {
       const root = await mount(buildEntry({
         outcome: 'met',
-        startProgressC: 29.3,
-        finalProgressC: 77.7,
-        targetTemperatureC: 65,
+        startProgressValue: 29.3,
+        finalProgressValue: 77.7,
+        targetValue: 65,
         metAtMs: DEADLINE_MS - HOUR_MS,
       }));
       const overshoot = root.querySelector('.plan-history-detail__overshoot');
@@ -278,12 +274,9 @@ describe('DeadlinePlanHistoryDetail', () => {
       const root = await mount(buildEntry({
         outcome: 'met',
         objectiveKind: 'ev_soc',
-        targetTemperatureC: null,
-        targetPercent: 80,
-        startProgressC: null,
-        startProgressPercent: 30,
-        finalProgressC: null,
-        finalProgressPercent: 95,
+        targetValue: 80,
+        startProgressValue: 30,
+        finalProgressValue: 95,
         metAtMs: DEADLINE_MS - HOUR_MS,
       }));
       const overshoot = root.querySelector('.plan-history-detail__overshoot');
@@ -291,14 +284,14 @@ describe('DeadlinePlanHistoryDetail', () => {
     });
 
     it('keeps the overshoot line quiet on Missed entries even when readings exceed the target', async () => {
-      // A Missed outcome whose `finalProgressC` happens to exceed the target
+      // A Missed outcome whose `finalProgressValue` happens to exceed the target
       // is a malformed-data shape, not a real overshoot — surfacing it would
       // noise up the diagnosis surface. Producer returns null; the view never
       // sees the element.
       const root = await mount(buildEntry({
         outcome: 'missed',
-        finalProgressC: 80,
-        targetTemperatureC: 65,
+        finalProgressValue: 80,
+        targetValue: 65,
         metAtMs: null,
       }));
       expect(root.querySelector('.plan-history-detail__overshoot')).toBeNull();
@@ -314,7 +307,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const root = await mount(buildEntry({
         outcome: 'met',
         metAtMs: DEADLINE_MS - 4 * HOUR_MS - 3 * 60 * 1000,
-        finalProgressC: 65,
+        finalProgressValue: 65,
         originalPlan: buildRevision({ kwhPerUnitMean: 0.5 }),
         finalPlan: buildRevision({ kwhPerUnitMean: 0.5 }),
       }));
@@ -345,8 +338,8 @@ describe('DeadlinePlanHistoryDetail', () => {
       const root = await mount({
         ...buildEntry({
           outcome: 'missed',
-          finalProgressC: 38,
-          targetTemperatureC: 65,
+          finalProgressValue: 38,
+          targetValue: 65,
           originalPlan: revision,
           finalPlan: revision,
         }),
@@ -395,7 +388,7 @@ describe('DeadlinePlanHistoryDetail', () => {
     it('keeps recourse on the final device blocker despite a budget-shaped snapshot and earlier budget restriction', async () => {
       const revision = buildRevision({ planStatus: 'cannot_meet', floorShortfallCause: 'budget' as const });
       const root = await mount({
-        ...buildEntry({ outcome: 'missed', finalProgressC: 38, originalPlan: revision, finalPlan: revision }),
+        ...buildEntry({ outcome: 'missed', finalProgressValue: 38, originalPlan: revision, finalPlan: revision }),
         deliveryExplanation: {
           kind: 'recorded', primary: { kind: 'blocked', cause: 'device_not_accepting' },
           contributors: ['budget_limited'], intervals: [],
@@ -414,8 +407,8 @@ describe('DeadlinePlanHistoryDetail', () => {
       const root = await mount(buildEntry({
         outcome: 'missed',
         deviceId: 'dev_water_heater',
-        finalProgressC: 38,
-        targetTemperatureC: 65,
+        finalProgressValue: 38,
+        targetValue: 65,
         originalPlan: revision,
         finalPlan: revision,
       }));
@@ -435,12 +428,9 @@ describe('DeadlinePlanHistoryDetail', () => {
       const root = await mount(buildEntry({
         outcome: 'abandoned',
         objectiveKind: 'ev_soc',
-        targetTemperatureC: null,
-        targetPercent: 80,
-        startProgressC: null,
-        startProgressPercent: 30,
-        finalProgressC: null,
-        finalProgressPercent: 45,
+        targetValue: 80,
+        startProgressValue: 30,
+        finalProgressValue: 45,
         finalizedAtMs: DEADLINE_MS - 13 * HOUR_MS,
         deliveredKWh: 0.4,
         originalPlan: buildRevision(),
@@ -467,7 +457,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const root = await mount(buildEntry({
         outcome: 'met',
         metAtMs: DEADLINE_MS - 4 * HOUR_MS,
-        finalProgressC: 65,
+        finalProgressValue: 65,
         originalPlan: buildRevision({ kwhPerUnitMean: 0.5 }),
         finalPlan: buildRevision({ kwhPerUnitMean: 0.5 }),
       }));
@@ -485,7 +475,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const root = await mount(buildEntry({
         outcome: 'met',
         metAtMs: DEADLINE_MS - 4 * HOUR_MS,
-        finalProgressC: 65,
+        finalProgressValue: 65,
         originalPlan: buildRevision(),
         finalPlan: buildRevision(),
         progressSamples: undefined,
@@ -499,7 +489,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const root = await mount(buildEntry({
         outcome: 'met',
         metAtMs: DEADLINE_MS - 4 * HOUR_MS,
-        finalProgressC: 65,
+        finalProgressValue: 65,
         originalPlan: buildRevision(),
         finalPlan: buildRevision(),
         progressSamples: undefined,
@@ -526,14 +516,10 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(root.querySelector('.deadline-history-trajectory-chart')).toBeNull();
     });
 
-    it('Legacy unknown with a recorded plan normalizes to the quiet abandoned shape', async () => {
+    it('Abandoned with a recorded plan and no final progress keeps the quiet shape', async () => {
       const root = await mount(buildEntry({
-        outcome: 'unknown',
-        // Unknown outcomes have no final progress recorded — that's what
-        // produced the classification (see `classifyOutcome` in
-        // `lib/objectives/deferredObjectives/planHistory.ts`).
-        finalProgressC: null,
-        finalProgressPercent: null,
+        outcome: 'abandoned',
+        finalProgressValue: null,
         originalPlan: buildRevision(),
         finalPlan: buildRevision(),
       }));
@@ -547,11 +533,10 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(root.querySelector('.deadline-horizon-card')).toBeNull();
     });
 
-    it('Legacy unknown with no recorded plan normalizes to the quiet abandoned shape', async () => {
+    it('Abandoned with no recorded plan and no final progress keeps the quiet shape', async () => {
       const root = await mount(buildEntry({
-        outcome: 'unknown',
-        finalProgressC: null,
-        finalProgressPercent: null,
+        outcome: 'abandoned',
+        finalProgressValue: null,
         originalPlan: null,
         finalPlan: null,
       }));
@@ -577,9 +562,9 @@ describe('DeadlinePlanHistoryDetail', () => {
       ...overrides,
     });
     const trajectorySamples = [
-      { atMs: DEADLINE_MS - 3 * HOUR_MS, valueC: 50, valuePercent: null },
-      { atMs: DEADLINE_MS - 2 * HOUR_MS, valueC: 54, valuePercent: null },
-      { atMs: DEADLINE_MS - HOUR_MS, valueC: 58, valuePercent: null },
+      { atMs: DEADLINE_MS - 3 * HOUR_MS, value: 50 },
+      { atMs: DEADLINE_MS - 2 * HOUR_MS, value: 54 },
+      { atMs: DEADLINE_MS - HOUR_MS, value: 58 },
     ];
     const buildOptionParams = async (
       entry: ResolvedDeferredObjectivePlanHistoryEntry,
@@ -605,7 +590,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const revision = trajectoryRevision();
       const root = await mount(buildEntry({
         outcome: 'missed', // missed → chart expanded by default
-        finalProgressC: 38,
+        finalProgressValue: 38,
         originalPlan: revision,
         finalPlan: revision,
         progressSamples: trajectorySamples,
@@ -626,16 +611,16 @@ describe('DeadlinePlanHistoryDetail', () => {
       });
       const root = await mount(buildEntry({
         outcome: 'missed',
-        targetTemperatureC: 40,
-        startProgressC: 65,
-        finalProgressC: 45,
+        targetValue: 40,
+        startProgressValue: 65,
+        finalProgressValue: 45,
         progressDirection: 'decreasing',
         originalPlan: revision,
         finalPlan: revision,
         progressSamples: [
-          { atMs: DEADLINE_MS - 3 * HOUR_MS, valueC: 65, valuePercent: null },
-          { atMs: DEADLINE_MS - 2 * HOUR_MS, valueC: 55, valuePercent: null },
-          { atMs: DEADLINE_MS - HOUR_MS, valueC: 45, valuePercent: null },
+          { atMs: DEADLINE_MS - 3 * HOUR_MS, value: 65 },
+          { atMs: DEADLINE_MS - 2 * HOUR_MS, value: 55 },
+          { atMs: DEADLINE_MS - HOUR_MS, value: 45 },
         ],
       }));
       expect(root.textContent).toContain('Did it cool down as planned?');
@@ -646,8 +631,8 @@ describe('DeadlinePlanHistoryDetail', () => {
       const revision = trajectoryRevision();
       const root = await mount(buildEntry({
         outcome: 'missed',
-        finalProgressC: 38,
-        targetTemperatureC: 65,
+        finalProgressValue: 38,
+        targetValue: 65,
         originalPlan: revision,
         finalPlan: revision,
         progressSamples: trajectorySamples,
@@ -663,7 +648,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const revision = trajectoryRevision();
       const root = await mount(buildEntry({
         outcome: 'missed',
-        finalProgressC: 38,
+        finalProgressValue: 38,
         originalPlan: revision,
         finalPlan: revision,
         progressSamples: trajectorySamples,
@@ -686,15 +671,15 @@ describe('DeadlinePlanHistoryDetail', () => {
       const entry = buildEntry({
         outcome: 'met',
         metAtMs: DEADLINE_MS - HOUR_MS,
-        startProgressC: 50,
-        finalProgressC: 65,
-        targetTemperatureC: 65,
+        startProgressValue: 50,
+        finalProgressValue: 65,
+        targetValue: 65,
         startedAtMs: DEADLINE_MS - 2 * HOUR_MS,
         originalPlan: revision,
         finalPlan: revision,
         progressSamples: [
-          { atMs: DEADLINE_MS - 2 * HOUR_MS, valueC: 50, valuePercent: null },
-          { atMs: DEADLINE_MS - HOUR_MS, valueC: 60, valuePercent: null },
+          { atMs: DEADLINE_MS - 2 * HOUR_MS, value: 50 },
+          { atMs: DEADLINE_MS - HOUR_MS, value: 60 },
         ],
       });
       const option = buildHistoryDetailTrajectoryOption(await buildOptionParams(entry)) as {
@@ -741,8 +726,8 @@ describe('DeadlinePlanHistoryDetail', () => {
           { atMs: DEADLINE_MS - 3 * HOUR_MS, reasonId: 'prices_revised', hoursAdded: 1, hoursRemoved: 1 },
         ],
         progressSamples: [
-          { atMs: DEADLINE_MS - 4 * HOUR_MS, valueC: 50, valuePercent: null },
-          { atMs: DEADLINE_MS - HOUR_MS, valueC: 65, valuePercent: null },
+          { atMs: DEADLINE_MS - 4 * HOUR_MS, value: 50 },
+          { atMs: DEADLINE_MS - HOUR_MS, value: 65 },
         ],
       });
       const collapsed = buildHistoryDetailTrajectoryOption(await buildOptionParams(entry)) as {
@@ -771,8 +756,8 @@ describe('DeadlinePlanHistoryDetail', () => {
         originalPlan: revision,
         finalPlan: revision,
         progressSamples: [
-          { atMs: DEADLINE_MS - 2 * HOUR_MS, valueC: 50, valuePercent: null },
-          { atMs: DEADLINE_MS - HOUR_MS, valueC: 65, valuePercent: null },
+          { atMs: DEADLINE_MS - 2 * HOUR_MS, value: 50 },
+          { atMs: DEADLINE_MS - HOUR_MS, value: 65 },
         ],
       });
       const option = buildHistoryDetailTrajectoryOption(await buildOptionParams(entry)) as {
@@ -798,12 +783,12 @@ describe('DeadlinePlanHistoryDetail', () => {
       const entry = buildEntry({
         outcome: 'met',
         metAtMs: DEADLINE_MS - HOUR_MS,
-        targetTemperatureC: 65,
+        targetValue: 65,
         originalPlan: revision,
         finalPlan: revision,
         progressSamples: [
-          { atMs: DEADLINE_MS - 2 * HOUR_MS, valueC: 50, valuePercent: null },
-          { atMs: DEADLINE_MS - HOUR_MS, valueC: 65, valuePercent: null },
+          { atMs: DEADLINE_MS - 2 * HOUR_MS, value: 50 },
+          { atMs: DEADLINE_MS - HOUR_MS, value: 65 },
         ],
       });
       const option = buildHistoryDetailTrajectoryOption(await buildOptionParams(entry)) as {
@@ -830,18 +815,15 @@ describe('DeadlinePlanHistoryDetail', () => {
         await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
       const entry = buildEntry({
         objectiveKind: 'ev_soc',
-        targetTemperatureC: null,
-        targetPercent: 80,
-        startProgressC: null,
-        startProgressPercent: 30,
-        finalProgressC: null,
-        finalProgressPercent: 80,
+        targetValue: 80,
+        startProgressValue: 30,
+        finalProgressValue: 80,
         outcome: 'met',
         originalPlan: trajectoryRevision(),
         finalPlan: trajectoryRevision(),
         progressSamples: [
-          { atMs: DEADLINE_MS - 2 * HOUR_MS, valueC: null, valuePercent: 30 },
-          { atMs: DEADLINE_MS - HOUR_MS, valueC: null, valuePercent: 80 },
+          { atMs: DEADLINE_MS - 2 * HOUR_MS, value: 30 },
+          { atMs: DEADLINE_MS - HOUR_MS, value: 80 },
         ],
       });
       const params = await buildOptionParams(entry);
@@ -863,7 +845,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       });
       const revisedRoot = await mount(buildEntry({
         outcome: 'missed',
-        finalProgressC: 58,
+        finalProgressValue: 58,
         originalPlan: original,
         finalPlan: revised,
         progressSamples: trajectorySamples,
@@ -874,7 +856,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(toggleRow!.querySelector('md-switch')).not.toBeNull();
       const unrevisedRoot = await mount(buildEntry({
         outcome: 'missed',
-        finalProgressC: 58,
+        finalProgressValue: 58,
         originalPlan: original,
         finalPlan: original,
         progressSamples: trajectorySamples,
@@ -885,7 +867,7 @@ describe('DeadlinePlanHistoryDetail', () => {
   });
 
   describe('per-period bar strip (Phase 1B pinned readout)', () => {
-    const stripEntry = (overrides: Partial<DeferredObjectivePlanHistoryEntry> = {}) => {
+    const stripEntry = (overrides: Partial<PlanHistoryFixture> = {}) => {
       const startedAtMs = DEADLINE_MS - 4 * HOUR_MS;
       // Missed outcome so the chart card defaults expanded — the postmortem
       // strip is only worth rendering when the user is actively reading the
@@ -893,7 +875,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       return buildEntry({
         startedAtMs,
         outcome: 'missed',
-        finalProgressC: 60,
+        finalProgressValue: 60,
         metAtMs: null,
         // originalPlan present so `hasChartData` is true and the chart card
         // (where the strip lives) renders rather than the empty-state card.
@@ -1007,8 +989,8 @@ describe('DeadlinePlanHistoryDetail', () => {
         originalPlan: revision,
         finalPlan: revision,
         progressSamples: [
-          { atMs: DEADLINE_MS - 3 * HOUR_MS, valueC: 50, valuePercent: null },
-          { atMs: DEADLINE_MS - HOUR_MS, valueC: 65, valuePercent: null },
+          { atMs: DEADLINE_MS - 3 * HOUR_MS, value: 50 },
+          { atMs: DEADLINE_MS - HOUR_MS, value: 65 },
         ],
         hourlyContributions: [
           { atMs: DEADLINE_MS - 2 * HOUR_MS, endsAtMs: (DEADLINE_MS - 2 * HOUR_MS) + 3_600_000, deliveredKWh: 1.8, priceValue: 30, tone: 'cheap' },
@@ -1037,7 +1019,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const revisionFixture = buildRevision({ planStatus: 'cannot_meet' });
       const root = await mount(buildEntry({
         outcome: 'missed',
-        finalProgressC: 38,
+        finalProgressValue: 38,
         originalPlan: revisionFixture,
         finalPlan: revisionFixture,
         revisions: [
@@ -1061,7 +1043,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const revisionFixture = buildRevision({ planStatus: 'cannot_meet' });
       const root = await mount(buildEntry({
         outcome: 'missed',
-        finalProgressC: 38,
+        finalProgressValue: 38,
         originalPlan: revisionFixture,
         finalPlan: revisionFixture,
         revisions: [
@@ -1082,7 +1064,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const revisionFixture = buildRevision({ planStatus: 'cannot_meet' });
       const root = await mount(buildEntry({
         outcome: 'missed',
-        finalProgressC: 38,
+        finalProgressValue: 38,
         originalPlan: revisionFixture,
         finalPlan: revisionFixture,
         revisions: [

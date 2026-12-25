@@ -17,7 +17,7 @@
 
 import type {
   DeferredObjectivePlanHistoryCostDisplay,
-  DeferredObjectivePlanHistoryEntry,
+  DeferredObjectivePlanHistoryRecord,
 } from '../../contracts/src/deferredObjectivePlanHistory';
 
 // Non-breaking space, used between the approx glyph + value + unit so chips
@@ -202,7 +202,7 @@ export const DEFAULT_HISTORY_COST_DISPLAY: DeferredObjectivePlanHistoryCostDispl
 // and labels the same figure identically and survives a later price-scheme or
 // currency switch.
 export const resolveEntryCostDisplay = (
-  entry: Pick<DeferredObjectivePlanHistoryEntry, 'costDisplay'>,
+  entry: Pick<DeferredObjectivePlanHistoryRecord, 'costDisplay'>,
 ): DeferredObjectivePlanHistoryCostDisplay => entry.costDisplay ?? DEFAULT_HISTORY_COST_DISPLAY;
 
 // Relative week lead labels for the section heading. "This week" / "Last week"

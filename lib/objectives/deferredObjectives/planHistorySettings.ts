@@ -9,12 +9,10 @@ import type {
 import type {
   DeferredObjectivePlanHistoryCostDisplay,
   DeferredObjectivePlanHistoryDiscoveredFrom,
-  DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryHourStartBooking,
   DeferredObjectivePlanHistoryHourlyContribution,
   DeferredObjectivePlanHistoryHourlyTone,
   DeferredObjectivePlanHistoryObservedInterval,
-  DeferredObjectivePlanHistoryProgressSample,
   DeferredObjectivePlanHistoryRecord,
   DeferredObjectivePlanHistoryRevisionLogEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
@@ -22,7 +20,6 @@ import type {
   DeferredObjectivePlanMetReason,
   DeferredObjectivePlanOutcome,
 } from '../../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toPlanHistoryRecord } from './deferredPlanHistoryResolvedView';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { isGoalRun } from './goalRun';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
@@ -169,14 +166,6 @@ const hasValidMissAttributionFields = (v: Record<string, unknown>): boolean => {
   return true;
 };
 
-const isProgressSample = (
-  value: unknown,
-): value is DeferredObjectivePlanHistoryProgressSample => {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return isFiniteNumber(v.atMs) && isFiniteOrNull(v.valueC) && isFiniteOrNull(v.valuePercent);
-};
-
 const isResolvedProgressSample = (value: unknown): boolean => {
   if (!value || typeof value !== 'object') return false;
   const v = value as Record<string, unknown>;
@@ -250,8 +239,7 @@ export const isCostDisplay = (value: unknown): value is DeferredObjectivePlanHis
 
 // Delivery/cost trio (`deliveredKWh`, `totalCost`, `costDisplay`). All optional;
 // each is rejected only when present-but-malformed so a legacy entry (any subset
-// absent) still loads. Split out of `hasValidV4Extensions` to keep that
-// validator under the branch-complexity cap.
+// absent) still loads.
 const hasValidCostFields = (v: Record<string, unknown>): boolean => {
   if (v.deliveredKWh !== undefined
     && (!isFiniteNumber(v.deliveredKWh) || v.deliveredKWh < 0)) return false;
@@ -260,41 +248,10 @@ const hasValidCostFields = (v: Record<string, unknown>): boolean => {
   return true;
 };
 
-const hasValidV4Extensions = (v: Record<string, unknown>): boolean => {
-  if (v.progressDirection !== undefined && !isProgressDirection(v.progressDirection)) return false;
-  if (v.progressSamples !== undefined
-    && (!Array.isArray(v.progressSamples) || !v.progressSamples.every(isProgressSample))) return false;
-  if (!hasValidCostFields(v)) return false;
-  if (v.revisions !== undefined
-    && (!Array.isArray(v.revisions) || !v.revisions.every(isRevisionLogEntry))) return false;
-  // v4 hourly-contribution strip: drop the whole entry when any contribution
-  // is malformed so the postmortem bar strip can trust the persisted shape.
-  // Per-entry "drop only the bad row" would be friendlier but is overkill —
-  // the recorder writes via a single helper (`appendHourlyContribution`) that
-  // can't produce mixed-shape rows in practice, so a malformed row signals
-  // tampering or downgrade, not partial corruption.
-  if (v.hourlyContributions !== undefined
-    && (!Array.isArray(v.hourlyContributions)
-      || !v.hourlyContributions.every(isHourlyContribution))) return false;
-  return hasValidHourStartBookings(v);
-};
-
 const isRevisionSnapshotOrNull = (
   value: unknown,
 ): value is DeferredObjectivePlanHistoryRevisionSnapshot | null => (
   value === null || isRevisionSnapshot(value)
-);
-
-const hasValidIdentity = (v: Record<string, unknown>): boolean => (
-  typeof v.deviceId === 'string'
-    && (v.deviceName === null || typeof v.deviceName === 'string')
-    // The full entry shape admits no energy task.
-    && isDeferredObjectiveKind(v.objectiveKind) && v.objectiveKind !== 'energy'
-    && v.preparation === undefined
-);
-
-const hasValidTargets = (v: Record<string, unknown>): boolean => (
-  isFiniteOrNull(v.targetTemperatureC) && isFiniteOrNull(v.targetPercent)
 );
 
 const hasValidTimestamps = (v: Record<string, unknown>): boolean => (
@@ -302,18 +259,6 @@ const hasValidTimestamps = (v: Record<string, unknown>): boolean => (
     && isFiniteNumber(v.startedAtMs)
     && isFiniteNumber(v.finalizedAtMs)
     && isFiniteOrNull(v.metAtMs)
-);
-
-const hasValidProgress = (v: Record<string, unknown>): boolean => (
-  isFiniteOrNull(v.startProgressC)
-    && isFiniteOrNull(v.startProgressPercent)
-    && isFiniteOrNull(v.finalProgressC)
-    && isFiniteOrNull(v.finalProgressPercent)
-    // Optional; when present it must be a finite positive number. Anything else
-    // means the persisted entry was tampered with, so drop it — same rule as
-    // the snapshot-level `energyExpectedKWh`.
-    && (v.initialEnergyExpectedKWh === undefined
-      || (isFiniteNumber(v.initialEnergyExpectedKWh) && v.initialEnergyExpectedKWh > 0))
 );
 
 const hasValidOutcome = (v: Record<string, unknown>): boolean => {
@@ -339,22 +284,6 @@ const hasValidPlanSnapshots = (v: Record<string, unknown>): boolean => (
   isRevisionSnapshotOrNull(v.originalPlan) && isRevisionSnapshotOrNull(v.finalPlan)
 );
 
-const isPlanHistoryEntry = (value: unknown): value is DeferredObjectivePlanHistoryEntry => {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return hasValidIdentity(v)
-    && hasValidTargets(v)
-    && hasValidTimestamps(v)
-    && hasValidProgress(v)
-    && hasValidOutcome(v)
-    && v.outcome !== 'device_idle'
-    && hasValidCoverage(v)
-    && typeof v.id === 'string'
-    && v.id.length > 0
-    && hasValidPlanSnapshots(v)
-    && hasValidV4Extensions(v);
-};
-
 const hasValidRecordValues = (v: Record<string, unknown>): boolean => (
   typeof v.id === 'string'
     && v.id.length > 0
@@ -367,13 +296,11 @@ const hasValidRecordValues = (v: Record<string, unknown>): boolean => (
 );
 
 const hasValidRecordProgress = (v: Record<string, unknown>): boolean => (
-  hasValidProgress({
-    ...v,
-    startProgressC: v.startProgressValue,
-    startProgressPercent: null,
-    finalProgressC: v.finalProgressValue,
-    finalProgressPercent: null,
-  })
+  // Optional; when present it must be a finite positive number. Anything else
+  // means the persisted entry was tampered with, so drop it — same rule as
+  // the snapshot-level `energyExpectedKWh`.
+  (v.initialEnergyExpectedKWh === undefined
+    || (isFiniteNumber(v.initialEnergyExpectedKWh) && v.initialEnergyExpectedKWh > 0))
     && (v.progressSamples === undefined
       || (Array.isArray(v.progressSamples) && v.progressSamples.every(isResolvedProgressSample)))
 );
@@ -445,16 +372,13 @@ const migrateLegacyRecordIntervals = (raw: unknown): unknown => {
   };
 };
 
+// A v5 entry is a compact record that may predate explicit interval ends and
+// delivery evidence.
 const migrateLegacyRecord = (raw: unknown): DeferredObjectivePlanHistoryRecord | null => {
   const entry = migrateLegacyRecordIntervals(raw);
   if (!isUnknownRecord(entry)) return null;
-  // A v5 entry can carry individual compact fields as extensions. Only
-  // the complete set supersedes the split temperature and percentage fields.
-  if ('targetValue' in entry && 'startProgressValue' in entry && 'finalProgressValue' in entry) {
-    return parseCurrentRecord('deliveryExplanation' in entry
-      ? entry : { ...entry, deliveryExplanation: { kind: 'legacy_unrecorded' } });
-  }
-  return isPlanHistoryEntry(entry) ? toPlanHistoryRecord(entry) : null;
+  return parseCurrentRecord('deliveryExplanation' in entry
+    ? entry : { ...entry, deliveryExplanation: { kind: 'legacy_unrecorded' } });
 };
 
 /**

@@ -1,5 +1,4 @@
-import type { DeferredObjectivePlanHistoryEntry } from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toPlanHistoryRecord } from '../../lib/objectives/deferredObjectives/deferredPlanHistoryResolvedView';
+import { compactPlanHistoryRow } from '../utils/planHistoryFixtures';
 import {
   DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION,
   normalizeDeferredObjectivePlanHistory,
@@ -8,27 +7,10 @@ import {
 
 const HOUR_MS = 60 * 60 * 1000;
 
-// A split-field history entry. The fixtures below extend it and read it in a
-// v5 envelope, the version an unversioned userdata row is read as.
-const baseEntry: Omit<DeferredObjectivePlanHistoryEntry, 'id' | 'originalPlan' | 'finalPlan'> = {
-  deviceId: 'dev',
-  deviceName: 'Water Heater',
-  objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
-  deadlineAtMs: HOUR_MS,
-  startedAtMs: 0,
-  finalizedAtMs: HOUR_MS,
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
-  outcome: 'met',
-  metAtMs: HOUR_MS - 1,
-  usedDeadlineReserve: false,
-  observedIntervals: [{ fromMs: 0, toMs: HOUR_MS }],
-  discoveredFrom: 'observation',
-};
+// A compact history row as an older build saved it: no task kind and no
+// delivery evidence. The fixtures below extend it and read it in a v5
+// envelope, the version an unversioned userdata row is read as.
+const { id: _id, originalPlan: _original, finalPlan: _final, ...baseEntry } = compactPlanHistoryRow();
 
 describe('normalizeDeferredObjectivePlanHistory envelope versions', () => {
   it.each([1, 2, 3, 4, 6])('drops a v%s payload entirely', (version) => {
@@ -42,7 +24,7 @@ describe('normalizeDeferredObjectivePlanHistory envelope versions', () => {
     expect(parseDeferredObjectivePlanHistory(payload)).toEqual({ state: 'unavailable' });
   });
 
-  it('rejects split-field entries that are missing the id field', () => {
+  it('rejects entries that are missing the id field', () => {
     const result = normalizeDeferredObjectivePlanHistory({
       version: 5,
       entries: [{ ...baseEntry, originalPlan: null, finalPlan: null }],
@@ -51,7 +33,7 @@ describe('normalizeDeferredObjectivePlanHistory envelope versions', () => {
     expect(result.entries).toHaveLength(0);
   });
 
-  it('accepts well-formed split-field entries', () => {
+  it('accepts well-formed compact v5 rows', () => {
     const v3Entry = {
       ...baseEntry,
       id: 'fixed-id-1',
@@ -67,10 +49,12 @@ describe('normalizeDeferredObjectivePlanHistory envelope versions', () => {
   });
 
   describe('the retired initialEnergyNeededKWh', () => {
-    const v3Entry = { ...baseEntry, id: 'need-1', originalPlan: null, finalPlan: null };
+    const v5Entry = { ...baseEntry, id: 'need-1', originalPlan: null, finalPlan: null };
     const savedEntries = [
-      ['v5', 5, toPlanHistoryRecord(v3Entry)],
-      ['v7', DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION, toPlanHistoryRecord(v3Entry)],
+      ['v5', 5, v5Entry],
+      ['v7', DEFERRED_OBJECTIVE_PLAN_HISTORY_VERSION, {
+        ...v5Entry, deliveryExplanation: { kind: 'legacy_unrecorded' as const },
+      }],
     ] as const;
 
     it.each(savedEntries)('loads a %s entry an older build saved with it, and drops it', (_label, version, entry) => {
@@ -112,7 +96,7 @@ describe('normalizeDeferredObjectivePlanHistory envelope versions', () => {
   });
 });
 
-describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
+describe('normalizeDeferredObjectivePlanHistory compact v5 rows', () => {
   const v3Entry = {
     ...baseEntry,
     id: 'v3-entry-1',
@@ -120,7 +104,7 @@ describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
     finalPlan: null,
   };
 
-  it('reads split-field entries without the optional delivery fields', () => {
+  it('reads compact v5 rows without the optional delivery fields', () => {
     const result = normalizeDeferredObjectivePlanHistory({
       version: 5,
       entries: [v3Entry],
@@ -138,13 +122,13 @@ describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
     expect(migrated.revisions).toBeUndefined();
   });
 
-  it('compacts well-formed split-field entries on read', () => {
+  it('reads the optional delivery fields of a compact v5 row', () => {
     const v4Entry = {
       ...v3Entry,
       id: 'v4-entry-1',
       progressSamples: [
-        { atMs: 0, valueC: 50, valuePercent: null },
-        { atMs: HOUR_MS, valueC: 60, valuePercent: null },
+        { atMs: 0, value: 50 },
+        { atMs: HOUR_MS, value: 60 },
       ],
       deliveredKWh: 4.2,
       totalCost: 5.1,
@@ -180,19 +164,20 @@ describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
     }).state).toBe('unavailable');
   });
 
-  it('prefers complete compact values over split fields and rejects malformed compact values', () => {
-    const entry = { ...v3Entry, targetValue: 70, startProgressValue: 52, finalProgressValue: 70 };
-    const result = normalizeDeferredObjectivePlanHistory({ version: 5, entries: [entry] });
+  it('marks delivery evidence unrecorded and rejects malformed or missing compact values', () => {
+    const result = normalizeDeferredObjectivePlanHistory({ version: 5, entries: [v3Entry] });
     expect(result.entries[0]).toMatchObject({
-      targetValue: 70,
-      startProgressValue: 52,
-      finalProgressValue: 70,
+      targetValue: 65,
+      startProgressValue: 50,
+      finalProgressValue: 65,
       deliveryExplanation: { kind: 'legacy_unrecorded' },
     });
     expect(parseDeferredObjectivePlanHistory({
       version: 5,
-      entries: [{ ...entry, targetValue: 'invalid' }],
+      entries: [{ ...v3Entry, targetValue: 'invalid' }],
     }).state).toBe('unavailable');
+    const { finalProgressValue: _final, ...withoutFinal } = v3Entry;
+    expect(parseDeferredObjectivePlanHistory({ version: 5, entries: [withoutFinal] }).state).toBe('unavailable');
   });
 
   it('loads mixed-cadence progressSamples without changing their cadence', () => {
@@ -206,11 +191,11 @@ describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
       ...v3Entry,
       id: 'v4-mixed-cadence',
       progressSamples: [
-        { atMs: 0, valueC: 50, valuePercent: null },
-        { atMs: HOUR_MS, valueC: 53, valuePercent: null },
-        { atMs: 2 * HOUR_MS, valueC: 56, valuePercent: null },
-        { atMs: 2 * HOUR_MS + QUARTER_MS, valueC: 57, valuePercent: null },
-        { atMs: 2 * HOUR_MS + 2 * QUARTER_MS, valueC: 57.8, valuePercent: null },
+        { atMs: 0, value: 50 },
+        { atMs: HOUR_MS, value: 53 },
+        { atMs: 2 * HOUR_MS, value: 56 },
+        { atMs: 2 * HOUR_MS + QUARTER_MS, value: 57 },
+        { atMs: 2 * HOUR_MS + 2 * QUARTER_MS, value: 57.8 },
       ],
     };
     const result = normalizeDeferredObjectivePlanHistory({
@@ -219,7 +204,7 @@ describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
     });
     expect(result.entries).toHaveLength(1);
     expect(result.entries[0]!.progressSamples).toEqual(
-      mixedEntry.progressSamples.map((sample) => ({ atMs: sample.atMs, value: sample.valueC })),
+      mixedEntry.progressSamples,
     );
   });
 
@@ -238,39 +223,20 @@ describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
   });
 
   it('round-trips recorded energy identity and rejects invalid recorded kinds', () => {
-    const record = { ...toPlanHistoryRecord(v3Entry), objectiveKind: 'energy',
-      targetValue: 20, startProgressValue: 0, finalProgressValue: 20 };
+    const record = { ...v3Entry, objectiveKind: 'energy',
+      targetValue: 20, startProgressValue: 0, finalProgressValue: 20,
+      deliveryExplanation: { kind: 'legacy_unrecorded' } };
     expect(normalizeDeferredObjectivePlanHistory({ version: 5, entries: [record] }).entries).toEqual([record]);
     expect(normalizeDeferredObjectivePlanHistory({
       version: 5, entries: [{ ...record, objectiveKind: 'bogus' }],
     }).entries).toEqual([]);
   });
 
-  it('normalizes legacy unknown outcomes and identity fields into the compact record', () => {
-    const result = normalizeDeferredObjectivePlanHistory({
+  it('rejects the legacy unknown outcome on a compact row', () => {
+    expect(normalizeDeferredObjectivePlanHistory({
       version: 5,
       entries: [{ ...v3Entry, outcome: 'unknown' }],
-    });
-    expect(result.entries[0]).toMatchObject({
-      deviceId: 'dev',
-      targetValue: 65,
-      outcome: 'abandoned',
-    });
-    expect(result.entries[0]).not.toHaveProperty('deviceName');
-    expect(result.entries[0]).toHaveProperty('objectiveKind', 'temperature');
-  });
-
-  it('does not mistake a legacy row with a targetValue extension for a compact record', () => {
-    const result = normalizeDeferredObjectivePlanHistory({
-      version: 5,
-      entries: [{ ...v3Entry, targetValue: 999 }],
-    });
-    expect(result.entries[0]).toMatchObject({
-      targetValue: 65,
-      startProgressValue: 50,
-      finalProgressValue: 65,
-    });
-    expect(result.entries[0]).toHaveProperty('objectiveKind', 'temperature');
+    }).entries).toEqual([]);
   });
 
   it('drops an entry whose costDisplay is malformed (non-string unit / zero divisor)', () => {
@@ -554,7 +520,7 @@ describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
       outcome: 'met',
       metReason: 'stalled',
       metAtMs: HOUR_MS,
-      finalProgressC: 61.8,
+      finalProgressValue: 61.8,
     };
     const result = normalizeDeferredObjectivePlanHistory({
       version: 5,
@@ -575,7 +541,7 @@ describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
       outcome: 'met',
       metReason: 'stalled_device_capped',
       metAtMs: HOUR_MS,
-      finalProgressC: 58,
+      finalProgressValue: 58,
     };
     const result = normalizeDeferredObjectivePlanHistory({
       version: 5,
@@ -605,7 +571,7 @@ describe('normalizeDeferredObjectivePlanHistory split-field entries', () => {
 
   it('drops an entry with metReason on a non-met outcome (contract violation)', () => {
     // The recorder is responsible for not writing metReason on missed/
-    // replaced/abandoned/unknown; the validator enforces it on read-back
+    // replaced/abandoned; the validator enforces it on read-back
     // so a hand-edited / corrupted persisted payload doesn't surface
     // "stalled but missed" to the UI.
     const malformed = {
@@ -910,7 +876,10 @@ describe('history v7 interval migration', () => {
 describe('archived device idle outcome', () => {
   it('round-trips incomplete metered energy and rejects a device-idle temperature entry', () => {
     const entry = {
-      ...toPlanHistoryRecord({ ...baseEntry, id: 'idle-run', originalPlan: null, finalPlan: null }),
+      ...baseEntry,
+      id: 'idle-run',
+      originalPlan: null,
+      finalPlan: null,
       objectiveKind: 'energy',
       outcome: 'device_idle',
       metAtMs: null,
