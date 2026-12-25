@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
-import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import {
   resolveUserGoalAuthority, type UserGoalAuthority,
 } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
@@ -45,10 +44,9 @@ function fixture(location = IN_MEMORY_DATABASE) {
   const open = () => {
     const db = openUserdataDatabase(location);
     registeredDatabases.push(db);
-    const preparation = createModePreparationLifecycleStore(db);
     return {
-      db, preparation,
-      resolve: (now = NOW) => resolveUserGoalAuthority(db, settings, preparation, now),
+      db,
+      resolve: (now = NOW) => resolveUserGoalAuthority(db, settings, now),
       readMark: () => db.prepare('SELECT value FROM meta WHERE key = ?').get(mark),
     };
   };
@@ -171,7 +169,7 @@ describe('user goal cutover', () => {
   it('refuses authority with an unreadable mark, closed store or missing canonical table', () => {
     const h = fixture();
     const first = h.open();
-    expect(resolveUserGoalAuthority(undefined, h.settings, first.preparation, NOW))
+    expect(resolveUserGoalAuthority(undefined, h.settings, NOW))
       .toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });
     first.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)').run(mark, 'unrecognized');
     expect(first.resolve()).toMatchObject({ kind: 'unavailable', reason: 'store_unavailable' });

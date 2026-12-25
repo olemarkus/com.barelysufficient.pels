@@ -10,17 +10,15 @@ import {
   ModePreparationGoalProducer, type PreparationGoalProducerDeps,
 } from '../../lib/objectives/deferredObjectives/modePreparationGoalProducer';
 import { createModePreparationGoalStore } from '../../lib/objectives/deferredObjectives/modePreparationGoalStore';
-import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import { readModePreparationReadiness } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import { bindModePreparationGoalCandidates } from '../../lib/objectives/deferredObjectives/modePreparationRuntimePolicy';
-import { MAX_MODE_PREPARATION_LEAD_MS, SCHEDULE_CATCH_UP_MS } from '../../lib/ports/modePreparation';
+import { SCHEDULE_CATCH_UP_MS } from '../../lib/ports/modePreparation';
 import { ScheduleService, type ScheduleRuntimePort } from '../../lib/schedules/scheduleService';
 import { createScheduleReceiptStore } from '../../lib/schedules/scheduleReceipts';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import type { PreparedModeTarget } from '../../packages/planner-types/src/temperatureSetpoints';
 import { partialDouble } from '../helpers/partialDouble';
-import { writeEarlierPreparationChain, writeEarlierPreparationTakeover } from '../helpers/modePreparationChainRows';
 import { fixtureControlPosture } from '../utils/planTestUtils';
 
 const at = (hours: number, minutes = 0): number => Date.UTC(2026, 9, 28, hours, minutes);
@@ -62,7 +60,6 @@ function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasi
   const db = openUserdataDatabase(IN_MEMORY_DATABASE);
   databases.push(db);
   const receipts = createScheduleReceiptStore(db);
-  const legacy = createModePreparationLifecycleStore(db);
   let nowMs = at(7, 30);
   let mode = 'Night';
   let priceOptimizationEnabled = true;
@@ -113,7 +110,7 @@ function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasi
   };
   const createProducer = (service: ScheduleService) => {
     producer = new ModePreparationGoalProducer({
-      store: createModePreparationGoalStore(db, legacy), project,
+      store: createModePreparationGoalStore(db), project,
       readChain: () => service.readModePreparationChain(),
       readOccurrence: (link) => service.readModePreparationOccurrence(link),
       awaitsHandoff: (link) => service.readModePreparationOccurrence(link, 'handoff') === 'pending',
@@ -123,7 +120,7 @@ function fixture(initialDirection: ObjectiveProgressDirection | null = 'increasi
     return producer;
   };
   return {
-    createSchedules, createProducer, legacy, targets, execute, result, values, db, acceptedTargets,
+    createSchedules, createProducer, targets, execute, result, values, db, acceptedTargets,
     setNow: (value: number) => { nowMs = value; }, setHold: (value: typeof hold) => { hold = value; },
     setDevices: (value: typeof devices) => { devices = value; },
     learnHeatingRate: () => { profile = learnedProfile('increasing'); },
@@ -319,38 +316,6 @@ describe('accepted preparation occurrence goals', () => {
     await restartedSchedules.tick();
     expect(read(restarted, at(10, 1)).map(({ entry }) => entry.deadlineAtMs)).toEqual([at(10, 30), at(10, 30)]);
     expect(h.execute).toHaveBeenCalledOnce();
-  });
-
-  it('carries only durable exclusions for an accepted chain and leaves scheduled actions independent', async () => {
-    const h = fixture();
-    const schedules = h.createSchedules();
-    const links = schedules.readModePreparationChain();
-    if (links === 'unavailable' || !links[0]) throw new Error('Expected scheduled preparation');
-    const [anchor] = links;
-    const endsAtMs = anchor.atMs + MAX_MODE_PREPARATION_LEAD_MS + SCHEDULE_CATCH_UP_MS;
-    writeEarlierPreparationChain(h.db, { anchor, links, endsAtMs, participants: [] });
-    writeEarlierPreparationTakeover(h.db, anchor, 'smart', endsAtMs);
-    const producer = h.createProducer(schedules);
-    producer.tick(at(7, 30));
-    expect(read(producer, at(7, 30)).map(({ deviceId }) => deviceId)).toEqual(['fixed', 'fixed']);
-
-    h.setDevices([]);
-    h.setNow(at(9));
-    producer.tick(at(9));
-    expect(read(producer, at(9))).toEqual([]);
-    h.setNow(at(10));
-    await schedules.tick();
-    expect(h.result).toHaveReturnedWith('0 of 0 devices were ready.');
-    expect(h.execute).toHaveBeenCalledOnce();
-
-    h.setNow(at(11));
-    const next = modeSchedule('later', '12:00', 'Office');
-    h.values.set(`schedule.${next.id}`, next);
-    h.setDevices([heater('smart')]);
-    await schedules.tick();
-    producer.tick(at(11));
-    expect(read(producer, at(11))).toMatchObject([{ deviceId: 'smart', entry: { deadlineAtMs: at(12) } }]);
-    expect(h.legacy.read()).toMatchObject({ kind: 'accepted', chain: { anchor } });
   });
 
   it('withdraws paused occurrences and restores their accepted starts only after re-enabling', async () => {

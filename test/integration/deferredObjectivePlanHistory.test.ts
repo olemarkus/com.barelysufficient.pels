@@ -1,5 +1,4 @@
 import { resolveUserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
-import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { MockSettings } from '../mocks/homey';
 import { createPlanHistoryPersistence } from '../../lib/objectives/deferredObjectives/planHistoryPersistence';
@@ -265,7 +264,7 @@ describe('goal-scoped history', () => {
       return metering;
     });
     first.deps.save({ version: 7, entries: [] }, checkpoint);
-    const authority = resolveUserGoalAuthority(db, settings, createModePreparationLifecycleStore(db), cutoverMs);
+    const authority = resolveUserGoalAuthority(db, settings, cutoverMs);
     if (authority.kind !== 'canonical') throw Error('Expected the user goal to migrate');
     const imported = authority.goals.readGoal(deviceId);
     if (imported.state !== 'present' || !imported.entry.goalIdentity) throw Error('Expected a stamped goal');
