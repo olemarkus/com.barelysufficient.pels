@@ -1,6 +1,6 @@
 import { fetchDevicesWithFallback, readRawDeviceForComparison } from '../../lib/device/transport/managerFetch';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
-import { parseHomeyDevicePayload } from '../../lib/device/transport/homeyDevicePayload';
+import { parseHomeyDevicePayload, readHomeyDevicePayload } from '../../lib/device/transport/homeyDevicePayload';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
 const device = { ...HOMEY_DEVICE_FIELDS, id: 'dev-1', name: 'Heater' };
@@ -52,10 +52,11 @@ describe('parseHomeyDevicePayload', () => {
     expect(parseHomeyDevicePayload({ ...device, driverId })?.driverId).toBe(driverId);
   });
 
-  it.each(['id', 'name', 'class', 'driverId', 'ownerUri', 'available', 'capabilities', 'capabilitiesObj'])(
-    'drops a device without %s',
+  it.each(['id', 'name', 'class', 'driverId', 'ownerUri', 'available', 'capabilities', 'capabilitiesObj'] as const)(
+    'drops a device without %s and names it',
     (field) => {
       expect(parseHomeyDevicePayload({ ...device, [field]: undefined })).toBeNull();
+      expect(readHomeyDevicePayload({ ...device, [field]: undefined })).toEqual({ kind: 'rejected', field });
     },
   );
 
@@ -112,6 +113,19 @@ describe('fetchDevicesWithFallback', () => {
     expect(warn).toHaveBeenCalledWith(expect.objectContaining({
       event: 'device_payload_rejected', deviceIds: ['broken'],
     }));
+  });
+
+  it('names the field that made each device unusable', async () => {
+    const starting = { ...device, id: 'starting', available: null };
+    const noCapabilities = { ...device, id: 'empty', capabilitiesObj: null };
+    setRestClient({ get: async () => [device, starting, noCapabilities, 'junk'] } as never);
+    const { devices } = await fetchDevicesWithFallback({ logger });
+    expect(devices.map((entry) => entry.id)).toEqual(['dev-1']);
+    expect(warn).toHaveBeenCalledWith({
+      event: 'device_payload_rejected',
+      deviceIds: ['starting', 'empty', 'unknown'],
+      fields: ['available', 'capabilitiesObj', 'record'],
+    });
   });
 
   it('warns again when a device is rejected after a healthy read', async () => {
