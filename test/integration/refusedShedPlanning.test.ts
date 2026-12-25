@@ -3,7 +3,12 @@ import { buildSheddingPlanForSpec } from '../helpers/sheddingPlanForSpec';
 import { capacityGuardSpy, sheddingWiring } from '../helpers/sheddingWiring';
 import { buildPlanCycle } from '../utils/planContextPowerFixture';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
-import { buildPlanInputDevice } from '../utils/planTestUtils';
+import { applyRestorePlanForSpec, buildPlanDevice, buildPlanInputDevice } from '../utils/planTestUtils';
+import { partialDouble } from '../helpers/partialDouble';
+import type { PowerTrackerState } from '../../lib/power/tracker';
+import { testLogger } from '../utils/testLogger';
+import { noDrawEvidence } from '../helpers/observedDeviceReadsDouble';
+import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 
 const start = 1_000_000;
 
@@ -61,5 +66,41 @@ describe('a device that refused its stop', () => {
     expect(guard.recordPlanVerdict).toHaveBeenLastCalledWith(7, 5, expect.objectContaining({
       remainingActionableControlledLoadW: 0, shedReliefInFlight: false,
     }));
+  });
+
+  it('is no swap donor, and is not parked as off while it keeps running', () => {
+    const state = createPlanEngineState(start);
+    const restoreDeps = {
+      drawEvidence: noDrawEvidence, structuredLog: testLogger,
+      powerTracker: partialDouble<PowerTrackerState>({ lastTimestamp: start }),
+      temperatureSetpoints: new Map(), getShedBehavior: () => ({ action: 'turn_off' as const }), admissionCeiling: null,
+    };
+    const socket = buildPlanDevice({
+      id: 'socket', name: 'Socket', priority: 90, currentState: 'on', measuredPowerKw: 3, expectedPowerKw: 3,
+      commandableNow: false, commandabilityReason: 'binary_command_refused',
+    });
+    const heater = buildPlanDevice({
+      id: 'heater', name: 'Heater', priority: 10, currentState: 'off', measuredPowerKw: 0, expectedPowerKw: 1,
+    });
+    state.shedDecisions.lastPlannedShedIds = new Set(['heater']);
+    state.shedDecisions.lastPlannedDeviceIds = new Set(['heater', 'socket']);
+    // No room: a swap would stop the socket for the heater, but the socket gets
+    // no stop while it waits, so the heater waits for power instead.
+    const noRoom = applyRestorePlanForSpec({
+      planDevices: [heater, socket], ...buildPlanCycle({ total: 3, headroomRaw: 0, headroom: 0 }),
+      state, sheddingActive: false, deps: restoreDeps,
+    });
+    const byId = (devices: { id: string }[], id: string) => devices.find((device) => device.id === id);
+    expect(byId(noRoom.planDevices, 'socket')).toMatchObject({ plannedState: 'keep' });
+    expect(byId(noRoom.planDevices, 'heater')).toMatchObject({
+      plannedState: 'shed', reason: { code: PLAN_REASON_CODES.insufficientHeadroom },
+    });
+    // Shed in the last plan and still on: kept, not `inactive` ("Off for now").
+    state.shedDecisions.lastPlannedShedIds = new Set(['socket']);
+    const room = applyRestorePlanForSpec({
+      planDevices: [socket], ...buildPlanCycle({ total: 3, headroomRaw: 2, headroom: 2 }),
+      state, sheddingActive: false, deps: restoreDeps,
+    });
+    expect(byId(room.planDevices, 'socket')).toMatchObject({ plannedState: 'keep' });
   });
 });
