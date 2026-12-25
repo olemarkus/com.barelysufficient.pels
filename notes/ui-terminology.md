@@ -2906,6 +2906,14 @@ from tracker fields or persisted-blob fallbacks.
   PELS no longer trusts it and has limited…`, then the banner's stopped-readings
   hint for the source. The return reads `PELS has new power readings again and
   is resuming your managed devices.`
+- **Web app notification (power readings):** the **Power reading alerts**
+  switch on the web app's Settings → Notifications page (hint `PELS notifies
+  this device when it has had no new power reading for 10 minutes, and again
+  when readings return.`) sends the
+  timeline notice's two announcements as phone notifications, cut to fit:
+  title `No new power readings` / `Power readings back`, bodies in
+  `lib/webPush/meterSilencePush.ts` and `notes/web-app.md` § "Notifications".
+  The title is the bare lead, which a collapsed notification still shows.
 - Retired: the onboarding arm ("PELS needs to know where to read your home's
   power use") — an install with no source chosen is the never-received Flow
   arm, which already names both remedies; and the hero's "Power

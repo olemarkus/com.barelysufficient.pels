@@ -610,6 +610,15 @@
             <span slot="supporting-text" class="settings-nav-card__description">Timed Smart tasks and mode changes</span>
             <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
           </md-list-item>
+          <!-- Only the web app shows this entry: its own controller
+               (src/remote/webAppNotifications.ts) un-hides it where push can
+               work. The settings page inside Homey keeps it hidden. -->
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="notifications" id="notifications-nav-card" hidden>
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15L6 16.5zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Notifications</span>
+            <span slot="supporting-text" class="settings-nav-card__description">Alerts from this Homey on this device</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
         </md-list>
       </section>
       <section class="settings-nav-group" aria-labelledby="settings-nav-group-help-title">
@@ -970,6 +979,16 @@
         <p class="field__hint">The key can read and change the settings of every app on this Homey. It is kept only in the browsers you add it to, never sent to the PELS website; delete it in Homey to disconnect.</p>
         <md-filled-button id="web-app-open-link" href="https://pels.barelysufficient.org/app/" target="_blank">Open the web app</md-filled-button>
       </div>
+    </section>
+
+    <section class="card panel hidden settings-detail-panel" id="notifications-panel" data-panel="notifications" aria-labelledby="notifications-title">
+      <div class="pels-appbar">
+        <md-icon-button type="button" class="pels-appbar__back" data-settings-target="settings" aria-label="Back to Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z" fill="currentColor"/></svg>
+        </md-icon-button>
+        <h2 class="pels-appbar__title" id="notifications-title">Notifications</h2>
+      </div>
+      <div id="webapp-notifications-mount"></div>
     </section>
 
     <section class="card panel hidden settings-detail-panel" id="advanced-panel" data-panel="advanced" aria-labelledby="advanced-title">

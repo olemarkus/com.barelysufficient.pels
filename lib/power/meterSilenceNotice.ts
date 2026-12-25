@@ -8,9 +8,30 @@ import type { NotificationsPort } from '../ports/homeyRuntime';
 import { normalizeError } from '../utils/errorUtils';
 import { isSamePass, type MeterSilencePass, type MeterSilenceMonitor } from './meterSilence';
 
+/**
+ * One of the notice's announcements: readings stopped and the fail-closed
+ * pass acted (`silentForMs` is the silence's age when the notice decided to
+ * say so), or readings for that pass returned.
+ */
+export type MeterSilenceAnnouncement =
+  | { state: 'stopped'; pass: MeterSilencePass; silentForMs: number }
+  | { state: 'resumed'; pass: MeterSilencePass };
+
+/**
+ * Told about each announcement once, at the notice's decision to make it,
+ * whatever became of the timeline write: a write retried on a later check
+ * tells it nothing new. It must return at once and never throw: the timeline
+ * notice and the silence policy may not wait on it or hear of its failures.
+ */
+export type MeterSilenceAnnouncementListener = {
+  onMeterSilenceAnnouncement(announcement: MeterSilenceAnnouncement): void;
+};
+
 export type MeterSilenceNoticeDeps = {
   meterSilence: MeterSilenceMonitor;
   notifications: NotificationsPort;
+  /** Hears each announcement once (`MeterSilenceAnnouncementListener`). */
+  listener: MeterSilenceAnnouncementListener;
   /** The running power source, or `null` when the setting cannot be read: the notice then names no remedy. */
   readPowerSource: () => BannerPowerSource | null;
   nowMs: () => number;
@@ -62,6 +83,8 @@ const RESUMED_TEXT: Record<MeterSilencePass['directive'], string> = {
  * announced: the shed's own notice follows.
  * The memory of what was sent lives in this process: an outage that spans a
  * restart is announced again once the restarted app's own pass runs.
+ * Its listener hears the same two decisions, once each, even when the
+ * timeline write fails and is retried.
  */
 export class MeterSilenceNotice {
   /** The latest pass the owner was told about. */
@@ -71,6 +94,9 @@ export class MeterSilenceNotice {
   private resumeOwed = false;
 
   private inFlight = false;
+
+  /** The latest announcement the listener heard, so a retried write is not told again. */
+  private told: { state: MeterSilenceAnnouncement['state']; pass: MeterSilencePass } | null = null;
 
   constructor(private readonly deps: MeterSilenceNoticeDeps) {}
 
@@ -82,13 +108,27 @@ export class MeterSilenceNotice {
     const underWay = meterSilence.isUnderWay(pass);
     if (!isSamePass(this.announced, pass)) {
       if (underWay && meterSilence.shedPassOwedFor() !== null) return;
-      await this.send(describeStopped(pass, this.deps.nowMs() - pass.silentSinceMs), pass);
+      const silentForMs = this.deps.nowMs() - pass.silentSinceMs;
+      this.tell({ state: 'stopped', pass, silentForMs });
+      await this.send(describeStopped(pass, silentForMs), pass);
       return;
     }
     // Still silent (a hold whose shed is now owed included), or a new silence
     // already owes its pass: readings have not returned.
     if (!this.resumeOwed || underWay || meterSilence.shedPassOwedFor() !== null) return;
+    this.tell({ state: 'resumed', pass });
     await this.send(RESUMED_TEXT[pass.directive], null);
+  }
+
+  private tell(announcement: MeterSilenceAnnouncement): void {
+    const { told } = this;
+    if (told !== null && told.state === announcement.state && isSamePass(told.pass, announcement.pass)) return;
+    this.told = { state: announcement.state, pass: announcement.pass };
+    try {
+      this.deps.listener.onMeterSilenceAnnouncement(announcement);
+    } catch (error) {
+      this.deps.logger().warn({ event: 'meter_silence_listener_failed', err: normalizeError(error) });
+    }
   }
 
   private async send(lead: string, silence: MeterSilencePass | null): Promise<void> {

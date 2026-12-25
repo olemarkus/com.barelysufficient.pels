@@ -13,8 +13,14 @@ const SCALAR = 'C'.repeat(43);
 const AUTH = 'D'.repeat(22);
 
 const entry = (endpoint = 'https://fcm.googleapis.com/fcm/send/synthetic'): WebPushSubscriptionEntry => ({
-  endpoint, p256dh: POINT, auth: AUTH, vapidPublicKey: POINT, vapidPrivateKey: SCALAR,
+  endpoint, p256dh: POINT, auth: AUTH, vapidPublicKey: POINT, vapidPrivateKey: SCALAR, alerts: ['capacity_shortfall'],
 });
+
+// An entry as installations wrote it before alerts could be chosen.
+const unchosen = (endpoint?: string) => {
+  const { alerts: _alerts, ...stored } = entry(endpoint);
+  return stored;
+};
 
 const installId = (n: number) => `install-${String(n).padStart(8, '0')}`;
 
@@ -61,6 +67,28 @@ describe('readWebPushSubscriptions', () => {
       [installId(5)]: { ...entry(), extra: 'dropped' },
     });
     expect(read).toEqual({ [installId(1)]: entry(), [installId(5)]: entry() });
+  });
+
+  it('reads an entry without chosen alerts as wanting the peak demand alert only', () => {
+    expect(readWebPushSubscriptions({ [installId(1)]: unchosen() })).toEqual({ [installId(1)]: entry() });
+  });
+
+  it('keeps the alerts an entry chose, skipping names it does not know', () => {
+    expect(readWebPushSubscriptions({
+      [installId(1)]: { ...entry(), alerts: ['meter_silence', 'a_later_alert', 'capacity_shortfall', 'meter_silence'] },
+      [installId(2)]: { ...entry(), alerts: ['a_later_alert'] },
+    })).toEqual({
+      [installId(1)]: { ...entry(), alerts: ['capacity_shortfall', 'meter_silence'] },
+      [installId(2)]: { ...entry(), alerts: [] },
+    });
+  });
+
+  it('drops an entry whose alerts are not a list of names', () => {
+    expect(readWebPushSubscriptions({
+      [installId(1)]: { ...entry(), alerts: 'meter_silence' },
+      [installId(2)]: { ...entry(), alerts: [1] },
+      [installId(3)]: entry(),
+    })).toEqual({ [installId(3)]: entry() });
   });
 
   it('keeps at most the bound, oldest first', () => {

@@ -1,7 +1,9 @@
 import { createECDH, randomBytes } from 'node:crypto';
 import {
   readWebPushSubscriptions,
+  wantsWebPushAlert,
   withoutWebPushSubscriptions,
+  type WebPushAlertType,
   type WebPushSubscriptionEntry,
   type WebPushSubscriptions,
 } from '../../packages/shared-domain/src/settings/webPushSubscriptions';
@@ -31,6 +33,8 @@ export type WebPushMessage = {
 };
 
 export type WebPushDelivery = {
+  /** Which alert this is: only the installations that want it get the message. */
+  alert: WebPushAlertType;
   /** How long the push service keeps an undelivered message, in seconds. */
   ttlSeconds: number;
   /** An undelivered message with the same topic is replaced by this one; base64url, at most 32 characters. */
@@ -52,8 +56,8 @@ const oneTimePrivateKey = (): Buffer => {
 };
 
 /**
- * Sends the installed web app's notifications from this Homey, to every
- * installation listed in `web_push_subscriptions`.
+ * Sends the installed web app's notifications from this Homey, to each
+ * installation listed in `web_push_subscriptions` that wants the alert.
  *
  * The setting is read at each send, so an installation added or removed in
  * the web app applies to the next message. An entry the push service says is
@@ -63,18 +67,20 @@ const oneTimePrivateKey = (): Buffer => {
 export class WebPushSender {
   constructor(private readonly settings: SettingsPort) {}
 
-  /** The installations listed now; none when the setting cannot be read. */
-  subscriptions(): WebPushSubscriptions {
+  /** The installations listed now that want the alert; none when the setting cannot be read. */
+  subscriptionsFor(alert: WebPushAlertType): WebPushSubscriptions {
+    let listed: WebPushSubscriptions;
     try {
-      return readWebPushSubscriptions(this.settings.get(WEB_PUSH_SUBSCRIPTIONS));
+      listed = readWebPushSubscriptions(this.settings.get(WEB_PUSH_SUBSCRIPTIONS));
     } catch (error) {
       logger.warn({ event: 'web_push_subscriptions_unavailable', err: normalizeError(error) });
       return {};
     }
+    return Object.fromEntries(Object.entries(listed).filter(([, entry]) => wantsWebPushAlert(entry, alert)));
   }
 
   async send(message: WebPushMessage, delivery: WebPushDelivery): Promise<void> {
-    const subscriptions = Object.entries(this.subscriptions());
+    const subscriptions = Object.entries(this.subscriptionsFor(delivery.alert));
     if (subscriptions.length === 0) return;
     const plaintext = Buffer.from(JSON.stringify(message), 'utf8');
     const outcomes = await Promise.all(subscriptions.map(async ([installId, entry]) => (

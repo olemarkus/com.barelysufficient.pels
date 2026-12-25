@@ -23,7 +23,8 @@ import { connectRemoteRealtime } from './remoteRealtime.ts';
 import { createSettingsResync } from './remoteSettingsResync.ts';
 import { readHomeyVersion } from './launchDecision.ts';
 import { createBuildCheck } from './remoteBuildCheck.ts';
-import { NOTIFICATIONS_PANEL_ID } from './launcherNotifications.ts';
+import { showTab } from '../ui/tabNavigation.ts';
+import { installWebAppNotifications, NOTIFICATIONS_PAGE } from './webAppNotifications.ts';
 import { decideWebPushOffer, readBrowserFacts } from './webPushSync.ts';
 import {
   adoptCloudHost,
@@ -67,14 +68,14 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const BELL_PATH = 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67'
   + '-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z';
 
-// The launcher's Notifications card, where this browser's notifications are
-// turned on; offered only where the launcher shows that card.
+// This Homey's Notifications page, where its alerts to this browser are
+// turned on; offered wherever the page is (`installWebAppNotifications`).
 const notificationsLink = (): HTMLElement | null => {
   if (decideWebPushOffer(readBrowserFacts()) === 'none') return null;
   const link = document.createElement('md-icon-button');
   link.className = 'webapp-homey-bar__notifications';
-  link.setAttribute('href', `${LAUNCHER}?choose#${NOTIFICATIONS_PANEL_ID}`);
   link.setAttribute('aria-label', 'Notifications');
+  link.addEventListener('click', () => showTab(NOTIFICATIONS_PAGE));
   const icon = document.createElementNS(SVG_NS, 'svg');
   icon.setAttribute('viewBox', '0 0 24 24');
   icon.setAttribute('aria-hidden', 'true');
@@ -87,9 +88,8 @@ const notificationsLink = (): HTMLElement | null => {
   return link;
 };
 
-// The Homey this page shows, with a way back to the list of Homeys and to
-// the launcher's Notifications card, and a line for while Homey's cloud holds
-// calls back.
+// The Homey this page shows, with a way to its Notifications page and back
+// to the list of Homeys, and a line for while Homey's cloud holds calls back.
 const renderHomeyBar = (homey: StoredHomey) => {
   const bar = document.createElement('div');
   bar.className = 'webapp-homey-bar';
@@ -111,6 +111,13 @@ const renderHomeyBar = (homey: StoredHomey) => {
   busy.hidden = true;
   document.body.prepend(bar, busy);
   return busy;
+};
+
+// The settings hub's "Open in a browser" leads here; inside the web app it
+// has nothing to offer. The web app has a Notifications page of its own.
+const fitSettingsToWebApp = (storage: Storage | null, homey: StoredHomey, request: RemoteRequest) => {
+  document.getElementById('web-app-nav-card')?.remove();
+  installWebAppNotifications(storage, homey, request);
 };
 
 const start = async () => {
@@ -152,9 +159,7 @@ const start = async () => {
   }
   markLastHomey(storage, homey.homeyId);
   rememberTabHomey(homey.homeyId);
-  // The settings hub's "Open in a browser" leads here; inside the web app it
-  // has nothing to offer.
-  document.getElementById('web-app-nav-card')?.remove();
+  fitSettingsToWebApp(storage, homey, request);
 
   const events = createRemoteEventHub();
   (window as WindowWithReady).onHomeyReady?.(

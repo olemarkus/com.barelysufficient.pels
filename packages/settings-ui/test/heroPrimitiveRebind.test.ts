@@ -70,13 +70,15 @@ describe('static panel headings', () => {
     expect(groups).toEqual([
       { heading: 'Home', targets: ['limits', 'devices', 'modes', 'homes', 'simulation'] },
       { heading: 'Prices & budget', targets: ['electricity-prices', 'price-aware-devices', 'budget-adjust', 'weather'] },
-      { heading: 'Automation', targets: ['schedules'] },
+      { heading: 'Automation', targets: ['schedules', 'notifications'] },
       { heading: 'Help', targets: ['report-problem', 'web-app', 'advanced'] },
     ]);
     // The current mode sits on Modes, and Activity has no hub row.
     expect(doc.querySelector('#settings-panel #current-modes-root')).toBeNull();
     expect(doc.querySelector('#modes-panel > #current-modes-root + #priority-form')).not.toBeNull();
     expect(doc.querySelector('#settings-panel [data-settings-target="activity"]')).toBeNull();
+    // Notifications are the web app's: the settings page inside Homey keeps the row hidden.
+    expect(doc.getElementById('notifications-nav-card')?.hasAttribute('hidden')).toBe(true);
   });
   it('Advanced panel leads with the shared app-bar back+title row instead of a hero card', () => {
     const doc = mountIndexFragment();

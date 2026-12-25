@@ -540,13 +540,14 @@ The PELS web app at [pels.barelysufficient.org/app/](https://pels.barelysufficie
 
 ### Notifications from the web app {#web-app-notifications}
 
-Turn on **Peak demand target alerts** in the **Notifications** card of the web app, and that browser gets a notification from PELS the moment a home is on pace to exceed the peak demand target and PELS has nothing left it can turn down. It is the same moment the **Peak demand target breach imminent: manual action needed** trigger fires, once for each breach, and it needs no Flow. With meter areas, the notification names the part of the home. Tapping it opens the web app.
+In the web app, open a Homey and go to **Settings > Notifications**, or tap the bell next to **Your Homeys** at the top. The page has a switch for each kind of notification. Turn on either or both, and that browser gets those notifications from that Homey. Tapping one opens the web app on that Homey.
 
-The card sits below **Your Homeys** on the web app's start page. The first time the web app has notifications to offer, it stays on that page instead of opening your Homey. From an open Homey, tap the bell next to **Your Homeys** at the top to get to the card.
+- **Peak demand target alerts**: the moment a home is on pace to exceed the peak demand target and PELS has nothing left it can turn down. It is the same moment the **Peak demand target breach imminent: manual action needed** trigger fires, once for each breach, and it needs no Flow. With meter areas, the notification names the part of the home.
+- **Power reading alerts**: when PELS has had no new power reading for 10 minutes, or the reading has stopped changing while your devices' own readings change, and has limited your managed devices (or, with no limit on, leaves them as they are), and again when readings return. They are the same moments PELS posts on the Homey timeline, and they are about the whole-home power reading of your main home, not of meter areas. Simulation mode sends none.
 
-Every Homey listed in that browser sends to it. A Homey added to the web app later, or one that was offline, starts sending the next time the web app reaches it. A Homey on an older PELS version is named in the card; update PELS on it to get its alerts.
+The switches apply to the Homey you have open. With several Homeys in the web app, turn on the alerts you want on each one's page. Removing a Homey from the web app's list stops its notifications to that browser.
 
-On an iPhone or iPad, notifications work in the web app added to the Home Screen: open the web app in Safari, tap the Share button, choose **Add to Home Screen**, and open PELS from the Home Screen. PELS on the Home Screen keeps its own list of Homeys, apart from Safari's, so add your Homeys there. The **Notifications** card then shows the switch.
+On an iPhone or iPad, notifications work in the web app added to the Home Screen: open the web app in Safari, tap the Share button, choose **Add to Home Screen**, and open PELS from the Home Screen. PELS on the Home Screen keeps its own list of Homeys, apart from Safari's, so add your Homeys there. The **Notifications** page then shows the switches.
 
 ## Settings > Report a problem
 
