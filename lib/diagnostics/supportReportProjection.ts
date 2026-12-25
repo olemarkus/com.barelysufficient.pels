@@ -149,16 +149,16 @@ const reportChargingBreaks = (preference: EvChargingSessionSmoothingPreference |
  * read: whether activation is offered and on, and whether the charging current
  * goes through the built-in route. Its learned power says how high PELS will
  * plan it. Its "Avoid charging breaks" choice says whether a new task plan joins its
- * charging runs, and at what extra cost.
+ * charging runs, and at what extra cost. A plan without chargers lists none: a
+ * home without one is not a failed read.
  */
 export const reportEvChargers = (
   plan: DevicePlan,
   snapshotOf: (deviceId: string) => SupportReportDeviceSnapshot | undefined,
   learnedPowerOf: (deviceId: string) => TargetPowerReachabilityDescription,
   chargingBreaksOf: (deviceId: string) => EvChargingSessionSmoothingPreference | false,
-): SupportReportSection | null => {
+): SupportReportSection => {
   const chargers = plan.devices.filter((device) => device.isEvCharger);
-  if (chargers.length === 0) return null;
   return {
     title: 'Current EV chargers',
     values: {
