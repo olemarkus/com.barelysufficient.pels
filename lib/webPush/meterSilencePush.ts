@@ -24,8 +24,8 @@ const RESUMED_TITLE = 'Power readings back';
 // remedy is on the no-readings banner the tap opens.
 const stoppedLead = (pass: MeterSilencePass, silentForMs: number): string => (
   pass.cause === 'frozen_reading'
-    ? `Your power reading has not changed for ${readingAge(silentForMs)} while your devices' did.`
-    : `No new reading for ${readingAge(silentForMs)}.`
+    ? `Your power reading has not changed for ${readingAge(silentForMs)} while your devices' readings did.`
+    : `No new power reading for ${readingAge(silentForMs)}.`
 );
 
 const stoppedOutcome = (pass: MeterSilencePass): string => {
