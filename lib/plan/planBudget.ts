@@ -51,6 +51,18 @@ const DAILY_BURST_RATE_MIN_REMAINING_HOURS = 10 / 60;
 // One Homey Energy poll (10 s) is the shortest span a decision can act on.
 const QUARTER_BURST_RATE_MIN_REMAINING_HOURS = 10 / 3600;
 
+/**
+ * The time left that both the capacity pace and the shortfall threshold divide
+ * the period's energy by. An hour uses the actual time left, which stays
+ * positive because the context rolls into the next hour at :00. Sharing one
+ * divisor keeps the threshold at or above the pace: the hard-cap energy left is
+ * never less than the usable energy left while the safety margin is not
+ * negative, and the pace never exceeds its burst rate.
+ */
+function capacityPaceRemainingHours(periodMinutes: CapacitySettings['periodMinutes'], remainingHours: number): number {
+  return periodMinutes === 15 ? Math.max(remainingHours, QUARTER_BURST_RATE_MIN_REMAINING_HOURS) : remainingHours;
+}
+
 // End-of-hour drain (hourly control only; a quarter never bursts above the
 // sustainable rate, so it has nothing to drain). Over the last
 // EOH_DRAIN_WINDOW_MIN minutes the capacity safe pace falls from what the house
@@ -127,10 +139,7 @@ export function computeDynamicSoftLimit(
     return { allowedKw: 0, hourlyBudgetExhausted: false, remainingKWh: 0 };
   }
   // Hourly pacing uses the actual time left; the drain bounds the burst rate.
-  // At :00 the context rolls into the next hour, so its divisor stays positive.
-  const remainingHours = capacitySettings.periodMinutes === 15
-    ? Math.max(periodContext.remainingHours, QUARTER_BURST_RATE_MIN_REMAINING_HOURS)
-    : periodContext.remainingHours;
+  const remainingHours = capacityPaceRemainingHours(capacitySettings.periodMinutes, periodContext.remainingHours);
   const usedKWh = periodContext.usedKWh;
   const remainingKWh = Math.max(0, netBudgetKWh - usedKWh);
   const hourlyBudgetExhausted = remainingKWh <= 0;
@@ -316,7 +325,8 @@ export function computeDailyUsageSoftLimit(bucket: DailySoftLimitBucket, nowMs: 
 /**
  * Compute the shortfall threshold for panic mode.
  * Shortfall should only trigger when projected selected-period usage would breach the hard cap
- * (limitKw) and no devices are left to shed.
+ * (limitKw) and no devices are left to shed. It divides by the pace's time left
+ * (`capacityPaceRemainingHours`), so it is never below `computeDynamicSoftLimit`'s pace.
  */
 export function computeShortfallThreshold(
   capacitySettings: CapacitySettings,
@@ -328,7 +338,7 @@ export function computeShortfallThreshold(
 
   const periodContext = getCurrentCapacityPeriodContext(powerTracker, capacitySettings.periodMinutes, nowMs);
   if (!periodContext.coverageComplete) return 0;
-  const remainingHours = Math.max(periodContext.remainingHours, 0.01);
+  const remainingHours = capacityPaceRemainingHours(capacitySettings.periodMinutes, periodContext.remainingHours);
   const usedKWh = periodContext.usedKWh;
   const remainingKWh = Math.max(0, hardCapBudgetKWh - usedKWh);
 
