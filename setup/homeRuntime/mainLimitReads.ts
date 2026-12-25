@@ -11,6 +11,9 @@ import type { DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBud
  * current by the settings handler. Main's month peak is the one its readout
  * shows (`getCurrentMonthCapacityPeak`): its tracker against the peak its
  * selected meter reports.
+ *
+ * The held-limit read is also the host's `readHeldPowerLimits`
+ * (`appHostApi.ts`), which Main's sample pipeline and periodic status log use.
  */
 export const readMainHeldPowerLimits = (
   ctx: Pick<AppContext, 'getCapacityScalars' | 'getCurrentMonthCapacityPeak' | 'capacitySettingsStore'>,
