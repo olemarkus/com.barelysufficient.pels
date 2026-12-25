@@ -5,7 +5,6 @@ import { ChargingPhasePauseRecorder, type ChargingPhasePauseTarget } from '../..
 import { ExecutionState } from '../../lib/executor/executionState';
 import type { ControlContestRecording } from '../../lib/ports/controlContest';
 import { PlanExecutionFeedback } from '../../lib/plan/planExecutionFeedback';
-import { createInverterCurtailment } from '../homeRuntime/createInverterCurtailment';
 import { createChargingPhaseControl } from '../homeRuntime/createChargingPhaseControl';
 import { buildDeviceActuator } from './buildDeviceActuator';
 import { requireDeviceManager } from './contextGuards';
@@ -14,6 +13,7 @@ import type CapacityGuard from '../../lib/power/capacityGuard';
 import { PlanBuilder } from '../../lib/plan/planBuilder';
 import { PlanExecutor } from '../../lib/executor/planExecutor';
 import type { StorageLaneBinding } from '../../lib/ports/batteryControlOwner';
+import type { InverterCurtailmentLane } from '../../lib/ports/inverterControl';
 import type { EvDischargeHoldLane } from '../../lib/ports/evDischargeHold';
 import { createPlanEngineState } from '../../lib/plan/planState';
 import { createPendingBinaryCommandStore } from '../../lib/observer/pendingBinaryCommands';
@@ -52,6 +52,12 @@ export type CreatePlanEngineOptions = {
    * meter area, which plans and commands no battery.
    */
   storageLane: StorageLaneBinding;
+  /**
+   * The inverter lane's binding: Main's price-driven curtailment, built by
+   * Main's wiring over its own fenced actuator, or the `NO_INVERTER_*` lane
+   * for a meter area, which is capacity-only.
+   */
+  inverters: InverterCurtailmentLane;
   evDischargeHold?: EvDischargeHoldLane;
   /** The app's one record of drift corrections; this home's commands feed it (`lib/executor/controlContest.ts`). */
   controlContests: ControlContestRecording;
@@ -145,7 +151,6 @@ export function createPlanEngineComposition(
   // which home it serves. The two mode members are the exception — every home
   // binds them live, because the mode target is the restore anchor (see
   // `homeScope.ts`).
-  const inverters = createInverterCurtailment(ctx, scope, actuator);
   const pauseRecording = new ChargingPhasePauseRecorder(options.controlContests, (deviceId) => (
     options.getChargingPhasePauseTarget(deviceId)
       ?? { homeId: scope.homeId, pendingCommands: pendingBinaryCommandStore }
@@ -153,7 +158,7 @@ export function createPlanEngineComposition(
   const chargingPhases = createChargingPhaseControl(ctx, scope, actuator, options.controlContests, pauseRecording);
   const builder = new PlanBuilder({
     getChargingPhasePlanningRead: (nowMs) => chargingPhases.readPlanning(nowMs),
-    inverterCurtailment: inverters.planner,
+    inverterCurtailment: options.inverters.planner,
     getCapacityDryRun: scope.getCapacityDryRun,
     capacityGuard: options.capacityGuard,
     getCapacitySettings: scope.getCapacitySettings,
@@ -225,7 +230,7 @@ export function createPlanEngineComposition(
     pendingBinaryCommandStore,
     storageLane: options.storageLane,
     evDischargeHold: options.evDischargeHold,
-    inverterLane: inverters.executor,
+    inverterLane: options.inverters.executor,
   }, execution, new PlanExecutionFeedback(state, deviceDiagnostics));
   return {
     planEngine: new ComposedPlanEngine({
