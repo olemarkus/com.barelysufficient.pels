@@ -560,6 +560,16 @@ Homey reports the device off and a timed hold (the resume cooldown, a shed
 cooldown) counts down: the line then states the wait, and the power line keeps
 **Reported 0.2 kW**. Household usage comes from the whole-home meter.
 
+A metered relay PELS switched off says what it reported since: `Waiting for a
+power reading after switch-off`, `Reported 2.2 kW after switch-off`, or, once
+dated readings after the settle time still show most of the earlier draw,
+`Reports off, still drawing 2.2 kW` (`relayPowerReason` in
+`lib/plan/deviceStatusReadModel.ts`). The line leads the reason slot on an
+on/off card and on a temperature card alike: a thermostat plug can report off
+and keep heating on its own thermostat, and a wait for power beside its draw
+would read as if it were off. A temperature card skips the waiting line and
+keeps its own until there is a draw to report.
+
 Ladder (source of truth: `resolveHeldCardReasonLine` in `planCardReasonLine.ts`,
 shared by all three card variants):
 
