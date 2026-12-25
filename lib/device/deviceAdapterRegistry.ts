@@ -57,6 +57,7 @@ import { audiCarAdapter } from './audi';
 import { volvoCarAdapter } from './volvo';
 import { stellantisCarAdapter } from './stellantis';
 import { heatitFloorThermostatAdapter, heatitSettingsAdapter, heatitTfThermostatAdapter } from './heatit';
+import { namronThermostatAdapter } from './namron';
 import { plainDeviceAdapter } from './standardDeviceAdapter';
 import type {
   DeviceAdapter, AdapterObservation, AdapterControlTarget, CapabilityWrite, ChargingInstallationMembership,
@@ -76,7 +77,7 @@ const adapters: readonly DeviceAdapter[] = [
   garoAdapter,
   chargeAmpsAdapter,
   smappeeAdapter, ocppServerAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter, philipsAirHeaterAdapter,
-  sensiboAdapter, heatitTfThermostatAdapter, heatitFloorThermostatAdapter,
+  sensiboAdapter, heatitTfThermostatAdapter, heatitFloorThermostatAdapter, namronThermostatAdapter,
   nibeMyUplinkAdapter,
   thermiaHeatPumpAdapter,
   stiebelHeatPumpAdapter, sessyAdapter, ankerSolixAdapter, zinvoltAdapter, marstekConnectorAdapter, sigenergyAdapter,
