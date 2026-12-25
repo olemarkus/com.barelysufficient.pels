@@ -446,23 +446,22 @@ free of any cross-peer dependency on the device transport. Wiring supplies a
      also authorize a legacy Flow route. A readable inventory without its
      trigger revokes that route. Level commands wait for a fresh snapshot if
      the scan changes which route the device uses.
-   - **Gating:** `detectNativeWiringConflicts` (`lib/device/nativeWiringConflictProbe.ts`)
+   - **Gating:** `classifyNativeWiringConflicts` (`lib/device/nativeWiringConflictProbe.ts`)
      auto-enables supported candidates with no conflicting Flow or verified
-     stepped Flow pair; an `unknown` read
-     yields no decisions (fail-closed). It runs once after the snapshot
-     warm-up gate, then re-parses the snapshot + rebuilds the plan so the
-     decision takes effect.
+     stepped Flow pair; an `unknown` read (`readNativeWiringFlowFacts`)
+     yields no decisions (fail-closed). The first scan runs after the snapshot
+     warm-up gate; each scan, and each re-check after a committed device list,
+     re-parses the affected device views and rebuilds the plan so the decision
+     takes effect.
    - **Scope:** `target_power` steppers are already default-ON (via the
      `targetPowerSteppedCandidate` branch in `managerNativeEv.ts`) and are left
      untouched. Detection runs each startup, so a restart picks up
      newly-added conflicting Flows.
-   - **Accepted limitation:** detection runs once after the warm-up gate, with
-     a bounded retry while the snapshot is still empty. If the startup snapshot
-     refresh fails outright (gate releases via timeout) and stays broken past
-     the retries, a conflict-free Hoiax is not auto-enabled until the next
-     periodic snapshot refresh or a restart. The window is time-bounded and
-     capacity control is otherwise unaffected, so this is accepted rather than
-     given a dedicated recovery path; the re-query follow-up below closes it.
+   - **Late devices:** the scan waits, with a bounded retry, for a non-empty
+     device list. A device that loads after the scan, or after a startup
+     snapshot that stayed empty past the retries, gets its decision at the
+     next committed device list, from the Flows the last scan accepted (see
+     the follow-ups below).
 5. **PR5 (shipped):** device-detail conflict banner. The per-device verdict is
    surfaced on the snapshot as `flowConflict.conflictingCapabilities`
    (`BuiltInControlFlowConflicts` holds the accepted conflicts and serves them
@@ -540,6 +539,10 @@ free of any cross-peer dependency on the device transport. Wiring supplies a
      held by `BuiltInControlFlowConflicts`) is seeded when the userdata database opens,
      before the transport's first parse, and saves every accepted scan,
      unchanged ones included, which costs no row write and heals a failed save.
+     A device no classification has seen since the boot, such as one a partial
+     startup list lacks, keeps its saved conflict while a Flow still writes one
+     of those settings, and loses it when none does. Once listed, it answers
+     for its own declared writes.
    - Charging current: `ChargingCurrentControl` seeds in its constructor and
      saves only the current-setting Flows of devices with a charging-current
      binding; the store writes only the rows that changed, so an unreadable
@@ -568,7 +571,19 @@ free of any cross-peer dependency on the device transport. Wiring supplies a
    - ~~Re-run conflict detection after snapshot refreshes so a Flow added after
      startup is reflected without a restart and a degraded empty-snapshot startup
      recovers automatically.~~ **Shipped** (`0dd6dafe`): periodic conflict
-     re-query every 30 min, closing the accepted limitation noted in PR4.
+     re-query every 30 min, so a Flow added after startup is picked up.
+   - **Shipped:** accept, then classify. A scan hands the Flow list to the
+     charging-current routes and stepped-load cards and re-reads the device
+     views it changes before it classifies, so a charger whose built-in
+     control waits on a verified list (chargers sharing an installation) is a
+     candidate in that same scan. The accepted Flow facts stay in memory; after
+     each committed device list, a device whose declared native writes differ
+     from what the last classification saw is classified against them without
+     a Flow read (`recheckAfterDeviceListChange`). A failed scan forgets the
+     facts, so only a real scan retries. A failed re-check restores the
+     decisions it replaced, leaves the accepted Flow list as it was, and
+     tries again at the next committed device list (the device poll commits
+     one every 5 minutes).
    - ~~Plumb the conflicting Flow's name through the conflict reader so the
      banner can name which Flow to edit.~~ **Shipped** (`d9513dd7`):
      `resolveConflictFlowName` in `lib/flowApi/flowConflict.ts` sets `flowName`

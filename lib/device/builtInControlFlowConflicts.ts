@@ -2,20 +2,29 @@
  * The Flow scan behind built-in device control, and what PELS does with its
  * answer (notes/native-wiring/README.md).
  *
- * A scan reads the owner's Homey Flows (`detectNativeWiringConflicts`) and
- * decides which Hoiax or Easee devices native wiring
- * auto-enables, which of them a Flow conflicts with, and the Flow list the
- * charging-current routes (Tesla, Zaptec, Futurehome) are held back by
- * (`ChargingCurrentControl.acceptFlowFacts`). The same scan finds the Flow
- * cards that admit saved manual stepped-load profiles. An accepted change
- * re-reads the affected device views and rebuilds the plan. A failure restores
- * the previous decisions, so the next scan is not taken as "no change"
- * and retries.
+ * A scan reads the owner's Homey Flows (`readNativeWiringFlowFacts`), then
+ * applies them in one order: it hands the Flow list to the charging-current
+ * routes (Tesla, Zaptec, Futurehome) and the Flow cards that admit saved
+ * manual stepped-load profiles, re-reads the device views that list changes,
+ * and only then classifies the Flows against the devices
+ * (`classifyNativeWiringConflicts`): which Hoiax or Easee devices native wiring
+ * auto-enables and which of them a Flow conflicts with. A charger whose
+ * built-in control waits on a verified Flow list is therefore a candidate in
+ * the same scan that verifies it. A change re-reads the affected device views
+ * and rebuilds the plan once. A failure restores the previous decisions and
+ * Flow list, so the next scan is not taken as "no change" and retries.
  *
- * Every scan runs through one `FlowConflictRefreshCoordinator`: background
- * scans are dropped while one is pending, and an explicit check queues behind
- * it, so no two applies overlap and a rollback restores what was in effect
- * before its own scan. Ordinary charging-current reads use accepted facts.
+ * The last accepted Flow facts stay in memory. After each committed device
+ * list, `recheckAfterDeviceListChange` classifies them again, without a Homey
+ * read, when a device's declared native writes differ from what the last
+ * classification saw; a device that loads after the scan gets its decision
+ * then instead of at the next scan.
+ *
+ * Every scan and re-check runs through one `FlowConflictRefreshCoordinator`:
+ * background scans are dropped while one is pending, and an explicit check or
+ * a re-check queues behind it, so no two applies overlap and a rollback
+ * restores what was in effect before its own apply. Ordinary charging-current
+ * reads use accepted facts.
  *
  * A device whose app restarts leaves the inventory for a few seconds. A scan in
  * that gap checks the Flows against the writes the device last declared, so its
@@ -24,7 +33,10 @@
  * The auto-enable decisions are in memory only, recomputed by the first scan
  * after a boot; an owner's explicit entry in `native_ev_wiring_devices`
  * always takes precedence over them. The conflicts are kept across a restart
- * (`NativeFlowConflictState`).
+ * (`NativeFlowConflictState`). A device no classification has seen since the
+ * restart keeps its saved conflict while a Flow still writes one of those
+ * settings, so a partial device list never releases an owner's held-back
+ * choice; once the device is listed, it answers for itself.
  */
 import type {
   DeviceDescriptorRead, TargetDeviceSnapshot, PendingSteppedLoad,
@@ -46,7 +58,8 @@ import type { ChargingCurrentControl } from './chargingCurrentControl';
 import type { DeviceControlSettings } from './deviceControlSettings';
 import { NativeFlowConflictState } from './nativeFlowConflictState';
 import {
-  detectNativeWiringConflicts, type FlowConflictDescriptor, type NativeWiringConflictDetection,
+  classifyNativeWiringConflicts, nativeWritesDiffer, readNativeWiringFlowFacts,
+  type FlowConflictDescriptor, type FlowConflictLog,
 } from './nativeWiringConflictProbe';
 import { getRawFromHomeyApi, readKeyedFromHomeyApi } from './transport/managerHomeyApi';
 import { RouteViewReadFailedError } from './transport/snapshotRouteRefresh';
@@ -56,7 +69,8 @@ const DETECTION_RETRY_DELAY_MS = 2000;
 
 const logger = getLogger('flow_conflict');
 type BackgroundScanSource = 'startup' | 'scheduled';
-type FlowScanSource = BackgroundScanSource | 'settings' | 'stepped_load_card_update';
+type FlowScanSource = BackgroundScanSource | 'settings' | 'stepped_load_card_update'
+  | 'charging_current_save' | 'device_list';
 
 /** How an accepted change takes effect: the snapshot is re-projected, then the plan rebuilt. */
 export type FlowConflictPlanRuntime = {
@@ -76,10 +90,13 @@ export class BuiltInControlFlowConflicts {
   private readonly coordinator = new FlowConflictRefreshCoordinator();
   private autoDecisions: Readonly<Record<string, boolean>> = {};
   /** Each device's native writes as last read, for a scan that finds it missing from the inventory. */
-  private readonly lastNativeWrites = new Map<string, FlowConflictDescriptor>();
+  private lastNativeWrites: ReadonlyMap<string, FlowConflictDescriptor> = new Map();
   private steppedLoadCards: SteppedLoadFlowCards | undefined;
   private readonly steppedSetupProjectionPending = new Set<string>();
   private steppedUpdateScanQueued = false;
+  /** The Flow facts of the last accepted apply, classified again when the devices change. */
+  private retainedFlowFacts: UserFlowFacts | undefined;
+  private deviceListRecheckQueued = false;
 
   constructor(
     private readonly shutdown: ShutdownLatch,
@@ -163,6 +180,30 @@ export class BuiltInControlFlowConflicts {
     });
   }
 
+  /**
+   * Runs after each committed device list. Classifies the retained Flow facts
+   * again, with no Flow read, when the devices the classification covers have
+   * changed; queued behind any scan in flight rather than dropped.
+   */
+  recheckAfterDeviceListChange(): void {
+    if (this.shutdown.isStopped() || this.retainedFlowFacts === undefined || this.deviceListRecheckQueued) return;
+    try {
+      if (!this.classificationInputChanged()) return;
+    } catch (error) {
+      logger.warn({ event: 'flow_conflict_device_list_recheck_failed', err: normalizeError(error) });
+      return;
+    }
+    this.deviceListRecheckQueued = true;
+    void this.coordinator.requestExplicit(() => {
+      this.deviceListRecheckQueued = false;
+      return this.reclassifyRetainedFacts();
+    }).catch((error: unknown) => {
+      if (!this.shutdown.isStopped()) {
+        logger.warn({ event: 'flow_conflict_device_list_recheck_failed', err: normalizeError(error) });
+      }
+    });
+  }
+
   applyBackgroundScan(source: BackgroundScanSource): Promise<void> {
     return this.coordinator.requestBackground(() => this.scanAndApply(source));
   }
@@ -186,7 +227,7 @@ export class BuiltInControlFlowConflicts {
       if (this.shutdown.isStopped()) throw new Error('PELS is stopping. Try again.');
       if (flows.status === 'ok') {
         try {
-          await this.apply(this.autoDecisions, this.conflicts.all, flows.facts);
+          await this.acceptAndClassify(flows.facts, 'charging_current_save');
         } catch (error) {
           if (!this.shutdown.isStopped()) {
             logger.warn({ event: 'charging_flow_list_apply_failed', err: normalizeError(error) });
@@ -211,89 +252,113 @@ export class BuiltInControlFlowConflicts {
     // The warm-up gate releases on its own timeout bound, so this never hangs
     // startup; detection then runs against a populated snapshot.
     await this.planRuntime.awaitSnapshotWarmup();
-    const detection = await this.detectWithSnapshotRetry(source);
+    const flows = await this.readFlowsOnceListed(source);
     // The read can resolve after teardown began; never refresh the snapshot or
     // rebuild the plan against a half-torn-down app.
-    if (this.shutdown.isStopped() || detection.status !== 'ok') return { state: 'unavailable' };
-
-    const decisions = Object.fromEntries(detection.autoEnableDeviceIds
-      .filter((deviceId) => detection.flowFacts.steppedLoadCards[deviceId] !== 'both')
-      .map((deviceId) => [deviceId, true]));
-    const conflicts: NativeFlowConflicts = Object.fromEntries(
-      detection.conflicts.map(({ deviceId, ...conflict }) => [deviceId, conflict]),
-    );
-    await this.apply(decisions, conflicts, detection.flowFacts);
-    return { state: 'resolved', flowFacts: detection.flowFacts };
+    if (this.shutdown.isStopped() || flows.status !== 'ok') return { state: 'unavailable' };
+    await this.acceptAndClassify(flows.facts, source);
+    return { state: 'resolved', flowFacts: flows.facts };
   }
 
-  // Retries while the device snapshot is still empty. The warm-up gate can
-  // release via its timeout bound with the snapshot not yet populated; taking
-  // that empty result as final would leave conflict-free Hoiax devices
-  // native-off until the next restart. A populated snapshot with no candidates
+  private async reclassifyRetainedFacts(): Promise<FlowConflictRefreshResult> {
+    const flowFacts = this.retainedFlowFacts;
+    if (this.shutdown.isStopped() || flowFacts === undefined) return { state: 'unavailable' };
+    await this.acceptAndClassify(flowFacts, 'device_list');
+    return { state: 'resolved', flowFacts };
+  }
+
+  // Reads the Flows once the device snapshot lists a device. The warm-up gate
+  // can release via its timeout bound with the snapshot not yet populated;
+  // taking that empty result as final would leave conflict-free Hoiax devices
+  // native-off until the next scan. A populated snapshot with no candidates
   // is final.
   //
   // An empty snapshot that survives every retry resolves to `unknown`, never an
   // empty `ok`: on a periodic re-query a transient empty snapshot would
   // otherwise clear existing auto decisions until the next tick. With genuinely
   // zero devices there is nothing to auto-enable, so nothing is lost.
-  private async detectWithSnapshotRetry(source: FlowScanSource): Promise<NativeWiringConflictDetection> {
-    const log = {
-      // The outcome line can arrive after teardown; drop it then.
-      info: (obj: Record<string, unknown>) => {
-        if (!this.shutdown.isStopped()) logger.info({ ...obj, scanSource: source });
-      },
-    };
+  private async readFlowsOnceListed(source: FlowScanSource): Promise<FlowReadResult> {
     for (let attempt = 1; attempt <= DETECTION_MAX_ATTEMPTS; attempt += 1) {
-      if (this.shutdown.isStopped()) return { status: 'unknown' };
-      const descriptors = this.getDeviceDescriptors();
-      if (descriptors.length > 0) {
-        return detectNativeWiringConflicts(
-          { get: getRawFromHomeyApi, readKeyed: readKeyedFromHomeyApi }, this.withMissingDevices(descriptors), log,
+      if (this.shutdown.isStopped()) break;
+      if (this.getDeviceDescriptors().length > 0) {
+        return readNativeWiringFlowFacts(
+          { get: getRawFromHomeyApi, readKeyed: readKeyedFromHomeyApi }, this.scanLog(source),
         );
       }
       if (attempt < DETECTION_MAX_ATTEMPTS) await this.delayMs(DETECTION_RETRY_DELAY_MS);
     }
-    return { status: 'unknown' };
+    return { status: 'unknown', reason: 'The device list is empty' };
+  }
+
+  private scanLog(source: FlowScanSource): FlowConflictLog {
+    return {
+      // A line can arrive after teardown; drop it then.
+      info: (obj: Record<string, unknown>) => {
+        if (!this.shutdown.isStopped()) logger.info({ ...obj, scanSource: source });
+      },
+    };
   }
 
   /** A listed device answers for itself; one missing from the list keeps what it last declared. */
   private withMissingDevices(descriptors: readonly FlowConflictDescriptor[]): FlowConflictDescriptor[] {
-    for (const { id, nativeWriteCapabilities } of descriptors) {
-      this.lastNativeWrites.set(id, { id, nativeWriteCapabilities });
-    }
-    return [...this.lastNativeWrites.values()];
+    const writes = new Map(this.lastNativeWrites);
+    for (const { id, nativeWriteCapabilities } of descriptors) writes.set(id, { id, nativeWriteCapabilities });
+    this.lastNativeWrites = writes;
+    return [...writes.values()];
   }
 
-  private async apply(
-    decisions: Readonly<Record<string, boolean>>,
-    conflicts: NativeFlowConflicts,
-    flowFacts: UserFlowFacts,
-  ): Promise<void> {
+  /** Whether a listed device declares other writes than the last classification saw. Reads only. */
+  private classificationInputChanged(): boolean {
+    return this.getDeviceDescriptors().some(({ id, nativeWriteCapabilities }) => {
+      const seen = this.lastNativeWrites.get(id);
+      if (seen === undefined && this.conflicts.get(id) !== undefined) return true;
+      return nativeWritesDiffer(seen?.nativeWriteCapabilities, nativeWriteCapabilities);
+    });
+  }
+
+  /** Saved conflicts of devices no classification has seen, such as ones restored at boot. */
+  private unseenConflicts(): NativeFlowConflicts {
+    return Object.fromEntries(Object.entries(this.conflicts.all).filter(([id]) => !this.lastNativeWrites.has(id)));
+  }
+
+  /**
+   * The one apply path: accepts the Flow facts, re-reads the device views they
+   * change, then classifies them against the devices listed now. A failure
+   * restores what was in effect before. A failed scan also forgets the facts,
+   * so only a real scan retries; a failed re-check applied the list already
+   * accepted, which stays accepted, and the next committed device list tries
+   * again.
+   */
+  private async acceptAndClassify(flowFacts: UserFlowFacts, source: FlowScanSource): Promise<void> {
     const charging = this.getChargingCurrentControl();
     const previousFlowWrites = charging.acceptedFlowWrites;
+    const previousDecisions = this.autoDecisions;
+    const previousConflicts = this.conflicts.all;
+    const previousNativeWrites = this.lastNativeWrites;
+    const alreadyAccepted = flowFacts === this.retainedFlowFacts;
     const affected = charging.acceptFlowFacts(flowFacts);
     this.acceptSteppedLoadCards(flowFacts.steppedLoadCards);
     for (const id of this.steppedSetupProjectionPending) affected.add(id);
-    const previousDecisions = this.autoDecisions;
-    const previousConflicts = this.conflicts.all;
-    this.addNativeRouteChanges(affected, decisions, conflicts);
-    this.autoDecisions = decisions;
-    this.conflicts.accept(conflicts);
-    if (affected.size === 0) return;
+    // The views a re-projection in this apply committed, or may have.
+    const projected = new Set<string>();
     try {
-      await this.planRuntime.reprojectRouteViews(affected);
-      const rebuild = await this.planRuntime.rebuildPlan();
-      if (rebuild.failed) throw new Error('Plan rebuild failed after a Flow-conflict change');
-      this.steppedSetupProjectionPending.clear();
+      await this.classifyAccepted(flowFacts, source, affected, projected);
+      this.retainedFlowFacts = flowFacts;
+      // A device list committed while this apply ran found no facts to classify.
+      this.recheckAfterDeviceListChange();
     } catch (error) {
       this.autoDecisions = previousDecisions;
       this.conflicts.accept(previousConflicts);
-      const restored = charging.restoreFlowWrites(previousFlowWrites);
-      // A failed read committed nothing. Restoring the Flow list still marks
-      // its readiness unknown, so any moved charging routes must converge.
-      // A later failure may also have left the original projection committed.
-      if (!(error instanceof RouteViewReadFailedError)) {
-        for (const id of affected) restored.add(id);
+      // The devices this apply classified have no decision from it, so the
+      // next committed device list finds them unclassified again.
+      this.lastNativeWrites = previousNativeWrites;
+      // Every view already committed must converge on the restored decisions.
+      const restored = new Set(projected);
+      if (!alreadyAccepted) {
+        this.retainedFlowFacts = undefined;
+        // Restoring the Flow list marks its readiness unknown, so any moved
+        // charging routes must converge as well.
+        for (const id of charging.restoreFlowWrites(previousFlowWrites)) restored.add(id);
       }
       if (!this.shutdown.isStopped()) {
         await this.reprojectAfterRollback(
@@ -304,8 +369,50 @@ export class BuiltInControlFlowConflicts {
     }
   }
 
+  private async classifyAccepted(
+    flowFacts: UserFlowFacts, source: FlowScanSource, affected: ReadonlySet<string>, projected: Set<string>,
+  ): Promise<void> {
+    // The views take the accepted Flow list first, so a charger whose built-in
+    // control waited on a verified list is a candidate in this classification.
+    if (affected.size > 0) await this.reproject(affected, projected);
+    const changed = this.classify(flowFacts, source);
+    if (changed.size > 0) await this.reproject(changed, projected);
+    if (affected.size === 0 && changed.size === 0) return;
+    const rebuild = await this.planRuntime.rebuildPlan();
+    if (rebuild.failed) throw new Error('Plan rebuild failed after a Flow-conflict change');
+    this.steppedSetupProjectionPending.clear();
+  }
+
+  /** A failed read committed nothing; any other failure may have left the new views committed. */
+  private async reproject(ids: ReadonlySet<string>, projected: Set<string>): Promise<void> {
+    try {
+      await this.planRuntime.reprojectRouteViews(ids);
+    } catch (error) {
+      if (!(error instanceof RouteViewReadFailedError)) for (const id of ids) projected.add(id);
+      throw error;
+    }
+    for (const id of ids) projected.add(id);
+  }
+
+  /** Takes the classification of the facts against the devices listed now; returns the ids it changed. */
+  private classify(flowFacts: UserFlowFacts, source: FlowScanSource): Set<string> {
+    const descriptors = this.withMissingDevices(this.getDeviceDescriptors());
+    const classification = classifyNativeWiringConflicts(
+      flowFacts, descriptors, this.unseenConflicts(), this.scanLog(source),
+    );
+    const decisions = Object.fromEntries(classification.autoEnableDeviceIds.map((id) => [id, true]));
+    const conflicts: NativeFlowConflicts = Object.fromEntries(
+      classification.conflicts.map(({ deviceId, ...conflict }) => [deviceId, conflict]),
+    );
+    const changed = new Set<string>();
+    this.addNativeRouteChanges(changed, decisions, conflicts);
+    this.autoDecisions = decisions;
+    this.conflicts.accept(conflicts);
+    return changed;
+  }
+
   private addNativeRouteChanges(
-    affected: Set<string>, decisions: Readonly<Record<string, boolean>>, conflicts: NativeFlowConflicts,
+    changed: Set<string>, decisions: Readonly<Record<string, boolean>>, conflicts: NativeFlowConflicts,
   ): void {
     const ids = new Set([
       ...Object.keys(this.autoDecisions), ...Object.keys(decisions),
@@ -313,7 +420,7 @@ export class BuiltInControlFlowConflicts {
     ]);
     for (const id of ids) {
       if ((this.autoDecisions[id] === true) !== (decisions[id] === true)
-          || conflictKey(this.conflicts.get(id)) !== conflictKey(conflicts[id])) affected.add(id);
+          || conflictKey(this.conflicts.get(id)) !== conflictKey(conflicts[id])) changed.add(id);
     }
   }
 
