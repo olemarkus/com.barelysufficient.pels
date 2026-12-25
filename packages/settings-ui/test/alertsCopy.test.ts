@@ -47,7 +47,7 @@ describe('Alerts row wording', () => {
       tone: 'warning',
     });
     expect(alertRowCopy(stopped('frozen_reading', 'hold')).body).toBe(
-      'Your power reading had not changed for 10 min while your devices\' readings did. No limit was on, so PELS '
+      'Your power reading did not change for 10 min. No limit was on, so PELS '
       + 'left your managed devices as they were, apart from solar-surplus loads.',
     );
     const back = (directive: 'shed' | 'hold'): AlertsTimelineEntry => ({

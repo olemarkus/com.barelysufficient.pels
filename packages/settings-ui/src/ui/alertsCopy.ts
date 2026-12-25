@@ -29,7 +29,7 @@ const HELD = 'No limit was on, so PELS left your managed devices as they were, a
 
 const stoppedBody = ({ cause, directive, silentForMs }: ReadingsStoppedAlert): string => {
   const lead = cause === 'frozen_reading'
-    ? `Your power reading had not changed for ${readingAge(silentForMs)} while your devices' readings did.`
+    ? `Your power reading did not change for ${readingAge(silentForMs)}.`
     : `No new power reading for ${readingAge(silentForMs)}.`;
   return `${lead} ${directive === 'shed' ? 'PELS limited your managed devices.' : HELD}`;
 };
