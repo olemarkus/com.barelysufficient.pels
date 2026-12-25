@@ -6,8 +6,10 @@
  * `lib/executor/targetCommandRetry.ts` — a spec named for the planner module was
  * the last thing still filing this behaviour under the planner.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
+import { ExecutionState } from '../../lib/executor/executionState';
+import { controlContestsForTest } from '../helpers/controlContests';
 import {
   getPendingTargetCommandDecision,
   recordTargetCommandAttempt,
@@ -159,5 +161,36 @@ describe('getPendingTargetCommandDecision', () => {
       21,
       pending.nextRetryAtMs,
     )).toEqual({ type: 'retry', pending });
+  });
+});
+
+describe('ExecutionState.hasPendingTargetCommandSentBetween', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('measures from the latest send, so a retry starts the span again', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(0));
+    const execution = new ExecutionState(controlContestsForTest().contests);
+    const inSpan = () => execution.hasPendingTargetCommandSentBetween(60_000, 300_000);
+    expect(inSpan()).toBe(false);
+
+    recordTargetCommandAttempt(execution, 'dev-1', 10, Date.now(), 'waiting_confirmation', 17.5);
+    vi.setSystemTime(59_999);
+    expect(inSpan()).toBe(false);
+    vi.setSystemTime(60_000);
+    expect(inSpan()).toBe(true);
+    vi.setSystemTime(299_999);
+    expect(inSpan()).toBe(true);
+    vi.setSystemTime(300_000);
+    expect(inSpan()).toBe(false);
+
+    // The retry keeps the command's start and moves its latest send.
+    recordTargetCommandAttempt(execution, 'dev-1', 10, Date.now(), 'waiting_confirmation', 17.5);
+    expect(execution.pendingTargetCommands['dev-1']).toMatchObject({ startedMs: 0, lastAttemptMs: 300_000 });
+    expect(inSpan()).toBe(false);
+    vi.setSystemTime(360_000);
+    expect(inSpan()).toBe(true);
   });
 });

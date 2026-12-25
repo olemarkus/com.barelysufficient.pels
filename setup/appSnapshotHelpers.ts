@@ -96,7 +96,7 @@ export class AppSnapshotHelpers implements AppSnapshotControl {
       deps.getDeviceManager,
       (deviceManager, options) => this.runSnapshotRefreshCycle(deviceManager, options),
       deps.logPeriodicStatus,
-      (thresholdMs) => deps.getPlanEngine()?.hasPendingTargetCommandsOlderThan(thresholdMs) === true,
+      (minAgeMs, maxAgeMs) => deps.getPlanEngine()?.hasPendingTargetCommandSentBetween(minAgeMs, maxAgeMs) === true,
     );
   }
 

@@ -231,8 +231,8 @@ export class ComposedPlanEngine implements PlanEngine {
     return this.executor.hasPendingSharedChargingPause(plan);
   }
 
-  public hasPendingTargetCommandsOlderThan(thresholdMs: number): boolean {
-    return this.execution.hasPendingTargetCommandsOlderThan(thresholdMs);
+  public hasPendingTargetCommandSentBetween(minAgeMs: number, maxAgeMs: number): boolean {
+    return this.execution.hasPendingTargetCommandSentBetween(minAgeMs, maxAgeMs);
   }
 
   public hasLastResortOffOwnership(): boolean {

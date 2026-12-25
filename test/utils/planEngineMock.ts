@@ -73,7 +73,7 @@ export const createMockPlanEngine = (options?: MockPlanEngineOptions) => ({
     deviceWriteCount: 0, commandRequestCount: 0, deviceApplyFailureCount: 0, pendingInverterReleaseCount: 0,
   }),
   hasPendingTargetCommands: vi.fn(() => false),
-  hasPendingTargetCommandsOlderThan: vi.fn(() => false),
+  hasPendingTargetCommandSentBetween: vi.fn(() => false),
   hasPendingBinaryCommands: vi.fn(() => false),
   syncPendingTargetCommands: vi.fn(() => false),
   syncPendingBinaryCommands: vi.fn(() => false),

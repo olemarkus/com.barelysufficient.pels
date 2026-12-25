@@ -32,10 +32,17 @@ export class ExecutionState {
     return Object.keys(this.pendingTargetCommands).length > 0;
   }
 
-  hasPendingTargetCommandsOlderThan(thresholdMs: number): boolean {
+  /**
+   * Whether a pending target command was last sent at least `minAgeMs` and less
+   * than `maxAgeMs` ago. Measured from the latest send attempt, so a retry
+   * starts the span again.
+   */
+  hasPendingTargetCommandSentBetween(minAgeMs: number, maxAgeMs: number): boolean {
     const nowMs = Date.now();
-    return Object.values(this.pendingTargetCommands)
-      .some((pending) => (nowMs - pending.startedMs) >= thresholdMs);
+    return Object.values(this.pendingTargetCommands).some((pending) => {
+      const ageMs = nowMs - pending.lastAttemptMs;
+      return ageMs >= minAgeMs && ageMs < maxAgeMs;
+    });
   }
 
   deletePendingTargetCommand(deviceId: string): void {
