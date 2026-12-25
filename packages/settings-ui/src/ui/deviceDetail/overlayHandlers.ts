@@ -236,12 +236,24 @@ const initOvershootSegmented = () => {
 };
 
 /** Close/backdrop, whole-row switch tap, and the overshoot segmented control. */
+// The Activity log's link carries `data-settings-target="activity"`, which the
+// shell's click delegation opens; the device page closes so Activity is in view
+// (the battery Reorder link's pattern).
+const initDeviceDetailActivityLinkHandler = (
+  ctx: Pick<DeviceDetailOverlayHandlerContext, 'closeDeviceDetail'>,
+) => {
+  document.getElementById('device-detail-activity-link')?.addEventListener('click', () => {
+    ctx.closeDeviceDetail();
+  });
+};
+
 export const initDeviceDetailOverlayChrome = (
   ctx: DeviceDetailDismissContext,
 ) => {
   initDeviceDetailCloseHandlers(ctx);
   initDeviceDetailHistoryHandler(ctx);
   initDeviceDetailSmartTaskChipHandler(ctx);
+  initDeviceDetailActivityLinkHandler(ctx);
   initOvershootSegmented();
 };
 

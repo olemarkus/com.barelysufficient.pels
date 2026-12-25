@@ -343,6 +343,9 @@ const doRender = () => {
     // Same Main-only rule as the smart-task row above.
     evStateLines: overviewScope.kind === 'main' ? resolveEvCardStateLines(now) : new Map(),
     setupPath: setup,
+    // Activity records the Main home only; under a meter area it would answer
+    // for the wrong home, so the link is omitted there.
+    activityLink: overviewScope.kind === 'main',
     context: {
       ...(dutchSetupNextStep === undefined ? {} : { dutchSetupNextStep }),
       dryRun: overviewScope.kind === 'main' ? state.dryRun : overviewScope.simulating,

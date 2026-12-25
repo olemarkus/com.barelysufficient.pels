@@ -4,7 +4,7 @@ import type { NorwayMonthlyCapacityRead } from '../../../../contracts/src/norway
 import { PhaseLoadRow } from './PhaseLoadRow.tsx';
 import type { SettingsUiPhaseLoad } from '../../../../contracts/src/settingsUi/power.ts';
 import { render } from 'preact';
-import { MdElevation, MdOutlinedButton, MdRipple } from './materialWebJSX.tsx';
+import { MdElevation, MdOutlinedButton, MdRipple, MdTextButton } from './materialWebJSX.tsx';
 import { PlanHero, type HeroContext } from './PlanHero.tsx';
 import {
   HOME_SCOPE_OVERVIEW_UNAVAILABLE_BODY,
@@ -67,6 +67,9 @@ type OverviewProps = {
   // `complete`; Main remains `loading` until every required fact arrives.
   // Resolved in the orchestrator so this view stays props-in.
   setupPath: SetupPathRead;
+  // Whether the device list ends with the way into Activity. Activity records
+  // the Main home only, so the orchestrator offers it on the Main home alone.
+  activityLink: boolean;
   context: HeroContext;
   nowMs: number;
 };
@@ -244,9 +247,23 @@ const OverviewHero = (props: Pick<OverviewProps, 'priceOnly' | 'plan' | 'prices'
   return props.showHero ? <PlanHero {...props} /> : null;
 };
 
+// Below the device cards, where "why did this device do that?" is asked: the
+// recorded states and reasons for every managed device, newest first. It needs
+// a device to ask about.
+const ActivityLink = ({ offered, devices }: { offered: boolean; devices: OverviewDeviceRowsRead }) => {
+  if (!offered || devices.state !== 'resolved' || devices.rows.length === 0) return null;
+  return (
+    <div class="plan-activity-link">
+      <MdTextButton type="button" id="plan-activity-link" data-settings-target="activity">
+        View device activity
+      </MdTextButton>
+    </div>
+  );
+};
+
 const PlanOverviewRoot = ({
   devices, controlWarnings, plan, planResolved, priceOnly, scopeUnavailable, prices, solarNowInput, smartTaskRow, phaseLoad, monthlyCapacity, evStateLines, setupPath,
-  context, nowMs, missedTask, smartTaskStatuses, onSmartTaskAction,
+  activityLink, context, nowMs, missedTask, smartTaskStatuses, onSmartTaskAction,
 }: OverviewProps) => {
   if (scopeUnavailable) {
     return <div><ScopeUnavailableNotice /></div>;
@@ -339,6 +356,7 @@ const PlanOverviewRoot = ({
           )
         ))}
       </div>
+      <ActivityLink offered={activityLink} devices={devices} />
     </div>
   );
 };

@@ -156,8 +156,10 @@ import {
   initShellRouter,
   initialShellPanel,
   navigateBackTo,
+  navigateBackToShellOrigin,
   renderPanel,
 } from './tabNavigation.ts';
+import { setActivityBackNavigator } from './activityHistory.ts';
 import { panelFromSearch } from './shellRoutes.ts';
 import { initDeadlinePlanRouter } from './deadlinePlanRouter.ts';
 import { initSchedulesNavigation } from './schedules.ts';
@@ -170,6 +172,9 @@ const initTabHandlers = () => {
   // arrow; the panel switch runs the same leave path (draft discard, referrer
   // reset, toast) as a tab-bar exit.
   setBudgetAdjustSettingsNavigator(() => navigateBackTo('settings'));
+  // Activity has no Settings row: Back returns to the Overview or Devices page
+  // that opened it, and a direct link falls back to the Overview.
+  setActivityBackNavigator(() => navigateBackToShellOrigin('overview'));
   setBudgetUsageNavigator(() => {
     // The recourse answers "what used the energy TODAY" — reset a lingering
     // Yesterday selection before the jump.

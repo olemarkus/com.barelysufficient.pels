@@ -51,7 +51,12 @@ export const refreshDeviceDetailActivityLog = async (params: {
   // the Main home's history, which cannot answer for a meter-area device. So
   // "No activity recorded yet" would read as a quiet, healthy device. Say the
   // truth instead, and skip the fetch the answer cannot come from.
-  if (isDeviceInMeterArea(params.deviceId)) {
+  const inMeterArea = isDeviceInMeterArea(params.deviceId);
+  // Activity holds the Main home's history too, so it is offered for a Main
+  // home device only.
+  const activityLink = document.getElementById('device-detail-activity-link');
+  if (activityLink) activityLink.hidden = inMeterArea;
+  if (inMeterArea) {
     renderState({ status: 'notRecorded' });
     return;
   }

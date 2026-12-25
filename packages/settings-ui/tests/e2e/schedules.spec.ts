@@ -423,3 +423,11 @@ for (const [width, mobile] of [[320, true], [480, false]] as const) {
     });
   });
 }
+
+test('the Smart tasks tab opens task schedules', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto('/?page=deadlines', { waitUntil: 'domcontentloaded' });
+  await page.locator('#deadlines-list-root').getByRole('button', { name: 'Task schedules' }).click();
+  await expect(page.locator('#schedules-panel')).toBeVisible();
+  await expect(page).toHaveURL(/scheduleFilter=task/);
+});

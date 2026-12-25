@@ -30,8 +30,14 @@ test('activity navigation, filtering and session boundaries at narrow widths in 
             },
           };
         });
+        // Activity has no Settings row; the Overview offers it below the cards.
         await page.goto('/?page=settings');
-        await page.locator('[data-settings-target="activity"]').click();
+        await expect(page.locator('#settings-panel [data-settings-target="activity"]')).toHaveCount(0);
+        await page.getByRole('tab', { name: 'Overview' }).click();
+        const overviewLink = page.locator('#plan-activity-link');
+        await overviewLink.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: testInfo.outputPath(`overview-link-${width}-${dark ? 'dark' : 'light'}.png`) });
+        await overviewLink.click();
         const panel = page.locator('#activity-panel');
         await expect(panel).toBeVisible();
         await expect(page).toHaveURL(/page=settings%2Factivity/);
@@ -50,11 +56,32 @@ test('activity navigation, filtering and session boundaries at narrow widths in 
         await panel.screenshot({ path: testInfo.outputPath(`activity-${width}-${dark ? 'dark' : 'light'}.png`) });
         await panel.getByRole('button', { name: 'Refresh', exact: true }).click();
         await expect(panel.locator('.device-log__entry')).toHaveCount(2);
-        await panel.getByRole('button', { name: 'Back to Settings' }).click();
-        await expect(page.locator('#settings-panel')).toBeVisible();
+        // Back returns to the page that opened Activity.
+        await panel.getByRole('button', { name: 'Back', exact: true }).click();
+        await expect(page.locator('#overview-panel')).toBeVisible();
+        await expect(page).not.toHaveURL(/page=settings%2Factivity/);
       } finally {
         await context.close();
       }
     }
   }
+});
+
+test('device detail opens Activity from its Activity log, and Back returns to Devices', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto('/?page=settings/devices', { waitUntil: 'domcontentloaded' });
+  const row = page.locator('#devices-panel [data-device-id="dev_heatpump"]').first();
+  await row.locator('.pels-device-card__detail-button').click();
+  await expect(page.locator('#device-detail-overlay')).toBeVisible();
+  await page.locator('#device-detail-activity-log-disclosure summary').click();
+  const link = page.locator('#device-detail-activity-link');
+  await expect(link).toBeVisible();
+  await link.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('device-detail-activity-link.png') });
+  await link.click();
+  await expect(page.locator('#device-detail-overlay')).toBeHidden();
+  await expect(page.locator('#activity-panel')).toBeVisible();
+  await page.locator('#activity-panel').getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('#devices-panel')).toBeVisible();
+  await expect(page.locator('#device-detail-overlay')).toBeHidden();
 });

@@ -213,7 +213,7 @@ rule as below.
 
 The **Devices** list labels every device with the part of the home it belongs
 to. The **Modes** list is filtered to the home selected under **Showing**.
-Settings lists a current-mode selector for Main home and for every meter area.
+The **Current modes** card at the top of **Modes** has a selector for Main home and for every meter area.
 
 Some PELS features stay with the **Main home**. The daily energy budget,
 price-based load shifting, and smart tasks plan and measure your Main-home

@@ -62,7 +62,6 @@ export const buildDom = () => {
       <button class="tab" data-tab="settings"></button>
     </div>
     <section class="panel hidden" id="settings-panel" data-panel="settings">
-      <div id="current-modes-root"></div>
       <button data-settings-target="limits"></button>
       <button data-settings-target="budget-adjust"></button>
       <button data-settings-target="devices"></button>
@@ -100,6 +99,7 @@ export const buildDom = () => {
       <p id="empty-state" hidden></p><p id="no-homey-devices" hidden></p><div id="missing-device-card"></div>
     </section>
     <section class="panel hidden" data-panel="modes">
+      <div id="current-modes-root"></div>
       <md-filled-select id="mode-select"></md-filled-select>
       <md-filled-tonal-button id="add-mode-button"></md-filled-tonal-button>
       <md-text-button id="rename-mode-button"></md-text-button>

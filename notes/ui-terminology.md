@@ -754,9 +754,12 @@ held-back device.
 
 The backend resolves one `DeviceStatus.reason` for the Overview card,
 device-detail hero, runtime overview event, and device **activity log**
-(`lib/plan/deviceOverviewLog.ts` → `ui_device_log`, shown in device detail and Settings → Activity).
+(`lib/plan/deviceOverviewLog.ts` → `ui_device_log`, shown in device detail and on the Activity page).
 Logs do not select a separate ceiling/swap sentence from the planner reason. The Activity page
-shows recorded device states and reasons for the Main home, newest first. History
+shows recorded device states and reasons for the Main home, newest first. It has no
+Settings row: `View device activity` under the Overview device cards and `View all
+device activity` in a device's Activity log open it, both only for the Main home, and
+its back arrow (`Back`) returns to the page that opened it. History
 survives app restarts, with up to seven days, 100 entries per device and 1,000 per
 home. Recording-session labels distinguish observations across restarts; a first
 observation is not evidence of a change while PELS was stopped. Power fluctuations
@@ -2732,6 +2735,8 @@ all simulating / mixed (source: `resolveSimulationPosture` and
 `packages/shared-domain/src/simulationPosture.ts`; chip labels in
 `settingsHubChips.ts` beside them):
 
+The chip sits on the Simulation mode row in the Settings hub's **Home** group.
+
 | State | Global simulation banner | Settings hub Simulation chip |
 |---|---|---|
 | Simulating, no meter areas | `Simulation on — devices stay as-is` | `On` |
@@ -3452,11 +3457,19 @@ Source: `SupportContact` in `packages/settings-ui/src/ui/views/SupportReportView
 
 ## Mode label
 
-With one home, the Settings page renders one selector labelled `Current mode`.
+With one home, the top of the Modes page renders one selector labelled `Current mode`.
 With meter areas, the card is labelled `Current modes` and renders one selector
 for **Main home** and each meter area. Each selector uses that home's
 independent catalog. Selected options remain untranslated user-authored names
-(Home, Away, Night, or `Hjemme`).
+(Home, Away, Night, or `Hjemme`). The card sits above `Edit mode`, which only
+chooses the mode to edit, and says so: `PELS uses this mode now. Edit mode below
+changes a mode without switching to it.` (`these modes` with meter areas).
+
+The Settings hub's Modes row carries the active mode name as a muted chip
+(`settings-nav-chip-modes`) only while it is one answer: one home, or every
+home on the same mode, with every catalog read. Otherwise the row has no chip.
+The chip shows the bare user-authored name; a long name ellipsizes, with the
+full name as its tooltip.
 
 Every newly configured meter area starts with its own `Home` mode. While that
 initial catalog is being committed, show the usable `Home` selector rather
