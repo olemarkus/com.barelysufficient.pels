@@ -58,7 +58,7 @@ import {
 import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectivePlanHistoryV7 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
 import { buildObjectiveSignature } from '../../lib/objectives/deferredObjectives/activePlanSignature';
-import { actionHours, actionSegments, bindDeviceAuthority, planningGoalKey } from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import { actionHours, bindDeviceAuthority, planningGoalKey } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import { readDeviceAuthority } from '../../lib/objectives/deferredObjectives/activePlanAuthority';
 import { buildPriorityReservations, withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
@@ -444,9 +444,8 @@ const settledFixture = (
     higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
   }], plans, 0, undefined, powerLimits);
   const context = task!.allocationContext;
-  const actions = plan.latest.hours.map(({ startsAtMs, endsAtMs, plannedKWh }, index) => {
-    const power = plan.latest!.reservationSegments?.[index]?.plannedAdmissionPowerKw
-      ?? (objective.kind === 'temperature' ? 3 : 1);
+  const actions = plan.latest.hours.map(({ startsAtMs, endsAtMs, plannedKWh, plannedAdmissionPowerKw }) => {
+    const power = plannedAdmissionPowerKw ?? (objective.kind === 'temperature' ? 3 : 1);
     const evStepId = power === 2 ? 'high' : 'low';
     return {
       startMs: startsAtMs, endMs: endsAtMs, plannedKWh, sourceBucketId: new Date(startsAtMs).toISOString(),
@@ -457,7 +456,7 @@ const settledFixture = (
   const allocation = { context, goals: [planningGoalKey(objective)], actions };
   const latest = {
     ...plan.latest, allocationContext: context,
-    hours: actionHours(allocation), reservationSegments: actionSegments(allocation),
+    hours: actionHours(allocation),
   };
   const authority = readDeviceAuthority(bindDeviceAuthority(deviceId, latest, allocation), { ...plan, latest });
   if (!authority) throw new Error('Invalid settled booking fixture');
@@ -1448,7 +1447,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
     }], activePlans, 0, undefined, limits);
     expect(task!.commitment.kind).toBe('waiting');
-    const [reservation] = buildPriorityReservations(diagnostic!.evaluation, task!, limits, NOW_MS, null);
+    const [reservation] = buildPriorityReservations(diagnostic!.evaluation, task!, NOW_MS, null);
     expect(reservation).toBeUndefined();
   });
 
@@ -1462,9 +1461,12 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     const objective = settings.objectivesByDeviceId['ev-1']!;
     const targetPercent = objective.kind === 'ev_soc' ? objective.targetPercent : 0;
     const hours = [
-      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 0.25 },
-      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 0.5 },
-      { startsAtMs: NOW_MS + 2 * HOUR_MS, endsAtMs: (NOW_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
+      { startsAtMs: NOW_MS, endsAtMs: (NOW_MS) + 3_600_000, plannedKWh: 0.25, plannedAdmissionPowerKw: 1 },
+      { startsAtMs: NOW_MS + HOUR_MS, endsAtMs: (NOW_MS + HOUR_MS) + 3_600_000, plannedKWh: 0.5, plannedAdmissionPowerKw: 1 },
+      {
+        startsAtMs: NOW_MS + 2 * HOUR_MS, endsAtMs: (NOW_MS + 2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5,
+        plannedAdmissionPowerKw: 2,
+      },
     ];
     const latest = {
       revision: 1,
@@ -1474,13 +1476,6 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       hours,
       energyNeededKWh: 2.25,
       planStatus: 'on_track' as const,
-      reservationSegments: [
-        { startMs: NOW_MS, endMs: NOW_MS + HOUR_MS, plannedKWh: 0.25, plannedAdmissionPowerKw: 1 },
-        { startMs: NOW_MS + HOUR_MS, endMs: NOW_MS + 2 * HOUR_MS, plannedKWh: 0.5, plannedAdmissionPowerKw: 1 },
-        {
-          startMs: NOW_MS + 2 * HOUR_MS, endMs: NOW_MS + 3 * HOUR_MS, plannedKWh: 1.5, plannedAdmissionPowerKw: 2,
-        },
-      ],
     };
     const recorded: DeferredObjectiveActivePlansV2 = {
       version: 2,
@@ -1521,8 +1516,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
     const reserve = (reservationDevice: typeof device | undefined) => buildPriorityReservations(
       diagnostic!.evaluation,
-      reservationTask('ev-1', objective, reservationDevice, activePlans.plansByDeviceId['ev-1']?.latest),
-      capacityOnlyPowerLimits(10), nowMs, null,
+      reservationTask('ev-1', objective, reservationDevice, activePlans.plansByDeviceId['ev-1']),
+      nowMs, null,
     ).flatMap((reservation) => reservation.energySegments);
     const minutes = (ms: number) => ms / (60 * 1000);
 
@@ -1934,8 +1929,8 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     expect(readDiagnosticPlan(diagnostic)?.currentBucket?.plannedUsefulEnergyKWh).toBe(0.75);
     const [reservation] = buildPriorityReservations(
       diagnostic!.evaluation,
-      reservationTask('ev-1', settings.objectivesByDeviceId['ev-1']!, buildDevice(), activePlans.plansByDeviceId['ev-1']?.latest),
-      capacityOnlyPowerLimits(TEST_PLANNING_CEILING_KW), NOW_MS, null,
+      reservationTask('ev-1', settings.objectivesByDeviceId['ev-1']!, buildDevice(), activePlans.plansByDeviceId['ev-1']),
+      NOW_MS, null,
     );
     expect(reservation?.plannedKWh).toBe(0.75);
   });

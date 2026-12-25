@@ -7,7 +7,6 @@ import type { TaskEvaluation } from '../../lib/objectives/deferredObjectives/tas
 import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives/types';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
 import { partialDouble } from '../helpers/partialDouble';
-import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 
 it('keeps admission, reservations and requested completion independent of reporting columns', () => {
   const plan = partialDouble<DeferredObjectiveHorizonPlan>({
@@ -43,7 +42,7 @@ it('keeps admission, reservations and requested completion independent of report
       reservations: buildPriorityReservations(
         operational,
         reservationTask(operational.deviceId, objective, undefined),
-        capacityOnlyPowerLimits(10), 0, null,
+        0, null,
       ),
       completion: resolveTaskCompletion({
         currentValue: operational.progress.value, requestedTarget: operational.requestedTarget,
@@ -90,7 +89,7 @@ it('caps a higher task booking at the current device maximum step', () => {
       enabled: true, kind: 'temperature', enforcement: 'soft',
       targetTemperatureC: 60, deadlineAtMs: 3_600_000,
     }, device),
-    capacityOnlyPowerLimits(9.5), 0, null,
+    0, null,
   );
   expect(reservations).toMatchObject([{ admissionPowerKw: 3 }]);
   expect(reservations[0]?.energySegments[0]?.endMs).toBe(1_200_000);

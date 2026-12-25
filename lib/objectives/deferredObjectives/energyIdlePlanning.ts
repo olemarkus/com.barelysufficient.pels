@@ -145,5 +145,5 @@ export const preserveOtherTaskBookings = (
     )
     && resolveEnergyIdlePlanning(task, snapshot, read, false) !== 'available_power')
   .flatMap((task) => reserveCommittedTask(
-    task, snapshot.powerLimits, snapshot.nowMs, taskPermissionsForObjective(task.objective).budgetExempt,
+    task, snapshot.nowMs, taskPermissionsForObjective(task.objective).budgetExempt,
   ));

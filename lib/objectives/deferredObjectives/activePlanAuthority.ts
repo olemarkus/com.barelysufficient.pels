@@ -114,26 +114,17 @@ function matchesHours(action: DeviceAction, latest: Revision, index: number): bo
     && action.plannedAdmissionPowerKw === (hour.plannedAdmissionPowerKw ?? 0);
 }
 
-function matchesSegment(action: DeviceAction, latest: Revision, index: number): boolean {
-  const segment = latest.reservationSegments?.[index];
-  return segment !== undefined && action.startMs === segment.startMs && action.endMs === segment.endMs
-    && action.plannedKWh === segment.plannedKWh && action.sourceBucketId === segment.sourceBucketId
-    && action.plannedAdmissionPowerKw === segment.plannedAdmissionPowerKw;
-}
-
 function matchesSchedule(
   actions: readonly DeviceAction[], latest: Revision, deadlineAtMs: number,
 ): boolean {
-  if (actions.length !== latest.hours.length || latest.reservationSegments === undefined) return false;
+  if (actions.length !== latest.hours.length) return false;
   let previousEnd = 0;
-  let segmentIndex = 0;
   for (const [index, action] of actions.entries()) {
     if (action.startMs < previousEnd || action.endMs > deadlineAtMs
       || !matchesHours(action, latest, index)) return false;
-    if (action.plannedKWh > 0 && !matchesSegment(action, latest, segmentIndex++)) return false;
     previousEnd = action.endMs;
   }
-  return segmentIndex === latest.reservationSegments.length;
+  return true;
 }
 
 function isGoalList(value: unknown): value is string[] {

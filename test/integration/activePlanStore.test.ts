@@ -150,12 +150,56 @@ describe('activePlanStore', () => {
     expect(resolveDeviceCommitment(restored, [goal], allocationContextFixture(goal), [rung]).kind).toBe('waiting');
     expect(restored.commitment?.hours).toEqual(hours);
     for (const revision of [restored.latest, restored.original, restored.history?.[0]]) {
-      expect(revision).toMatchObject({ hours, reservationSegments });
+      expect(revision).toMatchObject({ hours });
+      expect(revision).not.toHaveProperty('reservationSegments');
       expect(revision).not.toHaveProperty('allocationContext');
       expect(revision).not.toHaveProperty('allocationContextSignature');
     }
     store.write(loaded);
     expect(createActivePlanStore(db).read()?.plansByDeviceId.heater).toEqual(restored);
+  });
+
+  it('loads a row saved with reservation segments beside its authority, keeping the authority', () => {
+    const { db, store } = open();
+    const recorded = bookedPlans().plansByDeviceId.heater!;
+    const goal = 'temperature obligation';
+    const context = allocationContextFixture(goal);
+    const midMs = HOUR_MS * 1.25;
+    const endMs = HOUR_MS * 1.5;
+    const hours = [
+      { startsAtMs: HOUR_MS, endsAtMs: midMs, plannedKWh: 0 },
+      { startsAtMs: midMs, endsAtMs: endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 3 },
+    ];
+    const actions = [
+      { sourceBucketId: 'quarter-1', startMs: HOUR_MS, endMs: midMs, plannedKWh: 0, plannedAdmissionPowerKw: 0 },
+      {
+        sourceBucketId: 'quarter-2', startMs: midMs, endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 3,
+        stepId: 'high', sponsor: 0,
+      },
+    ];
+    const reservationSegments = [
+      { startMs: midMs, endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 3, sourceBucketId: 'quarter-2' },
+    ];
+    const latest = { ...recorded.latest!, allocationContext: context, hours, reservationSegments };
+    const archived = { ...latest, revision: 1 };
+    const plan = {
+      ...recorded, latest, original: archived, history: [archived], commitment: { committedAtMs: HOUR_MS, hours },
+    };
+    const authority = {
+      version: 1, deviceId: 'heater', revision: latest.revision, revisedAtMs: latest.revisedAtMs,
+      context, goals: [goal], actions,
+    };
+    db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
+      .run('heater', JSON.stringify({ version: 2, plan, authority }));
+
+    const restored = store.read()!.plansByDeviceId.heater!;
+    const rung = { id: 'high', admissionPowerKw: 3, usefulPowerKw: 3 };
+    expect(restored.authority).toEqual(authority);
+    expect(resolveDeviceCommitment(restored, [goal], context, [rung]).kind).toBe('accepted');
+    for (const revision of [restored.latest, restored.original, restored.history?.[0]]) {
+      expect(revision).toMatchObject({ hours });
+      expect(revision).not.toHaveProperty('reservationSegments');
+    }
   });
 
   it('quarantines a row without interval ends, a bare unversioned plan, and a future version', () => {

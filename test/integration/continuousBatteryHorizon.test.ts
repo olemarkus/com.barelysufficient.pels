@@ -11,7 +11,7 @@ import type { BatteryControlOwner, BatteryLeverRead } from '../../lib/ports/batt
 import type { ContinuousBatteryPlanConfig } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { ContinuousBatteryHorizonRead } from '../../lib/ports/continuousBatteryPlan';
 import type { DeferredObjectiveActivePlanRevisionV1 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
-import { actionHours, actionSegments, bindDeviceAuthority, planningGoalKey,
+import { actionHours, bindDeviceAuthority, planningGoalKey,
   type DeviceAllocation, type RecordedDevicePlan, type RecordedDevicePlans,
 } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import { withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
@@ -123,7 +123,7 @@ const task = (
   const hours = actionHours(allocation);
   const latest = partialDouble<DeferredObjectiveActivePlanRevisionV1>({
     revision: 1, revisedAtMs: NOW, allocationContext: allocation.context,
-    hours, reservationSegments: actionSegments(allocation),
+    hours,
   });
   return partialDouble<RecordedDevicePlan>({
     deviceId, deadlineAtMs: deadlineMs, pending: false, objectiveKind: 'energy',

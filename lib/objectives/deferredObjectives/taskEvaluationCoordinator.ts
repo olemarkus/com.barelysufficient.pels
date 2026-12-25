@@ -171,7 +171,7 @@ const accountHigherPriorityTask = (
   serveLiveRelease: boolean,
 ): { reservations: DeferredObjectivePriorityReservation[]; loadAccountedFor: boolean } => {
   const { objective, device } = task;
-  const { nowMs, powerLimits } = snapshot;
+  const { nowMs } = snapshot;
   if (task.groupedGoals) return groupedDeviceClaims(report, task, readers, nowMs, reservationEndMs);
   const { evaluation, learnedHeatingDeliveryKw } = report.diagnostic;
   const suppressed = suppressesReservations(evaluation, task, readers);
@@ -180,7 +180,7 @@ const accountHigherPriorityTask = (
   const keepBookings = (isFreshTaskEvaluation(evaluation) || task.commitment.kind === 'accepted')
     && evaluation.planning.kind !== 'awaiting_plan' && reservesItsBookings(holdsBookings, governs, device);
   const bookings = keepBookings
-    ? buildPriorityReservations(evaluation, task, powerLimits, nowMs, learnedHeatingDeliveryKw ?? null) : [];
+    ? buildPriorityReservations(evaluation, task, nowMs, learnedHeatingDeliveryKw ?? null) : [];
   const ordinaryPreparationKw = resolvePreparationOrdinaryPower(task, governs, bookings);
   const ordinary = ordinaryPreparationKw === null ? [] : buildPreparationOrdinaryLoad(
     evaluation, bookings, ordinaryPreparationKw, nowMs, reservationEndMs, serveLiveRelease,

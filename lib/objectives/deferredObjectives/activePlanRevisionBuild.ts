@@ -9,7 +9,6 @@ import { allocatedTaskPlan, plannedTaskPlan } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
 import type {
   DeferredObjectivePlanInterval,
-  DeferredObjectiveActivePlanReservationSegmentV1,
   DeferredObjectiveActivePlanPendingReason,
   DeferredObjectiveActivePlanRevisionReason,
   DeferredObjectiveActivePlanRevisionV1,
@@ -28,8 +27,6 @@ import {
   resolvePersistedPricesUpTo,
 } from './replanReason';
 import type { ActivePlanObservation } from './diagnosticTypes';
-import { buildReservationSegmentsFromHorizonPlan } from './activePlanSchedule';
-import { actionSegments } from './deviceCommitment';
 import { roundKWh } from './activePlanMath';
 import { buildObjectiveSignature } from './activePlanSignature';
 import type {
@@ -316,7 +313,6 @@ export const buildRevision = (
   // and re-mislabel a genuine Nordpool publish as `schedule_revised`. Undefined
   // for the first revision (no prior watermark to preserve).
   previousPricesUpTo?: number | null,
-  previousReservationSegments?: DeferredObjectiveActivePlanReservationSegmentV1[],
 ): DeferredObjectiveActivePlanRevisionV1 => {
   // The recorder only builds revisions for allocated evaluations.
   const horizonPlan = allocatedTaskPlan(diag.evaluation);
@@ -335,8 +331,6 @@ export const buildRevision = (
   // byte-stable across revisions and the UI's range collapses to one number.
   const energyExpectedKWhRaw = diag.energyExpectedKWh;
   const energyExpectedKWh = typeof energyExpectedKWhRaw === 'number' ? roundKWh(energyExpectedKWhRaw) : null;
-  const reservationSegments = diag.allocation ? actionSegments(diag.allocation)
-    : buildReservationSegmentsFromHorizonPlan(diag, hours, previousReservationSegments);
   return {
     revision,
     revisedAtMs: nowMs,
@@ -345,7 +339,6 @@ export const buildRevision = (
     progressDirection: diag.progressDirection,
     hours,
     ...chargingContinuityField(horizonPlan.chargingContinuity),
-    reservationSegments,
     ...(diag.learnedHeatingDeliveryKw === undefined ? {} : { learnedHeatingDeliveryKw: diag.learnedHeatingDeliveryKw }),
     // Round to milliWh to match `plannedKWh`. Without rounding,
     // floating-point accumulation in the kWh/unit-band integrator (or the

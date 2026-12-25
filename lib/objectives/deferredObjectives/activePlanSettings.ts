@@ -3,7 +3,6 @@ import type {
   DeferredObjectiveLiveCompletion,
   DeferredObjectiveActivePlanCommitmentV1,
   DeferredObjectivePlanInterval,
-  DeferredObjectiveActivePlanReservationSegmentV1,
   DeferredObjectiveActivePlanRevisionReason,
   DeferredObjectiveActivePlanRevisionV1,
   DeferredObjectiveActivePlanStatusV1,
@@ -130,25 +129,6 @@ const isPlanHour = (value: unknown): value is DeferredObjectivePlanInterval => {
     && isOptionalFinitePositive(v.plannedAdmissionPowerKw);
 };
 
-const isReservationSegment = (
-  value: unknown,
-): value is DeferredObjectiveActivePlanReservationSegmentV1 => {
-  if (!value || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return isFiniteNumber(v.startMs)
-    && isFiniteNumber(v.endMs)
-    && v.endMs > v.startMs
-    && isFiniteNumber(v.plannedKWh)
-    && v.plannedKWh > 0
-    && isFiniteNumber(v.plannedAdmissionPowerKw)
-    && v.plannedAdmissionPowerKw > 0
-    && isOptionalNonEmptyString(v.sourceBucketId);
-};
-
-const isOptionalReservationSegments = (value: unknown): boolean => (
-  value === undefined || (Array.isArray(value) && value.every(isReservationSegment))
-);
-
 const isOptionalNonEmptyString = (value: unknown): boolean => (
   value === undefined || (typeof value === 'string' && value.length > 0)
 );
@@ -253,7 +233,6 @@ const isRevision = (value: unknown): value is DeferredObjectiveActivePlanRevisio
 const hasValidRevisionSchedule = (v: Record<string, unknown>): boolean => (
   Array.isArray(v.hours) && v.hours.every(isPlanHour)
   && isOptionalPartialPriceSchedule(v.partialPriceSchedule)
-  && isOptionalReservationSegments(v.reservationSegments)
 );
 
 const isOptionalPartialPriceSchedule = (value: unknown): boolean => {
@@ -408,11 +387,16 @@ const isChargingContinuity = (value: unknown): value is DeferredObjectiveChargin
 
 // Releases before 3.60.2 saved the allocation context as a string signature.
 // Such a revision loads without a context and waits for its replan.
-type StoredRevision = DeferredObjectiveActivePlanRevisionV1 & { allocationContextSignature?: unknown };
+// A stored revision may also carry `reservationSegments`. The committed
+// actions in the plan's authority hold its reservations, so the field is dropped.
+type StoredRevision = DeferredObjectiveActivePlanRevisionV1 & {
+  allocationContextSignature?: unknown; reservationSegments?: unknown;
+};
 
 function normalizeRevision(stored: StoredRevision): DeferredObjectiveActivePlanRevisionV1 {
   const {
-    chargingContinuity, allocationContext: rawContext, allocationContextSignature: _signature, ...revision
+    chargingContinuity, allocationContext: rawContext, allocationContextSignature: _signature,
+    reservationSegments: _segments, ...revision
   } = stored;
   const allocationContext = readStoredTaskAllocationContext(rawContext);
   return {

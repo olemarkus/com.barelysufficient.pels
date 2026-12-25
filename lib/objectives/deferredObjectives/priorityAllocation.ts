@@ -1,13 +1,9 @@
-import { bookingStartMs } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import {
   resolveEvChargingManualAllowance, type EvChargingSessionSmoothingPreference,
 } from '../../../packages/shared-domain/src/settings/evChargingSessionSmoothing';
 import type { TaskAllocationRosterSnapshot } from './taskAllocationRoster';
 import type { ModePriorityOrder } from '../../../packages/shared-domain/src/settings/modePriorities';
 import type {
-  DeferredObjectivePlanInterval,
-  DeferredObjectiveActivePlanRevisionV1,
-  DeferredObjectiveActivePlanReservationSegmentV1,
   DeferredObjectiveActivePlansV2,
   TaskAllocationRevisionContext,
   TaskAllocationRevisionClaim,
@@ -20,7 +16,8 @@ import {
   type ObjectiveDeviceInput,
 } from '../../objectives/types';
 import {
-  planningGoalKey, resolveDeviceCommitment, type DeviceCommitment, type RecordedDevicePlans,
+  actionSegments, planningGoalKey, resolveDeviceCommitment, type DeviceCommitment, type RecordedDevicePlans,
+  type ReservationSegment,
 } from './deviceCommitment';
 import { buildObjectiveSignatureForEntry, compareObjectiveSignatures } from './activePlanSignature';
 import { buildLiveReservationSegments } from './activePlanSchedule';
@@ -30,20 +27,15 @@ import { bookedHeatingPowerKw } from './objectiveStepPower';
 import type {
   DeferredObjectiveRoster,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import {
-  selectMinimumStepForEnergy,
-} from './stepSelection';
 import type { ContinuousHeating, DeferredObjectivePriorityReservation, DeferredObjectiveStep } from './types';
 import type { DepartureTailInput } from './departureTailInput';
 import { readMatchingBooking } from './resolveCommittedHours';
-import type { PlanningCeilingSchedule } from '../../ports/planningCeilingSchedule';
-import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
+import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { isTaskSatisfied } from './taskCompletion';
 import { taskCapacityContext } from './taskCapacityContext';
 import type { StoredObjectiveEntry } from './goalIdentity';
 
 const HOUR_MS = 60 * 60 * 1000;
-const EPSILON_KWH = 0.001;
 const POWER_EPSILON_KW = 0.001;
 
 export type OrderedDeferredObjective = {
@@ -311,25 +303,13 @@ export function withReservationTopology(
   return { ...context, kind: 'topology', higherClaims };
 }
 
-// A legacy booking without a known rung can draw up to the greatest ceiling
-// across its covered span. With limits off, only its average power is known.
-const legacyBookingCeilingKw = (
-  ceiling: PlanningCeilingSchedule, startMs: number, endMs: number,
-): number | null => {
-  const limits = [startMs, ...ceiling.transitions(startMs, endMs)].flatMap((atMs) => {
-    const kw = ceiling.at(atMs);
-    return kw === null ? [] : [kw];
-  });
-  return limits.length > 0 ? Math.max(...limits) : null;
-};
-
 export const reservationsFromSegments = (
   deviceId: string,
-  segments: readonly DeferredObjectiveActivePlanReservationSegmentV1[],
+  segments: readonly ReservationSegment[],
   exemptFromBudget: boolean,
 ): DeferredObjectivePriorityReservation[] => segments.map((segment) => ({
   deviceId,
-  topologyKey: segment.sourceBucketId ?? `segment:${segment.startMs}:${segment.endMs}`,
+  topologyKey: segment.sourceBucketId,
   startsAtMs: segment.startMs,
   plannedKWh: segment.plannedKWh,
   admissionPowerKw: segment.plannedAdmissionPowerKw,
@@ -404,51 +384,14 @@ export const narrowPriorityReservations = (
 type BookingTask = Pick<OrderedDeferredObjective, 'deviceId' | 'device' | 'objective'>;
 type ReservationTask = BookingTask & Pick<ContextualDeferredObjective, 'commitment'>;
 
-/** Original committed coverage and energy, before projecting physical draw windows. */
-export const committedPriorityReservations = (
-  { deviceId, device, objective }: BookingTask,
-  latest: DeferredObjectiveActivePlanRevisionV1,
-  powerLimits: ScheduledPowerLimits,
-  exemptFromBudget: boolean,
-): DeferredObjectivePriorityReservation[] => {
-  if (latest.reservationSegments !== undefined) {
-    return reservationsFromSegments(deviceId, latest.reservationSegments, exemptFromBudget);
-  }
-  // Legacy revisions only recorded hours. Resolve missing power on the
-  // booking ladder once per revision, keeping the original price-period key.
-  let steps: DeferredObjectiveStep[] | undefined;
-  let ceiling: PlanningCeilingSchedule | undefined;
-  const admissionPowerKw = (hour: DeferredObjectivePlanInterval, startMs: number, endMs: number): number => {
-    const persisted = hour.plannedAdmissionPowerKw;
-    if (typeof persisted === 'number' && Number.isFinite(persisted) && persisted > 0) return persisted;
-    const durationHours = Math.min(1, Math.max(Number.EPSILON, (endMs - startMs) / HOUR_MS));
-    steps ??= device ? resolveObjectiveSteps(onBookingLadder(device)) : [];
-    const step = selectMinimumStepForEnergy(steps, hour.plannedKWh, durationHours, EPSILON_KWH);
-    if (step) return step.admissionPowerKw;
-    ceiling ??= planningCeilingSchedule(powerLimits);
-    return legacyBookingCeilingKw(ceiling, startMs, endMs) ?? hour.plannedKWh / durationHours;
-  };
-  return latest.hours.flatMap((hour) => {
-    const startMs = bookingStartMs(hour);
-    const endMs = Math.min(hour.endsAtMs, objective.deadlineAtMs);
-    if (endMs <= startMs || hour.plannedKWh <= 0) return [];
-    return [{
-      deviceId,
-      topologyKey: `legacy:${hour.startsAtMs}:${startMs}-${endMs}`,
-      startsAtMs: hour.startsAtMs,
-      plannedKWh: hour.plannedKWh,
-      admissionPowerKw: admissionPowerKw(hour, startMs, endMs),
-      exemptFromBudget,
-      energySegments: [{ startMs, endMs, plannedKWh: hour.plannedKWh }],
-    }];
-  });
-};
+type AcceptedCommitment = Extract<DeviceCommitment, { kind: 'accepted' }>;
 
+/** The committed actions' original coverage and energy, and their projected physical draw windows. */
 export function readCommittedTaskReservations(
-  task: BookingTask, latest: DeferredObjectiveActivePlanRevisionV1,
-  powerLimits: ScheduledPowerLimits, nowMs: number, exemptFromBudget: boolean,
+  task: BookingTask, commitment: AcceptedCommitment, nowMs: number, exemptFromBudget: boolean,
 ) {
-  const bookings = committedPriorityReservations(task, latest, powerLimits, exemptFromBudget);
+  const { authority, latest } = commitment;
+  const bookings = reservationsFromSegments(task.deviceId, actionSegments(authority), exemptFromBudget);
   const { device, objective } = task;
   return { bookings, admission: narrowPriorityReservations(
     bookings, device, nowMs, bookedHeatingPowerKw(device, objective.kind, latest),
@@ -457,21 +400,20 @@ export function readCommittedTaskReservations(
 
 /** Ordinary priority and idle reopening both reserve the already accepted revision. */
 export function reserveCommittedTask(
-  task: ReservationTask, powerLimits: ScheduledPowerLimits, nowMs: number, exemptFromBudget: boolean,
+  task: ReservationTask, nowMs: number, exemptFromBudget: boolean,
 ): DeferredObjectivePriorityReservation[] {
   const { commitment } = task;
   if (commitment.kind !== 'accepted') return [];
-  return readCommittedTaskReservations(task, commitment.latest, powerLimits, nowMs, exemptFromBudget).admission;
+  return readCommittedTaskReservations(task, commitment, nowMs, exemptFromBudget).admission;
 }
 
 export function buildPriorityReservations(
-  evaluation: TaskEvaluation, task: ReservationTask, powerLimits: ScheduledPowerLimits, nowMs: number,
-  heatingPowerKw: number | null,
+  evaluation: TaskEvaluation, task: ReservationTask, nowMs: number, heatingPowerKw: number | null,
 ): DeferredObjectivePriorityReservation[] {
   if (isTaskSatisfied(evaluation.completion)) return [];
   const { planning, permissions } = evaluation;
   if (planning.kind !== 'allocated' || planning.plan.frozenRead) {
-    return reserveCommittedTask(task, powerLimits, nowMs, permissions.budgetExempt);
+    return reserveCommittedTask(task, nowMs, permissions.budgetExempt);
   }
   // A fresh allocation is authoritative even when empty.
   return narrowPriorityReservations(reservationsFromSegments(
