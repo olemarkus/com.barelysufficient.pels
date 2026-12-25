@@ -25,12 +25,7 @@ const baseConfigs: DeviceTargetPowerConfigs = {
 };
 
 const chargerReachability = (maxReachedPowerW = 5_750): TargetPowerReachabilityState => {
-  const reachability = buildTargetPowerReachabilityState({
-    config: baseConfigs.charger,
-    maxReachedPowerW,
-    probeFailureCount: 1,
-    nextProbeAtMs: 900_000,
-  });
+  const reachability = buildTargetPowerReachabilityState(baseConfigs.charger, maxReachedPowerW, 1, 900_000);
   if (!reachability) throw new Error('fixture reachability does not fit the charger');
   return reachability;
 };
@@ -94,10 +89,7 @@ describe('target-power reachability persistence', () => {
   it('neither holds nor writes reachability built for another candidate profile', () => {
     const store = settingsStore();
     const owner = ownerOver(store);
-    const reachability = buildTargetPowerReachabilityState({
-      config: { ...baseConfigs.charger, max: 5_750 },
-      maxReachedPowerW: 5_750,
-    });
+    const reachability = buildTargetPowerReachabilityState({ ...baseConfigs.charger, max: 5_750 }, 5_750);
 
     expect(owner.updateTargetPowerReachability('charger', reachability!))
       .toEqual({ applied: false, persistence: 'invalid' });
@@ -251,12 +243,7 @@ describe('target-power reachability persistence', () => {
   });
 
   it('finds the next probe only for present managed devices', () => {
-    const reachability = buildTargetPowerReachabilityState({
-      config: baseConfigs.charger,
-      maxReachedPowerW: 5_750,
-      probeFailureCount: 1,
-      nextProbeAtMs: 901_000,
-    });
+    const reachability = buildTargetPowerReachabilityState(baseConfigs.charger, 5_750, 1, 901_000);
     let presentIds: string[] = [];
     let managed = true;
     const configs = { charger: { ...baseConfigs.charger, reachability } };

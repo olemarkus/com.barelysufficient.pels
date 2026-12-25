@@ -23,11 +23,11 @@ const homey = {
   api: { getOwnerApiToken: async () => 'token', getLocalUrl: async () => process.env.FEED_URL },
   cloud: { getHomeyId: async () => 'homey-id' },
 };
-const feed = createDeviceLiveFeed({
-  homey: homey as never,
-  logger: { log: noop, error: noop, structuredLog } as never,
-  callbacks: { onDeviceUpdate: noop, onDeviceInventoryChanged: async () => undefined },
-});
+const feed = createDeviceLiveFeed(
+  homey as never,
+  { log: noop, error: noop, structuredLog } as never,
+  { onDeviceUpdate: noop, onDeviceInventoryChanged: async () => undefined },
+);
 
 void (async () => {
   await feed.start();

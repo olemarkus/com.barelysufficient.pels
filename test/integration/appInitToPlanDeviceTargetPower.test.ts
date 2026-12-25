@@ -19,9 +19,7 @@ const ranked = <T extends object>(device: T): T & { priority: number } => ({ ...
 describe('toPlanDevice target-power reachability boundary', () => {
   it('does not append saved EV probes to the active native watt ladder', () => {
     const config = { enabled: true, preset: 'ev_charger_3_phase' as const, max: 22_080 };
-    const runtimeConfig = { ...config, reachability: buildTargetPowerReachabilityState({
-      config, maxReachedPowerW: 11_040,
-    }) };
+    const runtimeConfig = { ...config, reachability: buildTargetPowerReachabilityState(config, 11_040) };
     const profile = { steps: [
       { id: 'off', planningPowerW: 0 },
       { id: '2530w', planningPowerW: 2530 },
@@ -48,12 +46,7 @@ describe('toPlanDevice target-power reachability boundary', () => {
       preset: 'ev_charger_1_phase' as const,
       max: 7_360,
     };
-    const reachability = buildTargetPowerReachabilityState({
-      config: baseConfig,
-      maxReachedPowerW: 5_750,
-      probeFailureCount: 1,
-      nextProbeAtMs: 2_000,
-    });
+    const reachability = buildTargetPowerReachabilityState(baseConfig, 5_750, 1, 2_000);
     const runtimeConfig = { ...baseConfig, reachability };
     const device: DecoratedDeviceSnapshot = decoratedSnapshotFixture({
       available: true,

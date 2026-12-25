@@ -164,7 +164,7 @@ export class EvCarLinkProducer {
 
     /** This charger's car for the CURRENT session; rules in `evCarLinkReadModel.ts`. */
     getAssociatedCarForCharger = (chargerId: string): AssociatedCarSnapshot | undefined => (
-        resolveAssociatedCarSnapshot({ cars: this.cars.observed, links: this.activeLinks, chargerId }));
+        resolveAssociatedCarSnapshot(this.cars.observed, this.activeLinks, chargerId));
 
     getChargerLinkState = (id: string) => this.linkStates.describe(
         id, this.activeLinks.get(id), this.deps.getSnapshot().sessions[id], (carId) => this.cars.name(carId),
@@ -276,7 +276,7 @@ export class EvCarLinkProducer {
     noteCapabilityUpdate(deviceId: string, capabilityId: string, value: unknown, nowMs: number): void {
         const previous = this.cars.observed.get(deviceId);
         if (previous) {
-            const next = applyCarCapability(previous, { capabilityId, value, atMs: nowMs });
+            const next = applyCarCapability(previous, capabilityId, value, nowMs);
             if (next) this.applyCarObservation(deviceId, previous, next, nowMs);
         }
         if (!this.cars.needsCorrelation()) return;
@@ -438,7 +438,7 @@ export class EvCarLinkProducer {
 
         // Hand the matcher EVERY retained charger edge: it needs the unsettled
         // ones to judge contention, and settles the decision itself.
-        const match = matchCoincidentEdges({ ...this.edges, nowMs, admits: this.admits });
+        const match = matchCoincidentEdges(this.edges, nowMs, this.admits);
         // Remembered only when its evidence is about to go (`ambiguitiesToRemember`).
         this.edges.chargerEdges = rememberEvLinkAmbiguities(
             this.edges.chargerEdges, ambiguitiesToRemember(match.ambiguousBursts, nowMs, EDGE_RETENTION_MS));

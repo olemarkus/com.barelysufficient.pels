@@ -4,6 +4,7 @@ import type {
   BinaryControlCapabilityId, DeviceExpectedPowerOverrides, ExpectedPowerSource,
 } from '../../packages/contracts/src/types';
 import type { HomeyDeviceLike } from '../utils/types';
+import type { ParsedDeviceIdentity } from './transport/managerParseIdentity';
 import { getDebugEmitter } from '../logging/logger';
 import { resolveSettingsEnergyWatts } from './managerEnergy';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
@@ -52,57 +53,38 @@ export type PowerEstimateResult = {
   expectedPowerSource: ExpectedPowerSource;
 };
 
-export function estimatePower(params: {
-  device: HomeyDeviceLike;
-  deviceId: string;
-  sourceDeviceId?: string;
-  deviceLabel: string;
-  binaryCapabilityId?: BinaryControlCapabilityId;
-  measuredPowerKw?: number;
+export function estimatePower(
+  identity: ParsedDeviceIdentity,
   /** The parse's verdict that the device has a power reading (`isDevicePowerCapable`), the device page's gate too. */
-  powerReading: boolean;
-  now: number;
-  state: PowerEstimateState;
-}): PowerEstimateResult {
-  const {
-    device,
-    deviceId,
-    sourceDeviceId = deviceId,
-    deviceLabel,
-    binaryCapabilityId,
-    measuredPowerKw,
-    powerReading,
-    now,
-    state,
-  } = params;
-
+  powerReading: boolean,
+  now: number,
+  state: PowerEstimateState,
+  binaryCapabilityId?: BinaryControlCapabilityId,
+  measuredPowerKw?: number,
+  sourceDeviceId = identity.deviceId,
+): PowerEstimateResult {
+  const { effectiveDevice: device, deviceId } = identity;
   const loadW = getLoadSettingWatts(device);
   const peak = learnedPeakForSource(state.lastKnownPowerKw[deviceId], deviceId, sourceDeviceId);
-  const result: PowerEstimateResult = resolveExpectedPower({
-    override: readExpectedPowerOverride(state.expectedPowerKwOverrides, deviceId, {
+  const result: PowerEstimateResult = resolveExpectedPower(
+    readExpectedPowerOverride(state.expectedPowerKwOverrides, deviceId, {
       binaryControl: binaryCapabilityId !== undefined,
       powerReading,
     }),
     loadW,
-    peakKw: resolveLearnedPeakKw(peak, now),
-    energyEstimateW: getHomeyEnergyEstimateWatts(device),
+    resolveLearnedPeakKw(peak, now),
+    getHomeyEnergyEstimateWatts(device),
     binaryCapabilityId,
-  });
+  );
 
   // The losing candidates are passed to the log, not returned. They are what
   // makes the event diagnostic — `source: 'default', estimatedKw: 1,
   // measuredPowerKw: 2.1` states in one line that PELS invented a figure while
   // the meter was reading 2.1 kW — and that is a reason to record them here, at
   // the decision, not a reason to publish them.
-  emitEstimateDecisionLog({
-    deviceId,
-    deviceLabel,
-    result,
-    measuredPowerKw,
-    loadKw: loadW === null ? undefined : loadW / 1000,
-    state,
-    now,
-  });
+  emitEstimateDecisionLog(
+    identity, result, measuredPowerKw, loadW === null ? undefined : loadW / 1000, state, now,
+  );
   return result;
 }
 
@@ -142,15 +124,13 @@ function readExpectedPowerOverride(
  * so a metered device declaring a load never consulted its own meter and no
  * single order existed to agree on.
  */
-function resolveExpectedPower(params: {
-  override?: { kw: number; ts: number };
-  loadW: number | null;
-  peakKw: number | null;
-  energyEstimateW: number | null;
-  binaryCapabilityId?: BinaryControlCapabilityId;
-}): PowerEstimateResult {
-  const { override, loadW, peakKw, energyEstimateW, binaryCapabilityId } = params;
-
+function resolveExpectedPower(
+  override: { kw: number; ts: number } | undefined,
+  loadW: number | null,
+  peakKw: number | null,
+  energyEstimateW: number | null,
+  binaryCapabilityId?: BinaryControlCapabilityId,
+): PowerEstimateResult {
   // Gated like every other rung. The two writers of the override map validate
   // before storing, so this is defence in depth rather than a known hole — but
   // this contract's whole promise is that `expectedPowerKw` is finite and
@@ -241,17 +221,16 @@ function getLoadSettingWatts(device: HomeyDeviceLike): number | null {
   return loadW !== null && loadW > 0 ? loadW : null;
 }
 
-function emitEstimateDecisionLog(params: {
-  deviceId: string;
-  deviceLabel: string;
-  result: PowerEstimateResult;
-  measuredPowerKw?: number;
-  loadKw?: number;
-  state: PowerEstimateState;
-  now: number;
-}): void {
-  const { deviceId, deviceLabel, state, now } = params;
-  const decision = buildEstimateDecisionLogFields(params);
+function emitEstimateDecisionLog(
+  identity: ParsedDeviceIdentity,
+  result: PowerEstimateResult,
+  measuredPowerKw: number | undefined,
+  loadKw: number | undefined,
+  state: PowerEstimateState,
+  now: number,
+): void {
+  const { deviceId, deviceLabel } = identity;
+  const decision = buildEstimateDecisionLogFields(result, measuredPowerKw, loadKw);
   // The live reading rides in the payload but not the signature: it moves on
   // every sample, and keying on it logged each 10 W wobble as an estimate change.
   const signature = JSON.stringify({
@@ -285,23 +264,18 @@ function emitEstimateDecisionLog(params: {
 // have lied about an EV charger's 1.38 kW), and `override_exceeded` described a
 // promotion that no longer exists — a measurement above a manual override does
 // not supersede it.
-function buildEstimateDecisionLogFields(params: {
-  result: PowerEstimateResult;
-  measuredPowerKw?: number;
-  loadKw?: number;
-}): {
+function buildEstimateDecisionLogFields(result: PowerEstimateResult, measuredPowerKw?: number, loadKw?: number): {
   source: ExpectedPowerSource;
   estimatedKw: number;
   measuredPowerKw: number | null;
   loadKw: number | null;
   peakMeasuredKw: number | null;
 } {
-  const { result } = params;
   return {
     source: result.expectedPowerSource,
     estimatedKw: roundLogValue(result.expectedPowerKw, 2),
-    measuredPowerKw: roundMaybeKw(params.measuredPowerKw),
-    loadKw: roundMaybeKw(params.loadKw),
+    measuredPowerKw: roundMaybeKw(measuredPowerKw),
+    loadKw: roundMaybeKw(loadKw),
     peakMeasuredKw: result.expectedPowerSource === 'measured-peak' ? roundMaybeKw(result.expectedPowerKw) : null,
   };
 }

@@ -227,13 +227,13 @@ export class DeviceWriteService {
       return normalizedValue;
     }
     if (readBackAsWritten && readBackFromSnapshot(snapshotBefore)) {
-        recordLocalWriteObservation({
-            state: this.observationState.getObservationState(),
-            latestSnapshot: this.snapshotStore.getSnapshot(),
-            deviceId,
-            capabilityId,
-            value: normalizedValue,
-        });
+        recordLocalWriteObservation(
+          this.observationState.getObservationState(),
+          this.snapshotStore.getSnapshot(),
+          deviceId,
+          capabilityId,
+          normalizedValue,
+        );
     }
     // The accepted write publishes no observed value of its own. Publish the
     // unchanged observed state so the observer projection remains an exact

@@ -84,16 +84,15 @@ export function resolveNativeSteppedLoadCapabilityId(
   return NATIVE_STEPPED_LOAD_CAPABILITY_IDS.find((capabilityId) => capabilities.includes(capabilityId));
 }
 
-export function isNativeSteppedLoadWiringCandidate(params: {
-  device: HomeyDeviceLike;
-  capabilities: readonly string[];
-  capabilityObj?: DeviceCapabilityMap;
-}): boolean {
-  const { device, capabilities, capabilityObj } = params;
+export function isNativeSteppedLoadWiringCandidate(
+  device: HomeyDeviceLike,
+  capabilities: readonly string[],
+  capabilityObj?: DeviceCapabilityMap,
+): boolean {
   if (resolveNativeLevelProfile(device, capabilities) !== undefined) return true;
   if (capabilityObj !== undefined && getDeviceAdapter(device).nativeCurrentControls
     .some((control) => control.accepts(device, capabilityObj))) return true;
-  return isTargetPowerSteppedLoadCandidate({ capabilities, capabilityObj });
+  return isTargetPowerSteppedLoadCandidate(capabilities, capabilityObj);
 }
 
 /**
@@ -115,11 +114,7 @@ export function resolveCandidateNativeWriteCapabilities(
   rawCapabilities: readonly string[],
   rawCapabilityObj: DeviceCapabilityMap,
 ): string[] | undefined {
-  const isCandidate = isNativeSteppedLoadWiringCandidate({
-    device,
-    capabilities: rawCapabilities,
-    capabilityObj: rawCapabilityObj,
-  });
+  const isCandidate = isNativeSteppedLoadWiringCandidate(device, rawCapabilities, rawCapabilityObj);
   if (!isCandidate) return undefined;
   const owned = resolveNativeSteppedLoadWriteCapabilities(rawCapabilities);
   return owned.length > 0 ? owned : undefined;
@@ -182,19 +177,21 @@ export function isToggleGatedNativeWriteSet(ownedCapabilities: readonly string[]
   ));
 }
 
-export function resolveNativeSteppedLoadProfileSuggestion(params: {
-  device: HomeyDeviceLike;
-  capabilities: readonly string[];
-  capabilityObj?: DeviceCapabilityMap;
-}): SteppedLoadProfile | undefined {
-  if (!isNativeSteppedLoadWiringCandidate(params)) return undefined;
-  const levelProfile = resolveNativeLevelProfile(params.device, params.capabilities);
+export function resolveNativeSteppedLoadProfileSuggestion(
+  device: HomeyDeviceLike,
+  capabilities: readonly string[],
+  capabilityObj?: DeviceCapabilityMap,
+): SteppedLoadProfile | undefined {
+  if (!isNativeSteppedLoadWiringCandidate(device, capabilities, capabilityObj)) return undefined;
+  const levelProfile = resolveNativeLevelProfile(device, capabilities);
   if (levelProfile) return levelProfile;
-  if (params.capabilities.includes('max_power_3000')) return CONNECTED_300_STEPPED_LOAD_PROFILE;
-  if (params.capabilities.includes('max_power_2000') || params.capabilities.includes('max_power')) {
+  if (capabilities.includes('max_power_3000')) return CONNECTED_300_STEPPED_LOAD_PROFILE;
+  if (capabilities.includes('max_power_2000') || capabilities.includes('max_power')) {
     return CONNECTED_200_STEPPED_LOAD_PROFILE;
   }
-  return withUsableLadder(resolveTargetPowerSteppedLoadProfileSuggestion(params));
+  return withUsableLadder(
+    resolveTargetPowerSteppedLoadProfileSuggestion(device, capabilities, capabilityObj),
+  );
 }
 
 /**
@@ -238,42 +235,43 @@ const withUsableLadder = (
   hasUsableSteppedLoadLadder(profile) ? profile : undefined
 );
 
-export function buildSyntheticTargetPowerCapabilityMap(params: {
-  capabilityObj: DeviceCapabilityMap;
-  config: TargetPowerSteppedLoadConfig;
-  observedValue?: number;
-  observedAt?: DeviceCapabilityMap[string]['lastUpdated'];
-}): DeviceCapabilityMap {
-  const currentTargetPower = params.capabilityObj[TARGET_POWER_CAPABILITY_ID];
-  const resolvedMax = isEvTargetPowerConfig(params.config)
-    ? resolveEvTargetPowerConfirmedMaxPowerW(params.config, params.observedValue)
-    : params.config.max;
+export function buildSyntheticTargetPowerCapabilityMap(
+  capabilityObj: DeviceCapabilityMap,
+  config: TargetPowerSteppedLoadConfig,
+  observedValue?: number,
+  observedAt?: DeviceCapabilityMap[string]['lastUpdated'],
+): DeviceCapabilityMap {
+  const currentTargetPower = capabilityObj[TARGET_POWER_CAPABILITY_ID];
+  const resolvedMax = isEvTargetPowerConfig(config)
+    ? resolveEvTargetPowerConfirmedMaxPowerW(config, observedValue)
+    : config.max;
   return {
-    ...params.capabilityObj,
+    ...capabilityObj,
     [TARGET_POWER_CAPABILITY_ID]: {
       ...currentTargetPower,
-      min: params.config.min,
+      min: config.min,
       max: resolvedMax,
-      step: params.config.step,
-      excludeMin: params.config.excludeMin,
-      excludeMax: params.config.excludeMax,
+      step: config.step,
+      excludeMin: config.excludeMin,
+      excludeMax: config.excludeMax,
       setable: currentTargetPower?.setable === true,
-      value: params.observedValue ?? currentTargetPower?.value,
-      lastUpdated: params.observedAt ?? currentTargetPower?.lastUpdated,
+      value: observedValue ?? currentTargetPower?.value,
+      lastUpdated: observedAt ?? currentTargetPower?.lastUpdated,
       units: 'W',
     },
   };
 }
 
-export function stripNativeSteppedLoadControlCapabilities(params: {
-  device: HomeyDeviceLike;
-  capabilities: readonly string[];
-  capabilityObj?: DeviceCapabilityMap;
-}): string[] {
-  const levelControls = getDeviceAdapter(params.device).nativeLevelControls;
-  return params.capabilities.filter((capabilityId) => {
+export function stripNativeSteppedLoadControlCapabilities(
+  device: HomeyDeviceLike,
+  capabilities: readonly string[],
+  capabilityObj?: DeviceCapabilityMap,
+): string[] {
+  const levelControls = getDeviceAdapter(device).nativeLevelControls;
+  return capabilities.filter((capabilityId) => {
     if (levelControls.some((control) => control.capabilityId === capabilityId)) return false;
-    return !(capabilityId === TARGET_POWER_CAPABILITY_ID && isTargetPowerSteppedLoadCandidate(params));
+    return !(capabilityId === TARGET_POWER_CAPABILITY_ID
+      && isTargetPowerSteppedLoadCandidate(capabilities, capabilityObj));
   });
 }
 
@@ -287,21 +285,16 @@ export function buildNativeSteppedLoadControlAdapter(params: {
   };
 }
 
-export function resolveNativeSteppedLoadReportedStepId(params: {
-  profile: SteppedLoadProfile;
-  capabilities: readonly string[];
-  capabilityObj: DeviceCapabilityMap;
-}): string | undefined {
-  const {
-    profile,
-    capabilities,
-    capabilityObj,
-  } = params;
+export function resolveNativeSteppedLoadReportedStepId(
+  profile: SteppedLoadProfile,
+  capabilities: readonly string[],
+  capabilityObj: DeviceCapabilityMap,
+): string | undefined {
   const current = getCapabilityAdapter(capabilities).nativeCurrentControls
     .find((control) => capabilities.includes(control.capabilityId));
   if (current) return current.stepObservations(profile, capabilityObj)[0];
   const capabilityId = resolveNativeSteppedLoadCapabilityId(capabilities);
-  if (!capabilityId && isTargetPowerSteppedLoadCandidate({ capabilities, capabilityObj })) {
+  if (!capabilityId && isTargetPowerSteppedLoadCandidate(capabilities, capabilityObj)) {
     return resolveTargetPowerReportedStepId(profile, capabilities, capabilityObj);
   }
   const rank = capabilityId
@@ -314,21 +307,16 @@ export function resolveNativeSteppedLoadReportedStepId(params: {
   return undefined;
 }
 
-export function resolveNativeSteppedLoadCommand(params: {
-  profile: SteppedLoadProfile;
-  desiredStepId: string;
-  capabilities: readonly string[];
-  capabilityObj?: DeviceCapabilityMap;
-}): CapabilityWrite | null {
-  const {
-    profile,
-    desiredStepId,
-    capabilities,
-  } = params;
+export function resolveNativeSteppedLoadCommand(
+  profile: SteppedLoadProfile,
+  desiredStepId: string,
+  capabilities: readonly string[],
+  capabilityObj?: DeviceCapabilityMap,
+): CapabilityWrite | null {
   const desiredStep = getSteppedLoadStep(profile, desiredStepId);
   if (!desiredStep) return null;
 
-  if (isTargetPowerSteppedLoadCandidate(params)) {
+  if (isTargetPowerSteppedLoadCandidate(capabilities, capabilityObj)) {
     return {
       capabilityId: TARGET_POWER_CAPABILITY_ID,
       value: Math.round(desiredStep.planningPowerW),
@@ -352,24 +340,24 @@ export function resolveNativeSteppedLoadCommand(params: {
   if (rank === 'off') return null;
   return {
     capabilityId,
-    value: resolveNativeValueForRank(rank, params.capabilityObj?.[capabilityId]),
+    value: resolveNativeValueForRank(rank, capabilityObj?.[capabilityId]),
   };
 }
 
-export function isNativeSteppedLoadControlCapabilityId(params: {
-  capabilityId: string;
-  capabilities: readonly string[];
-  capabilityObj?: DeviceCapabilityMap;
-}): boolean {
-  if (resolveNativeSteppedLoadCapabilityId([params.capabilityId]) !== undefined) return true;
+export function isNativeSteppedLoadControlCapabilityId(
+  capabilityId: string,
+  capabilities: readonly string[],
+  capabilityObj?: DeviceCapabilityMap,
+): boolean {
+  if (resolveNativeSteppedLoadCapabilityId([capabilityId]) !== undefined) return true;
   if (
-    getCapabilityAdapter(params.capabilities).nativeCurrentControls
-      .some((control) => control.capabilityId === params.capabilityId)
+    getCapabilityAdapter(capabilities).nativeCurrentControls
+      .some((control) => control.capabilityId === capabilityId)
   ) {
     return true;
   }
-  return params.capabilityId === TARGET_POWER_CAPABILITY_ID
-    && isTargetPowerSteppedLoadCandidate(params);
+  return capabilityId === TARGET_POWER_CAPABILITY_ID
+    && isTargetPowerSteppedLoadCandidate(capabilities, capabilityObj);
 }
 
 export function resolveNativeSteppedLoadObservationCapabilityId(params: {
@@ -381,18 +369,18 @@ export function resolveNativeSteppedLoadObservationCapabilityId(params: {
   if (current) return current.capabilityId;
   return resolveNativeSteppedLoadCapabilityId(params.capabilities)
     ?? (
-      isTargetPowerSteppedLoadCandidate(params)
+      isTargetPowerSteppedLoadCandidate(params.capabilities, params.capabilityObj)
         ? TARGET_POWER_CAPABILITY_ID
         : undefined
     );
 }
 
-export function isTargetPowerSteppedLoadCandidate(params: {
-  capabilities: readonly string[];
-  capabilityObj?: Partial<DeviceCapabilityMap>;
-}): boolean {
-  const targetPower = params.capabilityObj?.[TARGET_POWER_CAPABILITY_ID];
-  return params.capabilities.includes(TARGET_POWER_CAPABILITY_ID)
+export function isTargetPowerSteppedLoadCandidate(
+  capabilities: readonly string[],
+  capabilityObj?: Partial<DeviceCapabilityMap>,
+): boolean {
+  const targetPower = capabilityObj?.[TARGET_POWER_CAPABILITY_ID];
+  return capabilities.includes(TARGET_POWER_CAPABILITY_ID)
     && targetPower?.setable === true;
 }
 
@@ -406,7 +394,7 @@ export function hasNativeTargetPowerLadder(
 export function resolveNativeTargetPowerLadder(
   capabilities: readonly string[], capabilityObj: Partial<DeviceCapabilityMap>,
 ): SteppedLoadProfile | undefined {
-  return isTargetPowerSteppedLoadCandidate({ capabilities, capabilityObj })
+  return isTargetPowerSteppedLoadCandidate(capabilities, capabilityObj)
     ? withUsableLadder(buildCapabilityTargetPowerSteppedLoadProfile(capabilityObj.target_power)) : undefined;
 }
 
@@ -421,15 +409,15 @@ export function resolveAutomaticSteppedLoadProfile(
   return current ? withUsableLadder(current.automaticProfile(device, capabilityObj)) : undefined;
 }
 
-function resolveTargetPowerSteppedLoadProfileSuggestion(params: {
-  device: HomeyDeviceLike;
-  capabilities: readonly string[];
-  capabilityObj?: DeviceCapabilityMap;
-}): SteppedLoadProfile | undefined {
-  if (!isTargetPowerSteppedLoadCandidate(params)) return undefined;
-  const nativeProfile = buildCapabilityTargetPowerSteppedLoadProfile(params.capabilityObj?.target_power);
+function resolveTargetPowerSteppedLoadProfileSuggestion(
+  device: HomeyDeviceLike,
+  capabilities: readonly string[],
+  capabilityObj?: DeviceCapabilityMap,
+): SteppedLoadProfile | undefined {
+  if (!isTargetPowerSteppedLoadCandidate(capabilities, capabilityObj)) return undefined;
+  const nativeProfile = buildCapabilityTargetPowerSteppedLoadProfile(capabilityObj?.target_power);
   if (nativeProfile) return nativeProfile;
-  const preset = resolveTargetPowerPreset(params.device);
+  const preset = resolveTargetPowerPreset(device);
   if (preset === 'ev_charger_1_phase' || preset === 'ev_charger_3_phase') {
     return buildEvTargetPowerCandidateProfile({ preset });
   }

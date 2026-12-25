@@ -65,16 +65,11 @@ export class DeviceMeasuredPowerResolver {
     return new Map(Object.entries(this.lastMeterEnergy));
   }
 
-  resolve(params: {
-    deviceId: string;
-    deviceLabel: string;
-    observation: DeviceMeasuredPowerObservation;
-  }): DeviceMeasuredPowerResolution {
-    const {
-      deviceId,
-      deviceLabel,
-      observation,
-    } = params;
+  resolve(
+    deviceId: string,
+    deviceLabel: string,
+    observation: DeviceMeasuredPowerObservation,
+  ): DeviceMeasuredPowerResolution {
     const now = this.deps.getNow?.() ?? Date.now();
     const selected = selectReading(observation);
 

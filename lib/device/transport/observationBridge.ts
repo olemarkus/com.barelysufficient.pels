@@ -150,10 +150,8 @@ export class ObservationBridge {
     if (!report) return undefined;
     // Preserve the accepted source date so an older whole-device frame cannot
     // overwrite this setpoint or be adopted on its next delivery.
-    recordCapabilityObservation({
-      state: this.state.getObservationState(), latestSnapshot: [],
-      deviceId: current.id, capabilityId: TARGET_TEMPERATURE_CAPABILITY_ID, value: report.target.value,
-      source, observedAt: report.reportedAtMs, countsTowardDeviceFreshness: false,
+    recordCapabilityObservation(this.state.getObservationState(), current.id, TARGET_TEMPERATURE_CAPABILITY_ID, {
+      value: report.target.value, source, observedAt: report.reportedAtMs, countsTowardDeviceFreshness: false,
     });
     this.dispatchTemperatureReport(current.id, report);
     return report;

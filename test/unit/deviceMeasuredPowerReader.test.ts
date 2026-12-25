@@ -4,16 +4,16 @@ import {
 } from '../../lib/device/managerEnergy';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 
-type CapabilityObj = Parameters<typeof readDeviceMeasuredPowerObservation>[0]['capabilityObj'];
+type CapabilityObj = Parameters<typeof readDeviceMeasuredPowerObservation>[2];
 
 const STAMP = '2026-01-01T00:00:00.000Z';
 
-const read = (capabilityObj: CapabilityObj) => readDeviceMeasuredPowerObservation({
-  deviceId: 'dev-1',
-  capabilities: Object.keys(capabilityObj),
+const read = (capabilityObj: CapabilityObj) => readDeviceMeasuredPowerObservation(
+  'dev-1',
+  Object.keys(capabilityObj),
   capabilityObj,
-  homeyEnergyObservedAtMs: Date.parse(STAMP),
-});
+  Date.parse(STAMP),
+);
 
 // The reader is where "a meter reading" is decided. A rate is derived from two
 // readings on the device's own clock, so a value without a stamp is not one —
@@ -58,14 +58,7 @@ describe('readDeviceMeasuredPowerObservation — meter_power', () => {
 
 describe('readDeviceMeasuredPowerObservation — Homey Energy', () => {
   const readEnergy = (live: Record<string, number>, deviceEnergyW: number | null) => (
-    readDeviceMeasuredPowerObservation({
-      deviceId: 'dev-1',
-      capabilities: ['onoff'],
-      capabilityObj: {},
-      livePowerWByDeviceId: live,
-      deviceEnergyW,
-      homeyEnergyObservedAtMs: Date.parse(STAMP),
-    }).homeyEnergyLive
+    readDeviceMeasuredPowerObservation('dev-1', ['onoff'], {}, Date.parse(STAMP), live, deviceEnergyW).homeyEnergyLive
   );
 
   it('reads the live report entry when the device is in the top zone', () => {

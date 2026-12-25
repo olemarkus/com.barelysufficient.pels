@@ -160,17 +160,13 @@ function canStillShedSteppedResidual(params: {
   if (!steppedLoad.selectedStepId) {
     return canShedFromUnknownCurrentStep(steppedLoad, shedAction);
   }
-  const targetStep = resolveSteppedShedTargetStepResidual({
-    profile: steppedLoad.profile,
-    currentStepId: steppedLoad.selectedStepId,
+  const targetStep = resolveSteppedShedTargetStepResidual(
+    steppedLoad.profile,
+    steppedLoad.selectedStepId,
     shedAction,
-  });
+  );
   if (targetStep && targetStep.id !== steppedLoad.selectedStepId) return true;
-  return canFinishSteppedTurnOffWithBinaryResidual({
-    steppedLoad,
-    shedAction,
-    targetStep,
-  });
+  return canFinishSteppedTurnOffWithBinaryResidual(steppedLoad, shedAction, targetStep);
 }
 
 function canShedFromUnknownCurrentStep(
@@ -202,12 +198,11 @@ function canShedFromUnknownCurrentStep(
  * `planRemainingSheddableLoad.ts`, so this producer-side resolver can stay
  * free of the `lib/observer/**` dependency.
  */
-function resolveSteppedShedTargetStepResidual(params: {
-  profile: SteppedLoadProfile;
-  currentStepId: string;
-  shedAction: 'turn_off' | 'set_step';
-}): SteppedLoadStep | null {
-  const { profile, currentStepId, shedAction } = params;
+function resolveSteppedShedTargetStepResidual(
+  profile: SteppedLoadProfile,
+  currentStepId: string,
+  shedAction: 'turn_off' | 'set_step',
+): SteppedLoadStep | null {
   const currentStep = getSteppedLoadStep(profile, currentStepId);
   if (!currentStep) return null;
   const targetStep = shedAction === 'set_step'
@@ -222,12 +217,11 @@ function resolveSteppedShedTargetStepResidual(params: {
   return currentStep.planningPowerW <= targetStep.planningPowerW ? currentStep : targetStep;
 }
 
-function canFinishSteppedTurnOffWithBinaryResidual(params: {
-  steppedLoad: ResidualKwShedSteppedDevice;
-  shedAction: 'turn_off' | 'set_step';
-  targetStep: SteppedLoadStep | null;
-}): boolean {
-  const { steppedLoad, shedAction, targetStep } = params;
+function canFinishSteppedTurnOffWithBinaryResidual(
+  steppedLoad: ResidualKwShedSteppedDevice,
+  shedAction: 'turn_off' | 'set_step',
+  targetStep: SteppedLoadStep | null,
+): boolean {
   if (
     shedAction !== 'turn_off'
     || !steppedLoad.hasBinaryControl

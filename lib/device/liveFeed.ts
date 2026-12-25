@@ -132,10 +132,10 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
     lastSuccessfulSubscriptionMs: null,
   };
 
-  constructor(params: { homey: Homey.App; logger: Logger; callbacks: FeedCallbacks }) {
-    this.logger = params.logger;
-    this.callbacks = params.callbacks;
-    this.homeyInstance = resolveHomeyInstance(params.homey);
+  constructor(homey: Homey.App, logger: Logger, callbacks: FeedCallbacks) {
+    this.logger = logger;
+    this.callbacks = callbacks;
+    this.homeyInstance = resolveHomeyInstance(homey);
   }
 
   async start(): Promise<void> {
@@ -595,10 +595,6 @@ class DeviceLiveFeedImpl implements DeviceLiveFeed {
   }
 }
 
-export function createDeviceLiveFeed(params: {
-  homey: Homey.App;
-  logger: Logger;
-  callbacks: FeedCallbacks;
-}): DeviceLiveFeed {
-  return new DeviceLiveFeedImpl(params);
+export function createDeviceLiveFeed(homey: Homey.App, logger: Logger, callbacks: FeedCallbacks): DeviceLiveFeed {
+  return new DeviceLiveFeedImpl(homey, logger, callbacks);
 }

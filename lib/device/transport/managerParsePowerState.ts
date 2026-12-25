@@ -19,21 +19,19 @@ export function resolveDevicePowerState(
   currentTemperature: number | undefined;
   measuredPower: ReturnType<typeof resolveMeasuredPowerKw>;
 } {
-  const { effectiveDevice: device, deviceId, deviceLabel } = identity;
-  const { measuredPowerResolver, powerState } = deps;
-  const { capabilities, capabilityObj } = overlay;
-  const currentTemperature = getCurrentTemperature(capabilityObj);
+  const { effectiveDevice: device, deviceId } = identity;
+  const currentTemperature = getCurrentTemperature(overlay.capabilityObj);
   const externalPower = deps.externalPower?.kind === 'external' ? deps.externalPower : undefined;
   const sourceDeviceId = externalPower?.socket.id ?? deviceId;
   // A socket's reading replaces Homey Energy's figure, and a figure from settings
   // that describe no draw is no reading at all.
   const homeyEnergyReads = !externalPower && !hasHomeyEnergySettingsWithoutDraw(device);
-  const measuredPower = resolveMeasuredPowerKw({
-    deviceId, sourceDeviceId, deviceLabel, capabilities, capabilityObj,
-    livePowerWByDeviceId: homeyEnergyReads ? livePowerWByDeviceId : {},
-    deviceEnergyW: externalPower ? null : readHomeyEnergyDeviceWatts(device),
-    now, measuredPowerResolver, powerState,
-  });
+  const measuredPower = resolveMeasuredPowerKw(
+    identity, overlay, deps, sourceDeviceId,
+    homeyEnergyReads ? livePowerWByDeviceId : {},
+    externalPower ? null : readHomeyEnergyDeviceWatts(device),
+    now,
+  );
   return { currentTemperature, measuredPower };
 }
 
@@ -50,17 +48,9 @@ export function estimateDevicePower(
   powerCapable: boolean,
   now: number,
 ): ReturnType<typeof estimatePower> {
-  const { effectiveDevice: device, deviceId, deviceLabel } = identity;
   const externalPower = deps.externalPower?.kind === 'external' ? deps.externalPower : undefined;
-  return estimatePower({
-    device,
-    deviceId,
-    sourceDeviceId: externalPower?.socket.id ?? deviceId,
-    deviceLabel,
-    binaryCapabilityId,
-    measuredPowerKw: measuredPower.measuredPowerKw,
-    powerReading: powerCapable,
-    now,
-    state: deps.powerState,
-  });
+  return estimatePower(
+    identity, powerCapable, now, deps.powerState,
+    binaryCapabilityId, measuredPower.measuredPowerKw, externalPower?.socket.id,
+  );
 }

@@ -266,12 +266,12 @@ const hasValidEvidenceFields = (state: TargetPowerReachabilityState): boolean =>
 const projectChargerEvidence = (
   config: TargetPowerConfigWithReachability,
   evidence: TargetPowerReachabilityState,
-): TargetPowerReachabilityState | undefined => buildTargetPowerReachabilityState({
+): TargetPowerReachabilityState | undefined => buildTargetPowerReachabilityState(
   config,
-  maxReachedPowerW: Math.min(evidence.maxReachedPowerW, resolveCandidateMaxPowerW(config)),
-  probeFailureCount: evidence.probeFailureCount,
-  nextProbeAtMs: evidence.nextProbeAtMs,
-});
+  Math.min(evidence.maxReachedPowerW, resolveCandidateMaxPowerW(config)),
+  evidence.probeFailureCount,
+  evidence.nextProbeAtMs,
+);
 
 const resolveReachability = (
   config: TargetPowerConfigWithReachability | undefined,
@@ -356,12 +356,11 @@ export const resolveEvTargetPowerConfirmedProfile = (
  * Producer-only planner view. A due probe is represented as one ordinary next
  * rung; no probe metadata crosses into planner code.
  */
-export const resolveEvTargetPowerPlannerProfile = (params: {
-  config: TargetPowerConfigWithReachability | undefined;
-  confirmedProfile: SteppedLoadProfile;
-  nowMs: number;
-}): SteppedLoadProfile => {
-  const { config, confirmedProfile, nowMs } = params;
+export const resolveEvTargetPowerPlannerProfile = (
+  config: TargetPowerConfigWithReachability | undefined,
+  confirmedProfile: SteppedLoadProfile,
+  nowMs: number,
+): SteppedLoadProfile => {
   // The observation ladder retains device truth. Car policy narrows commands
   // only: Automatic current ladders carry their integration-resolved amps;
   // a Manual EV preset carries its configured nominal phase conversion.
@@ -390,21 +389,20 @@ export const resolveEvTargetPowerPlannerProfile = (params: {
   };
 };
 
-export const buildTargetPowerReachabilityState = (params: {
-  config: TargetPowerConfigWithReachability;
-  maxReachedPowerW: number;
-  probeFailureCount?: number;
-  nextProbeAtMs?: number;
-}): TargetPowerReachabilityState | undefined => {
-  const { config } = params;
+export const buildTargetPowerReachabilityState = (
+  config: TargetPowerConfigWithReachability,
+  reportedPowerW: number,
+  probeFailureCount = 0,
+  nextProbeAtMs?: number,
+): TargetPowerReachabilityState | undefined => {
   if (!isEvTargetPowerConfig(config)) return undefined;
-  const maxReachedPowerW = resolveObservedPowerW(config, params.maxReachedPowerW);
+  const maxReachedPowerW = resolveObservedPowerW(config, reportedPowerW);
   if (maxReachedPowerW === undefined) return undefined;
   return {
     profileFingerprint: buildEvTargetPowerProfileFingerprint(config),
     maxReachedPowerW,
-    probeFailureCount: Math.max(0, Math.trunc(params.probeFailureCount ?? 0)),
-    ...(params.nextProbeAtMs !== undefined ? { nextProbeAtMs: params.nextProbeAtMs } : {}),
+    probeFailureCount: Math.max(0, Math.trunc(probeFailureCount)),
+    ...(nextProbeAtMs !== undefined ? { nextProbeAtMs } : {}),
   };
 };
 

@@ -31,15 +31,13 @@ export function recordRealtimeObservation(
     value: unknown,
     countsTowardDeviceFreshness: boolean,
 ): void {
-    recordCapabilityObservation({
-        state: ingest.observationBridge.state.getObservationState(),
-        latestSnapshot: ingest.reader.snapshotStore.getSnapshot(),
+    recordCapabilityObservation(
+        ingest.observationBridge.state.getObservationState(),
         deviceId,
         capabilityId,
-        value,
-        source: 'realtime_capability',
-        countsTowardDeviceFreshness,
-    });
+        { value, observedAt: Date.now(), source: 'realtime_capability', countsTowardDeviceFreshness },
+        ingest.reader.snapshotStore.getSnapshotByDeviceId(deviceId),
+    );
 }
 
 /** Dispatch an accepted realtime report of `capabilityId`; returns the cursor it stamped. */

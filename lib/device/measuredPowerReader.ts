@@ -28,23 +28,15 @@ export type DeviceMeasuredPowerObservation = {
   homeyEnergyLive?: DirectPowerReading;
 };
 
-export function readDeviceMeasuredPowerObservation(params: {
-  deviceId: string;
-  capabilities: string[];
-  capabilityObj: DeviceCapabilityMap;
-  livePowerWByDeviceId?: LiveDevicePowerWatts;
+export function readDeviceMeasuredPowerObservation(
+  deviceId: string,
+  capabilities: string[],
+  capabilityObj: DeviceCapabilityMap,
+  homeyEnergyObservedAtMs: number,
+  livePowerWByDeviceId: LiveDevicePowerWatts = {},
   /** The device read's own Homey Energy figure (`readHomeyEnergyDeviceWatts`). */
-  deviceEnergyW?: number | null;
-  homeyEnergyObservedAtMs: number;
-}): DeviceMeasuredPowerObservation {
-  const {
-    deviceId,
-    capabilities,
-    capabilityObj,
-    livePowerWByDeviceId = {},
-    deviceEnergyW = null,
-    homeyEnergyObservedAtMs,
-  } = params;
+  deviceEnergyW: number | null = null,
+): DeviceMeasuredPowerObservation {
   const measurePower = readMeasurePowerCapability(capabilities, capabilityObj);
   const meterPower = readFinitePowerCapability(capabilities, capabilityObj, 'meter_power');
   // The live report lists only top-zone devices; the device read carries the

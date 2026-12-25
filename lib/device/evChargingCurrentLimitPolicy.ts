@@ -112,9 +112,7 @@ export class EvChargingCurrentLimitPolicy {
     }));
     const profile = { ...steppedLoadProfile, steps };
     const limits = { ...targetPowerConfig, currentLimits: range.limits };
-    const usable = hasUsableSteppedLoadLadder(resolveEvTargetPowerPlannerProfile({
-      config: limits, confirmedProfile: profile, nowMs: Date.now(),
-    }));
+    const usable = hasUsableSteppedLoadLadder(resolveEvTargetPowerPlannerProfile(limits, profile, Date.now()));
     return {
       ...configuration, steppedLoadProfile: profile, targetPowerConfig: limits,
       ...(!usable ? { carCurrentRangeUnavailable: true } : {}),
@@ -182,9 +180,11 @@ export class EvChargingCurrentLimitPolicy {
       : this.resolveWithSource(configuration.id);
     const { policy, source } = selection;
     if (policy.kind === 'hold') return { kind: 'hold', cause: 'limits_unavailable', source };
-    const plannerSteps = resolveEvTargetPowerPlannerProfile({
-      config: configuration.targetPowerConfig, confirmedProfile: configuration.steppedLoadProfile, nowMs,
-    }).steps.filter((step) => !isSteppedLoadStepOff(step));
+    const plannerSteps = resolveEvTargetPowerPlannerProfile(
+      configuration.targetPowerConfig,
+      configuration.steppedLoadProfile,
+      nowMs,
+    ).steps.filter((step) => !isSteppedLoadStepOff(step));
     if (policy.kind === 'unrestricted') {
       return { kind: 'unrestricted', source: installation ? 'installation' : 'charger', plannerSteps };
     }
@@ -245,9 +245,9 @@ export class EvChargingCurrentLimitPolicy {
     const config = this.effectiveConfig(snapshot.id, snapshot.targetPowerConfig, policy.limits);
     const profile = snapshot.steppedLoadProfile;
     if (!profile || !this.hasPhysicalCurrentRange(snapshot.id, config)
-      || !hasUsableSteppedLoadLadder(resolveEvTargetPowerPlannerProfile({
-        config, confirmedProfile: profile, nowMs: Date.now(),
-      }))) throw new Error('No charging current is supported by the active range on this charger.');
+      || !hasUsableSteppedLoadLadder(resolveEvTargetPowerPlannerProfile(config, profile, Date.now()))) {
+      throw new Error('No charging current is supported by the active range on this charger.');
+    }
   }
 
   /** A previously decided command must still fit the car identified at delivery. */

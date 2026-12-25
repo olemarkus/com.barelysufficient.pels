@@ -41,12 +41,11 @@ import type { ObservedControlStateChangedEvent, ObservedStateChangedEvent } from
 const moduleLogger = getLogger('device/transport');
 const emitDeviceDebug = getDebugEmitter('devices', 'devices');
 
-export function didSnapshotChangeCalibrationInputs(params: {
-    previousSnapshot: TransportDeviceSnapshot | undefined;
-    currentSnapshot: TransportDeviceSnapshot;
-    observedCapabilityIds: readonly string[];
-}): boolean {
-    const { previousSnapshot, currentSnapshot, observedCapabilityIds } = params;
+export function didSnapshotChangeCalibrationInputs(
+    previousSnapshot: TransportDeviceSnapshot | undefined,
+    currentSnapshot: TransportDeviceSnapshot,
+    observedCapabilityIds: readonly string[],
+): boolean {
     if (observedCapabilityIds.includes('measure_power')) return true;
     if (!previousSnapshot) {
         return typeof currentSnapshot.measuredPowerKw === 'number'
@@ -65,11 +64,7 @@ export function fireSnapshotMutatedForRefresh(
     const previousByDeviceId = new Map(previousSnapshot.map((entry) => [entry.id, entry]));
     const nowMs = Date.now();
     for (const entry of snapshot) {
-        if (didSnapshotChangeCalibrationInputs({
-            previousSnapshot: previousByDeviceId.get(entry.id),
-            currentSnapshot: entry,
-            observedCapabilityIds: [],
-        })) {
+        if (didSnapshotChangeCalibrationInputs(previousByDeviceId.get(entry.id), entry, [])) {
             refresh.notifications.snapshotChanged(entry, nowMs);
         }
     }
@@ -191,26 +186,21 @@ export function handleRealtimeViewUpdate(ingest: RealtimeIngest, effectiveDevice
         : null;
     if (deviceId) {
         ingest.publishDeviceConfiguration(deviceId);
-        ingest.binaryEvidence.applyFromDeviceUpdate({
-            deviceId,
-            device: observedDevice,
-            snapshot: currentSnapshot,
-            previousSnapshot,
-        });
+        ingest.binaryEvidence.applyFromDeviceUpdate(deviceId, observedDevice, currentSnapshot, previousSnapshot);
     }
     if (deviceId && result.observedControlStateChanged) {
-        recordDeviceUpdateObservation({
-            state: ingest.observationBridge.state.getObservationState(),
-            latestSnapshot: ingest.reader.snapshotStore.getSnapshot(),
+        recordDeviceUpdateObservation(
+            ingest.observationBridge.state.getObservationState(),
+            ingest.reader.snapshotStore.getSnapshot(),
             deviceId,
             result,
-        });
+        );
     }
-    if (currentSnapshot && didSnapshotChangeCalibrationInputs({
+    if (currentSnapshot && didSnapshotChangeCalibrationInputs(
         previousSnapshot,
         currentSnapshot,
-        observedCapabilityIds: result.observedCapabilityIds,
-    })) {
+        result.observedCapabilityIds,
+    )) {
         ingest.notifications.snapshotChanged(currentSnapshot, Date.now());
     }
     notifyDeviceZoneChangeContained(ingest, previousSnapshot, currentSnapshot);
@@ -282,13 +272,13 @@ function recordReceiptTimedCapabilities(
             && !result.sourceDatedCapabilityIds.includes(capabilityId),
     );
     if (capabilityIds.length === 0) return;
-    recordSnapshotCapabilityObservations({
-        state: ingest.observationBridge.state.getObservationState(),
-        latestSnapshot: ingest.reader.snapshotStore.getSnapshot(),
+    recordSnapshotCapabilityObservations(
+        ingest.observationBridge.state.getObservationState(),
+        ingest.reader.snapshotStore.getSnapshot(),
         deviceId,
-        source: 'device_update',
+        'device_update',
         capabilityIds,
-    });
+    );
 }
 
 function flushDeferredControlChanges(

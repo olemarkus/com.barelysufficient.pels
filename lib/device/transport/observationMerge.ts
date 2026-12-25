@@ -55,18 +55,12 @@ export function forgetWithheldDeviceUpdateValues(
     }
 }
 
-export function mergeFresherCapabilityObservations(params: {
-    state: DeviceTransportObservationState;
-    previousSnapshot: TransportDeviceSnapshot[];
-    nextSnapshot: TransportDeviceSnapshot[];
-    devices: HomeyDeviceLike[];
-}): void {
-    const {
-        state,
-        previousSnapshot,
-        nextSnapshot,
-        devices,
-    } = params;
+export function mergeFresherCapabilityObservations(
+    state: DeviceTransportObservationState,
+    previousSnapshot: TransportDeviceSnapshot[],
+    nextSnapshot: TransportDeviceSnapshot[],
+    devices: HomeyDeviceLike[],
+): void {
     const previousById = new Map(previousSnapshot.map((device) => [device.id, device]));
     const devicesById = new Map<string, HomeyDeviceLike>();
     for (const device of devices) {
@@ -197,17 +191,9 @@ function retainTemperaturePair(
         if (observedAt === undefined) continue;
         const retained = state.capabilityObservations.get(buildCapabilityObservationKey(snapshot.id, capabilityId));
         if (retained !== undefined && retained.observedAt > observedAt) continue;
-        recordCapabilityObservation({
-            state,
-            latestSnapshot: [],
-            deviceId: snapshot.id,
-            capabilityId,
-            value,
-            source: 'device_update',
-            observedAt,
-            snapshot,
-            countsTowardDeviceFreshness: true,
-        });
+        recordCapabilityObservation(state, snapshot.id, capabilityId, {
+            value, observedAt, source: 'device_update', countsTowardDeviceFreshness: true,
+        }, snapshot);
     }
 }
 

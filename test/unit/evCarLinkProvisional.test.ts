@@ -52,11 +52,12 @@ describe('provisional withdrawal evidence', () => {
   const connect = (deviceId: string, atMs: number): EvLinkEdge => ({ deviceId, kind: 'connect', atMs });
 
   it('identifies the charger competing for the same car and measures each fit', () => {
-    const match = matchCoincidentEdges({
-      carEdges: [connect('car-a', 130)],
-      chargerEdges: [connect('charger-1', 0), connect('charger-2', 450)],
-      nowMs: 450, windowMs: 500,
-    });
+    const match = matchCoincidentEdges(
+      { carEdges: [connect('car-a', 130)], chargerEdges: [connect('charger-1', 0), connect('charger-2', 450)] },
+      450,
+      undefined,
+      500,
+    );
     expect([...provisionalWithdrawals(links, match)]).toEqual([expect.objectContaining({
       reason: 'rival',
       timing: {
@@ -71,11 +72,12 @@ describe('provisional withdrawal evidence', () => {
   });
 
   it('distinguishes a new resting plug edge from competition', () => {
-    const match = matchCoincidentEdges({
-      carEdges: [connect('car-a', 130)],
-      chargerEdges: [connect('charger-1', 0), connect('charger-1', 450)],
-      nowMs: 450, windowMs: 500,
-    });
+    const match = matchCoincidentEdges(
+      { carEdges: [connect('car-a', 130)], chargerEdges: [connect('charger-1', 0), connect('charger-1', 450)] },
+      450,
+      undefined,
+      500,
+    );
     expect([...provisionalWithdrawals(links, match)]).toEqual([expect.objectContaining({
       reason: 'plug_edge_replaced',
       timing: { windowMs: 500, timingPairs: [], timingPairsLeftOut: 0 },
@@ -83,11 +85,12 @@ describe('provisional withdrawal evidence', () => {
   });
 
   it('does not name a rival after only remembered ambiguity remains', () => {
-    const match = matchCoincidentEdges({
-      carEdges: [connect('car-a', 130)],
-      chargerEdges: [{ ...connect('charger-1', 0), ambiguous: true }],
-      nowMs: 450, windowMs: 500,
-    });
+    const match = matchCoincidentEdges(
+      { carEdges: [connect('car-a', 130)], chargerEdges: [{ ...connect('charger-1', 0), ambiguous: true }] },
+      450,
+      undefined,
+      500,
+    );
     expect([...provisionalWithdrawals(links, match)]).toEqual([expect.objectContaining({
       reason: 'remembered_ambiguity',
       timing: expect.objectContaining({ timingPairs: [expect.objectContaining({ carId: 'car-a' })] }),

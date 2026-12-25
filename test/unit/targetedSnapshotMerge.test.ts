@@ -20,26 +20,25 @@ describe('mergeTargetedRefreshSnapshot', () => {
 
   it('keeps the miss history of a device skipped between polls', () => {
     const missByDeviceId = new Map([['b', { misses: TARGETED_DEVICE_MISS_GRACE_READS - 1, firstMissMs: 0 }]]);
-    const poll = { previousSnapshot: prev, missByDeviceId, nowMs: TARGETED_DEVICE_MISS_GRACE_MS };
-    mergeTargetedRefreshSnapshot({
-      ...poll, presentSnapshot: [snap('a')], targetedViewIds: new Set(['a']), failedIds: [],
-    });
-    const result = mergeTargetedRefreshSnapshot({
-      ...poll, presentSnapshot: [snap('a'), snap('c')], targetedViewIds, failedIds: ['b'],
-    });
+    mergeTargetedRefreshSnapshot(
+      [snap('a')], prev, new Set(['a']), [], missByDeviceId, TARGETED_DEVICE_MISS_GRACE_MS,
+    );
+    const result = mergeTargetedRefreshSnapshot(
+      [snap('a'), snap('c')], prev, targetedViewIds, ['b'], missByDeviceId, TARGETED_DEVICE_MISS_GRACE_MS,
+    );
     expect(result.graceExceededIds).toEqual(['b']);
   });
 
   it('updates present devices and retains a NETWORK-missed device within grace', () => {
     const missByDeviceId = new Map<string, TargetedMissState>();
-    const { snapshot, graceExceededIds } = mergeTargetedRefreshSnapshot({
-      presentSnapshot: [snap('a'), snap('c')], // b absent
-      previousSnapshot: prev,
+    const { snapshot, graceExceededIds } = mergeTargetedRefreshSnapshot(
+      [snap('a'), snap('c')],
+      prev,
       targetedViewIds,
-      failedIds: ['b'], // b's by-id read failed (network)
+      ['b'],
       missByDeviceId,
-      nowMs: 1000,
-    });
+      1000,
+    );
     expect(ids(snapshot)).toEqual(['a', 'b', 'c']);
     expect(graceExceededIds).toEqual([]);
     // b's miss state is tracked, first-seen stamped.
@@ -48,14 +47,14 @@ describe('mergeTargetedRefreshSnapshot', () => {
 
   it('drops a fetched-but-parsed-out device IMMEDIATELY (not in failedIds, no grace)', () => {
     const missByDeviceId = new Map<string, TargetedMissState>();
-    const { snapshot, graceExceededIds } = mergeTargetedRefreshSnapshot({
-      presentSnapshot: [snap('a'), snap('c')], // b absent because PARSE dropped it
-      previousSnapshot: prev,
+    const { snapshot, graceExceededIds } = mergeTargetedRefreshSnapshot(
+      [snap('a'), snap('c')],
+      prev,
       targetedViewIds,
-      failedIds: [], // b's read SUCCEEDED — it was parsed out, not a network miss
+      [],
       missByDeviceId,
-      nowMs: 1000,
-    });
+      1000,
+    );
     // b is dropped immediately — never retained, projection pruned to match.
     expect(ids(snapshot)).toEqual(['a', 'c']);
     expect(graceExceededIds).toEqual([]);
@@ -64,28 +63,21 @@ describe('mergeTargetedRefreshSnapshot', () => {
 
   it('clears a prior miss entry when the device becomes parsed-out (no grace carry-over)', () => {
     const missByDeviceId = new Map<string, TargetedMissState>([['b', { misses: 2, firstMissMs: 0 }]]);
-    const { snapshot } = mergeTargetedRefreshSnapshot({
-      presentSnapshot: [snap('a'), snap('c')], // b absent, now parsed out (succeeded)
-      previousSnapshot: prev,
+    const { snapshot } = mergeTargetedRefreshSnapshot(
+      [snap('a'), snap('c')],
+      prev,
       targetedViewIds,
-      failedIds: [], // not a network miss
+      [],
       missByDeviceId,
-      nowMs: 5_000,
-    });
+      5_000,
+    );
     expect(ids(snapshot)).toEqual(['a', 'c']);
     expect(missByDeviceId.has('b')).toBe(false);
   });
 
   it('a successful read resets the miss state', () => {
     const missByDeviceId = new Map<string, TargetedMissState>([['b', { misses: 2, firstMissMs: 0 }]]);
-    mergeTargetedRefreshSnapshot({
-      presentSnapshot: [snap('a'), snap('b'), snap('c')],
-      previousSnapshot: prev,
-      targetedViewIds,
-      failedIds: [],
-      missByDeviceId,
-      nowMs: 5_000,
-    });
+    mergeTargetedRefreshSnapshot([snap('a'), snap('b'), snap('c')], prev, targetedViewIds, [], missByDeviceId, 5_000);
     expect(missByDeviceId.has('b')).toBe(false);
   });
 
@@ -98,7 +90,7 @@ describe('mergeTargetedRefreshSnapshot', () => {
     // retained (count met, clock not).
     let nowMs = 0;
     for (let i = 0; i < TARGETED_DEVICE_MISS_GRACE_READS + 2; i += 1) {
-      const r = mergeTargetedRefreshSnapshot({ presentSnapshot: present, previousSnapshot: prev, targetedViewIds, failedIds, missByDeviceId, nowMs });
+      const r = mergeTargetedRefreshSnapshot(present, prev, targetedViewIds, failedIds, missByDeviceId, nowMs);
       expect(ids(r.snapshot)).toContain('b');
       expect(r.graceExceededIds).toEqual([]);
       nowMs += 1_000; // 1s apart — never crosses the floor
@@ -107,7 +99,7 @@ describe('mergeTargetedRefreshSnapshot', () => {
 
     // Now a miss past the wall-clock floor with the count already met → dropped.
     nowMs = TARGETED_DEVICE_MISS_GRACE_MS + 10_000;
-    const dropped = mergeTargetedRefreshSnapshot({ presentSnapshot: present, previousSnapshot: prev, targetedViewIds, failedIds, missByDeviceId, nowMs });
+    const dropped = mergeTargetedRefreshSnapshot(present, prev, targetedViewIds, failedIds, missByDeviceId, nowMs);
     expect(ids(dropped.snapshot)).toEqual(['a', 'c']);
     expect(dropped.graceExceededIds).toEqual(['b']);
     expect(missByDeviceId.has('b')).toBe(false);
@@ -118,14 +110,14 @@ describe('mergeTargetedRefreshSnapshot', () => {
     // past, then miss again past the wall-clock floor: the time floor is met but
     // the count floor is not, so the device is RETAINED (proves count is required).
     const missByDeviceId = new Map<string, TargetedMissState>([['b', { misses: 1, firstMissMs: 0 }]]);
-    const r = mergeTargetedRefreshSnapshot({
-      presentSnapshot: [snap('a'), snap('c')],
-      previousSnapshot: prev,
+    const r = mergeTargetedRefreshSnapshot(
+      [snap('a'), snap('c')],
+      prev,
       targetedViewIds,
-      failedIds: ['b'],
+      ['b'],
       missByDeviceId,
-      nowMs: TARGETED_DEVICE_MISS_GRACE_MS + 1,
-    });
+      TARGETED_DEVICE_MISS_GRACE_MS + 1,
+    );
     expect(ids(r.snapshot)).toContain('b');
     expect(r.graceExceededIds).toEqual([]);
     // count advanced to 2 but still < READS (3) → not dropped.
@@ -134,14 +126,7 @@ describe('mergeTargetedRefreshSnapshot', () => {
 
   it('prunes the miss counter for ids no longer requested', () => {
     const missByDeviceId = new Map<string, TargetedMissState>([['gone', { misses: 1, firstMissMs: 0 }]]);
-    mergeTargetedRefreshSnapshot({
-      presentSnapshot: [snap('a')],
-      previousSnapshot: [snap('a'), snap('b')],
-      targetedViewIds: new Set(['a', 'b']),
-      failedIds: [],
-      missByDeviceId,
-      nowMs: 1_000,
-    });
+    mergeTargetedRefreshSnapshot([snap('a')], [snap('a'), snap('b')], new Set(['a', 'b']), [], missByDeviceId, 1_000);
     expect(missByDeviceId.has('gone')).toBe(false);
   });
 });
@@ -149,20 +134,12 @@ describe('mergeTargetedRefreshSnapshot', () => {
 describe('overlayRetainedTrackedDevices', () => {
   it('keeps the prior raw entry for a committed-but-absent (retained) device', () => {
     const priorRawById = new Map<string, HomeyDeviceLike>([['b', raw('b')]]);
-    const trackingList = overlayRetainedTrackedDevices({
-      effectiveList: [raw('a')], // only a read this cycle
-      committedSnapshot: [snap('a'), snap('b')], // b retained in the committed snapshot
-      priorRawById,
-    });
+    const trackingList = overlayRetainedTrackedDevices([raw('a')], [snap('a'), snap('b')], priorRawById);
     expect(trackingList.map((d) => (d as { id: string }).id).sort()).toEqual(['a', 'b']);
   });
 
   it('omits a retained device with no prior raw entry (cannot track what was never tracked)', () => {
-    const trackingList = overlayRetainedTrackedDevices({
-      effectiveList: [raw('a')],
-      committedSnapshot: [snap('a'), snap('b')],
-      priorRawById: new Map(),
-    });
+    const trackingList = overlayRetainedTrackedDevices([raw('a')], [snap('a'), snap('b')], new Map());
     expect(trackingList.map((d) => (d as { id: string }).id)).toEqual(['a']);
   });
 });

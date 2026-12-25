@@ -14,24 +14,19 @@ const TARGET_POWER_CONTRACT_LOG_REPEAT_AFTER_MS = 60 * 60 * 1000;
  * empty — those are common during cold reads and would otherwise produce
  * noise during normal operation.
  */
-export function warnIfTargetPowerCapabilityViolatesContract(params: {
-  logger: Logger;
-  device: HomeyDeviceLike;
-  capabilities: readonly string[];
-  capabilityObj: DeviceCapabilityMap;
-}): void {
-  const { logger, device, capabilities, capabilityObj } = params;
+export function warnIfTargetPowerCapabilityViolatesContract(
+  logger: Logger,
+  device: HomeyDeviceLike,
+  capabilities: readonly string[],
+  capabilityObj: DeviceCapabilityMap,
+): void {
   if (!capabilities.includes(TARGET_POWER_CAPABILITY_ID)) return;
   const capability = capabilityObj[TARGET_POWER_CAPABILITY_ID];
   if (!capability || !isCapabilityPopulated(capability)) return;
   const assessment = assessTargetPowerLadderOptions(capability);
   if (assessment.valid) return;
   const optionSnapshot = buildOptionSnapshot(capability);
-  if (!shouldEmitContractWarning({
-    deviceId: device.id,
-    issue: assessment.issue,
-    optionSnapshot,
-  })) return;
+  if (!shouldEmitContractWarning(device.id, assessment.issue, optionSnapshot)) return;
   logger.structuredLog.warn({
     event: 'target_power_contract_violation',
     deviceId: device.id,
@@ -69,15 +64,15 @@ function buildOptionSnapshot(capability: DeviceCapabilityMap[string]): TargetPow
   };
 }
 
-function shouldEmitContractWarning(params: {
-  deviceId: string;
-  issue: string;
-  optionSnapshot: TargetPowerOptionSnapshot;
-}): boolean {
+function shouldEmitContractWarning(
+  deviceId: string,
+  issue: string,
+  optionSnapshot: TargetPowerOptionSnapshot,
+): boolean {
   return shouldEmitOnChange({
     state: targetPowerContractLogState,
-    key: `${params.deviceId}:target_power_contract`,
-    signature: JSON.stringify({ issue: params.issue, ...params.optionSnapshot }),
+    key: `${deviceId}:target_power_contract`,
+    signature: JSON.stringify({ issue, ...optionSnapshot }),
     now: Date.now(),
     repeatAfterMs: TARGET_POWER_CONTRACT_LOG_REPEAT_AFTER_MS,
   });

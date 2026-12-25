@@ -141,10 +141,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     let config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({
-        config: baseConfig,
-        maxReachedPowerW: 5750,
-      }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5750),
     };
     const snapshot = baseSnapshot({
       name: 'EV charger',
@@ -195,12 +192,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     let config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({
-        config: baseConfig,
-        maxReachedPowerW: 5750,
-        probeFailureCount: 2,
-        nextProbeAtMs: 1000,
-      }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5750, 2, 1000),
     };
     const snapshot = baseSnapshot({
       name: 'EV charger',
@@ -253,10 +245,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     let config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({
-        config: baseConfig,
-        maxReachedPowerW: 5750,
-      }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5750),
     };
     const snapshot = baseSnapshot({
       name: 'Flow EV charger',
@@ -304,12 +293,7 @@ describe('resolved device control composition and command lifecycle', () => {
       preset: 'ev_charger_1_phase',
       max: 7360,
     };
-    const reachability = buildTargetPowerReachabilityState({
-      config: baseConfig,
-      maxReachedPowerW: 5750,
-      probeFailureCount: 1,
-      nextProbeAtMs: 900_000,
-    });
+    const reachability = buildTargetPowerReachabilityState(baseConfig, 5750, 1, 900_000);
     const config: TargetPowerConfigWithReachability = { ...baseConfig, reachability };
     const updateTargetPowerReachability = vi.fn(() => true);
     const snapshot = baseSnapshot({
@@ -351,7 +335,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     const config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({ config: baseConfig, maxReachedPowerW: 7_360 }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 7_360),
     };
     const updateTargetPowerReachability = vi.fn(() => true);
     const snapshot = baseSnapshot({
@@ -410,7 +394,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     let config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({ config: baseConfig, maxReachedPowerW: 5_750 }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5_750),
     };
     const snapshot = baseSnapshot({
       name: 'Quiet EV charger',
@@ -460,10 +444,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     const config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({
-        config: baseConfig,
-        maxReachedPowerW: 5_750,
-      }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5_750),
     };
     const snapshot = baseSnapshot({
       name: 'Quiet EV charger',
@@ -501,7 +482,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     let config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({ config: baseConfig, maxReachedPowerW: 5_750 }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5_750),
     };
     const scheduleTargetPowerProbeSettlement = vi.fn();
     const snapshot = baseSnapshot({
@@ -623,7 +604,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     let config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({ config: baseConfig, maxReachedPowerW: 5_750 }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5_750),
     };
     const scheduleTargetPowerProbeSettlement = vi.fn();
     const snapshot = baseSnapshot({
@@ -682,7 +663,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     let config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({ config: baseConfig, maxReachedPowerW: 5_520 }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5_520),
     };
     const snapshot = baseSnapshot({
       name: 'Flow EV charger',
@@ -721,7 +702,7 @@ describe('resolved device control composition and command lifecycle', () => {
     };
     const config: TargetPowerConfigWithReachability = {
       ...baseConfig,
-      reachability: buildTargetPowerReachabilityState({ config: baseConfig, maxReachedPowerW: 5_520 }),
+      reachability: buildTargetPowerReachabilityState(baseConfig, 5_520),
     };
     const snapshot = baseSnapshot({
       name: 'Flow EV charger',

@@ -7292,12 +7292,7 @@ describe('DeviceTransport', () => {
                     },
                 };
 
-                mergeFresherCapabilityObservations({
-                    state: observationState,
-                    previousSnapshot,
-                    nextSnapshot,
-                    devices: [sourceDevice],
-                });
+                mergeFresherCapabilityObservations(observationState, previousSnapshot, nextSnapshot, [sourceDevice]);
 
                 expect(nextSnapshot[0].lastFreshDataMs).toBe(initialFreshAt);
                 expect(nextSnapshot[0].lastUpdated).toBe(initialFreshAt);
@@ -7346,12 +7341,7 @@ describe('DeviceTransport', () => {
                     },
                 };
 
-                mergeFresherCapabilityObservations({
-                    state: observationState,
-                    previousSnapshot,
-                    nextSnapshot,
-                    devices: [sourceDevice],
-                });
+                mergeFresherCapabilityObservations(observationState, previousSnapshot, nextSnapshot, [sourceDevice]);
 
                 expect(nextSnapshot[0]).toMatchObject({
                     reportedStepId: '25a',

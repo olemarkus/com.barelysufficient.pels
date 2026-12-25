@@ -6,14 +6,14 @@ describe('DeviceMeasuredPowerResolver', () => {
       getNow: () => 1000,
     });
 
-    const measuredPower = resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: {
+    const measuredPower = resolver.resolve(
+      'dev-1',
+      'Device 1',
+      {
         measurePower: { watts: 80, observedAtMs: 900 },
         homeyEnergyLive: { watts: 125, observedAtMs: 950 },
       },
-    });
+    );
 
     expect(measuredPower.measuredPowerKw).toBeCloseTo(0.08, 6);
     expect(measuredPower.observedAtMs).toBe(900);
@@ -30,27 +30,27 @@ describe('DeviceMeasuredPowerResolver', () => {
     const oneHourLaterMs = Date.parse('2026-01-01T01:00:00.000Z');
 
     now = anchorMs;
-    expect(resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: {
+    expect(resolver.resolve(
+      'dev-1',
+      'Device 1',
+      {
         meterEnergy: { kwh: 100, observedAtMs: anchorMs },
         homeyEnergyLive: { watts: 125, observedAtMs: anchorMs },
       },
-    })).toEqual({ observedAtMs: anchorMs });
+    )).toEqual({ observedAtMs: anchorMs });
 
     // 1 kWh accrued across an hour of OBSERVED time is 1 kW. The observation
     // stamps carry that hour; `now` agreeing with them here is incidental, and
     // the case below pins that the stamps are what decide.
     now = oneHourLaterMs;
-    expect(resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: {
+    expect(resolver.resolve(
+      'dev-1',
+      'Device 1',
+      {
         meterEnergy: { kwh: 101, observedAtMs: oneHourLaterMs },
         homeyEnergyLive: { watts: 125, observedAtMs: oneHourLaterMs },
       },
-    })).toEqual({
+    )).toEqual({
       measuredPowerKw: 1,
       observedAtMs: oneHourLaterMs,
       reading: {
@@ -75,20 +75,12 @@ describe('DeviceMeasuredPowerResolver', () => {
     const firstPollMs = Date.parse('2026-01-01T00:00:00.000Z');
     const secondPollMs = firstPollMs + 15 * 60 * 1000;
 
-    resolver.resolve({
-      deviceId: 'ac-1',
-      deviceLabel: 'Daikin',
-      observation: { meterEnergy: { kwh: 100, observedAtMs: firstPollMs } },
-    });
+    resolver.resolve('ac-1', 'Daikin', { meterEnergy: { kwh: 100, observedAtMs: firstPollMs } });
 
     // The refresh that first SEES the new poll runs 15 s after the one before
     // it, but the 0.95 kWh it carries accrued over the preceding 15 minutes.
     now = secondPollMs + 15_000;
-    const resolved = resolver.resolve({
-      deviceId: 'ac-1',
-      deviceLabel: 'Daikin',
-      observation: { meterEnergy: { kwh: 100.95, observedAtMs: secondPollMs } },
-    });
+    const resolved = resolver.resolve('ac-1', 'Daikin', { meterEnergy: { kwh: 100.95, observedAtMs: secondPollMs } });
 
     expect(resolved.measuredPowerKw).toBeCloseTo(3.8, 6);
   });
@@ -103,20 +95,12 @@ describe('DeviceMeasuredPowerResolver', () => {
     });
 
     const observedAtMs = now;
-    resolver.resolve({
-      deviceId: 'ac-1',
-      deviceLabel: 'Daikin',
-      observation: { meterEnergy: { kwh: 100, observedAtMs } },
-    });
+    resolver.resolve('ac-1', 'Daikin', { meterEnergy: { kwh: 100, observedAtMs } });
 
     // Ten refreshes later the capability still carries the same reading at the
     // same stamp: no new information, so no reading.
     now += 150_000;
-    expect(resolver.resolve({
-      deviceId: 'ac-1',
-      deviceLabel: 'Daikin',
-      observation: { meterEnergy: { kwh: 100, observedAtMs } },
-    })).toEqual({ observedAtMs });
+    expect(resolver.resolve('ac-1', 'Daikin', { meterEnergy: { kwh: 100, observedAtMs } })).toEqual({ observedAtMs });
   });
 
   // The contrast to the case above, and why absence there is not a blanket "a
@@ -129,18 +113,14 @@ describe('DeviceMeasuredPowerResolver', () => {
     });
 
     const firstMs = Date.parse('2026-01-01T00:00:00.000Z');
-    resolver.resolve({
-      deviceId: 'heater-1',
-      deviceLabel: 'Heater',
-      observation: { meterEnergy: { kwh: 42, observedAtMs: firstMs } },
-    });
+    resolver.resolve('heater-1', 'Heater', { meterEnergy: { kwh: 42, observedAtMs: firstMs } });
 
     const republishedMs = firstMs + 10 * 60 * 1000;
-    expect(resolver.resolve({
-      deviceId: 'heater-1',
-      deviceLabel: 'Heater',
-      observation: { meterEnergy: { kwh: 42, observedAtMs: republishedMs } },
-    })).toEqual({
+    expect(resolver.resolve(
+      'heater-1',
+      'Heater',
+      { meterEnergy: { kwh: 42, observedAtMs: republishedMs } },
+    )).toEqual({
       measuredPowerKw: 0,
       observedAtMs: republishedMs,
       reading: {
@@ -161,24 +141,12 @@ describe('DeviceMeasuredPowerResolver', () => {
     });
 
     const anchorMs = Date.parse('2026-01-01T00:00:00.000Z');
-    resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: { meterEnergy: { kwh: 100, observedAtMs: anchorMs } },
-    });
+    resolver.resolve('dev-1', 'Device 1', { meterEnergy: { kwh: 100, observedAtMs: anchorMs } });
 
-    expect(resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: {},
-    })).toEqual({});
+    expect(resolver.resolve('dev-1', 'Device 1', {})).toEqual({});
 
     const laterMs = anchorMs + 60 * 60 * 1000;
-    expect(resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: { meterEnergy: { kwh: 102, observedAtMs: laterMs } },
-    })).toEqual({
+    expect(resolver.resolve('dev-1', 'Device 1', { meterEnergy: { kwh: 102, observedAtMs: laterMs } })).toEqual({
       measuredPowerKw: 2,
       observedAtMs: laterMs,
       reading: {
@@ -197,26 +165,18 @@ describe('DeviceMeasuredPowerResolver', () => {
     });
 
     const anchorMs = Date.parse('2026-01-01T00:00:00.000Z');
-    resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: { meterEnergy: { kwh: 100, observedAtMs: anchorMs } },
-    });
+    resolver.resolve('dev-1', 'Device 1', { meterEnergy: { kwh: 100, observedAtMs: anchorMs } });
 
-    expect(resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: { meterEnergy: { kwh: 100.4, observedAtMs: anchorMs + 500 } },
-    })).toEqual({ observedAtMs: anchorMs + 500 });
+    expect(resolver.resolve(
+      'dev-1',
+      'Device 1',
+      { meterEnergy: { kwh: 100.4, observedAtMs: anchorMs + 500 } },
+    )).toEqual({ observedAtMs: anchorMs + 500 });
 
     // 1 kWh total across one hour from the original anchor — the 0.4 kWh that
     // was skipped is included, not lost.
     const laterMs = anchorMs + 60 * 60 * 1000;
-    expect(resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: { meterEnergy: { kwh: 101, observedAtMs: laterMs } },
-    })).toEqual({
+    expect(resolver.resolve('dev-1', 'Device 1', { meterEnergy: { kwh: 101, observedAtMs: laterMs } })).toEqual({
       measuredPowerKw: 1,
       observedAtMs: laterMs,
       reading: {
@@ -232,13 +192,13 @@ describe('DeviceMeasuredPowerResolver', () => {
       getNow: () => 2000,
     });
 
-    const measuredPower = resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: {
+    const measuredPower = resolver.resolve(
+      'dev-1',
+      'Device 1',
+      {
         homeyEnergyLive: { watts: 125, observedAtMs: 1500 },
       },
-    });
+    );
 
     expect(measuredPower.measuredPowerKw).toBeCloseTo(0.125, 6);
     expect(measuredPower.observedAtMs).toBe(1500);
@@ -250,14 +210,14 @@ describe('DeviceMeasuredPowerResolver', () => {
       getNow: () => 5000,
     });
 
-    const measuredPower = resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: {
+    const measuredPower = resolver.resolve(
+      'dev-1',
+      'Device 1',
+      {
         measurePower: { watts: 3, observedAtMs: 1234 },
         homeyEnergyLive: { watts: 125, observedAtMs: 2345 },
       },
-    });
+    );
 
     // A dropped reading is indistinguishable downstream from "this device has no
     // `measure_power`", and absence is what licenses a consumer to substitute
@@ -273,11 +233,7 @@ describe('DeviceMeasuredPowerResolver', () => {
   it('reports a measured zero as a reading, not as absence', () => {
     const resolver = new DeviceMeasuredPowerResolver();
 
-    const measuredPower = resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: { measurePower: { watts: 0, observedAtMs: 1234  }},
-    });
+    const measuredPower = resolver.resolve('dev-1', 'Device 1', { measurePower: { watts: 0, observedAtMs: 1234  }});
 
     expect(measuredPower).toEqual({
       measuredPowerKw: 0,
@@ -291,11 +247,11 @@ describe('DeviceMeasuredPowerResolver', () => {
   it('drops a negative measure_power reading rather than reporting it as a draw', () => {
     const resolver = new DeviceMeasuredPowerResolver();
 
-    const measuredPower = resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: { measurePower: { watts: -250, observedAtMs: 1234  }},
-    });
+    const measuredPower = resolver.resolve(
+      'dev-1',
+      'Device 1',
+      { measurePower: { watts: -250, observedAtMs: 1234  }},
+    );
 
     // Negative is generation, not consumption. The producer states "not a draw"
     // so the contract's "present implies non-negative" holds for consumers.
@@ -303,11 +259,9 @@ describe('DeviceMeasuredPowerResolver', () => {
   });
 
   it('accepts a direct reading at the plausible ceiling and drops one above it', () => {
-    const resolve = (watts: number) => new DeviceMeasuredPowerResolver().resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: { measurePower: { watts, observedAtMs: 1234 } },
-    });
+    const resolve = (watts: number) => new DeviceMeasuredPowerResolver().resolve(
+      'dev-1', 'Device 1', { measurePower: { watts, observedAtMs: 1234 } },
+    );
 
     expect(resolve(25_000).measuredPowerKw).toBe(25);
     expect(resolve(25_001)).toEqual({ observedAtMs: 1234 });
@@ -318,11 +272,11 @@ describe('DeviceMeasuredPowerResolver', () => {
   it('drops an impossible rate from a meter and reads on from the new anchor', () => {
     const resolver = new DeviceMeasuredPowerResolver();
     const hourMs = 60 * 60 * 1000;
-    const observe = (kwh: number, observedAtMs: number) => resolver.resolve({
-      deviceId: 'dev-1',
-      deviceLabel: 'Device 1',
-      observation: { meterEnergy: { kwh, observedAtMs } },
-    });
+    const observe = (kwh: number, observedAtMs: number) => resolver.resolve(
+      'dev-1',
+      'Device 1',
+      { meterEnergy: { kwh, observedAtMs } },
+    );
 
     observe(100, 0);
     expect(observe(600, hourMs)).toEqual({ observedAtMs: hourMs });

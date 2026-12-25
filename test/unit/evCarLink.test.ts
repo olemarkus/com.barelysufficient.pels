@@ -100,40 +100,33 @@ describe('edge ring', () => {
 
 describe('matchCoincidentEdges', () => {
   it('reports an unsettled single-car pairing as provisional, and a rival as no pairing at all', () => {
-    const lone = matchCoincidentEdges({
-      carEdges: [edge('car-1', 'connect', 2_000)],
-      chargerEdges: [edge('charger-1', 'connect', 1_000)],
-      nowMs: 3_000,
-    });
+    const lone = matchCoincidentEdges(
+      { carEdges: [edge('car-1', 'connect', 2_000)], chargerEdges: [edge('charger-1', 'connect', 1_000)] },
+      3_000,
+    );
     expect(lone.coincidences).toEqual([]);
     expect(lone.provisionalCoincidences).toEqual([
       { carId: 'car-1', chargerId: 'charger-1', kind: 'connect', deltaMs: 1_000, atMs: 1_000 },
     ]);
 
-    const contested = matchCoincidentEdges({
-      carEdges: [edge('car-1', 'connect', 2_000), edge('car-2', 'connect', 2_500)],
-      chargerEdges: [edge('charger-1', 'connect', 1_000)],
-      nowMs: 3_000,
-    });
+    const contested = matchCoincidentEdges(
+      { carEdges: [edge('car-1', 'connect', 2_000), edge('car-2', 'connect', 2_500)], chargerEdges: [edge('charger-1', 'connect', 1_000)] },
+      3_000,
+    );
     expect(contested.provisionalCoincidences).toEqual([]);
     expect(contested.ambiguousChargerEdges).toEqual([edge('charger-1', 'connect', 1_000)]);
 
-    const settled = matchCoincidentEdges({
-      carEdges: [edge('car-1', 'connect', 2_000)],
-      chargerEdges: [edge('charger-1', 'connect', 1_000)],
-      nowMs: 1_000 + EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
-    });
+    const settled = matchCoincidentEdges(
+      { carEdges: [edge('car-1', 'connect', 2_000)], chargerEdges: [edge('charger-1', 'connect', 1_000)] },
+      1_000 + EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
+    );
     expect(settled.provisionalCoincidences).toEqual([]);
     expect(settled.coincidences).toHaveLength(1);
   });
 
   it('remembers ambiguous unsettled edges without publishing an early decision', () => {
     const chargers = [edge('chargerA', 'connect', 0), edge('chargerB', 'connect', 1_000)];
-    const result = matchCoincidentEdges({
-      nowMs: 2_000,
-      carEdges: [edge('car', 'connect', 0)],
-      chargerEdges: chargers,
-    });
+    const result = matchCoincidentEdges({ carEdges: [edge('car', 'connect', 0)], chargerEdges: chargers }, 2_000);
     expect(result.coincidences).toEqual([]);
     expect(result.ambiguities).toEqual([]);
     expect(result.ambiguousChargerEdges).toEqual(chargers);
@@ -144,11 +137,10 @@ describe('matchCoincidentEdges', () => {
       { ...edge('charger', 'connect', 0), ambiguous: true },
       edge('charger', 'connect', 20_000),
     ];
-    const result = matchCoincidentEdges({
-      nowMs: 20_000,
-      carEdges: [edge('car', 'connect', 10_000)],
-      chargerEdges: chargers,
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 10_000)], chargerEdges: chargers },
+      20_000,
+    );
     expect(result.ambiguousChargerEdges).toEqual(chargers);
     expect(result.coincidences).toEqual([]);
   });
@@ -156,22 +148,20 @@ describe('matchCoincidentEdges', () => {
   it('does not offer a rejected edge to coincidence or prior after rivals disappear', () => {
     const rejected: EvLinkEdge = { ...edge('charger', 'connect', 0), ambiguous: true };
     for (const carEdges of [[], [edge('car', 'connect', 0)]]) {
-      const result = matchCoincidentEdges({
-        nowMs: EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
-        carEdges,
-        chargerEdges: [rejected],
-      });
+      const result = matchCoincidentEdges(
+        { carEdges, chargerEdges: [rejected] },
+        EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
+      );
       expect(result.coincidences).toEqual([]);
       expect(result.unmatchedChargerEdges).toEqual([]);
     }
   });
 
   it('pairs one car with one charger inside the window', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', 10_000)],
-      chargerEdges: [edge('charger', 'connect', 0)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 10_000)], chargerEdges: [edge('charger', 'connect', 0)] },
+      10_000_000,
+    );
     expect(result.coincidences).toEqual([
       { carId: 'car', chargerId: 'charger', kind: 'connect', deltaMs: 10_000, atMs: 0 },
     ]);
@@ -180,39 +170,35 @@ describe('matchCoincidentEdges', () => {
   });
 
   it('does not pair across the window boundary', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', EV_CAR_LINK_COINCIDENCE_WINDOW_MS + 1)],
-      chargerEdges: [edge('charger', 'connect', 0)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', EV_CAR_LINK_COINCIDENCE_WINDOW_MS + 1)], chargerEdges: [edge('charger', 'connect', 0)] },
+      10_000_000,
+    );
     expect(result.coincidences).toHaveLength(0);
     expect(result.unmatchedCarEdges).toHaveLength(1);
   });
 
   it('pairs exactly at the window boundary', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', EV_CAR_LINK_COINCIDENCE_WINDOW_MS)],
-      chargerEdges: [edge('charger', 'connect', 0)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', EV_CAR_LINK_COINCIDENCE_WINDOW_MS)], chargerEdges: [edge('charger', 'connect', 0)] },
+      10_000_000,
+    );
     expect(result.coincidences).toHaveLength(1);
   });
 
   it('does not pair edges of opposite kinds', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'disconnect', 0)],
-      chargerEdges: [edge('charger', 'connect', 0)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'disconnect', 0)], chargerEdges: [edge('charger', 'connect', 0)] },
+      10_000_000,
+    );
     expect(result.coincidences).toHaveLength(0);
   });
 
   it('reports ambiguity instead of voting when two cars plug in together', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('carA', 'connect', 0), edge('carB', 'connect', 1_000)],
-      chargerEdges: [edge('charger', 'connect', 500)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('carA', 'connect', 0), edge('carB', 'connect', 1_000)], chargerEdges: [edge('charger', 'connect', 500)] },
+      10_000_000,
+    );
     expect(result.coincidences).toHaveLength(0);
     expect(result.ambiguities).toEqual([
       { chargerId: 'charger', carIds: ['carA', 'carB'], kind: 'connect', atMs: 500 },
@@ -225,24 +211,22 @@ describe('matchCoincidentEdges', () => {
     // Charger A settles first, but B is still within the car edge's window.
     // Finalising A here would hand out a persisted vote and an active link that
     // B's later ambiguity could never retract.
-    const result = matchCoincidentEdges({
-      nowMs: EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
-      carEdges: [edge('car', 'connect', EV_CAR_LINK_COINCIDENCE_WINDOW_MS - 1_000)],
-      chargerEdges: [
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', EV_CAR_LINK_COINCIDENCE_WINDOW_MS - 1_000)], chargerEdges: [
         edge('chargerA', 'connect', 0),
         edge('chargerB', 'connect', EV_CAR_LINK_COINCIDENCE_WINDOW_MS - 500),
-      ],
-    });
+      ] },
+      EV_CAR_LINK_COINCIDENCE_WINDOW_MS,
+    );
     expect(result.coincidences).toHaveLength(0);
     expect(result.ambiguities.map((a) => a.chargerId)).toEqual(['chargerA']);
   });
 
   it('does not decide a charger edge before it settles', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 1_000,
-      carEdges: [edge('car', 'connect', 1_000)],
-      chargerEdges: [edge('charger', 'connect', 1_000)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 1_000)], chargerEdges: [edge('charger', 'connect', 1_000)] },
+      1_000,
+    );
     expect(result.coincidences).toHaveLength(0);
     expect(result.ambiguities).toHaveLength(0);
   });
@@ -250,11 +234,10 @@ describe('matchCoincidentEdges', () => {
   it('refuses to attribute one car edge that fits two chargers', () => {
     // A car is on exactly one charger. An edge that fits both identifies
     // neither, so both chargers go ambiguous rather than each taking a vote.
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', 500)],
-      chargerEdges: [edge('chargerA', 'connect', 0), edge('chargerB', 'connect', 1_000)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 500)], chargerEdges: [edge('chargerA', 'connect', 0), edge('chargerB', 'connect', 1_000)] },
+      10_000_000,
+    );
     expect(result.coincidences).toHaveLength(0);
     expect(result.ambiguities.map((a) => a.chargerId)).toEqual(['chargerA', 'chargerB']);
     // Still explained, so it is not an away session either.
@@ -262,14 +245,13 @@ describe('matchCoincidentEdges', () => {
   });
 
   it('still pairs when two chargers edge but only one is in range', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', 0)],
-      chargerEdges: [
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 0)], chargerEdges: [
         edge('chargerA', 'connect', 0),
         edge('chargerB', 'connect', EV_CAR_LINK_COINCIDENCE_WINDOW_MS + 1),
-      ],
-    });
+      ] },
+      10_000_000,
+    );
     expect(result.coincidences).toHaveLength(1);
     expect(result.coincidences[0].chargerId).toBe('chargerA');
   });
@@ -278,15 +260,14 @@ describe('matchCoincidentEdges', () => {
     // Prod 2026-09-12: plugged, unplugged and plugged again within one window.
     // Both connect edges fit the one car edge; counting edges called that a
     // contest and linked nothing. The latest edge speaks for the burst.
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', 10_000)],
-      chargerEdges: [
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 10_000)], chargerEdges: [
         edge('charger', 'connect', 0),
         edge('charger', 'disconnect', 5_000),
         edge('charger', 'connect', 20_000),
-      ],
-    });
+      ] },
+      10_000_000,
+    );
     expect(result.ambiguities).toEqual([]);
     expect(result.coincidences).toEqual([
       { carId: 'car', chargerId: 'charger', kind: 'connect', deltaMs: -10_000, atMs: 20_000 },
@@ -298,21 +279,19 @@ describe('matchCoincidentEdges', () => {
   });
 
   it('decides nothing for a bounce until its latest edge settles', () => {
-    const result = matchCoincidentEdges({
-      nowMs: EV_CAR_LINK_COINCIDENCE_WINDOW_MS + 1_000,
-      carEdges: [edge('car', 'connect', 10_000)],
-      chargerEdges: [edge('charger', 'connect', 0), edge('charger', 'connect', 20_000)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 10_000)], chargerEdges: [edge('charger', 'connect', 0), edge('charger', 'connect', 20_000)] },
+      EV_CAR_LINK_COINCIDENCE_WINDOW_MS + 1_000,
+    );
     expect(result.coincidences).toEqual([]);
     expect(result.ambiguities).toEqual([]);
   });
 
   it('treats a car whose plug bounces as one candidate', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', 0), edge('car', 'connect', 20_000)],
-      chargerEdges: [edge('charger', 'connect', 10_000)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 0), edge('car', 'connect', 20_000)], chargerEdges: [edge('charger', 'connect', 10_000)] },
+      10_000_000,
+    );
     expect(result.ambiguities).toEqual([]);
     // The latest car edge: the caller waits a window past it before finalising.
     expect(result.coincidences).toEqual([
@@ -321,15 +300,14 @@ describe('matchCoincidentEdges', () => {
   });
 
   it('still refuses a bouncing charger when a second charger fits the car edge', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', 10_000)],
-      chargerEdges: [
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 10_000)], chargerEdges: [
         edge('chargerA', 'connect', 0),
         edge('chargerA', 'connect', 20_000),
         edge('chargerB', 'connect', 15_000),
-      ],
-    });
+      ] },
+      10_000_000,
+    );
     expect(result.coincidences).toEqual([]);
     expect(result.ambiguities.map((a) => [a.chargerId, a.atMs])).toEqual([
       ['chargerA', 20_000],
@@ -342,11 +320,10 @@ describe('matchCoincidentEdges', () => {
     // the latest edge on its own candidates would see A alone and link it, right
     // after the first edge had been reported ambiguous between A and B.
     const W = EV_CAR_LINK_COINCIDENCE_WINDOW_MS;
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('carB', 'connect', 0), edge('carA', 'connect', 100_000)],
-      chargerEdges: [edge('charger', 'connect', 50_000), edge('charger', 'connect', W + 90_000)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('carB', 'connect', 0), edge('carA', 'connect', 100_000)], chargerEdges: [edge('charger', 'connect', 50_000), edge('charger', 'connect', W + 90_000)] },
+      10_000_000,
+    );
     expect(result.coincidences).toEqual([]);
     expect(result.ambiguities).toEqual([
       { chargerId: 'charger', carIds: ['carA', 'carB'], kind: 'connect', atMs: W + 90_000 },
@@ -357,15 +334,14 @@ describe('matchCoincidentEdges', () => {
     // Edges 1.5 windows apart share no car edge directly; the middle edge links
     // them, so the whole run is one burst and only its latest edge decides.
     const W = EV_CAR_LINK_COINCIDENCE_WINDOW_MS;
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', 0), edge('car', 'connect', 1.5 * W)],
-      chargerEdges: [
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 0), edge('car', 'connect', 1.5 * W)], chargerEdges: [
         edge('charger', 'connect', 0),
         edge('charger', 'connect', 0.6 * W),
         edge('charger', 'connect', 1.5 * W),
-      ],
-    });
+      ] },
+      10_000_000,
+    );
     expect(result.ambiguities).toEqual([]);
     expect(result.coincidences).toEqual([
       { carId: 'car', chargerId: 'charger', kind: 'connect', deltaMs: 0, atMs: 1.5 * W },
@@ -374,20 +350,15 @@ describe('matchCoincidentEdges', () => {
 
   it('keeps two sessions on one charger apart when they share no car edge', () => {
     const later = EV_CAR_LINK_COINCIDENCE_WINDOW_MS * 3;
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', 0), edge('car', 'connect', later)],
-      chargerEdges: [edge('charger', 'connect', 0), edge('charger', 'connect', later)],
-    });
+    const result = matchCoincidentEdges(
+      { carEdges: [edge('car', 'connect', 0), edge('car', 'connect', later)], chargerEdges: [edge('charger', 'connect', 0), edge('charger', 'connect', later)] },
+      10_000_000,
+    );
     expect(result.coincidences.map((c) => c.atMs)).toEqual([0, later]);
   });
 
   it('reports a car edge with no charger edge as unmatched', () => {
-    const result = matchCoincidentEdges({
-      nowMs: 10_000_000,
-      carEdges: [edge('car', 'connect', 0)],
-      chargerEdges: [],
-    });
+    const result = matchCoincidentEdges({ carEdges: [edge('car', 'connect', 0)], chargerEdges: [] }, 10_000_000);
     expect(result.unmatchedCarEdges).toEqual([edge('car', 'connect', 0)]);
   });
 });
@@ -513,30 +484,28 @@ describe('classifyEvCarSelfStop', () => {
 });
 
 describe('isChargingElsewhere', () => {
-  const base = { lowestIdleSocPct: 40, currentSocPct: 41, chargerPowerW: 0 };
-
   it('detects charge climbing a full point above its idle low', () => {
-    expect(isChargingElsewhere(base)).toBe(true);
+    expect(isChargingElsewhere(40, 41, 0)).toBe(true);
   });
 
   it('is false when the charger is delivering', () => {
-    expect(isChargingElsewhere({ ...base, chargerPowerW: 7_000 })).toBe(false);
+    expect(isChargingElsewhere(40, 41, 7_000)).toBe(false);
   });
 
   it('counts an exact one-point rise between tenths', () => {
     // 64.1 - 63.1 is 0.99999... in binary64.
-    expect(isChargingElsewhere({ ...base, lowestIdleSocPct: 63.1, currentSocPct: 64.1 })).toBe(true);
+    expect(isChargingElsewhere(63.1, 64.1, 0)).toBe(true);
   });
 
   it('is false for a rise below one point', () => {
     // Field report (v3.35.0): an idle Tesla drifted 43 -> 41.9 -> 42.0, and
     // that tenth up was logged as the car charging somewhere else.
-    expect(isChargingElsewhere({ ...base, lowestIdleSocPct: 41.9, currentSocPct: 42 })).toBe(false);
-    expect(isChargingElsewhere({ ...base, currentSocPct: 40.9 })).toBe(false);
+    expect(isChargingElsewhere(41.9, 42, 0)).toBe(false);
+    expect(isChargingElsewhere(40, 40.9, 0)).toBe(false);
   });
 
   it('is false when charge is flat or falling', () => {
-    expect(isChargingElsewhere({ ...base, currentSocPct: 40 })).toBe(false);
-    expect(isChargingElsewhere({ ...base, currentSocPct: 39 })).toBe(false);
+    expect(isChargingElsewhere(40, 40, 0)).toBe(false);
+    expect(isChargingElsewhere(40, 39, 0)).toBe(false);
   });
 });

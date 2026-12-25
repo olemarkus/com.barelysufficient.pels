@@ -10,24 +10,18 @@ const POWER_CAPABILITY_PREFIXES = ['measure_power', 'meter_power'] as const;
 const POWER_CAPABILITY_SET = new Set(POWER_CAPABILITY_PREFIXES);
 export type PowerCapabilityId = (typeof POWER_CAPABILITY_PREFIXES)[number];
 
-export function resolveDeviceCapabilities(params: {
-  deviceClassKey: string;
-  deviceId: string;
-  deviceLabel: string;
-  capabilities: string[];
-  selectedBinaryCapability?: string;
-}): { targetCaps: string[]; hasPower: boolean } | null {
-  const {
-    deviceClassKey,
-    deviceId,
-    deviceLabel,
-    capabilities,
-  } = params;
+export function resolveDeviceCapabilities(
+  deviceClassKey: string,
+  deviceId: string,
+  deviceLabel: string,
+  capabilities: string[],
+  selectedBinaryCapability?: string,
+): { targetCaps: string[]; hasPower: boolean } | null {
   const hasPower = hasPowerCapability(capabilities);
   const targetCaps = capabilities.includes('measure_temperature')
     ? getTargetCaps(capabilities)
     : [];
-  const hasOnOff = params.selectedBinaryCapability !== undefined || capabilities.includes('onoff');
+  const hasOnOff = selectedBinaryCapability !== undefined || capabilities.includes('onoff');
   // A home battery or solar device has neither a temperature target nor `onoff`, so it
   // would otherwise be dropped by the no-control gate below. Keep it as a power-capable,
   // NON-controllable snapshot entry (battery level + charge/discharge power, or PV
@@ -80,28 +74,12 @@ export function getCurrentTemperature(capabilityObj: DeviceCapabilityMap): numbe
 }
 
 export function buildTargets(
-  params: {
-    targetCaps: string[];
-    capabilityObj: DeviceCapabilityMap;
-    deviceId?: string;
-    deviceLabel: string;
-    },
+  targetCaps: string[], capabilityObj: DeviceCapabilityMap, deviceLabel: string, deviceId?: string,
 ): TargetDeviceSnapshot['targets'] {
-  const {
-    targetCaps,
-    capabilityObj,
-    deviceId,
-    deviceLabel,
-  } = params;
   return targetCaps.flatMap((capId) => {
     const capability = capabilityObj[capId];
     const value = capability?.value;
-    const resolvedValue = resolveTargetCapabilityValue({
-      value,
-      capId,
-      deviceId,
-      deviceLabel,
-      });
+    const resolvedValue = resolveTargetCapabilityValue(capId, value, deviceLabel, deviceId);
     if (resolvedValue === undefined) return [];
     return [{
       id: capId,
@@ -125,18 +103,12 @@ function finiteCapabilityNumber<T extends 'min' | 'max' | 'step' | 'excludeMin' 
     : {};
 }
 
-function resolveTargetCapabilityValue(params: {
-  value: unknown;
-  capId: string;
-  deviceId?: string;
-  deviceLabel: string;
-}): number | undefined {
-  const {
-    value,
-    capId,
-    deviceId,
-    deviceLabel,
-  } = params;
+function resolveTargetCapabilityValue(
+  capId: string,
+  value: unknown,
+  deviceLabel: string,
+  deviceId?: string,
+): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   emitDeviceDebug({
     event: 'target_capability_value_malformed',

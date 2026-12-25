@@ -17,10 +17,7 @@ import {
     resolveManagedFilterDecision,
     shouldDropEarly,
 } from './managerManagedFilter';
-import {
-    assembleDeviceSnapshot,
-    resolveDeviceCapabilityProfile,
-} from './managerParseDeviceFields';
+import { assembleDeviceSnapshot } from './managerParseDeviceFields';
 
 export function parseDevice(
     device: HomeyDeviceLike,
@@ -34,19 +31,9 @@ export function parseDevice(
     if (!identity) return null;
     const managedDecision = resolveManagedFilterDecision(deps.management, identity.deviceId);
     if (shouldDropEarly(purpose, managedDecision, isHomeBatteryDevice(device))) return null;
-    const profile = resolveDeviceCapabilityProfile(identity, deps);
-    if (!profile) return null;
-    return assembleDeviceSnapshot({
-        identity,
-        deps,
-        overlay: profile.overlay,
-        capsStatus: profile.capsStatus,
-        now,
-        livePowerWByDeviceId,
-        previousSnapshot,
-        purpose,
-        managedDecision,
-    });
+    return assembleDeviceSnapshot(
+        identity, deps, now, livePowerWByDeviceId, previousSnapshot, purpose, managedDecision,
+    );
 }
 
 /**

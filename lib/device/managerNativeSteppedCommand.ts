@@ -23,11 +23,11 @@ export class NativeSteppedLoadCommandAdapters {
 
   /** Keep a device's adapter in step with a fresh read of it. */
   observe(deviceId: string, device: HomeyDeviceLike): void {
-    if (!Array.isArray(device.capabilities) || !isNativeSteppedLoadWiringCandidate({
+    if (!Array.isArray(device.capabilities) || !isNativeSteppedLoadWiringCandidate(
       device,
-      capabilities: device.capabilities,
-      capabilityObj: getCapabilityObj(device),
-    })) {
+      device.capabilities,
+      getCapabilityObj(device),
+    )) {
       this.adapters.delete(deviceId);
       this.powerControlModes.delete(deviceId);
       return;

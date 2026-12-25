@@ -142,7 +142,7 @@ export function resolveFlowCapabilityOverlay(
     ? resolveCandidateNativeWriteCapabilities(device, rawCapabilities, rawCapabilityObj)
     : undefined;
   const finalCapabilities = steppedLoad
-    ? stripNativeSteppedLoadControlCapabilities({ device, capabilities, capabilityObj })
+    ? stripNativeSteppedLoadControlCapabilities(device, capabilities, capabilityObj)
     : capabilities;
   const observationControl = withInstallationControl(controlAdapter, installation);
   const finalCapabilityObj = observationControl
@@ -199,12 +199,12 @@ function applySteppedLoadOverlays(
       usesCircuitLadder: true,
     };
   }
-  warnIfTargetPowerCapabilityViolatesContract({
+  warnIfTargetPowerCapabilityViolatesContract(
     logger,
     device,
-    capabilities: nativeEvOverlay.capabilities,
-    capabilityObj: nativeEvOverlay.capabilityObj,
-  });
+    nativeEvOverlay.capabilities,
+    nativeEvOverlay.capabilityObj,
+  );
   const nativeProfile = sources.chargingPhases.profile(device) ?? resolveAutomaticSteppedLoadProfile(
     device, nativeEvOverlay.capabilities, nativeEvOverlay.capabilityObj,
   );
@@ -352,12 +352,12 @@ function applySyntheticTargetPowerOverlay(
     };
   }
   const steppedLoadProfile = steppedControl.profile;
-  const capabilityObj = buildSyntheticTargetPowerCapabilityMap({
-    capabilityObj: nativeEvOverlay.capabilityObj,
+  const capabilityObj = buildSyntheticTargetPowerCapabilityMap(
+    nativeEvOverlay.capabilityObj,
     config,
-    observedValue: reportedStepPowerW,
-    observedAt: observedTargetPower?.observedAt ?? nativeEvOverlay.capabilityObj.target_power?.lastUpdated,
-  });
+    reportedStepPowerW,
+    observedTargetPower?.observedAt ?? nativeEvOverlay.capabilityObj.target_power?.lastUpdated,
+  );
   return {
     capabilities,
     capabilityObj,
@@ -381,7 +381,8 @@ function resolveInstallationCurrent(
   overlay: Pick<ReturnType<typeof applyNativeEvWiringOverlay>, 'capabilities' | 'capabilityObj'>,
   sources: DeviceParseSources, manualControl: boolean,
 ): DeviceCapabilityMap[string] | undefined {
-  if (!manualControl && isTargetPowerSteppedLoadCandidate(overlay)) return undefined;
+  if (!manualControl
+    && isTargetPowerSteppedLoadCandidate(overlay.capabilities, overlay.capabilityObj)) return undefined;
   const capabilityId = resolveInstallationCurrentCapabilityId(device, deviceId, overlay.capabilityObj, sources);
   return overlay.capabilityObj[capabilityId];
 }
@@ -448,14 +449,10 @@ function resolveNativeSteppedLoadOverlay(
   suggestedSteppedLoadProfile?: SteppedLoadProfile;
 } {
   const { capabilities, capabilityObj, targetPowerConfig } = targetPowerOverlay;
-  const targetPowerSteppedCandidate = isTargetPowerSteppedLoadCandidate({ capabilities, capabilityObj });
-  const nativeSteppedCandidate = isNativeSteppedLoadWiringCandidate({
-    device,
-    capabilities,
-    capabilityObj,
-  });
+  const targetPowerSteppedCandidate = isTargetPowerSteppedLoadCandidate(capabilities, capabilityObj);
+  const nativeSteppedCandidate = isNativeSteppedLoadWiringCandidate(device, capabilities, capabilityObj);
   const suggestedSteppedLoadProfile = targetPowerOverlay.steppedLoadProfile
-    ?? resolveNativeSteppedLoadProfileSuggestion({ device, capabilities, capabilityObj });
+    ?? resolveNativeSteppedLoadProfileSuggestion(device, capabilities, capabilityObj);
   if (!nativeSteppedCandidate || !suggestedSteppedLoadProfile) return {};
   // A derived current model and an EV preset both carry amp commands. A manual
   // continuous watt ladder still needs its Flow to express that conversion.
@@ -468,11 +465,7 @@ function resolveNativeSteppedLoadOverlay(
   const nativeSteppedEnabled = targetPowerSteppedCandidate || sources.nativeWiring.resolveNativeWiringEnabled(deviceId);
   let reportedStepId: string | undefined;
   if (nativeSteppedEnabled) {
-    reportedStepId = resolveNativeSteppedLoadReportedStepId({
-      profile: suggestedSteppedLoadProfile,
-      capabilities,
-      capabilityObj,
-    });
+    reportedStepId = resolveNativeSteppedLoadReportedStepId(suggestedSteppedLoadProfile, capabilities, capabilityObj);
   }
   return {
     controlAdapter: {
@@ -533,13 +526,13 @@ export function resolveCandidateCapabilities(
     && !capabilities.includes('evcharger_charging')) {
     return { targetCaps: [], hasPower: hasAnyPowerCapability(capabilities) };
   }
-  const resolved = resolveDeviceCapabilities({
+  const resolved = resolveDeviceCapabilities(
     deviceClassKey,
     deviceId,
     deviceLabel,
     capabilities,
     selectedBinaryCapability,
-  });
+  );
   if (resolved) return resolved;
   // A stepped-load profile is an independent control facet. Missing or invalid
   // temperature capabilities must not evict a device whose usable ladder was
