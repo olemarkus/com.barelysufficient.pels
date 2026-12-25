@@ -12,8 +12,9 @@
  */
 import {
     CAR_AT_HOME_CAPABILITY_ID, CAR_LATITUDE_CAPABILITY_ID, CAR_LONGITUDE_CAPABILITY_ID,
-    isCarLatitude, isCarLongitude, resolvePresenceAt, type CarPresence,
+    isCarLatitude, isCarLongitude, resolvePresenceAt,
 } from './carPresence';
+import type { CarPresence } from './deviceAdapter';
 import type { Coordinates } from './deviceCoordinates';
 import type { CapabilityValue, HomeyDeviceLike } from '../utils/types';
 import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';

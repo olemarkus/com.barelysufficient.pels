@@ -14,7 +14,7 @@ import {
 } from '../carPresence';
 import { applyDeviceCompatibilityMetadata } from '../compatibility';
 import { isReportedThermostatMode } from './thermostatModeRealtime';
-import { normalizeStateOfChargePercent } from './stateOfCharge';
+import { normalizeStateOfChargePercent } from '../stateOfChargePercent';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { isEvCarDeviceClass } from '../evCarDeviceClass';

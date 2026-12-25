@@ -24,7 +24,7 @@ import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import type { Coordinates } from '../../lib/device/deviceCoordinates';
-import type { CarPresence } from '../../lib/device/carPresence';
+import type { CarPresence } from '../../lib/device/deviceAdapter';
 
 /**
  * Drives the real producer through whole charging sessions. Only the two inputs

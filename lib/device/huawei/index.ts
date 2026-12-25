@@ -1,8 +1,7 @@
 import type { HomeyDeviceLike } from '../../utils/types';
 import type {
-  DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryActionsResolution,
+  DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryActionsResolution, DeviceActionStep,
 } from '../deviceAdapter';
-import type { DeviceActionStep } from '../flowActionCards';
 import type { InverterZeroExportBinding } from '../inverterZeroExportBinding';
 import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';

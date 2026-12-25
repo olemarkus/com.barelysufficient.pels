@@ -2,7 +2,7 @@ import type { ChargingCurrentSetup } from '../../../packages/contracts/src/charg
 import type { AdapterUnavailableStatus, DeviceControlAdapterSnapshot } from '../../../packages/contracts/src/types';
 import { resolveEvChargingStateLabel } from '../../../packages/shared-domain/src/evChargingStateLabel';
 import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
-import type { DeviceAdapterSession, AdapterControlTarget, InventoryCompleteness } from '../deviceAdapter';
+import type { DeviceAdapterSession, AdapterControlTarget, InventoryCompleteness, CarPresence } from '../deviceAdapter';
 import {
   acknowledgedTeslaCurrent, hasTeslaChargingSurface, confirmedTeslaCurrent, isTeslaChargingState,
   resolveTeslaChargingState,
@@ -17,7 +17,6 @@ import {
   lacksTeslaLocationDevice, resolveTeslaCarPresence, resolveTeslaHomeEvidence,
   type HomeLocation, type TeslaHomeCheck, type TeslaHomeEvidence,
 } from './evidence';
-import type { CarPresence } from '../carPresence';
 
 const logger = getLogger('device/tesla');
 

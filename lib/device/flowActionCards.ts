@@ -1,4 +1,5 @@
 import type { HomeyFlowAction } from './transport/homeyActionAccess';
+import type { DeviceActionStep } from './deviceAdapter';
 
 /**
  * The Flow action cards Homey lists (`manager/flow/flowcardaction`), by card
@@ -19,18 +20,6 @@ export function readFlowActionCardIds(inventory: unknown): FlowActionCardIds {
     typeof entry === 'object' && entry !== null && 'id' in entry && typeof entry.id === 'string' ? [entry.id] : []
   )));
 }
-
-/**
- * One app action card run on one device, as an integration states it: the
- * card's id within its app (`actionId`), the device it acts on, and its own
- * arguments, without the device argument. Common transport resolves it against
- * the card inventory (`resolveDeviceActionCard`).
- */
-export type DeviceActionStep = {
-  deviceId: string;
-  actionId: string;
-  args: Readonly<Record<string, unknown>>;
-};
 
 /**
  * The exact card Homey lists for `step`: the device-owned card

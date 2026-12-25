@@ -16,10 +16,9 @@
  * the charger accepted, not proof the car draws it.
  */
 import { currentBeforeStartOverlay } from '../currentBeforeStartOverlay';
-import type { DeviceAdapter, DeviceEvOverlay } from '../deviceAdapter';
+import type { DeviceAdapter, DeviceEvOverlay, ChargerPhaseReport } from '../deviceAdapter';
 import { whileBuiltInControlEnabled } from '../deviceAdapter';
 import type { DeviceCapabilityMap } from '../managerControl';
-import type { ChargerPhaseReport } from '../chargerPhasePreset';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { SettingCurrentLimitSession } from '../settingCurrentLimitSession';

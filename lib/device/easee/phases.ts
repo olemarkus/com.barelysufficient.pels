@@ -1,5 +1,5 @@
 import type { HomeyDeviceLike } from '../../utils/types';
-import type { ChargerPhaseReport } from '../chargerPhasePreset';
+import type { ChargerPhaseReport } from '../deviceAdapter';
 const NOT_REPORTED: ChargerPhaseReport = { kind: 'not_reported' };
 
 // Easee publishes these as read-only device settings, as strings.

@@ -1,5 +1,4 @@
-import type { DeviceAdapter } from '../deviceAdapter';
-import type { ChargerPhaseReport } from '../chargerPhasePreset';
+import type { DeviceAdapter, ChargerPhaseReport } from '../deviceAdapter';
 import type { DeviceCapabilityMap } from '../managerControl';
 import type { HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';

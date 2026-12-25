@@ -5,23 +5,55 @@ import type { ChargingCurrentSetup, ChargingMissingCompanion } from '../../packa
 import type {
   DeviceControlAdapterSnapshot, HomeBatteryClaimCapabilityId, HomeBatteryClaimRejection,
   HomeBatteryMeterModes, HomeBatteryObserveOnlyReason, HomeBatterySetpointRange, SteppedLoadProfile, SteppedLoadStep,
-  MeasuredPowerObservedProbe, TargetPowerSteppedLoadConfig,
+  MeasuredPowerObservedProbe, TargetPowerSteppedLoadConfig, TargetPowerSteppedLoadPreset,
 } from '../../packages/contracts/src/types';
 import type {
   BatteryCommandPacing, BatteryUnobservedCause, HomeBatteryControlMode,
 } from '../ports/batteryControlOwner';
-import type { DeviceActionStep } from './flowActionCards';
 import type { TargetPowerConfigWithReachability } from './targetPowerReachability';
 import type { HomeyDeviceLike } from '../utils/types';
 import type { DeviceReportSettings } from './deviceReportSettings';
 import type { DeviceCapabilityMap } from './managerControl';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
-import type { ChargerPhaseReport } from './chargerPhasePreset';
 import type { ChargingPhaseCommand, ChargingPhaseDevice } from '../ports/chargingPhases';
 import type { ChargingPhaseCount } from '../../packages/contracts/src/chargingPhases';
 import type { MeterMonthlyPeakRead } from '../ports/homeMeterReadings';
-import type { CarPresence } from './carPresence';
 import type { InverterZeroExportBinding } from './inverterZeroExportBinding';
+
+/**
+ * One app action card run on one device, as an integration states it: the
+ * card's id within its app (`actionId`), the device it acts on, and its own
+ * arguments, without the device argument. Common transport resolves it against
+ * the card inventory (`resolveDeviceActionCard`).
+ */
+export type DeviceActionStep = {
+  deviceId: string;
+  actionId: string;
+  args: Readonly<Record<string, unknown>>;
+};
+
+/**
+ * What a charger's own app says about how the charger is wired, as an EV
+ * control mode.
+ *
+ * This describes the INSTALLATION, not the charging session: a car that only
+ * charges on one phase draws one phase from a three-phase charger. So a report
+ * is only ever a starting point, written once when the owner opts the charger
+ * in and never kept in sync; the owner's choice and the "Set EV charging
+ * phase" Flow card, which exists to follow the car, own the saved mode from
+ * then on.
+ *
+ * Only a report that names the phase count is `reported`. No report, a grid
+ * type not yet detected, unsupported IT three-phase, and a two-phase or faulted installation are all
+ * `not_reported`, and the owner picks, rather than PELS guessing a phase count
+ * that could understate what the charger draws.
+ */
+export type ChargerPhaseReport =
+  | { kind: 'reported'; preset: TargetPowerSteppedLoadPreset }
+  | { kind: 'not_reported' };
+
+/** Where a car is. No value is unknown: the car reports neither, or PELS has no home to compare with. */
+export type CarPresence = 'home' | 'away';
 
 /** A real app surface: the integration resolves reads, profiles and commands; transport owns I/O. */
 export type ChargingPhaseBinding = {

@@ -2,9 +2,8 @@ import type { AppActionControlTarget } from '../../ports/storageCommand';
 import type { HomeyDeviceLike } from '../../utils/types';
 import type {
   DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions, HomeBatteryActionsResolution,
-  HomeBatteryTargetResolution,
+  HomeBatteryTargetResolution, DeviceActionStep,
 } from '../deviceAdapter';
-import type { DeviceActionStep } from '../flowActionCards';
 import type { InverterZeroExportBinding } from '../inverterZeroExportBinding';
 import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';

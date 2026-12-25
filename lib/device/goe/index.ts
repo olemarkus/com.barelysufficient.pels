@@ -15,10 +15,9 @@
  * publishes the charger's `amp` back on `current_limit`.
  */
 import { currentBeforeStartOverlay } from '../currentBeforeStartOverlay';
-import type { DeviceAdapter, DeviceEvOverlay } from '../deviceAdapter';
+import type { DeviceAdapter, DeviceEvOverlay, ChargerPhaseReport } from '../deviceAdapter';
 import { whileBuiltInControlEnabled } from '../deviceAdapter';
 import { toCapabilityTimestampMs, type DeviceCapabilityMap } from '../managerControl';
-import type { ChargerPhaseReport } from '../chargerPhasePreset';
 import type { CapabilityValue, HomeyDeviceLike } from '../../utils/types';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import {

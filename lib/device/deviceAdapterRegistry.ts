@@ -60,11 +60,10 @@ import { heatitFloorThermostatAdapter, heatitSettingsAdapter, heatitTfThermostat
 import { plainDeviceAdapter } from './standardDeviceAdapter';
 import type {
   DeviceAdapter, AdapterObservation, AdapterControlTarget, CapabilityWrite, ChargingInstallationMembership,
-  DeviceAdapterSession, InstallationCurrentAccess, InventoryCompleteness,
+  DeviceAdapterSession, InstallationCurrentAccess, InventoryCompleteness, CarPresence,
 } from './deviceAdapter';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { HomeyDeviceLike } from '../utils/types';
-import type { CarPresence } from './carPresence';
 
 const adapters: readonly DeviceAdapter[] = [
   // Exclude Nibe Live Main even when a driver override also matches a control adapter.

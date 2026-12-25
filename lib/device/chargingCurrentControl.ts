@@ -2,7 +2,6 @@ import { SteppedLoadTransportError } from '../ports/steppedLoadWrite';
 import { DeviceAdapterSessions, getDeviceAdapter } from './deviceAdapterRegistry';
 import { HubHomeLocation } from './hubHomeLocation';
 import type { Coordinates } from './deviceCoordinates';
-import type { CarPresence } from './carPresence';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
 import type { ChargingCurrentRead, ChargingCurrentSetup } from '../../packages/contracts/src/chargingControl';
 import type { ChargingInstallation } from '../../packages/contracts/src/types';
@@ -19,7 +18,7 @@ import {
   canSetChargingCurrent, hasSharedChargingInstallation, resolveChargingCurrentAdapter, resolveChargingCurrentAction,
   assertCurrentActionCeiling, builtInInstallationLevelW, installationPresetWattsPerAmp, sharedCircuitLadder,
 } from './chargingCurrentAdapter';
-import type { CapabilityWrite, ChargingCurrentBinding, InstallationCurrentAccess } from './deviceAdapter';
+import type { CapabilityWrite, ChargingCurrentBinding, InstallationCurrentAccess, CarPresence } from './deviceAdapter';
 import {
   actionControlHoldReason, changedCurrentRoutes, currentSettingWrites, currentSettingFlows,
   hasBuiltInAccess, installationCurrentFlows,

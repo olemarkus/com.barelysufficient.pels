@@ -1,6 +1,5 @@
 import type { HomeyDeviceLike } from '../../utils/types';
-import type { DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions } from '../deviceAdapter';
-import type { DeviceActionStep } from '../flowActionCards';
+import type { DeviceAdapter, HomeBatteryActionBinding, HomeBatteryActions, DeviceActionStep } from '../deviceAdapter';
 import { deviceOfAppDriver } from '../homeBatteryBinding';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 
