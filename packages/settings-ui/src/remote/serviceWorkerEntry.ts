@@ -24,6 +24,9 @@ type WorkerScope = {
 const worker = self as unknown as WorkerScope;
 
 const ICON = new URL('webapp-icons/icon-192.png', worker.location.href).href;
+// Android draws the status bar icon from the badge's shape alone, so it is the
+// glyph on a transparent ground; the full icon would show as a filled square.
+const BADGE = new URL('webapp-icons/badge-96.png', worker.location.href).href;
 const LAUNCHER = new URL('./', worker.location.href).href;
 
 type Shown = { title: string; body: string; tag: string; homeyId: string | null };
@@ -55,7 +58,7 @@ worker.addEventListener('push', (event: PushEvent) => {
   event.waitUntil(worker.registration.showNotification(message.title, {
     body: message.body,
     icon: ICON,
-    badge: ICON,
+    badge: BADGE,
     tag: message.tag,
     data: { homeyId: message.homeyId },
   }));
