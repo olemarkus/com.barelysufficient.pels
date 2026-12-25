@@ -9,7 +9,7 @@ import { SHED_GRACE_MAX_MS } from '../../lib/plan/planConstants';
 import { PriceLevel } from '../../lib/price/priceLevels';
 import { createPendingBinaryCommandStore } from '../../lib/observer/pendingBinaryCommands';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
-import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { fixtureTemperatureSetpoints, fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { buildPlanInputDevice } from '../utils/planTestUtils';
 import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
@@ -96,8 +96,7 @@ const buildHarness = (scenario: Scenario) => {
     capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
     getCapacitySettings: () => configuredHardCap(scenario.settings),
     prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
-      getOperatingMode: () => 'Home',
-      getModeDeviceTargets: () => ({}),
+      modes: fixtureModeRead(),
       getPriceOptimizationEnabled: () => false,
       getCurrentHourPriceLevel: () => PriceLevel.UNKNOWN,
       getPriceOptimizationSettings: () => ({}),

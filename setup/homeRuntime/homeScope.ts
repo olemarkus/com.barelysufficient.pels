@@ -53,7 +53,6 @@ import type { CapacityScalarSettings } from '../../packages/contracts/src/capaci
 import type { PowerTrackerState } from '../../lib/power/trackerTypes';
 import type { HomeBatteryControlCapability } from '../../packages/contracts/src/types';
 import type { HomeBatteryDelivery } from '../../lib/ports/batteryControlOwner';
-import type { ModePriorityOrder } from '../../packages/shared-domain/src/settings/modePriorities';
 import type { BinaryCommandLifecycleListener } from '../../lib/observer/pendingBinaryCommands';
 // Direct file imports (not the `setup/appInit.ts` barrel): the barrel also
 // exports the plan factories, which import this module — going through the
@@ -274,7 +273,6 @@ export type MainHomeScope = HomeScope & {
 export function buildMainHomeScope(
   ctx: SmartTaskAppContext,
   taskEvaluationSource: MainTaskEvaluationSource,
-  getPrioritiesForDevices: (deviceIds: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder,
   modes: HomeModeRead,
   shutdown: ShutdownLatch,
   isHomeWideFenced: () => boolean,
@@ -328,7 +326,7 @@ export function buildMainHomeScope(
         // Main's battery control owner: its startup step runs before the plan
         // stack, so a plan input read finds it built.
         storage: mainStorageLane(ctx),
-        getPrioritiesForDevices,
+        getPrioritiesForDevices: modes.getPrioritiesForDevices,
         projectCommandability: binaryCommandReachability.project,
         pruneCommandability: binaryCommandReachability.prune,
         clearRecentBinaryOffCommand: (deviceId, observedOnAtMs) => (

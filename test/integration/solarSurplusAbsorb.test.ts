@@ -33,6 +33,7 @@ import {
   SURPLUS_ABSORB_SETTLE_MS,
 } from '../../lib/plan/admission/surplusAbsorb';
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
+import { fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 
 const DEVICE_ID = 'tank';
 const MODE_C = 20;
@@ -74,7 +75,7 @@ const buildContext = (
     }),
   ],
   intent: {
-    getModeDeviceTargets: () => ({ Home: { [DEVICE_ID]: MODE_C } }),
+    modes: fixtureModeRead({ Home: { [DEVICE_ID]: MODE_C } }),
     getPriceOptimizationSettings: () => settings,
   },
   total: signedNetKw,
@@ -451,7 +452,7 @@ describe('surplus-absorb setpoint raise (planner prep integration)', () => {
       ...withoutSetpoints(buildContext(-1.5)),
       devices: [makeDevice(HI), makeDevice(LO)],
       intent: {
-        getModeDeviceTargets: () => ({ Home: { [HI]: MODE_C, [LO]: MODE_C } }),
+        modes: fixtureModeRead({ Home: { [HI]: MODE_C, [LO]: MODE_C } }),
         getPriceOptimizationSettings: () => ({ [HI]: surplusConfig, [LO]: surplusConfig }),
       },
     });

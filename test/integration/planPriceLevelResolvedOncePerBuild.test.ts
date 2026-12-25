@@ -14,7 +14,7 @@ import type {
 } from '../../lib/ports/deviceDiagnosticsRecorder';
 import type { DevicePlanDevice, PlanInputDevice } from '../../lib/plan/planTypes';
 import { PriceLevel } from '../../lib/price/priceLevels';
-import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { fixtureTemperatureSetpoints, fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { withCapacityPace } from '../helpers/capacityPaceFixture';
 import { configuredHardCap } from '../helpers/configuredHardCap';
@@ -106,7 +106,7 @@ const buildBuilder = (params: {
     capacityGuard: capacityGuard,
     getCapacitySettings: () => configuredHardCap({ capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60 }),
     prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
-      getModeDeviceTargets: () => ({
+      modes: fixtureModeRead({
         Home: Object.fromEntries(params.deviceIds.map((id) => [id, 20])),
       }),
       getPriceOptimizationEnabled: () => params.priceOptimizationEnabled,

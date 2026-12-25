@@ -12,6 +12,7 @@ import type { CommandClaim, CommandClaimState, TargetCommandOwner } from './comm
 import type { DeviceLimitChange } from '../ports/deviceLimitEvents';
 import type { DeviceLimitDecision } from '../planContract/executionPlan';
 import type { HomeId } from '../utils/settingsKeys';
+import type { HomeModeRead } from '../ports/homeModeRead';
 
 /** Records one actuation against the executor's clocks and diagnostics. */
 export type ActuationRecorder = (deviceId: string, name: string, now: number) => void;
@@ -64,7 +65,7 @@ export type ExecutorCommandContext = {
   /** The device as the executor reads it now — descriptor joined with the observer's record. */
   readDevice: (deviceId: string) => ExecutorDeviceRead | undefined;
   getCapacityDryRun: () => boolean;
-  getOperatingMode: () => string;
+  modes: Pick<HomeModeRead, 'getOperatingMode'>;
   getSteppedLoadCommandSession: (deviceId: string) => ExecutableSteppedLoadCommandSession;
   steppedCommandStore: Pick<SteppedCommandStore, 'recordNativeStepRejection'>;
   markSteppedLoadDesiredStepIssued: (params: MarkSteppedLoadDesiredStepIssuedParams) => void;

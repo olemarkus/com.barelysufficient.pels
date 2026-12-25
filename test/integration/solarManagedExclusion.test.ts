@@ -28,6 +28,7 @@ import { isTemperaturePlanDevice } from '../../lib/plan/planTemperatureDevice';
 import { buildPlanInputDevice, restoreTimingFixture, NO_STORAGE_SURPLUS, buildInitialPlanDevicesForSpec, resolveSurplusEligibilityForSpec } from '../utils/planTestUtils';
 import { testLogger } from '../utils/testLogger';
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
+import { fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 
 // A plain, unremarkable meter reading: fixtures that only need power to be
 // MEASURED say so through the reading, the way production does.
@@ -72,7 +73,7 @@ const buildContext = (devices: PlanInputDevice[], overrides: PlanCycleSpec = {})
   gridImportLimitKw: null,
   gridImportTargetKw: null,
   devices,
-  intent: { getModeDeviceTargets: () => ({ Home: { [HEATER_ID]: 21 } }) },
+  intent: { modes: fixtureModeRead({ Home: { [HEATER_ID]: 21 } }) },
   total: FIXTURE_TOTAL_KW,
   hourBucketKey: '2025-01-01T00',
   softLimit: 2,

@@ -30,8 +30,7 @@ export const bindTemperatureSetpoints = (
   reportActivePreparation?: TemperatureIntentReads['reportActivePreparation'],
 ): PrepareTemperatureSetpoints => (
   createTemperatureSetpointResolver({
-    getOperatingMode: () => scope.modes.getOperatingMode(),
-    getModeDeviceTargets: () => scope.modes.getModeDeviceTargets(),
+    modes: scope.modes,
     getPriceOptimizationEnabled: scope.getPriceOptimizationEnabled,
     getPriceOptimizationSettings: scope.getPriceOptimizationSettings,
     getCurrentHourPriceLevel: scope.getCurrentHourPriceLevel,

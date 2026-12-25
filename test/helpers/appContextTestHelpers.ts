@@ -123,23 +123,17 @@ export function getHomeModeCatalogForTest(context: AppContext): HomeModeCatalog 
 
 /** Main's smart-task evaluation source over the test context's mode catalog, as the app builds it. */
 export function buildTaskEvaluationSourceForTest(context: SmartTaskAppContext): ReturnType<typeof buildTaskEvaluationSource> {
-  return buildTaskEvaluationSource(
-    context,
-    (deviceIds) => getHomeModeCatalogForTest(context).getPrioritiesForDevices(deviceIds),
-    {},
-  );
+  return buildTaskEvaluationSource(context, getHomeModeCatalogForTest(context), {});
 }
 
 export function buildMainHomeScopeForTest(
   context: SmartTaskAppContext,
   isHomeWideFenced: () => boolean,
 ): ReturnType<typeof buildMainHomeScope> {
-  const catalog = getHomeModeCatalogForTest(context);
   return buildMainHomeScope(
     context,
     buildTaskEvaluationSourceForTest(context),
-    (deviceIds) => catalog.getPrioritiesForDevices(deviceIds),
-    catalog,
+    getHomeModeCatalogForTest(context),
     new ShutdownLatch(),
     isHomeWideFenced,
   );

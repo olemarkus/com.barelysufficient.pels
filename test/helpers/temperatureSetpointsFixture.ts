@@ -11,6 +11,15 @@ import type {
 } from '../../packages/planner-types/src/temperatureSetpoints';
 import type { PlanInputDevice } from '../../packages/planner-types/src/planInputDevice';
 
+/** A home's mode read in `mode` with `targets` per mode; the ordinary case is Home with none. */
+export const fixtureModeRead = (
+  targets: Record<string, Record<string, number>> = {},
+  mode = 'Home',
+): TemperatureIntentReads['modes'] => ({
+  getOperatingMode: () => mode,
+  getModeDeviceTargets: () => targets,
+});
+
 /**
  * The real setpoint resolver over a spec's reads. A spec spells only the reads
  * it is about; the rest describe the ordinary case — no mode targets, no price
@@ -19,8 +28,7 @@ import type { PlanInputDevice } from '../../packages/planner-types/src/planInput
 export const fixtureTemperatureSetpoints = (
   reads: Partial<TemperatureIntentReads> = {},
 ): PrepareTemperatureSetpoints => createTemperatureSetpointResolver({
-  getOperatingMode: () => 'Home',
-  getModeDeviceTargets: () => ({}),
+  modes: fixtureModeRead(),
   getPriceOptimizationEnabled: () => false,
   getPriceOptimizationSettings: () => ({}),
   getCurrentHourPriceLevel: () => PriceLevel.UNKNOWN,

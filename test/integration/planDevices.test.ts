@@ -27,6 +27,7 @@ import { fixtureDeviceReason, reasonText } from '../utils/deviceReasonTestUtils'
 import { PriceLevel } from '../../lib/price/priceLevels';
 import type { TemperatureIntentReads } from '../../lib/thermostat/temperatureSetpoints';
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
+import { fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../lib/ports/controlCommandConfirmation';
 
 // A plain, unremarkable meter reading: fixtures that only need power to be
@@ -1226,7 +1227,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
     // The mode target, price shift and deadline floor are resolved before the
     // planner (`lib/thermostat`); these specs drive the real resolver through the
     // context fixture and read what the planner picked.
-    const tankTargets = (targetC: number) => ({ getModeDeviceTargets: () => ({ Home: { tank: targetC } }) });
+    const tankTargets = (targetC: number) => ({ modes: fixtureModeRead({ Home: { tank: targetC } }) });
     const cheapHour = (cheapDelta: number) => ({
       getPriceOptimizationEnabled: () => true,
       getPriceOptimizationSettings: () => ({
@@ -1399,7 +1400,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
 
     it('uses the mode target when present', () => {
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([tempInputDevice()], { getModeDeviceTargets: () => ({ Home: { tank: 55 } }) }),
+        context: buildContext([tempInputDevice()], { modes: fixtureModeRead({ Home: { tank: 55 } }) }),
         deps: defaultDeps,
       });
 
@@ -1408,7 +1409,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
 
     it('combines a filled target with an active deferred objective', () => {
       const [planDevice] = buildInitialPlanDevicesForSpec({
-        context: buildContext([tempInputDevice({ goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 58 } })], { getModeDeviceTargets: () => ({ Home: { tank: 50 } }) }),
+        context: buildContext([tempInputDevice({ goalTemperatureIntent: { source: 'user_goal', authority: 'standing', targetC: 58 } })], { modes: fixtureModeRead({ Home: { tank: 50 } }) }),
         deps: defaultDeps,
       });
 
@@ -1454,7 +1455,7 @@ describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevic
           currentTarget: 22,
           targets: [{ id: 'target_temperature', value: 22, unit: '°C', min: 16, max: 32 }],
         })], {
-          getModeDeviceTargets: () => ({ Home: { tank: 22 } }),
+          modes: fixtureModeRead({ Home: { tank: 22 } }),
           getPriceOptimizationEnabled: () => true,
           getPriceOptimizationSettings: () => ({
             tank: {

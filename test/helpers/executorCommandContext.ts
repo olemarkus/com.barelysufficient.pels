@@ -41,7 +41,7 @@ export const createTestExecutorCommandContext = (
   getObservedState: () => undefined,
   readDevice: () => undefined,
   getCapacityDryRun: () => false,
-  getOperatingMode: () => 'Home',
+  modes: { getOperatingMode: () => 'Home' },
   getSteppedLoadCommandSession: () => ({
     hasPriorStepCommand: false,
     unansweredStepCommands: { kind: 'none' as const },

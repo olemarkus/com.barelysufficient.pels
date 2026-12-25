@@ -1,5 +1,5 @@
 import type { SmartTaskAppContext } from './runtimeUserObjectives';
-import type { ModePriorityOrder } from '../../packages/shared-domain/src/settings/modePriorities';
+import type { HomeModeRead } from '../../lib/ports/homeModeRead';
 import {
   CurrentPeriodNeedChecks, TaskAllocationRoster, type TaskEvaluationSource,
 } from '../../lib/objectives/deferredObjectives';
@@ -33,7 +33,7 @@ export type MainTaskEvaluationSource = TaskEvaluationSource & {
 
 export const buildTaskEvaluationSource = (
   ctx: SmartTaskAppContext,
-  getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
+  modes: Pick<HomeModeRead, 'getPrioritiesForDevices'>,
   handles: Pick<AppRuntimeHandles, 'userGoals'>,
 ): MainTaskEvaluationSource => {
   const preparationGoals = () => handles.userGoals?.readPreparationGoals();
@@ -69,7 +69,7 @@ export const buildTaskEvaluationSource = (
     buildPriceHorizon: (nowMs, deadlineAtMs, basis) => (
       requirePriceCoordinator(ctx).buildPriceHorizon(nowMs, deadlineAtMs, basis)
     ),
-    getPrioritiesForDevices,
+    getPrioritiesForDevices: modes.getPrioritiesForDevices,
     // A device out of the main planning lane resolves to its own dedicated
     // unknown diagnostic (never planned) instead of masquerading as a missing
     // device: `objective_device_in_sub_home` for multi-home v1 scope,

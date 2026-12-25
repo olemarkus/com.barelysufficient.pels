@@ -24,6 +24,7 @@ import { PriceLevel } from '../../lib/price/priceLevels';
 import type { ThermalDirection } from '../../packages/contracts/src/types';
 import type { TemperatureIntentReads } from '../../lib/thermostat/temperatureSetpoints';
 import { testLogger } from '../utils/testLogger';
+import { fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 
 const r = (reason: string) => fixtureDeviceReason(reason)!;
 
@@ -122,7 +123,7 @@ const buildObservation = (params: {
   const cycle = buildContext(
     buildPlanInputDevice(params.inputDevice),
     {
-      getModeDeviceTargets: () => ({ Home: params.modeTargets ?? {} }),
+      modes: fixtureModeRead({ Home: params.modeTargets ?? {} }),
       getPriceOptimizationEnabled: () => params.priceOptimizationEnabled ?? false,
       getPriceOptimizationSettings: () => params.priceOptimizationSettings ?? {},
       getCurrentHourPriceLevel: () => params.currentHourPriceLevel ?? PriceLevel.UNKNOWN,

@@ -16,7 +16,7 @@ import type {
 } from '../../lib/plan/planTypes';
 import { inputDevice, steppedProfile } from '../utils/planConvergenceFixtures';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
-import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { fixtureTemperatureSetpoints, fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { withCapacityPace } from '../helpers/capacityPaceFixture';
 import { configuredHardCap } from '../helpers/configuredHardCap';
@@ -289,8 +289,7 @@ describe('a smart task’s deferred hour', () => {
       ...buildBuilderDeps(idleDecision),
       getShedBehavior: () => setback,
       prepareTemperatureSetpoints: fixtureTemperatureSetpoints({
-        getOperatingMode: () => 'Home',
-        getModeDeviceTargets: () => ({}),
+        modes: fixtureModeRead(),
         getPriceOptimizationEnabled: () => false,
         getCurrentHourPriceLevel: () => PriceLevel.UNKNOWN,
         getPriceOptimizationSettings: () => ({}),

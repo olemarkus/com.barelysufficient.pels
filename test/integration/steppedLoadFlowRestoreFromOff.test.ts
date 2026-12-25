@@ -313,7 +313,7 @@ requestTargetPowerControlClaim: async () => ({ kind: 'not_sent' as const }),
     getCapacityPaceKw: () => 9.5,
     getShortfallThresholdKw: () => 0,
     getCapacityDryRun: () => false,
-    getOperatingMode: () => 'Home',
+    modes: { getOperatingMode: () => 'Home' },
     // REAL pending-command bookkeeping: the executor's step command lands in the
     // helper's runtime state, decoration surfaces it as
     // stepCommandStatus, and the flow report has to confirm

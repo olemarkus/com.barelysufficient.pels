@@ -7,7 +7,7 @@ import type { PlanInputDevice } from '../../lib/plan/planTypes';
 import type { DeferredDecorationBundle } from '../../packages/planner-types/src/deferredDecoration';
 import type { StoragePlanInputKind } from '../../packages/planner-types/src/planInputDevice';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
-import { fixtureTemperatureSetpoints } from '../helpers/temperatureSetpointsFixture';
+import { fixtureTemperatureSetpoints, fixtureModeRead } from '../helpers/temperatureSetpointsFixture';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { buildPlanInputDevice, steppedInputDevice } from '../utils/planTestUtils';
 
@@ -126,7 +126,7 @@ describe('solar surplus without a whole-home meter', () => {
       getPriceOptimizationSettings: () => ({
         heater: { enabled: false, cheapDelta: 0, expensiveDelta: 0, surplusWilling: true, surplusDelta: 2 },
       }),
-      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ getModeDeviceTargets: () => ({ Home: { heater: 21 } }) }),
+      prepareTemperatureSetpoints: fixtureTemperatureSetpoints({ modes: fixtureModeRead({ Home: { heater: 21 } }) }),
     };
     expect(planAt([heater], 0.5, new Map(), wiring).get('heater')?.priceOnlyControl).toBe('temperature');
     const without = planAt([heater], null, new Map(), wiring).get('heater');
