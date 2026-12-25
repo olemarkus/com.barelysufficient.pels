@@ -451,17 +451,22 @@ function isStartable(device: DevicePlanDevice): boolean {
  * correctly sitting on 6 A while it ramps, or a heater holding its lowest element at setpoint,
  * reads below that proxy and would keep a reservation alive long after the device had started.
  *
- * Has the device reached step 1? For a stepped device this is decided on CONFIRMED step evidence,
+ * Has the device reached step 1? For a stepped device this is decided on CONFIRMED evidence,
  * never on measured draw: a charger correctly sitting on 6 A while it ramps, or a heater holding
  * its lowest element at setpoint, reads well below half its nameplate step and a draw-only test
  * would keep the reserve alive long after the device had started — precisely the overreach this
  * design removes. Same rule and rationale as `isPromiseKept` (`lib/plan/swap/swapLedger.ts`).
  *
- * The draw test remains as a second, independent release path: it is the only signal a non-stepped
- * device has, and for a stepped device it can only release EARLIER than the step evidence would.
+ * A stepped device WITH an on/off switch is judged by its switch, not by its step: it can report
+ * an active step while switched off (a paused charger keeps its 6 A setting, and the planner
+ * prepares the lowest step before it sends the turn-on), so the step alone would release the
+ * reserve before the start it exists for. Its `currentOn` already reads off at the off step, so
+ * "switch on, step at off" still holds. Only a stepper without a switch releases on step evidence.
+ *
+ * The draw test remains as a further, independent release path: it is the only signal a device
+ * with neither a switch nor a step axis has, and otherwise it can only release EARLIER.
  */
 function isStartupSatisfied(device: MeteredDevicePlanDevice, startupKw: number): boolean {
-  if (isReportedAtOrAboveLowestActiveStep(device)) return true;
   // A device whose binary control is confirmed ON has started, full stop — whether or not it
   // happens to be drawing this instant. Without this the draw test alone loops forever on any
   // duty-cycling load: a water heater PELS keeps on draws its element power (satisfied, clock
@@ -469,7 +474,11 @@ function isStartupSatisfied(device: MeteredDevicePlanDevice, startupKw: number):
   // never elapses, so its block is withheld from every lower-priority device for the whole window.
   // `currentOn` already folds the stepped-off step for binary+stepped devices, so a capped stepper
   // still reads off here and keeps its reserve.
-  if (isBinaryPlanDevice(device) && device.currentOn) return true;
+  if (isBinaryPlanDevice(device)) {
+    if (device.currentOn) return true;
+  } else if (isReportedAtOrAboveLowestActiveStep(device)) {
+    return true;
+  }
   const activeThresholdKw = Math.max(MIN_ACTIVE_MEASURED_POWER_KW, startupKw * RELEASE_ACTIVE_FRACTION);
   return device.currentDrawKw >= activeThresholdKw;
 }

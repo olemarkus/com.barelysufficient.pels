@@ -336,16 +336,18 @@ describe('resolveHeadroomReserves — release, and the step-1 boundary', () => {
     expect(cycledOff.reserves).toEqual([]);
   });
 
-  it('releases the moment the reported step confirms step 1, even while the draw is still low', () => {
+  it('releases a switched charger running at step 1, even while the draw is still low', () => {
     // 0.2 kW is well under the half-of-1.25 draw proxy the old pause-hold used, so a draw-only
-    // test would keep holding here. Confirmed step evidence releases immediately.
+    // test would keep holding here. The switch is on and the step is active, so it has started.
     const { reserves, clocks } = run(
       [waiting({
         id: 'charger',
         priority: 1,
         reservesStartupPower: true,
         steppedLoadProfile: steppedProfile,
+        binaryControl: { on: true },
         reportedStepId: 'low',
+        selectedStepId: 'low',
         measuredPowerKw: 0.2,
       })],
       { clocks: { charger: holding(1_000) } },
@@ -356,13 +358,52 @@ describe('resolveHeadroomReserves — release, and the step-1 boundary', () => {
       { clocks, nowTs: NOW + 60_000 }).reserves).toEqual([]);
   });
 
+  it('keeps holding for a switched-off charger that still reports its lowest step', () => {
+    // A paused charger keeps its current setting at 6 A with the switch off, and the planner
+    // prepares the lowest step before it sends the turn-on. The step alone is not a start.
+    const { reserves, clocks } = run(
+      [waiting({
+        id: 'charger',
+        priority: 1,
+        reservesStartupPower: true,
+        steppedLoadProfile: steppedProfile,
+        reportedStepId: 'low',
+        selectedStepId: 'low',
+        measuredPowerKw: 0,
+      })],
+      { clocks: { charger: holding(1_000) } },
+    );
+    expect(reserves).toHaveLength(1);
+    expect(clocks.charger?.kind).toBe('holding');
+  });
+
+  it('releases a stepped device without a switch once it reports step 1, even while the draw is low', () => {
+    const { reserves, clocks } = run(
+      [buildPlanDevice({
+        id: 'heater',
+        priority: 1,
+        reservesStartupPower: true,
+        binaryCapabilityId: undefined,
+        steppedLoadProfile: steppedProfile,
+        reportedStepId: 'low',
+        selectedStepId: 'low',
+        measuredPowerKw: 0.2,
+      })],
+      { clocks: { heater: holding(1_000) } },
+    );
+    expect(reserves).toEqual([]);
+    expect(clocks.heater).toEqual({ kind: 'released' });
+  });
+
   it('releases at a step ABOVE step 1 too — nothing is reserved while the device climbs', () => {
     const { reserves } = run([waiting({
       id: 'charger',
       priority: 1,
       reservesStartupPower: true,
       steppedLoadProfile: steppedProfile,
+      binaryControl: { on: true },
       reportedStepId: 'max',
+      selectedStepId: 'max',
       measuredPowerKw: 2.9,
     })]);
     expect(reserves).toEqual([]);
