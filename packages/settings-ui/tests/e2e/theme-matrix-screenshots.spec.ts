@@ -24,9 +24,9 @@ const seedSmartTasks = (nowMs: number) => {
     const startedAtMs = finalizedAtMs - 8 * HOUR;
     const deadlineAtMs = finalizedAtMs - HOUR;
     return {
-      id, deviceId, deviceName, objectiveKind: 'temperature', targetTemperatureC: targetC, targetPercent: null,
-      deadlineAtMs, startedAtMs, finalizedAtMs, startProgressC: targetC - 12, startProgressPercent: null,
-      finalProgressC: outcome === 'met' ? targetC : targetC - 4, finalProgressPercent: null,
+      id, deviceId, deviceName, objectiveKind: 'temperature', targetValue: targetC,
+      deadlineAtMs, startedAtMs, finalizedAtMs, startProgressValue: targetC - 12,
+      finalProgressValue: outcome === 'met' ? targetC : targetC - 4,
       outcome, metAtMs: outcome === 'met' ? deadlineAtMs - HOUR : null, usedDeadlineReserve: false,
       observedIntervals: [{ fromMs: startedAtMs, toMs: deadlineAtMs }], discoveredFrom: 'observation',
       originalPlan: { hours: [{ startsAtMs: startedAtMs, endsAtMs: (startedAtMs) + 3_600_000, plannedKWh: 1 }], energyNeededKWh: 4, planStatus: 'on_track', revisedAtMs: startedAtMs },

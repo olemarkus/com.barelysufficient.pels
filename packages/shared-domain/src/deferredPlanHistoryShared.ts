@@ -1,6 +1,6 @@
 import type { DeferredObjectiveSettingsKind } from '../../contracts/src/deferredObjectiveSettings';
 import type {
-  DeferredObjectivePlanHistoryEntry,
+  DeferredObjectivePlanHistoryRecord,
   DeferredObjectivePlanHistoryRevisionSnapshot,
 } from '../../contracts/src/deferredObjectivePlanHistory';
 import { formatHourMinute } from './utils/dateLabels';
@@ -60,7 +60,7 @@ export const formatClockTime = (ms: number, timeZone: string): string | null => 
 };
 
 export const pickLastPlan = (
-  entry: Pick<DeferredObjectivePlanHistoryEntry, 'finalPlan' | 'originalPlan'>,
+  entry: Pick<DeferredObjectivePlanHistoryRecord, 'finalPlan' | 'originalPlan'>,
 ): DeferredObjectivePlanHistoryRevisionSnapshot | null => (
   // Prefer the final plan's status — it reflects the planner's last word
   // before finalization. Fall back to the original snapshot when the run
@@ -99,7 +99,7 @@ export type ScheduledHistoryHour = Pick<
  * recorded at all.
  */
 export const pickScheduledHours = (
-  entry: Pick<DeferredObjectivePlanHistoryEntry, 'hourStartBookings' | 'finalPlan' | 'originalPlan'>,
+  entry: Pick<DeferredObjectivePlanHistoryRecord, 'hourStartBookings' | 'finalPlan' | 'originalPlan'>,
 ): readonly ScheduledHistoryHour[] | null => {
   if (entry.hourStartBookings !== undefined) {
     return entry.hourStartBookings.map((booking) => ({

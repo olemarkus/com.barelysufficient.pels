@@ -275,15 +275,12 @@ test.describe('Settings UI chart layout', () => {
       deviceId: string;
       deviceName: string;
       objectiveKind: 'temperature';
-      targetTemperatureC: number;
-      targetPercent: null;
+      targetValue: number;
       deadlineAtMs: number;
       startedAtMs: number;
       finalizedAtMs: number;
-      startProgressC: number;
-      startProgressPercent: null;
-      finalProgressC: number;
-      finalProgressPercent: null;
+      startProgressValue: number;
+      finalProgressValue: number;
       outcome: 'met';
       metAtMs: number;
       usedDeadlineReserve: boolean;
@@ -305,7 +302,7 @@ test.describe('Settings UI chart layout', () => {
       };
       revisions: Array<{ atMs: number; reasonId: string; hoursAdded: number; hoursRemoved: number }>;
       revisionCount: number;
-      progressSamples: Array<{ atMs: number; valueC: number; valuePercent: null }>;
+      progressSamples: Array<{ atMs: number; value: number }>;
     };
     const stubHistory = (entriesByDeviceId: Record<string, HistoryEntryFixture[]>) => {
       (window as typeof window & { __PELS_HOMEY_STUB__?: unknown }).__PELS_HOMEY_STUB__ = {
@@ -352,15 +349,12 @@ test.describe('Settings UI chart layout', () => {
       deviceId: 'dev_connected300',
       deviceName: 'Connected 300',
       objectiveKind: 'temperature',
-      targetTemperatureC: 65,
-      targetPercent: null,
+      targetValue: 65,
       deadlineAtMs: T0 + 4 * HOUR,
       startedAtMs: T0,
       finalizedAtMs: T0 + 4 * HOUR,
-      startProgressC: 50,
-      startProgressPercent: null,
-      finalProgressC: 65,
-      finalProgressPercent: null,
+      startProgressValue: 50,
+      finalProgressValue: 65,
       outcome: 'met',
       metAtMs: T0 + 3 * HOUR,
       usedDeadlineReserve: false,
@@ -373,10 +367,10 @@ test.describe('Settings UI chart layout', () => {
       ],
       revisionCount: 2,
       progressSamples: [
-        { atMs: T0, valueC: 50, valuePercent: null },
-        { atMs: T0 + HOUR, valueC: 55, valuePercent: null },
-        { atMs: T0 + 2 * HOUR, valueC: 60, valuePercent: null },
-        { atMs: T0 + 3 * HOUR, valueC: 65, valuePercent: null },
+        { atMs: T0, value: 50 },
+        { atMs: T0 + HOUR, value: 55 },
+        { atMs: T0 + 2 * HOUR, value: 60 },
+        { atMs: T0 + 3 * HOUR, value: 65 },
       ],
     };
     await page.setViewportSize({ width: 320, height: 700 });

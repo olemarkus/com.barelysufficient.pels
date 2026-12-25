@@ -6,13 +6,12 @@ import type {
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import { type ActivePlanFixture, resolveActivePlanFixtures } from '../helpers/activePlanFixtures';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
 import type {
   SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toResolvedLegacyPlanHistoryEntry } from '../utils/planHistoryFixtures';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../utils/planHistoryFixtures';
 import type { TargetDeviceSnapshot, TemperatureObservedProbe } from '../../packages/contracts/src/types';
 import {
   SMART_TASK_WIDGET_EMPTY_HINT,
@@ -897,21 +896,18 @@ describe('buildSmartTasksWidgetPayload', () => {
 });
 
 const buildHistoryEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  overrides: Partial<PlanHistoryFixture> = {},
+): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
   id: `entry-${Math.random()}`,
   deviceId: 'dev',
   deviceName: 'Device',
   objectiveKind: 'temperature',
-  targetTemperatureC: 55,
-  targetPercent: null,
+  targetValue: 55,
   deadlineAtMs: NOW - HOUR,
   startedAtMs: NOW - 4 * HOUR,
   finalizedAtMs: NOW - HOUR,
-  startProgressC: 40,
-  startProgressPercent: null,
-  finalProgressC: 55,
-  finalProgressPercent: null,
+  startProgressValue: 40,
+  finalProgressValue: 55,
   outcome: 'met',
   metAtMs: NOW - HOUR,
   usedDeadlineReserve: false,
@@ -929,8 +925,8 @@ const buildHistoryEntry = (
   },
   finalPlan: null,
   progressSamples: [
-    { atMs: NOW - 4 * HOUR, valueC: 40, valuePercent: null },
-    { atMs: NOW - 3 * HOUR, valueC: 48, valuePercent: null },
+    { atMs: NOW - 4 * HOUR, value: 40 },
+    { atMs: NOW - 3 * HOUR, value: 48 },
   ],
   ...overrides,
 });
@@ -978,8 +974,8 @@ describe('buildSmartTasksWidgetPayload — recently ended section', () => {
     const payload = buildSmartTasksWidgetPayload({
       activePlans: null,
       history: historyPayload({ dev: [buildHistoryEntry({
-        deviceId: 'dev', objectiveKind: 'ev_soc', targetTemperatureC: null, targetPercent: 80,
-        startProgressC: null, startProgressPercent: 40, finalProgressC: null, finalProgressPercent: 70,
+        deviceId: 'dev', objectiveKind: 'ev_soc', targetValue: 80,
+        startProgressValue: 40, finalProgressValue: 70,
         metReason: 'observed_limit',
       })] }),
       devices: [],
@@ -1001,7 +997,7 @@ describe('buildSmartTasksWidgetPayload — recently ended section', () => {
           deviceId: 'dev',
           outcome: 'missed',
           metAtMs: null,
-          finalProgressC: 48,
+          finalProgressValue: 48,
           finalPlan: {
             hours: [{ startsAtMs: NOW - 4 * HOUR, endsAtMs: (NOW - 4 * HOUR) + 3_600_000, plannedKWh: 1 }],
             energyNeededKWh: 4,
@@ -1127,7 +1123,7 @@ describe('buildSmartTasksWidgetPayload — recently ended section', () => {
     // and hide an older valid row.
     const entries: Record<string, ResolvedDeferredObjectivePlanHistoryEntry[]> = {
       bad: [buildHistoryEntry({
-        id: 'bad', deviceId: 'bad', targetTemperatureC: null, targetPercent: null, finalizedAtMs: NOW - 60 * 1000,
+        id: 'bad', deviceId: 'bad', targetValue: null, finalizedAtMs: NOW - 60 * 1000,
       })],
     };
     for (let i = 0; i < ENDED_ROW_CAP; i += 1) {

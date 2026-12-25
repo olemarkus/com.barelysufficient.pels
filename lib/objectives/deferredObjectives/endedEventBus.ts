@@ -20,9 +20,8 @@ export type DeferredObjectiveEndedEvent = {
   // (`finalizeRecord`).
   deviceName: string;
   outcome: DeferredObjectivePublicOutcome;
-  // Unit-agnostic deadline target (°C for temperature, % for EV SoC). Resolved
-  // from the entry's kind-split columns at build time so consumers never branch
-  // on kind to pick the value.
+  // Unit-agnostic deadline target (°C for temperature, % for EV SoC), read from
+  // the entry's compact value so consumers never branch on kind to pick it.
   targetValue: number | null;
   // Unit-agnostic final progress reading (same unit rule as `targetValue`).
   finalProgressValue: number | null;

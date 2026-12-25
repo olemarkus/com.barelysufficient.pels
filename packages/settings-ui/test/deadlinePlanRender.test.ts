@@ -8,7 +8,6 @@ import {
 } from '../src/ui/views/DeadlinePlan.tsx';
 import type { DeadlinePlanHistoryView } from '../src/ui/deadlinePlanHistoryFetch.ts';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../contracts/src/deferredObjectivePlanHistory';
 import { deadlineLabels } from '../../shared-domain/src/smartTaskCopy/deadlineLabels.ts';
@@ -17,7 +16,7 @@ import {
   SMART_TASK_EXTRA_PERMISSION_LABELS,
 } from '../../shared-domain/src/smartTaskCopy/permissionsCopy.ts';
 import type { SmartTaskEditSnapshot } from '../src/ui/smartTaskEdit.ts';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../../../test/utils/planHistoryFixtures.ts';
 
 const buildPendingPayload = (): DeadlinePlanPendingPayload => ({
   kind: 'temperature',
@@ -38,23 +37,20 @@ const buildPendingPayload = (): DeadlinePlanPendingPayload => ({
 });
 
 const buildHistoryEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  overrides: Partial<PlanHistoryFixture> = {},
+): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
   id: 'entry-prior-1',
   originalPlan: null,
   finalPlan: null,
   deviceId: 'dev_water_heater',
   deviceName: 'Connected 300',
   objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: Date.UTC(2026, 4, 6, 6, 0, 0),
   startedAtMs: Date.UTC(2026, 4, 6, 0, 0, 0),
   finalizedAtMs: Date.UTC(2026, 4, 6, 6, 0, 0),
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
+  startProgressValue: 50,
+  finalProgressValue: 65,
   outcome: 'met',
   metAtMs: Date.UTC(2026, 4, 6, 4, 42, 0),
   usedDeadlineReserve: false,

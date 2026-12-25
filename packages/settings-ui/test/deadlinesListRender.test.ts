@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../contracts/src/deferredObjectivePlanHistory.ts';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../../../test/utils/planHistoryFixtures.ts';
 import { HOME_SCOPE_SMART_TASKS_MAIN_ONLY_NOTICE } from '../src/ui/homeScopeCopy.ts';
 import {
   renderDeadlinesList,
@@ -703,20 +702,17 @@ describe('DeadlinesHistoryList device-filter chip row', () => {
     deviceId: string,
     deviceName: string,
     offsetHours: number,
-  ): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  ): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
     id: `${deviceId}-${offsetHours}`,
     deviceId,
     deviceName,
     objectiveKind: 'temperature',
-    targetTemperatureC: 65,
-    targetPercent: null,
+    targetValue: 65,
     deadlineAtMs: DEADLINE_BASE - offsetHours * HOUR_MS,
     startedAtMs: DEADLINE_BASE - (offsetHours + 6) * HOUR_MS,
     finalizedAtMs: DEADLINE_BASE - offsetHours * HOUR_MS,
-    startProgressC: 50,
-    startProgressPercent: null,
-    finalProgressC: 65,
-    finalProgressPercent: null,
+    startProgressValue: 50,
+    finalProgressValue: 65,
     outcome: 'met',
     metAtMs: DEADLINE_BASE - offsetHours * HOUR_MS,
     usedDeadlineReserve: false,
@@ -925,20 +921,17 @@ describe('DeadlinesHistoryList miss-streak badges follow the device filter', () 
     deviceName: string,
     offsetHours: number,
     outcome: 'met' | 'missed',
-  ): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  ): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
     id: `${deviceId}-${offsetHours}`,
     deviceId,
     deviceName,
     objectiveKind: 'temperature',
-    targetTemperatureC: 65,
-    targetPercent: null,
+    targetValue: 65,
     deadlineAtMs: DEADLINE_BASE - offsetHours * HOUR_MS,
     startedAtMs: DEADLINE_BASE - (offsetHours + 6) * HOUR_MS,
     finalizedAtMs: DEADLINE_BASE - offsetHours * HOUR_MS,
-    startProgressC: 50,
-    startProgressPercent: null,
-    finalProgressC: 65,
-    finalProgressPercent: null,
+    startProgressValue: 50,
+    finalProgressValue: 65,
     outcome,
     metAtMs: outcome === 'met' ? DEADLINE_BASE - offsetHours * HOUR_MS : null,
     usedDeadlineReserve: false,
@@ -995,21 +988,18 @@ describe('DeadlinesHistoryList 7-day hit-rate strip', () => {
   const DEADLINE_BASE = Date.UTC(2026, 4, 16, 16, 0, 0);
 
   const buildHistoryEntry = (
-    overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-  ): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+    overrides: Partial<PlanHistoryFixture> = {},
+  ): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
     id: 'entry-1',
     deviceId: 'dev_a',
     deviceName: 'Boiler',
     objectiveKind: 'temperature',
-    targetTemperatureC: 65,
-    targetPercent: null,
+    targetValue: 65,
     deadlineAtMs: DEADLINE_BASE,
     startedAtMs: DEADLINE_BASE - 6 * HOUR_MS,
     finalizedAtMs: DEADLINE_BASE,
-    startProgressC: 50,
-    startProgressPercent: null,
-    finalProgressC: 65,
-    finalProgressPercent: null,
+    startProgressValue: 50,
+    finalProgressValue: 65,
     outcome: 'met',
     metAtMs: DEADLINE_BASE,
     usedDeadlineReserve: false,

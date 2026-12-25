@@ -99,20 +99,6 @@ export type DeferredObjectivePlanHistoryHourStartBooking = {
   bookedKWh: number;
 };
 
-// Snapshot of objective progress while a run is in flight. The recorder
-// maintains a per-run ring keyed on a 15-minute bucket grid (hourly before
-// v2.11.x — consumers must not assume a cadence: sort by `atMs` and tolerate
-// mixed spacing) and drains it into the entry at finalization. Each sample
-// carries whichever progress value applies to the objective kind
-// (temperature → `valueC`, EV SoC → `valuePercent`); the other field is
-// always `null` so the consumer never has to branch on `objectiveKind` to
-// pick the field. Added in schema v4.
-export type DeferredObjectivePlanHistoryProgressSample = {
-  atMs: number;
-  valueC: number | null;
-  valuePercent: number | null;
-};
-
 // Price-display provenance captured at record time so the archive can format
 // the persisted `totalCost` in the currency it was accumulated in — NOT the
 // currency that happens to be bootstrapped when the user later opens the
@@ -152,26 +138,45 @@ export type DeferredObjectivePlanHistoryRevisionLogEntry = {
   hoursRemoved: number;
 };
 
-export type DeferredObjectivePlanHistoryEntry = {
+
+// Runtime cap on `progressSamples` per entry (200) lives in
+// `lib/objectives/deferredObjectives/planHistoryV4Helpers.ts` as a local
+// constant (`PROGRESS_SAMPLES_PER_ENTRY_CAP`) — runtime code must not
+// value-import contract source files (see `test/integration/runtimePackaging.test.ts`).
+// The Settings UI reads the array length directly, so we deliberately don't
+// export the cap here until a consumer needs it.
+
+// Snapshot of objective progress while a run is in flight, in the task's own
+// unit. The recorder keeps a per-run ring keyed on a 15-minute bucket grid
+// (hourly before v2.11.x — consumers must not assume a cadence: sort by `atMs`
+// and tolerate mixed spacing) and drains it into the entry at finalization.
+export type ResolvedDeferredObjectivePlanHistoryProgressSample = {
+  atMs: number;
+  value: number | null;
+};
+
+/** Compact persisted row. Device name is enriched from the current snapshot.
+ * Older compact records omitted the task kind and require legacy inference. */
+export type DeferredObjectivePlanHistoryRecord = {
   // Opaque stable identifier (uuid) assigned at finalization. Used as the URL
   // key for the history detail route so callers never depend on timestamp
   // uniqueness across replays / migrations / future synthetic sources.
   id: string;
   deviceId: string;
-  deviceName: string | null;
-  objectiveKind: 'temperature' | 'ev_soc';
+  // Recorded task identity: a charger can run either an energy or battery task.
+  // Absent only on compact records written before kind was retained.
+  objectiveKind?: DeferredObjectiveSettingsKind;
+  preparation?: DeferredObjectivePreparationOrigin;
   // Final resolved direction for this run. Missing only on historical heating-
   // only entries; explicit `unknown` is a current observation state.
   progressDirection?: 'increasing' | 'decreasing' | 'unknown';
-  targetTemperatureC: number | null;
-  targetPercent: number | null;
+  // The task's target in its own unit (°C, % or kWh).
+  targetValue: number | null;
   deadlineAtMs: number;
   startedAtMs: number;
   finalizedAtMs: number;
-  startProgressC: number | null;
-  startProgressPercent: number | null;
-  finalProgressC: number | null;
-  finalProgressPercent: number | null;
+  startProgressValue: number | null;
+  finalProgressValue: number | null;
   // The run's committed MEAN energy requirement, captured once when the
   // recorder first observed this run and never revised — the honest answer to
   // "what did this run set out to need?".
@@ -225,12 +230,12 @@ export type DeferredObjectivePlanHistoryEntry = {
   // decline the comparison on absence — never substitute a different quantity
   // for it.
   initialEnergyExpectedKWh?: number;
-  outcome: DeferredObjectivePlanOutcome;
+  outcome: DeferredObjectivePlanTerminalOutcome | 'recorded_before_upgrade';
   // When `outcome === 'met'` and absent, the run is interpreted as having
   // literally crossed the target (the existing semantics). `'stalled'` flags
   // the idle-classifier promotion path — see `DeferredObjectivePlanMetReason`.
   // Always absent for non-`met` outcomes; producers must not write it on
-  // missed/abandoned/replaced/unknown entries.
+  // missed/abandoned/replaced entries.
   metReason?: DeferredObjectivePlanMetReason;
   metAtMs: number | null;
   usedDeadlineReserve: boolean;
@@ -262,7 +267,7 @@ export type DeferredObjectivePlanHistoryEntry = {
   // (and runs that finalized before this field shipped) read with the field
   // absent and the UI falls back to a headline-only summary. Added in
   // schema v4.
-  progressSamples?: DeferredObjectivePlanHistoryProgressSample[];
+  progressSamples?: ResolvedDeferredObjectivePlanHistoryProgressSample[];
   // Total useful energy delivered to the device across the run, summed from
   // the runtime hourly delivery feed. Optional — a run that finalizes
   // without ever receiving an hourly delivery contribution (e.g. price
@@ -315,43 +320,7 @@ export type DeferredObjectivePlanHistoryEntry = {
   // readers fall back to the final revision's hours. See
   // `DeferredObjectivePlanHistoryHourStartBooking`.
   hourStartBookings?: DeferredObjectivePlanHistoryHourStartBooking[];
-};
-
-// Runtime cap on `progressSamples` per entry (200) lives in
-// `lib/objectives/deferredObjectives/planHistoryV4Helpers.ts` as a local
-// constant (`PROGRESS_SAMPLES_PER_ENTRY_CAP`) — runtime code must not
-// value-import contract source files (see `test/integration/runtimePackaging.test.ts`).
-// The Settings UI reads the array length directly, so we deliberately don't
-// export the cap here until a consumer needs it.
-
-// Hourly progress sample with the kind-split (°C/%) pair already resolved to a
-// single unit-agnostic number. This is the shape consumers receive — the raw
-// `valueC`/`valuePercent` pair never crosses the API/producer boundary.
-export type ResolvedDeferredObjectivePlanHistoryProgressSample = {
-  atMs: number;
-  value: number | null;
-};
-
-/** Compact persisted row. Device name is enriched from the current snapshot.
- * Older compact records omitted the task kind and require legacy inference. */
-export type DeferredObjectivePlanHistoryRecord = Omit<
-  DeferredObjectivePlanHistoryEntry,
-  'deviceName' | 'objectiveKind'
-  | 'targetTemperatureC' | 'targetPercent'
-  | 'startProgressC' | 'startProgressPercent'
-  | 'finalProgressC' | 'finalProgressPercent'
-  | 'progressSamples' | 'outcome'
-> & {
-  // Recorded task identity: a charger can run either an energy or battery task.
-  // Absent only on compact records written before kind was retained.
-  objectiveKind?: DeferredObjectiveSettingsKind;
-  preparation?: DeferredObjectivePreparationOrigin;
   deliveryExplanation: TaskDeliveryExplanation;
-  targetValue: number | null;
-  startProgressValue: number | null;
-  finalProgressValue: number | null;
-  progressSamples?: ResolvedDeferredObjectivePlanHistoryProgressSample[];
-  outcome: DeferredObjectivePlanTerminalOutcome | 'recorded_before_upgrade';
 };
 
 /**
@@ -375,17 +344,11 @@ export type BudgetOnlyMissRecord = Omit<DeferredObjectivePlanHistoryRecord, 'out
   };
 };
 
-// Consumer-facing view of a finalized plan-history entry. The raw kind-split
-// value columns (`targetTemperatureC`/`targetPercent`, `startProgress*`,
-// `finalProgress*`, and sample `valueC`/`valuePercent`) are RESOLVED to single
-// unit-agnostic numbers (`targetValue` / `startProgressValue` /
-// `finalProgressValue`, sample `value`) by `toResolvedPlanHistoryEntry` before
-// the entry reaches any consumer. The raw columns are intentionally ABSENT from
-// this type, so reading one is a compile error: consumers branch on
-// `objectiveKind` only to pick a display unit, never to pick a value.
-// Legacy persistence keeps the raw columns (`DeferredObjectivePlanHistoryEntry`);
-// current persistence uses `DeferredObjectivePlanHistoryRecord`, and the API
-// enriches device identity once at its producer boundary.
+// Consumer-facing view of a finalized plan-history entry: the persisted
+// `DeferredObjectivePlanHistoryRecord` with device identity enriched once at
+// the API producer boundary (`toResolvedPlanHistoryEntry`). Values are
+// unit-agnostic numbers; consumers branch on `objectiveKind` only to pick a
+// display unit, never to pick a value.
 export type ResolvedDeferredObjectivePlanHistoryEntry = DeferredObjectivePlanHistoryRecord & {
   deviceName: string;
   objectiveKind: DeferredObjectiveSettingsKind;

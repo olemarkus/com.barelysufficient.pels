@@ -1,7 +1,7 @@
 import { createPlanHistoryStore } from '../../lib/objectives/deferredObjectives/planHistoryStore';
 import { normalizeDeferredObjectivePlanHistory } from '../../lib/objectives/deferredObjectives/planHistorySettings';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
-import type { DeferredObjectivePlanHistoryEntry } from '../../packages/contracts/src/deferredObjectivePlanHistory';
+import { compactPlanHistoryRow, type CompactPlanHistoryRow } from '../utils/planHistoryFixtures';
 import type {
   PersistedMeteredDeliveryState,
 } from '../../lib/objectives/deferredObjectives/planHistoryMeteredState';
@@ -12,31 +12,17 @@ const open = () => {
   return { db, store: createPlanHistoryStore(db) };
 };
 
-const entry = (id: string, finalizedAtMs: number): DeferredObjectivePlanHistoryEntry => ({
+const entry = (id: string, finalizedAtMs: number): CompactPlanHistoryRow => compactPlanHistoryRow({
   id,
-  deviceId: 'dev',
-  deviceName: 'Water Heater',
-  objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
   deadlineAtMs: finalizedAtMs,
   startedAtMs: finalizedAtMs - 3_600_000,
   finalizedAtMs,
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
-  outcome: 'met',
   metAtMs: finalizedAtMs - 1,
-  usedDeadlineReserve: false,
   observedIntervals: [{ fromMs: finalizedAtMs - 3_600_000, toMs: finalizedAtMs }],
-  discoveredFrom: 'observation',
-  originalPlan: null,
-  finalPlan: null,
 });
 
 /** A v5 snapshot of the given entries, as the recorder would hand it in. */
-const v5 = (...entries: DeferredObjectivePlanHistoryEntry[]) => normalizeDeferredObjectivePlanHistory({ version: 5, entries });
+const v5 = (...entries: CompactPlanHistoryRow[]) => normalizeDeferredObjectivePlanHistory({ version: 5, entries });
 
 const totalChanges = (db: ReturnType<typeof open>['db']): number => (
   (db.prepare('SELECT total_changes() AS n').get() as { n: number }).n
@@ -212,8 +198,8 @@ describe('planHistoryStore interval schema', () => {
     withExplanation,
   ) => {
     const { db, store } = open();
-    const split = entry('old', 7_200_000);
-    const { deliveryExplanation: _omitted, ...compact } = v5(split).entries[0]!;
+    const row = entry('old', 7_200_000);
+    const { deliveryExplanation: _omitted, ...compact } = v5(row).entries[0]!;
     const old = {
       ...compact,
       ...(withExplanation ? { deliveryExplanation: {
@@ -222,18 +208,18 @@ describe('planHistoryStore interval schema', () => {
       hourStartBookings: [{ atMs: 3_600_000, bookedKWh: 1 }],
       totalCost: -2,
     };
-    insertRow(db, split.id, old);
+    insertRow(db, row.id, old);
     const before = totalChanges(db);
     const current = store.read()!;
     expect(current).toMatchObject({
       version: 7,
       entries: [{
-        id: split.id, targetValue: 65, totalCost: -2,
+        id: row.id, targetValue: 65, totalCost: -2,
         deliveryExplanation: { kind: withExplanation ? 'recorded' : 'legacy_unrecorded' },
         hourStartBookings: [{ atMs: 3_600_000, endsAtMs: 7_200_000, bookedKWh: 1 }],
       }],
     });
-    expect(storedJson(db, split.id)).toBe(JSON.stringify(current));
+    expect(storedJson(db, row.id)).toBe(JSON.stringify(current));
     store.write(current);
     expect(createPlanHistoryStore(db).read()).toEqual(current);
     expect(totalChanges(db) - before).toBe(1);

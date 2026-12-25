@@ -44,7 +44,7 @@ import type {
 import type {
   SettingsUiDeferredObjectivePlanHistoryPayload,
 } from '../../../contracts/src/deferredObjectivePlanHistory.ts';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry } from '../../../../test/utils/planHistoryFixtures.ts';
 import type {
   SettingsUiDeviceDiagnosticsPayload,
 } from '../../../contracts/src/deviceDiagnosticsTypes.ts';
@@ -363,20 +363,17 @@ const buildSampleHistoryEntry = (
   deviceId: string,
   finalizedAtMs: number,
   outcome: 'met' | 'missed' | 'abandoned' = 'met',
-): SettingsUiDeferredObjectivePlanHistoryPayload['entriesByDeviceId'][string][number] => toResolvedLegacyPlanHistoryEntry({
+): SettingsUiDeferredObjectivePlanHistoryPayload['entriesByDeviceId'][string][number] => resolvedPlanHistoryEntry({
   id: `sample-${deviceId}-${finalizedAtMs}`,
   deviceId,
   deviceName: 'Connected 300',
   objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: finalizedAtMs - 30 * 60 * 1000,
   startedAtMs: finalizedAtMs - 6 * HOUR_MS,
   finalizedAtMs,
-  startProgressC: 48,
-  startProgressPercent: null,
-  finalProgressC: outcome === 'met' ? 65 : 58,
-  finalProgressPercent: null,
+  startProgressValue: 48,
+  finalProgressValue: outcome === 'met' ? 65 : 58,
   outcome,
   metAtMs: outcome === 'met' ? finalizedAtMs - 30 * 60 * 1000 : null,
   usedDeadlineReserve: false,

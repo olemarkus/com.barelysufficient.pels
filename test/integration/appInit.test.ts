@@ -62,7 +62,7 @@ import {
   createAppContextMock,
 } from '../helpers/appContextTestHelpers';
 import { transportSnapshotFixtures } from '../utils/deviceSnapshotFixture';
-import type { DeferredObjectivePlanHistoryEntry } from '../../packages/contracts/src/deferredObjectivePlanHistory';
+import { compactPlanHistoryRow } from '../utils/planHistoryFixtures';
 
 describe('app init plan service wiring', () => {
   it('fails fast when device manager wiring is missing', () => {
@@ -254,28 +254,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
 
   it('loads the history from the store and persists a finalized run back to it', () => {
     const ctx = createAppContextMock({ deferredObjectiveEnergyDelivery: createInertEnergyDelivery() });
-    const legacyEntry: DeferredObjectivePlanHistoryEntry = {
-      id: 'stored-1',
-      deviceId: 'dev',
-      deviceName: 'Water Heater',
-      objectiveKind: 'temperature',
-      targetTemperatureC: 65,
-      targetPercent: null,
-      deadlineAtMs: 3_600_000,
-      startedAtMs: 0,
-      finalizedAtMs: 3_600_000,
-      startProgressC: 50,
-      startProgressPercent: null,
-      finalProgressC: 65,
-      finalProgressPercent: null,
-      outcome: 'met',
-      metAtMs: 3_599_999,
-      usedDeadlineReserve: false,
-      observedIntervals: [{ fromMs: 0, toMs: 3_600_000 }],
-      discoveredFrom: 'observation',
-      originalPlan: null,
-      finalPlan: null,
-    };
+    const legacyEntry = compactPlanHistoryRow({ id: 'stored-1' });
     createPlanHistoryStore(ctx.getUserdataDatabase()).write(normalizeDeferredObjectivePlanHistory({ version: 5, entries: [legacyEntry] }));
 
     const recorder = createDeferredObjectivePlanHistoryRecorder(ctx);

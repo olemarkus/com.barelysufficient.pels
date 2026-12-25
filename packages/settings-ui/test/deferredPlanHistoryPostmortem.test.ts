@@ -23,11 +23,10 @@ import {
   groupPlanHistoryByIsoWeek,
 } from '../src/ui/deferredPlanHistoryReceipt.ts';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../contracts/src/deferredObjectivePlanHistory.ts';
-import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../../../test/utils/planHistoryFixtures.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DEADLINE_MS = Date.UTC(2026, 4, 16, 16, 0, 0); // Sat 16 May 16:00 UTC
@@ -43,21 +42,18 @@ const buildSnapshot = (
 });
 
 const buildEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  overrides: Partial<PlanHistoryFixture> = {},
+): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
   id: 'entry-1',
   deviceId: 'dev-1',
   deviceName: 'Connected 300',
   objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: DEADLINE_MS,
   startedAtMs: DEADLINE_MS - 6 * HOUR_MS,
   finalizedAtMs: DEADLINE_MS,
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
+  startProgressValue: 50,
+  finalProgressValue: 65,
   outcome: 'met',
   metAtMs: null,
   usedDeadlineReserve: false,
@@ -79,7 +75,7 @@ describe('formatPlanHistoryPostmortem', () => {
       const entry = buildEntry({
         outcome: 'met',
         metAtMs,
-        finalProgressC: 65,
+        finalProgressValue: 65,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-with-margin');
@@ -95,7 +91,7 @@ describe('formatPlanHistoryPostmortem', () => {
       const entry = buildEntry({
         outcome: 'met',
         metAtMs,
-        finalProgressC: 65,
+        finalProgressValue: 65,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-at-buzzer');
@@ -107,8 +103,8 @@ describe('formatPlanHistoryPostmortem', () => {
         outcome: 'met',
         metAtMs: DEADLINE_MS - 4 * HOUR_MS,
         // 12.7 °C overshoot — well above the 5 °C threshold.
-        finalProgressC: 77.7,
-        targetTemperatureC: 65,
+        finalProgressValue: 77.7,
+        targetValue: 65,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-with-overshoot');
@@ -125,12 +121,9 @@ describe('formatPlanHistoryPostmortem', () => {
       const entry = buildEntry({
         outcome: 'met',
         objectiveKind: 'ev_soc',
-        targetTemperatureC: null,
-        targetPercent: 80,
-        startProgressC: null,
-        startProgressPercent: 30,
-        finalProgressC: null,
-        finalProgressPercent: 95, // 15 % overshoot — above the 10 % threshold.
+        targetValue: 80,
+        startProgressValue: 30,
+        finalProgressValue: 95, // 15 % overshoot — above the 10 % threshold.
         metAtMs: DEADLINE_MS - 2 * HOUR_MS,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
@@ -141,7 +134,7 @@ describe('formatPlanHistoryPostmortem', () => {
       const entry = buildEntry({
         outcome: 'met',
         metAtMs: null,
-        finalProgressC: 65,
+        finalProgressValue: 65,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-with-margin');
@@ -157,8 +150,8 @@ describe('formatPlanHistoryPostmortem', () => {
         outcome: 'met',
         metReason: 'stalled',
         metAtMs: DEADLINE_MS - 3 * HOUR_MS,
-        finalProgressC: 61.8,
-        targetTemperatureC: 65,
+        finalProgressValue: 61.8,
+        targetValue: 65,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-by-stall');
@@ -177,7 +170,7 @@ describe('formatPlanHistoryPostmortem', () => {
         outcome: 'met',
         metReason: 'stalled',
         metAtMs: DEADLINE_MS - 2 * 60 * 1000,
-        finalProgressC: 61.8,
+        finalProgressValue: 61.8,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-by-stall');
@@ -190,7 +183,7 @@ describe('formatPlanHistoryPostmortem', () => {
         outcome: 'met',
         metReason: 'stalled',
         metAtMs: DEADLINE_MS - HOUR_MS,
-        finalProgressC: null,
+        finalProgressValue: null,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-by-stall');
@@ -207,8 +200,8 @@ describe('formatPlanHistoryPostmortem', () => {
         outcome: 'met',
         metReason: 'stalled_device_capped',
         metAtMs: DEADLINE_MS - 3 * HOUR_MS,
-        finalProgressC: 58,
-        targetTemperatureC: 65,
+        finalProgressValue: 58,
+        targetValue: 65,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-by-device-cap');
@@ -227,12 +220,9 @@ describe('formatPlanHistoryPostmortem', () => {
       // that historical result; new runs must still meet the requested target.
       const entry = buildEntry({
         objectiveKind: 'ev_soc',
-        targetTemperatureC: null,
-        targetPercent: 80,
-        startProgressC: null,
-        startProgressPercent: 53,
-        finalProgressC: null,
-        finalProgressPercent: 70,
+        targetValue: 80,
+        startProgressValue: 53,
+        finalProgressValue: 70,
         outcome: 'met',
         metReason: 'observed_limit',
         metAtMs: DEADLINE_MS - 2 * HOUR_MS,
@@ -253,7 +243,7 @@ describe('formatPlanHistoryPostmortem', () => {
         outcome: 'met',
         metReason: 'stalled_device_capped',
         metAtMs: DEADLINE_MS - HOUR_MS,
-        finalProgressC: null,
+        finalProgressValue: null,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('met-by-device-cap');
@@ -265,7 +255,7 @@ describe('formatPlanHistoryPostmortem', () => {
   describe('missed outcome', () => {
     it('resolves the budget postmortem from recorded delivery evidence without a plan snapshot', () => {
       const entry: ResolvedDeferredObjectivePlanHistoryEntry = {
-        ...buildEntry({ outcome: 'missed', finalProgressC: 38 }),
+        ...buildEntry({ outcome: 'missed', finalProgressValue: 38 }),
         deliveryExplanation: {
           kind: 'recorded', primary: { kind: 'blocked', cause: 'budget_limited' },
           contributors: [], intervals: [],
@@ -278,7 +268,7 @@ describe('formatPlanHistoryPostmortem', () => {
 
     it('retains factual timing for legacy budget-shaped snapshots without claiming a budget cause', () => {
       const entry = buildEntry({
-        outcome: 'missed', finalProgressC: 38,
+        outcome: 'missed', finalProgressValue: 38,
         finalPlan: buildSnapshot({ planStatus: 'cannot_meet', floorShortfallCause: 'budget' as const }),
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
@@ -290,7 +280,7 @@ describe('formatPlanHistoryPostmortem', () => {
     it('does not promote an earlier budget contribution above the final device blocker', () => {
       const entry: ResolvedDeferredObjectivePlanHistoryEntry = {
         ...buildEntry({
-          outcome: 'missed', finalProgressC: 38,
+          outcome: 'missed', finalProgressValue: 38,
           finalPlan: buildSnapshot({ planStatus: 'cannot_meet', floorShortfallCause: 'budget' as const }),
         }),
         deliveryExplanation: {
@@ -306,8 +296,8 @@ describe('formatPlanHistoryPostmortem', () => {
     it('resolves missed-by-shortfall when budget is fine but progress did not reach target', () => {
       const entry = buildEntry({
         outcome: 'missed',
-        finalProgressC: 38,
-        targetTemperatureC: 65,
+        finalProgressValue: 38,
+        targetValue: 65,
         finalPlan: buildSnapshot({
           planStatus: 'cannot_meet',
           // No recorded budget blocker → not the budget branch.
@@ -324,9 +314,9 @@ describe('formatPlanHistoryPostmortem', () => {
       const entry = buildEntry({
         outcome: 'missed',
         progressDirection: 'decreasing',
-        startProgressC: 30,
-        finalProgressC: 26,
-        targetTemperatureC: 22,
+        startProgressValue: 30,
+        finalProgressValue: 26,
+        targetValue: 22,
         finalPlan: buildSnapshot({ planStatus: 'cannot_meet' }),
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
@@ -337,8 +327,8 @@ describe('formatPlanHistoryPostmortem', () => {
     it('falls through to a plain shortfall sentence when the figures are missing', () => {
       const entry = buildEntry({
         outcome: 'missed',
-        finalProgressC: null,
-        targetTemperatureC: null,
+        finalProgressValue: null,
+        targetValue: null,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
       expect(result.variant).toBe('missed-by-shortfall');
@@ -366,12 +356,9 @@ describe('formatPlanHistoryPostmortem', () => {
       const entry = buildEntry({
         outcome: 'abandoned',
         objectiveKind: 'ev_soc',
-        targetTemperatureC: null,
-        targetPercent: 80,
-        startProgressC: null,
-        startProgressPercent: 30,
-        finalProgressC: null,
-        finalProgressPercent: 45,
+        targetValue: 80,
+        startProgressValue: 30,
+        finalProgressValue: 45,
         finalizedAtMs,
       });
       const result = formatPlanHistoryPostmortem(entry, 'UTC');
@@ -390,19 +377,6 @@ describe('formatPlanHistoryPostmortem', () => {
       expect(result.variant).toBe('abandoned-by-unplug');
       expect(result.sentence).toMatch(/stopped/);
       expect(result.sentence).toMatch(/device|cleared/);
-    });
-  });
-
-  describe('legacy unknown outcome', () => {
-    it('normalizes it to abandoned before consumers receive it', () => {
-      const entry = buildEntry({
-        outcome: 'unknown',
-        discoveredFrom: 'backfill',
-        finalProgressC: null,
-      });
-      const result = formatPlanHistoryPostmortem(entry, 'UTC');
-      expect(entry.outcome).toBe('abandoned');
-      expect(result.variant).toBe('abandoned-by-unplug');
     });
   });
 });
@@ -500,9 +474,9 @@ describe('formatPlanHistoryOvershootLine', () => {
     const entry = buildEntry({
       outcome: 'met',
       objectiveKind: 'temperature',
-      startProgressC: 29.3,
-      finalProgressC: 77.7,
-      targetTemperatureC: 65,
+      startProgressValue: 29.3,
+      finalProgressValue: 77.7,
+      targetValue: 65,
     });
     expect(formatPlanHistoryOvershootLine(entry)).toBe('Overshoot 12.7 °C');
   });
@@ -511,9 +485,9 @@ describe('formatPlanHistoryOvershootLine', () => {
     const entry = buildEntry({
       outcome: 'met',
       progressDirection: 'decreasing',
-      startProgressC: 30,
-      finalProgressC: 10,
-      targetTemperatureC: 22,
+      startProgressValue: 30,
+      finalProgressValue: 10,
+      targetValue: 22,
     });
     expect(formatPlanHistoryOvershootLine(entry)).toBe('Overshoot 12.0 °C');
     expect(formatPlanHistoryPostmortem({
@@ -526,13 +500,13 @@ describe('formatPlanHistoryOvershootLine', () => {
     // Threshold is strict (`> 5`), so exactly 5 °C overshoot stays muted.
     expect(formatPlanHistoryOvershootLine(buildEntry({
       outcome: 'met',
-      finalProgressC: 70,
-      targetTemperatureC: 65,
+      finalProgressValue: 70,
+      targetValue: 65,
     }))).toBeNull();
     expect(formatPlanHistoryOvershootLine(buildEntry({
       outcome: 'met',
-      finalProgressC: 64,
-      targetTemperatureC: 65,
+      finalProgressValue: 64,
+      targetValue: 65,
     }))).toBeNull();
   });
 
@@ -540,12 +514,9 @@ describe('formatPlanHistoryOvershootLine', () => {
     const entry = buildEntry({
       outcome: 'met',
       objectiveKind: 'ev_soc',
-      targetTemperatureC: null,
-      targetPercent: 80,
-      startProgressC: null,
-      startProgressPercent: 20,
-      finalProgressC: null,
-      finalProgressPercent: 95,
+      targetValue: 80,
+      startProgressValue: 20,
+      finalProgressValue: 95,
     });
     expect(formatPlanHistoryOvershootLine(entry)).toBe('Overshoot 15 %');
   });
@@ -553,8 +524,8 @@ describe('formatPlanHistoryOvershootLine', () => {
   it('returns null for non-met outcomes even when readings exceed target', () => {
     const overshootButMissed = buildEntry({
       outcome: 'missed',
-      finalProgressC: 80,
-      targetTemperatureC: 65,
+      finalProgressValue: 80,
+      targetValue: 65,
     });
     expect(formatPlanHistoryOvershootLine(overshootButMissed)).toBeNull();
   });
@@ -562,13 +533,13 @@ describe('formatPlanHistoryOvershootLine', () => {
   it('returns null when final or target readings are missing', () => {
     expect(formatPlanHistoryOvershootLine(buildEntry({
       outcome: 'met',
-      finalProgressC: null,
-      targetTemperatureC: 65,
+      finalProgressValue: null,
+      targetValue: 65,
     }))).toBeNull();
     expect(formatPlanHistoryOvershootLine(buildEntry({
       outcome: 'met',
-      finalProgressC: 80,
-      targetTemperatureC: null,
+      finalProgressValue: 80,
+      targetValue: null,
     }))).toBeNull();
   });
 });
@@ -654,9 +625,9 @@ describe('formatPlanHistoryProgressLine', () => {
   it('keeps the start → final · target arrow on Succeeded runs', () => {
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'met',
-      startProgressC: 50,
-      finalProgressC: 65,
-      targetTemperatureC: 65,
+      startProgressValue: 50,
+      finalProgressValue: 65,
+      targetValue: 65,
     }))).toBe('50.0 °C → 65.0 °C  ·  target 65.0 °C');
   });
 
@@ -667,9 +638,9 @@ describe('formatPlanHistoryProgressLine', () => {
     // so the honest summary lifts the end to the target.
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'met',
-      startProgressC: 64,
-      finalProgressC: 39.2,
-      targetTemperatureC: 65,
+      startProgressValue: 64,
+      finalProgressValue: 39.2,
+      targetValue: 65,
     }))).toBe('64.0 °C → 65.0 °C  ·  target 65.0 °C');
   });
 
@@ -677,9 +648,9 @@ describe('formatPlanHistoryProgressLine', () => {
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'met',
       progressDirection: 'decreasing',
-      startProgressC: 30,
-      finalProgressC: 25,
-      targetTemperatureC: 22,
+      startProgressValue: 30,
+      finalProgressValue: 25,
+      targetValue: 22,
     }))).toBe('30.0 °C → 22.0 °C  ·  target 22.0 °C');
   });
 
@@ -691,9 +662,9 @@ describe('formatPlanHistoryProgressLine', () => {
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'met',
       metReason: 'stalled',
-      startProgressC: 50,
-      finalProgressC: 61.8,
-      targetTemperatureC: 65,
+      startProgressValue: 50,
+      finalProgressValue: 61.8,
+      targetValue: 65,
     }))).toBe('50.0 °C → 61.8 °C  ·  target 65.0 °C');
   });
 
@@ -701,9 +672,9 @@ describe('formatPlanHistoryProgressLine', () => {
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'met',
       metReason: 'stalled_device_capped',
-      startProgressC: 50,
-      finalProgressC: 58,
-      targetTemperatureC: 65,
+      startProgressValue: 50,
+      finalProgressValue: 58,
+      targetValue: 65,
     }))).toBe('50.0 °C → 58.0 °C  ·  target 65.0 °C');
   });
 
@@ -712,9 +683,9 @@ describe('formatPlanHistoryProgressLine', () => {
     // separately), so the displayed end stays at the real reading.
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'met',
-      startProgressC: 29.3,
-      finalProgressC: 77.7,
-      targetTemperatureC: 65,
+      startProgressValue: 29.3,
+      finalProgressValue: 77.7,
+      targetValue: 65,
     }))).toBe('29.3 °C → 77.7 °C  ·  target 65.0 °C');
   });
 
@@ -722,21 +693,18 @@ describe('formatPlanHistoryProgressLine', () => {
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'met',
       objectiveKind: 'ev_soc',
-      targetTemperatureC: null,
-      targetPercent: 80,
-      startProgressC: null,
-      startProgressPercent: 60,
-      finalProgressC: null,
-      finalProgressPercent: 72,
+      targetValue: 80,
+      startProgressValue: 60,
+      finalProgressValue: 72,
     }))).toBe('60 % → 80 %  ·  target 80 %');
   });
 
   it('keeps the arrow on Missed runs (final reading is meaningful)', () => {
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'missed',
-      startProgressC: 50,
-      finalProgressC: 58,
-      targetTemperatureC: 65,
+      startProgressValue: 50,
+      finalProgressValue: 58,
+      targetValue: 65,
     }))).toBe('50.0 °C → 58.0 °C  ·  target 65.0 °C');
   });
 
@@ -747,9 +715,9 @@ describe('formatPlanHistoryProgressLine', () => {
     // from ambient drift, not the planner.
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'abandoned',
-      startProgressC: 57.6,
-      finalProgressC: 26.0,
-      targetTemperatureC: 40,
+      startProgressValue: 57.6,
+      finalProgressValue: 26.0,
+      targetValue: 40,
     }))).toBe('57.6 °C  ·  target 40.0 °C');
   });
 
@@ -781,9 +749,9 @@ describe('formatPlanHistoryProgressLine', () => {
     // happened on the previous configuration.
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'replaced',
-      startProgressC: 50,
-      finalProgressC: 38,
-      targetTemperatureC: 65,
+      startProgressValue: 50,
+      finalProgressValue: 38,
+      targetValue: 65,
     }))).toBe('50.0 °C  ·  target 65.0 °C');
   });
 
@@ -791,27 +759,24 @@ describe('formatPlanHistoryProgressLine', () => {
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'abandoned',
       objectiveKind: 'ev_soc',
-      targetTemperatureC: null,
-      targetPercent: 80,
-      startProgressC: null,
-      startProgressPercent: 35,
-      finalProgressC: null,
-      finalProgressPercent: 42,
+      targetValue: 80,
+      startProgressValue: 35,
+      finalProgressValue: 42,
     }))).toBe('35 %  ·  target 80 %');
   });
 
   it('returns null when start or target is missing (every outcome)', () => {
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'abandoned',
-      startProgressC: null,
-      finalProgressC: 26,
-      targetTemperatureC: 40,
+      startProgressValue: null,
+      finalProgressValue: 26,
+      targetValue: 40,
     }))).toBeNull();
     expect(formatPlanHistoryProgressLine(buildEntry({
       outcome: 'met',
-      startProgressC: 50,
-      finalProgressC: 65,
-      targetTemperatureC: null,
+      startProgressValue: 50,
+      finalProgressValue: 65,
+      targetValue: null,
     }))).toBeNull();
   });
 });
@@ -950,23 +915,20 @@ describe('list-row cost ↔ week-divider roll-up agreement (recorded display on 
 
   const buildCostEntry = (
     totalCost: number,
-    costDisplay?: DeferredObjectivePlanHistoryEntry['costDisplay'],
-  ): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+    costDisplay?: PlanHistoryFixture['costDisplay'],
+  ): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
     id: `entry-${totalCost}`,
     originalPlan: null,
     finalPlan: null,
     deviceId: 'dev_cost',
     deviceName: 'Connected 300',
     objectiveKind: 'temperature',
-    targetTemperatureC: 65,
-    targetPercent: null,
+    targetValue: 65,
     deadlineAtMs: DEADLINE_MS,
     startedAtMs: DEADLINE_MS - 6 * 3_600_000,
     finalizedAtMs: DEADLINE_MS,
-    startProgressC: 50,
-    startProgressPercent: null,
-    finalProgressC: 65,
-    finalProgressPercent: null,
+    startProgressValue: 50,
+    finalProgressValue: 65,
     outcome: 'met',
     metAtMs: DEADLINE_MS,
     usedDeadlineReserve: false,

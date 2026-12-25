@@ -1,4 +1,4 @@
-import { toResolvedLegacyPlanHistoryEntry } from '../../../../test/utils/planHistoryFixtures.ts';
+import { resolvedPlanHistoryEntry } from '../../../../test/utils/planHistoryFixtures.ts';
 import { expect, HOMEY_HOST_CSS, test, type Page } from './fixtures/test';
 
 // Regression gate for the Homey host-stylesheet button bleed.
@@ -28,20 +28,17 @@ const HOUR = 3_600_000, DAY = 24 * HOUR;
 type Outcome = 'met' | 'missed' | 'abandoned';
 const makeEntry = (p: { id: string; deviceId: string; deviceName: string; outcome: Outcome; finalizedAtMs: number; startC: number; finalC: number; targetC: number }) => {
   const startedAtMs = p.finalizedAtMs - 8 * HOUR, deadlineAtMs = p.finalizedAtMs - HOUR;
-  return toResolvedLegacyPlanHistoryEntry({
+  return resolvedPlanHistoryEntry({
     id: p.id,
     deviceId: p.deviceId,
     deviceName: p.deviceName,
     objectiveKind: 'temperature',
-    targetTemperatureC: p.targetC,
-    targetPercent: null,
+    targetValue: p.targetC,
     deadlineAtMs,
     startedAtMs,
     finalizedAtMs: p.finalizedAtMs,
-    startProgressC: p.startC,
-    startProgressPercent: null,
-    finalProgressC: p.finalC,
-    finalProgressPercent: null,
+    startProgressValue: p.startC,
+    finalProgressValue: p.finalC,
     outcome: p.outcome,
     metAtMs: p.outcome === 'met' ? deadlineAtMs - HOUR : null,
     usedDeadlineReserve: false,

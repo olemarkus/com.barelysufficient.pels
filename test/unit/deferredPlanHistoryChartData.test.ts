@@ -11,11 +11,10 @@ import {
   type DeferredPlanHistoryTrajectoryChartData,
 } from '../../packages/shared-domain/src/deferredPlanHistory';
 import type {
-  DeferredObjectivePlanHistoryEntry,
   DeferredObjectivePlanHistoryRevisionSnapshot,
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../packages/contracts/src/deferredObjectivePlanHistory';
-import { toResolvedLegacyPlanHistoryEntry } from '../utils/planHistoryFixtures';
+import { resolvedPlanHistoryEntry, type PlanHistoryFixture } from '../utils/planHistoryFixtures';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DEADLINE_MS = Date.UTC(2026, 4, 16, 16, 0, 0); // Sat 16 May 16:00 UTC
@@ -41,21 +40,18 @@ const buildSnapshot = (
 });
 
 const buildEntry = (
-  overrides: Partial<DeferredObjectivePlanHistoryEntry> = {},
-): ResolvedDeferredObjectivePlanHistoryEntry => toResolvedLegacyPlanHistoryEntry({
+  overrides: Partial<PlanHistoryFixture> = {},
+): ResolvedDeferredObjectivePlanHistoryEntry => resolvedPlanHistoryEntry({
   id: 'entry-1',
   deviceId: 'dev-1',
   deviceName: 'Connected 300',
   objectiveKind: 'temperature',
-  targetTemperatureC: 65,
-  targetPercent: null,
+  targetValue: 65,
   deadlineAtMs: DEADLINE_MS,
   startedAtMs: START_MS,
   finalizedAtMs: DEADLINE_MS,
-  startProgressC: 50,
-  startProgressPercent: null,
-  finalProgressC: 65,
-  finalProgressPercent: null,
+  startProgressValue: 50,
+  finalProgressValue: 65,
   outcome: 'met',
   metAtMs: DEADLINE_MS - HOUR_MS,
   usedDeadlineReserve: false,
@@ -96,8 +92,8 @@ describe('resolveHistoryDetailChartData', () => {
       const entry = buildEntry({
         originalPlan: buildSnapshot(),
         finalPlan: null,
-        startProgressC: null,
-        finalProgressC: null,
+        startProgressValue: null,
+        finalProgressValue: null,
         progressSamples: undefined,
       });
       expect(resolveHistoryDetailChartData(entry)).toEqual({ mode: 'not_enough_data' });
@@ -119,8 +115,8 @@ describe('resolveHistoryDetailChartData', () => {
         originalPlan: buildSnapshot({ kwhPerUnitMean: undefined }),
         finalPlan: null,
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: 53, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: START_MS + HOUR_MS, value: 53 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -136,7 +132,7 @@ describe('resolveHistoryDetailChartData', () => {
         originalPlan: buildSnapshot({ kwhPerUnitMean: undefined }),
         finalPlan: null,
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
+          { atMs: START_MS, value: 50 },
         ],
       });
       expect(resolveHistoryDetailChartData(entry)).toEqual({ mode: 'not_enough_data' });
@@ -230,11 +226,11 @@ describe('resolveHistoryDetailChartData', () => {
   });
 
   describe('planned staircase integration', () => {
-    it('integrates hours × kwhPerUnitMean from startProgressC for temperature objectives', () => {
+    it('integrates hours × kwhPerUnitMean from startProgressValue for temperature objectives', () => {
       // Two 1-kWh hours at 0.5 kWh/°C → +2 °C total. Anchor[0]=start, then
       // each end-of-hour point reflects the cumulative rise.
       const entry = buildEntry({
-        startProgressC: 50,
+        startProgressValue: 50,
         originalPlan: buildSnapshot({
           hours: [
             { startsAtMs: START_MS, endsAtMs: (START_MS) + 3_600_000, plannedKWh: 1 },
@@ -252,17 +248,14 @@ describe('resolveHistoryDetailChartData', () => {
       ]);
     });
 
-    it('integrates from startProgressPercent for EV SoC objectives', () => {
+    it('integrates from startProgressValue for EV SoC objectives', () => {
       // EV SoC: kwhPerUnitMean = 0.5 kWh/% → 2 kWh raises by 4 percentage
       // points (2 / 0.5).
       const entry = buildEntry({
         objectiveKind: 'ev_soc',
-        targetTemperatureC: null,
-        targetPercent: 80,
-        startProgressC: null,
-        startProgressPercent: 30,
-        finalProgressC: null,
-        finalProgressPercent: 80,
+        targetValue: 80,
+        startProgressValue: 30,
+        finalProgressValue: 80,
         originalPlan: buildSnapshot({
           hours: [
             { startsAtMs: START_MS, endsAtMs: (START_MS) + 3_600_000, plannedKWh: 2 },
@@ -302,12 +295,9 @@ describe('resolveHistoryDetailChartData', () => {
       // a smooth climb from 03:00 to 07:00.
       const entry = buildEntry({
         objectiveKind: 'ev_soc',
-        targetTemperatureC: null,
-        targetPercent: 80,
-        startProgressC: null,
-        startProgressPercent: 30,
-        finalProgressC: null,
-        finalProgressPercent: 80,
+        targetValue: 80,
+        startProgressValue: 30,
+        finalProgressValue: 80,
         startedAtMs: START_MS,
         deadlineAtMs: START_MS + 8 * HOUR_MS,
         originalPlan: buildSnapshot({
@@ -334,13 +324,13 @@ describe('resolveHistoryDetailChartData', () => {
 
     it('returns an empty staircase when startProgress is null', () => {
       const entry = buildEntry({
-        startProgressC: null,
+        startProgressValue: null,
         originalPlan: buildSnapshot(),
         progressSamples: [
           // Force trajectory mode via observed samples so the test verifies
           // the staircase-empty branch specifically.
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: 53, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: START_MS + HOUR_MS, value: 53 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -362,13 +352,13 @@ describe('resolveHistoryDetailChartData', () => {
       });
       const entry = buildEntry({
         progressDirection: 'decreasing',
-        targetTemperatureC: 40,
-        startProgressC: 65,
+        targetValue: 40,
+        startProgressValue: 65,
         originalPlan: snapshot,
         finalPlan: snapshot,
         progressSamples: [
-          { atMs: START_MS, valueC: 65, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: 55, valuePercent: null },
+          { atMs: START_MS, value: 65 },
+          { atMs: START_MS + HOUR_MS, value: 55 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -384,8 +374,8 @@ describe('resolveHistoryDetailChartData', () => {
         originalPlan: snapshot,
         finalPlan: snapshot,
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: 53, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: START_MS + HOUR_MS, value: 53 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -458,13 +448,13 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        startProgressC: 50,
+        startProgressValue: 50,
         originalPlan: original,
         finalPlan: final,
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: 56, valuePercent: null },
-          { atMs: revisedAtMs, valueC: 60, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: START_MS + HOUR_MS, value: 56 },
+          { atMs: revisedAtMs, value: 60 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -492,11 +482,11 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        startProgressC: 50,
+        startProgressValue: 50,
         originalPlan: buildSnapshot({ revisedAtMs: START_MS }),
         finalPlan: final,
         progressSamples: [
-          { atMs: revisedAtMs + HOUR_MS, valueC: 62, valuePercent: null },
+          { atMs: revisedAtMs + HOUR_MS, value: 62 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -517,12 +507,12 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        startProgressC: 50,
+        startProgressValue: 50,
         originalPlan: buildSnapshot({ revisedAtMs: START_MS }),
         finalPlan: final,
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: 58, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: START_MS + HOUR_MS, value: 58 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -546,12 +536,12 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        startProgressC: 50,
+        startProgressValue: 50,
         originalPlan: null,
         finalPlan: final,
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: firstBookedMs, valueC: 60, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: firstBookedMs, value: 60 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -577,9 +567,9 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        targetTemperatureC: 40,
-        startProgressC: 65,
-        finalProgressC: 40,
+        targetValue: 40,
+        startProgressValue: 65,
+        finalProgressValue: 40,
         outcome: 'met',
         metAtMs: DEADLINE_MS - HOUR_MS,
         // The recorder promotes the richest schedule (the booked reheat) into
@@ -589,11 +579,11 @@ describe('resolveHistoryDetailChartData', () => {
         originalPlan: final,
         finalPlan: final,
         progressSamples: [
-          { atMs: START_MS, valueC: 65, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: 40, valuePercent: null },
-          { atMs: reheatStart, valueC: 20, valuePercent: null },
-          { atMs: reheatStart + HOUR_MS, valueC: 32, valuePercent: null },
-          { atMs: DEADLINE_MS - HOUR_MS, valueC: 40, valuePercent: null },
+          { atMs: START_MS, value: 65 },
+          { atMs: START_MS + HOUR_MS, value: 40 },
+          { atMs: reheatStart, value: 20 },
+          { atMs: reheatStart + HOUR_MS, value: 32 },
+          { atMs: DEADLINE_MS - HOUR_MS, value: 40 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -625,18 +615,18 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        targetTemperatureC: 40,
-        startProgressC: 65,
-        finalProgressC: 24,
+        targetValue: 40,
+        startProgressValue: 65,
+        finalProgressValue: 24,
         outcome: 'missed',
         metAtMs: null,
         // Richest schedule promoted into originalPlan (see succeeded case).
         originalPlan: final,
         finalPlan: final,
         progressSamples: [
-          { atMs: START_MS, valueC: 65, valuePercent: null },
-          { atMs: reheatStart, valueC: 20, valuePercent: null },
-          { atMs: DEADLINE_MS - HOUR_MS, valueC: 24, valuePercent: null },
+          { atMs: START_MS, value: 65 },
+          { atMs: reheatStart, value: 20 },
+          { atMs: DEADLINE_MS - HOUR_MS, value: 24 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -664,12 +654,12 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        startProgressC: 50,
+        startProgressValue: 50,
         originalPlan: buildSnapshot({ revisedAtMs: START_MS }),
         finalPlan: final,
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: revisedAtMs, valueC: 60, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: revisedAtMs, value: 60 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -697,12 +687,12 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        startProgressC: 50,
+        startProgressValue: 50,
         originalPlan: buildSnapshot({ revisedAtMs: START_MS }),
         finalPlan: final,
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: revisedAtMs, valueC: 60, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: revisedAtMs, value: 60 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -728,12 +718,12 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        startProgressC: 50,
+        startProgressValue: 50,
         originalPlan: buildSnapshot({ revisedAtMs: START_MS }),
         finalPlan: final,
         progressSamples: [
-          { atMs: START_MS + HOUR_MS, valueC: 54, valuePercent: null },      // before
-          { atMs: START_MS + 3 * HOUR_MS, valueC: 64, valuePercent: null },  // after
+          { atMs: START_MS + HOUR_MS, value: 54 },      // before
+          { atMs: START_MS + 3 * HOUR_MS, value: 64 },  // after
         ],
       });
       const data = resolveTrajectory(entry);
@@ -758,12 +748,12 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({
-        startProgressC: 50,
+        startProgressValue: 50,
         originalPlan: buildSnapshot({ revisedAtMs: START_MS }),
         finalPlan: final,
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: revisedAtMs, valueC: 60, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: revisedAtMs, value: 60 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -776,13 +766,13 @@ describe('resolveHistoryDetailChartData', () => {
   });
 
   describe('observed samples', () => {
-    it('maps temperature samples to valueC in unit space', () => {
+    it('maps temperature samples to their value in unit space', () => {
       const entry = buildEntry({
         objectiveKind: 'temperature',
         originalPlan: buildSnapshot(),
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: 55, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: START_MS + HOUR_MS, value: 55 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -799,9 +789,9 @@ describe('resolveHistoryDetailChartData', () => {
         objectiveKind: 'temperature',
         originalPlan: buildSnapshot(),
         progressSamples: [
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: null, valuePercent: null },
-          { atMs: START_MS + 2 * HOUR_MS, valueC: 53, valuePercent: null },
+          { atMs: START_MS, value: 50 },
+          { atMs: START_MS + HOUR_MS, value: null },
+          { atMs: START_MS + 2 * HOUR_MS, value: 53 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -817,8 +807,8 @@ describe('resolveHistoryDetailChartData', () => {
       const entry = buildEntry({
         originalPlan: buildSnapshot(),
         progressSamples: [],
-        startProgressC: 50,
-        finalProgressC: 58,
+        startProgressValue: 50,
+        finalProgressValue: 58,
       });
       const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
@@ -835,8 +825,8 @@ describe('resolveHistoryDetailChartData', () => {
       const entry = buildEntry({
         originalPlan: buildSnapshot(),
         progressSamples: [],
-        startProgressC: 50,
-        finalProgressC: 58,
+        startProgressValue: 50,
+        finalProgressValue: 58,
         finalizedAtMs: START_MS + 2 * HOUR_MS,
       });
       const data = resolveTrajectory(entry);
@@ -850,8 +840,8 @@ describe('resolveHistoryDetailChartData', () => {
       const entry = buildEntry({
         originalPlan: buildSnapshot(),
         progressSamples: [],
-        startProgressC: 50,
-        finalProgressC: null,
+        startProgressValue: 50,
+        finalProgressValue: null,
       });
       const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
@@ -863,9 +853,9 @@ describe('resolveHistoryDetailChartData', () => {
       const entry = buildEntry({
         originalPlan: buildSnapshot(),
         progressSamples: [
-          { atMs: START_MS + 2 * HOUR_MS, valueC: 55, valuePercent: null },
-          { atMs: START_MS, valueC: 50, valuePercent: null },
-          { atMs: START_MS + HOUR_MS, valueC: 53, valuePercent: null },
+          { atMs: START_MS + 2 * HOUR_MS, value: 55 },
+          { atMs: START_MS, value: 50 },
+          { atMs: START_MS + HOUR_MS, value: 53 },
         ],
       });
       const data = resolveTrajectory(entry);
@@ -882,17 +872,14 @@ describe('resolveHistoryDetailChartData', () => {
     it('surfaces the kind-specific target value', () => {
       const tempEntry = buildEntry({
         objectiveKind: 'temperature',
-        targetTemperatureC: 65,
-        targetPercent: null,
+        targetValue: 65,
         originalPlan: buildSnapshot(),
       });
       expect(resolveTrajectory(tempEntry).target).toBe(65);
       const evEntry = buildEntry({
         objectiveKind: 'ev_soc',
-        targetTemperatureC: null,
-        targetPercent: 80,
-        startProgressC: null,
-        startProgressPercent: 30,
+        targetValue: 80,
+        startProgressValue: 30,
         originalPlan: buildSnapshot(),
       });
       expect(resolveTrajectory(evEntry).target).toBe(80);
@@ -918,8 +905,8 @@ describe('resolveHistoryDetailChartData', () => {
         outcome: 'met',
         metReason: undefined,
         metAtMs: DEADLINE_MS - HOUR_MS,
-        finalProgressC: 65,
-        targetTemperatureC: 65,
+        finalProgressValue: 65,
+        targetValue: 65,
         originalPlan: buildSnapshot(),
       });
       const data = resolveTrajectory(entry);
@@ -934,8 +921,8 @@ describe('resolveHistoryDetailChartData', () => {
         outcome: 'met',
         metReason: 'stalled',
         metAtMs: DEADLINE_MS - 3 * HOUR_MS,
-        finalProgressC: 61.8,
-        targetTemperatureC: 65,
+        finalProgressValue: 61.8,
+        targetValue: 65,
         originalPlan: buildSnapshot(),
       });
       const data = resolveTrajectory(entry);
@@ -953,8 +940,8 @@ describe('resolveHistoryDetailChartData', () => {
         outcome: 'met',
         metReason: 'stalled_device_capped',
         metAtMs: DEADLINE_MS - 3 * HOUR_MS,
-        finalProgressC: 58,
-        targetTemperatureC: 65,
+        finalProgressValue: 58,
+        targetValue: 65,
         originalPlan: buildSnapshot(),
       });
       const data = resolveTrajectory(entry);
