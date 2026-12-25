@@ -1,5 +1,5 @@
 import { DailyBudgetService } from '../../lib/dailyBudget/dailyBudgetService';
-import { createDailyBudgetSettingsStore } from '../../setup/dailyBudgetSettingsAdapter';
+import { createDailyBudgetSettingsStore } from '../../lib/dailyBudget/dailyBudgetSettingsStore';
 import { createDailyBudgetStateStore } from '../../lib/dailyBudget/dailyBudgetStateStore';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type Homey from 'homey';
@@ -58,7 +58,7 @@ function buildService(
     getPriceOptimizationEnabled: () => false,
     getCapacitySettings: () => capacityOnlyPowerLimits(15, 1),
     combinedPricesReader: { readStore: () => null },
-    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey),
+    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey.settings),
     dailyBudgetStateStore: createDailyBudgetStateStore(database),
   });
 }
@@ -74,7 +74,7 @@ const todayPlanned = (service: DailyBudgetService): number[] => {
 describe('daily budget plan across a mid-hour restart', () => {
   it('preserves the current-hour allocation when the service reloads persisted state', () => {
     const { homey, database } = buildSharedHomey();
-    createDailyBudgetSettingsStore(homey).write({
+    createDailyBudgetSettingsStore(homey.settings).write({
       enabled: true,
       dailyBudgetKWh: 44.1,
       priceShapingEnabled: true,

@@ -1,5 +1,5 @@
 import { DailyBudgetService } from '../../lib/dailyBudget/dailyBudgetService';
-import { createDailyBudgetSettingsStore } from '../dailyBudgetSettingsAdapter';
+import { createDailyBudgetSettingsStore } from '../../lib/dailyBudget/dailyBudgetSettingsStore';
 import { createDailyBudgetStateStore } from '../../lib/dailyBudget/dailyBudgetStateStore';
 import type { AppContext } from '../../lib/app/appContext';
 import { requirePriceCoordinator } from './contextGuards';
@@ -21,7 +21,7 @@ export function createDailyBudgetService(ctx: AppContext): DailyBudgetService {
     getPriceOptimizationEnabled: () => priceCoordinator.getPriceOptimizationEnabled(),
     getCapacitySettings: (nowMs) => readScheduledPowerLimits(ctx, nowMs),
     combinedPricesReader: priceCoordinator.combinedPricesReader,
-    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(ctx.homey),
+    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(ctx.homey.settings),
     dailyBudgetStateStore: createDailyBudgetStateStore(ctx.getUserdataDatabase()),
     structuredLog: ctx.getStructuredLogger('daily_budget'),
   });
