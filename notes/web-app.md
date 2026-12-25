@@ -166,7 +166,9 @@ The web app lives at `https://pels.barelysufficient.org/app/`, next to the docs.
   make it installable from Chrome over HTTPS. The icons match the
   PELS app icon in Homey: `assets/icon.svg` in white on the brand green
   (`#22c55e`, the app's `brandColor`); the maskable one keeps the glyph inside
-  the 60 % safe zone.
+  the 60 % safe zone. `badge-96.png` is the glyph alone on a transparent
+  ground: a notification's status bar icon on Android, which is drawn from
+  the shape only.
   `apple-touch-icon.png` (180 px) is the maskable icon scaled down, full
   bleed, since iOS rounds the corners itself; the launcher and every build
   name it, so Add to Home Screen on an iPhone or iPad shows the PELS icon.
