@@ -55,8 +55,11 @@ export const DEVICE_UNAVAILABLE_REASON = 'device unavailable';
 export const BINARY_COMMAND_RETRY_REASON = 'device did not respond';
 /** The device answered a start with a refusal. PELS tries again later, as after no answer. */
 export const BINARY_COMMAND_REFUSED_REASON = 'device refused the command';
-/** The device took a start and went off again with no PELS command. PELS tries again sooner. */
-export const BINARY_COMMAND_REVERTED_REASON = 'device switched itself off';
+/**
+ * The device took a start and went off again with no PELS command, whether it
+ * rejected the start or something switched it off later. PELS tries again sooner.
+ */
+export const BINARY_COMMAND_REVERTED_REASON = 'device went off again';
 
 type CommandabilityDetailInput = {
   commandabilityReason?: EvBlockReasonCode | 'device_unavailable' | 'binary_command_retry'

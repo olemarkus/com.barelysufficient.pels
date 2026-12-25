@@ -244,7 +244,7 @@ that did not come from PELS.
 A device that switches itself off within 30 seconds of PELS turning it on did
 not take the start, so this setting does not hold it off. PELS tries it again
 after 5 minutes, then 10, then every 15 minutes, and its card says
-`device switched itself off` and `PELS tries again within 15 minutes.`
+`device went off again` and `PELS tries again within 15 minutes.`
 
 With this setting on, one off that PELS made also counts: a device PELS was
 keeping off for **Run on solar surplus**. If you turn **Run on solar surplus** off

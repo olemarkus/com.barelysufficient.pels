@@ -85,7 +85,7 @@ const watchTurnOns = (
 /** Every PELS turn-on is undone by the device {@link REVERT_AFTER_MS} later. */
 const revertEveryTurnOn = (device: MockDevice) => watchTurnOns(device, () => REVERT_AFTER_MS);
 
-const RETRY_LINE = 'Off for now (device switched itself off). PELS tries again within 15 minutes.';
+const RETRY_LINE = 'Off for now (device went off again). PELS tries again within 15 minutes.';
 
 /** Run until PELS sends its first turn-on. */
 const untilFirstTurnOn = async (turnOnTimes: () => number[]): Promise<void> => {
