@@ -7,7 +7,7 @@ import { HOMEY_ID_PATTERN } from './homeyAddress.ts';
 
 // The worker's global scope, as far as this file uses it. The settings UI
 // compiles against the DOM library, which does not describe a worker.
-type WindowClient = { url: string; focus: () => Promise<unknown> };
+type WindowClient = { url: string; focused: boolean; focus: () => Promise<WindowClient> };
 type ExtendableEvent = Event & { waitUntil: (promise: Promise<unknown>) => void };
 type PushEvent = ExtendableEvent & { data: { json: () => unknown } | null };
 type NotificationEvent = ExtendableEvent & { notification: Notification };
@@ -65,15 +65,24 @@ const openTarget = (homeyId: string | null): string => (
   homeyId ? `${LAUNCHER}?open=${encodeURIComponent(homeyId)}` : LAUNCHER
 );
 
-// An open web app window is brought forward as it is; otherwise the web app
-// opens on the Homey that sent the message. Pages are never controlled by this
-// worker (it has no fetch handler), so the search includes uncontrolled ones.
+// Does this window show that Homey? A build's address names its Homey in the
+// fragment (`v<version>/#homey=<id>`).
+const showsHomey = (url: string, homeyId: string): boolean => {
+  if (!url.startsWith(LAUNCHER)) return false;
+  return new URLSearchParams(new URL(url).hash.slice(1)).get('homey') === homeyId;
+};
+
+// A window already showing the Homey that sent the message is brought
+// forward. Anything else opens the web app on that Homey: a browser can bring
+// itself forward without switching to the window asked for, and a window on
+// another Homey is not where the message leads. The search includes windows
+// this worker does not control.
 const focusOrOpen = async (homeyId: string | null): Promise<void> => {
-  const windows = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const open = windows.find((client) => client.url.startsWith(LAUNCHER));
+  const windows = homeyId ? await worker.clients.matchAll({ type: 'window', includeUncontrolled: true }) : [];
+  const open = windows.find((client) => homeyId !== null && showsHomey(client.url, homeyId));
   if (open) {
-    await open.focus();
-    return;
+    const focused = await open.focus().catch(() => null);
+    if (focused?.focused) return;
   }
   await worker.clients.openWindow(openTarget(homeyId));
 };

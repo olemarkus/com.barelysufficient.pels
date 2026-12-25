@@ -195,7 +195,10 @@ sent by the PELS app on each Homey, with no server in between.
   imminent. PELS has no managed devices left to limit.` The title is the short
   half because a collapsed phone notification cuts it early. English, like the
   timeline notices. Tag and Topic per home, TTL one hour, `Urgency: high`.
-  Tapping it focuses an open web app window, or opens `/app/?open=<homeyId>`.
+  Tapping it brings forward a window already showing that Homey, and
+  otherwise opens `/app/?open=<homeyId>`: a browser may come forward without
+  switching to the window asked for, and a window on another Homey is not
+  where the message leads.
 - **Keys.** A browser holds one subscription per installed web app, tied to
   one sender (VAPID) key, while the web app talks to several Homeys. So the
   browser makes the P-256 key pair (WebCrypto) and hands it, with the
