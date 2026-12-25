@@ -19,6 +19,16 @@ function resolveSettings(raw: unknown): Pick<HomeyDeviceLike, 'settings' | 'sett
   return isUnknownRecord(raw) ? { settings: raw } : { settings: {}, settingsUnavailable: true };
 }
 
+/** The field that made a device payload unusable; `record` when the payload is not an object. */
+export type RejectedHomeyDeviceField =
+  | 'record' | 'id' | 'name' | 'class' | 'driverId' | 'ownerUri' | 'available' | 'capabilities' | 'capabilitiesObj';
+
+export type HomeyDevicePayloadRead =
+  | { readonly kind: 'device'; readonly device: HomeyDeviceLike }
+  | { readonly kind: 'rejected'; readonly field: RejectedHomeyDeviceField };
+
+const rejected = (field: RejectedHomeyDeviceField): HomeyDevicePayloadRead => ({ kind: 'rejected', field });
+
 /**
  * The boundary for a device read from Homey. Homey's payload has two shapes:
  * `ownerUri` with a qualified `driverId`, and an older one with only `driverUri`
@@ -26,21 +36,27 @@ function resolveSettings(raw: unknown): Pick<HomeyDeviceLike, 'settings' | 'sett
  * the first, so no consumer sees the difference.
  *
  * A device is dropped only when PELS cannot tell what it is or read its
- * capabilities. Other fields are descriptive: one that is missing or malformed
- * resolves to its empty form and leaves the device usable.
+ * capabilities, and the read names the first field that failed. Other fields
+ * are descriptive: one that is missing or malformed resolves to its empty form
+ * and leaves the device usable.
  */
-export function parseHomeyDevicePayload(value: unknown): HomeyDeviceLike | null {
-  if (!isUnknownRecord(value)) return null;
+export function readHomeyDevicePayload(value: unknown): HomeyDevicePayloadRead {
+  if (!isUnknownRecord(value)) return rejected('record');
   const { id, name, class: deviceClass, driverId, available, capabilities, capabilitiesObj } = value;
   const ownerUri = resolveOwnerUri(value);
-  if (typeof id !== 'string' || typeof name !== 'string' || typeof deviceClass !== 'string') return null;
-  if (!isNonEmptyString(driverId) || !isNonEmptyString(ownerUri) || typeof available !== 'boolean') return null;
-  if (!isStringList(capabilities) || !isUnknownRecord(capabilitiesObj)) return null;
+  if (typeof id !== 'string') return rejected('id');
+  if (typeof name !== 'string') return rejected('name');
+  if (typeof deviceClass !== 'string') return rejected('class');
+  if (!isNonEmptyString(driverId)) return rejected('driverId');
+  if (!isNonEmptyString(ownerUri)) return rejected('ownerUri');
+  if (typeof available !== 'boolean') return rejected('available');
+  if (!isStringList(capabilities)) return rejected('capabilities');
+  if (!isUnknownRecord(capabilitiesObj)) return rejected('capabilitiesObj');
   const {
     genericSetupEnabled: _genericSetupEnabled, selectedBinarySwitch: _selectedBinarySwitch,
     settingsUnavailable: _settingsUnavailable, ...payload
   } = value;
-  return {
+  return { kind: 'device', device: {
     ...payload,
     id,
     name,
@@ -59,7 +75,13 @@ export function parseHomeyDevicePayload(value: unknown): HomeyDeviceLike | null 
     unavailableMessage: stringOrNull(value.unavailableMessage),
     ready: typeof value.ready === 'boolean' ? value.ready : null,
     zone: stringOrNull(value.zone) ?? '',
-  };
+  } };
+}
+
+/** {@link readHomeyDevicePayload} for readers that only need the device: `null` when it was dropped. */
+export function parseHomeyDevicePayload(value: unknown): HomeyDeviceLike | null {
+  const read = readHomeyDevicePayload(value);
+  return read.kind === 'device' ? read.device : null;
 }
 
 /** Keep control and discovery fields for transport. Independent diagnostic reads keep the full payload. */
