@@ -160,7 +160,7 @@ export const DAILY_DIAGNOSTICS_REPORT = 'daily_diagnostics_report';
 // read policy in packages/shared-domain/src/settings/eventDiagnosticsReports.ts.
 export const EVENT_DIAGNOSTICS_REPORTS = 'event_diagnostics_reports';
 // A new install's first-run message to the developer is still unanswered;
-// read policy in packages/shared-domain/src/settings/setupMessagePending.ts.
+// read policy in packages/settings-ui/src/ui/setupMessagePending.ts.
 export const SETUP_MESSAGE_PENDING = 'setup_message_pending';
 // Realtime push the runtime emits after every tracker persist, for every home
 // (`{ homeId }`; `MAIN_HOME_ID` for the whole home). The tracker lives in the

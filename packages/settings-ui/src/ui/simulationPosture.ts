@@ -7,13 +7,11 @@
  * Settings hub chip used to read Main's flag only — silent while a meter area
  * was still simulating, and overclaiming "On" while the areas were live.
  *
- * Resolution lives here (not in the settings UI) so the banner, the hub chip,
- * and any future runtime logging speak the same words for the same state
- * (`feedback_ui_text_shared_with_logs`). Import this module directly — there
- * is no shared-domain barrel.
+ * Resolution lives here, once, so the banner and the hub chip speak the same
+ * words for the same state.
  */
 
-import { HOMES_MAIN_HOME_NAME, resolveHomeAreaDisplayName } from './homeNames';
+import { HOMES_MAIN_HOME_NAME, resolveHomeAreaDisplayName } from '../../../shared-domain/src/homeNames.ts';
 
 /**
  * `mixed` covers every posture that is honestly neither absolute: homes KNOWN

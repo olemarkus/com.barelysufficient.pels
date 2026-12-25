@@ -2,7 +2,7 @@ import {
   formatPowerUsageEmptyAwaitingSamples,
   formatPowerUsageEmptyForWeek,
   formatPowerUsageHourlyTotal,
-} from '../../packages/shared-domain/src/powerUsageStrings';
+} from '../src/ui/powerUsageStrings.ts';
 
 describe('powerUsageStrings', () => {
   it('returns the selected-week empty copy without internal vocabulary', () => {

@@ -1,7 +1,7 @@
 import type { DeviceDiagnosticsTrackedTransitionReconciliation } from '../ports/deviceDiagnosticsRecorder';
 import { RESTORE_COOLDOWN_MS, SHED_COOLDOWN_MS } from './planConstants';
 import type { HeadroomCardState, PlanEngineState } from './planState';
-import { hasBinaryControlCapability } from '../../packages/shared-domain/src/binaryControlKind';
+import { hasBinaryControlCapability } from './binaryControlKind';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import { resolveCurrentOn } from '../observer/observedState';
 import { getCurrentDrawKw } from '../observer/observedPower';

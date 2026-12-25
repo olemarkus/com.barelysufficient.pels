@@ -54,7 +54,7 @@ import { budgetTargetCopy, recommendedDailyMaxHint } from '../budgetLimitSummary
 import type { DailyBudgetPowerLimitCeiling } from '../../../../contracts/src/dailyBudgetTypes.ts';
 import type { PowerLimitCeiling } from '../../../../contracts/src/capacitySettings.ts';
 import type { PowerLimitFormView } from '../powerLimitControls.ts';
-import { WEATHER_INSIGHT_TITLE } from '../../../../shared-domain/src/weatherInsightCopy.ts';
+import { WEATHER_INSIGHT_TITLE } from '../weatherInsightCopy.ts';
 import {
   WeatherBudgetCard,
   WeatherInsightDetail,

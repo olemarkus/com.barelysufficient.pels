@@ -17,7 +17,7 @@ import {
   composeTomorrowDotTooltip,
   formatTempC,
   WEATHER_COVERAGE_LEGEND,
-} from '../../../../shared-domain/src/weatherInsightCopy.ts';
+} from '../weatherInsightCopy.ts';
 
 // Scatter + fit line + balance tick + tomorrow dot for the Weather insight
 // detail view, plus the HTML coverage band below it. Follows the DeadlinePlan

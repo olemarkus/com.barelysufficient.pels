@@ -13,7 +13,7 @@ import {
 import {
   formatOverviewSmartTaskRowLine,
   type OverviewSmartTaskRow,
-} from '../../../../shared-domain/src/overviewSmartTaskRow.ts';
+} from '../overviewSmartTaskRow.ts';
 import { PlanSteppedCard } from './PlanSteppedCard.tsx';
 import { PlanGenericCard, PlanTemperatureCard } from './PlanDeviceCards.tsx';
 import type { PlanDeviceSnapshot, PlanSnapshot } from '../planTypes.ts';

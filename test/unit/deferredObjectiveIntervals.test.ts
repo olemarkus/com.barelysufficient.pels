@@ -8,7 +8,7 @@ import {
 } from '../../lib/objectives/deferredObjectives/policyHorizon';
 import { inactiveTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { plannedDurationHours } from '../../lib/objectives/deferredObjectives/plannedDuration';
-import { migrateLegacyRevisionIntervals } from '../../packages/shared-domain/src/deferredObjectiveActivePlanShape';
+import { migrateLegacyRevisionIntervals } from '../../lib/objectives/deferredObjectives/deferredObjectiveActivePlanShape';
 import { isPastHourSettleMark } from '../../lib/objectives/deferredObjectives/settleWindow';
 import type { DeferredObjectiveSettingsEntry } from '../../packages/contracts/src/deferredObjectiveSettings';
 import type { DailyBudgetUiPayload, DailyBudgetDayPayload } from '../../packages/contracts/src/dailyBudgetTypes';

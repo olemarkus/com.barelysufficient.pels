@@ -1,27 +1,20 @@
-import type { DeviceDescriptor, ObservedDeviceState } from '../../contracts/src/types';
+import type { DeviceDescriptor, ObservedDeviceState } from '../../packages/contracts/src/types';
 
 /**
- * Device-KIND classification for binary (on/off) control, shared so the planner
- * (`lib/plan`), observer (`lib/observer`) and executor (`lib/executor`) branch on
- * one predicate instead of each inlining an SDK capability-id presence test.
- * Same vocabulary-containment goal as `isTemperatureControlDevice`
+ * Device-KIND classification for binary (on/off) control, so the planner
+ * branches on one predicate instead of inlining an SDK capability-id presence
+ * test. Same vocabulary-containment goal as `isTemperatureControlDevice`
  * (`temperatureDeviceKind.ts`) and `isEvDevice` (`evPlugState.ts`): the
  * discriminant lives here, and consumers ask "is this a binary device?" without
  * naming the field it is read from.
  *
- * It is in shared-domain for reach, not for the UI — observer and executor may
- * not import `lib/plan`, so the plan layer could not host it. Unlike its sibling
- * `isSteppedLoadSnapshot`, it does not yet serve the settings UI: three
- * device-detail sites still inline the test.
- *
- * NOT the same question as `isBinaryControlled` (`binaryControlState.ts`), and
- * the two must not be swapped for each other. This one asks whether the device
+ * NOT the same question as `isBinaryControlled` (shared-domain
+ * `binaryControlState.ts`), and the two must not be swapped for each other.
+ * This one asks whether the device
  * has a binary control HANDLE — a capability PELS can write. That one asks
  * whether an OBSERVED binary state exists, which is absent both for a non-binary
  * device AND for a binary device before its first observation. A freshly paired
  * switch is binary here and un-controlled there.
- *
- * Browser-safe: no Homey SDK types, no runtime imports.
  */
 
 /**

@@ -18,7 +18,7 @@ import {
   WEATHER_PICKER_SELECTED_LOADING,
   WEATHER_SETTINGS_SECTION_HINT,
   type WeatherReadingLine,
-} from '../../../../shared-domain/src/weatherInsightCopy.ts';
+} from '../weatherInsightCopy.ts';
 
 // "Weather insight" sub-page body: a master on/off switch (the feature gate),
 // then — only while on — the outdoor (historical) temperature device picker

@@ -16,7 +16,7 @@ import {
   SMART_TASK_RESCUE_INVALID_WHEN,
   SMART_TASK_RESCUE_MISSING_DEVICE,
   SMART_TASK_RESCUE_NO_TASK,
-} from '../packages/shared-domain/src/smartTaskRescueStrings';
+} from './smartTaskRescueStrings';
 import type { FlowCardDeps } from './registerFlowCards';
 
 type RescuePropertyId = 'exempt_from_budget' | 'limit_lower_priority' | 'pause_lower_priority';

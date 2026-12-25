@@ -47,7 +47,7 @@ import {
   formatPowerUsageEmptyAwaitingSamples,
   formatPowerUsageEmptyForMeterArea,
   formatPowerUsageEmptyForWeek,
-} from '../../../shared-domain/src/powerUsageStrings.ts';
+} from './powerUsageStrings.ts';
 import { initUsageDayViewHandlers, renderUsageDayView, type UsageDayEntry } from './usageDayView.ts';
 import { resolveUsageSplit } from './powerUsageSplit.ts';
 import {

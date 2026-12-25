@@ -1462,7 +1462,7 @@ THREE per-device surplus controls share the `surplusWilling` opt-in; the label n
 
 `Charge from the grid when the panels stop` names the trigger the runtime uses, the panels' production, never the clock: say "when the panels stop", not "after sunset". While the panels are not producing the charger is an ordinary managed charger, so its card carries the ordinary reasons and no solar line.
 
-Sources: `lib/plan/planTemperatureCardText.ts` (the two card reasons), `PLAN_STATE_AWAITING_SOLAR_SURPLUS_STATUS` and `formatAwaitingSolarSurplusNeedStatus` in `planStateLabels.ts`, and `packages/shared-domain/src/solarSurplusTrackingCopy.ts` (every tracking string).
+Sources: `lib/plan/planTemperatureCardText.ts` (the two card reasons), `PLAN_STATE_AWAITING_SOLAR_SURPLUS_STATUS` and `formatAwaitingSolarSurplusNeedStatus` in `planStateLabels.ts`, and `packages/settings-ui/src/ui/solarSurplusTrackingCopy.ts` (every tracking string).
 
 **A target a price level moved.** While the price level is what holds a
 temperature device's planned target off its mode target, the running or idle
@@ -2754,8 +2754,8 @@ Main's simulation flag and each meter area's control flag are
 independent, so the global surfaces render the AGGREGATE posture — all live /
 all simulating / mixed (source: `resolveSimulationPosture` and
 `resolveSimulationBannerContent` in
-`packages/shared-domain/src/simulationPosture.ts`; chip labels in
-`settingsHubChips.ts` beside them):
+`packages/settings-ui/src/ui/simulationPosture.ts`; chip labels in
+`settingsHubChipLabels.ts` beside them):
 
 The chip sits on the Simulation mode row in the Settings hub's **Home** group.
 

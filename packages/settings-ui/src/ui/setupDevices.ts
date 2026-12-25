@@ -31,7 +31,7 @@ import { readSetupLimitsInForce } from './setupPathFacts.ts';
 import { readSetupIntent } from './setupIntent.ts';
 import { sleep } from './homey.ts';
 import { captureManagedControlIntent } from './managedControlIntent.ts';
-import { SURPLUS_TRACKING_LABELS } from '../../../shared-domain/src/solarSurplusTrackingCopy.ts';
+import { SURPLUS_TRACKING_LABELS } from './solarSurplusTrackingCopy.ts';
 import { isHomeBatteryClassKey } from '../../../shared-domain/src/batteryOrSolarRole.ts';
 import { needsHomeyEnergySetup, HOMEY_ENERGY_SETUP_REASON } from '../../../shared-domain/src/homeyEnergySetup.ts';
 import { resolveBatteryManagedHint, BATTERY_WATCH_MANAGED_HINT } from './deviceDetail/batterySection.ts';

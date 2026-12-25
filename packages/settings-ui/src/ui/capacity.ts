@@ -59,7 +59,7 @@ import type { CapacityScalarSettings } from '../../../contracts/src/capacitySett
 import {
   resolveSimulationBannerContent,
   type SimulationBannerScope,
-} from '../../../shared-domain/src/simulationPosture.ts';
+} from './simulationPosture.ts';
 import { syncSimulationHomeScopeNote } from './simulationScopeNote.ts';
 import type { SettingsUiPowerPayload } from '../../../contracts/src/settingsUi/power.ts';
 import {

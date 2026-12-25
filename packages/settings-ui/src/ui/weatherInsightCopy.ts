@@ -1,10 +1,6 @@
 // User-facing copy + number formatting for the hidden "Weather insight"
 // surface (Budget Tomorrow card, detail view, Settings pickers).
 //
-// Lives in shared-domain so the settings UI and any future runtime logging
-// speak the same words for the same signal (`feedback_ui_text_shared_with_logs`).
-// Import this module DIRECTLY — there is no shared-domain barrel.
-//
 // Copy spec of record: `notes/weather-insight-spec.md` (S1–S8 states,
 // formatting-rules table, marker grammar). Vocabulary rules:
 // no "model/regression/R²/HDD" anywhere; confidence is words (`Estimating` /
@@ -17,7 +13,7 @@ import type {
   WeatherAdvisorSettingsEcho,
   WeatherDeviceReading,
   WeatherForecastStatus,
-} from '../../contracts/src/weatherAdvisorTypes';
+} from '../../../contracts/src/weatherAdvisorTypes.ts';
 
 // U+2212 minus (repo convention for negative numbers in UI copy).
 const MINUS = '−';

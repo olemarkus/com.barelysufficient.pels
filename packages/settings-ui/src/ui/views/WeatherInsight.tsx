@@ -73,7 +73,7 @@ import {
   WEATHER_WARN_OVER_MAIN_FUSE_TITLE,
   WEATHER_WARN_OVER_HARDCAP_BODY,
   WEATHER_WARN_OVER_HARDCAP_TITLE,
-} from '../../../../shared-domain/src/weatherInsightCopy.ts';
+} from '../weatherInsightCopy.ts';
 import type { PowerLimitAxis } from '../../../../contracts/src/capacitySettings.ts';
 import { WeatherCoverageBand, WeatherScatterChart } from './WeatherInsightChart.tsx';
 

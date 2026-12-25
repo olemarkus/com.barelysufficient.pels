@@ -1251,7 +1251,7 @@ both with the exact rate, see "Energy objectives"):
 1. Learned `kWhPerUnit` profile (`lib/objectives/profiles.ts`), taken from the most specific
    rung of the profile ladder that has a rate (see "EV rate per car" below), or
 2. For EV without a learned profile: `BOOTSTRAP_EV_SOC_KWH_PER_PERCENT = 1.0`
-   (`packages/shared-domain/src/objectiveProfileBootstrap.ts`). The recorder emits a
+   (`lib/objectives/deferredObjectives/objectiveProfileBootstrap.ts`). The recorder emits a
    `rate_refined` revision when learning takes over.
 3. Otherwise → `objective_missing_capacity` (thermal) or `objective_missing_charge_rate` (no
    step profile) status `unknown`; no optimistic planning.
@@ -1449,7 +1449,7 @@ samples (`lib/objectives/profiles.ts`), but SoC reporting depends on a plugged-i
 so a learned profile is often unavailable when the user first sets a deadline.
 
 To unblock the first cycle, the diagnostic falls back to `BOOTSTRAP_EV_SOC_KWH_PER_PERCENT` (1.0,
-from `packages/shared-domain/src/objectiveProfileBootstrap.ts`) when no learned `kwhPerUnit` exists.
+from `lib/objectives/deferredObjectives/objectiveProfileBootstrap.ts`) when no learned `kwhPerUnit` exists.
 This is intentionally conservative-high — over-booking is harmless because the device stops at
 target SoC; under-booking risks missing the deadline. Each diagnostic carries `kwhPerUnitSource:
 'learned' | 'bootstrap' | null`, and the active-plan recorder writes a `rate_refined` revision the

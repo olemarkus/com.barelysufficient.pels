@@ -2,7 +2,7 @@ import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
   migrateLegacyRevisionIntervals,
   normalizeDeferredObjectiveActivePlansShape,
-} from '../../packages/shared-domain/src/deferredObjectiveActivePlanShape';
+} from '../../lib/objectives/deferredObjectives/deferredObjectiveActivePlanShape';
 
 // Direct coverage of the shared envelope guard both surfaces delegate to. The two
 // call sites (runtime deep-validator + UI narrow view) are each covered by their

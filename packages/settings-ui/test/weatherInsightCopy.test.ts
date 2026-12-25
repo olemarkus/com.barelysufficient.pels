@@ -8,7 +8,7 @@ import {
   WEATHER_REASON_BUDGET_LIMITING,
   WEATHER_REASON_RECENT_DEMAND,
   WEATHER_WARN_OVER_HARDCAP_BODY,
-} from '../../shared-domain/src/weatherInsightCopy';
+} from '../src/ui/weatherInsightCopy';
 
 describe('composeBudgetLimitingReason', () => {
   it('states plainly that the budget has been limiting, without claiming cold weather', () => {

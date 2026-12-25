@@ -7,7 +7,7 @@ import {
   formatProjectionLine,
   formatUsageComparisonLine,
   formatUsageCollectingLine,
-} from '../../shared-domain/src/usageHeroStrings.ts';
+} from '../src/ui/usageHeroStrings.ts';
 
 describe('usageHeroStrings', () => {
   it('exposes the dead-band labels verbatim', () => {

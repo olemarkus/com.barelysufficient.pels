@@ -502,7 +502,7 @@ One slim tappable pointer row (tap → the Smart tasks tab via the shell's
 `[data-settings-target]` delegate). The failing-recovering visitor lands on
 Overview, so the persona P0 (failure renders differently, first sentence,
 one-tap recourse) needs a smart-task signal here. Ladder + copy live in
-`packages/shared-domain/src/overviewSmartTaskRow.ts`; at most ONE row ever:
+`packages/settings-ui/src/ui/overviewSmartTaskRow.ts`; at most ONE row ever:
 
 1. live `Cannot finish` (`{Device} — Cannot finish · Due HH:MM`, alert) — a
    failure the owner can still prevent outranks post-hoc diagnosis;
