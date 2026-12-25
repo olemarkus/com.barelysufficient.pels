@@ -169,6 +169,47 @@ describe('binary command reachability', () => {
     vi.useRealTimers();
   });
 
+  it('keeps the count when the device is projected on before its retried start is confirmed', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability } = buildReachability();
+    const project = (observedOn: boolean) => reachability
+      .project({ deviceId: 'heater', base: true, observedOn, available: true });
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: 0 });
+
+    vi.setSystemTime(5 * 60_000);
+    reachability.lifecycle.onDispatchAccepted?.({
+      deviceId: 'heater', desired: true, startedAtMs: Date.now(), confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS,
+    });
+    // The device reports ON, and a plan read projects it before the settle
+    // sweep confirms the start: that is the retry settling, not a release.
+    vi.setSystemTime(5 * 60_000 + 1_000);
+    expect(project(true)).toEqual({ commandableNow: true, reason: 'none' });
+    reachability.lifecycle.onConfirmed?.({ deviceId: 'heater', desired: true, settledAtMs: 5 * 60_000 + 1_000 });
+    vi.setSystemTime(5 * 60_000 + 1_400);
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: Date.now() });
+
+    // The second step of the ladder, not the first again.
+    vi.setSystemTime(5 * 60_000 + 1_400 + 10 * 60_000 - 1);
+    expect(project(false)).toEqual({ commandableNow: false, reason: 'binary_command_reverted' });
+    vi.setSystemTime(5 * 60_000 + 1_400 + 10 * 60_000);
+    expect(project(false)).toEqual({ commandableNow: true, reason: 'none' });
+    vi.useRealTimers();
+  });
+
+  it('releases the back-off for a device that comes on by itself while it waits', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const { reachability } = buildReachability();
+    const project = (observedOn: boolean) => reachability
+      .project({ deviceId: 'heater', base: true, observedOn, available: true });
+    reachability.lifecycle.onTurnOnReverted?.({ deviceId: 'heater', desired: true, settledAtMs: 0 });
+    vi.setSystemTime(60_000);
+    expect(project(true)).toEqual({ commandableNow: true, reason: 'none' });
+    expect(project(false)).toEqual({ commandableNow: true, reason: 'none' });
+    vi.useRealTimers();
+  });
+
   it('forgets the count of a watched start once PELS turns the device off itself', () => {
     vi.useFakeTimers();
     vi.setSystemTime(0);
