@@ -158,8 +158,8 @@ export async function dispatchBinaryControlDecision(params: {
 /**
  * A write that did not take. `refused`: the device answered it with an error
  * (`isDeviceRefusal`). `failed`: anything else, such as a Z-Wave relay that
- * sent no acknowledgement, a transport failure or a PELS-side guard; the next
- * meter decision may retry it as before.
+ * sent no acknowledgement, a Z-Wave command Homey could not send, a transport
+ * failure or a PELS-side guard; the next meter decision may retry it as before.
  */
 function recordDispatchFailure(
   transport: BinaryControlTransport, decision: IssuedBinaryControlDecision, err: unknown,

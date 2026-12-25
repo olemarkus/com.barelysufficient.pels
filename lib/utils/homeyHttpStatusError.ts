@@ -36,13 +36,24 @@ export const resolveHomeyHttpStatusCode = (value: unknown): number | undefined =
 };
 
 const ZWAVE_NO_ACK = 'TRANSMIT_COMPLETE_NO_ACK';
+const ZWAVE_TRANSMIT_FAIL = 'TRANSMIT_COMPLETE_FAIL';
 
-/** Homey reports that a Z-Wave node sent no acknowledgement: the write may still have landed. */
-export const reportsZwaveNoAck = (value: unknown): boolean => (
+const reportsHomeyErrorToken = (value: unknown, token: string): boolean => (
   resolveHomeyHttpStatusCode(value) !== undefined
   && (value as HomeyHttpStatusError).errorFields
-    .some((field) => field === ZWAVE_NO_ACK || field.endsWith(`(${ZWAVE_NO_ACK})`))
+    .some((field) => field === token || field.endsWith(`(${token})`))
 );
+
+/** Homey reports that a Z-Wave node sent no acknowledgement: the write may still have landed. */
+export const reportsZwaveNoAck = (value: unknown): boolean => reportsHomeyErrorToken(value, ZWAVE_NO_ACK);
+
+/**
+ * Homey reports that its Z-Wave controller could not send the command, for
+ * example because of too much Z-Wave traffic: the device never received it.
+ * Unlike a missing acknowledgement, nothing can have landed, so the recovery
+ * for an unacknowledged relay OFF (`reportsZwaveNoAck`) does not apply.
+ */
+const reportsZwaveTransmitFail = (value: unknown): boolean => reportsHomeyErrorToken(value, ZWAVE_TRANSMIT_FAIL);
 
 // Answers that say nothing about the device: PELS's own access (401, 403), a
 // device Homey no longer has (404), a timeout (408), rate limiting (429) and
@@ -52,11 +63,12 @@ const NOT_A_DEVICE_ANSWER = new Set([401, 403, 404, 408, 429, 502, 503, 504]);
 /**
  * Homey answered the write with an error from the device or its app, such as
  * "This device cannot be turned off" or "Device is locked". A PELS-side guard
- * that threw before writing, a transport failure and a Z-Wave node that sent no
- * acknowledgement are not refusals.
+ * that threw before writing, a transport failure, a Z-Wave node that sent no
+ * acknowledgement and a Z-Wave command Homey could not send are not refusals.
  */
 export const isDeviceRefusal = (value: unknown): boolean => {
   const statusCode = resolveHomeyHttpStatusCode(value);
   return statusCode !== undefined && statusCode >= 400 && statusCode < 600
-    && !NOT_A_DEVICE_ANSWER.has(statusCode) && !reportsZwaveNoAck(value);
+    && !NOT_A_DEVICE_ANSWER.has(statusCode)
+    && !reportsZwaveNoAck(value) && !reportsZwaveTransmitFail(value);
 };
