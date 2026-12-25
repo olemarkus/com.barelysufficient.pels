@@ -14,7 +14,6 @@ import {
   requireDeferredObjectiveEnergyDelivery,
 } from './deferredRecorders';
 import { resolveSmartTaskDeviceExclusion } from './smartTaskHomeScope';
-import { readScheduledPowerLimits } from './scheduledPowerLimits';
 import type { AppRuntimeHandles } from '../appRuntimeHandles';
 
 /**
@@ -61,7 +60,7 @@ export const buildTaskEvaluationSource = (
     getPowerTracker: () => ctx.mainTracker.getState(),
     getPriceOptimizationEnabled: () => requirePriceCoordinator(ctx).getPriceOptimizationEnabled(),
     getDeferredObjectiveActivePlans: () => requireDeferredObjectiveActivePlanRecorder(ctx).getPlanningSnapshot(),
-    getCapacitySettings: (nowMs) => readScheduledPowerLimits(ctx, nowMs),
+    getCapacitySettings: (nowMs) => ctx.capacity.scheduledLimits(nowMs),
     getGrossBackgroundKwh: (hour) => requireDailyBudgetService(ctx).getGrossBackgroundKwh(hour),
     hasSolarProduction: () => ctx.deviceReads.hasProductionCandidate(),
     // Native price periods, resolved in the price owner for every evaluation lane.

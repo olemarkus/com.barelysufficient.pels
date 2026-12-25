@@ -10,7 +10,6 @@ import type { DeviceHourlyEnergySource } from '../../lib/ports/deviceHourlyEnerg
 import { SurplusOnlyLoadReader, type SurplusChargerSizing } from '../../lib/planInput/surplusOnlyLoads';
 import { createPlanInputProjectionSource } from './planInputDeviceProjection';
 import { requireBatteryControl, requireHomeMembership } from './contextGuards';
-import { readPlanningCeilingSchedule } from './scheduledPowerLimits';
 
 /** The selector is ready here; setup only connects the source and owner. */
 export function wireContinuousBatteryPlan(
@@ -38,7 +37,7 @@ export function wireContinuousBatteryPlan(
     isBatteryPowerLimitEnabled: (deviceId) => ctx.deviceControlSettings.isBatteryPowerLimitEnabled(deviceId),
     getPrioritiesForDevices,
     getPriceTimeline: () => ctx.priceCoordinator.getPriceTimeline(),
-    getPlanningCeiling: (nowMs) => readPlanningCeilingSchedule(ctx, nowMs),
+    getPlanningCeiling: (nowMs) => ctx.capacity.planningCeilingSchedule(nowMs),
     managedLoad: new ManagedLoadForecaster(deviceHourlyEnergy, taskReservations, new SurplusOnlyLoadReader(
       createPlanInputProjectionSource(ctx),
       () => ctx.priceOptimizationSettings,

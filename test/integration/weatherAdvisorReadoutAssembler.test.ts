@@ -20,12 +20,11 @@ describe('assembleWeatherAdvisorReadout', () => {
 
     const context = partialDouble<Pick<
       AppContext,
-      'homey' | 'getNow' | 'getTimeZone' | 'capacity' | 'capacitySettingsStore'
+      'homey' | 'getNow' | 'getTimeZone' | 'capacity'
     >>({
       homey: appHomey,
       getNow: () => new Date('2026-09-28T12:00:00.000Z'),
       getTimeZone: () => 'UTC',
-      capacitySettingsStore: partialDouble<AppContext['capacitySettingsStore']>({ tariffSchedule: () => undefined }),
       capacity: createTestMainCapacity({
         capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5,
         periodMinutes: 60, dryRun: false, followMonthPeak: false,
