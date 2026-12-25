@@ -15,7 +15,7 @@ The PELS settings UI is organized around five top-level destinations:
 | **Smart tasks** | Current and past ready-by tasks. |
 | **Settings** | Limits, devices, modes, prices, simulation, and advanced tools. |
 
-Most configuration starts in **Settings**. The Settings landing page starts with **Setup & recommendations**. Below it, the pages are grouped: **Home** holds **Limits & safety**, **Devices**, **Modes**, **Multiple meters** and **Simulation mode**; **Prices & budget** holds **Electricity prices**, **Price-aware devices**, **Daily budget** and **Weather insight**; **Automation** holds **Schedules**; **Help** holds **Report a problem**, **Open in a browser** and **Advanced**. The **Modes** row shows the active mode when every home runs the same one. Change it under **Current mode** at the top of **Modes**. **Activity**, the recorded device states and reasons, opens from **View device activity** under the Overview's device cards and from a device's **Activity log**.
+Most configuration starts in **Settings**. The Settings landing page starts with **Setup & recommendations**. Below it, the pages are grouped: **Home** holds **Limits & safety**, **Devices**, **Modes**, **Multiple meters** and **Simulation mode**; **Prices & budget** holds **Electricity prices**, **Price-aware devices**, **Daily budget** and **Weather insight**; **Automation** holds **Schedules** and **Alerts**; **Help** holds **Report a problem**, **Open in a browser** and **Advanced**. The **Modes** row shows the active mode when every home runs the same one. Change it under **Current mode** at the top of **Modes**. **Activity**, the recorded device states and reasons, opens from **View device activity** under the Overview's device cards and from a device's **Activity log**.
 
 ## Overview
 
@@ -425,6 +425,22 @@ Changes save automatically.
 
 A schedule changes the mode, or creates a Smart task, at the time and on the days you choose. For a mode schedule, turn on **Have devices ready by then** to start heaters early, so they reach the new mode's higher temperature by that time. The **Getting ready for …** panel on **Smart tasks** shows the plan. A Smart task schedule uses exactly the extra permissions set in the schedule. See [Smart Tasks](/smart-tasks).
 
+## Settings > Alerts
+
+**Alerts** lists what PELS alerted you about in the last 7 days, newest first, for the whole Homey. The list is kept when PELS restarts and holds at most 50 alerts. Each row has the time it happened: the clock time today, the day and time before that. The Settings row shows the time of the latest alert.
+
+| Alert | When PELS records it | Tapping it opens |
+| --- | --- | --- |
+| **Manual action needed** | Your home is on pace to exceed the peak demand target and PELS has no managed devices left to limit. The same moment as the **Peak demand target breach imminent: manual action needed** trigger, once for each breach. With meter areas, the row names the part of the home. | The Overview of that home |
+| **No new power readings** | PELS has had no new power reading for 10 minutes, or the reading has stopped changing while your devices' own readings change. The row says whether PELS limited your managed devices or, with no limit on, left them as they were. | The Overview |
+| **Power readings back** | Readings returned after that. | The Overview |
+| **Conflicting control** (the device name, then **doesn't keep PELS's changes**) | Something outside PELS keeps changing a setting PELS set on a device. One row for each run of changes, with how often the device reported another value. | The device's page |
+| **Smart task missed** | A Smart task did not reach its target by its ready-by time. | The task in Smart tasks history |
+
+Alerts are recorded whether or not a notification was sent. Power reading alerts cover the whole-home power reading of the Main home; Simulation mode records none. A row whose device or meter area has since been removed stays in the list but opens nothing.
+
+In the web app, the bell at the top opens **Alerts** on every page. A dot on the bell means there is an alert newer than the ones you saw the last time you opened **Alerts** for that Homey in that browser. Where the browser can get notifications, **Notification settings** at the top of **Alerts** opens **Settings > Notifications**.
+
 ## Settings > Electricity Prices
 
 Price support is optional, but it makes the app more useful for thermal loads, daily budget price shaping, Smart tasks, and cheapest-hour Flow cards.
@@ -540,7 +556,7 @@ The PELS web app at [pels.barelysufficient.org/app/](https://pels.barelysufficie
 
 ### Notifications from the web app {#web-app-notifications}
 
-In the web app, open a Homey and go to **Settings > Notifications**, or tap the bell next to **Your Homeys** at the top. The page has a switch for each kind of notification. Turn on either or both, and that browser gets those notifications from that Homey. Tapping one opens the web app on that Homey.
+In the web app, open a Homey and go to **Settings > Notifications**, or tap the bell next to **Your Homeys** at the top and then **Notification settings**. The page has a switch for each kind of notification. Turn on either or both, and that browser gets those notifications from that Homey. Tapping one opens the web app on that Homey.
 
 - **Peak demand target alerts**: the moment your home is on pace to exceed the peak demand target and PELS has nothing left it can turn down. It is the same moment the **Peak demand target breach imminent: manual action needed** trigger fires, once for each breach, and it needs no Flow. With meter areas, the notification names the part of the home.
 - **Power reading alerts**: when PELS has had no new power reading for 10 minutes, or the reading has stopped changing while your devices' own readings change. PELS has then limited your managed devices or, with no limit on, left them as they are. You get a second notification when readings return. These are the same moments PELS posts on the Homey timeline. They cover the whole-home power reading of the Main home, not meter areas. Simulation mode sends none.

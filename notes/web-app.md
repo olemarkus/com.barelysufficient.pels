@@ -301,12 +301,31 @@ PELS app on each Homey, with no server in between.
   Safari's, so the Homeys listed in Safari are not there and the hint says to
   add them there. A phone code opens in Safari, so on an iPhone the Home
   Screen app's Homeys come from its own add form. Where push cannot work at
-  all, there is no hub row and no bell.
-- **Finding it.** In an open Homey, the Homey bar has a bell icon button
-  named `Notifications` beside `Your Homeys`, wherever the page is; it opens
-  the page (`showTab`). Builds published before the page link the bell to
-  `../?choose#webapp-notifications-panel`, a card the launcher no longer has;
-  that link now shows the list.
+  all, there is no Notifications hub row and no link to it from Alerts.
+- **Finding it.** The hub row under Settings, and `Notification settings`
+  at the top of the Alerts page wherever this page exists
+  (`offerAlertsNotificationSettings`). Builds published before the page link
+  the bell to `../?choose#webapp-notifications-panel`, a card the launcher no
+  longer has; that link now shows the list.
+
+## Alerts bell
+
+The Homey bar always has a bell icon button named `Alerts` beside `Your
+Homeys`, in every browser and on every page; it opens the Alerts page
+(`showTab`), the same page as the Settings hub row in both hosts (see
+`notes/ui-terminology.md` § "Alerts page"). Its back arrow returns to the page
+the bell was tapped on.
+
+A dot on the bell (accessible name `Alerts, new alert`) means the newest row
+in `alerts_timeline` is later than the newest row this browser saw on that
+Homey's Alerts page. The browser keeps that time per Homey id in
+`pels.webapp.alertsSeen.v1` (`remote/webAppAlertsBell.ts`), written when the
+page is shown and whenever the list is read while it is shown, so a row that
+arrives while the page is open is seen at once. Both times are the Homey's own
+row times; the browser's clock never enters the comparison. The bell has no
+count and says nothing about whether a situation is still going on. The rows
+arrive with the bootstrap and with `settings.set` events, so the dot follows
+the runtime without a poll.
 
 ## From the Homey settings page
 

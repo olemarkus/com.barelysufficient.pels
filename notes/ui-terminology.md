@@ -2844,6 +2844,43 @@ rather than a generic failure. Three of them pin vocabulary:
   Energy names every meter it reports), so no home is in that state. Do not
   resurrect the string.
 
+## Alerts page
+
+`Alerts` is the page's name in both hosts, on its Settings hub row (Automation
+group) and on the web app's bell. It lists what PELS alerted the owner about
+in the last 7 days, newest first, whether or not a notification was sent. It
+is a record, not a status: no actions, no dismissal, nothing about whether a
+situation is still going on. Source: `packages/settings-ui/src/ui/alertsCopy.ts`.
+
+- Lede: `Alerts from the last 7 days. Kept when PELS restarts.` With meter
+  areas it adds `Power reading alerts cover the Main home.`
+- Empty: `No alerts in the last 7 days.` The hub row uses the same line, or
+  `Latest alert {time}`.
+- In the web app, where the Notifications page exists, a text link
+  `Notification settings` sits at the top.
+- Each row is a two-line list item: a tone icon (warning, or positive for
+  readings back), a headline, one sentence in the past tense, and the time at
+  the end: the clock time today (`18:42`), else `24 Dec, 18:42`, in the
+  Homey's time zone. A row outlives what it records, so its sentence never
+  reads as though it were still happening.
+
+| Row | Headline | Sentence |
+|---|---|---|
+| Peak demand target | `Manual action needed` | `Peak demand target breach imminent. PELS had no managed devices left to limit.` With meter areas: `... imminent in {home}. ...` |
+| Readings stopped | `No new power readings` | `No new power reading for {age}.` or, for a reading that stopped changing, `Your power reading had not changed for {age} while your devices' readings did.`; then `PELS limited your managed devices.`, or with no limit on `No limit was on, so PELS left your managed devices as they were, apart from solar-surplus loads.` |
+| Readings back | `Power readings back` | `PELS resumed your managed devices.`, or after a hold `PELS went back to planning your managed devices as usual.` |
+| Conflicting control | `{device} doesn't keep PELS's changes` | `Reported another temperature {count} times after PELS set it to {value}.`; charging current likewise; on/off `Turned on {count} times after PELS turned it off.`; phases `The charger reported another phase setting {count} times after PELS changed the charging phases.`; level `Reported another level {count} times after PELS set its level.` |
+| Smart task missed | `Smart task missed` | `{device} did not reach its target by its ready-by time.` |
+
+`{age}` is whole minutes, hours or days, as in the no-readings banner. A
+conflicting-control row is one per run of changes, updated in place with its
+count; it carries no `Hide warning`, which stays on the device's warning.
+
+A tap opens the Overview of that home (peak demand, readings), the device page
+where the warning's `Open device` lands (conflicting control), or the run in
+Smart task history (missed). A row whose device or meter area is gone stays
+and opens nothing. Back returns to the page Alerts was opened from.
+
 ## The no-readings banner
 
 The global warning banner above the home-scope bar is the ONE staleness

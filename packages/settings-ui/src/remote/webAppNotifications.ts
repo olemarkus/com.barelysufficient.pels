@@ -6,6 +6,8 @@ import {
   renderWebAppNotifications,
   type WebAppNotificationsViewProps,
 } from '../ui/views/WebAppNotificationsView.tsx';
+import { offerAlertsNotificationSettings } from '../ui/alerts.ts';
+import { showTab } from '../ui/tabNavigation.ts';
 import type { StoredHomey } from './remoteConnection.ts';
 import type { RemoteRequest } from './remoteHomeyClient.ts';
 import {
@@ -110,6 +112,7 @@ export const installWebAppNotifications = (
   const navCard = document.getElementById('notifications-nav-card');
   if (offer === 'none' || !mount || !navCard) return;
   navCard.hidden = false;
+  offerAlertsNotificationSettings(() => showTab(NOTIFICATIONS_PAGE));
   if (offer === 'add-to-home-screen') {
     renderWebAppNotifications(mount, { kind: 'add-to-home-screen' });
     return;

@@ -119,6 +119,7 @@ import {
 import { loadDeviceControlProfiles } from './deviceControlProfiles.ts';
 import { reloadSetupIntentIfChanged } from './setupIntent.ts';
 import { reloadSetupMessageIfChanged } from './setupMessage.ts';
+import { reloadAlertsIfChanged } from './alerts.ts';
 import { refreshDeadlinesHistory, refreshDeadlinesList } from './deadlinesList.ts';
 import { loadDeferredObjectiveSettings } from './deferredObjectiveSettings.ts';
 import {
@@ -525,12 +526,14 @@ const refreshDeviceControlSurfaces = (key: string): void => {
   if (key === BATTERY_CONTROL_DEVICES) refreshDevicesForUi();
 };
 
+// Records another page or the runtime can change: each reloads on its own key.
+const SHARED_RECORD_RELOADERS = [reloadSetupIntentIfChanged, reloadSetupMessageIfChanged, reloadAlertsIfChanged];
+
 export const createSettingsUnsetHandler = () => (key: string) => {
   // Clears `unset` the per-device key; reload objectives so a cleared task drops out
   // of an already-open WebView (Homey may deliver clears as an unset event).
   invalidateSettingCache(key);
-  reloadSetupIntentIfChanged(key);
-  reloadSetupMessageIfChanged(key);
+  SHARED_RECORD_RELOADERS.forEach((reload) => reload(key));
   notifyInverterCurtailmentSettingChanged(key);
   notifySchedulesSettingChanged(key);
   // Main capacity settings retain the runtime's last-good values when absent.
@@ -634,8 +637,7 @@ const reloadDeviceSettingIfKey = (key: string): void => {
 
 export const createSettingsSetHandler = () => (key: string) => {
   invalidateSettingCache(key);
-  reloadSetupIntentIfChanged(key);
-  reloadSetupMessageIfChanged(key);
+  SHARED_RECORD_RELOADERS.forEach((reload) => reload(key));
   notifyInverterCurtailmentSettingChanged(key);
   notifySchedulesSettingChanged(key);
   notifyDeviceOverrideSettingChanged(key);

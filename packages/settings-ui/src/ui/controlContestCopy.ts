@@ -4,11 +4,13 @@ import { getHomeyTimezone } from './homey.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const formatClock = (ms: number, timeZone: string): string => (
+/** A clock time in the Homey's time zone: `18:42`. */
+export const formatClock = (ms: number, timeZone: string): string => (
   new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(ms)
 );
 
-const formatDayAndClock = (ms: number, timeZone: string): string => (
+/** A day and clock time in the Homey's time zone: `24 Dec, 18:42`. */
+export const formatDayAndClock = (ms: number, timeZone: string): string => (
   new Intl.DateTimeFormat('en-GB', {
     timeZone, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).format(ms)

@@ -23,9 +23,8 @@ import { connectRemoteRealtime } from './remoteRealtime.ts';
 import { createSettingsResync } from './remoteSettingsResync.ts';
 import { readHomeyVersion } from './launchDecision.ts';
 import { createBuildCheck } from './remoteBuildCheck.ts';
-import { showTab } from '../ui/tabNavigation.ts';
-import { installWebAppNotifications, NOTIFICATIONS_PAGE } from './webAppNotifications.ts';
-import { decideWebPushOffer, readBrowserFacts } from './webPushSync.ts';
+import { installWebAppNotifications } from './webAppNotifications.ts';
+import { createAlertsBell } from './webAppAlertsBell.ts';
 import {
   adoptCloudHost,
   chooseAddress,
@@ -64,33 +63,9 @@ const rememberTabHomey = (homeyId: string) => {
   }
 };
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const BELL_PATH = 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67'
-  + '-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z';
-
-// This Homey's Notifications page, where its alerts to this browser are
-// turned on; offered wherever the page is (`installWebAppNotifications`).
-const notificationsLink = (): HTMLElement | null => {
-  if (decideWebPushOffer(readBrowserFacts()) === 'none') return null;
-  const link = document.createElement('md-icon-button');
-  link.className = 'webapp-homey-bar__notifications';
-  link.setAttribute('aria-label', 'Notifications');
-  link.addEventListener('click', () => showTab(NOTIFICATIONS_PAGE));
-  const icon = document.createElementNS(SVG_NS, 'svg');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.setAttribute('aria-hidden', 'true');
-  icon.setAttribute('focusable', 'false');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', BELL_PATH);
-  path.setAttribute('fill', 'currentColor');
-  icon.append(path);
-  link.append(icon);
-  return link;
-};
-
-// The Homey this page shows, with a way to its Notifications page and back
-// to the list of Homeys, and a line for while Homey's cloud holds calls back.
-const renderHomeyBar = (homey: StoredHomey) => {
+// The Homey this page shows, with its Alerts bell and a way back to the list
+// of Homeys, and a line for while Homey's cloud holds calls back.
+const renderHomeyBar = (storage: Storage | null, homey: StoredHomey) => {
   const bar = document.createElement('div');
   bar.className = 'webapp-homey-bar';
   const name = document.createElement('span');
@@ -98,8 +73,7 @@ const renderHomeyBar = (homey: StoredHomey) => {
   name.textContent = homey.name;
   const actions = document.createElement('div');
   actions.className = 'webapp-homey-bar__actions';
-  const notifications = notificationsLink();
-  if (notifications) actions.append(notifications);
+  actions.append(createAlertsBell(storage, homey.homeyId));
   const switcher = document.createElement('md-text-button');
   switcher.setAttribute('href', `${LAUNCHER}?choose`);
   switcher.textContent = 'Your Homeys';
@@ -132,7 +106,7 @@ const start = async () => {
   const target = createRemoteTarget(homey, takeHandedAddress(homey) ?? await chooseAddress(homey, fetchImpl));
   // The bar goes up before the first call, so a wait on the cloud shows from
   // the start; a build that sends the owner back to the launcher leaves at once.
-  const busyLine = renderHomeyBar(homey);
+  const busyLine = renderHomeyBar(storage, homey);
   const request = createRemoteRequest(target, fetchImpl, (busy) => {
     busyLine.hidden = !busy;
   });
