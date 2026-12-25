@@ -3,10 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 const configDir = dirname(fileURLToPath(import.meta.url));
 const at = (relativePath: string): string => resolve(configDir, relativePath);
-const configuredWorkers = Number(process.env.PELS_TEST_WORKERS ?? '2');
+// A development host is shared between worktrees, so a local run takes at most
+// two workers. A CI job has its runner's four cores to itself.
+const maxWorkers = process.env.CI ? 4 : 2;
+const configuredWorkers = Number(process.env.PELS_TEST_WORKERS ?? maxWorkers);
 
-if (!Number.isInteger(configuredWorkers) || configuredWorkers < 1 || configuredWorkers > 2) {
-  throw new Error('PELS_TEST_WORKERS must be 1 or 2');
+if (!Number.isInteger(configuredWorkers) || configuredWorkers < 1 || configuredWorkers > maxWorkers) {
+  throw new Error(`PELS_TEST_WORKERS must be an integer from 1 to ${maxWorkers}`);
 }
 
 // Module aliases shared by every runtime test lane: the Homey SDK mock and the
