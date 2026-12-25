@@ -4,7 +4,7 @@ import {
 } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import { PLAN_REASON_CODES, type DeviceReason } from '../../../packages/shared-domain/src/planReasonSemantics';
 import { resolveCommandabilityDetail } from '../../../packages/shared-domain/src/commandableNowReason';
-import { isWaitingToRetryCommand } from '../admission/binaryCommandReachability';
+import { isWaitingAfterRefusal, isWaitingToRetryCommand } from '../admission/binaryCommandReachability';
 import type {
   DevicePlanDevice, MeteredDevicePlanDevice, MeteredKind, ShedBehavior, SteppedPlanDevice,
 } from '../planTypes';
@@ -146,7 +146,11 @@ export function isShedPostureBinaryRestoreCandidate(
 ): device is MeteredDevicePlanDevice {
   // The previous plan's shed posture — or the baseline shed posture of a device
   // absent from that plan — moves to keep only through admission. Its observed
-  // on/off value does not classify this transition.
+  // on/off value does not classify this transition, with one exception: a
+  // device still on after refusing PELS's stop was never off, and its draw is
+  // in the reading. It is no start to admit, and parking it `inactive` would
+  // card a running device as off (`getInactiveReason`).
+  if (isWaitingAfterRefusal(device) && resolveRestoreObservedState(device) === 'on') return false;
   return needsRestoreAdmission(device, shedDecisions)
     && isBinaryPlanDevice(device)
     && device.shedAction !== 'set_temperature'

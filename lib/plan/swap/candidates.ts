@@ -10,6 +10,7 @@ import type { SwapDonorRelease, SwapLedger } from './swapLedger';
 import { hasReportedStepAtOrBelow } from './donorRelease';
 import { swapDonorPhaseShare, type PhaseRoomAxis } from '../phase/phaseRoom';
 import { resolveShedLever } from '../shedding/shedLever';
+import { isWaitingAfterRefusal } from '../admission/binaryCommandReachability';
 import type { TemperatureSetpointsByDevice } from '../../../packages/planner-types/src/temperatureSetpoints';
 
 /** A running device the swap pauses, and what it gives up. */
@@ -111,6 +112,10 @@ function isViableSwapCandidate(
  * same draw at the lower step and frees nothing. The swap lets a target start
  * on this relief, so it takes the sure figure; when no step frees enough that
  * way, the charger stops, as before steps were offered.
+ *
+ * A donor waiting out a refused stop is sent no stop until its backoff ends
+ * (`isWaitingAfterRefusal`), as shedding offers it none, so where its release
+ * would be a stop it has nothing to give: null.
  */
 function resolveDonorRelease(
   onDev: MeteredDevicePlanDevice,
@@ -119,8 +124,9 @@ function resolveDonorRelease(
   /** The fraction of this donor's relief that reaches the target (`swapDonorPhaseShare`). */
   share: number,
   temperatureSetpoints: TemperatureSetpointsByDevice,
-): { release: SwapDonorRelease; reliefKw: number } {
-  const stop = { release: { kind: 'off' } as const, reliefKw: onDev.currentDrawKw };
+): { release: SwapDonorRelease; reliefKw: number } | null {
+  const stop = isWaitingAfterRefusal(onDev)
+    ? null : { release: { kind: 'off' } as const, reliefKw: onDev.currentDrawKw };
   if (!isSteppedLoadDevice(onDev)) {
     const lever = resolveShedLever(onDev, temperatureSetpoints);
     return lever.kind === 'setpoint'
@@ -195,9 +201,9 @@ export function buildSwapCandidates(
       phaseRoom, dev.phaseFootprint, onDev.phaseFootprint, needed + SWAP_RESTORE_RESERVE_KW,
     );
     if (share <= 0) continue;
-    const { release, reliefKw } = resolveDonorRelease(
-      onDev, currentPotential, needed, share, temperatureSetpoints,
-    );
+    const donation = resolveDonorRelease(onDev, currentPotential, needed, share, temperatureSetpoints);
+    if (donation === null) continue;
+    const { release, reliefKw } = donation;
     toShed.push({ device: onDev, release });
     currentPotential += reliefKw * share;
     effectiveHeadroom = Math.max(0, currentPotential - SWAP_RESTORE_RESERVE_KW);
