@@ -53,10 +53,7 @@ describe('observed temperature mode updates ask the owning home whether a device
     });
     const wiring = new AppServiceWiring(partialDouble<AppServiceWiringDeps>({
       ctx,
-      getHomeOperatingMode: () => getHomeModeCatalogForTest(ctx).getOperatingMode(),
-      getPrioritiesForDevices: (ids) => getHomeModeCatalogForTest(ctx).getPrioritiesForDevices(ids),
-      getModeDeviceTargets: () => getHomeModeCatalogForTest(ctx).getModeDeviceTargets(),
-      resolveOperatingModeForDevice: (id) => getHomeModeCatalogForTest(ctx).resolveOperatingModeForDevice(id),
+      homeModeCatalog: getHomeModeCatalogForTest(ctx),
       createHomeRuntimeRegistry: () => registry,
       handles: { homeRuntimeRegistry: registry },
       shutdown: new ShutdownLatch(),

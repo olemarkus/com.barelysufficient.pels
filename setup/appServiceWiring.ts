@@ -115,13 +115,17 @@ const MEMBERSHIP_TEARDOWN_KEY = 'homeMembership';
 /** Detaches the settings `set`/`unset` listeners and stops the handler's debounced sync. */
 const SETTINGS_HANDLER_TEARDOWN_KEY = 'settingsHandler';
 
+/** Main's mode catalog (`HomeModeCatalog`): its scope's mode read, plus what this wiring reads itself. */
+type MainModeCatalog = MainHomeScope['modes'] & {
+  getPrioritiesForDevices: (ids: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder;
+  resolveOperatingModeForDevice: Parameters<typeof createObservedTemperatureModeUpdates>[1];
+  reload: () => void;
+};
+
 export type AppServiceWiringDeps = {
   ctx: SmartTaskAppContext;
-  getHomeOperatingMode: () => string;
-  getPrioritiesForDevices: (ids: readonly string[], isLastResort?: (id: string) => boolean) => ModePriorityOrder;
-  getModeDeviceTargets: () => Record<string, Record<string, number>>;
+  homeModeCatalog: MainModeCatalog;
   reportActivePreparation: NonNullable<Parameters<typeof bindTemperatureSetpoints>[3]>;
-  resolveOperatingModeForDevice: Parameters<typeof createObservedTemperatureModeUpdates>[1];
   createHomeRuntimeRegistry: (
     membership: Pick<HomeMembershipService, 'isSubHomeExecutionReady'>,
   ) => HomeRuntimeRegistry;
@@ -147,8 +151,6 @@ export type AppServiceWiringDeps = {
   openUserdataStores: () => void;
   /** Last: every tracker has flushed by now, and nothing reads the file after this. */
   closeUserdataDatabase: () => void;
-  /** Reload Main's mode catalog (`HomeModeCatalog.reload`). */
-  reloadMainModeCatalog: () => void;
 };
 
 /**
@@ -174,11 +176,10 @@ export class AppServiceWiring {
   private readonly externalOffHoldDetection = new ExternalOffHoldDetection();
 
   constructor(private readonly deps: AppServiceWiringDeps, private readonly gridTariffOwner: GridTariffOwner) {
-    const { ctx } = deps;
-    this.taskEvaluationSource = buildTaskEvaluationSource(ctx, deps.getPrioritiesForDevices, deps.handles);
+    const { ctx, homeModeCatalog: catalog } = deps;
+    this.taskEvaluationSource = buildTaskEvaluationSource(ctx, catalog.getPrioritiesForDevices, deps.handles);
     this.mainHomeScope = buildMainHomeScope(
-      deps.ctx, this.taskEvaluationSource, deps.getPrioritiesForDevices, deps.getHomeOperatingMode,
-      deps.getModeDeviceTargets, deps.shutdown,
+      deps.ctx, this.taskEvaluationSource, catalog.getPrioritiesForDevices, catalog, deps.shutdown,
       () => this.isMainHomeWideFenced());
     ctx.rebuildOwningHomePlanForDevice = (deviceId, trigger) => (
       this.rebuildOwningHomePlanForDevice(deviceId, trigger)
@@ -263,7 +264,7 @@ export class AppServiceWiring {
     await this.runPlanStackStartupSteps(logStartupStepFailure);
     await runStartupStep('initSettingsHandler', () => this.initSettingsHandler(), logStartupStepFailure);
     await runStartupStep('initHomeRuntimeRegistry', () => this.initHomeRuntimeRegistry(), logStartupStepFailure);
-    ctx.lastNotifiedOperatingMode = this.deps.getHomeOperatingMode();
+    ctx.lastNotifiedOperatingMode = this.deps.homeModeCatalog.getOperatingMode();
     await runStartupStep('startAppServices', () => startAppServices(ctx, this.gridTariffOwner), logStartupStepFailure);
     await runStartupStep(
       'startPriceLowestTriggerChecker',
@@ -365,7 +366,7 @@ export class AppServiceWiring {
     subscribeObservedStateProjection(observedStateEmitter, this.deps.observedDeviceStateProjection);
     // Areas not built yet reload their own catalogs when they are.
     await startDeviceTransport(ctx, deviceManager, () => {
-      this.deps.reloadMainModeCatalog();
+      this.deps.homeModeCatalog.reload();
       handles.homeRuntimeRegistry?.reloadModeCatalogs();
     });
   }
@@ -632,7 +633,7 @@ export class AppServiceWiring {
     const { handles } = this.deps;
     this.deps.teardown.register(SETTINGS_HANDLER_TEARDOWN_KEY, registerSettingsHandler(
       this.deps.ctx,
-      this.deps.getHomeOperatingMode,
+      () => this.deps.homeModeCatalog.getOperatingMode(),
       () => handles.homeRuntimeRegistry,
       (timing) => handles.requestMainAuthorityRecovery?.(timing),
       () => handles.homeMembershipService?.observeOwnershipConfigurationChanged(),

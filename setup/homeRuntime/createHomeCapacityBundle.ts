@@ -14,9 +14,9 @@
  * capacity control without branching on which home they serve.
  *
  * That is a claim about POLICY INPUTS, not about the write surface. The mode
- * target is the RESTORE ANCHOR rather than a policy, so `getOperatingMode` /
- * `getModeDeviceTargets` bind live here, and this bundle will command a member
- * to its mode target with no capacity pressure at all. Neutralizing them left
+ * target is the RESTORE ANCHOR rather than a policy, so the area's mode
+ * catalog binds live here as `modes`, and this bundle will command a member
+ * to its mode target with no capacity pressure at all. Neutralizing it left
  * an area temperature device shed indefinitely. The active mode, targets,
  * aliases and priorities come from this area's coherent suffixed catalog,
  * with the legacy Main snapshot used only until marker-last initialization.
@@ -241,8 +241,7 @@ function buildSubHomeScope(
     // catalog adapter exposes one coherent last-good snapshot, and retains the
     // legacy Main snapshot only until the area's marker-last initialization
     // succeeds.
-    getOperatingMode: modeCatalog.getOperatingMode,
-    getModeDeviceTargets: modeCatalog.getModeDeviceTargets,
+    modes: modeCatalog,
     // Capacity-only UI/side-effect posture: no shared `plan_updated` emit (the
     // settings UI reads only MAIN's plan stream), and no shared diagnostics
     // recorder (a sub-home plan pollutes main's per-boot epoch).
