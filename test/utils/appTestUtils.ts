@@ -114,11 +114,11 @@ export function createApp(options: CreateAppOptions = {}): MyApp {
       // ingest cannot produce — now fails loud instead of reading as held.
       // With a 0 kW seed the fresh sample steers nothing: headroom is full,
       // and suites that care about the total or its age stamp their own.
-      app.powerTracker = {
-        ...app.powerTracker,
+      app.mainTracker.adopt({
+        ...app.mainTracker.getState(),
         lastPowerW: SEEDED_TOTAL_POWER_KW * 1000,
         lastTimestamp: Date.now(),
-      };
+      });
     };
   }
   appInstances.push(app);

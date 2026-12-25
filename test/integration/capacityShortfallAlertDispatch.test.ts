@@ -160,7 +160,7 @@ describe('capacity shortfall alert dispatch', () => {
       getHomeDisplayName: () => HOMES_MAIN_HOME_NAME,
       capacity: partialDouble<HomeCapacity>({
         heldLimits: () => configuredHardCap(capacitySettings),
-        tracker: () => ctx.powerTracker,
+        tracker: () => ctx.mainTracker.getState(),
       }),
     });
     const { guard } = createHomeCapacityGuard(

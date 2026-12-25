@@ -24,7 +24,7 @@ import type { DeviceSurfaces } from '../../packages/contracts/src/deviceSurfaces
 import type { SettingsUiDeviceReads } from '../device/settingsUiDeviceReads';
 import type { DeviceTransportPort } from '../device/deviceTransport';
 import type { BuiltInControlFlowConflicts } from '../device/builtInControlFlowConflicts';
-import type { PowerTrackerState } from '../power/tracker';
+import type { MainPowerTracker } from '../power/homeTrackerPersistence';
 import type { DailyBudgetService } from '../dailyBudget/dailyBudgetService';
 import type { DailyBudgetUpdateStateOptions } from '../dailyBudget/dailyBudgetTypes';
 import type { DeferredObjectiveActivePlanRecorder } from '../objectives/deferredObjectives/activePlanRecorder';
@@ -105,7 +105,6 @@ export type AppContext = {
   getNow: () => Date;
   getTimeZone: () => string;
   notifyOperatingModeChanged: (mode: string) => void;
-  hydratePowerTracker: () => void;
   /** The power tracker's rows in the userdata database; throws before the boot step that opens it. */
   getTrackerStore: () => TrackerStore;
   /**
@@ -185,10 +184,13 @@ export type AppContext = {
   syncLivePlanStateAfterTargetActuation: (source: PendingTargetObservationSource) => boolean | void;
   getLatestPlanSnapshotForUi: () => SettingsUiPlanSnapshot | null;
   getPowerCalibrationSnapshot: () => PowerCalibrationSnapshot;
-  get powerTracker(): PowerTrackerState;
-  set powerTracker(value: PowerTrackerState);
-  /** Persistently re-prime Main after a meter/source change; transient write failure retries internally. */
-  resetMainPowerTrackerFreshness(): void;
+  /**
+   * Main's power tracker, its one owner (`lib/power/homeTrackerPersistence.ts`):
+   * readers take its state, the cap recorder adopts a rewrite, a meter or
+   * source change re-primes it (a transient write failure retries internally),
+   * and the boot step hydrates it.
+   */
+  readonly mainTracker: MainPowerTracker;
   /** Main's capacity state, its one owner (`lib/power/homeCapacity.ts`). */
   readonly capacity: MainHomeCapacity;
   /** The owner's per-device control configuration (`lib/device/deviceControlSettings.ts`). */

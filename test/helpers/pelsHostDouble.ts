@@ -73,7 +73,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     readBatteryEfficiencyMeasurement: notWired('readBatteryEfficiencyMeasurement'),
     homeMembership: undefined,
     homeRuntimeRead: { readHome: () => ({ state: 'unavailable' }) },
-    powerTracker: {},
+    mainTracker: { getState: () => ({}), adopt: notWired('mainTracker.adopt'), resetFreshness: notWired('mainTracker.resetFreshness'), hydrate: notWired('mainTracker.hydrate') },
     getTrackerStore: notWired('getTrackerStore'),
     getUserdataDatabase: notWired('getUserdataDatabase'),
     observer: observedDeviceReadsDouble(),

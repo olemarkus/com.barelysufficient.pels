@@ -384,7 +384,7 @@ describe('post-refresh recompute through the transport seam', () => {
       deviceManager: transport,
       timers: new TimerRegistry(),
       getStructuredLogger: () => logger,
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The
     // prohibition this stub exists for — the decorated snapshot getter — still
@@ -3240,7 +3240,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
         setOnDeviceZoneChanged: vi.fn(),
       },
       planService: { rebuildPlanFromCache },
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The
@@ -3310,7 +3310,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
       planService: { rebuildPlanFromCache },
       // A real app always carries a tracker; empty = no sample restored across
       // a restart, so the sampled clause has no unattributed watts to fence.
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The
@@ -3368,7 +3368,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
       planService: { rebuildPlanFromCache },
       // A real app always carries a tracker; empty = no sample restored across
       // a restart, so the sampled clause has no unattributed watts to fence.
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The
@@ -3428,7 +3428,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
         setOnDeviceZoneChanged: vi.fn(),
       },
       planService: { rebuildPlanFromCache },
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The
@@ -3492,7 +3492,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
       planService: { rebuildPlanFromCache },
       // A real app always carries a tracker; empty = no sample restored across
       // a restart, so the sampled clause has no unattributed watts to fence.
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The
@@ -3575,7 +3575,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
       planService: { rebuildPlanFromCache },
       // A real app always carries a tracker; empty = no sample restored across
       // a restart, so the sampled clause has no unattributed watts to fence.
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The
@@ -3644,7 +3644,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
       planService: { rebuildPlanFromCache },
       // A real app always carries a tracker; empty = no sample restored across
       // a restart, so the sampled clause has no unattributed watts to fence.
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The
@@ -3729,7 +3729,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
       planService: { rebuildPlanFromCache },
       // A real app always carries a tracker; empty = no sample restored across
       // a restart, so the sampled clause has no unattributed watts to fence.
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The
@@ -3826,7 +3826,7 @@ describe('HomeMembershipService — positive ownership readiness', () => {
       planService: { rebuildPlanFromCache },
       // A real app always carries a tracker; empty = no sample restored across
       // a restart, so the sampled clause has no unattributed watts to fence.
-      powerTracker: {},
+      mainTracker: { getState: () => ({}) },
       getStructuredLogger: () => testLogger,
     } as unknown as AppContext;
     // The sanctioned device read, bound to this stub's own transport. The

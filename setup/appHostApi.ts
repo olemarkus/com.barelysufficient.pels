@@ -118,7 +118,7 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
       : { state: 'unavailable', reason: 'startup' }
   ));
   public readonly norwayMonthlyCapacity = new NorwayMonthlyCapacityOwner({
-    readTracker: () => this.context.powerTracker,
+    readTracker: () => this.context.mainTracker.getState(),
     readScalars: () => this.context.capacity.scalars(),
     readTariff: (monthKey) => this.context.priceCoordinator
       ? this.context.priceCoordinator.getNorwayCapacityTariff(monthKey)

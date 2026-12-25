@@ -71,13 +71,13 @@ describe('power tracker integration', () => {
     const oldDateKey = getDateKeyInTimeZone(new Date(oldHourStart), 'Europe/Oslo');
 
     // Manually set old data in powerTracker
-    app['powerTracker'] = {
+    app.mainTracker.adopt({
       buckets: {
         [oldBucketKey]: 1.5, // 1.5 kWh
       },
       dailyTotals: {},
       hourlyAverages: {},
-    };
+    });
 
     // Call prunePowerTrackerHistory which triggers aggregation
     app.mainTracker.prune();
@@ -114,13 +114,13 @@ describe('power tracker integration', () => {
     const recentHourStart = truncateToUtcHour(recentTimestamp);
     const recentBucketKey = new Date(recentHourStart).toISOString();
 
-    app['powerTracker'] = {
+    app.mainTracker.adopt({
       buckets: {
         [recentBucketKey]: 2.0,
       },
       dailyTotals: {},
       hourlyAverages: {},
-    };
+    });
 
     // Pruning shouldn't affect recent buckets
     app.mainTracker.prune();

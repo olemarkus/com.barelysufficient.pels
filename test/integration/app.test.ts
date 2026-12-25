@@ -147,7 +147,7 @@ const initApp = async (app: MyApp) => {
   runStartupSettingsMigrations(app.homey);
   app['loadCapacitySettings']();
   wiring.initDailyBudgetService();
-  app['hydratePowerTracker']();
+  app.mainTracker.hydrate();
   // The removed settings-reload hook used to refresh the daily budget's
   // snapshot here; keep that side effect for the specs that read it.
   app.dailyBudgetService.updateState({ refreshObservedStats: false });
@@ -1096,13 +1096,13 @@ describe('MyApp initialization', () => {
     const hourStart = new Date(now);
     hourStart.setMinutes(0, 0, 0);
     const bucketKey = hourStart.toISOString();
-    app.powerTracker = {
+    app.mainTracker.adopt({
       buckets: {
         [bucketKey]: 1.3,
       },
       lastTimestamp: now,
       lastPowerW: 2000,
-    };
+    });
 
     void app['powerSamplePipeline'].recordPowerSample(2000, now);
     await waitFor(() => {
@@ -1312,7 +1312,7 @@ describe('MyApp initialization', () => {
     const clearSpy = vi.spyOn(app.planEngine, 'clearStartupRestoreStabilization');
     const baseTs = new Date('2026-03-03T10:20:00.000Z').getTime();
 
-    app.powerTracker.lastTimestamp = baseTs;
+    app.mainTracker.getState().lastTimestamp = baseTs;
     await app['powerSamplePipeline'].recordPowerSample(2000, baseTs);
     expect(clearSpy).not.toHaveBeenCalled();
 
@@ -1849,7 +1849,7 @@ describe('MyApp initialization', () => {
     const storeSaveSpy = vi.spyOn(app.getTrackerStore(), 'save');
     const beforeCounts = getPerfSnapshot().counts;
     const start = new Date('2026-03-03T10:05:00.000Z').getTime();
-    app.powerTracker = { lastPowerW: 1000, lastTimestamp: start };
+    app.mainTracker.adopt({ lastPowerW: 1000, lastTimestamp: start });
     settingsSetSpy.mockClear();
     storeSaveSpy.mockClear();
 
@@ -1890,7 +1890,7 @@ describe('MyApp initialization', () => {
     const storeSaveSpy = vi.spyOn(app.getTrackerStore(), 'save');
     const beforeCounts = getPerfSnapshot().counts;
     const start = new Date('2026-03-03T10:59:58.000Z').getTime();
-    app.powerTracker = { lastPowerW: 1000, lastTimestamp: start };
+    app.mainTracker.adopt({ lastPowerW: 1000, lastTimestamp: start });
     storeSaveSpy.mockClear();
 
     app['savePowerTracker']({ lastPowerW: 1100, lastTimestamp: start + 1000 }, trackedReading);
@@ -2568,10 +2568,10 @@ describe('computePhysicalPowerLimit', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
 
     // Mock the power tracker to simulate some usage
-    app.powerTracker = {
+    app.mainTracker.adopt({
       buckets: { [hourStart.toISOString()]: 0.5 },
       lastPowerW: 8000,
-    };
+    });
 
     const softLimit = app.planService.computePhysicalPowerLimit();
 
@@ -2599,9 +2599,9 @@ describe('computePhysicalPowerLimit', () => {
     await initApp(app);
 
     // Mock the power tracker
-    app.powerTracker = {
+    app.mainTracker.adopt({
       buckets: {},
-    };
+    });
 
     // Half the hour left: in its last 72 seconds even 0.1 kWh paces above 5 kW.
     const now = new Date();
@@ -2611,7 +2611,7 @@ describe('computePhysicalPowerLimit', () => {
 
     // Set the bucket to have 4.9 kWh used (almost exhausted budget)
     const bucketKey = getHourBucketKey(nowMs);
-    (app.powerTracker.buckets ??= {})[bucketKey] = 4.9;
+    (app.mainTracker.getState().buckets ??= {})[bucketKey] = 4.9;
 
     const softLimit = app.planService.computePhysicalPowerLimit();
 
@@ -2644,9 +2644,9 @@ describe('computePhysicalPowerLimit', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
 
     // Mock the power tracker with empty bucket (start of hour)
-    app.powerTracker = {
+    app.mainTracker.adopt({
       buckets: {},
-    };
+    });
 
     const softLimit = app.planService.computePhysicalPowerLimit();
 
@@ -2684,9 +2684,9 @@ describe('computePhysicalPowerLimit', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
 
     // Mock the power tracker - only used 1.5 kWh (should have used ~3.35 kWh by now)
-    app.powerTracker = {
+    app.mainTracker.adopt({
       buckets: { [hourStart.toISOString()]: 1.5 },
-    };
+    });
 
     const softLimit = app.planService.computePhysicalPowerLimit();
 
@@ -2729,10 +2729,10 @@ describe('computePhysicalPowerLimit', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
 
     // Mock the power tracker - only used 3 kWh (under budget)
-    app.powerTracker = {
+    app.mainTracker.adopt({
       buckets: { [hourStart.toISOString()]: 3 },
       lastPowerW: 30000,
-    };
+    });
 
     const softLimit = app.planService.computePhysicalPowerLimit();
 
@@ -2774,10 +2774,10 @@ describe('computePhysicalPowerLimit', () => {
     vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
 
     // Mock the power tracker - only used 2 kWh (lots of remaining budget)
-    app.powerTracker = {
+    app.mainTracker.adopt({
       buckets: { [hourStart.toISOString()]: 2 },
       lastPowerW: 4000,
-    };
+    });
 
     const softLimit = app.planService.computePhysicalPowerLimit();
 

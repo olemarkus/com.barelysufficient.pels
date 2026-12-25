@@ -5,6 +5,7 @@ import type { PowerTrackerState } from '../../lib/power/tracker';
 import { getHourBucketKey } from '../../lib/utils/hourBuckets';
 import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
 import type { HomeCapacity } from '../../lib/power/homeCapacity';
+import type { MainPowerTracker } from '../../lib/power/homeTrackerPersistence';
 
 /**
  * A power tracker whose current hour leaves exactly `paceKw` of capacity pace
@@ -116,9 +117,8 @@ export const capacitySettingsForPace = (
  * spec that later replaces the whole tracker replaces the shaping with it.
  */
 export const steerCapacityPace = (
-  app: { powerTracker: PowerTrackerState; readonly capacity: Pick<HomeCapacity, 'scalars'> },
+  app: { readonly mainTracker: Pick<MainPowerTracker, 'getState' | 'adopt'>; readonly capacity: Pick<HomeCapacity, 'scalars'> },
   paceKw: number,
 ): void => {
-  // eslint-disable-next-line no-param-reassign -- the app's tracker is the input under test
-  app.powerTracker = withCapacityPace(app.powerTracker, app.capacity.scalars(), paceKw);
+  app.mainTracker.adopt(withCapacityPace(app.mainTracker.getState(), app.capacity.scalars(), paceKw));
 };

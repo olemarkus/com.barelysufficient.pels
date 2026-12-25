@@ -55,7 +55,7 @@ export function registerAppFlowCards(
     // enabled capacity/grid ceiling, keeping the Flow condition on that limit.
     getHeadroom: () => readMeteredHeadroom(
       usesHouseholdMeter(ctx.homey.settings),
-      ctx.powerTracker,
+      ctx.mainTracker.getState(),
       () => requirePlanService(ctx).computePhysicalPowerLimit(),
     ),
     getSnapshot: () => ctx.getFlowSnapshot(),

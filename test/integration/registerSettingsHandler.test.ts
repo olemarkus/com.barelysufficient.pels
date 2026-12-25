@@ -47,7 +47,6 @@ const buildContext = () => {
     getNow: () => new Date('2026-04-16T00:00:00.000Z'),
     getTimeZone: () => 'Europe/Oslo',
     notifyOperatingModeChanged: vi.fn(),
-    hydratePowerTracker: vi.fn(),
     getTrackerStore: () => trackerStore,
     emitPowerTrackerPersisted: vi.fn(),
     capacitySettingsStore: {
@@ -82,9 +81,7 @@ const buildContext = () => {
     getShedBehavior: vi.fn(() => ({ action: 'turn_off' as ShedAction, temperature: null, stepId: null })),
     getDailyBudgetUiPayload: vi.fn(() => ({ kind: 'unavailable' as const })),
     getLatestPlanSnapshotForUi: vi.fn(() => null),
-    get powerTracker() { return {}; },
-    set powerTracker(_value) {},
-    resetMainPowerTrackerFreshness: vi.fn(),
+    mainTracker: { getState: () => ({}), adopt: vi.fn(), resetFreshness: vi.fn(() => true), hydrate: vi.fn() },
     capacity: createTestMainCapacity({
       capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5,
       periodMinutes: 60, dryRun: false, followMonthPeak: false,
@@ -213,7 +210,7 @@ describe('registerSettingsHandler', () => {
 
     const handling = handle(POWER_SOURCE);
 
-    expect(rig.ctx.resetMainPowerTrackerFreshness).toHaveBeenCalledTimes(1);
+    expect(rig.ctx.mainTracker.resetFreshness).toHaveBeenCalledTimes(1);
     await handling;
     expect(onPowerSourceChanged).toHaveBeenCalledTimes(1);
   });
@@ -224,7 +221,7 @@ describe('registerSettingsHandler', () => {
 
     const handling = handle(HOMEY_ENERGY_METER_DEVICE_ID);
 
-    expect(rig.ctx.resetMainPowerTrackerFreshness).toHaveBeenCalledTimes(1);
+    expect(rig.ctx.mainTracker.resetFreshness).toHaveBeenCalledTimes(1);
     await handling;
     expect(rig.ctx.homeyEnergyHelpers.restart).toHaveBeenCalledTimes(1);
   });

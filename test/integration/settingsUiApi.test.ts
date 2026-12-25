@@ -47,6 +47,11 @@ import { DEFAULT_CONTINUOUS_BATTERY_PLAN_CONFIG } from '../../packages/shared-do
 import { noPlanServiceObservedReads } from '../helpers/observedDeviceReadsDouble';
 import type { CapacityMonthPeak } from '../../lib/power/capacityPeak';
 
+/** Replace the fixture app's Main tracker state, as the cap recorder's rewrite does. */
+const adoptMainTracker = (app: unknown, state: Record<string, unknown>): void => {
+  (app as { mainTracker: { adopt: (value: Record<string, unknown>) => void } }).mainTracker.adopt(state);
+};
+
 describe('settingsUiApi', () => {
   const overviewFixture = (
     device: Parameters<typeof executionStateFixture>[0],
@@ -327,11 +332,11 @@ describe('settingsUiApi', () => {
       observer: observedDeviceReadsDouble((deviceId) => (
         options.observedStateById?.[deviceId] as ProjectedObservedDeviceState | undefined
       )),
-      get powerTracker() {
-        return powerTracker;
-      },
-      set powerTracker(value: Record<string, unknown>) {
-        powerTracker = value;
+      mainTracker: {
+        getState: () => powerTracker,
+        adopt: (value: Record<string, unknown>) => { powerTracker = value; },
+        resetFreshness: vi.fn(() => true),
+        hydrate: vi.fn(),
       },
       getLatestPlanSnapshotForUi: () => (
         Object.prototype.hasOwnProperty.call(options, 'latestPlanSnapshot')
@@ -539,12 +544,12 @@ describe('settingsUiApi', () => {
 
   it('projects the monthly peak without exposing internal quarter state', () => {
     const homey = createHomey();
-    (homey.app as { powerTracker: unknown }).powerTracker = {
+    adoptMainTracker(homey.app, {
       lastPowerW: 5200,
       lastTimestamp: 123,
       capacityQuarter: { startMs: 0, energyKWh: 0.5, trackedMs: 900_000 },
       capacityMonthlyPeak: { monthKey: '2026-03', peakKw: 6.25 },
-    };
+    });
     (homey.app as unknown as { getCurrentMonthCapacityPeak: () => CapacityMonthPeak }).getCurrentMonthCapacityPeak = (
       () => ({ state: 'recorded', peakKw: 6.25, source: 'meter' })
     );
@@ -564,7 +569,7 @@ describe('settingsUiApi', () => {
     const homey = createHomey();
     // A gated boot: the live tracker restored no latch (never sampled this
     // run / corrupt restore / in-place meter swap cleared it).
-    (homey.app as { powerTracker: unknown }).powerTracker = { buckets: { '2026-03-03T00:00:00.000Z': 1.2 } };
+    adoptMainTracker(homey.app, { buckets: { '2026-03-03T00:00:00.000Z': 1.2 } });
 
     const payload = getSettingsUiPowerPayload({ homey: homey as never });
     expect(payload.status).toEqual({ state: 'unavailable', reason: 'no_measurement' });
@@ -922,7 +927,7 @@ describe('settingsUiApi', () => {
     });
     // The producer prefers the LIVE app tracker over the persisted settings
     // read — set it there, mirroring a running solar home.
-    (homey.app as { powerTracker: unknown }).powerTracker = trackerWithSolar;
+    adoptMainTracker(homey.app, trackerWithSolar);
     const payload = getSettingsUiPowerPayload({ homey: homey as never });
     // The hourly solar families and the export daily totals reach the page
     // whole; the generation daily totals do not (nothing on the page reads
@@ -1324,9 +1329,9 @@ describe('settingsUiApi', () => {
       settings: { power_source: 'homey_energy' },
       latestDevicesOverride: [{ id: 'heater-1', name: 'Heater', deviceType: 'temperature' }],
     });
-    (homey.app as { powerTracker: unknown }).powerTracker = {
+    adoptMainTracker(homey.app, {
       exportDailyTotals: { '2026-02-01': 4.5 },
-    };
+    });
     const payload = getSettingsUiDevicesPayload({ homey: homey as never });
     expect(payload.hasManagedSolarDevice).toBe(false);
     expect(payload.hasExhibitedExport).toBe(true);
@@ -1340,18 +1345,18 @@ describe('settingsUiApi', () => {
       settings: { power_source: 'homey_energy' },
       latestDevicesOverride: [{ id: 'heater-1', name: 'Heater', deviceType: 'temperature' }],
     });
-    (tinyHomey.app as { powerTracker: unknown }).powerTracker = {
+    adoptMainTracker(tinyHomey.app, {
       exportBuckets: { '2026-03-03T10:00:00.000Z': 0.2 },
-    };
+    });
     expect(getSettingsUiDevicesPayload({ homey: tinyHomey as never }).hasExhibitedExport).toBe(false);
 
     const tinyFlowHomey = createHomey({
       settings: { power_source: 'flow' },
       latestDevicesOverride: [{ id: 'heater-1', name: 'Heater', deviceType: 'temperature' }],
     });
-    (tinyFlowHomey.app as { powerTracker: unknown }).powerTracker = {
+    adoptMainTracker(tinyFlowHomey.app, {
       exportBuckets: { '2026-03-03T10:00:00.000Z': 0.2 },
-    };
+    });
     expect(getSettingsUiDevicesPayload({ homey: tinyFlowHomey as never }).hasExhibitedExport).toBe(false);
   });
 
@@ -1363,9 +1368,9 @@ describe('settingsUiApi', () => {
       settings: { power_source: 'flow' },
       latestDevicesOverride: [{ id: 'heater-1', name: 'Heater', deviceType: 'temperature' }],
     });
-    (flowHomey.app as { powerTracker: unknown }).powerTracker = {
+    adoptMainTracker(flowHomey.app, {
       exportDailyTotals: { '2026-02-01': 9.9 },
-    };
+    });
     expect(getSettingsUiDevicesPayload({ homey: flowHomey as never }).hasExhibitedExport).toBe(true);
   });
 

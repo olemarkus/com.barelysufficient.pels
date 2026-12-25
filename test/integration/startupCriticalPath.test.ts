@@ -36,7 +36,7 @@ const buildContext = () => {
     getStructuredLogger: (component: string): Logger =>
       component === 'startup' ? (startupLogger as unknown as Logger) : testLogger,
   });
-  const hydratePowerTracker = vi.mocked(ctx.hydratePowerTracker);
+  const hydratePowerTracker = vi.mocked(ctx.mainTracker.hydrate);
   const loadPriceOptimizationSettings = vi.mocked(ctx.priceCoordinator!.loadPriceOptimizationSettings);
   const updateOverheadToken = vi.mocked(ctx.updateOverheadToken);
   const updateDailyBudgetState = vi.mocked(ctx.dailyBudgetService!.updateState);

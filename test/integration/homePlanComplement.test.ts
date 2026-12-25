@@ -512,7 +512,7 @@ describe('sample-pipeline usage split (createHomePowerPipeline)', () => {
       getPlanEngine: () => planEngine,
       readTaskBudgetExemptions: () => new Map(),
       getPlanService: () => planService,
-      getPowerTracker: () => ctx.powerTracker,
+      getPowerTracker: () => ctx.mainTracker.getState(),
       getHeldPowerLimits: ctx.capacity.heldLimits,
       getGridImportCeiling: () => ({ kind: 'off' }),
       getCapacityGuard: () => guard,
@@ -520,7 +520,7 @@ describe('sample-pipeline usage split (createHomePowerPipeline)', () => {
       noteResolvedHomeMeter: () => {},
       // Write back as production does (`savePowerTracker` -> `setPowerTracker`),
       // so the latch the scheduler reads is the sample just admitted.
-      savePowerTracker: (state) => { saved = state; ctx.powerTracker = state; },
+      savePowerTracker: (state) => { saved = state; ctx.mainTracker.adopt(state); },
     }, ctx, MAIN_HOME_ID, createUnobservedHomeProduction());
     await pipeline.recordPowerSample(5000, nowMs);
     return saved;

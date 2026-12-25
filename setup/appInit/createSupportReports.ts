@@ -28,7 +28,7 @@ export type SupportReportApp = Pick<PelsHost,
   | 'deviceManager' | 'homeMembership' | 'planService' | 'homeRuntimeRead' | 'getDeviceLogUiPayload'
   | 'getLatestPlanSnapshotForUi' | 'getCapacityScalars' | 'capacityGuard'
   | 'getDailyBudgetUiPayload' | 'readPriceSetup' | 'readExportPriceSetup' | 'readContinuousBatteryPlan'
-  | 'getPriceTimelineForUi' | 'getUserdataDatabase' | 'readSchedules' | 'powerTracker'
+  | 'getPriceTimelineForUi' | 'getUserdataDatabase' | 'readSchedules' | 'mainTracker'
   | 'flowBacked' | 'getSettingsUiManagedDevices'>
   & Pick<PelsHost,
     'readDeviceDiagnosticConfiguration' | 'readPriceOptimizationSettings' | 'deviceControlHelpers'
@@ -98,7 +98,7 @@ export const createSupportReportReads = (
     if (!read.ok) throw new Error(read.error);
     return read.data;
   },
-  readObjectiveProfiles: () => app.powerTracker.objectiveProfiles,
+  readObjectiveProfiles: () => app.mainTracker.getState().objectiveProfiles,
   readSolarForecastDaily,
   readHeatingShadowDaily: (capturedAtMs) => heatingShadow.readDaily(capturedAtMs),
   readPowerFigureChecks: (nowMs) => (

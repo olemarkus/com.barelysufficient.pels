@@ -1334,7 +1334,7 @@ describe('Device plan snapshot', () => {
 
     // Force headroom small; monkey-patch guard headroom and margin.
     app.capacity.install({ ...app.capacity.scalars(), marginKw: 0.2 });
-    app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
+    app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 0 });
 
     const plan: DevicePlan = {
       meta: buildPlanMeta(),
@@ -1417,7 +1417,7 @@ describe('Device plan snapshot', () => {
     // off device cannot be admitted. (The old door — a total with no sample
     // timestamp, resolving to the deleted stale-hold — is unreachable now:
     // ingest stamps both together and the resolver refuses the half-state.)
-    app.powerTracker = { ...app.powerTracker, lastPowerW: 5_000, lastTimestamp: Date.now() };
+    app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 5_000, lastTimestamp: Date.now() });
     steerCapacityPace(app, 5.0);
     seedPreviouslyShedDevice(app, 'dev-1');
 
@@ -1900,7 +1900,7 @@ describe('Device plan snapshot', () => {
     // Simulate recent shedding/overshoot.
     app.planEngine.state.restoreBackoff.lastInstabilityMs = Date.now();
     if (app.capacityGuard) {
-      app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
+      app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 0 });
     }
 
     const putSpy = vi.spyOn(mockHomeyInstance.api, 'put');
@@ -1951,7 +1951,7 @@ describe('Device plan snapshot', () => {
     // This happens when power drops but we haven't sustained positive headroom long enough
     app.planEngine.state.restoreBackoff.lastInstabilityMs = Date.now() - 120000; // shedding was 2 minutes ago (past cooldown)
     if (app.capacityGuard) {
-      app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
+      app.mainTracker.adopt({ ...app.mainTracker.getState(), lastPowerW: 0 });
       app.capacityGuard.isInShortfall = () => true; // still in shortfall, waiting for sustained period
     }
 

@@ -16,7 +16,7 @@ import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import { partialDouble } from '../helpers/partialDouble';
 import type { DeviceTransport } from '../../lib/device/deviceTransport';
 import { drainPending } from '../utils/asyncDrain';
-import type { AppContext } from '../../lib/app/appContext';
+import type { PowerTrackerState } from '../../lib/power/trackerTypes';
 import type { PlanService } from '../../lib/plan/planService';
 
 const okOutcome = {
@@ -42,10 +42,10 @@ const buildCtx = (params: { lastTimestamp?: number; powerSource?: string } = {})
   const powerSource = params.powerSource ?? 'homey_energy';
   ctx.homey.settings.get = vi.fn((key: string) => (key === 'power_source' ? powerSource : null));
   ctx.homey.settings.getKeys = vi.fn(() => ['power_source']);
-  ctx.powerTracker = {
-    ...ctx.powerTracker,
+  ctx.mainTracker.adopt({
+    ...ctx.mainTracker.getState(),
     lastTimestamp: params.lastTimestamp ?? Date.now(),
-  } as AppContext['powerTracker'];
+  } as PowerTrackerState);
   const install = (isTornDown: () => boolean = () => false): void => {
     installMainFreshnessEscalation(ctx, isTornDown, () => gates.actuationFenced);
   };
@@ -286,7 +286,7 @@ describe('main silent-meter escalation', () => {
 
   it('skips a home that has never sampled — there is no reading to have lost', async () => {
     const { ctx, rebuildPlanFromCache, install } = buildCtx();
-    ctx.powerTracker = { ...ctx.powerTracker, lastTimestamp: undefined } as AppContext['powerTracker'];
+    ctx.mainTracker.adopt({ ...ctx.mainTracker.getState(), lastTimestamp: undefined } as PowerTrackerState);
     install();
 
     await vi.advanceTimersByTimeAsync(POWER_SAMPLE_STALE_SHED_TIMEOUT_MS + 60_000);

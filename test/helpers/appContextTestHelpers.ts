@@ -97,6 +97,8 @@ type AppContextMockOptions = Omit<Partial<SmartTaskAppContext>, 'priceOptimizati
   /** Entries as tests write them; the fields the shared reader resolves default as it would. */
   priceOptimizationSettings?: Record<string, PriceOptimizationSettings & Partial<PriceOptimizationConfig>>;
   modeCatalog?: Partial<HomeModeCatalogSnapshot>;
+  /** Main's tracker state the mock's `mainTracker` starts from. */
+  powerTracker?: PowerTrackerState;
 };
 
 type MutableAppContextMock = SmartTaskAppContext & HomeModePriorityDevices & {
@@ -186,6 +188,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     homeyEnergyHelpers: homeyEnergyHelpersOverride,
     deviceControlHelpers: deviceControlHelpersOverride,
     modeCatalog: modeCatalogOverride,
+    powerTracker: powerTrackerOverride,
     ...overrides
   } = options;
 
@@ -193,7 +196,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
   const timers = timersOverride ?? new TimerRegistry();
   const homey = homeyOverride ?? appHomey;
 
-  let powerTracker: PowerTrackerState = {};
+  let powerTracker: PowerTrackerState = powerTrackerOverride ?? {};
   // Main's owner over the mock's own collaborators, read live the way
   // `createMainCapacity` binds them, so a spec that replaces the store or the
   // tracker on the context reaches the capacity reads too.
@@ -203,7 +206,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       mainFuse: () => context.capacitySettingsStore.mainFuse(),
     },
     NO_NORWAY_CAPACITY_CHOICE,
-    () => context.powerTracker,
+    () => context.mainTracker.getState(),
     () => null,
     () => context.getTimeZone(),
   );
@@ -375,7 +378,6 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     },
     capacity,
     notifyOperatingModeChanged: vi.fn(),
-    hydratePowerTracker: vi.fn(),
     getTrackerStore: () => trackerStore,
     getUserdataDatabase: () => userdataDatabase,
     getPowerCalibrationStore: () => powerCalibrationStore,
@@ -447,9 +449,12 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     getLatestPlanSnapshotForUi: vi.fn((): SettingsUiPlanSnapshot | null => null),
     getPowerCalibrationSnapshot: vi.fn(() => createEmptyPowerCalibrationSnapshot()),
     syncLivePlanStateAfterTargetActuation: vi.fn(() => false),
-    get powerTracker() { return powerTracker; },
-    set powerTracker(value) { powerTracker = value; surplusPoolReachability.observeExportEvidence(value); },
-    resetMainPowerTrackerFreshness: vi.fn(),
+    mainTracker: {
+      getState: () => powerTracker,
+      adopt: (value) => { powerTracker = value; surplusPoolReachability.observeExportEvidence(value); },
+      resetFreshness: vi.fn(() => true),
+      hydrate: vi.fn(),
+    },
     meterSilenceMonitor: new MeterSilenceMonitor({
       homeId: MAIN_HOME_ID,
       nowMs: () => Date.now(),

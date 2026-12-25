@@ -51,7 +51,7 @@ describe('settings UI app runtime helpers', () => {
     const updateDailyBudgetAndRecordCap = vi.spyOn(appWithPrivates, 'updateDailyBudgetAndRecordCap').mockImplementation(() => {});
     const settingsSet = vi.spyOn(mockHomeyInstance.settings, 'set');
 
-    (app as { powerTracker: Record<string, unknown> }).powerTracker = {
+    app.mainTracker.adopt({
       lastPowerW: 4300,
       lastTimestamp: nowMs - 5_000,
       buckets: {
@@ -100,7 +100,7 @@ describe('settings UI app runtime helpers', () => {
       },
       capacityMonthlyPeak: { monthKey: '2026-03', peakKw: 6.8 },
       unreliablePeriods: [{ start: nowMs - 3_600_000, end: nowMs - 3_000_000 }],
-    };
+    });
 
     const result = resetPowerStatsForUi(app);
 

@@ -208,6 +208,13 @@ export type HomeTrackerPersistence = {
   stopAndFlush: () => void;
 };
 
+/**
+ * The Main home's tracker as the app context hands it on: its state, the
+ * cap recorder's rewrite, the meter-swap re-prime and the boot hydration. The
+ * sample pipeline's save and the teardown flush stay with the composition root.
+ */
+export type MainPowerTracker = Pick<HomeTrackerPersistence, 'getState' | 'adopt' | 'resetFreshness' | 'hydrate'>;
+
 export type HourHistoryAppendResult =
   | { state: 'saved'; addedHours: number; firstHour?: string; lastHour?: string }
   | { state: 'stale' | 'failed' };

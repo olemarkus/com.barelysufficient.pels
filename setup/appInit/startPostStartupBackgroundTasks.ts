@@ -42,7 +42,7 @@ export const startPostStartupBackgroundTasks = (
   // Name the whole-home meter for an install that has none chosen, when Homey
   // Energy lists exactly one. Self-delaying, so it runs after the settings
   // handlers are wired and reacts like an owner's pick would.
-  startSoleMeterAdoption(ctx.homey, timers, ctx.getTrackerStore(), () => ctx.powerTracker.lastTimestamp);
+  startSoleMeterAdoption(ctx.homey, timers, ctx.getTrackerStore(), () => ctx.mainTracker.getState().lastTimestamp);
   const collectors = startBackgroundCollectors(
     ctx,
     (collectorCtx) => backgroundTasks.startWeatherCollector(collectorCtx),

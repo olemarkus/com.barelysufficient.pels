@@ -31,10 +31,10 @@ export const createMainCapacityStore = (
  * zone. The meter peak is a read because the poll that fills it is built later.
  */
 export const createMainCapacity = (
-  app: Pick<AppContext, 'powerTracker' | 'getTimeZone'>,
+  app: Pick<AppContext, 'mainTracker' | 'getTimeZone'>,
   store: CapacitySettingsStore,
   norwayCapacityChoice: NorwayCapacityChoice,
   readMeterPeak: () => MeterMonthlyPeak | null,
 ): MainCapacity => new MainCapacity(
-  store, norwayCapacityChoice, () => app.powerTracker, readMeterPeak, () => app.getTimeZone(),
+  store, norwayCapacityChoice, () => app.mainTracker.getState(), readMeterPeak, () => app.getTimeZone(),
 );

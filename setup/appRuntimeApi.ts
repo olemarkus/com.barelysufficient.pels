@@ -41,7 +41,7 @@ import type { BuiltInControlFlowConflicts } from '../lib/device/builtInControlFl
 import type { AppPowerTracker } from './appPowerTracker';
 import type { AppServiceWiring } from './appServiceWiring';
 import type { PowerCalibrationStore } from '../lib/device/devicePowerCalibrationStore';
-import type { PowerSampleReading } from '../lib/power/trackerTypes';
+import type { PowerSampleReading, PowerTrackerState } from '../lib/power/trackerTypes';
 import type { PowerSamplePipeline } from './powerSamplePipeline';
 import type { SupportReportService } from '../lib/diagnostics/supportReportService';
 import { withAppHostApi } from './appHostApi';
@@ -135,9 +135,6 @@ abstract class AppRuntimeApi extends Base {
     }
     this.context.lastNotifiedOperatingMode = trimmed;
   }
-  public hydratePowerTracker(): void {
-    this.powerTrackerHelpers.hydratePowerTracker();
-  }
   /**
    * The app's userdata database, opened at its first boot step. The
    * repositories on it are each built by their own domain's wiring; only the
@@ -198,17 +195,17 @@ abstract class AppRuntimeApi extends Base {
       });
     }
   };
-  protected savePowerTracker(nextState: AppContext['powerTracker'], reading: PowerSampleReading): void {
+  protected savePowerTracker(nextState: PowerTrackerState, reading: PowerSampleReading): void {
     this.powerTrackerHelpers.savePowerTracker(nextState, reading);
   }
-  public replacePowerTrackerForUi(nextState: AppContext['powerTracker']): void {
+  public replacePowerTrackerForUi(nextState: PowerTrackerState): void {
     this.powerTrackerHelpers.replacePowerTrackerForUi(nextState);
   }
   protected updateDailyBudgetAndRecordCap(options?: DailyBudgetUpdateStateOptions): void {
     const dailyBudgetService = requireDailyBudgetService(this.context);
-    this.context.powerTracker = updateDailyBudgetAndRecordCapForApp(
-      this.context.powerTracker, dailyBudgetService, options,
-    );
+    this.context.mainTracker.adopt(updateDailyBudgetAndRecordCapForApp(
+      this.context.mainTracker.getState(), dailyBudgetService, options,
+    ));
   }
   protected registerAppFlowCards(): void {
     registerAppFlowCards(
@@ -230,7 +227,7 @@ abstract class AppRuntimeApi extends Base {
     if (!this.context.planEngine) throw new Error('PlanEngine must be initialized');
     this.getStructuredLogger('status').info(buildPeriodicStatusLogFields({
       capacityGuard: this.context.capacityGuard,
-      powerTracker: this.context.powerTracker,
+      powerTracker: this.context.mainTracker.getState(),
       capacitySettings: this.context.capacity.heldLimits(),
       operatingMode: this.getHomeOperatingMode(),
       capacityDryRun: this.context.capacity.isSimulationOn(),

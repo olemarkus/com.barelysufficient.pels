@@ -26,7 +26,7 @@ describe('headroom widget api (app-side classification)', () => {
   const appWith = (powerTracker: unknown, status: Record<string, unknown> | null = blob): unknown => {
     const planStatuses = createPlanStatusRegistry();
     if (status !== null) planStatuses.publish(MAIN_HOME_ID, status as never);
-    return { powerTracker, planStatuses };
+    return { mainTracker: { getState: () => powerTracker }, planStatuses };
   };
   const createContext = (app: unknown) => ({ homey: { app } });
 

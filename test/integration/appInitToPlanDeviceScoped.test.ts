@@ -396,7 +396,7 @@ describe('toPlanDevice — R7b per-home options', () => {
     const ctx = buildSurplusCtx();
     expect(toPlanDevice(ctx, withDeviceConfiguration(buildSurplusWillingSnapshot())).surplusOnly).toBe(true);
 
-    ctx.powerTracker = {};
+    ctx.mainTracker.adopt({});
 
     expect(toPlanDevice(ctx, withDeviceConfiguration(buildSurplusWillingSnapshot())).surplusOnly).toBe(true);
   });

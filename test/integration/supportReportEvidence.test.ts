@@ -1113,16 +1113,17 @@ describe('support report smart task audit', () => {
   });
 
   it('states each learned device rate, with or without a smart task', async () => {
-    const app = Object.assign(auditedApp([]), {
-      powerTracker: {
-        objectiveProfiles: {
-          heater: {
-            updatedAtMs: now, lastSample: { observedAtMs: now, value: 21 }, acceptedSamples: 1, rejectedSamples: 0,
-            samples: [{ observedAtMs: now, inputValue: 20.5, kwhPerUnit: 1.4 }],
-            rejections: { objective_profile_powerless_sub_interval: { count: 1, discardedEnergyKWh: 0.6 } },
-          },
+    const objectiveTracker = {
+      objectiveProfiles: {
+        heater: {
+          updatedAtMs: now, lastSample: { observedAtMs: now, value: 21 }, acceptedSamples: 1, rejectedSamples: 0,
+          samples: [{ observedAtMs: now, inputValue: 20.5, kwhPerUnit: 1.4 }],
+          rejections: { objective_profile_powerless_sub_interval: { count: 1, discardedEnergyKWh: 0.6 } },
         },
       },
+    };
+    const app = Object.assign(auditedApp([]), {
+      mainTracker: { getState: () => objectiveTracker },
     });
     const report = await source(app, reportStores({}), () => undefined).capture(dayRequest, now);
     expect(values(report, 'Learned device rates')).toEqual({

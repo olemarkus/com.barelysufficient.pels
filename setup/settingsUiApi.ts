@@ -330,7 +330,7 @@ const getSettingsUiPlan = (homey: ApiContext['homey']): SettingsUiPlanSnapshot |
  * published a plan. The status read still needs a status from this run.
  */
 const classifyMainPowerStatus = (host: PelsHost): SettingsUiPowerStatusRead => classifyLatchedPowerStatusRead(
-  host.powerTracker,
+  host.mainTracker.getState(),
   readPlanStatusForUi(host, MAIN_HOME_ID),
 );
 
@@ -339,7 +339,7 @@ const getSettingsUiPower = (host: PelsHost): SettingsUiPowerPayload => {
   // (buckets, daily totals, solar families) whose consumers age it themselves
   // (stale-data banner, solar-now staleness gate). Liveness claims ride the
   // classified `status` read only.
-  const tracker: PowerTrackerState = host.powerTracker;
+  const tracker: PowerTrackerState = host.mainTracker.getState();
   return {
     tracker: projectPowerTrackerForUi(tracker, Date.now()),
     readings: resolvePowerReadingsForUi(tracker),
@@ -615,7 +615,7 @@ const getWholeHomeDevicesPayload = ({ homey }: ApiContext): SettingsUiDevicesPay
     // export, which they DO exhibit. Broaden the "Use solar surplus" toggle gate to them via a
     // stable, accumulated export-kWh signal. Source-blind: both sources report signed net, so
     // a flow home exhibits export on exactly the same evidence as a Homey Energy one.
-    hasExhibitedExport: hasMaterialExhibitedExport(host.powerTracker),
+    hasExhibitedExport: hasMaterialExhibitedExport(host.mainTracker.getState()),
     // Whether the surplus ENGINE can act, which the two flags above do not
     // answer: both of them also unlock the export-price section, which needs no
     // surplus pool. Same predicate the runtime producer gates the `surplusOnly`
