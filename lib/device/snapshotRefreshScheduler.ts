@@ -7,9 +7,9 @@
  * It lives here, not in `setup/`, because it is runtime state (`setup/AGENTS.md`
  * § "No state"), built the way `targetPowerProbeScheduler.ts` is. The refresh
  * cycle itself fans out across plan, power and home, so it stays in `setup/`
- * and is handed in as a function. So is the plan's answer to "is a target
- * command older than this still unconfirmed?"; refreshing on that answer is
- * this scheduler's job.
+ * and is handed in as a function. So is the plan's answer to "was a target
+ * command still awaiting confirmation last sent within this span?"; choosing
+ * the span and refreshing on that answer is this scheduler's job.
  */
 import { getComponentLogger, getDebugEmitter } from '../logging/logger';
 import { runWithoutContext } from '../logging/alsContext';
@@ -21,10 +21,11 @@ import type { DeviceTransportPort } from './deviceTransport';
 import type { SnapshotRefreshOptions } from '../ports/snapshotRefresh';
 
 const PERIODIC_STATUS_MINUTE_INTERVALS = [25, 55];
-// A target command no device has confirmed this long after PELS sent it is
-// stuck, and the scheduler asks the plan about stuck commands this often. One
-// value for both, so a command is read again at most one poll after it becomes
-// stuck.
+// A target command no device has confirmed this long after PELS last sent it
+// is stuck, and the scheduler asks the plan about stuck commands this often.
+// One value for both, so a command is read again at most one poll after it
+// becomes stuck. The fast poll stops after `TARGET_CONFIRMATION_FAST_POLL_SPAN_MS`
+// (below).
 const TARGET_CONFIRMATION_STUCK_POLL_MS = 60 * 1000;
 const POST_ACTUATION_REFRESH_DELAY_MS = 5_000;
 // The app's device poll. A Homey driver pushes a capability only on value
@@ -49,6 +50,16 @@ const POST_ACTUATION_REFRESH_DELAY_MS = 5_000;
 // fetcher on a coarser schedule adds nothing a 5-minute poll has not already
 // done.
 const DEVICE_POLL_INTERVAL_MS = 5 * 60 * 1000;
+// How long after a target command's latest send the stuck poll keeps reading.
+// The fast poll only confirms a recent write sooner than the device poll would.
+// Once the latest send is one device-poll interval old, the device poll has in
+// the normal course read the device since then, so a further fast read adds
+// nothing. Without this bound, a device that accepts a setpoint and never
+// reports it back is read every minute for as long as the command stays
+// pending. Past the span the device poll alone confirms a late echo; a retry is
+// a new send and opens the span again. With a 1-minute poll and a 5-minute
+// span, one send gets at most four fast reads.
+const TARGET_CONFIRMATION_FAST_POLL_SPAN_MS = DEVICE_POLL_INTERVAL_MS;
 
 /** One pass of the refresh loop: the transport to read, and the intent. */
 type SnapshotRefreshRequest = {
@@ -122,8 +133,11 @@ export class SnapshotRefreshScheduler {
     /** One refresh cycle over `transport`, owned by the wiring that fans it out. */
     private readonly runCycle: (transport: DeviceTransportPort, options: SnapshotRefreshOptions) => Promise<void>,
     private readonly logPeriodicStatus: (options: { includeDeviceHealth: boolean }) => void,
-    /** The plan's answer: does a target command older than `thresholdMs` still await confirmation? */
-    private readonly hasPendingTargetCommandsOlderThan: (thresholdMs: number) => boolean,
+    /**
+     * The plan's answer: was a target command still awaiting confirmation last
+     * sent at least `minAgeMs` and less than `maxAgeMs` ago?
+     */
+    private readonly hasPendingTargetCommandSentBetween: (minAgeMs: number, maxAgeMs: number) => boolean,
   ) {}
 
   start(): void {
@@ -249,12 +263,19 @@ export class SnapshotRefreshScheduler {
     }, next.getTime() - now.getTime()));
   }
 
-  /** Refresh when the plan holds a target command no device has confirmed in time. */
+  /**
+   * Refresh when the plan holds a target command no device has confirmed in
+   * time, while its latest send is still recent enough for a fast read to help.
+   */
   private async pollStuckTargetConfirmations(): Promise<void> {
-    if (!this.hasPendingTargetCommandsOlderThan(TARGET_CONFIRMATION_STUCK_POLL_MS)) return;
+    if (!this.hasPendingTargetCommandSentBetween(
+      TARGET_CONFIRMATION_STUCK_POLL_MS,
+      TARGET_CONFIRMATION_FAST_POLL_SPAN_MS,
+    )) return;
     getDebugEmitter('snapshot', 'devices')({
       event: 'stuck_target_confirmation_poll',
       thresholdMs: TARGET_CONFIRMATION_STUCK_POLL_MS,
+      spanMs: TARGET_CONFIRMATION_FAST_POLL_SPAN_MS,
     });
     countRefreshCaller('stuck_confirmation');
     await this.refresh({ targeted: true });
