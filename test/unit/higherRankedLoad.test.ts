@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  HigherRankedLoad, orderDeferredObjectives, resolveLowerRankedPowerKw,
+  HigherRankedLoad, orderDeferredObjectives, resolveLowerRankedPowerKw, resolveTaskPriorityHold,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
+import type { DeferredObjectiveHorizonPlan } from '../../lib/objectives/deferredObjectives/types';
+import { acceptedThermalCompletion } from '../helpers/taskDiagnosticFixture';
+import { partialDouble } from '../helpers/partialDouble';
 import { resolveHighestObjectiveAdmissionPowerKw } from '../../lib/objectives/deferredObjectives/objectiveSteps';
 import type { OrderedDeferredObjective } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
@@ -215,5 +219,60 @@ describe('orderDeferredObjectives lower-ranked roster', () => {
     );
     expect(ordered.map((entry) => [entry.higherRankedDeviceIds, entry.lowerRankedDeviceIds]))
       .toEqual([[['first'], ['third']]]);
+  });
+});
+
+describe('resolveTaskPriorityHold', () => {
+  const NOW_MS = 3_600_000;
+  const deviceById = new Map([['heater', device('heater', 2.5)], ['unknown', unknownSteps('unknown')]]);
+  const allocated: TaskEvaluation['planning'] = {
+    kind: 'allocated', plan: partialDouble<DeferredObjectiveHorizonPlan>({ plannedBuckets: [] }),
+  };
+  const evaluationFor = (
+    completion: TaskEvaluation['completion'], planning: TaskEvaluation['planning'] = allocated,
+  ): TaskEvaluation => ({ ...inactiveTaskEvaluation('heater', 32_400_000, 2), completion, planning });
+  const notSuppressed = { isReservationSuppressed: () => false };
+  const heater = task('heater', [], deviceById);
+
+  it.each([
+    [{ kind: 'target_reached' } as const, false],
+    [{ kind: 'car_limit_reached' } as const, false],
+    [acceptedThermalCompletion, true],
+    [{ kind: 'unmet' } as const, true],
+    [{ kind: 'device_idle' } as const, true],
+    [{ kind: 'inactive' } as const, true],
+  ])('governs a planned %j task until its deadline; holds its bookings: %s', (completion, holdsBookings) => {
+    expect(resolveTaskPriorityHold(heater, evaluationFor(completion), notSuppressed, NOW_MS))
+      .toEqual({ holdsBookings, governs: true, suppressed: false });
+  });
+
+  it('does not govern before it has a plan, nor after its deadline', () => {
+    for (const completion of [{ kind: 'target_reached' } as const, acceptedThermalCompletion, { kind: 'unmet' } as const]) {
+      expect(resolveTaskPriorityHold(heater, evaluationFor(completion, { kind: 'awaiting_plan', device: 'unchanged' }),
+        notSuppressed, NOW_MS)).toEqual({ holdsBookings: false, governs: false, suppressed: false });
+      expect(resolveTaskPriorityHold(heater, evaluationFor(completion), notSuppressed, 32_400_000))
+        .toEqual({ holdsBookings: false, governs: false, suppressed: false });
+    }
+  });
+
+  it('keeps the bookings of a task that does not govern only on a device with no known maximum', () => {
+    const inactive = evaluationFor(acceptedThermalCompletion, { kind: 'inactive' });
+    for (const id of ['unknown', 'missing']) {
+      expect(resolveTaskPriorityHold(task(id, [], deviceById), inactive, notSuppressed, NOW_MS))
+        .toEqual({ holdsBookings: true, governs: false, suppressed: false });
+    }
+    expect(resolveTaskPriorityHold(task('unknown', [], deviceById), evaluationFor({ kind: 'target_reached' }, {
+      kind: 'inactive',
+    }), notSuppressed, NOW_MS)).toEqual({ holdsBookings: false, governs: false, suppressed: false });
+  });
+
+  it('withdraws a suppressed, ineligible or available-power task', () => {
+    const unmet = evaluationFor({ kind: 'unmet' });
+    expect(resolveTaskPriorityHold(heater, unmet, { isReservationSuppressed: () => true }, NOW_MS))
+      .toEqual({ holdsBookings: false, governs: false, suppressed: true });
+    expect(resolveTaskPriorityHold(heater, { ...unmet, usesAvailablePower: true }, notSuppressed, NOW_MS))
+      .toEqual({ holdsBookings: false, governs: false, suppressed: true });
+    expect(resolveTaskPriorityHold({ ...heater, reservationEligible: false }, unmet, notSuppressed, NOW_MS))
+      .toEqual({ holdsBookings: false, governs: false, suppressed: false });
   });
 });

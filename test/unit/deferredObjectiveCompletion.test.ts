@@ -4,7 +4,10 @@ import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjec
 import { buildAllocatedTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { buildUnallocatedTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { describe, expect, it } from 'vitest';
-import { assessTaskProgress, recordTaskCompletion, resolveTaskCompletion, resolveTaskOutcome } from '../../lib/objectives/deferredObjectives/taskCompletion';
+import {
+  assessTaskProgress, isTaskSatisfied, recordTaskCompletion, resolveTaskCompletion, resolveTaskOutcome,
+  resolveTaskRemainingWork,
+} from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { remainingToTarget } from '../helpers/taskDiagnosticFixture';
 import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { reportTaskCompletionDiagnostic } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
@@ -126,6 +129,18 @@ describe('task completion evidence', () => {
 });
 
 describe('operational task completion', () => {
+  it.each([
+    [{ kind: 'target_reached' }, 'none', true],
+    [{ kind: 'car_limit_reached' }, 'none', true],
+    [{ kind: 'accepted_near_target', evidence: nearTarget }, 'top_up', true],
+    [{ kind: 'unmet' }, 'ordinary', false],
+    [{ kind: 'device_idle' }, 'ordinary', false],
+    [{ kind: 'inactive' }, 'ordinary', false],
+  ] as const)('answers the remaining work of a %j task once', (completion, work, satisfied) => {
+    expect(resolveTaskRemainingWork(completion)).toBe(work);
+    expect(isTaskSatisfied(completion)).toBe(satisfied);
+  });
+
   it('uses only the requested target and known progress for reaching the obligation', () => {
     expect(resolveTaskCompletion({ currentValue: 70, requestedTarget: 80, remainingUnits: 10,
       direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'unmet' });

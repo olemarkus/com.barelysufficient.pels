@@ -9,7 +9,7 @@ import { goalRunFor } from '../../lib/objectives/deferredObjectives/goalRun';
 import { readDeviceAuthority } from '../../lib/objectives/deferredObjectives/activePlanAuthority';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
-import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
+import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { effectivePlanStatusOf } from '../../lib/objectives/deferredObjectives/effectivePlanStatusEvents';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import type { ActivePlanFlowCardSeed } from '../../lib/objectives/deferredObjectives/activePlanRevisionBuild';
@@ -31,6 +31,7 @@ import type {
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   buildPriorityReservations,
+  resolveTaskPriorityHold,
   withReservationTopology,
   withTaskAllocationContexts,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
@@ -950,9 +951,15 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       0, null,
     );
     expect(reserveFor(evaluation)).toMatchObject([{ plannedKWh: 1, exemptFromBudget: true }]);
-    for (const completion of [{ kind: 'target_reached' } as const, acceptedThermalCompletion]) {
-      expect(reserveFor({ ...evaluation, completion })).toEqual([]);
-    }
+    const holdFor = (reservedEvaluation: TaskEvaluation) => resolveTaskPriorityHold(
+      { ...reservationTask('dev', objective, undefined), reservationEligible: true },
+      reservedEvaluation, { isReservationSuppressed: () => false }, 0,
+    );
+    // A task with no work left holds nothing back; one accepted near its target holds its top-up.
+    expect(holdFor({ ...evaluation, completion: { kind: 'target_reached' } }).holdsBookings).toBe(false);
+    const topUp = { ...evaluation, completion: acceptedThermalCompletion, permissions: NO_TASK_PERMISSIONS };
+    expect(holdFor(topUp).holdsBookings).toBe(true);
+    expect(reserveFor(topUp)).toMatchObject([{ plannedKWh: 1, exemptFromBudget: false }]);
     expect(reserveFor({ ...evaluation, planning: { kind: 'inactive' } })).toEqual([]);
   });
 

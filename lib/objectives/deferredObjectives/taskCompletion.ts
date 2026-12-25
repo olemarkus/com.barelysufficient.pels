@@ -19,10 +19,30 @@ export type TaskCompletion =
 
 export type LiveTaskCompletion = TaskCompletion | { kind: 'inactive' };
 
+/**
+ * The work a task still has, answered once from its resolved completion:
+ * - `none`: the target, or the car's own charge limit, is reached. Nothing is planned or booked.
+ * - `top_up`: accepted near its target with units still to go. It is planned that
+ *   remaining energy without rescue permissions, and its bookings are top-ups.
+ * - `ordinary`: unmet, idle, or progress not known; its work stands as planned.
+ */
+export type TaskRemainingWork = 'none' | 'top_up' | 'ordinary';
+
+export const resolveTaskRemainingWork = (completion: LiveTaskCompletion): TaskRemainingWork => {
+  switch (completion.kind) {
+    case 'target_reached':
+    case 'car_limit_reached':
+      return 'none';
+    case 'accepted_near_target':
+      return 'top_up';
+    default:
+      return 'ordinary';
+  }
+};
+
 /** The task has met its obligation: by reading, or by the observer's accepted near-target hold. */
 export const isTaskSatisfied = (completion: LiveTaskCompletion): boolean => (
-  completion.kind === 'target_reached' || completion.kind === 'car_limit_reached'
-  || completion.kind === 'accepted_near_target'
+  resolveTaskRemainingWork(completion) !== 'ordinary'
 );
 
 /** Known progress and eligible observer evidence, resolved by the input owner. */

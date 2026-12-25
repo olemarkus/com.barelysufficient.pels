@@ -6,8 +6,7 @@ import type { TaskEvaluationReport } from './taskEvaluationReport';
 import { resolveDeadlineBoundFrozenReadInputs } from './frozenDiagnostic';
 import type { FrozenReadInputs } from './frozenHorizonPlan';
 import type { TaskEvaluation } from './taskEvaluation';
-import { isObjectiveProgressSatisfied } from './diagnosticProgress';
-import type { DeferredObjectiveProgressResolution } from './types';
+import { resolveTaskRemainingWork, type AssessedTaskProgress } from './taskCompletion';
 import { isPastHourSettleMark, SCHEDULE_SETTLE_OFFSET_MS } from './settleWindow';
 import {
   bookedHeatingPowerKw, isMaterialHeatingPowerChange, resolveTaskHeatingPowerKw,
@@ -32,11 +31,13 @@ export const isFreshTaskEvaluation = (evaluation: TaskEvaluation): boolean => (
 export function resolveTaskPlanningFallback(
   task: ContextualDeferredObjective,
   snapshot: TaskEvaluationSnapshot,
-  progress: DeferredObjectiveProgressResolution,
+  progress: AssessedTaskProgress,
   allocation: TaskAllocationMode,
 ): FrozenReadInputs | 'waiting_for_plan' | null {
   if (task.commitment.kind === 'waiting' && allocation !== 'fresh' && allocation !== 'ordinary'
-    && snapshot.priceOptimizationEnabled && !isObjectiveProgressSatisfied(progress)) return 'waiting_for_plan';
+    && snapshot.priceOptimizationEnabled && resolveTaskRemainingWork(progress.completion) !== 'none') {
+    return 'waiting_for_plan';
+  }
   return resolveDeadlineBoundFrozenReadInputs(task, snapshot.nowMs, allocation === 'serve_idle');
 }
 

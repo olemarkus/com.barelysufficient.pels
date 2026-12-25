@@ -31,7 +31,8 @@ import type { ContinuousHeating, DeferredObjectivePriorityReservation, DeferredO
 import type { DepartureTailInput } from './departureTailInput';
 import { readMatchingBooking } from './resolveCommittedHours';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
-import { isTaskSatisfied } from './taskCompletion';
+import { resolveTaskRemainingWork } from './taskCompletion';
+import type { TaskEvaluationReaders } from './taskEvaluationInputs';
 import { taskCapacityContext } from './taskCapacityContext';
 import type { StoredObjectiveEntry } from './goalIdentity';
 
@@ -407,10 +408,46 @@ export function reserveCommittedTask(
   return readCommittedTaskReservations(task, commitment, nowMs, exemptFromBudget).admission;
 }
 
+/**
+ * What a task with a resolved evaluation holds against the tasks below it, and
+ * whether it governs its device. The one answer for single and grouped goals.
+ */
+export type TaskPriorityHold = {
+  /**
+   * Its bookings reach the tasks below at their booked power: for a task
+   * accepted near its target, only its booked top-ups. A task with no work
+   * left books nothing. A task that no longer governs reaches them as its
+   * device's maximum step instead (`HigherRankedLoad`), never both; only a
+   * device with no known maximum keeps its bookings.
+   */
+  holdsBookings: boolean;
+  /** It controls its device: it has a plan and its deadline is ahead, also once its target is reached. */
+  governs: boolean;
+  /** Confirmed non-delivery, or running on available power, withdraws its reservations. */
+  suppressed: boolean;
+};
+
+export function resolveTaskPriorityHold(
+  task: Pick<OrderedDeferredObjective, 'deviceId' | 'device' | 'objective' | 'reservationEligible'>,
+  evaluation: TaskEvaluation,
+  readers: Pick<TaskEvaluationReaders, 'isReservationSuppressed'>,
+  nowMs: number,
+): TaskPriorityHold {
+  const { deviceId, device, objective } = task;
+  const suppressed = evaluation.usesAvailablePower === true || readers.isReservationSuppressed(
+    deviceId, objective.deadlineAtMs, objective.preparation, objective.goalIdentity,
+  );
+  const reserves = task.reservationEligible && !suppressed;
+  const governs = reserves && objective.deadlineAtMs > nowMs && evaluation.planning.kind === 'allocated';
+  const holdsBookings = reserves && resolveTaskRemainingWork(evaluation.completion) !== 'none'
+    && (governs || device === undefined || resolveHighestObjectiveAdmissionPowerKw(device) === null);
+  return { holdsBookings, governs, suppressed };
+}
+
+/** The bookings of a task whose `TaskPriorityHold` holds them: fresh, or its accepted revision. */
 export function buildPriorityReservations(
   evaluation: TaskEvaluation, task: ReservationTask, nowMs: number, heatingPowerKw: number | null,
 ): DeferredObjectivePriorityReservation[] {
-  if (isTaskSatisfied(evaluation.completion)) return [];
   const { planning, permissions } = evaluation;
   if (planning.kind !== 'allocated' || planning.plan.frozenRead) {
     return reserveCommittedTask(task, nowMs, permissions.budgetExempt);
