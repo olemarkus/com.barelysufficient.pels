@@ -65,8 +65,8 @@ describe('web push sender', () => {
     expect(toPhone?.signal).toBeInstanceOf(AbortSignal);
     const message = JSON.parse(phone.decrypt(toPhone?.body as Uint8Array).toString('utf8')) as unknown;
     expect(message).toEqual({
-      title: 'Peak demand target breach imminent',
-      body: 'PELS has no managed devices left to limit. Manual action needed.',
+      title: 'Manual action needed',
+      body: 'Peak demand target breach imminent. PELS has no managed devices left to limit.',
       tag: 'capacity-shortfall-main',
       homeyId: HOMEY_ID,
     });
@@ -161,9 +161,9 @@ describe('web push sender', () => {
 
 describe('capacity shortfall message', () => {
   it('names the home only when the Homey has more than one', () => {
-    expect(capacityShortfallMessage(alert, HOMEY_ID, false).title).toBe('Peak demand target breach imminent');
+    expect(capacityShortfallMessage(alert, HOMEY_ID, false).title).toBe('Manual action needed');
     expect(capacityShortfallMessage({ ...alert, homeId: 'h_annex', home: 'Annex' }, HOMEY_ID, true).title)
-      .toBe('Peak demand target breach imminent in Annex');
+      .toBe('Manual action needed in Annex');
   });
 
   it('counts the meter areas from the homes record', async () => {
@@ -189,7 +189,7 @@ describe('capacity shortfall message', () => {
     }
     const [body] = bodies;
     expect(JSON.parse(subscriber.decrypt(body as Uint8Array).toString('utf8'))).toMatchObject({
-      title: 'Peak demand target breach imminent in Main home',
+      title: 'Manual action needed in Main home',
     });
   });
 });

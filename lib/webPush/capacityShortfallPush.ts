@@ -12,9 +12,10 @@ import type { WebPushMessage, WebPushSender } from './webPushSender';
 const logger = getLogger('webPush/capacity-shortfall');
 
 // The wording of the `capacity_shortfall` Flow card, which fires at the same
-// decision.
-const TITLE = 'Peak demand target breach imminent';
-const BODY = 'PELS has no managed devices left to limit. Manual action needed.';
+// decision. The title is the short half: a collapsed notification shows about
+// twenty characters of it.
+const TITLE = 'Manual action needed';
+const BODY = 'Peak demand target breach imminent. PELS has no managed devices left to limit.';
 
 // A breach is about the capacity period under way; a message held past an
 // hour would describe one that is over.

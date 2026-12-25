@@ -190,9 +190,10 @@ sent by the PELS app on each Homey, with no server in between.
   nothing. The listener is `lib/webPush/capacityShortfallPush.ts`, built with
   each home's guard in `createHomeCapacityGuard`; it returns at once, and a
   push failure never reaches the lane or the guard.
-- **What.** Title `Peak demand target breach imminent`, `… in <home>` when the
-  Homey has meter areas (the Flow card's `Home` value); body `PELS has no
-  managed devices left to limit. Manual action needed.` English, like the
+- **What.** Title `Manual action needed`, `… in <home>` when the Homey has
+  meter areas (the Flow card's `Home` value); body `Peak demand target breach
+  imminent. PELS has no managed devices left to limit.` The title is the short
+  half because a collapsed phone notification cuts it early. English, like the
   timeline notices. Tag and Topic per home, TTL one hour, `Urgency: high`.
   Tapping it focuses an open web app window, or opens `/app/?open=<homeyId>`.
 - **Keys.** A browser holds one subscription per installed web app, tied to
