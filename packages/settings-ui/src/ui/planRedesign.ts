@@ -41,7 +41,7 @@ import {
   resolveOverviewSmartTaskRow,
   type OverviewSmartTaskRow,
   type OverviewSmartTaskStatusInput,
-} from '../../../shared-domain/src/overviewSmartTaskRow.ts';
+} from './overviewSmartTaskRow.ts';
 import { flattenPlanHistoryEntries, resolveMissStreakBadges } from '../../../shared-domain/src/deferredPlanHistory.ts';
 import { resolveSmartTaskListStatus } from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
 import { filterSevenDayWindowEntries } from './deferredPlanHistory7DayStrip.ts';

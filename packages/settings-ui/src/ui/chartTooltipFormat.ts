@@ -13,7 +13,7 @@ import {
   composeKWhOverBudget,
   composeWithinBudgetOf,
 } from '../../../shared-domain/src/dailyBudgetHeroStrings.ts';
-import { formatPowerUsageHourlyTotal } from '../../../shared-domain/src/powerUsageStrings.ts';
+import { formatPowerUsageHourlyTotal } from './powerUsageStrings.ts';
 
 export type ChartReadoutValue = {
   text: string;

@@ -6,7 +6,7 @@ import type {
 import { SETTINGS_UI_WEATHER_ADVISOR_READOUT_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { WEATHER_ADVISOR_SETTINGS } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { isCalendarDateKey } from '../../../shared-domain/src/utils/dateUtils.ts';
-import { WEATHER_FIRST_ESTIMATE_TOAST } from '../../../shared-domain/src/weatherInsightCopy.ts';
+import { WEATHER_FIRST_ESTIMATE_TOAST } from './weatherInsightCopy.ts';
 import { callApi, getSetting, setSetting } from './homey.ts';
 import { logSettingsError } from './logging.ts';
 import { showToast } from './toast.ts';

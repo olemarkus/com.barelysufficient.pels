@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasBinaryControlCapability } from '../../packages/shared-domain/src/binaryControlKind';
+import { hasBinaryControlCapability } from '../../lib/plan/binaryControlKind';
 import { isBinaryControlled } from '../../packages/shared-domain/src/binaryControlState';
 
 describe('hasBinaryControlCapability', () => {

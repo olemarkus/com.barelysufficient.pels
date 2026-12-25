@@ -14,7 +14,7 @@ import {
   MIN_CAR_RATE_SAMPLES_OVER_CHARGER,
   resolveProfileEnergy,
 } from '../../lib/objectives/deferredObjectives/profileEnergyResolution';
-import { BOOTSTRAP_EV_SOC_KWH_PER_PERCENT } from '../../packages/shared-domain/src/objectiveProfileBootstrap';
+import { BOOTSTRAP_EV_SOC_KWH_PER_PERCENT } from '../../lib/objectives/deferredObjectives/objectiveProfileBootstrap';
 import type { DeviceObjectiveProfile, ObjectiveDeviceInput } from '../../lib/objectives/types';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import type {

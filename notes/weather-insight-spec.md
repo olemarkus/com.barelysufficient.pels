@@ -6,9 +6,8 @@ the UI: the Settings nav card is always visible and its sub-page carries a
 master on/off switch (the feature gate). Runtime/data design lives in the plan notes; this file
 owns the user-facing surface: surface map, card layouts, exact state copy
 (S1–S8), formatting rules, and the chart marker grammar. All strings live in
-`packages/shared-domain/src/weatherInsightCopy.ts`; UI components must consume
-those helpers, never inline copies, so future runtime logs can quote the same
-words.
+`packages/settings-ui/src/ui/weatherInsightCopy.ts`; UI components must consume
+those helpers, never inline copies.
 
 User-facing feature name: **Weather insight**. Never "model", "regression",
 "fit", "R²", "HDD", or "Theil–Sen" anywhere in copy. Confidence is words, not

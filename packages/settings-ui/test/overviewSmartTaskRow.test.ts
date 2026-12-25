@@ -2,7 +2,7 @@ import {
   formatOverviewSmartTaskRowLine,
   resolveOverviewSmartTaskRow,
   type OverviewSmartTaskStatusInput,
-} from '../../packages/shared-domain/src/overviewSmartTaskRow';
+} from '../src/ui/overviewSmartTaskRow.ts';
 
 const formatTime = (ms: number): string => `T${ms}`;
 

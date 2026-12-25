@@ -8,12 +8,12 @@
 //   Daily budget       → `Off` (muted) while the feature is disabled
 //   Electricity prices → `Awaiting prices` (warn) while no price covers now
 //
-// Only the Simulation chip's label is dynamic, so only its strings live here
-// (a runtime log can then quote the exact chip a user saw). The Daily-budget
-// and Electricity-prices chips carry fixed text in the hub markup
-// (`settings-ui/public/index.html`) and the sync module only flips `hidden`.
-import { resolvePriceLevelChip } from './priceLevelChips';
-import type { SimulationPosture } from './simulationPosture';
+// Only the Simulation chip's label is dynamic, so only its strings live here.
+// The Daily-budget and Electricity-prices chips carry fixed text in the hub
+// markup (`settings-ui/public/index.html`) and the sync module
+// (`settingsHubChips.ts`) only flips `hidden`.
+import { resolvePriceLevelChip } from '../../../shared-domain/src/priceLevelChips.ts';
+import type { SimulationPosture } from './simulationPosture.ts';
 
 export const SETTINGS_HUB_SIMULATION_ON_CHIP = 'On';
 /**

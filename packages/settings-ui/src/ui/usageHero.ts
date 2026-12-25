@@ -17,7 +17,7 @@ import {
   formatUsageComparisonLine,
   formatUsageCollectingLine,
   formatUsageHeroSolarSupplement,
-} from '../../../shared-domain/src/usageHeroStrings.ts';
+} from './usageHeroStrings.ts';
 
 export type PowerStatsLike = {
   today: number;

@@ -10,8 +10,8 @@ import {
 import {
   resolveSimulationBannerContent,
   resolveSimulationPosture,
-} from '../../shared-domain/src/simulationPosture.ts';
-import { resolveSimulationChipLabel } from '../../shared-domain/src/settingsHubChips.ts';
+} from '../src/ui/simulationPosture.ts';
+import { resolveSimulationChipLabel } from '../src/ui/settingsHubChipLabels.ts';
 
 describe('simulation posture resolution', () => {
   it('leaves activation to guided review while preserving meter-area warnings', () => {

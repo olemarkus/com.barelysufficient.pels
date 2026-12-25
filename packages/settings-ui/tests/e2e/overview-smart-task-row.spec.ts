@@ -3,7 +3,7 @@
  * one slim tappable row between the hero and the device cards, exception-first
  * — live cannot-finish → recent-miss rollup → at-risk → paused → steady —
  * routing to the Smart tasks tab. Ladder + copy in
- * `shared-domain/overviewSmartTaskRow.ts`.
+ * `src/ui/overviewSmartTaskRow.ts`.
  */
 import { expect } from '@playwright/test';
 import type { SmartTaskAssessment } from '../../../contracts/src/deferredObjectiveActivePlans.ts';

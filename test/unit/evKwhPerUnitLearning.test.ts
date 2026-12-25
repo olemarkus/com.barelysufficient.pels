@@ -7,7 +7,7 @@ import {
   updateObjectiveProfilesFromSnapshot,
 } from '../../lib/objectives/profiles';
 import { resolveProfileEnergy } from '../../lib/objectives/deferredObjectives/profileEnergyResolution';
-import { BOOTSTRAP_EV_SOC_KWH_PER_PERCENT } from '../../packages/shared-domain/src/objectiveProfileBootstrap';
+import { BOOTSTRAP_EV_SOC_KWH_PER_PERCENT } from '../../lib/objectives/deferredObjectives/objectiveProfileBootstrap';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import type { MeasuredPowerObservedProbe, StateOfChargeObservedProbe, TargetDeviceSnapshot, ThermalDirection } from '../../packages/contracts/src/types';
 

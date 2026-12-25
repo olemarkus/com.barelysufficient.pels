@@ -39,7 +39,7 @@ import {
   SURPLUS_TRACKING_LABELS,
   SURPLUS_TRACKING_SMART_TASK_NOTE,
   type SurplusTrackingCopyKind,
-} from '../../../../shared-domain/src/solarSurplusTrackingCopy.ts';
+} from '../solarSurplusTrackingCopy.ts';
 
 /**
  * Device shapes that earn the "match solar surplus" control — the settings-UI

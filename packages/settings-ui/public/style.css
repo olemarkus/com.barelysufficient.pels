@@ -3660,7 +3660,7 @@ md-filled-tonal-button.is-busy {
 /* ── Overview smart-task row ──────────────────────────────────────────────────
    One slim tappable pointer row between the hero and the device cards
    (tap → Smart tasks). Exception-first: the ladder + copy live in
-   shared-domain/overviewSmartTaskRow.ts. The status dot reinforces the tone
+   ui/overviewSmartTaskRow.ts. The status dot reinforces the tone
    but never carries it alone — the status word is in the text. */
 /* Double class beats the LATER `.pels-surface-card { display: grid }` base
    rule (equal single-class specificity would lose the cascade). */

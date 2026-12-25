@@ -37,7 +37,7 @@ import {
   WEATHER_WARN_OVER_GRID_LIMIT_TITLE,
   WEATHER_WARN_OVER_MAIN_FUSE_TITLE,
   WEATHER_WARN_OVER_HARDCAP_TITLE,
-} from '../../shared-domain/src/weatherInsightCopy';
+} from '../src/ui/weatherInsightCopy';
 
 /* -------------------------------------------------------------------------- *
  * Weather insight render tests: every state branch of the Budget-page card

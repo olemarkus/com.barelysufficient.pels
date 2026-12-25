@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatDeviceMustBeProvidedMessage } from '../../packages/shared-domain/src/smartTaskRescueStrings';
+import { formatDeviceMustBeProvidedMessage } from '../../flowCards/smartTaskRescueStrings';
 
 describe('formatDeviceMustBeProvidedMessage', () => {
   // Byte-identical to the literal that previously lived inline in

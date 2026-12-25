@@ -1,5 +1,5 @@
 import type { ObjectiveProfiles } from '../profileLadder';
-import { BOOTSTRAP_EV_SOC_KWH_PER_PERCENT } from '../../../packages/shared-domain/src/objectiveProfileBootstrap';
+import { BOOTSTRAP_EV_SOC_KWH_PER_PERCENT } from './objectiveProfileBootstrap';
 import type {
   DeviceObjectiveProfile,
   ObjectiveProfileBand,

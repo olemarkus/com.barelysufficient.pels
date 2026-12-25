@@ -64,7 +64,7 @@ end-to-end, including charger pause/resume actuation:
   and `unitPerHour` (%/hour) as running statistics with sample-count and relative-spread
   confidence (`resolveProfileConfidence` in `lib/objectives/stats.ts`).
 - Bootstrap kWh-per-percent fallback in
-  `packages/shared-domain/src/objectiveProfileBootstrap.ts`: cold-start EV plans produce a useful
+  `lib/objectives/deferredObjectives/objectiveProfileBootstrap.ts`: cold-start EV plans produce a useful
   allocation immediately and refine when learning matures; the active-plan recorder emits a
   `rate_refined` revision when the source flips bootstrap → learned.
 - Versioned objective settings (`packages/contracts/src/deferredObjectiveSettings.ts`) with

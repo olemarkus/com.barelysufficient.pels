@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatTypicalDayLine } from '../../shared-domain/src/usageVoice.ts';
+import { formatTypicalDayLine } from '../src/ui/usageVoice.ts';
 
 describe('formatTypicalDayLine', () => {
   it('names the day-of-week so the comparison reads as story, not table', () => {

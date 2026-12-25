@@ -1,5 +1,5 @@
 import { migrateLegacyHistoryIntervals } from './planHistoryIntervals';
-import { migrateLegacyRevisionIntervals } from '../../../packages/shared-domain/src/deferredObjectiveActivePlanShape';
+import { migrateLegacyRevisionIntervals } from './deferredObjectiveActivePlanShape';
 import { isTaskDeliveryExplanation } from './taskDeliveryValidation';
 import type {
   DeferredObjectiveActivePlanFloorShortfallCause,

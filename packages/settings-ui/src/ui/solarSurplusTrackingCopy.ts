@@ -3,8 +3,7 @@
  * per-device surplus control, alongside the temperature lift's "Use solar
  * surplus" and the dump load's "Run on solar surplus".
  *
- * Lives in shared-domain rather than in the settings UI so the runtime and the
- * screen cannot drift apart on what this feature is called
+ * Every string the settings UI shows for this feature lives here
  * (`notes/ui-terminology.md` § "Solar surplus vocabulary"). The vocabulary rules
  * that apply: say what happens, and keep `dump load`, `posture`, `hold`,
  * `eligible`, `ceiling` and `surplus-absorb` out of anything an owner reads.

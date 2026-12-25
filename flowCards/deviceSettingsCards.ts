@@ -1,6 +1,6 @@
 import { BUDGET_EXEMPT_DEVICES, CONTROLLABLE_DEVICES } from '../lib/utils/settingsKeys';
 import { writeDeviceFlagSetting, type DeviceFlagSettingKey } from '../lib/device/deviceSettingMaps';
-import { formatDeviceMustBeProvidedMessage } from '../packages/shared-domain/src/smartTaskRescueStrings';
+import { formatDeviceMustBeProvidedMessage } from './smartTaskRescueStrings';
 import type { DeviceDescriptorRead } from '../packages/contracts/src/types';
 import type { FlowCardDeps } from './registerFlowCards';
 import { buildDeviceAutocompleteOptions } from './deviceArgs';

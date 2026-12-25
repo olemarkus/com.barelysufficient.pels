@@ -2,7 +2,7 @@ import { h, render } from 'preact';
 import type { SupportReportRequest, SupportReportResponse } from '../../../contracts/src/supportReport.ts';
 import type { SettingsUiHubMarketRead } from '../../../contracts/src/settingsUi/webApp.ts';
 import { MAIN_HOME_ID, SETUP_MESSAGE_PENDING } from '../../../shared-domain/src/settings/settingsKeys.ts';
-import { readSetupMessagePending } from '../../../shared-domain/src/settings/setupMessagePending.ts';
+import { readSetupMessagePending } from './setupMessagePending.ts';
 import { SUPPORT_REPORT_PROBLEM_MAX_LENGTH } from '../../../shared-domain/src/supportReport.ts';
 import { callApi, getSetting, getSettingFresh, setSetting } from './homey.ts';
 import { logSettingsError } from './logging.ts';

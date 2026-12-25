@@ -350,7 +350,7 @@ select rollback + remedy toast), never a bare settings write.
 **Aggregate simulation posture.** Main's `capacity_dry_run` and each
 area's `capacity_dry_run:<homeId>` are independent, so the global simulation
 banner and the Settings hub chip render the aggregate posture — all live / all
-simulating / mixed — resolved in shared-domain (`simulationPosture.ts`) from
+simulating / mixed — resolved in the settings UI (`simulationPosture.ts`) from
 Main's flag plus each area's flag; an unresolved flag keeps its
 last-good value and an unknown joins no aggregate claim. Main live + a
 simulating area gets an area-scoped banner line naming the area and the

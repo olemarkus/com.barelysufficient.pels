@@ -2,12 +2,12 @@
 // sync over the static hub markup (the hub has no rendering owner — this
 // matches the `syncDryRunBannerVisibility` paradigm). The chips live in
 // `index.html` as hidden spans; this module only flips `hidden` and never
-// invents copy (labels come from `shared-domain/settingsHubChips.ts`).
+// invents copy (labels come from `settingsHubChipLabels.ts`).
 import { SETTINGS_UI_POWER_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { type SettingsUiPowerPayload } from '../../../contracts/src/settingsUi/power.ts';
 import { DAILY_BUDGET_ENABLED } from '../../../shared-domain/src/settings/settingsKeys.ts';
-import { isPriceFeedAwaiting, resolveSimulationChipLabel } from '../../../shared-domain/src/settingsHubChips.ts';
-import { resolveSimulationPosture } from '../../../shared-domain/src/simulationPosture.ts';
+import { isPriceFeedAwaiting, resolveSimulationChipLabel } from './settingsHubChipLabels.ts';
+import { resolveSimulationPosture } from './simulationPosture.ts';
 import { getApiReadModel, getSetting } from './homey.ts';
 import { state } from './state.ts';
 import { isMainPriceOnly } from './operatingMode.ts';

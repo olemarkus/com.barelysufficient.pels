@@ -24,12 +24,12 @@
 // ETA grammar: the canonical `Ready by HH:MM`; failing states swap to
 // `Due HH:MM` via `resolveSmartTaskWidgetEtaVerb` (`Ready by` beside
 // `Cannot finish` is registered as contradictory).
-import { resolveSmartTaskWidgetEtaVerb } from './smartTaskCopy/listCopy';
+import { resolveSmartTaskWidgetEtaVerb } from '../../../shared-domain/src/smartTaskCopy/listCopy.ts';
 import {
   SMART_TASK_LIST_STATUS_LABELS,
   SMART_TASK_WIDGET_STATUS_LABELS,
   type SmartTaskListStatusId,
-} from './smartTaskCopy/listStatus';
+} from '../../../shared-domain/src/smartTaskCopy/listStatus.ts';
 
 export type OverviewSmartTaskRowTone = 'alert' | 'warn' | 'muted';
 

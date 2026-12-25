@@ -1,7 +1,5 @@
 // Canonical wording for the Power-tab empty states and hourly heatmap cell
-// totals. Lives in shared-domain so the settings UI and any future runtime log
-// line emit identical text (Rule 4 — UI text shared with logs,
-// `notes/ui-terminology.md`).
+// totals (`notes/ui-terminology.md`).
 //
 // The Power tab surfaces two distinct empty states:
 //   - The selected week has no buckets — but other weeks do (navigation issue).

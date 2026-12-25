@@ -6,8 +6,6 @@
  * The runtime writes `true` once, on the first boot of a new install
  * (`lib/diagnostics/setupMessagePrompt.ts`). The settings UI asks while it is
  * `true` and the hub is outside Norway, and writes `false` on Send or Skip.
- *
- * Browser-safe: no Homey SDK types, no runtime imports.
  */
 
 /** Read policy: pending only when explicitly `true`; absence is an install that was never asked. */

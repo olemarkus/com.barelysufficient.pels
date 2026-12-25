@@ -15,7 +15,7 @@ import type {
 import {
   DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
   normalizeDeferredObjectiveActivePlansShape,
-} from '../../../packages/shared-domain/src/deferredObjectiveActivePlanShape';
+} from './deferredObjectiveActivePlanShape';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import {

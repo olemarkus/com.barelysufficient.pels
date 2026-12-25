@@ -1,15 +1,10 @@
 // Canonical wording for the Usage hero — the "how's today tracking?" delta
 // chip, the end-of-day projection subline, and the day-aware comparison line.
-// Lives in shared-domain so runtime structured logs can quote the exact wording
-// the user reads in the hero (Rule 4 / CLAUDE.md feedback `ui_text_shared_with
-// _logs`), matching the sibling `dailyBudgetHeroStrings.ts` and `usageVoice.ts`.
 //
 // These helpers own the language and punctuation only. The pace/projection math
 // and the tone thresholds stay in the settings-ui caller (`usageHero.ts`); the
-// caller hands finished numbers in, these return the finished string. `toFixed`
-// is plain JS (browser-safe), mirroring `usageVoice.ts` which already formats
-// kWh here.
-import { formatTypicalDayLine } from './usageVoice';
+// caller hands finished numbers in, these return the finished string.
+import { formatTypicalDayLine } from './usageVoice.ts';
 
 // Dead-band labels: the chip says one of these when today's delta sits inside
 // the "nothing to report" window (the caller owns the threshold check).
