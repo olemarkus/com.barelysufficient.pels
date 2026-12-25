@@ -171,6 +171,33 @@ const isModelValue = (capabilityId: string, value: unknown, type: ModelValueType
 
 type CapabilityViolation = Extract<DeviceReadContractViolation, { capabilityId: string }>;
 
+/**
+ * The rule the read contract holds one capability of this device to: the
+ * integration's own (`DeviceAdapter.readRules`) where it has one, else the
+ * model's. Whole-device reads (`resolveRawReadTypes`) take the same precedence.
+ */
+function resolveCapabilityReadRules(
+    device: HomeyDeviceLike,
+    capabilityId: string,
+): { rule: ModelValueType | undefined; modelRule: ModelValueType | undefined } {
+    const modelRule = resolveModelCapabilityTypes(device, device.capabilities)[capabilityId];
+    return { rule: getDeviceAdapter(device).readRules(device)[capabilityId] ?? modelRule, modelRule };
+}
+
+/**
+ * Whether a live report holds a value the model reads for this capability but
+ * the device's integration rejects, such as a setpoint the device cannot hold.
+ * It is no reading: the live path withholds it, as a whole-device read
+ * withholds the field, so the last accepted value stays until a valid report.
+ * A value malformed for the model itself is not this case; the live path's own
+ * arrival-time contract revokes the facet it fed.
+ */
+export function isWithheldCapabilityReport(device: HomeyDeviceLike, capabilityId: string, value: unknown): boolean {
+    const { rule, modelRule } = resolveCapabilityReadRules(device, capabilityId);
+    return rule !== undefined && modelRule !== undefined
+        && isModelValue(capabilityId, value, modelRule) && !isModelValue(capabilityId, value, rule);
+}
+
 /** Keep a typed realtime source report in the same accepted raw read used by refresh. */
 export function withAcceptedCapabilityReport(
     device: HomeyDeviceLike,
@@ -178,11 +205,7 @@ export function withAcceptedCapabilityReport(
     value: unknown,
     observedAtMs: number,
 ): HomeyDeviceLike {
-    const types = {
-        ...resolveModelCapabilityTypes(device, device.capabilities),
-        ...getDeviceAdapter(device).readRules(device),
-    };
-    const type = types[capabilityId];
+    const type = resolveCapabilityReadRules(device, capabilityId).rule;
     const selected = device.selectedBinarySwitch;
     const metadata = device.capabilitiesObj[capabilityId];
     if (selected?.id === capabilityId && selected.declaredReadableSwitch && typeof value === 'boolean'
