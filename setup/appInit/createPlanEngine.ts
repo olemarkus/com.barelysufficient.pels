@@ -148,8 +148,8 @@ export function createPlanEngineComposition(
   // Policy closures from the scope: the main home binds the live ctx reads; a
   // sub-home capacity bundle binds disabled constants for the PRICE/BUDGET
   // members, so its engine is capacity-only without this factory branching on
-  // which home it serves. The two mode members are the exception — every home
-  // binds them live, because the mode target is the restore anchor (see
+  // which home it serves. The mode read (`modes`) is the exception — every home
+  // binds its live catalog, because the mode target is the restore anchor (see
   // `homeScope.ts`).
   const pauseRecording = new ChargingPhasePauseRecorder(options.controlContests, (deviceId) => (
     options.getChargingPhasePauseTarget(deviceId)
@@ -216,7 +216,7 @@ export function createPlanEngineComposition(
     // lib/plan to re-derive it for a log line.
     getShortfallThresholdKw: () => builder.computeShortfallThreshold(),
     getCapacityDryRun: scope.getCapacityDryRun,
-    getOperatingMode: scope.getOperatingMode,
+    getOperatingMode: () => scope.modes.getOperatingMode(),
     steppedCommandStore: ctx.steppedCommandStore,
     retireStepDown: (deviceId, retirement) => ctx.steppedCommandStore.retireStepDown(deviceId, retirement),
     markSteppedLoadDesiredStepIssued: (params) => ctx.deviceControlHelpers.markSteppedLoadDesiredStepIssued(params),

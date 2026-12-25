@@ -89,8 +89,8 @@ const buildSettingsRebuild = (
 };
 
 /**
- * What the read surface may touch. `getOperatingMode` is the scope's mode
- * accessor — pure resolution plus an edge-triggered transition log, no recovery
+ * What the read surface may touch. `getOperatingMode` reads the scope's mode
+ * catalog — pure resolution plus an edge-triggered transition log, no recovery
  * arming — lifted out at the call site so the scope itself stays out of reach.
  */
 type HomeCapacityBundleReadDeps = Pick<
@@ -181,7 +181,9 @@ export function buildHomeCapacityBundleApi(params: HomeCapacityBundleApiParams):
     ownershipGeneration, reloadModeCatalog, isModeCatalogInitialized,
   } = params;
   const { homeId, isTornDown } = runtime;
-  const readOperations = buildHomeCapacityBundleReads({ ...params, getOperatingMode: scope.getOperatingMode });
+  const readOperations = buildHomeCapacityBundleReads({
+    ...params, getOperatingMode: () => scope.modes.getOperatingMode(),
+  });
   // When this home re-reads its capacity block, and whether the read rebuilds,
   // is the capacity owner's (`createCapacitySettingsReloader`); the wiring only
   // installs a read and runs the rebuild it is told to.

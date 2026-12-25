@@ -139,8 +139,7 @@ export function buildMainHomeScopeForTest(
     context,
     buildTaskEvaluationSourceForTest(context),
     (deviceIds) => catalog.getPrioritiesForDevices(deviceIds),
-    () => catalog.getOperatingMode(),
-    () => catalog.getModeDeviceTargets(),
+    catalog,
     new ShutdownLatch(),
     isHomeWideFenced,
   );
