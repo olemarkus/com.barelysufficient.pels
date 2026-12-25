@@ -12,6 +12,8 @@ import {
   isShedPostureBinaryRestoreCandidate,
 } from '../../lib/plan/restore/devices';
 import { holdOffDevices, markOffDevicesStayOff } from '../../lib/plan/restore/marking';
+import { applyOffStateReason } from '../../lib/plan/planOffStateReason';
+import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { ShedDecisions } from '../../lib/plan/shedDecisions';
 import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
@@ -324,6 +326,41 @@ describe('plan restore device helpers', () => {
 
     holdOffDevices(deviceMap, (device) => ({ code: 'inactive', detail: `blocked ${device.id}` }));
     expect(deviceMap.get('dev2')?.reason).toEqual({ code: 'inactive', detail: 'blocked dev2' });
+  });
+
+  it('lets a smart task or charge-target hold outrank a turn-on back-off it makes moot', () => {
+    // A device that undid a turn-on in a booked hour is still in its back-off
+    // when the next, unbooked hour starts and its own task holds it off. PELS
+    // sends it no turn-on then, so the card keeps the task's wait and the plan
+    // keeps the task's shed, not the back-off's "tries again" line.
+    const backingOff = {
+      commandableNow: false,
+      commandabilityReason: 'binary_command_reverted' as const,
+    };
+    const taskHeld = applyOffStateReason(makeDevice({
+      ...backingOff,
+      plannedState: 'shed',
+      reason: { code: PLAN_REASON_CODES.deferredObjectiveAvoid },
+      deferredHoldActive: true,
+    }), false);
+    expect(taskHeld.plannedState).toBe('shed');
+    expect(taskHeld.reason).toEqual({ code: PLAN_REASON_CODES.deferredObjectiveAvoid });
+
+    expect(getInactiveReason(makeDevice({
+      ...backingOff,
+      chargeTargetHeld: { kind: 'target_reached', targetPercent: 80 },
+    }))).toEqual({ code: PLAN_REASON_CODES.chargeTargetReached, targetPercent: 80 });
+
+    // A block other than the back-off still explains the device.
+    expect(getInactiveReason(makeDevice({
+      commandableNow: false,
+      commandabilityReason: 'charger_unplugged',
+      deferredHoldActive: true,
+    }))).toEqual({ code: PLAN_REASON_CODES.inactive, detail: 'charger is unplugged' });
+
+    // No hold: the back-off is what keeps the device off.
+    expect(getInactiveReason(makeDevice(backingOff)))
+      .toEqual({ code: PLAN_REASON_CODES.inactive, detail: 'device switched itself off' });
   });
 
   it('skips devices excluded by deviceFilter and defaults to marking every candidate', () => {
