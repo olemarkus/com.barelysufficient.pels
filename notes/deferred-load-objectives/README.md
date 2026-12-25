@@ -602,12 +602,11 @@ these triggers:
    created with `pending: true` until the next trigger fires.
 2. **`prices_arrived`** — `pending` flips to false because the planner produced its
    first horizon plan. Stamps `original` + `latest`.
-3. **`objective_changed`** — Legacy fallback for an already-persisted plan that predates
-   commitments and then observes a different signature mid-flight. User-initiated changes
-   now finalize the prior history run, clear the active record, and seed a new pending plan.
-4. **`prices_revised` / `schedule_revised`** — Legacy fallback for pre-commitment active
-   records. For committed plans, optimizer-selected hours that disagree with the commitment
-   are ignored (committed schedule cannot shrink); phase-2 expansion may grow the commitment
+3. **`objective_changed`** — A replan observes a different objective signature mid-flight.
+   User-initiated changes finalize the prior history run, clear the active record, and seed
+   a new pending plan.
+4. **`prices_revised` / `schedule_revised`** — Optimizer-selected hours that disagree with
+   the commitment are ignored (committed schedule cannot shrink); phase-2 expansion may grow the commitment
    when step capacity is exhausted; otherwise only metadata changes such as status or
    budget-exhaustion drift can write a `schedule_revised` revision. Drift inside a committed
    hour's step capacity does not write a revision at all — `sameHourSchedule` excludes

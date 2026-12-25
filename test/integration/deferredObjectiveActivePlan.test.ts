@@ -49,9 +49,8 @@ const planOf = (
   deviceId: string,
 ): DeferredObjectiveActivePlanV1 | undefined => recorder.getActivePlansSnapshot().plansByDeviceId[deviceId];
 
-// Legacy persisted revisions predate the `energyNeededKWh`/`planStatus` fields;
-// the backfill path tolerates their absence. Cast each legacy fixture revision
-// so it stands in for that pre-field persisted JSON without re-adding the fields.
+// Some fixture revisions leave out `energyNeededKWh`/`planStatus`. Cast them so
+// they stand in for persisted JSON without those fields.
 const legacyRevision = (
   revision: Omit<DeferredObjectiveActivePlanRevisionV1, 'energyNeededKWh' | 'planStatus'>,
 ): DeferredObjectiveActivePlanRevisionV1 => revision as DeferredObjectiveActivePlanRevisionV1;
@@ -2481,8 +2480,8 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     // `initialPlanningSpeedKw` / `initialEstimatedDurationText`. The next
     // replan revision must backfill from the new revision so the hero meta
     // line stops falling back to the shrinking per-revision value. Drive the
-    // replan via a `planStatus` transition so the commitment-backfilled
-    // schedule envelope stays stable while metadata drifts.
+    // replan via a `planStatus` transition so the committed schedule
+    // envelope stays stable while metadata drifts.
     const legacyPlan: DeferredObjectiveActivePlansV2 = {
       version: 2,
       plansByDeviceId: {
@@ -2496,6 +2495,10 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
           startedAtMs: HOUR_MS,
           pending: false,
           objectiveSignature: '["temperature",65,null,21600000,"soft"]',
+          commitment: {
+            committedAtMs: HOUR_MS,
+            hours: [{ startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 }],
+          },
           original: {
             revision: 1,
             revisedAtMs: HOUR_MS,
@@ -3815,14 +3818,14 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     expect(recorder.getActivePlansSnapshot().plansByDeviceId.dev?.latest?.revision).toBe(1);
   });
 
-  describe('commitment backfill on legacy persisted plans', () => {
-    const legacyHours = [
+  describe('commitment on persisted plans', () => {
+    const savedHours = [
       { startsAtMs: 2 * HOUR_MS, endsAtMs: (2 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 3 * HOUR_MS, endsAtMs: (3 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
       { startsAtMs: 4 * HOUR_MS, endsAtMs: (4 * HOUR_MS) + 3_600_000, plannedKWh: 1.5 },
     ];
 
-    const buildLegacyPersisted = (
+    const buildPersisted = (
       overrides: Partial<DeferredObjectiveActivePlansV2['plansByDeviceId'][string]> = {},
     ): DeferredObjectiveActivePlansV2 => ({
       version: 2,
@@ -3842,44 +3845,25 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
             revisedAtMs: HOUR_MS,
             computedFromPricesUpTo: 5 * HOUR_MS,
             reason: 'flow_card',
-            hours: legacyHours,
+            hours: savedHours,
           }),
           latest: legacyRevision({
             revision: 1,
             revisedAtMs: HOUR_MS,
             computedFromPricesUpTo: 5 * HOUR_MS,
             reason: 'flow_card',
-            hours: legacyHours,
+            hours: savedHours,
           }),
           ...overrides,
         },
       },
     });
 
-    it('adopts the latest schedule as the committed envelope on a legacy plan', () => {
-      // v2.7.3 persisted plans never set `commitment`, so the executor falls
-      // back to fresh optimisation every cycle. The recorder must quietly
-      // backfill the existing schedule as the committed envelope on the first
-      // observe cycle after upgrade.
-      const persisted = buildLegacyPersisted();
-      const { deps } = buildPersistDeps(persisted);
-      const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-
-      const observeAtMs = 2 * HOUR_MS;
-      recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs: 6 * HOUR_MS })], observeAtMs);
-
-      const plan = planOf(recorder, 'dev');
-      expect(plan?.commitment).toEqual({
-        committedAtMs: observeAtMs,
-        hours: legacyHours,
-      });
-    });
-
-    it('skips backfill when the legacy plan is pending', () => {
+    it('commits the first revision of a persisted pending plan', () => {
       // Pending plans have no committed allocation yet; the next observe
-      // cycle should write the first revision via `writeFirstRevision`,
-      // which already sets `commitment`. Backfill must not run.
-      const persisted = buildLegacyPersisted({
+      // cycle writes the first revision via `writeFirstRevision`, which sets
+      // `commitment`.
+      const persisted = buildPersisted({
         pending: true,
         original: null,
         latest: null,
@@ -3890,91 +3874,22 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       recorder.observe([makeDiag({ deviceId: 'dev', deadlineAtMs: 6 * HOUR_MS })], 2 * HOUR_MS + SETTLE_OFFSET_MS);
 
       const plan = planOf(recorder, 'dev');
-      // The pending plan should transition into a fresh first revision
-      // (which sets commitment via writeFirstRevision), not via the
-      // legacy-backfill path. The committedAtMs therefore matches the
-      // observe timestamp regardless; the test below pins the contract.
+      // The pending plan transitions into a fresh first revision, committed
+      // at the observe timestamp.
       expect(plan?.pending).toBe(false);
       expect(plan?.commitment?.committedAtMs).toBe(2 * HOUR_MS + SETTLE_OFFSET_MS);
       expect(plan?.original?.revision).toBe(1);
     });
 
-    it('does not backfill commitment from an empty latest, but writes one when the next revision picks up live hours', () => {
-      // The backfill path explicitly skips empty `latest.hours` — a legacy
-      // plan with no allocation can't seed a meaningful committed envelope.
-      // After the expansion-extends-commitment change, the next revision
-      // write path is what lays down the commitment whenever the live
-      // diagnostic carries hours the previous revision did not — same
-      // mechanism that handles the satisfied-then-drift case on fresh
-      // plans. So a legacy plan whose latest was empty gets a fresh
-      // commitment from the first observe cycle that actually allocates.
-      const persisted = buildLegacyPersisted({
-        original: legacyRevision({
-          revision: 1,
-          revisedAtMs: HOUR_MS,
-          computedFromPricesUpTo: 5 * HOUR_MS,
-          reason: 'flow_card',
-          hours: [],
-        }),
-        latest: legacyRevision({
-          revision: 1,
-          revisedAtMs: HOUR_MS,
-          computedFromPricesUpTo: 5 * HOUR_MS,
-          reason: 'flow_card',
-          hours: [],
-        }),
-      });
-      const { deps } = buildPersistDeps(persisted);
-      const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-
-      const diag = makeDiag({ deviceId: 'dev', deadlineAtMs: 6 * HOUR_MS });
-      recorder.observe([diag], 2 * HOUR_MS + SETTLE_OFFSET_MS);
-
-      const plan = planOf(recorder, 'dev');
-      // Commitment hours come from the live diagnostic (the default 3-bucket
-      // horizon), committedAtMs is the observe timestamp.
-      expect(plan?.commitment?.hours.map((h) => h.startsAtMs)).toEqual([
-        2 * HOUR_MS, 3 * HOUR_MS, 4 * HOUR_MS,
-      ]);
-      expect(plan?.commitment?.committedAtMs).toBe(2 * HOUR_MS + SETTLE_OFFSET_MS);
-    });
-
-    it('writes a fresh commitment when the persisted signature mismatches the current diagnostic', () => {
-      // Legacy plan was persisted for target 65C, but the user changed the
-      // objective to 70C before the upgrade was observed. The persisted
-      // `latest.hours` reflect the OLD target — backfilling would commit the
-      // executor to hours for an objective the user no longer wants. The recorder
-      // must instead write a fresh revision and commit that newly solved schedule.
-      const persisted = buildLegacyPersisted();
-      const { deps } = buildPersistDeps(persisted);
-      const recorder = new DeferredObjectiveActivePlanRecorder(deps);
-
-      // Diagnostic resolves a different signature (70C vs persisted 65C).
-      const diag = makeDiag({
-        deviceId: 'dev',
-        deadlineAtMs: 6 * HOUR_MS,
-        targetValue: 70,
-      });
-      recorder.observe([diag], 2 * HOUR_MS + SETTLE_OFFSET_MS);
-
-      const plan = planOf(recorder, 'dev');
-      expect(plan?.latest?.reason).toBe('objective_changed');
-      expect(plan?.commitment).toEqual({
-        committedAtMs: 2 * HOUR_MS + SETTLE_OFFSET_MS,
-        hours: plan?.latest?.hours,
-      });
-    });
-
     it('does not rewrite commitment once one is present', () => {
-      // Once `commitment` is set (either by `writeFirstRevision` on new
-      // plans or by an earlier backfill), subsequent cycles must leave it
+      // Once `writeFirstRevision` has set `commitment`, subsequent cycles must leave it
       // alone — the committed envelope is the stable schedule, not a
       // recomputed snapshot.
       const existingCommitment = {
         committedAtMs: HOUR_MS,
-        hours: legacyHours,
+        hours: savedHours,
       };
-      const persisted = buildLegacyPersisted({ commitment: existingCommitment });
+      const persisted = buildPersisted({ commitment: existingCommitment });
       const { deps } = buildPersistDeps(persisted);
       const recorder = new DeferredObjectiveActivePlanRecorder(deps);
 
