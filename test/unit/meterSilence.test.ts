@@ -33,7 +33,7 @@ describe('MeterSilenceMonitor — the 10-minute silence policy', () => {
       monitor.noteShedPassCompleted(noSamplesSince(T0), 'hold');
       expect(monitor.isBlocked()).toBe(true);
       expect(monitor.shedPassOwedFor()).toBeNull();
-      expect(monitor.blockedSilence()).toEqual({ ...noSamplesSince(T0), directive: 'hold' });
+      expect(monitor.lastPass()).toEqual({ ...noSamplesSince(T0), directive: 'hold' });
     });
 
     it('owes the shed at once when a limit is turned on during the silence', () => {
@@ -45,11 +45,10 @@ describe('MeterSilenceMonitor — the 10-minute silence policy', () => {
       state.limitOn = true;
       expect(monitor.isBlocked()).toBe(false);
       expect(monitor.shedPassOwedFor()).toEqual(noSamplesSince(T0));
-      expect(monitor.blockedSilence()).toBeNull();
 
       monitor.noteShedPassCompleted(noSamplesSince(T0), 'shed');
       expect(monitor.isBlocked()).toBe(true);
-      expect(monitor.blockedSilence()).toEqual({ ...noSamplesSince(T0), directive: 'shed' });
+      expect(monitor.lastPass()).toEqual({ ...noSamplesSince(T0), directive: 'shed' });
     });
 
     it('keeps a shed spent when every limit is turned off during the silence', () => {
