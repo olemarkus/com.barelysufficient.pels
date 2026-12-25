@@ -128,7 +128,7 @@ Each limit is checked against your home's own usage as you edit it. A grid impor
 Important:
 
 - Overview shows a separate status when grid import is high. Urgent manual-action Flows apply to projected average import.
-- The **Hard cap breach imminent: manual action needed** trigger fires only when PELS projects that the current period will exceed the peak demand target and cannot limit any more load.
+- The **Peak demand target breach imminent: manual action needed** trigger fires only when PELS projects that the current period will exceed the peak demand target and cannot limit any more load.
 
 ## Settings > Devices
 

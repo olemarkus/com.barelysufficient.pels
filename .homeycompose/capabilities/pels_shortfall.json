@@ -4,13 +4,13 @@
     "en": "Manual action needed"
   },
   "desc": {
-    "en": "Whether PELS projects a hard cap breach in the selected capacity period and has no managed devices left to limit"
+    "en": "Whether PELS projects a peak demand target breach in the selected capacity period and has no managed devices left to limit"
   },
   "insightsTitleTrue": {
-    "en": "Manual action needed: projected hard cap breach"
+    "en": "Manual action needed: projected peak demand target breach"
   },
   "insightsTitleFalse": {
-    "en": "Manual action no longer needed: back within hard cap"
+    "en": "Manual action no longer needed: back within peak demand target"
   },
   "getable": true,
   "setable": false,

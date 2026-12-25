@@ -717,14 +717,14 @@
     "triggers": [
       {
         "title": {
-          "en": "Hard cap breach imminent: manual action needed"
+          "en": "Peak demand target breach imminent: manual action needed"
         },
         "titleFormatted": {
-          "en": "Hard cap breach imminent: no managed devices left to limit"
+          "en": "Peak demand target breach imminent: no managed devices left to limit"
         },
         "args": [],
         "hint": {
-          "en": "Fires when PELS expects a hard cap breach and has no more devices to limit. The [[home]] tag names the affected area."
+          "en": "Fires when PELS expects a peak demand target breach and has no more devices to limit. The [[home]] tag names the affected area."
         },
         "tokens": [
           {
@@ -742,10 +742,10 @@
       },
       {
         "title": {
-          "en": "Hard cap breach imminent for at least...: manual action needed"
+          "en": "Peak demand target breach imminent for at least...: manual action needed"
         },
         "titleFormatted": {
-          "en": "Hard cap breach imminent for at least [[seconds]] seconds: no managed devices left to limit"
+          "en": "Peak demand target breach imminent for at least [[seconds]] seconds: no managed devices left to limit"
         },
         "args": [
           {
@@ -760,7 +760,7 @@
           }
         ],
         "hint": {
-          "en": "Fires when PELS expects a hard cap breach for the chosen time and has no more devices to limit. If power comes from a Flow, report it every 30 seconds. A gap longer than a minute restarts the wait. The [[home]] tag names the affected area."
+          "en": "Fires when PELS expects a peak demand target breach for the chosen time and has no more devices to limit. If power comes from a Flow, report it every 30 seconds. A gap longer than a minute restarts the wait. The [[home]] tag names the affected area."
         },
         "tokens": [
           {
@@ -1674,7 +1674,7 @@
           }
         ],
         "hint": {
-          "en": "Use this to check whether PELS may limit or resume the selected device: to stay under your grid import limit or hard cap, to keep to your daily budget, or to follow your solar surplus."
+          "en": "Use this to check whether PELS may limit or resume the selected device: to stay under your grid import limit or peak demand target, to keep to your daily budget, or to follow your solar surplus."
         },
         "id": "is_device_capacity_controlled"
       },
@@ -2148,7 +2148,7 @@
           "en": "Enable power-limit control for [[device]]"
         },
         "hint": {
-          "en": "Allow PELS to limit or resume this device: to stay under your grid import limit or hard cap, to keep to your daily budget, or to follow your solar surplus."
+          "en": "Allow PELS to limit or resume this device: to stay under your grid import limit or peak demand target, to keep to your daily budget, or to follow your solar surplus."
         },
         "args": [
           {
@@ -2469,7 +2469,7 @@
           "en": "Set capacity limit to [[limit_kw]] kW"
         },
         "hint": {
-          "en": "Changes the hard cap, for example by time of day. It does not turn on Capacity limit."
+          "en": "Changes the peak demand target, for example by time of day. It does not turn on Peak demand target."
         },
         "args": [
           {
@@ -3751,13 +3751,13 @@
         "en": "Manual action needed"
       },
       "desc": {
-        "en": "Whether PELS projects a hard cap breach in the selected capacity period and has no managed devices left to limit"
+        "en": "Whether PELS projects a peak demand target breach in the selected capacity period and has no managed devices left to limit"
       },
       "insightsTitleTrue": {
-        "en": "Manual action needed: projected hard cap breach"
+        "en": "Manual action needed: projected peak demand target breach"
       },
       "insightsTitleFalse": {
-        "en": "Manual action no longer needed: back within hard cap"
+        "en": "Manual action no longer needed: back within peak demand target"
       },
       "getable": true,
       "setable": false,

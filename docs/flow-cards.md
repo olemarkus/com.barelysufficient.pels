@@ -23,8 +23,8 @@ While **Power source** is **Power meter**, PELS reads the meter itself and ignor
 
 | Card | What it does |
 | --- | --- |
-| **Hard cap breach imminent: manual action needed** | Fires when PELS projects that the current period will end above the peak demand target at the current rate and no more devices can be limited. Exposes a `Home` tag naming which part of the home it came from: `Main home`, or the name of the [meter area](/meter-areas). Put it in the notification so you know where to go. |
-| **Hard cap breach imminent for at least...: manual action needed** | The same situation, but only once it has lasted the time you choose (from 10 seconds up to 10 minutes, in 10-second steps). If the situation clears inside that time, nothing fires. Exposes the same `Home` tag. Use it when a brief spike is not worth a notification. |
+| **Peak demand target breach imminent: manual action needed** | Fires when PELS projects that the current period will end above the peak demand target at the current rate and no more devices can be limited. Exposes a `Home` tag naming which part of the home it came from: `Main home`, or the name of the [meter area](/meter-areas). Put it in the notification so you know where to go. |
+| **Peak demand target breach imminent for at least...: manual action needed** | The same situation, but only once it has lasted the time you choose (from 10 seconds up to 10 minutes, in 10-second steps). If the situation clears inside that time, nothing fires. Exposes the same `Home` tag. Use it when a brief spike is not worth a notification. |
 | **Operating mode changed to** | Fires when the current PELS operating mode changes to the selected mode. |
 | **Mode preparation started** | Fires when PELS first plans to use a mode's temperature early for a heater in Main, ahead of a scheduled switch to that mode. It can fire again if PELS restarts during preparation. Exposes an `Operating mode` tag with the mode's name. |
 | **Mode preparation finished** | Fires when the scheduled switch to the prepared mode succeeds after preparation started. Exposes the same `Operating mode` tag. |
@@ -50,8 +50,8 @@ available power number. When the meter is unavailable or no home limit applies, 
 zero and the **Available power is known** tag is false.
 
 Use either card for urgent projected peak-demand alerts. Pick
-**Hard cap breach imminent: manual action needed** when you want to know the moment PELS runs out of load it can
-turn down, and **Hard cap breach imminent for at least...** when you would rather wait out a short spike first.
+**Peak demand target breach imminent: manual action needed** when you want to know the moment PELS runs out of load it can
+turn down, and **Peak demand target breach imminent for at least...** when you would rather wait out a short spike first.
 PELS limits managed devices immediately. This card decides when your Flow starts.
 
 The sustained card counts only time it can actually see: it needs fresh power readings throughout the window.

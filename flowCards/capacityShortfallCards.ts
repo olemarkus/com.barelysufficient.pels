@@ -20,7 +20,7 @@ const asCrossing = (state: unknown): CapacityShortfallSustainedCrossing | null =
 };
 
 /**
- * `capacity_shortfall_sustained` — "hard cap breach imminent for at least X
+ * `capacity_shortfall_sustained` — "peak demand target breach imminent for at least X
  * seconds".
  *
  * The runtime cannot know which durations users configured, so

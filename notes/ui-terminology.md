@@ -2698,8 +2698,8 @@ classifications). Copy says what happens ("Its devices move back to the Main
 home", "your settings couldn't be read"), never the resolver or store
 vocabulary.
 
-The same two names reach Flow. Both peak-demand triggers, `Hard cap breach imminent:
-manual action needed` and its sustained sibling `Hard cap breach imminent for at
+The same two names reach Flow. Both peak-demand triggers, `Peak demand target breach imminent:
+manual action needed` and its sustained sibling `Peak demand target breach imminent for at
 least...`, carry a `Home` tag naming the part of the home that fired it:
 
 | Concept | Label |
@@ -2716,7 +2716,7 @@ by both the Multiple meters list and the runtime that fills the tag. Constants:
 `HOMES_MAIN_HOME_NAME` and `HOMES_UNNAMED_AREA_NAME`, same module.
 
 The tag title stays the bare `Home`. It reads as a sentence in a notification
-(`Hard cap breach in [Home]`) and matches the settings vocabulary, since its
+(`Peak demand target breach in [Home]`) and matches the settings vocabulary, since its
 values are `Main home` and area names. `Part of home` was considered and
 rejected: it is wordier everywhere to defuse a collision that does not happen,
 because `Home` as a stock operating-mode name appears as a dropdown *value* on
