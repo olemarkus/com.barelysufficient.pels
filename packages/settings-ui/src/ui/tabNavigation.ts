@@ -1,5 +1,6 @@
 import { refreshMonthlyCapacityLimits } from './norwayMonthlyCapacityActions.ts';
 import { refreshActivityHistory } from './activityHistory.ts';
+import { ALERTS_PAGE, refreshAlerts } from './alerts.ts';
 import { refreshAdvancedDeviceLogger } from './advanced.ts';
 import { refreshSupportReport } from './supportReport.ts';
 import { refreshDeviceSupportPicker } from './deviceSupportPicker.ts';
@@ -58,8 +59,8 @@ import {
  * every new sub-page adds a case here, every new push adds a handler there.
  */
 
-// Every Settings sub-page lights the Settings tab, except Activity, which
-// lights the tab of the page that opened it (`setActiveTabIndicator`).
+// Every Settings sub-page lights the Settings tab, except Activity and Alerts,
+// which light the tab of the page that opened them (`setActiveTabIndicator`).
 const REDESIGN_SETTINGS_SECTIONS = new Set<string>(SETTINGS_SUB_PANELS);
 
 const DEVICE_DEPENDENT_TABS = new Set([
@@ -96,6 +97,14 @@ const refreshHomeSettingsPanel = (tabId: string): void => {
 // device list no other page needs, on the first visit instead of every boot.
 const SINGLE_REFRESH_PANELS: Record<string, { refresh: () => Promise<void>; failure: string }> = {
   activity: { refresh: refreshActivityHistory, failure: 'Failed to refresh activity history' },
+  // A conflict or smart task row leads to its device only while it is listed.
+  [ALERTS_PAGE]: {
+    refresh: () => {
+      if (!state.devicesLoaded && !state.devicesLoading) loadDevicesOnce();
+      return refreshAlerts();
+    },
+    failure: 'Failed to refresh alerts',
+  },
   advanced: { refresh: refreshAdvancedDeviceLogger, failure: 'Failed to load Homey devices' },
   'report-problem': { refresh: refreshSupportReport, failure: 'Failed to load report form' },
   'device-support': { refresh: refreshDeviceSupportPicker, failure: 'Failed to load Homey devices' },
@@ -218,9 +227,10 @@ const topLevelTabFor = (routeId: string): string => {
 };
 
 export const setActiveTabIndicator = (tabId: string): void => {
-  // Activity is shared by the Overview and the Devices page, so it lights the
-  // tab of the page its back arrow returns to.
-  const activeTopLevelTab = topLevelTabFor(tabId === 'activity' ? activityOrigin() : tabId);
+  // Activity is shared by the Overview and the Devices page, and Alerts opens
+  // from Settings and from the web app's bell anywhere, so each lights the tab
+  // of the page its back arrow returns to.
+  const activeTopLevelTab = topLevelTabFor(openerLitRoute(tabId));
   for (const tab of tabs) {
     const isActive = tab.dataset.tab === activeTopLevelTab;
     tab.classList.toggle('active', isActive);
@@ -357,6 +367,20 @@ const activityOrigin = (): string => shellOrigin('overview');
 
 export const navigateBackFromActivity = (): void => {
   navigateBackTo(activityOrigin());
+};
+
+// Alerts opens from its Settings row and from the web app's bell on any page;
+// a direct link returns to Settings.
+const alertsOrigin = (): string => shellOrigin('settings');
+
+export const navigateBackFromAlerts = (): void => {
+  navigateBackTo(alertsOrigin());
+};
+
+const openerLitRoute = (tabId: string): string => {
+  if (tabId === 'activity') return activityOrigin();
+  if (tabId === ALERTS_PAGE) return alertsOrigin();
+  return tabId;
 };
 
 // The panel the page opens on: the one its URL names, else the Overview.

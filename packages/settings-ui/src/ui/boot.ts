@@ -155,11 +155,12 @@ import {
 import {
   initShellRouter,
   initialShellPanel,
-  navigateBackFromActivity,
+  navigateBackFromActivity, navigateBackFromAlerts,
   navigateBackTo,
   renderPanel,
 } from './tabNavigation.ts';
 import { setActivityBackNavigator } from './activityHistory.ts';
+import { initAlerts } from './alerts.ts';
 import { panelFromSearch } from './shellRoutes.ts';
 import { initDeadlinePlanRouter } from './deadlinePlanRouter.ts';
 import { initSchedulesNavigation } from './schedules.ts';
@@ -175,6 +176,8 @@ const initTabHandlers = () => {
   // Activity has no Settings row: Back returns to the Overview or Devices page
   // that opened it, and a direct link falls back to the Overview.
   setActivityBackNavigator(navigateBackFromActivity);
+  // Alerts opens from its Settings row and from the web app's bell on any page.
+  initAlerts({ back: navigateBackFromAlerts, openPanel: showTab });
   setBudgetUsageNavigator(() => {
     // The recourse answers "what used the energy TODAY" — reset a lingering
     // Yesterday selection before the jump.

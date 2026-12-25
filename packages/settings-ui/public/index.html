@@ -610,6 +610,14 @@
             <span slot="supporting-text" class="settings-nav-card__description">Timed Smart tasks and mode changes</span>
             <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
           </md-list-item>
+          <!-- What PELS alerted the owner about in the last 7 days; its line
+               names the latest one's time (src/ui/alerts.ts). -->
+          <md-list-item type="button" class="settings-nav-card" data-settings-target="alerts" id="alerts-nav-card">
+            <svg slot="start" class="settings-nav-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15L6 17zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span slot="headline" class="settings-nav-card__title pels-text-card-title">Alerts</span>
+            <span slot="supporting-text" class="settings-nav-card__description" id="alerts-nav-description">No alerts in the last 7 days.</span>
+            <svg slot="end" class="settings-nav-card__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z" fill="currentColor"/></svg>
+          </md-list-item>
           <!-- Only the web app shows this entry: its own controller
                (src/remote/webAppNotifications.ts) un-hides it where push can
                work. The settings page inside Homey keeps it hidden. -->
@@ -646,6 +654,9 @@
       </section>
     </section>
 
+    <section class="card panel hidden settings-detail-panel" id="alerts-panel" data-panel="alerts" aria-label="Alerts">
+      <div id="alerts-root"></div>
+    </section>
     <section class="card panel hidden settings-detail-panel" id="activity-panel" data-panel="activity" aria-label="Activity">
       <div id="activity-history-root"></div>
     </section>

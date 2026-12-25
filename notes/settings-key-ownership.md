@@ -83,7 +83,7 @@ Main control. Meter discovery and loss leave the selection in place.
 Keys with owners so far include `mode_aliases`, `mode_device_targets`, `pv_forecast_source`,
 `ev_charge_target_settings`,
 `homey_price_formula`, `price_scheme` + `powerhour_device_id`, `web_app_cloud_host`, `web_push_subscriptions`,
-`daily_diagnostics_report`, `event_diagnostics_reports`, `device_start_policies`
+`daily_diagnostics_report`, `event_diagnostics_reports`, `alerts_timeline` (runtime-owned, below), `device_start_policies`
 (`deviceStartPolicy.ts`), `device_phase_connections` (`devicePhaseConnections.ts`, read by
 `lib/device/deviceControlSettings.ts` and resolved in `lib/phaseFootprint/`), `main_fuse_phase_capabilities` and `main_fuse_phase_meter_device_id` (`mainFusePhaseSource.ts`, read by
 `lib/power/mainFusePhaseSource.ts`), `main_fuse_phase_peaks` (runtime-owned, `lib/power/phasePeakLog.ts`, validated
@@ -407,6 +407,22 @@ answers 404 or 410 for, reading the key again first. It sits in
 `homey.settings` because the web app can write it without a route of its own
 (see `notes/web-app.md` § "Notifications"). It holds private keys, so the
 settings UI bootstrap never carries it.
+
+`alerts_timeline` is runtime-owned: what PELS alerted the owner about, at most
+50 rows from the last 7 days, newest first. Each row stores facts, never
+sentences: an `id`, `atMs` and a `kind` (`peak_demand_breach`,
+`readings_stopped`, `readings_back`, `control_contest`, `smart_task_missed`)
+with that kind's fields (`packages/contracts/src/alertsTimeline.ts`). Only
+`lib/alerts/alertsTimeline.ts` writes it, at most once every 10 s, merging
+what it holds with the stored rows and flushing at shutdown; the settings UI
+never writes it. Both sides read it through `parseAlertsTimeline` and
+`retainAlerts` (`packages/shared-domain/src/alertsTimeline.ts`): a row is read
+on its own and dropped when malformed, and the list is cut to 7 days and 50
+rows on every read. The writer leaves a key it could not read in place and
+tries again; a stored value that is not a list is replaced. It sits in
+`homey.settings` so the settings UI bootstrap carries it and its
+`settings.set` events update an open page in both hosts, with no route of its
+own.
 
 `web_app_cloud_host` is the same call made the same way: the Homey's own Athom
 cloud host, learned from the settings page for the web app

@@ -36,6 +36,7 @@ export const SETTINGS_SUB_PANELS = [
   'web-app',
   // The web app's own page; the settings page inside Homey has no entry to it.
   'notifications',
+  'alerts',
   'activity',
   'report-problem',
   'device-support',

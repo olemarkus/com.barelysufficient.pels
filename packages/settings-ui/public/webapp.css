@@ -101,9 +101,31 @@
   align-items: center;
 }
 
+/* The bell and its unread dot: the dot sits on the bell's upper right, outside
+   the button so the button's slot holds only its icon. */
+.webapp-homey-bar__alerts-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.webapp-homey-bar__alerts-dot {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-state-negative-text);
+  pointer-events: none;
+}
+
+.webapp-homey-bar__alerts-dot[hidden] {
+  display: none;
+}
+
 /* The svg sits in the component's slot and does not inherit the host colour,
    so the glyph colour goes through the icon button's own tokens. */
-.webapp-homey-bar__notifications {
+.webapp-homey-bar__alerts {
   width: var(--pels-touch-target-min);
   height: var(--pels-touch-target-min);
   --md-icon-button-icon-color: var(--pels-text-primary);
