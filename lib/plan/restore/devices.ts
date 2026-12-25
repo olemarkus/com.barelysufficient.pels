@@ -260,15 +260,17 @@ export function getOnDevices(
 
 export function getInactiveReason(dev: DevicePlanDevice): DeviceReason | null {
   // PELS sends a held device no turn-on, so a back-off underneath the hold is
-  // not what keeps it off. Any other block, such as an unplugged car, is.
-  if (dev.externalOffHoldActive === true && (dev.commandableNow || isWaitingToRetryCommand(dev))) {
-    return { code: PLAN_REASON_CODES.externalOffHold };
-  }
-  if (dev.commandableNow === false) {
+  // not what keeps it off. Any other block, such as an unplugged car, is. The
+  // holds are "Leave off until turned on again", the device's own smart task
+  // holding it off this hour, and the charge target.
+  const heldOff = dev.externalOffHoldActive === true || dev.deferredHoldActive === true
+    || dev.chargeTargetHeld !== undefined;
+  if (dev.commandableNow === false && !(heldOff && isWaitingToRetryCommand(dev))) {
     // The wording is derived from the same observed state the decision was made
     // from, at the surface that shows it — nothing carries a reason string.
     return { code: PLAN_REASON_CODES.inactive, detail: resolveCommandabilityDetail(dev) };
   }
+  if (dev.externalOffHoldActive === true) return { code: PLAN_REASON_CODES.externalOffHold };
   // "Only PELS starts this device", once the device is actually off. While it is
   // still running the plan must say `shed`, because that is what makes the
   // executor turn it off; once it IS off there is nothing left to do and the
