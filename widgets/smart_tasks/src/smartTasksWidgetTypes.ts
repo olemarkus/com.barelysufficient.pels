@@ -1,4 +1,6 @@
-import type { DeferredPlanHistoryChartData } from '../../../packages/shared-domain/src/deferredPlanHistoryChartData';
+import type {
+  DeferredPlanHistoryTrajectoryChartData,
+} from '../../../packages/shared-domain/src/deferredPlanHistoryChartData';
 import type {
   DeferredObjectiveSettingsKind,
   DeferredObjectiveUnit,
@@ -46,7 +48,7 @@ export type SmartTasksWidgetRow = {
   // nothing chartable yet (no rate AND < 2 observed samples) — the detail panel
   // hides the chart and shows only the text lines. Resolved by
   // `resolveActivePlanChartData` in shared-domain.
-  chart: DeferredPlanHistoryChartData | null;
+  chart: DeferredPlanHistoryTrajectoryChartData | null;
 };
 
 // A task that finalized within the recent window (last 24h), shown in the
@@ -82,7 +84,7 @@ export type SmartTasksWidgetEndedRow = {
   // Recourse hint for a Missed run — the budget-bound vs device-bound copy the
   // active cannot-finish path uses; null otherwise. Never names the hard cap.
   recourseHint: string | null;
-  chart: DeferredPlanHistoryChartData | null;
+  chart: DeferredPlanHistoryTrajectoryChartData | null;
 };
 
 export type SmartTasksWidgetReadyPayload = {

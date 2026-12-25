@@ -201,8 +201,8 @@ surface:
   by it.
 
 The v1 work therefore focuses on **data integrity** and **honesty**
-(don't render a chart titled "Scheduled vs observed" when there are no
-observations; don't render `Cannot finish` next to an `On track` chip).
+(don't render a chart that implies observations a run never recorded;
+don't render `Cannot finish` next to an `On track` chip).
 The vNext work focuses on **trust signals** (cost, postmortem, picked-
 N-of-M) that turn a fine surface into a trusted one.
 

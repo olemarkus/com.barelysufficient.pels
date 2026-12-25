@@ -522,13 +522,11 @@ describe('temperature labels follow the resolved progress direction', () => {
 
     expect(cooling.activeChipLabel).toBe('Cooling');
     expect(cooling.sectionLabel).toBe('Cooling smart task');
-    expect(cooling.actualDeviceSeriesName).toBe('Measured Cooling');
     expect(cooling.cannotMeetShortfall()).toBe(
       'Not enough time for this target. Raise the temperature target or move the deadline.',
     );
     expect(unknown.activeChipLabel).toBe('Temperature');
     expect(unknown.sectionLabel).toBe('Temperature smart task');
-    expect(unknown.actualDeviceSeriesName).toBe('Measured temperature');
     expect(unknown.cannotMeetShortfall()).toBe(
       'Not enough time for this target. Choose a temperature target closer to the current temperature '
         + 'or move the deadline.',

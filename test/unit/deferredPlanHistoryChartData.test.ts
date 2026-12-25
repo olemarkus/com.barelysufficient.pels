@@ -2,12 +2,13 @@
 // Produces the actual-vs-plan trajectory payload the detail page renders: a
 // planned staircase (hours × kwhPerUnitMean integrated from start progress),
 // an observed line from `progressSamples[]`, a target reference, and an
-// optional metAtMs marker. Falls back to `legacy_kwh` mode when neither input
-// is available so v3 entries still get a chart.
+// optional metAtMs marker. Resolves `not_enough_data` when neither input is
+// available, or when the trajectory would draw nothing.
 import {
   resolveHistoryDetailChartData,
   historyDetailChartLabels,
   type DeferredPlanHistoryChartPoint,
+  type DeferredPlanHistoryTrajectoryChartData,
 } from '../../packages/shared-domain/src/deferredPlanHistory';
 import type {
   DeferredObjectivePlanHistoryEntry,
@@ -66,21 +67,40 @@ const buildEntry = (
   ...overrides,
 });
 
+// Narrows the payload for assertions that read trajectory fields; fails the
+// test if the producer chose the not-enough-data result instead.
+const resolveTrajectory = (
+  entry: ResolvedDeferredObjectivePlanHistoryEntry,
+): DeferredPlanHistoryTrajectoryChartData => {
+  const data = resolveHistoryDetailChartData(entry);
+  if (data.mode !== 'trajectory') throw new Error(`expected trajectory, got ${data.mode}`);
+  return data;
+};
+
 describe('resolveHistoryDetailChartData', () => {
   describe('mode resolution', () => {
-    it('returns legacy_kwh when no samples and no kwhPerUnitMean were recorded', () => {
-      // v3 entry that predates PR 1's recorder: originalPlan exists but
-      // without `kwhPerUnitMean`, no `progressSamples` array.
+    it('returns not_enough_data when no samples and no kwhPerUnitMean were recorded', () => {
+      // originalPlan exists but without `kwhPerUnitMean`, no `progressSamples`
+      // array (a short run, or one that predates the recorder).
       const entry = buildEntry({
         originalPlan: buildSnapshot({ kwhPerUnitMean: undefined }),
         finalPlan: null,
         progressSamples: undefined,
       });
-      const data = resolveHistoryDetailChartData(entry);
-      expect(data.mode).toBe('legacy_kwh');
-      expect(data.unit).toBeNull();
-      expect(data.plannedOriginal).toEqual([]);
-      expect(data.observed).toEqual([]);
+      expect(resolveHistoryDetailChartData(entry)).toEqual({ mode: 'not_enough_data' });
+    });
+
+    it('returns not_enough_data when a rate exists but the trajectory would draw nothing', () => {
+      // A rate passes the gate, but with no start reading the staircase has no
+      // anchor and no samples landed, so the payload would be empty axes.
+      const entry = buildEntry({
+        originalPlan: buildSnapshot(),
+        finalPlan: null,
+        startProgressC: null,
+        finalProgressC: null,
+        progressSamples: undefined,
+      });
+      expect(resolveHistoryDetailChartData(entry)).toEqual({ mode: 'not_enough_data' });
     });
 
     it('returns trajectory when the original snapshot carries kwhPerUnitMean', () => {
@@ -89,7 +109,7 @@ describe('resolveHistoryDetailChartData', () => {
         finalPlan: null,
         progressSamples: undefined,
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       expect(data.unit).toBe('°C');
     });
@@ -103,7 +123,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + HOUR_MS, valueC: 53, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       expect(data.observed).toHaveLength(2);
       // Without kwhPerUnitMean the staircase stays empty; the observed line
@@ -111,7 +131,7 @@ describe('resolveHistoryDetailChartData', () => {
       expect(data.plannedOriginal).toEqual([]);
     });
 
-    it('stays in legacy_kwh when only one observation sample landed and no rate exists', () => {
+    it('returns not_enough_data when only one observation sample landed and no rate exists', () => {
       const entry = buildEntry({
         originalPlan: buildSnapshot({ kwhPerUnitMean: undefined }),
         finalPlan: null,
@@ -119,8 +139,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS, valueC: 50, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
-      expect(data.mode).toBe('legacy_kwh');
+      expect(resolveHistoryDetailChartData(entry)).toEqual({ mode: 'not_enough_data' });
     });
   });
 
@@ -138,7 +157,7 @@ describe('resolveHistoryDetailChartData', () => {
           ],
         }),
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.runBands).toEqual([
         { fromMs: START_MS + 2 * HOUR_MS, toMs: START_MS + 4 * HOUR_MS },
         { fromMs: START_MS + 5 * HOUR_MS, toMs: START_MS + 6 * HOUR_MS },
@@ -158,7 +177,7 @@ describe('resolveHistoryDetailChartData', () => {
         }),
         finalPlan: null,
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.runBands).toEqual([
         { fromMs: START_MS + HOUR_MS / 2, toMs: START_MS + HOUR_MS },
         { fromMs: DEADLINE_MS - HOUR_MS / 2, toMs: DEADLINE_MS },
@@ -179,7 +198,7 @@ describe('resolveHistoryDetailChartData', () => {
         }),
         finalPlan: null,
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.runBands).toEqual([
         { fromMs: START_MS + 2 * HOUR_MS, toMs: START_MS + 3 * HOUR_MS },
       ]);
@@ -201,23 +220,12 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + 5 * HOUR_MS, endsAtMs: (START_MS + 5 * HOUR_MS) + 3_600_000, bookedKWh: 1.5 },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.runBands).toEqual([
         { fromMs: START_MS, toMs: START_MS + 2 * HOUR_MS },
         { fromMs: START_MS + 3 * HOUR_MS, toMs: START_MS + 4 * HOUR_MS },
         { fromMs: START_MS + 5 * HOUR_MS, toMs: DEADLINE_MS },
       ]);
-    });
-
-    it('emits no bands in legacy_kwh mode', () => {
-      const entry = buildEntry({
-        originalPlan: buildSnapshot({ kwhPerUnitMean: undefined }),
-        finalPlan: null,
-        progressSamples: undefined,
-      });
-      const data = resolveHistoryDetailChartData(entry);
-      expect(data.mode).toBe('legacy_kwh');
-      expect(data.runBands).toEqual([]);
     });
   });
 
@@ -235,7 +243,7 @@ describe('resolveHistoryDetailChartData', () => {
           kwhPerUnitMean: 0.5,
         }),
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       expect(data.plannedOriginal).toEqual([
         { atMs: START_MS, value: 50 },
@@ -263,7 +271,7 @@ describe('resolveHistoryDetailChartData', () => {
           kwhPerUnitMean: 0.5,
         }),
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       expect(data.unit).toBe('%');
       expect(data.plannedOriginal).toEqual([
@@ -282,7 +290,7 @@ describe('resolveHistoryDetailChartData', () => {
           kwhPerUnitMean: 0.5,
         }),
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedOriginal.at(-1)?.atMs).toBe(DEADLINE_MS);
     });
 
@@ -310,7 +318,7 @@ describe('resolveHistoryDetailChartData', () => {
           kwhPerUnitMean: 0.5,
         }),
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedOriginal).toEqual([
         { atMs: START_MS, value: 30 },
         // Hour 1 starts at +2h → anchor at +2h carrying the windowStart
@@ -335,7 +343,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + HOUR_MS, valueC: 53, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       expect(data.plannedOriginal).toEqual([]);
     });
@@ -363,7 +371,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + HOUR_MS, valueC: 55, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       const values = data.plannedOriginal.map(observedPointValue);
       expect(values).toEqual([65, 55, 45, 40]);
       expect(values.every((value, index) => index === 0 || value <= values[index - 1]!)).toBe(true);
@@ -380,7 +388,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + HOUR_MS, valueC: 53, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       expect(data.plannedOriginal).toEqual([]);
       expect(data.observed).toHaveLength(2);
@@ -391,7 +399,7 @@ describe('resolveHistoryDetailChartData', () => {
     it('omits plannedFinal when the original and final staircases are identical', () => {
       const snapshot = buildSnapshot();
       const entry = buildEntry({ originalPlan: snapshot, finalPlan: snapshot });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedFinal).toBeNull();
       // Producer-resolved single semantic source: no replan → the visible
       // staircase IS the original.
@@ -415,7 +423,7 @@ describe('resolveHistoryDetailChartData', () => {
         kwhPerUnitMean: 0.5,
       });
       const entry = buildEntry({ originalPlan: original, finalPlan: final });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedFinal).not.toBeNull();
       expect(data.plannedFinal!.length).toBeGreaterThan(0);
       // The two staircases anchor at the same start progress but climb at
@@ -459,7 +467,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: revisedAtMs, valueC: 60, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedFinal).not.toBeNull();
       // First point sits at the revision time, anchored at the measured 60 °C.
       expect(data.plannedFinal![0]).toEqual({ atMs: revisedAtMs, value: 60 });
@@ -491,7 +499,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: revisedAtMs + HOUR_MS, valueC: 62, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedFinal).not.toBeNull();
       // Interpolate 50 @ windowStart → 62 @ +3h at +2h = 58, anchored at the revision.
       expect(data.plannedFinal![0]).toEqual({ atMs: revisedAtMs, value: 58 });
@@ -517,7 +525,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + HOUR_MS, valueC: 58, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedFinal).not.toBeNull();
       expect(data.plannedFinal![0]).toEqual({ atMs: START_MS, value: 50 });
     });
@@ -546,7 +554,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: firstBookedMs, valueC: 60, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       // Booked heating starts at +2h where the device had measured 60 °C.
       expect(data.plannedOriginal[0]).toEqual({ atMs: firstBookedMs, value: 60 });
       expect(data.plannedFinal).toBeNull();
@@ -588,7 +596,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: DEADLINE_MS - HOUR_MS, valueC: 40, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       expect(data.plannedOriginal[0]).toEqual({ atMs: reheatStart, value: 20 });
       const values = data.plannedOriginal.map(observedPointValue);
@@ -631,7 +639,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: DEADLINE_MS - HOUR_MS, valueC: 24, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       // Reheat plan drawn (not omitted), anchored at the trough, ending at target.
       expect(data.plannedOriginal.length).toBeGreaterThan(0);
@@ -664,7 +672,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: revisedAtMs, valueC: 60, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedFinal).not.toBeNull();
       // Anchored at the measured 60 °C at the revision time.
       expect(data.plannedFinal![0]).toEqual({ atMs: revisedAtMs, value: 60 });
@@ -697,7 +705,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: revisedAtMs, valueC: 60, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedFinal).not.toBeNull();
       expect(data.plannedFinal![0]).toEqual({ atMs: revisedAtMs, value: 60 });
       // Trimmed hour adds its full 0.5 kWh (not prorated again): 0.5 / 0.5 = +1 °C → 61.
@@ -728,7 +736,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + 3 * HOUR_MS, valueC: 64, valuePercent: null },  // after
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedFinal).not.toBeNull();
       // 54 @ +1h → 64 @ +3h, interpolated at +2h = 59 (not the stale 54).
       expect(data.plannedFinal![0]).toEqual({ atMs: revisedAtMs, value: 59 });
@@ -758,7 +766,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: revisedAtMs, valueC: 60, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.plannedFinal).not.toBeNull();
       expect(data.plannedFinal![0]).toEqual({ atMs: revisedAtMs, value: 60 });
       // Covered span [2h20m,3h]=40min; post-anchor [2h40m,3h]=20min → fraction 0.5.
@@ -777,7 +785,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + HOUR_MS, valueC: 55, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.observed).toEqual([
         { atMs: START_MS, value: 50 },
         { atMs: START_MS + HOUR_MS, value: 55 },
@@ -796,7 +804,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + 2 * HOUR_MS, valueC: 53, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       const values = data.observed.map(observedPointValue);
       expect(values).toEqual([50, 53]);
     });
@@ -812,7 +820,7 @@ describe('resolveHistoryDetailChartData', () => {
         startProgressC: 50,
         finalProgressC: 58,
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       expect(data.observed).toEqual([
         { atMs: START_MS, value: 50 },
@@ -831,7 +839,7 @@ describe('resolveHistoryDetailChartData', () => {
         finalProgressC: 58,
         finalizedAtMs: START_MS + 2 * HOUR_MS,
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.observed).toEqual([
         { atMs: START_MS, value: 50 },
         { atMs: START_MS + 2 * HOUR_MS, value: 58 },
@@ -845,7 +853,7 @@ describe('resolveHistoryDetailChartData', () => {
         startProgressC: 50,
         finalProgressC: null,
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.mode).toBe('trajectory');
       // 0 or ≥2 points — never a single echoed start reading.
       expect(data.observed).toEqual([]);
@@ -860,7 +868,7 @@ describe('resolveHistoryDetailChartData', () => {
           { atMs: START_MS + HOUR_MS, valueC: 53, valuePercent: null },
         ],
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       const times = data.observed.map(observedPointAtMs);
       expect(times).toEqual([
         START_MS,
@@ -878,7 +886,7 @@ describe('resolveHistoryDetailChartData', () => {
         targetPercent: null,
         originalPlan: buildSnapshot(),
       });
-      expect(resolveHistoryDetailChartData(tempEntry).target).toBe(65);
+      expect(resolveTrajectory(tempEntry).target).toBe(65);
       const evEntry = buildEntry({
         objectiveKind: 'ev_soc',
         targetTemperatureC: null,
@@ -887,7 +895,7 @@ describe('resolveHistoryDetailChartData', () => {
         startProgressPercent: 30,
         originalPlan: buildSnapshot(),
       });
-      expect(resolveHistoryDetailChartData(evEntry).target).toBe(80);
+      expect(resolveTrajectory(evEntry).target).toBe(80);
     });
 
     it('surfaces metAtMs only on met outcomes', () => {
@@ -896,13 +904,13 @@ describe('resolveHistoryDetailChartData', () => {
         metAtMs: DEADLINE_MS - HOUR_MS,
         originalPlan: buildSnapshot(),
       });
-      expect(resolveHistoryDetailChartData(metEntry).metAtMs).toBe(DEADLINE_MS - HOUR_MS);
+      expect(resolveTrajectory(metEntry).metAtMs).toBe(DEADLINE_MS - HOUR_MS);
       const missedEntry = buildEntry({
         outcome: 'missed',
         metAtMs: null,
         originalPlan: buildSnapshot(),
       });
-      expect(resolveHistoryDetailChartData(missedEntry).metAtMs).toBeNull();
+      expect(resolveTrajectory(missedEntry).metAtMs).toBeNull();
     });
 
     it('places metMarkerValue on the target for target-reached met runs', () => {
@@ -914,7 +922,7 @@ describe('resolveHistoryDetailChartData', () => {
         targetTemperatureC: 65,
         originalPlan: buildSnapshot(),
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.metMarkerValue).toBe(65);
     });
 
@@ -930,7 +938,7 @@ describe('resolveHistoryDetailChartData', () => {
         targetTemperatureC: 65,
         originalPlan: buildSnapshot(),
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.metMarkerValue).toBeCloseTo(61.8, 1);
       // `target` keeps pointing at the configured setpoint so the
       // horizontal reference line still renders.
@@ -949,7 +957,7 @@ describe('resolveHistoryDetailChartData', () => {
         targetTemperatureC: 65,
         originalPlan: buildSnapshot(),
       });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.metMarkerValue).toBeCloseTo(58, 1);
       expect(data.target).toBe(65);
     });
@@ -960,14 +968,14 @@ describe('resolveHistoryDetailChartData', () => {
         metAtMs: null,
         originalPlan: buildSnapshot(),
       });
-      expect(resolveHistoryDetailChartData(missedEntry).metMarkerValue).toBeNull();
+      expect(resolveTrajectory(missedEntry).metMarkerValue).toBeNull();
     });
   });
 
   describe('window', () => {
     it('echoes startedAtMs / deadlineAtMs onto the payload', () => {
       const entry = buildEntry({ originalPlan: buildSnapshot() });
-      const data = resolveHistoryDetailChartData(entry);
+      const data = resolveTrajectory(entry);
       expect(data.windowStartMs).toBe(START_MS);
       expect(data.windowEndMs).toBe(DEADLINE_MS);
     });
@@ -984,46 +992,40 @@ describe('resolveHistoryDetailChartData', () => {
 // shipped strings so a copy tweak surfaces here rather than silently in the UI.
 describe('historyDetailChartLabels', () => {
   it('exposes every expected key', () => {
-    const labels = historyDetailChartLabels('trajectory', 'temperature', 'increasing');
+    const labels = historyDetailChartLabels('temperature', 'increasing');
     expect(Object.keys(labels).sort()).toEqual([
       'cardTitle',
       'collapseToggleLabel',
       'expandToggleLabel',
       'fallbackNote',
       'formatTrajectoryAriaLabel',
+      'notEnoughDataMessage',
     ]);
+    expect(labels.notEnoughDataMessage).toBe('Not enough data to chart this run.');
     expect(labels.expandToggleLabel).toBe('View details');
     expect(labels.collapseToggleLabel).toBe('Hide details');
   });
 
-  it('returns the kind-aware question title with no fallback note in trajectory mode', () => {
-    expect(historyDetailChartLabels('trajectory', 'temperature', 'increasing').cardTitle)
+  it('returns the kind-aware question title with no fallback note when a measured line draws', () => {
+    expect(historyDetailChartLabels('temperature', 'increasing').cardTitle)
       .toBe('Did it heat up as planned?');
-    expect(historyDetailChartLabels('trajectory', 'temperature', 'decreasing').cardTitle)
+    expect(historyDetailChartLabels('temperature', 'decreasing').cardTitle)
       .toBe('Did it cool down as planned?');
-    expect(historyDetailChartLabels('trajectory', 'temperature', 'unknown').cardTitle)
+    expect(historyDetailChartLabels('temperature', 'unknown').cardTitle)
       .toBe('Did it change temperature as planned?');
-    expect(historyDetailChartLabels('trajectory', 'ev_soc', 'increasing').cardTitle)
+    expect(historyDetailChartLabels('ev_soc', 'increasing').cardTitle)
       .toBe('Did it charge as planned?');
-    expect(historyDetailChartLabels('trajectory', 'temperature', 'increasing').fallbackNote).toBeNull();
+    expect(historyDetailChartLabels('temperature', 'increasing').fallbackNote).toBeNull();
   });
 
-  it('surfaces the absent-observations caption in trajectory mode when no measured series draws', () => {
-    const labels = historyDetailChartLabels('trajectory', 'temperature', 'increasing', false);
+  it('surfaces the absent-observations caption when no measured series draws', () => {
+    const labels = historyDetailChartLabels('temperature', 'increasing', false);
     expect(labels.cardTitle).toBe('Did it heat up as planned?');
     expect(labels.fallbackNote).toBe('Schedule only — observations not recorded for this run.');
   });
 
-  it('returns the legacy card title + fallback note in legacy_kwh mode (kind-agnostic)', () => {
-    for (const kind of ['temperature', 'ev_soc'] as const) {
-      const labels = historyDetailChartLabels('legacy_kwh', kind, 'increasing');
-      expect(labels.cardTitle).toBe('Scheduled vs observed');
-      expect(labels.fallbackNote).toBe('Schedule only — observations not recorded for this run.');
-    }
-  });
-
   it('composes the aria-label with the caller-supplied name', () => {
-    const labels = historyDetailChartLabels('trajectory', 'temperature', 'increasing');
+    const labels = historyDetailChartLabels('temperature', 'increasing');
     expect(labels.formatTrajectoryAriaLabel('Connected 300')).toBe('Progress trajectory for Connected 300');
     // Caller-resolved fallback: the view passes `'this smart task'` when no
     // device name is recorded — shared-domain just templates whatever string

@@ -1,7 +1,7 @@
 // Producer for the smart-tasks widget's LIVE (still-running) trajectory chart.
 //
 // This runtime projection and the shared chart for finished tasks emit the
-// same flat `DeferredPlanHistoryChartData` shape so the widget's
+// same flat `DeferredPlanHistoryTrajectoryChartData` shape so the widget's
 // SVG renderer has a single code path regardless of whether the tapped task is
 // on-going or recently ended. Per `feedback_layering_resolution_in_producer.md`
 // the producer resolves the mode + flat point arrays here; the view never
@@ -13,7 +13,7 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
   anchorObservedAtStart,
-  type DeferredPlanHistoryChartData,
+  type DeferredPlanHistoryTrajectoryChartData,
   type DeferredPlanHistoryChartPoint,
   integratePlannedStaircase,
   resolveRunBands,
@@ -104,7 +104,7 @@ export const resolveActivePlanChartData = (
   // snapshot) extend the measured line to "now" and give an active task a
   // "you are here" anchor even before two samples have been bucketed.
   options: { nowMs?: number; currentValue?: number | null } = {},
-): DeferredPlanHistoryChartData | null => {
+): DeferredPlanHistoryTrajectoryChartData | null => {
   const windowStartMs = plan.startedAtMs;
   const windowEndMs = plan.deadlineAtMs;
   const target = pickTarget(plan);

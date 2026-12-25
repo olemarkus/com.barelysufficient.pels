@@ -2182,7 +2182,8 @@ The settings UI composes the receipt and chart readouts in `packages/settings-ui
 
 **Card titles** (question-shaped, like the live page):
 
-- Trajectory card: `Did it heat up as planned?` / `Did it cool down as planned?` / `Did it change temperature as planned?` / `Did it charge as planned?` / `Was the energy delivered as planned?` (kind- and direction-aware; replaces the retired `Progress history`). Legacy v3 entries keep `Scheduled vs observed`.
+- Trajectory card: `Did it heat up as planned?` / `Did it cool down as planned?` / `Did it change temperature as planned?` / `Did it charge as planned?` / `Was the energy delivered as planned?` (kind- and direction-aware; replaces the retired `Progress history`). The same title heads the card on every run.
+- Too little data to chart: `Not enough data to chart this run.` replaces the chart when the run recorded neither an energy-per-unit rate nor two progress readings (or the chart would draw nothing). The line shows whether or not the details are expanded; `View details` appears only when there is a per-hour strip or a revision log to reveal.
 - Hourly strip: `When did it run, and what did it cost?` — and the title's promise is paid by the strip's pinned readout (per-hour cost on tap), never left rhetorical.
 
 **Hero (Succeeded, receipt-first)**: outcome chip + headline + the 3-row receipt timeline (`Started` / `Largest planned period` / `Ready`) + the cost narrative line `≈ 3.10 kr · 0.52 kr/kWh on average · 6.0 kWh delivered` (fragments suppress individually when data is missing; minor-unit currencies render whole integers). `View details` expands the trajectory chart AND the hourly strip together. Missed keeps the diagnosis-first shape (charts expanded, shortfall chip + Why + recourse) and the whole-kr `≈ 12 kr spent` cost chip — `spent` names what the figure is (money already spent on the failed run), and the shortfall chip already carries the delivered figure.

@@ -497,7 +497,7 @@
     if (isDrawableLine(data.observed)) {
       addItem("measured", SMART_TASK_WIDGET_CHART_MEASURED_LABEL);
     }
-    if (data.target !== null && data.unit !== null) {
+    if (data.target !== null) {
       const rounded = Math.round(data.target * 10) / 10;
       const valueText = rounded % 1 === 0 ? `${Math.round(rounded)}` : rounded.toFixed(1);
       addItem("target", `${SMART_TASK_WIDGET_CHART_TARGET_LABEL} ${valueText} ${data.unit}`);
@@ -536,7 +536,7 @@
     const dataMin = Math.min(...values);
     const dataMax = Math.max(...values);
     if (dataMax <= dataMin) return;
-    const maxLabel = unit ? `${formatAxisValue(dataMax)} ${unit}` : formatAxisValue(dataMax);
+    const maxLabel = `${formatAxisValue(dataMax)} ${unit}`;
     const maxLabelY = Math.max(14, yScale(dataMax) - Y_LABEL_GAP);
     const minLabelY = Math.min(frame.height - 4, yScale(dataMin) + Y_LABEL_GAP + 12);
     svg.appendChild(createSvg(doc, "text", {
@@ -571,7 +571,6 @@
   var renderTrajectoryChart = (container, data) => {
     const doc = container.ownerDocument;
     clearChildren(container);
-    if (data.mode !== "trajectory") return false;
     const hasPlanned = isDrawableLine(data.plannedOriginal);
     const hasRevised = isDrawableLine(data.plannedFinal);
     const hasObserved = isDrawableLine(data.observed);

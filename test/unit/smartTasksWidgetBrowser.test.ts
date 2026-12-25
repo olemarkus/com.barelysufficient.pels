@@ -4,7 +4,7 @@ import type { WidgetHomey, WidgetWindow } from '../../widgets/smart_tasks/src/pu
 import { PREVIEW_SMART_TASKS_PAYLOAD } from '../../widgets/smart_tasks/src/public/previewPayloads';
 import { renderTrajectoryChart } from '../../widgets/_shared/smartTaskDetail/trajectoryChart';
 import { renderEndedDetail, resolveDetailTargets } from '../../widgets/_shared/smartTaskDetail/detailRender';
-import type { DeferredPlanHistoryChartData } from '../../packages/shared-domain/src/deferredPlanHistoryChartData';
+import type { DeferredPlanHistoryTrajectoryChartData } from '../../packages/shared-domain/src/deferredPlanHistoryChartData';
 import type { SmartTasksWidgetPayload } from '../../widgets/smart_tasks/src/smartTasksWidgetTypes';
 import {
   declaredValue,
@@ -330,7 +330,9 @@ describe('smart tasks widget detail view', () => {
 describe('renderTrajectoryChart', () => {
   const T = 1_700_000_000_000;
   const H = 60 * 60 * 1000;
-  const baseChart = (over: Partial<DeferredPlanHistoryChartData> = {}): DeferredPlanHistoryChartData => ({
+  const baseChart = (
+    over: Partial<DeferredPlanHistoryTrajectoryChartData> = {},
+  ): DeferredPlanHistoryTrajectoryChartData => ({
     mode: 'trajectory',
     unit: '°C',
     windowStartMs: T,
@@ -401,12 +403,6 @@ describe('renderTrajectoryChart', () => {
     expect(Number(band.getAttribute('width'))).toBeCloseTo(284, 0);
     expect(Number(band.getAttribute('height'))).toBeCloseTo(160, 0);
     vi.restoreAllMocks();
-  });
-
-  test('hides the chart for the legacy_kwh fallback mode', () => {
-    const drawn = renderTrajectoryChart(container, baseChart({ mode: 'legacy_kwh', unit: null }));
-    expect(drawn).toBe(false);
-    expect(container.childNodes.length).toBe(0);
   });
 
   test('shades one scheduled-run band rect per payload range, behind the series', () => {

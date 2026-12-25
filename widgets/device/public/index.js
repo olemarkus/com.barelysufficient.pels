@@ -1199,7 +1199,6 @@
       },
       deviceSeriesName: "Heating",
       originalDeviceSeriesName: "Original Heating",
-      actualDeviceSeriesName: "Measured Heating",
       progressSeriesName: "Temperature",
       // Thermal `invalid_session` is unreachable today (heaters can't be
       // unplugged); we map it to `device_data_missing` so a future diagnostic
@@ -1278,7 +1277,6 @@
       },
       deviceSeriesName: "Charging",
       originalDeviceSeriesName: "Original Charging",
-      actualDeviceSeriesName: "Measured Charging",
       progressSeriesName: "Charge level",
       // EV `invalid_session` is the plugged-out / discharging pause state. The
       // body already says "PELS will resume…", the headlineReason restates the
@@ -1345,7 +1343,6 @@
       },
       deviceSeriesName: "Running",
       originalDeviceSeriesName: "Original energy",
-      actualDeviceSeriesName: "Measured energy",
       progressSeriesName: "Energy delivered",
       pendingHeroByReason: {
         not_yet_planned: notYetPlannedCopy("schedule"),
@@ -2550,7 +2547,7 @@
     if (isDrawableLine(data.observed)) {
       addItem("measured", SMART_TASK_WIDGET_CHART_MEASURED_LABEL);
     }
-    if (data.target !== null && data.unit !== null) {
+    if (data.target !== null) {
       const rounded = Math.round(data.target * 10) / 10;
       const valueText = rounded % 1 === 0 ? `${Math.round(rounded)}` : rounded.toFixed(1);
       addItem("target", `${SMART_TASK_WIDGET_CHART_TARGET_LABEL} ${valueText} ${data.unit}`);
@@ -2589,7 +2586,7 @@
     const dataMin = Math.min(...values);
     const dataMax = Math.max(...values);
     if (dataMax <= dataMin) return;
-    const maxLabel = unit ? `${formatAxisValue(dataMax)} ${unit}` : formatAxisValue(dataMax);
+    const maxLabel = `${formatAxisValue(dataMax)} ${unit}`;
     const maxLabelY = Math.max(14, yScale(dataMax) - Y_LABEL_GAP);
     const minLabelY = Math.min(frame.height - 4, yScale(dataMin) + Y_LABEL_GAP + 12);
     svg.appendChild(createSvg(doc, "text", {
@@ -2624,7 +2621,6 @@
   var renderTrajectoryChart = (container, data) => {
     const doc = container.ownerDocument;
     clearChildren(container);
-    if (data.mode !== "trajectory") return false;
     const hasPlanned = isDrawableLine(data.plannedOriginal);
     const hasRevised = isDrawableLine(data.plannedFinal);
     const hasObserved = isDrawableLine(data.observed);

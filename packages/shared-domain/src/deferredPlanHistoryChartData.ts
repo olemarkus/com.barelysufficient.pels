@@ -23,14 +23,6 @@ import { deadlineLabels } from './smartTaskCopy/deadlineLabels';
 import { pickScheduledHours, type ScheduledHistoryHour } from './deferredPlanHistoryShared';
 import type { DeferredObjectiveUnit } from '../../contracts/src/deferredObjectiveSettings';
 
-// Trajectory chart mode. `trajectory` is the v4 shape used when the entry has
-// enough information to render the planned staircase + observed line in the
-// target unit (°C / %). `legacy_kwh` is the v3 fallback — when neither the
-// progress samples nor the per-unit rate was captured, the only honest chart
-// is the original planned-kWh bar form. Producer resolves the mode once so
-// the view never branches on the optional fields.
-export type DeferredPlanHistoryChartMode = 'trajectory' | 'legacy_kwh';
-
 // One point on the planned staircase or the observed line. `atMs` is the
 // absolute timestamp so the view can render across DST transitions without
 // re-deriving from category-axis indices.
@@ -49,22 +41,22 @@ export type DeferredPlanHistoryChartBand = {
   toMs: number;
 };
 
-// Producer-resolved chart payload. The view renders straight from these flat
+// Producer-resolved trajectory payload: the planned staircase + observed line
+// in the target unit (°C / %). The view renders straight from these flat
 // fields; it never inspects `progressSamples`, `kwhPerUnitMean`, or any of
 // the snapshot's internals. Per
 // `feedback_layering_resolution_in_producer.md`.
-export type DeferredPlanHistoryChartData = {
-  mode: DeferredPlanHistoryChartMode;
-  // Target unit for the y-axis. `null` only on `legacy_kwh` (the legacy chart
-  // is kWh-axis); on `trajectory` it is the user-visible target unit.
-  unit: DeferredObjectiveUnit | null;
+export type DeferredPlanHistoryTrajectoryChartData = {
+  mode: 'trajectory';
+  // User-visible target unit for the y-axis.
+  unit: DeferredObjectiveUnit;
   // Window the chart spans. Same [startedAtMs, deadlineAtMs] as the headline;
   // provided here so the view doesn't re-resolve from the entry.
   windowStartMs: number;
   windowEndMs: number;
   // Planned staircase derived from `originalPlan`'s hours × the recorded
-  // `kwhPerUnitMean` integrated from `startProgress*`. Empty when the mode
-  // is `legacy_kwh` or when the original plan was never recorded.
+  // `kwhPerUnitMean` integrated from `startProgress*`. Empty when the
+  // original plan was never recorded.
   plannedOriginal: DeferredPlanHistoryChartPoint[];
   // Planned staircase derived from `finalPlan`, re-anchored at the measured
   // progress when that revision was computed (`revisedAtMs`) — drawn forward
@@ -73,8 +65,7 @@ export type DeferredPlanHistoryChartData = {
   // second stepped line. Null when the planner never wrote a second revision or
   // when the original and final staircases coincide.
   plannedFinal: DeferredPlanHistoryChartPoint[] | null;
-  // Observed progress samples in unit space (°C / %). Empty on `legacy_kwh`.
-  // The recorder caps the persisted samples at 48/run, so the line is
+  // Observed progress samples in unit space (°C / %). The recorder caps the persisted samples at 48/run, so the line is
   // reasonably smooth even on long runs. Honest-rendering contract (review
   // round 2): either ≥ 2 points (a drawable measured line) or empty — a
   // sample-less entry never fabricates a pseudo-line from the echoed start
@@ -93,15 +84,15 @@ export type DeferredPlanHistoryChartData = {
   plannedVisible: DeferredPlanHistoryChartPoint[];
   // True when the run genuinely replanned AND a drawable revised staircase
   // exists (`plannedFinal` populated). Gates the "Plan changed" marker and
-  // the "Compare with initial plan" toggle. Always false on `legacy_kwh`.
+  // the "Compare with initial plan" toggle.
   replanned: boolean;
   // Scheduled-run bands: merged spans of the booked hours (plannedKWh > 0),
   // clamped to the window — for a finished run, each hour as it was booked when
   // it began (`pickScheduledHours`, falling back to `finalPlan ?? originalPlan`
   // on older entries); for a live one, `latest`. Producer-
   // resolved per `feedback_layering_resolution_in_producer` so the view shades
-  // flat ranges without re-deriving them from plan snapshots. Empty on
-  // `legacy_kwh` or when no hour books any energy.
+  // flat ranges without re-deriving them from plan snapshots. Empty when no
+  // hour books any energy.
   runBands: DeferredPlanHistoryChartBand[];
   // Horizontal target reference line. `null` only when the entry recorded no
   // target for the kind (defensive — every shipped entry has a target).
@@ -119,6 +110,15 @@ export type DeferredPlanHistoryChartData = {
   // branches on outcome / metReason / kind to pick the coordinate.
   metMarkerValue: number | null;
 };
+
+// History-detail chart payload. `not_enough_data` is chosen when the run
+// recorded neither a per-unit rate nor two progress samples (or the trajectory
+// would draw nothing); the view then shows a one-line message instead of a
+// chart. Producer resolves the mode once so the view never branches on the
+// entry's optional fields.
+export type DeferredPlanHistoryChartData =
+  | DeferredPlanHistoryTrajectoryChartData
+  | { mode: 'not_enough_data' };
 
 // Resolves the scheduled-run bands from a plan snapshot's hours: each hour
 // with booked energy spans `[bookingStartMs(hour), hour.endsAtMs)`
@@ -486,7 +486,7 @@ const hasUsableTrajectory = (
   // observation samples to draw the actual progress line OR a usable rate to
   // draw the planned staircase. Two observed points are the minimum to draw
   // a line (one point alone would only render a dot in unit space, which
-  // reads worse than the legacy bar chart). A positive rate on either
+  // says less than the not-enough-data message). A positive rate on either
   // snapshot is enough to draw the staircase even when no observation
   // samples landed (e.g. PELS restarted before any diagnostic cycle).
   if (observed.length >= 2) return true;
@@ -608,7 +608,7 @@ const buildTrajectoryPayload = (
   plannedFinal: DeferredPlanHistoryChartPoint[] | null,
   observed: DeferredPlanHistoryChartPoint[],
   frame: TrajectoryFrame,
-): DeferredPlanHistoryChartData => {
+): DeferredPlanHistoryTrajectoryChartData => {
   // A non-null `plannedFinal` is guaranteed non-empty by the compose branches;
   // `replanned` and the visible staircase derive from that single fact so the
   // chart, readout, marker and compare-toggle can never disagree about
@@ -645,7 +645,7 @@ const composeDirectionalTrajectory = (
   entry: ChartDataEntry,
   observed: DeferredPlanHistoryChartPoint[],
   frame: TrajectoryFrame,
-): DeferredPlanHistoryChartData => {
+): DeferredPlanHistoryTrajectoryChartData => {
   const { windowStartMs, windowEndMs, startProgress, target } = frame;
   // Planned staircase requires the start-progress anchor — without it the first
   // segment has no y-value and the line would float arbitrarily. Drop the
@@ -703,7 +703,7 @@ const composeTrajectoryData = (
   observed: DeferredPlanHistoryChartPoint[],
   windowStartMs: number,
   windowEndMs: number,
-): DeferredPlanHistoryChartData => {
+): DeferredPlanHistoryTrajectoryChartData => {
   const startProgress = pickStartProgress(entry);
   const target = pickTargetValue(entry);
   const frame: TrajectoryFrame = { windowStartMs, windowEndMs, startProgress, target };
@@ -725,25 +725,7 @@ const composeTrajectoryData = (
   return composeDirectionalTrajectory(entry, observed, frame);
 };
 
-const composeLegacyData = (
-  entry: ChartDataEntry,
-  windowStartMs: number,
-  windowEndMs: number,
-): DeferredPlanHistoryChartData => ({
-  mode: 'legacy_kwh',
-  unit: null,
-  windowStartMs,
-  windowEndMs,
-  plannedOriginal: [],
-  plannedFinal: null,
-  plannedVisible: [],
-  replanned: false,
-  observed: [],
-  runBands: [],
-  target: pickTargetValue(entry),
-  metAtMs: pickMetMarker(entry),
-  metMarkerValue: pickMetMarkerValue(entry),
-});
+const NOT_ENOUGH_DATA: DeferredPlanHistoryChartData = { mode: 'not_enough_data' };
 
 /**
  * Composes the chart payload for the history-detail page. Two modes:
@@ -753,11 +735,10 @@ const composeLegacyData = (
  *    `startProgress*`, overlaid on observed `progressSamples`. The shape
  *    PR 4 introduces; matches the postmortem sentence's "Reached 38 °C by
  *    16:00" framing.
- *  - `legacy_kwh` — y-axis = kWh, planned-hour bars. The v3 fallback for
- *    entries that predate PR 1's recorder, used when neither
- *    `progressSamples[]` (≥ 2 points) nor `kwhPerUnitMean` is available on
- *    either snapshot. The view continues to render the bar chart so legacy
- *    entries don't show an empty card.
+ *  - `not_enough_data` — used when neither `progressSamples[]` (≥ 2 points)
+ *    nor `kwhPerUnitMean` is available on either snapshot, as on a short run,
+ *    a run where PELS restarted before a sample landed, or an entry that
+ *    predates the recorder. The view shows a one-line message instead.
  *
  * Per `feedback_layering_resolution_in_producer.md` the producer flattens
  * every conditional here so the view layer only consumes the resolved
@@ -773,18 +754,17 @@ export const resolveHistoryDetailChartData = (
   const windowStartMs = entry.startedAtMs;
   const windowEndMs = entry.deadlineAtMs;
   if (!hasUsableTrajectory(observed, originalMean, finalMean)) {
-    return composeLegacyData(entry, windowStartMs, windowEndMs);
+    return NOT_ENOUGH_DATA;
   }
   const trajectory = composeTrajectoryData(entry, observed, windowStartMs, windowEndMs);
   // Defensive fall-through: if the trajectory payload is effectively empty
   // (no planned staircase because `startProgress` is null AND fewer than 2
   // observed samples), the view would render a blank chart with axes only.
-  // Fall back to the legacy bar chart so the user sees the plan as it was
-  // recorded rather than an empty card. Surfaced by Codex review on PR 4.
+  // Say there is not enough data instead.
   if (trajectory.plannedOriginal.length === 0
       && trajectory.plannedFinal === null
       && trajectory.observed.length < 2) {
-    return composeLegacyData(entry, windowStartMs, windowEndMs);
+    return NOT_ENOUGH_DATA;
   }
   return trajectory;
 };

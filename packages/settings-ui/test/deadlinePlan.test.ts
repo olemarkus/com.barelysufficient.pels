@@ -64,11 +64,6 @@ const expectReady = (result: ReturnType<typeof resolveRenderInput>) => {
   return result.payload;
 };
 
-it('uses domain-specific measured series labels', () => {
-  expect(deadlineLabels('temperature').actualDeviceSeriesName).toBe('Measured Heating');
-  expect(deadlineLabels('ev_soc').actualDeviceSeriesName).toBe('Measured Charging');
-});
-
 const nothingDelivered = () => 0;
 
 // Resolve stored plans the way the runtime's UI assembler does, keyed as given.

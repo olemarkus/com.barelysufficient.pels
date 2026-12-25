@@ -1673,7 +1673,7 @@ md-filled-tonal-button.is-busy {
  * container box and the ECharts viewport (`resolveChartSize` in
  * `powerWeekChartEcharts.ts`) share a single chart-scoped token; the
  * resolved value is still 240 px (physical, not theme-relative — same
- * convention as `.deadline-horizon-chart`). */
+ * convention as the deadline chart containers). */
 .power-week-chart {
   height: var(--pels-chart-week-height);
   min-height: var(--pels-chart-week-height);
@@ -6498,18 +6498,6 @@ body:has(#budget-redesign-adjust-view .budget-redesign-actions) .toast {
   gap: var(--spacing-3);
 }
 
-.deadline-horizon-chart {
-  width: 100%;
-  min-width: 0;
-  /* 240 px container holds: top legend (auto-wraps to two lines at 320–480 px
-   * when series names are long), price grid (live chart only), load+progress
-   * grid, x-axis tick labels under containLabel. Previously 220 px assumed a
-   * single-line legend that truncated long localized labels with `…`.
-   * History-detail charts only — the live page now uses the two
-   * single-question containers below. */
-  height: 240px;
-}
-
 /* Live-page schedule chart ("When will it run, and at what price?"): one
  * grid, no legend, so the container is shorter than the history chart.
  * Heights are physical-pixel chart viewports (cf. `pels.chart.week-height`)
@@ -6533,9 +6521,8 @@ body:has(#budget-redesign-adjust-view .budget-redesign-actions) .toast {
   touch-action: pan-y;
 }
 
-/* History-detail trajectory chart ("Did it heat up as planned?"). Shorter
- * than the legacy 240 px `.deadline-horizon-chart` — the ECharts legend rows
- * moved into the DOM legend above the chart. Height must match
+/* History-detail trajectory chart ("Did it heat up as planned?"). The legend
+ * lives in the DOM row above the chart. Height must match
  * HISTORY_TRAJECTORY_CHART_HEIGHT in views/DeadlinePlanHistoryDetail.tsx
  * (the cold-mount fallback size). */
 .deadline-history-trajectory-chart {

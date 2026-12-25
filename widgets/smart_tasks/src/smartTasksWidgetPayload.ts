@@ -36,6 +36,7 @@ import {
 } from '../../../packages/shared-domain/src/deferredPlanHistory';
 import {
   type DeferredPlanHistoryChartData,
+  type DeferredPlanHistoryTrajectoryChartData,
   resolveHistoryDetailChartData,
 } from '../../../packages/shared-domain/src/deferredPlanHistoryChartData';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
@@ -124,11 +125,12 @@ const STATUS_TONE: Record<SmartTaskListStatusId, SmartTasksWidgetTone> = {
 };
 
 // The widget only ever draws the `trajectory` shape; the history producer's
-// `legacy_kwh` fallback (a kWh bar chart for old history entries) has no widget
-// renderer. Map it to null at the boundary so `row.chart` is non-null EXACTLY
-// when there's a trajectory to draw — matching the field's "null when nothing
-// chartable" doc and letting the renderer skip a legacy branch.
-const toWidgetChart = (chart: DeferredPlanHistoryChartData): DeferredPlanHistoryChartData | null => (
+// `not_enough_data` result has nothing to draw. Map it to null at the boundary
+// so `row.chart` is non-null EXACTLY when there's a trajectory to draw —
+// matching the field's "null when nothing chartable" doc.
+const toWidgetChart = (
+  chart: DeferredPlanHistoryChartData,
+): DeferredPlanHistoryTrajectoryChartData | null => (
   chart.mode === 'trajectory' ? chart : null
 );
 

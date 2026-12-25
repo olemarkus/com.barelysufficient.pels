@@ -15,7 +15,6 @@ import { toResolvedLegacyPlanHistoryEntry } from '../../../test/utils/planHistor
 // stub chart (the trajectory section's scrub wiring + hairline effect read
 // the handle) — but binds to a stub instead of a real instance.
 vi.mock('../src/ui/echartsRegistry.ts', () => ({
-  encodeHtml: (value: string) => value,
   useEchartsMount: (params: {
     buildOption: (container: HTMLDivElement) => unknown;
     onChartInit?: (chart: unknown, container: HTMLDivElement) => void;
@@ -95,13 +94,13 @@ const mount = async (
 };
 
 const stubPalette = {
-  device: '#0ff', deviceMuted: '#222', observed: '#0f0',
-  // Distinct from `observed` so the met-ring test can prove the marker reads
-  // the accent role, not the planner-state observed colour.
+  // Distinct from the other roles so the met-ring test can prove the marker
+  // reads the accent role.
   accent: '#abcdef',
   text: '#fff', muted: '#888', grid: '#333',
-  tooltipBackground: '#000', tooltipText: '#fff', tooltipBorder: '#444',
 };
+
+const NOT_ENOUGH_DATA_MESSAGE = 'Not enough data to chart this run.';
 
 describe('DeadlinePlanHistoryDetail', () => {
   it('renders no eyebrow — the panel app-bar title already says "Smart task"', async () => {
@@ -160,320 +159,35 @@ describe('DeadlinePlanHistoryDetail', () => {
   it('renders the "no hourly schedule was saved" fallback when both plan snapshots are null', async () => {
     const root = await mount(buildEntry({ originalPlan: null, finalPlan: null }));
     expect(root.textContent).toContain('No schedule was saved for this run');
-    expect(root.querySelector('.deadline-horizon-chart')).toBeNull();
+    expect(root.querySelector('.deadline-horizon-card')).toBeNull();
+    expect(root.textContent).not.toContain(NOT_ENOUGH_DATA_MESSAGE);
   });
 
-  it('renders the chart card when at least one plan snapshot exists (missed outcome — always expanded)', async () => {
-    // Missed entries land with `chartCollapsedByDefault: false` so the chart
-    // is rendered immediately (diagnosis-shape hero). Succeeded entries
-    // default to the receipt-shape (chart collapsed) and require the user to
-    // click "View details" — covered in a separate test below.
+  it('shows the not-enough-data line in the chart card when a schedule was saved without a rate or samples', async () => {
+    // Missed entries land with `chartCollapsedByDefault: false`, so the card
+    // body renders without a toggle (diagnosis-shape hero).
     const revision = buildRevision({ planStatus: 'cannot_meet' });
     const root = await mount(buildEntry({
       outcome: 'missed',
       finalProgressC: 38,
       originalPlan: revision,
       finalPlan: revision,
+      progressSamples: undefined,
     }));
-    expect(root.querySelector('.deadline-horizon-chart')).not.toBeNull();
-    // Card title uses smart-task-noun vocabulary, not planner-noun "Plan".
-    expect(root.textContent).toContain('Scheduled vs observed');
-  });
-
-  it('suppresses the initial-schedule overlay when original and final revisions are identical', async () => {
-    const revision = buildRevision({ planStatus: 'cannot_meet' });
-    // Missed outcome forces the chart open by default (`chartCollapsedByDefault: false`).
-    const root = await mount(buildEntry({
-      outcome: 'missed',
-      finalProgressC: 38,
-      originalPlan: revision,
-      finalPlan: revision,
-    }));
-    const legend = root.querySelectorAll('.deadline-horizon-chart');
-    expect(legend.length).toBe(1);
-    // Re-build the option directly via the exported helper so we can inspect
-    // which series the chart actually drew without depending on echarts
-    // running inside JSDOM.
-    const { buildHistoryDetailRows, buildHistoryDetailChartOption } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const rows = buildHistoryDetailRows(revision, revision, [], 'UTC', {
-      startedAtMs: DEADLINE_MS - 2 * HOUR_MS,
-      deadlineAtMs: DEADLINE_MS - HOUR_MS,
-    });
-    const option = buildHistoryDetailChartOption(
-      rows,
-      stubPalette,
-      false,
-      true,
-      'Measured Heating',
-    ) as {
-      series: Array<{ name: string }>;
-    };
-    const seriesNames = option.series.map((entry) => entry.name);
-    expect(seriesNames).toContain('Revised schedule');
-    expect(seriesNames).not.toContain('Initial schedule');
-  });
-
-  it('falls back to the original snapshot when no final revision was recorded', async () => {
-    const original = buildRevision({
-      hours: [{ startsAtMs: DEADLINE_MS - 3 * HOUR_MS, endsAtMs: (DEADLINE_MS - 3 * HOUR_MS) + 3_600_000, plannedKWh: 2 }],
-    });
-    const { buildHistoryDetailRows } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const rows = buildHistoryDetailRows(original, null, [], 'UTC', {
-      startedAtMs: DEADLINE_MS - 3 * HOUR_MS,
-      deadlineAtMs: DEADLINE_MS - 2 * HOUR_MS,
-    });
-    // Only the original snapshot was recorded. The row's `finalKWh` mirrors
-    // the original so the chart still draws bars (instead of an empty chart)
-    // and the diff-based overlay gate stays suppressed.
-    expect(rows).toHaveLength(1);
-    expect(rows[0].originalKWh).toBe(2);
-    expect(rows[0].finalKWh).toBe(2);
-  });
-
-  it('builds rows that mark observed hours and pair original/final kWh', async () => {
-    const { buildHistoryDetailRows, buildHistoryDetailChartOption } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const original = buildRevision({
-      hours: [{ startsAtMs: DEADLINE_MS - 4 * HOUR_MS, endsAtMs: (DEADLINE_MS - 4 * HOUR_MS) + 3_600_000, plannedKWh: 1 }],
-      energyNeededKWh: 1,
-    });
-    const final = buildRevision({
-      hours: [{ startsAtMs: DEADLINE_MS - 2 * HOUR_MS, endsAtMs: (DEADLINE_MS - 2 * HOUR_MS) + 3_600_000, plannedKWh: 3 }],
-      energyNeededKWh: 3,
-    });
-    const rows = buildHistoryDetailRows(
-      original,
-      final,
-      [{ fromMs: DEADLINE_MS - 4 * HOUR_MS, toMs: DEADLINE_MS - 3 * HOUR_MS }],
-      'UTC',
-      { startedAtMs: DEADLINE_MS - 4 * HOUR_MS, deadlineAtMs: DEADLINE_MS - HOUR_MS },
-    );
-    // Window spans 3 hours; the gap hour at -3h is included with zeroes so
-    // the chart axis covers the deadline window even though no plan or
-    // observation touched that hour.
-    expect(rows.map((row) => row.originalKWh)).toEqual([1, 0, 0]);
-    expect(rows.map((row) => row.finalKWh)).toEqual([0, 0, 3]);
-    expect(rows.map((row) => row.observed)).toEqual([true, false, false]);
-
-    const option = buildHistoryDetailChartOption(
-      rows,
-      stubPalette,
-      true,
-      true,
-      'Measured Charging',
-    ) as {
-      series: Array<{ name: string }>;
-      legend: { data: Array<{ name: string }> };
-    };
-    const seriesNames = option.series.map((entry) => entry.name);
-    expect(seriesNames).toContain('Initial schedule');
-    expect(seriesNames).toContain('Revised schedule');
-    expect(seriesNames).toContain('Measured Charging');
-    const legendNames = option.legend.data.map((entry) => entry.name);
-    expect(legendNames).toContain('Measured Charging');
-  });
-
-  it('keeps the full deadline window around an isolated scheduled period', async () => {
-    // Regression: a one-hour plan would previously render as a single floating
-    // bar with no temporal context. The chart must span [startedAtMs, deadlineAtMs)
-    // so the user sees the full window with the planned hour in context.
-    const { buildHistoryDetailRows } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const onlyHour = buildRevision({
-      hours: [{ startsAtMs: DEADLINE_MS - HOUR_MS, endsAtMs: (DEADLINE_MS - HOUR_MS) + 3_600_000, plannedKWh: 0.6 }],
-      energyNeededKWh: 0.6,
-    });
-    const rows = buildHistoryDetailRows(onlyHour, onlyHour, [], 'UTC', {
-      startedAtMs: DEADLINE_MS - 8 * HOUR_MS,
-      deadlineAtMs: DEADLINE_MS,
-    });
-    expect(rows).toHaveLength(2);
-    // The unplanned seven-hour gap retains its real bounds without inventing
-    // hourly observations. The scheduled hour remains at the window's end.
-    expect(rows[0]).toMatchObject({
-      startsAtMs: DEADLINE_MS - 8 * HOUR_MS,
-      endsAtMs: DEADLINE_MS - HOUR_MS,
-      originalKWh: 0,
-      finalKWh: 0,
-      observed: false,
-    });
-    expect(rows[1]).toMatchObject({
-      startsAtMs: DEADLINE_MS - HOUR_MS,
-      endsAtMs: DEADLINE_MS,
-      originalKWh: 0.6,
-      finalKWh: 0.6,
-      observed: false,
-    });
-  });
-
-  it('clips migrated full-hour bookings to a nonaligned task window', async () => {
-    const { buildHistoryDetailRows } = await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const start = DEADLINE_MS - 2 * HOUR_MS;
-    // Legacy snapshots acquire one-hour ends during migration and may have
-    // no coversFromMs; neither snapshot's price-hour edge is the task edge.
-    const original = buildRevision({
-      hours: [{ startsAtMs: start, endsAtMs: start + HOUR_MS, plannedKWh: 3 }],
-    });
-    const final = buildRevision({
-      hours: [{ startsAtMs: start + HOUR_MS, endsAtMs: DEADLINE_MS, plannedKWh: 6 }],
-    });
-    const rows = buildHistoryDetailRows(original, final, [], 'UTC', {
-      startedAtMs: start + HOUR_MS / 3,
-      deadlineAtMs: DEADLINE_MS - HOUR_MS / 3,
-    });
-    expect(rows.map(({ startsAtMs, endsAtMs, originalKWh, finalKWh }) => (
-      [startsAtMs, endsAtMs, originalKWh, finalKWh]
-    ))).toEqual([
-      [start + HOUR_MS / 3, start + HOUR_MS, 2, 0],
-      [start + HOUR_MS, DEADLINE_MS - HOUR_MS / 3, 0, 4],
-    ]);
-  });
-
-  it('draws thin-data history intervals at their actual widths across a long gap', async () => {
-    const { buildHistoryDetailRows, buildHistoryDetailChartOption } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const start = DEADLINE_MS - 8 * HOUR_MS;
-    const revision = buildRevision({
-      hours: [
-        { startsAtMs: start, endsAtMs: start + HOUR_MS / 4, plannedKWh: 0.5 },
-        { startsAtMs: DEADLINE_MS - HOUR_MS, endsAtMs: DEADLINE_MS, plannedKWh: 2 },
-      ],
-    });
-    const rows = buildHistoryDetailRows(revision, revision, [], 'UTC', {
-      startedAtMs: start, deadlineAtMs: DEADLINE_MS,
-    });
-    type BarDatum = { value: number[]; itemStyle: { opacity: number } };
-    type GeometryApi = {
-      value: (index: number) => number;
-      coord: (value: [number, number]) => [number, number];
-      style: () => Record<string, unknown>;
-      styleEmphasis: () => Record<string, unknown>;
-    };
-    const option = buildHistoryDetailChartOption(rows, stubPalette, false, true, 'Measured Heating') as {
-      xAxis: { type: string; min: number; max: number };
-      series: Array<{
-        name: string; type: string; data: BarDatum[];
-        renderItem: (params: unknown, api: GeometryApi) => {
-          shape: { x: number; width: number; r: number[] }; emphasis: { style: Record<string, unknown> };
-        };
-      }>;
-    };
-    expect(option.xAxis).toMatchObject({ type: 'time', min: start, max: DEADLINE_MS });
-    const series = option.series.find((item) => item.name === 'Revised schedule')!;
-    expect(series.type).toBe('custom');
-    expect(series.data.map((item) => item.value)).toEqual([
-      [start, start + HOUR_MS / 4, 0.5],
-      [start + HOUR_MS / 4, DEADLINE_MS - HOUR_MS, 0],
-      [DEADLINE_MS - HOUR_MS, DEADLINE_MS, 2],
-    ]);
-    // A synthetic 80 px/hour axis makes the quarter 20 px wide and the
-    // final hour 80 px wide, with the six-hour-and-45-minute gap intact.
-    const rendered = (datum: BarDatum) => series.renderItem({}, {
-      value: (index) => datum.value[index]!,
-      coord: ([atMs, kwh]) => [(atMs - start) / HOUR_MS * 80, 100 - kwh * 10],
-      style: () => ({}),
-      styleEmphasis: () => ({ stroke: '#123456', lineWidth: 2 }),
-    });
-    expect(rendered(series.data[0]!).shape).toMatchObject({ x: 1, width: 18, r: [3, 3, 0, 0] });
-    expect(rendered(series.data[2]!).shape).toMatchObject({ x: 561, width: 78 });
-    expect(rendered(series.data[0]!).emphasis.style).toEqual({ stroke: '#123456', lineWidth: 2 });
-    expect(series.data[1]!.itemStyle.opacity).toBe(0);
-  });
-
-  it('labels a short history run entirely between quarter-hour boundaries', async () => {
-    const { buildHistoryDetailRows, buildHistoryDetailChartOption } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const start = DEADLINE_MS + 60_000;
-    const end = DEADLINE_MS + 10 * 60_000;
-    const revision = buildRevision({ hours: [{ startsAtMs: start, endsAtMs: end, plannedKWh: 0.3 }] });
-    const rows = buildHistoryDetailRows(revision, revision, [], 'UTC', {
-      startedAtMs: start, deadlineAtMs: end,
-    });
-    const option = buildHistoryDetailChartOption(rows, stubPalette, false, true, 'Measured Heating') as {
-      xAxis: { axisLabel: { formatter: (atMs: number) => string } };
-    };
-    const labels = Array.from({ length: 10 }, (_, minute) => (
-      option.xAxis.axisLabel.formatter(start + minute * 60_000)
-    )).filter(Boolean);
-    expect(labels).toEqual(['06:01', '06:04', '06:07', '06:10']);
-  });
-
-  it('omits the observed-series legend item when no hour was observed', async () => {
-    const { buildHistoryDetailRows, buildHistoryDetailChartOption } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const revision = buildRevision();
-    const rows = buildHistoryDetailRows(revision, revision, [], 'UTC', {
-      startedAtMs: DEADLINE_MS - 2 * HOUR_MS,
-      deadlineAtMs: DEADLINE_MS,
-    });
-    const option = buildHistoryDetailChartOption(
-      rows,
-      stubPalette,
-      false,
-      true,
-      'Measured Heating',
-    ) as {
-      legend: { data: Array<{ name: string }> };
-    };
-    const legendNames = option.legend.data.map((entry) => entry.name);
-    expect(legendNames).not.toContain('Measured Heating');
-    expect(legendNames).not.toContain('Measured Charging');
-  });
-
-  it('y-axis uses multiple ticks instead of a single ceiling label', async () => {
-    const { buildHistoryDetailRows, buildHistoryDetailChartOption } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const revision = buildRevision();
-    const rows = buildHistoryDetailRows(revision, revision, [], 'UTC', {
-      startedAtMs: DEADLINE_MS - 2 * HOUR_MS,
-      deadlineAtMs: DEADLINE_MS,
-    });
-    const option = buildHistoryDetailChartOption(
-      rows,
-      stubPalette,
-      false,
-      true,
-      'Measured Heating',
-    ) as {
-      yAxis: { splitNumber?: number; interval?: number };
-    };
-    expect(option.yAxis.splitNumber).toBe(4);
-    expect(option.yAxis.interval).toBeUndefined();
-  });
-
-  it('uses the kind-aware Measured Heating series name for thermostat runs', async () => {
-    const { buildHistoryDetailRows, buildHistoryDetailChartOption } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const { deadlineLabels } = await import('../../shared-domain/src/smartTaskCopy/deadlineLabels');
-    const revision = buildRevision();
-    const rows = buildHistoryDetailRows(
-      revision,
-      revision,
-      [{ fromMs: DEADLINE_MS - 2 * HOUR_MS, toMs: DEADLINE_MS - HOUR_MS }],
-      'UTC',
-      { startedAtMs: DEADLINE_MS - 2 * HOUR_MS, deadlineAtMs: DEADLINE_MS },
-    );
-    const observedSeriesName = deadlineLabels('temperature').actualDeviceSeriesName;
-    expect(observedSeriesName).toBe('Measured Heating');
-    const option = buildHistoryDetailChartOption(
-      rows,
-      stubPalette,
-      false,
-      true,
-      observedSeriesName,
-    ) as {
-      series: Array<{ name: string }>;
-      legend: { data: Array<{ name: string }> };
-    };
-    expect(option.series.map((s) => s.name)).toContain('Measured Heating');
-    expect(option.legend.data.map((l) => l.name)).toContain('Measured Heating');
-  });
-
-  it('uses cooling labels for decreasing thermostat history', async () => {
-    const { deadlineLabels } = await import('../../shared-domain/src/smartTaskCopy/deadlineLabels');
-    expect(deadlineLabels('temperature', 'decreasing').actualDeviceSeriesName).toBe('Measured Cooling');
+    const card = root.querySelector('.deadline-horizon-card');
+    expect(card).not.toBeNull();
+    expect(card!.querySelector('h2')?.textContent).toBe('Did it heat up as planned?');
+    const message = card!.querySelector('.pels-card-supporting');
+    expect(message?.textContent).toBe(NOT_ENOUGH_DATA_MESSAGE);
+    // No chart, no chart furniture, and no absent-observations caption on top
+    // of the message.
+    expect(card!.querySelector('[role="img"]')).toBeNull();
+    expect(root.querySelector('.deadline-history-trajectory-chart')).toBeNull();
+    expect(root.querySelector('.deadline-history-legend')).toBeNull();
+    expect(root.querySelector('.deadline-readout')).toBeNull();
+    expect(root.querySelector('.plan-history-detail__compare-row')).toBeNull();
+    expect(root.textContent).not.toContain('observations not recorded');
+    expect(root.querySelector('.plan-history-detail__chart-toggle')).toBeNull();
   });
 
   // Missed-history detail used to render a chart + chip only; users opening
@@ -601,8 +315,8 @@ describe('DeadlinePlanHistoryDetail', () => {
         outcome: 'met',
         metAtMs: DEADLINE_MS - 4 * HOUR_MS - 3 * 60 * 1000,
         finalProgressC: 65,
-        originalPlan: buildRevision(),
-        finalPlan: buildRevision(),
+        originalPlan: buildRevision({ kwhPerUnitMean: 0.5 }),
+        finalPlan: buildRevision({ kwhPerUnitMean: 0.5 }),
       }));
       const hero = root.querySelector<HTMLElement>('.plan-history-detail__hero');
       expect(hero?.dataset.tone).toBe('good');
@@ -620,7 +334,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const toggle = root.querySelector('.plan-history-detail__chart-toggle');
       expect(toggle).not.toBeNull();
       expect(toggle?.textContent).toBe('View details');
-      expect(root.querySelector('.deadline-horizon-chart')).toBeNull();
+      expect(root.querySelector('.deadline-history-trajectory-chart')).toBeNull();
     });
 
     it('Missed shape: tone=warn, postmortem + Why line + recourse, chart always expanded', async () => {
@@ -654,9 +368,10 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(recourseBtn).not.toBeNull();
       expect(recourseBtn?.dataset.deadlineRecourseTab).toBe('budget');
       expect(recourseBtn?.textContent).toContain('Lower daily budget');
-      // Missed → chart is rendered expanded; no toggle.
+      // Missed → card body is rendered expanded; no toggle. This run recorded
+      // no rate or samples, so the body is the not-enough-data line.
       expect(root.querySelector('.plan-history-detail__chart-toggle')).toBeNull();
-      expect(root.querySelector('.deadline-horizon-chart')).not.toBeNull();
+      expect(root.querySelector('.deadline-horizon-card')?.textContent).toContain(NOT_ENOUGH_DATA_MESSAGE);
     });
 
     it('shows an idle outcome with measured energy and the requested target', async () => {
@@ -741,7 +456,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       // v2.7.3: the chart card is suppressed entirely on Abandoned — the
       // hero collapses to chip + sentence + Material <details>.
       expect(root.querySelector('.plan-history-detail__chart-toggle')).toBeNull();
-      expect(root.querySelector('.deadline-horizon-chart')).toBeNull();
+      expect(root.querySelector('.deadline-horizon-card')).toBeNull();
       // Evidence-on-demand lives inside the disclosure.
       const details = root.querySelector('details.plan-history-detail__abandoned-details');
       expect(details).not.toBeNull();
@@ -753,17 +468,62 @@ describe('DeadlinePlanHistoryDetail', () => {
         outcome: 'met',
         metAtMs: DEADLINE_MS - 4 * HOUR_MS,
         finalProgressC: 65,
-        originalPlan: buildRevision(),
-        finalPlan: buildRevision(),
+        originalPlan: buildRevision({ kwhPerUnitMean: 0.5 }),
+        finalPlan: buildRevision({ kwhPerUnitMean: 0.5 }),
       }));
       const toggle = root.querySelector<HTMLButtonElement>('.plan-history-detail__chart-toggle');
       expect(toggle).not.toBeNull();
-      expect(root.querySelector('.deadline-horizon-chart')).toBeNull();
+      expect(root.querySelector('.deadline-history-trajectory-chart')).toBeNull();
       toggle!.click();
       // Preact's effect/render is synchronous on click in JSDOM here.
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       expect(toggle!.textContent).toBe('Hide details');
-      expect(root.querySelector('.deadline-horizon-chart')).not.toBeNull();
+      expect(root.querySelector('.deadline-history-trajectory-chart')).not.toBeNull();
+    });
+
+    it('Succeeded run with too little data shows the line and no toggle when nothing else would expand', async () => {
+      const root = await mount(buildEntry({
+        outcome: 'met',
+        metAtMs: DEADLINE_MS - 4 * HOUR_MS,
+        finalProgressC: 65,
+        originalPlan: buildRevision(),
+        finalPlan: buildRevision(),
+        progressSamples: undefined,
+      }));
+      expect(root.querySelector('.plan-history-detail__chart-toggle')).toBeNull();
+      expect(root.querySelector('.deadline-horizon-card')?.textContent).toContain(NOT_ENOUGH_DATA_MESSAGE);
+    });
+
+    it('Succeeded run with too little data keeps the toggle for the strip and revisions, the line always visible', async () => {
+      const startedAtMs = DEADLINE_MS - 6 * HOUR_MS;
+      const root = await mount(buildEntry({
+        outcome: 'met',
+        metAtMs: DEADLINE_MS - 4 * HOUR_MS,
+        finalProgressC: 65,
+        originalPlan: buildRevision(),
+        finalPlan: buildRevision(),
+        progressSamples: undefined,
+        hourlyContributions: [
+          { atMs: DEADLINE_MS - 2 * HOUR_MS, endsAtMs: DEADLINE_MS - HOUR_MS, deliveredKWh: 1.8, priceValue: 30, tone: 'cheap' },
+        ],
+        costDisplay: { unit: 'kr', divisor: 100 },
+        revisions: [
+          { atMs: startedAtMs + HOUR_MS, reasonId: 'prices_revised', hoursAdded: 1, hoursRemoved: 1 },
+        ],
+        revisionCount: 2,
+      }));
+      const card = root.querySelector('.deadline-horizon-card');
+      const toggle = root.querySelector<HTMLButtonElement>('.plan-history-detail__chart-toggle');
+      expect(toggle?.textContent).toBe('View details');
+      expect(card?.textContent).toContain(NOT_ENOUGH_DATA_MESSAGE);
+      expect(root.querySelector('.hourly-strip')).toBeNull();
+      expect(root.querySelector('.plan-history-detail__revisions-card')).toBeNull();
+      toggle!.click();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      expect(card?.textContent).toContain(NOT_ENOUGH_DATA_MESSAGE);
+      expect(root.querySelector('.hourly-strip')).not.toBeNull();
+      expect(root.querySelector('.plan-history-detail__revisions-card')).not.toBeNull();
+      expect(root.querySelector('.deadline-history-trajectory-chart')).toBeNull();
     });
 
     it('Legacy unknown with a recorded plan normalizes to the quiet abandoned shape', async () => {
@@ -784,7 +544,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(root.querySelector('.plan-history-detail__missed-reason')).toBeNull();
       const toggle = root.querySelector<HTMLButtonElement>('.plan-history-detail__chart-toggle');
       expect(toggle).toBeNull();
-      expect(root.querySelector('.deadline-horizon-chart')).toBeNull();
+      expect(root.querySelector('.deadline-horizon-card')).toBeNull();
     });
 
     it('Legacy unknown with no recorded plan normalizes to the quiet abandoned shape', async () => {
@@ -799,36 +559,8 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(hero?.dataset.tone).toBe('muted');
       // v2.9.x quiet branch: no plan, no chart card — same shape as Abandoned.
       expect(root.querySelector('.plan-history-detail__chart-toggle')).toBeNull();
-      expect(root.querySelector('.deadline-horizon-chart')).toBeNull();
+      expect(root.querySelector('.deadline-horizon-card')).toBeNull();
     });
-  });
-
-  it('uses the kind-aware Measured Charging series name for EV runs', async () => {
-    const { buildHistoryDetailRows, buildHistoryDetailChartOption } =
-      await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-    const { deadlineLabels } = await import('../../shared-domain/src/smartTaskCopy/deadlineLabels');
-    const revision = buildRevision();
-    const rows = buildHistoryDetailRows(
-      revision,
-      revision,
-      [{ fromMs: DEADLINE_MS - 2 * HOUR_MS, toMs: DEADLINE_MS - HOUR_MS }],
-      'UTC',
-      { startedAtMs: DEADLINE_MS - 2 * HOUR_MS, deadlineAtMs: DEADLINE_MS },
-    );
-    const observedSeriesName = deadlineLabels('ev_soc').actualDeviceSeriesName;
-    expect(observedSeriesName).toBe('Measured Charging');
-    const option = buildHistoryDetailChartOption(
-      rows,
-      stubPalette,
-      false,
-      true,
-      observedSeriesName,
-    ) as {
-      series: Array<{ name: string }>;
-      legend: { data: Array<{ name: string }> };
-    };
-    expect(option.series.map((s) => s.name)).toContain('Measured Charging');
-    expect(option.legend.data.map((l) => l.name)).toContain('Measured Charging');
   });
 
   // Receipt-first trajectory card (chart-overhaul Phase 1B). The y-axis is
@@ -857,6 +589,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       const { resolveHistoryPlanChangeMarker, resolveHistoryRunBands } =
         await import('../src/ui/deferredPlanHistoryDetailInteraction.ts');
       const data = resolveHistoryDetailChartData(entry);
+      if (data.mode !== 'trajectory') throw new Error(`expected trajectory, got ${data.mode}`);
       return {
         data,
         marker: resolveHistoryPlanChangeMarker(entry, data, 'UTC'),
@@ -879,7 +612,7 @@ describe('DeadlinePlanHistoryDetail', () => {
       }));
       expect(root.textContent).toContain('Did it heat up as planned?');
       expect(root.textContent).not.toContain('Progress history');
-      expect(root.textContent).not.toContain('Scheduled vs observed');
+      expect(root.textContent).not.toContain(NOT_ENOUGH_DATA_MESSAGE);
       expect(root.querySelector('.deadline-history-trajectory-chart')).not.toBeNull();
     });
 
@@ -939,27 +672,6 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(readout).not.toBeNull();
       expect(readout!.querySelector('.deadline-readout__primary')?.textContent)
         .toMatch(/^\d{2}:\d{2} · Measured /);
-    });
-
-    it('falls back to the legacy "Scheduled vs observed" card title when neither samples nor rate were captured', async () => {
-      const revision = buildRevision({ planStatus: 'cannot_meet' });
-      // Strip kwhPerUnitMean so the producer returns mode `legacy_kwh`.
-      delete (revision as { kwhPerUnitMean?: number }).kwhPerUnitMean;
-      const root = await mount(buildEntry({
-        outcome: 'missed',
-        finalProgressC: 38,
-        originalPlan: revision,
-        finalPlan: revision,
-        // No progressSamples → legacy mode locked in.
-        progressSamples: undefined,
-      }));
-      expect(root.textContent).toContain('Scheduled vs observed');
-      expect(root.textContent).toContain('Schedule only — observations not recorded for this run.');
-      // Legacy fallback path stays exactly as before Phase 1B: no DOM
-      // legend, no readout, no compare toggle.
-      expect(root.querySelector('.deadline-history-legend')).toBeNull();
-      expect(root.querySelector('.deadline-readout')).toBeNull();
-      expect(root.querySelector('.plan-history-detail__compare-row')).toBeNull();
     });
 
     it('builds a time-axis option with the planned staircase, measured line, and target — no legend, no tooltip', async () => {
@@ -1116,8 +828,6 @@ describe('DeadlinePlanHistoryDetail', () => {
     it('uses % unit formatting for EV SoC entries', async () => {
       const { buildHistoryDetailTrajectoryOption } =
         await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-      const { resolveHistoryDetailChartData } =
-        await import('../../shared-domain/src/deferredPlanHistory.ts');
       const entry = buildEntry({
         objectiveKind: 'ev_soc',
         targetTemperatureC: null,
@@ -1134,9 +844,9 @@ describe('DeadlinePlanHistoryDetail', () => {
           { atMs: DEADLINE_MS - HOUR_MS, valueC: null, valuePercent: 80 },
         ],
       });
-      const chartData = resolveHistoryDetailChartData(entry);
-      expect(chartData.unit).toBe('%');
-      const option = buildHistoryDetailTrajectoryOption(await buildOptionParams(entry)) as {
+      const params = await buildOptionParams(entry);
+      expect(params.data.unit).toBe('%');
+      const option = buildHistoryDetailTrajectoryOption(params) as {
         yAxis: { min: number; axisLabel: { formatter: (value: number) => string } };
       };
       // Delegated to the shared formatProgressValueForUnit — "25%", no space.
@@ -1172,52 +882,6 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(unrevisedRoot.querySelector('.plan-history-detail__compare-row')).toBeNull();
     });
 
-    it('preserves the legacy bar chart for v3 entries (kWh y-axis)', async () => {
-      const { buildHistoryDetailChartOption, buildHistoryDetailRows } =
-        await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-      const revision = buildRevision();
-      delete (revision as { kwhPerUnitMean?: number }).kwhPerUnitMean;
-      const rows = buildHistoryDetailRows(revision, revision, [], 'UTC', {
-        startedAtMs: DEADLINE_MS - 2 * HOUR_MS,
-        deadlineAtMs: DEADLINE_MS,
-      });
-      const option = buildHistoryDetailChartOption(
-        rows,
-        stubPalette,
-        false,
-        true,
-        'Measured Heating',
-      ) as {
-        yAxis: { axisLabel: { formatter: (value: number) => string } };
-      };
-      // The legacy mode keeps the existing kWh axis so the existing y-axis
-      // regression test in `deadline-recorder-to-history.spec.ts` continues
-      // to assert against `kWh` labels.
-      expect(option.yAxis.axisLabel.formatter(1.2)).toContain('kWh');
-    });
-
-    // Legacy grid pinning — keeps the untouched v3 chart's legend headroom
-    // from silently regressing while the trajectory chart now manages its
-    // own (legend-free) 28 px reserve.
-    it('reserves 60 px grid.top on the legacy bar chart for legend-wrap headroom', async () => {
-      const { buildHistoryDetailChartOption, buildHistoryDetailRows } =
-        await import('../src/ui/views/DeadlinePlanHistoryDetail.tsx');
-      const revision = buildRevision();
-      delete (revision as { kwhPerUnitMean?: number }).kwhPerUnitMean;
-      const rows = buildHistoryDetailRows(revision, revision, [], 'UTC', {
-        startedAtMs: DEADLINE_MS - 2 * HOUR_MS,
-        deadlineAtMs: DEADLINE_MS,
-      });
-      const option = buildHistoryDetailChartOption(
-        rows,
-        stubPalette,
-        true,
-        true,
-        'Measured Heating',
-      ) as { grid: { top: number; containLabel: boolean } };
-      expect(option.grid.top).toBe(60);
-      expect(option.grid.containLabel).toBe(true);
-    });
   });
 
   describe('per-period bar strip (Phase 1B pinned readout)', () => {
@@ -1285,7 +949,8 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(buckets[0]!.getAttribute('data-selected')).toBe('true');
       // Strip readout is the LAST `.deadline-readout` in the card (the
       // trajectory's own readout renders above the strip when trajectory
-      // mode is active; this fixture is legacy mode so it is the only one).
+      // mode is active; this fixture has too little data to chart, so it is
+      // the only one).
       const readouts = root.querySelectorAll('.deadline-readout');
       const stripReadout = readouts[readouts.length - 1]!;
       // 20 raw øre at divisor 100 → 0.20 kr/kWh; × 1.5 kWh ≈ 0.30 kr.
