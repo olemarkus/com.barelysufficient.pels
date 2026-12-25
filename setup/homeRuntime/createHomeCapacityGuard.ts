@@ -111,7 +111,7 @@ export const createHomeCapacityGuard = (
     // old cap while planning had already moved to the new one — suppressing a
     // real alert after a decrease, holding an obsolete one after an increase.
     isConditionActive: () => isCapacityShortfallAlertActive(
-      guard, scope.getCapacitySettings(), scope.getPowerTracker(),
+      guard, scope.capacity.heldLimits(), scope.capacity.tracker(),
     ),
     getHomeDisplayName: scope.getHomeDisplayName,
     flow: ctx.homey.flow,
@@ -146,7 +146,7 @@ export const createHomeCapacityGuard = (
     guard.shortfallLog.bindStore({
       get: () => ctx.homey.settings.get(HARD_CAP_SHORTFALLS),
       set: (entries) => ctx.homey.settings.set(HARD_CAP_SHORTFALLS, entries),
-    }, (atMs) => configuredPowerLimits(scope.getCapacitySettings(), atMs).limitKw);
+    }, (atMs) => configuredPowerLimits(scope.capacity.heldLimits(), atMs).limitKw);
   }
   return { guard, shortfallSideEffectGate };
 };

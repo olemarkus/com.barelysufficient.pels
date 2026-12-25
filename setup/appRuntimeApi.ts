@@ -68,8 +68,6 @@ abstract class AppRuntimeApi extends Base {
   protected abstract readonly powerTrackerHelpers: AppPowerTracker;
   protected abstract overheadToken?: FlowToken;
   protected abstract readonly capacitySettingsReloader: CapacitySettingsReloader;
-  /** Main's month-peak switch, held by `PelsApp` beside the scalars it installs. */
-  protected abstract capacityFollowMonthPeak: boolean;
 
   public reloadWeatherCollector(): void {
     this.backgroundTasks.startWeatherCollector(this.runtime.backgroundCollectors?.weather);
@@ -169,19 +167,14 @@ abstract class AppRuntimeApi extends Base {
    * persisted settings reload with it either way.
    */
   protected installCapacitySettingsRead(capacityRead: CapacityScalarSettingsRead): void {
-    const { dryRun, followMonthPeak, ...capacitySettings } = resolveInstalledCapacityScalars(
-      capacityRead,
-      this.context.getCapacityScalars(),
-    );
+    const scalars = resolveInstalledCapacityScalars(capacityRead, this.context.capacity.scalars());
     this.context.deviceControlSettings.reload();
     this.context.observedTemperatureModeUpdates.pruneUnmanagedManualTemperaturePlans();
-    this.context.capacitySettings = capacitySettings;
-    this.context.capacityDryRun = dryRun;
+    this.context.capacity.install(scalars);
     this.context.deferredObjectiveActivePlanRecorder?.liveReports?.request();
-    this.capacityFollowMonthPeak = followMonthPeak;
     this.reloadHomeModeCatalog();
     requirePriceCoordinator(this.context).updatePriceOptimizationEnabled();
-    void this.updateOverheadToken(this.context.capacitySettings.marginKw);
+    void this.updateOverheadToken(scalars.marginKw);
   }
 
   /** The rebuild after a capacity read that recovered on its retry lane. */
@@ -191,7 +184,7 @@ abstract class AppRuntimeApi extends Base {
     });
   }
   public updateOverheadToken = async (value?: number): Promise<void> => {
-    const overhead = Number.isFinite(value) ? Number(value) : this.context.capacitySettings.marginKw;
+    const overhead = Number.isFinite(value) ? Number(value) : this.context.capacity.scalars().marginKw;
     try {
       if (!this.overheadToken) {
         this.overheadToken = await this.homey.flow.createToken('capacity_overhead', {
@@ -238,9 +231,9 @@ abstract class AppRuntimeApi extends Base {
     this.getStructuredLogger('status').info(buildPeriodicStatusLogFields({
       capacityGuard: this.context.capacityGuard,
       powerTracker: this.context.powerTracker,
-      capacitySettings: this.readHeldPowerLimits(),
+      capacitySettings: this.context.capacity.heldLimits(),
       operatingMode: this.getHomeOperatingMode(),
-      capacityDryRun: this.context.capacityDryRun,
+      capacityDryRun: this.context.capacity.isSimulationOn(),
       starvedDeviceCount: this.context.deviceDiagnosticsService?.getCurrentStarvedDeviceCount?.() ?? 0,
       capacityPaceKw: this.context.planEngine.computeCapacityPace(),
       sheddingActive: this.context.planEngine.state.sheddingActive,

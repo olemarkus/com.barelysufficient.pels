@@ -95,10 +95,9 @@ describe('HomeTrackerPersistence across a system clock correction', () => {
 
   const silenceMonitor = (tracker: HomeTrackerPersistence) => new MeterSilenceMonitor({
     homeId: 'main',
-    getPowerTracker: tracker.getState,
     nowMs: () => Date.now(),
     structuredLog: () => ({ info: vi.fn(), warn: vi.fn() }),
-    ...meterSilenceLimitReads(() => true),
+    ...meterSilenceLimitReads(tracker.getState, () => true),
   });
   const readCycle = (tracker: HomeTrackerPersistence) => resolvePowerCycleReading({
     powerTracker: tracker.getState(), nowMs: Date.now(), phaseReading: { kind: 'none' },

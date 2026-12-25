@@ -22,6 +22,6 @@ export function createMainInverterCurtailment(
   if (!baseActuator) throw new Error('Device actuator must be initialized before inverter curtailment setup.');
   const actuator = createFencedActuator(baseActuator, isActuationFenced);
   const policy = createInverterControlPolicy(ctx);
-  const executor = createInverterExecutor(ctx, actuator, policy, scope.readSimulationSetting);
-  return { executor, planner: createInverterPlanner(ctx, policy, executor, scope.readSimulationSetting) };
+  const executor = createInverterExecutor(ctx, actuator, policy, scope.capacity.isSimulationOn);
+  return { executor, planner: createInverterPlanner(ctx, policy, executor, scope.capacity.isSimulationOn) };
 }

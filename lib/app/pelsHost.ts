@@ -2,6 +2,9 @@ import type { DeyeDischargeHold } from '../battery/deyeDischargeHold';
 import type { ExportPriceSetupRead } from '../price/exportPriceSetupRead';
 import type { NorwayMonthlyCapacityRead } from '../../packages/contracts/src/norwayMonthlyCapacity';
 import type { NorwayCapacityChoice } from '../power/norwayCapacityChoice';
+import type { CapacityScalarPurpose } from '../power/homeCapacity';
+import type { CapacityMonthPeak } from '../power/capacityPeak';
+import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import { API_STARTING_MESSAGE } from '../utils/apiRequestError';
 import type { SchedulesResponse } from '../../packages/contracts/src/schedules';
 import type { BatteryEfficiencyMeasurement } from '../../packages/contracts/src/continuousBatteryPlan';
@@ -74,12 +77,10 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'getLatestPlanSnapshotForUi'
   | 'getPowerCalibrationSnapshot'
   | 'refreshTargetDevicesSnapshot'
-  | 'getCapacityScalars'
   | 'capacityGuard'
   | 'capacitySettingsStore'
   | 'deviceControlSettings'
   | 'getTimeZone'
-  | 'getCurrentMonthCapacityPeak'
   | 'getPvForecastSourceUiStatus'
   | 'steppedCommandStore'
   | 'flowBacked'
@@ -106,6 +107,10 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   replacePowerTrackerForUi(nextState: AppContext['powerTracker']): void;
   hasLiveMainMeterForControl(): boolean;
   readHardCapConfiguration(): SettingsUiHardCapConfigurationRead;
+  /** Main's capacity scalars, read from its owner (`AppContext.capacity`). */
+  getCapacityScalars(purpose?: CapacityScalarPurpose): CapacityScalarSettings;
+  /** Main's month peak, read from its owner (`AppContext.capacity`). */
+  getCurrentMonthCapacityPeak(nowMs?: number): CapacityMonthPeak;
   subscribeMeterMonthlyPeak(listener: () => void): () => void;
   readNorwayMonthlyCapacity(): NorwayMonthlyCapacityRead;
   readPowerHistoryRecovery(): import('../../packages/contracts/src/powerHistoryRecovery').PowerHistoryRecoveryRead;

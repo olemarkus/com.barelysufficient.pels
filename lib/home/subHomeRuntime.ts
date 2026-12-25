@@ -2,8 +2,8 @@ import type { CapacityScalarSettings } from '../../packages/contracts/src/capaci
 import type { HomeId, SubHomeConfig } from './homeConfig';
 
 // A meter area's OWN fallback seed for its capacity scalars, until its store
-// reads. Mirrors the app-boot defaults (`PelsApp.capacitySettings` /
-// `capacityDryRun`) but is deliberately a per-area constant — NEVER Main's live
+// reads. Mirrors Main's boot defaults (`MainCapacity`, `lib/power/homeCapacity.ts`)
+// but is deliberately a per-area constant — NEVER Main's live
 // snapshot: seeding an area from Main's configured hard cap would silently run
 // a second controller against Main's contract limit. Dry-run defaults TRUE (the
 // safe boot default): an unconfigured area plans but never actuates.

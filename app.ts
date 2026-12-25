@@ -57,7 +57,9 @@ import type { PlanRebuildScheduler } from './lib/plan/rebuildScheduler/scheduler
 import type { AppContext, StartupBootstrapConfig } from './lib/app/appContext';
 import type { PelsHost } from './lib/app/pelsHost';
 import { createCapacitySettingsReloader } from './lib/power/capacitySettingsStore';
-import { createMainCapacityStore, createGridTariffOwner } from './setup/appInit/createMainCapacityStore';
+import {
+  createMainCapacity, createMainCapacityStore, createGridTariffOwner,
+} from './setup/appInit/createMainCapacityStore';
 import { BatteryManagedSettings } from './lib/battery/batteryControlSettings';
 import { createBatteryMeterLearningForApp } from './setup/appInit/batteryMeterLearning';
 import type { BatterySolarScopeSource } from './lib/battery/batterySolarScope';
@@ -137,15 +139,12 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
         }
       },
     });
-  public capacitySettings: AppContext['capacitySettings'] = {
-    limitKw: 10, marginKw: 0.2, periodMinutes: 60, capacityEnabled: true, gridImportLimitKw: null,
-    gridImportCeiling: { kind: 'off' },
-  };
-  public capacityDryRun = true;
-  /** Main's `capacity_follow_month_peak`, as the store last resolved it. */
-  protected capacityFollowMonthPeak = false;
   public readonly gridTariffOwner = createGridTariffOwner(this.homey.settings);
   public readonly capacitySettingsStore = createMainCapacityStore(this, this.gridTariffOwner);
+  /** Main's capacity state; its settings reload installs into it (`installCapacitySettingsRead`). */
+  public readonly capacity = createMainCapacity(
+    this, this.capacitySettingsStore, this.norwayCapacityChoice, () => this.meterMonthlyPeaks.currentMain(),
+  );
   // Declared before every field that arms a timer. It depends on nothing, and
   // a field initializer that reaches it must run after this line — TypeScript
   // rejects the forward read rather than handing over an `undefined` registry.
@@ -329,8 +328,8 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     // used to default to them; the pipeline is a per-home component either way,
     // so the home it serves says where its state lives.
     getPowerTracker: () => this.powerTracker,
-    getHeldPowerLimits: () => this.readHeldPowerLimits(),
-    getGridImportCeiling: () => this.capacitySettings.gridImportCeiling,
+    getHeldPowerLimits: this.capacity.heldLimits,
+    getGridImportCeiling: () => this.capacity.scalars().gridImportCeiling,
     getCapacityGuard: () => this.capacityGuard,
     // Main's meter IS the whole-home meter, so Main is the home that feeds
     // membership's sampled-meter ownership fence. Lazy: membership is wired

@@ -4,6 +4,7 @@ import {
 import { createInMemoryUserObjectives } from '../helpers/inMemoryUserObjectives';
 import { describe, expect, it } from 'vitest';
 import { deviceControlSettingsFixture } from '../helpers/deviceControlSettingsFixture';
+import { createTestMainCapacity } from '../helpers/mainCapacityFixture';
 
 import type {
   DeferredObjectiveActivePlansV2,
@@ -138,7 +139,10 @@ const buildPayloads = (
     ...(goalIdentity ? { goalIdentity } : {}),
   });
   const ctx: SmartTaskPayloadsContext & Parameters<typeof readUserPlanView>[0] = {
-    capacityDryRun: false,
+    capacity: createTestMainCapacity({
+      capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2,
+      periodMinutes: 60, dryRun: false, followMonthPeak: false,
+    }),
     readUserObjectiveStore: () => options.rosterUnavailable ? UNAVAILABLE_USER_OBJECTIVES : userObjectives,
     deferredObjectiveActivePlanRecorder: activePlanRecorder,
     deferredObjectivePlanHistoryRecorder: options.wireHistoryRecorder === false ? undefined : historyRecorder,

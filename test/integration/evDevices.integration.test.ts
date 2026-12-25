@@ -27,7 +27,7 @@ import { cleanupApps, createApp, getTransportSnapshotForTests } from '../utils/a
 import { reasonText } from '../utils/deviceReasonTestUtils';
 import { PLAN_REASON_CODES, type DeviceReason } from '../../packages/shared-domain/src/planReasonSemantics';
 import { steerCapacityPace } from '../helpers/capacityPaceFixture';
-import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
+import type { HomeCapacity } from '../../lib/power/homeCapacity';
 
 type EaseeChargingState =
   | 'plugged_in_charging'
@@ -55,7 +55,7 @@ type InternalApp = {
     lastTimestamp?: number;
     lastPowerW?: number;
   };
-  readonly capacitySettings: PowerLimitSettings;
+  readonly capacity: Pick<HomeCapacity, 'scalars'>;
 };
 
 type CommandEntry = {
@@ -818,7 +818,6 @@ async function rebuildPlan(
   options: { totalPowerKw: number; softLimitKw: number },
 ): Promise<{ devices: PlanDeviceEntry[] }> {
   const appState = app as InternalApp & {
-    readonly capacitySettings: PowerLimitSettings;
     powerTracker: { lastTimestamp?: number; lastPowerW?: number };
   };
   steerCapacityPace(appState, options.softLimitKw);

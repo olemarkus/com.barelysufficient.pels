@@ -161,8 +161,8 @@ export function createPlanEngineComposition(
     inverterCurtailment: options.inverters.planner,
     getCapacityDryRun: scope.getCapacityDryRun,
     capacityGuard: options.capacityGuard,
-    getCapacitySettings: scope.getCapacitySettings,
-    getMainFuse: scope.getMainFuse,
+    getCapacitySettings: scope.capacity.heldLimits,
+    getMainFuse: scope.capacity.mainFuse,
     getPriceOptimizationSettings: scope.getPriceOptimizationSettings,
     getInferredSurplusKw: scope.getInferredSurplusKw,
     getNetBeforeDevicesKw: scope.getNetBeforeDevicesKw,
@@ -170,7 +170,7 @@ export function createPlanEngineComposition(
     // The same hold, recorded at the one moment PELS releases a standing
     // posture of its own on an observed-off device.
     leaveOffOnRelease: (deviceId) => ctx.externalOffHold?.holdOnRelease(deviceId) ?? 'unavailable',
-    getPowerTracker: scope.getPowerTracker,
+    getPowerTracker: scope.capacity.tracker,
     getDailyBudgetSnapshot: scope.getDailyBudgetSnapshot,
     getShedBehavior,
     soleSwitchOffFalls: ctx.flowBacked.soleSwitchOffFalls,
@@ -190,7 +190,7 @@ export function createPlanEngineComposition(
   const executor = new PlanExecutor({
     chargingPhaseOwner: chargingPhases,
     emitDeviceLimitEvent: createDeviceLimitFlowEmitter(
-      ctx.homey.flow, (atMs) => getCurrentHourContext(scope.getPowerTracker(), atMs).usedKWh,
+      ctx.homey.flow, (atMs) => getCurrentHourContext(scope.capacity.tracker(), atMs).usedKWh,
     ),
     getHomeDisplayName: scope.getHomeDisplayName,
     // The id is already a plain scope field (a home id cannot change without a
@@ -210,7 +210,7 @@ export function createPlanEngineComposition(
     getRelayShedObservation: (id) => ctx.observer.getRelayShedObservation(id),
     getObservationRevision: () => ctx.observer.getRevision(),
     actuator,
-    getPowerTracker: scope.getPowerTracker,
+    getPowerTracker: scope.capacity.tracker,
     getCapacityPaceKw: () => builder.computeCapacityPace(),
     // Planner-owned number, resolved here so the executor does not import
     // lib/plan to re-derive it for a log line.

@@ -40,7 +40,7 @@ export function createPlanService(
     // Policy closure from the scope (main: the live ctx read; sub-home bundles:
     // constant UNKNOWN for capacity-only status).
     getCurrentHourPriceLevel: scope.getCurrentHourPriceLevel,
-    getLastPowerUpdate: () => requireDisplayedPowerUpdateMs(scope.getPowerTracker()),
+    getLastPowerUpdate: () => requireDisplayedPowerUpdateMs(scope.capacity.tracker()),
     // The same effective posture the plan service gates on below.
     getCapacityDryRun: scope.getCapacityDryRun,
   });
@@ -108,7 +108,7 @@ export function createPlanService(
     // The owner's Simulation setting alone, which device-card wording follows
     // (the Overview hero reads the same flag). A transient write fence is not a
     // simulation, so cards never read the posture above.
-    readSimulationSetting: scope.readSimulationSetting,
+    readSimulationSetting: scope.capacity.isSimulationOn,
     structuredLog: ctx.getStructuredLogger('plan'),
     schedulePostActuationRefresh: () => ctx.snapshotHelpers.schedulePostActuationRefresh(),
     deviceOverviewLogRecorder: new DeviceOverviewLogRecorder(
@@ -132,7 +132,7 @@ export function createPlanService(
     planBuildGate: composePlanBuildGate(
       new PowerMeasurementGate({
         homeId: scope.homeId,
-        getPowerTracker: scope.getPowerTracker,
+        getPowerTracker: scope.capacity.tracker,
         logger: () => ctx.getStructuredLogger('power/measurement-gate'),
         warnAfterMs: NO_POWER_SAMPLE_WARN_MS,
         nowMs: () => Date.now(),

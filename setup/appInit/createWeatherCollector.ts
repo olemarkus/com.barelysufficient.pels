@@ -66,8 +66,7 @@ const WEATHER_BACKFILL_STARTUP_DELAY_MS = 2 * 60 * 1000 + 15 * 1000;
 export function createWeatherCollector(
   ctx: Pick<
     AppContext,
-    'homey' | 'powerTracker' | 'getNow' | 'getTimeZone' | 'getCapacityScalars'
-    | 'getCurrentMonthCapacityPeak' | 'capacitySettingsStore'
+    'homey' | 'powerTracker' | 'getNow' | 'getTimeZone' | 'capacity' | 'capacitySettingsStore'
     | 'deviceDiagnosticsService' | 'deferredObjectivePlanHistoryRecorder'
     | 'dailyBudgetService' | 'getUserdataDatabase' | 'deviceManager'
   >,

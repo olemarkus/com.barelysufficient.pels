@@ -85,6 +85,6 @@ describe('capacity settings propagation', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     // Nothing mirrors the scalars any more — the reload IS the propagation.
-    expect(app.capacitySettings).toMatchObject({ limitKw: 7, marginKw: 0.4 });
+    expect(app.capacity.scalars()).toMatchObject({ limitKw: 7, marginKw: 0.4 });
   });
 });

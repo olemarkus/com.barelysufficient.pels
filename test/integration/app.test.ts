@@ -497,8 +497,9 @@ describe('MyApp initialization', () => {
     await waitFor(() => app.deviceControlSettings.getDeviceControlProfile('dev-1') !== undefined);
 
     expect(app.deviceControlSettings.getDeviceControlProfile('dev-1')).toEqual(profiles['dev-1']);
-    expect(app.capacitySettings).toEqual({
+    expect(app.capacity.scalars()).toEqual({
       capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 10, marginKw: 0.2, periodMinutes: 60,
+      dryRun: true, followMonthPeak: false,
     });
     expect(app.timers.has('capacitySettingsLoadRetry')).toBe(true);
   });
@@ -781,8 +782,8 @@ describe('MyApp initialization', () => {
     // settings handler's queue, behind any boot-time writes still draining, so
     // wait for the reload rather than assume it already ran.
     expect(mockHomeyInstance.settings.get('capacity_limit_kw')).toBe(5);
-    await waitFor(() => app.capacitySettings.limitKw === 5);
-    expect(app.capacitySettings.limitKw).toBe(5);
+    await waitFor(() => app.capacity.scalars().limitKw === 5);
+    expect(app.capacity.scalars().limitKw).toBe(5);
   });
 
   it('set_daily_budget_kwh flow card updates daily budget settings', async () => {

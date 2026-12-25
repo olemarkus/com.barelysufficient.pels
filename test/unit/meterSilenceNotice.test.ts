@@ -13,10 +13,11 @@ const build = (options: { source?: 'homey_energy' | 'flow' | null; tracker?: () 
   const state = { lastSampleAtMs: T0 as number | undefined, nowMs: T0, limitOn: true };
   const monitor = new MeterSilenceMonitor({
     homeId: MAIN_HOME_ID,
-    getPowerTracker: options.tracker ?? (() => ({ lastTimestamp: state.lastSampleAtMs })),
     nowMs: () => state.nowMs,
     structuredLog: () => ({ info: vi.fn(), warn: vi.fn() }),
-    ...meterSilenceLimitReads(() => state.limitOn),
+    ...meterSilenceLimitReads(
+      options.tracker ?? (() => ({ lastTimestamp: state.lastSampleAtMs })), () => state.limitOn,
+    ),
   });
   const createNotification = vi.fn(async (_options: { excerpt: string }) => undefined);
   const notice = new MeterSilenceNotice({

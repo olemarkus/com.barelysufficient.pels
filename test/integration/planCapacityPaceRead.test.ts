@@ -21,7 +21,7 @@ import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { configuredHardCap } from '../helpers/configuredHardCap';
-import { createHeldCapacityLimitRead } from '../../lib/power/heldCapacityLimit';
+import { createMeterAreaCapacity } from '../../lib/power/homeCapacity';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import { MeterMonthlyPeaks, type MeterMonthlyPeak } from '../../lib/power/meterMonthlyPeak';
 import { homeWizardAdapter } from '../../lib/device/homewizard';
@@ -136,12 +136,9 @@ describe('capacity pace on the held hard cap', () => {
     return new PlanBuilder({
       ...planBuilderWiring(),
       capacityGuard: createTestCapacityGuard({ homeId: 'main' }),
-      getCapacitySettings: createHeldCapacityLimitRead({
-        readScalars: () => scalars,
-        readTracker: getPowerTracker,
-        readMeterPeak,
-        readTimeZone: () => 'Europe/Brussels',
-      }),
+      getCapacitySettings: createMeterAreaCapacity(
+        () => scalars, getPowerTracker, readMeterPeak, () => 'Europe/Brussels',
+      ).heldLimits,
       getPowerTracker,
     }, createPlanEngineState());
   };

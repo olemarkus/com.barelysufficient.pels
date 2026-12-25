@@ -52,8 +52,6 @@ const createHostApi = (
 
     protected readonly shutdown = { isStopped: () => false };
 
-    protected capacityFollowMonthPeak = false;
-
     protected readonly meterMonthlyPeaks = new MeterMonthlyPeaks();
 
     protected readonly runtime = {

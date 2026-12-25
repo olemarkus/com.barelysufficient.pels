@@ -1333,7 +1333,7 @@ describe('Device plan snapshot', () => {
     await app.onInit();
 
     // Force headroom small; monkey-patch guard headroom and margin.
-    app.capacitySettings.marginKw = 0.2;
+    app.capacity.install({ ...app.capacity.scalars(), marginKw: 0.2 });
     app.powerTracker = { ...app.powerTracker, lastPowerW: 0 };
 
     const plan: DevicePlan = {
@@ -2780,7 +2780,7 @@ describe('Dry run mode', () => {
     await app.onInit();
 
     // Verify the app is in dry run mode
-    expect(app.capacityDryRun).toBe(true);
+    expect(app.capacity.isSimulationOn()).toBe(true);
   });
 
   it('defaults to dry run mode when capacity_dry_run setting is undefined', async () => {
@@ -2798,7 +2798,7 @@ describe('Dry run mode', () => {
     await app.onInit();
 
     // Verify the app is in dry run mode (undefined should not override default true)
-    expect(app.capacityDryRun).toBe(true);
+    expect(app.capacity.isSimulationOn()).toBe(true);
   });
 
 
@@ -2874,19 +2874,19 @@ describe('Dry run mode', () => {
     const app = createApp();
     await app.onInit();
 
-    expect(app.capacityDryRun).toBe(true);
+    expect(app.capacity.isSimulationOn()).toBe(true);
 
     // Change setting to disable dry run
     mockHomeyInstance.settings.set('capacity_dry_run', false);
     await flushPromises();
 
     // Verify the app picked up the change
-    expect(app.capacityDryRun).toBe(false);
+    expect(app.capacity.isSimulationOn()).toBe(false);
 
     // Change back to dry run
     mockHomeyInstance.settings.set('capacity_dry_run', true);
     await flushPromises();
-    expect(app.capacityDryRun).toBe(true);
+    expect(app.capacity.isSimulationOn()).toBe(true);
   });
 
   it('writes the shed it planned in simulation once simulation is switched off', async () => {
@@ -2911,7 +2911,7 @@ describe('Dry run mode', () => {
     mockHomeyInstance.settings.set('capacity_dry_run', false);
     await flushPromises();
 
-    expect(app.capacityDryRun).toBe(false);
+    expect(app.capacity.isSimulationOn()).toBe(false);
     expect(await dev1.getCapabilityValue('onoff')).toBe(false);
   });
 
@@ -3066,7 +3066,7 @@ describe('Dry run mode', () => {
     vi.spyOn(app.priceCoordinator, 'getCurrentHourPriceLevel').mockReturnValue(PriceLevel.CHEAP);
 
     // Verify dry run is enabled by default
-    expect(app.capacityDryRun).toBe(true);
+    expect(app.capacity.isSimulationOn()).toBe(true);
 
     // Mock the cheap/expensive detection to return cheap
     vi.spyOn(app.priceCoordinator, 'getCurrentHourPriceLevel').mockReturnValue(PriceLevel.CHEAP);

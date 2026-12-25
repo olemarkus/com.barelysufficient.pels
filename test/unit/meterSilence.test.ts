@@ -16,10 +16,9 @@ const build = (initialLastSampleAtMs?: number) => {
   const log = { info: vi.fn(), warn: vi.fn() };
   const monitor = new MeterSilenceMonitor({
     homeId: MAIN_HOME_ID,
-    getPowerTracker: () => ({ lastTimestamp: state.lastSampleAtMs }),
     nowMs: () => state.nowMs,
     structuredLog: () => log,
-    ...meterSilenceLimitReads(() => state.limitOn),
+    ...meterSilenceLimitReads(() => ({ lastTimestamp: state.lastSampleAtMs }), () => state.limitOn),
   });
   return { monitor, state, log };
 };
@@ -176,7 +175,7 @@ describe('MeterSilenceMonitor — the 10-minute silence policy', () => {
 
   const monitorOf = (tracker: () => PowerTrackerState, nowMs: () => number, log: { info: () => void; warn: () => void }) => (
     new MeterSilenceMonitor({
-      homeId: MAIN_HOME_ID, getPowerTracker: tracker, nowMs, structuredLog: () => log, ...meterSilenceLimitReads(() => true),
+      homeId: MAIN_HOME_ID, nowMs, structuredLog: () => log, ...meterSilenceLimitReads(tracker, () => true),
     })
   );
 

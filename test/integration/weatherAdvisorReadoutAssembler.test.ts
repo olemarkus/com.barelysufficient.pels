@@ -7,6 +7,7 @@ import {
 } from '../../lib/utils/settingsKeys';
 import { assembleWeatherAdvisorReadout } from '../../setup/appInit/weatherAdvisorReadoutAssembler';
 import { createHomeyMock } from '../helpers/appContextTestHelpers';
+import { createTestMainCapacity } from '../helpers/mainCapacityFixture';
 import { partialDouble } from '../helpers/partialDouble';
 
 describe('assembleWeatherAdvisorReadout', () => {
@@ -19,14 +20,13 @@ describe('assembleWeatherAdvisorReadout', () => {
 
     const context = partialDouble<Pick<
       AppContext,
-      'homey' | 'getNow' | 'getTimeZone' | 'getCapacityScalars' | 'getCurrentMonthCapacityPeak' | 'capacitySettingsStore'
+      'homey' | 'getNow' | 'getTimeZone' | 'capacity' | 'capacitySettingsStore'
     >>({
       homey: appHomey,
       getNow: () => new Date('2026-09-28T12:00:00.000Z'),
       getTimeZone: () => 'UTC',
-      getCurrentMonthCapacityPeak: () => ({ state: 'no_completed_quarter' }),
       capacitySettingsStore: partialDouble<AppContext['capacitySettingsStore']>({ tariffSchedule: () => undefined }),
-      getCapacityScalars: () => ({
+      capacity: createTestMainCapacity({
         capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' }, limitKw: 12, marginKw: 0.5,
         periodMinutes: 60, dryRun: false, followMonthPeak: false,
       }),

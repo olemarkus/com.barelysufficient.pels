@@ -1,7 +1,8 @@
 import {
-  createHeldCapacityLimitRead, planningCeilingSchedule, planningPowerCeilingOver, powerLimitsAt, resolveHeldPowerLimits,
+  planningCeilingSchedule, planningPowerCeilingOver, powerLimitsAt, resolveHeldPowerLimits,
   resolveScheduledPowerLimits,
 } from '../../lib/power/heldCapacityLimit';
+import { createMeterAreaCapacity } from '../../lib/power/homeCapacity';
 import type { CapacityMonthPeak } from '../../lib/power/capacityPeak';
 import type { CapacityScalarSettings } from '../../packages/contracts/src/capacitySettings';
 import { gridLimitCeiling } from '../helpers/powerLimitSettings';
@@ -93,7 +94,7 @@ describe('a monthly capacity choice in the schedule', () => {
   });
 });
 
-describe('createHeldCapacityLimitRead', () => {
+describe('a meter area\'s held limits', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -104,12 +105,12 @@ describe('createHeldCapacityLimitRead', () => {
 
   it('resolves against the peak of the month it is read in', () => {
     vi.setSystemTime(Date.parse('2026-09-30T21:50:00.000Z'));
-    const read = createHeldCapacityLimitRead({
-      readScalars: () => SCALARS,
-      readTracker: () => ({ capacityMonthlyPeak: { monthKey: '2026-09', peakKw: 7.5 } }),
-      readMeterPeak: () => null,
-      readTimeZone: () => 'Europe/Brussels',
-    });
+    const read = createMeterAreaCapacity(
+      () => SCALARS,
+      () => ({ capacityMonthlyPeak: { monthKey: '2026-09', peakKw: 7.5 } }),
+      () => null,
+      () => 'Europe/Brussels',
+    ).heldLimits;
 
     expect(read().limitKw).toBe(7.5);
     // Local midnight in Brussels: the September peak is no longer this month's.
@@ -119,12 +120,12 @@ describe('createHeldCapacityLimitRead', () => {
 
   it('holds the meter\'s own month peak when it is above the tracked one', () => {
     vi.setSystemTime(Date.parse('2026-09-17T10:08:00.000Z'));
-    const read = createHeldCapacityLimitRead({
-      readScalars: () => SCALARS,
-      readTracker: () => ({ capacityMonthlyPeak: { monthKey: '2026-09', peakKw: 5.5 } }),
-      readMeterPeak: () => ({ peakKw: 6.8, observedAtMs: Date.parse('2026-09-04T19:00:00.000Z') }),
-      readTimeZone: () => 'Europe/Brussels',
-    });
+    const read = createMeterAreaCapacity(
+      () => SCALARS,
+      () => ({ capacityMonthlyPeak: { monthKey: '2026-09', peakKw: 5.5 } }),
+      () => ({ peakKw: 6.8, observedAtMs: Date.parse('2026-09-04T19:00:00.000Z') }),
+      () => 'Europe/Brussels',
+    ).heldLimits;
 
     expect(read()).toMatchObject({ limitKw: 6.8, hardCapSource: 'month_peak', configuredLimitKw: 5 });
   });

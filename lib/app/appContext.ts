@@ -9,8 +9,7 @@ import type { ObservedTemperatureModeUpdates } from '../home/observedTemperature
 import type { DeviceControlSettings } from '../device/deviceControlSettings';
 import type { TrackerStore } from '../power/trackerStore';
 import type { CapacitySettingsStore } from '../power/capacitySettingsStore';
-import type { CapacityMonthPeak } from '../power/capacityPeak';
-import type { CapacityScalarSettings, PowerLimitSettings } from '../../packages/contracts/src/capacitySettings';
+import type { MainHomeCapacity } from '../power/homeCapacity';
 import type { UserdataDatabase } from '../store/userdataDatabase';
 import type { PowerCalibrationStore } from '../device/devicePowerCalibrationStore';
 import type { ObservedDeviceReads } from '../observer/observedDeviceStateProjection';
@@ -190,14 +189,8 @@ export type AppContext = {
   set powerTracker(value: PowerTrackerState);
   /** Persistently re-prime Main after a meter/source change; transient write failure retries internally. */
   resetMainPowerTrackerFreshness(): void;
-  /** This home's capacity scalars as the running app holds them, already resolved. */
-  getCapacityScalars(purpose?: 'configuration' | 'planning' | 'live'): CapacityScalarSettings;
-  /** Main's month peak (`resolveCurrentMonthCapacityPeak`). */
-  getCurrentMonthCapacityPeak(nowMs?: number): CapacityMonthPeak;
-  get capacitySettings(): PowerLimitSettings;
-  set capacitySettings(value: PowerLimitSettings);
-  get capacityDryRun(): boolean;
-  set capacityDryRun(value: boolean);
+  /** Main's capacity state, its one owner (`lib/power/homeCapacity.ts`). */
+  readonly capacity: MainHomeCapacity;
   /** The owner's per-device control configuration (`lib/device/deviceControlSettings.ts`). */
   readonly deviceControlSettings: DeviceControlSettings;
   readonly observedTemperatureModeUpdates: ObservedTemperatureModeUpdates;

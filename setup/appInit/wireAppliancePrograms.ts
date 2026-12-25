@@ -22,7 +22,7 @@ export function wireAppliancePrograms(ctx: InitializedAppContext, timers: TimerR
     (nowMs) => readApplianceGrid(ctx.planService.getLatestPlanSnapshot(), nowMs),
     (startMs, endMs) => ctx.priceCoordinator.buildPriceHorizon(startMs, endMs, 'planning'),
     buildApplianceCommandSink(ctx),
-    () => ctx.capacityDryRun,
+    ctx.capacity.isSimulationOn,
     () => ctx.getTimeZone(),
     () => emitSettingsUiDevicesUpdatedForApp(ctx.homey, ctx.error.bind(ctx)),
   );

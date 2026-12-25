@@ -5,9 +5,7 @@ import type {
   PowerLimitSettings,
 } from '../../packages/contracts/src/capacitySettings';
 import type { PlanningCeilingSchedule } from '../ports/planningCeilingSchedule';
-import type { PowerTrackerState } from './trackerTypes';
-import { resolveCurrentMonthCapacityPeak, type CapacityMonthPeak } from './capacityPeak';
-import type { MeterMonthlyPeak } from './meterMonthlyPeak';
+import type { CapacityMonthPeak } from './capacityPeak';
 import { nextCapacityMonthStartMs } from './capacityQuarterTracking';
 import { resolvePlanningCeilingKw, resolvePlanningPowerCeiling } from './capacityModel';
 import { capacityLimitKwAt, gridImportCeilingKw } from '../../packages/shared-domain/src/settings/powerLimits';
@@ -175,26 +173,3 @@ export function planningCeilingSchedule(limits: ScheduledPowerLimits): PlanningC
     },
   };
 }
-
-/**
- * One home's reads behind its held limits: its resolved scalars, its tracker,
- * its meter's own month peak and the time zone.
- */
-export type HeldCapacityLimitPorts = {
-  readScalars: () => CapacityScalarSettings;
-  readTracker: () => PowerTrackerState;
-  readMeterPeak: () => MeterMonthlyPeak | null;
-  readTimeZone: () => string;
-};
-
-/**
- * The held limits as a live read: every call resolves the home's current
- * scalars against this month's peak at that moment, so a quarter that has just
- * completed (or a month that has just rolled over) is in the next read.
- */
-export const createHeldCapacityLimitRead = (ports: HeldCapacityLimitPorts): () => HeldPowerLimitSettings => (
-  () => resolveHeldPowerLimits(
-    ports.readScalars(),
-    resolveCurrentMonthCapacityPeak(ports.readTracker(), ports.readMeterPeak(), ports.readTimeZone(), Date.now()),
-  )
-);

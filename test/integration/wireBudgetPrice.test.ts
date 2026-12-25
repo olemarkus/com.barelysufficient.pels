@@ -7,6 +7,7 @@ import type { AppContext } from '../../lib/app/appContext';
 import type { TariffCapacitySchedule } from '../../lib/power/heldCapacityLimit';
 import { resolveExpectedManagedDrawKwh, type BudgetPriceInputs } from '../../lib/price/budgetPrice';
 import { capacityOnlyPowerLimits, powerLimits } from '../helpers/powerLimitSettings';
+import { createTestMainCapacity, NO_TARIFF_STORE } from '../helpers/mainCapacityFixture';
 
 const makeCtx = (params: {
   capture: (inputs: BudgetPriceInputs) => void;
@@ -17,13 +18,16 @@ const makeCtx = (params: {
 }): AppContext => ({
   priceCoordinator: { setBudgetPriceInputs: params.capture },
   dailyBudgetService: { getGrossBackgroundKwh: (hour: number) => params.grossByHour?.[hour] },
-  capacitySettings: capacityOnlyPowerLimits(params.limitKw ?? 5),
-  getCapacityScalars(this: AppContext, purpose = 'configuration') {
-    expect(['planning', 'configuration']).toContain(purpose);
-    return { ...this.capacitySettings, dryRun: false, followMonthPeak: params.followMonthPeak ?? false };
-  },
+  capacity: createTestMainCapacity(
+    { ...capacityOnlyPowerLimits(params.limitKw ?? 5), dryRun: false, followMonthPeak: params.followMonthPeak ?? false },
+    () => ({}),
+    NO_TARIFF_STORE,
+    // The budget price never reads the live cap, only planning and configuration.
+    { applyTo: () => { throw new Error('live capacity read'); }, forPlanning: (scalars) => scalars },
+    () => ({ peakKw: 10, observedAtMs: Date.now() }),
+    'UTC',
+  ),
   capacitySettingsStore: { tariffSchedule: () => params.tariffSchedule },
-  getCurrentMonthCapacityPeak: () => ({ state: 'recorded', peakKw: 10, source: 'meter' }),
   getTimeZone: () => 'UTC',
 } as unknown as AppContext);
 
@@ -43,10 +47,10 @@ describe('wireBudgetPrice — forecast-surplus composition', () => {
     let captured: BudgetPriceInputs | undefined;
     const ctx = makeCtx({ capture: (i) => { captured = i; }, limitKw: 5 });
     wireBudgetPrice(ctx, () => 1);
-    ctx.capacitySettings.limitKw = 9;
+    ctx.capacity.install({ ...ctx.capacity.scalars(), limitKw: 9 });
     expect(resolveExpectedManagedDrawKwh(captured!.getPowerLimitSettings())).toBe(9);
     // A grid import limit, once on, sizes the appetite instead of the switched-off hard cap.
-    ctx.capacitySettings = powerLimits({ enabled: false, limitKw: 9, marginKw: 0 }, 6);
+    ctx.capacity.install({ ...ctx.capacity.scalars(), ...powerLimits({ enabled: false, limitKw: 9, marginKw: 0 }, 6) });
     expect(resolveExpectedManagedDrawKwh(captured!.getPowerLimitSettings())).toBe(6);
   });
 
@@ -62,7 +66,7 @@ describe('wireBudgetPrice — forecast-surplus composition', () => {
       },
     });
     wireBudgetPrice(ctx, () => 1);
-    ctx.capacitySettings = { ...ctx.capacitySettings, marginKw: 0.5, gridImportLimitKw: 7, gridImportCeiling: { kind: 'on', limitKw: 7, source: 'grid_import_limit' } };
+    ctx.capacity.install({ ...ctx.capacity.scalars(), marginKw: 0.5, gridImportLimitKw: 7, gridImportCeiling: { kind: 'on', limitKw: 7, source: 'grid_import_limit' } });
     const settings = captured!.getPowerLimitSettings();
     expect(resolveExpectedManagedDrawKwh(settings, noon - 1)).toBe(3);
     expect(resolveExpectedManagedDrawKwh(settings, noon)).toBe(7);
@@ -71,7 +75,7 @@ describe('wireBudgetPrice — forecast-surplus composition', () => {
   it('keeps the configured appetite under Belgian month-peak following', () => {
     let captured: BudgetPriceInputs | undefined;
     const ctx = makeCtx({ capture: (i) => { captured = i; }, limitKw: 5, followMonthPeak: true });
-    ctx.capacitySettings = { ...ctx.capacitySettings, periodMinutes: 15, marginKw: 0.5 };
+    ctx.capacity.install({ ...ctx.capacity.scalars(), periodMinutes: 15, marginKw: 0.5 });
     wireBudgetPrice(ctx, () => 1);
     expect(resolveExpectedManagedDrawKwh(captured!.getPowerLimitSettings(), noon)).toBe(5);
   });
@@ -97,7 +101,7 @@ describe('wireBudgetPrice — forecast-surplus composition', () => {
   });
 
   it('is a no-op (no throw) before the price coordinator exists', () => {
-    const ctx = { dailyBudgetService: {}, getTimeZone: () => 'UTC', capacitySettings: { limitKw: 5 } } as unknown as AppContext;
+    const ctx = { dailyBudgetService: {}, getTimeZone: () => 'UTC' } as unknown as AppContext;
     expect(() => wireBudgetPrice(ctx, () => 1)).not.toThrow();
   });
 });

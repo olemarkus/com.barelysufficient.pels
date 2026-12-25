@@ -43,7 +43,7 @@ export const createMainBatteryControl = (
       ),
     },
     isActuationFenced,
-    () => ctx.capacityDryRun,
+    ctx.capacity.isSimulationOn,
   );
 };
 

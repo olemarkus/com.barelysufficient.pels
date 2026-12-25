@@ -82,11 +82,11 @@ export const startEventReports = (
 
 /** Checks hourly whether a home left in Simulation mode is due its one reminder (`simulationReminder.ts`). */
 export const startSimulationReminder = (
-  ctx: Pick<AppContext, 'homey' | 'capacityDryRun' | 'deviceControlSettings' | 'homeMembership'>,
+  ctx: Pick<AppContext, 'homey' | 'capacity' | 'deviceControlSettings' | 'homeMembership'>,
   timers: TimerRegistry,
 ): void => {
   const home = {
-    isSimulationOn: () => ctx.capacityDryRun,
+    isSimulationOn: ctx.capacity.isSimulationOn,
     // Read per check: membership is cleared at shutdown, and a check then fails into its warning.
     hasManagedDevice: () => hasManagedMainHomeDevice(
       ctx.deviceControlSettings.managedDevices,
