@@ -40,6 +40,12 @@ const writeAlertsSeen = (storage: Storage | null, homeyId: string, atMs: number)
   }
 };
 
+// The list is in view while its panel is: a Smart task history page opened
+// from a row hides it without a shell tab change.
+const alertsListShown = (): boolean => (
+  document.querySelector(`[data-panel="${ALERTS_PAGE}"]`)?.classList.contains('hidden') === false
+);
+
 /** Whether the bell shows its dot: an alert newer than the newest one seen. */
 const hasUnseenAlert = (newestAtMs: number | null, seenAtMs: number | null): boolean => (
   newestAtMs !== null && (seenAtMs === null || newestAtMs > seenAtMs)
@@ -70,9 +76,8 @@ export const createAlertsBell = (storage: Storage | null, homeyId: string): HTML
   wrap.append(bell, dot);
 
   let newestAtMs: number | null = null;
-  let alertsShown = false;
   const update = () => {
-    if (alertsShown && newestAtMs !== null) writeAlertsSeen(storage, homeyId, newestAtMs);
+    if (alertsListShown() && newestAtMs !== null) writeAlertsSeen(storage, homeyId, newestAtMs);
     const unseen = hasUnseenAlert(newestAtMs, readAlertsSeen(storage, homeyId));
     dot.hidden = !unseen;
     bell.setAttribute('aria-label', unseen ? 'Alerts, new alert' : 'Alerts');
@@ -81,9 +86,6 @@ export const createAlertsBell = (storage: Storage | null, homeyId: string): HTML
     newestAtMs = (event as CustomEvent<AlertsReadDetail>).detail.newestAtMs;
     update();
   });
-  document.addEventListener('pels:tab-shown', (event) => {
-    alertsShown = (event as CustomEvent<{ tabId?: unknown }>).detail?.tabId === ALERTS_PAGE;
-    update();
-  });
+  document.addEventListener('pels:tab-shown', update);
   return wrap;
 };

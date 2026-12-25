@@ -434,7 +434,7 @@ A schedule changes the mode, or creates a Smart task, at the time and on the day
 | **Manual action needed** | Your home is on pace to exceed the peak demand target and PELS has no managed devices left to limit. The same moment as the **Peak demand target breach imminent: manual action needed** trigger, once for each breach. With meter areas, the row names the part of the home. | The Overview of that home |
 | **No new power readings** | PELS has had no new power reading for 10 minutes, or the reading has stopped changing while your devices' own readings change. The row says whether PELS limited your managed devices or, with no limit on, left them as they were. | The Overview |
 | **Power readings back** | Readings returned after that. | The Overview |
-| **Conflicting control** (the device name, then **doesn't keep PELS's changes**) | Something outside PELS keeps changing a setting PELS set on a device. One row for each run of changes, with how often the device reported another value. | The device's page |
+| **Conflicting control** (the device name, then **doesn't keep PELS's changes**) | A device kept reporting another value for a setting after PELS set it. One row for each run of these, with how often the device reported another value. | The device's page |
 | **Smart task missed** | A Smart task did not reach its target by its ready-by time. | The task in Smart tasks history |
 
 Alerts are recorded whether or not a notification was sent. Power reading alerts cover the whole-home power reading of the Main home; Simulation mode records none. A row whose device or meter area has since been removed stays in the list but opens nothing.

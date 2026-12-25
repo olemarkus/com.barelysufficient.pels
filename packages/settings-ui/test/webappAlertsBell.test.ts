@@ -14,7 +14,15 @@ const CABIN = 'bbbbbbbbbbbbbbbbbbbbbbbb';
 const read = (newestAtMs: number | null) => {
   document.dispatchEvent(new CustomEvent('pels:alerts-read', { detail: { newestAtMs } }));
 };
+// The shell shows one panel at a time; a Smart task page hides them all.
 const shown = (tabId: string) => {
+  let panel = document.querySelector('[data-panel="alerts"]');
+  if (!panel) {
+    panel = document.createElement('section');
+    panel.setAttribute('data-panel', 'alerts');
+    document.body.append(panel);
+  }
+  panel.classList.toggle('hidden', tabId !== 'alerts');
   document.dispatchEvent(new CustomEvent('pels:tab-shown', { detail: { tabId } }));
 };
 
@@ -63,6 +71,17 @@ describe('web app Alerts bell', () => {
 
     shown('overview');
     read(3_000);
+    expect(dot.hidden).toBe(false);
+  });
+
+  it('does not count a row written while a Smart task page opened from Alerts is in view', async () => {
+    const { dot } = await mountBell(HOUSE);
+    read(1_000);
+    shown('alerts');
+    expect(dot.hidden).toBe(true);
+    // The history page hides every panel without a shell tab change.
+    document.querySelector('[data-panel="alerts"]')?.classList.add('hidden');
+    read(2_000);
     expect(dot.hidden).toBe(false);
   });
 
