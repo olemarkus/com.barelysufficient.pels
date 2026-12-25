@@ -7,12 +7,16 @@ import {
   fromBase64Url,
   generateVapidKeys,
   loadLocalWebPush,
+  loadWebPushRecord,
+  markOfferShown,
   markSynced,
   newInstallId,
   putOnHomey,
   readBrowserFacts,
   removeFromHomey,
   saveLocalWebPush,
+  offersWebPush,
+  stopsForWebPushOffer,
   type LocalWebPush,
 } from './webPushSync.ts';
 
@@ -35,6 +39,13 @@ const UNSUPPORTED = 'PELS cannot send notifications through this browser.';
 const PROBLEMS = { blocked: BLOCKED, unsupported: UNSUPPORTED, failed: FAILED } as const;
 
 const byId = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+/**
+ * The card's id. The open app's bell links to the launcher with it as the
+ * fragment, and published builds of every later PELS version keep that link,
+ * so it stays as it is.
+ */
+export const NOTIFICATIONS_PANEL_ID = 'webapp-notifications-panel';
 
 const within = <T>(promise: Promise<T>, ms: number): Promise<T> => new Promise<T>((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('timed out')), ms);
@@ -106,13 +117,28 @@ export type LauncherNotifications = {
   onChecked: (homey: StoredHomey, webPush: boolean, request: RemoteRequest) => Promise<void>;
   /** A Homey is about to be removed from this browser: it stops sending here first. */
   onRemoving: (homey: StoredHomey, request: RemoteRequest) => Promise<void>;
+  /** Whether the launcher stays on its list, this once, instead of opening this checked Homey. */
+  stopsBeforeOpening: (homey: StoredHomey) => boolean;
+};
+
+/**
+ * Scrolls the card into view and moves focus to it, when it is shown. The
+ * browser's own move to the fragment finds the card hidden until the launcher
+ * knows its Homeys, and focuses the page instead. The card itself takes focus,
+ * so that move, when it comes later, lands on it too.
+ */
+export const revealNotificationsCard = (): void => {
+  const panel = byId<HTMLElement>(NOTIFICATIONS_PANEL_ID);
+  if (panel.hidden) return;
+  panel.scrollIntoView({ block: 'start' });
+  panel.focus({ preventScroll: true });
 };
 
 export const createLauncherNotifications = (
   storage: Storage | null,
   requestFor: (homey: StoredHomey) => Promise<RemoteRequest>,
 ): LauncherNotifications => {
-  const panel = byId<HTMLElement>('webapp-notifications-panel');
+  const panel = byId<HTMLElement>(NOTIFICATIONS_PANEL_ID);
   const row = byId<HTMLElement>('webapp-notifications-row');
   const toggle = byId<MdSwitch>('webapp-notifications-switch');
   const status = byId<HTMLElement>('webapp-notifications-status');
@@ -145,6 +171,14 @@ export const createLauncherNotifications = (
     const line = problem ?? update;
     status.textContent = line ?? '';
     status.hidden = line === null;
+  };
+
+  // Once the card is in front of the owner with something to act on, a later
+  // start opens the Homey straight away again.
+  const recordOfferShown = () => {
+    if (panel.hidden) return;
+    const homeySends = homeys.some((homey) => sends.get(homey.homeyId) === true);
+    if (offersWebPush(offer, loadWebPushRecord(storage), homeySends)) markOfferShown(storage);
   };
 
   const handOver = async (homey: StoredHomey, request: RemoteRequest): Promise<void> => {
@@ -221,12 +255,14 @@ export const createLauncherNotifications = (
       homeScreenHint.hidden = offer !== 'add-to-home-screen';
       if (offer === 'notifications') showStatus();
       else status.hidden = true;
+      recordOfferShown();
     },
     onChecked: async (homey, webPush, request) => {
       sends.set(homey.homeyId, webPush);
       requests.set(homey.homeyId, request);
       if (webPush) await handOver(homey, request);
       if (offer === 'notifications' && !panel.hidden) showStatus();
+      recordOfferShown();
     },
     onRemoving: async (homey, request) => {
       const local = loadLocalWebPush(storage);
@@ -235,5 +271,8 @@ export const createLauncherNotifications = (
       await within(removeFromHomey(request, local.installId), SYNC_WAIT_MS).catch(() => undefined);
       markSynced(storage, homey.homeyId, false);
     },
+    stopsBeforeOpening: (homey) => (
+      stopsForWebPushOffer(offer, loadWebPushRecord(storage), sends.get(homey.homeyId) === true)
+    ),
   };
 };

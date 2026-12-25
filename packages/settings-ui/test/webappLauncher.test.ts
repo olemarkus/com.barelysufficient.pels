@@ -235,11 +235,64 @@ describe('web app launcher', () => {
         toggle.dispatchEvent(new Event('change'));
         await vi.waitFor(() => expect(unsubscribe).toHaveBeenCalled());
         expect(stored).toEqual({});
-        expect(window.localStorage.getItem('pels.webapp.push.v1')).toBeNull();
+        // The card was seen with the switch off, so later starts open straight away.
+        expect(JSON.parse(window.localStorage.getItem('pels.webapp.push.v1') ?? 'null')).toEqual({ offerShown: true });
         expect(toggle.selected).toBe(false);
       } finally {
         Reflect.deleteProperty(navigator, 'serviceWorker');
       }
+    });
+
+    describe('on a start', () => {
+      const listLastHouse = () => window.localStorage.setItem('pels.webapp.homeys.v1', JSON.stringify({
+        homeys: [{ name: 'House', baseUrl: `https://${HOMEY_ID}.connect.athom.com`, homeyId: HOMEY_ID, token: 'u:s:t' }],
+        lastHomeyId: HOMEY_ID,
+      }));
+      const offerShown = () => (
+        JSON.parse(window.localStorage.getItem('pels.webapp.push.v1') ?? '{}') as { offerShown?: boolean }
+      ).offerShown === true;
+      const startAt = (search: string, hash = '') => {
+        const assign = vi.fn();
+        vi.stubGlobal('location', { ...window.location, search, hash, assign });
+        return assign;
+      };
+      beforeEach(() => {
+        vi.stubGlobal('PushManager', class {});
+        vi.stubGlobal('Notification', Object.assign(class {}, { permission: 'default' }));
+        Object.defineProperty(navigator, 'serviceWorker', {
+          configurable: true,
+          value: { getRegistration: async () => undefined },
+        });
+        listLastHouse();
+      });
+      afterEach(() => Reflect.deleteProperty(navigator, 'serviceWorker'));
+
+      it('stays on the list once to show the switch, then opens the Homey straight away', async () => {
+        const first = startAt('');
+        await loadLauncher(versionAnswer(true), () => expect(offerShown()).toBe(true));
+        expect(panel().hidden).toBe(false);
+        expect(first).not.toHaveBeenCalled();
+
+        const second = startAt('');
+        await loadLauncher(versionAnswer(true), () => expect(second).toHaveBeenCalled());
+        expect(String(second.mock.calls[0]?.[0])).toBe(`v3.20.0/#homey=${HOMEY_ID}`);
+      });
+
+      it.each([
+        ['a notification names the Homey', `?open=${HOMEY_ID}`, true],
+        ['the Homey\'s PELS does not send', '', false],
+      ])('opens straight away when %s', async (_case, search, webPush) => {
+        const assign = startAt(search);
+        await loadLauncher(versionAnswer(webPush), () => expect(assign).toHaveBeenCalled());
+        expect(offerShown()).toBe(false);
+      });
+
+      it('brings the card into view and focus when the open app\'s bell links to it', async () => {
+        startAt('?choose', '#webapp-notifications-panel');
+        await loadLauncher(versionAnswer(true), () => expect(panel().hidden).toBe(false));
+        expect(document.activeElement).toBe(panel());
+        expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(panel());
+      });
     });
 
     it('stays out of the way where the browser has no push', async () => {

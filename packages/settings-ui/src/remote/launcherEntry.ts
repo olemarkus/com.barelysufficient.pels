@@ -37,7 +37,11 @@ import {
   readHomeyVersion,
   type LaunchDecision,
 } from './launchDecision.ts';
-import { createLauncherNotifications } from './launcherNotifications.ts';
+import {
+  NOTIFICATIONS_PANEL_ID,
+  createLauncherNotifications,
+  revealNotificationsCard,
+} from './launcherNotifications.ts';
 import { drawPairingCodes } from './pairingCodes.ts';
 import { readPairing, type PairingRead } from './phonePairing.ts';
 import {
@@ -570,12 +574,19 @@ const start = async () => {
   if (!reauth && !params.has('choose') && target) {
     emptyHint.hidden = true;
     const check = await checkAndRender(target);
-    if (check.status.state === 'open') {
+    // Once per browser the list stays up instead, so the Notifications card
+    // is seen; a tapped notification's `open` always goes straight there.
+    const stops = !params.has('open') && notifications.stopsBeforeOpening(check.homey);
+    if (check.status.state === 'open' && !stops) {
       openHomey(check.homey, check.status.version, check.address);
       return;
     }
   }
-  await render();
+  // `render` shows the Notifications card before its first wait; the open
+  // app's bell links here with the card's id.
+  const rendering = render();
+  if (window.location.hash === `#${NOTIFICATIONS_PANEL_ID}`) revealNotificationsCard();
+  await rendering;
   if (reauth) showAddPanel(reauth);
 };
 
