@@ -440,7 +440,11 @@ export type PlanInputDeviceBase = {
    * governs control now and says nothing about the hours being booked.
    */
   bookingLoadProfile?: SteppedLoadProfile;
-  /** The ladder includes a trial increase that cannot claim room from other loads. */
+  /**
+   * The ladder ends at a trial increase that cannot claim capacity room from
+   * other loads (`lib/planInput/chargerSessionProfile.ts`). Solar surplus may
+   * still fund it at the device's rank (`lib/plan/planSurplusAbsorb.ts`).
+   */
   stepUpSparePowerOnly?: true;
   /**
    * PELS manages this device, it is stepped through its watt target, and Homey
