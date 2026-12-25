@@ -70,7 +70,7 @@ describe('static panel headings', () => {
     expect(groups).toEqual([
       { heading: 'Home', targets: ['limits', 'devices', 'modes', 'homes', 'simulation'] },
       { heading: 'Prices & budget', targets: ['electricity-prices', 'price-aware-devices', 'budget-adjust', 'weather'] },
-      { heading: 'Automation', targets: ['schedules', 'notifications'] },
+      { heading: 'Automation', targets: ['schedules', 'alerts', 'notifications'] },
       { heading: 'Help', targets: ['report-problem', 'web-app', 'advanced'] },
     ]);
     // The current mode sits on Modes, and Activity has no hub row.
