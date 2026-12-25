@@ -79,11 +79,7 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   | 'deviceControlSettings'
   | 'getTimeZone'
   | 'getCurrentMonthCapacityPeak'
-  | 'getPriceSourcePayloadsForUi'
-  | 'getTaskPricePeriodsForUi'
   | 'getPvForecastSourceUiStatus'
-  | 'getHomeyPriceFormulaUiStatus'
-  | 'getPowerhourSourceUiStatus'
   | 'steppedCommandStore'
   | 'flowBacked'
 > & {

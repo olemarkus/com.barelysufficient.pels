@@ -13,7 +13,6 @@ import type { AppContext, PowerSampleAdmission } from '../../lib/app/appContext'
 import { TimerRegistry } from '../../lib/utils/timerRegistry';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import type { Mock } from 'vitest';
-import type { HeadroomForDeviceDecision } from '../../lib/plan/planHeadroomDevice';
 import type { HomeModeCatalog } from '../../lib/home/homeModeCatalog';
 import { partialDouble } from '../helpers/partialDouble';
 import { createInertEnergyDelivery } from '../helpers/deferredObjectiveWiringFixtures';
@@ -71,7 +70,6 @@ describe('registerAppFlowCards', () => {
       refreshTargetDevicesSnapshot: vi.fn(async () => undefined),
       deviceControlHelpers: { reportSteppedLoadActualStep: vi.fn() },
       setExpectedOverride: vi.fn(() => false),
-      evaluateHeadroomForDevice: vi.fn<() => HeadroomForDeviceDecision>(),
       getTimeZone: vi.fn(() => 'Europe/Oslo'),
       getNow: vi.fn(() => now),
       getStructuredLogger: vi.fn(() => testLogger),
@@ -109,7 +107,6 @@ describe('registerAppFlowCards', () => {
       refreshTargetDevicesSnapshot: vi.fn(async () => undefined),
       deviceControlHelpers: { reportSteppedLoadActualStep: vi.fn() },
       setExpectedOverride: vi.fn(() => false),
-      evaluateHeadroomForDevice: vi.fn<() => HeadroomForDeviceDecision>(),
       getTimeZone: vi.fn(() => 'Europe/Oslo'),
       getNow: vi.fn(() => new Date('2026-04-16T00:00:00.000Z')),
       getStructuredLogger: vi.fn(() => testLogger),

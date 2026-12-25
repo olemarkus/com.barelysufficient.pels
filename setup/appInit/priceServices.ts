@@ -41,26 +41,6 @@ export function createPriceCoordinator(
       publisher.publish(reason).catch((error) => ctx.error('PriceFlowTagPublisher.publish failed', error));
     },
   });
-  // The settings UI's account of why a Homey-priced home may show no prices,
-  // answered by the component that builds those prices. Same seam shape as
-  // `getPvForecastSourceUiStatus`: the context is how a wired component is
-  // reached, and the assignment is the wiring.
-  // eslint-disable-next-line functional/immutable-data, no-param-reassign
-  ctx.getHomeyPriceFormulaUiStatus = () => coordinator.getHomeyPriceFormulaUiStatus();
-  // Same seam, same reason: what the Power by the Hour app answered is known
-  // only to the component that asked it.
-  // eslint-disable-next-line functional/immutable-data, no-param-reassign
-  ctx.getPowerhourSourceUiStatus = () => coordinator.getPowerhourSourceUiStatus();
-  // Same seam: the payload-fed sources' days now live in the price cache, which
-  // only the coordinator reaches.
-  // eslint-disable-next-line functional/immutable-data, no-param-reassign
-  ctx.getPriceSourcePayloadsForUi = () => coordinator.getPriceSourcePayloadsForUi();
-  // Native task periods alongside the hourly combined-prices view.
-  // eslint-disable-next-line functional/immutable-data, no-param-reassign
-  ctx.getTaskPricePeriodsForUi = () => coordinator.getTaskPricePeriodsForUi();
-  // And the combined prices, for the settings UI and the plan widget.
-  // eslint-disable-next-line functional/immutable-data, no-param-reassign
-  ctx.getCombinedPricesForUi = () => coordinator.getCombinedPricesForUi();
   return coordinator;
 }
 

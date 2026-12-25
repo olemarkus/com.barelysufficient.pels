@@ -29,6 +29,7 @@ import {
   refreshSettingsUiGridTariff,
   refreshSettingsUiPrices,
   resetSettingsUiPowerStats,
+  NO_PRICE_SOURCE_PAYLOADS,
 } from '../../setup/settingsUiApi';
 import { settingsUiCoreRoutes } from '../../setup/api/settingsUiCoreRoutes';
 import { refreshSettingsUiFlowConflicts } from '../../setup/settingsUiFlowConflictApi';
@@ -261,16 +262,6 @@ describe('settingsUiApi', () => {
       // The price caches live in the userdata store, which the app serves;
       // they are not settings keys.
       getCombinedPricesForUi: () => ({ prices: [{ startsAt: '2026-03-03T00:00:00.000Z', total: 10 }] }),
-      getPriceSourcePayloadsForUi: () => ({
-        flowToday: { dateKey: '2026-03-03', pricesByHour: { '0': 1 }, updatedAt: '2026-03-03T00:00:00.000Z' },
-        flowTomorrow: { dateKey: '2026-03-04', pricesByHour: { '0': 2 }, updatedAt: '2026-03-03T12:00:00.000Z' },
-        homeyCurrency: 'NOK',
-        homeyToday: { dateKey: '2026-03-03', pricesByHour: { '0': 1 }, updatedAt: '2026-03-03T00:00:00.000Z' },
-        homeyTomorrow: { dateKey: '2026-03-04', pricesByHour: { '0': 2 }, updatedAt: '2026-03-03T12:00:00.000Z' },
-        powerhourCurrency: null,
-        powerhourToday: null,
-        powerhourTomorrow: null,
-      }),
       getCapacityScalars: () => ({
         ...capacitySettings, dryRun: options.capacityDryRun ?? false, followMonthPeak: false,
       }),
@@ -295,6 +286,21 @@ describe('settingsUiApi', () => {
       priceCoordinator: {
         refreshSpotPrices,
         refreshGridTariffData,
+        // The price caches live in the userdata store, which the coordinator
+        // serves; they are not settings keys.
+        getTaskPricePeriodsForUi: () => [],
+        getPriceSourcePayloadsForUi: () => ({
+          flowToday: { dateKey: '2026-03-03', pricesByHour: { '0': 1 }, updatedAt: '2026-03-03T00:00:00.000Z' },
+          flowTomorrow: { dateKey: '2026-03-04', pricesByHour: { '0': 2 }, updatedAt: '2026-03-03T12:00:00.000Z' },
+          homeyCurrency: 'NOK',
+          homeyToday: { dateKey: '2026-03-03', pricesByHour: { '0': 1 }, updatedAt: '2026-03-03T00:00:00.000Z' },
+          homeyTomorrow: { dateKey: '2026-03-04', pricesByHour: { '0': 2 }, updatedAt: '2026-03-03T12:00:00.000Z' },
+          powerhourCurrency: null,
+          powerhourToday: null,
+          powerhourTomorrow: null,
+        }),
+        getHomeyPriceFormulaUiStatus: () => ({ kind: 'unknown' as const }),
+        getPowerhourSourceUiStatus: () => ({ kind: 'unknown' as const }),
       },
       replacePowerTrackerForUi,
       getDailyBudgetUiPayload,
@@ -1459,6 +1465,13 @@ describe('settingsUiApi', () => {
     // The price coordinator is built at its own boot step, after the app exists.
     delete (homey.app as Partial<typeof homey.app>).priceCoordinator;
 
+    // Before it exists the coordinator's answers read nothing stored, nothing asked.
+    expect(getSettingsUiPricesPayload({ homey: homey as never })).toMatchObject({
+      taskPricePeriods: [],
+      ...NO_PRICE_SOURCE_PAYLOADS,
+      homeyPriceFormula: { kind: 'unknown' },
+      powerhourSource: { kind: 'unknown' },
+    });
     await expect(refreshSettingsUiPrices({ homey: homey as never })).rejects.toThrow(
       /^PELS_APP_NOT_READY: Refresh prices unavailable/,
     );

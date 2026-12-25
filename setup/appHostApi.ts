@@ -9,7 +9,6 @@ import { NorwayMonthlyCapacityOwner } from '../lib/power/norwayMonthlyCapacityOw
 import { NorwayCapacityChoice } from '../lib/power/norwayCapacityChoice';
 import type { HomeTrackerPersistence } from '../lib/power/homeTrackerPersistence';
 import { bindPowerHistoryRecoveryPorts } from './appInit/createPowerHistoryRecovery';
-import type { SettingsUiTaskPricePeriod } from '../packages/contracts/src/settingsUi/prices';
 import type { DeferredObjectiveSettingsKind } from '../packages/contracts/src/deferredObjectiveSettings';
 import type { NewSmartTaskWriteResult } from '../packages/contracts/src/smartTaskEdit';
 import { getDebugEmitter } from '../lib/logging/logger';
@@ -147,9 +146,6 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
   public readPowerHistoryRecovery = () => this.powerHistoryRecovery.read();
   /** The month peaks the polled meters report, constructed by `PelsApp` and filled by its poll. */
   protected abstract readonly meterMonthlyPeaks: MeterMonthlyPeaks;
-  // The price wiring replaces PelsApp's default once the coordinator exists.
-  public abstract getTaskPricePeriodsForUi: () => SettingsUiTaskPricePeriod[];
-  public abstract getCombinedPricesForUi: () => unknown;
 
   public readHardCapConfiguration = (): SettingsUiHardCapConfigurationRead => (
     this.context.capacitySettingsStore.readHardCapConfiguration()
@@ -196,6 +192,13 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
   public getPriceTimelineForUi = (): PriceTimelineRead => {
     const coordinator = this.context.priceCoordinator;
     return coordinator ? coordinator.getPriceTimeline() : { state: 'unavailable', reason: 'no_prices' };
+  };
+
+  // The stored combined prices as persisted, for the settings UI and the plan
+  // widget; nothing stored until the price coordinator is wired.
+  public getCombinedPricesForUi = (): unknown => {
+    const coordinator = this.context.priceCoordinator;
+    return coordinator ? coordinator.getCombinedPricesForUi() : null;
   };
 
   public suggestPriceSetup = async (): Promise<PriceSetupSuggestion> => {
@@ -392,8 +395,6 @@ abstract class AppHostApi extends Base implements PelsWidgetHostApi, InsightsHos
     this.context.deviceConfiguration.get(deviceId),
     () => this.getRuntimeDevice(deviceId),
   );
-
-  public computePhysicalPowerLimit = (): number | null => requirePlanService(this.context).computePhysicalPowerLimit();
 
   public getDeviceDiagnosticsUiPayload(): SettingsUiDeviceDiagnosticsPayload {
     return requireDeviceDiagnosticsService(this.context).getUiPayload();
