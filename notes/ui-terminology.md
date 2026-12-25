@@ -3468,8 +3468,9 @@ changes a mode without switching to it.` (`these modes` with meter areas).
 The Settings hub's Modes row carries the active mode name as a muted chip
 (`settings-nav-chip-modes`) only while it is one answer: one home, or every
 home on the same mode, with every catalog read. Otherwise the row has no chip.
-The chip shows the bare user-authored name; a long name ellipsizes, with the
-full name as its tooltip.
+The row's `Modes` headline is its structural label, so the chip shows the bare
+user-authored name (the `Mode: Hjemme` prefix below is for a summary that stands
+alone). A long name ellipsizes, with the full name as its tooltip.
 
 Every newly configured meter area starts with its own `Home` mode. While that
 initial catalog is being committed, show the usable `Home` selector rather

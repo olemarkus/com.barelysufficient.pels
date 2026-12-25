@@ -128,6 +128,8 @@ test.describe('Settings UI (smoke)', () => {
     await expect(activeSelect).toHaveJSProperty('value', 'Away');
     await expect.poll(() => readMdSelectHeadlineText(page, '#active-mode-select')).toBe('Away');
     await expect(page.locator('#toast')).toContainText('Active mode set to Away');
+    // Switching the current mode leaves the mode being edited where it was.
+    await expect(page.locator('#mode-select')).toHaveJSProperty('value', 'Home');
 
     const stored = await page.evaluate(() => new Promise<unknown>((resolve, reject) => {
       (window as unknown as StubWindow).Homey.get('operating_mode', (error: Error | null, value?: unknown) => {

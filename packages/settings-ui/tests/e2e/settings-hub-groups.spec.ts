@@ -48,3 +48,26 @@ for (const width of [320, 360] as const) {
     await modes.screenshot({ path: testInfo.outputPath(`modes-${width}.png`) });
   });
 }
+
+test('a fresh install landing on Settings lists Setup & recommendations with its progress', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __PELS_HOMEY_STUB__: unknown }).__PELS_HOMEY_STUB__ = {
+      settings: {
+        pels_status: null,
+        power_tracker_state: null,
+        managed_devices: {},
+        controllable_devices: {},
+        plan_snapshot: null,
+        daily_budget_enabled: false,
+      },
+      unsetSettings: ['capacity_limit_kw', 'capacity_margin_kw'],
+    };
+  });
+  await page.setViewportSize({ width: 360, height: 900 });
+  await page.goto('/?page=settings', { waitUntil: 'domcontentloaded' });
+  const row = page.locator('#settings-nav-group-recommendations');
+  await expect(row).toBeVisible();
+  await expect(page.locator('#settings-nav-chip-recommendations')).toHaveText(/of/);
+  await row.locator('.settings-nav-card').click();
+  await expect(page.locator('#setup-setup-path')).toBeVisible();
+});
