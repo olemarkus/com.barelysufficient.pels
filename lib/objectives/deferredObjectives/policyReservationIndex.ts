@@ -1,4 +1,4 @@
-import type { DeferredObjectivePriorityReservation } from './policyHorizon';
+import type { DeferredObjectivePriorityReservation } from './types';
 
 type ReservationSegment = DeferredObjectivePriorityReservation['energySegments'][number];
 type ReservationWindow = Pick<ReservationSegment, 'startMs' | 'endMs'>;

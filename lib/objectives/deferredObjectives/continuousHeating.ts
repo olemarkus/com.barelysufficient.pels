@@ -3,8 +3,8 @@ import type { StoredObjectiveEntry } from './goalIdentity';
 import { isCheaperBy } from './priceBand';
 import { STORAGE_HEATER_OPERATING_POINT_C } from './smartTaskQuickTargetValues';
 import type { OrderedDeferredObjective } from './priorityAllocation';
-import type { TaskEvaluationReaders } from './taskEvaluationCoordinator';
-import type { DeferredObjectivePlannedBucket } from './types';
+import type { TaskEvaluationReaders } from './taskEvaluationInputs';
+import type { ContinuousHeating, DeferredObjectivePlannedBucket } from './types';
 
 // Room heating runs in one stretch. Once it has started, the goal keeps its
 // target until its deadline, in periods booked at 0 kWh, and pauses only for a
@@ -18,9 +18,6 @@ import type { DeferredObjectivePlannedBucket } from './types';
  * pause makes the room depend on a late top-up.
  */
 const PAUSE_PRICE_MARGIN = 0.15;
-
-/** `off`: the goal is not room heating. A plan that has not started shows the stretch after its first booking. */
-export type ContinuousHeating = 'off' | 'not_started' | 'started';
 
 /** A goal at a storage heater's operating point is a water tank, which reheats on price alone. */
 export const isRoomHeatingGoal = (

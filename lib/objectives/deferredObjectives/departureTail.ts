@@ -5,24 +5,18 @@ import {
 } from '../../../packages/shared-domain/src/departurePreheat';
 import type { ObjectiveDeviceInput } from '../types';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
-import type { DeferredObjectiveProgressResolution } from './diagnosticProgress';
 import { resolveProgressEnergy } from './diagnosticFields';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { ObjectiveProfiles } from '../profileLadder';
 import { planDeferredObjectiveHorizon } from './horizonPlanner';
-import type { DeferredObjectiveHorizonInput, DeferredObjectiveHorizonPlan, DeferredObjectiveStep } from './types';
+import type {
+  DeferredObjectiveHorizonInput, DeferredObjectiveHorizonPlan, DeferredObjectiveProgressResolution,
+  DeferredObjectiveStep,
+} from './types';
+import type { DepartureTailInput, TailNeed } from './departureTailInput';
 
 type KnownEnergy = Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>;
 type KnownProgress = Extract<DeferredObjectiveProgressResolution, { reasonCode: null }>;
-type TailNeed = { targetBeforePercent: number; energy: KnownEnergy };
-export type DepartureTailInput = {
-  prior: DeferredObjectiveDepartureTail | undefined;
-  step: DeferredObjectiveStep | null;
-  candidates: TailNeed[];
-  remainingUnits: number;
-  currentValue: number;
-  incompatible?: true;
-};
 
 const MAX_TAIL_PERCENT = 10;
 const MIN_TAIL_PERCENT = 1;

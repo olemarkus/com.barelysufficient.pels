@@ -8,9 +8,8 @@ import { taskPlanningPowerLimits } from './taskCapacityContext';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { collectBudgetOverlays } from './taskBudgetOverlay';
 import type { TaskAllocationRoster } from './taskAllocationRoster';
-import type {
-  TaskAllocationSnapshot, TaskEvaluationSnapshot, TaskEvaluationSource,
-} from './taskEvaluationCoordinator';
+import type { TaskEvaluationSource } from './taskEvaluationCoordinator';
+import type { TaskAllocationSnapshot, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 
 type TaskCaptureSource = Omit<TaskEvaluationSource, 'state'>;
 

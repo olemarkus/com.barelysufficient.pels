@@ -18,11 +18,8 @@ import type {
 import { priceRateLabelToAmountUnit } from '../../../packages/shared-domain/src/price/priceUnitLabel';
 import { roundKWh } from './activePlanMath';
 import { buildHoursFromHorizonPlan, resolveProjectedFinishAtMs } from './activePlanSchedule';
-import {
-  buildDeferredObjectiveDiagnostics,
-  type TaskEvaluationReaders,
-  type TaskEvaluationSnapshot,
-} from './taskEvaluationCoordinator';
+import { buildDeferredObjectiveDiagnostics } from './taskEvaluationCoordinator';
+import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import {
   buildDeferredObjectivePolicyBucketPrices,

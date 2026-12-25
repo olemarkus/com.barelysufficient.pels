@@ -1,6 +1,8 @@
 import type { BudgetOverlay } from './taskBudgetOverlay';
 import type { PriceHorizonEntry } from '../../../packages/planner-types/src/priceHorizon';
-import type { BucketRoom, DeferredObjectiveHorizonBucket, DeferredObjectivePowerLimit } from './types';
+import type {
+  BucketRoom, DeferredObjectiveHorizonBucket, DeferredObjectivePowerLimit, DeferredObjectivePriorityReservation,
+} from './types';
 import type { PowerLimitSettings } from '../../../packages/contracts/src/capacitySettings';
 import { getZonedParts } from '../../../packages/shared-domain/src/utils/dateUtils';
 import { gridImportCeilingTargetKw } from '../../../packages/shared-domain/src/settings/powerLimits';
@@ -9,20 +11,6 @@ import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/
 import { PriorityReservationIndex } from './policyReservationIndex';
 
 export type { PriceHorizonEntry };
-
-export type DeferredObjectivePriorityReservation = {
-  deviceId: string;
-  // Stable claim identity used only to detect topology changes. Useful energy
-  // and trimmed interval bounds may drift while the same source bucket remains
-  // claimed, so neither belongs in the coordination signature.
-  topologyKey: string;
-  startsAtMs: number;
-  admissionPowerKw: number;
-  energySegments: Array<{ startMs: number; endMs: number; plannedKWh: number }>;
-} & (
-  | { admissionOnly?: never; plannedKWh: number; exemptFromBudget: boolean }
-  | { admissionOnly: true; plannedKWh: 0; exemptFromBudget?: never }
-);
 
 export type DeferredObjectivePolicyHorizonUnavailableReason =
   | 'objective_price_feature_disabled'

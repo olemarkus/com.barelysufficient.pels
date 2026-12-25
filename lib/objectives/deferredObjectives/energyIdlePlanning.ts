@@ -6,7 +6,7 @@ import type { EnergyTaskIdleState } from '../../../packages/contracts/src/taskDe
 import { resolveHigherPriorityContentionEvaluation } from './contentionOverlay';
 import { reportHigherPriorityContention } from './contentionReporting';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
-import type { DeferredObjectivePriorityReservation } from './policyHorizon';
+import type { DeferredObjectivePriorityReservation } from './types';
 import {
   reserveCommittedTask, type CoordinatedDeferredObjective,
   type ContextualDeferredObjective,
@@ -14,10 +14,9 @@ import {
 import { isTaskSatisfied } from './taskCompletion';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
-import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
+import type { EnergyTaskIdleReader, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import type { TaskReservationReader } from './taskDeliveryState';
 import type { TaskAllocationMode } from './taskPlanningTurns';
-import type { GoalIdentity } from './goalIdentity';
 
 const supportsEnergyIdle = (task: ContextualDeferredObjective): boolean => {
   const { objective, device } = task;
@@ -33,9 +32,6 @@ const hasBookingAfterDrawResumed = (
   && latest.hours.some((hour) => hour.endsAtMs > nowMs && hour.plannedKWh > 0);
 
 export type EnergyIdlePlanning = 'ineligible' | 'eligible' | 'available_power' | 'reopening' | 'rebooked';
-export type EnergyTaskIdleReader = (
-  deviceId: string, deadlineAtMs: number, identity?: GoalIdentity,
-) => EnergyTaskIdleState | undefined;
 
 export const resolveEnergyIdlePlanning = (
   task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot, read: EnergyTaskIdleReader,

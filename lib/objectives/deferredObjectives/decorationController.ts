@@ -20,9 +20,9 @@ import {
   applyDeferredObjectiveAdmission,
   type DeferredAdmissionDecision,
 } from './admission';
+import type { TaskEvaluationReport } from './taskEvaluationReport';
 import {
   buildDeferredObjectiveTaskResults,
-  type TaskEvaluationReport,
   type TaskEvaluationSource,
 } from './taskEvaluationCoordinator';
 import type { TaskEvaluation } from './taskEvaluation';

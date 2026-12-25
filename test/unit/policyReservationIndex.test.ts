@@ -3,9 +3,10 @@ import { expect, it } from 'vitest';
 import {
   buildDeferredObjectivePolicyHorizon,
   type DeferredObjectivePolicyHorizonInputs,
-  type DeferredObjectivePriorityReservation,
 } from '../../lib/objectives/deferredObjectives/policyHorizon';
-import type { DeferredObjectiveHorizonBucket } from '../../lib/objectives/deferredObjectives/types';
+import type {
+  DeferredObjectiveHorizonBucket, DeferredObjectivePriorityReservation,
+} from '../../lib/objectives/deferredObjectives/types';
 import type { DailyBudgetDayPayload, DailyBudgetUiPayload } from '../../packages/contracts/src/dailyBudgetTypes';
 import { partialDouble } from '../helpers/partialDouble';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';

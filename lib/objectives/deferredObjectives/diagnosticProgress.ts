@@ -39,38 +39,14 @@
 import {
   resolveObjectiveProgressDirection,
   type ObjectiveDeviceInput,
-  type ObjectiveProgressDirection,
 } from '../../objectives/types';
 import type {
   DeferredObjectiveSettingsEntry,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import type { DeliveredEnergyReader } from './energyDelivery';
+import type { DeliveredEnergyReader } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { resolveEvChargeLevel, resolveEvChargeStop, resolveEvRemainingPercent } from './evChargeTowardTarget';
 import type { StoredObjectiveEntry } from './goalIdentity';
-
-// `currentValue` is the reading in the task's own unit (% for an EV task, °C
-// for a temperature task, kWh delivered for an energy task); the diagnostic
-// places it in its kind's column. A resolved read always has one; an
-// unresolved read has one only when the axis still knows it (an energy task
-// paused on its session still knows what it has delivered).
-// `carLimitPercent` is set only on an EV task whose car's own charge limit sits
-// below the requested target: the task plans to that limit and is met there.
-export type DeferredObjectiveProgressResolution = {
-  remainingUnits: number;
-  progressDirection: ObjectiveProgressDirection;
-  currentValue: number;
-  carLimitPercent?: number;
-  reasonCode: null;
-} | {
-  remainingUnits: 0;
-  progressDirection: ObjectiveProgressDirection;
-  currentValue: number | null;
-  reasonCode:
-  | 'objective_invalid_session'
-  | 'objective_missing_temperature'
-  | 'objective_waiting_for_car'
-  | 'objective_progress_stale';
-};
+import type { DeferredObjectiveProgressResolution } from './types';
 
 const hasUsableTemperatureProgress = (params: {
   device: ObjectiveDeviceInput;

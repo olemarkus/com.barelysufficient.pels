@@ -4,14 +4,22 @@ import { actionHours, type CommittedGoalProjection, type DeviceAllocation, type 
 import { buildKnownEnergyFields } from './diagnosticFields';
 import { projectCommittedSchedule } from './frozenHorizonPlan';
 import { finalizeHorizonPlan } from './currentHourClaim';
-import type { CurrentDeviceAction, GroupedGoalReport, ReadyGoal } from './groupedTaskEvaluation';
+import type { GroupedPlanningGoal } from './groupedDevicePlanning';
+import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { CoordinatedDeferredObjective } from './priorityAllocation';
+import type { AssessedTaskProgress } from './taskCompletion';
 import { allocatedTaskPlan, NO_TASK_PERMISSIONS } from './taskEvaluation';
-import type { TaskEvaluationReport } from './taskEvaluationCoordinator';
+import type { CurrentDeviceAction, GroupedGoalReport, TaskEvaluationReport } from './taskEvaluationReport';
 import { buildAllocatedTaskEvaluation } from './taskEvaluationProducer';
 import type { DeferredObjectiveHorizonPlan } from './types';
 
 type Projection = NonNullable<GroupedGoalReport['projection']>;
+
+export type ReadyGoal = GroupedPlanningGoal & {
+  historyRunId?: string;
+  base: DeferredObjectiveDiagnostic;
+  progress: Extract<AssessedTaskProgress, { reasonCode: null }>;
+};
 
 type DeviceProjection = {
   task: CoordinatedDeferredObjective;

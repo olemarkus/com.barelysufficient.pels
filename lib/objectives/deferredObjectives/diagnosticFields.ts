@@ -15,10 +15,10 @@ import { resolveObjectiveProfileSubject, type ObjectiveProfileSubject, type Obje
 import { formatDeadlineLocalTime } from './deadline';
 import { resolvePlanningSpeedKw } from './planningSpeed';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
-import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
-import { resolveReachableTargetValue, type DeferredObjectiveProgressResolution } from './diagnosticProgress';
+import type { TaskEvaluationSnapshot } from './taskEvaluationInputs';
+import { resolveReachableTargetValue } from './diagnosticProgress';
 import { resolveEvChargeEnergy } from './evChargeTowardTarget';
-import type { DeferredObjectiveKind } from './types';
+import type { DeferredObjectiveKind, DeferredObjectiveProgressResolution } from './types';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import { planningGoalKey } from './deviceCommitment';

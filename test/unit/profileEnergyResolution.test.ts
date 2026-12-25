@@ -1,5 +1,5 @@
 import { progressCurrentValue } from '../../lib/objectives/deferredObjectives/diagnosticFields';
-import type { DeferredObjectiveProgressResolution } from '../../lib/objectives/deferredObjectives/diagnosticProgress';
+import type { DeferredObjectiveProgressResolution } from '../../lib/objectives/deferredObjectives/types';
 import {
   resolveDisplayConfidence,
   resolveProfileEnergy,

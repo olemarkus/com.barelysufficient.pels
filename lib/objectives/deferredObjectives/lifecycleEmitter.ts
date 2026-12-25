@@ -9,10 +9,10 @@ import type { ObjectiveDeviceSource } from '../types';
 import { getDebugEmitter, isDebugTopicEnabled } from '../../logging/logger';
 import type { EnergyTaskDeliveryTracker } from './energyDelivery';
 import type { TaskDeliveryIntervals } from './deviceDelivery';
+import type { TaskEvaluationReport } from './taskEvaluationReport';
 import {
   buildDeferredObjectiveTaskResults,
   type TaskEvaluationSource,
-  type TaskEvaluationReport,
 } from './taskEvaluationCoordinator';
 import { emitDeferredObjectiveDiagnostics, type DeferredObjectiveAnnounce } from './diagnosticAnnounce';
 import { reportTaskCompletionDiagnostic } from './completionDiagnostic';
@@ -24,7 +24,7 @@ import type { DeferredObjectiveHoursRemainingBus } from './hoursRemainingBus';
 import type { DeferredObjectiveHoursRemainingTracker } from './hoursRemainingCrossings';
 import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { captureTaskInputs, observeTaskEvaluationSnapshot } from './taskEvaluationSnapshot';
-import type { TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
+import type { TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import { TaskPlanningTurns } from './taskPlanningTurns';
 import { isDeferredObjectiveExpired } from './diagnosticTypes';
 

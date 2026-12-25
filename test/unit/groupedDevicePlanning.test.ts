@@ -12,7 +12,7 @@ import {
 } from '../../lib/objectives/deferredObjectives/groupedDevicePlanning';
 import { groupedStandingPreparationEnd } from '../../lib/objectives/deferredObjectives/groupedAdmission';
 import type { DeferredAdmissionDecision } from '../../lib/objectives/deferredObjectives/admission';
-import type { CurrentDeviceAction } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+import type { CurrentDeviceAction } from '../../lib/objectives/deferredObjectives/taskEvaluationReport';
 import { NO_TASK_PERMISSIONS } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { partialDouble } from '../helpers/partialDouble';

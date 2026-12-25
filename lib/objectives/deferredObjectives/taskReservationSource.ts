@@ -4,13 +4,12 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { TaskReservationSource, TaskReservationsRead } from '../../ports/taskReservations';
 import type { ObjectiveDeviceSource } from '../types';
-import type { DeferredObjectivePriorityReservation } from './policyHorizon';
+import type { DeferredObjectivePriorityReservation } from './types';
 import {
   readCommittedTaskReservations, reservationsFromSegments, type ContextualDeferredObjective,
 } from './priorityAllocation';
-import {
-  orderTasksForEvaluation, type TaskAllocationSnapshot, type TaskEvaluationSource,
-} from './taskEvaluationCoordinator';
+import { orderTasksForEvaluation, type TaskEvaluationSource } from './taskEvaluationCoordinator';
+import type { TaskAllocationSnapshot } from './taskEvaluationInputs';
 import { captureTaskAllocationInputs, type TaskAllocationSource } from './taskEvaluationSnapshot';
 import { actionSegments } from './deviceCommitment';
 import type { StoredObjectiveEntry } from './goalIdentity';

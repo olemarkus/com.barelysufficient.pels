@@ -1,4 +1,5 @@
-import { planDepartureTail, type DepartureTailInput } from '../../lib/objectives/deferredObjectives/departureTail';
+import { planDepartureTail } from '../../lib/objectives/deferredObjectives/departureTail';
+import type { DepartureTailInput } from '../../lib/objectives/deferredObjectives/departureTailInput';
 import { ZERO_ENERGY_RESOLUTION } from '../../lib/objectives/deferredObjectives/diagnosticFields';
 import type { DeferredObjectiveHorizonInput } from '../../lib/objectives/deferredObjectives/types';
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives';

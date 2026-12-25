@@ -14,10 +14,11 @@ import {
   selectMinimumStepForEnergy,
 } from './stepSelection';
 
-import { bookContinuousHeating, type ContinuousHeating } from './continuousHeating';
+import { bookContinuousHeating } from './continuousHeating';
 import { finalizeHorizonPlan, needsEveryHour } from './currentHourClaim';
 import type {
   BucketRoom,
+  ContinuousHeating,
   DeferredObjectiveCurrentBucketPlan,
   DeferredObjectiveHorizonInput,
   DeferredObjectiveHorizonPlan,

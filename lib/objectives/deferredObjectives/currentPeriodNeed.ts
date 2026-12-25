@@ -14,13 +14,14 @@ import { admitUnderPowerLimit } from './horizonPlanner';
 import { resolveObjectiveSteps } from './objectiveSteps';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import { buildDeferredObjectivePolicyHorizon, resolveDeferredObjectivePowerLimit } from './policyHorizon';
-import type { DeferredObjectivePriorityReservation } from './policyHorizon';
 import { isMeaningfullyCheaper } from './priceBand';
 import type { CoordinatedDeferredObjective } from './priorityAllocation';
 import { getActiveObjectiveSteps, normalizeObjectiveSteps, resolveHighestStepWithinHeadroom } from './stepSelection';
-import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationCoordinator';
+import type { TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import { buildPolicyHorizonInputs } from './taskPricePlanning';
-import type { DeferredObjectiveHorizonPlan, DeferredObjectiveStep } from './types';
+import type {
+  DeferredObjectiveHorizonPlan, DeferredObjectivePriorityReservation, DeferredObjectiveStep,
+} from './types';
 
 /** Every native price period starts on one of these edges, so a check never outlives its period. */
 const CHECK_INTERVAL_MS = 15 * 60_000;

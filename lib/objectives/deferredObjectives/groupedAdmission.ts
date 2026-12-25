@@ -1,7 +1,7 @@
 import type { ModePreparationTemperaturePosture } from '../../../packages/planner-types/src/temperatureSetpoints';
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import { resolveReleasedDecision, type DeferredAdmissionDecision } from './admission';
-import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from './taskEvaluationCoordinator';
+import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from './taskEvaluationReport';
 import { matchesGoalRevision } from './goalIdentity';
 import { isTaskSatisfied } from './taskCompletion';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';

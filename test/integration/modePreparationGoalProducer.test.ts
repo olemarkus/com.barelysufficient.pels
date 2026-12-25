@@ -5,7 +5,7 @@ import type {
   DeviceObjectiveProfile, ObjectiveDeviceSource, ObjectiveProgressDirection,
 } from '../../lib/objectives/types';
 import { collectDeviceGoals } from '../../lib/objectives/deferredObjectives/groupedTaskEvaluation';
-import type { TaskEvaluationSnapshot } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+import type { TaskEvaluationSnapshot } from '../../lib/objectives/deferredObjectives/taskEvaluationInputs';
 import {
   ModePreparationGoalProducer, type PreparationGoalProducerDeps,
 } from '../../lib/objectives/deferredObjectives/modePreparationGoalProducer';

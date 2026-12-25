@@ -24,20 +24,17 @@ import {
 } from './deviceCommitment';
 import { buildObjectiveSignatureForEntry, compareObjectiveSignatures } from './activePlanSignature';
 import { buildLiveReservationSegments } from './activePlanSchedule';
-import type { ContinuousHeating } from './continuousHeating';
 import type { TaskEvaluation } from './taskEvaluation';
 import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
 import { bookedHeatingPowerKw } from './objectiveStepPower';
-import type {
-  DeferredObjectivePriorityReservation,
-} from './policyHorizon';
 import type {
   DeferredObjectiveRoster,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import {
   selectMinimumStepForEnergy,
 } from './stepSelection';
-import type { DeferredObjectiveStep } from './types';
+import type { ContinuousHeating, DeferredObjectivePriorityReservation, DeferredObjectiveStep } from './types';
+import type { DepartureTailInput } from './departureTailInput';
 import { readMatchingBooking } from './resolveCommittedHours';
 import type { PlanningCeilingSchedule } from '../../ports/planningCeilingSchedule';
 import { planningCeilingSchedule, type ScheduledPowerLimits } from '../../power/heldCapacityLimit';
@@ -90,7 +87,7 @@ export type ChargingContinuityPolicy = { kind: 'off' } | ChargingContinuityAllow
 /** Task scheduling policy resolved once for both fresh allocation and frozen serving. */
 export type ScheduledDeferredObjective = CoordinatedDeferredObjective & {
   chargingContinuity: ChargingContinuityPolicy;
-  departure?: import('./departureTail').DepartureTailInput;
+  departure?: DepartureTailInput;
 };
 
 export const withChargingContinuity = <Task extends CoordinatedDeferredObjective>(

@@ -17,10 +17,12 @@ import { ObjectiveTaskReservationSource } from '../../lib/objectives/deferredObj
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildDeferredObjectiveTaskResults, orderTasksForEvaluation, type StampedPreparationGoal,
-  type TaskEvaluationLane, type TaskEvaluationReaders, type TaskEvaluationReport,
-  type TaskEvaluationSnapshot,
+  buildDeferredObjectiveTaskResults, orderTasksForEvaluation, type TaskEvaluationLane,
 } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
+import type {
+  StampedPreparationGoal, TaskEvaluationReaders, TaskEvaluationSnapshot,
+} from '../../lib/objectives/deferredObjectives/taskEvaluationInputs';
+import type { TaskEvaluationReport } from '../../lib/objectives/deferredObjectives/taskEvaluationReport';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';

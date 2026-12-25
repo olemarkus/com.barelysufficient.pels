@@ -1,6 +1,6 @@
 import { finalizeHorizonPlan } from './currentHourClaim';
 import { bookRequiredBuckets } from './priceBand';
-import type { DeferredObjectivePriorityReservation } from './policyHorizon';
+import type { DeferredObjectivePriorityReservation } from './types';
 import type { TaskEvaluation } from './taskEvaluation';
 import { remainingUnscheduledEnergyKWh } from './partialPriceSchedule';
 
