@@ -1,8 +1,6 @@
 import {
   MAX_POWER_SAMPLE_GAP_MS,
-  type HeldReading,
   type PowerSampleBooking,
-  type PowerSampleReading,
   type PowerTrackerState,
   type RecordPowerSampleParams,
 } from './trackerTypes';
@@ -14,16 +12,19 @@ import { getZonedParts } from '../../packages/shared-domain/src/utils/dateUtils'
 import { addPerfDuration } from '../utils/perfCounters';
 import {
   accrueTrackedSampleFamilies,
-  calculateEnergyAcrossBoundaries,
+  accrueEnergy,
   foldAgedHourIntoDay,
   buildUncontrolledExemptAggregatePatch,
   resolveTrackedSample,
   pruneHourlyBucketsOnly,
   serializeDeviceBuckets,
+  type TrackedSample,
 } from './trackerEnergy';
 import { startCapacityQuarterTracking } from './capacityQuarterTracking';
 import { accrueSolarSample, buildSolarAggregatePatch, resolveSampleGenerationW } from './trackerSolar';
-import { addToHourlyBuckets, updateHourlyBuckets } from './trackerBucketChanges';
+import {
+  addToHourlyBuckets, createSampleBucketChanges, updateHourlyBuckets, type SampleBucketChanges,
+} from './trackerBucketChanges';
 import { resolveNextHeldReading, withEndedSuspectStretch, withSuspectStretchBeforeReset } from './heldReading';
 import { resolveNextImportCounter } from './importCounter';
 import { accrueSampleImport } from './trackerImport';
@@ -44,60 +45,22 @@ function shouldResetSamplingState(state: PowerTrackerState, nowMs: number): bool
   return shouldResetSampling(lastTimestamp, nowMs);
 }
 
-function buildNextPowerState(params: {
-  state: PowerTrackerState;
-  nextBuckets: Map<string, number>;
-  nextHourlySampleCounts: Map<string, number>;
-  nextBudgets: Map<string, number>;
-  nextControlledBuckets?: Map<string, number>;
-  nextUncontrolledBuckets?: Map<string, number>;
-  nextExemptBuckets?: Map<string, number>;
-  nextUncontrolledExemptBuckets?: Map<string, number>;
-  nextGenerationBuckets: Map<string, number>;
-  nextExportBuckets: Map<string, number>;
-  nextDeviceBuckets: Map<string, Map<string, number>>;
-  nowMs: number;
-  currentPowerW: number;
-  currentControlledPowerW?: number;
-  currentUncontrolledPowerW?: number;
-  currentExemptPowerW?: number;
-  currentUncontrolledExemptPowerW?: number;
-  currentTaskExemptPowerWindows: PowerTrackerState['lastTaskExemptPowerWindows'];
-  currentGenerationW?: number;
-  currentDevicePowerWById?: Record<string, number>;
-  heldReading: HeldReading;
-  importCounter: PowerTrackerState['importCounter'];
-  unreliablePeriods?: Array<{ start: number; end: number }>;
-  capacityQuarter: PowerTrackerState['capacityQuarter'];
-  capacityMonthlyPeak: PowerTrackerState['capacityMonthlyPeak'];
-}): PowerTrackerState {
-  const {
-    state,
-    nextBuckets,
-    nextHourlySampleCounts,
-    nextBudgets,
-    nextControlledBuckets,
-    nextUncontrolledBuckets,
-    nextExemptBuckets,
-    nextUncontrolledExemptBuckets,
-    nextGenerationBuckets,
-    nextExportBuckets,
-    nextDeviceBuckets,
-    nowMs,
-    currentPowerW,
-    currentControlledPowerW,
-    currentUncontrolledPowerW,
-    currentExemptPowerW,
-    currentUncontrolledExemptPowerW,
-    currentTaskExemptPowerWindows,
-    currentGenerationW,
-    currentDevicePowerWById,
-    heldReading,
-    importCounter,
-    unreliablePeriods,
-    capacityQuarter,
-    capacityMonthlyPeak,
-  } = params;
+/** What one sample settled beside its bucket changes, each replacing its counterpart in state. */
+type SettledSample = Required<Pick<PowerTrackerState, 'heldReading'>> & {
+  [K in 'capacityQuarter' | 'capacityMonthlyPeak' | 'importCounter' | 'unreliablePeriods']: PowerTrackerState[K];
+};
+
+function buildNextPowerState(
+  booking: PowerSampleBooking,
+  sample: TrackedSample,
+  changes: SampleBucketChanges,
+  settled: SettledSample,
+): PowerTrackerState {
+  const { state } = booking;
+  const { importCounter, ...settledFields } = settled;
+  // Producer-resolved gross generation for THIS sample; `undefined` = no
+  // generation signal (boundary/absence rules live in trackerSolar.ts).
+  const generationW = resolveSampleGenerationW(booking.generationW);
   // The generation latch is absence-as-absence: a sample without a generation
   // reading must DROP any carried lastGenerationW rather than hold it stale, so
   // the base spread deliberately excludes it and the conditional spread below
@@ -107,119 +70,47 @@ function buildNextPowerState(params: {
   const { lastGenerationW: _droppedGenerationLatch, importCounter: _replacedCounter, ...carriedState } = state;
   return {
     ...carriedState,
-    buckets: addToHourlyBuckets(state.buckets, nextBuckets),
-    capacityQuarter,
-    capacityMonthlyPeak,
-    hourlySampleCounts: addToHourlyBuckets(state.hourlySampleCounts, nextHourlySampleCounts),
-    hourlyBudgets: updateHourlyBuckets(state.hourlyBudgets, nextBudgets),
-    controlledBuckets: nextControlledBuckets
-      ? addToHourlyBuckets(state.controlledBuckets, nextControlledBuckets)
-      : state.controlledBuckets,
-    uncontrolledBuckets: nextUncontrolledBuckets
-      ? addToHourlyBuckets(state.uncontrolledBuckets, nextUncontrolledBuckets)
-      : state.uncontrolledBuckets,
-    exemptBuckets: nextExemptBuckets ? addToHourlyBuckets(state.exemptBuckets, nextExemptBuckets) : state.exemptBuckets,
-    ...(nextUncontrolledExemptBuckets && nextUncontrolledExemptBuckets.size > 0
-      ? {
-        uncontrolledExemptBuckets: addToHourlyBuckets(state.uncontrolledExemptBuckets, nextUncontrolledExemptBuckets),
-      } : {}),
+    ...settledFields,
+    ...(importCounter === undefined ? {} : { importCounter }),
+    buckets: addToHourlyBuckets(state.buckets, changes.buckets),
+    hourlySampleCounts: addToHourlyBuckets(state.hourlySampleCounts, changes.hourlySampleCounts),
+    hourlyBudgets: updateHourlyBuckets(state.hourlyBudgets, changes.hourlyBudgets),
+    controlledBuckets: addToHourlyBuckets(state.controlledBuckets, changes.controlledBuckets),
+    uncontrolledBuckets: addToHourlyBuckets(state.uncontrolledBuckets, changes.uncontrolledBuckets),
+    exemptBuckets: addToHourlyBuckets(state.exemptBuckets, changes.exemptBuckets),
+    ...(changes.uncontrolledExemptBuckets.size > 0 ? {
+      uncontrolledExemptBuckets: addToHourlyBuckets(state.uncontrolledExemptBuckets, changes.uncontrolledExemptBuckets),
+    } : {}),
     // Sparse solar families: serialize only when non-empty so a non-solar home
     // never gains the keys and its persisted state stays deep-equal (merge gate).
-    ...(nextGenerationBuckets.size > 0
-      ? { generationBuckets: addToHourlyBuckets(state.generationBuckets, nextGenerationBuckets) } : {}),
-    ...(nextExportBuckets.size > 0
-      ? { exportBuckets: addToHourlyBuckets(state.exportBuckets, nextExportBuckets) } : {}),
-    ...(currentGenerationW !== undefined ? { lastGenerationW: currentGenerationW } : {}),
-    deviceBuckets: serializeDeviceBuckets(state.deviceBuckets, nextDeviceBuckets),
-    lastDevicePowerWById: currentDevicePowerWById,
-    lastTimestamp: nowMs,
-    lastPowerW: currentPowerW,
-    heldReading,
-    ...(importCounter === undefined ? {} : { importCounter }),
-    lastControlledPowerW: currentControlledPowerW,
-    lastUncontrolledPowerW: currentUncontrolledPowerW,
-    lastExemptPowerW: currentExemptPowerW,
-    lastUncontrolledExemptPowerW: currentUncontrolledExemptPowerW,
-    lastTaskExemptPowerWindows: currentTaskExemptPowerWindows,
-    unreliablePeriods: unreliablePeriods || state.unreliablePeriods,
+    ...(changes.generationBuckets.size > 0
+      ? { generationBuckets: addToHourlyBuckets(state.generationBuckets, changes.generationBuckets) } : {}),
+    ...(changes.exportBuckets.size > 0
+      ? { exportBuckets: addToHourlyBuckets(state.exportBuckets, changes.exportBuckets) } : {}),
+    ...(generationW !== undefined ? { lastGenerationW: generationW } : {}),
+    deviceBuckets: serializeDeviceBuckets(state.deviceBuckets, changes.deviceBuckets),
+    lastDevicePowerWById: sample.devicePowerWById,
+    lastTimestamp: booking.nowMs,
+    lastPowerW: booking.currentPowerW,
+    lastControlledPowerW: sample.controlledPowerW,
+    lastUncontrolledPowerW: sample.uncontrolledPowerW,
+    lastExemptPowerW: sample.exemptPowerW,
+    lastUncontrolledExemptPowerW: sample.uncontrolledExemptPowerW,
+    lastTaskExemptPowerWindows: sample.taskExemptPowerWindows,
   };
 }
 
-async function persistPowerSample(params: {
-  nextState: PowerTrackerState;
-  reading: PowerSampleReading;
-  saveState: RecordPowerSampleParams['saveState'];
-  /**
-   * The power lane's own "the latch moved, decide again" callback. It takes no
-   * trigger: the pipeline that supplies it resolves one from the sample it just
-   * admitted (`PlanRebuildThrottle.onSample`). It used to be handed the string
-   * `'power_tracker_persist'`, which every implementation discarded.
-   */
-  rebuildPlanFromCache: () => Promise<void>;
-}): Promise<void> {
-  const {
-    nextState,
-    reading,
-    saveState,
-    rebuildPlanFromCache,
-  } = params;
-  // `nextState.lastPowerW` is the only latch of the sample. It used to be
-  // copied into `CapacityGuard.mainPowerKw` here as well, which gave consumers
-  // two objects describing one sample; they now read `resolveLastTotalPowerKw`.
-  saveState(nextState, reading);
-  const rebuildWaitStart = Date.now();
-  try {
-    await rebuildPlanFromCache();
-  } finally {
-    addPerfDuration('power_sample_rebuild_wait_ms', Date.now() - rebuildWaitStart);
-  }
-}
-
-// These maps hold ONLY this sample's increments (budgets hold replacement values).
-// The retained histories stay in state; materialization copies a dictionary only
-// when a value changes, preserving the snapshots held by the SQLite diff base.
-function createSampleBucketChanges() {
-  return {
-    nextBuckets: new Map<string, number>(),
-    nextHourlySampleCounts: new Map<string, number>(),
-    nextBudgets: new Map<string, number>(),
-    nextControlledBuckets: new Map<string, number>(),
-    nextUncontrolledBuckets: new Map<string, number>(),
-    nextExemptBuckets: new Map<string, number>(),
-    nextUncontrolledExemptBuckets: new Map<string, number>(),
-    nextGenerationBuckets: new Map<string, number>(),
-    nextExportBuckets: new Map<string, number>(),
-    nextDeviceBuckets: new Map<string, Map<string, number>>(),
-  };
-}
-
-function applyCurrentHourSample(params: {
-  nextHourlySampleCounts: Map<string, number>;
-  nextBudgets: Map<string, number>;
-  nowMs: number;
-  hourBudgetKWh?: number;
-}): number | null {
-  const {
-    nextHourlySampleCounts,
-    nextBudgets,
-    nowMs,
-    hourBudgetKWh,
-  } = params;
-  const budgetKWh = typeof hourBudgetKWh === 'number' ? hourBudgetKWh : null;
+function applyCurrentHourSample(changes: SampleBucketChanges, nowMs: number, hourBudgetKWh: number | undefined): void {
   const currentHourKey = getHourBucketKey(nowMs);
-  if (budgetKWh !== null) {
-    nextBudgets.set(currentHourKey, budgetKWh);
-  }
-  nextHourlySampleCounts.set(currentHourKey, (nextHourlySampleCounts.get(currentHourKey) || 0) + 1);
-  return budgetKWh;
+  if (hourBudgetKWh !== undefined) changes.hourlyBudgets.set(currentHourKey, hourBudgetKWh);
+  changes.hourlySampleCounts.set(currentHourKey, 1);
 }
 
-function resolveUnreliablePeriods(params: {
-  state: PowerTrackerState;
-  previousTs: number;
-  nowMs: number;
-}): PowerTrackerState['unreliablePeriods'] {
-  const { state, previousTs, nowMs } = params;
+function resolveUnreliablePeriods(
+  state: PowerTrackerState,
+  previousTs: number,
+  nowMs: number,
+): PowerTrackerState['unreliablePeriods'] {
   const gapDuration = nowMs - previousTs;
   const crossesHour = truncateToUtcHour(previousTs) !== truncateToUtcHour(nowMs);
   const oneMinGap = gapDuration > 60 * 1000;
@@ -293,16 +184,13 @@ export function aggregateAndPruneHistory(
   const hourlyThreshold = now - hourlyRetentionMs;
   const dailyRetentionMs = DAILY_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
-  const aggregateBucketsForRetention = (params: {
-    buckets?: Record<string, number>;
-    existingDailyTotals?: Record<string, number>;
-    existingHourlyAverages?: Record<string, { sum: number; count: number }>;
-  }) => {
-    const { buckets, existingDailyTotals, existingHourlyAverages } = params;
-    const nextDailyTotals = new Map<string, number>(Object.entries(existingDailyTotals || {}));
-    const nextHourlyAverages = new Map<string, { sum: number; count: number }>(
-      Object.entries(existingHourlyAverages || {}) as Array<[string, { sum: number; count: number }]>,
-    );
+  const aggregateForType = (
+    buckets?: Record<string, number>,
+    dailyTotals?: Record<string, number>,
+    hourlyAverages?: Record<string, { sum: number; count: number }>,
+  ) => {
+    const nextDailyTotals = new Map<string, number>(Object.entries(dailyTotals || {}));
+    const nextHourlyAverages = new Map<string, { sum: number; count: number }>(Object.entries(hourlyAverages || {}));
     const nextBuckets = new Map<string, number>();
     // Sparse per-day hour map: only hours that aged out this prune run are present.
     // See processDayHourBuckets for why a dense 0..23 array would overcount.
@@ -323,28 +211,10 @@ export function aggregateAndPruneHistory(
     }
 
     processDayHourBuckets(dayHourBuckets, nextHourlyAverages);
-    const prunedDaily = pruneDailyTotals(nextDailyTotals, now - dailyRetentionMs);
-    return {
-      nextBuckets,
-      nextDailyTotals: prunedDaily,
-      nextHourlyAverages,
-    };
-  };
-
-  const aggregateForType = (
-    buckets?: Record<string, number>,
-    dailyTotals?: Record<string, number>,
-    hourlyAverages?: Record<string, { sum: number; count: number }>,
-  ) => {
-    const { nextBuckets, nextDailyTotals, nextHourlyAverages } = aggregateBucketsForRetention({
-      buckets,
-      existingDailyTotals: dailyTotals,
-      existingHourlyAverages: hourlyAverages,
-    });
     return {
       nextBuckets,
       buckets: buckets ? Object.fromEntries(nextBuckets) : buckets,
-      dailyTotals: Object.fromEntries(nextDailyTotals),
+      dailyTotals: Object.fromEntries(pruneDailyTotals(nextDailyTotals, now - dailyRetentionMs)),
       hourlyAverages: Object.fromEntries(nextHourlyAverages),
     };
   };
@@ -422,7 +292,15 @@ export async function recordPowerSample(params: RecordPowerSampleParams): Promis
   } = params;
   const nextState = bookPowerSample({ ...reading, state, nowMs });
   addPerfDuration('power_sample_bookkeeping_ms', Date.now() - bookkeepingStart);
-  await persistPowerSample({ nextState, reading, saveState, rebuildPlanFromCache });
+  // `nextState.lastPowerW` is the only latch of the sample; consumers read it
+  // through `resolveLastTotalPowerKw`.
+  saveState(nextState, reading);
+  const rebuildWaitStart = Date.now();
+  try {
+    await rebuildPlanFromCache();
+  } finally {
+    addPerfDuration('power_sample_rebuild_wait_ms', Date.now() - rebuildWaitStart);
+  }
 }
 
 /**
@@ -430,58 +308,19 @@ export async function recordPowerSample(params: RecordPowerSampleParams): Promis
  * the hours it fell in, and this sample latched.
  */
 export function bookPowerSample(params: PowerSampleBooking): PowerTrackerState {
-  const { state, currentPowerW, nowMs, hourBudgetKWh } = params;
-  // Producer-resolved gross generation for THIS sample; `undefined` = no
-  // generation signal (boundary/absence rules live in trackerSolar.ts).
-  const currentGenerationW = resolveSampleGenerationW(params.generationW);
-
-  const {
-    nextBuckets,
-    nextHourlySampleCounts,
-    nextBudgets,
-    nextControlledBuckets,
-    nextUncontrolledBuckets,
-    nextExemptBuckets,
-    nextUncontrolledExemptBuckets,
-    nextGenerationBuckets,
-    nextExportBuckets,
-    nextDeviceBuckets,
-  } = createSampleBucketChanges();
-  const budgetKWh = applyCurrentHourSample({ nextHourlySampleCounts, nextBudgets, nowMs, hourBudgetKWh });
+  const { state, currentPowerW, nowMs } = params;
+  const changes = createSampleBucketChanges();
+  applyCurrentHourSample(changes, nowMs, params.hourBudgetKWh);
 
   const sample = resolveTrackedSample(params);
   const resetSampling = shouldResetSamplingState(state, nowMs);
   const heldReading = resolveNextHeldReading(state, currentPowerW, params.managedDraw, nowMs, resetSampling);
-  // Shared next-state args for both the reset path (no accrual — the current
-  // readings, including the generation latch, are recorded as-is) and the
-  // normal accrual path below.
-  const nextStateArgs = {
-    state,
-    nextBuckets,
-    nextHourlySampleCounts,
-    nextBudgets,
-    nextControlledBuckets,
-    nextUncontrolledBuckets,
-    nextExemptBuckets,
-    nextUncontrolledExemptBuckets,
-    nextGenerationBuckets,
-    nextExportBuckets,
-    nextDeviceBuckets,
-    nowMs,
-    currentPowerW,
-    currentControlledPowerW: sample.controlledPowerW,
-    currentUncontrolledPowerW: sample.uncontrolledPowerW,
-    currentExemptPowerW: sample.exemptPowerW,
-    currentUncontrolledExemptPowerW: sample.uncontrolledExemptPowerW,
-    currentTaskExemptPowerWindows: sample.taskExemptPowerWindows,
-    currentGenerationW,
-    currentDevicePowerWById: sample.devicePowerWById,
-    heldReading,
-  };
 
+  // A reset accrues nothing: the current readings, including the generation
+  // latch, are recorded as-is.
   if (resetSampling) {
-    return buildNextPowerState({
-      ...nextStateArgs,
+    return buildNextPowerState(params, sample, changes, {
+      heldReading,
       importCounter: resolveNextImportCounter(state.importCounter, params.importCounter, null),
       capacityQuarter: startCapacityQuarterTracking(nowMs),
       capacityMonthlyPeak: state.capacityMonthlyPeak,
@@ -491,54 +330,22 @@ export function bookPowerSample(params: PowerSampleBooking): PowerTrackerState {
 
   const previousTs = state.lastTimestamp as number;
   const previousPower = state.lastPowerW as number;
-  const {
-    heldFromMs, recoveredW, importCounter, capacityQuarter, capacityMonthlyPeak,
-  } = accrueSampleImport(params, budgetKWh, nextBuckets, nextBudgets);
-  const unreliablePeriods = withEndedSuspectStretch(
-    resolveUnreliablePeriods({ state, previousTs, nowMs }), state.heldReading, heldReading);
+  const { heldFromMs, recoveredW, ...settledImport } = accrueSampleImport(params, changes);
   // Nothing attributed the recovered energy to a device, so it is background.
   if (state.lastUncontrolledPowerW !== undefined && sample.uncontrolledPowerW !== undefined) {
-    calculateEnergyAcrossBoundaries({
-      startTs: previousTs, endTs: heldFromMs, powerW: recoveredW,
-      buckets: nextUncontrolledBuckets, budgets: new Map(), budgetKWh: null,
-    });
+    accrueEnergy(changes.uncontrolledBuckets, recoveredW, previousTs, heldFromMs);
   }
 
   // Solar accounting (sparse export/generation families) — sparseness and
   // absence-as-absence rules live in trackerSolar.ts.
-  accrueSolarSample({
-    previousPowerW: previousPower,
-    generationSegments: params.generationSegments,
-    startTs: previousTs,
-    endTs: nowMs,
-    exportBuckets: nextExportBuckets,
-    generationBuckets: nextGenerationBuckets,
-  });
+  accrueSolarSample(params, changes, previousPower, previousTs);
+  accrueTrackedSampleFamilies(state, sample, changes, heldFromMs, nowMs);
 
-  accrueTrackedSampleFamilies({
-    previous: {
-      controlledPowerW: state.lastControlledPowerW,
-      uncontrolledPowerW: state.lastUncontrolledPowerW,
-      exemptPowerW: state.lastExemptPowerW,
-      uncontrolledExemptPowerW: state.lastUncontrolledExemptPowerW,
-      taskExemptPowerWindows: state.lastTaskExemptPowerWindows,
-      devicePowerWById: state.lastDevicePowerWById,
-    },
-    next: sample,
-    startTs: heldFromMs,
-    endTs: nowMs,
-    controlledBuckets: nextControlledBuckets,
-    uncontrolledBuckets: nextUncontrolledBuckets,
-    exemptBuckets: nextExemptBuckets,
-    uncontrolledExemptBuckets: nextUncontrolledExemptBuckets,
-    deviceBuckets: nextDeviceBuckets,
-  });
-
-  return buildNextPowerState({
-    ...nextStateArgs,
-    capacityQuarter,
-    capacityMonthlyPeak,
-    importCounter,
-    unreliablePeriods,
+  return buildNextPowerState(params, sample, changes, {
+    ...settledImport,
+    heldReading,
+    unreliablePeriods: withEndedSuspectStretch(
+      resolveUnreliablePeriods(state, previousTs, nowMs), state.heldReading, heldReading,
+    ),
   });
 }

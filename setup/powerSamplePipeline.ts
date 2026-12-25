@@ -233,19 +233,19 @@ export class PowerSamplePipeline {
   // at 0 W.
   // The objectives owner resolves its progress quantity and observer direction
   // from this power-scoped view. No observation time travels with the sample.
-  private readonly updateObjectiveProfiles: UpdateObjectiveProfiles = (params) => (
+  private readonly updateObjectiveProfiles: UpdateObjectiveProfiles = (state, devices, nowMs) => (
     this.deviceProfiles.sample(
-      params.state,
+      state,
       // Devices with nothing to sample are dropped here rather than passed with an
       // empty quantity: `ObjectiveSampleDevice` then means "a device with a reading"
       // and nothing downstream carries an absence. Profile retention is unaffected —
       // `pruneObjectiveProfiles` keeps anything touched inside its retention window,
       // so a device that simply goes quiet for a cycle does not lose what it learned.
       resolveObjectiveSampleDevices(
-        params.devices.map(withHeadroomCurrentOn),
+        devices.map(withHeadroomCurrentOn),
         (deviceId) => this.deps.getThermalDirection(deviceId),
       ),
-      params.nowMs,
+      nowMs,
       this.deps.getOutdoorTemperatureC?.(),
     )
   );
@@ -352,7 +352,7 @@ export class PowerSamplePipeline {
         readTaskBudgetExemptions: (atMs) => this.deps.readTaskBudgetExemptions(atMs),
         getPowerTracker: () => this.deps.getPowerTracker(),
         updateObjectiveProfiles: this.deps.usesDeviceProfileClock?.()
-          ? ({ state }) => state : this.updateObjectiveProfiles,
+          ? (state) => state : this.updateObjectiveProfiles,
         schedulePlanRebuild: async () => {
           // Fence ordering: the tracker core invokes this callback after
           // `saveState` persisted the admitted watts and BEFORE the plan

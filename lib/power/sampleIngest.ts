@@ -138,10 +138,10 @@ const resolveManagedLoadDraw = (
   return { totalW, loadKey: resolveManagedLoadKey(measured.map((device) => device.id)) };
 };
 
-const buildMeasuredDevicePowerWById = (params: {
-  devices: readonly DeviceSurfaces[];
-}): Record<string, number> | undefined => {
-  const entries = params.devices.flatMap((device) => {
+const buildMeasuredDevicePowerWById = (
+  devices: readonly DeviceSurfaces[],
+): Record<string, number> | undefined => {
+  const entries = devices.flatMap((device) => {
     // A solar device is a PRODUCER: its `measure_power` is POSITIVE when generating, so
     // recording it here (where every value is `Math.max(0, …)` floored and folded into
     // the per-device CONSUMPTION buckets) would show PV production as device usage.
@@ -159,7 +159,7 @@ const buildMeasuredDevicePowerWById = (params: {
     //
     // The presence question is real and this is the one consumer that needs it:
     // a device with no meter must be EXCLUDED from the per-device buckets, not
-    // booked at 0 kW. Numerically the two are identical (`accumulateDevicePower`
+    // booked at 0 kW. Numerically the two are identical (`accrueDeviceEnergy`
     // integrates the previous reading, and 0 W accrues 0 kWh, so the Usage tab's
     // "Other" remainder is the same either way) — but the buckets are also the
     // per-device breakdown's membership list. An unmetered heater booked at 0
@@ -223,12 +223,11 @@ const buildMeasuredDevicePowerWById = (params: {
  * Whether gross should floor at the controlled sum ALWAYS (not just during
  * export) is a separate question this deliberately does not answer.
  */
-const resolveGrossConsumptionW = (params: {
-  currentPowerW: number;
-  generationW?: number;
-  devices: readonly UsageDevice[];
-}): number => {
-  const { currentPowerW, generationW, devices } = params;
+const resolveGrossConsumptionW = (
+  currentPowerW: number,
+  generationW: number | undefined,
+  devices: readonly UsageDevice[],
+): number => {
   const grossFromReadings = currentPowerW + Math.max(0, generationW ?? 0);
   // Gate the fallback on the RESOLVED value, not on whether a generation term
   // was supplied. A solar home now carries generation on every sample including
@@ -242,11 +241,11 @@ const resolveGrossConsumptionW = (params: {
   return Math.max(0, sumControlledUsageKw(devices) * 1000);
 };
 
-export type UpdateObjectiveProfiles = (params: {
-  state: PowerTrackerState;
-  devices: DeviceSurfaces[];
-  nowMs: number;
-}) => PowerTrackerState;
+export type UpdateObjectiveProfiles = (
+  state: PowerTrackerState,
+  devices: DeviceSurfaces[],
+  nowMs: number,
+) => PowerTrackerState;
 
 // Measured draw only: an off exempt device books nothing. The planner's
 // projected demand is a control threshold, never energy.
@@ -347,11 +346,7 @@ export async function recordPowerSampleForApp(params: {
   // clamped down to the (smaller) net total; the cap path keeps `currentPowerW`.
   // Floored at 0: actual consumption can't be negative, so a noisy net+generation
   // (e.g. a transient export sample exceeding the reported generation) clamps to 0.
-  const grossConsumptionW = resolveGrossConsumptionW({
-    currentPowerW,
-    generationW,
-    devices: usageDevices,
-  });
+  const grossConsumptionW = resolveGrossConsumptionW(currentPowerW, generationW, usageDevices);
   const { controlledKw } = devices.length
     ? splitControlledUsageKw({
       devices: usageDevices,
@@ -360,12 +355,8 @@ export async function recordPowerSampleForApp(params: {
     : { controlledKw: null };
   const controlledPowerW = controlledKw !== null ? Math.max(0, controlledKw * 1000) : undefined;
   const managedDraw = resolveManagedLoadDraw(devices, generationW);
-  const currentDevicePowerWById = buildMeasuredDevicePowerWById({ devices });
-  const profilingState = updateObjectiveProfiles({
-    state: getPowerTracker(),
-    devices,
-    nowMs,
-  });
+  const currentDevicePowerWById = buildMeasuredDevicePowerWById(devices);
+  const profilingState = updateObjectiveProfiles(getPowerTracker(), devices, nowMs);
   addPerfDuration('power_sample_snapshot_ms', Date.now() - snapshotStart);
   const reading: PowerSampleReading = {
     currentPowerW,
@@ -410,14 +401,13 @@ export async function recordPowerSampleForApp(params: {
   }, renewedReading);
 }
 
-export function prunePowerTrackerHistoryForApp(params: {
-  powerTracker: PowerTrackerState;
-  error: (msg: string, err: Error) => void;
+export function prunePowerTrackerHistoryForApp(
+  powerTracker: PowerTrackerState,
   // Homey's time zone: dailyTotals/hourlyAverages are aggregated by the Homey-local
   // calendar day. (UTC keys put samples straddling local midnight on the wrong day.)
-  timeZone: string;
-}): PowerTrackerState {
-  const { powerTracker, error, timeZone } = params;
+  timeZone: string,
+  error: (msg: string, err: Error) => void,
+): PowerTrackerState {
   emitPerfDebug({ event: 'power_tracker_history_pruned' });
   const pruneStart = Date.now();
   try {
@@ -431,15 +421,14 @@ export function prunePowerTrackerHistoryForApp(params: {
   }
 }
 
-export function updateDailyBudgetAndRecordCapForApp<TOptions>(params: {
-  powerTracker: PowerTrackerState;
+export function updateDailyBudgetAndRecordCapForApp<TOptions>(
+  powerTracker: PowerTrackerState,
   dailyBudgetService: {
     updateState: (options?: TOptions) => void;
     getSnapshot: () => DailyBudgetCapSnapshot;
-  };
-  options?: TOptions;
-}): PowerTrackerState {
-  const { powerTracker, dailyBudgetService, options } = params;
+  },
+  options?: TOptions,
+): PowerTrackerState {
   dailyBudgetService.updateState(options);
   return recordDailyBudgetCap({
     powerTracker,

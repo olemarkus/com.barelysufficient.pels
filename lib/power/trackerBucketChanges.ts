@@ -38,3 +38,26 @@ export function updateHourlyBuckets(
   return next;
 }
 /* eslint-enable functional/immutable-data */
+
+/**
+ * One sample's bucket changes: this sample's increments only, except
+ * `hourlyBudgets`, which holds replacement values. The retained histories stay in
+ * state; materialization copies a dictionary only when a value changes,
+ * preserving the snapshots held by the SQLite diff base.
+ */
+export type SampleBucketChanges = ReturnType<typeof createSampleBucketChanges>;
+
+export function createSampleBucketChanges() {
+  return {
+    buckets: new Map<string, number>(),
+    hourlySampleCounts: new Map<string, number>(),
+    hourlyBudgets: new Map<string, number>(),
+    controlledBuckets: new Map<string, number>(),
+    uncontrolledBuckets: new Map<string, number>(),
+    exemptBuckets: new Map<string, number>(),
+    uncontrolledExemptBuckets: new Map<string, number>(),
+    generationBuckets: new Map<string, number>(),
+    exportBuckets: new Map<string, number>(),
+    deviceBuckets: new Map<string, Map<string, number>>(),
+  };
+}

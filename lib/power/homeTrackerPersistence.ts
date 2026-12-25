@@ -464,11 +464,9 @@ class HomeTrackerPersistenceController implements HomeTrackerPersistence {
 
   prune = (): void => {
     const { deps } = this.params;
-    this.state = prunePowerTrackerHistoryForApp({
-      powerTracker: this.state,
-      error: (message, error) => deps.reportError(message, error),
-      timeZone: deps.getTimeZone(),
-    });
+    this.state = prunePowerTrackerHistoryForApp(
+      this.state, deps.getTimeZone(), (message, error) => deps.reportError(message, error),
+    );
     this.persist('prune');
   };
 

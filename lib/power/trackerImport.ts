@@ -1,6 +1,7 @@
 import { accrueCapacityQuarter, type CapacityQuarterTracking } from './capacityQuarterTracking';
 import { IMPORT_GAP_MIN_MS, resolveGapImport, resolveNextImportCounter } from './importCounter';
-import { calculateEnergyAcrossBoundaries } from './trackerEnergy';
+import type { SampleBucketChanges } from './trackerBucketChanges';
+import { accrueEnergy } from './trackerEnergy';
 import { truncateToUtcHour } from '../utils/hourBuckets';
 import type { ImportCounterAnchor, PowerSampleBooking } from './trackerTypes';
 
@@ -28,12 +29,7 @@ export type SampleImportAccrual = {
  * counter gives the gap's total, not how it split across an hour boundary, so
  * a gap that crosses one stays flagged with its estimate booked.
  */
-export function accrueSampleImport(
-  params: PowerSampleBooking,
-  budgetKWh: number | null,
-  buckets: Map<string, number>,
-  budgets: Map<string, number>,
-): SampleImportAccrual {
+export function accrueSampleImport(params: PowerSampleBooking, changes: SampleBucketChanges): SampleImportAccrual {
   const { state, nowMs, timeZone } = params;
   const previousTs = state.lastTimestamp as number;
   const previousPower = state.lastPowerW as number;
@@ -48,25 +44,11 @@ export function accrueSampleImport(
   const heldFromMs = recovered?.coveredUntilMs ?? previousTs;
   const recoveredW = recovered === null ? 0 : (recovered.energyKWh * 1000) / ((heldFromMs - previousTs) / HOUR_MS);
 
-  const scheduledBudget = params.hourBudgetKWhAt;
-  const currentHour = truncateToUtcHour(nowMs);
-  // Closed hours already recorded the target live control knew at the time.
-  // A calendar refresh may revise a historical version; do not rewrite that history.
-  const hourBudgetKWhAt = scheduledBudget === undefined ? undefined : (hourStartMs: number) => (
-    hourStartMs < currentHour
-      ? state.hourlyBudgets?.[new Date(hourStartMs).toISOString()] ?? scheduledBudget(hourStartMs)
-      : scheduledBudget(hourStartMs)
-  );
-  calculateEnergyAcrossBoundaries({
-    startTs: previousTs, endTs: heldFromMs, powerW: recoveredW, buckets, budgets, budgetKWh,
-    hourBudgetKWhAt,
-  });
-  calculateEnergyAcrossBoundaries({
-    startTs: heldFromMs, endTs: nowMs, powerW: heldPowerW, buckets, budgets, budgetKWh,
-    hourBudgetKWhAt,
-  });
+  accrueEnergy(changes.buckets, recoveredW, previousTs, heldFromMs);
+  accrueEnergy(changes.buckets, heldPowerW, heldFromMs, nowMs);
+  recordHourlyBudgets(params, changes);
   let importKWh = 0;
-  for (const kWh of buckets.values()) importKWh += kWh;
+  for (const kWh of changes.buckets.values()) importKWh += kWh;
 
   const recoveredQuarter = accrueCapacityQuarter(
     state.capacityQuarter, state.capacityMonthlyPeak, previousTs, heldFromMs, recoveredW, timeZone,
@@ -83,4 +65,20 @@ export function accrueSampleImport(
     capacityQuarter: quarter,
     capacityMonthlyPeak: monthlyPeak,
   };
+}
+
+/** Records the budget of every hour this sample booked import to. */
+function recordHourlyBudgets(params: PowerSampleBooking, changes: SampleBucketChanges): void {
+  const { state, nowMs, hourBudgetKWh, hourBudgetKWhAt } = params;
+  if (hourBudgetKWh === undefined) return;
+  const currentHour = truncateToUtcHour(nowMs);
+  for (const hourKey of changes.buckets.keys()) {
+    const hourStartMs = Date.parse(hourKey);
+    // Closed hours already recorded the target live control knew at the time.
+    // A calendar refresh may revise a historical version; do not rewrite that history.
+    const recorded = hourBudgetKWhAt !== undefined && hourStartMs < currentHour
+      ? state.hourlyBudgets?.[hourKey]
+      : undefined;
+    changes.hourlyBudgets.set(hourKey, recorded ?? hourBudgetKWhAt?.(hourStartMs) ?? hourBudgetKWh);
+  }
 }

@@ -66,7 +66,7 @@ const ingestForApp = async (
     getDeviceSurfaces: () => [],
     readTaskBudgetExemptions: () => new Map(),
     getPowerTracker: () => saved,
-    updateObjectiveProfiles: ({ state }) => state,
+    updateObjectiveProfiles: (state) => state,
     schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
     saveState: (nextState) => {
       saved = nextState;
