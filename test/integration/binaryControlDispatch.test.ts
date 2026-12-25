@@ -117,6 +117,10 @@ describe('binary command dispatch', () => {
     ['a Z-Wave relay with no acknowledgement', new HomeyHttpStatusError(500, JSON.stringify({
       code: 500, error: 'TRANSMIT_COMPLETE_NO_ACK', error_description: 'TRANSMIT_COMPLETE_NO_ACK',
     }))],
+    ['a Z-Wave command Homey could not send', new HomeyHttpStatusError(500, JSON.stringify({
+      error: 'Could not send command. Too much Z-Wave traffic. (TRANSMIT_COMPLETE_FAIL)',
+      error_description: 'Could not send command. Too much Z-Wave traffic. (TRANSMIT_COMPLETE_FAIL)',
+    }))],
     ['rate limiting', new HomeyHttpStatusError(429, 'Too Many Requests')],
     ['an unavailable gateway', new HomeyHttpStatusError(503, 'Service Unavailable')],
   ])('does not call a failed stop from %s a refusal', async (_label, failure) => {
