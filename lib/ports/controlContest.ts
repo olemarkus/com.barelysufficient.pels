@@ -80,3 +80,19 @@ export type ControlContestOccurrence = {
 export type ControlContestReading = {
   contestedControl(deviceId: string, nowMs: number): ContestedControl | undefined;
 };
+
+/**
+ * One setting's contest right after the round that started it or counted
+ * another round in it: the values `contestedControl` serves for it from then
+ * on, with the device it is on and that device's name as the command named it.
+ */
+export type ControlContestUpdate = ContestedControl & { deviceId: string; deviceName: string };
+
+/**
+ * Told each time the record starts a contest or counts another round in one,
+ * at that decision. It must return at once and never throw: it rides a
+ * command send.
+ */
+export type ControlContestListener = {
+  onContestUpdated(update: ControlContestUpdate): void;
+};

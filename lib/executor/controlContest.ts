@@ -5,9 +5,11 @@ import type {
 import { getLogger } from '../logging/logger';
 import type {
   ControlCommandOwner, ControlCommandSent,
+  ControlContestListener,
   ControlContestOccurrence,
   ControlContestReading,
   ControlContestRecording,
+  ControlContestUpdate,
   ControlReported,
   ControlValue,
   PlannedControls,
@@ -108,7 +110,8 @@ const settingKey = (deviceId: string, setting: ContestedSetting): string => `${d
  * `device_control_contested` in the structured log and the device journal, so
  * the owner's event reports
  * (`lib/diagnostics/eventReportSchedule.ts`) can send a report while the
- * evidence is fresh.
+ * evidence is fresh. Every round that starts a contest or counts in one tells
+ * its listener, with the values {@link contestedControl} serves from then on.
  *
  * PELS keeps setting the device, but does not fight whatever moves it back:
  * after the device reports away from a value, the executor waits
@@ -139,6 +142,8 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
   constructor(
     private readonly journal: DeviceJournal,
     private readonly collectEvidence: (contest: ControlContestOccurrence) => void,
+    /** Hears each contest started or extended, with the values `contestedControl` then serves. */
+    private readonly listener: ControlContestListener,
   ) {}
 
   controlReported(report: ControlReported): void {
@@ -270,6 +275,14 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     return contested;
   }
 
+  private tellListener(update: ControlContestUpdate): void {
+    try {
+      this.listener.onContestUpdated(update);
+    } catch {
+      logger.warn({ event: 'control_contest_listener_failed', deviceId: update.deviceId, setting: update.setting });
+    }
+  }
+
   private roundsWithin(deviceId: string, setting: ContestedSetting, nowMs: number): ContestRound[] {
     return (this.rounds.get(settingKey(deviceId, setting)) ?? [])
       .filter((round) => nowMs - round.atMs < CONTEST_WINDOW_MS);
@@ -285,10 +298,15 @@ export class ControlContestRecord implements ControlContestRecording, ControlCon
     const firstAtMs = (rounds[0] ?? round).atMs;
     const latest = this.contests.get(key);
     const values = { lastAtMs: round.atMs, commanded: round.commanded, observed: round.observed };
+    let contest: Contest | undefined;
     if (latest && round.atMs - latest.lastAtMs < CONTEST_WINDOW_MS) {
-      this.contests.set(key, { ...latest, ...values, count: latest.count + 1 });
+      contest = { ...latest, ...values, count: latest.count + 1 };
     } else if (rounds.length >= CONTEST_THRESHOLD) {
-      this.contests.set(key, { sinceMs: firstAtMs, count: rounds.length, ...values });
+      contest = { sinceMs: firstAtMs, count: rounds.length, ...values };
+    }
+    if (contest) {
+      this.contests.set(key, contest);
+      this.tellListener({ ...contest, setting: sent.setting, deviceId: sent.deviceId, deviceName: sent.deviceName });
     }
     if (rounds.length < CONTEST_THRESHOLD) return;
     const lastAtMs = this.reportedAtMs.get(sent.deviceId);

@@ -16,6 +16,8 @@ const openOnFirstUse = (): (() => UserdataDatabase) => {
  * in-memory database of its own unless the spec shares one.
  */
 export const steppedStoresForTest = (getUserdataDatabase: () => UserdataDatabase = openOnFirstUse()) => {
-  const { commandStore, reportedStore, controlContests } = createSteppedStores(getUserdataDatabase, new ShutdownLatch());
+  const { commandStore, reportedStore, controlContests } = createSteppedStores(
+    getUserdataDatabase, new ShutdownLatch(), { onContestUpdated: () => undefined },
+  );
   return { store: commandStore, reportedStore, contests: controlContests };
 };

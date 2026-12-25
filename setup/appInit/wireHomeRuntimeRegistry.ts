@@ -29,6 +29,8 @@ export const createHomeRuntimeRegistryForApp = (
   controlContests: ControlContestRecording,
   /** The month peaks the polled meters report; each area reads its own meter's. */
   meterMonthlyPeaks: Parameters<typeof createHomeRuntimeRegistry>[6],
+  /** The app's Alerts list, which hears every area's immediate peak demand alert. */
+  shortfallAlertTimeline: Parameters<typeof createHomeRuntimeRegistry>[7],
 ): HomeRuntimeRegistry => {
   const registry = createHomeRuntimeRegistry(
     ctx,
@@ -38,6 +40,7 @@ export const createHomeRuntimeRegistryForApp = (
     createModeOwnershipTransfer(ctx, homeModeCatalog),
     controlContests,
     meterMonthlyPeaks,
+    shortfallAlertTimeline,
   );
   registry.reconcile();
   return registry;

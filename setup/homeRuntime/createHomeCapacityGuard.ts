@@ -28,7 +28,10 @@ import type { PlanService } from '../../lib/plan/planService';
 import CapacityGuard from '../../lib/power/capacityGuard';
 import { configuredPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { normalizeError } from '../../lib/utils/errorUtils';
-import { createCapacityShortfallAlertDispatch } from '../../lib/power/capacityShortfallAlertDispatch';
+import {
+  createCapacityShortfallAlertDispatch,
+  type CapacityShortfallAlertListener,
+} from '../../lib/power/capacityShortfallAlertDispatch';
 import { CapacityShortfallSideEffectGate } from '../../lib/power/capacityShortfallSideEffectGate';
 import { CapacityShortfallPush } from '../../lib/webPush/capacityShortfallPush';
 import { WebPushSender } from '../../lib/webPush/webPushSender';
@@ -83,7 +86,9 @@ export const createHomeCapacityGuard = (
   isDiscarded: () => boolean,
   isAuthorityClosed: () => boolean,
   isPreparedReconcileActive: () => boolean,
-): HomeCapacityGuardRuntime => {
+  /** The app's Alerts list (`lib/alerts/alertsTimeline.ts`), one for every home. */
+  alertsTimeline: CapacityShortfallAlertListener,
+): HomeCapacityGuardRuntime => { // eslint-disable-line max-params -- Direct wiring hooks, not an argument bag.
   const isTemporarilyFenced = (): boolean => isPreparedReconcileActive() || isAuthorityClosed();
   const shortfallSideEffectGate = new CapacityShortfallSideEffectGate(
     ctx.timers,
@@ -115,8 +120,9 @@ export const createHomeCapacityGuard = (
     ),
     getHomeDisplayName: scope.getHomeDisplayName,
     flow: ctx.homey.flow,
-    // The installed web app's notification rides the immediate alert.
-    alertListener: new CapacityShortfallPush(ctx.homey, new WebPushSender(ctx.homey.settings)),
+    // The installed web app's notification and the Alerts list ride the
+    // immediate alert.
+    alertListeners: [new CapacityShortfallPush(ctx.homey, new WebPushSender(ctx.homey.settings)), alertsTimeline],
   });
   const guard = new CapacityGuard({
     homeId: scope.homeId,

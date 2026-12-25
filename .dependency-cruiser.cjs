@@ -400,6 +400,21 @@ module.exports = {
       },
     },
     {
+      name: 'no-alerts-to-peer',
+      comment: 'lib/alerts keeps the Alerts page\'s list (notes/web-app.md). It hears decisions other '
+        + 'owners make through the listener ports they declare (the hard-cap alert lane, the meter-silence '
+        + 'notice, the contest record, the smart-task ended bus) and asks lib/home whether an alert names '
+        + 'its home; it reaches no other domain.',
+      severity: 'error',
+      from: { path: '^lib/alerts/' },
+      to: {
+        path: '^lib/',
+        pathNot: '^lib/((alerts|ports|utils|logging)/|home/(homeRegistryStore|homeConfig)\\.ts$'
+          + '|power/(capacityShortfallAlertDispatch|meterSilenceNotice|meterSilence)\\.ts$'
+          + '|objectives/deferredObjectives/endedEventBus\\.ts$)',
+      },
+    },
+    {
       name: 'no-appliance-to-peer',
       comment: 'lib/appliance owns appliance program sessions (notes/appliance-programs.md). It reads '
         + 'the device layer, the plan and prices through ports wired in setup, so it imports only '

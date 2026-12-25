@@ -1,5 +1,5 @@
 import type { WebPushAlertType } from '../../packages/shared-domain/src/settings/webPushSubscriptions';
-import { createHomesStore } from '../home/homeRegistryStore';
+import { alertNamesHome } from '../home/homeRegistryStore';
 import { getLogger } from '../logging/logger';
 import type { HomeyIdentityRuntime } from '../ports/homeyRuntime';
 import type {
@@ -7,7 +7,7 @@ import type {
   CapacityShortfallAlertListener,
 } from '../power/capacityShortfallAlertDispatch';
 import { normalizeError } from '../utils/errorUtils';
-import { MAIN_HOME_ID, type HomeId } from '../utils/settingsKeys';
+import type { HomeId } from '../utils/settingsKeys';
 import type { WebPushMessage, WebPushSender } from './webPushSender';
 
 const logger = getLogger('webPush/capacity-shortfall');
@@ -74,17 +74,8 @@ export class CapacityShortfallPush implements CapacityShortfallAlertListener {
   private async send(alert: CapacityShortfallAlert): Promise<void> {
     if (Object.keys(this.sender.subscriptionsFor(ALERT)).length === 0) return;
     const homeyId = await this.homey.cloud.getHomeyId();
-    const message = capacityShortfallMessage(alert, homeyId, this.hasSeveralHomes(alert.homeId));
+    const message = capacityShortfallMessage(alert, homeyId, alertNamesHome(this.homey.settings, alert.homeId));
     await this.sender.send(message, { alert: ALERT, ttlSeconds: TTL_SECONDS, topic: topicFor(alert.homeId) });
     logger.info({ event: 'web_push_capacity_shortfall_sent', homeId: alert.homeId, incidentId: alert.incidentId });
-  }
-
-  // An alert from a meter area means there are several. For Main, a homes
-  // record that cannot be read names the home too: naming it is never wrong.
-  private hasSeveralHomes(homeId: HomeId): boolean {
-    if (homeId !== MAIN_HOME_ID) return true;
-    const homes = createHomesStore(this.homey.settings).read();
-    if (homes.state === 'unwritten') return false;
-    return homes.state === 'suspect' || homes.value.subHomes.length > 0;
   }
 }

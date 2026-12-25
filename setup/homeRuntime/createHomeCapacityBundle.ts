@@ -81,6 +81,7 @@ import type { SubHomeRuntime } from '../../lib/home/subHomeRuntime';
 import { createHomeCapacityGuard } from './createHomeCapacityGuard';
 import type { PlanRebuildTrigger } from '../../lib/plan/planRebuildTrigger';
 import type { MeterMonthlyPeaks } from '../../lib/power/meterMonthlyPeak';
+import type { CapacityShortfallAlertListener } from '../../lib/power/capacityShortfallAlertDispatch';
 
 /**
  * Every seam that must be answered by the home that OWNS a device rather than by
@@ -287,6 +288,7 @@ function createBundleSamplePipeline(
   return { pipeline, scheduler, throttle };
 }
 
+// eslint-disable-next-line max-params -- App-wide collaborators every home shares, not an argument bag.
 function createBundlePlanningRuntime(
   ctx: AppContext,
   runtime: SubHomeRuntime,
@@ -295,6 +297,7 @@ function createBundlePlanningRuntime(
   modeCatalog: HomeModeCatalog,
   controlContests: ControlContestRecording,
   meterMonthlyPeaks: MeterMonthlyPeaks,
+  shortfallAlertTimeline: CapacityShortfallAlertListener,
 ) {
   const scope = buildSubHomeScope(
     ctx, runtime, tracker.getState, () => planService, () => planEngine, modeCatalog, meterMonthlyPeaks,
@@ -321,6 +324,7 @@ function createBundlePlanningRuntime(
     runtime.isDiscarded,
     runtime.isAuthorityClosed,
     () => pipeline.preparedReconcileFence.isActive(),
+    shortfallAlertTimeline,
   );
   const { planEngine, planService } = createHomePlanRuntime(
     ctx,
@@ -366,6 +370,7 @@ function createAreaTrackerDeps(ctx: AppContext, runtime: SubHomeRuntime): HomeTr
   };
 }
 
+// eslint-disable-next-line max-params -- App-wide collaborators every home shares, not an argument bag.
 export function createHomeCapacityBundle(
   ctx: AppContext & HomeModePriorityDevices,
   mainModeCatalog: HomeModeCatalog,
@@ -379,6 +384,8 @@ export function createHomeCapacityBundle(
   controlContests: ControlContestRecording,
   /** The month peaks the polled meters report; this area reads its meter's. */
   meterMonthlyPeaks: MeterMonthlyPeaks,
+  /** The app's Alerts list, which hears this area's immediate peak demand alert. */
+  shortfallAlertTimeline: CapacityShortfallAlertListener,
 ): HomeCapacityBundle {
   const { homeId } = runtime;
   const logger = () => ctx.getStructuredLogger('homes');
@@ -418,7 +425,9 @@ export function createHomeCapacityBundle(
     planRebuildScheduler,
     planRebuildThrottle,
     meterSilenceMonitor,
-  } = createBundlePlanningRuntime(ctx, runtime, timerKey, tracker, modeCatalog, controlContests, meterMonthlyPeaks);
+  } = createBundlePlanningRuntime(
+    ctx, runtime, timerKey, tracker, modeCatalog, controlContests, meterMonthlyPeaks, shortfallAlertTimeline,
+  );
   const beginPreparedReconcile = (sampleRevision: number): (() => void) => {
     holdDeferredShortfallSideEffect();
     return pipeline.preparedReconcileFence.begin(sampleRevision);

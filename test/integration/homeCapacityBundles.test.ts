@@ -133,6 +133,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     createModeOwnershipTransfer(ctx, getHomeModeCatalogForTest(ctx)),
     controlContestsForTest().contests,
     new MeterMonthlyPeaks(),
+    { onShortfallAlert: () => undefined },
   );
   return {
     ctx,

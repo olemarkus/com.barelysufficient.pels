@@ -9,6 +9,7 @@ import {
 import { ControlContestRecord } from '../../lib/executor/controlContest';
 import { ControlContestEvidence } from '../../lib/diagnostics/controlContestEvidence';
 import { createDeferredDeviceJournal } from '../../lib/diagnostics/deviceEventStore';
+import type { ControlContestListener } from '../../lib/ports/controlContest';
 import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { ShutdownLatch } from '../../lib/utils/shutdownLatch';
 import { createHomeyWebApiGet } from '../homeyWebApi';
@@ -37,12 +38,14 @@ export type SteppedStores = {
 export const createSteppedStores = (
   getUserdataDatabase: () => UserdataDatabase,
   shutdown: ShutdownLatch,
+  /** Hears each contest started or extended: the app's Alerts list. */
+  contestListener: ControlContestListener,
 ): SteppedStores => {
   const reportedStore = createSteppedReportedStepStore();
   // Built with the app, before the userdata database opens.
   const journal = createDeferredDeviceJournal(getUserdataDatabase);
   const evidence = new ControlContestEvidence(createHomeyWebApiGet(), journal, shutdown);
-  const controlContests = new ControlContestRecord(journal, evidence.collect);
+  const controlContests = new ControlContestRecord(journal, evidence.collect, contestListener);
   return {
     commandStore: createSteppedCommandStore(reportedStore, controlContests),
     reportedStore,

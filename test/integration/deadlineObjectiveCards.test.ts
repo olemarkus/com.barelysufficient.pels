@@ -1380,6 +1380,8 @@ describe('deadline objective flow cards', () => {
     const trigger = mock.triggers.get('deadline_ended')!;
 
     const missedEvent: DeferredObjectiveEndedEvent = {
+      historyId: 'history-1381',
+      endedAtMs: 0,
       deviceId: 'heater-1',
       deviceName: 'Boiler',
       outcome: 'missed',
@@ -1427,6 +1429,8 @@ describe('deadline objective flow cards', () => {
     // Missed outcome with no `finalProgressC` sample — the SDK forces a
     // numeric 0 fallback, so `shortfall_known` must signal "unknown".
     endedBus.publish({
+      historyId: 'history-1428',
+      endedAtMs: 0,
       deviceId: 'heater-1',
       deviceName: 'Boiler',
       outcome: 'missed',
@@ -1444,6 +1448,8 @@ describe('deadline objective flow cards', () => {
     // Abandoned outcome on an EV charger with both target and final-progress
     // samples present — delta is observable, so `shortfall_known` is true.
     endedBus.publish({
+      historyId: 'history-1445',
+      endedAtMs: 0,
       deviceId: 'heater-1',
       deviceName: 'Boiler',
       outcome: 'abandoned',

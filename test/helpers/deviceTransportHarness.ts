@@ -206,7 +206,7 @@ export function createTestDeviceTransport(
   const flowWrites = acceptedFlowWrites
     ?? createChargingFlowWritesStore(openUserdataDatabase(IN_MEMORY_DATABASE));
   const journal = deviceJournal ?? createDeviceEventStore(openUserdataDatabase(IN_MEMORY_DATABASE));
-  const contests = controlContests ?? new ControlContestRecord(journal, () => undefined);
+  const contests = controlContests ?? new ControlContestRecord(journal, () => undefined, { onContestUpdated: () => undefined });
   const thermostats = virtualThermostatStore
     ?? createVirtualThermostatStore(openUserdataDatabase(IN_MEMORY_DATABASE));
   const owners = testTransportOwners(inputs);

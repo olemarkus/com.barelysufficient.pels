@@ -68,7 +68,7 @@ test('requires a readable settings state and successful write before handoff', (
 });
 
 test('ending an association releases the current hold and discards a late send on the old association', () => {
-  const contests = new ControlContestRecord({ record: vi.fn() }, () => undefined);
+  const contests = new ControlContestRecord({ record: vi.fn() }, () => undefined, { onContestUpdated: vi.fn() });
   const state = new ChargerCurrentHandoffState(new MockSettings(), contests);
   const car: HomeyDeviceLike = { ...HOMEY_DEVICE_FIELDS, id: reservation.carId, name: 'Car',
     class: 'car', capabilities: [], capabilitiesObj: {} };

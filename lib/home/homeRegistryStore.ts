@@ -15,6 +15,7 @@ import {
   DEVICE_HOME_ASSIGNMENTS,
   HOMES_CONFIG,
   HOMES_CONFIG_INITIALIZED,
+  MAIN_HOME_ID,
 } from '../utils/settingsKeys';
 import { isAbsentSetting, readSettingsKeyList } from '../utils/settingsKeyList';
 
@@ -194,4 +195,17 @@ export const readAssignedAreaMeters = (settings: SettingsPort): ReadonlySet<stri
   return new Set(read.state === 'present'
     ? read.value.subHomes.flatMap(({ meterDeviceId }) => meterDeviceId === null ? [] : [meterDeviceId])
     : []);
+};
+
+/**
+ * Whether an alert from `homeId` names its home, as the web push and the
+ * Alerts page both word it: always for a meter area, and for Main when the
+ * Homey has meter areas. A homes record that cannot be read names it too:
+ * naming the home is never wrong.
+ */
+export const alertNamesHome = (settings: SettingsPort, homeId: string): boolean => {
+  if (homeId !== MAIN_HOME_ID) return true;
+  const homes = createHomesStore(settings).read();
+  if (homes.state === 'unwritten') return false;
+  return homes.state === 'suspect' || homes.value.subHomes.length > 0;
 };

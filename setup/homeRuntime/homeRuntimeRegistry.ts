@@ -20,6 +20,7 @@ import {
 import type { ModeOwnershipTransfer } from '../../lib/home/modeOwnershipTransfer';
 import { SubHomeRuntime } from '../../lib/home/subHomeRuntime';
 import type { MeterMonthlyPeaks } from '../../lib/power/meterMonthlyPeak';
+import type { CapacityShortfallAlertListener } from '../../lib/power/capacityShortfallAlertDispatch';
 import { PowerSourceEpochFence } from '../../lib/power/powerSourceEpochFence';
 import { requireTrackerForMeter } from '../../lib/power/trackerMeterIdentity';
 import type { PowerTrackerMeterIdentity } from '../../lib/power/trackerTypes';
@@ -31,6 +32,7 @@ import { createHomeCapacityBundle, type OwningHomeHooks } from './createHomeCapa
 export type HomeRuntimeRegistry = SubHomeRegistry<OwningHomeHooks>;
 
 /** Construct the registry over the app's ports; the caller runs its first reconcile. */
+// eslint-disable-next-line max-params -- App-wide collaborators every home shares, not an argument bag.
 export function createHomeRuntimeRegistry(
   ctx: AppContext & HomeModePriorityDevices,
   mainModeCatalog: HomeModeCatalog,
@@ -42,6 +44,8 @@ export function createHomeRuntimeRegistry(
   controlContests: ControlContestRecording,
   /** The month peaks the polled meters report; each area reads its own meter's. */
   meterMonthlyPeaks: MeterMonthlyPeaks,
+  /** The app's Alerts list, which hears every area's immediate peak demand alert. */
+  shortfallAlertTimeline: CapacityShortfallAlertListener,
 ): HomeRuntimeRegistry {
   const sourceEpoch = new PowerSourceEpochFence(() => readConfiguredPowerSource(ctx.homey.settings));
   const bundleFactory: SubHomeBundleFactory<OwningHomeHooks> = {
@@ -61,6 +65,7 @@ export function createHomeRuntimeRegistry(
         meterIdentity,
         controlContests,
         meterMonthlyPeaks,
+        shortfallAlertTimeline,
       );
     },
   };
