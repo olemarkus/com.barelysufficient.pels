@@ -4,6 +4,7 @@ import { isBinaryPlanDevice } from '../planBinaryDevice';
 import { isSteppedLoadDevice } from '../planSteppedLoad';
 import { getSteppedLoadStep } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import type { DevicePlanDevice } from '../planTypes';
+import { isWaitingAfterRefusal } from '../admission/binaryCommandReachability';
 
 /**
  * A swap is ONE thing: a reservation a higher-priority device holds over the
@@ -240,8 +241,10 @@ export class SwapLedger {
   }
 
   /**
-   * Drop the reservation if its target has arrived, or if the target is gone
-   * from the plan entirely. Returns whether the reservation is now settled.
+   * Drop the reservation if its target has arrived, if the target is gone
+   * from the plan entirely, or if a donor refused the stop the swap asked of
+   * it ({@link hasRefusedDonorStop}). Returns whether the reservation is now
+   * settled.
    *
    * Queried mid-pass as well as at reconcile, because a target can be admitted
    * during the cycle and its donors must be released against the same rule —
@@ -270,6 +273,13 @@ export class SwapLedger {
       this.emitSettled(reservation, 'promise_kept', structuredLog);
       return true;
     }
+    if (hasRefusedDonorStop(reservation, deviceMap)) {
+      // The target goes back to ordinary restore admission, and the donors
+      // already off go back to theirs.
+      this.reservations.delete(targetId);
+      this.emitSettled(reservation, 'donor_refused', structuredLog);
+      return true;
+    }
     return false;
   }
 
@@ -281,7 +291,7 @@ export class SwapLedger {
    */
   private emitSettled(
     reservation: SwapReservation,
-    outcome: 'promise_kept' | 'target_absent',
+    outcome: 'promise_kept' | 'target_absent' | 'donor_refused',
     structuredLog: PinoLogger | undefined,
   ): void {
     structuredLog?.info({
@@ -417,6 +427,24 @@ function waiting(reservation: SwapReservation, wait: SwapWait): SwapReservation 
     wait,
     planMeasurementTs: reservation.planMeasurementTs,
   };
+}
+
+/**
+ * A donor the swap switched off refused that stop and still runs. It is sent no
+ * stop until its back-off ends (`isWaitingAfterRefusal`), 15 minutes at the
+ * least, so the relief the swap counted on cannot arrive and the swap is over.
+ * A donor kept at a lower step or setpoint was asked for no stop.
+ */
+function hasRefusedDonorStop(
+  reservation: SwapReservation,
+  deviceMap: ReadonlyMap<string, DevicePlanDevice>,
+): boolean {
+  for (const [donorId, release] of reservation.donors) {
+    const donor = deviceMap.get(donorId);
+    if (release.kind === 'off' && donor !== undefined && isBinaryPlanDevice(donor)
+      && donor.currentOn && isWaitingAfterRefusal(donor)) return true;
+  }
+  return false;
 }
 
 /**

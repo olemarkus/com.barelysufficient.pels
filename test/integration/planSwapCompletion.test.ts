@@ -12,6 +12,7 @@ import { partialDouble } from '../helpers/partialDouble';
 import type { Logger as PinoLogger } from '../../lib/logging/logger';
 import { reasonText } from '../utils/deviceReasonTestUtils';
 import { asUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
+import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 
 /**
  * A swap reservation's lifetime, across cycles.
@@ -172,5 +173,41 @@ describe('swap reservation lifetime', () => {
     expect(staleCleared).toHaveLength(0);
     expect(hasReservation(state, 'dev-off')).toBe(true);
     expect(swappedOutFor(state, 'dev-on')).toBe('dev-off');
+  });
+});
+
+describe('a swap whose donor refuses its stop', () => {
+  it('ends, so its target waits for power instead of the swap', () => {
+    const state = createPlanEngineState();
+    state.shedDecisions.lastPlannedShedIds = new Set(['dev-off']);
+    // The donor was commandable when the swap was approved.
+    applyRestorePlanForSpec({
+      planDevices: [beneficiary(), donorOn()],
+      ...buildContext({ headroomRaw: 0, headroom: 0 }),
+      state,
+      sheddingActive: false,
+      deps: buildDeps(1_000),
+    });
+    expect(hasReservation(state, 'dev-off')).toBe(true);
+
+    // It refused the stop and keeps drawing 2 kW; it gets no stop for 15 minutes.
+    // The swap's plan left both devices shed.
+    state.shedDecisions.lastPlannedShedIds = new Set(['dev-off', 'dev-on']);
+    state.shedDecisions.lastPlannedDeviceIds = new Set(['dev-off', 'dev-on']);
+    const refusedDonor = { ...donorOn(), commandableNow: false, commandabilityReason: 'binary_command_refused' as const };
+    const next = applyRestorePlanForSpec({
+      planDevices: [beneficiary(), refusedDonor],
+      ...buildContext({ headroomRaw: 0, headroom: 0 }),
+      state,
+      sheddingActive: false,
+      deps: buildDeps(2_000),
+    });
+
+    expect(hasReservation(state, 'dev-off')).toBe(false);
+    expect(staleCleared).toHaveLength(0);
+    expect(next.planDevices.find((d) => d.id === 'dev-off')).toMatchObject({
+      plannedState: 'shed', reason: { code: PLAN_REASON_CODES.insufficientHeadroom },
+    });
+    expect(next.planDevices.find((d) => d.id === 'dev-on')).toMatchObject({ plannedState: 'keep' });
   });
 });
