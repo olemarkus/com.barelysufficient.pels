@@ -17,6 +17,9 @@ import { withDeviceConfiguration } from '../utils/planTestUtils';
 import { targetSnapshotFixtures, transportSnapshotFixtures } from '../utils/deviceSnapshotFixture';
 import { resolveMainMeterRead } from '../../lib/home/homeMeters';
 import { testLogger } from '../utils/testLogger';
+import { ExecutionState } from '../../lib/executor/executionState';
+import { controlContestsForTest } from '../helpers/controlContests';
+import { recordTargetCommandAttempt } from '../../lib/executor/targetCommandRetry';
 
 const mockPowerSource = () => normalizePowerSource(mockHomeyInstance.settings.get('power_source'));
 
@@ -78,12 +81,12 @@ describe('appSnapshotHelpers', () => {
   it('refreshes each minute while the plan holds a target command unconfirmed for a minute, until stopped', async () => {
     const refreshSnapshot = vi.fn().mockResolvedValue(undefined);
     let stuck = false;
-    const hasPendingTargetCommandsOlderThan = vi.fn((_thresholdMs: number) => stuck);
+    const hasPendingTargetCommandSentBetween = vi.fn((_minAgeMs: number, _maxAgeMs: number) => stuck);
     const helper = new AppSnapshotHelpers({
       getPowerSource: mockPowerSource,
       timers: new TimerRegistry(),
       getDeviceManager: () => partialDouble<DeviceTransport>({ refreshSnapshot }),
-      getPlanEngine: () => partialDouble<PlanEngine>({ hasPendingTargetCommandsOlderThan }),
+      getPlanEngine: () => partialDouble<PlanEngine>({ hasPendingTargetCommandSentBetween }),
       getPlanService: () => partialDouble<PlanService>({
         syncLivePlanState: vi.fn(async () => false),
         syncHeadroomCardState: vi.fn(),
@@ -106,10 +109,11 @@ describe('appSnapshotHelpers', () => {
     });
     helper.startPeriodicSnapshotRefresh();
 
-    // Nothing stuck: the poll asks about commands older than a minute and reads nothing.
+    // Nothing stuck: the poll asks about commands last sent between one and
+    // five minutes ago (one device-poll interval) and reads nothing.
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(hasPendingTargetCommandsOlderThan).toHaveBeenCalledTimes(1);
-    expect(hasPendingTargetCommandsOlderThan).toHaveBeenCalledWith(60_000);
+    expect(hasPendingTargetCommandSentBetween).toHaveBeenCalledTimes(1);
+    expect(hasPendingTargetCommandSentBetween).toHaveBeenCalledWith(60_000, 300_000);
     expect(refreshSnapshot).not.toHaveBeenCalled();
 
     stuck = true;
@@ -119,8 +123,75 @@ describe('appSnapshotHelpers', () => {
 
     helper.stop();
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(hasPendingTargetCommandsOlderThan).toHaveBeenCalledTimes(2);
+    expect(hasPendingTargetCommandSentBetween).toHaveBeenCalledTimes(2);
     expect(refreshSnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops the minute poll for a setpoint that never confirms once the device poll covers it, until a retry', async () => {
+    vi.setSystemTime(new Date(0));
+    const refreshSnapshot = vi.fn().mockResolvedValue(undefined);
+    const execution = new ExecutionState(controlContestsForTest().contests);
+    const helper = new AppSnapshotHelpers({
+      getPowerSource: mockPowerSource,
+      timers: new TimerRegistry(),
+      getDeviceManager: () => partialDouble<DeviceTransport>({ refreshSnapshot }),
+      getPlanEngine: () => partialDouble<PlanEngine>({
+        hasPendingTargetCommandSentBetween: (minAgeMs, maxAgeMs) => (
+          execution.hasPendingTargetCommandSentBetween(minAgeMs, maxAgeMs)
+        ),
+      }),
+      getPlanService: () => partialDouble<PlanService>({
+        syncLivePlanState: vi.fn(async () => false),
+        syncHeadroomCardState: vi.fn(),
+        getLatestPlanSnapshot: vi.fn(),
+      }),
+      getRuntimeControlSnapshot: () => [],
+      getDeviceSurfaces: () => [],
+      resolveManagedState: () => false,
+      isCapacityControlEnabled: () => false,
+      getStructuredLogger: () => testLogger,
+      getNow: () => new Date(Date.now()),
+      logPeriodicStatus: vi.fn(),
+      persistFilledModeTargets: vi.fn(),
+      getFlowReportedDeviceIds: vi.fn(() => []),
+      emitFlowBackedRefreshRequests: vi.fn().mockResolvedValue(undefined),
+      emitSettingsUiDevicesUpdated: vi.fn(),
+      recordPowerSample: vi.fn().mockResolvedValue(undefined),
+      resolveMainMeterSelection: mainMeterSelection,
+      readMainMeter: resolveMainMeterRead,
+    });
+    // The device accepts 10 °C and never reports it back, so the command stays pending.
+    recordTargetCommandAttempt(execution, 'thermostat', 10, Date.now(), 'waiting_confirmation', 17.5);
+    helper.startPeriodicSnapshotRefresh();
+
+    // Minutes 1 to 4: the send is one to four minutes old, so each minute reads.
+    for (let minute = 1; minute <= 4; minute += 1) {
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(refreshSnapshot).toHaveBeenCalledTimes(minute);
+    }
+
+    // Minute 5: the send is one device-poll interval old. Only the device poll reads.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(refreshSnapshot).toHaveBeenCalledTimes(5);
+
+    // Minutes 6 to 9: the command is still pending, and nothing reads.
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(execution.pendingTargetCommands.thermostat?.status).toBe('waiting_confirmation');
+    expect(refreshSnapshot).toHaveBeenCalledTimes(5);
+
+    // A retry at 9.5 minutes is a new send. Minute 10 is the device poll; the
+    // retry is half a minute old, too recent for the minute poll.
+    await vi.advanceTimersByTimeAsync(30_000);
+    recordTargetCommandAttempt(execution, 'thermostat', 10, Date.now(), 'waiting_confirmation', 17.5);
+    expect(execution.pendingTargetCommands.thermostat?.retryCount).toBe(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(refreshSnapshot).toHaveBeenCalledTimes(6);
+
+    // Minute 11: the retry is a minute and a half old, so the minute poll reads again.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(refreshSnapshot).toHaveBeenCalledTimes(7);
+
+    helper.stop();
   });
 
   it('settles overlapping target-power probes at each independent deadline', async () => {

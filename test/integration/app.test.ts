@@ -2239,7 +2239,7 @@ describe('MyApp initialization', () => {
     });
   });
 
-  it('polls device state when a target confirmation has been pending for more than one minute', async () => {
+  it('polls device state when a target command still unconfirmed was last sent more than one minute ago', async () => {
     const heater = new MockDevice('dev-1', 'Heater', ['target_temperature', 'onoff']);
     await heater.setCapabilityValue('measure_temperature', 21);
     await heater.setCapabilityValue('measure_power', 360);
@@ -2259,7 +2259,7 @@ describe('MyApp initialization', () => {
     getTestExecutionFacts(app.planEngine.state).pendingTargetCommands['dev-1'] = {
       desired: 16,
       startedMs: nowMs - 60_000 - 1,
-      lastAttemptMs: nowMs - 5_000,
+      lastAttemptMs: nowMs - 60_000 - 1,
       retryCount: 0,
       nextRetryAtMs: nowMs + 30_000,
       status: 'waiting_confirmation',
