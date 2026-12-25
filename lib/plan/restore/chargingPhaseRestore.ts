@@ -56,8 +56,9 @@ export function tryPlanChargingPhaseRestore(
   const admitted = resolveReserveAdmission(
     device, phases.aggregateRoom(device.id, device.budgetExempt), neededKw, cycle.headroomReserves,
   );
+  // A boost steps past lower-priority limited devices only, as for an ordinary step-up.
   const fairnessBlocked = neededKw > 0
-    && !device.boostActive && countFairnessLimitedDevices(cycle.deviceMap, device, cycle.state.shedDecisions) > 0;
+    && countFairnessLimitedDevices(cycle.deviceMap, device, cycle.state.shedDecisions) > 0;
   const batchBlocked = loop.restoredOneThisCycle && (cycle.batchState.mode !== 'batched'
     || !canAdmitWithinBatch(cycle.batchState, neededKw));
   if (!isReserveAdmitted(admitted) || fairnessBlocked || batchBlocked) {
