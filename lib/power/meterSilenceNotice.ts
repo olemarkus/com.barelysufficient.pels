@@ -53,14 +53,22 @@ const RESUMED_TEXT: Record<MeterSilencePass['directive'], string> = {
  * the timeline carries this one alert so an owner who is not looking at PELS
  * learns why their devices went off).
  *
- * Driven by the silence policy's block, so it speaks exactly when the
- * fail-closed pass has run: once per silence, never in Simulation mode (the
- * block never engages there), and never for a gap that ends before the pass.
+ * Driven by the silence policy's completed pass (`MeterSilenceMonitor.lastPass`),
+ * so it speaks exactly when the fail-closed pass has run: once per pass, never
+ * in Simulation mode (the pass never latches there), and never for a gap that
+ * ends before the pass. A pass whose readings return before the next check is
+ * still announced, and its return follows on the check after. A hold whose
+ * silence is owed the shed (a limit turned on before it was announced) is not
+ * announced: the shed's own notice follows.
  * The memory of what was sent lives in this process: an outage that spans a
  * restart is announced again once the restarted app's own pass runs.
  */
 export class MeterSilenceNotice {
+  /** The latest pass the owner was told about. */
   private announced: MeterSilencePass | null = null;
+
+  /** Whether the owner still has to be told that readings for `announced` are back. */
+  private resumeOwed = false;
 
   private inFlight = false;
 
@@ -68,18 +76,19 @@ export class MeterSilenceNotice {
 
   async check(): Promise<void> {
     if (this.inFlight) return;
-    const pass = this.deps.meterSilence.blockedSilence();
-    if (pass !== null) {
-      if (isSamePass(this.announced, pass)) return;
+    const { meterSilence } = this.deps;
+    const pass = meterSilence.lastPass();
+    if (pass === null) return;
+    const underWay = meterSilence.isUnderWay(pass);
+    if (!isSamePass(this.announced, pass)) {
+      if (underWay && meterSilence.shedPassOwedFor() !== null) return;
       await this.send(describeStopped(pass, this.deps.nowMs() - pass.silentSinceMs), pass);
       return;
     }
-    const announced = this.announced;
-    if (announced === null) return;
-    // Still silent with its pass owed again (a limit turned on during a hold):
-    // the shed's own notice follows, and readings have not returned.
-    if (this.deps.meterSilence.shedPassOwedFor() !== null) return;
-    await this.send(RESUMED_TEXT[announced.directive], null);
+    // Still silent (a hold whose shed is now owed included), or a new silence
+    // already owes its pass: readings have not returned.
+    if (!this.resumeOwed || underWay || meterSilence.shedPassOwedFor() !== null) return;
+    await this.send(RESUMED_TEXT[pass.directive], null);
   }
 
   private async send(lead: string, silence: MeterSilencePass | null): Promise<void> {
@@ -88,7 +97,8 @@ export class MeterSilenceNotice {
     this.inFlight = true;
     try {
       await this.deps.notifications.createNotification({ excerpt });
-      this.announced = silence;
+      if (silence !== null) this.announced = silence;
+      this.resumeOwed = silence !== null;
       this.deps.logger().info({
         event: silence === null ? 'meter_silence_resumed_notice_sent' : 'meter_silence_notice_sent',
         ...(silence ?? {}),
