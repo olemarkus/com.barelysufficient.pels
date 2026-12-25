@@ -451,14 +451,14 @@ export class PlanBuilder {
     this.stages.observeDiagnostics(
       heldContext, power, decidedDevices, restoreResult,
       isDailyBudgetBelowPlanningCeiling(input.dailyBudgetSnapshot, settings),
-      decoration.decisionsByDeviceId,
-      reasoned.budgetHeldDeviceIds,
+      decoration.decisionsByDeviceId, reasoned.budgetHeldDeviceIds,
     );
     return {
       plan: installations.withSwitches({
         meta, devices: decidedDevices, authorityValidUntilMs: decoration.authorityValidUntilMs,
         ...(decoration.evTaskBooking === 'booked' ? { activeEvTask: true as const } : {}),
         ...(restoreResult.lastResortPriorityHold !== null ? { ordinaryStartsHeld: true as const } : {}),
+        ...(sheddingPlan.lastResortExhausted ? { lastResortExhausted: true as const } : {}),
         inverterDecisions: this.decideInverters(
           power, sheddingPlan, decidedDevices, restoreResult, storageRelief, nowTs,
         ),

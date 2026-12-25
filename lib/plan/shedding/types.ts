@@ -12,6 +12,8 @@ import type { PhaseName } from '../../../packages/planner-types/src/phaseFootpri
 
 export type SheddingPlan = {
   lastResortCutIds?: ReadonlySet<string>;
+  /** The last-resort lane could escalate and found no relay left to cut (`LastResortVerdict`). */
+  lastResortExhausted?: true;
   lastResortOwnedOffAtMs?: ReadonlyMap<string, number>;
   relayShedDecisions?: ReadonlyMap<string, import('../../planContract/executionPlan').RelayShedDecision>;
   shedSet: Set<string>;

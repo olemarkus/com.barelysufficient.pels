@@ -18,6 +18,7 @@ import type { createPendingDeviceDetailOpen, DeviceDetailFocus, OpenDeviceDetail
 import { buildDeadlineHref, followDeadlineHref, isDeadlinePlanRoute } from '../deadlineUrls.ts';
 import { dispatchOpenSmartTaskCreate } from '../smartTaskCreate.ts';
 import { findLatestDevice, state } from '../state.ts';
+import { findAppliance } from '../appliances.tsx';
 import { showPendingSteppedLoadReminder } from './steppedLoadFlowSetup.ts';
 
 
@@ -159,7 +160,7 @@ const initDeviceDetailOpenHandler = (ctx: DeviceDetailOverlayHandlerContext) => 
   document.addEventListener('open-device-detail', (event) => {
     const { deviceId, focus } = (event as CustomEvent<OpenDeviceDetailDetail>).detail;
 
-    if (findLatestDevice(deviceId)) {
+    if (findLatestDevice(deviceId) || findAppliance(deviceId)) {
       ctx.openDeviceDetailAt(deviceId, focus);
     } else {
       ctx.pendingDeviceDetailOpen.set({ deviceId, focus });
@@ -195,7 +196,7 @@ const initDeviceDetailRefreshHandlers = (ctx: DeviceDetailOverlayHandlerContext)
     // drop the request before the device ever loads. Leave it queued for a later
     // `devices-updated` instead.
     const pending = ctx.pendingDeviceDetailOpen.peek();
-    if (pending && findLatestDevice(pending.deviceId)) {
+    if (pending && (findLatestDevice(pending.deviceId) || findAppliance(pending.deviceId))) {
       ctx.pendingDeviceDetailOpen.take();
       ctx.openDeviceDetailAt(pending.deviceId, pending.focus);
       return;

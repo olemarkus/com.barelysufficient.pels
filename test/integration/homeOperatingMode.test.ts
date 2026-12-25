@@ -472,6 +472,7 @@ describe('per-home operating mode (settings → bundle seam)', () => {
       () => {},
       () => {},
       () => {},
+      () => {},
     );
     try {
       mockHomeyInstance.settings.set(`${OPERATING_MODE_SETTING}:h_a`, 'Cooler');
@@ -518,6 +519,7 @@ describe('per-home operating mode (settings → bundle seam)', () => {
       rig.ctx,
       () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
       () => rig.registry,
+      () => {},
       () => {},
       () => {},
       () => {},
@@ -569,6 +571,7 @@ describe('per-home operating mode (settings → bundle seam)', () => {
       rig.ctx,
       () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
       () => rig.registry,
+      () => {},
       () => {},
       () => {},
       () => {},
@@ -636,6 +639,7 @@ describe('per-home operating mode (settings → bundle seam)', () => {
       rig.ctx,
       () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
       () => rig.registry,
+      () => {},
       () => {},
       () => {},
       () => {},

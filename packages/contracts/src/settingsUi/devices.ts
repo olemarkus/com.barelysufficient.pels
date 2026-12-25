@@ -226,6 +226,13 @@ export type SettingsUiDevicesPayload = {
   // Optional for the same reason as its neighbours: an `unavailable` scoped read
   // omits it rather than fabricating `false`.
   surplusPoolReachable?: boolean;
+  /**
+   * The appliances PELS can start once at a cheap time, each with its status,
+   * from the appliance owner. Whole-home reads only; absent on a scoped read
+   * and until the appliance owner runs, so an empty list always means none
+   * was found.
+   */
+  appliances?: import('./appliances.js').SettingsUiAppliance[];
   // Present only on a `?homeId=` read; absent keeps the whole-home payload
   // byte-identical. `unavailable` means the empty `devices: []` is the empty
   // shape, NOT "this home manages nothing" (the two solar flags are then

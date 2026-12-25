@@ -943,6 +943,12 @@ export type DevicePlan = {
   devices: DevicePlanDevice[];
   /** A last-resort relay has the next turn, including against binary keep intents. */
   ordinaryStartsHeld?: true;
+  /**
+   * The last-resort lane could escalate this build and no configured relay
+   * was left to cut (`LastResortVerdict` `exhausted`): the condition an
+   * appliance's last-resort pause answers to (`applianceGridRead.ts`).
+   */
+  lastResortExhausted?: true;
   /** An admitted Smart Task is asking an EV to run this cycle. */
   activeEvTask?: true;
   /** Production caps and hand-backs, separate from consumption-device decisions. */

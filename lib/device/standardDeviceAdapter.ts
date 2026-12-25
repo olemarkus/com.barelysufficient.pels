@@ -35,6 +35,7 @@ export const standardDeviceAdapter: DeviceAdapter = {
   inverterZeroExportBinding: () => ({ kind: 'none' }),
   vehicleCurrentHandoff: () => undefined,
   carWakeAction: () => ({ kind: 'none' }),
+  applianceBinding: () => ({ kind: 'none' }),
   meterMonthlyPeak: () => ({ state: 'none' }),
   firmwareVersions: () => ({}),
   reportSettings: () => ({}),

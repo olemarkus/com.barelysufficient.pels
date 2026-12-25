@@ -3,6 +3,7 @@ import { EV_SMART_TASK_SETTINGS } from '../../packages/shared-domain/src/setting
 import type { HomeyRuntime } from '../ports/homeyRuntime';
 import { CHARGING_PHASE_SETTINGS_KEY } from '../../packages/shared-domain/src/settings/chargingPhases';
 import { DEVICE_OVERRIDE_PREFIX, isDeviceOverrideKey } from '../../packages/shared-domain/src/settings/deviceOverrides';
+import { APPLIANCE_SETTINGS } from '../../packages/shared-domain/src/settings/applianceSettings';
 import {
   BATTERY_CONTROL_DEVICES,
   BUDGET_EXEMPT_DEVICES,
@@ -124,6 +125,8 @@ export type SettingsHandlerDeps = {
    *  Required: the write has exactly one meaning, and an absent hook would be a
    *  wiring that forgot to answer, not a home with no answer to give. */
   onPvForecastSourceObserved: () => void;
+  /** An `appliance_settings` write was observed: run the appliance tick now rather than at its next clock tick. */
+  onApplianceSettingsObserved: () => void;
   /** Schedule bounded Main authority repair after an explicit-meter event. */
   onMainMeterSelectionObserved: () => void;
   /**
@@ -617,6 +620,7 @@ function buildMiscSettingsHandlers(deps: SettingsHandlerDeps): SettingsHandlerMa
     debug_logging_enabled: async () => deps.updateDebugLoggingEnabled(true),
     [DEBUG_LOGGING_TOPICS]: async () => deps.updateDebugLoggingEnabled(true),
     [WEATHER_ADVISOR_SETTINGS]: async () => deps.reloadWeatherAdvisor(),
+    [APPLIANCE_SETTINGS]: async () => deps.onApplianceSettingsObserved(),
   };
 }
 

@@ -1,0 +1,33 @@
+import type { InitializedAppContext } from '../../lib/app/appContext';
+import { APPLIANCE_TICK_INTERVAL_MS, ApplianceController } from '../../lib/appliance/applianceController';
+import { readApplianceGrid } from '../../lib/plan/applianceGridRead';
+import type { AppliancePrograms } from '../../lib/ports/appliance';
+import type { TimerRegistry } from '../../lib/utils/timerRegistry';
+import { emitSettingsUiDevicesUpdatedForApp } from '../settingsUiAppRuntime';
+import { buildApplianceCommandSink } from './buildDeviceActuator';
+
+/**
+ * Construct the appliance owner over the live context and tick it on a clock
+ * (`notes/appliance-programs.md`). Post-startup, so the plan, the price
+ * horizon and the device transport it reads all exist. A device observation
+ * never ticks it; an `appliance_settings` write does, through the app's
+ * runtime handles, which get the owner's settings-UI read and tick. A tick that
+ * changes what the settings UI shows sends the existing `devices_updated` push.
+ */
+export function wireAppliancePrograms(ctx: InitializedAppContext, timers: TimerRegistry): AppliancePrograms {
+  const { applianceAppActions } = ctx.deviceManager;
+  const controller = new ApplianceController(
+    applianceAppActions,
+    ctx.homey.settings,
+    (nowMs) => readApplianceGrid(ctx.planService.getLatestPlanSnapshot(), nowMs),
+    (startMs, endMs) => ctx.priceCoordinator.buildPriceHorizon(startMs, endMs, 'planning'),
+    buildApplianceCommandSink(ctx),
+    () => ctx.capacityDryRun,
+    () => ctx.getTimeZone(),
+    () => emitSettingsUiDevicesUpdatedForApp(ctx.homey, ctx.error.bind(ctx)),
+  );
+  timers.registerInterval('applianceProgramTick', setInterval(() => {
+    void controller.tick(Date.now());
+  }, APPLIANCE_TICK_INTERVAL_MS));
+  return controller;
+}

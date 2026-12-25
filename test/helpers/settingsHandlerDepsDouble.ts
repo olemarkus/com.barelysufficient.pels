@@ -33,6 +33,7 @@ export const settingsHandlerDepsDouble = (
       },
     } as unknown as SettingsHandlerDeps['homey'],
     onPvForecastSourceObserved: vi.fn(),
+    onApplianceSettingsObserved: vi.fn(),
     loadCapacitySettings: vi.fn(),
     syncGridTariffSelection: vi.fn(),
     noteCapacitySettingWritten: vi.fn(),

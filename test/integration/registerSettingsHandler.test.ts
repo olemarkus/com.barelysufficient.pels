@@ -143,6 +143,7 @@ const register = (
 ): ((key: string) => Promise<void>) => {
   registerSettingsHandler(
     ctx, () => 'Home', () => registry as HomeRuntimeRegistry | undefined, vi.fn(), vi.fn(), () => {}, () => {},
+    () => {},
   );
   const listeners = settingsListeners.set;
   if (!listeners?.size) throw new Error('registerSettingsHandler installed no set listener');

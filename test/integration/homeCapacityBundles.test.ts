@@ -1681,6 +1681,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       () => {},
       () => {},
       () => {},
+      () => {},
     );
     try {
       // MockSettings emits synchronously and does not await async listeners:
@@ -1715,6 +1716,7 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
       rig.ctx,
       () => getHomeModeCatalogForTest(rig.ctx).getOperatingMode(),
       () => rig.registry,
+      () => {},
       () => {},
       () => {},
       () => {},

@@ -2,7 +2,7 @@ import { HomeyHttpStatusError } from '../../lib/utils/homeyHttpStatusError';
 import { HomeyRequestTimeoutError } from '../../lib/utils/errorUtils';
 import { HomeyRequestInFlightError } from '../../lib/utils/homeyRequestInFlightError';
 import { SteppedLoadTransportError } from '../../lib/ports/steppedLoadWrite';
-import { createDeviceActuator } from '../../lib/actuator/deviceActuator';
+import { createApplianceCommandSink, createDeviceActuator } from '../../lib/actuator/deviceActuator';
 import { assertDeviceWriteCurrent, withDeviceWriteFence } from '../../lib/utils/deviceWriteFence';
 import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
 
@@ -204,4 +204,13 @@ it('declines a command whose authority expires after its adapter starts preparin
   continueDispatch();
   await expect(outcome).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
   expect(send).not.toHaveBeenCalled();
+});
+
+it('reports an appliance command behind a superseded write fence as unsent, and runs nothing', async () => {
+  const run = vi.fn(async () => 'sent' as const);
+  const sink = createApplianceCommandSink(run);
+  const command = { deviceId: 'dw', action: 'start' } as const;
+  await expect(withDeviceWriteFence(() => true, () => sink.applyApplianceProgram(command))).resolves.toBe('unsent');
+  expect(run).not.toHaveBeenCalled();
+  await expect(withDeviceWriteFence(() => false, () => sink.applyApplianceProgram(command))).resolves.toBe('sent');
 });

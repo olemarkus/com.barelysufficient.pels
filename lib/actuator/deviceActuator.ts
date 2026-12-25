@@ -3,6 +3,7 @@ import { isHomeyRequestTimeout } from '../utils/errorUtils';
 import { isDeviceRefusal } from '../utils/homeyHttpStatusError';
 import { isHomeyRequestInFlight } from '../utils/homeyRequestInFlightError';
 import { assertDeviceWriteCurrent, DeviceWriteSuperseded } from '../utils/deviceWriteFence';
+import type { ApplianceCommandSink } from '../ports/appliance';
 import type { InverterCommand } from '../ports/inverterControl';
 import type { ActuatorOutcome, ActuatorTransport, DeviceCommand } from './deviceCommand';
 
@@ -173,4 +174,23 @@ export const createDeviceActuator = (transport: ActuatorTransport): Actuator => 
     }
   },
   resolveTemperatureTarget: (deviceId, desired) => transport.resolveTemperatureTarget(deviceId, desired),
+});
+
+/**
+ * The appliance programs' write seam: each command through its own app's
+ * run, behind the same device-write fence, with a typed outcome. A fenced
+ * command never left PELS.
+ */
+export const createApplianceCommandSink = (
+  run: ApplianceCommandSink['applyApplianceProgram'],
+): ApplianceCommandSink => ({
+  applyApplianceProgram: async (command) => {
+    try {
+      assertDeviceWriteCurrent();
+    } catch (error) {
+      if (error instanceof DeviceWriteSuperseded) return 'unsent';
+      throw error;
+    }
+    return run(command);
+  },
 });

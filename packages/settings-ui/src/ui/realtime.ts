@@ -34,7 +34,8 @@ import {
   updatePlanPrices,
 } from './plan.ts';
 import { state } from './state.ts';
-import { refreshHomeBadgesAndRepaint } from './devices.ts';
+import { refreshHomeBadgesAndRepaint, renderDevices } from './devices.ts';
+import { APPLIANCES_UPDATED } from './appliances.tsx';
 import { refreshAfterSetupRecommendations, refreshCarInventory } from './recommendations.ts';
 import { logSettingsWarn } from './logging.ts';
 import { applyPlanRescueGate } from './starvationRescue.ts';
@@ -233,6 +234,9 @@ export const initRealtimeListeners = () => {
 
   // The shared key changes battery availability from either setup page.
   document.addEventListener('homey-api-key-changed', () => { refreshDevicesForUi(); });
+  document.addEventListener(APPLIANCES_UPDATED, () => {
+    if (state.devicesLoaded) renderDevices(state.latestDevices);
+  });
   document.addEventListener('request-load-devices', () => {
     if (!state.devicesLoaded && !state.devicesLoading) {
       loadDevicesOnce();

@@ -39,7 +39,6 @@ import { saveDevicePriceEnabled } from './priceOptimization.ts';
 import { createIconToggle } from './components.ts';
 import { logSettingsError, logSettingsWarn } from './logging.ts';
 import { debouncedSetSetting } from './utils.ts';
-import { prefersTouch, setTooltip } from './tooltips.ts';
 import {
   getCapacityTitle,
   getRowDisabledReasons,
@@ -69,11 +68,10 @@ import {
   captureManagedControlIntent,
   isCurrentManagedControlIntent,
 } from './managedControlIntent.ts';
-import {
-  MANAGED_DEVICES,
-  CONTROLLABLE_DEVICES,
-} from '../../../shared-domain/src/settings/settingsKeys.ts';
+import { MANAGED_DEVICES, CONTROLLABLE_DEVICES } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { parseDeviceList } from './deviceListRead.ts';
+import { buildRedesignSwitchCell, createDeviceDetailButton } from './deviceCardCells.ts';
+import { acceptAppliancesPayload, appendApplianceGroup } from './appliances.tsx';
 
 export const refreshHomeBadgesAndRepaint = (): void => {
   void refreshHomeBadges().then(() => {
@@ -106,6 +104,7 @@ export const getTargetDevices = async (): Promise<SettingsUiDeviceListItem[]> =>
   state.hasExhibitedExport = payload?.hasExhibitedExport === true;
   state.surplusPoolReachable = payload?.surplusPoolReachable === true;
   applyChargerPhasePresetsRead(payload?.chargerPhasePresets);
+  await acceptAppliancesPayload(payload);
   return devices;
 };
 
@@ -217,27 +216,6 @@ const buildPriceToggleHandler = (deviceId: string) => withInitialLoadGuard('pric
   }
 });
 
-const buildRedesignSwitchCell = (
-  switchEl: HTMLElement,
-  disabled: boolean,
-  title: string,
-): HTMLElement => {
-  const cell = document.createElement('div');
-  cell.className = 'pels-device-card__cell';
-  if (disabled) {
-    cell.classList.add('pels-device-card__cell--disabled');
-    const dash = document.createElement('span');
-    dash.className = 'pels-device-card__cell-placeholder';
-    dash.setAttribute('aria-hidden', 'true');
-    dash.textContent = '—';
-    setTooltip(dash, title);
-    cell.append(switchEl, dash);
-  } else {
-    cell.appendChild(switchEl);
-  }
-  return cell;
-};
-
 const buildRedesignNameCell = (device: SettingsUiDeviceListItem, offersHomeyEnergy: boolean): HTMLElement => {
   const nameWrap = document.createElement('div');
   nameWrap.className = 'pels-device-card__name device-row__name entity-name';
@@ -295,34 +273,6 @@ const buildRedesignRowSwitches = (
   ];
 };
 
-const createRedesignDetailButton = (device: SettingsUiDeviceListItem): HTMLElement => {
-  const button = document.createElement('md-icon-button');
-  button.className = 'pels-device-card__detail-button';
-  button.setAttribute('type', 'button');
-  const displayName = formatDisplayDeviceName(device.name);
-  button.setAttribute('aria-label', `Open settings for ${displayName}`);
-  // Touch tap = navigate; the click-triggered tooltip would open at the same
-  // moment and strand itself over the detail overlay (see tooltips.ts).
-  if (!prefersTouch()) setTooltip(button, `Open settings for ${displayName}`);
-
-  const SVG_NS = 'http://www.w3.org/2000/svg';
-  const icon = document.createElementNS(SVG_NS, 'svg');
-  icon.setAttribute('class', 'pels-device-card__detail-icon');
-  icon.setAttribute('viewBox', '0 0 24 24');
-  icon.setAttribute('aria-hidden', 'true');
-  icon.setAttribute('focusable', 'false');
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', 'm8.59 16.59 4.58-4.59-4.58-4.59L10 6l6 6-6 6-1.41-1.41z');
-  path.setAttribute('fill', 'currentColor');
-  icon.appendChild(path);
-  button.appendChild(icon);
-
-  button.addEventListener('click', () => {
-    dispatchOpenDeviceDetail(device.id, 'top');
-  });
-  return button;
-};
-
 const buildRedesignDeviceRow = (device: SettingsUiDeviceListItem): HTMLElement => {
   const manageability = resolveDeviceManageability(device);
   const isLoadingComplete = state.initialLoadComplete;
@@ -360,7 +310,7 @@ const buildRedesignDeviceRow = (device: SettingsUiDeviceListItem): HTMLElement =
   row.append(
     nameCell,
     ...buildRedesignRowSwitches(device, manageability, titles, disabled),
-    createRedesignDetailButton(device),
+    createDeviceDetailButton(device.id, device.name),
   );
   return row;
 };
@@ -459,7 +409,7 @@ export const renderDevices = (devices: SettingsUiDeviceListItem[]) => {
   render(null, target);
   target.replaceChildren();
   if (!readyDevices.length) {
-    emptyState.hidden = candidates.size > 0;
+    emptyState.hidden = appendApplianceGroup(target) || candidates.size > 0;
     return;
   }
 
@@ -474,6 +424,7 @@ export const renderDevices = (devices: SettingsUiDeviceListItem[]) => {
   groupDevicesByClass(readyDevices).forEach((group) => {
     fragment.appendChild(buildDeviceClassCard(group));
   });
+  appendApplianceGroup(fragment);
   target.appendChild(fragment);
 };
 
@@ -497,6 +448,8 @@ const acceptRefreshedDevicePayload = (response: SettingsUiDevicesPayload, device
   state.surplusPoolReachable = payload.surplusPoolReachable;
   // These reads bypass getTargetDevices, which normally starts the badge refresh.
   refreshHomeBadgesAndRepaint();
+  // The appliances ride the same payload; their read repaints the list and an open page once settled.
+  void acceptAppliancesPayload(response);
 };
 
 const publishRefreshedDevices = async (devices: SettingsUiDeviceListItem[], render = true): Promise<void> => {

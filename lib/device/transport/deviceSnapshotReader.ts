@@ -5,6 +5,7 @@ import type { ChargingCurrentControl, ChargingCurrentParseRead } from '../chargi
 import type { ChargingPhaseTransport } from '../chargingPhaseTransport';
 import type { HomeBatteryAppActions } from '../homeBatteryAppActions';
 import type { InverterAppActions } from '../inverterAppActions';
+import type { ApplianceAppActions } from '../applianceAppActions';
 import type { HomeyDeviceLike, Logger } from '../../utils/types';
 import type { LiveDevicePowerWatts } from '../managerEnergy';
 import type { RetainedPowerPersistence } from '../retainedPowerPersistence';
@@ -65,6 +66,8 @@ export class DeviceSnapshotReader {
     readonly batteryAppActions: HomeBatteryAppActions,
     private readonly inverterAppActions: Pick<InverterAppActions, 'observeDevices'>,
     writes: Pick<DeviceWriteService, 'keepCapabilityValue'>,
+    /** The host of every appliance whose app runs its program (`applianceAppActions.ts`). */
+    readonly applianceAppActions: Pick<ApplianceAppActions, 'observeDevices' | 'deviceIds'>,
   ) {
     this.keptValues = new KeptCapabilityValues(
       (deviceId) => sources.management.isManaged(deviceId),
@@ -121,6 +124,7 @@ export class DeviceSnapshotReader {
     this.chargingCurrentControl.observeDevices(list, readAtMs);
     this.batteryAppActions.observeDevices(list, readAtMs);
     this.inverterAppActions.observeDevices(list, readAtMs);
+    this.applianceAppActions.observeDevices(list, readAtMs);
     return this.parseDeviceList(list, livePowerWByDeviceId, 'runtime', fullRead);
   }
 

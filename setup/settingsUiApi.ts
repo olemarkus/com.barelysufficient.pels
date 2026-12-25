@@ -586,9 +586,7 @@ const getWholeHomeDevicesPayload = ({ homey }: ApiContext): SettingsUiDevicesPay
       devices: [], inverterDevices: [], continuousBatteryPlans: {}, batteryEfficiencyMeasurements: {},
       schedules: { ok: false, error: 'Schedules are unavailable for this home.' },
       chargerPhasePresets: readChargerPhasePresetsFromHomey(homey),
-      hasManagedSolarDevice: false,
-      hasExhibitedExport: false,
-      surplusPoolReachable: false,
+      hasManagedSolarDevice: false, hasExhibitedExport: false, surplusPoolReachable: false,
     };
   }
   const candidates = getRawSettingsUiDeviceCandidates(host);
@@ -624,6 +622,7 @@ const getWholeHomeDevicesPayload = ({ homey }: ApiContext): SettingsUiDevicesPay
     // stamp on (`lib/planInput/projectPlanInputDevice.ts`), so the toggle is offered
     // exactly where enabling it does something.
     surplusPoolReachable: host.surplusPool.isReachable(),
+    appliances: host.readAppliancesForUi(),
   };
 };
 

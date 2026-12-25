@@ -138,6 +138,23 @@ tracker persistence owner, and publishes its outcome on `/ui_power`. Requests
 are consumed and never replayed at startup. Existing readings and unreliable
 periods remain in place; recovered aggregate meter totals have no device split.
 
+`appliance_settings` maps an appliance's device ID to its settings (whether
+PELS starts its program, the default ready-by time of day, and whether PELS
+may pause it; fields an earlier version wrote read as absent). It belongs to
+`packages/shared-domain/src/settings/applianceSettings.ts`: a bad field reads
+as its default, and a write the reader would have to repair is refused. The
+appliance owner (`lib/appliance/applianceController.ts`) keeps the last map it
+could read, so a failed read never looks like every appliance switched off,
+and a write runs its tick at once.
+`appliance_sessions` is runtime-owned by
+`lib/appliance/applianceSessionStore.ts`: each appliance's session (an armed
+run without its plan, which each tick chooses again), the remote-start offer
+it consumed, the hour of the last pause PELS sent it, whether the program in
+progress is left to the owner, and the longest program it has seen run to its
+end of cycle. Every field is required: an entry missing one, or holding one
+PELS cannot read, blocks only that appliance; a malformed key blocks every
+appliance until it is rewritten. See [appliance programs](appliance-programs.md).
+
 `norway_capacity_choice_request` is the browser's explicit apply/cancel request,
 with its type and parser in `packages/shared-domain/src/settings/norwayCapacityChoice.ts`.
 The power owner rechecks the current advice before accepting it.

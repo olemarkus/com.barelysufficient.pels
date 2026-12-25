@@ -136,6 +136,7 @@ export const pelsHostDouble = <T extends object>(fixture: T): T & PelsHost => {
     getDeferredObjectivePlanHistoryRecentUiPayload: () => ({ version: 1, entriesByDeviceId: {} }),
     getDeferredObjectivePlanHistoryUiPayload: () => ({ version: 1, entriesByDeviceId: {} }),
     getUiPickerDevices: () => [],
+    readAppliancesForUi: () => undefined,
   };
   return Object.defineProperties(
     Object.create(defaults) as T & PelsHost,

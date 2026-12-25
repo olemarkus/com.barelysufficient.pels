@@ -134,11 +134,11 @@ describe('last-resort relay control', () => {
       buildPlanContextFixture({ devices, nowTs }), buildMeasuredPower({ sampledAtMs, headroomKw: -2 }),
       state, ordinaryAnswer, phase, pending,
     );
-    expect(select(now, now, ordinaryPhaseCut)).toBeUndefined();
+    expect(select(now, now, ordinaryPhaseCut)).toEqual({ kind: 'none' });
     const afterSettle = now + PENDING_SHED_RELIEF_WINDOW_MS + 1;
-    expect(select(afterSettle, now)).toBeUndefined();
+    expect(select(afterSettle, now)).toEqual({ kind: 'none' });
     expect(select(afterSettle)).toMatchObject({ deviceId: 'low' });
-    expect(select(afterSettle + 1)).toBeUndefined();
+    expect(select(afterSettle + 1)).toEqual({ kind: 'none' });
     const previewWindow = afterSettle + PENDING_SHED_RELIEF_WINDOW_MS + 1;
     expect(select(previewWindow)).toMatchObject({ deviceId: 'low' });
     const confirmedAt = previewWindow + PENDING_SHED_RELIEF_WINDOW_MS + 5;
@@ -146,7 +146,7 @@ describe('last-resort relay control', () => {
       dispatchState: 'accepted', desired: false, lastResortMaximumW: 4000, startedMs: previewWindow,
       confirmationWindowMs: PENDING_SHED_RELIEF_WINDOW_MS + 5000,
     }, confirmedAt);
-    expect(select(confirmedAt, confirmedAt - 1)).toBeUndefined();
+    expect(select(confirmedAt, confirmedAt - 1)).toEqual({ kind: 'none' });
     expect(select(confirmedAt + 1)).toMatchObject({ deviceId: 'high' });
   });
 
@@ -170,16 +170,32 @@ describe('last-resort relay control', () => {
 
       const whilePendingAt = now + PENDING_SHED_RELIEF_WINDOW_MS + 1;
       vi.setSystemTime(whilePendingAt);
-      expect(select(whilePendingAt)).toBeUndefined();
+      expect(select(whilePendingAt)).toEqual({ kind: 'none' });
 
       const timeoutAt = now + command.confirmationWindowMs;
       vi.setSystemTime(timeoutAt);
       syncPendingBinaryCommands(pending, [], 'rebuild');
-      expect(select(timeoutAt, timeoutAt - 1)).toBeUndefined();
+      expect(select(timeoutAt, timeoutAt - 1)).toEqual({ kind: 'none' });
       expect(select(timeoutAt + 1)).toMatchObject({ deviceId: 'high' });
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('reports the lane exhausted when it may escalate but no relay is left to cut', () => {
+    const pending = createPendingBinaryCommandStore({}, fixedConfirmationWindows);
+    const now = Date.now();
+    const select = (devices: ReturnType<typeof runningRelay>[], headroomKw: number) => selectLastResortCut(
+      buildPlanContextFixture({ devices, nowTs: now }), buildMeasuredPower({ sampledAtMs: now, headroomKw }),
+      createPlanEngineState(now), buildOrdinaryAnswer(), phaseAnswer, pending,
+    );
+    expect(select([], -2)).toEqual({ kind: 'exhausted' });
+    expect(select([runningRelay('relay', 1)], -2)).toMatchObject({ kind: 'cut', deviceId: 'relay' });
+    const withoutPressure = selectLastResortCut(
+      buildPlanContextFixture({ devices: [], nowTs: now }), buildMeasuredPower({ sampledAtMs: now, headroomKw: 2 }),
+      createPlanEngineState(now), { ...buildOrdinaryAnswer(), remainingDeficitKw: 0 }, phaseAnswer, pending,
+    );
+    expect(withoutPressure).toEqual({ kind: 'none' });
   });
 
   it('owns only the confirmed OFF observation on the same switch generation', () => {

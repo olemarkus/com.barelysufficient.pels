@@ -10,8 +10,8 @@
  *   `CARD_INVENTORY_RETRY_MS` later, keeping the cards last read: they were
  *   installed then.
  * - A run whose card is missing from the standing read reads it again once,
- *   unless that read started within `CARD_INVENTORY_RETRY_MS`: an app just
- *   installed or updated registers its cards after PELS last looked.
+ *   unless a read, failed or not, started within `CARD_INVENTORY_RETRY_MS`:
+ *   an app just installed or updated registers its cards after PELS last looked.
  * - A failed run brings the next read forward to `CARD_INVENTORY_RETRY_MS`.
  *
  * Owned by the transport instance (`createHomeyActionOwners`).
@@ -36,6 +36,8 @@ type InventoryState =
 export class FlowActionCardInventory {
   private state: InventoryState = { kind: 'unread', retryAtMs: 0 };
   private reading: Promise<void> | undefined;
+  /** When the last read started, whether it succeeded or not. */
+  private lastReadStartedAtMs = Number.NEGATIVE_INFINITY;
   /** Why the last read failed, thrown to a run that has no read to fall back on. */
   private lastFailure: unknown = new Error('The Flow action cards have not been read yet.');
 
@@ -54,6 +56,7 @@ export class FlowActionCardInventory {
   /** Read the inventory now, joining a read already running. Never rejects. */
   refresh(): Promise<void> {
     const startedAtMs = Date.now();
+    if (this.reading === undefined) this.lastReadStartedAtMs = startedAtMs;
     this.reading ??= getRawFromHomeyApi(FLOW_ACTION_CARDS_API_PATH).then(
       (raw) => {
         this.state = {
@@ -80,7 +83,8 @@ export class FlowActionCardInventory {
   /**
    * What `pick` resolves from the cards for a run now: against the standing
    * read, read first when none stands or it is due, and read once more when
-   * `pick` finds nothing in a read older than `CARD_INVENTORY_RETRY_MS`.
+   * `pick` finds nothing and no read, failed or not, started within
+   * `CARD_INVENTORY_RETRY_MS`.
    * `undefined` when the cards still lack it. Throws the last read failure
    * when no read has succeeded and none can be made now.
    */
@@ -89,7 +93,7 @@ export class FlowActionCardInventory {
     const standing = this.last();
     if (standing === undefined) throw this.lastFailure;
     const picked = pick(standing.cards);
-    if (picked !== undefined || Date.now() - standing.startedAtMs < CARD_INVENTORY_RETRY_MS) return picked;
+    if (picked !== undefined || Date.now() - this.lastReadStartedAtMs < CARD_INVENTORY_RETRY_MS) return picked;
     await this.refresh();
     const reread = this.last();
     return reread === undefined || reread === standing ? undefined : pick(reread.cards);

@@ -28,6 +28,9 @@ import { renderAutomaticPowerControl, initAutomaticPowerControlHandlers } from '
 import { renderPriorities } from '../modes.ts';
 import { renderPriceConfigDevices } from '../priceConfig.ts';
 import { findLatestDevice, state, type SettingsUiDeviceView } from '../state.ts';
+import {
+  APPLIANCES_UPDATED, closeApplianceDetail, findAppliance, openApplianceDetail, refreshApplianceDetail,
+} from '../appliances.tsx';
 import { renderDeviceDetailModes } from './modes.ts';
 import {
   resetDeviceDetailDiagnosticsRequests,
@@ -328,7 +331,19 @@ const renderDeviceDetailPowerModel = (device: SettingsUiDeviceView): void => {
   renderChargerCurrentLimits(device, refreshOpenDeviceDetail);
 };
 
-export const openDeviceDetail = (deviceId: string) => {
+/**
+ * An appliance has no load sections: its page is one appliance section in the
+ * same overlay. What a previously open device left in the overlay is cleared
+ * first, and no device id stays current, so the device repaints skip it.
+ */
+const openApplianceDeviceDetail = (deviceId: string, name: string): void => {
+  resetDeviceDetailPage();
+  setDeviceDetailTitle(name);
+  if (!openApplianceDetail(deviceId)) return;
+  showDeviceDetailOverlay();
+};
+
+const openManagedDeviceDetail = (deviceId: string) => {
   const device = findLatestDevice(deviceId);
   if (!device) return;
 
@@ -369,7 +384,7 @@ export const openDeviceDetail = (deviceId: string) => {
   showDeviceDetailOverlay();
 };
 
-export const closeDeviceDetail = () => {
+const resetDeviceDetailPage = (): void => {
   resetEvSmartTaskSettings();
   setChargingCurrentDevice('', false);
   setContinuousBatteryPlanDevice(null);
@@ -387,6 +402,21 @@ export const closeDeviceDetail = () => {
   hideDeviceTemporaryCard();
   resetDeviceDetailSectionDisclosures();
   currentDetailDeviceId = null;
+  closeApplianceDetail();
+};
+
+export const openDeviceDetail = (deviceId: string) => {
+  const appliance = findAppliance(deviceId);
+  if (appliance) {
+    openApplianceDeviceDetail(deviceId, appliance.name);
+  } else if (findLatestDevice(deviceId)) {
+    closeApplianceDetail();
+    openManagedDeviceDetail(deviceId);
+  }
+};
+
+export const closeDeviceDetail = () => {
+  resetDeviceDetailPage();
   if (deviceDetailOverlay) {
     deviceDetailOverlay.hidden = true;
   }
@@ -547,4 +577,8 @@ export const initDeviceDetailHandlers = () => {
   // (`keydown`, `open-device-detail`, `devices-updated`, `plan-updated`) keeps
   // its original position, which is where order would have mattered.
   initDeviceDetailOverlaySubscriptions(overlayContext);
+  // An appliance page repaints with each appliances read, and closes once its appliance is gone.
+  document.addEventListener(APPLIANCES_UPDATED, () => {
+    if (!refreshApplianceDetail()) closeDeviceDetail();
+  });
 };

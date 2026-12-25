@@ -75,7 +75,8 @@ export async function buildSheddingPlan(
     ...phaseMerged,
     storageSetpoints: new Map([...phaseMerged.storageSetpoints, ...exportPass.storageSetpoints]),
   };
-  const lastResortCut = selectLastResortCut(context, power, state, scalar, phase, deps.pendingBinaryCommandStore);
+  const lastResortVerdict = selectLastResortCut(context, power, state, scalar, phase, deps.pendingBinaryCommandStore);
+  const lastResortCut = lastResortVerdict.kind === 'cut' ? lastResortVerdict : undefined;
   if (lastResortCut) {
     merged.shedSet.add(lastResortCut.deviceId);
     merged.shedReasons.set(lastResortCut.deviceId, lastResortCut.reason);
@@ -103,6 +104,7 @@ export async function buildSheddingPlan(
   return {
     relayShedDecisions,
     ...(lastResortCut ? { lastResortCutIds: new Set([lastResortCut.deviceId]) } : {}),
+    ...(lastResortVerdict.kind === 'exhausted' ? { lastResortExhausted: true as const } : {}),
     lastResortOwnedOffAtMs: readLastResortOwnedOffAtMs(context, deps.pendingBinaryCommandStore),
     shedSet,
     shedReasons,

@@ -642,6 +642,7 @@ export class SnapshotRefreshService {
             ...this.reader.chargingCurrentControl.sessions.observedIds(),
             ...(this.reader.externalPower?.sourcesForTargets(deviceIds) ?? []),
             ...this.reader.selectedSwitchDeviceIds(),
+            ...this.reader.applianceAppActions.deviceIds(),
         ])]),
         acceptedRawDevices,
         fetchSource,

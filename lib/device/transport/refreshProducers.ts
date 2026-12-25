@@ -76,5 +76,6 @@ export function updateSnapshotSubscriptions(
         ...refresh.observationProducers.evCarLink.getObservedCarDeviceIds(),
         ...(refresh.reader.externalPower?.sourcesForTargets(snapshot.map(({ id }) => id)) ?? []),
         ...refresh.reader.selectedSwitchDeviceIds(),
+        ...refresh.reader.applianceAppActions.deviceIds(),
     ]);
 }

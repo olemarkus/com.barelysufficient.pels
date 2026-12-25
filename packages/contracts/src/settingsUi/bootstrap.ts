@@ -84,6 +84,7 @@ export type SettingsUiBootstrapKey =
   | 'ev_charging_session_smoothing'
   | 'ev_smart_task_settings'
   | 'ev_charge_target_settings'
+  | 'appliance_settings'
   | 'device_expected_power_overrides'
   | 'ev_car_associations'
   | 'ev_car_current_limits'

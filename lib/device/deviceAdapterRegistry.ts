@@ -58,6 +58,8 @@ import { volvoCarAdapter } from './volvo';
 import { stellantisCarAdapter } from './stellantis';
 import { heatitFloorThermostatAdapter, heatitSettingsAdapter, heatitTfThermostatAdapter } from './heatit';
 import { namronThermostatAdapter } from './namron';
+import { homeConnectDishwasherAdapter } from './homeConnect';
+import { electroluxAegDishwasherAdapter } from './electroluxAeg';
 import { plainDeviceAdapter } from './standardDeviceAdapter';
 import type {
   DeviceAdapter, AdapterObservation, AdapterControlTarget, CapabilityWrite, ChargingInstallationMembership,
@@ -87,6 +89,7 @@ const adapters: readonly DeviceAdapter[] = [
   evaMeterReaderAdapter,
   tessieCarAdapter, polestarCarAdapter, hyundaiKiaCarAdapter, skodaCarAdapter,
   audiCarAdapter, volvoCarAdapter, stellantisCarAdapter,
+  homeConnectDishwasherAdapter, electroluxAegDishwasherAdapter,
 ];
 
 export function getDeviceAdapter(device: HomeyDeviceLike): DeviceAdapter {

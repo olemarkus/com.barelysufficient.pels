@@ -298,9 +298,7 @@ export class AppServiceWiring {
       logStartupStepFailure,
     );
     await runStartupStep(
-      'startSimulationReminder',
-      () => startSimulationReminder(ctx, this.deps.timers),
-      logStartupStepFailure,
+      'startSimulationReminder', () => startSimulationReminder(ctx, this.deps.timers), logStartupStepFailure,
     );
   }
 
@@ -650,6 +648,9 @@ export class AppServiceWiring {
         void forecast.refresh();
       },
       () => this.gridTariffOwner.syncSelection(),
+      // Lazy over the app field, as above: the appliance owner starts post-startup,
+      // and its clock covers a write before then.
+      () => { void handles.appliancePrograms?.tick(Date.now()); },
     ));
   }
 
@@ -716,6 +717,7 @@ export class AppServiceWiring {
     this.deps.teardown.clear(MEMBERSHIP_TEARDOWN_KEY);
     handles.requestMainAuthorityRecovery = undefined;
     handles.homeMembershipService = undefined;
+    handles.appliancePrograms = undefined;
     ctx.homeMembership = undefined;
     handles.backgroundCollectors?.solarForecastDiagnostics?.stop();
     handles.backgroundCollectors?.pvForecast.stop();

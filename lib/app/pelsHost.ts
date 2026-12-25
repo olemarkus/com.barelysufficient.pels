@@ -28,6 +28,7 @@ import type {
   PriceOptimizationConfigMapRead, PriceOptimizationSetupRead,
 } from '../../packages/contracts/src/priceOptimizationSettings';
 import type { SettingsUiDeviceLogPayload } from '../../packages/contracts/src/settingsUi/devices';
+import type { SettingsUiAppliance } from '../../packages/contracts/src/settingsUi/appliances';
 import type { SettingsUiHardCapConfigurationRead } from '../../packages/contracts/src/settingsUi/power';
 import type {
   PriceLevelSummaryRead,
@@ -127,6 +128,8 @@ export type PelsHost = PelsWidgetHostApi & Pick<AppContext,
   ): NewSmartTaskWriteResult;
   cancelDeferredObjective(deviceId: string): CancelDeferredObjectiveOutcome;
   getApiStructuredLogger(): PinoLogger;
+  /** The appliance owner's read for the settings UI; absent until the post-startup wiring runs it. */
+  readAppliancesForUi(): SettingsUiAppliance[] | undefined;
 };
 
 /**

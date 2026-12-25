@@ -5,6 +5,7 @@ import type { createHomeCapacityGuard } from './homeRuntime/createHomeCapacityGu
 import type { BackgroundCollectors } from './appInit/startBackgroundCollectors';
 import type { LogTailRecorder } from '../lib/diagnostics/logTailRecorder';
 import type { UserGoalAuthorityOwner } from '../lib/objectives/deferredObjectives/userGoalAuthorityOwner';
+import type { AppliancePrograms } from '../lib/ports/appliance';
 
 /**
  * Handles to the services ordered startup constructs, held by `PelsApp` — the
@@ -30,4 +31,6 @@ export type AppRuntimeHandles = {
   backgroundCollectors?: BackgroundCollectors;
   /** Which store answers for user goals, and the preparation goals that follow it. Set once the database opens. */
   userGoals?: UserGoalAuthorityOwner;
+  /** The appliance owner's settings-UI read and tick; set by the post-startup background step. */
+  appliancePrograms?: AppliancePrograms;
 };
