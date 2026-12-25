@@ -65,7 +65,7 @@ export const buildDom = () => {
       <button data-settings-target="limits"></button>
       <button data-settings-target="budget-adjust"></button>
       <button data-settings-target="devices"></button>
-      <button data-settings-target="modes"></button>
+      <button data-settings-target="modes"><span id="settings-nav-chip-modes" hidden></span></button>
       <button data-settings-target="price"></button>
       <button data-settings-target="simulation"></button>
       <button data-settings-target="advanced"></button>

@@ -57,10 +57,11 @@ describe('static panel headings', () => {
     expect(landmark?.classList.contains('visually-hidden')).toBe(true);
     expect(landmark?.textContent?.trim()).toBe('Settings');
     expect(doc.querySelector('#settings-panel')?.getAttribute('aria-labelledby')).toBe('settings-title');
-    // Setup & recommendations leads without a heading and ships hidden.
+    // Setup & recommendations leads, without a heading.
     const recommendations = landmark?.nextElementSibling;
     expect(recommendations?.id).toBe('settings-nav-group-recommendations');
-    expect(recommendations?.hasAttribute('hidden')).toBe(true);
+    expect(recommendations?.querySelector('h3')).toBeNull();
+    expect(recommendations?.hasAttribute('hidden')).toBe(false);
     const groups = [...doc.querySelectorAll('#settings-panel > .settings-nav-group')].map((group) => ({
       heading: group.querySelector(':scope > h3.eyebrow')?.textContent?.trim(),
       targets: [...group.querySelectorAll('[data-settings-target]')]

@@ -241,3 +241,40 @@ test('delete needs a confirm step that names the re-homing consequence', async (
   await row.locator('.homes-settings__confirm md-text-button', { hasText: 'Remove' }).click();
   await expect(page.locator('#homes-empty-explainer')).toBeVisible();
 });
+
+test('the Settings hub Modes chip follows a meter area created and removed here', async ({ page }) => {
+  // The Main home runs Night; a new area starts on its own Home mode.
+  await page.addInitScript(() => {
+    const stubWindow = window as unknown as { __PELS_HOMEY_STUB__?: { settings?: Record<string, unknown> } };
+    stubWindow.__PELS_HOMEY_STUB__ = {
+      ...(stubWindow.__PELS_HOMEY_STUB__ ?? {}),
+      settings: {
+        ...(stubWindow.__PELS_HOMEY_STUB__?.settings ?? {}),
+        operating_mode: 'Night',
+        capacity_priorities: { Home: { dev_heatpump: 1 }, Night: { dev_heatpump: 1 } },
+        mode_device_targets: { Home: { dev_heatpump: 21 }, Night: { dev_heatpump: 18 } },
+      },
+    };
+  });
+  await openWithRentalMeter(page);
+  const chip = page.locator('#settings-nav-chip-modes');
+  const back = page.locator('#homes-panel .pels-appbar__back');
+  await expect(chip).toHaveText('Night');
+
+  await page.locator('#homes-add-button').click();
+  await page.selectOption('#homes-meter-select', 'dev_rental_meter');
+  await page.locator('#homes-editor-save').click();
+  await expect(page.locator('.homes-settings__row')).toHaveCount(1);
+  await back.click();
+  // Main on Night and the area on Home: no one answer, so no chip.
+  await expect(page.locator('#settings-panel')).toBeVisible();
+  await expect(chip).toBeHidden();
+
+  await page.locator('.settings-nav-card[data-settings-target="homes"]').click();
+  const row = page.locator('.homes-settings__row');
+  await row.locator('md-text-button', { hasText: 'Remove' }).click();
+  await row.locator('.homes-settings__confirm md-text-button', { hasText: 'Remove' }).click();
+  await expect(page.locator('#homes-empty-explainer')).toBeVisible();
+  await back.click();
+  await expect(chip).toHaveText('Night');
+});

@@ -69,10 +69,9 @@ This fits the Homey narrow viewport better than a second tab row.
 Current order, in short groups under `.eyebrow` headings (h3 under the
 hidden h2 `Settings`):
 
-- (no heading) `Setup & recommendations`, listed only while setup is open or a
-  suggestion counts toward its chip (`refreshRecommendationSurfaces` in
-  `recommendations.ts` drives the row and the chip from one signal). Its page
-  stays at `settings/recommendations` for links and the Overview setup card.
+- (no heading) `Setup & recommendations`, always listed first. Its chip shows
+  setup progress while setup is open, else the suggestion count, and hides with
+  nothing to count (`refreshRecommendationSurfaces` in `recommendations.ts`).
 - **Home**: `Limits & safety`, `Devices`, `Modes`, `Multiple meters`, `Simulation mode`
 - **Prices & budget**: `Electricity prices`, `Price-aware devices`, `Daily budget`, `Weather insight`
 - **Automation**: `Schedules` (also opened from the Smart tasks tab's `Task schedules`
