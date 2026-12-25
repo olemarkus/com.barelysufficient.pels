@@ -31,11 +31,14 @@ const ModeOption = ({ mode }: { mode: string }) => {
   );
 };
 
-const ModeSelect = (props: {
+// One home's current mode, as the card shows it.
+type CurrentModeCardProps = {
   row: CurrentModeRow;
   showHomeName: boolean;
   onChange: (homeId: string, mode: string) => void;
-}) => {
+};
+
+const ModeSelect = (props: CurrentModeCardProps) => {
   const { row, showHomeName, onChange } = props;
   const ref = useRef<MaterialSelectElement>(null);
   useLayoutEffect(() => {
@@ -70,11 +73,9 @@ const ModeSelect = (props: {
  * it; with one home the card names it. Until the shown home's row is read the
  * card renders nothing rather than another home's mode.
  */
-const CurrentModesView = (props: {
-  row: CurrentModeRow | null;
-  showHomeName: boolean;
-  onChange: (homeId: string, mode: string) => void;
-}) => (props.row === null ? null : (
+const CurrentModesView = (
+  props: Omit<CurrentModeCardProps, 'row'> & { row: CurrentModeRow | null },
+) => (props.row === null ? null : (
   <section class="settings-form-card settings-current-mode">
     <h3
       class="field__label pels-text-settings-label settings-current-mode__heading"
