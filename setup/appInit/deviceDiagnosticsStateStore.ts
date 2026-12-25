@@ -1,4 +1,4 @@
-import type { AppContext } from '../../lib/app/appContext';
+import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
 import {
   createDeviceDiagnosticsStateStore,
   type DeviceDiagnosticsStateStore,
@@ -10,6 +10,8 @@ import {
  * repository: a domain's wiring owns its repository
  * (`setup/appInit/planHistoryStore.ts` is the pattern).
  */
-export const createDeviceDiagnosticsStateStoreForApp = (ctx: AppContext): DeviceDiagnosticsStateStore => (
-  createDeviceDiagnosticsStateStore(ctx.getUserdataDatabase())
+export const createDeviceDiagnosticsStateStoreForApp = (
+  database: UserdataDatabase,
+): DeviceDiagnosticsStateStore => (
+  createDeviceDiagnosticsStateStore(database)
 );

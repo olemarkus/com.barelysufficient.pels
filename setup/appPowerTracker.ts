@@ -25,7 +25,7 @@ import {
 import { emitSettingsUiPowerUpdatedForApp } from './settingsUiAppRuntime';
 import { addPerfDuration } from '../lib/utils/perfCounters';
 import type { DailyBudgetUpdateStateOptions } from '../lib/dailyBudget/dailyBudgetTypes';
-import type { AppContext } from '../lib/app/appContext';
+import type { UserdataDatabase } from '../lib/store/userdataDatabase';
 import type { TimerRegistry } from '../lib/utils/timerRegistry';
 
 const POWER_CALIBRATION_PRUNE_INITIAL_DELAY_MS = 4 * 60 * 1000;
@@ -42,24 +42,24 @@ const POWER_CALIBRATION_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
  * this layer's rules forbid. The composition root holds what comes back, and
  * closes the database it was built on.
  */
-export const createTrackerStoreForApp = (ctx: AppContext): TrackerStore => (
-  createTrackerStore(ctx.getUserdataDatabase())
+export const createTrackerStoreForApp = (database: UserdataDatabase): TrackerStore => (
+  createTrackerStore(database)
 );
 
 /**
  * The per-device power calibration on the app's userdata database. Built
  * beside the tracker's repository, for the same reasons.
  */
-export const createPowerCalibrationStoreForApp = (ctx: AppContext): PowerCalibrationStore => (
-  new PowerCalibrationStore(createPowerCalibrationRepository(ctx.getUserdataDatabase()))
+export const createPowerCalibrationStoreForApp = (database: UserdataDatabase): PowerCalibrationStore => (
+  new PowerCalibrationStore(createPowerCalibrationRepository(database))
 );
 
 /**
  * The learned measured peaks on the app's userdata database. Built beside the
  * calibration store: both are what the device layer learns from measured power.
  */
-export const createLearnedPowerPeakStoreForApp = (ctx: AppContext): LearnedPowerPeakRepository => (
-  createLearnedPowerPeakRepository(ctx.getUserdataDatabase())
+export const createLearnedPowerPeakStoreForApp = (database: UserdataDatabase): LearnedPowerPeakRepository => (
+  createLearnedPowerPeakRepository(database)
 );
 
 /**

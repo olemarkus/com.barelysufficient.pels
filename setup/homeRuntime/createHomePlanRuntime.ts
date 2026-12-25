@@ -1,6 +1,7 @@
 import { createPlanEngineComposition, type CreatePlanEngineOptions } from '../appInit/createPlanEngine';
 import { createPlanService } from '../appInit/createPlanService';
 import type { AppContext } from '../../lib/app/appContext';
+import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
 import type { PlanEngine } from '../../lib/plan/planEngine';
 import type { PlanService } from '../../lib/plan/planService';
 import {
@@ -21,8 +22,8 @@ export type HomePlanRuntime = {
  * its signal writers write through, on the app's userdata database. Opened
  * with the other userdata stores, by the composition root that closes them.
  */
-export const createLastControlledStoreForApp = (ctx: AppContext): LastControlledStore => (
-  createLastControlledStore(createLastControlledRepository(ctx.getUserdataDatabase()))
+export const createLastControlledStoreForApp = (database: UserdataDatabase): LastControlledStore => (
+  createLastControlledStore(createLastControlledRepository(database))
 );
 
 /**

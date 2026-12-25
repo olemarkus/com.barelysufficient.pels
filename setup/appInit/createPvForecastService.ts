@@ -14,19 +14,19 @@ import {
 import { createPvForecastStateStore } from '../../lib/solar/pvForecastStateStore';
 import { readHubCoordinates } from '../homeyLocationAdapter';
 import { getLogger } from '../../lib/logging/logger';
-import type { AppContext } from '../../lib/app/appContext';
+import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
 
 export { PvForecastController, type PvForecastLogger } from '../../lib/solar/pvForecastController';
 
 /**
- * Construct AND start the PV-forecast controller from the app context: it records
+ * Construct AND start the PV-forecast controller on the userdata database: it records
  * gross generation fed from the power pipeline plus Open-Meteo irradiance, learns
  * the device gain, and forecasts forward solar output. Pure data — it never touches
  * shed/capacity decisions; no-op until positive generation is seen.
  */
-export function createPvForecastController(ctx: AppContext): PvForecastController {
+export function createPvForecastController(database: UserdataDatabase): PvForecastController {
   const controller = new PvForecastController({
-    store: createPvForecastStateStore(ctx.getUserdataDatabase()),
+    store: createPvForecastStateStore(database),
     userAgent: PV_FORECAST_USER_AGENT,
     getNowMs: () => Date.now(),
     readCoordinates: readHubCoordinates,

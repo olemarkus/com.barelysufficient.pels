@@ -390,10 +390,10 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   private openUserdata(): void {
     // The database first: the repositories are built on the one this holds.
     this.userdataDatabase = this.openUserdataDatabase();
-    this.trackerStore = createTrackerStoreForApp(this.context);
-    this.powerCalibrationStore = createPowerCalibrationStoreForApp(this.context);
-    this.learnedPowerPeakStore = createLearnedPowerPeakStoreForApp(this.context);
-    this.lastControlledStore = createLastControlledStoreForApp(this.context);
+    this.trackerStore = createTrackerStoreForApp(this.userdataDatabase);
+    this.powerCalibrationStore = createPowerCalibrationStoreForApp(this.userdataDatabase);
+    this.learnedPowerPeakStore = createLearnedPowerPeakStoreForApp(this.userdataDatabase);
+    this.lastControlledStore = createLastControlledStoreForApp(this.userdataDatabase);
     this.acceptedFlowStores = createAcceptedFlowStores(this.userdataDatabase);
     // Before the transport's first parse, so a known conflict holds built-in control back from boot.
     this.builtInControlFlowConflicts.restoreSaved();
