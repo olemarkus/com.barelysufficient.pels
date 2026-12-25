@@ -1,4 +1,3 @@
-import { minPowerLimit } from './powerLimitMath';
 import {
   gridImportCeilingTargetKw, gridImportTargetKw,
 } from '../../packages/shared-domain/src/settings/powerLimits';
@@ -53,6 +52,12 @@ export type DailySoftLimitResolution = {
 };
 
 const SOFT_LIMIT_EPSILON = 1e-3;
+
+/** null is genuine absence of a constraint, never an unbounded numeric sentinel. */
+export function minPowerLimit(...limits: readonly (number | null)[]): number | null {
+  const enabled = limits.filter((limit): limit is number => limit !== null);
+  return enabled.length === 0 ? null : Math.min(...enabled);
+}
 
 /** The physical ceiling used by live headroom queries and the meter rebuild scheduler. */
 export function resolvePhysicalPowerLimit(settings: PowerLimitSettings, capacityPaceKw: number | null): number | null {

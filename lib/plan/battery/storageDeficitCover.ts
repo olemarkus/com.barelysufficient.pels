@@ -3,7 +3,7 @@ import type { ObservedStorageInput } from '../../../packages/planner-types/src/p
 import { STORAGE_SETPOINT_ANSWER_WAIT_MS } from '../../planContract/storageDecision';
 import { phaseExportRoomKw, type PhasePower } from '../phase/phasePower';
 import { PHASE_ROOM_OFF, phaseRoomFor, spendPhaseRoom, type PhaseRoomAxis } from '../phase/phaseRoom';
-import type { StorageSurplusOffer } from '../planSurplusAbsorb';
+import type { StorageSurplusOffer } from '../surplusAllocationTypes';
 import type { StorageLeverState } from '../planState';
 import type { PlanInputDevice } from '../planTypes';
 import { absorbedExportW, baselineSolarChargeW } from './storageContinuous';

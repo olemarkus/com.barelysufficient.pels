@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildReservedForStartReason,
-  type HeadroomReserveClock,
   resolveClaimedReserveKw,
   resolveHeadroomReserves,
   resolveReserveAdmission,
 } from '../../lib/plan/admission/headroomReserve';
+import type { HeadroomReserveClock } from '../../lib/plan/admission/headroomReserveClock';
 import { HEADROOM_RESERVE_MAX_MS } from '../../lib/plan/planConstants';
 import { buildBasePlanDevice } from '../../lib/plan/planDevicesBase';
 import { NO_SHEDDING_OUTCOME } from '../../lib/plan/planState';

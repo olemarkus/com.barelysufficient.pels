@@ -14,10 +14,10 @@ import type { PlanExecutionRead } from '../ports/planExecutionRead';
 import type { PendingTargetCommandRead } from '../ports/pendingTargetCommand';
 import { RestoreBackoff } from './restoreBackoff';
 import { ShedDecisions } from './shedDecisions';
-import { SwapLedger } from './swap';
+import { SwapLedger } from './swap/swapLedger';
 import { ChargingPhasePlanningCycle } from './chargingPhasePlanning';
 import { EMPTY_CHARGING_PHASE_READ, type ChargingPhasePlanningRead } from '../ports/chargingPhases';
-import type { HeadroomReserveClock } from './admission/headroomReserve';
+import type { HeadroomReserveClock } from './admission/headroomReserveClock';
 import type {
   BinaryControlDiscriminantProbe,
   DevicePlanDevice,

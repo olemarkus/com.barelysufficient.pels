@@ -10,7 +10,7 @@ import type { ReleaseHoldOutcome } from '../observer/externalOffHold';
 import type CapacityGuard from '../power/capacityGuard';
 import type { PowerTrackerState } from '../power/tracker';
 import type { ShedBehavior } from './planTypes';
-import type { PriceOptDeviceConfig } from './planBuilderSurplus';
+import type { PriceOptDeviceConfig } from './planSurplusAbsorb';
 import type { DailyBudgetUiPayload } from '../dailyBudget/dailyBudgetTypes';
 import type { DeviceDiagnosticsRecorder } from '../ports/deviceDiagnosticsRecorder';
 import type { Logger as PinoLogger } from '../logging/logger';

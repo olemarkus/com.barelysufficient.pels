@@ -21,12 +21,12 @@ import {
   capacityLimitKwAt, gridImportCeilingAxis, gridImportCeilingTargetKw,
 } from '../../packages/shared-domain/src/settings/powerLimits';
 import type { PowerTrackerState } from '../power/tracker';
-import type { CapacityPeriodMinutes, CapacitySettings } from '../../packages/contracts/src/capacitySettings';
+import type { CapacitySettings } from '../../packages/contracts/src/capacitySettings';
 import { spendLimitHeadroom, type LimitHeadroom, type PlanContext } from './planContext';
 import {
   resolveHardCapacityKWh, resolvePlanningCeilingKw, resolveUsableCapacityKWh, resolveUsableCapacityKw,
 } from '../power/capacityModel';
-import { getCurrentCapacityPeriodContext } from './planHourContext';
+import { getCurrentCapacityPeriodContext, isInEndOfHourDrain } from './planHourContext';
 import { EOH_DRAIN_WINDOW_MIN } from './planConstants';
 import { resolveCapacityTimedRun, type CapacityTimedRun, type TimedStartDraw } from './capacityTimedRun';
 import type { PowerCycleReading } from '../power/powerCycleReading';
@@ -60,11 +60,6 @@ const QUARTER_BURST_RATE_MIN_REMAINING_HOURS = 10 / 3600;
 // the largest near the end. See notes/end-of-hour-mode.md.
 const EOH_DRAIN_TAU_MIN = 4;
 const EOH_DRAIN_SPAN = Math.expm1(EOH_DRAIN_WINDOW_MIN / EOH_DRAIN_TAU_MIN);
-
-/** Whether the hourly end-of-hour drain is in force with this many minutes left. */
-export function isInEndOfHourDrain(periodMinutes: CapacityPeriodMinutes, minutesRemaining: number): boolean {
-  return periodMinutes === 60 && minutesRemaining <= EOH_DRAIN_WINDOW_MIN;
-}
 
 /**
  * The share of the window's starting excess over the sustainable rate still

@@ -16,7 +16,8 @@ import { type PlanEngineState } from '../../lib/plan/planState';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { buildPlanInputDevice, NO_STORAGE_SURPLUS, resolveSurplusEligibilityForSpec } from '../utils/planTestUtils';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
-import type { StorageSurplus, StorageSurplusOffer } from '../../lib/plan/planSurplusAbsorb';
+import type { StorageSurplus } from '../../lib/plan/planSurplusAbsorb';
+import type { StorageSurplusOffer } from '../../lib/plan/surplusAllocationTypes';
 import { STORAGE_DISCHARGE_STOPS_SURPLUS_CHARGE_W } from '../../lib/plan/battery/storageDischarge';
 
 const DEVICE_ID = 'tank';

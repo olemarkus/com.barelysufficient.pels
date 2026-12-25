@@ -27,7 +27,7 @@ import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceContr
 import type { DevicePlanDevice, PlanInputDevice } from './planTypes';
 import { isMeteredPlanDevice } from './planMeteredDevice';
 import { isSteppedLoadDevice } from './planSteppedLoad';
-import { hasStorageInput } from './battery/storageLadder';
+import { hasStorageInput } from '../ports/storagePlanInput';
 import type { StorageRelief } from './battery/storageReliefTypes';
 
 const HOUR_MS = 60 * 60 * 1000;

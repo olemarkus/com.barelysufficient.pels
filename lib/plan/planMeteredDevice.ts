@@ -1,5 +1,5 @@
 import { isTemperaturePlanDevice } from './planTemperatureDevice';
-import { hasStorageInput } from './battery/storageLadder';
+import { hasStorageInput } from '../ports/storagePlanInput';
 import { isBinaryPlanDevice } from './planBinaryDevice';
 import type { MeteredPlanInputKind } from '../../packages/planner-types/src/planInputDevice';
 

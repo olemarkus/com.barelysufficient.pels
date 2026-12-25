@@ -2,7 +2,7 @@ import type { PowerLimitSettings } from '../../packages/contracts/src/capacitySe
 import { isOverShortfallThreshold } from '../power/capacityGuard';
 import { resolveCapacityMarginKWh } from '../power/capacityModel';
 import type { LatchedMeterReading } from '../power/lastTotalPower';
-import { isInEndOfHourDrain } from './planBudget';
+import { isInEndOfHourDrain } from './planHourContext';
 import { SHED_GRACE_MARGIN_FRACTION, SHED_GRACE_MAX_MS } from './planConstants';
 import type { MeasuredPower, PlanContext } from './planContext';
 import { isMeteredPlanDevice } from './planMeteredDevice';

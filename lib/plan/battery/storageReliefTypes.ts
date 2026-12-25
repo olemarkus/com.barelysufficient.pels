@@ -1,7 +1,7 @@
 import type { PhaseName } from '../../../packages/planner-types/src/phaseFootprint';
 import type { StorageDecision } from '../../planContract/storageDecision';
 import type { StorageLeverState } from '../planState';
-import type { StorageSurplusOffer } from '../planSurplusAbsorb';
+import type { StorageSurplusOffer } from '../surplusAllocationTypes';
 import type { StorageShedTerm } from '../shedding/types';
 
 /** The capacity, solar or economic reason for the battery's current target. */

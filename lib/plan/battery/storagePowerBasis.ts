@@ -3,6 +3,7 @@ import type { ObservedStorageInput } from '../../../packages/planner-types/src/p
 import { STORAGE_SETPOINT_ANSWER_WAIT_MS, storageSetpointToleranceW } from '../../planContract/storageDecision';
 import type { StorageLeverState } from '../planState';
 import type { StorageBalance } from './storageReliefTypes';
+import type { PendingSolarCharge } from '../surplusAllocationTypes';
 import { drawMarginWFor } from './storageLadder';
 
 /**
@@ -104,14 +105,6 @@ export const meterStoragePowerW = (storage: ObservedStorageInput, sampledAtMs: n
 export const reportedStorageChargeW = (storage: ObservedStorageInput, sampledAtMs: number): number => (
   Math.max(0, Math.min(storage.signedPowerW, meterStoragePowerW(storage, sampledAtMs)))
 );
-
-export type PendingSolarCharge = {
-  targetW: number;
-  unreportedW: number;
-  footprint: PhaseFootprint;
-  /** The lesser of the sent target and latest decision while the meter is not importing, W. */
-  retentionCeilingW: number;
-};
 
 /** A pending solar command is a commitment, not an observation of solar draw. */
 export function pendingSolarCharge(

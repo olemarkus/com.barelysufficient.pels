@@ -3,6 +3,7 @@ import { MAX_POWER_SAMPLE_GAP_MS } from '../power/trackerTypes';
 import { getHourBucketKey } from '../utils/hourBuckets';
 import { CAPACITY_QUARTER_MS } from '../../packages/shared-domain/src/settings/capacityPeriod';
 import type { CapacityPeriodMinutes } from '../../packages/contracts/src/capacitySettings';
+import { EOH_DRAIN_WINDOW_MIN } from './planConstants';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -101,4 +102,9 @@ export function getCurrentCapacityPeriodContext(
   return periodMinutes === 15
     ? getCurrentQuarterContext(powerTracker, nowMs)
     : getCurrentHourContext(powerTracker, nowMs);
+}
+
+/** Whether the hourly end-of-hour drain is in force with this many minutes left. */
+export function isInEndOfHourDrain(periodMinutes: CapacityPeriodMinutes, minutesRemaining: number): boolean {
+  return periodMinutes === 60 && minutesRemaining <= EOH_DRAIN_WINDOW_MIN;
 }
