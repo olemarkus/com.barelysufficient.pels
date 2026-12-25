@@ -1,12 +1,12 @@
-import { isTemperatureControlDevice } from './temperatureDeviceKind';
-import { hasObservedTemperature } from './temperatureObservedState';
-import { hasObservedStateOfCharge } from './stateOfChargeObservedState';
-import type { DeviceObjectiveProfileSample } from '../../contracts/src/objectiveProfileTypes';
+import { isTemperatureControlDevice } from '../../packages/shared-domain/src/temperatureDeviceKind';
+import { hasObservedTemperature } from '../../packages/shared-domain/src/temperatureObservedState';
+import { hasObservedStateOfCharge } from '../../packages/shared-domain/src/stateOfChargeObservedState';
+import type { DeviceObjectiveProfileSample } from '../../packages/contracts/src/objectiveProfileTypes';
 import type {
   DeviceDescriptor,
   StateOfChargeObservedProbe,
   TemperatureObservedProbe,
-} from '../../contracts/src/types';
+} from '../../packages/contracts/src/types';
 
 /**
  * The quantity an objective measures progress in.

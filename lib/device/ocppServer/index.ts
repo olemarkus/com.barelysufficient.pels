@@ -26,7 +26,7 @@ import type { HomeyDeviceLike } from '../../utils/types';
 import type { TargetPowerConfigWithReachability } from '../targetPowerReachability';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { wholeAmpTargetPower, wholeAmpTargetPowerRange } from '../wholeAmpTargetPower';
-import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from '../targetPowerStepping';
 
 const DRIVER_IDS = new Set(['homey:app:com.dnetlabs.ocpp:charger', 'com.dnetlabs.ocpp:charger']);
 const MIN_CURRENT_A = 6;

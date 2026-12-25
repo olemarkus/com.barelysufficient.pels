@@ -13,7 +13,7 @@
 # Regenerate with `node scripts/check-param-bundles.mjs --seed` — never by hand,
 # and never with a second script.
 #
-# Seeded 2026-12-19: 139 files, 261 bundles.
+# Seeded 2026-12-25: 139 files, 261 bundles.
 lib/dailyBudget/dailyBudgetBreakdown.ts 1
 lib/dailyBudget/dailyBudgetConfidence.ts 4
 lib/dailyBudget/dailyBudgetHistory.ts 1
@@ -52,12 +52,12 @@ lib/device/transport/observationMerge.ts 1
 lib/device/transport/observationRecord.ts 4
 lib/device/transport/targetedSnapshotMerge.ts 2
 lib/diagnostics/deviceDiagnosticsModel.ts 1
-lib/plan/periodicStatus.ts 1
 lib/logging/deviationGate.ts 1
 lib/logging/logDedupe.ts 1
 lib/observer/externalOffHoldDetection.ts 1
 lib/observer/generationFreshness.ts 1
 lib/observer/steppedReportedStep.ts 2
+lib/plan/periodicStatus.ts 1
 lib/planInput/calibrationViews.ts 1
 lib/planInput/residualKwForPlanDevice.ts 1
 lib/ports/homeyRuntime.ts 1
@@ -114,6 +114,7 @@ packages/settings-ui/src/ui/powerStats.ts 3
 packages/settings-ui/src/ui/powerUsageSplit.ts 1
 packages/settings-ui/src/ui/powerWeekChartEcharts.ts 2
 packages/settings-ui/src/ui/smartTaskEdit.ts 1
+packages/settings-ui/src/ui/solarMoney.ts 1
 packages/settings-ui/src/ui/solarStats.ts 3
 packages/settings-ui/src/ui/solarUsageSection.ts 3
 packages/settings-ui/src/ui/usageStatsChartsEcharts.ts 2
@@ -140,7 +141,6 @@ packages/shared-domain/src/simulationPosture.ts 1
 packages/shared-domain/src/smartTaskCopy/liveDetailCopy.ts 1
 packages/shared-domain/src/smartTaskDeadlineFormat.ts 1
 packages/shared-domain/src/smartTaskDeviceKind.ts 1
-packages/shared-domain/src/solar/solarMoney.ts 1
 packages/shared-domain/src/utils/dateUtils.ts 1
 packages/shared-domain/src/weatherInsightCopy.ts 6
 setup/appDebugHelpers.ts 2

@@ -161,7 +161,7 @@ The reduction threshold describes the current moment — it changes as the hour 
 ### Solar now subline (solar homes only)
 
 Directly under the Power now subline, a muted one-liner shows where live
-production is going (`packages/shared-domain/src/solar/solarNow.ts`, gates:
+production is going (`packages/settings-ui/src/ui/solarNow.ts`, gates:
 fresh sample within 60 s, production ≥ 50 W):
 
 ```

@@ -1,4 +1,4 @@
-import type { TargetPowerSteppedLoadPreset } from '../../contracts/src/types';
+import type { TargetPowerSteppedLoadPreset } from '../../packages/contracts/src/types';
 
 /**
  * Pure resolution of the phase count behind a target-power stepped-load device,

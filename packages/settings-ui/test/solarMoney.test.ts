@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveSolarMoneyToday } from '../../shared-domain/src/solar/solarMoney.ts';
+import { resolveSolarMoneyToday } from '../src/ui/solarMoney.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 const H0 = Date.UTC(2026, 5, 15, 10, 0, 0);

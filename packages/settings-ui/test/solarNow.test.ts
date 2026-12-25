@@ -3,7 +3,7 @@ import {
   formatSolarNowSubline,
   resolveSolarNow,
   SOLAR_NOW_MIN_W,
-} from '../../shared-domain/src/solar/solarNow.ts';
+} from '../src/ui/solarNow.ts';
 import { POWER_SAMPLE_STALE_THRESHOLD_MS } from '../../shared-domain/src/powerFreshness.ts';
 
 const NOW_MS = 1_750_000_000_000;

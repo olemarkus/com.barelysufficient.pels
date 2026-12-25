@@ -19,7 +19,7 @@ import {
   readChargerCurrentA, withInstallationCurrentReading, withInstallationCurrentReport,
 } from '../switchedChargerReadings';
 import type { TargetPowerConfigWithReachability } from '../targetPowerReachability';
-import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from '../targetPowerStepping';
 
 const DRIVER_PREFIXES = ['homey:app:com.peblar:', 'com.peblar:'];
 const CURRENT_CAPABILITY = 'evcharger_limit_current';

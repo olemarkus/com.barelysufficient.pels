@@ -20,7 +20,7 @@ import type { TransportDeviceSnapshot } from '../transportDeviceSnapshot';
 import type { TargetPowerConfigWithReachability } from '../targetPowerReachability';
 import { standardDeviceAdapter } from '../standardDeviceAdapter';
 import { wholeAmpTargetPower, wholeAmpTargetPowerRange } from '../wholeAmpTargetPower';
-import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from '../targetPowerStepping';
 import { getSteppedLoadLowestActiveStep } from '../../../packages/shared-domain/src/deviceControlProfiles';
 
 const MIN_CURRENT_A = 6;

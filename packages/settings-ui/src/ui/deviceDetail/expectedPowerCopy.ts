@@ -8,7 +8,7 @@
  * now came from, never which rung of a ladder won.
  */
 
-import type { ExpectedPowerSource } from '../../contracts/src/types';
+import type { ExpectedPowerSource } from '../../../../contracts/src/types';
 
 /**
  * Reached only for a value outside the contract's union — `source` narrows to

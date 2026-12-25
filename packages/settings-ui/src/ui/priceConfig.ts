@@ -65,7 +65,7 @@ import type {
   GridCompanyOption,
   PvForecastSourceSetting,
 } from './priceConfigTypes.ts';
-import { resolvePvForecastSourceUiStatus } from '../../../shared-domain/src/solar/pvForecastSourceStatus.ts';
+import { resolvePvForecastSourceUiStatus } from './pvForecastSourceStatus.ts';
 import { EXPORT_PRICE_SOURCE_DEFAULT } from '../../../shared-domain/src/settings/exportPriceSource.ts';
 import { createPriceOptimizationToggle } from './priceOptimizationToggle.ts';
 import { SwedenPriceSettings } from './swedenPriceSettings.ts';

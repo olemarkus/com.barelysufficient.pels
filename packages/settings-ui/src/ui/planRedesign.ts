@@ -51,7 +51,7 @@ import type { PlanSnapshot } from './planTypes.ts';
 import { applyPlanRescueGate } from './starvationRescue.ts';
 import { resolveEvCardStateLines } from './evCardStateLine.ts';
 import type { SetupPathRead } from './setupPathFacts.ts';
-import type { SolarNowInput } from '../../../shared-domain/src/solar/solarNow.ts';
+import type { SolarNowInput } from './solarNow.ts';
 import { countMainHomeJobs } from './mainHomeDevices.ts';
 import { resolveOverviewSmartTaskStatuses, type OverviewSmartTaskStatus } from './overviewSmartTaskStatus.ts';
 import { followDeadlineHref } from './deadlineUrls.ts';

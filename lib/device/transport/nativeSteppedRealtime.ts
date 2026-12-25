@@ -21,7 +21,7 @@ import {
 import { isEvTargetPowerConfig, resolveEvTargetPowerExactStep } from '../targetPowerReachability';
 import { resolveTargetPowerObservationProfile } from '../targetPowerObservationProfile';
 import { PELS_MEASURE_STEP_CAPABILITY_ID } from '../../../packages/shared-domain/src/steppedLoadSyntheticCapabilities';
-import { resolveTargetPowerPresetPhaseCount } from '../../../packages/shared-domain/src/targetPowerStepping';
+import { resolveTargetPowerPresetPhaseCount } from '../targetPowerStepping';
 import {
   dispatchRealtimeObservation,
   emitCapabilityEventReceived,

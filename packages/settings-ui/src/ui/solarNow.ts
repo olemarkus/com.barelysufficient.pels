@@ -7,8 +7,8 @@
 // finiteness-gated here and consumers receive either a fully-resolved triple
 // or `null` — never a partial value.
 
-import { POWER_SAMPLE_STALE_THRESHOLD_MS } from '../powerFreshness';
-import { isFiniteNumber } from '../numberGuards';
+import { POWER_SAMPLE_STALE_THRESHOLD_MS } from '../../../shared-domain/src/powerFreshness';
+import { isFiniteNumber } from '../../../shared-domain/src/numberGuards';
 
 /**
  * Minimum live generation (W) worth talking about. Below this the panels are

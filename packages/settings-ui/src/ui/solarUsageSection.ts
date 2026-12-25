@@ -11,7 +11,7 @@
 
 import type { SettingsUiPowerTracker } from '../../../contracts/src/powerTrackerTypes.ts';
 import { hasRecordedAnyExport } from '../../../shared-domain/src/solar/exhibitedExport.ts';
-import { resolveSolarMoneyToday } from '../../../shared-domain/src/solar/solarMoney.ts';
+import { resolveSolarMoneyToday } from './solarMoney.ts';
 import { isUnknownRecord } from '../../../shared-domain/src/recordGuards.ts';
 import { normalizeCombinedPrices } from './combinedPrices.ts';
 import { formatCost } from './dailyBudgetCost.ts';
