@@ -133,6 +133,36 @@ jobs:
       - name: Run all runtime tiers with coverage
         run: npm run test:coverage
 
+  coverage-probe:
+    name: coverage-probe (${{ matrix.tier }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [unit, integration, e2e]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup toolchain and dependencies
+        uses: ./.github/actions/setup
+
+      - name: Run one tier with coverage
+        run: >
+          npm run test:coverage -- test/${{ matrix.tier }}/
+          --coverage.thresholds.lines=0 --coverage.thresholds.branches=0
+          --coverage.thresholds.functions=0 --coverage.thresholds.statements=0
+          --coverage.reporter=json --coverage.reporter=text-summary
+
+      - name: Upload line coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ matrix.tier }}
+          path: coverage/coverage-final.json
+          retention-days: 3
+
   # Keep legacy required-check contexts alive until branch protection is
   # migrated. Coverage already executes all three runtime tiers in one pass.
   unit-tests:
