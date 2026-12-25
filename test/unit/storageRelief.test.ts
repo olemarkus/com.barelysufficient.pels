@@ -16,7 +16,7 @@ import {
 import {
   type StorageSurplusOffer,
   type SurplusDemand,
-} from '../../lib/plan/planSurplusAbsorb';
+} from '../../lib/plan/surplusAllocationTypes';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
 import { SURPLUS_TRACK_STEP_MIN_INTERVAL_MS } from '../../lib/plan/admission';
 import type { StorageLeverState } from '../../lib/plan/planState';

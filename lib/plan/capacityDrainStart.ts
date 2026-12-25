@@ -2,8 +2,7 @@ import type { CapacitySettings } from '../../packages/contracts/src/capacitySett
 import { resolveUsableCapacityKw } from '../power/capacityModel';
 import { resolveLastTotalPowerKw } from '../power/lastTotalPower';
 import type { PowerTrackerState } from '../power/tracker';
-import { getCurrentHourContext } from './planHourContext';
-import { isInEndOfHourDrain } from './planBudget';
+import { getCurrentHourContext, isInEndOfHourDrain } from './planHourContext';
 
 /** Where this hour's end-of-hour drain falls from: what the house drew, and when. */
 export type DrainStart = {

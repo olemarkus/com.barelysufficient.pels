@@ -1,7 +1,7 @@
 import type { ContinuousStoragePlan, ObservedStorageInput } from '../../../packages/planner-types/src/planInputDevice';
 import type { LimitHeadroom } from '../planContext';
 import type { StorageLeverState } from '../planState';
-import type { StorageSurplusOffer } from '../planSurplusAbsorb';
+import type { StorageSurplusOffer } from '../surplusAllocationTypes';
 import { heldChargeW, offeredChargeW } from './storageContinuous';
 import { isContinuingOwnMode } from './storageHold';
 import { deadbandWFor, drawMarginWFor, hasStorageLeverInput, isStorageDrivable, ownChargeWOf } from './storageLadder';

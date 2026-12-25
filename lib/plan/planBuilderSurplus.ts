@@ -41,9 +41,6 @@ import { isChargeTargetHeldDevice, resolveChargeTargetHold } from './shedding/ch
 import { isCarCurrentRangeHeldDevice, resolveCarCurrentRangeHold } from './shedding/carCurrentRangeHold';
 import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
-// Re-exported so the builder's deps typing needs no extra planSurplusAbsorb import.
-export type { PriceOptDeviceConfig };
-
 /**
  * Devices a decision that outranks the standing postures governs this build, so
  * the surplus allocator must not reserve pool for them and the surplus hold must

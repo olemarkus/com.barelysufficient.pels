@@ -1,6 +1,6 @@
 import type { ContinuousStoragePlan, ObservedStorageInput } from '../../../packages/planner-types/src/planInputDevice';
 import type { StorageLeverState } from '../planState';
-import type { StorageSurplusOffer } from '../planSurplusAbsorb';
+import type { StorageSurplusOffer } from '../surplusAllocationTypes';
 import { floorStorageSetpointW } from '../../utils/storageSetpoint';
 import { storageSetpointToleranceW } from '../../planContract/storageDecision';
 import { startContinuousLever } from './storageHold';

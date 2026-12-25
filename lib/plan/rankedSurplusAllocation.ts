@@ -3,8 +3,8 @@ import { getSteppedLoadStep } from '../../packages/shared-domain/src/deviceContr
 import type { ChargingDrawPhases } from '../../packages/planner-types/src/phaseFootprint';
 import { isSteppedLoadDevice } from './planSteppedLoad';
 import type { DevicePlanDevice, MeteredPlanInputDevice } from './planTypes';
-import type { ContinuousSolarClaim, StorageSolarPolicy, StorageSurplusClaimant, StorageSurplusOffer,
-  SurplusClaim, SurplusDemand } from './planSurplusAbsorb';
+import type { ContinuousSolarClaim, PendingSolarCharge, StorageSolarPolicy, StorageSurplusClaimant, StorageSurplusOffer,
+  SurplusClaim, SurplusDemand } from './surplusAllocationTypes';
 import { spendPhaseBudget, spendPhaseBudgetVector, spendPhaseRoom, type PhaseBudget } from './phase/phaseRoom';
 import { surplusDrawShare, surplusStepKw } from './surplusStepPricing';
 import {
@@ -14,7 +14,7 @@ import { chargeOffer } from './battery/storageDischarge';
 import { drawMarginWFor } from './battery/storageLadder';
 import { chargeWithinPhaseRoom } from './battery/storagePhaseCharge';
 import {
-  meterStoragePowerW, paceChargeRaiseW, reportedStorageChargeW, storagePowerBasisW, type PendingSolarCharge,
+  meterStoragePowerW, paceChargeRaiseW, reportedStorageChargeW, storagePowerBasisW,
 } from './battery/storagePowerBasis';
 import { floorStorageSetpointW } from '../utils/storageSetpoint';
 

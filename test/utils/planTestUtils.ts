@@ -47,8 +47,8 @@ import {
   resolveSurplusEligibility,
   selectSurplusCandidates,
   type StorageSurplus,
-  type StorageSurplusOffer,
 } from '../../lib/plan/planSurplusAbsorb';
+import type { StorageSurplusOffer } from '../../lib/plan/surplusAllocationTypes';
 import type {
   DeviceDescriptorRead,
   ObservedCurrentState,

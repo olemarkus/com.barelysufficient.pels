@@ -14,7 +14,7 @@ import { decideStorageReliefFixture as decideStorageRelief } from '../helpers/st
 import type { StorageDecision } from '../../lib/planContract/storageDecision';
 import { resolveStorageHandBack } from '../../lib/plan/restore/devices';
 import type { StorageLeverState } from '../../lib/plan/planState';
-import type { StorageSurplusOffer } from '../../lib/plan/planSurplusAbsorb';
+import type { StorageSurplusOffer } from '../../lib/plan/surplusAllocationTypes';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
 import type { ShedCandidate, StorageShedCandidate } from '../../lib/plan/shedding/types';
 import type { ObservedStorageInput } from '../../packages/planner-types/src/planInputDevice';

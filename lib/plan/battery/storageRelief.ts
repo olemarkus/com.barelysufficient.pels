@@ -75,7 +75,7 @@ import type { StorageLeverState } from '../planState';
 import type {
   StorageSurplusClaimant,
   StorageSurplusOffer,
-} from '../planSurplusAbsorb';
+} from '../surplusAllocationTypes';
 import type { PlanInputDevice } from '../planTypes';
 import { NO_STORAGE_SHED_TERM } from '../shedding/types';
 import {

@@ -1,4 +1,4 @@
-import type { StorageSurplusOffer } from '../planSurplusAbsorb';
+import type { StorageSurplusOffer } from '../surplusAllocationTypes';
 import type { PlanLimitSource } from '../planContext';
 import type CapacityGuard from '../../power/capacityGuard';
 import type { PowerTrackerState } from '../../power/tracker';

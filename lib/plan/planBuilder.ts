@@ -77,7 +77,7 @@ import {
   resolveStorageSurplus,
 } from './planBuilderSurplus';
 import type { SurplusAllocation } from './rankedSurplusAllocation';
-import { resolveSurplusEligibility, selectSurplusCandidates, type StorageSurplusOffer } from './planSurplusAbsorb';
+import { resolveSurplusEligibility, selectSurplusCandidates } from './planSurplusAbsorb';
 import { sumBudgetExemptProjectedUsageKw, toMeteredUsageDevices } from './planUsage';
 import { PlanMaterializationStages } from './planBuilderMaterialization';
 import type { RestorePlanResult } from './restore';
@@ -524,7 +524,7 @@ export class PlanBuilder {
   private async decideShedding(
     planned: PlanContext,
     power: MeasuredPower,
-    surplusOffers: ReadonlyMap<string, StorageSurplusOffer>,
+    surplusOffers: StorageRelief['surplusOffers'],
     settings: PowerLimitSettings,
     decoration: DeferredDecorationBundle,
   ): Promise<{

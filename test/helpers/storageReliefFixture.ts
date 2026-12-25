@@ -1,7 +1,7 @@
 import { decideStorageRelief, type StorageRelief } from '../../lib/plan/battery/storageRelief';
 import { spendLimitHeadroom, type MeasuredPower } from '../../lib/plan/planContext';
 import type { StorageLeverState } from '../../lib/plan/planState';
-import type { StorageSurplusOffer } from '../../lib/plan/planSurplusAbsorb';
+import type { StorageSurplusOffer } from '../../lib/plan/surplusAllocationTypes';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
 
 /**
