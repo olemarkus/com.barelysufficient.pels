@@ -1,5 +1,7 @@
 import type { AlertsTimelineEntry } from '../../packages/contracts/src/alertsTimeline';
-import { parseAlertsTimeline, retainAlerts } from '../../packages/shared-domain/src/alertsTimeline';
+import {
+  ALERTS_MAX_ENTRIES, parseAlertsTimeline, retainAlerts,
+} from '../../packages/shared-domain/src/alertsTimeline';
 import { alertNamesHome } from '../home/homeRegistryStore';
 import { runWithoutContext } from '../logging/alsContext';
 import { getLogger } from '../logging/logger';
@@ -42,7 +44,8 @@ const TIMER_KEY = 'alertsTimelineWrite';
  * It stores facts, never sentences, and detects nothing itself. Every listener
  * returns at once and never throws: the write happens on a timer, merged with
  * what the setting holds. A setting that cannot be read is never replaced;
- * the rows wait in memory until it reads again.
+ * the rows wait in memory, no more of them than the list keeps, until it reads
+ * again. No row is written with a time later than the write.
  */
 export class AlertsTimeline implements
   CapacityShortfallAlertListener, MeterSilenceAnnouncementListener, ControlContestListener {
@@ -53,6 +56,9 @@ export class AlertsTimeline implements
   private readonly unsaved = new Map<string, AlertsTimelineEntry>();
 
   private lastWriteAtMs = Number.NEGATIVE_INFINITY;
+
+  /** Set while the setting cannot be read, so a spell of retries logs it once. */
+  private readUnavailable = false;
 
   constructor(
     private readonly settings: SettingsPort,
@@ -133,8 +139,19 @@ export class AlertsTimeline implements
   private put(kind: AlertsTimelineEntry['kind'], build: () => AlertsTimelineEntry): void {
     try {
       const entry = build();
+      const nowMs = this.nowMs();
       this.unsaved.set(entry.id, entry);
-      this.schedule(Math.max(0, this.lastWriteAtMs + ALERTS_TIMELINE_WRITE_SPACING_MS - this.nowMs()));
+      // While the setting cannot be read, rows wait here: keep only what the
+      // list would keep.
+      if (this.unsaved.size > ALERTS_MAX_ENTRIES) {
+        const kept = retainAlerts([...this.unsaved.values()], nowMs);
+        this.unsaved.clear();
+        for (const row of kept) this.unsaved.set(row.id, row);
+      }
+      // A wall clock set back after the last write must not hold the next one
+      // back for longer than the spacing.
+      this.schedule(Math.min(ALERTS_TIMELINE_WRITE_SPACING_MS,
+        Math.max(0, this.lastWriteAtMs + ALERTS_TIMELINE_WRITE_SPACING_MS - nowMs)));
     } catch (error) {
       logger.error({ event: 'alerts_timeline_record_failed', kind, err: normalizeError(error) });
     }
@@ -154,7 +171,11 @@ export class AlertsTimeline implements
     const stored = this.stored ?? this.readStored();
     if (stored === null) return false;
     const nowMs = this.nowMs();
-    const next = retainAlerts([...this.unsaved.values(), ...stored], nowMs);
+    // No row is later than now: a time ahead of the clock (a device's, or one
+    // stamped before the wall clock was set back) would otherwise stay on top.
+    const rows = [...this.unsaved.values(), ...stored]
+      .map((entry) => (entry.atMs > nowMs ? { ...entry, atMs: nowMs } : entry));
+    const next = retainAlerts(rows, nowMs);
     try {
       this.settings.set(ALERTS_TIMELINE, next);
     } catch (error) {
@@ -172,13 +193,15 @@ export class AlertsTimeline implements
     try {
       raw = this.settings.get(ALERTS_TIMELINE);
     } catch (error) {
-      logger.warn({ event: 'alerts_timeline_read_unavailable', err: normalizeError(error) });
-      return null;
+      return this.readFailed(error);
     }
     if (raw === null || raw === undefined) {
-      if (isAbsentSetting(this.settings, ALERTS_TIMELINE, raw)) return [];
-      logger.warn({ event: 'alerts_timeline_read_unavailable' });
-      return null;
+      if (!isAbsentSetting(this.settings, ALERTS_TIMELINE, raw)) return this.readFailed();
+      raw = [];
+    }
+    if (this.readUnavailable) {
+      this.readUnavailable = false;
+      logger.info({ event: 'alerts_timeline_read_recovered', pending: this.unsaved.size });
     }
     const parsed = parseAlertsTimeline(raw);
     // Not a list at all: nothing in it can be kept, and only this owner writes
@@ -189,5 +212,17 @@ export class AlertsTimeline implements
     }
     if (parsed.dropped > 0) logger.warn({ event: 'alerts_timeline_entries_dropped', count: parsed.dropped });
     return parsed.entries;
+  }
+
+  /** Logged once per spell: the retries that follow find the same. */
+  private readFailed(error?: unknown): null {
+    if (!this.readUnavailable) {
+      this.readUnavailable = true;
+      logger.warn({
+        event: 'alerts_timeline_read_unavailable', pending: this.unsaved.size,
+        ...(error === undefined ? {} : { err: normalizeError(error) }),
+      });
+    }
+    return null;
   }
 }

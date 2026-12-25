@@ -1,6 +1,8 @@
 import type { PendingBinaryCommandStore } from '../observer/pendingBinaryCommands';
 import type { ControlContestRecording } from '../ports/controlContest';
-import type { ChargingPhasePauseLifecycle, ChargingPhasePauseRecording } from '../ports/chargingPhases';
+import type {
+  ChargingPhaseDevice, ChargingPhasePauseLifecycle, ChargingPhasePauseRecording,
+} from '../ports/chargingPhases';
 import { isHomeyRequestTimeout } from '../utils/errorUtils';
 import type { HomeId } from '../utils/settingsKeys';
 
@@ -17,7 +19,8 @@ export class ChargingPhasePauseRecorder implements ChargingPhasePauseRecording {
     private readonly resolveTarget: (deviceId: string) => ChargingPhasePauseTarget,
   ) {}
 
-  forDevice(deviceId: string): ChargingPhasePauseLifecycle {
+  forDevice(device: ChargingPhaseDevice): ChargingPhasePauseLifecycle {
+    const { deviceId, deviceName } = device;
     let target: ChargingPhasePauseTarget | undefined;
     let startedAtMs: number | undefined;
     let preservesExistingOff = false;
@@ -26,7 +29,7 @@ export class ChargingPhasePauseRecorder implements ChargingPhasePauseRecording {
       if (!preservesExistingOff) {
         target.pendingCommands.recordDispatchAccepted(deviceId, { deviceId, desired: false, startedAtMs });
       }
-      this.contests.commandSent({ homeId: target.homeId, deviceId, deviceName: deviceId,
+      this.contests.commandSent({ homeId: target.homeId, deviceId, deviceName,
         setting: 'on_off', value: false, atMs: startedAtMs });
     };
     return {

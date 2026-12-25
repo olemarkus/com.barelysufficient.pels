@@ -130,6 +130,7 @@ describe('charging phase transport', () => {
     raw.capabilitiesObj.peblar_power_l3 = cap(0);
     expect(transport.profile(raw)?.steps.find((step) => step.id === '6a')?.planningPowerW).toBe(4140);
     const device = transport.readDevices()[0]!;
+    expect(device).toMatchObject({ deviceId: 'charger', deviceName: 'Charger' });
     expect(device.planningPhases).toBe(3);
     expect(device.drawingPhases).toBe(1);
     raw.capabilitiesObj.peblar_force_1_phase = cap(true, stamp + 1000);

@@ -131,7 +131,7 @@ export class ChargingPhaseTransport {
     const range = this.currentRange(device.id, reading);
     const controlEnabled = this.settings.isControllable(device.id) && range.allowed
       && snapshot?.automaticPowerControl?.mode === 'automatic' && snapshot.controlAdapter?.activationEnabled === true;
-    return { deviceId: device.id, ...reading,
+    return { deviceId: device.id, deviceName: device.name, ...reading,
       minimumCurrentA: range.minimumCurrentA, maximumCurrentA: range.maximumCurrentA,
       available: snapshot?.available ?? device.available,
       connected,

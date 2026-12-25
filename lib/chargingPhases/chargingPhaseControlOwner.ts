@@ -403,7 +403,7 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
         currentA: decision.target.currentA, authority });
       if (generation !== this.generation(device.deviceId)) return result;
       if (result.requested) this.contest.commandSent({ homeId: MAIN_HOME_ID, deviceId: device.deviceId,
-        deviceName: device.deviceId, setting: 'level', value: `${decision.target.currentA}a`, atMs: issuedAtMs });
+        deviceName: device.deviceName, setting: 'level', value: `${decision.target.currentA}a`, atMs: issuedAtMs });
       else this.invalidate(device.deviceId, nowMs);
       return result;
     } catch (error) {
@@ -442,7 +442,7 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
       && !this.qualifiesProposal(device.deviceId, decision.target.phases, nowMs)) {
       return { requested: false };
     }
-    return this.sendSwitch(this.beginSwitch(decision, device, generation), authority);
+    return this.sendSwitch(this.beginSwitch(decision, device, generation), device, authority);
   }
 
   private beginSwitch(
@@ -461,7 +461,7 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
   }
 
   private async sendSwitch(
-    pending: PendingSwitch, authority: ChargingPhaseCommandAuthority,
+    pending: PendingSwitch, device: ChargingPhaseDevice, authority: ChargingPhaseCommandAuthority,
   ): Promise<{ requested: boolean }> {
     const { decision, generation, issuedAtMs } = pending;
     const { deviceId } = decision;
@@ -474,7 +474,7 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
         const current = this.pending.get(deviceId);
         if (current) this.pending.set(deviceId, { ...current, requestCompleted: true });
         this.desired.set(deviceId, decision.target.phases === 1);
-        this.contest.commandSent({ homeId: MAIN_HOME_ID, deviceId, deviceName: deviceId,
+        this.contest.commandSent({ homeId: MAIN_HOME_ID, deviceId, deviceName: device.deviceName,
           setting: 'charging_phases', value: decision.target.phases === 1, atMs: issuedAtMs });
       }
       logger.info({ event: 'charging_phase_requested', deviceId,
@@ -518,7 +518,7 @@ export class ChargingPhaseControlOwner implements ChargingPhaseOwner {
     this.releaseAttempts.set(deviceId, { issuedAtMs: nowMs, requestCompleted: false, alreadyOriginal });
     const result = await this.actuation.apply({ kind: 'charging_phase_release', deviceId,
       forceSinglePhase: record.originalForceSingle, authority: this.authority(deviceId, generation, 'release'),
-      pauseLifecycle: this.pauses.forDevice(deviceId) });
+      pauseLifecycle: this.pauses.forDevice(device) });
     if (generation !== this.generation(deviceId)) return result;
     this.releaseAttempts.set(deviceId, { issuedAtMs: nowMs, requestCompleted: result.requested, alreadyOriginal });
     return result;
