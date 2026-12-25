@@ -179,8 +179,9 @@ back-off, so it is not a synonym for "no creditable session".
 `resolveEvStartProbePosture`, and replaced by `createBinaryCommandReachability`
 (`lib/plan/admission/binaryCommandReachability.ts`). What runs today is ONE
 unconditional, self-releasing back-off over every binary device, keyed on
-`deviceId` alone (a `desired === true` gate decides what arms and confirms it, but
-does not enter the key), with no knowledge of device class or plug-state:
+`deviceId` (a `desired === true` gate decides what arms and confirms it, but
+does not enter the key) and owned by the switch binding it was earned on, with no
+knowledge of device class or plug-state:
 
 - **Arming.** `onDispatchFailed` and `onTimedOut` both record a failure and
   schedule a rebuild at `now + RETRY_DELAYS_MS[cause][failures - 1]`, where the
@@ -225,14 +226,21 @@ does not enter the key), with no knowledge of device class or plug-state:
   `toPlanDevice` folds that into `commandableNow`, so the device drops out of admission and
   other loads stay eligible. Once `Date.now() >= retryAtMs` it is commandable
   again with nothing having to clear the entry: the back-off releases itself.
-- **Early release.** Three things clear it before the timer: `onConfirmed` (the
+- **Early release.** Four things clear it before the timer: `onConfirmed` (the
   write settled; after earlier failures, once the device has stayed on for
   `TURN_ON_KEPT_MS`), `observedOn` (the `evcharger_charging` readback came back on,
   by any route, except for the ON of a start PELS sent after earlier failures
   that is still inside its confirmation window: that start is settling, and the
-  count waits for `onConfirmed`), and `available && sawUnavailable` (the device had gone offline
-  and has returned). `prune` drops entries for devices that leave the roster and
-  `dispose` clears them on teardown.
+  count waits for `onConfirmed`), `available && sawUnavailable` (the device had gone offline
+  and has returned), and a changed switch binding. The state records the
+  `binarySwitchGeneration` of the command that earned it, from the pending
+  command's lifecycle event; `project` compares it with the generation the
+  transport stamped on the observed device. When the owner chooses another
+  on/off switch in setup the generation changes, and the back-off, its failure
+  count and its retry rebuild are forgotten, so the new switch starts the ladder
+  at its first step. A device whose switch was never chosen has generation
+  `undefined` on both sides. `prune` drops entries for devices that leave the
+  roster and `dispose` clears them on teardown.
 
 Wired per home in `setup/homeRuntime/homeScope.ts` and
 `setup/homeRuntime/createHomeCapacityBundle.ts`, which pass `project` / `prune`

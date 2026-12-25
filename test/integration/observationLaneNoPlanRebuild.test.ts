@@ -98,9 +98,26 @@ describe('the observation lane never requests an immediate plan rebuild', () => 
     // Suppressing the rebuild request must not suppress the reachability state
     // it exists to publish — the next rebuild, from any trigger, sees this.
     expect(reachability.project({
-      deviceId: 'heater', base: true, observedOn: false, available: true,
+      deviceId: 'heater', base: true, observedOn: false, available: true, binarySwitchGeneration: undefined,
     })).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
     expect(requestRebuild).not.toHaveBeenCalled();
+  });
+
+  it('records the failure on the switch the timed-out command was sent on', () => {
+    const { reachability, store, backing } = buildLane();
+    backing['heater'] = pending({
+      desired: true,
+      binarySwitchGeneration: 4,
+      startedMs: Date.now() - (CONTROL_COMMAND_CONFIRMATION_MS + 30_000),
+    });
+
+    sweepOnObservationLane(store);
+
+    const project = (binarySwitchGeneration: number) => reachability.project({
+      deviceId: 'heater', base: true, observedOn: false, available: true, binarySwitchGeneration,
+    });
+    expect(project(4)).toEqual({ commandableNow: false, reason: 'binary_command_retry' });
+    expect(project(5)).toEqual({ commandableNow: true, reason: 'none' });
   });
 
   it('still settles a confirmed command on the observation lane', () => {

@@ -1,4 +1,5 @@
 import type {
+  BinaryCommandDispatchAcceptedEvent,
   BinaryCommandLifecycleEvent,
   BinaryCommandLifecycleListener,
 } from '../../observer/pendingBinaryCommands';
@@ -50,7 +51,19 @@ const REASON_BY_CAUSE = {
   reverted: 'binary_command_reverted',
 } as const satisfies Record<FailureCause, BinaryCommandabilityProjection['reason']>;
 
+/**
+ * A device's back-off, kept per device id and owned by the switch binding it
+ * was earned on. When the owner chooses another on/off switch for the device,
+ * the binding generation changes and the state is forgotten, as by `clear`:
+ * the back-off, the failure count and the retry rebuild all go.
+ */
 type ReachabilityState = {
+  /**
+   * The switch binding the state was earned on, from the command's lifecycle
+   * event (`BinarySwitchBindings`); `undefined` for a device whose switch was
+   * never chosen in setup. Compared as is, so a first choice also forgets it.
+   */
+  binarySwitchGeneration: number | undefined;
   /**
    * The direction that failed. A start backs off after any failure; a stop
    * only after the device refused it (`onDispatchFailed` with `refused`). Either
@@ -82,7 +95,7 @@ type ReachabilityState = {
    * or is undone. Until then an ON report is that start settling, not the
    * device coming on by itself, so it keeps the count for `onConfirmed`. It
    * lapses at the deadline, so a pending entry that ends with no lifecycle
-   * event (a re-bound switch, say) leaves it inert.
+   * event leaves it inert. A re-bound switch forgets the whole state instead.
    */
   startDueAtMs?: number;
 };
@@ -116,6 +129,12 @@ export type BinaryCommandabilityProjectionInput = {
    * saw it; absent for other devices and for an unplugged charger.
    */
   connectedAtMs?: number;
+  /**
+   * The device's current switch binding, as the transport stamped it on the
+   * observed device; `undefined` for a device whose switch was never chosen in
+   * setup. A back-off earned on another binding is forgotten.
+   */
+  binarySwitchGeneration: number | undefined;
 };
 
 export type BinaryCommandReachability = {
@@ -145,6 +164,7 @@ const keptAfterConfirmedStart = (
 ): ReachabilityState | undefined => {
   if (!event.desired || current.failures === 0) return undefined;
   return {
+    binarySwitchGeneration: current.binarySwitchGeneration,
     desired: true,
     failures: current.failures,
     failedAtMs: current.failedAtMs,
@@ -165,16 +185,26 @@ const isStartSettling = (current: ReachabilityState, observedOn: boolean): boole
   return current.confirmedAtMs !== undefined && nowMs < current.confirmedAtMs + TURN_ON_KEPT_MS;
 };
 
-/** A start the transport accepted keeps the earlier failures; after any, it is in flight until `dueAtMs`. */
-const acceptedStart = (startState: ReachabilityState | undefined, dueAtMs: number): ReachabilityState => {
+const confirmationDueAtMs = (event: BinaryCommandDispatchAcceptedEvent): number => (
+  event.startedAtMs + event.confirmationWindowMs
+);
+
+/**
+ * A start the transport accepted keeps the earlier failures; after any, it is
+ * in flight until its confirmation is due.
+ */
+const acceptedStart = (
+  startState: ReachabilityState | undefined, event: BinaryCommandDispatchAcceptedEvent,
+): ReachabilityState => {
   const failures = startState?.failures ?? 0;
   return {
+    binarySwitchGeneration: event.binarySwitchGeneration,
     desired: true,
     failures,
     retryAtMs: startState?.retryAtMs,
     failedAtMs: startState?.failedAtMs,
     cause: startState?.cause,
-    ...(failures > 0 ? { startDueAtMs: dueAtMs } : {}),
+    ...(failures > 0 ? { startDueAtMs: confirmationDueAtMs(event) } : {}),
   };
 };
 
@@ -201,6 +231,8 @@ const releasesBackoff = (
   || startsNewChargerSession(current, connectedAtMs)
 );
 
+type StateOnBinding = (deviceId: string, generation: number | undefined) => ReachabilityState | undefined;
+
 export function createBinaryCommandReachability(
   requestRebuild: () => void,
   scheduleRebuild: (deviceId: string, dueAtMs: number) => void,
@@ -212,6 +244,14 @@ export function createBinaryCommandReachability(
   const clear = (deviceId: string): void => {
     clearScheduledRebuild(deviceId);
     stateByDevice.delete(deviceId);
+  };
+
+  /** The device's state on this switch binding; a state earned on another one is forgotten. */
+  const stateOnBinding: StateOnBinding = (deviceId, generation) => {
+    const current = stateByDevice.get(deviceId);
+    if (current === undefined || current.binarySwitchGeneration === generation) return current;
+    clear(deviceId);
+    return undefined;
   };
 
   /**
@@ -233,7 +273,7 @@ export function createBinaryCommandReachability(
     // meter reading cannot succeed, and while it is retried the shed counts as
     // relief on its way, so the capacity shortfall never opens.
     if (!event.desired && !(lane === 'dispatch' && event.refused === true)) return false;
-    const current = stateByDevice.get(event.deviceId);
+    const current = stateOnBinding(event.deviceId, event.binarySwitchGeneration);
     const priorFailures = priorFailureCount(current, event);
     const cause = CAUSE_BY_LANE[lane];
     const ladder = RETRY_DELAYS_MS[cause];
@@ -250,6 +290,7 @@ export function createBinaryCommandReachability(
       ? Math.min(event.settledAtMs, Date.now()) : Date.now();
     const retryAtMs = failedAtMs + retryDelayMs;
     stateByDevice.set(event.deviceId, {
+      binarySwitchGeneration: event.binarySwitchGeneration,
       desired: event.desired, failures, retryAtMs, failedAtMs, cause,
       ...(connectedCharger ? { connectedCharger } : {}),
     });
@@ -280,13 +321,13 @@ export function createBinaryCommandReachability(
     lifecycle: {
       onDispatchAccepted: (event) => {
         if (disposed) return;
-        if (endsWatchedStart(stateByDevice.get(event.deviceId), event.desired)) clear(event.deviceId);
+        const watched = stateOnBinding(event.deviceId, event.binarySwitchGeneration);
+        if (endsWatchedStart(watched, event.desired)) clear(event.deviceId);
         if (!event.desired) return;
-        const dueAtMs = event.startedAtMs + event.confirmationWindowMs;
         const current = stateByDevice.get(event.deviceId);
         if (current !== undefined && !current.desired) clear(event.deviceId);
-        stateByDevice.set(event.deviceId, acceptedStart(current?.desired === true ? current : undefined, dueAtMs));
-        scheduleRebuild(event.deviceId, dueAtMs);
+        stateByDevice.set(event.deviceId, acceptedStart(current?.desired === true ? current : undefined, event));
+        scheduleRebuild(event.deviceId, confirmationDueAtMs(event));
       },
       // The DISPATCH lane. A definite answer from the transport — a rejection,
       // a 4xx/5xx, an actuator that declined — delivered on the same call stack
@@ -363,8 +404,8 @@ export function createBinaryCommandReachability(
         recordFailure(event, 'revert');
       },
       onConfirmed: (event) => {
-        const current = stateByDevice.get(event.deviceId);
-        if (disposed || current?.desired !== event.desired) return;
+        const current = disposed ? undefined : stateOnBinding(event.deviceId, event.binarySwitchGeneration);
+        if (current?.desired !== event.desired) return;
         const kept = keptAfterConfirmedStart(current, event);
         if (!kept) {
           clear(event.deviceId);
@@ -376,7 +417,7 @@ export function createBinaryCommandReachability(
     },
     project: (input) => {
       const { deviceId, base, available, connectedAtMs } = input;
-      const current = disposed ? undefined : stateByDevice.get(deviceId);
+      const current = disposed ? undefined : stateOnBinding(deviceId, input.binarySwitchGeneration);
       if (!current || isStartSettling(current, input.observedOn)) return { commandableNow: base, reason: 'none' };
       if (releasesBackoff(current, input)) {
         clear(deviceId);
