@@ -17,6 +17,8 @@ import { formatClock, formatDayAndClock } from './controlContestCopy.ts';
 export const ALERTS_TITLE = 'Alerts';
 export const ALERTS_LEDE = 'Alerts from the last 7 days. Kept when PELS restarts.';
 export const ALERTS_EMPTY = 'No alerts in the last 7 days.';
+export const ALERTS_READ_FAILED = 'PELS could not read the alerts for this Homey.';
+export const ALERTS_TRY_AGAIN = 'Try again';
 export const ALERTS_MAIN_ONLY_READINGS = 'Power reading alerts cover the Main home.';
 export const ALERTS_NOTIFICATION_SETTINGS = 'Notification settings';
 

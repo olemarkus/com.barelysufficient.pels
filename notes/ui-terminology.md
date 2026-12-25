@@ -2855,13 +2855,20 @@ situation is still going on. Source: `packages/settings-ui/src/ui/alertsCopy.ts`
 - Lede: `Alerts from the last 7 days. Kept when PELS restarts.` With meter
   areas it adds `Power reading alerts cover the Main home.`
 - Empty: `No alerts in the last 7 days.` The hub row uses the same line, or
-  `Latest alert {time}`.
+  `Latest alert {time}`. Until the list has been read the hub row says
+  `Alerts from the last 7 days`, so it never claims an empty week it has not
+  read.
+- A first read that fails shows `PELS could not read the alerts for this
+  Homey.` with an outlined `Try again` in place of the list, under the page's
+  title and back arrow. A later failed read keeps the list already shown.
 - In the web app, where the Notifications page exists, a text link
   `Notification settings` sits at the top.
-- Each row is a two-line list item: a tone icon (warning, or positive for
-  readings back), a headline, one sentence in the past tense, and the time at
-  the end: the clock time today (`18:42`), else `24 Dec, 18:42`, in the
-  Homey's time zone. A row outlives what it records, so its sentence never
+- Each row is a list item: a tone icon (warning, or positive for readings
+  back), the time above the headline, the headline, and one sentence in the
+  past tense. The time is the clock time today (`18:42`), else
+  `24 Dec, 18:42`, in the Homey's time zone; above the headline it leaves the
+  sentence the row's width at 320 px. A row that opens something ends with the nav-card
+  chevron; a row that leads nowhere has none. A row outlives what it records, so its sentence never
   reads as though it were still happening.
 
 | Row | Headline | Sentence |
@@ -2879,7 +2886,9 @@ count; it carries no `Hide warning`, which stays on the device's warning.
 A tap opens the Overview of that home (peak demand, readings), the device page
 where the warning's `Open device` lands (conflicting control), or the run in
 Smart task history (missed). A row whose device or meter area is gone stays
-and opens nothing. Back returns to the page Alerts was opened from.
+and opens nothing. Back returns to the page Alerts was opened from. A run
+opened from Alerts closes back to Alerts: its close arrow is named `Back to
+Alerts`, as one opened from Past tasks is named `Back to Past tasks`.
 
 ## The no-readings banner
 
