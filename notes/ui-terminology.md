@@ -436,7 +436,7 @@ by PELS (source: `resolveCommandabilityNextStep` in
 `packages/shared-domain/src/commandableNowReason.ts`). A start the device refused
 or did not answer ends `PELS tries again within an hour.`, which the 15, 30, then
 60 minute backoff keeps true. A start that went off again without a PELS command
-reads `Off for now (device switched itself off). PELS tries again within 15
+reads `Off for now (device went off again). PELS tries again within 15
 minutes.`, which its 5, 10, then 15 minute backoff keeps true. A device with
 "Leave off until turned on again" that was switched off more than 30 seconds
 after PELS turned it on reads the hold's line instead. So does a device its own
