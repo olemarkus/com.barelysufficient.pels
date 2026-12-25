@@ -3,13 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import { createEnergyDeliveryStore } from '../../lib/objectives/deferredObjectives/energyDeliveryStore';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
-import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import { resolveUserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import { createUserGoalStore } from '../../lib/objectives/deferredObjectives/userGoalStore';
 import type { ModePreparationChainLink } from '../../lib/ports/modePreparation';
 import { IN_MEMORY_DATABASE, openUserdataDatabase, type UserdataDatabase } from '../../lib/store/userdataDatabase';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../lib/utils/settingsKeys';
-import { writeEarlierPreparationChain } from '../helpers/modePreparationChainRows';
 import { inertTaskDeliveryStore, noMeteredDraw } from '../helpers/deferredObjectiveWiringFixtures';
 
 const NOW = Date.UTC(2026, 0, 1, 5);
@@ -25,9 +23,6 @@ const preparationEntry: StoredObjectiveEntry = {
   kind: 'temperature', enabled: true, enforcement: 'soft', deadlineAtMs: link.atMs, targetTemperatureC: 21,
   preparation: link,
 };
-const displaced: StoredObjectiveEntry = {
-  ...target, enabled: false, deadlineAtMs: NOW - 1, rescue: { exemptFromBudget: 'always' },
-};
 const AUTHORITY_MARK = 'authority:user_goals';
 const databases: UserdataDatabase[] = [];
 afterEach(() => databases.splice(0).forEach((db) => db.close()));
@@ -42,19 +37,13 @@ function fixture() {
   };
   const db = openUserdataDatabase(IN_MEMORY_DATABASE);
   databases.push(db);
-  const preparation = createModePreparationLifecycleStore(db);
   const store = createUserGoalStore(db);
   return {
-    settings, db, preparation, store,
-    resolve: (nowMs = NOW) => resolveUserGoalAuthority(db, settings, preparation, nowMs).kind,
+    settings, db, store,
+    resolve: (nowMs = NOW) => resolveUserGoalAuthority(db, settings, nowMs).kind,
     readMark: () => db.prepare('SELECT value FROM meta WHERE key = ?').get(AUTHORITY_MARK),
     // Rows a previous version wrote while settings still owned user goals.
     unmark: () => db.prepare('DELETE FROM meta WHERE key = ?').run(AUTHORITY_MARK),
-    holdDisplaced: (entry = displaced) => writeEarlierPreparationChain(db, {
-      anchor: link, links: [link], endsAtMs: link.atMs,
-      participants: [{ deviceId: 'heater', deviceName: 'Heater', leg: { link, targetC: 22, milestoneTargetC: 21 },
-        displacedUser: entry }],
-    }),
   };
 }
 
@@ -176,7 +165,7 @@ describe('user goal import', () => {
   });
 
   it('replaces a row written before the store took over with the live settings', () => {
-    const { settings, store, resolve, unmark, holdDisplaced } = fixture();
+    const { settings, store, resolve, unmark } = fixture();
     writeLegacyObjective(settings, 'heater', target);
     expect(resolve()).toBe('canonical');
     unmark();
@@ -186,40 +175,31 @@ describe('user goal import', () => {
     expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry: changed } });
 
     unmark();
-    holdDisplaced();
     writeLegacyObjective(settings, 'heater', preparationEntry);
-    expect(resolve()).toBe('canonical');
-    expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry: displaced } });
-  });
-
-  it('recovers the disabled displaced user for the exact accepted preparation origin', () => {
-    const { settings, store, resolve, holdDisplaced } = fixture();
-    holdDisplaced();
-    writeLegacyObjective(settings, 'heater', preparationEntry);
-    expect(resolve()).toBe('canonical');
-    const imported = store.read('heater');
-    expect(imported).toMatchObject({ kind: 'present', value: {
-      entry: displaced, receipt: { firstImportedAtMs: NOW },
-    } });
-    expect(imported.kind === 'present' && imported.value.entry.goalIdentity).toBeUndefined();
-  });
-
-  it('recovers no displaced user for a different preparation origin', () => {
-    const { settings, store, resolve, holdDisplaced } = fixture();
-    holdDisplaced();
-    writeLegacyObjective(settings, 'heater', {
-      ...preparationEntry, preparation: { ...link, mode: 'a different mode' },
-    });
     expect(resolve()).toBe('canonical');
     expect(store.read('heater')).toEqual({ kind: 'absent' });
   });
 
-  it('takes a present user slot ahead of a matching displaced copy', () => {
-    const { settings, store, resolve, holdDisplaced } = fixture();
-    holdDisplaced();
-    writeLegacyObjective(settings, 'heater', target);
+  it('imports no user goal for a slot holding a preparation entry and completes the import', () => {
+    const { settings, store, resolve, readMark, unmark } = fixture();
+    writeLegacyObjective(settings, 'heater', preparationEntry);
+    writeLegacyObjective(settings, 'another-heater', target);
     expect(resolve()).toBe('canonical');
-    expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry: target } });
+    expect(readMark()).toEqual({ value: 'sqlite-v1' });
+    expect(store.read('heater')).toEqual({ kind: 'absent' });
+    expect(store.read('another-heater')).toMatchObject({ kind: 'present', value: { entry: target } });
+    expect(settings.get(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater`)).toEqual(preparationEntry);
+
+    // The preparation slot is part of the source the import compares before marking.
+    unmark();
+    const keys = settings.getKeys();
+    settings.getKeys.mockReturnValueOnce(keys).mockImplementationOnce(() => {
+      settings.set(`${PER_DEVICE_OBJECTIVE_KEY_PREFIX}heater`, { ...preparationEntry, targetTemperatureC: 22 });
+      return keys;
+    });
+    expect(resolve()).toBe('unavailable');
+    expect(readMark()).toBeUndefined();
+    expect(resolve()).toBe('canonical');
   });
 
   it('defers an unreadable listed objective and takes a trusted empty roster', () => {
@@ -273,32 +253,18 @@ describe('user goal import', () => {
     expect(readMark()).toBeUndefined();
   });
 
-  it('recovers matching displaced entries and retires a damaged chain atomically', () => {
-    const { db, preparation, settings, store, resolve, holdDisplaced, readMark } = fixture();
-    holdDisplaced();
-    writeLegacyObjective(settings, 'heater', preparationEntry);
-    const accepted = preparation.read();
-    expect(accepted.kind).toBe('accepted');
-    if (accepted.kind !== 'accepted') throw Error('Expected the accepted preparation fixture');
-    const damaged = { ...accepted.chain, participants: [...accepted.chain.participants, {}] };
-    db.prepare('UPDATE mode_preparation_chain SET state = ? WHERE id = 1').run(JSON.stringify(damaged));
-    writeLegacyObjective(settings, 'another-heater', target);
-    const damagedRead = preparation.read();
-    expect(damagedRead).toMatchObject({ kind: 'damaged', recoverableParticipants: [{ deviceId: 'heater' }] });
-
+  it('writes no goal when the authority mark is refused, and imports on the next attempt', () => {
+    const { db, settings, store, resolve, readMark } = fixture();
+    writeLegacyObjective(settings, 'heater', target);
     db.exec(`CREATE TRIGGER reject_authority BEFORE INSERT ON meta WHEN NEW.key = 'authority:user_goals'
       BEGIN SELECT RAISE(ABORT, 'authority write refused'); END;`);
     expect(resolve()).toBe('unavailable');
     expect(readMark()).toBeUndefined();
     expect(store.read('heater')).toEqual({ kind: 'absent' });
-    expect(store.read('another-heater')).toEqual({ kind: 'absent' });
-    expect(preparation.read()).toEqual(damagedRead);
 
     db.exec('DROP TRIGGER reject_authority');
     expect(resolve()).toBe('canonical');
-    expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry: displaced } });
-    expect(store.read('another-heater')).toMatchObject({ kind: 'present', value: { entry: target } });
-    expect(preparation.read()).toEqual({ kind: 'empty' });
+    expect(store.read('heater')).toMatchObject({ kind: 'present', value: { entry: target } });
   });
 
   it('preserves unreadable rows and neither overwrites nor drops them', () => {

@@ -1,19 +1,15 @@
 import type { LegacyEnergyCredit } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
-import type { DeferredObjectivePreparationOrigin } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { AUTHORITY_KEY_PREFIX, type UserdataDatabase } from '../../store/userdataDatabase';
 import { PER_DEVICE_OBJECTIVE_KEY_PREFIX } from '../../utils/settingsKeys';
 import { readSettingsKeyList } from '../../utils/settingsKeyList';
 import { createLegacyEnergyDeliveryReader } from './energyDeliveryStore';
-import { samePreparationOrigin } from './activePlanSignature';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
-import type { ModePreparationLifecycleStore } from './modePreparationLifecycleStore';
 import { isUserObjective, normalizeStoredObjectiveEntry, type ObjectiveSettingsStore } from './objectiveStore';
 import {
   createUserGoalStore, legacyGoalFingerprint, migratedUserGoalId, userGoalTableExists,
   type CanonicalUserGoals, type ImportedUserGoal, type UserGoalRosterRead,
 } from './userGoalStore';
 
-type LegacyPreparationStore = Pick<ModePreparationLifecycleStore, 'read' | 'clear'>;
 type LegacySettingsReader = Pick<ObjectiveSettingsStore, 'get' | 'getKeys'>;
 
 type LegacyUserGoalRead =
@@ -21,9 +17,8 @@ type LegacyUserGoalRead =
     kind: 'accepted';
     byDeviceId: ReadonlyMap<string, StoredObjectiveEntry>;
     contentKey: string;
-    hasDamagedPreparationChain: boolean;
   }
-  | { kind: 'source_unavailable' | 'store_unavailable' };
+  | { kind: 'source_unavailable' };
 
 const USER_GOAL_AUTHORITY_KEY = `${AUTHORITY_KEY_PREFIX}user_goals`;
 const USER_GOAL_AUTHORITY_VALUE = 'sqlite-v1';
@@ -55,53 +50,15 @@ function readLegacyObjectiveRoster(
   return { objectivesByDeviceId: Object.fromEntries(byDeviceId) };
 }
 
-function readLegacyUserGoals(
-  settings: LegacySettingsReader, preparation: LegacyPreparationStore,
-): LegacyUserGoalRead {
+/** A slot holding a mode preparation entry imports no user goal for its device. */
+function readLegacyUserGoals(settings: LegacySettingsReader): LegacyUserGoalRead {
   const roster = readLegacyObjectiveRoster(settings);
   if (!roster) return { kind: 'source_unavailable' };
-  let preparationState: ReturnType<LegacyPreparationStore['read']>;
-  try {
-    preparationState = preparation.read();
-  } catch {
-    return { kind: 'store_unavailable' };
-  }
   const entries = Object.entries(roster.objectivesByDeviceId)
     .sort(([a], [b]) => Number(a > b) - Number(a < b));
-  const displaced = new Map(readDisplacedGoals(preparationState));
-
-  const byDeviceId = new Map<string, StoredObjectiveEntry>();
-  for (const [deviceId, entry] of entries) {
-    if (isUserObjective(entry)) {
-      byDeviceId.set(deviceId, entry);
-      continue;
-    }
-    const participant = displaced.get(deviceId);
-    if (participant?.displacedUser && samePreparationOrigin(entry.preparation, participant.origin)) {
-      byDeviceId.set(deviceId, participant.displacedUser);
-    }
-  }
-  // Both readers have parsed the accepted values into canonical field order.
-  return {
-    kind: 'accepted', byDeviceId, contentKey: JSON.stringify([entries, preparationState]),
-    hasDamagedPreparationChain: preparationState.kind === 'damaged',
-  };
-}
-
-type DisplacedGoal = { displacedUser: StoredObjectiveEntry | undefined; origin: DeferredObjectivePreparationOrigin };
-
-function readDisplacedGoals(state: ReturnType<LegacyPreparationStore['read']>): readonly (readonly [
-  deviceId: string, goal: DisplacedGoal,
-])[] {
-  if (state.kind === 'empty') return [];
-  if (state.kind === 'damaged') {
-    return state.recoverableParticipants.map(({ deviceId, displacedUser, origin }) => (
-      [deviceId, { displacedUser, origin }] as const
-    ));
-  }
-  return state.chain.participants.map(({ deviceId, displacedUser, leg }) => (
-    [deviceId, { displacedUser, origin: leg.link }] as const
-  ));
+  const byDeviceId = new Map(entries.filter(([, entry]) => isUserObjective(entry)));
+  // The reader has parsed the accepted values into canonical field order.
+  return { kind: 'accepted', byDeviceId, contentKey: JSON.stringify(entries) };
 }
 
 function resolveImportedGoal(
@@ -170,7 +127,7 @@ function writeImportedGoals(
 }
 
 function runUserGoalImport(
-  db: UserdataDatabase, settings: LegacySettingsReader, preparation: LegacyPreparationStore, nowMs: number,
+  db: UserdataDatabase, settings: LegacySettingsReader, nowMs: number,
 ): UserGoalImportResult {
   try {
     // A store opened beside an old quarantined or lost file can finish its
@@ -180,7 +137,7 @@ function runUserGoalImport(
     if (authority === 'canonical') return { kind: 'ready' };
     if (authority === 'unavailable') return { kind: 'pending', reason: 'store_unavailable' };
     if (!Number.isFinite(nowMs) || nowMs < 0) return { kind: 'pending', reason: 'clock_unavailable' };
-    const source = readLegacyUserGoals(settings, preparation);
+    const source = readLegacyUserGoals(settings);
     if (source.kind !== 'accepted') return { kind: 'pending', reason: source.kind };
 
     const goals = createUserGoalStore(db);
@@ -193,10 +150,9 @@ function runUserGoalImport(
         return { kind: 'pending', reason: 'store_unavailable' };
       }
       writeImportedGoals(db, goals, before, source, nowMs);
-      const latest = readLegacyUserGoals(settings, preparation);
+      const latest = readLegacyUserGoals(settings);
       if (latest.kind !== 'accepted') throw new UserGoalImportInterrupted(latest.kind);
       if (latest.contentKey !== source.contentKey) throw new UserGoalImportInterrupted('source_changed');
-      if (source.hasDamagedPreparationChain) preparation.clear();
       db.prepare('INSERT INTO meta (key, value) VALUES (?, ?)')
         .run(USER_GOAL_AUTHORITY_KEY, USER_GOAL_AUTHORITY_VALUE);
       return { kind: 'ready' };
@@ -221,11 +177,11 @@ export type UserGoalAuthority =
  * attempt can simply be repeated (`UserGoalAuthorityOwner` does).
  */
 export function resolveUserGoalAuthority(
-  db: UserdataDatabase | undefined, settings: LegacySettingsReader, preparation: LegacyPreparationStore, nowMs: number,
+  db: UserdataDatabase | undefined, settings: LegacySettingsReader, nowMs: number,
 ): UserGoalAuthority {
   if (!db) return { kind: 'unavailable', reason: 'store_unavailable' };
   try {
-    const imported = runUserGoalImport(db, settings, preparation, nowMs);
+    const imported = runUserGoalImport(db, settings, nowMs);
     if (imported.kind === 'pending') {
       const { reason, error } = imported;
       return { kind: 'unavailable', reason, ...(error === undefined ? {} : { error }) };

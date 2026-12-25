@@ -699,8 +699,8 @@ created task carries its source schedule ID/name independently of later edits.
 
 The Smart task owner stores accepted user goals in the userdata `user_goals`
 table. The verified forward import reads the old `deferred_objective.<deviceId>`
-keys and any user goal displaced into `mode_preparation_chain`, and leaves both
-in place. While the import cannot finish (an unreadable source, an untrusted
+keys and leaves them in place; a key holding a mode preparation entry imports no
+user goal. While the import cannot finish (an unreadable source, an untrusted
 clock, a source that changes during the import, or a store that is not
 verified) Smart tasks are paused: creating, editing and cancelling are refused
 and Flow cards report Smart tasks unavailable. `UserGoalAuthorityOwner` retries

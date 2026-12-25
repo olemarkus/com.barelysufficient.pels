@@ -136,7 +136,6 @@ export class ModePreparationGoalProducer {
     const upcoming = pending.filter((link) => link.atMs > nowMs);
     const completing = stored?.links.filter((link) => this.awaitingReceipt(link, nowMs)) ?? [];
     const scope = this.selectWindow(stored, upcoming, completing, nowMs);
-    if (scope === 'unavailable') return this.unavailable();
     if (!scope) return this.withdraw(stored, nowMs);
     const waitingForOldWindow = scope === stored && completing.length > 0 && !windowContains(scope, upcoming, nowMs);
     const links = waitingForOldWindow ? [] : upcoming.filter((link) => (
@@ -163,9 +162,8 @@ export class ModePreparationGoalProducer {
   ): boolean {
     const projected = links.some(({ prepare }) => prepare) ? this.deps.project(links, nowMs) : [];
     if (projected === 'unavailable') return this.unavailable();
-    const exclusions = this.deps.store.readLegacyExclusions(scope.anchor);
     const previous = new Map(stored?.goals.map((goal) => [goal.identity.id, goal]));
-    const active = projected.filter(({ deviceId }) => !exclusions.has(deviceId)).map((candidate) => (
+    const active = projected.map((candidate) => (
       acceptLeg(candidate, previous.get(preparationGoalId(candidate.deviceId, candidate.leg.link)))
     ));
     const persistedLinks = [...completing, ...links];
@@ -173,7 +171,7 @@ export class ModePreparationGoalProducer {
     const completingKeys = new Set(completing.map(occurrenceKey));
     const retained = new Map([...previous].flatMap(([id, goal]) => {
       const key = occurrenceKey(goal.leg.link);
-      if (!validLinks.has(key) || exclusions.has(goal.deviceId)) return [];
+      if (!validLinks.has(key)) return [];
       return [[id, { ...goal, participating: completingKeys.has(key) && goal.participating }] as const];
     }));
     for (const goal of active) retained.set(goal.identity.id, goal);
@@ -190,13 +188,9 @@ export class ModePreparationGoalProducer {
   private selectWindow(
     previous: AcceptedPreparationGoalChain | undefined, upcoming: readonly ModePreparationChainLink[],
     completing: readonly ModePreparationChainLink[], nowMs: number,
-  ): PreparationChainWindow | 'unavailable' | undefined {
+  ): PreparationChainWindow | undefined {
     if (previous && windowContains(previous, [...completing, ...upcoming], nowMs)) return previous;
-    const next = startWindow(upcoming);
-    if (!next) return undefined;
-    const legacy = this.deps.store.readLegacyChain();
-    if (legacy === 'unavailable') return legacy;
-    return legacy && windowContains(legacy, upcoming, nowMs) ? legacy : next;
+    return startWindow(upcoming);
   }
 
   private awaitingReceipt(link: ModePreparationChainLink, nowMs: number): boolean {

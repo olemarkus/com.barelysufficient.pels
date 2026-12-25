@@ -12,9 +12,6 @@ import {
   ModePreparationGoalProducer, type PreparationGoalProducerDeps,
 } from '../../lib/objectives/deferredObjectives/modePreparationGoalProducer';
 import { createModePreparationGoalStore } from '../../lib/objectives/deferredObjectives/modePreparationGoalStore';
-import {
-  createModePreparationLifecycleStore,
-} from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import type { TaskEvaluationSource } from '../../lib/objectives/deferredObjectives/taskEvaluationCoordinator';
 import type { UserGoalAuthorityOwner } from '../../lib/objectives/deferredObjectives/userGoalAuthorityOwner';
 import {
@@ -62,7 +59,7 @@ export const createAppModePreparationSchedules = (
   // Built now when user goals are canonical, otherwise once their import completes.
   userGoals?.attachPreparation(() => bindAppPreparationGoalProducer(ctx, {
     currentMode: catalog.getOperatingMode, modeTargets: catalog.getModeDeviceTargets,
-  }, schedules, source, readHold, createModePreparationLifecycleStore(ctx.getUserdataDatabase())));
+  }, schedules, source, readHold));
   return schedules;
 };
 
@@ -73,9 +70,8 @@ export const bindAppPreparationGoalProducer = (
   schedules: Pick<ScheduleService, 'readModePreparationChain' | 'readModePreparationOccurrence'>,
   source: TaskEvaluationSource,
   readHold: PreparationGoalProducerDeps['readHold'],
-  legacy: ReturnType<typeof createModePreparationLifecycleStore>,
 ): ModePreparationGoalProducer => new ModePreparationGoalProducer({
-  store: createModePreparationGoalStore(ctx.getUserdataDatabase(), legacy),
+  store: createModePreparationGoalStore(ctx.getUserdataDatabase()),
   readChain: () => schedules.readModePreparationChain(),
   readOccurrence: (link) => schedules.readModePreparationOccurrence(link),
   awaitsHandoff: (link) => schedules.readModePreparationOccurrence(link, 'handoff') === 'pending',

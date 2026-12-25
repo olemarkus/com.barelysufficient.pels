@@ -5,10 +5,10 @@ import {
 } from '../../ports/modePreparation';
 import { parseJsonRow } from '../../store/jsonRowTable';
 import type { UserdataDatabase } from '../../store/userdataDatabase';
-import { readGoalIdentity, type GoalIdentity } from './goalIdentity';
 import {
-  readModePreparationChainLink, readModePreparationLeg, type ModePreparationLifecycleStore,
-} from './modePreparationLifecycleStore';
+  normalizeDeferredObjectivePreparationOrigin,
+} from '../../../packages/shared-domain/src/settings/deferredObjectiveSettings';
+import { readGoalIdentity, type GoalIdentity } from './goalIdentity';
 
 export type PreparationGoalStrategy = 'fixed_start' | 'smart';
 
@@ -36,13 +36,26 @@ export type PreparationGoalStore = {
   read(): AcceptedPreparationGoalChain | 'unavailable' | undefined;
   save(chain: AcceptedPreparationGoalChain): void;
   clear(): void;
-  readLegacyChain(): PreparationChainWindow | 'unavailable' | undefined;
-  readLegacyExclusions(anchor: ModePreparationChainLink): ReadonlySet<string>;
 };
 
 export const preparationGoalId = (deviceId: string, link: ModePreparationChainLink): string => JSON.stringify([
   'mode_preparation', deviceId, link.scheduleId, link.occurrenceKey, link.atMs, link.mode,
 ]);
+
+const readModePreparationChainLink = (raw: unknown): ModePreparationChainLink | undefined => {
+  if (!isUnknownRecord(raw) || typeof raw.at !== 'string' || typeof raw.prepare !== 'boolean') return undefined;
+  const origin = normalizeDeferredObjectivePreparationOrigin(raw);
+  if (origin === null || raw.at !== origin.occurrenceKey.slice(11)) return undefined;
+  return { ...origin, at: raw.at, prepare: raw.prepare };
+};
+
+const readModePreparationLeg = (raw: unknown): ModePreparationLeg | undefined => {
+  if (!isUnknownRecord(raw) || !isFiniteNumber(raw.targetC) || !isFiniteNumber(raw.milestoneTargetC)) return undefined;
+  const link = readModePreparationChainLink(raw.link);
+  if (!link?.prepare) return undefined;
+  const atRisk = raw.atRisk === true;
+  return { link, targetC: raw.targetC, milestoneTargetC: raw.milestoneTargetC, ...(atRisk ? { atRisk } : {}) };
+};
 
 function readAcceptedLeg(raw: unknown): AcceptedPreparationLeg | undefined {
   if (!isUnknownRecord(raw)) return undefined;
@@ -74,9 +87,7 @@ function readAcceptedChain(raw: unknown): AcceptedPreparationGoalChain | 'unavai
 }
 
 /** The accepted derived chain is independent of the legacy user/preparation slot. */
-export function createModePreparationGoalStore(
-  db: UserdataDatabase, legacy: Pick<ModePreparationLifecycleStore, 'read' | 'readTakeovers'>,
-): PreparationGoalStore {
+export function createModePreparationGoalStore(db: UserdataDatabase): PreparationGoalStore {
   db.exec(`CREATE TABLE IF NOT EXISTS mode_preparation_goals (
     id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL
   );`);
@@ -92,12 +103,5 @@ export function createModePreparationGoalStore(
     },
     save: (chain) => { save.run(JSON.stringify(chain)); },
     clear: () => { clear.run(); },
-    readLegacyChain: () => {
-      const readLegacy = legacy.read();
-      if (readLegacy.kind !== 'accepted') return readLegacy.kind === 'damaged' ? 'unavailable' : undefined;
-      const { anchor, endsAtMs, links } = readLegacy.chain;
-      return { anchor, endsAtMs, links };
-    },
-    readLegacyExclusions: legacy.readTakeovers,
   };
 }

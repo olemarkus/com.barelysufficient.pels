@@ -4,8 +4,6 @@ import {
   UNAVAILABLE_USER_OBJECTIVES, type UserObjectiveRepository,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import type { UserdataDatabase } from '../../lib/store/userdataDatabase';
-import { createModePreparationLifecycleStore }
-  from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import { resolveUserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import { UserGoalAuthorityOwner } from '../../lib/objectives/deferredObjectives/userGoalAuthorityOwner';
 import { emitDeferredObjectiveRosterUpdatedForApp } from '../settingsUiAppRuntime';
@@ -19,13 +17,12 @@ export type SmartTaskAppContext = AppContext & UserObjectiveSourceHost;
 export function createUserGoalAuthorityOwner(
   ctx: Pick<AppContext, 'homey' | 'getNow' | 'error' | 'deferredObjectiveActivePlanRecorder'>, db: UserdataDatabase,
 ): UserGoalAuthorityOwner {
-  const preparation = createModePreparationLifecycleStore(db);
   const publish = () => {
     ctx.deferredObjectiveActivePlanRecorder?.liveReports?.request();
     emitDeferredObjectiveRosterUpdatedForApp(ctx.homey, ctx.error.bind(ctx));
   };
   return new UserGoalAuthorityOwner({
-    resolve: (nowMs) => resolveUserGoalAuthority(db, ctx.homey.settings, preparation, nowMs),
+    resolve: (nowMs) => resolveUserGoalAuthority(db, ctx.homey.settings, nowMs),
     bindCanonical: (goals) => bindCanonicalUserObjectiveRepository(goals, publish),
     publish,
   }, ctx.getNow().getTime());

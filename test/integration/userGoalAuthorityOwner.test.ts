@@ -2,7 +2,6 @@ import { writeLegacyObjective } from '../helpers/legacyObjectiveFixture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import type { ModePreparationGoalProducer } from '../../lib/objectives/deferredObjectives/modePreparationGoalProducer';
-import { createModePreparationLifecycleStore } from '../../lib/objectives/deferredObjectives/modePreparationLifecycleStore';
 import { resolveUserGoalAuthority } from '../../lib/objectives/deferredObjectives/shadowUserGoalImport';
 import {
   USER_GOAL_IMPORT_MAX_RETRY_TICKS, UserGoalAuthorityOwner,
@@ -39,12 +38,11 @@ function fixture() {
   settings.set.mockClear();
   const db = openUserdataDatabase(IN_MEMORY_DATABASE);
   databases.push(db);
-  const preparation = createModePreparationLifecycleStore(db);
   const publish = vi.fn();
   const producer = partialDouble<ModePreparationGoalProducer>({ tick: vi.fn(() => false) });
   const createProducer = vi.fn(() => producer);
   const boot = (nowMs: number) => new UserGoalAuthorityOwner({
-    resolve: (now) => resolveUserGoalAuthority(db, settings, preparation, now),
+    resolve: (now) => resolveUserGoalAuthority(db, settings, now),
     bindCanonical: (goals) => bindCanonicalUserObjectiveRepository(goals, publish),
     publish,
   }, nowMs);
