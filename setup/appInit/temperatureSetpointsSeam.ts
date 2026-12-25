@@ -4,6 +4,7 @@ import {
 import { readActiveTemperatureOverride } from '../../lib/overrides/deviceOverrides';
 import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperaturePlanningCycle';
 import type { AppContext } from '../../lib/app/appContext';
+import type { SettingsPort } from '../../lib/ports/homeyRuntime';
 import type { HomeScope } from '../homeRuntime/homeScope';
 
 /**
@@ -19,8 +20,11 @@ import type { HomeScope } from '../homeRuntime/homeScope';
  * budget. Naming `lib/thermostat` here keeps that file's count where it was.
  */
 /** A device's temperature override while it is in force, read through the key's owner. */
-export const bindTemporaryTemperatureRead = (ctx: AppContext) => (deviceId: string): number | null => (
-  readActiveTemperatureOverride(ctx.homey.settings, deviceId, ctx.getNow().getTime())?.targetC ?? null
+export const bindTemporaryTemperatureRead = (
+  settings: SettingsPort,
+  getNow: () => Date,
+) => (deviceId: string): number | null => (
+  readActiveTemperatureOverride(settings, deviceId, getNow().getTime())?.targetC ?? null
 );
 
 export const bindTemperatureSetpoints = (
@@ -36,7 +40,7 @@ export const bindTemperatureSetpoints = (
     getCurrentHourPriceLevel: scope.getCurrentHourPriceLevel,
     getThermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),
     getShedBehavior: (deviceId) => ctx.getShedBehavior(deviceId),
-    getTemporaryTemperatureC: bindTemporaryTemperatureRead(ctx),
+    getTemporaryTemperatureC: bindTemporaryTemperatureRead(ctx.homey.settings, () => ctx.getNow()),
     beginManualTemperaturePlan: (mode) => (
       ctx.observedTemperatureModeUpdates.beginManualTemperaturePlan(scope.homeId, mode)
     ),

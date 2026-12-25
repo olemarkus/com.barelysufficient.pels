@@ -7,8 +7,9 @@
  * hand-rolled its own copy, differing only in whether the home can be torn
  * down. `isTornDown` is that difference and the whole of it.
  */
-import type { AppContext } from '../../lib/app/appContext';
+import type { LastControlledStore } from '../../lib/plan/lastControlledStore';
 import type { PelsStatus } from '../../lib/plan/pelsStatus';
+import type { PlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
 import type { HomeId } from '../../lib/utils/settingsKeys';
 
 /** The signals a `HomeScope` writes, for THIS home. */
@@ -28,7 +29,8 @@ export type HomeSignalWriters = {
  * actuator seam.
  */
 export function createHomeSignalWriters(
-  ctx: AppContext,
+  getLastControlledStore: () => LastControlledStore,
+  planStatuses: PlanStatusRegistry,
   homeId: HomeId,
   isTornDown: () => boolean,
 ): HomeSignalWriters {
@@ -38,11 +40,11 @@ export function createHomeSignalWriters(
     // before the database opens.
     persistLastControlledMs: (lastControlledMs) => {
       if (isTornDown()) return;
-      ctx.getLastControlledStore().write(homeId, lastControlledMs);
+      getLastControlledStore().write(homeId, lastControlledMs);
     },
     publishPelsStatus: (status) => {
       if (isTornDown()) return;
-      ctx.planStatuses.publish(homeId, status);
+      planStatuses.publish(homeId, status);
     },
   };
 }

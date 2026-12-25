@@ -26,6 +26,8 @@ import type { HomeScope } from './homeScope';
 import type { HomeCapacityBundle } from './createHomeCapacityBundle';
 import type { HomeTrackerPersistence } from '../../lib/power/homeTrackerPersistence';
 import type { PlanRebuildThrottle } from '../../lib/plan/rebuildScheduler/throttle';
+import type { PlanStatusRegistry } from '../../lib/plan/planStatusRegistry';
+import type { TimerRegistry } from '../../lib/utils/timerRegistry';
 export const startHomeCapacityBundle = (
   planService: PlanService,
   logger: () => ReturnType<AppContext['getStructuredLogger']>,
@@ -144,7 +146,10 @@ const buildHomeCapacityBundleReads = (
 };
 
 type HomeCapacityBundleApiParams = {
-  ctx: AppContext;
+  /** The app's timer registry: the area's retry and alert timers live there under `timerKey`. */
+  timers: TimerRegistry;
+  /** The in-memory status registry this area publishes into and retires from at teardown. */
+  planStatuses: PlanStatusRegistry;
   /** The area's config, capacity scalars, teardown latch and dry-run gates. */
   runtime: SubHomeRuntime;
   logger: () => ReturnType<AppContext['getStructuredLogger']>;
@@ -168,7 +173,7 @@ type HomeCapacityBundleApiParams = {
 
 export function buildHomeCapacityBundleApi(params: HomeCapacityBundleApiParams): HomeCapacityBundle {
   const {
-    ctx, runtime, logger, timerKey, planEngine, planService, scope, tracker,
+    timers, planStatuses, runtime, logger, timerKey, planEngine, planService, scope, tracker,
     pipeline, planRebuildScheduler, capacityStore, membershipReadyEdge,
     ownershipGeneration, reloadModeCatalog, isModeCatalogInitialized,
   } = params;
@@ -180,7 +185,7 @@ export function buildHomeCapacityBundleApi(params: HomeCapacityBundleApiParams):
   const capacitySettingsRetryTimer = timerKey('capacitySettingsLoadRetry');
   const capacitySettingsReloader = createCapacitySettingsReloader({
     store: capacityStore,
-    timers: ctx.timers,
+    timers,
     timerKey: capacitySettingsRetryTimer,
     isStopped: isTornDown,
     // The capacity scalars live in their own store; nothing mirrors them now.
@@ -286,24 +291,24 @@ export function buildHomeCapacityBundleApi(params: HomeCapacityBundleApiParams):
       runtime.markTornDown();
       // A torn-down home has no status: the registry serves `absent` for it
       // from here on, and the fenced writer cannot publish one again.
-      ctx.planStatuses.retire(homeId);
+      planStatuses.retire(homeId);
       scope.commandReachability.dispose();
       planRebuildScheduler.cancelAll('home_bundle_teardown');
-      ctx.timers.clear(timerKey('planRebuild'));
-      ctx.timers.clear(timerKey('noTreeWarn'));
-      ctx.timers.clear(timerKey('freshnessHeartbeat'));
-      ctx.timers.clear(timerKey('membershipReadyApplyRetry'));
-      ctx.timers.clear(timerKey('shortfallSideEffectRetry'));
+      timers.clear(timerKey('planRebuild'));
+      timers.clear(timerKey('noTreeWarn'));
+      timers.clear(timerKey('freshnessHeartbeat'));
+      timers.clear(timerKey('membershipReadyApplyRetry'));
+      timers.clear(timerKey('shortfallSideEffectRetry'));
       // One key per alert lane. The three suffixes above and below are named
       // in `createHomeCapacityGuard`, which arms them through this same
       // `timerKey` namer — a rename there must land here too, because a
       // discarded lane deliberately declines to clear its own key (see
       // `lib/power/capacityShortfallAlertDispatch.ts`), so an unmatched suffix leaves
       // the sustained ticker armed for a torn-down area.
-      ctx.timers.clear(timerKey('shortfallAlertImmediate'));
-      ctx.timers.clear(timerKey('shortfallAlertSustained'));
-      ctx.timers.clear(timerKey('sourceActuationRetry'));
-      ctx.timers.clear(capacitySettingsRetryTimer);
+      timers.clear(timerKey('shortfallAlertImmediate'));
+      timers.clear(timerKey('shortfallAlertSustained'));
+      timers.clear(timerKey('sourceActuationRetry'));
+      timers.clear(capacitySettingsRetryTimer);
       tracker.stopAndFlush();
       // Flush the final accepted old-identity sample first, then overwrite only
       // its freshness latch. A late old pipeline save is fenced by `markTornDown`.

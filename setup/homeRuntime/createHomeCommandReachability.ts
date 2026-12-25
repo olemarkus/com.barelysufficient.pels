@@ -9,16 +9,16 @@
  * the main home throws if its service is missing, a meter area drops the
  * rebuild once torn down.
  */
-import type { AppContext } from '../../lib/app/appContext';
 import {
   createBinaryCommandReachability,
   type BinaryCommandReachability,
 } from '../../lib/plan/admission/binaryCommandReachability';
 import type { PlanRebuildTrigger } from '../../lib/plan/planRebuildTrigger';
 import type { HomeId } from '../../lib/utils/settingsKeys';
+import type { TimerRegistry } from '../../lib/utils/timerRegistry';
 
 export function createHomeCommandReachability(
-  ctx: AppContext,
+  timers: TimerRegistry,
   homeId: HomeId,
   rebuild: (trigger: PlanRebuildTrigger) => void,
 ): BinaryCommandReachability {
@@ -31,13 +31,13 @@ export function createHomeCommandReachability(
     },
     (deviceId, dueAtMs) => {
       const key = timerKey(deviceId);
-      ctx.timers.registerTimeout(key, setTimeout(() => {
-        ctx.timers.clear(key);
+      timers.registerTimeout(key, setTimeout(() => {
+        timers.clear(key);
         rebuild('binary_command_reachability_deadline');
       }, Math.max(0, dueAtMs - Date.now())));
     },
     (deviceId) => {
-      ctx.timers.clear(timerKey(deviceId));
+      timers.clear(timerKey(deviceId));
     },
   );
 }

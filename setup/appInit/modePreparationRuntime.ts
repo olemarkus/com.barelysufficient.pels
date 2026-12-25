@@ -27,7 +27,7 @@ import { formatModePreparationReadiness } from '../../lib/schedules/scheduleDisp
 
 /** Which temperature hold, if any, keeps a device off its preparation target right now. */
 export const bindAppPreparationTemperatureHold = (ctx: AppContext) => bindPreparationTemperatureHold({
-  temporaryTemperatureC: bindTemporaryTemperatureRead(ctx),
+  temporaryTemperatureC: bindTemporaryTemperatureRead(ctx.homey.settings, () => ctx.getNow()),
   hasManualTemperatureHold: (deviceId) => ctx.observedTemperatureModeUpdates.hasManualTemperatureHold(deviceId),
 });
 
