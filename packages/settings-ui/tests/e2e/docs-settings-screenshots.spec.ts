@@ -5,7 +5,7 @@
  * Use PELS_E2E_CHROMIUM_EXECUTABLE_PATH=/path/to/chrome if Playwright's
  * bundled Chromium is unavailable on the local platform.
  */
-import { expect, renderTest as test, type Page } from './fixtures/test';
+import { expect, loadSpaceGrotesk, renderTest as test, type Page } from './fixtures/test';
 
 const OUT = '../../docs/public/screenshots/settings';
 
@@ -21,6 +21,10 @@ test.beforeEach(({ page }, testInfo) => {
 test.use({ viewport: { width: 480, height: 900 } });
 
 const prepPage = async (page: Page) => {
+  // The app's font, so a capture does not depend on the machine's fonts.
+  await loadSpaceGrotesk(page);
+  // The pointer rests where the hub row was tapped; keep its hover off the page.
+  await page.mouse.move(0, 0);
   await page.evaluate(() => {
     document.querySelector<HTMLElement>('#dry-run-banner')?.style.setProperty('display', 'none');
     document.querySelector<HTMLElement>('.hero')?.style.setProperty('display', 'none');
