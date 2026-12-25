@@ -4,6 +4,7 @@ import {
   requireBatteryControl,
   requireDeviceManager,
   requireFlowHomey,
+  requirePlanService,
   requirePriceCoordinator,
 } from './contextGuards';
 import { registerFlowCards, type FlowCardDeps } from '../../flowCards/registerFlowCards';
@@ -53,7 +54,9 @@ export function registerAppFlowCards(
     // The power owner projects the accepted meter sample against the planner's
     // enabled capacity/grid ceiling, keeping the Flow condition on that limit.
     getHeadroom: () => readMeteredHeadroom(
-      usesHouseholdMeter(ctx.homey.settings), ctx.powerTracker, () => ctx.computePhysicalPowerLimit(),
+      usesHouseholdMeter(ctx.homey.settings),
+      ctx.powerTracker,
+      () => requirePlanService(ctx).computePhysicalPowerLimit(),
     ),
     getSnapshot: () => ctx.getFlowSnapshot(),
     getDeviceDescriptors: () => ctx.getFlowDeviceDescriptors(),
@@ -99,7 +102,7 @@ export function registerAppFlowCards(
     deferredObjectivePlanRevisionBus: ctx.deferredObjectivePlanRevisionBus,
     deferredObjectiveEndedBus: ctx.deferredObjectiveEndedBus,
     deferredObjectiveHoursRemainingBus: ctx.deferredObjectiveHoursRemainingBus,
-    evaluateHeadroomForDevice: (params) => ctx.evaluateHeadroomForDevice(params),
+    evaluateHeadroomForDevice: (params) => requirePlanService(ctx).evaluateHeadroomForDevice(params),
     getCombinedHourlyPrices: () => requirePriceCoordinator(ctx).getCombinedHourlyPrices(),
     getTimeZone: () => ctx.getTimeZone(),
     getNow: () => ctx.getNow(),

@@ -401,16 +401,18 @@ const getSettingsUiPrices = ({ homey }: ApiContext): SettingsUiPricesPayload => 
   // both the legacy V1 `{ prices: [...] }` and V2 `{ days: {...} }` shapes,
   // so the stored value is forwarded as-is. A first read through the
   // combined-prices reader (daily-budget service, plan service) migrates V1 to
-  // V2 in place; later bootstrap calls then see V2 here.
+  // V2 in place; later bootstrap calls then see V2 here. Until the price
+  // coordinator is wired, nothing is stored and no source has been asked.
+  const coordinator = host.priceCoordinator;
   return {
     combinedPrices: host.getCombinedPricesForUi(),
     priceTimeline: host.getPriceTimelineForUi(),
-    taskPricePeriods: host.getTaskPricePeriodsForUi(),
+    taskPricePeriods: coordinator ? coordinator.getTaskPricePeriodsForUi() : [],
     priceArea,
-    ...host.getPriceSourcePayloadsForUi(),
+    ...(coordinator ? coordinator.getPriceSourcePayloadsForUi() : NO_PRICE_SOURCE_PAYLOADS),
     pvForecastSource: host.getPvForecastSourceUiStatus(),
-    homeyPriceFormula: host.getHomeyPriceFormulaUiStatus(),
-    powerhourSource: host.getPowerhourSourceUiStatus(),
+    homeyPriceFormula: coordinator ? coordinator.getHomeyPriceFormulaUiStatus() : { kind: 'unknown' },
+    powerhourSource: coordinator ? coordinator.getPowerhourSourceUiStatus() : { kind: 'unknown' },
     priceOptimizationSetup: host.readPriceOptimizationSetup(),
     priceSetup: host.readPriceSetup(),
     priceLevelSummary: host.readPriceLevelSummary(),

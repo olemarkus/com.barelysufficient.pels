@@ -15,7 +15,6 @@ import type { ChargingCurrentRead } from '../packages/contracts/src/chargingCont
 import { getComponentLogger, setDebugTopics } from '../lib/logging/logger';
 import type { Logger as PinoLogger } from '../lib/logging/logger';
 import type { PendingTargetObservationSource } from '../lib/plan/planTypes';
-import type { PlanService } from '../lib/plan/planService';
 import type { PlanRebuildThrottleDeps } from '../lib/plan/rebuildScheduler/throttle';
 import type { DailyBudgetUpdateStateOptions } from '../lib/dailyBudget/dailyBudgetTypes';
 import {
@@ -88,11 +87,6 @@ abstract class AppRuntimeApi extends Base {
   }
   public syncLivePlanStateAfterTargetActuation(source: PendingTargetObservationSource): boolean | void {
     return requirePlanService(this.context).syncLivePlanStateInline(source);
-  }
-  public evaluateHeadroomForDevice(
-    params: Parameters<PlanService['evaluateHeadroomForDevice']>[0],
-  ) {
-    return requirePlanService(this.context).evaluateHeadroomForDevice(params);
   }
   public getPowerCalibrationSnapshot(): PowerCalibrationSnapshot {
     return this.getPowerCalibrationStore().getSnapshot();

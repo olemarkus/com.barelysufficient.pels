@@ -2572,7 +2572,7 @@ describe('computePhysicalPowerLimit', () => {
       lastPowerW: 8000,
     };
 
-    const softLimit = app.computePhysicalPowerLimit();
+    const softLimit = app.planService.computePhysicalPowerLimit();
 
     // No build has recorded this hour's drain start, so a read starts it from
     // the 8 kW the house draws now, as the next build will: the pace is held at
@@ -2612,7 +2612,7 @@ describe('computePhysicalPowerLimit', () => {
     const bucketKey = getHourBucketKey(nowMs);
     (app.powerTracker.buckets ??= {})[bucketKey] = 4.9;
 
-    const softLimit = app.computePhysicalPowerLimit();
+    const softLimit = app.planService.computePhysicalPowerLimit();
 
     // With 5 kWh budget, 4.9 used, only 0.1 kWh remaining
     // The burst rate will be low (0.1 / remaining hours)
@@ -2647,7 +2647,7 @@ describe('computePhysicalPowerLimit', () => {
       buckets: {},
     };
 
-    const softLimit = app.computePhysicalPowerLimit();
+    const softLimit = app.planService.computePhysicalPowerLimit();
 
     // At start of hour with full budget:
     // burstRate = 5 kWh / 1 hour = 5 kW
@@ -2687,7 +2687,7 @@ describe('computePhysicalPowerLimit', () => {
       buckets: { [hourStart.toISOString()]: 1.5 },
     };
 
-    const softLimit = app.computePhysicalPowerLimit();
+    const softLimit = app.planService.computePhysicalPowerLimit();
 
     // With 6.7 kWh budget, 1.5 used, 5.2 remaining, 0.5 hours left:
     // burstRate = 5.2 / 0.5 = 10.4 kW
@@ -2733,7 +2733,7 @@ describe('computePhysicalPowerLimit', () => {
       lastPowerW: 30000,
     };
 
-    const softLimit = app.computePhysicalPowerLimit();
+    const softLimit = app.planService.computePhysicalPowerLimit();
 
     // With 6.7 kWh budget, 3 used, 3.7 remaining, and 8 minutes left:
     // burstRate = 3.7 / (8/60) = 27.75 kW, below the 30 kW drain start, so
@@ -2778,7 +2778,7 @@ describe('computePhysicalPowerLimit', () => {
       lastPowerW: 4000,
     };
 
-    const softLimit = app.computePhysicalPowerLimit();
+    const softLimit = app.planService.computePhysicalPowerLimit();
 
     // With 6.7 kWh budget, 2 used, 4.7 remaining, and 1 minute left, burst is
     // 282 kW, but the house draws 4 kW: the drain holds the 6.7 kW sustainable

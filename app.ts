@@ -61,12 +61,7 @@ import { createMainCapacityStore, createGridTariffOwner } from './setup/appInit/
 import { BatteryManagedSettings } from './lib/battery/batteryControlSettings';
 import { createBatteryMeterLearningForApp } from './setup/appInit/batteryMeterLearning';
 import type { BatterySolarScopeSource } from './lib/battery/batterySolarScope';
-import type {
-  HomeyPriceFormulaUiStatus,
-  PowerhourSourceUiStatus,
-  PvForecastSourceUiStatus,
-  SettingsUiPriceSourcePayloads, SettingsUiTaskPricePeriod,
-} from './packages/contracts/src/settingsUi/prices';
+import type { PvForecastSourceUiStatus } from './packages/contracts/src/settingsUi/prices';
 import { createModeDeviceTargetFill } from './setup/appInit/createSnapshotSettingsPasses';
 import { normalizeError } from './lib/utils/errorUtils';
 import type { DeviceDiagnosticsService } from './lib/diagnostics/deviceDiagnosticsService';
@@ -369,36 +364,6 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // Sampling waits for the battery-plan owner to confirm enabled planning.
   public hasEnabledContinuousBatteryPlan: () => boolean = () => false;
 
-
-  // Whether the owner's Homey price setup can be read — the settings UI's only
-  // account of why a Homey-priced home shows no prices. Replaced when the price
-  // coordinator is wired; `unknown` until then is the union's own member for
-  // "nothing to report yet".
-  public getHomeyPriceFormulaUiStatus: () => HomeyPriceFormulaUiStatus = () => ({ kind: 'unknown' });
-
-  // What the Power by the Hour app answered when PELS last asked it for prices.
-  // Replaced when the price coordinator is wired; `unknown` until then is the
-  // union's own member for "PELS has not asked the app yet".
-  public getPowerhourSourceUiStatus: () => PowerhourSourceUiStatus = () => ({ kind: 'unknown' });
-
-  // The payload-fed price sources' stored days and currencies, which live in the
-  // userdata price cache. Replaced when the price coordinator is wired; nothing
-  // stored until then.
-  public getPriceSourcePayloadsForUi: () => SettingsUiPriceSourcePayloads = () => ({
-    flowToday: null,
-    flowTomorrow: null,
-    homeyCurrency: null,
-    homeyToday: null,
-    homeyTomorrow: null,
-    powerhourCurrency: null,
-    powerhourToday: null,
-    powerhourTomorrow: null,
-  });
-
-  // The stored combined prices, for the settings UI and the plan widget.
-  // Replaced when the price coordinator is wired; nothing stored until then.
-  public getTaskPricePeriodsForUi: () => SettingsUiTaskPricePeriod[] = () => [];
-  public getCombinedPricesForUi: () => unknown = () => null;
 
   private readonly backgroundTaskBundle: BackgroundTasks = createBackgroundTasks(this.context);
 
