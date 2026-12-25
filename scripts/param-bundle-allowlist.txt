@@ -13,7 +13,7 @@
 # Regenerate with `node scripts/check-param-bundles.mjs --seed` — never by hand,
 # and never with a second script.
 #
-# Seeded 2026-12-25: 139 files, 261 bundles.
+# Seeded 2026-12-25: 37 files, 51 bundles.
 lib/dailyBudget/dailyBudgetPlanCaps.ts 1
 lib/dailyBudget/dailyBudgetState.ts 1
 lib/device/learnedPowerPeakState.ts 1
@@ -39,17 +39,6 @@ lib/utils/cpuSpikeMonitor.ts 1
 lib/weather/energySignatureService.ts 1
 lib/weather/weatherAdvisorReadout.ts 1
 lib/weather/weatherHistory.ts 3
-packages/settings-ui/src/ui/views/BudgetOverview.tsx 5
-packages/settings-ui/src/ui/views/DeadlinePlan.tsx 5
-packages/settings-ui/src/ui/views/DeadlinePlanHistoryDetail.tsx 5
-packages/settings-ui/src/ui/views/DeadlinesHistoryList.tsx 1
-packages/settings-ui/src/ui/views/HomesSettingsSection.tsx 3
-packages/settings-ui/src/ui/views/PlanDeviceCards.tsx 5
-packages/settings-ui/src/ui/views/PlanHero.tsx 2
-packages/settings-ui/src/ui/views/PlanOverview.tsx 1
-packages/settings-ui/src/ui/views/PlanSteppedCard.tsx 1
-packages/settings-ui/src/ui/views/WeatherInsight.tsx 1
-packages/settings-ui/src/ui/views/WeatherSettingsSection.tsx 1
 packages/shared-domain/src/evChargingStateLabel.ts 1
 packages/shared-domain/src/smartTaskDeadlineFormat.ts 1
 setup/appDebugHelpers.ts 2
