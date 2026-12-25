@@ -35,11 +35,9 @@ import {
   HOMES_SAVED_TOAST,
   resolveHomesAddBlockedLine,
 } from './homesManagementCopy.ts';
-import {
-  composeHomeAreaSaveRefusalLine,
-} from './homeAreaConfigRulesCopy.ts';
+import { composeHomeAreaSaveRefusalLine } from './homeAreaConfigRulesCopy.ts';
 import { callApi, getSettingFresh } from './homey.ts';
-import { refreshHomeScope } from './homeScope.ts';
+import { acceptHomesRead } from './homeScope.ts';
 import { logSettingsError } from './logging.ts';
 import { ERROR_DURATION_MS, showToast, showToastError } from './toast.ts';
 import {
@@ -321,6 +319,9 @@ const fetchHomes = async (ownedLockGeneration?: number): Promise<void> => {
       try {
         latestPayload = await callApi<SettingsUiHomesPayload>('GET', SETTINGS_UI_HOMES_PATH);
         loadFailed = false;
+        // The shell's roster owner takes the same answer, so the Current mode
+        // card and the hub Modes chip follow a create, edit or removal at once.
+        acceptHomesRead(latestPayload);
       } catch (error) {
         loadFailed = true;
         await logSettingsError('Failed to load meter areas', error, 'homesSettings');
@@ -513,10 +514,7 @@ const postHomesSaveOp = async (op: SettingsUiHomesSaveRequest): Promise<HomesWri
   };
   try {
     const response = await callApi<SettingsUiHomesSaveResponse>('POST', SETTINGS_UI_HOMES_SAVE_PATH, op);
-    // The shell's roster owner re-reads and publishes the changed homes, so
-    // every subscriber (the Current mode card and its hub chip among them)
-    // follows a create, edit or removal without waiting for a settings event.
-    if (response.ok) { void refreshHomeScope(); return outcome(true); }
+    if (response.ok) return outcome(true);
     // The settings-UI tsconfig runs `strict: false`, which erases the boolean
     // discriminant, so `if (response.ok) return` does NOT narrow `response` to
     // the failure variant here — extract the refusal through the typed variant

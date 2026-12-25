@@ -25,7 +25,13 @@ const setupDom = (): void => {
 
 const install = async () => {
   vi.doMock('../src/ui/homeScope.ts', () => ({
-    getHomeScope: () => ({ selectedHomeId }),
+    // The full scope state: mode edits also refresh the Current mode card,
+    // which reads every home on the roster.
+    getHomeScope: () => ({
+      selectedHomeId,
+      areas: [{ homeId: AREA_A, name: 'Area A' }, { homeId: AREA_B, name: 'Area B' }],
+      membershipByDeviceId: MEMBERSHIP,
+    }),
     getHomeIdForUiDevice: (id: string) => MEMBERSHIP[id] ?? 'main',
     readHomeMembership: () => ({ state: 'resolved', membershipByDeviceId: MEMBERSHIP }),
     subscribeToHomeScope: () => undefined,
