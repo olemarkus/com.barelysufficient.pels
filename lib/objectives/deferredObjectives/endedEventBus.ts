@@ -15,6 +15,10 @@ import type {
 export type DeferredObjectivePublicOutcome = 'succeeded' | 'missed' | 'device_idle' | 'abandoned';
 
 export type DeferredObjectiveEndedEvent = {
+  /** The run's Smart task history entry (`ResolvedDeferredObjectivePlanHistoryEntry.id`). */
+  historyId: string;
+  /** When the run was finalized. */
+  endedAtMs: number;
   deviceId: string;
   // The name the recorder last saw, or the device id when it never saw one
   // (`finalizeRecord`).
@@ -80,6 +84,8 @@ export const buildEndedEventFromEntry = (
   const publicOutcome = toPublicOutcome(entry.outcome);
   if (publicOutcome === null) return null;
   return {
+    historyId: entry.id,
+    endedAtMs: entry.finalizedAtMs,
     deviceId: entry.deviceId,
     deviceName: entry.deviceName,
     outcome: publicOutcome,

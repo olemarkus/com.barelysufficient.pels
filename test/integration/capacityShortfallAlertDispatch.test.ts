@@ -58,6 +58,7 @@ const buildRig = (overrides: {
   onShortfallAlert?: CapacityShortfallAlertListener['onShortfallAlert'];
 } = {}) => {
   const onShortfallAlert = vi.fn(overrides.onShortfallAlert ?? (() => undefined));
+  const laterListener = vi.fn((_alert: Parameters<CapacityShortfallAlertListener['onShortfallAlert']>[0]) => undefined);
   const immediateTrigger = overrides.immediateTrigger ?? okTrigger();
   const sustainedTrigger = overrides.sustainedTrigger ?? okTrigger();
   const timers = overrides.timers ?? new TimerRegistry();
@@ -76,9 +77,9 @@ const buildRig = (overrides: {
     isConditionActive: overrides.isConditionActive ?? (() => true),
     getHomeDisplayName: overrides.getHomeDisplayName ?? (() => 'Main home'),
     flow: { getTriggerCard },
-    alertListener: { onShortfallAlert },
+    alertListeners: [{ onShortfallAlert }, { onShortfallAlert: laterListener }],
   });
-  return { dispatch, immediateTrigger, sustainedTrigger, timers, getTriggerCard, onShortfallAlert };
+  return { dispatch, immediateTrigger, sustainedTrigger, timers, getTriggerCard, onShortfallAlert, laterListener };
 };
 
 const crossings = (trigger: TriggerMock): unknown[] => (
@@ -110,7 +111,7 @@ describe('capacity shortfall alert dispatch', () => {
       isConditionActive: () => true,
       getHomeDisplayName: () => 'Main home',
       flow: { getTriggerCard: vi.fn() },
-      alertListener: { onShortfallAlert: vi.fn() },
+      alertListeners: [{ onShortfallAlert: vi.fn() }],
     })).toThrow(/distinct timer keys/);
   });
 
@@ -171,6 +172,7 @@ describe('capacity shortfall alert dispatch', () => {
       () => false,
       () => false,
       () => false,
+      { onShortfallAlert: () => undefined },
     );
 
     await guard.recordPlanVerdict(6.5, TEST_SHORTFALL_THRESHOLD_KW, planVerdictSummaryFixture({ actionableLoadRemains: false }));
@@ -204,7 +206,7 @@ describe('capacity shortfall alert dispatch', () => {
     });
     const { guard } = createHomeCapacityGuard(
       ctx, scope, (suffix) => suffix, () => requirePlanService(ctx),
-      () => false, () => false, () => false,
+      () => false, () => false, () => false, { onShortfallAlert: () => undefined },
     );
     const atMs = Date.now();
     guard.shortfallLog.record(atMs, 8_600);
@@ -705,8 +707,8 @@ describe('capacity shortfall alert dispatch', () => {
     expect(immediateTrigger).toHaveBeenCalledTimes(1);
   });
 
-  it('fires the Flow card even when the listener throws', async () => {
-    const { dispatch, immediateTrigger } = buildRig({
+  it('fires the Flow card and tells the next listener even when one throws', async () => {
+    const { dispatch, immediateTrigger, laterListener } = buildRig({
       onShortfallAlert: () => { throw new Error('listener broke'); },
     });
 
@@ -714,6 +716,9 @@ describe('capacity shortfall alert dispatch', () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(immediateTrigger).toHaveBeenCalledExactlyOnceWith({ home: 'Main home' });
+    expect(laterListener).toHaveBeenCalledExactlyOnceWith({
+      homeId: 'main', home: 'Main home', incidentId: candidate.incidentId,
+    });
     expect(logCapture.findEvent('hard_cap_shortfall_alert_listener_failed')).toMatchObject({
       incidentId: candidate.incidentId,
     });

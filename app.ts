@@ -83,7 +83,7 @@ import {
 import type { FlowCapabilityWrites } from './lib/flowApi/userFlows';
 import type { LastControlledStore } from './lib/plan/lastControlledStore';
 import {
-  AppServiceWiring, createDeyeDischargeHold, createHomeRuntimeRegistryForApp,
+  AppServiceWiring, createAlertsTimeline, createDeyeDischargeHold, createHomeRuntimeRegistryForApp,
   createLastControlledStoreForApp, buildHomeRuntimeReadPort,
 } from './setup/appServiceWiring';
 import {
@@ -145,6 +145,12 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
   // a field initializer that reaches it must run after this line — TypeScript
   // rejects the forward read rather than handing over an `undefined` registry.
   public readonly timers = new TimerRegistry();
+
+  /** The Alerts page's list (`lib/alerts/alertsTimeline.ts`), told by the owners of the decisions it records. */
+  private readonly alertsTimeline = createAlertsTimeline(
+    this.homey.settings, this.timers, this.deferredObjectiveEndedBus,
+  );
+
   public readonly deviceControlSettings = createDeviceSettings(
     this.homey.settings, () => this.getUserdataDatabase(), this.timers,
   );
@@ -485,7 +491,9 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
    * all. It is handed to the wiring that drives it and to the plan engine that
    * owns it — `lib/executor/steppedCommandStore.ts`.
    */
-  private readonly steppedStores: SteppedStores = createSteppedStores(() => this.getUserdataDatabase(), this.shutdown);
+  private readonly steppedStores: SteppedStores = createSteppedStores(
+    () => this.getUserdataDatabase(), this.shutdown, this.alertsTimeline,
+  );
 
   public readonly steppedCommandStore = this.steppedStores.commandStore;
 
@@ -561,9 +569,10 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     homeModeCatalog: this.homeModeCatalog,
     reportActivePreparation: (occurrences) => this.scheduleService?.reportActivePreparation(occurrences),
     createHomeRuntimeRegistry: (membership) => createHomeRuntimeRegistryForApp(
-      this, this.homeModeCatalog, membership, this.controlContests, this.meterMonthlyPeaks,
+      this, this.homeModeCatalog, membership, this.controlContests, this.meterMonthlyPeaks, this.alertsTimeline,
     ),
     controlContests: this.controlContests,
+    alertsTimeline: this.alertsTimeline,
     handles: this.runtime, shutdown: this.shutdown,
     teardown: this.backgroundTaskBundle.teardown,
     mainPowerSamplePipeline: this.powerSamplePipeline,

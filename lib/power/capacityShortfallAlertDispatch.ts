@@ -135,7 +135,7 @@ type AlertLaneEnv = {
   isConditionActive: () => boolean;
   getHomeDisplayName: () => string;
   flow: Pick<FlowPort, 'getTriggerCard'>;
-  alertListener: CapacityShortfallAlertListener;
+  alertListeners: readonly CapacityShortfallAlertListener[];
   nowMs: () => number;
 };
 
@@ -228,18 +228,29 @@ const createImmediateLane = (env: AlertLaneEnv): CapacityShortfallAlertDispatch 
   // retry: the listener hears about an incident once, retry or not.
   let announcedIncidentId: string | null = null;
 
+  // Each listener hears the incident on its own: one that throws, or a home
+  // name that cannot be read, keeps no other from hearing it.
   const announce = (incidentId: string): void => {
     if (announcedIncidentId === incidentId) return;
     announcedIncidentId = incidentId;
+    let home: string;
     try {
-      env.alertListener.onShortfallAlert({ homeId: env.homeId, home: env.getHomeDisplayName(), incidentId });
+      home = env.getHomeDisplayName();
     } catch (err) {
-      logger.error({
-        event: 'hard_cap_shortfall_alert_listener_failed',
-        homeId: env.homeId,
-        incidentId,
-        err,
-      });
+      logger.error({ event: 'hard_cap_shortfall_alert_listener_failed', homeId: env.homeId, incidentId, err });
+      return;
+    }
+    for (const listener of env.alertListeners) {
+      try {
+        listener.onShortfallAlert({ homeId: env.homeId, home, incidentId });
+      } catch (err) {
+        logger.error({
+          event: 'hard_cap_shortfall_alert_listener_failed',
+          homeId: env.homeId,
+          incidentId,
+          err,
+        });
+      }
     }
   };
 
@@ -525,8 +536,11 @@ export const createCapacityShortfallAlertDispatch = (params: {
   isConditionActive: () => boolean;
   getHomeDisplayName: () => string;
   flow: Pick<FlowPort, 'getTriggerCard'>;
-  /** Hears the immediate lane's alert, once per incident; the sustained lane tells it nothing. */
-  alertListener: CapacityShortfallAlertListener;
+  /**
+   * Each hears the immediate lane's alert, once per incident, in order; the
+   * sustained lane tells them nothing.
+   */
+  alertListeners: readonly CapacityShortfallAlertListener[];
   nowMs?: () => number;
 }): CapacityShortfallAlertDispatch => {
   if (params.immediateTimerKey === params.sustainedTimerKey) {

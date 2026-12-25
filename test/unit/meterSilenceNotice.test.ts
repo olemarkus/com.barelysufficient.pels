@@ -21,10 +21,11 @@ const build = (options: { source?: 'homey_energy' | 'flow' | null; tracker?: () 
   });
   const createNotification = vi.fn(async (_options: { excerpt: string }) => undefined);
   const onMeterSilenceAnnouncement = vi.fn((_announcement: MeterSilenceAnnouncement) => undefined);
+  const laterListener = vi.fn((_announcement: MeterSilenceAnnouncement) => undefined);
   const notice = new MeterSilenceNotice({
     meterSilence: monitor,
     notifications: { createNotification },
-    listener: { onMeterSilenceAnnouncement },
+    listeners: [{ onMeterSilenceAnnouncement }, { onMeterSilenceAnnouncement: laterListener }],
     readPowerSource: () => (options.source === undefined ? 'homey_energy' : options.source),
     nowMs: () => state.nowMs,
     logger: () => ({ info: vi.fn(), warn: vi.fn() }),
@@ -36,7 +37,9 @@ const build = (options: { source?: 'homey_energy' | 'flow' | null; tracker?: () 
   };
   const excerpts = () => createNotification.mock.calls.map(([call]) => call.excerpt);
   const told = () => onMeterSilenceAnnouncement.mock.calls.map(([announcement]) => announcement);
-  return { state, monitor, notice, runPass, createNotification, excerpts, onMeterSilenceAnnouncement, told };
+  return {
+    state, monitor, notice, runPass, createNotification, excerpts, onMeterSilenceAnnouncement, told, laterListener,
+  };
 };
 
 describe('MeterSilenceNotice', () => {
@@ -255,8 +258,8 @@ describe('MeterSilenceNotice', () => {
       ]);
     });
 
-    it('cannot disturb the timeline notice when it throws', async () => {
-      const { state, notice, runPass, onMeterSilenceAnnouncement, excerpts } = build();
+    it('cannot disturb the timeline notice or the next listener when it throws', async () => {
+      const { state, notice, runPass, onMeterSilenceAnnouncement, excerpts, laterListener } = build();
       onMeterSilenceAnnouncement.mockImplementation(() => {
         throw new Error('listener broke');
       });
@@ -266,6 +269,7 @@ describe('MeterSilenceNotice', () => {
       state.lastSampleAtMs = state.nowMs;
       await notice.check();
       expect(excerpts()).toHaveLength(2);
+      expect(laterListener.mock.calls.map(([announcement]) => announcement.state)).toEqual(['stopped', 'resumed']);
     });
   });
 });

@@ -1,6 +1,6 @@
 import { usesHouseholdMeter } from '../lib/app/mainControlMode';
 import { MeterSilenceEscalation } from '../lib/power/meterSilenceEscalation';
-import { MeterSilenceNotice } from '../lib/power/meterSilenceNotice';
+import { MeterSilenceNotice, type MeterSilenceAnnouncementListener } from '../lib/power/meterSilenceNotice';
 import { MeterSilencePush } from '../lib/webPush/meterSilencePush';
 import { WebPushSender } from '../lib/webPush/webPushSender';
 import { readConfiguredPowerSource } from './powerSourceSettings';
@@ -41,13 +41,19 @@ const MAIN_METER_SILENCE_NOTICE_CHECK_MS = 30 * 1000;
 
 /**
  * Main's timeline notice for the fail-closed pass and its end
- * (`lib/power/meterSilenceNotice.ts`), and the web app's push riding it.
+ * (`lib/power/meterSilenceNotice.ts`), with the web app's push and the Alerts
+ * list riding it.
  */
-export function installMainMeterSilenceNotice(ctx: AppContext, isTornDown: () => boolean): void {
+export function installMainMeterSilenceNotice(
+  ctx: AppContext,
+  isTornDown: () => boolean,
+  /** The app's Alerts list (`lib/alerts/alertsTimeline.ts`). */
+  alertsTimeline: MeterSilenceAnnouncementListener,
+): void {
   const notice = new MeterSilenceNotice({
     meterSilence: ctx.meterSilenceMonitor,
     notifications: ctx.homey.notifications,
-    listener: new MeterSilencePush(ctx.homey, new WebPushSender(ctx.homey.settings)),
+    listeners: [new MeterSilencePush(ctx.homey, new WebPushSender(ctx.homey.settings)), alertsTimeline],
     readPowerSource: () => {
       const read = readConfiguredPowerSource(ctx.homey.settings);
       return read.state === 'resolved' ? read.value : null;

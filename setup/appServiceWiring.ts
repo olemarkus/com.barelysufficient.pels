@@ -7,6 +7,7 @@ import {
 } from './appInit/createObservedTemperatureModeUpdates';
 import type { bindTemperatureSetpoints } from './appInit/temperatureSetpointsSeam';
 import type { ControlContestRecording } from '../lib/ports/controlContest';
+import type { AlertsTimeline } from '../lib/alerts/alertsTimeline';
 import type { TeardownRegistry } from '../lib/utils/teardownRegistry';
 import type Homey from 'homey';
 import type { ObservedStateEmitter } from '../lib/observer/observedStateEvents';
@@ -20,9 +21,7 @@ import {
 import type { SupportReportService } from '../lib/diagnostics/supportReportService';
 import { normalizeError } from '../lib/utils/errorUtils';
 import type { TimerRegistry } from '../lib/utils/timerRegistry';
-import {
-  requireInitializedAppContext, type StartupBootstrapConfig,
-} from '../lib/app/appContext';
+import { requireInitializedAppContext, type StartupBootstrapConfig } from '../lib/app/appContext';
 import { buildTaskEvaluationSource } from './appInit/taskEvaluationSource';
 import {
   createDeferredObjectiveActivePlanRecorder,
@@ -108,6 +107,7 @@ export type { HomeRuntimeRegistry };
 // Re-exported for the same reason: `app.ts` opens the one store every home's
 // plan runtime hydrates from beside the other userdata stores.
 export { createDeyeDischargeHold, createLastControlledStoreForApp };
+export { createAlertsTimeline } from './appInit/createAlertsTimeline';
 
 /** Detaches the membership recompute triggers: refresh subscription + zone-tree-commit callback. */
 const MEMBERSHIP_TEARDOWN_KEY = 'homeMembership';
@@ -145,6 +145,8 @@ export type AppServiceWiringDeps = {
   observedDeviceStateProjection: ObservedDeviceStateProjection;
   /** The executor's drift corrections, shared by every home's plan engine. */
   controlContests: ControlContestRecording;
+  /** The Alerts page's list: Main's guard and meter-silence notice tell it; flushed at uninit. */
+  alertsTimeline: AlertsTimeline;
   /** First: every repository is open before any step can reach for one. */
   openUserdataStores: () => void;
   /** Last: every tracker has flushed by now, and nothing reads the file after this. */
@@ -439,6 +441,7 @@ export class AppServiceWiring {
       () => this.deps.shutdown.isStopped(),
       () => this.isMainHomeWideFenced(),
       () => this.deps.mainPowerSamplePipeline.preparedReconcileFence.isActive(),
+      this.deps.alertsTimeline,
     );
     ctx.capacityGuard = runtime.guard;
     this.deps.handles.mainShortfallSideEffectGate = runtime.shortfallSideEffectGate;
@@ -487,7 +490,7 @@ export class AppServiceWiring {
     ctx.planService = planService;
     ctx.lifecycleFallback = lifecycleFallbackPort;
     installMainFreshnessEscalation(ctx, () => this.deps.shutdown.isStopped(), () => this.isMainActuationFenced());
-    installMainMeterSilenceNotice(ctx, () => this.deps.shutdown.isStopped());
+    installMainMeterSilenceNotice(ctx, () => this.deps.shutdown.isStopped(), this.deps.alertsTimeline);
   }
 
   initDeviceDiagnosticsService(): void {
@@ -733,6 +736,7 @@ export class AppServiceWiring {
     // Persist any unflushed deferred-objective plan-history entries before shutting down.
     flushDeferredObjectiveRecorders(ctx);
     flushDailyBudgetStateOnUninit(ctx);
+    this.deps.alertsTimeline.flush();
     ctx.priceCoordinator?.stop();
     ctx.deviceManager?.destroy();
     ctx.settingsUiDeviceReads.disconnect();

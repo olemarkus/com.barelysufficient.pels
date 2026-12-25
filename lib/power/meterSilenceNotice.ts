@@ -30,8 +30,8 @@ export type MeterSilenceAnnouncementListener = {
 export type MeterSilenceNoticeDeps = {
   meterSilence: MeterSilenceMonitor;
   notifications: NotificationsPort;
-  /** Hears each announcement once (`MeterSilenceAnnouncementListener`). */
-  listener: MeterSilenceAnnouncementListener;
+  /** Each hears each announcement once (`MeterSilenceAnnouncementListener`), in order. */
+  listeners: readonly MeterSilenceAnnouncementListener[];
   /** The running power source, or `null` when the setting cannot be read: the notice then names no remedy. */
   readPowerSource: () => BannerPowerSource | null;
   nowMs: () => number;
@@ -83,7 +83,7 @@ const RESUMED_TEXT: Record<MeterSilencePass['directive'], string> = {
  * announced: the shed's own notice follows.
  * The memory of what was sent lives in this process: an outage that spans a
  * restart is announced again once the restarted app's own pass runs.
- * Its listener hears the same two decisions, once each, even when the
+ * Its listeners hear the same two decisions, once each, even when the
  * timeline write fails and is retried.
  */
 export class MeterSilenceNotice {
@@ -124,10 +124,12 @@ export class MeterSilenceNotice {
     const { told } = this;
     if (told !== null && told.state === announcement.state && isSamePass(told.pass, announcement.pass)) return;
     this.told = { state: announcement.state, pass: announcement.pass };
-    try {
-      this.deps.listener.onMeterSilenceAnnouncement(announcement);
-    } catch (error) {
-      this.deps.logger().warn({ event: 'meter_silence_listener_failed', err: normalizeError(error) });
+    for (const listener of this.deps.listeners) {
+      try {
+        listener.onMeterSilenceAnnouncement(announcement);
+      } catch (error) {
+        this.deps.logger().warn({ event: 'meter_silence_listener_failed', err: normalizeError(error) });
+      }
     }
   }
 

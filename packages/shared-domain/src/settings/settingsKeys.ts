@@ -162,6 +162,11 @@ export const EVENT_DIAGNOSTICS_REPORTS = 'event_diagnostics_reports';
 // A new install's first-run message to the developer is still unanswered;
 // read policy in packages/settings-ui/src/ui/setupMessagePending.ts.
 export const SETUP_MESSAGE_PENDING = 'setup_message_pending';
+// The Alerts page's rows, newest first: written only by the runtime
+// (`lib/alerts/alertsTimeline.ts`), read by the settings UI; entry shape in
+// packages/contracts/src/alertsTimeline.ts, read policy in
+// packages/shared-domain/src/alertsTimeline.ts.
+export const ALERTS_TIMELINE = 'alerts_timeline';
 // Realtime push the runtime emits after every tracker persist, for every home
 // (`{ homeId }`; `MAIN_HOME_ID` for the whole home). The tracker lives in the
 // userdata store, under no settings key, so this push is the UI's freshness

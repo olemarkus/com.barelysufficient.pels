@@ -91,7 +91,8 @@ export type SettingsUiBootstrapKey =
   | 'ev_charger_current_limits'
   | 'setup_recommendation_dismissals'
   | 'weather_advisor_first_estimate_seen'
-  | 'setup_message_pending';
+  | 'setup_message_pending'
+  | 'alerts_timeline';
 
 export type SettingsUiSettingsPatch = {
   settings: Partial<Record<SettingsUiBootstrapKey, unknown>>;
