@@ -7,12 +7,14 @@ import { HOMEY_ID_PATTERN } from './homeyAddress.ts';
 
 // The worker's global scope, as far as this file uses it. The settings UI
 // compiles against the DOM library, which does not describe a worker.
+type WindowClient = { url: string; focus: () => Promise<unknown> };
 type ExtendableEvent = Event & { waitUntil: (promise: Promise<unknown>) => void };
 type PushEvent = ExtendableEvent & { data: { json: () => unknown } | null };
 type NotificationEvent = ExtendableEvent & { notification: Notification };
 type WorkerScope = {
   registration: { showNotification: (title: string, options: NotificationOptions) => Promise<void> };
   clients: {
+    matchAll: (options: { type: 'window'; includeUncontrolled: boolean }) => Promise<WindowClient[]>;
     openWindow: (url: string) => Promise<unknown>;
   };
   location: Location;
@@ -63,12 +65,23 @@ const openTarget = (homeyId: string | null): string => (
   homeyId ? `${LAUNCHER}?open=${encodeURIComponent(homeyId)}` : LAUNCHER
 );
 
+// Opens the web app on the Homey that sent the message. `openWindow` is the
+// call browsers allow from a notification click, and it lands on the right
+// Homey whatever is open. Bringing an open window forward comes second: it
+// can show another Homey, and a browser may come forward without switching to
+// it. It is still better than nothing when the browser refuses a new window.
+const openOrFocus = async (homeyId: string | null): Promise<void> => {
+  try {
+    await worker.clients.openWindow(openTarget(homeyId));
+  } catch {
+    const windows = await worker.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    await windows.find((client) => client.url.startsWith(LAUNCHER))?.focus();
+  }
+};
+
 worker.addEventListener('notificationclick', (event: NotificationEvent) => {
   event.notification.close();
   const data = event.notification.data as { homeyId?: unknown } | null;
   const homeyId = typeof data?.homeyId === 'string' && HOMEY_ID_PATTERN.test(data.homeyId) ? data.homeyId : null;
-  // Always a fresh window on the Homey that sent the message. Asking the
-  // browser to bring an open one forward is not relied on: a browser can come
-  // forward on whichever tab it last showed.
-  event.waitUntil(worker.clients.openWindow(openTarget(homeyId)));
+  event.waitUntil(openOrFocus(homeyId));
 });
