@@ -203,7 +203,7 @@ knowledge of device class or plug-state:
   on the armed log. It has its own ladder, 5, 10, then every 15 minutes, for
   every device, a connected charger included: the device took the write, so it is reachable, and
   the wait only has to stop PELS turning it on at every restore cooldown. The card
-  reads `Off for now (device switched itself off). PELS tries again within 15
+  reads `Off for now (device went off again). PELS tries again within 15
   minutes.` (reason `binary_command_reverted`). An OFF within
   `CONTRADICTED_TURN_ON_WINDOW_MS` (30 s) of the ON is the device rejecting it
   (seen 0.1 s, 4.7 s and 9.3 s after the ON), so it never starts "Leave off until

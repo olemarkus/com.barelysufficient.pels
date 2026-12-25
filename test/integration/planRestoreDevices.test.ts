@@ -360,7 +360,7 @@ describe('plan restore device helpers', () => {
 
     // No hold: the back-off is what keeps the device off.
     expect(getInactiveReason(makeDevice(backingOff)))
-      .toEqual({ code: PLAN_REASON_CODES.inactive, detail: 'device switched itself off' });
+      .toEqual({ code: PLAN_REASON_CODES.inactive, detail: 'device went off again' });
   });
 
   it('skips devices excluded by deviceFilter and defaults to marking every candidate', () => {
