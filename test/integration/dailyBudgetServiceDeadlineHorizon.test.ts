@@ -16,7 +16,7 @@ import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import { createCombinedPricesReader } from '../../lib/price/combinedPricesReader';
 import { createPriceDataStore } from '../../lib/price/priceDataStore';
 import { createInMemoryPriceCache } from '../helpers/priceCacheForTests';
-import { createDailyBudgetSettingsStore } from '../../setup/dailyBudgetSettingsAdapter';
+import { createDailyBudgetSettingsStore } from '../../lib/dailyBudget/dailyBudgetSettingsStore';
 import { createDailyBudgetStateStore } from '../../lib/dailyBudget/dailyBudgetStateStore';
 import { IN_MEMORY_DATABASE, openUserdataDatabase } from '../../lib/store/userdataDatabase';
 import {
@@ -104,7 +104,7 @@ const buildService = (initialSettings: SettingsStore): {
     getPriceOptimizationEnabled: () => true,
     getCapacitySettings: () => capacityOnlyPowerLimits(10, 2),
     combinedPricesReader: createCombinedPricesReader(createPriceDataStore(priceCache), () => undefined),
-    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey),
+    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey.settings),
     dailyBudgetStateStore: createDailyBudgetStateStore(openUserdataDatabase(IN_MEMORY_DATABASE)),
   });
   service.loadSettings();

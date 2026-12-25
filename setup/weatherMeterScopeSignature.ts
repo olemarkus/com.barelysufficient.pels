@@ -1,4 +1,4 @@
-import type Homey from 'homey';
+import type { HomeyRuntime } from '../lib/ports/homeyRuntime';
 import { readMainMeterSelection } from './mainMeterSettings';
 import { readConfiguredPowerSource } from './powerSourceSettings';
 
@@ -40,7 +40,7 @@ import { readConfiguredPowerSource } from './powerSourceSettings';
  * is not change evidence.
  */
 export const readWholeHomeMeterScopeSignature = (
-  homey: Homey.App['homey'],
+  homey: HomeyRuntime,
 ): string | undefined => {
   const powerSource = readConfiguredPowerSource(homey.settings);
   if (powerSource.state === 'suspect') return undefined;

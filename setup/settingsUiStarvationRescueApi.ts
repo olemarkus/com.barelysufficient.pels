@@ -1,4 +1,3 @@
-import type Homey from 'homey';
 import type {
   SettingsUiStarvationRescueCreateResponse,
   SettingsUiStarvationRescuePreviewResponse,
@@ -6,7 +5,7 @@ import type {
 import { confirmRescue, previewRescue } from '../lib/objectives/deferredObjectives/starvationRescueRequests';
 import { readPelsHost } from '../lib/app/pelsHost';
 
-type RescueApiContext = { homey: Homey.App['homey']; body?: unknown };
+type RescueApiContext = { homey: { app?: unknown; clock: { getTimezone(): string } }; body?: unknown };
 
 export const previewSettingsUiStarvationRescue = (
   { homey, body }: RescueApiContext,

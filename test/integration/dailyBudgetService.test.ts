@@ -6,7 +6,7 @@ import type { DailyBudgetPreview } from '../../lib/dailyBudget/dailyBudgetPrevie
 import { NO_PRICE_DATA } from '../../lib/dailyBudget/dailyBudgetPrices';
 import type { ConfidenceDebug, DailyBudgetDayPayload, DailyBudgetState, DailyBudgetStatePersistReason } from '../../lib/dailyBudget/dailyBudgetTypes';
 import { getPerfSnapshot } from '../../lib/utils/perfCounters';
-import { createDailyBudgetSettingsStore } from '../../setup/dailyBudgetSettingsAdapter';
+import { createDailyBudgetSettingsStore } from '../../lib/dailyBudget/dailyBudgetSettingsStore';
 import type Homey from 'homey';
 import { partialDouble } from '../helpers/partialDouble';
 import { capacityOnlyPowerLimits, powerLimits } from '../helpers/powerLimitSettings';
@@ -20,12 +20,10 @@ type AppHomey = Homey.App['homey'];
 const TZ = 'Europe/Oslo';
 
 // Inert store for service tests that never read/write config (they exercise
-// plan recompute / state persistence). Reads from a throwaway null homey →
+// plan recompute / state persistence). Reads from throwaway null settings →
 // canonical defaults; never invoked by those tests.
 const nullSettingsStore = createDailyBudgetSettingsStore(
-  partialDouble<AppHomey>({
-    settings: partialDouble<AppHomey['settings']>({ get: () => null, set: () => undefined }),
-  }),
+  partialDouble<AppHomey['settings']>({ get: () => null, set: () => undefined }),
 );
 const NOW_MS = new Date('2025-03-15T12:00:00Z').getTime();
 
@@ -133,7 +131,7 @@ function buildService(): DailyBudgetService {
     getPowerTracker: () => ({ buckets: {} }),
     getPriceOptimizationEnabled: () => false,
     getCapacitySettings: () => capacityOnlyPowerLimits(0), combinedPricesReader: { readStore: () => null },
-    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey),
+    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey.settings),
     dailyBudgetStateStore: { read: () => null, write: stateWrites },
   });
   testSettingsByService.set(service, settings);
@@ -255,7 +253,7 @@ describe('DailyBudgetService', () => {
       getPriceOptimizationEnabled: () => false,
       getCapacitySettings: () => powerLimitSettings,
       combinedPricesReader: { readStore: () => null },
-      dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey),
+      dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey.settings),
       dailyBudgetStateStore: { read: () => null, write: vi.fn() },
     });
     const tomorrowBuilder = vi.fn(() => null);

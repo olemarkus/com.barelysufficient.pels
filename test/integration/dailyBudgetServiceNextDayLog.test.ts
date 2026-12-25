@@ -17,7 +17,7 @@ import {
   DAILY_BUDGET_KWH,
   DAILY_BUDGET_PRICE_SHAPING_ENABLED,
 } from '../../lib/utils/settingsKeys';
-import { createDailyBudgetSettingsStore } from '../../setup/dailyBudgetSettingsAdapter';
+import { createDailyBudgetSettingsStore } from '../../lib/dailyBudget/dailyBudgetSettingsStore';
 import { partialDouble } from '../helpers/partialDouble';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { createInMemoryPriceCache } from '../helpers/priceCacheForTests';
@@ -94,7 +94,7 @@ const buildHarness = (combinedPricesReader?: CombinedPricesReader) => {
     getPriceOptimizationEnabled: () => true,
     getCapacitySettings: () => POWER_LIMITS,
     combinedPricesReader: combinedPricesReader ?? { readStore },
-    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey),
+    dailyBudgetSettingsStore: createDailyBudgetSettingsStore(homey.settings),
     dailyBudgetStateStore: { read: () => null, write: writeState },
     structuredLog: partialDouble<Logger>({ info: info as Logger['info'], error: error as Logger['error'] }),
   });

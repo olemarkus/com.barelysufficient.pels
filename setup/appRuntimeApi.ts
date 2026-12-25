@@ -9,7 +9,7 @@ import { openAppUserdataDatabase, type UserdataDatabase } from '../lib/store/use
 import type { AppContext } from '../lib/app/appContext';
 import type { GridTariffOwner } from '../lib/tariff/gridTariffOwner';
 import type { FlowConflictRefreshResult } from '../lib/flowApi/flowConflictRefreshCoordinator';
-import type Homey from 'homey';
+import type { FlowToken } from '../lib/ports/homeyRuntime';
 import type { PowerCalibrationSnapshot } from '../packages/contracts/src/powerCalibration';
 import type { ChargingCurrentRead } from '../packages/contracts/src/chargingControl';
 import { getComponentLogger, setDebugTopics } from '../lib/logging/logger';
@@ -67,7 +67,7 @@ abstract class AppRuntimeApi extends Base {
   public abstract readonly supportReports: SupportReportService;
   public abstract readonly builtInControlFlowConflicts: BuiltInControlFlowConflicts;
   protected abstract readonly powerTrackerHelpers: AppPowerTracker;
-  protected abstract overheadToken?: Homey.FlowToken;
+  protected abstract overheadToken?: FlowToken;
   protected abstract readonly capacitySettingsReloader: CapacitySettingsReloader;
   /** Main's month-peak switch, held by `PelsApp` beside the scalars it installs. */
   protected abstract capacityFollowMonthPeak: boolean;
