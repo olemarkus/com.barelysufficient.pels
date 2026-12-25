@@ -1,17 +1,9 @@
 import { truncateToUtcHour } from '../utils/hourBuckets';
-import { addToHourlyBuckets } from './trackerBucketChanges';
+import { addToHourlyBuckets, type SampleBucketChanges } from './trackerBucketChanges';
 import type { PowerTrackerState, PowerSampleReading, TaskExemptPowerWindow } from './trackerTypes';
 
-export const calculateEnergyAcrossBoundaries = (params: {
-  startTs: number;
-  endTs: number;
-  powerW: number;
-  buckets: Map<string, number>;
-  budgets: Map<string, number>;
-  budgetKWh: number | null;
-  hourBudgetKWhAt?: (hourStartMs: number) => number;
-}) => {
-  const { startTs, endTs, powerW, buckets, budgets, budgetKWh } = params;
+/** Adds the energy of `powerW` held over [startTs, endTs] to the UTC hours it falls in. */
+export function accrueEnergy(buckets: Map<string, number>, powerW: number, startTs: number, endTs: number): void {
   let currentTs = startTs;
   let remainingMs = endTs - startTs;
 
@@ -23,14 +15,11 @@ export const calculateEnergyAcrossBoundaries = (params: {
     const bucketKey = new Date(hourStart).toISOString();
 
     buckets.set(bucketKey, (buckets.get(bucketKey) || 0) + energyKWh);
-    if (budgetKWh !== null) {
-      budgets.set(bucketKey, params.hourBudgetKWhAt?.(hourStart) ?? budgetKWh);
-    }
 
     remainingMs -= segmentMs;
     currentTs += segmentMs;
   }
-};
+}
 
 export function normalizeDevicePowerWById(
   devicePowerWById: Record<string, number> | undefined,
@@ -144,78 +133,56 @@ export function foldAgedHourIntoDay(
   nextDailyTotals.set(dateKey, Math.max(0, nextDailyTotals.get(dateKey) || 0) + agedKWh);
 }
 
-function accumulatePowerIfAvailable(params: {
-  previousPowerW?: number;
-  nextPowerW?: number;
-  startTs: number;
-  endTs: number;
-  buckets: Map<string, number>;
-}): void {
-  const { previousPowerW, nextPowerW, startTs, endTs, buckets } = params;
-  if (typeof previousPowerW !== 'number' || typeof nextPowerW !== 'number') return;
-  calculateEnergyAcrossBoundaries({
-    startTs,
-    endTs,
-    powerW: previousPowerW,
-    buckets,
-    budgets: new Map(),
-    budgetKWh: null,
-  });
+function accrueHeldPower(
+  buckets: Map<string, number>,
+  previousPowerW: number | undefined,
+  nextPowerW: number | undefined,
+  startTs: number,
+  endTs: number,
+): void {
+  if (previousPowerW === undefined || nextPowerW === undefined) return;
+  accrueEnergy(buckets, previousPowerW, startTs, endTs);
+}
+
+/** The attribution latched with the previous sample. */
+function heldTrackedSample(state: PowerTrackerState): TrackedSample {
+  return {
+    controlledPowerW: state.lastControlledPowerW,
+    uncontrolledPowerW: state.lastUncontrolledPowerW,
+    exemptPowerW: state.lastExemptPowerW,
+    uncontrolledExemptPowerW: state.lastUncontrolledExemptPowerW,
+    taskExemptPowerWindows: state.lastTaskExemptPowerWindows,
+    devicePowerWById: state.lastDevicePowerWById,
+  };
 }
 
 /**
  * Accrues the held sample's controlled / uncontrolled / exempt / per-device
  * energy over [startTs, endTs]. Each family integrates only when both the
- * previous and next reading exist (the same both-endpoints rule as the four
- * historical `accumulatePowerIfAvailable` calls this replaces in
- * `recordPowerSample`).
+ * previous and next reading exist.
  */
-export function accrueTrackedSampleFamilies(params: {
-  previous: TrackedSample;
-  next: TrackedSample;
-  startTs: number;
-  endTs: number;
-  controlledBuckets: Map<string, number>;
-  uncontrolledBuckets: Map<string, number>;
-  exemptBuckets: Map<string, number>;
-  uncontrolledExemptBuckets: Map<string, number>;
-  deviceBuckets: Map<string, Map<string, number>>;
-}): void {
-  const { previous, next, startTs, endTs } = params;
-  accumulatePowerIfAvailable({
-    previousPowerW: previous.controlledPowerW,
-    nextPowerW: next.controlledPowerW,
-    startTs,
-    endTs,
-    buckets: params.controlledBuckets,
-  });
-  accumulatePowerIfAvailable({
-    previousPowerW: previous.uncontrolledPowerW,
-    nextPowerW: next.uncontrolledPowerW,
-    startTs,
-    endTs,
-    buckets: params.uncontrolledBuckets,
-  });
-  accrueExemptEnergy(previous, next, params);
-  accumulateDevicePowerIfAvailable({
-    previousPowerWById: previous.devicePowerWById,
-    nextPowerWById: next.devicePowerWById,
-    startTs,
-    endTs,
-    bucketsByDeviceId: params.deviceBuckets,
-  });
+export function accrueTrackedSampleFamilies(
+  state: PowerTrackerState,
+  next: TrackedSample,
+  changes: SampleBucketChanges,
+  startTs: number,
+  endTs: number,
+): void {
+  const previous = heldTrackedSample(state);
+  accrueHeldPower(changes.controlledBuckets, previous.controlledPowerW, next.controlledPowerW, startTs, endTs);
+  accrueHeldPower(changes.uncontrolledBuckets, previous.uncontrolledPowerW, next.uncontrolledPowerW, startTs, endTs);
+  accrueExemptEnergy(previous, next, changes, startTs, endTs);
+  accrueDeviceEnergy(changes.deviceBuckets, previous.devicePowerWById, next.devicePowerWById, startTs, endTs);
 }
 
-type ExemptAccrualInterval = {
-  startTs: number;
-  endTs: number;
-  exemptBuckets: Map<string, number>;
-  uncontrolledExemptBuckets: Map<string, number>;
-};
-
-function accrueExemptEnergy(previous: TrackedSample, next: TrackedSample, interval: ExemptAccrualInterval): void {
+function accrueExemptEnergy(
+  previous: TrackedSample,
+  next: TrackedSample,
+  changes: SampleBucketChanges,
+  startTs: number,
+  endTs: number,
+): void {
   if (previous.exemptPowerW === undefined || next.exemptPowerW === undefined) return;
-  const { startTs, endTs } = interval;
   const windows = previous.taskExemptPowerWindows ?? [];
   const edges = windows.flatMap(({ startsAtMs, endsAtMs }) => (
     [startsAtMs, endsAtMs].filter((atMs) => startTs < atMs && atMs < endTs)
@@ -225,14 +192,8 @@ function accrueExemptEnergy(previous: TrackedSample, next: TrackedSample, interv
     const to = boundaries[index + 1];
     if (to === undefined) break;
     const exempt = exemptPowerAt(previous, windows, from);
-    accumulatePowerIfAvailable({
-      previousPowerW: exempt.exemptPowerW, nextPowerW: next.exemptPowerW,
-      startTs: from, endTs: to, buckets: interval.exemptBuckets,
-    });
-    accumulatePowerIfAvailable({
-      previousPowerW: exempt.uncontrolledExemptPowerW ?? 0, nextPowerW: next.uncontrolledExemptPowerW ?? 0,
-      startTs: from, endTs: to, buckets: interval.uncontrolledExemptBuckets,
-    });
+    accrueHeldPower(changes.exemptBuckets, exempt.exemptPowerW, next.exemptPowerW, from, to);
+    accrueEnergy(changes.uncontrolledExemptBuckets, exempt.uncontrolledExemptPowerW ?? 0, from, to);
   }
 }
 
@@ -254,14 +215,13 @@ function exemptPowerAt(
   );
 }
 
-export function accumulateDevicePowerIfAvailable(params: {
-  previousPowerWById?: Record<string, number>;
-  nextPowerWById?: Record<string, number>;
-  startTs: number;
-  endTs: number;
-  bucketsByDeviceId: Map<string, Map<string, number>>;
-}): void {
-  const { previousPowerWById, nextPowerWById, startTs, endTs, bucketsByDeviceId } = params;
+function accrueDeviceEnergy(
+  bucketsByDeviceId: Map<string, Map<string, number>>,
+  previousPowerWById: Record<string, number> | undefined,
+  nextPowerWById: Record<string, number> | undefined,
+  startTs: number,
+  endTs: number,
+): void {
   if (!previousPowerWById || !nextPowerWById) return;
   for (const [deviceId, previousPowerW] of Object.entries(previousPowerWById)) {
     if (typeof previousPowerW !== 'number' || !Number.isFinite(previousPowerW)) continue;
@@ -271,19 +231,12 @@ export function accumulateDevicePowerIfAvailable(params: {
       deviceBuckets = new Map<string, number>();
       bucketsByDeviceId.set(deviceId, deviceBuckets);
     }
-    calculateEnergyAcrossBoundaries({
-      startTs,
-      endTs,
-      powerW: Math.max(0, previousPowerW),
-      buckets: deviceBuckets,
-      budgets: new Map(),
-      budgetKWh: null,
-    });
+    accrueEnergy(deviceBuckets, Math.max(0, previousPowerW), startTs, endTs);
   }
 }
 
 /** The measured attribution families held between two whole-home readings. */
-type TrackedSample = {
+export type TrackedSample = {
   controlledPowerW?: number;
   uncontrolledPowerW?: number;
   exemptPowerW?: number;

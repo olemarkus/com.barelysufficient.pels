@@ -62,12 +62,9 @@ lib/planInput/calibrationViews.ts 1
 lib/planInput/residualKwForPlanDevice.ts 1
 lib/ports/homeyRuntime.ts 1
 lib/power/capacityShortfallAlertDispatch.ts 2
-lib/power/sampleIngest.ts 5
+lib/power/sampleIngest.ts 1
 lib/power/sources/generationPoll.ts 1
 lib/power/sources/homeyEnergyPoll.ts 1
-lib/power/tracker.ts 5
-lib/power/trackerEnergy.ts 4
-lib/power/trackerSolar.ts 1
 lib/price/budgetPrice.ts 1
 lib/price/exportPrice.ts 1
 lib/price/gridTariffUtils.ts 2

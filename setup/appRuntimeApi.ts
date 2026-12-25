@@ -213,11 +213,9 @@ abstract class AppRuntimeApi extends Base {
   }
   protected updateDailyBudgetAndRecordCap(options?: DailyBudgetUpdateStateOptions): void {
     const dailyBudgetService = requireDailyBudgetService(this.context);
-    this.context.powerTracker = updateDailyBudgetAndRecordCapForApp({
-      powerTracker: this.context.powerTracker,
-      dailyBudgetService,
-      options,
-    });
+    this.context.powerTracker = updateDailyBudgetAndRecordCapForApp(
+      this.context.powerTracker, dailyBudgetService, options,
+    );
   }
   protected registerAppFlowCards(): void {
     registerAppFlowCards(

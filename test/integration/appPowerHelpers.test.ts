@@ -86,10 +86,9 @@ describe('recordDailyBudgetCap', () => {
         },
       }),
     };
-    const readingFor = (powerTracker: PowerTrackerState) => updateDailyBudgetAndRecordCapForApp({
-      powerTracker,
-      dailyBudgetService,
-    });
+    const readingFor = (powerTracker: PowerTrackerState) => updateDailyBudgetAndRecordCapForApp(
+      powerTracker, dailyBudgetService,
+    );
 
     const first = readingFor({ dailyBudgetCaps: { existing: 1 } });
     expect(first.dailyBudgetCaps).toEqual({ existing: 1, [bucketKey]: 2.5 });
@@ -143,7 +142,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
 
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
@@ -160,7 +159,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
 
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
@@ -199,7 +198,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: (atMs) => new Map([['dev-task', { startsAtMs: atMs, endsAtMs: atMs + 3600000 }]]),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
         tracker = nextState;
@@ -253,7 +252,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
 
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
@@ -270,7 +269,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
 
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
@@ -309,7 +308,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
 
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
@@ -326,7 +325,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
 
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
@@ -402,7 +401,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
         tracker = nextState;
@@ -419,7 +418,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
         tracker = nextState;
@@ -459,7 +458,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
         tracker = nextState;
@@ -476,7 +475,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces,
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
         tracker = nextState;
@@ -500,7 +499,7 @@ describe('recordPowerSampleForApp', () => {
       getDeviceSurfaces: () => [],
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
         tracker = nextState;
@@ -538,16 +537,16 @@ describe('recordPowerSampleForApp', () => {
     // snapshots go through the producer boundary so the profile sees a resolved
     // `currentDrawKw`, not a raw `measuredPowerKw`, and the objectives seam
     // receives the quantity without any observation time.
-    const updateProfiles: UpdateObjectiveProfiles = (params) => (
+    const updateProfiles: UpdateObjectiveProfiles = (state, devices, nowMs) => (
       updateObjectiveProfilesFromSnapshot(
-        params.state,
-        params.devices.flatMap((device) => {
+        state,
+        devices.flatMap((device) => {
           const observedQuantity = resolveObjectiveObservedQuantity(device);
           return observedQuantity === null
             ? []
             : [{ ...withHeadroomCurrentOn(device), observedQuantity, thermalDirection: 'heating' as const }];
         }),
-        params.nowMs,
+        nowMs,
         undefined,
       )
     );
@@ -638,7 +637,7 @@ describe('recordPowerSampleForApp', () => {
         getDeviceSurfaces: params.getDeviceSurfaces as never,
         readTaskBudgetExemptions: () => new Map(),
         getPowerTracker: () => tracker,
-        updateObjectiveProfiles: ({ state }) => state,
+        updateObjectiveProfiles: (state) => state,
         schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
         saveState: (nextState) => {
           tracker = nextState;

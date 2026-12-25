@@ -335,7 +335,7 @@ describe('P1 bug proofs', () => {
       getDeviceSurfaces: () => [deviceSurfacesFixture(rawDevice)],
       readTaskBudgetExemptions: () => new Map(),
       getPowerTracker: () => tracker,
-      updateObjectiveProfiles: ({ state }) => state,
+      updateObjectiveProfiles: (state) => state,
       schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
       saveState: (nextState) => {
         tracker = nextState;

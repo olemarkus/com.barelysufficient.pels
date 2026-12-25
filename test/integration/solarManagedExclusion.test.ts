@@ -244,7 +244,7 @@ describe('solar device as managed observe-only — control-path exclusion lock',
         getDeviceSurfaces: () => getDeviceSurfaces(nowMs) as never,
         readTaskBudgetExemptions: () => new Map(),
         getPowerTracker: () => tracker,
-        updateObjectiveProfiles: ({ state }) => state,
+        updateObjectiveProfiles: (state) => state,
         schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
         saveState: (next) => { tracker = next; },
       });

@@ -1,5 +1,6 @@
-import type { GenerationSegment, PowerTrackerState } from './trackerTypes';
-import { calculateEnergyAcrossBoundaries } from './trackerEnergy';
+import type { GenerationSegment, PowerSampleBooking, PowerTrackerState } from './trackerTypes';
+import type { SampleBucketChanges } from './trackerBucketChanges';
+import { accrueEnergy } from './trackerEnergy';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 
 /**
@@ -48,7 +49,7 @@ export const resolveSampleGenerationW = (generationW: unknown): number | undefin
 const MAX_SOLAR_ACCRUAL_GAP_MS = 60 * 60 * 1000;
 
 /**
- * Accrues the interval [startTs, endTs] into the solar bucket maps.
+ * Accrues the interval since the previous sample into the solar bucket maps.
  *
  * EXPORT: the integral of max(0, −net). `lastPowerW` deliberately keeps the
  * SIGNED net value (the billed total bucket floors it at 0 — see the clamp in
@@ -62,34 +63,16 @@ const MAX_SOLAR_ACCRUAL_GAP_MS = 60 * 60 * 1000;
  * Zero-generation intervals (night) produce no stretch, so the family stays
  * sparse.
  */
-export const accrueSolarSample = (params: {
-  previousPowerW: number;
-  generationSegments: readonly GenerationSegment[];
-  startTs: number;
-  endTs: number;
-  exportBuckets: Map<string, number>;
-  generationBuckets: Map<string, number>;
-}): void => {
-  const {
-    previousPowerW,
-    generationSegments,
-    startTs,
-    endTs,
-    exportBuckets,
-    generationBuckets,
-  } = params;
-  accrueGenerationSegments(generationSegments, startTs, endTs, generationBuckets);
-  if (endTs - startTs > MAX_SOLAR_ACCRUAL_GAP_MS) return;
-  const exportPowerW = Math.max(0, -previousPowerW);
-  if (exportPowerW > 0) {
-    calculateEnergyAcrossBoundaries({
-      startTs,
-      endTs,
-      powerW: exportPowerW,
-      buckets: exportBuckets,
-      budgets: new Map(),
-      budgetKWh: null,
-    });
+export const accrueSolarSample = (
+  booking: PowerSampleBooking,
+  changes: SampleBucketChanges,
+  previousPowerW: number,
+  previousTs: number,
+): void => {
+  const { nowMs } = booking;
+  accrueGenerationSegments(booking.generationSegments, previousTs, nowMs, changes.generationBuckets);
+  if (previousPowerW < 0 && nowMs - previousTs <= MAX_SOLAR_ACCRUAL_GAP_MS) {
+    accrueEnergy(changes.exportBuckets, -previousPowerW, previousTs, nowMs);
   }
 };
 
@@ -109,14 +92,7 @@ const accrueGenerationSegments = (
     const segmentStartTs = Math.max(segment.startMs, startTs);
     const segmentEndTs = Math.min(segment.endMs, endTs);
     if (segmentEndTs <= segmentStartTs) continue;
-    calculateEnergyAcrossBoundaries({
-      startTs: segmentStartTs,
-      endTs: segmentEndTs,
-      powerW: segment.watts,
-      buckets: generationBuckets,
-      budgets: new Map(),
-      budgetKWh: null,
-    });
+    accrueEnergy(generationBuckets, segment.watts, segmentStartTs, segmentEndTs);
   }
 };
 
