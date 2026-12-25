@@ -9,9 +9,11 @@ const logger = getLogger('plan/binary-command-reachability');
 
 /**
  * Why the last command failed. `refused`: the device answered the write with
- * a no (the dispatch lane). `unanswered`: the command timed out. `reverted`: the
- * device took a start and then went off again, whether it rejected the start or
- * something switched it off later.
+ * a no (a dispatch failure marked `refused`, `isDeviceRefusal`). `unanswered`:
+ * the command timed out, or its write failed without the device answering it
+ * (a busy or unavailable Homey, a gateway, a Z-Wave node with no
+ * acknowledgement). `reverted`: the device took a start and then went off
+ * again, whether it rejected the start or something switched it off later.
  */
 type FailureCause = 'refused' | 'unanswered' | 'reverted';
 
@@ -43,7 +45,17 @@ const CONNECTED_CHARGER_RETRY_DELAY_MS = 15 * 60 * 1000;
  */
 export const TURN_ON_KEPT_MS = 15 * 60 * 1000;
 
-const CAUSE_BY_LANE = { dispatch: 'refused', sweep: 'unanswered', revert: 'reverted' } as const;
+/**
+ * A failed write is a refusal only when the device answered it with a no
+ * (`refused`, set by the dispatch from `isDeviceRefusal`). A start whose write
+ * failed any other way is `unanswered`: the device gave no answer to it.
+ */
+const resolveFailureCause = (
+  event: BinaryCommandLifecycleEvent, lane: 'dispatch' | 'sweep' | 'revert',
+): FailureCause => {
+  if (lane === 'revert') return 'reverted';
+  return lane === 'dispatch' && event.refused === true ? 'refused' : 'unanswered';
+};
 
 const REASON_BY_CAUSE = {
   refused: 'binary_command_refused',
@@ -275,7 +287,7 @@ export function createBinaryCommandReachability(
     if (!event.desired && !(lane === 'dispatch' && event.refused === true)) return false;
     const current = stateOnBinding(event.deviceId, event.binarySwitchGeneration);
     const priorFailures = priorFailureCount(current, event);
-    const cause = CAUSE_BY_LANE[lane];
+    const cause = resolveFailureCause(event, lane);
     const ladder = RETRY_DELAYS_MS[cause];
     const failures = Math.min(priorFailures + 1, ladder.length);
     const connectedCharger = current?.connectedCharger === true;
