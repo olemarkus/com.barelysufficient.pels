@@ -5,6 +5,7 @@ import { captureLogger } from '../utils/loggerCapture';
 import { RouteViewReadFailedError } from '../../lib/device/transport/snapshotRouteRefresh';
 import { setRestClient } from '../../lib/device/transport/managerHomeyApi';
 import { ADVANCED_FLOW_API_PATH } from '../../lib/flowApi/readUserFlows';
+import { normalizeUserFlowFacts } from '../../lib/flowApi/userFlows';
 import { mockHomeyInstance } from '../mocks/homey';
 import { DEVICE_CONTROL_PROFILES, NATIVE_EV_WIRING_DEVICES } from '../../lib/utils/settingsKeys';
 import type { TargetDeviceSnapshot } from '../../packages/contracts/src/types';
@@ -580,5 +581,324 @@ describe('BuiltInControlFlowConflicts', () => {
     const { app } = stubApp([hoiaxCandidate('hoiax-1')]);
 
     await expect(app.refreshFlowConflictsForUi()).resolves.toEqual({ state: 'unavailable' });
+  });
+
+  it('re-projects the views the Flow list moved when the decision projection then fails to read', async () => {
+    setRestClient({ get: async () => ({}), put: vi.fn() });
+    const { app, reprojectRouteViews, rebuildPlanFromCache } = stubApp([hoiaxCandidate('hoiax-1')]);
+    const charging = app.deviceManager.chargingCurrentControl;
+    charging.acceptFlowFacts = () => new Set(['tesla']);
+    reprojectRouteViews.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new RouteViewReadFailedError());
+
+    await expect(app.refreshFlowConflictsForUi()).rejects.toThrow('Device read failed');
+    // The Flow-list projection committed; the decision projection did not.
+    expect(reprojectRouteViews.mock.calls).toEqual([
+      [new Set(['tesla'])], [new Set(['hoiax-1'])], [new Set(['tesla'])],
+    ]);
+    expect(rebuildPlanFromCache).not.toHaveBeenCalled();
+    expect(app.builtInControlFlowConflicts.resolveNativeWiringEnabled('hoiax-1')).toBe(false);
+  });
+
+  it('classifies the Flows a charging-current save read through the same apply', async () => {
+    const { app } = stubApp([hoiaxCandidate('hoiax-1')]);
+    const facts = normalizeUserFlowFacts({}, {});
+    const save = vi.fn();
+    Object.assign(app.deviceManager.chargingCurrentControl, { readFlows: async () => ({ status: 'ok', facts }), save });
+    const capture = captureLogger('info', []);
+    try {
+      await app.builtInControlFlowConflicts.saveChargingCurrent('hoiax-1', { method: 'flow' });
+      expect(app.builtInControlFlowConflicts.resolveNativeWiringEnabled('hoiax-1')).toBe(true);
+      expect(save).toHaveBeenCalledExactlyOnceWith('hoiax-1', { method: 'flow' }, { status: 'ok', facts });
+      expect(capture.findEvents('flow_conflict_detection').map((entry) => entry.scanSource))
+        .toEqual(['charging_current_save']);
+    } finally {
+      capture.restore();
+    }
+  });
+
+  describe('accepting the Flow list before classifying it', () => {
+    const chargerId = 'charger-a';
+    const heldCharger = { id: chargerId, name: chargerId } as unknown as TargetDeviceSnapshot;
+    const easeeWrites = ['target_charger_current', 'setDynamicChargerCurrent'];
+    const conflictingFlow = {
+      bev: { name: 'PELS BEV', cards: { set: { type: 'action', id: `homey:device:${chargerId}:setDynamicChargerCurrent` } } },
+    };
+    const savedConflict = { conflictingCapabilities: ['setDynamicChargerCurrent'], flowName: 'PELS BEV' };
+
+    // The charger declares its native writes only once its view takes the
+    // accepted Flow list, as a charger sharing an installation does.
+    const heldBackUntilAccepted = () => {
+      const snapshot = [heldCharger];
+      const stub = stubApp(snapshot);
+      const acceptFlowFacts = vi.fn(() => new Set<string>()).mockReturnValueOnce(new Set([chargerId]));
+      stub.app.deviceManager.chargingCurrentControl.acceptFlowFacts = acceptFlowFacts;
+      const reproject = async (ids: ReadonlySet<string>) => {
+        if (ids.has(chargerId)) snapshot[0] = { ...heldCharger, nativeWriteCapabilities: easeeWrites };
+      };
+      stub.reprojectRouteViews.mockImplementation(reproject);
+      return { ...stub, reproject, owner: stub.app.builtInControlFlowConflicts };
+    };
+
+    it('makes a charger held back for an unverified Flow list a candidate in the same scan', async () => {
+      setRestClient({ get: async () => ({}), put: vi.fn() });
+      const { owner, reprojectRouteViews, rebuildPlanFromCache } = heldBackUntilAccepted();
+
+      await owner.applyBackgroundScan('startup');
+
+      expect(owner.resolveNativeWiringEnabled(chargerId)).toBe(true);
+      expect(reprojectRouteViews.mock.calls).toEqual([[new Set([chargerId])], [new Set([chargerId])]]);
+      expect(rebuildPlanFromCache).toHaveBeenCalledTimes(1);
+    });
+
+    it('never runs an explicit choice over a saved conflict while the charger joins', async () => {
+      setRestClient({
+        get: async (path) => (path === ADVANCED_FLOW_API_PATH ? conflictingFlow : {}),
+        put: vi.fn(),
+      });
+      const { app, owner, reproject, reprojectRouteViews, rebuildPlanFromCache } = heldBackUntilAccepted();
+      mockHomeyInstance.settings.set(NATIVE_EV_WIRING_DEVICES, { [chargerId]: true });
+      app.deviceControlSettings.reload();
+      owner['conflicts'].accept({ [chargerId]: savedConflict });
+      const routes: boolean[] = [];
+      reprojectRouteViews.mockImplementation(async (ids: ReadonlySet<string>) => {
+        routes.push(owner.resolveNativeWiringEnabled(chargerId));
+        await reproject(ids);
+      });
+      rebuildPlanFromCache.mockImplementation(async () => {
+        routes.push(owner.resolveNativeWiringEnabled(chargerId));
+        return { failed: false };
+      });
+
+      await owner.applyBackgroundScan('startup');
+
+      expect(routes).toEqual([false, false]);
+      expect(owner.resolveNativeWiringEnabled(chargerId)).toBe(false);
+      expect(owner.getFlowConflict(chargerId)).toEqual(savedConflict);
+    });
+
+    it('keeps the saved conflict of a device a partial list lacks while the Flow writes it', async () => {
+      let flowWrites = true;
+      setRestClient({
+        get: async (path) => (path === ADVANCED_FLOW_API_PATH && flowWrites ? conflictingFlow : {}),
+        put: vi.fn(),
+      });
+      const { app } = stubApp([hoiaxCandidate('heater')]);
+      const owner = app.builtInControlFlowConflicts;
+      mockHomeyInstance.settings.set(NATIVE_EV_WIRING_DEVICES, { [chargerId]: true });
+      app.deviceControlSettings.reload();
+      owner['conflicts'].accept({ [chargerId]: savedConflict });
+
+      await owner.applyBackgroundScan('startup');
+      expect(owner.getFlowConflict(chargerId)).toEqual(savedConflict);
+      expect(owner.resolveNativeWiringEnabled(chargerId)).toBe(false);
+      expect(owner.resolveNativeWiringEnabled('heater')).toBe(true);
+
+      flowWrites = false;
+      await owner.applyBackgroundScan('scheduled');
+      expect(owner.getFlowConflict(chargerId)).toBeUndefined();
+      expect(owner.resolveNativeWiringEnabled(chargerId)).toBe(true);
+    });
+  });
+
+  describe('re-checking after a device-list commit', () => {
+    // A queued re-check settles within the microtasks before the next macrotask.
+    const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+
+    it('classifies a device that joins after the scan from the accepted Flows, with no Flow read', async () => {
+      const get = vi.fn(async () => ({}));
+      setRestClient({ get, put: vi.fn() });
+      const snapshot = [hoiaxCandidate('heater')];
+      const { app, reprojectRouteViews, rebuildPlanFromCache } = stubApp(snapshot);
+      const owner = app.builtInControlFlowConflicts;
+      await owner.applyBackgroundScan('startup');
+      const reads = get.mock.calls.length;
+
+      snapshot.push(hoiaxCandidate('late'));
+      const capture = captureLogger('info', []);
+      try {
+        owner.recheckAfterDeviceListChange();
+        await vi.waitFor(() => { expect(owner.resolveNativeWiringEnabled('late')).toBe(true); });
+        expect(get).toHaveBeenCalledTimes(reads);
+        expect(capture.findEvents('flow_inventory_read')).toEqual([]);
+        expect(capture.findEvents('flow_conflict_detection').map((entry) => entry.scanSource)).toEqual(['device_list']);
+        expect(reprojectRouteViews).toHaveBeenLastCalledWith(new Set(['late']));
+        expect(rebuildPlanFromCache).toHaveBeenCalledTimes(2);
+      } finally {
+        capture.restore();
+      }
+    });
+
+    it('does nothing before an accepted scan, or when the devices declare the same writes', async () => {
+      setRestClient({ get: async () => ({}), put: vi.fn() });
+      const snapshot = [hoiaxCandidate('heater')];
+      const { app, reprojectRouteViews, rebuildPlanFromCache } = stubApp(snapshot);
+      const owner = app.builtInControlFlowConflicts;
+      const capture = captureLogger('info', []);
+      try {
+        owner.recheckAfterDeviceListChange();
+        await settle();
+        expect(owner.resolveNativeWiringEnabled('heater')).toBe(false);
+        expect(capture.findEvents('flow_conflict_detection')).toEqual([]);
+
+        await owner.applyBackgroundScan('startup');
+        reprojectRouteViews.mockClear();
+        rebuildPlanFromCache.mockClear();
+        const lines = capture.findEvents('flow_conflict_detection').length;
+        // The same writes in another order, and a device that declares none.
+        snapshot[0] = { ...hoiaxCandidate('heater'), nativeWriteCapabilities: ['onoff', 'max_power_3000'] };
+        snapshot.push({ ...hoiaxCandidate('plain'), nativeWriteCapabilities: undefined });
+        owner.recheckAfterDeviceListChange();
+        await settle();
+        expect(reprojectRouteViews).not.toHaveBeenCalled();
+        expect(rebuildPlanFromCache).not.toHaveBeenCalled();
+        expect(capture.findEvents('flow_conflict_detection')).toHaveLength(lines);
+      } finally {
+        capture.restore();
+      }
+    });
+
+    it('lets a device with a saved conflict answer for itself once it is listed', async () => {
+      setRestClient({
+        get: async (path) => (path === ADVANCED_FLOW_API_PATH
+          ? { bev: { name: 'PELS BEV', cards: { set: { type: 'action', id: 'homey:device:charger-a:setDynamicChargerCurrent' } } } }
+          : {}),
+        put: vi.fn(),
+      });
+      const snapshot = [hoiaxCandidate('heater')];
+      const { app } = stubApp(snapshot);
+      const owner = app.builtInControlFlowConflicts;
+      owner['conflicts'].accept({ 'charger-a': { conflictingCapabilities: ['setDynamicChargerCurrent'] } });
+      await owner.applyBackgroundScan('startup');
+      expect(owner.getFlowConflict('charger-a')).toBeDefined();
+
+      // Listed without native writes: nothing PELS would write conflicts.
+      snapshot.push({ ...hoiaxCandidate('charger-a'), nativeWriteCapabilities: undefined });
+      const capture = captureLogger('info', []);
+      try {
+        owner.recheckAfterDeviceListChange();
+        await vi.waitFor(() => { expect(owner.getFlowConflict('charger-a')).toBeUndefined(); });
+        expect(capture.findEvents('flow_conflict_detection').map((entry) => entry.scanSource)).toEqual(['device_list']);
+      } finally {
+        capture.restore();
+      }
+    });
+
+    it('runs a re-check requested while a scan is in flight after that scan', async () => {
+      let flowWrites = false;
+      setRestClient({
+        get: async (path) => (path === ADVANCED_FLOW_API_PATH && flowWrites
+          ? { f: { name: 'Heat', cards: { set: { type: 'action', id: 'homey:device:heater:max_power_3000' } } } }
+          : {}),
+        put: vi.fn(),
+      });
+      const snapshot = [hoiaxCandidate('heater')];
+      const { app, rebuildPlanFromCache } = stubApp(snapshot);
+      const owner = app.builtInControlFlowConflicts;
+      await owner.applyBackgroundScan('startup');
+
+      let releaseRebuild: () => void = () => {};
+      const rebuildGate = new Promise<void>((resolve) => { releaseRebuild = resolve; });
+      rebuildPlanFromCache.mockImplementationOnce(async () => { await rebuildGate; return { failed: false }; });
+      flowWrites = true;
+      const capture = captureLogger('info', []);
+      try {
+        const scan = owner.applyBackgroundScan('scheduled');
+        await vi.waitFor(() => { expect(rebuildPlanFromCache).toHaveBeenCalledTimes(2); });
+        // The scan has classified; this device joins after it.
+        snapshot.push(hoiaxCandidate('late'));
+        owner.recheckAfterDeviceListChange();
+        releaseRebuild();
+        await scan;
+        await vi.waitFor(() => { expect(owner.resolveNativeWiringEnabled('late')).toBe(true); });
+        expect(owner.getFlowConflict('heater')).toBeDefined();
+        expect(capture.findEvents('flow_conflict_detection').map((entry) => entry.scanSource))
+          .toEqual(['scheduled', 'device_list']);
+      } finally {
+        releaseRebuild();
+        capture.restore();
+      }
+    });
+
+    it('keeps the accepted Flow list and its facts when a re-check fails', async () => {
+      setRestClient({ get: async () => ({}), put: vi.fn() });
+      const snapshot = [hoiaxCandidate('heater')];
+      const { app, rebuildPlanFromCache } = stubApp(snapshot);
+      const restoreFlowWrites = vi.fn(() => new Set<string>());
+      app.deviceManager.chargingCurrentControl.restoreFlowWrites = restoreFlowWrites;
+      const owner = app.builtInControlFlowConflicts;
+      await owner.applyBackgroundScan('startup');
+
+      snapshot.push(hoiaxCandidate('late'));
+      rebuildPlanFromCache.mockResolvedValueOnce({ failed: true });
+      const capture = captureLogger('info', []);
+      try {
+        owner.recheckAfterDeviceListChange();
+        await vi.waitFor(() => {
+          expect(capture.findEvents('flow_conflict_device_list_recheck_failed')).toHaveLength(1);
+        });
+      } finally {
+        capture.restore();
+      }
+      expect(owner.resolveNativeWiringEnabled('heater')).toBe(true);
+      expect(owner.resolveNativeWiringEnabled('late')).toBe(false);
+      expect(restoreFlowWrites).not.toHaveBeenCalled();
+
+      // The Flow list is still the accepted one, so the next committed list tries again.
+      owner.recheckAfterDeviceListChange();
+      await vi.waitFor(() => { expect(owner.resolveNativeWiringEnabled('late')).toBe(true); });
+    });
+
+    it('classifies a device that joined while the scan was applying, with no later commit', async () => {
+      const get = vi.fn(async () => ({}));
+      setRestClient({ get, put: vi.fn() });
+      const snapshot = [hoiaxCandidate('heater')];
+      const { app, rebuildPlanFromCache } = stubApp(snapshot);
+      const owner = app.builtInControlFlowConflicts;
+      let releaseRebuild = (): void => {};
+      rebuildPlanFromCache.mockImplementationOnce(() => new Promise((resolve) => {
+        releaseRebuild = () => resolve({ failed: false });
+      }));
+      const scan = owner.applyBackgroundScan('startup');
+      await vi.waitFor(() => { expect(rebuildPlanFromCache).toHaveBeenCalledTimes(1); });
+
+      // The scan has classified; this commit finds no accepted facts yet.
+      snapshot.push(hoiaxCandidate('late'));
+      owner.recheckAfterDeviceListChange();
+      const reads = get.mock.calls.length;
+      releaseRebuild();
+      await scan;
+
+      await vi.waitFor(() => { expect(owner.resolveNativeWiringEnabled('late')).toBe(true); });
+      expect(get).toHaveBeenCalledTimes(reads);
+    });
+
+    it('forgets the Flow facts after a failed apply, so a re-check waits for the next accepted scan', async () => {
+      let flowWrites = false;
+      setRestClient({
+        get: async (path) => (path === ADVANCED_FLOW_API_PATH && flowWrites
+          ? { f: { name: 'Heat', cards: { set: { type: 'action', id: 'homey:device:heater:max_power_3000' } } } }
+          : {}),
+        put: vi.fn(),
+      });
+      const snapshot = [hoiaxCandidate('heater')];
+      const { app, rebuildPlanFromCache } = stubApp(snapshot);
+      const owner = app.builtInControlFlowConflicts;
+      await owner.applyBackgroundScan('startup');
+
+      flowWrites = true;
+      rebuildPlanFromCache.mockResolvedValueOnce({ failed: true });
+      await expect(owner.applyBackgroundScan('scheduled')).rejects.toThrow('Plan rebuild failed');
+
+      snapshot.push(hoiaxCandidate('late'));
+      owner.recheckAfterDeviceListChange();
+      await settle();
+      expect(owner.resolveNativeWiringEnabled('late')).toBe(false);
+
+      await owner.applyBackgroundScan('scheduled');
+      expect(owner.resolveNativeWiringEnabled('late')).toBe(true);
+      snapshot.push(hoiaxCandidate('later'));
+      owner.recheckAfterDeviceListChange();
+      await vi.waitFor(() => { expect(owner.resolveNativeWiringEnabled('later')).toBe(true); });
+    });
   });
 });

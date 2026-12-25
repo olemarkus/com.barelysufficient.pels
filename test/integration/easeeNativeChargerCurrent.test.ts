@@ -27,6 +27,7 @@ import { EV_CAR_LINK_SELF_STOP_MIN_MS } from '../../lib/device/evCarLink';
 import type { EvCarLinkSnapshot } from '../../packages/contracts/src/evCarLink';
 import { pelsCapabilityWrite } from '../helpers/ownCapabilityWrites';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
+import { normalizeUserFlowFacts } from '../../lib/flowApi/userFlows';
 
 // Shapes are taken from a production Easee charger on the deployed Easee app
 // 2.0.5: `target_charger_current` is the setable dynamic charger current in amps,
@@ -516,6 +517,21 @@ describe('Easee native charger current', () => {
     // writes it and reports it.
     expect(parsed.reportedStepId).toBeUndefined();
     expect(parsed.nativeWriteCapabilities).toEqual(['target_charger_current', 'setDynamicChargerCurrent']);
+  });
+
+  it('declares its native writes on a shared circuit only once the Flow list is verified', async () => {
+    const transport = createEaseeTransport(false);
+    const onCircuit = (id: string): HomeyDeviceLike => ({
+      ...buildEaseeCharger(), id, settings: { siteId: 'site-1', circuitId: 'circuit-1' },
+    });
+    const devices = [onCircuit(EASEE_ID), onCircuit('easee-2')];
+    const [held] = await seedTransportDevices(transport, devices);
+    expect(held.nativeWriteCapabilities).toBeUndefined();
+
+    expect(transport.chargingCurrentControl.acceptFlowFacts(normalizeUserFlowFacts({}, {})))
+      .toEqual(new Set([EASEE_ID, 'easee-2']));
+    const [verified] = await seedTransportDevices(transport, devices);
+    expect(verified.nativeWriteCapabilities).toEqual(['target_charger_current', 'setDynamicChargerCurrent']);
   });
 
   it('keeps a continuous power model on Flow control even when built-in control is saved on', async () => {

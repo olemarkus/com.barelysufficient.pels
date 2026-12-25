@@ -497,6 +497,44 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     }
   });
 
+  it('turns built-in control on for a charger Homey lists after the start-up Flow scan, without reading Flows again', async () => {
+    const heater = new MockDevice('heater', 'Heater', ['onoff', 'measure_power'], 'socket');
+    await heater.setCapabilityValue('onoff', true);
+    await heater.setCapabilityValue('measure_power', 500);
+    const listed: MockDevice[] = [heater];
+    setMockDrivers({ driverA: new MockDriver('driverA', listed) });
+    configureRuntime(false);
+    mockHomeyInstance.settings.set(MANAGED_DEVICES, { [CHARGER_ID]: true, heater: true });
+    mockHomeyInstance.settings.set(CONTROLLABLE_DEVICES, { [CHARGER_ID]: true, heater: true });
+    reportHomePower(1_000);
+    const flowReads = () => vi.mocked(mockHomeyInstance.api.get).mock.calls
+      .filter(([path]) => path === 'manager/flow/flow/' || path === 'manager/flow/advancedflow/').length;
+    const detections = (events: LoggedEvent[]) => events
+      .filter((entry) => entry.event === 'flow_conflict_detection')
+      .map((entry) => (entry as { scanSource?: unknown }).scanSource);
+
+    const app = createApp();
+    const loggedEvents: LoggedEvent[] = [];
+    app.log = recordingLog(loggedEvents, app.log.bind(app));
+    await app.onInit();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await drainUntil(() => detections(loggedEvents).includes('startup'));
+    await drainPending();
+    const readsAfterStartup = flowReads();
+    expect(readsAfterStartup).toBeGreaterThan(0);
+    expect(app.builtInControlFlowConflicts.resolveNativeWiringEnabled(CHARGER_ID)).toBe(false);
+
+    // Homey lists the charger now; the next full device read commits it.
+    listed.push(await buildEaseeCharger());
+    await app.refreshTargetDevicesSnapshot();
+    await drainUntil(() => app.builtInControlFlowConflicts.resolveNativeWiringEnabled(CHARGER_ID));
+
+    const charger = (await api.ui_devices({ homey: app.homey })).devices.find((device) => device.id === CHARGER_ID);
+    expect(charger?.controlAdapter).toEqual({ activationAvailable: true, activationEnabled: true });
+    expect(flowReads()).toBe(readsAfterStartup);
+    expect(detections(loggedEvents)).toEqual(['startup', 'device_list']);
+  });
+
   it('leaves a Manual charger at its reported current when another device is limited', async () => {
     const charger = await buildEaseeCharger();
     const heater = new MockDevice('heater', 'Heater', ['onoff', 'measure_power'], 'socket');

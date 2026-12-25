@@ -389,6 +389,7 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       getFlowConflict: () => undefined,
       steppedLoadFlowSetup: () => 'ready',
       runBackgroundScan: vi.fn(),
+      recheckAfterDeviceListChange: vi.fn(),
     }),
     emitPowerTrackerPersisted: vi.fn(),
     loadCapacitySettings: vi.fn(),

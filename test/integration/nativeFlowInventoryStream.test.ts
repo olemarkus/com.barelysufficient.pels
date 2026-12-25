@@ -1,7 +1,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type Homey from 'homey';
-import { detectNativeWiringConflicts } from '../../lib/device/nativeWiringConflictProbe';
+import { classifyNativeWiringConflicts, readNativeWiringFlowFacts } from '../../lib/device/nativeWiringConflictProbe';
 import {
   getRawFromHomeyApi, initHomeyHttpClient, readKeyedFromHomeyApi,
 } from '../../lib/device/transport/managerHomeyApi';
@@ -18,7 +18,7 @@ const candidate = { id: 'heater', name: 'Heater', nativeWriteCapabilities: ['max
 
 function scan() {
   const info = vi.fn();
-  return detectNativeWiringConflicts(owner, [candidate], { info }).then((result) => ({ result, info }));
+  return readNativeWiringFlowFacts(owner, { info }).then((result) => ({ result, info }));
 }
 
 describe('native Flow inventory over the Homey HTTP transport', () => {
@@ -73,9 +73,9 @@ describe('native Flow inventory over the Homey HTTP transport', () => {
 
     const { result, info } = await scan();
     const reference = await readFlowCapabilityWrites({ get: getRawFromHomeyApi });
-    expect(result).toMatchObject({ status: 'ok', flowFacts: reference.status === 'ok' ? reference.facts : null });
+    expect(result).toMatchObject({ status: 'ok', facts: reference.status === 'ok' ? reference.facts : null });
     if (result.status !== 'ok') throw new Error('Expected readable Flows');
-    const writes = result.flowFacts.writes.get('heater')?.get('max_power_3000');
+    const writes = result.facts.writes.get('heater')?.get('max_power_3000');
     expect([...writes ?? []]).toEqual([['shared', 'Advanced'], ['__proto__', '💡�(�']]);
     expect(requests).toEqual([flatPath, advancedPath, flatPath, advancedPath]);
     expect(info.mock.calls[0]).toEqual([{
@@ -103,8 +103,9 @@ describe('native Flow inventory over the Homey HTTP transport', () => {
     };
 
     const { result, info } = await scan();
-    expect(result).toMatchObject({
-      status: 'ok', conflicts: [{ deviceId: 'heater', conflictingCapabilities: ['max_power_3000'] }],
+    if (result.status !== 'ok') throw new Error('Expected readable Flows');
+    expect(classifyNativeWiringConflicts(result.facts, [candidate], {}, { info })).toMatchObject({
+      conflicts: [{ deviceId: 'heater', conflictingCapabilities: ['max_power_3000'] }],
     });
     expect(requests).toEqual([flatPath, advancedPath, flatPath, advancedPath]);
     expect(info.mock.calls).toHaveLength(2);
@@ -137,7 +138,7 @@ describe('native Flow inventory over the Homey HTTP transport', () => {
       response.end(url === flatPath ? 'Forbidden' : advanced);
     };
     const { result, info } = await scan();
-    expect(result).toEqual({ status: 'unknown' });
+    expect(result).toEqual({ status: 'unknown', reason: expect.any(String) });
     expect(requests).toEqual([flatPath, advancedPath]);
     expect(info.mock.calls[0]).toMatchObject([{
       streamed: true,
@@ -158,7 +159,7 @@ describe('native Flow inventory over the Homey HTTP transport', () => {
       }
     };
     const { result, info } = await scan();
-    expect(result).toEqual({ status: 'unknown' });
+    expect(result).toEqual({ status: 'unknown', reason: expect.any(String) });
     expect(info.mock.calls[0]).toMatchObject([{
       flat: { outcome: 'request_failed', bodyBytes: 11, flowCount: null },
       advanced: { outcome: 'ok', bodyBytes: 2 },
@@ -183,7 +184,7 @@ describe('native Flow inventory over the Homey HTTP transport', () => {
     };
 
     const { result, info } = await scan();
-    expect(result).toEqual({ status: 'unknown' });
+    expect(result).toEqual({ status: 'unknown', reason: expect.any(String) });
     expect(requests).toEqual([flatPath, advancedPath]);
     expect(info.mock.calls[0]).toMatchObject([{
       event: 'flow_inventory_read',
@@ -205,7 +206,7 @@ describe('native Flow inventory over the Homey HTTP transport', () => {
     };
 
     const { result, info } = await scan();
-    expect(result).toEqual({ status: 'unknown' });
+    expect(result).toEqual({ status: 'unknown', reason: expect.any(String) });
     expect(requests).toEqual([flatPath, advancedPath]);
     expect(info.mock.calls[0]).toMatchObject([{
       flat: { outcome: 'request_failed', bodyBytes: null, flowCount: null },

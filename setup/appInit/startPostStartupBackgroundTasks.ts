@@ -122,6 +122,9 @@ export const startPostStartupBackgroundTasks = (
   // eslint-disable-next-line functional/immutable-data, no-param-reassign -- the composition root's handles
   handles.appliancePrograms = wireAppliancePrograms(ctx, timers);
   ctx.builtInControlFlowConflicts.runBackgroundScan('startup');
+  // A device that loads after a scan gets its Flow decision from the Flows
+  // that scan accepted; the owner decides whether anything changed.
+  subscribeDeviceSnapshotCommitted(() => ctx.builtInControlFlowConflicts.recheckAfterDeviceListChange());
   const requery = (): void => ctx.builtInControlFlowConflicts.runBackgroundScan('scheduled');
   timers.registerTimeout('nativeWiringRequery', setTimeout(() => {
     timers.registerInterval('nativeWiringRequery', setInterval(requery, NATIVE_WIRING_REQUERY_INTERVAL_MS));
