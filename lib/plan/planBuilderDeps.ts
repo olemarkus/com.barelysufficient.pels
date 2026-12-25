@@ -19,7 +19,7 @@ import type {
   DeferredDecorationBundle,
   DeferredDecorationInput,
 } from '../../packages/planner-types/src/deferredDecoration';
-import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperatureSetpoints';
+import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperaturePlanningCycle';
 import type { MainFuse } from '../../packages/contracts/src/capacitySettings';
 import type { HeldPowerLimitSettings } from '../power/heldCapacityLimit';
 import type { SoleSwitchOffFallRecording } from '../ports/soleSwitchOffFalls';

@@ -2,7 +2,7 @@ import {
   createTemperatureSetpointResolver, type TemperatureIntentReads,
 } from '../../lib/thermostat/temperatureSetpoints';
 import { readActiveTemperatureOverride } from '../../lib/overrides/deviceOverrides';
-import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperatureSetpoints';
+import type { PrepareTemperatureSetpoints } from '../../packages/planner-types/src/temperaturePlanningCycle';
 import type { AppContext } from '../../lib/app/appContext';
 import type { HomeScope } from '../homeRuntime/homeScope';
 
