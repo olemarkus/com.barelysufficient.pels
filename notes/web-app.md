@@ -169,7 +169,7 @@ The web app lives at `https://pels.barelysufficient.org/app/`, next to the docs.
   `apple-touch-icon.png` (180 px) is the maskable icon scaled down, full
   bleed, since iOS rounds the corners itself; the launcher and every build
   name it, so Add to Home Screen on an iPhone or iPad shows the PELS icon.
-- `sw.js`, the service worker (`remote/serviceWorker.ts`), sits at the root
+- `sw.js`, the service worker (`remote/serviceWorkerEntry.ts`), sits at the root
   with the launcher, scope `/app/`, so it is built from main and serves every
   version's build. It only shows notifications (below): no fetch handler, no
   cache, so pages load from the network as before and are never controlled
