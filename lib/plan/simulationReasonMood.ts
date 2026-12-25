@@ -10,14 +10,13 @@
 // "Limited …" reason (hard cap, daily/hourly budget, swap, budget starvation) is
 // a PELS-limiting claim, so it flips to "Would be limited …". Two non-"Limited"
 // acted phrases (making room for a higher-priority device, deferring to cheaper
-// hours, a done smart task's hold until its ready-by time) have explicit
-// overrides. Everything else passes through unchanged —
+// hours) have explicit overrides. A smart task that reached its target is a
+// fact in simulation too. Everything else passes through unchanged —
 // idle/resuming states, waiting-to-resume, the physical "Waiting for available
 // power" (true in simulation or not), surplus boosts, and normal operation are
 // correctly factual and MUST stay factual.
 
 import {
-  PLAN_STATE_DEFERRED_OBJECTIVE_SATISFIED_STATUS,
   PLAN_STATE_DEFERRED_OBJECTIVE_WAITING_FOR_PLAN_STATUS,
   PLAN_STATE_HELD_FALLBACK_STATUS,
 } from '../../packages/shared-domain/src/planStateLabels';
@@ -38,8 +37,6 @@ const SIMULATION_TAG = ' (simulation)';
 const EXACT_SIMULATION_LINES = new Map<string, string>([
   ['Waiting for cheaper hours', 'Would wait for cheaper hours'],
   [PLAN_STATE_DEFERRED_OBJECTIVE_WAITING_FOR_PLAN_STATUS, 'Would wait for a plan'],
-  // The task is done either way; only the hold is hypothetical.
-  [PLAN_STATE_DEFERRED_OBJECTIVE_SATISFIED_STATUS, 'Smart task done, would be held until its ready-by time'],
   // The held fallback (`PLAN_STATE_HELD_FALLBACK_STATUS`). It is not a "Limited …"
   // line, but it IS a PELS-acted hold — the device is only waiting because PELS is
   // holding it — so in simulation it must read hypothetically and carry the tag,

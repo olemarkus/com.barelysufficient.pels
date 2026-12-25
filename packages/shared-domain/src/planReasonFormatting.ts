@@ -135,7 +135,7 @@ const STATIC_REASON_TEXT: Record<StaticReason['code'], string> = {
   [PLAN_REASON_CODES.deferredObjectiveAvoid]: 'waiting for cheaper hours',
   [PLAN_REASON_CODES.deferredObjectiveDeparture]: 'waiting for departure charging',
   [PLAN_REASON_CODES.deferredObjectiveWaitingForPlan]: 'waiting for a plan',
-  [PLAN_REASON_CODES.deferredObjectiveSatisfied]: 'smart task done, held until its ready-by time',
+  [PLAN_REASON_CODES.deferredObjectiveSatisfied]: 'smart task reached its target',
   [PLAN_REASON_CODES.deferredObjectiveBatteryDischarge]: 'home battery supplying power',
   [PLAN_REASON_CODES.awaitingPelsStart]: 'waiting for a smart task to start it',
   [PLAN_REASON_CODES.awaitingBatteryLevel]: 'waiting for battery level',

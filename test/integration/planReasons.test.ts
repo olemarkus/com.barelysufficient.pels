@@ -316,7 +316,7 @@ describe('normalizeShedReasons', () => {
     }));
 
     expect(device?.reason).toEqual({ code: PLAN_REASON_CODES.deferredObjectiveSatisfied });
-    expect(formatDeviceReasonUserFacing(device!.reason)).toBe('Smart task done, held until its ready-by time');
+    expect(formatDeviceReasonUserFacing(device!.reason)).toBe('Smart task reached its target');
   });
 
   it('prefers deferredObjectiveAvoid over dailyBudget when both apply', () => {
