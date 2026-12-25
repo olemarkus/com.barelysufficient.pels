@@ -10,7 +10,6 @@ import { createHomeyWebApiGet } from '../homeyWebApi';
 import { createHubMarketRead } from './hubMarketRead';
 import { readHubCoordinates } from '../homeyLocationAdapter';
 import type { AppContext } from '../../lib/app/appContext';
-import { requirePriceCoordinator } from './contextGuards';
 
 export { CurrentPriceLevels };
 
@@ -44,10 +43,15 @@ export function createPriceCoordinator(
   return coordinator;
 }
 
-export function createPriceFlowTagPublisher(ctx: AppContext): PriceFlowTagPublisher {
+/** The price Flow tags over the coordinator its caller has just built. */
+export function createPriceFlowTagPublisher(
+  homey: AppContext['homey'],
+  getTimeZone: () => string,
+  coordinator: PriceCoordinator,
+): PriceFlowTagPublisher {
   return new PriceFlowTagPublisher({
-    homey: ctx.homey,
-    getTimeZone: () => ctx.getTimeZone(),
-    combinedPricesReader: requirePriceCoordinator(ctx).combinedPricesReader,
+    homey,
+    getTimeZone,
+    combinedPricesReader: coordinator.combinedPricesReader,
   });
 }

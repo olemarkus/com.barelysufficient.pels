@@ -107,7 +107,10 @@ export function registerSettingsHandler(
     (key) => ctx.observedTemperatureModeUpdates.consumeSettingChange(key),
     () => ctx.notifyOperatingModeChanged(getHomeOperatingMode()),
   );
-  const detachPowerHistory = attachDevicePowerHistory(ctx);
+  const detachPowerHistory = attachDevicePowerHistory(
+    ctx.homey.settings, ctx.flowBacked,
+    () => ctx.refreshTargetDevicesSnapshot({ fast: true, emitFlowBackedRefresh: false }),
+  );
   return () => {
     detachPowerHistory();
     detachSettings();

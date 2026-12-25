@@ -8,10 +8,8 @@ import { createBinaryCommandReachability } from '../../lib/plan/admission/binary
 import type { PendingBinaryCommand } from '../../lib/ports/pendingBinaryCommand';
 import Homey from 'homey';
 import { ObservedStateEmitter } from '../../lib/observer/observedStateEvents';
-import type { PlanService } from '../../lib/plan/planService';
 import type { HomeyDeviceLike, Logger } from '../../lib/utils/types';
 import { subscribePlanObservedState } from '../../setup/appInit/planObservedStateSubscription';
-import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import {
   createTestDeviceTransport,
   initWithLiveFeed,
@@ -186,24 +184,17 @@ describe('a discharging home battery on the observation lane', () => {
     await seedTransportDevices(transport, [battery]);
 
     const syncLivePlanState = vi.fn().mockResolvedValue(false);
-    const rebuildPlanFromCache = vi.fn();
-    // The plan answers "this device can move the actionable load", so only the
-    // event itself stands between a reading and a suppression clear.
-    const ctx = createAppContextMock({
-      planService: {
-        syncLivePlanState, rebuildPlanFromCache, canDeviceChangeActionableLoad: () => true,
-      } as unknown as PlanService,
-    });
     const laneEmitter = new ObservedStateEmitter();
     const invalidateRebuildSuppression = vi.fn();
     subscribePlanObservedState({
-      ctx,
+      // The plan answers "this device can move the actionable load", so only the
+      // event itself stands between a reading and a suppression clear.
+      canDeviceChangeActionableLoad: () => true,
       syncLivePlanState: (event) => syncLivePlanState(event.source),
       observeDeviceEvidence: vi.fn(),
       observedStateEmitter: laneEmitter,
       syncExternalOffHold: vi.fn(),
       invalidateRebuildSuppression,
-      getHomeRuntimeRegistry: () => undefined,
     });
     onObservedState(transport, (event) => laneEmitter.emitObservedStateChanged(event));
 
@@ -213,13 +204,11 @@ describe('a discharging home battery on the observation lane', () => {
 
     expect(syncLivePlanState).toHaveBeenCalledTimes(5);
     expect(invalidateRebuildSuppression).not.toHaveBeenCalled();
-    expect(rebuildPlanFromCache).not.toHaveBeenCalled();
 
     // The wiring is live: a battery that starts drawing hard does clear the
-    // suppression, as any device would. Still no rebuild.
+    // suppression, as any device would. The subscription has no rebuild route.
     await emitCapability('battery-1', 'measure_power', 2500);
     expect(invalidateRebuildSuppression).toHaveBeenCalledWith('battery-1');
-    expect(rebuildPlanFromCache).not.toHaveBeenCalled();
   });
 });
 

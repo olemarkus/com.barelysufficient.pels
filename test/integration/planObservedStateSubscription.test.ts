@@ -12,24 +12,17 @@ import {
 import { ObservedStateEmitter } from '../../lib/observer/observedStateEvents';
 import type { PlanService } from '../../lib/plan/planService';
 import { subscribePlanObservedState } from '../../setup/appInit/planObservedStateSubscription';
-import { createAppContextMock } from '../helpers/appContextTestHelpers';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
 
 const buildDeps = (planService: PlanService | undefined) => {
-  // Main's plan answers the actionable-load question: no sub-home is registered.
+  // The owning plan's answer to the actionable-load question (routing is
+  // `owningHomeRouting.test.ts`'s): no sub-home is registered.
   const canDeviceChangeActionableLoad = vi.fn((_deviceId: string) => false);
-  const ctx = createAppContextMock({
-    planService: planService
-      ? { ...planService, canDeviceChangeActionableLoad } as unknown as PlanService
-      : undefined,
-  });
   return {
-    ctx,
     canDeviceChangeActionableLoad,
-    getHomeRuntimeRegistry: () => undefined,
     syncLivePlanState: (event: { source: Parameters<PlanService['syncLivePlanState']>[0] }) => {
-      if (!ctx.planService) throw new Error('PlanService must be initialized before use.');
-      return ctx.planService.syncLivePlanState(event.source);
+      if (!planService) throw new Error('PlanService must be initialized before use.');
+      return planService.syncLivePlanState(event.source);
     },
     observeDeviceEvidence: vi.fn(),
     emitter: new ObservedStateEmitter(),
@@ -70,17 +63,13 @@ describe('subscribePlanObservedState', () => {
   // A capacity decision taken here would run against a whole-home reading that
   // never saw the device move.
   it('gives a control-state observation to the external-off hold, not to a rebuild', () => {
+    // The subscription's deps carry no rebuild route at all; the hold is what it reaches.
     const deps = buildDeps({ syncLivePlanState: vi.fn() } as unknown as PlanService);
-    const rebuildPlanFromCache = vi.fn();
-    deps.ctx.planService = {
-      rebuildPlanFromCache, canDeviceChangeActionableLoad: () => false,
-    } as unknown as PlanService;
     subscribePlanObservedState({ ...deps, observedStateEmitter: deps.emitter });
 
     deps.emitter.emitObservedControlStateChanged({ pelsEcho: false, deviceId: 'heater-1' });
 
     expect(deps.syncExternalOffHold).toHaveBeenCalledTimes(1);
-    expect(rebuildPlanFromCache).not.toHaveBeenCalled();
   });
 
   // Named per DEVICE, not applied to a shared field: the invalidation has to
@@ -113,7 +102,6 @@ describe('subscribePlanObservedState', () => {
   // devices that covers is `PlanService.canDeviceChangeActionableLoad`'s spec.
   it('clears the suppressions when the owning plan says the device\'s move counts', () => {
     const deps = buildDeps({ syncLivePlanState: vi.fn().mockResolvedValue(false) } as unknown as PlanService);
-    deps.ctx.isCapacityControlEnabled = () => false;
     deps.canDeviceChangeActionableLoad.mockReturnValue(true);
     subscribePlanObservedState({ ...deps, observedStateEmitter: deps.emitter });
 

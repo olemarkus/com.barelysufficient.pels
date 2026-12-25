@@ -1,10 +1,13 @@
-import type { AppContext } from '../../lib/app/appContext';
-import { DevicePowerHistoryImporter } from '../../lib/device/devicePowerHistoryImporter';
+import type { FlowBackedDeviceState } from '../../lib/device/flowBackedDeviceState';
+import { DevicePowerHistoryImporter, type PowerHistorySettings } from '../../lib/device/devicePowerHistoryImporter';
 import { createHomeyWebApiGet } from '../homeyWebApi';
 
-export const attachDevicePowerHistory = (ctx: AppContext): (() => void) => (
+export const attachDevicePowerHistory = (
+  settings: PowerHistorySettings,
+  flowBacked: FlowBackedDeviceState,
+  refreshDeviceSnapshot: () => Promise<void>,
+): (() => void) => (
   new DevicePowerHistoryImporter(
-    ctx.homey.settings, ctx.flowBacked, createHomeyWebApiGet(),
-    () => ctx.refreshTargetDevicesSnapshot({ fast: true, emitFlowBackedRefresh: false }),
+    settings, flowBacked, createHomeyWebApiGet(), refreshDeviceSnapshot,
   ).attach()
 );

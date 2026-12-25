@@ -9,7 +9,7 @@ import { normalizeError } from '../utils/errorUtils';
 import { findMeterPowerLog, learnFromMeterHistory } from './devicePowerHistory';
 import type { FlowBackedDeviceState } from './flowBackedDeviceState';
 
-type PowerHistorySettings = Pick<SettingsPort, 'get' | 'set'> & {
+export type PowerHistorySettings = Pick<SettingsPort, 'get' | 'set'> & {
   on(event: 'set' | 'unset', listener: (key: string) => void): unknown;
   off(event: 'set' | 'unset', listener: (key: string) => void): unknown;
 };

@@ -33,7 +33,12 @@ export function startBackgroundCollectors(
   const weather = new WeatherRuntime(ctx.homey.settings, () => loadWeatherCollectorFactory()(ctx, getDailyKwh));
   startWeatherCollector(weather);
   const pvForecast = createPvForecastController(ctx.getUserdataDatabase());
-  const homeySolarForecast = createHomeySolarForecastController(ctx, () => pvForecast.isActive());
+  const homeySolarForecast = createHomeySolarForecastController(
+    () => ctx.getTimeZone(),
+    ctx.homey.settings,
+    () => ctx.deviceReads.hasProductionCandidate(),
+    () => pvForecast.isActive(),
+  );
   // Both forecast consumers share this selector and its source-transition latch.
   // The controllers exist before construction, so the selector needs no startup fallback.
   const getSelectedPvForecast = createPvForecastSourceSelector({

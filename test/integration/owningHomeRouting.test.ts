@@ -207,7 +207,7 @@ describe('rebuild-suppression invalidation routing (R7b P1#1)', () => {
     const invalidateSubHome = vi.fn();
 
     invalidateOwningHomeRebuildSuppression(
-      ctx,
+      ctx.planRebuildThrottle,
       'sub-dev',
       routerFor({
         'sub-dev': {
@@ -236,7 +236,7 @@ describe('rebuild-suppression invalidation routing (R7b P1#1)', () => {
     const ctx = createAppContextMock({});
     const mainObservation = vi.spyOn(ctx.planRebuildThrottle, 'onObservation');
 
-    invalidateOwningHomeRebuildSuppression(ctx, 'main-dev', routerFor({}));
+    invalidateOwningHomeRebuildSuppression(ctx.planRebuildThrottle, 'main-dev', routerFor({}));
 
     expect(mainObservation).toHaveBeenCalledTimes(1);
   });

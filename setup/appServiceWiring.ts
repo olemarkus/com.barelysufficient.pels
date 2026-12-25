@@ -73,7 +73,7 @@ import { installMainFreshnessEscalation, installMainMeterSilenceNotice } from '.
 import {
   ExternalOffHoldDetection, invalidateOwningHomeRebuildSuppression, syncOwningHomeLivePlanState,
   syncExternalOffHoldForObservation,
-  observeOwningHomeDeviceEvidence,
+  observeOwningHomeDeviceEvidence, canDeviceChangeOwningHomeActionableLoad,
 } from './appObservedControlStateRuntime';
 export { createHomeRuntimeRegistryForApp };
 
@@ -319,11 +319,12 @@ export class AppServiceWiring {
 
   async initPriceCoordinator(): Promise<void> {
     const { ctx } = this.deps;
-    ctx.priceCoordinator = createPriceCoordinator(
+    const coordinator = createPriceCoordinator(
       ctx, () => this.gridTariffOwner.readEnergyRates(), this.currentPriceLevels,
       this.deps.powerTrackerHelpers.isHistoryRead,
     );
-    const publisher = createPriceFlowTagPublisher(ctx);
+    ctx.priceCoordinator = coordinator;
+    const publisher = createPriceFlowTagPublisher(ctx.homey, () => ctx.getTimeZone(), coordinator);
     ctx.priceFlowTagPublisher = publisher;
     await publisher.init();
     // Publish whatever the persisted price store already holds, so HomeyScript
@@ -409,12 +410,12 @@ export class AppServiceWiring {
    * state. With zero sub-homes the reconcile is a no-op and nothing else runs.
    */
   initHomeRuntimeRegistry(): void {
-    const { handles } = this.deps;
+    const { ctx, handles } = this.deps;
     // Lazy over the handle, so the answer fails closed once uninit clears it.
     handles.homeRuntimeRegistry = this.deps.createHomeRuntimeRegistry({
       isSubHomeExecutionReady: () => handles.homeMembershipService?.isSubHomeExecutionReady() === true,
     });
-    wirePlanStatusRealtime(this.deps.ctx);
+    wirePlanStatusRealtime(ctx.planStatuses, ctx.homey, (message, error) => ctx.error(message, error));
   }
 
   /**
@@ -604,9 +605,9 @@ export class AppServiceWiring {
     );
     observedStateEmitter.onControlReported(this.deps.controlContests.controlReported.bind(this.deps.controlContests));
     subscribePlanObservedState({
-      ctx,
       observedStateEmitter,
-      getHomeRuntimeRegistry: () => handles.homeRuntimeRegistry,
+      canDeviceChangeActionableLoad: (deviceId) => (
+        canDeviceChangeOwningHomeActionableLoad(ctx, deviceId, handles.homeRuntimeRegistry)),
       syncExternalOffHold: (event) => syncExternalOffHoldForObservation(
         ctx, event, handles.homeRuntimeRegistry, this.externalOffHoldDetection,
       ),
@@ -619,7 +620,8 @@ export class AppServiceWiring {
   // Body in `setup/appObservedControlStateRuntime.ts`, beside the external-off
   // hold it is routed alongside.
   invalidateRebuildSuppression(deviceId: string): void {
-    invalidateOwningHomeRebuildSuppression(this.deps.ctx, deviceId, this.deps.handles.homeRuntimeRegistry);
+    const { ctx, handles } = this.deps;
+    invalidateOwningHomeRebuildSuppression(ctx.planRebuildThrottle, deviceId, handles.homeRuntimeRegistry);
   }
 
   initSettingsHandler(): void {

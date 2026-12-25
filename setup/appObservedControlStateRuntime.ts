@@ -106,7 +106,7 @@ function buildExternalOffHoldHooks(
  * `PlanRebuildThrottle.onObservation` for what it may and may not change.
  */
 export function invalidateOwningHomeRebuildSuppression(
-  ctx: AppContext,
+  mainRebuildThrottle: AppContext['planRebuildThrottle'],
   deviceId: string,
   router: OwningHomeRouter | undefined,
 ): void {
@@ -115,7 +115,7 @@ export function invalidateOwningHomeRebuildSuppression(
     subHomeHooks.invalidateRebuildSuppression();
     return;
   }
-  ctx.planRebuildThrottle.onObservation();
+  mainRebuildThrottle.onObservation();
 }
 
 /** Ask the plan of the home that OWNS this device whether its move can change that home's actionable load. */
