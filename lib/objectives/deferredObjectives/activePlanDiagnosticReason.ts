@@ -6,7 +6,7 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ActivePlanObservation } from './diagnosticTypes';
 import { isCarLimitBinding } from './diagnosticTypes';
-import { isTaskMet } from './taskCompletion';
+import { isTaskDeviceIdle, isTaskMet } from './taskCompletion';
 import { isSmartTaskPricePaused } from '../../../packages/shared-domain/src/smartTaskCopy/pendingReasons';
 import { effectivePlanStatusOf } from './effectivePlanStatusEvents';
 
@@ -52,7 +52,11 @@ export const resolveCarChargeLimitOverlay = (
   if (!isCarLimitBinding(diag)) return undefined;
   // Reached is the task's own completion, so a car that reached its limit
   // stays reached through a dip within the resume margin.
-  return { limitValue: diag.reachableTargetValue, reached: diag.evaluation.completion.kind === 'car_limit_reached' };
+  const { completion } = diag.evaluation;
+  return {
+    limitValue: diag.reachableTargetValue,
+    reached: completion.kind === 'device_stopped' && completion.stop.kind === 'reported_limit',
+  };
 };
 
 export const sameCarChargeLimit = (
@@ -85,7 +89,7 @@ export const resolveLiveCompletion = (diagnostic: ActivePlanObservation): Deferr
   if (isTaskMet(completion)) {
     return { kind: 'satisfied' };
   }
-  if (completion.kind === 'device_idle') return { kind: 'device_idle' };
+  if (isTaskDeviceIdle(completion)) return { kind: 'device_idle' };
   if (completion.kind === 'inactive' || planning.kind !== 'allocated' || planning.plan.status === 'invalid') {
     return { kind: 'unavailable' };
   }

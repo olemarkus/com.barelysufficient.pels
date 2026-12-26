@@ -408,7 +408,7 @@ the allocator actually applies stacks three caps via `Math.min`:
   safety margin, or the grid import target when lower or when Capacity limit is off.
   Higher-priority admission power combines timed step-power bookings of
   governing higher-priority tasks with the maximum known steps of higher-ranked devices
-  outside task control. A task with no work left (target or car limit reached) contributes no
+  outside task control. A task with no work left (target reached, or a car at its reported limit) contributes no
   booking. A user task still governs its device, so it is not reserved at its maximum step
   either; a finished preparation leaves its heater to its mode, which is reserved at that maximum. A
   task accepted near its target contributes only its booked top-ups, at their booked power.
@@ -1108,18 +1108,22 @@ What happens after the deadline depends on the per-device Power-limit control se
 ### The car's own charge limit
 
 An EV task whose car's configured charge limit sits below its target plans to that limit
-and is met there (owner decision 2026-12-04). A car limited to 70 % sizes an 80 % task
-for 70 % (`resolveReachableTargetValue`, `diagnosticProgress.ts`), and the task completes
-as `car_limit_reached` (`taskCompletion.ts`), archived as met with `metReason:
-'observed_limit'` and the requested target kept as its target. The limit comes from the
-car's Homey app, through the car link or a car that is its own charger. A limit inferred
-from the car's own stops never reaches the task: once met, a task holds the charger off
-until the deadline, so a stale inferred limit could never be disproved. A stop at an
-inferred limit still explains a miss (`device_limit`).
+(owner decision 2026-12-04). A car limited to 70 % sizes an 80 % task for 70 %
+(`resolveReachableTargetValue`, `diagnosticProgress.ts`). A car stopped there has not met
+the task (owner ruling 2026-12-26): the completion is `device_stopped` with a
+`reported_limit` stop (`taskCompletion.ts`), which leaves no work (nothing is booked above
+the limit), reads Device idle and grants no rescue permissions. The charger stays held at the
+limit. If the stop still holds at the deadline the run ends `device_idle`; a final reading
+within the end-of-run tolerance of the target still ends met. The limit comes from the car's
+Homey app, through the car link or a car that is its own charger. A limit inferred from the
+car's own stops never sizes the task; the car link's stop (`limit_reached`, `self_stopped`)
+reaches completion as the same refusal through the device constraint read in
+`captureTaskProgress`, leaving the ordinary work in place, so the charger stays offered.
 
 The planner re-sizes the task from the current limit every cycle and keeps committed hours,
-so raising the limit in the car reopens a met task and books the extra energy. Runs archived
-between 2026-10-04 and this rule ended missed at the car's limit and keep that outcome.
+so raising the limit in the car reopens the task and books the extra energy. Runs archived as
+met with `metReason: 'observed_limit'`, or between 2026-10-04 and 2026-12-04 as missed at the
+car's limit, keep that outcome; a run in flight saved as met at the limit resumes unmet.
 
 Delivery evidence names the device limit or confirmed non-delivery, rather than inferring
 capacity pressure from missing energy.

@@ -227,6 +227,7 @@ describe('device-scoped objective ops', () => {
       getThermalDirection: () => 'heating',
       getDeliveredEnergyKWh: () => 0,
       getStallClassification: () => undefined,
+      getDeviceConstraint: () => ({ kind: 'none' }),
       hasObservedTask,
     });
     writeObjective(

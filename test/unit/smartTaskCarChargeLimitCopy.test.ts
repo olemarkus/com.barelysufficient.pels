@@ -16,14 +16,15 @@ import {
   formatSmartTaskCarLimitListLine,
   formatSmartTaskCarLimitReason,
   resolveSmartTaskCarChargeLimit,
+  resolveSmartTaskDeviceIdleCause,
   resolveSmartTaskLiveCause,
 } from '../../packages/shared-domain/src/smartTaskCopy/shortfallCauses';
 import { resolveSmartTaskWidgetDetailCopy } from '../../packages/shared-domain/src/smartTaskCopy/widgetCopy';
 import { partialDouble } from '../helpers/partialDouble';
 
 // An EV smart task whose car's own charge limit sits below its target plans to
-// that limit and is met there. The card still shows the owner's 80 % target, so
-// it says the car stops at 70 %, or a task done at 70 % would read as a mistake.
+// that limit. A car stopped there has not met the task: it reads Device idle,
+// and every surface names the car's limit and how to continue.
 
 const diag = (fields: Partial<Pick<ActivePlanObservation, 'reachableTargetValue' | 'currentValue'>>) => (
   partialDouble<ActivePlanObservation>({
@@ -37,9 +38,10 @@ describe('the plan\'s car-charge-limit overlay', () => {
       .toEqual({ limitValue: 70, reached: false });
   });
 
-  it('marks it reached once the task is complete at the car\'s limit', () => {
+  it('marks it reached once the car has stopped at its limit', () => {
     const atLimit = diag({ reachableTargetValue: 70, currentValue: 70 });
-    const reachedAtLimit = { ...atLimit, evaluation: { ...atLimit.evaluation, completion: { kind: 'car_limit_reached' as const } } };
+    const reachedAtLimit = { ...atLimit, evaluation: { ...atLimit.evaluation,
+      completion: { kind: 'device_stopped' as const, stop: { kind: 'reported_limit' as const } } } };
     expect(resolveCarChargeLimitOverlay(reachedAtLimit, undefined))
       .toEqual({ limitValue: 70, reached: true });
   });
@@ -86,7 +88,7 @@ describe('car-limit copy', () => {
     );
     expect(formatSmartTaskCarLimitReason(stopped)).toBe(
       "Your car stopped at its own charge limit of 70%, below this smart task’s 80% target."
-        + ' The task is done.',
+        + ' Raise the car’s charge limit to continue the task.',
     );
     expect(formatSmartTaskCarLimitListLine(charging)).toBe('Car stops at 70%');
     expect(formatSmartTaskCarLimitListLine(stopped)).toBe('Car stopped at its limit of 70%');
@@ -109,10 +111,10 @@ describe('the list status of a task held below target by the car\'s limit', () =
     liveCompletion: { kind: 'unavailable' as const },
   };
 
-  it('reads done when the charger ended the session at the lower limit', () => {
+  it('reads device idle when the charger ended the session at the lower limit', () => {
     expect(fixtureListStatus({
       ...base, diagnosticReasonCode: 'objective_invalid_session', carChargeLimit: stopped,
-    }, 0)).toBe('satisfied');
+    }, 0)).toBe('device_idle');
     expect(fixtureListStatus({
       ...base, diagnosticReasonCode: 'objective_invalid_session',
     }, 0)).toBe('paused_unplugged');
@@ -205,9 +207,9 @@ describe('a known car limit below the target reads the same on every surface', (
     expect(listStatus(planStatus, reached)).toBe(heroStatus(planStatus, reached));
   });
 
-  it('reads done once the car reached its limit, and the plan\'s verdict before', () => {
-    expect(heroStatus('on_track', true)).toBe('satisfied');
-    expect(heroStatus('cannot_meet', true)).toBe('satisfied');
+  it('reads device idle once the car reached its limit, and the plan\'s verdict before', () => {
+    expect(heroStatus('on_track', true)).toBe('device_idle');
+    expect(heroStatus('cannot_meet', true)).toBe('device_idle');
     expect(heroStatus('on_track', false)).toBe('on_track');
     expect(heroStatus('cannot_meet', false)).toBe('cannot_meet');
   });
@@ -236,6 +238,40 @@ describe('a known car limit below the target reads the same on every surface', (
   });
 });
 
+// The car's own stop never meets the task, at a limit it reports or one the car
+// link sees: every surface reads Device idle and names how the task continues.
+describe('a car stopped short of its target on its own', () => {
+  it('reads device idle for the car link\'s own limit or schedule, whatever the plan said', () => {
+    for (const diagnosticReasonCode of ['objective_device_limit', 'objective_device_schedule'] as const) {
+      for (const planStatus of ['on_track', 'at_risk', 'cannot_meet'] as const) {
+        expect(resolveEffectivePlanStatus(planStatus, {
+          liveCompletion: { kind: 'device_idle' }, targetValue: 80, diagnosticReasonCode,
+        })).toBe('device_idle');
+      }
+    }
+  });
+
+  it('explains each stop the same way on the widget, the list card and the detail hero', () => {
+    const reached = resolveSmartTaskCarChargeLimit({ limitValue: 70, reached: true }, 80);
+    expect(resolveSmartTaskDeviceIdleCause(reached, undefined)).toEqual({
+      why: 'Car stopped at its limit of 70%.',
+      recourseHint: 'Raise the car’s charge limit to reach the target.',
+      listLine: 'Car stopped at its limit of 70%',
+      reason: 'Your car stopped at its own charge limit of 70%, below this smart task’s 80% target.'
+        + ' Raise the car’s charge limit to continue the task.',
+    });
+    expect(resolveSmartTaskWidgetDetailCopy({ statusId: 'device_idle', carChargeLimit: reached })).toEqual({
+      whyLabel: 'Car stopped at its limit of 70%.', recourseHint: 'Raise the car’s charge limit to reach the target.',
+    });
+    expect(resolveSmartTaskDeviceIdleCause(null, 'objective_device_limit'))
+      .toBe(resolveSmartTaskLiveCause('objective_device_limit'));
+    expect(resolveSmartTaskDeviceIdleCause(null, 'objective_device_schedule'))
+      .toBe(resolveSmartTaskLiveCause('objective_device_schedule'));
+    expect(resolveSmartTaskWidgetDetailCopy({ statusId: 'device_idle', diagnosticReasonCode: 'objective_not_accepting_energy' }))
+      .toEqual({ whyLabel: 'The device can draw again when power is available.', recourseHint: null });
+  });
+});
+
 describe('the car limit every surface reports for an unplugged car', () => {
   const plan = (reached: boolean, diagnosticReasonCode?: 'objective_invalid_session' | 'objective_device_unmanaged') => ({
     diagnosticReasonCode, targetValue: 80, carChargeLimit: { limitValue: 70, reached },
@@ -252,7 +288,7 @@ describe('the car limit every surface reports for an unplugged car', () => {
     expect(resolveReportedCarChargeLimit(plan(true, 'objective_invalid_session'))?.reached).toBe(true);
     expect(resolveEffectivePlanStatus('on_track', {
       ...plan(true, 'objective_invalid_session'), liveCompletion: { kind: 'unavailable' },
-    })).toBe('satisfied');
+    })).toBe('device_idle');
   });
 
   it('keeps an unreached limit on a plugged-in car and drops any limit on an excluded device', () => {
@@ -273,7 +309,7 @@ describe('the goal field\'s car-limit note', () => {
 
   it('says the task plans to the car\'s limit while the goal sits above it', () => {
     expect(formatSmartTaskCarLimitGoalNote(ev, 80))
-      .toBe('Your car is set to stop at 70%. PELS charges it to 70% and counts the task as done there.');
+      .toBe('Your car is set to stop at 70%. PELS charges it to 70%. Raise the car’s charge limit to reach this target.');
   });
 
   it('says nothing at or below the limit, for another goal, or without a reported limit', () => {

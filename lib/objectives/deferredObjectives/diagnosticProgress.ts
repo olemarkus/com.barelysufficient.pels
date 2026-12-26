@@ -65,7 +65,8 @@ const hasUsableTemperatureProgress = (params: {
 /**
  * The target this task can reach, in the task's own unit: the requested target,
  * or for an EV task where its car stops toward it (`resolveEvChargeStop`), so
- * energy is sized to that stop and the task is met there.
+ * energy is sized to that stop. A car stopped there has not met the task
+ * (`resolveTaskCompletion`).
  */
 export const resolveReachableTargetValue = (
   objective: DeferredObjectiveSettingsEntry,
@@ -150,7 +151,6 @@ export const resolveObjectiveProgress = (
       remainingUnits,
       progressDirection,
       currentValue: progress.currentPercent,
-      ...(reachableTarget < objective.targetPercent ? { carLimitPercent: reachableTarget } : {}),
       reasonCode: null,
     };
   }

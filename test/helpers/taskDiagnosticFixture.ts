@@ -31,7 +31,8 @@ export const withTaskDiagnosticFixture = <T extends Fixture>({
     evaluation.completion = resolveTaskCompletion({ currentValue: diagnostic.currentValue,
       requestedTarget: diagnostic.targetValue,
       remainingUnits: remainingToTarget(diagnostic.currentValue, diagnostic.targetValue, diagnostic.progressDirection),
-      direction: diagnostic.progressDirection, thermalEvidence: { kind: 'none' } });
+      direction: diagnostic.progressDirection,
+      device: { reachableTarget: diagnostic.targetValue, constraint: { kind: 'none' }, thermal: { kind: 'none' } } });
   }
   if (horizonPlan && diagnostic.trajectory.kind === 'resolved' && diagnostic.trajectory.status !== 'invalid') {
     evaluation.planning = { kind: 'allocated', plan: horizonPlan };

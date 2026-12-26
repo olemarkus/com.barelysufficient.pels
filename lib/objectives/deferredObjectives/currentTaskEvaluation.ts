@@ -5,6 +5,7 @@ import { resolveObjectiveDeviceInputs, type ObjectiveDeviceSource } from '../typ
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeferredObjectiveStallClassificationReader } from './diagnosticTypes';
 import type { DeliveredEnergyReader } from './energyDelivery';
+import type { TaskDeviceConstraint } from '../../../packages/contracts/src/taskDelivery';
 import { inactiveTaskEvaluation, type TaskEvaluation } from './taskEvaluation';
 import { buildUnallocatedTaskEvaluation, captureTaskProgress } from './taskEvaluationProducer';
 
@@ -19,6 +20,7 @@ type CurrentTaskEvaluationDeps = {
   getThermalDirection: (deviceId: string) => ThermalDirection;
   getDeliveredEnergyKWh: DeliveredEnergyReader;
   getStallClassification: DeferredObjectiveStallClassificationReader;
+  getDeviceConstraint: (deviceId: string) => TaskDeviceConstraint;
   hasObservedTask: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => boolean;
 };
 

@@ -20,14 +20,15 @@ import {
   RECOURSE_BUDGET_PARTIAL,
   RECOURSE_CANNOT_MEET_BUDGET,
   RECOURSE_CANNOT_MEET_DEVICE,
-  DEVICE_IDLE_WIDGET_REASON,
   resolveSmartTaskAtRiskWhy,
   resolveSmartTaskBudgetRole,
+  resolveSmartTaskDeviceIdleCause,
   resolveSmartTaskLiveCause,
   WHY_CANNOT_MEET_BUDGET,
   WHY_CANNOT_MEET_BUDGET_PARTIAL,
   WHY_CANNOT_MEET_DEVICE,
   type DeadlineBudgetRole,
+  type SmartTaskCarChargeLimit,
 } from './shortfallCauses';
 import { formatSmartTaskGoalValue } from './valueFormat';
 
@@ -53,7 +54,7 @@ const SMART_TASK_WIDGET_WHY_BY_STATUS: Record<SmartTaskListStatusId, string | nu
   at_risk: null, // disambiguated by budget vs time below
   cannot_meet: null, // resolved by floor cause / budget bucket count
   satisfied: null,
-  device_idle: DEVICE_IDLE_WIDGET_REASON,
+  device_idle: null, // resolved by the device's own stop below
 };
 
 const SMART_TASK_WIDGET_WHY_BY_PENDING_REASON:
@@ -120,6 +121,8 @@ export type SmartTaskWidgetDetailInput = {
   // `queued` "Cheaper hours start at HH:MM" line. Locale formatting lives in the
   // caller so shared-domain stays free of Intl.
   firstPlannedTimeLabel?: string | null;
+  // The car's own charge limit below the target, as every surface reports it.
+  carChargeLimit?: SmartTaskCarChargeLimit | null;
 };
 
 // A live cause (a confirmed device-side stop by the device or the car) is its own
@@ -146,6 +149,11 @@ const resolveAtRiskCopy = (input: SmartTaskWidgetDetailInput): SmartTaskWidgetDe
   };
 };
 
+const resolveDeviceIdleCopy = (input: SmartTaskWidgetDetailInput): SmartTaskWidgetDetailCopy => {
+  const cause = resolveSmartTaskDeviceIdleCause(input.carChargeLimit, input.diagnosticReasonCode);
+  return { whyLabel: cause.why, recourseHint: cause.recourseHint };
+};
+
 const resolveCannotMeetCopy = (input: SmartTaskWidgetDetailInput): SmartTaskWidgetDetailCopy => {
   const live = resolveLiveCauseCopy(input);
   if (live !== null) return live;
@@ -157,6 +165,15 @@ const resolveCannotMeetCopy = (input: SmartTaskWidgetDetailInput): SmartTaskWidg
     return { whyLabel: WHY_CANNOT_MEET_BUDGET_PARTIAL, recourseHint: RECOURSE_BUDGET_PARTIAL };
   }
   return { whyLabel: WHY_CANNOT_MEET_DEVICE, recourseHint: RECOURSE_CANNOT_MEET_DEVICE };
+};
+
+// The statuses whose copy explains the device or the plan behind them.
+const SMART_TASK_WIDGET_COPY_BY_STATUS: Partial<Record<
+  SmartTaskListStatusId, (input: SmartTaskWidgetDetailInput) => SmartTaskWidgetDetailCopy
+>> = {
+  cannot_meet: resolveCannotMeetCopy,
+  at_risk: resolveAtRiskCopy,
+  device_idle: resolveDeviceIdleCopy,
 };
 
 export const resolveSmartTaskWidgetDetailCopy = (
@@ -178,8 +195,8 @@ export const resolveSmartTaskWidgetDetailCopy = (
   if (input.diagnosticReasonCode === 'objective_waiting_for_car') {
     return { whyLabel: WAITING_FOR_CAR_ASSOCIATION, recourseHint: null };
   }
-  if (input.statusId === 'cannot_meet') return resolveCannotMeetCopy(input);
-  if (input.statusId === 'at_risk') return resolveAtRiskCopy(input);
+  const statusCopy = SMART_TASK_WIDGET_COPY_BY_STATUS[input.statusId];
+  if (statusCopy !== undefined) return statusCopy(input);
   if (input.statusId === 'building_plan') {
     const reason = resolveSmartTaskPendingReason(input.pendingReason);
     const why = SMART_TASK_WIDGET_WHY_BY_PENDING_REASON[reason]

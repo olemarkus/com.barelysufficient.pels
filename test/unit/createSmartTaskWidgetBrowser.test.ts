@@ -1058,7 +1058,7 @@ describe('create smart task widget quick targets', () => {
     const note = document.querySelector('[data-goal-car-limit]') as HTMLElement;
     expect(note.hidden).toBe(false);
     expect(note.textContent)
-      .toBe('Your car is set to stop at 70%. PELS charges it to 70% and counts the task as done there.');
+      .toBe('Your car is set to stop at 70%. PELS charges it to 70%. Raise the car’s charge limit to reach this target.');
     const goal = document.querySelector('[data-goal-value]') as HTMLInputElement;
     goal.value = '70';
     goal.dispatchEvent(new Event('input', { bubbles: true }));

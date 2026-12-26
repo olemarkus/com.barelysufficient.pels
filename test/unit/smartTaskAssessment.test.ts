@@ -38,7 +38,7 @@ test.each([true, false])('an unplugged car has reached its limit (%s)', (reached
     carChargeLimit: { limitValue: 70, reached },
   });
   expect(report.pause).toBe(reached ? null : 'invalid_session');
-  expect(report.status).toBe(reached ? 'satisfied' : 'at_risk');
+  expect(report.status).toBe(reached ? 'device_idle' : 'at_risk');
 });
 
 test('confirmed idle delivery supersedes a booked interval', () => {

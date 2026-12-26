@@ -288,6 +288,7 @@ const resolveRowCopy = (
     floorShortfallCause: plan.latest?.floorShortfallCause,
     budgetContributedToShortfall: plan.latest?.budgetContributedToShortfall,
     firstPlannedTimeLabel,
+    carChargeLimit: plan.report.carChargeLimit,
   });
   // Suppress the receipt-flavoured plan-meta line on a failing task: the
   // diagnosis ("why" + recourse) is what the distressed visitor came for, and

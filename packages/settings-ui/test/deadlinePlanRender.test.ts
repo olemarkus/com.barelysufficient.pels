@@ -291,7 +291,7 @@ describe('DeadlinePlan pending branch', () => {
       return { ...snapshot, draft: { ...snapshot.draft, target } };
     };
     expect(renderEditor(withGoal('80')).querySelector('[data-car-limit-note]')?.textContent)
-      .toBe('Your car is set to stop at 70%. PELS charges it to 70% and counts the task as done there.');
+      .toBe('Your car is set to stop at 70%. PELS charges it to 70%. Raise the car’s charge limit to reach this target.');
     expect(renderEditor(withGoal('70')).querySelector('[data-car-limit-note]')).toBeNull();
   });
 

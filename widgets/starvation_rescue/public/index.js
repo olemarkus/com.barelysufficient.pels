@@ -598,7 +598,7 @@
     on_track: "On track",
     at_risk: "At risk",
     cannot_meet: "Cannot finish",
-    device_idle: "Tentatively met",
+    device_idle: "Device idle",
     satisfied: "Satisfied"
   };
   var SMART_TASK_WIDGET_STATUS_LABELS = {

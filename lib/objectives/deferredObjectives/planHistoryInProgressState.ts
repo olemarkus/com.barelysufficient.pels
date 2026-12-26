@@ -455,7 +455,7 @@ export const finalizeRecord = (
   nowMs: number,
   reason: GoalEndReason,
 ): ResolvedDeferredObjectivePlanHistoryEntry & RunScope => {
-  const outcome = resolveTaskOutcome(record, reason, hasConfirmedDeadlineIdle(record.deliveryEvidence));
+  const outcome = resolveTaskOutcome(record, reason, hasConfirmedDeadlineIdle(record));
   return observedHistoryRecord(record, nowMs, outcome);
 };
 

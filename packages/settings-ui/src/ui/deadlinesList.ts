@@ -61,7 +61,7 @@ import {
   formatSmartTaskExtraPermissionsValue,
 } from '../../../shared-domain/src/smartTaskCopy/permissionsCopy.ts';
 import {
-  DEVICE_IDLE_LIST_LINE,
+  resolveSmartTaskDeviceIdleCause,
   resolveSmartTaskLiveCause,
   type SmartTaskCarChargeLimit,
 } from '../../../shared-domain/src/smartTaskCopy/shortfallCauses.ts';
@@ -82,15 +82,16 @@ import { mountDeyeDischargeHold } from './deyeDischargeHold.tsx';
 // The card's line below the target. A live cause the widget and the detail
 // hero name (stopped taking power, the car stopped at an unknown limit or
 // delays charging), in its short form, only on a card whose status that cause
-// explains: at risk or cannot finish. Otherwise the car's known charge limit
-// below the target, which the task plans to (`resolveSmartTaskCarLimitLine`).
+// explains: at risk or cannot finish. A Device idle card names the device's own
+// stop. Otherwise the car's known charge limit below the target, which the task
+// plans to (`resolveSmartTaskCarLimitLine`).
 const resolveListCauseLine = (
   statusId: SmartTaskListStatusId,
   plan: ResolvedDeferredObjectiveActivePlanV1,
   carChargeLimit: SmartTaskCarChargeLimit | null,
 ): string | null => {
   if (statusId === 'paused_temperature_hold') return temperatureHoldExplanation(plan.report.status);
-  if (statusId === 'device_idle') return DEVICE_IDLE_LIST_LINE;
+  if (statusId === 'device_idle') return resolveSmartTaskDeviceIdleCause(carChargeLimit, plan.report.cause).listLine;
   const liveCause = statusId === 'at_risk' || statusId === 'cannot_meet'
     ? resolveSmartTaskLiveCause(plan.report.cause) : null;
   if (liveCause !== null) return liveCause.listLine;

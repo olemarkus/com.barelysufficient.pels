@@ -41,7 +41,7 @@ afterEach(() => { act(() => render(null, root)); });
 describe('New smart task goal field', () => {
   it('says the task stops at the car’s own limit while the goal sits above it', () => {
     expect(paint('80')?.textContent)
-      .toBe('Your car is set to stop at 70%. PELS charges it to 70% and counts the task as done there.');
+      .toBe('Your car is set to stop at 70%. PELS charges it to 70%. Raise the car’s charge limit to reach this target.');
     expect(paint('70')).toBeNull();
   });
 });

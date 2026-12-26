@@ -241,7 +241,8 @@ describe('resolveTaskPriorityHold', () => {
 
   it.each([
     [{ kind: 'target_reached' } as const, false],
-    [{ kind: 'car_limit_reached' } as const, false],
+    [{ kind: 'device_stopped', stop: { kind: 'reported_limit' } } as const, false],
+    [{ kind: 'device_stopped', stop: { kind: 'limit_reached' } } as const, true],
     [acceptedThermalCompletion, true],
     [{ kind: 'unmet' } as const, true],
     [{ kind: 'device_idle' } as const, true],

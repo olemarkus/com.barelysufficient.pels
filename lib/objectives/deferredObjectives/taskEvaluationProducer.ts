@@ -5,11 +5,11 @@ import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectiveHorizonPlan } from './types';
 import {
-  assessTaskProgress, isTaskMet, type AssessedTaskProgress, type LiveTaskCompletion,
+  assessTaskProgress, isTaskDeviceIdle, isTaskMet, type AssessedTaskProgress, type LiveTaskCompletion,
 } from './taskCompletion';
 import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 
-import { resolveObjectiveProgress } from './diagnosticProgress';
+import { resolveObjectiveProgress, resolveReachableTargetValue } from './diagnosticProgress';
 import type { CoordinatedDeferredObjective } from './priorityAllocation';
 import type { TaskEvaluationReaders } from './taskEvaluationInputs';
 
@@ -23,12 +23,16 @@ export const taskPermissionsForObjective = (
   pauseLowerPriority: objective.rescue?.pauseLowerPriorityDevices === 'always',
 });
 
-/** The rescue grants a task holds live: its standing grants until it counts as met, then none. */
+/**
+ * The rescue grants a task holds live: its standing grants, none once it counts
+ * as met, and none while its device refuses energy (no rescue moves a device
+ * that stopped on its own).
+ */
 export const liveTaskPermissions = (
   objective: Pick<DeferredObjectiveSettingsEntry, 'rescue'>,
   completion: LiveTaskCompletion,
 ): TaskEvaluation['permissions'] => (
-  isTaskMet(completion) ? NO_TASK_PERMISSIONS : taskPermissionsForObjective(objective)
+  isTaskMet(completion) || isTaskDeviceIdle(completion) ? NO_TASK_PERMISSIONS : taskPermissionsForObjective(objective)
 );
 
 /** Preserve trusted owner progress when policy cannot allocate a task. */
@@ -102,7 +106,7 @@ export const withDeadlineRecovery = (
 };
 
 export type TaskProgressReaders = Pick<TaskEvaluationReaders,
-  'getDeliveredEnergyKWh' | 'hasObservedTask' | 'getStallClassification'>;
+  'getDeliveredEnergyKWh' | 'hasObservedTask' | 'getStallClassification' | 'getDeviceConstraint'>;
 
 export const captureTaskProgress = (
   task: Pick<CoordinatedDeferredObjective, 'device' | 'deviceId' | 'objective'>,
@@ -113,7 +117,9 @@ export const captureTaskProgress = (
   const progress = resolveObjectiveProgress(objective, device, readers.getDeliveredEnergyKWh);
   const evidence = objective.kind === 'temperature' && progress.reasonCode === null
     && readers.hasObservedTask(deviceId, objective) ? readers.getStallClassification(deviceId) : undefined;
-  return assessTaskProgress(
-    objective, progress, evidence === undefined ? { kind: 'none' } : { kind: 'accepted', evidence },
-  );
+  return assessTaskProgress(objective, progress, {
+    reachableTarget: resolveReachableTargetValue(objective, device),
+    constraint: readers.getDeviceConstraint(deviceId),
+    thermal: evidence === undefined ? { kind: 'none' } : { kind: 'accepted', evidence },
+  });
 };

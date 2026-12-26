@@ -1,4 +1,5 @@
 import type { StallEvidence } from '../../../packages/contracts/src/idleClassification';
+import type { TaskDeviceConstraint } from '../../../packages/contracts/src/taskDelivery';
 import type {
   DeferredObjectiveSettingsEntry, DeferredObjectiveSettingsKind,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -10,40 +11,56 @@ import type { DeferredObjectiveProgressResolution } from './types';
 import type { ObjectiveProgressDirection, ObjectiveProgressDirectionRead } from '../types';
 import { stallEvidenceCoversTarget } from '../stallEvidence';
 
+/**
+ * The device's own report that it stopped taking energy short of the requested
+ * target. The task is not met by it; it reads device idle and holds no rescue
+ * grants while the stop lasts.
+ * - `reported_limit`: the reading reached a limit the device reports below the
+ *   target, which caps the reachable target the task is planned to.
+ * - a device-side constraint (`TaskDeviceConstraint`): its limit reached, or a stop of its own.
+ */
+export type TaskDeviceStop = { kind: 'reported_limit' } | Exclude<TaskDeviceConstraint, { kind: 'none' }>;
+
 export type TaskCompletion =
   | { kind: 'unmet' }
   | { kind: 'device_idle' }
+  | { kind: 'device_stopped'; stop: TaskDeviceStop }
   | { kind: 'target_reached' }
-  | { kind: 'car_limit_reached' }
   | { kind: 'accepted_near_target'; evidence: StallEvidence };
 
 export type LiveTaskCompletion = TaskCompletion | { kind: 'inactive' };
 
 /**
- * Whether the task counts as met: its reading reached the target, the car
- * stopped at its own charge limit, or the observer accepted the heater parked
- * in its band around the target. Status, history, Flow, the hold cause and the
- * task's live rescue grants follow this answer. It is answered independently
- * of `resolveTaskRemainingWork`.
+ * Whether the task counts as met: its reading reached the target, or the
+ * observer accepted the heater parked in its band around the target. A device
+ * that stopped short of the target never counts. Status, history, Flow and the
+ * hold cause follow this answer. It is answered independently of
+ * `resolveTaskRemainingWork`.
  */
 export const isTaskMet = (completion: LiveTaskCompletion): boolean => {
   switch (completion.kind) {
     case 'target_reached':
-    case 'car_limit_reached':
     case 'accepted_near_target':
       return true;
     case 'unmet':
     case 'device_idle':
+    case 'device_stopped':
     case 'inactive':
       return false;
     default: return completion satisfies never;
   }
 };
 
+/** The device stopped taking energy short of the target: by its own report, or by the delivery overlay. */
+export const isTaskDeviceIdle = (completion: LiveTaskCompletion): boolean => (
+  completion.kind === 'device_stopped' || completion.kind === 'device_idle'
+);
+
 /**
  * The work left to plan, book and serve, answered from the resolved completion
  * independently of `isTaskMet`:
- * - `none`: the target, or the car's own charge limit, is reached. Nothing is planned or booked.
+ * - `none`: the reachable target is reached (the target, or a limit the device
+ *   reports below it). Nothing is planned or booked.
  * - `top_up`: accepted near its target with units still to go. It is planned that
  *   remaining energy, and its bookings are top-ups.
  * - `ordinary`: unmet, idle, or progress not known; its work stands as planned.
@@ -53,8 +70,9 @@ export type TaskRemainingWork = 'none' | 'top_up' | 'ordinary';
 export const resolveTaskRemainingWork = (completion: LiveTaskCompletion): TaskRemainingWork => {
   switch (completion.kind) {
     case 'target_reached':
-    case 'car_limit_reached':
       return 'none';
+    case 'device_stopped':
+      return completion.stop.kind === 'reported_limit' ? 'none' : 'ordinary';
     case 'accepted_near_target':
       return 'top_up';
     case 'unmet':
@@ -65,7 +83,17 @@ export const resolveTaskRemainingWork = (completion: LiveTaskCompletion): TaskRe
   }
 };
 
-/** Known progress and eligible observer evidence, resolved by the input owner. */
+/** What the device's owners report toward completion, read once with the progress (`captureTaskProgress`). */
+export type TaskDeviceEvidence = {
+  /** The target the device can reach (`resolveReachableTargetValue`): the requested one, or a reported cap below it. */
+  reachableTarget: number;
+  /** The device's own report of a stop (`TaskDeviceConstraint`). */
+  constraint: TaskDeviceConstraint;
+  /** The observer's accepted near-target band, for a temperature task. */
+  thermal: { kind: 'none' } | { kind: 'accepted'; evidence: StallEvidence };
+};
+
+/** Known progress and the device's evidence, resolved by their owners. */
 export type TaskCompletionInput = {
   currentValue: number;
   requestedTarget: number;
@@ -76,27 +104,33 @@ export type TaskCompletionInput = {
    * through a dip within the charge-target resume margin.
    */
   remainingUnits: number;
-  /** An EV task's car charge limit below the requested target; the task is met there. */
-  carLimitPercent?: number;
   direction: ObjectiveProgressDirection;
-  thermalEvidence: { kind: 'none' } | { kind: 'accepted'; evidence: StallEvidence };
+  device: TaskDeviceEvidence;
 };
 
+const isShortOf = (value: number, target: number, direction: ObjectiveProgressDirection): boolean => (
+  direction === 'decreasing' ? value > target : value < target
+);
+
 /**
- * Completion follows the requested obligation, capped only by an EV car's own
- * charge limit, independent of forecasting and device type. Whether the
- * reachable target is reached is the progress owner's answer
- * (`remainingUnits`), so completion and planning never disagree.
+ * Completion follows the requested obligation, independent of forecasting and
+ * device type. Whether the reachable target is reached is the progress owner's
+ * answer (`remainingUnits`), so completion and planning never disagree; when
+ * that target is a limit the device reports below the requested one, the device
+ * stopped there.
  */
 export const resolveTaskCompletion = (input: TaskCompletionInput): TaskCompletion => {
+  const { device, requestedTarget, direction } = input;
   if (input.remainingUnits <= 0) {
-    return input.carLimitPercent !== undefined && input.currentValue < input.requestedTarget
-      ? { kind: 'car_limit_reached' } : { kind: 'target_reached' };
+    return isShortOf(device.reachableTarget, requestedTarget, direction)
+      && isShortOf(input.currentValue, requestedTarget, direction)
+      ? { kind: 'device_stopped', stop: { kind: 'reported_limit' } } : { kind: 'target_reached' };
   }
-  if (input.thermalEvidence.kind === 'accepted'
-    && stallEvidenceCoversTarget(input.thermalEvidence.evidence, input.requestedTarget, input.direction)) {
-    return { kind: 'accepted_near_target', evidence: input.thermalEvidence.evidence };
+  if (device.thermal.kind === 'accepted'
+    && stallEvidenceCoversTarget(device.thermal.evidence, requestedTarget, direction)) {
+    return { kind: 'accepted_near_target', evidence: device.thermal.evidence };
   }
+  if (device.constraint.kind !== 'none') return { kind: 'device_stopped', stop: device.constraint };
   return { kind: 'unmet' };
 };
 
@@ -112,16 +146,15 @@ export type AssessedTaskProgress =
 export function assessTaskProgress(
   objective: DeferredObjectiveSettingsEntry,
   progress: DeferredObjectiveProgressResolution,
-  thermalEvidence: TaskCompletionInput['thermalEvidence'],
+  device: TaskDeviceEvidence,
 ): AssessedTaskProgress {
   if (progress.reasonCode !== null) return { ...progress, completion: { kind: 'inactive' } };
   const completion = resolveTaskCompletion({
     currentValue: progress.currentValue,
     requestedTarget: resolveObjectiveTargetValue(objective),
     remainingUnits: progress.remainingUnits,
-    carLimitPercent: progress.carLimitPercent,
     direction: progress.progressDirection,
-    thermalEvidence: objective.kind === 'temperature' ? thermalEvidence : { kind: 'none' },
+    device: objective.kind === 'temperature' ? device : { ...device, thermal: { kind: 'none' } },
   });
   return { ...progress, completion };
 }
@@ -133,16 +166,12 @@ export type RecordedTaskCompletion = {
   metReason: DeferredObjectivePlanMetReason | null;
   finalProgressValue: number | null;
   finalProgressDirection: ObjectiveProgressDirectionRead;
-};
-
-const recordedMetReason = (
-  plateau: boolean,
-  carLimit: boolean,
-  preserved: DeferredObjectivePlanMetReason | null,
-): DeferredObjectivePlanMetReason | null => {
-  if (plateau) return 'stalled';
-  if (carLimit) return 'observed_limit';
-  return preserved;
+  /**
+   * The last reading had the device stopped short of the target by its own
+   * report (`device_stopped`); an unreadable reading keeps it. In memory only:
+   * a restart learns it again from the next reading.
+   */
+  deviceStopped: boolean;
 };
 
 const EMPTY_RECORDED_COMPLETION: RecordedTaskCompletion = {
@@ -152,6 +181,7 @@ const EMPTY_RECORDED_COMPLETION: RecordedTaskCompletion = {
   metReason: null,
   finalProgressValue: null,
   finalProgressDirection: 'unknown',
+  deviceStopped: false,
 };
 
 const recordFinalProgress = (
@@ -174,20 +204,24 @@ export function recordTaskCompletion(
   const remembered = previous ?? EMPTY_RECORDED_COMPLETION;
   const plateau = previous !== undefined && completion.kind === 'accepted_near_target';
   const preserveAccepted = remembered.satisfied && completion.kind === 'inactive';
-  const carLimit = completion.kind === 'car_limit_reached';
-  const satisfied = plateau || preserveAccepted || carLimit || completion.kind === 'target_reached';
-  const trustedUnmet = progress.kind === 'known' && (completion.kind === 'unmet' || completion.kind === 'device_idle');
-  const metReason = recordedMetReason(plateau, carLimit, preserveAccepted ? remembered.metReason : null);
+  const satisfied = plateau || preserveAccepted || completion.kind === 'target_reached';
+  const trustedUnmet = progress.kind === 'known' && completion.kind !== 'inactive' && !isTaskMet(completion);
+  let metReason: DeferredObjectivePlanMetReason | null = null;
+  if (plateau) metReason = 'stalled';
+  else if (preserveAccepted) metReason = remembered.metReason;
   return {
     satisfied,
     trustedUnmetSinceStart: remembered.trustedUnmetSinceStart || trustedUnmet,
     metAtMs: satisfied ? (remembered.metAtMs ?? nowMs) : null,
     metReason,
     ...recordFinalProgress(remembered, progress, remembered.satisfied && plateau),
+    deviceStopped: completion.kind === 'inactive' ? remembered.deviceStopped : completion.kind === 'device_stopped',
   };
 }
 
-export type SavedTaskCompletion = Omit<RecordedTaskCompletion, 'satisfied' | 'trustedUnmetSinceStart' | 'metAtMs'> & {
+export type SavedTaskCompletion = Omit<
+  RecordedTaskCompletion, 'satisfied' | 'trustedUnmetSinceStart' | 'metAtMs' | 'deviceStopped'
+> & {
   objectiveKind: DeferredObjectiveSettingsKind;
   targetValue: number;
   metAtMs: number;
@@ -256,6 +290,5 @@ export function resolveTaskOutcome(
   if (record.satisfied || (finalProgressValue !== null && endedNearTarget(record, finalProgressValue))) return 'met';
   if (reason !== 'deadline_passed') return reason;
   if (finalProgressValue === null) return 'abandoned';
-  return record.objectiveKind === 'energy' && finalProgressValue < record.targetValue && idleThroughDeadline
-    ? 'device_idle' : 'missed';
+  return idleThroughDeadline ? 'device_idle' : 'missed';
 }

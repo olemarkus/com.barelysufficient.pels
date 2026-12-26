@@ -49,7 +49,8 @@ it('keeps admission, reservations and requested completion independent of report
         remainingUnits: remainingToTarget(
           operational.progress.value, operational.requestedTarget, operational.progress.direction,
         ),
-        direction: operational.progress.direction, thermalEvidence: { kind: 'none' },
+        direction: operational.progress.direction,
+        device: { reachableTarget: operational.requestedTarget, constraint: { kind: 'none' }, thermal: { kind: 'none' } },
       }),
     };
   });

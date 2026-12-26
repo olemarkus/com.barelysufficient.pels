@@ -7,7 +7,7 @@ import {
   createTrustedDeferredObjectiveSettingsReader, type TrustedObjectiveSettingsReader,
 } from '../../lib/objectives/deferredObjectives/objectiveStore';
 import {
-  getMainDecisionMode, requireDailyBudgetService, requirePlanService, requirePriceCoordinator,
+  getMainDecisionMode, requireDailyBudgetService, requireDeviceManager, requirePlanService, requirePriceCoordinator,
 } from './contextGuards';
 import {
   requireDeferredObjectiveActivePlanRecorder,
@@ -84,6 +84,7 @@ export const buildTaskEvaluationSource = (
       requireDeferredObjectiveEnergyDelivery(ctx).deliveryEvidence.hasClaimedPeriod(deviceId, objective)
     ),
     getStallClassification: (deviceId) => requirePlanService(ctx).getStallEvidence(deviceId),
+    getDeviceConstraint: (deviceId) => requireDeviceManager(ctx).getTaskDeliveryConstraint(deviceId),
     // The count the lifecycle clock books, read lazily: the tracker is built
     // with the plan runtime.
     getDeliveredEnergyKWh: (...args) => requireDeferredObjectiveEnergyDelivery(ctx).getDeliveredKWh(...args),

@@ -1,4 +1,6 @@
-import { DEVICE_IDLE_HISTORY_REASON } from './smartTaskCopy/shortfallCauses';
+import {
+  DEVICE_IDLE_HISTORY_REASON, RECOURSE_CAR_SCHEDULE, RECOURSE_RAISE_CAR_LIMIT,
+} from './smartTaskCopy/shortfallCauses';
 import type {
   ResolvedDeferredObjectivePlanHistoryEntry,
 } from '../../contracts/src/deferredObjectivePlanHistory';
@@ -58,10 +60,10 @@ export type DeferredPlanHistoryPostmortemVariant =
   // sentence names the device's own setpoint cap (not the PELS hard cap,
   // per `feedback_hard_cap_is_physical.md`) as the cause.
   | 'met-by-device-cap'
-  // An EV task whose car stopped charging at its own charge limit below the
-  // task's target: the task planned to that limit and was met there
-  // (`metReason: 'observed_limit'`). The sentence names the car's limit, since
-  // the setting that would charge it higher lives in the car.
+  // An archived EV run whose car stopped charging at its own charge limit below
+  // the task's target, recorded as met there (`metReason: 'observed_limit'`).
+  // The sentence names the car's limit, since the setting that would charge it
+  // higher lives in the car.
   | 'met-at-car-limit'
   | 'device-idle'
   | 'missed-by-shortfall'
@@ -238,6 +240,50 @@ const resolveCarLimitMetPostmortem = (
     sentence: "Your car stopped at its own charge limit, below this smart task's target."
       + ' PELS counted the run as done.',
   };
+};
+
+type DeviceIdleEntry = Pick<
+  ResolvedDeferredObjectivePlanHistoryEntry,
+  'deliveryExplanation' | 'objectiveKind' | 'targetValue' | 'finalProgressValue'
+>;
+
+/**
+ * Whose stop a Device idle run records: the car's own limit or schedule the
+ * car link recorded, a car that stopped at a level below the target, else the
+ * device. The history sentence and the history recourse both read it here.
+ */
+export type DeviceIdleHistoryStop = 'car_limit' | 'car_schedule' | 'car_level' | 'device';
+
+export const resolveDeviceIdleHistoryStop = (
+  entry: Pick<DeviceIdleEntry, 'deliveryExplanation' | 'objectiveKind'>,
+): DeviceIdleHistoryStop => {
+  const explanation = entry.deliveryExplanation;
+  const cause = explanation.kind === 'recorded' && explanation.primary.kind === 'blocked'
+    ? explanation.primary.cause : null;
+  if (cause === 'device_limit') return 'car_limit';
+  if (cause === 'device_schedule') return 'car_schedule';
+  return entry.objectiveKind === 'ev_soc' ? 'car_level' : 'device';
+};
+
+/** The Device idle run's history sentence; each car sentence names what lets it continue. */
+export const formatDeviceIdleHistoryReason = (entry: DeviceIdleEntry): string => {
+  const stop = resolveDeviceIdleHistoryStop(entry);
+  if (stop === 'car_limit') {
+    return `The car stopped at its own charge limit, below this smart task’s target. ${RECOURSE_RAISE_CAR_LIMIT}`;
+  }
+  if (stop === 'car_schedule') {
+    return `The car delayed charging on its own schedule or smart charging. ${RECOURSE_CAR_SCHEDULE}`;
+  }
+  const finalLabel = formatFinalProgressValue(entry.objectiveKind, entry.finalProgressValue);
+  const targetLabel = formatTargetValue(entry.objectiveKind, entry.targetValue);
+  if (stop === 'car_level' && finalLabel !== null && targetLabel !== null) {
+    return `The car stopped charging at ${finalLabel}, below this smart task’s ${targetLabel} target. `
+      + RECOURSE_RAISE_CAR_LIMIT;
+  }
+  if (stop === 'car_level') {
+    return `The car stopped charging below this smart task’s target. ${RECOURSE_RAISE_CAR_LIMIT}`;
+  }
+  return DEVICE_IDLE_HISTORY_REASON;
 };
 
 // An energy task's value is an amount it was given, not a level it rose to.
@@ -430,8 +476,10 @@ const resolveAbandonedPostmortem = (
  *  - `met-by-device-cap`   — idle classifier reported `capped_idle` (device
  *                            parked at its own internal setpoint cap below
  *                            the PELS target).
- *  - `met-at-car-limit`    — an EV task capped at its car's own charge limit
- *                            (`metReason: 'observed_limit'`) and met there.
+ *  - `met-at-car-limit`    — an archived EV run met at its car's own charge
+ *                            limit (`metReason: 'observed_limit'`), as recorded.
+ *  - `device-idle`         — the device stopped on its own short of the target
+ *                            (`formatDeviceIdleHistoryReason`).
  *  - `missed-by-shortfall` — final progress < target with no daily-budget
  *                            cause recorded.
  *  - `missed-by-budget-exhaustion` — recorded delivery evidence names the daily
@@ -456,7 +504,9 @@ export const formatPlanHistoryPostmortem = (
   timeZone = 'UTC',
 ): DeferredPlanHistoryPostmortem => {
   if (entry.outcome === 'met') return resolveMetPostmortem(entry, timeZone);
-  if (entry.outcome === 'device_idle') return { variant: 'device-idle', sentence: DEVICE_IDLE_HISTORY_REASON };
+  if (entry.outcome === 'device_idle') {
+    return { variant: 'device-idle', sentence: formatDeviceIdleHistoryReason(entry) };
+  }
   if (entry.outcome === 'missed') return resolveMissedPostmortem(entry, timeZone);
   if (entry.outcome === 'recorded_before_upgrade') {
     return { variant: 'unknown', sentence: 'PELS recorded this activity before the upgrade.' };

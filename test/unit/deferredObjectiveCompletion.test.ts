@@ -7,8 +7,8 @@ import {
 } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { describe, expect, it } from 'vitest';
 import {
-  assessTaskProgress, isTaskMet, recordTaskCompletion, resolveTaskCompletion, resolveTaskOutcome,
-  resolveTaskRemainingWork, type LiveTaskCompletion, type TaskRemainingWork,
+  assessTaskProgress, isTaskDeviceIdle, isTaskMet, recordTaskCompletion, resolveTaskCompletion, resolveTaskOutcome,
+  resolveTaskRemainingWork, type LiveTaskCompletion, type TaskDeviceEvidence, type TaskRemainingWork,
 } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { remainingToTarget } from '../helpers/taskDiagnosticFixture';
 import {
@@ -46,6 +46,10 @@ const diagnostic = (
   return { ...resolved, evaluation: overrides.evaluation ?? evaluation };
 };
 const nearTarget = { classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 4 };
+const noDeviceStop = (reachableTarget: number): TaskDeviceEvidence => ({
+  reachableTarget, constraint: { kind: 'none' }, thermal: { kind: 'none' },
+});
+const reportedLimit = { kind: 'device_stopped', stop: { kind: 'reported_limit' } } as const;
 
 // Exercise the evaluator's completion and its reporting projection as separate stages.
 const resolvedDiagnostic = (
@@ -61,7 +65,7 @@ const resolvedDiagnostic = (
   const completion = resolveTaskCompletion({
     currentValue: progress.value, requestedTarget: evaluation.requestedTarget, direction: progress.direction,
     remainingUnits: remainingToTarget(progress.value, evaluation.requestedTarget, progress.direction),
-    thermalEvidence: { kind: 'accepted', evidence },
+    device: { ...noDeviceStop(evaluation.requestedTarget), thermal: { kind: 'accepted', evidence } },
   });
   return reportTaskCompletionDiagnostic({ ...diagnostic, evaluation: { ...evaluation, completion } });
 };
@@ -121,69 +125,96 @@ describe('task completion evidence', () => {
     expect(mergeRecord(accepted, unavailable, 120_000, undefined).satisfied).toBe(true);
   });
 
-  it('records a run met at the car\'s lower charge limit, keeping the requested target', () => {
+  it('records a car stopped at its lower charge limit as stopped, not met, keeping the requested target', () => {
     const atLimit = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 70,
-      completion: { kind: 'car_limit_reached' } });
+      completion: reportedLimit });
     const started = startRecord(atLimit, 0, undefined);
-    expect(started).toMatchObject({ satisfied: true, metReason: 'observed_limit', targetValue: 80 });
+    expect(started).toMatchObject({ satisfied: false, metReason: null, targetValue: 80, deviceStopped: true });
     const charging = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 60 });
     const merged = mergeRecord(startRecord(charging, 0, undefined), atLimit, 60_000, undefined);
-    expect(merged).toMatchObject({ satisfied: true, metAtMs: 60_000, metReason: 'observed_limit', finalProgressValue: 70 });
+    expect(merged).toMatchObject({
+      satisfied: false, metAtMs: null, metReason: null, finalProgressValue: 70, deviceStopped: true,
+    });
+    const unplugged = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70,
+      currentValue: null, completion: { kind: 'inactive' } });
+    expect(mergeRecord(merged, unplugged, 120_000, undefined).deviceStopped).toBe(true);
+    const raised = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 90, currentValue: 70 });
+    expect(mergeRecord(merged, raised, 180_000, undefined).deviceStopped).toBe(false);
   });
 });
 
 describe('operational task completion', () => {
   // The two answers are separate rules; a later change to one shows up here as a row change.
-  const answers: Record<LiveTaskCompletion['kind'], {
-    completion: LiveTaskCompletion; met: boolean; work: TaskRemainingWork;
+  const answers: Record<string, {
+    completion: LiveTaskCompletion; met: boolean; idle: boolean; work: TaskRemainingWork;
   }> = {
-    target_reached: { completion: { kind: 'target_reached' }, met: true, work: 'none' },
-    car_limit_reached: { completion: { kind: 'car_limit_reached' }, met: true, work: 'none' },
-    accepted_near_target: {
-      completion: { kind: 'accepted_near_target', evidence: nearTarget }, met: true, work: 'top_up',
+    target_reached: { completion: { kind: 'target_reached' }, met: true, idle: false, work: 'none' },
+    reported_limit: { completion: reportedLimit, met: false, idle: true, work: 'none' },
+    limit_reached: {
+      completion: { kind: 'device_stopped', stop: { kind: 'limit_reached' } }, met: false, idle: true, work: 'ordinary',
     },
-    unmet: { completion: { kind: 'unmet' }, met: false, work: 'ordinary' },
-    device_idle: { completion: { kind: 'device_idle' }, met: false, work: 'ordinary' },
-    inactive: { completion: { kind: 'inactive' }, met: false, work: 'ordinary' },
+    self_stopped: {
+      completion: { kind: 'device_stopped', stop: { kind: 'self_stopped', cause: 'device_schedule' } },
+      met: false, idle: true, work: 'ordinary',
+    },
+    accepted_near_target: {
+      completion: { kind: 'accepted_near_target', evidence: nearTarget }, met: true, idle: false, work: 'top_up',
+    },
+    unmet: { completion: { kind: 'unmet' }, met: false, idle: false, work: 'ordinary' },
+    device_idle: { completion: { kind: 'device_idle' }, met: false, idle: true, work: 'ordinary' },
+    inactive: { completion: { kind: 'inactive' }, met: false, idle: false, work: 'ordinary' },
   };
 
-  it.each(Object.entries(answers))('answers whether a %s task is met and what work it has left', (
-    _kind, { completion, met, work },
+  it.each(Object.entries(answers))('answers whether a %s task is met, idle, and what work it has left', (
+    _kind, { completion, met, idle, work },
   ) => {
     expect(isTaskMet(completion)).toBe(met);
+    expect(isTaskDeviceIdle(completion)).toBe(idle);
     expect(resolveTaskRemainingWork(completion)).toBe(work);
   });
 
-  it.each(Object.entries(answers))('gives a %s task its standing rescue grants only while it is not met', (
-    _kind, { completion, met },
+  it.each(Object.entries(answers))('gives a %s task its standing rescue grants only while it is neither met nor idle', (
+    _kind, { completion, met, idle },
   ) => {
     const objective = {
       enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: 3_600_000,
       rescue: { exemptFromBudget: 'always', limitLowerPriorityDevices: 'always', pauseLowerPriorityDevices: 'always' },
     } as const;
-    expect(liveTaskPermissions(objective, completion)).toEqual(met ? NO_TASK_PERMISSIONS
+    expect(liveTaskPermissions(objective, completion)).toEqual(met || idle ? NO_TASK_PERMISSIONS
       : { budgetExempt: true, limitLowerPriority: true, pauseLowerPriority: true });
   });
 
   it('uses only the requested target and known progress for reaching the obligation', () => {
     expect(resolveTaskCompletion({ currentValue: 70, requestedTarget: 80, remainingUnits: 10,
-      direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'unmet' });
+      direction: 'increasing', device: noDeviceStop(80) })).toEqual({ kind: 'unmet' });
     expect(resolveTaskCompletion({ currentValue: 80, requestedTarget: 80, remainingUnits: 0,
-      direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
+      direction: 'increasing', device: noDeviceStop(80) })).toEqual({ kind: 'target_reached' });
     expect(resolveTaskCompletion({ currentValue: 20, requestedTarget: 22, remainingUnits: 0,
-      direction: 'decreasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
+      direction: 'decreasing', device: noDeviceStop(22) })).toEqual({ kind: 'target_reached' });
   });
 
-  it('meets an EV task at its car\'s lower charge limit, and reaching the target still counts as reached', () => {
-    expect(resolveTaskCompletion({ currentValue: 69, requestedTarget: 80, remainingUnits: 1, carLimitPercent: 70,
-      direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'unmet' });
-    expect(resolveTaskCompletion({ currentValue: 70, requestedTarget: 80, remainingUnits: 0, carLimitPercent: 70,
-      direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'car_limit_reached' });
-    expect(resolveTaskCompletion({ currentValue: 85, requestedTarget: 80, remainingUnits: 0, carLimitPercent: 70,
-      direction: 'increasing', thermalEvidence: { kind: 'none' } })).toEqual({ kind: 'target_reached' });
+  it('stops a task at the device\'s reported cap below the target, and reaching the target still counts as reached', () => {
+    expect(resolveTaskCompletion({ currentValue: 69, requestedTarget: 80, remainingUnits: 1,
+      direction: 'increasing', device: noDeviceStop(70) })).toEqual({ kind: 'unmet' });
+    expect(resolveTaskCompletion({ currentValue: 70, requestedTarget: 80, remainingUnits: 0,
+      direction: 'increasing', device: noDeviceStop(70) })).toEqual(reportedLimit);
+    expect(resolveTaskCompletion({ currentValue: 85, requestedTarget: 80, remainingUnits: 0,
+      direction: 'increasing', device: noDeviceStop(70) })).toEqual({ kind: 'target_reached' });
   });
 
-  it('holds a task met at the car\'s limit at that limit, not at the requested target', () => {
+  it('reads the device\'s own refusal short of the target as stopped, whatever the goal', () => {
+    for (const constraint of [
+      { kind: 'limit_reached' }, { kind: 'self_stopped', cause: 'device_not_accepting' },
+    ] as const) {
+      expect(resolveTaskCompletion({ currentValue: 60, requestedTarget: 80, remainingUnits: 20,
+        direction: 'increasing', device: { ...noDeviceStop(80), constraint } }))
+        .toEqual({ kind: 'device_stopped', stop: constraint });
+      expect(resolveTaskCompletion({ currentValue: 80, requestedTarget: 80, remainingUnits: 0,
+        direction: 'increasing', device: { ...noDeviceStop(80), constraint } })).toEqual({ kind: 'target_reached' });
+    }
+  });
+
+  it('holds a car stopped at its limit at that limit, not at the requested target', () => {
     const objective = { enabled: true, kind: 'ev_soc' as const, enforcement: 'soft' as const,
       targetPercent: 80, deadlineAtMs: 3_600_000 };
     const atLimit = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, reachableTargetValue: 70, currentValue: 70 });
@@ -196,26 +227,28 @@ describe('operational task completion', () => {
     });
   });
 
-  it('settles the evaluation and live completion as met at the car\'s limit', () => {
+  it('settles the evaluation and live completion as device idle at the car\'s limit, with no rescue grants', () => {
     const objective = { enabled: true, kind: 'ev_soc' as const, enforcement: 'soft' as const,
-      targetPercent: 80, deadlineAtMs: 3_600_000 };
+      targetPercent: 80, deadlineAtMs: 3_600_000,
+      rescue: { exemptFromBudget: 'always', limitLowerPriorityDevices: 'always', pauseLowerPriorityDevices: 'always' },
+    } as const;
     const evaluation = buildUnallocatedTaskEvaluation('ev', objective, {
-      reasonCode: null, remainingUnits: 0, currentValue: 70, carLimitPercent: 70, progressDirection: 'increasing',
-      completion: { kind: 'car_limit_reached' },
+      reasonCode: null, remainingUnits: 0, currentValue: 70, progressDirection: 'increasing',
+      completion: reportedLimit,
     });
-    expect(evaluation).toMatchObject({ requestedTarget: 80, completion: { kind: 'car_limit_reached' } });
+    expect(evaluation).toMatchObject({ requestedTarget: 80, completion: reportedLimit, permissions: NO_TASK_PERMISSIONS });
     const report = diagnostic({ objectiveKind: 'ev_soc', targetValue: 80, evaluation });
-    expect(resolveLiveCompletion(report)).toEqual({ kind: 'satisfied' });
-    expect(reportTaskCompletionDiagnostic(report).trajectory).toEqual({ kind: 'resolved', status: 'satisfied' });
+    expect(resolveLiveCompletion(report)).toEqual({ kind: 'device_idle' });
+    expect(reportTaskCompletionDiagnostic(report).trajectory).toEqual({ kind: 'resolved', status: 'on_track' });
   });
 
   it('accepts only eligible observer evidence covering the requested target', () => {
     expect(resolveTaskCompletion({ currentValue: 61, requestedTarget: 65, remainingUnits: 4,
-      direction: 'increasing', thermalEvidence: { kind: 'accepted', evidence: nearTarget } }))
+      direction: 'increasing', device: { ...noDeviceStop(65), thermal: { kind: 'accepted', evidence: nearTarget } } }))
       .toEqual({ kind: 'accepted_near_target', evidence: nearTarget });
     expect(resolveTaskCompletion({ currentValue: 55, requestedTarget: 65, remainingUnits: 10,
-      direction: 'increasing', thermalEvidence: { kind: 'accepted',
-        evidence: { ...nearTarget, classifiedAgainstTargetValue: 55 } } })).toEqual({ kind: 'unmet' });
+      direction: 'increasing', device: { ...noDeviceStop(65), thermal: { kind: 'accepted',
+        evidence: { ...nearTarget, classifiedAgainstTargetValue: 55 } } } })).toEqual({ kind: 'unmet' });
   });
 
   it('keeps tiny positive energy obligations unmet despite a satisfied allocation forecast or report', () => {
@@ -276,7 +309,7 @@ describe('goal outcome boundaries', () => {
     } as const;
     const assessed = assessTaskProgress(objective, {
       reasonCode: null, remainingUnits: 0.1, currentValue: 6.9, progressDirection: 'increasing',
-    }, { kind: 'accepted', evidence: nearTarget });
+    }, { ...noDeviceStop(7), thermal: { kind: 'accepted', evidence: nearTarget } });
     expect(assessed.completion).toEqual({ kind: 'unmet' });
     expect(buildUnallocatedTaskEvaluation('heater', objective, assessed).permissions.budgetExempt).toBe(true);
     expect(resolveTaskOutcome({

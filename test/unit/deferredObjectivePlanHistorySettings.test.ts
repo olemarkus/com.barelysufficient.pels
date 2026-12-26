@@ -839,7 +839,7 @@ describe('history v7 intervals', () => {
 });
 
 describe('archived device idle outcome', () => {
-  it('round-trips incomplete metered energy and rejects a device-idle temperature entry', () => {
+  it('round-trips a device-idle run of any kind short of its target, and rejects one that reached it', () => {
     const entry = {
       ...baseEntry,
       id: 'idle-run',
@@ -864,8 +864,16 @@ describe('archived device idle outcome', () => {
       state: 'resolved',
       snapshot: { entries: [entry] },
     });
+    for (const objectiveKind of ['temperature', 'ev_soc'] as const) {
+      expect(parseDeferredObjectivePlanHistory({
+        version, entries: [{ ...entry, objectiveKind }],
+      })).toMatchObject({ state: 'resolved' });
+    }
     expect(parseDeferredObjectivePlanHistory({
-      version, entries: [{ ...entry, objectiveKind: 'temperature' }],
+      version, entries: [{ ...entry, objectiveKind: 'temperature', progressDirection: 'decreasing' }],
+    })).toEqual({ state: 'unavailable' });
+    expect(parseDeferredObjectivePlanHistory({
+      version, entries: [{ ...entry, finalProgressValue: 8 }],
     })).toEqual({ state: 'unavailable' });
   });
 });

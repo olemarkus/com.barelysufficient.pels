@@ -70,7 +70,7 @@ export const SMART_TASK_LIST_STATUS_LABELS: Record<SmartTaskListStatusId, string
   on_track: 'On track',
   at_risk: 'At risk',
   cannot_meet: 'Cannot finish',
-  device_idle: 'Tentatively met',
+  device_idle: 'Device idle',
   satisfied: 'Satisfied',
 };
 
@@ -256,17 +256,6 @@ type SmartTaskLiveStatusFacts = Pick<
   DeferredObjectiveActivePlanV1, 'diagnosticReasonCode' | 'liveCompletion' | 'carChargeLimit' | 'targetValue'
 >;
 
-// A car that stopped below the target at a limit PELS does not know: the task
-// still plans to its target and the car will not take it there, so it is not
-// on track. A verdict that already says it cannot finish, or a target already
-// met, keeps its word. A KNOWN limit below the target is different: the task
-// plans to that limit and is met there, so its own verdict stands.
-const resolveCarLimitStatus = (
-  currentStatus: DeferredObjectiveReportedStatus,
-): 'at_risk' | 'cannot_meet' | 'satisfied' => (
-  currentStatus === 'cannot_meet' || currentStatus === 'satisfied' ? currentStatus : 'at_risk'
-);
-
 const resolveCurrentStatus = (
   planStatus: DeferredObjectiveActivePlanStatusV1,
   liveCompletion: DeferredObjectiveLiveCompletion,
@@ -280,12 +269,10 @@ const resolveReportedStatus = (
   liveCompletion: DeferredObjectiveLiveCompletion,
   carChargeLimit: SmartTaskCarChargeLimit | null,
 ): DeferredObjectiveReportedStatus => {
-  // A car that stopped at its known limit met the task there, also once the
-  // charger reads unplugged and the live completion is unavailable.
-  if (carChargeLimit?.reached === true) return 'satisfied';
+  // A car that stopped at its known limit below the target is idle, also once
+  // the charger reads unplugged and the live completion is unavailable.
+  if (carChargeLimit?.reached === true) return 'device_idle';
   const currentStatus = resolveCurrentStatus(planStatus, liveCompletion);
-  if (currentStatus === 'device_idle' && (diagnosticReasonCode === 'objective_device_limit'
-    || diagnosticReasonCode === 'objective_device_schedule')) return resolveCarLimitStatus(planStatus);
   return isSmartTaskLiveCause(diagnosticReasonCode)
     && currentStatus === 'on_track'
     ? 'at_risk' : currentStatus;
@@ -303,11 +290,12 @@ const resolveReportedStatus = (
  * immediately without rewriting the frozen schedule. Legacy/unavailable completion
  * preserves the settled verdict; live causes still downgrade health:
  *  - a reason code in `LIVE_RISK_REASON_CODES` turns `on_track` into `at_risk`;
- *  - a car that stopped below the target at a limit PELS does not know
- *    (`objective_device_limit`) reads `at_risk` (or keeps `cannot_meet`);
+ *  - a device that stopped below the target on its own (a car at a limit it
+ *    reports or not, on its own schedule, or not accepting charge) reads
+ *    `device_idle` through the live completion: its stop never meets the task;
  *  - a car that reached its KNOWN charge limit below the target
- *    (`resolveReportedCarChargeLimit`) reads `satisfied`: the task plans to
- *    that limit and is met there. Before the car gets there the plan's own
+ *    (`resolveReportedCarChargeLimit`) reads `device_idle` also while the
+ *    charger reads unplugged. Before the car gets there the plan's own
  *    verdict stands.
  *
  * EVERY surface that reports a task's status must resolve through here. The full
@@ -389,7 +377,7 @@ export const resolveSmartTaskAssessment = (
   const carChargeLimit = resolveReportedCarChargeLimit(plan);
   const status = plan.pending || !plan.latest ? null
     : resolveReportedStatus(plan.latest.planStatus, code, plan.liveCompletion, carChargeLimit);
-  const pause = resolvePause(plan, status, held, status === 'satisfied' && carChargeLimit?.reached === true);
+  const pause = resolvePause(plan, status, held, carChargeLimit?.reached === true);
   const cause = isSmartTaskLiveCause(code) ? code : null;
   return { pause, status, carChargeLimit, cause, simulation };
 };
@@ -445,7 +433,7 @@ export type SmartTaskStatusNotificationId =
 // The statuses whose task has a plan for the car's limit to cap. Beside
 // "Building plan…", a pause or an unavailable chip the line would say nothing.
 const CAR_LIMIT_LINE_STATUSES: ReadonlySet<SmartTaskListStatusId> = new Set([
-  'queued', 'on_track', 'at_risk', 'cannot_meet', 'satisfied',
+  'queued', 'on_track', 'at_risk', 'cannot_meet', 'device_idle', 'satisfied',
 ]);
 
 /**

@@ -199,8 +199,8 @@ const resolveDirectionUnavailable = (
 // the car's level with it): progress-dependent content, the trajectory and the
 // delivered-so-far line, has nothing to stand on. The task's status does not
 // depend on it, so the shared effective status and live cause still apply. With
-// no live cause, a car that stopped at its known limit heads the card: the task
-// is done there, and "waiting for a reading" would contradict it.
+// no live cause, a car that stopped at its known limit heads the card: the stop
+// is known, and "waiting for a reading" would hide what lets the task continue.
 const resolveNoReadingExplanation = (
   activePlan: ResolvedDeferredObjectiveActivePlanV1,
 ): { headline: string; body: string } | null => {

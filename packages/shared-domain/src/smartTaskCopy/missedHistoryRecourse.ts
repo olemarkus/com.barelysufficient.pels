@@ -2,6 +2,7 @@
 import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../../contracts/src/deferredObjectivePlanHistory';
 import type { RecordedTaskDeliveryCause } from '../../../contracts/src/taskDelivery';
 import type { DeadlineCannotMeetRecourse } from './pendingHero';
+import { resolveDeviceIdleHistoryStop } from '../deferredPlanHistoryPostmortem';
 import { RECOURSE_CAR_SCHEDULE, RECOURSE_RAISE_CAR_LIMIT } from './shortfallCauses';
 
 // ─── History-detail missed-hero recourse (v2.7.2 PR 3) ───────────────────────
@@ -50,7 +51,9 @@ const MISSED_HISTORY_RECOURSE_SHORTFALL: Omit<DeadlineCannotMeetRecourse, 'devic
 // the cause sentence already names it. `resolveMissedHistoryCarHint` carries the
 // widget's compact "what to do in the car" line instead. A device that stopped
 // taking power keeps "Review device": its control and the Flow wiring that
-// reports its state are in the device settings.
+// reports its state are in the device settings. A Device idle run the car held
+// back gets no button either: its history sentence names the car-side action
+// (`formatDeviceIdleHistoryReason`); any other idle device gets "Review device".
 type MissedRecourseEntry = Pick<ResolvedDeferredObjectivePlanHistoryEntry, 'outcome' | 'deliveryExplanation'>;
 const missedFinalCause = (entry: MissedRecourseEntry): RecordedTaskDeliveryCause | null => {
   if (entry.outcome !== 'missed') return null;
@@ -64,9 +67,15 @@ const CAR_SIDE_MISS_HINT: Partial<Record<RecordedTaskDeliveryCause, string>> = {
 };
 
 export const resolveMissedHistoryRecourse = (
-  entry: Pick<ResolvedDeferredObjectivePlanHistoryEntry, 'outcome' | 'deliveryExplanation' | 'deviceId'>,
+  entry: Pick<
+    ResolvedDeferredObjectivePlanHistoryEntry,
+    'outcome' | 'deliveryExplanation' | 'deviceId' | 'objectiveKind'
+  >,
 ): DeadlineCannotMeetRecourse | null => {
-  if (entry.outcome === 'device_idle') return { ...MISSED_HISTORY_RECOURSE_SHORTFALL, deviceId: entry.deviceId };
+  if (entry.outcome === 'device_idle') {
+    return resolveDeviceIdleHistoryStop(entry) === 'device'
+      ? { ...MISSED_HISTORY_RECOURSE_SHORTFALL, deviceId: entry.deviceId } : null;
+  }
   if (entry.outcome !== 'missed') return null;
   const cause = missedFinalCause(entry);
   if (cause === 'budget_limited') return MISSED_HISTORY_RECOURSE_LOWER_BUDGET;

@@ -16,6 +16,7 @@ import type { TariffBackgroundForecast } from './policyHorizon';
 import type { RecordedDevicePlans } from './deviceCommitment';
 import type { ChargingContinuityAllowance, ChargingContinuityPreference } from './priorityAllocation';
 import type { ResolveObjectiveDeviceExclusion } from './deviceExclusion';
+import type { TaskDeviceConstraint } from '../../../packages/contracts/src/taskDelivery';
 import type {
   BuildPriceHorizon, DeferredObjectiveStallClassificationReader, TaskPriceBasis,
 } from './diagnosticTypes';
@@ -77,6 +78,9 @@ export type TaskEvaluationReaders = {
   // path passes the reader so lifecycle, decoration and preview agree on that
   // transition. Reporting projects the resolved completion separately.
   getStallClassification: DeferredObjectiveStallClassificationReader;
+  // The device's own report that it stopped taking energy (the car behind a
+  // charger stopping at its limit or on its own), from the device layer.
+  getDeviceConstraint: (deviceId: string) => TaskDeviceConstraint;
   // History has observed this exact obligation, whether or not prices permitted allocation.
   hasObservedTask: (deviceId: string, objective: DeferredObjectiveSettingsEntry) => boolean;
   // The goal has claimed a period, so its heating has started (`continuousHeating.ts`).
