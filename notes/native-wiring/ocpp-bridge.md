@@ -61,6 +61,8 @@ app's state, switch, card and settings range:
 - a stop, then a start with the planned limit set before the switch;
 - whole-amp reductions through `set_charging_current_limit` with an API key;
 - a start and stop without an API key, with no card run;
+- a start and stop with a saved API key and no current model, with no card run;
+- a charger that refuses the limit, which is not started;
 - a freshly paired charger, whose first limit goes out before the start;
 - a session a full car holds open, which reads on and is not started again;
 - a ceiling at `maxCurrent`.
