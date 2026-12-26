@@ -31,7 +31,7 @@ import {
   getSteppedLoadStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { isSteppedLoadDevice, resolveMaximumStepKw, clampStepToMaximum } from './planSteppedLoad';
-import { resolveHighestSurplusStepWithinKw, surplusDrawShare, surplusStepKw } from './surplusStepPricing';
+import { resolveHighestStepWithinKw, surplusDrawShare, surplusStepKw } from './surplusStepPricing';
 import type { ChargingDrawPhases } from '../../packages/planner-types/src/phaseFootprint';
 import { isFiniteNumber } from '../../packages/shared-domain/src/numberGuards';
 import type { StorageSurplusClaimant, SurplusClaim, SurplusWant } from './surplusAllocationTypes';
@@ -522,7 +522,7 @@ function resolveTrackingRung(
 ): SteppedLoadStep {
   // What the pool would buy from scratch, reserve included.
   const affordable = isSteppedLoadDevice(dev)
-    ? resolveHighestSurplusStepWithinKw(dev.steppedLoadProfile, poolKw - SURPLUS_ABSORB_RESERVE_KW,
+    ? resolveHighestStepWithinKw(dev.steppedLoadProfile, poolKw - SURPLUS_ABSORB_RESERVE_KW,
       drawPhases, dev.maximumStepId) : null;
   const held = resolveHeldStep(dev, state);
   if (held && surplusStepKw(held, drawPhases) <= poolKw) {

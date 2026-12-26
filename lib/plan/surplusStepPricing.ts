@@ -32,8 +32,11 @@ export function surplusStepKw(step: SteppedLoadStep, drawPhases: ChargingDrawPha
   return nameplateKw * (drawPhases.phases / phases);
 }
 
-/** The highest active rung whose surplus price fits `budgetKw`, or null when even the floor does not. */
-export function resolveHighestSurplusStepWithinKw(
+/**
+ * The highest active rung whose price fits `budgetKw`, or null when even the floor does not.
+ * The one answer to "which rung fits this many kW": `{ kind: 'ladder' }` prices at plain nameplate.
+ */
+export function resolveHighestStepWithinKw(
   profile: SteppedLoadProfile,
   budgetKw: number,
   drawPhases: ChargingDrawPhases,
