@@ -76,8 +76,8 @@ export class TaskPlanningTurns {
   }>();
 
   complete(selected: ReadonlySet<string>, reports: readonly TaskEvaluationReport[]): void {
-    for (const { grouped, diagnostic } of reports) {
-      if (grouped?.replan) this.waiting.add(diagnostic.deviceId);
+    for (const { replan, diagnostic } of reports) {
+      if (replan) this.waiting.add(diagnostic.deviceId);
     }
     for (const deviceId of selected) {
       const fresh = reports.some(({ diagnostic }) => (

@@ -247,7 +247,8 @@ export function buildDeferredObjectiveTaskResults(
         ? { replaceCommitment: true as const }
         : {}),
     };
-    return { diagnostic: withDeadlineRecovery(coordinated, nowMs) };
+    const recovered = withDeadlineRecovery(coordinated, nowMs);
+    return { diagnostic: recovered, goals: [{ objective: task.objective, diagnostic: recovered }] };
   };
 
   const coordinate = (orderedTask: ContextualDeferredObjective) => ({
@@ -277,9 +278,7 @@ export function buildDeferredObjectiveTaskResults(
     // Only the tasks still to come consume this device's load and bookings.
     reserveForLowerTasks(task, report);
   }
-  reports.push(...buildExcludedObjectiveDiagnostics(
-    snapshot, readers.resolveDeviceExclusion, deviceById,
-  ).map((diagnostic) => ({ diagnostic })));
+  reports.push(...buildExcludedObjectiveDiagnostics(snapshot, readers.resolveDeviceExclusion, deviceById));
   if (lane.kind === 'scheduled') lane.turns.complete(selected, reports);
   return reports;
 }
@@ -291,7 +290,7 @@ const buildExcludedObjectiveDiagnostics = (
   snapshot: TaskEvaluationSnapshot,
   resolveDeviceExclusion: ResolveObjectiveDeviceExclusion,
   deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
-): DeferredObjectiveDiagnostic[] => (
+): TaskEvaluationReport[] => (
   Object.entries(snapshot.settings.objectivesByDeviceId).flatMap(([deviceId, objective]) => {
     const exclusion = objective.enabled ? resolveDeviceExclusion(deviceId) : null;
     const device = deviceById.get(deviceId);
@@ -300,9 +299,10 @@ const buildExcludedObjectiveDiagnostics = (
     // home's meter scope", "not managed"), never "missing device".
     if (exclusion === null) return [];
     const diagnostic = buildDiagnosticBase(deviceId, device, objective, snapshot);
-    return [withUnavailableTrajectory({
+    const excluded = withUnavailableTrajectory({
       ...diagnostic, evaluation: { ...diagnostic.evaluation, permissions: NO_TASK_PERMISSIONS },
-    }, OBJECTIVE_EXCLUSION_REASON_CODES[exclusion])];
+    }, OBJECTIVE_EXCLUSION_REASON_CODES[exclusion]);
+    return [{ diagnostic: excluded, goals: [{ objective, diagnostic: excluded }] }];
   })
 );
 /* eslint-enable functional/immutable-data */

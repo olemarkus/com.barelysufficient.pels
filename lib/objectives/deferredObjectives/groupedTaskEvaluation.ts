@@ -11,7 +11,7 @@ import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
 import type { TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import type {
-  CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport, TaskEvaluationReport,
+  CurrentDeviceAction, GoalReport, JointPlanReport, TaskEvaluationReport,
 } from './taskEvaluationReport';
 import { buildPolicyHorizonInputs } from './taskPricePlanning';
 import { resolvePriceHorizonAvailableUpToMs } from './policyHorizon';
@@ -67,7 +67,7 @@ function assessGoal(
   const waiting = progress ? buildWaitingForPlanDiagnostic(base, objective, progress, 'replanning')
     : withUnavailableTrajectory(base, 'objective_missing_device');
   const evaluation = { ...waiting.evaluation, permissions: NO_TASK_PERMISSIONS };
-  const report: GroupedGoalReport = { objective, diagnostic: { ...waiting, evaluation } };
+  const report: GoalReport = { objective, diagnostic: { ...waiting, evaluation } };
   const evidence = resolveReadyGoal(objective, device, progress, snapshot.profiles);
   if (!evidence) return { report };
   const { task: grant, progress: readyProgress, profileEnergy } = evidence;
@@ -190,24 +190,24 @@ export function groupedDeviceClaims(
   readers: TaskEvaluationReaders,
   nowMs: number, reservationEndMs: number,
 ) {
-  const { grouped, diagnostic: { evaluation } } = report;
-  if (!grouped?.allocation || !task.reservationEligible) return { reservations: [], loadAccountedFor: false };
+  const { allocation, goals, diagnostic: { evaluation } } = report;
+  if (!allocation || !task.reservationEligible) return { reservations: [], loadAccountedFor: false };
   const { deviceId, device } = task;
   // Each goal answers for itself. Its served actions already carry only the
   // energy some goal with work backs, so the device holds them while one goal does.
-  const holds = grouped.goals.map(({ objective, diagnostic: { evaluation: goal } }) => (
+  const holds = goals.map(({ objective, diagnostic: { evaluation: goal } }) => (
     resolveTaskPriorityHold({ ...task, objective }, goal, readers, nowMs)
   ));
-  const objectives = grouped.goals.map(({ objective }) => objective);
-  const bookings = holds.some(({ holdsBookings }) => holdsBookings) ? grouped.allocation.actions.flatMap((action) => (
+  const objectives = goals.map(({ objective }) => objective);
+  const bookings = holds.some(({ holdsBookings }) => holdsBookings) ? allocation.actions.flatMap((action) => (
     reservationsFromSegments(
-      deviceId, actionSegments({ ...grouped.allocation!, actions: [action] }),
+      deviceId, actionSegments({ ...allocation, actions: [action] }),
       actionPermissions(action, objectives).budgetExempt,
     )
   )) : [];
-  const userIndex = grouped.goals.findIndex(({ objective }) => !objective.preparation);
+  const userIndex = goals.findIndex(({ objective }) => !objective.preparation);
   const userHold = holds[userIndex];
-  const ordinaryPower = groupedOrdinaryPowerKw(grouped.goals[userIndex]?.objective, device, nowMs);
+  const ordinaryPower = groupedOrdinaryPowerKw(goals[userIndex]?.objective, device, nowMs);
   const ordinary = ordinaryPower === null ? [] : buildPreparationOrdinaryLoad(
     evaluation, bookings, ordinaryPower, nowMs, reservationEndMs, false,
   );
@@ -220,18 +220,18 @@ export function groupedDeviceClaims(
 function waitingForPlan(
   task: CoordinatedDeferredObjective,
   assessed: readonly ReturnType<typeof assessGoal>[],
-  reason: GroupedDeviceReport['reason'],
+  reason: JointPlanReport['reason'],
 ): TaskEvaluationReport {
   const goals = assessed.map(({ report }) => report);
   const { diagnostic } = goals.find((item) => item.objective === task.objective)!;
-  return { diagnostic, grouped: { kind: 'waiting', reason, goals } };
+  return { diagnostic, goals, joint: { kind: 'waiting', ...(reason ? { reason } : {}) } };
 }
 
 /** Frozen reads return before any price, profile-speed or ladder lookup for a solve. */
 function selectGroupPlan(
   task: CoordinatedDeferredObjective, goals: readonly ReadyGoal[], snapshot: TaskEvaluationSnapshot,
   readers: TaskEvaluationReaders, reservations: readonly DeferredObjectivePriorityReservation[], lane: Lane,
-): { kind: 'waiting'; reason: GroupedDeviceReport['reason'] }
+): { kind: 'waiting'; reason: JointPlanReport['reason'] }
   | { kind: 'selected'; plan: DeviceAllocation; fresh: boolean; pricedUntil: number | null } {
   const { device, objective, commitment, allocationContext: context } = task;
   const accepted = commitment.kind === 'accepted' ? commitment : undefined;
@@ -263,7 +263,7 @@ export function evaluateGroupedTask(
   const { nowMs } = snapshot;
   const { device, objective, allocationContext: context } = task;
   const assessed = task.goals.map((entry) => assessGoal(task, entry, snapshot, readers));
-  const waiting = (reason: GroupedDeviceReport['reason']) => waitingForPlan(task, assessed, reason);
+  const waiting = (reason: JointPlanReport['reason']) => waitingForPlan(task, assessed, reason);
   if (assessed.some(({ report }) => report.objective.kind !== objective.kind)) return waiting('mixed_goal_kinds');
   if (assessed.some(({ report }) => !report.objective.goalIdentity)) return waiting('unidentified_goal');
   const goals = assessed.map(({ ready }) => ready);

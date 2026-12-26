@@ -175,12 +175,12 @@ export class DeferredObjectiveDecorationController {
     const byId = new Map(devices.map((device) => [device.id, device]));
     for (const report of reports) {
       const { deviceId } = report.diagnostic.evaluation;
-      if (report.grouped) {
+      if (report.joint) {
         const device = byId.get(deviceId);
         if (device) {
-          const decision = resolveGroupedAdmission(report.grouped, device, nowTs, this.readSuppressedGoalIds(report));
+          const decision = resolveGroupedAdmission(report, device, nowTs, this.readSuppressedGoalIds(report));
           preparation.set(deviceId, {
-            decision, claimEndsAtMs: groupedStandingPreparationEnd(report.grouped.currentAction, decision),
+            decision, claimEndsAtMs: groupedStandingPreparationEnd(report.currentAction, decision),
           });
         }
         continue;
@@ -201,7 +201,7 @@ export class DeferredObjectiveDecorationController {
 
   private readSuppressedGoalIds(report: TaskEvaluationReport): ReadonlySet<string> {
     const { deviceId } = report.diagnostic.evaluation;
-    return new Set(report.grouped?.goals.flatMap(({ objective }) => {
+    return new Set(report.goals.flatMap(({ objective }) => {
       const { preparation, deadlineAtMs, goalIdentity } = objective;
       if (!goalIdentity) return [];
       if (preparation && !this.source.isCurrentPreparation(preparation)) return [goalIdentity.id];
@@ -416,10 +416,9 @@ function resolveChargingPhaseRequirement(
 }
 
 const currentAuthorityEnd = (
-  { diagnostic: { evaluation }, grouped }: TaskEvaluationReport, nowMs: number,
+  { diagnostic: { evaluation }, joint, currentAction: action }: TaskEvaluationReport, nowMs: number,
 ): number | undefined => {
-  if (grouped) {
-    const action = grouped.currentAction;
+  if (joint) {
     return action && action.startMs <= nowMs && nowMs < action.endMs ? action.endMs : undefined;
   }
   if (evaluation.planning.kind !== 'allocated') return undefined;
@@ -431,8 +430,8 @@ function cycleRecordFor(
   report: TaskEvaluationReport, decision: DeferredAdmissionDecision,
   previous: SmartTaskCycleRecord | undefined, nowMs: number,
 ): SmartTaskCycleRecord | undefined {
-  const diagnostic = report.grouped
-    ? report.grouped.goals.find(({ objective }) => objective.preparation === undefined)?.diagnostic
+  const diagnostic = report.joint
+    ? report.goals.find(({ objective }) => objective.preparation === undefined)?.diagnostic
     : report.diagnostic;
   if (!diagnostic) return undefined;
   if (decision.kind === 'waiting' && previous?.decision !== 'waiting') {
@@ -446,11 +445,11 @@ function budgetExemptionFor(
   report: TaskEvaluationReport, task: StoredObjectiveEntry | undefined, intervalEnd: number | undefined,
   held: TaskIntervalClaim | undefined, nowMs: number,
 ): TaskIntervalClaim | undefined {
-  const { diagnostic: { evaluation }, grouped } = report;
+  const { diagnostic: { evaluation }, joint } = report;
   if (!task || evaluation.planning.kind !== 'allocated' || intervalEnd === undefined) return undefined;
 
-  const action = grouped?.currentAction;
-  if (grouped && !matchesGoalRevision(task, action?.witness)) return undefined;
+  const action = joint && report.currentAction;
+  if (joint && !matchesGoalRevision(task, action?.witness)) return undefined;
   const plannedKWh = action ? action.plannedKWh : evaluation.planning.plan.currentBucket?.plannedUsefulEnergyKWh ?? 0;
   if (plannedKWh <= 0) return undefined;
   const endsAtMs = Math.min(intervalEnd, evaluation.deadlineAtMs);

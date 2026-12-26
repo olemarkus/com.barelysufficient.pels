@@ -14,23 +14,34 @@ export type CurrentDeviceAction = DeviceAction & Required<Pick<DeviceAction, 'ta
   witness?: GoalIdentity;
 };
 
-export type GroupedGoalReport = {
+/** One goal's view of its device's evaluation. */
+export type GoalReport = {
   objective: StoredObjectiveEntry;
   diagnostic: DeferredObjectiveDiagnostic;
   projection?: JointGoalResult & { historyRunId?: string };
 };
 
-export type GroupedDeviceReport = {
+/**
+ * How a device whose goals were planned together was served. Admission reads
+ * its current action and goal views until every device's admission does.
+ */
+export type JointPlanReport = {
   kind: 'fresh' | 'frozen' | 'waiting';
-  allocation?: DeviceAllocation;
-  currentAction?: CurrentDeviceAction;
-  goals: readonly GroupedGoalReport[];
   reason?: Extract<GroupedDevicePlan, { kind: 'unsupported' }>['reason']
     | 'mixed_goal_kinds' | 'unavailable' | 'awaiting_plan' | 'unidentified_goal';
-  replan?: true;
 };
 
+/** What one device's evaluation reports, whichever evaluation produced it. */
 export type TaskEvaluationReport = {
+  /** The device's own diagnostic: its plan goal's, carrying any allocation to record. */
   diagnostic: DeferredObjectiveDiagnostic;
-  grouped?: GroupedDeviceReport;
+  /** Every goal on the device in identity order, one for a device with a single goal. */
+  goals: readonly GoalReport[];
+  /** The actions a jointly planned device holds this cycle: a fresh allocation, or the accepted one it serves. */
+  allocation?: DeviceAllocation;
+  /** The action serving now, where the evaluation resolved one. */
+  currentAction?: CurrentDeviceAction;
+  joint?: JointPlanReport;
+  /** Some accepted action is no longer served, so the device needs a new turn. */
+  replan?: true;
 };
