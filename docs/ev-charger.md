@@ -115,7 +115,8 @@ Choose one of these battery-reporting paths for boost mode and Smart tasks:
 
 For a matched car from Tessie, Polestar, Hyundai, Kia or Škoda, PELS reads the car's
 configured charge limit when its Homey app supplies one. When that limit is below a Smart
-task's target, the task plans to the car's limit and is met there.
+task's target, the task plans to the car's limit, shows **Device idle** once the car stops
+there, and continues when you raise the limit in the car.
 
 You can select both cars if they share a charger. If each car always charges on its own charger, select it only there: two cars plugged in at the same time are then matched to their own chargers straight away. If your cars use either charger, select both cars on both chargers. PELS compares their plug-in reports
 with the charger's report and uses the battery level only after it finds a match.
@@ -157,7 +158,7 @@ Choose the same charger in the PELS action card, and map the battery percentage 
 
 With no car selected, this Flow supplies battery reports for the charger. EV boost mode can use the resulting battery level to let the charger take power from lower-priority devices while the car is below the configured boost threshold.
 
-If your car app also exposes a charge-limit tag, use **Report car charge limit for charger** with the same charger. Run the action after plugging in, whenever the limit changes, and after PELS restarts. Once PELS has the car's battery level, a Smart task plans to the reported limit if it is lower than the requested target and is met there.
+If your car app also exposes a charge-limit tag, use **Report car charge limit for charger** with the same charger. Run the action after plugging in, whenever the limit changes, and after PELS restarts. Once PELS has the car's battery level, a Smart task plans to the reported limit if it is lower than the requested target, shows **Device idle** once the car stops there, and continues when you raise the limit in the car.
 
 ## Step 5 (Optional): Charge to a Battery Level
 

@@ -1725,17 +1725,23 @@ stopped there the task reads **`Device idle`**, keeps trying, and holds no extra
 Raising the car's limit reopens the task and PELS charges again. The surfaces show the limit
 wherever the task has a plan (`resolveReportedCarChargeLimit`: `limitValue < targetValue`). A
 configured limit reported by the car's Homey app or a Flow reaches these surfaces; a car that stops
-at a limit it does not report reads `Device idle` through the live causes below:
+at a limit it does not report reads `Device idle` with the rows in "Device idle tasks" below. A
+live surface says `Raise the car’s charge limit to continue the task.`; an ended run says `Raise the
+car’s charge limit to reach the target next time.` (`RECOURSE_RAISE_CAR_LIMIT`,
+`RECOURSE_RAISE_CAR_LIMIT_NEXT_TIME`):
 
 | Surface | Copy |
 |---|---|
 | Detail hero reason line, before the car gets there | `Your car stops at its own charge limit of 70%, below this smart task’s 80% target. PELS charges it to 70%.` |
 | Detail hero reason line, once the car stopped there | `Your car stopped at its own charge limit of 70%, below this smart task’s 80% target. Raise the car’s charge limit to continue the task.` |
-| Smart-task list card beside `Target 80%` | `Car stops at 70%` / `Car stopped at its limit of 70%` (`resolveSmartTaskCarLimitLine`, `resolveSmartTaskDeviceIdleCause`) |
-| Smart tasks widget why line and recourse, once the car stopped there | `Car stopped at its limit of 70%.` / `Raise the car’s charge limit to reach the target.` |
+| Smart-task list card beside `Target 80 %` | `Car stops at 70%` / `Car stopped at its limit of 70%` (`resolveSmartTaskCarLimitLine`, `resolveSmartTaskDeviceIdleCause`) |
+| Smart tasks widget why line and recourse, once the car stopped there | `Car stopped at its limit of 70%.` / `Raise the car’s charge limit to continue the task.` |
+| Detail chart card, once the car stopped there | title `Will it reach 80% in time?`, stateline `Now 70% · target 80%` (untoned) |
 | Detail hero "Delivered so far" line, before the car gets there | `Delivered 5.0 kWh · 40% → 55% of the car’s 70% limit` |
 | Goal field (New smart task page and widget, task editor), goal above the limit | `Your car is set to stop at 70%. PELS charges it to 70%. Raise the car’s charge limit to reach this target.` |
-| Past-task sentence, a run that ended there (`device-idle`) | `The car stopped charging at 70 %, below this smart task’s 80 % target. Raise the car’s charge limit to reach the target.` |
+| Past-task detail headline, a run that ended there (`device-idle`) | `The car stopped charging at 70 %, below this smart task’s 80 % target.` |
+| Past-task detail supporting line, the same run | `Raise the car’s charge limit to reach the target next time.` |
+| Past tasks list `Why:` and widget ended detail, the same run | `The car stopped charging at 70 %, below this smart task’s 80 % target. Raise the car’s charge limit to reach the target next time.` |
 | Past-task sentence, an archived run met there (`met-at-car-limit`) | `Your car's own charge limit is below this smart task's 80 % target. PELS counted the run as done at 70 %.` |
 
 The health verdict comes from `resolveEffectivePlanStatus`; the list, widget and detail also
@@ -1776,20 +1782,26 @@ dropdown keeps its label `Tentatively met` for the same `device_idle` value.
 |---|---|
 | Status chip, list and widget | `Device idle` |
 | Smart tasks page hero | `1 smart task with an idle device` / `2 smart tasks with idle devices` |
+| Smart tasks page hero subline, the first idle task with its list card line | `Zaptec Go: Car stopped at its limit of 70%.` |
 | Settings live detail, any other device | `The device stopped taking power while PELS allowed it to run. For example, a water heater stops heating when it reaches its set temperature. It can draw again when power is available.` |
 | List card line, any other device | `Device stopped taking power` |
 | Widget why-line, any other device | `The device can draw again when power is available.` |
 | Car at its reported limit | the car-limit rows in the section above |
-| Car link stop at an unreported limit | the car-limit row in the live-cause table below (hero reason line, list card line, widget why-line and recourse) |
-| Past-task sentence, car link limit | `The car stopped at its own charge limit, below this smart task’s target. Raise the car’s charge limit to reach the target.` |
+| Car link stop at an unreported limit, hero reason line | `Your car stopped at its own charge limit, below this smart task’s target. Raise the car’s charge limit to continue the task.` |
+| Car link stop at an unreported limit, list card line | `Car stopped at its own limit` |
+| Car link stop at an unreported limit, widget why-line and recourse | `Your car stopped at its own charge limit.` / `Raise the car’s charge limit to continue the task.` |
+| Detail chart card, energy task | title `Energy delivered`, stateline `Delivered 2.0 kWh · target 6.0 kWh` |
+| Detail chart card, battery or temperature task | its usual title (`Will it reach 80% in time?`), stateline `Now 70% · target 80%`, untoned |
+| Past-task detail headline, car link limit | `The car stopped at its own charge limit, below this smart task’s target.` |
+| Past-task detail supporting line, any car run | `Raise the car’s charge limit to reach the target next time.` |
 | Past-task sentence, any other device | `The device stopped taking power while PELS allowed it to run.` |
 | List and widget time prefix | `Due` |
 
 An energy task's detail shows the energy delivered (`formatDeliveredEnergyOfTarget`) and omits the
 projected trajectory and upcoming energy bookings; a battery or temperature task shows no
 delivered line. Its past-task row reads `7.0 kWh delivered · target 10.0 kWh`; any other kind
-keeps the `start → final · target` arrow. A past car run gets no `Review device` button: the
-sentence names the car-side action. The active Flow status tag `device_idle` refers to this
+keeps the `start → final · target` arrow. A past car run gets no `Review device` button: its
+supporting line names the car-side action. The active Flow status tag `device_idle` refers to this
 reversible state. The same value on **Smart task ended** reports the terminal archive outcome.
 
 ### Live causes on an at-risk or cannot-finish task
@@ -1803,13 +1815,12 @@ the device or in the car.
 
 | Cause (reason code) | Widget why-line | List card line | Hero reason line | Widget recourse |
 |---|---|---|---|---|
-| Car stopped at its own limit, value unknown (`objective_device_limit`) | `Your car stopped at its own charge limit.` | `Car stopped at its own limit` | `Your car stopped at its own charge limit, below this smart task’s target. Raise the car’s charge limit to let it continue.` | `Raise the car’s charge limit to reach the target.` |
 | Car delaying charging (`objective_device_schedule`) | `Your car is delaying charging on its own schedule.` | `Car is delaying charging` | `Your car is delaying charging, for example on its own charging schedule or smart charging. Turn that off in the car so PELS can charge it before the deadline.` | `Turn off the car’s own charging schedule or smart charging.` |
 | Device took no power through 15 minutes of permitted delivery (`objective_not_accepting_energy`) | `Device stopped taking power.` | `Device stopped taking power` | `The device stopped taking power while PELS allowed it to run. Check the device. For example, a water heater stops heating when it reaches its set temperature.` | none |
 
-Precedence: the off action first, then the car stopped at an unknown limit, then the confirmed
-device-side stops. A car at a limit it does not report reads `Device idle` with the car-limit
-copy (see "Device idle tasks"); the car's other stops keep the task `At risk`. A car's known charge limit is not a live cause: the
+Precedence: the off action first, then the confirmed device-side stops. A car at a limit it does
+not report reads `Device idle` with the car-limit copy (see "Device idle tasks"), not a live cause
+here; the car's other stops keep the task `At risk`. A car's known charge limit is not a live cause: the
 task plans to it (see the section above). List card lines carry no final period, like the other short
 lines beside the target; with no current reading the same line is the detail card's headline. The car rows come only from the EV car link,
 whatever the task's kind; the not-accepting row is device-neutral and never says *charge*. PELS's
@@ -1972,12 +1983,14 @@ closed adjective set to label how a finished run ended. Source: `OUTCOME_LABELS`
 | `recorded_before_upgrade` | `Recorded before upgrade` | muted |
 | `unknown` | `Unknown` | muted (legacy entries only; a resolved entry never shows it) |
 
-`Device idle` describes an ended energy task whose device stopped taking power while
-permitted and had not resumed by the deadline. A thermostat cut-out means the tank is
+`Device idle` describes an ended task whose device stopped short of the target on its own and
+had not resumed by the deadline: an energy task whose device stopped taking power while
+permitted, or a car at its own charge limit. A thermostat cut-out means the tank is
 full, so earlier holds and the size of the gap do not make it a miss. Show the measured energy and target with `The device stopped
-taking power while PELS allowed it to run.` The weekly archive and 7-day strip
+taking power while PELS allowed it to run.`; a car run names where the car stopped (see "Device
+idle tasks"). The weekly archive and 7-day strip
 count these as `N ended with the device idle`. The success rate uses only succeeded
-and missed runs. Settings detail offers `Review device`. The widget uses
+and missed runs. Settings detail offers `Review device` for any device but a car. The widget uses
 `Check the device and its settings.` for its device guidance.
 
 `Abandoned` describes an unfinished run that was cleared or stopped being
@@ -2037,7 +2050,7 @@ Smart-task heroes render at most one recourse button. The label is action-orient
 | `Lower daily budget` | Missed run because the day's energy budget was exhausted before the deadline. | Budget tab. |
 | `Review device` | Missed run whose last recorded blocker was anything but the daily budget or the car (the device stopped taking power, capacity pressure, priority, too little time). | Overview tab + opens the device-settings overlay for the entry's device. |
 | (none) | Missed run the car held back: its own charge limit (`device_limit`) or schedule (`device_schedule`). No PELS setting changes the car; the widget shows the car-side action (`resolveMissedHistoryCarHint`) instead. | — |
-| `Review device` / (none) | Device idle run: none for a battery-level run, which ends device idle only with the car at its own limit, whose sentence names the car-side action; `Review device` for any other (`resolveDeviceIdleHistoryStop`). | Overview tab + the device-settings overlay. |
+| `Review device` / (none) | Device idle run: no button for a run the car held back (a battery-level run, or any run whose car stopped at its own charge limit), whose supporting line names the car-side action; `Review device` for any other (`resolveDeviceIdleHistoryStop`). | Overview tab + the device-settings overlay. |
 
 The prior "Move deadline later" copy promised an action neither destination offered (deadlines are configured via Flow cards, not the device-settings overlay) and was replaced 2026-05-17. The overlay is honest about scope: shed behaviour, target power, boost, modes, priority, and deltas — i.e. settings the user can audit when a run misses.
 

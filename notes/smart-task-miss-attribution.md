@@ -2,8 +2,9 @@
 
 Smart tasks preserve the requested target. An energy task reaches its target
 when the metered kWh reach the requested amount. A metered binary energy task
-with a known expected draw can be tentatively met while the device is idle
-during permitted delivery. Temperature tasks accept the observer's near-target
+with a known expected draw reads Device idle, never met, while the device is
+idle during permitted delivery; the task keeps trying, and a run still idle at
+its deadline ends `device_idle`. Temperature tasks accept the observer's near-target
 tolerance when the classified setpoint covers the task target. A trusted
 change in the evidence reopens an accepted task.
 
