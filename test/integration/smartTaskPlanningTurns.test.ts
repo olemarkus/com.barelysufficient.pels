@@ -725,6 +725,40 @@ describe('bounded smart-task planning turns', () => {
     expect(home.heldBack(report!, now)).toEqual([]);
   });
 
+  it.each([
+    ['accepted', { kind: 'accepted' }],
+    ['reopened', { kind: 'reopened', sinceMs: Date.UTC(2026, 0, 14, 18, 1) }],
+  ] as const)('plans a shared device the same whether or not it reports an energy-idle state: %s', (_case, state) => {
+    const run = (idleCapable: boolean) => {
+      const home = createGroupedHarness();
+      const { id, now, user, prepare } = home;
+      const prepDeadline = now + 4 * HOUR_MS;
+      home.budgetOverlays.length = 0;
+      home.devices[0] = { ...home.devices[0]!, currentTemperature: 50, expectedPowerKw: 2, energyIdleCapable: idleCapable };
+      // An energy user goal with the later deadline beside a temperature preparation.
+      const energyUser = {
+        enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 4, deadlineAtMs: now + 5 * HOUR_MS,
+        goalIdentity: user.goalIdentity,
+      } as const;
+      home.settings.objectivesByDeviceId[id] = energyUser;
+      home.preparationGoals.set(id, [{
+        ...prepare, targetTemperatureC: 60, deadlineAtMs: prepDeadline, preparation: { ...prepare.preparation, atMs: prepDeadline },
+      }]);
+      home.settings.objectivesByDeviceId['load-2'] = {
+        enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 5, deadlineAtMs: now + 5 * HOUR_MS,
+      };
+      home.setPowerLimits(capacityOnlyPowerLimits(3));
+      home.setEnergyIdleRead((deviceId) => (deviceId === id ? state : undefined));
+      const reports = [home.tick(now), home.tick(now + 30_000), home.evaluate(now + 5 * 60_000, SERVING_LANE)];
+      return { reports, plans: home.recorder.getPlanningSnapshot() };
+    };
+    const reported = run(true);
+    // The joint allocator has no energy-idle posture: the idle report neither moves the
+    // device onto available power nor drops the lower task's replaceCommitment.
+    expect(reported).toEqual(run(false));
+    expect(reported.reports[1]![1]!.diagnostic.replaceCommitment).toBe(true);
+  });
+
   it('previews and waits on a shared heater in the allocation context a lone heater gets', () => {
     const home = createGroupedHarness();
     const { id, now } = home;
@@ -772,8 +806,8 @@ describe('bounded smart-task planning turns', () => {
       admittedKw.push(powerKw);
       temperature = Math.min(60, temperature + powerKw * (stepMs / HOUR_MS) / 0.5);
     }
-    // With the two dear hours given up for the cheap ones, which the current-period check
-    // finds room for at the heater's 3 kW step, the heater reached only 57.5 °C.
+    // Its admission caps each action at its booked step, so the heater keeps its booked
+    // 1.25 kW step through the two dear hours and reaches 60 °C by the deadline.
     expect(admittedKw.slice(0, 24).every((powerKw) => powerKw === 1.25)).toBe(true);
     expect(temperature).toBe(60);
   });
