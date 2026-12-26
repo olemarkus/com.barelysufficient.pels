@@ -15,6 +15,9 @@ import { buildDeferredObjectiveDebugPayload } from '../../lib/objectives/deferre
 import { taskReaderDefaults, taskSourceDefaults } from '../helpers/taskEvaluationDefaults';
 import { ObjectiveTaskReservationSource } from '../../lib/objectives/deferredObjectives/taskReservationSource';
 import { CurrentPeriodNeedChecks } from '../../lib/objectives/deferredObjectives/currentPeriodNeed';
+import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildDeferredObjectiveTaskResults, orderTasksForEvaluation, type TaskEvaluationLane,
@@ -1425,6 +1428,61 @@ describe('bounded smart-task planning turns', () => {
     expect(freshIds(home.tick(START_MS))).toEqual([]);
   });
 
+  describe('a higher goal that cannot plan', () => {
+    // A heater with no learnt rate, so its goal stays learning.
+    const learningHeater: ObjectiveDeviceInput = { ...deviceFor('load-1'), deviceType: 'temperature', currentTemperature: 20 };
+    const heatGoal = {
+      enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 40, deadlineAtMs: DEADLINE_MS,
+    } as const;
+    /** Eight ticks: the lower task plans once, then stays accepted and is never queued again. */
+    const expectLowerServedThroughout = (home: ReturnType<typeof createHarness>) => {
+      const fresh: string[] = [];
+      let revision: number | undefined;
+      for (let tick = 0; tick < 8; tick += 1) {
+        const reports = home.tick(START_MS + tick * 30_000);
+        fresh.push(...freshIds(reports));
+        const lower = reports.find(({ diagnostic }) => diagnostic.deviceId === 'load-2')!.diagnostic;
+        if (!fresh.includes('load-2')) continue;
+        expect(lower.reasonCode).not.toBe('objective_waiting_for_plan');
+        expect(lower.evaluation.planning.kind).toBe('allocated');
+        revision ??= home.recorder.getActivePlan('load-2')?.latest?.revision;
+        expect(home.recorder.getActivePlan('load-2')?.latest?.revision).toBe(revision);
+      }
+      expect(fresh).toEqual(['load-2']);
+      expect(revision).toBeDefined();
+    };
+
+    it('keeps a lower task accepted while a higher preparation stays unplanned', () => {
+      const home = createHarness(2);
+      home.devices[0] = learningHeater;
+      delete home.settings.objectivesByDeviceId['load-1'];
+      home.preparationGoals.set('load-1', [{
+        ...heatGoal, goalIdentity: { version: 1, id: 'prepare', revision: 1, startsAtMs: START_MS - HOUR_MS },
+        preparation: { scheduleId: 'schedule', occurrenceKey: '2026-01-15|02:00', atMs: DEADLINE_MS, mode: 'home' },
+      }]);
+      expectLowerServedThroughout(home);
+      expect(home.evaluate(START_MS + 240_000, SERVING_LANE)[0]?.diagnostic.evaluation.planning.kind).toBe('learning');
+    });
+
+    it.each(['learning', 'missing prices'])('keeps a lower task accepted while a higher goal cannot plan: %s', (cause) => {
+      const home = createHarness(2);
+      const higher = { version: 1 as const, id: 'higher', revision: 1, startsAtMs: START_MS - HOUR_MS };
+      if (cause === 'learning') {
+        home.devices[0] = learningHeater;
+        const goal: StoredObjectiveEntry = { ...heatGoal, goalIdentity: higher };
+        home.settings.objectivesByDeviceId['load-1'] = goal;
+      } else {
+        const deadlineAtMs = DEADLINE_MS + HOUR_MS;
+        const goal: StoredObjectiveEntry = {
+          enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 1, deadlineAtMs, goalIdentity: higher,
+        };
+        home.settings.objectivesByDeviceId['load-1'] = goal;
+        home.setPriceRead((_startMs, endMs) => endMs === deadlineAtMs ? [] : prices());
+      }
+      expectLowerServedThroughout(home);
+    });
+  });
+
   it('keeps lower tickets ahead of a repeatedly edited higher task', () => {
     const home = createHarness(3);
     expect(freshIds(home.tick(START_MS))).toEqual(['load-1']);
@@ -2025,5 +2083,117 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     expect(heater!.grouped?.allocation).toBeUndefined();
     expect(held).toEqual([]);
     expect(unbookedPowerKw).toBe(4);
+  });
+});
+
+describe('rows saved before every allocation context named each device\'s goals', () => {
+  // Rows the release before goal lists wrote for these scenarios, three ticks in.
+  const saved = JSON.parse(readFileSync(
+    path.resolve(__dirname, '../fixtures/activePlanRowsBeforeGoalKeys.json'), 'utf8',
+  )) as Record<string, Record<string, unknown>>;
+  const insertSaved = (scenario: string) => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    const store = createActivePlanStore(db);
+    const insert = db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)');
+    for (const [deviceId, row] of Object.entries(saved[scenario]!)) insert.run(deviceId, JSON.stringify(row));
+    return { db, store };
+  };
+  const short = START_MS + 2 * HOUR_MS + 2 * 60_000;
+  const identified = (entry: StoredObjectiveEntry, id: string): StoredObjectiveEntry => ({
+    ...entry, goalIdentity: { version: 1, id, revision: 1, startsAtMs: START_MS - HOUR_MS },
+  });
+  const energy = (id: string, deadlineAtMs = short) => identified({
+    enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 1, deadlineAtMs,
+  }, id);
+  type Load = () => DeferredObjectiveActivePlansV2;
+  const scenarios: Record<string, (load?: Load) => { home: ReturnType<typeof createHarness>; startMs: number }> = {
+    'single-pair': (load) => {
+      const home = createHarness(2, load);
+      home.settings.objectivesByDeviceId['load-1'] = energy('high');
+      home.settings.objectivesByDeviceId['load-2'] = energy('low');
+      return { home, startMs: START_MS };
+    },
+    shared: (load) => {
+      const home = createGroupedHarness(load);
+      home.settings.objectivesByDeviceId['load-2'] = energy('low', home.deadlineAtMs);
+      return { home, startMs: home.now };
+    },
+    'higher-learning': (load) => {
+      const home = createHarness(2, load);
+      home.devices[0] = { ...deviceFor('load-1'), deviceType: 'temperature', currentTemperature: 20 };
+      home.settings.objectivesByDeviceId['load-1'] = identified({
+        enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 40, deadlineAtMs: short,
+      }, 'high');
+      home.settings.objectivesByDeviceId['load-2'] = energy('low');
+      return { home, startMs: START_MS };
+    },
+    'higher-awaiting-prices': (load) => {
+      const home = createHarness(2, load);
+      const later = short + HOUR_MS;
+      home.settings.objectivesByDeviceId['load-1'] = energy('high', later);
+      home.settings.objectivesByDeviceId['load-2'] = energy('low');
+      home.setPriceRead((_s, endMs) => endMs === later ? [] : prices());
+      return { home, startMs: START_MS };
+    },
+    'higher-met': (load) => {
+      const home = createHeatingHarness(load, 2);
+      home.devices[0] = { ...home.devices[0]!, currentTemperature: 22 };
+      home.settings.objectivesByDeviceId['load-1'] = identified({ ...home.objective, deadlineAtMs: short }, 'high');
+      home.settings.objectivesByDeviceId['load-2'] = energy('low');
+      return { home, startMs: START_MS };
+    },
+  };
+  const runThreeTicks = (scenario: string) => {
+    const run = scenarios[scenario]!();
+    for (const delay of [0, 30_000, 60_000]) run.home.tick(run.startMs + delay);
+    return run;
+  };
+
+  const restore = (scenario: string, store = insertSaved(scenario).store) => {
+    const loaded = store.read()!;
+    return { loaded, ...scenarios[scenario]!(() => loaded) };
+  };
+  const loadTwo = (reports: readonly TaskEvaluationReport[]) => reports.find(({ diagnostic }) => (
+    diagnostic.deviceId === 'load-2'
+  ))!.diagnostic;
+
+  it.each(['single-pair', 'shared', 'higher-met'])('serves %s exactly as the same plans without a restart', (scenario) => {
+    const control = runThreeTicks(scenario);
+    const { loaded, home, startMs } = restore(scenario);
+    expect(loaded).toEqual(control.home.recorder.getPlanningSnapshot());
+    for (const at of [startMs + 61_000, startMs + HOUR_MS]) {
+      expect(home.evaluate(at, SERVING_LANE)).toEqual(control.home.evaluate(at, SERVING_LANE));
+    }
+    for (const at of [startMs + 90_000, startMs + 120_000]) {
+      expect(home.tick(at)).toEqual(control.home.tick(at));
+    }
+  });
+
+  it.each(['higher-learning', 'higher-awaiting-prices'])(
+    'replans the task below a higher task that held no plan once (%s)', (scenario) => {
+      const { loaded, home, startMs } = restore(scenario);
+      const saved = loaded.plansByDeviceId['load-2']!;
+      expect(saved.authority).toBeUndefined();
+      expect(saved.latest).toMatchObject({ revision: 1, allocationContext: { kind: 'reviewed' } });
+      expect(loadTwo(home.tick(startMs + 90_000))).toMatchObject({
+        reasonCode: 'objective_waiting_for_plan',
+        evaluation: { planning: { kind: 'awaiting_plan', device: 'replanning' } },
+      });
+      expect(freshIds(home.tick(startMs + 120_000))).toEqual(['load-2']);
+      expect(loadTwo(home.tick(startMs + 150_000)).evaluation.planning).toMatchObject({
+        kind: 'allocated', plan: { frozenRead: true },
+      });
+      expect(home.recorder.getPlanningSnapshot().plansByDeviceId['load-2']).toMatchObject({
+        latest: { revision: 2, reason: 'schedule_revised' }, authority: { revision: 2 },
+      });
+    },
+  );
+
+  it('deletes no saved row when a store writes before it has read', () => {
+    const { loaded } = restore('shared');
+    const { db, store } = insertSaved('shared');
+    store.write(loaded);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM deferred_objective_active_plans').get()).toEqual({ n: 2 });
+    expect(createActivePlanStore(db).read()).toEqual(loaded);
   });
 });

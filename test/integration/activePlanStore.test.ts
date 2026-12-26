@@ -377,10 +377,8 @@ describe('activePlanStore', () => {
     });
     const tankSignature = buildObjectiveSignatureForEntry(tank, 'unknown');
     // The roster entries as the previous release wrote them: a device with one goal held `groupedGoalKeys: null`.
-    const legacyEntry = (
-      deviceId: string, priority: number, goal: StoredObjectiveEntry, groupedGoalKeys: string[] | null = null,
-    ) => ({
-      deviceId, priority, objectiveSignature: buildObjectiveSignatureForEntry(goal, 'unknown'), groupedGoalKeys,
+    const legacyEntry = (deviceId: string, priority: number, goal: StoredObjectiveEntry) => ({
+      deviceId, priority, objectiveSignature: buildObjectiveSignatureForEntry(goal, 'unknown'), groupedGoalKeys: null,
       usableEvBatteryKWh: null,
     });
     const legacyTankContext = {
@@ -422,6 +420,7 @@ describe('activePlanStore', () => {
       },
     ];
 
+    // Real-writer rows: `test/integration/smartTaskPlanningTurns.test.ts`. This pair checks the write-back.
     it('loads single goals with their keys from each device\'s row and serves them as before', () => {
       const { db, store } = open();
       const tankAuthority = insertLegacyRow(db, 'tank', tank, legacyTankContext);
@@ -448,41 +447,6 @@ describe('activePlanStore', () => {
         expect.objectContaining({ deviceId: 'heater', goalKeys: [planningGoalKey(water)] }),
       ]);
       expect(row.plan_json).not.toContain('groupedGoalKeys');
-    });
-
-    it('keeps only the capacity policy of a context naming a device without a saved row, so it replans', () => {
-      const { db, store } = open();
-      insertLegacyRow(db, 'heater', water, legacyHeaterContext);
-      const restored = store.read()!.plansByDeviceId.heater!;
-      expect(restored.authority).toBeUndefined();
-      expect(restored.latest?.allocationContext).toEqual({ kind: 'reviewed', capacity: taskCapacityContext(limits) });
-      expect(restored.commitment?.hours).toHaveLength(1);
-    });
-
-    it('loads a shared device with the goal keys it saved', () => {
-      const shared = [planningGoalKey(tank), planningGoalKey(water)];
-      const target = { kind: 'temperature' as const, targetC: 70 };
-      const context = { ...legacyTankContext, roster: [legacyEntry('tank', 1, tank, shared)] };
-      const { db, store } = open();
-      const recorded = bookedPlans().plansByDeviceId.heater!;
-      const actions = [{ ...action('tank'), target }];
-      const hours = actionHours({ context: allocationContextFixture('tank'), goals: shared, actions });
-      const latest = { ...recorded.latest!, allocationContext: context, hours };
-      const plan = { ...recorded, deviceId: 'tank', objectiveSignature: tankSignature, latest, original: latest,
-        history: [], commitment: { committedAtMs: HOUR_MS, hours } };
-      const authority = {
-        version: 1, deviceId: 'tank', revision: latest.revision, revisedAtMs: latest.revisedAtMs,
-        context, goals: shared, actions, optimality: 'exact', preparationProjections: [],
-      };
-      db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
-        .run('tank', JSON.stringify({ version: 2, plan, authority }));
-      const loaded = store.read()!;
-      const [live] = withTaskAllocationContexts([{
-        deviceId: 'tank', objective: tank, goals: [tank, water], priority: 1, reservationEligible: true,
-        higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
-      }], loaded, 0, undefined, limits);
-      expect(loaded.plansByDeviceId.tank!.authority).toEqual({ ...authority, context: live!.allocationContext });
-      expect(live!.commitment).toMatchObject({ kind: 'accepted', authority: { goals: shared, actions } });
     });
 
     it('writes a new single-goal row with its goal key', () => {
