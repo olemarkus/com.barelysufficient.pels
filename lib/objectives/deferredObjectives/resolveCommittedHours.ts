@@ -9,6 +9,7 @@ import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts
 import type { ObjectiveProgressDirectionRead } from '../../objectives/types';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { matchesTaskCapacityContext } from './taskCapacityContext';
+import { resolveGoalDepartureMode } from './goalDepartureMode';
 
 export type TaskAllocationPreference = {
   /** An empty list is still a commitment. Only an absent plan is uncommitted. */
@@ -28,8 +29,7 @@ export const resolveDepartureTailForTask = (
   powerLimits: ScheduledPowerLimits,
 ): DeferredObjectiveDepartureTail | undefined => {
   const plan = activePlans.plansByDeviceId[deviceId];
-  if (objective.kind !== 'ev_soc' || objective.departureMode !== 'preheat'
-    || !plan?.departureTail) return undefined;
+  if (resolveGoalDepartureMode(objective) !== 'preheat' || !plan?.departureTail) return undefined;
   if (!matchesTaskCapacityContext(plan.latest?.allocationContext, powerLimits)) {
     return undefined;
   }
