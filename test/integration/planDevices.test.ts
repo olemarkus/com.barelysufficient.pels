@@ -1089,6 +1089,39 @@ describe('stepped-load turn_off: desiredStepId targets lowest step (Group 2)', (
   });
 });
 
+describe('stepped-load turn_off on a ladder without an off step', () => {
+  const noOffProfile = { steps: [{ id: 'low', planningPowerW: 1000 }, { id: 'max', planningPowerW: 2000 }] };
+
+  it('leaves an on/off stepper\'s shed rung unset, so the shed turns it off', () => {
+    const device = steppedInput({
+      id: 'dev-1', binaryCapabilityId: 'onoff', steppedLoadProfile: noOffProfile,
+      selectedStepId: 'max', binaryControl: { on: true },
+    });
+    const [planDevice] = buildInitialPlanDevicesForSpec({
+      context: buildContext([device]),
+      sheddingPlan: sheddingPlanFixture({
+        shedSet: new Set(['dev-1']), shedReasons: shedReasonMap([['dev-1', 'shed due to capacity']]),
+      }),
+      deps: buildTurnOffDeps(),
+    });
+    expect(planDevice).toMatchObject({ plannedState: 'shed', shedAction: 'turn_off' });
+    expect(planDevice.plannedShedStepId).toBeUndefined();
+  });
+
+  it('holds an observed-off on/off stepper at its lowest rung in a shortfall', () => {
+    const device = steppedInput({
+      id: 'dev-1', binaryCapabilityId: 'onoff', steppedLoadProfile: noOffProfile,
+      selectedStepId: 'max', desiredStepId: 'max', binaryControl: { on: false },
+    });
+    const [planDevice] = buildInitialPlanDevicesForSpec({
+      context: buildContext([device]),
+      sheddingPlan: sheddingPlanFixture({ guardInShortfall: true }),
+      deps: buildTurnOffDeps(),
+    });
+    expect(planDevice).toMatchObject({ plannedState: 'shed', desiredStepId: 'low' });
+  });
+});
+
 describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevices side)', () => {
   // Test 3.4 / Regression 5.2 (planDevices layer): a keep device whose selectedStepId
   // is the off-step must have its desiredStepId normalized to the lowest non-zero step.

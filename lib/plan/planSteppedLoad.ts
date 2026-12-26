@@ -465,6 +465,15 @@ export const getSteppedLoadNextRestoreStep = (
   return getSteppedLoadNextHigherStep(profile, device.selectedStepId, maximum.id);
 };
 
+/**
+ * The rung a `turn_off` shed lands on: the off step, or the lowest rung of a
+ * ladder without one. Every `turn_off` floor reads it here; a caller that must
+ * not record an active rung as "off" applies that guard on top.
+ */
+export const getSteppedLoadTurnOffStep = (profile: SteppedLoadProfile): SteppedLoadStep | null => (
+  getSteppedLoadOffStep(profile) ?? getSteppedLoadLowestStep(profile)
+);
+
 export const getSteppedLoadShedTargetStep = (
   device: Pick<StepCapableDevice, 'steppedLoadProfile'> & StepIdentityFields
   & { currentState?: string; currentOn?: boolean },
@@ -478,7 +487,7 @@ export const getSteppedLoadShedTargetStep = (
 
   const targetStep = shedAction === 'set_step'
     ? getSteppedLoadLowestActiveStep(profile) // set_step = lowest active step (never increases load)
-    : getSteppedLoadOffStep(profile) ?? getSteppedLoadLowestStep(profile);
+    : getSteppedLoadTurnOffStep(profile);
   if (!targetStep) return null;
 
   if (device.currentOn === false) {

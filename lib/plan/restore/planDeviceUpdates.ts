@@ -1,12 +1,8 @@
 import type { DevicePlanDevice } from '../planTypes';
 import { withSteppedDiscriminant } from '../planTypes';
 import { isOffSteppedRestoreCandidate } from './devices';
-import {
-  getSteppedLoadLowestStep,
-  getSteppedLoadOffStep,
-} from '../../../packages/shared-domain/src/deviceControlProfiles';
 import { isBinaryPlanDevice } from '../planBinaryDevice';
-import { isSteppedLoadDevice } from '../planSteppedLoad';
+import { getSteppedLoadTurnOffStep, isSteppedLoadDevice } from '../planSteppedLoad';
 
 export function setRestorePlanDevice(
   deviceMap: Map<string, DevicePlanDevice>,
@@ -23,9 +19,8 @@ export function setRestorePlanDevice(
 }
 
 function buildOffSteppedRestoreShedUpdate(dev: DevicePlanDevice): Partial<DevicePlanDevice> {
-  const offStepId = isSteppedLoadDevice(dev)
-    ? (getSteppedLoadOffStep(dev.steppedLoadProfile) ?? getSteppedLoadLowestStep(dev.steppedLoadProfile))?.id
-    : undefined;
+  // No binary-handle guard as in the shed floor: this sets `desiredStepId`, not `plannedShedStepId`.
+  const offStepId = isSteppedLoadDevice(dev) ? getSteppedLoadTurnOffStep(dev.steppedLoadProfile)?.id : undefined;
   return {
     plannedState: 'shed',
     desiredStepId: offStepId,

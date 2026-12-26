@@ -36,13 +36,13 @@ import type { MeteredPlanInputKind } from '../../../packages/planner-types/src/p
 import type { PendingBinaryCommandStore } from '../../observer/pendingBinaryCommands';
 import {
   getSteppedLoadShedTargetStep,
+  getSteppedLoadTurnOffStep,
   isSteppedLoadDevice,
   resolveStepChangeKw,
   resolveSteppedLoadSheddingTarget,
 } from '../planSteppedLoad';
 import {
   getSteppedLoadLowestActiveStep,
-  getSteppedLoadLowestStep,
   getSteppedLoadOffStep,
   getSteppedLoadStep,
   isSteppedLoadOffStep,
@@ -137,7 +137,7 @@ function buildSteppedShedDescentTargets(
   if (shedAction !== 'turn_off') {
     return targets.filter((step) => !isSteppedLoadOffStep(profile, step.id));
   }
-  const offStep = getSteppedLoadOffStep(profile) ?? getSteppedLoadLowestStep(profile);
+  const offStep = getSteppedLoadTurnOffStep(profile);
   if (offStep && !targets.some((step) => step.id === offStep.id)) targets.push(offStep);
   return targets;
 }

@@ -6,13 +6,13 @@ import { isBinaryPlanDevice } from './planBinaryDevice';
 import {
   clampStepToMaximum,
   getSteppedLoadShedTargetStep,
+  getSteppedLoadTurnOffStep,
   isSteppedLoadDevice,
   resolveSteppedLoadPlanningKw,
 } from './planSteppedLoad';
 import {
   getSteppedLoadLowestActiveStep,
-  getSteppedLoadLowestStep,
-  getSteppedLoadOffStep,
+  isSteppedLoadOffStep,
 } from '../../packages/shared-domain/src/deviceControlProfiles';
 import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
@@ -78,9 +78,9 @@ function resolveShedBehaviorFloorStepId(
   if (!isSteppedLoadDevice(dev)) return undefined;
   const profile = dev.steppedLoadProfile;
   if (action === 'turn_off') {
-    const offStep = getSteppedLoadOffStep(profile);
-    if (offStep) return offStep.id;
-    return isBinaryPlanDevice(dev) ? undefined : getSteppedLoadLowestStep(profile)?.id;
+    const floor = getSteppedLoadTurnOffStep(profile);
+    if (!floor) return undefined;
+    return isSteppedLoadOffStep(profile, floor.id) || !isBinaryPlanDevice(dev) ? floor.id : undefined;
   }
   if (action !== 'set_step') return undefined;
   return getSteppedLoadLowestActiveStep(profile)?.id;
