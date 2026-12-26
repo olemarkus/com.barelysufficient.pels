@@ -4,9 +4,10 @@ import { MdFilledTextField, MdList, MdListItem, MdOutlinedButton, MdTextButton }
 
 /**
  * Where a Homey device stands with PELS: on Devices, the whole-home meter PELS
- * reads power from, or not on Devices at all because PELS does not support it.
+ * reads power from, one the owner can add through guided setup, or not on
+ * Devices at all because PELS does not support it.
  */
-export type DevicePickerStatus = 'listed' | 'power_source' | 'unsupported';
+export type DevicePickerStatus = 'listed' | 'power_source' | 'addable' | 'unsupported';
 
 export type DevicePickerRow = {
   id: string;
@@ -95,8 +96,8 @@ export const resolveDevicePickerList = (rows: readonly DevicePickerRow[], query:
 /** Under a row's name: its device type, and where PELS has it when PELS supports it. */
 const rowDetail = (row: DevicePickerRow): string | null => {
   if (row.status === 'power_source') return 'Whole-home meter';
-  if (row.status === 'listed') return row.deviceType ? `${row.deviceType} · On Devices` : 'On Devices';
-  return row.deviceType;
+  const place = { listed: 'On Devices', addable: 'Can be set up', unsupported: null }[row.status];
+  return [row.deviceType, place].filter(Boolean).join(' · ') || null;
 };
 
 const fieldValue = (event: Event): string => (event.currentTarget as HTMLElement & { value: string }).value;
@@ -166,7 +167,7 @@ const DeviceRows = ({ read, query, onSelect, onRetry, onClearSearch }: DeviceSup
 const DeviceSupportPicker = (props: DeviceSupportPickerProps) => (
   <>
     <AppBar back={{ target: 'devices', label: 'Back to Devices' }} title="Request support"
-      lede="Every device in Homey, by zone. Tap one PELS does not support to request support for it, or one marked On Devices to open it." />
+      lede="Every device in Homey, by zone. Tap one marked On Devices to open it, one marked Can be set up to set it up, or any other to request support for it." />
     <div class="device-picker">
       <MdFilledTextField type="search" label="Search devices" value={props.query}
         supporting-text="Name or zone" data-device-picker-field="search"

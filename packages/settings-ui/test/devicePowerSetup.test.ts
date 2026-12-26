@@ -82,7 +82,8 @@ const setup = () => {
   const manage = vi.fn<(id: string, enabled: boolean) => Promise<boolean>>().mockResolvedValue(true);
   const managedDisabledReason = vi.fn<() => string | null>().mockReturnValue(null);
   const offersHomeyEnergy = vi.fn().mockReturnValue(false);
-  const actions = { refresh, manage, managedDisabledReason, offersHomeyEnergy, simulation: () => true };
+  const powerGuidance = () => 'No power reading. Ways to limit it.';
+  const actions = { refresh, manage, managedDisabledReason, offersHomeyEnergy, powerGuidance, simulation: () => true };
   renderDevicePowerSetup(actions);
   openGuidedDeviceSetup('spa');
   const save = query<HTMLButtonElement>('save');
@@ -316,6 +317,32 @@ describe('Guided device setup', () => {
     select('source', 'socket');
     expect(homeyEnergy.hidden).toBe(true);
     expect(lastResort.hidden).toBe(true);
+  });
+
+  it('names only the ways that remain when there is no metering socket', () => {
+    acceptDevicePowerSetup({
+      temperatureSensorsByHome: {}, meteringSockets: [],
+      devices: [device({ binarySwitches: [], defaultBinarySwitchAvailable: true, lastResortAvailable: true })],
+    });
+    setup();
+    expect(query('source-field').hidden).toBe(true);
+    expect(query('power-choices').textContent).toBe('No power reading. Ways to limit it.');
+    expect(query('power-choices').hidden).toBe(false);
+  });
+
+  it('adds a device whose draw is set in Homey Energy', () => {
+    acceptDevicePowerSetup({
+      temperatureSensorsByHome: {}, meteringSockets: [],
+      devices: [device({
+        binarySwitches: [], defaultBinarySwitchAvailable: true, lastResortAvailable: false, homeyEnergyW: 2000,
+      })],
+    });
+    const { dialog, save } = setup();
+    expect(query('help').textContent).toBe('From Homey Energy: 2,000 W when on.');
+    expect(save.disabled).toBe(false);
+    save.click();
+    expect(dialog.querySelector('[data-setup-review]')?.textContent)
+      .toBe('From Homey Energy: 2,000 W when on. PELS can turn off the default on/off switch.');
   });
 
   it('shows zero watts from a device with its own meter when reviewing setup', () => {

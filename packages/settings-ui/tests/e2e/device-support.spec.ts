@@ -102,6 +102,32 @@ test('a device already on Devices opens it instead of a support request', async 
   expect((await readDeviceSupportStub(page)).requests).toHaveLength(0);
 });
 
+test('a device that can be set up opens its setup instead of a support request', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 1100 });
+  await installDeviceSupportReportStub(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { __PELS_HOMEY_STUB__: { apiHandlers: Record<string, () => unknown> } };
+    w.__PELS_HOMEY_STUB__.apiHandlers['GET /ui_devices'] = () => ({
+      devices: [],
+      devicePowerSetup: { temperatureSensorsByHome: {}, meteringSockets: [], devices: [{
+        id: 'dev_knx_relay', name: 'Water heater relay', homeId: 'main', configured: false, sourceId: null,
+        sourceReady: true, defaultBinarySwitchAvailable: true, usedBy: null, acceptsMeteringSocket: true,
+        lastResortAvailable: true,
+      }] },
+      chargerPhasePresets: { state: 'resolved', presets: {} },
+    });
+  });
+  await page.goto('/?page=settings/device-support');
+  const relay = page.locator('#device-support-panel [data-device-picker-id="dev_knx_relay"]');
+  await expect(relay).toContainText('Light · Can be set up');
+  await relay.click();
+  const dialog = page.locator('#device-power-setup');
+  await expect(dialog.getByRole('heading', { name: 'Set up Water heater relay' })).toBeVisible();
+  await expect(dialog.getByRole('switch', { name: 'Power-limit control' })).toBeVisible();
+  await expect(page.locator('#report-problem-panel')).toBeHidden();
+  expect((await readDeviceSupportStub(page)).requests).toHaveLength(0);
+});
+
 test('setup shows Missing a device? under its device list, and Back returns to setup', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 1100 });
   await page.goto('/?page=settings/devices&setup=devices');

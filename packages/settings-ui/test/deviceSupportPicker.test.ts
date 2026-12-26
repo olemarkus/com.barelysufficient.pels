@@ -22,6 +22,7 @@ const pelsDevices = [
   { id: 'heater', managed: true },
   { id: 'socket', managed: false },
 ] as SettingsUiDeviceListItem[];
+const addable = new Set(['relay']);
 const meter = homeyDevice('meter', 'HAN reader', 'sensor', 'Hall');
 
 const sectionIds = (list: DevicePickerList): [string, string[]][] => (
@@ -31,19 +32,19 @@ const sectionIds = (list: DevicePickerList): [string, string[]][] => (
 afterEach(() => { render(null, document.body); document.body.innerHTML = ''; });
 
 describe('device support picker rows', () => {
-  it('calls every device on Devices listed, managed or not, and every other device unsupported', () => {
-    expect(toDevicePickerRows(homeyDevices, pelsDevices, null).map((row) => [row.id, row.status, row.deviceType])).toEqual([
+  it('tells devices on Devices, managed or not, from those that can be set up and those PELS does not support', () => {
+    expect(toDevicePickerRows(homeyDevices, pelsDevices, addable, null).map((row) => [row.id, row.status, row.deviceType])).toEqual([
       ['heater', 'listed', 'Heater'],
       ['socket', 'listed', 'Socket'],
-      ['relay', 'unsupported', 'Light'],
+      ['relay', 'addable', 'Light'],
       ['fan', 'unsupported', 'Fan'],
     ]);
-    const [classless] = toDevicePickerRows([{ ...meter, class: undefined }], [], null);
+    const [classless] = toDevicePickerRows([{ ...meter, class: undefined }], [], addable, null);
     expect(classless?.deviceType).toBeNull();
   });
 
   it('lists every device the search matches, supported or not, grouped by zone with devices without a zone last', () => {
-    const rows = toDevicePickerRows([...homeyDevices, meter], pelsDevices, 'meter');
+    const rows = toDevicePickerRows([...homeyDevices, meter], pelsDevices, addable, 'meter');
     expect(rows.find((row) => row.id === 'meter')?.status).toBe('power_source');
     const list = resolveDevicePickerList(rows, '');
     expect(list).toMatchObject({ kind: 'devices', allSupported: false });
@@ -68,7 +69,7 @@ describe('device support picker rows', () => {
 });
 
 describe('device support picker view', () => {
-  const rows = toDevicePickerRows([...homeyDevices, meter], pelsDevices, 'meter');
+  const rows = toDevicePickerRows([...homeyDevices, meter], pelsDevices, addable, 'meter');
   const mount = (read: DeviceSupportPickerProps['read'], query = '') => {
     const surface = document.createElement('div');
     document.body.append(surface);
@@ -84,14 +85,15 @@ describe('device support picker view', () => {
     expect(surface.querySelector('.pels-appbar__title')?.textContent).toBe('Request support');
     expect(surface.querySelector('.segmented')).toBeNull();
     const detail = (id: string) => surface.querySelector(`[data-device-picker-id="${id}"] [slot="supporting-text"]`)?.textContent;
-    expect(detail('relay')).toBe('Light');
+    expect(detail('relay')).toBe('Light · Can be set up');
+    expect(detail('fan')).toBe('Fan');
     expect(detail('socket')).toBe('Socket · On Devices');
     expect(detail('meter')).toBe('Whole-home meter');
     const relay = surface.querySelector<HTMLElement>('[aria-label="Basement"] [data-device-picker-id="relay"]');
     expect(relay?.querySelector('[slot="headline"]')?.textContent).toBe('Water heater relay');
     expect(relay?.querySelector('[slot="end"]')).not.toBeNull();
     relay?.click();
-    expect(props.onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'relay', status: 'unsupported' }));
+    expect(props.onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'relay', status: 'addable' }));
     surface.querySelector<HTMLElement>('[data-device-picker-id="socket"]')?.click();
     expect(props.onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'socket', status: 'listed' }));
     // The meter opens Power source through the app-wide settings link.

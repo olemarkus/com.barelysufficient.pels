@@ -152,6 +152,8 @@ export type GuidedDeviceSetupActions = {
   manage: (id: string, enabled: boolean) => Promise<boolean>;
   managedDisabledReason: (id: string) => string | null;
   offersHomeyEnergy: (id: string) => boolean;
+  /** The ways to limit a device without a power reading, naming only those it has. */
+  powerGuidance: (id: string) => string;
   simulation: () => boolean;
 };
 
@@ -333,22 +335,31 @@ class DevicePowerSetupForm {
     const { field, select, help, sourceChange } = part;
     updateOptions(select, sourceOptions(entry, draft.source), draft.source);
     select.disabled = disabled;
-    help.textContent = sourceHelp(entry, draft.source);
+    help.textContent = sourceHelp(entry, draft.source, Boolean(this.guided));
     renderSourceChangeNotice(sourceChange, sourceChangeWarning(entry, draft.source, Boolean(this.guided)));
     this.historyImport?.show(entry, draft.source, disabled || this.awaitingReadback);
     if (!this.guided) return;
-    field.hidden = entry?.ownPowerW !== undefined && !draft.source;
+    // Without a socket to choose, the ways that remain say it all.
+    field.hidden = !draft.source && (entry?.ownPowerW !== undefined
+      || (entry?.sources.length === 0 && this.offersPowerChoices(entry, draft)));
     select.hidden = !draft.source && entry?.sources.length === 0;
     renderManagedSockets(part.managedSockets, entry, this.saving, (id) => { void this.releaseSocket(id); });
+  }
+
+  private offersHomeyEnergy(draft: SetupDraft): boolean {
+    return !draft.source && !draft.lastResort && guidedActions?.offersHomeyEnergy(this.selectedId) === true;
+  }
+
+  private offersPowerChoices(entry: DevicePowerSetupEntry | undefined, draft: SetupDraft): boolean {
+    return this.offersHomeyEnergy(draft) || offersLastResort(entry, draft);
   }
 
   private renderPowerChoices(entry: DevicePowerSetupEntry | undefined, draft: SetupDraft): void {
     const choices = this.fields.powerChoices;
     if (!choices) return;
-    const showHomeyEnergy = !draft.source && !draft.lastResort
-      && guidedActions?.offersHomeyEnergy(this.selectedId) === true;
-    choices.homeyEnergy.hidden = !showHomeyEnergy;
-    choices.heading.hidden = !showHomeyEnergy && !offersLastResort(entry, draft);
+    choices.homeyEnergy.hidden = !this.offersHomeyEnergy(draft);
+    choices.heading.hidden = !this.offersPowerChoices(entry, draft);
+    choices.heading.textContent = guidedActions?.powerGuidance(this.selectedId) ?? '';
   }
 
   private primaryActionLabel(): string {

@@ -1158,7 +1158,8 @@ way, and so has one with Power-limit control on that awaits its Maximum power
 the Power card, the Managed hint (prefixed `No power reading.`), guided setup
 and Needs setup: `Choose a metering socket, set “Energy used when on” in Homey,
 or limit it as a last resort with a Maximum power.` A socket appears only when
-one is free, last resort only for an on/off switch.
+one is free (in guided setup also when PELS manages it, since setup can free it),
+last resort only for an on/off switch.
 
 **No warning while Power-limit control is off.** A device without a reading
 whose Power-limit control is off gets no amber card, no Devices-list triangle,
@@ -1237,8 +1238,12 @@ For an on/off device without power information, the Managed hint gives the ways
 forward above.
 
 In **Devices** and during first-run setup, **Needs setup** suggests devices
-with setup choices. Use **Find another device** to search by name, then select
-**Set up**. For unmetered relays, the row reads `No power reading. Choose how
+with setup choices. The **Missing a device?** card holds the rest: **Find another
+device** (`Devices in Homey that you can set up`) searches by name, then select
+**Set up**; `No other device matches that name.` leads to **Request support**.
+On the **Request support** page, a row says `On Devices`, `Can be set up`, or only
+its device type when PELS does not support it, and tapping a `Can be set up` row
+opens its setup, never a request. For unmetered relays, the row reads `No power reading. Choose how
 PELS can limit it.` and the dialog opens with the ways forward (`No power
 reading. Choose a metering socket, set “Energy used when on” in Homey, or limit
 it as a last resort with a Maximum power.`), then offers each: the socket, `Set
@@ -1248,6 +1253,8 @@ choosing the power source and on/off control, select
 **Review setup**, then **Add to PELS**. If the socket is already managed,
 **Use only as a meter** turns off its management so it can measure the device.
 If the meter has yet to report, select **Check meter** after its first reading.
+A device whose draw is set in Homey reads `From Homey Energy: 2,000 W when on.`
+and can be reviewed as it is.
 These dialog actions apply to the selected device and its meter.
 
 ### "Check the power for <Device>" — the power-figure recommendation

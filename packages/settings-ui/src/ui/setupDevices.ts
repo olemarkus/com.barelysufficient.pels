@@ -9,6 +9,8 @@ import {
   type GuidedDeviceSetupActions,
 } from './devicePowerSetup.ts';
 import { hasMeteringSocketChoice } from './devicePowerSetupSockets.ts';
+import { powerReadingWays } from './devicePowerNeed.ts';
+import type { DevicePowerSetupEntry } from '../../../contracts/src/settingsUi/devices.ts';
 import { getManagedDisabledReason } from './deviceControlAvailability.ts';
 import { MAIN_HOME_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { resolveDeviceClassLabel } from './deviceClassLabels.ts';
@@ -18,7 +20,7 @@ import { setupSavePending, type SetupJourneyStep } from './setupJourneyState.ts'
 import { resolveDeviceManageability } from './deviceListPresentation.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
 import type { SetupDeviceChoices } from './views/SetupJourney.tsx';
-import { DeviceSetupCandidates } from './views/DeviceSetupCandidates.tsx';
+import { DeviceSetupCandidates, DeviceSetupSearch } from './views/DeviceSetupCandidates.tsx';
 import {
   supportsTemperatureDevice, supportsPowerDevice, type SettingsUiDeviceListItem,
 } from './deviceUtils.ts';
@@ -176,11 +178,21 @@ export const retrySetupDeviceReads = (): void => {
   if (readHomeMembership().state === 'unavailable') void refreshHomeScopeAndNotify();
 };
 
+/** Whether guided setup can add a device that is not on Devices yet. */
+const isOpenForSetup = (entry: DevicePowerSetupEntry): boolean => typeof entry.homeId === 'string' && !entry.usedBy;
+
+/** The Homey devices that are not on Devices, but that the owner can add through guided setup. */
+export const readAddableDeviceIds = (devices: readonly SettingsUiDeviceListItem[]): ReadonlySet<string> => {
+  const roster = new Set(devices.map(({ id }) => id));
+  return new Set(readDeviceSetupEntries()
+    .filter((entry) => isOpenForSetup(entry) && !roster.has(entry.id)).map(({ id }) => id));
+};
+
 export const readGuidedDeviceChoices = (devices: SettingsUiDeviceListItem[], firstRun: boolean) => {
   if (!state.initialLoadComplete || state.devicesReadState === 'unavailable') return [];
   const roster = new Map(devices.map((device) => [device.id, device]));
   return readDeviceSetupEntries().filter((entry) => {
-    if (typeof entry.homeId !== 'string' || (firstRun && entry.homeId !== MAIN_HOME_ID) || entry.usedBy) return false;
+    if (!isOpenForSetup(entry) || (firstRun && entry.homeId !== MAIN_HOME_ID)) return false;
     const device = roster.get(entry.id);
     if (!device) return true;
     const manageability = resolveDeviceManageability(device);
@@ -198,11 +210,16 @@ export const readGuidedDeviceChoices = (devices: SettingsUiDeviceListItem[], fir
 
 export const renderGuidedDeviceChoices = (devices: SettingsUiDeviceListItem[], journey: SetupJourneyStep | null) => {
   const candidates = journey === 'goals' ? [] : readGuidedDeviceChoices(devices, journey === 'devices');
-  const mount = document.getElementById('device-setup-candidates');
-  if (mount) {
-    mount.hidden = candidates.length === 0;
-    render(candidates.length
-      ? h(DeviceSetupCandidates, { devices: candidates, onOpen: openGuidedDeviceSetup }) : null, mount);
+  const props = { devices: candidates, onOpen: openGuidedDeviceSetup };
+  const suggested = document.getElementById('device-setup-candidates');
+  if (suggested) {
+    suggested.hidden = !candidates.some((candidate) => candidate.suggested);
+    render(suggested.hidden ? null : h(DeviceSetupCandidates, props), suggested);
+  }
+  const search = document.getElementById('device-setup-search');
+  if (search) {
+    search.hidden = candidates.every((candidate) => candidate.suggested);
+    render(search.hidden ? null : h(DeviceSetupSearch, props), search);
   }
   return new Set(candidates.map(({ id }) => id));
 };
@@ -268,6 +285,15 @@ const guidedManagedDisabledReason = (id: string): string | null => {
   return getManagedDisabledReason(state.initialLoadComplete, resolveDeviceManageability(device).supportsManage);
 };
 
+/** A device on Devices says itself whether it lacks a figure; one not added yet is known by its setup entry. */
+const offersHomeyEnergySetup = (id: string): boolean => {
+  const device = state.latestDevices.find((entry) => entry.id === id);
+  if (device) return needsHomeyEnergySetup(device);
+  const entry = readDeviceSetupEntries().find((candidate) => candidate.id === id);
+  return entry?.defaultBinarySwitchAvailable === true
+    && entry.ownPowerW === undefined && entry.homeyEnergyW === undefined;
+};
+
 export const createGuidedSetupActions = (
   setManaged: (deviceId: string, enabled: boolean) => Promise<void>, refresh: () => Promise<boolean>,
   readManagedConfirmation: ReadManagedConfirmation,
@@ -275,7 +301,8 @@ export const createGuidedSetupActions = (
   refresh,
   manage: createGuidedManageAction(setManaged, refresh, readManagedConfirmation),
   managedDisabledReason: guidedManagedDisabledReason,
-  offersHomeyEnergy: (id) => needsHomeyEnergySetup(state.latestDevices.find((device) => device.id === id)),
+  offersHomeyEnergy: offersHomeyEnergySetup,
+  powerGuidance: (id) => `No power reading. ${powerReadingWays(id, true)}`,
   simulation: () => state.dryRun,
 });
 

@@ -13,10 +13,10 @@ import { resolveManagedState, state } from './state.ts';
 
 const findSetupEntry = (deviceId: string) => readDeviceSetupEntries().find(({ id }) => id === deviceId);
 
-const readingWays = (deviceId: string): string[] => {
+const readingWays = (deviceId: string, includeManaged = false): string[] => {
   const entry = findSetupEntry(deviceId);
   return [
-    ...(entry && hasMeteringSocketChoice(entry) ? ['choose a metering socket'] : []),
+    ...(entry && hasMeteringSocketChoice(entry, includeManaged) ? ['choose a metering socket'] : []),
     'set “Energy used when on” in Homey',
   ];
 };
@@ -31,9 +31,10 @@ const joinWays = (ways: string[]): string => {
  * The ways to give a device without a power reading one, in the words guided
  * setup, Needs setup and the device page share: a metering socket (when one is
  * free), “Energy used when on” in Homey, or last resort (for an on/off switch).
+ * Guided setup can also free a socket PELS manages, so it counts those.
  */
-export const powerReadingWays = (deviceId: string): string => joinWays([
-  ...readingWays(deviceId),
+export const powerReadingWays = (deviceId: string, includeManaged = false): string => joinWays([
+  ...readingWays(deviceId, includeManaged),
   ...(offersLastResortWithoutMeter(deviceId) ? ['limit it as a last resort with a Maximum power'] : []),
 ]);
 
