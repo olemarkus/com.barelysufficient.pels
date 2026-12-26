@@ -214,6 +214,7 @@ When available power returns:
 3. **Hysteresis buffer**: Require extra available power beyond the device's power draw to prevent immediate limiting. The buffer scales with the device: 10% of its draw plus 0.1 kW, bounded to 0.2–0.6 kW.
 4. **Delayed restart after failed activation**: Devices that are resumed and then quickly need to be limited again require increasingly more available power before the next resume attempt
 5. **Respect swap targets**: If a lower-priority device was limited for a higher-priority device, the high-priority one must resume first
+6. **Wait for the previous resume to be confirmed**: While another device has not yet confirmed that it turned on or stepped up, no device is turned on, stepped up or given its temperature back
 
 For EV chargers, resume is only attempted while the charger can actually be driven. A charger that is unplugged, discharging, reported unavailable by Homey, or still inside PELS's retry wait after a command that never landed is marked `inactive` instead of limited. This keeps capacity suppression distinct from device unavailability. (A charger that does not report a usable EV charging state at all is not marked `inactive` — it is dropped from the device list entirely, because the state is a capability contract.)
 

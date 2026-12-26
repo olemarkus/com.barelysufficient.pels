@@ -1,21 +1,11 @@
 import type { DevicePlanDevice } from '../planTypes';
 import { getInactiveReason, isRestoreLiveEligibleDevice } from './devices';
 import { isSteppedLoadDevice } from '../planSteppedLoad';
-import { isTemperaturePlanDevice } from '../planTemperatureDevice';
 import { getSteppedLoadStep } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import { PLAN_REASON_CODES } from '../../../packages/shared-domain/src/planReasonSemantics';
 import type { ShedDecisions } from '../shedDecisions';
 import { isSteppedFairnessPowerHoldReason, yieldsToLimitedDevice } from '../steppedFairness';
 import { isSteppedLoadCommandInFlight } from '../../ports/steppedCommand';
-
-function isTargetRestorePending(device: DevicePlanDevice): boolean {
-  if (!isTemperaturePlanDevice(device)) return false;
-  const { currentTarget, plannedTarget } = device;
-  return device.shedAction === 'set_temperature'
-    && currentTarget !== plannedTarget
-    && device.pendingTargetCommand?.status === 'waiting_confirmation'
-    && device.pendingTargetCommand?.desired === plannedTarget;
-}
 
 function isSteppedRestorePending(device: DevicePlanDevice): boolean {
   if (!isSteppedLoadDevice(device)) return false;
@@ -43,11 +33,7 @@ function isDeviceBlockingSteppedRestore(
   shedDecisions: ShedDecisions,
 ): boolean {
   if (device.plannedState !== 'keep') return false;
-  if (
-    isTargetRestorePending(device)
-    || isSteppedRestorePending(device)
-    || device.binaryCommandPending === true
-  ) return true;
+  if (isSteppedRestorePending(device) || device.binaryCommandPending === true) return true;
   // A provisional keep is not yet a recovery: current-cycle candidates still
   // have to pass admission. Only a keep the previous plan made with command
   // authority can be waiting for its observation to confirm recovery here —
@@ -58,13 +44,18 @@ function isDeviceBlockingSteppedRestore(
 
 function isDeviceUnconfirmedRecoveryInFlight(device: DevicePlanDevice): boolean {
   if (device.plannedState !== 'keep') return false;
-  return device.binaryCommandPending === true
-    || isTargetRestorePending(device)
-    || isSteppedRestorePending(device);
+  return device.binaryCommandPending === true || isSteppedRestorePending(device);
 }
 
+/**
+ * Whether another device's restore is commanded and not yet confirmed: the wait
+ * every start and every setpoint raise takes. A running stepped device asks the
+ * wider `hasOtherDevicesBlockingSteppedRestore`. An unconfirmed setpoint raise
+ * is not asked about: the restore cooldown a raise starts never ends early
+ * (`recentRestoresHavePowerEvidence`) and outlasts the confirmation window.
+ */
 export function shouldWaitForOtherRecovery(
-  deviceMap: Map<string, DevicePlanDevice>,
+  deviceMap: ReadonlyMap<string, DevicePlanDevice>,
   deviceId: string,
   batchContinuation: boolean,
 ): boolean {

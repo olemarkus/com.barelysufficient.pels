@@ -103,6 +103,15 @@ strictly newer than the last restore. The meter wait has no timeout escape: an u
 missing sample cannot admit another cycle's restore, even after the cooldown ends. This is
 separate from same-cycle batching, which accounts for each admission against one shared ledger.
 
+## Waiting for an unconfirmed restore
+
+Every lane holds a restore while another device's restore command is unconfirmed: on/off starts,
+stepped starts and setpoint raises through `shouldWaitForOtherRecovery`, and increases on a
+running stepped device through the wider `hasOtherDevicesBlockingSteppedRestore`, which also waits
+for a device kept on that still reads off. A thermostat not yet at its limit keeps its shed reason
+meanwhile, because the wait itself sends no command. An unconfirmed setpoint raise is not part of
+this wait: it always holds the full restore cooldown, which outlasts the confirmation window.
+
 ## Questions still worth answering
 
 1. Is the remaining overshoot pattern primarily stale whole-home power, device-level ramp delay,

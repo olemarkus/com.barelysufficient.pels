@@ -6,7 +6,7 @@ import {
   resolveMeterSettlingReason,
 } from './timing';
 import { emitRestoreDebugEventOnChange } from '../planDebugDedupe';
-import { hasOtherDevicesBlockingSteppedRestore } from './coordination';
+import { hasOtherDevicesBlockingSteppedRestore, shouldWaitForOtherRecovery } from './coordination';
 import { isActiveSteppedRestoreCandidate } from './devices';
 import {
   buildOffSteppedRestoreHoldUpdate,
@@ -61,9 +61,11 @@ export function applySteppedDeviceGates(
   if (meterSettlingReason !== null) return reject(meterSettlingReason, 'meter_settling');
   const gateReason = resolveCapacityRestoreBlockReason(timing, inCycleRestoreWait(gateRestoredOneThisCycle), true);
   if (gateReason) return reject(gateReason, 'restore_gate');
-  const waitingForOtherRecovery = !batchContinuation
-    && deviceIsActive
-    && hasOtherDevicesBlockingSteppedRestore(deviceMap, dev.id, state.shedDecisions);
+  // A start waits as an on/off start does (`gating.ts`). An increase on a running
+  // device waits also for a device PELS kept on that still reads off.
+  const waitingForOtherRecovery = deviceIsActive
+    ? !batchContinuation && hasOtherDevicesBlockingSteppedRestore(deviceMap, dev.id, state.shedDecisions)
+    : shouldWaitForOtherRecovery(deviceMap, dev.id, batchContinuation);
   const waitingReason = resolveCapacityRestoreBlockReason(timing, otherRecoveryWait(waitingForOtherRecovery), true);
   if (waitingReason) return reject(waitingReason, 'waiting_for_other_recovery');
   return false;

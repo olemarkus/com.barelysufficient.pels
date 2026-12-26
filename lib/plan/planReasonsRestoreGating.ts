@@ -14,6 +14,7 @@ import {
   type ReserveInsufficient,
 } from './admission';
 import { resolveRestorePowerSource } from './restore/accounting';
+import { shouldWaitForOtherRecovery } from './restore/coordination';
 import { getRestoreNeed } from './restore/support';
 import { buildRestoreHeadroomReason, type PlanReasonDecision } from './planReasonStrings';
 import {
@@ -152,6 +153,27 @@ export function resolveRestoreGateHold(
   return { type: 'hold', reason };
 }
 
+/**
+ * Another device's restore is still unconfirmed, so this raise waits, as every
+ * other start does. Off its limit the device keeps the actuating shed reason:
+ * the wait builds no command, and the limit must still be sent.
+ */
+function resolveOtherRecoveryHold(
+  pass: HoldPass,
+  dev: DevicePlanDevice,
+  availableHeadroom: number | null,
+  observedAtShedFloor: boolean,
+  baseShedReason: PlanReasonDecision | undefined,
+): HoldDecision | null {
+  if (!shouldWaitForOtherRecovery(pass.planDeviceMap, dev.id, false)) return null;
+  if (!observedAtShedFloor && baseShedReason !== undefined) return { type: 'hold', reason: baseShedReason };
+  const reason: DeviceReason = { code: PLAN_REASON_CODES.waitingForOtherDevices };
+  emitRestoreRejectedDebug(pass, dev, `target:${dev.id}`, reason.code, {
+    availableKw: availableHeadroom, decision: 'rejected',
+  });
+  return { type: 'hold', reason: { code: 'existing', reason } };
+}
+
 export function resolveRestoreDecision(
   pass: HoldPass,
   dev: MeteredDevicePlanDevice,
@@ -171,6 +193,8 @@ export function resolveRestoreDecision(
   const { availableHeadroom } = loop;
   const phase = resolveRestoreDecisionPhase(state.currentRebuildTrigger);
   const restoreDebugKey = `target:${dev.id}`;
+  const recoveryHold = resolveOtherRecoveryHold(pass, dev, availableHeadroom, observedAtShedFloor, baseShedReason);
+  if (recoveryHold) return recoveryHold;
   const setbackHold = resolveActivationBackoffHold(pass, dev, availableHeadroom);
   if (setbackHold) return setbackHold;
 
