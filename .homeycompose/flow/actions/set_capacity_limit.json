@@ -1,12 +1,12 @@
 {
   "title": {
-    "en": "Set peak demand target"
+    "en": "Set capacity limit"
   },
   "titleFormatted": {
-    "en": "Set peak demand target to [[limit_kw]] kW"
+    "en": "Set capacity limit to [[limit_kw]] kW"
   },
 "hint": {
-    "en": "Changes the peak demand target, for example by time of day. It does not turn on Peak demand target."
+    "en": "Changes the hard cap, for example by time of day. It does not turn on Capacity limit."
   },
   "args": [
     {

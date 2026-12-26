@@ -233,10 +233,10 @@ usage, and the stepped-device reports. Cards about **modes, prices and the daily
 budget** are settings for the whole app, so they behave exactly as they always
 did. The cards that read or write a **capacity number** work from the Main home:
 **Is there enough available power?**, **Is there available power for device?**
-and **Set peak demand target**, even if the device you pick lives in a meter area.
+and **Set capacity limit**, even if the device you pick lives in a meter area.
 
-Two triggers are area-aware. **Peak demand target breach imminent: manual action needed**
-and **Peak demand target breach imminent for at least...** each carry a `Home` tag naming the
+Two triggers are area-aware. **Hard cap breach imminent: manual action needed**
+and **Hard cap breach imminent for at least...** each carry a `Home` tag naming the
 part of the home with no managed devices left to limit, so a single Flow can tell
 you *where* to go and switch something off.
 
