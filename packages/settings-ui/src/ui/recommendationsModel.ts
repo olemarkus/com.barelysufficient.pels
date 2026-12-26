@@ -533,7 +533,7 @@ export const resolveLevelReportRecommendations = (
       + 'Check that the device is online and accepts level changes.'
     : 'PELS could not confirm the level change through your Flow. '
       + 'Check the Flow that sets the level. '
-      + 'Add the Report stepped load by step or by power card to a Flow that runs when the device changes. '
+      + 'Add the Report stepped load card to a Flow that runs when the device changes. '
       + 'If the device has no levels of its own, choose another way to control it on its device page.';
   return [{
     ...recommendation,
