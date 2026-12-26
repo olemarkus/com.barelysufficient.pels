@@ -62,9 +62,9 @@ Two consequences follow, and both are deliberate:
   Hyundai, Kia and Škoda provide a limit through their adapters. Hyundai and Kia supply
   their AC limit. Full reads need a source timestamp, and invalid or older reads leave
   the accepted limit in place. The limit inferred from repeated self-stops only explains
-  a stop (`device_limit`). It never caps a task: a task met at its limit holds the
-  charger off until the deadline, so an inferred limit could never be disproved once
-  the owner raised it in the car.
+  a stop (`device_limit`). It never caps a task: a car stopped there reads **Device
+  idle** and the task keeps trying, so the charger stays offered and the car charging
+  past the limit once the owner raises it in the car disproves it.
 - **Battery adoption requires both capabilities.** A car with readable standard plug
   state can contribute correlation evidence and affinity history without a battery
   reading, but it is not offered in the battery picker unless it declares both
