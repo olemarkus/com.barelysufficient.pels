@@ -417,7 +417,7 @@ export type DeferredObjectiveActivePlanV1 = {
   // Present only while the charge limit the car's own Homey app reports sits
   // below an EV task's target: the car's limit, and whether the car has reached
   // it. The requested target stays the task's target; the task plans to the
-  // limit and is met there, and the surfaces count progress to it. Refreshed
+  // limit, reads device idle there, and the surfaces count progress to it. Refreshed
   // every cycle the device reports a level, held while it reports none (a
   // charger that ended the session at the limit reads unplugged), so a task
   // whose car stopped at its limit is not mistaken for an unplugged one.
