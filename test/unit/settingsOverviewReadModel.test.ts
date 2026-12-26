@@ -87,6 +87,18 @@ describe('settingsOverviewReadModel', () => {
     expect(status?.targetDetail).toBeUndefined();
   });
 
+  it('says a device only PELS may start waits for a smart task in a price-only home', () => {
+    const device = buildPlanDevice({ controllable: false, commandAuthority: true, currentState: 'off',
+      currentDrawKw: 0, plannedState: 'shed', shedAction: 'turn_off', startPolicyHoldActive: true,
+      priceOnlyControl: 'start_policy', reason: { code: PLAN_REASON_CODES.awaitingPelsStart } });
+    const plan = buildSettingsOverviewReadModel({
+      meta: { operatingMode: 'price_only', generation: 2, powerIsMeasured: false },
+      devices: [device], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [],
+    }, absentTemperature);
+    expect(plan?.devices?.[0]).toMatchObject({ status: { reason: { text: 'Waiting for a smart task' } } });
+    expect(plan?.devices?.[0]?.priceOnlyJob).toBeUndefined();
+  });
+
   it('explains the recorded EV power check for both charger card variants', () => {
     const observed = { ...noPlanServiceObservedReads,
       getObservedEvChargingState: () => ({ kind: 'observed' as const, value: 'plugged_in_paused' as const }),

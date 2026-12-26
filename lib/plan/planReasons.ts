@@ -25,6 +25,7 @@ import {
   resolvePhaseHoldPhase,
 } from './planReasonShortfall';
 import { retainsShedWhileWaiting } from './shedDecisions';
+import { standingReasonOutranksTask } from './shedding/standingHolds';
 import { isSwapTargetPendingReason } from '../planContract/planDecisionSemantics';
 
 // Public entry point. The shed-temperature hold decision table and the plan
@@ -572,7 +573,7 @@ function resolvePostureHoldReasonAdoption(
   // because a deferring task does not lift the hold. Planned decisions and
   // queued replans on an already-running device can lift that hold.
   // A task cannot lift an incompatible car range, even while it is driving.
-  if (reason.code === PLAN_REASON_CODES.carCurrentRangeUnavailable) return reason;
+  if (standingReasonOutranksTask(reason)) return reason;
   if (ctx.decisionsByDeviceId.get(dev.id)?.holdCause) return null;
   return reason;
 }

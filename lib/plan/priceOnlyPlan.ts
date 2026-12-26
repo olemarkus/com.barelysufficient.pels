@@ -17,8 +17,8 @@ import { getSteppedLoadLowestActiveStep } from '../../packages/shared-domain/src
 import { isMeteredPlanDevice } from './planMeteredDevice';
 import { isTemperaturePlanDevice } from './planTemperatureDevice';
 import type { DevicePlan, DevicePlanDevice, SteppedPlanDevice } from './planTypes';
-import { resolveChargeTargetHold } from './shedding/chargeTargetHold';
-import { resolveCarCurrentRangeHold } from './shedding/carCurrentRangeHold';
+import { resolveStandingHolds, standingReasonOutranksTask } from './shedding/standingHolds';
+import { isStartPolicyHeldDevice } from './shedding/startPolicyHold';
 import type { SheddingPlan } from './shedding/types';
 import { buildPriceOnlyStoragePlan } from './battery/priceOnlyStorage';
 import { resolveMeterlessSurplus, type MeterlessSurplus } from './meterlessSurplus';
@@ -27,23 +27,26 @@ type PriceOnlyPlanDeps = PlanDevicesDeps & Pick<
   PlanBuilderDeps, 'prepareTemperatureSetpoints' | 'inverterCurtailment' | 'getNetBeforeDevicesKw'
 >;
 
+/**
+ * The devices a price plan holds off: the standing postures every build asks
+ * (`resolveStandingHolds`) and the task's own holds. A posture reads only the
+ * devices the owner handed to PELS here, so a device with no job stays as it is.
+ */
 function priceOnlyHolds(decoration: DeferredDecorationBundle, surplus: MeterlessSurplus): SheddingPlan {
   const { decisionsByDeviceId } = decoration;
-  const shedReasons = new Map<string, DeviceReason>(surplus.hold.reasonById);
-  const shedSet = new Set<string>(surplus.hold.holdIds);
+  const controlled = decoration.admittedDevices.filter(device => (
+    decisionsByDeviceId.get(device.id)?.control || followsSolar(device) || isStartPolicyHeldDevice(device)
+  ));
+  const standing = resolveStandingHolds(controlled, surplus.hold);
+  const shedReasons = new Map<string, DeviceReason>(standing.reasonById);
+  const shedSet = new Set<string>(standing.holdIds);
   for (const [id, decision] of decisionsByDeviceId) {
-    if (decision.holdCause) shedReasons.set(id, deferredHoldReason(decision.holdCause));
+    const posture = shedReasons.get(id);
+    if (decision.holdCause && !(posture && standingReasonOutranksTask(posture))) {
+      shedReasons.set(id, deferredHoldReason(decision.holdCause));
+    }
     if (decision.forceShed) shedSet.add(id);
   }
-  const controlled = decoration.admittedDevices.filter(device => (
-    decisionsByDeviceId.get(device.id)?.control || followsSolar(device)
-  ));
-  const chargeTarget = resolveChargeTargetHold(controlled);
-  const carRange = resolveCarCurrentRangeHold(controlled);
-  for (const [id, reason] of chargeTarget.reasonById) shedReasons.set(id, reason);
-  for (const [id, reason] of carRange.reasonById) shedReasons.set(id, reason);
-  for (const id of chargeTarget.holdIds) shedSet.add(id);
-  for (const id of carRange.holdIds) shedSet.add(id);
   return {
     shedSet, shedReasons,
     shedStepTargets: new Map(), storageSetpoints: new Map(),
@@ -58,8 +61,8 @@ const followsSolar = (device: PlanInputDevice): boolean => (
 );
 
 /**
- * Price plans own a thermostat target, the current task's device, or a device on solar surplus.
- * They spend no household headroom.
+ * Price plans own a thermostat target, the current task's device, a device on solar surplus,
+ * or a device only PELS may start. They spend no household headroom.
  */
 export function buildPriceOnlyPlan(
   devices: PlanInputDevice[], deps: PriceOnlyPlanDeps, state: PlanEngineState,
@@ -146,6 +149,8 @@ function decidePricePlan(
       return { ...row, priceOnlyControl: 'shared_current', targetCommand: undefined };
     }
     if (solarIds.has(row.id)) return { ...row, priceOnlyControl: 'solar' };
+    // Before the temperature job, which carries no on/off command.
+    if (row.startPolicyHoldActive) return { ...row, priceOnlyControl: 'start_policy' };
     if (isTemperaturePlanDevice(row) && row.control.managed && followsTemperature(row.id)) {
       return { ...row, priceOnlyControl: 'temperature' };
     }

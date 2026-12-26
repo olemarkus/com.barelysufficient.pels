@@ -36,9 +36,9 @@ import type { DeferredDecorationBundle } from '../../packages/planner-types/src/
 import { withdrawSurplusEligibility, type PriceOptDeviceConfig, type StorageSurplus } from './planSurplusAbsorb';
 import type { MeasuredPower } from './planContext';
 import { resolveSurplusHold } from './shedding/surplusHold';
-import { resolveStartPolicyHold } from './shedding/startPolicyHold';
-import { isChargeTargetHeldDevice, resolveChargeTargetHold } from './shedding/chargeTargetHold';
-import { isCarCurrentRangeHeldDevice, resolveCarCurrentRangeHold } from './shedding/carCurrentRangeHold';
+import { resolveStandingHolds } from './shedding/standingHolds';
+import { isChargeTargetHeldDevice } from './shedding/chargeTargetHold';
+import { isCarCurrentRangeHeldDevice } from './shedding/carCurrentRangeHold';
 import { isSteppedLoadCommandInFlight } from '../ports/steppedCommand';
 
 /**
@@ -96,54 +96,25 @@ export function runStandingPostureHolds(
   pendingBinaryCommands: PendingBinaryCommandStore,
 ): StandingPostureHolds {
   const { admittedDevices } = decoration;
-  const surplusHold = resolveSurplusHold(admittedDevices, state, excludeIds);
-  // The second standing posture. It reads each device's own `startPolicyHoldLifted`
-  // rather than `excludeIds`: a device its own task left idle this hour must stay
-  // held, which is the difference between "only PELS starts it" and "any governing
-  // task starts it". See `resolveStartPolicyHold`.
-  const startPolicyHold = resolveStartPolicyHold(admittedDevices);
-  // The third, the charger's target battery level. Lifted the same way, by the
-  // device's own `chargeTargetHoldLifted`. It is not a baseline-off posture for
-  // the release below: a charger below its target is an ordinary managed device,
-  // so it earns no posture stamp (`ShedDecisions.recordPlannedShed`).
-  const chargeTargetHold = resolveChargeTargetHold(admittedDevices);
-  const carCurrentRangeHold = resolveCarCurrentRangeHold(admittedDevices);
+  // The start policy and the charge target read each device's own lift rather
+  // than `excludeIds`: a device its own task left idle this hour must stay held,
+  // which is the difference between "only PELS starts it" and "any governing
+  // task starts it". The charge target is not a baseline-off posture for the
+  // release below: a charger below its target is an ordinary managed device, so
+  // it earns no posture stamp (`ShedDecisions.recordPlannedShed`).
+  const holds = resolveStandingHolds(admittedDevices, resolveSurplusHold(admittedDevices, state, excludeIds));
   const heldOffOnReleaseIds = applyPostSheddingHolds(
     sheddingPlan,
     decoration,
-    new Set([
-      ...surplusHold.holdIds, ...startPolicyHold.holdIds, ...chargeTargetHold.holdIds, ...carCurrentRangeHold.holdIds,
-    ]),
+    holds.holdIds,
     state.shedDecisions,
     getConfig,
     leaveOffOnRelease,
     pendingBinaryCommands,
   );
-  // Merged into one map because reason normalization asks one question of it:
-  // "did a standing posture hold this device this cycle?".
-  //
-  // The two DO overlap: `isSurplusHeldDevice` covers `surplusTracking` steppers
-  // as well as `surplusOnly` dump loads, and either can also carry the start
-  // policy. When both hold the same device the start policy wins — the device
-  // stays shed even once surplus arrives — and that is the owner's ruling
-  // (2026-09-10): "Only PELS starts this device" means a smart task and nothing
-  // else, so solar surplus is not a PELS start. The start-policy reason is
-  // therefore written SECOND, so the CARD names the posture that is actually
-  // holding the device. Writing the surplus reason last read "Waiting for solar
-  // surplus" on a device that would never start when surplus arrived, sending the
-  // owner to tune an export threshold that could not release it. Locking the two
-  // toggles against each other in the settings UI is the open follow-up.
-  //
-  // The charge target is written LAST, for the same reason: where it holds a
-  // charger it is what keeps it off whatever surplus or the start policy do, and
-  // its reason says what the device needs (`getInactiveReason` agrees).
-  return {
-    reasonById: new Map([
-      ...surplusHold.reasonById, ...startPolicyHold.reasonById, ...chargeTargetHold.reasonById,
-      ...carCurrentRangeHold.reasonById,
-    ]),
-    heldOffOnReleaseIds,
-  };
+  // One map because reason normalization asks one question of it: "did a
+  // standing posture hold this device this cycle?".
+  return { reasonById: holds.reasonById, heldOffOnReleaseIds };
 }
 
 /** What the standing-posture pass decided for one build. */
@@ -213,42 +184,20 @@ export function runSilentMeterSurplusHold(
   deps: Pick<PlanBuilderDeps, 'getPriceOptimizationSettings' | 'leaveOffOnRelease' | 'pendingBinaryCommandStore'>,
 ): Map<string, DeviceReason> {
   const priceSettings = deps.getPriceOptimizationSettings();
-  const { admittedDevices } = decoration;
   const excludeIds = resolvePostureExcludeIds(decoration);
   withdrawSurplusEligibility(
     context.devices, state,
     (deviceId) => resolvePriceOptimizationConfig(priceSettings, deviceId), excludeIds, nowTs,
   );
-  const surplusHold = resolveSurplusHold(admittedDevices, state, excludeIds);
-  // BOTH standing postures, here as on the measured path. A standing posture is
-  // not capacity pressure, so a missing meter does not change what it decides —
-  // and the start policy's floor is OFF, not the owner's power-limiting floor.
-  // Without it the fail-closed directive shed a `pels_only` charger to its
-  // configured rung, and the composed gate then blocks every rebuild until a
-  // sample returns, so it kept drawing there for the whole outage.
-  const startPolicyHold = resolveStartPolicyHold(admittedDevices);
-  // And the charge target, off rather than at the owner's floor, as measured.
-  const chargeTargetHold = resolveChargeTargetHold(admittedDevices);
-  const carCurrentRangeHold = resolveCarCurrentRangeHold(admittedDevices);
-  applyPostSheddingHolds(
-    sheddingPlan,
-    decoration,
-    new Set([
-      ...surplusHold.holdIds, ...startPolicyHold.holdIds, ...chargeTargetHold.holdIds, ...carCurrentRangeHold.holdIds,
-    ]),
-    state.shedDecisions,
-    (deviceId) => priceSettings[deviceId],
-    deps.leaveOffOnRelease,
-    deps.pendingBinaryCommandStore,
-  );
-  // Written in rising precedence, the same as the measured pass: the start
-  // policy over surplus, and the charge target last, so it wins the card. A
-  // hold recorded on release needs no marking here:
-  // this pass restores nothing, and the next build reads the stored hold.
-  return new Map([
-    ...surplusHold.reasonById, ...startPolicyHold.reasonById, ...chargeTargetHold.reasonById,
-    ...carCurrentRangeHold.reasonById,
-  ]);
+  // The measured pass's own posture step. A standing posture is not capacity
+  // pressure, so a missing meter does not change what it decides, and its floor
+  // is OFF rather than the owner's power-limiting floor. A hold recorded on
+  // release needs no marking here: this pass restores nothing, and the next
+  // build reads the stored hold.
+  return runStandingPostureHolds(
+    state, sheddingPlan, decoration, excludeIds,
+    (deviceId) => priceSettings[deviceId], deps.leaveOffOnRelease, deps.pendingBinaryCommandStore,
+  ).reasonById;
 }
 
 function clearShedStepTargets(

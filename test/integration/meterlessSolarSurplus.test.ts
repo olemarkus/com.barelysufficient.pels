@@ -1,6 +1,7 @@
 import { ChargingInstallationPlan } from '../../lib/plan/chargingInstallationPlan';
 import { withHomeOperatingMode } from '../../lib/plan/operatingModeDecisionScope';
 import { buildIdentityDecorationBundle } from '../../lib/plan/planBuilderDecoration';
+import { buildExecutableDeviceIntent } from '../../lib/plan/planExecutionProjection';
 import { buildPriceOnlyPlan } from '../../lib/plan/priceOnlyPlan';
 import { isSteppedLoadDevice } from '../../lib/plan/planSteppedLoad';
 import type { PlanInputDevice } from '../../lib/plan/planTypes';
@@ -132,5 +133,58 @@ describe('solar surplus without a whole-home meter', () => {
     const without = planAt([heater], null, new Map(), wiring).get('heater');
     expect(without?.priceOnlyControl).toBeUndefined();
     expect(without?.control.commandAuthority).toBe(false);
+  });
+});
+
+describe('"Only PELS starts this device" without a whole-home meter', () => {
+  // Power-limit control off and the start policy on: the policy is its own grant.
+  const held = (overrides = {}) => buildPlanInputDevice({
+    id: 'heater', controllable: false, commandAuthority: true, startPolicy: 'pels_only',
+    binaryControl: { on: true }, measuredPowerKw: 1, currentDrawKw: 1, ...overrides,
+  });
+
+  it('turns off a device started outside a smart task', () => {
+    const device = planAt([held()], null).get('heater');
+    expect(device).toMatchObject({
+      plannedState: 'shed', shedAction: 'turn_off', priceOnlyControl: 'start_policy',
+      reason: { code: 'awaiting_pels_start' },
+    });
+    expect(device?.control.commandAuthority).toBe(true);
+    // The executor's command: off, by PELS's own authority.
+    expect(buildExecutableDeviceIntent(device!, { operatingMode: 'price_only', generation: 1, powerIsMeasured: false }, false))
+      .toMatchObject({ commandAuthority: true, binary: { desiredOn: false } });
+  });
+
+  it('leaves the device to its task in an hour the task books', () => {
+    const decisions: DeferredDecorationBundle['decisionsByDeviceId'] = new Map([['heater', { control: 'planned' }]]);
+    expect(planAt([held({ startPolicyHoldLifted: true })], null, decisions).get('heater')).toMatchObject({
+      plannedState: 'keep', priceOnlyControl: 'task',
+    });
+  });
+
+  it('names the task as the reason while the task waits for a cheaper hour', () => {
+    const decisions: DeferredDecorationBundle['decisionsByDeviceId'] = new Map([
+      ['heater', { control: 'idle', holdCause: 'cheaper_hours', forceShed: true }],
+    ]);
+    expect(planAt([held({ deferredHold: 'off' })], null, decisions).get('heater')).toMatchObject({
+      plannedState: 'shed', priceOnlyControl: 'task', reason: { code: 'deferred_objective_avoid' },
+    });
+  });
+
+  it('turns off a running solar device even with surplus, and leaves an off one off', () => {
+    const policy = { controllable: false, commandAuthority: true, startPolicy: 'pels_only' as const };
+    const running = pump({ ...policy, binaryControl: { on: true }, measuredPowerKw: 1, currentDrawKw: 1 });
+    expect(planAt([running], -3).get('pump')).toMatchObject({
+      plannedState: 'shed', priceOnlyControl: 'solar', reason: { code: 'awaiting_pels_start' },
+    });
+    expect(planAt([pump(policy)], -3).get('pump')).toMatchObject({
+      plannedState: 'inactive', priceOnlyControl: 'solar', reason: { code: 'awaiting_pels_start' },
+    });
+  });
+
+  it('gives a device without the start policy no job', () => {
+    const device = planAt([held({ startPolicy: 'unrestricted', commandAuthority: false })], null).get('heater');
+    expect(device?.priceOnlyControl).toBeUndefined();
+    expect(device?.control.commandAuthority).toBe(false);
   });
 });
