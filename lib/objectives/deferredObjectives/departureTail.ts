@@ -14,6 +14,7 @@ import type {
   DeferredObjectiveStep,
 } from './types';
 import type { DepartureTailInput, TailNeed } from './departureTailInput';
+import { resolveGoalDepartureMode } from './goalDepartureMode';
 
 type KnownEnergy = Extract<DeferredObjectiveEnergyResolution, { reasonCode: null }>;
 type KnownProgress = Extract<DeferredObjectiveProgressResolution, { reasonCode: null }>;
@@ -31,7 +32,7 @@ export function resolveDepartureTailInput(
   steps: DeferredObjectiveStep[],
   prior: DeferredObjectiveDepartureTail | undefined,
 ): DepartureTailInput | undefined {
-  if (objective.kind !== 'ev_soc' || objective.departureMode !== 'preheat') return undefined;
+  if (resolveGoalDepartureMode(objective) !== 'preheat') return undefined;
   const step = resolveLiveTailStep(device, steps);
   const incompatible = isProvenTailIncompatible(device);
   const progressFields = { remainingUnits: progress.remainingUnits, currentValue: progress.currentValue };

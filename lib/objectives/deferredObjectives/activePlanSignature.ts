@@ -6,6 +6,7 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import type { ObjectiveProgressDirectionRead } from '../types';
+import { resolveGoalDepartureMode } from './goalDepartureMode';
 
 type ObjectiveSignatureParams = {
   objectiveKind: DeferredObjectiveSettingsKind;
@@ -91,7 +92,7 @@ export const buildObjectiveSignatureForEntry = (
     progressDirection,
     rescue: objective.rescue,
     preparation: objective.preparation,
-    departureMode: objective.kind === 'ev_soc' ? objective.departureMode : undefined,
+    departureMode: resolveGoalDepartureMode(objective),
   })
 );
 

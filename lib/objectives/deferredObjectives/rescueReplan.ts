@@ -16,6 +16,7 @@ import type { TaskAllocationPreference } from './resolveCommittedHours';
 import type { DeferredObjectiveHorizonPlan, DeferredObjectiveStep } from './types';
 import { smoothEvChargingPlan } from './evChargingSessionSmoothing';
 import { withPartialPriceSchedule } from './partialPriceSchedule';
+import { resolveGoalDepartureMode } from './goalDepartureMode';
 import { getActiveObjectiveSteps, normalizeObjectiveSteps } from './stepSelection';
 
 // Reserve a flat 1-hour safety buffer before the deadline. The horizon planner
@@ -80,7 +81,7 @@ export const resolveHorizonPlanWithRescue = (
   const planForBuckets = (
     buckets: ResolvedHorizonBuckets,
   ): DeferredObjectiveHorizonPlan => {
-    const latest = objective.kind === 'ev_soc' && objective.departureMode === 'latest';
+    const latest = resolveGoalDepartureMode(objective) === 'latest';
     const allocationInput: DeferredObjectiveHorizonInput = {
       nowMs: horizonInputs.nowMs,
       objective: {
