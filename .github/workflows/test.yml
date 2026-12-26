@@ -116,12 +116,19 @@ jobs:
       - name: Run timezone regression lane
         run: npm run test:unit:tz
 
-  coverage:
-    name: coverage
+  # The runtime tiers run as three shards on separate runners. Each shard
+  # records its results and line coverage; `coverage` below merges them and
+  # holds the 80% gate, which no single shard can meet alone.
+  coverage-shard:
+    name: coverage-shard (${{ matrix.shard }}/3)
     needs: classify
     if: github.event_name == 'push' || needs.classify.outputs.runtime == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
 
     steps:
       - name: Checkout repository
@@ -130,11 +137,67 @@ jobs:
       - name: Setup toolchain and dependencies
         uses: ./.github/actions/setup
 
-      - name: Run all runtime tiers with coverage
-        run: npm run test:coverage
+      - name: Run one shard of the runtime tiers with coverage
+        run: >
+          npm run test:coverage --
+          --shard=${{ matrix.shard }}/3
+          --reporter=default --reporter=blob
+          --coverage.reporter=text-summary
+          --coverage.thresholds.lines=0 --coverage.thresholds.branches=0
+          --coverage.thresholds.functions=0 --coverage.thresholds.statements=0
+
+      - name: Upload shard results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: .vitest/blob
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  # Required check. It runs whatever the shards did, so a failed or cancelled
+  # shard fails it instead of leaving it skipped, which the mirror jobs below
+  # would accept.
+  coverage:
+    name: coverage
+    needs: [classify, coverage-shard]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Require the shards to have passed or been skipped
+        env:
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          SHARD_RESULT: ${{ needs.coverage-shard.result }}
+        run: |
+          test "$CLASSIFY_RESULT" = "success"
+          test "$SHARD_RESULT" = "success" || test "$SHARD_RESULT" = "skipped"
+
+      - name: Checkout repository
+        if: needs.coverage-shard.result == 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup toolchain and dependencies
+        if: needs.coverage-shard.result == 'success'
+        uses: ./.github/actions/setup
+
+      - name: Download shard results
+        if: needs.coverage-shard.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-shard-*
+          path: .vitest/blob
+          merge-multiple: true
+
+      - name: Merge the shards and enforce the coverage threshold
+        if: needs.coverage-shard.result == 'success'
+        run: |
+          test "$(find .vitest/blob -type f | wc -l)" = "3"
+          npm run test:coverage -- --merge-reports=.vitest/blob
 
   # Keep legacy required-check contexts alive until branch protection is
-  # migrated. Coverage already executes all three runtime tiers in one pass.
+  # migrated. The coverage shards execute all three runtime tiers.
   unit-tests:
     name: unit-tests
     needs: [classify, coverage]
