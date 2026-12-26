@@ -20,10 +20,32 @@ export type TaskCompletion =
 export type LiveTaskCompletion = TaskCompletion | { kind: 'inactive' };
 
 /**
- * The work a task still has, answered once from its resolved completion:
+ * Whether the task counts as met: its reading reached the target, the car
+ * stopped at its own charge limit, or the observer accepted the heater parked
+ * in its band around the target. Status, history, Flow, the hold cause and the
+ * task's live rescue grants follow this answer. It is answered independently
+ * of `resolveTaskRemainingWork`.
+ */
+export const isTaskMet = (completion: LiveTaskCompletion): boolean => {
+  switch (completion.kind) {
+    case 'target_reached':
+    case 'car_limit_reached':
+    case 'accepted_near_target':
+      return true;
+    case 'unmet':
+    case 'device_idle':
+    case 'inactive':
+      return false;
+    default: return completion satisfies never;
+  }
+};
+
+/**
+ * The work left to plan, book and serve, answered from the resolved completion
+ * independently of `isTaskMet`:
  * - `none`: the target, or the car's own charge limit, is reached. Nothing is planned or booked.
  * - `top_up`: accepted near its target with units still to go. It is planned that
- *   remaining energy without rescue permissions, and its bookings are top-ups.
+ *   remaining energy, and its bookings are top-ups.
  * - `ordinary`: unmet, idle, or progress not known; its work stands as planned.
  */
 export type TaskRemainingWork = 'none' | 'top_up' | 'ordinary';
@@ -35,15 +57,13 @@ export const resolveTaskRemainingWork = (completion: LiveTaskCompletion): TaskRe
       return 'none';
     case 'accepted_near_target':
       return 'top_up';
-    default:
+    case 'unmet':
+    case 'device_idle':
+    case 'inactive':
       return 'ordinary';
+    default: return completion satisfies never;
   }
 };
-
-/** The task has met its obligation: by reading, or by the observer's accepted near-target hold. */
-export const isTaskSatisfied = (completion: LiveTaskCompletion): boolean => (
-  resolveTaskRemainingWork(completion) !== 'ordinary'
-);
 
 /** Known progress and eligible observer evidence, resolved by the input owner. */
 export type TaskCompletionInput = {

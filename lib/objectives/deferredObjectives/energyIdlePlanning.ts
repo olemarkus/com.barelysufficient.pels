@@ -11,7 +11,7 @@ import {
   reserveCommittedTask, type CoordinatedDeferredObjective,
   type ContextualDeferredObjective,
 } from './priorityAllocation';
-import { isTaskSatisfied } from './taskCompletion';
+import { isTaskMet } from './taskCompletion';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
 import type { EnergyTaskIdleReader, TaskEvaluationSnapshot } from './taskEvaluationInputs';
@@ -57,7 +57,7 @@ const withoutIdleBookings = (
   diagnostic: DeferredObjectiveDiagnostic, write: boolean,
 ): DeferredObjectiveDiagnostic => {
   const evaluation = diagnostic.evaluation;
-  if (isTaskSatisfied(evaluation.completion) || evaluation.planning.kind === 'inactive') return diagnostic;
+  if (isTaskMet(evaluation.completion) || evaluation.planning.kind === 'inactive') return diagnostic;
   if (evaluation.planning.kind !== 'allocated') {
     return { ...diagnostic, evaluation: { ...evaluation, permissions: NO_TASK_PERMISSIONS, usesAvailablePower: true } };
   }

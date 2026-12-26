@@ -1,16 +1,14 @@
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
+import { isTaskMet } from './taskCompletion';
 
 /** Project the resolved completion into live reporting; never classify it again. */
 export const reportTaskCompletionDiagnostic = (
   diagnostic: DeferredObjectiveDiagnostic,
 ): DeferredObjectiveDiagnostic => {
   const { completion } = diagnostic.evaluation;
-  if (completion.kind === 'accepted_near_target') {
-    return { ...diagnostic, trajectory: { kind: 'resolved', status: 'satisfied' },
-      reasonCode: 'objective_stalled_near_target' };
-  }
-  if (completion.kind === 'target_reached' || completion.kind === 'car_limit_reached') {
-    return { ...diagnostic, trajectory: { kind: 'resolved', status: 'satisfied' } };
-  }
-  return diagnostic;
+  if (!isTaskMet(completion)) return diagnostic;
+  const trajectory = { kind: 'resolved', status: 'satisfied' } as const;
+  return completion.kind === 'accepted_near_target'
+    ? { ...diagnostic, trajectory, reasonCode: 'objective_stalled_near_target' }
+    : { ...diagnostic, trajectory };
 };

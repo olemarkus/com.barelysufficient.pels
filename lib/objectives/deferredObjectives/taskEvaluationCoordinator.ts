@@ -3,7 +3,7 @@ import type { TaskAllocationRoster } from './taskAllocationRoster';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
 import {
-  captureTaskProgress, taskPermissionsForObjective, withDeadlineRecovery,
+  captureTaskProgress, liveTaskPermissions, taskPermissionsForObjective, withDeadlineRecovery,
 } from './taskEvaluationProducer';
 import { allocatedTaskPlan, NO_TASK_PERMISSIONS } from './taskEvaluation';
 import { resolveTaskRemainingWork, type AssessedTaskProgress } from './taskCompletion';
@@ -411,9 +411,10 @@ const buildDeferredObjectiveDiagnostic = (
 
   const continuity = isEvDevice(task.device) && readers.prefersContinuousCharging(deviceId);
   const scheduledTask = withChargingContinuity(task, continuity, readers.getPlanPriceCostDisplay);
-  // A top-up is planned its remaining energy, without rescue permissions.
-  const planningTask = work === 'top_up'
-    ? { ...scheduledTask, rescuePermissions: NO_TASK_PERMISSIONS } : scheduledTask;
+  // A top-up is planned its remaining energy with the grants the task holds live.
+  const planningTask = {
+    ...scheduledTask, rescuePermissions: liveTaskPermissions(scheduledTask.objective, progress.completion),
+  };
   // Serve frozen unless we are re-planning; `replan` already required the horizon
   // to be available, so the fresh path can build a usable policy horizon.
   // `frozenFallback` also covers a live step-ladder gap: when the fresh path cannot

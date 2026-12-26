@@ -67,7 +67,7 @@ Energy checkpoints carry goal identity and the last credited boundary. A target 
 
 ## Completion
 
-`taskCompletion.ts` owns the checks for satisfaction, regression and terminal outcomes. Whether the reachable target is reached is the progress resolver's answer (`remainingUnits`); for an EV percentage task that is the charge-target rule with the plug-session high (`resolveEvRemainingPercent`), so do not compare a level with the target elsewhere. Resolve live completion once before allocation. Thermal evidence can only satisfy a temperature goal. History records the resolved result, preserves trusted regressions across delayed persistence recovery and applies end-of-run tolerance only when deciding the terminal outcome.
+`taskCompletion.ts` owns the checks for satisfaction, regression and terminal outcomes. It answers two questions from the resolved completion, each by its own rule: whether the task counts as met (`isTaskMet`: status, history, Flow, the hold cause and the live rescue grants of `liveTaskPermissions`), and what work is left to plan, book and serve (`resolveTaskRemainingWork`). Ask the one the call site needs; do not derive one from the other. Whether the reachable target is reached is the progress resolver's answer (`remainingUnits`); for an EV percentage task that is the charge-target rule with the plug-session high (`resolveEvRemainingPercent`), so do not compare a level with the target elsewhere. Resolve live completion once before allocation. Thermal evidence can only satisfy a temperature goal. History records the resolved result, preserves trusted regressions across delayed persistence recovery and applies end-of-run tolerance only when deciding the terminal outcome.
 
 ## Planning inputs
 

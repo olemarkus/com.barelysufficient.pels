@@ -6,7 +6,7 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { ActivePlanObservation } from './diagnosticTypes';
 import { isCarLimitBinding } from './diagnosticTypes';
-import { isTaskSatisfied } from './taskCompletion';
+import { isTaskMet } from './taskCompletion';
 import { isSmartTaskPricePaused } from '../../../packages/shared-domain/src/smartTaskCopy/pendingReasons';
 import { effectivePlanStatusOf } from './effectivePlanStatusEvents';
 
@@ -82,7 +82,7 @@ export const withDiagnosticReasonCode = (
 
 export const resolveLiveCompletion = (diagnostic: ActivePlanObservation): DeferredObjectiveLiveCompletion => {
   const { completion, planning } = diagnostic.evaluation;
-  if (isTaskSatisfied(completion)) {
+  if (isTaskMet(completion)) {
     return { kind: 'satisfied' };
   }
   if (completion.kind === 'device_idle') return { kind: 'device_idle' };

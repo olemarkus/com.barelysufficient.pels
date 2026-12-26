@@ -24,8 +24,10 @@ import { buildPolicyHorizonInputs } from './taskPricePlanning';
 import { resolvePriceHorizonAvailableUpToMs } from './policyHorizon';
 import type { DeferredObjectivePriorityReservation } from './types';
 import { NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
-import { isTaskSatisfied, resolveTaskRemainingWork, type AssessedTaskProgress } from './taskCompletion';
-import { captureTaskProgress, taskPermissionsForObjective, type TaskProgressReaders } from './taskEvaluationProducer';
+import { isTaskMet, resolveTaskRemainingWork, type AssessedTaskProgress } from './taskCompletion';
+import {
+  captureTaskProgress, liveTaskPermissions, taskPermissionsForObjective, type TaskProgressReaders,
+} from './taskEvaluationProducer';
 import {
   buildDiagnosticBase, buildKnownEnergyFields, buildWaitingForPlanDiagnostic, resolveProgressEnergy,
   withUnavailableTrajectory, ZERO_ENERGY_RESOLUTION,
@@ -116,7 +118,7 @@ function resolveReadyGoal(
 ): ReadyGoalEvidence | undefined {
   const { goalIdentity } = objective;
   if (!goalIdentity || !device || !progress || progress.reasonCode) return undefined;
-  // A goal accepted near its target is planned its remaining energy as a top-up, without rescue permissions.
+  // A goal accepted near its target is planned its remaining energy as a top-up; as met, it holds no rescue grants.
   const work = resolveTaskRemainingWork(progress.completion);
   const profileEnergy = work === 'none' ? ZERO_ENERGY_RESOLUTION
     : resolveProgressEnergy(profiles, device, objective, progress.remainingUnits, progress);
@@ -124,7 +126,7 @@ function resolveReadyGoal(
   return {
     task: {
       objective: { ...objective, goalIdentity },
-      rescuePermissions: work === 'ordinary' ? taskPermissionsForObjective(objective) : NO_TASK_PERMISSIONS,
+      rescuePermissions: liveTaskPermissions(objective, progress.completion),
     },
     progress, profileEnergy,
   };
@@ -213,7 +215,7 @@ function servedGroupActions(
   const actions = remaining.flatMap((action): DeviceAction[] => {
     if (canServe(action, goals)) return [action];
     // The room is at the target this energy was for: keep it warm until the replan.
-    const met = goals.some((goal) => isTaskSatisfied(goal.progress.completion)
+    const met = goals.some((goal) => isTaskMet(goal.progress.completion)
       && isRoomHeatingGoal(device, goal.task.objective) && coversAction(goal, action));
     if (!met) return [];
     const { stepId: _step, sponsor: _sponsor, ...span } = action;

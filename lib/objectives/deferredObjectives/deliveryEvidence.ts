@@ -9,7 +9,7 @@ import {
   observeTaskNonDelivery, restoreTaskNonDelivery,
 } from './taskDeliveryState';
 import { needsEveryHour } from './currentHourClaim';
-import { isTaskSatisfied } from './taskCompletion';
+import { isTaskMet } from './taskCompletion';
 import type { GoalIdentity } from './goalIdentity';
 
 export type TaskDeliveryReader = (
@@ -43,7 +43,7 @@ export type TaskDeliveryFacts = {
 const resolveObligation = (diagnostic: DeferredObjectiveDiagnostic, nowMs: number): TaskDeliveryFacts['obligation'] => {
   const evaluation = diagnostic.evaluation;
   if (nowMs >= evaluation.deadlineAtMs) return 'expired';
-  if (isTaskSatisfied(evaluation.completion)) return 'satisfied';
+  if (isTaskMet(evaluation.completion)) return 'satisfied';
   if (evaluation.planning.kind !== 'allocated') return 'unavailable';
   const { plan } = evaluation.planning;
   // A room kept warm owes no energy: an idle thermostat is not a stopped device.
