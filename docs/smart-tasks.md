@@ -241,12 +241,12 @@ The Smart tasks view shows current tasks and past tasks. Flow cards can also rea
 | **Paused — not managed** | **Managed by PELS** is off for the device, so PELS is not planning anything for it. The task is kept, not deleted: turn **Managed by PELS** back on and the plan resumes on the next cycle. |
 | **Paused — prices off** | **Respond to prices** is off, so PELS plans no Smart task. The task is kept: turn the switch on under **Settings → Price-aware devices** and it is planned again. |
 | **On track** | PELS currently expects the task to reach the target — including when the plan is ready but the first scheduled period is still in the future. |
-| **At risk** | PELS has a plan, but there is limited time or room left, or the device itself is holding delivery back: it stopped taking power while PELS let it run, or (EV) the car stopped below the target at a limit PELS does not know, or the car is delaying charging on its own schedule. PELS limiting the device for a house power limit, the daily budget or a higher-priority device does not change the status on its own: the plan already accounts for it. |
+| **At risk** | PELS has a plan, but there is limited time or room left, or the device itself is holding delivery back: it stopped taking power while PELS let it run, before PELS confirms the stop. PELS limiting the device for a house power limit, the daily budget or a higher-priority device does not change the status on its own: the plan already accounts for it. |
 | **Cannot finish** | PELS does not currently see enough usable time or energy delivery before the ready-by time. |
-| **Tentatively met** | A metered on/off device stopped taking power while PELS allowed it to run. The task keeps tracking the kWh delivered and can book time again if the device starts drawing. |
+| **Device idle** | The device stopped short of the target on its own while PELS allowed it to run: a metered on/off device stopped taking power, or a car stopped at its own charge limit or on its own schedule. The task keeps trying and continues when the device takes power again, for a car once you raise its charge limit. |
 | **Satisfied** | The observed target is already met. For a heating or charging task, if a later reading drops below the target before the ready-by time, PELS returns to tracking it; delivered energy only ever goes up. |
 
-When the car's own charge limit is below an EV task's target, PELS plans the task to the car's limit and counts it as met when the car stops there. For example, an 80% task on a car limited to 70% books energy for 70%, and the task shows "Car stops at 70%". The goal field says so while you set the target, and the task's progress counts to the car's limit. PELS uses only the limit the car's own Homey app reports; a limit it only guesses from where the car stopped before never changes the plan. Raise the limit in the car and the task plans to the higher level, up to your target. A car unplugged before it reaches its limit shows **Paused — unplugged**.
+When the car's own charge limit is below an EV task's target, PELS plans the task to the car's limit. For example, an 80% task on a car limited to 70% books energy for 70%, and the task shows "Car stops at 70%". When the car stops there the task shows **Device idle**, not met, and ends **device_idle** if the car is still at its limit at the deadline. The goal field says so while you set the target, and the task's progress counts to the car's limit. PELS uses only the limit the car's own Homey app reports; a limit it only guesses from where the car stopped before never changes the plan. Raise the limit in the car and the task plans to the higher level, up to your target. A car unplugged before it reaches its limit shows **Paused — unplugged**.
 
 If no active task is stored for a device, that device simply has no Smart task status.
 
@@ -259,11 +259,11 @@ The **Smart task ended** trigger fires once when a task run concludes, with an *
 | Outcome | What it means |
 | --- | --- |
 | **succeeded** | The task reached its target by the ready-by time. |
-| **device_idle** | The device stopped taking power while PELS allowed it to run and had not started again by the ready-by time, for example a water heater whose thermostat cut out because the tank was hot. History shows how many kWh it delivered. |
+| **device_idle** | The device stopped short of the target on its own while PELS allowed it to run and had not started again by the ready-by time, for example a water heater whose thermostat cut out because the tank was hot, or a car that stopped at its own charge limit. History shows how many kWh an energy task delivered, or where a car stopped. |
 | **missed** | The task ended below target. The history entry names what held it back, such as too little time or available power, the daily budget, or the car's own charge limit. |
 | **abandoned** | The task was finalized before it could complete — either because **Clear smart task** ran (manually or from another Flow), or because the device stopped reporting for about an hour while the deadline was still in the future. |
 
-Filter on the tag when only some outcomes should notify. Use `Outcome = missed` for misses and include `Outcome = device_idle` if you also want an alert when a device stops taking power below its energy target. An **abandoned** outcome is usually not a planning failure — it means the situation changed before the task could complete.
+Filter on the tag when only some outcomes should notify. Use `Outcome = missed` for misses and include `Outcome = device_idle` if you also want an alert when a device stops below its target on its own. An **abandoned** outcome is usually not a planning failure — it means the situation changed before the task could complete.
 
 Three things that look like an abandonment but aren't:
 

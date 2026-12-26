@@ -461,7 +461,10 @@ describe('applyDeferredObjectiveAdmission', () => {
     } as const;
     const assessment = assessTaskProgress(objective, {
       reasonCode: null, remainingUnits: 3, currentValue: 62, progressDirection: 'increasing',
-    }, { kind: 'accepted', evidence: acceptedThermalCompletion.evidence });
+    }, {
+      reachableTarget: 65, constraint: { kind: 'none' },
+      thermal: { kind: 'accepted', evidence: acceptedThermalCompletion.evidence },
+    });
     if (assessment.reasonCode !== null) throw new Error('Expected known temperature progress');
     const accepted = buildAllocatedTaskEvaluation('dev1', objective, assessment, buildHorizonPlan());
     expect(accepted.permissions).toEqual({ budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false });

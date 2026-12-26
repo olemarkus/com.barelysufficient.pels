@@ -514,8 +514,8 @@ one-tap recourse) needs a smart-task signal here. Ladder + copy live in
 3. live `At risk` (`{Device} — At risk · Ready by HH:MM`, warn);
 4. paused (compressed widget words `Unplugged` / `Not managed` /
    `Temperature hold`, warn);
-5. `{Device} — Tentatively met` (muted), a task whose device stopped taking
-   power while PELS allowed it to run;
+5. `{Device} — Device idle` (muted), a task whose device stopped short of
+   its target on its own while PELS allowed it to run;
 6. steady: `N smart tasks · on track` (muted), counting only genuinely
    on-track tasks (`on_track`/`queued`) — the row is a fixture, not an
    apparition: rendering only in crisis would make the owner meet an

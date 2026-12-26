@@ -130,8 +130,12 @@ export const migrateMeteredDeliveryState = (raw: unknown): unknown => {
   if (!raw || typeof raw !== 'object') return raw;
   const row = raw as Record<string, unknown>;
   // A corrupt completion must not discard otherwise usable metered delivery.
+  // One saved as met at the car's own charge limit is dropped too: a car
+  // stopped short of the target has not met the task, so the run resumes unmet.
   const { completion, ...rest } = row;
-  const normalized = completion === undefined || isCompletion(completion, row) ? row : rest;
+  const normalized = completion === undefined
+    || (isCompletion(completion, row) && (completion as Record<string, unknown>).metReason !== 'observed_limit')
+    ? row : rest;
   if ('version' in normalized) return normalized;
   return {
     ...normalized,

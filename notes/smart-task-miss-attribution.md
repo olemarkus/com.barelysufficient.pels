@@ -86,11 +86,13 @@ cannot see these. Everything else is recorded as evidence only:
   that hold, so it is never a risk to the task.
 
 For an eligible energy task, the live completion verdict presents confirmed
-device idle as **Tentatively met**. The surfaces read the active plan through
-`resolveEffectivePlanStatus` and explain them through `resolveSmartTaskLiveCause`
-(`notes/ui-terminology.md`, "Live causes on an at-risk or cannot-finish task").
-A known (configured) car charge limit below the target is not a cause: the task
-plans to it, and a car that stopped there reads satisfied. A car unplugged before
+device idle as **Device idle**, as it does for a car stopped at its reported
+limit or one the car link reports stopped on its own. The surfaces read the
+active plan through `resolveEffectivePlanStatus` and explain them through
+`resolveSmartTaskLiveCause` and `resolveSmartTaskDeviceIdleCause`
+(`notes/ui-terminology.md`, "Device idle tasks"). A known (configured) car charge
+limit below the target is not a cause: the task plans to it, and a car that
+stopped there reads Device idle, not met. A car unplugged before
 it reached that limit is just unplugged (`resolveReportedCarChargeLimit`). Durable exclusions (separate meter, not
 managed) and a pending plan outrank every overlay.
 
@@ -138,7 +140,8 @@ completion acceptance/reopening with the evidence and target consumed.
 ## Clocks and control
 
 Meter readings still trigger ordinary planning and actuation. The lifecycle
-clock records delivery, publishes live overlays and commits allocations. The requested target alone defines the work and completion obligation. Car-limit
+clock records delivery, publishes live overlays and commits allocations. The requested target defines the completion obligation; a reported car limit
+below it sizes the work, and a car stopped there has not met the task. Car-limit
 changes update reporting without invalidating the commitment; ordinary allocation
 changes retain the existing settle clock. There is no observation-triggered reconciliation or new write seam.
 

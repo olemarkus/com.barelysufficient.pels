@@ -41,8 +41,9 @@ export type DeferredObjectivePlanTerminalOutcome = Exclude<
 // either string on `met` outcomes; any other shape (an unknown string,
 // the field present on a non-met outcome) is treated as schema tamper and
 // dropped on read.
-// `observed_limit`: the run was met at the car's own charge limit, below the
-// owner's target — the car stops charging there, so no plan could go further.
+// `observed_limit`: an archived run recorded as met at the car's own charge
+// limit, below the owner's target. New runs no longer record it: a car stopped
+// short of the target ends `device_idle`.
 export type DeferredObjectivePlanMetReason = 'stalled' | 'stalled_device_capped' | 'observed_limit';
 
 export type DeferredObjectivePlanHistoryDiscoveredFrom = 'observation' | 'backfill';

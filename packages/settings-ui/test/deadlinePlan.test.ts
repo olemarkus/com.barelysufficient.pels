@@ -1650,14 +1650,14 @@ describe('deadline plan page payload', () => {
     expect(renderInput.pending.hero.chips.map((chip) => chip.text)).toEqual(['EV', 'Paused — unplugged']);
   });
 
-  it('reads done when a car stopped at its limit has no reading', () => {
+  it('reads device idle when a car stopped at its limit has no reading', () => {
     // The charger ends the session at the limit and takes the car's level with it.
     const renderInput = resolveRenderInput(carCapPlanInput({ limitValue: 70, reached: true }, null, {
       diagnosticReasonCode: 'objective_invalid_session',
     }));
 
     // The status does not depend on the reading: the card reports the same
-    // done the list and the widget do, and leaves out only the progress.
+    // stop the list and the widget do, and leaves out only the progress.
     // The headline names that cause too: "Waiting for the first state-of-charge
     // reading" would contradict a car that has reported, and stopped.
     expect(renderInput).toMatchObject({
@@ -1665,7 +1665,7 @@ describe('deadline plan page payload', () => {
       reason: 'no_current_reading',
       headline: 'Car stopped at its limit of 70%',
       body: "Your car stopped at its own charge limit of 70%, below this smart task’s 80% target."
-        + ' The task is done.',
+        + ' Raise the car’s charge limit to continue the task.',
     });
     expect(JSON.stringify(renderInput)).not.toContain('At risk');
   });
@@ -1695,7 +1695,7 @@ describe('deadline plan page payload', () => {
     expect(payload.hero.recourse).toBeNull();
   });
 
-  it('shows a tentatively met energy task with measured progress and no future forecast', () => {
+  it('shows a device idle energy task with measured progress and no future forecast', () => {
     const now = new Date(2026, 0, 1, 13);
     const deadline = atLocalHour(now, 4);
     const plan: DeferredObjectiveActivePlanV1 = {
@@ -1718,7 +1718,7 @@ describe('deadline plan page payload', () => {
       prices: pricesPayload(hourlyPrices(now, [100, 90, 90, 100])),
       nowMs: now.getTime(),
     }));
-    expect(payload.hero.chips).toContainEqual({ text: 'Tentatively met', tone: 'info' });
+    expect(payload.hero.chips).toContainEqual({ text: 'Device idle', tone: 'info' });
     expect(payload.hero.deliveredSoFarLine).toBe('Delivered 2.0 of 6.0 kWh');
     expect(payload.hero.metaLine).toContain('For example, a water heater stops heating when it reaches its set temperature.');
     expect(payload.timeline.hours.some((hour) => hour.planned)).toBe(false);
@@ -1740,11 +1740,12 @@ describe('deadline plan page payload', () => {
     expect(payload.hero.recourse).toBeNull();
   });
 
-  it('reports completion at a lower car limit while the reading is available', () => {
+  it('reports a car stopped at a lower limit as device idle while the reading is available', () => {
     const payload = expectReady(resolveRenderInput(carCapPlanInput({ limitValue: 70, reached: true }, 70)));
     expect(payload.hero.metaLine).toBe("Your car stopped at its own charge limit of 70%, below this smart task’s 80% target."
-      + ' The task is done.');
-    // Done at the limit: nothing left to count toward, so no "of 80% target" line.
+      + ' Raise the car’s charge limit to continue the task.');
+    expect(payload.hero.chips).toContainEqual({ text: 'Device idle', tone: 'info' });
+    // A battery level, not delivered energy: no delivered line.
     expect(payload.hero.deliveredSoFarLine).toBeNull();
     expect(payload.hero.chips.map((chip) => chip.text)).not.toContain('At risk');
     expect(payload.hero.recourse).toBeNull();

@@ -385,6 +385,23 @@ describe('DeadlinePlanHistoryDetail', () => {
       expect(hero?.textContent).not.toContain('Missed');
     });
 
+    it('shows a car stopped at its limit by its level, with the car-side action and no device button', async () => {
+      const root = await mount({
+        ...buildEntry({ outcome: 'device_idle', metAtMs: null }),
+        objectiveKind: 'ev_soc',
+        targetValue: 80,
+        startProgressValue: 40,
+        finalProgressValue: 70,
+        progressDirection: 'increasing',
+        deliveryExplanation: { kind: 'recorded', primary: { kind: 'clear' }, contributors: [], intervals: [] },
+      });
+      const hero = root.querySelector<HTMLElement>('.plan-history-detail__hero');
+      expect(hero?.textContent).toContain('Device idle');
+      expect(hero?.textContent).toMatch(/The car stopped charging at 70 ?%, below this smart task’s 80 ?% target\. Raise the car’s charge limit to reach the target\./);
+      expect(hero?.textContent).not.toContain('delivered');
+      expect(hero?.textContent).not.toContain('Review device');
+    });
+
     it('keeps recourse on the final device blocker despite a budget-shaped snapshot and earlier budget restriction', async () => {
       const revision = buildRevision({ planStatus: 'cannot_meet', floorShortfallCause: 'budget' as const });
       const root = await mount({

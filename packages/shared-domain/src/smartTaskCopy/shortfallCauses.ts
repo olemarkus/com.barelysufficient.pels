@@ -40,9 +40,9 @@ export const RECOURSE_BUDGET_PARTIAL = 'Edit the task and open Extra permissions
 /**
  * An EV smart task whose car's own charge limit sits below its target: the
  * car's limit, the owner's target above it, and whether the car has reached the
- * limit. The task plans to the limit and is met there, so this is information
- * about the plan, not a cause holding the task back. Only an EV task carries
- * one, so both values are percentages.
+ * limit. The task plans to the limit; a car stopped there has not met the
+ * task, which reads Device idle until the limit is raised. Only an EV task
+ * carries one, so both values are percentages.
  */
 export type SmartTaskCarChargeLimit = { limitValue: number; targetValue: number; reached: boolean };
 
@@ -67,7 +67,7 @@ export const formatSmartTaskCarLimitReason = (cap: SmartTaskCarChargeLimit): str
   const target = formatCarLimitPercent(cap.targetValue);
   return cap.reached
     ? `Your car stopped at its own charge limit of ${limit}, below this smart task’s ${target} target.`
-      + ' The task is done.'
+      + ' Raise the car’s charge limit to continue the task.'
     : `Your car stops at its own charge limit of ${limit}, below this smart task’s ${target} target.`
       + ` PELS charges it to ${limit}.`;
 };
@@ -81,7 +81,8 @@ export const formatSmartTaskCarLimitListLine = (cap: SmartTaskCarChargeLimit): s
 
 /**
  * The goal field's note while a battery-level goal sits above the limit the
- * car's own app reports: the task will be planned to that limit and done there.
+ * car's own app reports: the task is planned to that limit and continues once
+ * the limit is raised.
  * Null for any other goal, or when the car reports no limit.
  */
 export const formatSmartTaskCarLimitGoalNote = (
@@ -91,7 +92,8 @@ export const formatSmartTaskCarLimitGoalNote = (
   const limitValue = goal.carChargeLimitPercent;
   if (goal.kind !== 'ev_soc' || limitValue === undefined || value === null || value <= limitValue) return null;
   const limit = formatCarLimitPercent(limitValue);
-  return `Your car is set to stop at ${limit}. PELS charges it to ${limit} and counts the task as done there.`;
+  return `Your car is set to stop at ${limit}. PELS charges it to ${limit}. `
+    + 'Raise the car’s charge limit to reach this target.';
 };
 
 export const RECOURSE_RAISE_CAR_LIMIT = 'Raise the car’s charge limit to reach the target.';
@@ -155,7 +157,7 @@ const LIVE_CAUSE_CAR_SCHEDULE: SmartTaskLiveCause = {
  * differently. Its causes are exactly the confirmed device-side causes that
  * downgrade a healthy status in `resolveEffectivePlanStatus`, in precedence
  * order. A known car charge limit below the target is not one: the task plans
- * to that limit and is met there (`formatSmartTaskCarLimitReason`).
+ * to that limit and states it in `formatSmartTaskCarLimitReason`.
  *
  * Null when no live cause applies; the caller then explains the committed
  * verdict (budget, time) itself.
@@ -167,6 +169,37 @@ export const resolveSmartTaskLiveCause = (
   if (diagnosticReasonCode === 'objective_device_schedule') return LIVE_CAUSE_CAR_SCHEDULE;
   if (diagnosticReasonCode === 'objective_not_accepting_energy') return LIVE_CAUSE_NOT_ACCEPTING;
   return null;
+};
+
+const DEVICE_IDLE_CAUSE: SmartTaskLiveCause = {
+  why: DEVICE_IDLE_WIDGET_REASON,
+  recourseHint: null,
+  listLine: DEVICE_IDLE_LIST_LINE,
+  reason: DEVICE_IDLE_LIVE_REASON,
+};
+
+/**
+ * What a Device idle task's surfaces say about the device's own stop: the car
+ * at the limit it reports, the car link's own limit or schedule, else the
+ * device-neutral line. The detail hero, the list card and the widget read it
+ * here, so they name the same stop.
+ */
+export const resolveSmartTaskDeviceIdleCause = (
+  carChargeLimit: SmartTaskCarChargeLimit | null | undefined,
+  diagnosticReasonCode: DeferredObjectiveActivePlanDiagnosticReason | null | undefined,
+): SmartTaskLiveCause => {
+  if (carChargeLimit?.reached === true) {
+    const listLine = formatSmartTaskCarLimitListLine(carChargeLimit);
+    return {
+      why: `${listLine}.`,
+      recourseHint: RECOURSE_RAISE_CAR_LIMIT,
+      listLine,
+      reason: formatSmartTaskCarLimitReason(carChargeLimit),
+    };
+  }
+  if (diagnosticReasonCode === 'objective_device_limit') return LIVE_CAUSE_CAR_LIMIT_UNKNOWN;
+  if (diagnosticReasonCode === 'objective_device_schedule') return LIVE_CAUSE_CAR_SCHEDULE;
+  return DEVICE_IDLE_CAUSE;
 };
 
 /**

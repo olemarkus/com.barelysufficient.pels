@@ -367,8 +367,8 @@ describe('native-quarter Smart tasks through the SDK inputs', () => {
     { limit: undefined, percent: 42, completion: 'target_reached' },
     { limit: 80, percent: 42, completion: 'target_reached' },
     { limit: 42, percent: 42, completion: 'target_reached' },
-    { limit: 41, percent: 41, completion: 'car_limit_reached' },
-  ])('keeps the completed EV task held through its final hour with car limit $limit', ({ limit, percent, completion }) => {
+    { limit: 41, percent: 41, completion: 'device_stopped' },
+  ])('keeps the EV task held at its target or car limit through its final hour with car limit $limit', ({ limit, percent, completion }) => {
     const scenario = createScenario('ev_soc');
     scenario.cycle(0);
     scenario.setPercent(percent);

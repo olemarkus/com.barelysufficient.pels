@@ -84,7 +84,7 @@
     const limitValue = goal.carChargeLimitPercent;
     if (goal.kind !== "ev_soc" || limitValue === void 0 || value === null || value <= limitValue) return null;
     const limit = formatCarLimitPercent(limitValue);
-    return `Your car is set to stop at ${limit}. PELS charges it to ${limit} and counts the task as done there.`;
+    return `Your car is set to stop at ${limit}. PELS charges it to ${limit}. Raise the car\u2019s charge limit to reach this target.`;
   };
   var DEVICE_IDLE_HISTORY_REASON = "The device stopped taking power while PELS allowed it to run.";
   var DEVICE_IDLE_LIVE_REASON = DEVICE_IDLE_HISTORY_REASON + " For example, a water heater stops heating when it reaches its set temperature. It can draw again when power is available.";
@@ -730,7 +730,7 @@
     on_track: "On track",
     at_risk: "At risk",
     cannot_meet: "Cannot finish",
-    device_idle: "Tentatively met",
+    device_idle: "Device idle",
     satisfied: "Satisfied"
   };
   var SMART_TASK_WIDGET_STATUS_LABELS = {

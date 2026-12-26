@@ -152,8 +152,7 @@ const makeDiag = (
   const { currentValue, targetValue } = diag;
   const reachableTargetValue = overrides.reachableTargetValue ?? targetValue;
   // As the producer resolves it: progress counts to the reachable target, and a
-  // car limit below the requested one is where the task is met.
-  const carLimitPercent = reachableTargetValue < targetValue ? reachableTargetValue : undefined;
+  // car stopped at a limit below the requested one has not met the task.
   const untrusted = ['objective_progress_stale', 'objective_missing_temperature', 'objective_invalid_session',
     'objective_missing_device', 'objective_invalid_deadline'].includes(diag.reasonCode);
   const progress: TaskEvaluation['progress'] = currentValue !== null
@@ -161,9 +160,10 @@ const makeDiag = (
     ? { kind: 'known', value: currentValue, direction: diag.progressDirection }
     : { kind: 'unobserved' };
   const completion = accepted ?? (progress.kind === 'known'
-    ? resolveTaskCompletion({ currentValue: progress.value, requestedTarget: targetValue, carLimitPercent,
+    ? resolveTaskCompletion({ currentValue: progress.value, requestedTarget: targetValue,
       remainingUnits: remainingToTarget(progress.value, reachableTargetValue, progress.direction),
-      direction: progress.direction, thermalEvidence: { kind: 'none' } })
+      direction: progress.direction,
+      device: { reachableTarget: reachableTargetValue, constraint: { kind: 'none' }, thermal: { kind: 'none' } } })
     : { kind: 'inactive' as const });
   const evaluation: TaskEvaluation = overrides.evaluation ?? {
     ...inactiveTaskEvaluation(diag.deviceId, deadlineAtMs, targetValue),
@@ -544,9 +544,9 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     };
     recorder.observe([makeDiag(ev)], HOUR_MS);
     const original = recorder.getActivePlan('ev')!;
-    expect(original.latest!.planStatus).toBe('satisfied');
     expect(original.carChargeLimit).toEqual({ limitValue: 85, reached: true });
-    expect(effectivePlanStatusOf(original)).toBe('satisfied');
+    expect(original.liveCompletion).toEqual({ kind: 'device_idle' });
+    expect(effectivePlanStatusOf(original)).toBe('device_idle');
     onRevisionWritten.mockClear();
 
     recorder.observe([makeDiag({
@@ -560,7 +560,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     const recovered = recorder.getActivePlan('ev')!;
     expect(recovered.latest).toBe(original.latest);
     expect(recovered.diagnosticReasonCode).toBeUndefined();
-    expect(effectivePlanStatusOf(recovered)).toBe('satisfied');
+    expect(effectivePlanStatusOf(recovered)).toBe('device_idle');
     expect(onRevisionWritten).not.toHaveBeenCalled();
   });
 
@@ -654,11 +654,11 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
   // Production routes an unplugged session through a horizon-less diagnostic,
   // so the recorder refreshes the committed plan on its no-revision path. A car
   // unplugged before its own (lower) limit stops reporting that limit and keeps
-  // the plan's status; a car that reached its limit keeps it, and stays done.
+  // the plan's status; a car that reached its limit keeps it, and stays idle.
   // Neither changes status, so the "Smart task status changed" Flow hears nothing.
   it.each([
     [70, 'on_track'],
-    [85, 'satisfied'],
+    [85, 'device_idle'],
   ] as const)('keeps the status when a car at %s %% is unplugged below its 85 %% limit', (
     percentAtUnplug, expected,
   ) => {

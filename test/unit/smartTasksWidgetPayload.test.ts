@@ -183,7 +183,7 @@ describe('buildSmartTasksWidgetPayload', () => {
     expect(active?.statusId).toBe('device_idle');
     expect(active?.run).toEqual({ kind: 'none_ahead' });
     expect(active?.row).toMatchObject({
-      statusLabel: 'Tentatively met',
+      statusLabel: 'Device idle',
       currentValue: 2,
       targetValue: 6,
       etaVerb: 'Due',
@@ -571,14 +571,20 @@ describe('buildSmartTasksWidgetPayload', () => {
     expect(payload.rows[0].recourseHint).toBe(recourse);
   });
 
-  test('counts a task done once the car stopped at its known limit below the target', () => {
+  test('shows a car stopped at its known limit below the target as idle, with how to continue', () => {
     const payload = buildSmartTasksWidgetPayload(buildInput({
-      done: buildPlan({
-        deviceId: 'done', objectiveKind: 'ev_soc', targetValue: 80,
+      stopped: buildPlan({
+        deviceId: 'stopped', objectiveKind: 'ev_soc', targetValue: 80,
         carChargeLimit: { limitValue: 70, reached: true },
       }),
     }));
-    expect(payload.state).toBe('empty');
+    expect(payload.state).toBe('ready');
+    if (payload.state !== 'ready') return;
+    expect(payload.rows[0]).toMatchObject({
+      statusLabel: 'Device idle',
+      whyLabel: 'Car stopped at its limit of 70%.',
+      recourseHint: 'Raise the car’s charge limit to reach the target.',
+    });
   });
 
   test('keeps the plan\'s verdict, with no car-limit cause, before the car gets to its limit', () => {

@@ -155,7 +155,8 @@ const makeDiag = (
   const completion = accepted ?? (progress.kind === 'known'
     ? resolveTaskCompletion({ currentValue: progress.value, requestedTarget: targetValue,
       remainingUnits: remainingToTarget(progress.value, targetValue, progress.direction),
-      direction: progress.direction, thermalEvidence: { kind: 'none' } })
+      direction: progress.direction,
+      device: { reachableTarget: targetValue, constraint: { kind: 'none' }, thermal: { kind: 'none' } } })
     : { kind: 'inactive' as const });
   const evaluation: TaskEvaluation = overrides.evaluation ?? {
     ...inactiveTaskEvaluation(diag.deviceId, deadlineAtMs, targetValue),
@@ -832,7 +833,10 @@ describe('DeferredObjectivePlanHistoryRecorder', () => {
       };
       const { completion } = assessTaskProgress(objective, {
         reasonCode: null, remainingUnits: 4, currentValue: 61, progressDirection: 'increasing',
-      }, { kind: 'accepted', evidence: acceptedThermalCompletion.evidence });
+      }, {
+        reachableTarget: 65, constraint: { kind: 'none' },
+        thermal: { kind: 'accepted', evidence: acceptedThermalCompletion.evidence },
+      });
       expect(completion.kind).toBe('accepted_near_target');
       observeTemperature(recorder, 4 * HOUR_MS, 61, 65, completion);
       observeTemperature(recorder, 5 * HOUR_MS, 60, 65, completion);

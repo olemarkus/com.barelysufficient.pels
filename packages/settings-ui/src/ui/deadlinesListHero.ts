@@ -328,7 +328,7 @@ const buildNonWarningHero = (
     const deviceName = firstDeviceIdle.deviceName.trim() || KIND_NAME_FALLBACK[firstDeviceIdle.kind];
     return {
       eyebrow: 'Smart tasks',
-      headline: `${count} ${deadlinesNoun(count)} tentatively met`,
+      headline: `${count} ${deadlinesNoun(count)} with ${count === 1 ? 'an idle device' : 'idle devices'}`,
       subline: `${deviceName} due ${formatTime(firstDeviceIdle.deadlineAtMs)}.`,
       tone: 'good',
       sublineTarget: { deviceId: firstDeviceIdle.deviceId },

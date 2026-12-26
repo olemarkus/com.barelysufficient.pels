@@ -19,10 +19,10 @@ import {
 import type { DeadlineCannotMeetRecourse } from '../../../shared-domain/src/smartTaskCopy/pendingHero.ts';
 import { DEVICE_WIDGET_RUNNING_NOW } from '../../../shared-domain/src/smartTaskCopy/widgetCopy.ts';
 import {
-  DEVICE_IDLE_LIVE_REASON,
   formatSmartTaskCarLimitReason,
   resolveSmartTaskAtRiskWhy,
   resolveSmartTaskBudgetRole,
+  resolveSmartTaskDeviceIdleCause,
   resolveSmartTaskLiveCause,
   type DeadlineBudgetRole,
   type SmartTaskCarChargeLimit,
@@ -465,7 +465,8 @@ export const buildHero = (
   const { activePlan } = ctx;
   const { labels, planStatus, currentChargeByStartMs } = schedule;
   if (planStatus === 'device_idle') {
-    const { currentValue, targetValue } = input.progress;
+    const { currentValue, targetValue, unit } = input.progress;
+    const idleCause = resolveSmartTaskDeviceIdleCause(activePlan.report.carChargeLimit, activePlan.report.cause);
     return {
       chips: buildHeroChips(labels, resolveHeroStatusChip({ labels, planStatus }), null),
       tone: 'info',
@@ -473,8 +474,8 @@ export const buildHero = (
       headlineReason: null,
       subline: `${formatDisplayDeviceName(ctx.device.name)} • Due ${formatDeadlineFull(ctx.deadlineAtMs)}`,
       stats: [],
-      metaLine: DEVICE_IDLE_LIVE_REASON,
-      deliveredSoFarLine: formatDeliveredEnergyOfTarget(currentValue, targetValue),
+      metaLine: idleCause.reason,
+      deliveredSoFarLine: unit === 'kWh' ? formatDeliveredEnergyOfTarget(currentValue, targetValue) : null,
       recourse: null,
     };
   }
@@ -537,8 +538,7 @@ export const buildHero = (
   // the "how bad is this?" context ("needs 17 kWh") lives in the stat pairs
   // above, so a running task no longer stacks a reason paragraph. Null on
   // healthy / queued / done heroes, except one whose car's own charge limit
-  // sits below the target, which says the task charges to that limit, or that
-  // it is done there once the car stopped.
+  // sits below the target, which says the task charges to that limit.
   const metaLine = cannotMeet
     ? resolveCannotMeetMeta(labels, planStatus, budgetRole, liveCause, activePlan.latest.floorShortfallCause)
     : resolveCarLimitMeta(carChargeLimit);

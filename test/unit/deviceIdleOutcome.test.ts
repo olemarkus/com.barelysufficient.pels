@@ -32,7 +32,7 @@ const run = (overrides: Partial<InProgressRecord> = {}): InProgressRecord => par
 });
 
 const isDeviceIdleOutcome = (record: InProgressRecord): boolean => (
-  resolveTaskOutcome(record, 'deadline_passed', hasConfirmedDeadlineIdle(record.deliveryEvidence)) === 'device_idle'
+  resolveTaskOutcome(record, 'deadline_passed', hasConfirmedDeadlineIdle(record)) === 'device_idle'
 );
 
 describe('energy task device-idle outcome', () => {
@@ -66,10 +66,20 @@ describe('energy task device-idle outcome', () => {
     expect(isDeviceIdleOutcome(run({ deliveryEvidence: { ...accepted, energyIdle: undefined } }))).toBe(false);
   });
 
-  it('applies only to unfinished energy tasks with a known final reading', () => {
+  it('applies only to unfinished runs with a known final reading', () => {
     expect(isDeviceIdleOutcome(run({ finalProgressValue: 10 }))).toBe(false);
     expect(isDeviceIdleOutcome(run({ finalProgressValue: null }))).toBe(false);
-    expect(isDeviceIdleOutcome(run({ objectiveKind: 'temperature' }))).toBe(false);
+  });
+
+  // The device's own stop at the deadline ends idle whatever the goal: a car at
+  // its limit, not only an energy relay.
+  it('ends a run the device itself stopped short of its target as idle, for any goal', () => {
+    const stopped = { deviceStopped: true, deliveryEvidence: { ...accepted, energyIdle: { kind: 'uncertain' } } } as const;
+    expect(isDeviceIdleOutcome(run({ ...stopped, objectiveKind: 'ev_soc', targetValue: 80, finalProgressValue: 70 })))
+      .toBe(true);
+    expect(isDeviceIdleOutcome(run({ ...stopped, deviceStopped: false }))).toBe(false);
+    const record = run({ ...stopped, objectiveKind: 'ev_soc', targetValue: 80, finalProgressValue: 70 });
+    expect(reconcileIdleAtDeadline(record, record.deadlineAtMs, () => 3).deviceStopped).toBe(false);
   });
 
   it('uses the device reading at the deadline to invalidate a retained idle verdict', () => {

@@ -8,8 +8,8 @@ import type {
 } from '../../contracts/src/deferredObjectivePlanHistory';
 import { resolveRevisionReason } from './smartTaskCopy/revisionReasons';
 import { APPROX_GLYPH } from './smartTaskCopy/valueFormat';
-import { DEVICE_IDLE_HISTORY_REASON } from './smartTaskCopy/shortfallCauses';
 import { formatRefinedMissCause } from './deferredPlanHistoryAttribution';
+import { formatDeviceIdleHistoryReason } from './deferredPlanHistoryPostmortem';
 import {
   resolveEntryCostDisplay,
   scaleRawCostToDisplay,
@@ -119,7 +119,10 @@ export const formatPlanHistoryProgressLine = (
   const targetValue = entry.targetValue;
   const start = formatValue(startValue);
   const target = formatValue(targetValue);
-  if (entry.outcome === 'device_idle' && target && entry.finalProgressValue !== null) {
+  // An idle energy run counts what it was given; any other idle run ends at a
+  // level and keeps the arrow below.
+  if (entry.outcome === 'device_idle' && entry.objectiveKind === 'energy'
+    && target && entry.finalProgressValue !== null) {
     return `${formatValue(entry.finalProgressValue)} delivered · target ${target}`;
   }
   if (!start || !target) return null;
@@ -345,7 +348,7 @@ export const formatPlanHistoryMissedReason = (
   entry: Pick<
     ResolvedDeferredObjectivePlanHistoryEntry,
     'outcome' | 'originalPlan' | 'finalPlan' | 'discoveredFrom' | 'deliveredKWh' | 'objectiveKind'
-    | 'progressDirection' | 'startProgressValue' | 'finalProgressValue' | 'deliveryExplanation'
+    | 'progressDirection' | 'startProgressValue' | 'finalProgressValue' | 'deliveryExplanation' | 'targetValue'
   >,
 ): string | null => {
   if (entry.outcome !== 'missed') return null;
@@ -355,7 +358,7 @@ export const formatPlanHistoryMissedReason = (
 export const formatPlanHistoryDeliveryReason = (
   entry: Parameters<typeof formatPlanHistoryMissedReason>[0],
 ): string | null => (
-  entry.outcome === 'device_idle' ? DEVICE_IDLE_HISTORY_REASON : formatPlanHistoryMissedReason(entry)
+  entry.outcome === 'device_idle' ? formatDeviceIdleHistoryReason(entry) : formatPlanHistoryMissedReason(entry)
 );
 
 // ─── Finalized-run postmortem sentence (extracted to a sibling) ─────────────

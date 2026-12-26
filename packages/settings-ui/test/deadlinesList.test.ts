@@ -478,10 +478,10 @@ describe('resolveDeadlinesListCards', () => {
     expect(cards[0].statusId).toBe('paused_unplugged');
   });
 
-  it('shows a task stopped at a lower car limit as done, with the limit', () => {
+  it('shows a task stopped at a lower car limit as device idle, with the limit', () => {
     // The charger ends the session at the car's limit and reads unplugged with
-    // the car still in. The task planned to that limit and is met there (the
-    // same status the detail hero reports), never paused-unplugged.
+    // the car still in. The task planned to that limit but has not met its
+    // target there (the same status the detail hero reports), never paused-unplugged.
     const cards = resolveDeadlinesListCards(
       buildActivePlans([
         buildPlan({
@@ -496,7 +496,7 @@ describe('resolveDeadlinesListCards', () => {
       devices,
       T0,
     );
-    expect(cards[0]).toMatchObject({ statusId: 'satisfied', liveCauseLine: 'Car stopped at its limit of 70%' });
+    expect(cards[0]).toMatchObject({ statusId: 'device_idle', liveCauseLine: 'Car stopped at its limit of 70%' });
   });
 
   it.each([

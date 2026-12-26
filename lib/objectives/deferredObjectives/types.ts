@@ -23,13 +23,10 @@ export type DeferredObjectiveKind =
 // places it in its kind's column. A resolved read always has one; an
 // unresolved read has one only when the axis still knows it (an energy task
 // paused on its session still knows what it has delivered).
-// `carLimitPercent` is set only on an EV task whose car's own charge limit sits
-// below the requested target: the task plans to that limit and is met there.
 export type DeferredObjectiveProgressResolution = {
   remainingUnits: number;
   progressDirection: ObjectiveProgressDirection;
   currentValue: number;
-  carLimitPercent?: number;
   reasonCode: null;
 } | {
   remainingUnits: 0;

@@ -311,11 +311,16 @@ const hasValidRecordExtensions = (v: Record<string, unknown>): boolean => (
     && hasValidHourStartBookings(v)
 );
 
+// A device-idle run ended short of its target, in the goal's own direction.
+const isShortOfTarget = (v: Record<string, unknown>): boolean => (
+  isFiniteNumber(v.targetValue) && isFiniteNumber(v.finalProgressValue)
+    && (v.progressDirection === 'decreasing'
+      ? v.finalProgressValue > v.targetValue : v.targetValue > v.finalProgressValue)
+);
+
 const hasValidDeviceIdleOutcome = (v: Record<string, unknown>): boolean => (
   v.outcome !== 'device_idle' || (
-    v.objectiveKind === 'energy' && v.discoveredFrom === 'observation' && v.metAtMs === null
-      && isFiniteNumber(v.targetValue) && isFiniteNumber(v.finalProgressValue)
-      && v.finalProgressValue >= 0 && v.targetValue > v.finalProgressValue
+    v.discoveredFrom === 'observation' && v.metAtMs === null && isShortOfTarget(v)
       && isTaskDeliveryExplanation(v.deliveryExplanation) && v.deliveryExplanation.kind === 'recorded'
   )
 );

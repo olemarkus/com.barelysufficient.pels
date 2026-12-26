@@ -597,7 +597,7 @@ describe('task delivery evidence at the device boundary', () => {
     expect(archived?.metReason ?? null).toBeNull();
   });
 
-  it('archives a run met at the car’s lower limit, keeping the requested target', () => {
+  it('archives a run stopped at the car’s lower limit as device idle, keeping the requested target', () => {
     const scenario = createScenario(evSettings());
     scenario.tick(START_MS, [charger(60, 70, 2, START_MS)]);
     for (let atMs = START_MS + 30 * MIN_MS; atMs < DEADLINE_MS; atMs += 5 * MIN_MS) {
@@ -606,8 +606,9 @@ describe('task delivery evidence at the device boundary', () => {
     scenario.tick(DEADLINE_MS, [charger(70, 70, 0, DEADLINE_MS)]);
     const archived = scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID);
     expect(archived).toMatchObject({
-      outcome: 'met', metReason: 'observed_limit', targetValue: 80, finalProgressValue: 70,
+      outcome: 'device_idle', metAtMs: null, targetValue: 80, finalProgressValue: 70,
     });
+    expect(archived?.metReason).toBeUndefined();
     expect(JSON.stringify(archived?.deliveryExplanation ?? null)).not.toContain('capacity_limited');
   });
 

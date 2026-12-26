@@ -151,16 +151,17 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
       createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[CHARGER_ID],
     ).toMatchObject({ carChargeLimit: { limitValue: 70, reached: false } });
 
-    // The car reaches its limit: the task is met there.
+    // The car reaches its limit short of the target: the task reads device idle, not met.
     await car.setCapabilityValue('measure_battery', 70);
     await pumpMinutes(10);
+    // The live snapshot: a stored device-idle completion reads back as unverified after a restart.
     expect(
-      createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[CHARGER_ID],
-    ).toMatchObject({ carChargeLimit: { limitValue: 70, reached: true }, liveCompletion: { kind: 'satisfied' } });
+      app.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot().plansByDeviceId[CHARGER_ID],
+    ).toMatchObject({ carChargeLimit: { limitValue: 70, reached: true }, liveCompletion: { kind: 'device_idle' } });
     return { app, car, charger };
   };
 
-  it('plans to the car\'s lower limit and records the run met there', async () => {
+  it('plans to the car\'s lower limit and records the run device idle there', async () => {
     const { car, charger } = await chargeToLimit();
 
     // The car stops, the charger ends the session; the deadline passes.
@@ -172,14 +173,15 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
 
     const history = await api.ui_deferred_objective_history({ homey: mockHomeyInstance as never });
     expect(history.entriesByDeviceId[CHARGER_ID]).toEqual([
-      expect.objectContaining({ outcome: 'met', metReason: 'observed_limit', targetValue: 80, finalProgressValue: 70 }),
+      expect.objectContaining({ outcome: 'device_idle', metAtMs: null, targetValue: 80, finalProgressValue: 70 }),
     ]);
+    expect(history.entriesByDeviceId[CHARGER_ID][0].metReason).toBeUndefined();
     expect(JSON.stringify(history.entriesByDeviceId[CHARGER_ID][0].deliveryExplanation)).not.toContain('capacity_limited');
   });
 
-  it('reopens a task met at the car\'s limit and charges again when only the limit is raised', async () => {
+  it('reopens a task stopped at the car\'s limit and charges again when only the limit is raised', async () => {
     const { app, car, charger } = await chargeToLimit();
-    // The task is met at 70 %: PELS holds the charger off.
+    // The car stopped at 70 %: PELS holds the charger off.
     await car.setCapabilityValue('ev_charging_state', 'plugged_in');
     await charger.setCapabilityValue('evcharger_charging', false);
     await charger.setCapabilityValue('evcharger_charging_state', 'plugged_in_paused');
@@ -193,8 +195,8 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     await pumpMinutes(6);
     expect(await chargerLevel()).toMatchObject({ carChargeLimitPercent: 90 });
     expect(
-      createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[CHARGER_ID]?.liveCompletion,
-    ).not.toEqual({ kind: 'satisfied' });
+      app.deferredObjectiveActivePlanRecorder?.getActivePlansSnapshot().plansByDeviceId[CHARGER_ID]?.liveCompletion,
+    ).not.toEqual({ kind: 'device_idle' });
     expect(app.planService.getTaskDeliveryControl(CHARGER_ID)).toEqual({ kind: 'permitted' });
     expect(putSpy.mock.calls.some(([path, body]) => path === CHARGING_PATH
       && (body as { value?: unknown }).value === true)).toBe(true);

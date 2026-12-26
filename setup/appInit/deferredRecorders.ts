@@ -18,7 +18,7 @@ import type { AppContext } from '../../lib/app/appContext';
 import { createPlanHistoryStoreForApp } from './planHistoryStore';
 import { coversTaskDeliveryInterval } from '../../lib/objectives/deferredObjectives/taskOperatingMode';
 import {
-  getMainDecisionMode, requirePlanService, requirePriceCoordinator,
+  getMainDecisionMode, requireDeviceManager, requirePlanService, requirePriceCoordinator,
 } from './contextGuards';
 import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectives/energyDelivery';
 import { createEnergyDeliveryStore } from '../../lib/objectives/deferredObjectives/energyDeliveryStore';
@@ -163,6 +163,7 @@ export const buildDeferredObjectiveDeviceWriteDeps = (
       getThermalDirection: (deviceId) => ctx.observer.getThermalDirection(deviceId),
       getDeliveredEnergyKWh: (id, deadline, identity) => delivery.readEndingEnergy(id, deadline, identity, nowMs),
       getStallClassification: (deviceId) => requirePlanService(ctx).getStallEvidence(deviceId),
+      getDeviceConstraint: (deviceId) => requireDeviceManager(ctx).getTaskDeliveryConstraint(deviceId),
       hasObservedTask: delivery.deliveryEvidence.hasObservedTask,
     }),
     // Multi-home v1 scope gate: durable relocation is a hard

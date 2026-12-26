@@ -124,6 +124,7 @@ export const restoreRecordedRun = (
   } = state.capture ?? {};
   return {
     ...progress,
+    deviceStopped: false,
     deviceId: state.deviceId,
     ...(state.run && { run: state.run }),
     deviceName: null,

@@ -48,6 +48,15 @@ describe('resolveDeadlinesListHero', () => {
     });
   });
 
+  it('counts tasks whose device stopped on its own as idle, never as met', () => {
+    expect(resolveDeadlinesListHero({ cards: [buildCard({ statusId: 'device_idle' })], formatTime })?.headline)
+      .toBe('1 smart task with an idle device');
+    expect(resolveDeadlinesListHero({
+      cards: [buildCard({ statusId: 'device_idle' }), buildCard({ statusId: 'device_idle', deviceName: 'Boiler' })],
+      formatTime,
+    })?.headline).toBe('2 smart tasks with idle devices');
+  });
+
   it('renders "N deadlines on track." when nothing is at risk', () => {
     const hero = resolveDeadlinesListHero({
       cards: [buildCard(), buildCard({ deviceName: 'Boiler', kind: 'temperature' }), buildCard({ deviceName: 'Floor', kind: 'temperature' })],
