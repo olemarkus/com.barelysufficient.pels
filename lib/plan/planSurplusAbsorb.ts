@@ -26,6 +26,7 @@ import {
 } from './admission';
 import { hasTemperatureBoostTarget } from '../../packages/shared-domain/src/settings/temperatureBoost';
 import { resolveBoostActive } from './planBoost';
+import type { AdmittedChargingPhaseOperation, ChargingPhasePlanningCycle } from './chargingPhasePlanning';
 import {
   getSteppedLoadLowestActiveStep,
   getSteppedLoadStep,
@@ -172,6 +173,21 @@ const isHardOffCondition = (signedNetKw: number, storageDischargeKw: number): bo
 );
 
 /**
+ * Whether this tracker stands outside the surplus this build: PELS cannot
+ * command it now (an unplugged or blocked charger, an unavailable device), or a
+ * boost has taken it over. A boost outranks the surplus posture
+ * (`isSurplusHeldDevice` deliberately lets a boosted tracker keep running), so
+ * its draw is a live demand this module cannot end. Either way the module
+ * decides nothing for it: no rung, because the sun is not what holds it up; no
+ * claim, because reserving for it would starve the lower-priority devices behind
+ * it on surplus it never draws or that the meter already carries as ordinary
+ * load; and no new solar phase proposal.
+ */
+const standsOutsideSurplus = (dev: MeteredPlanInputDevice): boolean => (
+  dev.commandableNow !== true || resolveBoostActive(dev)
+);
+
+/**
  * Does this device's own draw belong back in the pool?
  *
  * A FIXED claimant (temperature lift, binary dump load) only draws on the
@@ -191,13 +207,13 @@ const isHardOffCondition = (signedNetKw: number, storageDischargeKw: number): bo
  */
 const addsBackOwnDraw = (state: PlanEngineState, dev: MeteredPlanInputDevice): boolean => {
   if (!dev.surplusTracking) return state.surplusEligibilityByDevice[dev.id]?.eligible === true;
-  // ...but only the draw this posture actually governs. A device PELS cannot
-  // command, and one a boost has taken over, both keep drawing whatever the pool
-  // says: their consumption is ordinary household load, subtracted once by the
-  // meter and freed by no decision made here. Crediting it would hand a
-  // higher-priority absorber export that is already spoken for, and report the
-  // result as solar. Both cases claim 0 below, so each draw still counts once.
-  if (dev.commandableNow !== true || resolveBoostActive(dev)) return false;
+  // ...but only the draw this posture actually governs. A tracker outside the
+  // surplus keeps drawing whatever the pool says: its consumption is ordinary
+  // household load, subtracted once by the meter and freed by no decision made
+  // here. Crediting it would hand a higher-priority absorber export that is
+  // already spoken for, and report the result as solar. Such a tracker claims 0
+  // below, so each draw still counts once.
+  if (standsOutsideSurplus(dev)) return false;
   return state.surplusTrackingByDevice[dev.id] !== undefined;
 };
 
@@ -389,12 +405,11 @@ function paceCeilingClimb(
  *
  * Three things are settled here, in this order:
  *
- * 1. **A device that cannot draw claims nothing.** `commandableNow === false` is
- *    an unplugged charger (or an unavailable device). Reserving for it would
- *    starve the lower-priority devices behind it on surplus that will never be
- *    consumed — the exact failure `hasStandingDemand` guards the binary posture
- *    against. Its eligibility is dropped, so when the car comes back it
- *    re-engages through the full settle window.
+ * 1. **A tracker outside the surplus claims nothing** ({@link standsOutsideSurplus}:
+ *    not commandable now, or boosted). For an unplugged charger this is the
+ *    failure `hasStandingDemand` guards the binary posture against. Its
+ *    eligibility is dropped, so when the car comes back it re-engages through
+ *    the full settle window.
  * 2. **The on↔off gate runs against the ladder FLOOR**, not against the rung
  *    finally chosen. The floor is what it costs to run at all, so it is the
  *    right `expectedDrawKw` for a settle/dwell/hard-off decision that is about
@@ -443,17 +458,7 @@ function claimForTrackingDevice(
     clearSurplusTracking(state, dev.id);
     return NO_CLAIM;
   }
-  if (dev.commandableNow !== true) {
-    clearSurplusEligibility(state, dev.id);
-    clearSurplusTracking(state, dev.id);
-    return NO_CLAIM;
-  }
-  // A boost outranks the surplus posture — `isSurplusHeldDevice` deliberately
-  // lets a boosted tracker keep running — so its draw is a live demand this
-  // module cannot end. Decide nothing for it: no rung, because the sun is not
-  // what is holding it up; and no claim, because its draw was never added back
-  // (`addsBackOwnDraw`) and the meter already carries it as ordinary load.
-  if (resolveBoostActive(dev)) {
+  if (standsOutsideSurplus(dev)) {
     clearSurplusEligibility(state, dev.id);
     clearSurplusTracking(state, dev.id);
     return NO_CLAIM;
@@ -725,14 +730,21 @@ function claimForOrdinaryDevice(
 
 const LADDER_GEOMETRY: ChargingDrawPhases = { kind: 'ladder' };
 
-/** The phase owner's allocation remains owned during an independently observed firmware pause. */
+/**
+ * The surplus claim of a device the charging-phase cycle works on this build:
+ * one it gives a new solar phase proposal, or one whose phase reservation it
+ * holds. A tracker outside the surplus ({@link standsOutsideSurplus}) starts
+ * no solar phase operation, so without a reservation it takes the ordinary
+ * tracking claim, which decides nothing for it. A held reservation keeps this
+ * lane unchanged through a boost and through a paused or stopped car: the phase
+ * owner's allocation remains owned during the transition's idle dip.
+ */
 function claimForChargingPhase(
   dev: MeteredPlanInputDevice, state: PlanEngineState, poolKw: number, measuredKw: number,
   room: PhaseRoomAxis, nowTs: number,
 ): SurplusClaim | undefined {
   const phases = state.chargingPhaseCycle;
-  const proposal = dev.surplusTracking
-    ? phases.chooseSurplus(dev.id, poolKw - SURPLUS_ABSORB_RESERVE_KW, room, resolveMaximumStepKw(dev)) : undefined;
+  const proposal = proposeSolarPhase(dev, phases, poolKw, room);
   if ((!proposal && !phases.hasReservation(dev.id)) || !isSteppedLoadDevice(dev)) return undefined;
   const floor = getSteppedLoadLowestActiveStep(dev.steppedLoadProfile);
   if (!floor) return undefined;
@@ -755,6 +767,14 @@ function claimForChargingPhase(
     },
   };
 }
+
+/** The solar phase proposal: for a tracker inside the surplus, or one whose operation is already under way. */
+const proposeSolarPhase = (
+  dev: MeteredPlanInputDevice, phases: ChargingPhasePlanningCycle, poolKw: number, room: PhaseRoomAxis,
+): AdmittedChargingPhaseOperation | undefined => (
+  dev.surplusTracking && (phases.hasReservation(dev.id) || !standsOutsideSurplus(dev))
+    ? phases.chooseSurplus(dev.id, poolKw - SURPLUS_ABSORB_RESERVE_KW, room, resolveMaximumStepKw(dev)) : undefined
+);
 
 /** A proposal alone grants no current reduction; an admitted pending operation retains its floor. */
 function resolvePhaseTrackingRung(
