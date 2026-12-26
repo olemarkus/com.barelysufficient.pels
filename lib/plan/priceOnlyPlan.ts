@@ -22,6 +22,7 @@ import { isStartPolicyHeldDevice } from './shedding/startPolicyHold';
 import type { SheddingPlan } from './shedding/types';
 import { buildPriceOnlyStoragePlan } from './battery/priceOnlyStorage';
 import { resolveMeterlessSurplus, type MeterlessSurplus } from './meterlessSurplus';
+import { resolveHighestStepWithinKw } from './surplusStepPricing';
 
 type PriceOnlyPlanDeps = PlanDevicesDeps & Pick<
   PlanBuilderDeps, 'prepareTemperatureSetpoints' | 'inverterCurtailment' | 'getNetBeforeDevicesKw'
@@ -83,15 +84,15 @@ export function buildPriceOnlyPlan(
   return installations.withSwitches(plan);
 }
 
+/** 1 W of slack, so a booking written from a rung's own nameplate always buys that rung. */
+const BOOKED_STEP_TOLERANCE_KW = 0.001;
+
 function resolvePriceOnlyBookedStep(row: SteppedPlanDevice, bookedKw: number | undefined) {
-  // An unpriced learning hour uses the lowest active setting from the accepted ladder.
-  let desired = getSteppedLoadLowestActiveStep(row.steppedLoadProfile);
-  if (bookedKw === undefined) return clampStepToMaximum(row, desired);
-  const maximumW = bookedKw * 1000 + 1;
-  for (const step of row.steppedLoadProfile.steps) {
-    if (step.planningPowerW > (desired?.planningPowerW ?? 0) && step.planningPowerW <= maximumW) desired = step;
-  }
-  return clampStepToMaximum(row, desired);
+  // An unpriced learning hour, or a booking below the floor, uses the lowest active setting.
+  const fitting = bookedKw === undefined ? null : resolveHighestStepWithinKw(
+    row.steppedLoadProfile, bookedKw + BOOKED_STEP_TOLERANCE_KW, { kind: 'ladder' },
+  );
+  return clampStepToMaximum(row, fitting ?? getSteppedLoadLowestActiveStep(row.steppedLoadProfile));
 }
 
 /** A device with no job this cycle stays as it is. */

@@ -188,3 +188,45 @@ describe('"Only PELS starts this device" without a whole-home meter', () => {
     expect(device?.control.commandAuthority).toBe(false);
   });
 });
+
+describe('a smart task booking a stepped device in a price-only home', () => {
+  const heater = (overrides = {}) => steppedInputDevice({
+    id: 'heater', controllable: true, binaryControl: { on: true },
+    selectedStepId: 'low', desiredStepId: 'low', currentDrawKw: 1.25, ...overrides,
+  });
+  const stepFor = (bookedPowerKw: number | undefined, overrides = {}) => planAt(
+    [heater(overrides)], null, new Map([['heater', { control: 'planned' as const, bookedPowerKw }]]),
+  ).get('heater')?.desiredStepId;
+
+  it('runs the highest rung the booking covers, within 1 W of its nameplate', () => {
+    expect(stepFor(2)).toBe('medium');
+    expect(stepFor(1.999)).toBe('medium');
+    expect(stepFor(1.998)).toBe('low');
+    expect(stepFor(5)).toBe('max');
+  });
+
+  it('runs the lowest active rung with no booked power or a booking below it', () => {
+    expect(stepFor(undefined)).toBe('low');
+    expect(stepFor(0.5)).toBe('low');
+  });
+
+  it('never runs above the accepted maximum', () => {
+    expect(stepFor(5, { maximumStepId: 'medium' })).toBe('medium');
+    expect(stepFor(undefined, { maximumStepPowerW: 1000 })).toBe('off');
+  });
+
+  it('takes the first rung in ladder order between two of the same nameplate', () => {
+    const steppedLoadProfile = { steps: [
+      { id: 'off', planningPowerW: 0 }, { id: 'low', planningPowerW: 1250 },
+      { id: 'a-medium', planningPowerW: 2000 }, { id: 'b-medium', planningPowerW: 2000 },
+    ] };
+    expect(stepFor(2, { steppedLoadProfile })).toBe('a-medium');
+  });
+
+  it('never runs a rung named off, whatever its nameplate', () => {
+    const steppedLoadProfile = { steps: [
+      { id: 'low', planningPowerW: 1250 }, { id: 'off', planningPowerW: 2000 }, { id: 'max', planningPowerW: 3000 },
+    ] };
+    expect(stepFor(2, { steppedLoadProfile, selectedStepId: 'low' })).toBe('low');
+  });
+});
