@@ -113,8 +113,10 @@ jobs:
       - name: Setup toolchain and dependencies
         uses: ./.github/actions/setup
 
+      # The coverage shards run these files under UTC, so this lane adds only
+      # the other zones.
       - name: Run timezone regression lane
-        run: npm run test:unit:tz
+        run: npm run test:unit:tz -- --skip-zone UTC
 
   # The runtime tiers run as three shards on separate runners. Each shard
   # records its results and line coverage; `coverage` below merges them and
@@ -129,6 +131,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
+    # The timezone lane leaves UTC to these shards.
+    env:
+      TZ: UTC
 
     steps:
       - name: Checkout repository
@@ -249,13 +254,6 @@ jobs:
     if: github.event_name == 'push' || needs.classify.outputs.settings_ui == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      HOME: /root
-    container:
-      # Must match the @playwright/test version in package-lock.json — the image
-      # ships that release's browsers and refuses to launch on a mismatch.
-      image: mcr.microsoft.com/playwright:v1.66.0-jammy
-      options: --ipc=host
 
     steps:
       - name: Checkout repository
@@ -264,8 +262,14 @@ jobs:
       - name: Setup toolchain and dependencies
         uses: ./.github/actions/setup
 
-      - name: Run Settings UI unit and layout suites
-        run: npm run ci:test:settings-ui
+      # Some unit specs read the generated design tokens.
+      - name: Build settings UI
+        run: npm --workspace @pels/settings-ui run build
+
+      # The layout specs run in the Chromium Playwright job, which has the same
+      # condition as this one.
+      - name: Run Settings UI unit suite
+        run: npm --workspace @pels/settings-ui run test:unit
 
   playwright-chromium:
     name: playwright (chromium-mobile-width)
