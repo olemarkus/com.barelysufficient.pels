@@ -272,7 +272,8 @@ describe('power tracker solar accounting', () => {
       }
       // The persisted artifact (what Homey settings JSON-serializes) must keep
       // the exact non-solar shape. Capacity-quarter accounting is independent
-      // of solar and therefore remains present.
+      // of solar and therefore remains present; no quarter inside the 30-minute
+      // wait sets a month peak.
       const bucketKey = isoHour(start);
       expect(JSON.parse(JSON.stringify(state))).toStrictEqual({
         buckets: { [bucketKey]: 0.5 },
@@ -298,7 +299,6 @@ describe('power tracker solar accounting', () => {
           energyKWh: 0,
           trackedMs: 0,
         },
-        capacityMonthlyPeak: { monthKey: '2025-01', peakKw: 1 },
       });
 
       vi.useFakeTimers();
@@ -341,7 +341,6 @@ describe('power tracker solar accounting', () => {
             energyKWh: 0,
             trackedMs: 0,
           },
-          capacityMonthlyPeak: { monthKey: '2025-01', peakKw: 1 },
         });
       } finally {
         vi.useRealTimers();

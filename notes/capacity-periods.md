@@ -25,6 +25,13 @@ A quarter is eligible for control and reporting only after the tracker has
 covered it from its boundary. Startup, reset, and meter gaps therefore never
 turn a partial quarter into a favourable complete reading: control begins
 conservatively, and monthly reporting waits for the next fully tracked quarter.
+A gap is a wait of 12 minutes or more between readings, when the meter counts as
+silent (`POWER_SAMPLE_STALE_SHED_TIMEOUT_MS`). No quarter it touches can set the
+month's peak (`withSilentGap`): the readings may have stopped on a spike. The
+energy held across it stays in the active quarter and counts as covered, so
+control paces the rest of that quarter on the estimate. A shorter wait holds the last reading,
+as a meter that reports on change or on a timer needs. A quarter counts for the
+month once the reading after its end arrives.
 
 A quarter does not burst. Its safe pace is the burst rate (energy left over
 time left) capped at the sustainable rate, hard cap minus safety margin. Energy

@@ -270,6 +270,7 @@ const isCapacityQuarter = (value: unknown): value is NonNullable<PowerTrackerSta
   && isFiniteNumber(value.trackedMs)
   && value.trackedMs >= 0
   && value.trackedMs <= CAPACITY_QUARTER_MS
+  && (value.spansSilentGap === undefined || value.spansSilentGap === true)
 );
 
 const isCapacityQuarterOnSamplingTimeline = (
