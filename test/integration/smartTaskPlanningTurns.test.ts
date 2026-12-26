@@ -566,6 +566,28 @@ describe('bounded smart-task planning turns', () => {
     expect(home.groupPriceReads()).toBe(1);
   });
 
+  it('withdraws the grant of a sponsor accepted near its target and keeps its room warm until the replan', () => {
+    const home = createGroupedHarness();
+    const { now, id } = home;
+    home.tick(now);
+    home.devices[0] = { ...home.devices[0]!, currentTemperature: 21.5 };
+    home.readers.hasObservedTask = (deviceId) => deviceId === id;
+    home.readers.getStallClassification = (deviceId) => (deviceId === id ? {
+      classification: 'near_target_idle', classifiedAgainstTargetValue: 22, temperatureGapC: 0.5,
+    } : undefined);
+    const [report] = home.evaluate(now + 30_000, SERVING_LANE);
+    const group = report!.grouped!;
+    expect(group.goals[1]?.diagnostic.evaluation.completion.kind).toBe('accepted_near_target');
+    expect(group.currentAction).toMatchObject({
+      plannedKWh: 0, target: { targetC: 22 }, permissions: { budgetExempt: false },
+    });
+    expect(group.currentAction).not.toHaveProperty('witness');
+    expect(group).toMatchObject({ replan: true });
+    expect(group.allocation?.actions.every(({ sponsor }) => sponsor === undefined)).toBe(true);
+    expect(home.heldBack(report!, now + 30_000).every(({ exemptFromBudget }) => !exemptFromBudget)).toBe(true);
+    expect(home.groupPriceReads()).toBe(1);
+  });
+
   it.each(['preparation', 'user', 'both'])('keeps a warm room at 0 kWh without permissions or reservation: %s', (goals) => {
     const home = createGroupedHarness();
     const { id, now, prepare, user } = home;
