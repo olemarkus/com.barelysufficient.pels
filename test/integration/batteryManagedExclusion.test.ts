@@ -14,6 +14,7 @@
 // `controllable === true` + temperature requirement) are exactly what keeps the
 // battery inert. These tests prove being managed+non-controllable+non-temperature is
 // sufficient; no new control gate is added.
+import { buildUnbatchedRestoreState } from '../../lib/plan/restore/batch';
 import { buildPlanCycleObject, type PlanCycle, type PlanCycleSpec } from '../utils/planContextPowerFixture';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { describe, expect, it } from 'vitest';
@@ -113,6 +114,7 @@ const emptyRestoreResult: RestorePlanResult = {
   planDevices: [],
   restoredThisCycle: new Set<string>(),
   rankedSetpointDecisions: new Set<string>(),
+  batchState: buildUnbatchedRestoreState(),
   storageHandedBack: new Set<string>(),
   headroomReserves: [],
   lastResortPriorityHold: null,

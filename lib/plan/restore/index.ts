@@ -183,6 +183,7 @@ export function applyRestorePlan(
     lastResortPriorityHold: resolvePriorityHold(pass, applianceAdmitted),
     applianceVerdicts,
     restoredOneThisCycle,
+    batchState,
     timing: effectiveTiming,
   };
 }

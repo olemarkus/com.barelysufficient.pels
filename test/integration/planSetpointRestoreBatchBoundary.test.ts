@@ -58,46 +58,57 @@ async function recoveryPlan(
   return builder.buildDevicePlanSnapshot(devices);
 }
 
-describe('setpoint demand closes electrical restore batching through the full plan', () => {
+describe('setpoint raises share the restore batch through the full plan', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW_MS);
   });
   afterEach(() => vi.useRealTimers());
 
-  it.each([1, 2, 3])('preserves priority around a pump at rank %s, independent of snapshot order', async (pumpRank) => {
-    for (const reverse of [false, true]) {
-      const directRanks = [1, 2, 3].filter((rank) => rank !== pumpRank);
-      const devices = [pump(pumpRank), ...directRanks.map(direct)];
-      const plan = await recoveryPlan(reverse ? devices.reverse() : devices);
-      expect(plan.devices.filter((device) => device.id.startsWith('direct-') && device.plannedState === 'keep')
-        .map(({ id }) => id).sort()).toEqual(directRanks.filter((rank) => rank < pumpRank).map((rank) => `direct-${rank}`));
-      const plannedPump = plan.devices.find(({ id }) => id === 'pump');
-      expect(plannedPump).toBeDefined();
-      if (!plannedPump || !isTemperaturePlanDevice(plannedPump)) throw new Error('missing temperature pump');
-      expect(plannedPump.plannedTarget).toBe(pumpRank === 1 ? REQUESTED_TARGET : LIMITED_TARGET);
-      expect(plannedPump.plannedState).toBe(pumpRank === 1 ? 'keep' : 'shed');
-    }
-  });
+  const keptIds = (plan: Awaited<ReturnType<typeof recoveryPlan>>) => plan.devices
+    .filter(({ plannedState }) => plannedState === 'keep').map(({ id }) => id).sort();
+  const plannedTargetOf = (plan: Awaited<ReturnType<typeof recoveryPlan>>) => {
+    const planned = plan.devices.find(({ id }) => id === 'pump');
+    if (!planned || !isTemperaturePlanDevice(planned)) throw new Error('missing temperature pump');
+    return planned.plannedTarget;
+  };
 
-  it.each([[1, 2.5], [2, 2.5], [1, 10], [2, 10]])(
-    'honors thermostat rank %s against a relay at a %s kW pace',
-    async (pumpRank, paceKw) => {
-      const relayRank = 3 - pumpRank;
+  describe.each([
+    { kind: 'a pump with a switch', targetOnly: false },
+    { kind: 'a thermostat without a switch', targetOnly: true },
+  ])('$kind', ({ targetOnly }) => {
+    const ranked = (pumpRank: number, ranks: number[]) => ranks.map((rank) => (
+      rank === pumpRank ? pump(rank, LIMITED_TARGET, true, targetOnly) : direct(rank)
+    ));
+
+    it.each([1, 2, 3])('resumes with two relays in one cycle from rank %s', async (pumpRank) => {
       for (const reverse of [false, true]) {
-        const devices = [pump(pumpRank, LIMITED_TARGET, true, true), direct(relayRank)];
-        // The 10 kW pace leaves room for both and exercises the shared slot and batch boundary.
-        const plan = await recoveryPlan(reverse ? devices.reverse() : devices, paceKw);
-        expect(plan.devices.find(({ id }) => id === 'pump')).toMatchObject({
-          plannedState: pumpRank === 1 ? 'keep' : 'shed',
-          plannedTarget: pumpRank === 1 ? REQUESTED_TARGET : LIMITED_TARGET,
-        });
-        expect(plan.devices.find(({ id }) => id === `direct-${relayRank}`)).toMatchObject({
-          plannedState: relayRank === 1 ? 'keep' : 'shed',
-        });
+        const devices = ranked(pumpRank, [1, 2, 3]);
+        const plan = await recoveryPlan(reverse ? devices.reverse() : devices);
+        expect(keptIds(plan)).toEqual(devices.map(({ id }) => id).sort());
+        expect(plannedTargetOf(plan)).toBe(REQUESTED_TARGET);
       }
-    },
-  );
+    });
+
+    it.each([1, 2, 3, 4])('takes one of the three batch slots at rank %s of four', async (pumpRank) => {
+      const plan = await recoveryPlan(ranked(pumpRank, [1, 2, 3, 4]).reverse());
+      const lastId = pumpRank === 4 ? 'pump' : 'direct-4';
+      expect(plan.devices.filter(({ plannedState }) => plannedState === 'shed').map(({ id }) => id)).toEqual([lastId]);
+      expect(plannedTargetOf(plan)).toBe(pumpRank === 4 ? LIMITED_TARGET : REQUESTED_TARGET);
+    });
+
+    it.each([
+      // 1.5 kW of room fits one restore; half of it does not fit a second.
+      { limit: 'half the room', paceKw: 2.5, gridLimitKw: null },
+      { limit: 'one device per cycle with grid control on', paceKw: 10, gridLimitKw: 15 },
+    ])('keeps to $limit in priority order', async ({ paceKw, gridLimitKw }) => {
+      for (const pumpRank of [1, 2]) {
+        const plan = await recoveryPlan(ranked(pumpRank, [1, 2]).reverse(), paceKw, true, gridLimitKw);
+        expect(keptIds(plan)).toEqual([pumpRank === 1 ? 'pump' : 'direct-1']);
+        expect(plannedTargetOf(plan)).toBe(pumpRank === 1 ? REQUESTED_TARGET : LIMITED_TARGET);
+      }
+    });
+  });
 
   it.each([LIMITED_TARGET, REQUESTED_TARGET])('still prices a real OFF start whose current target is %s', async (currentTarget) => {
     // 19 C represents the unchanged setpoint policy; 22 C also covers a pump

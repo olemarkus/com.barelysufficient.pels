@@ -49,6 +49,11 @@ export function canAdmitWithinBatch(batchState: RestoreBatchState, neededKw: num
   return batchState.admittedNeedKw + neededKw <= batchState.maxNeedKw;
 }
 
+/** Whether a restore may follow the one already admitted this cycle: the batch is open and has room for it. */
+export function canJoinOpenBatch(batchState: RestoreBatchState, neededKw: number): boolean {
+  return canAttemptBatchContinuation(batchState) && canAdmitWithinBatch(batchState, neededKw);
+}
+
 export function canContinueShedPostureRestoreBatch(
   batchState: RestoreBatchState,
   shedDecisions: ShedDecisions,
@@ -58,8 +63,7 @@ export function canContinueShedPostureRestoreBatch(
 ): boolean {
   return shedDecisions.wasShedOrUnplanned(deviceId)
     && restoredOneThisCycle
-    && canAttemptBatchContinuation(batchState)
-    && canAdmitWithinBatch(batchState, neededKw);
+    && canJoinOpenBatch(batchState, neededKw);
 }
 
 export function recordShedPostureRestoreBatchAdmission(

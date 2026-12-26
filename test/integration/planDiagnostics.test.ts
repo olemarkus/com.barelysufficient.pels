@@ -1,3 +1,4 @@
+import { buildUnbatchedRestoreState } from '../../lib/plan/restore/batch';
 import { buildPlanCycleObject, type PlanCycle } from '../utils/planContextPowerFixture';
 import { buildDeviceDiagnosticsObservations } from '../../lib/plan/planDiagnostics';
 import type { PlanLimitSource } from '../../lib/plan/planContext';
@@ -69,6 +70,7 @@ const buildRestoreResult = ({ timing, ...overrides }: RestoreResultOverrides = {
   planDevices: [],
   restoredThisCycle: new Set<string>(),
   rankedSetpointDecisions: new Set<string>(),
+  batchState: buildUnbatchedRestoreState(),
   storageHandedBack: new Set<string>(),
   headroomReserves: [],
   lastResortPriorityHold: null,
