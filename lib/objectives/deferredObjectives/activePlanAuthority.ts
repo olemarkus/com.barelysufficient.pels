@@ -3,7 +3,6 @@ import { sameTaskAllocationContext } from './taskCapacityContext';
 import type { DeferredObjectiveActivePlanV1 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { isFiniteNumber } from '../../../packages/shared-domain/src/numberGuards';
-import { readGoalIdentity } from './goalIdentity';
 import { NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
 import type {
@@ -21,11 +20,13 @@ function isActionSpan(
     && (physicalSpanStartMs === undefined || (isFiniteNumber(physicalSpanStartMs) && physicalSpanStartMs <= startMs));
 }
 
+/** What an action's validity needs from one goal key: its window, level and standing grants. */
 type ActionGoal = {
-  id: string;
+  id: string | undefined;
   startsAtMs: number;
   deadlineAtMs: number;
-  target: NonNullable<DeviceAction['target']>;
+  kind: unknown;
+  level: unknown;
   permissions: TaskEvaluation['permissions'];
 };
 
@@ -41,21 +42,24 @@ const readTuple = (raw: unknown): readonly unknown[] => {
 
 const readMode = (mode: unknown) => mode === 'always' || mode === 'at_risk' ? mode : undefined;
 
-function readTarget(kind: unknown, targetC: unknown): ActionGoal['target'] | undefined {
-  return kind === 'temperature' && isFiniteNumber(targetC) ? { kind, targetC } : undefined;
-}
+/** Where each kind's signature holds its target (`buildObjectiveSignature`); the deadline is slot 3 for all. */
+const LEVEL_SLOT = { temperature: 1, ev_soc: 2, energy: 6 } as const;
 
-/** Decode only the bounds needed for private evidence. Compatibility still requires
- * the complete canonical key, including the exact revision and origin. */
+const readLevel = (kind: unknown, fields: readonly unknown[]): unknown => (
+  kind === 'temperature' || kind === 'ev_soc' || kind === 'energy' ? fields[LEVEL_SLOT[kind]] : undefined
+);
+
+/**
+ * Decode only the bounds an action needs from a `planningGoalKey`. Compatibility still
+ * requires the complete canonical key, including the exact revision and origin. A goal
+ * without identity has a null head, and its window opens at 0 as the writer's does.
+ */
 function readActionGoal(key: string | undefined): ActionGoal | undefined {
-  const [id, revision, start, signature] = readTuple(key);
+  const [id, , start, signature] = readTuple(key);
   const fields = readTuple(signature);
-  const [kind, targetC, , deadlineAtMs] = fields;
-  if (!isFiniteNumber(deadlineAtMs)) return undefined;
-  const identity = readGoalIdentity({ version: 1, id, revision, startsAtMs: start }, deadlineAtMs);
-  if (!identity) return undefined;
-  const target = readTarget(kind, targetC);
-  if (!target) return undefined;
+  const [kind, , , deadlineAtMs] = fields;
+  const startsAtMs = start === null ? 0 : start;
+  if (!isFiniteNumber(deadlineAtMs) || !isFiniteNumber(startsAtMs)) return undefined;
   const tail = fields.at(-1);
   const permissions = Array.isArray(tail) && tail[0] === 'rescue' ? taskPermissionsForObjective({
     rescue: {
@@ -63,7 +67,10 @@ function readActionGoal(key: string | undefined): ActionGoal | undefined {
       pauseLowerPriorityDevices: readMode(tail[3]),
     },
   }) : NO_TASK_PERMISSIONS;
-  return { id: identity.id, startsAtMs: identity.startsAtMs, deadlineAtMs, target, permissions };
+  return {
+    id: typeof id === 'string' ? id : undefined, startsAtMs, deadlineAtMs,
+    kind, level: readLevel(kind, fields), permissions,
+  };
 }
 
 function matchesPermissions(raw: Record<string, unknown>, expected: TaskEvaluation['permissions']): boolean {
@@ -71,37 +78,38 @@ function matchesPermissions(raw: Record<string, unknown>, expected: TaskEvaluati
     && raw.pauseLowerPriority === expected.pauseLowerPriority;
 }
 
-function matchesActionGoal(
-  action: Record<string, unknown>, startMs: number, endMs: number, goals: readonly ActionGoal[],
-): boolean {
-  const { sponsor, target, permissions } = action;
-  if (!isUnknownRecord(target) || !isUnknownRecord(permissions)) return false;
-  const covers = (goal: ActionGoal) => startMs >= goal.startsAtMs && endMs <= goal.deadlineAtMs
-    && goal.target.kind === target.kind && goal.target.targetC === target.targetC;
-  if (matchesPermissions(permissions, NO_TASK_PERMISSIONS)) return sponsor === undefined && goals.some(covers);
-  if (typeof sponsor !== 'number' || !Number.isSafeInteger(sponsor)) return false;
-  const goal = goals[sponsor];
-  return goal !== undefined && covers(goal) && matchesPermissions(permissions, goal.permissions);
-}
+const hasLevel = (goal: ActionGoal, target: unknown): boolean => (
+  isUnknownRecord(target) && target.kind === 'temperature' && isFiniteNumber(target.targetC)
+  && goal.kind === target.kind && goal.level === target.targetC
+);
 
-function isSingletonAction(value: Record<string, unknown>): boolean {
-  if (value.target !== undefined || value.permissions !== undefined) return false;
-  if (value.plannedKWh === 0) return value.plannedAdmissionPowerKw === 0
-    && value.stepId === undefined && value.sponsor === undefined;
-  return value.sponsor === 0;
+/**
+ * A target is a covering goal's own level. An absent target is the device's only goal.
+ * A sponsor is a covering goal holding the action's level; an absent sponsor uses no grant.
+ */
+function matchesGoals(
+  action: Record<string, unknown> & { startMs: number; endMs: number }, goals: readonly ActionGoal[],
+): boolean {
+  const { startMs, endMs, sponsor, target, permissions } = action;
+  const covers = (goal: ActionGoal | undefined) => goal !== undefined
+    && startMs >= goal.startsAtMs && endMs <= goal.deadlineAtMs
+    && (target === undefined || hasLevel(goal, target));
+  if (target === undefined ? goals.length !== 1 || !covers(goals[0]) : !goals.some(covers)) return false;
+  if (sponsor !== undefined && (typeof sponsor !== 'number' || !Number.isSafeInteger(sponsor)
+    || !covers(goals[sponsor]))) return false;
+  const grants = sponsor === undefined ? NO_TASK_PERMISSIONS : goals[sponsor]!.permissions;
+  return target === undefined ? permissions === undefined
+    : isUnknownRecord(permissions) && matchesPermissions(permissions, grants);
 }
 
 function isAction(value: unknown, goals: readonly ActionGoal[]): value is DeviceAction {
   if (!isUnknownRecord(value) || !isActionSpan(value)
     || !isFiniteNumber(value.plannedKWh) || value.plannedKWh < 0
     || !isFiniteNumber(value.plannedAdmissionPowerKw)) return false;
-  if (value.plannedKWh > 0 && (value.plannedAdmissionPowerKw <= 0 || !isKey(value.stepId))) return false;
-  if (goals.length === 0) return isSingletonAction(value);
-  const keepsWarm = value.plannedKWh === 0;
-  if (keepsWarm && (value.plannedAdmissionPowerKw !== 0 || value.stepId !== undefined
-    || value.sponsor !== undefined)) return false;
-  return value.keepCharging === undefined
-    && matchesActionGoal(value, value.startMs, value.endMs, goals);
+  const holds = value.plannedKWh > 0
+    ? value.plannedAdmissionPowerKw > 0 && isKey(value.stepId)
+    : value.plannedAdmissionPowerKw === 0 && value.stepId === undefined && value.sponsor === undefined;
+  return holds && matchesGoals(value, goals);
 }
 
 type Revision = NonNullable<DeferredObjectiveActivePlanV1['latest']>;
@@ -131,12 +139,15 @@ function isGoalList(value: unknown): value is string[] {
   return Array.isArray(value) && value.length > 0 && value.every(isKey) && new Set(value).size === value.length;
 }
 
-function hasValidActions(actions: unknown, goals: string[]): actions is DeviceAction[] {
+const ordered = (goal: ActionGoal, previous: ActionGoal | undefined): boolean => previous === undefined
+  || (goal.id !== undefined && previous.id !== undefined && goal.id > previous.id);
+
+function hasValidActions(actions: unknown, keys: string[]): actions is DeviceAction[] {
   if (!Array.isArray(actions)) return false;
-  const bounds = goals.length > 1 ? goals.map(readActionGoal) : [];
-  return bounds.every((goal) => goal !== undefined)
-    && bounds.every((goal, index) => index === 0 || goal.id > bounds[index - 1]!.id)
-    && actions.every((action) => isAction(action, bounds));
+  const goals = keys.map(readActionGoal);
+  return goals.every((goal) => goal !== undefined)
+    && goals.every((goal, index) => ordered(goal, goals[index - 1]))
+    && actions.every((action) => isAction(action, goals));
 }
 
 function isGoalStatus(value: unknown): value is CommittedGoalProjection['planStatus'] {
