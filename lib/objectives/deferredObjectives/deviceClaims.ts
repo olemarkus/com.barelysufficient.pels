@@ -15,9 +15,11 @@ type ClaimTask = Pick<CoordinatedDeferredObjective,
  * governs. The device holds its bookings while one goal does, narrowed to
  * their draw. A user goal holds the device outside those bookings while it
  * governs, and its device contributes nothing more once its reservations are
- * withdrawn; either accounts for the device's load. With no such user goal, a
- * preparation that governs with bookings keeps the device's ordinary mode
- * load around them.
+ * withdrawn; either accounts for the device's load. A goal still waiting for
+ * its plan accounts for nothing unless it is itself withdrawn, so its device
+ * stays at its maximum step for the tasks below. With no user goal holding
+ * the device, a preparation that governs with bookings keeps the device's
+ * ordinary mode load around them.
  */
 export function resolveDeviceClaims(
   report: TaskEvaluationReport, task: ClaimTask,
@@ -33,7 +35,10 @@ export function resolveDeviceClaims(
     ? narrowTaskBookings(
       report.bookings, diagnostic.evaluation, task, nowMs, diagnostic.learnedHeatingDeliveryKw ?? null,
     ) : [];
-  const userHolds = goals.some(({ objective }, index) => (
+  const awaitsPlan = goals.some(({ diagnostic: { evaluation } }, index) => (
+    evaluation.planning.kind === 'awaiting_plan' && !holds[index]!.suppressed
+  ));
+  const userHolds = !awaitsPlan && goals.some(({ objective }, index) => (
     !objective.preparation && (holds[index]!.governs || holds[index]!.suppressed)
   ));
   const preparing = !userHolds && holds.some(({ governs }) => governs);
