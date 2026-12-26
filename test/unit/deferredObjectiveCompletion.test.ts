@@ -47,7 +47,7 @@ const diagnostic = (
 };
 const nearTarget = { classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 4 };
 const noDeviceStop = (reachableTarget: number): TaskDeviceEvidence => ({
-  reachableTarget, constraint: { kind: 'none' }, thermal: { kind: 'none' },
+  reachableTarget, atOwnLimit: false, thermal: { kind: 'none' },
 });
 const reportedLimit = { kind: 'device_stopped', stop: { kind: 'reported_limit' } } as const;
 
@@ -199,21 +199,11 @@ describe('operational task completion', () => {
   });
 
   it('reads a device idle at its own limit short of the target as stopped, whatever the goal', () => {
-    const constraint = { kind: 'limit_reached' } as const;
     expect(resolveTaskCompletion({ currentValue: 60, requestedTarget: 80, remainingUnits: 20,
-      direction: 'increasing', device: { ...noDeviceStop(80), constraint } }))
-      .toEqual({ kind: 'device_stopped', stop: constraint });
+      direction: 'increasing', device: { ...noDeviceStop(80), atOwnLimit: true } }))
+      .toEqual({ kind: 'device_stopped', stop: { kind: 'limit_reached' } });
     expect(resolveTaskCompletion({ currentValue: 80, requestedTarget: 80, remainingUnits: 0,
-      direction: 'increasing', device: { ...noDeviceStop(80), constraint } })).toEqual({ kind: 'target_reached' });
-  });
-
-  // A stop of the device's own below any limit leaves the task unmet: delivery
-  // evidence, which knows the claimed hour, the draw and PELS's own control,
-  // reports it.
-  it.each(['device_not_accepting', 'device_schedule'] as const)('leaves a task unmet when the device stops (%s)', (cause) => {
-    expect(resolveTaskCompletion({ currentValue: 60, requestedTarget: 80, remainingUnits: 20,
-      direction: 'increasing', device: { ...noDeviceStop(80), constraint: { kind: 'self_stopped', cause } } }))
-      .toEqual({ kind: 'unmet' });
+      direction: 'increasing', device: { ...noDeviceStop(80), atOwnLimit: true } })).toEqual({ kind: 'target_reached' });
   });
 
   it('holds a car stopped at its limit at that limit, not at the requested target', () => {

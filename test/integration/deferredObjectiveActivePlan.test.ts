@@ -163,7 +163,7 @@ const makeDiag = (
     ? resolveTaskCompletion({ currentValue: progress.value, requestedTarget: targetValue,
       remainingUnits: remainingToTarget(progress.value, reachableTargetValue, progress.direction),
       direction: progress.direction,
-      device: { reachableTarget: reachableTargetValue, constraint: { kind: 'none' }, thermal: { kind: 'none' } } })
+      device: { reachableTarget: reachableTargetValue, atOwnLimit: false, thermal: { kind: 'none' } } })
     : { kind: 'inactive' as const });
   const evaluation: TaskEvaluation = overrides.evaluation ?? {
     ...inactiveTaskEvaluation(diag.deviceId, deadlineAtMs, targetValue),

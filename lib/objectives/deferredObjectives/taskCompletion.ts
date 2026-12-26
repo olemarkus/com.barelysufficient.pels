@@ -1,5 +1,4 @@
 import type { StallEvidence } from '../../../packages/contracts/src/idleClassification';
-import type { TaskDeviceConstraint } from '../../../packages/contracts/src/taskDelivery';
 import type {
   DeferredObjectiveSettingsEntry, DeferredObjectiveSettingsKind,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
@@ -18,10 +17,10 @@ import { stallEvidenceCoversTarget } from '../stallEvidence';
  * - `reported_limit`: the reading reached a limit the device reports below the
  *   target, which caps the reachable target the task is planned to.
  * - `limit_reached`: the device's owner reports it idle at a limit it does not
- *   report (`TaskDeviceConstraint`). A device that stops for another reason of
- *   its own is not at a limit; delivery evidence reports that stop.
+ *   report as a value. A device that stops for another reason of its own is
+ *   not at a limit; delivery evidence reports that stop.
  */
-export type TaskDeviceStop = { kind: 'reported_limit' } | Extract<TaskDeviceConstraint, { kind: 'limit_reached' }>;
+export type TaskDeviceStop = { kind: 'reported_limit' } | { kind: 'limit_reached' };
 
 export type TaskCompletion =
   | { kind: 'unmet' }
@@ -89,8 +88,8 @@ export const resolveTaskRemainingWork = (completion: LiveTaskCompletion): TaskRe
 export type TaskDeviceEvidence = {
   /** The target the device can reach (`resolveReachableTargetValue`): the requested one, or a reported cap below it. */
   reachableTarget: number;
-  /** The device's own report of a stop (`TaskDeviceConstraint`); completion reads only `limit_reached`. */
-  constraint: TaskDeviceConstraint;
+  /** The device's owner reports it idle at a limit of its own that it does not report as a value. */
+  atOwnLimit: boolean;
   /** The observer's accepted near-target band, for a temperature task. */
   thermal: { kind: 'none' } | { kind: 'accepted'; evidence: StallEvidence };
 };
@@ -132,7 +131,7 @@ export const resolveTaskCompletion = (input: TaskCompletionInput): TaskCompletio
     && stallEvidenceCoversTarget(device.thermal.evidence, requestedTarget, direction)) {
     return { kind: 'accepted_near_target', evidence: device.thermal.evidence };
   }
-  if (device.constraint.kind === 'limit_reached') return { kind: 'device_stopped', stop: device.constraint };
+  if (device.atOwnLimit) return { kind: 'device_stopped', stop: { kind: 'limit_reached' } };
   return { kind: 'unmet' };
 };
 
