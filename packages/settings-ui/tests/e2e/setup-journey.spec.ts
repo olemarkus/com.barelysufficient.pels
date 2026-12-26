@@ -1249,5 +1249,6 @@ test('a last-resort relay closes setup after a delayed managed readback', async 
 
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('switch', { name: 'Manage Water heater relay' })).toBeChecked();
+  await expect(page.locator('#missing-device-card')).not.toContainText('No other device matches that name.');
   expect(await stored(page, 'last_resort_devices')).toEqual({ relay: 2000 });
 });

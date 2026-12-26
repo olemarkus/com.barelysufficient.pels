@@ -24,10 +24,7 @@ const PART_MARKUP: Record<SetupPart, string> = {
     <small class="field__hint" data-setup="binary-help"></small>
   </div>`,
   powerChoices: `
-  <p class="field__label pels-text-settings-label" data-setup="power-choices" hidden>
-    No power reading. Choose a metering socket, set “Energy used when on” in Homey,
-    or limit it as a last resort with a Maximum power.
-  </p>
+  <p class="field__label pels-text-settings-label" data-setup="power-choices" hidden></p>
   <div class="md-field-row" data-setup="homey-energy" hidden>
     <span class="field__label pels-text-settings-label">Set “Energy used when on” in Homey</span>
     <small class="field__hint">Only if the draw stays steady while the Homey switch is on.</small>

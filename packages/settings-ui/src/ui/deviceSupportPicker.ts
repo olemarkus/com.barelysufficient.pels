@@ -7,6 +7,8 @@ import { getChosenWholeHomeMeterId } from './homeyEnergyMeter.ts';
 import { settingsPowerSourceSelect } from './dom.ts';
 import { logSettingsError } from './logging.ts';
 import { state } from './state.ts';
+import { openGuidedDeviceSetup } from './devicePowerSetup.ts';
+import { readAddableDeviceIds } from './setupDevices.ts';
 import { openDeviceSupportRequest } from './supportReport.ts';
 import {
   renderDeviceSupportPicker,
@@ -27,26 +29,28 @@ let refreshSequence = 0;
 /**
  * Every Homey device, with where it stands in PELS. A device on Devices is
  * supported, and so is the whole-home meter PELS reads power from, which is
- * not a device it controls; every other Homey device is one PELS does not
- * support.
+ * not a device it controls. One guided setup can add is supported once the
+ * owner sets it up; every other Homey device is one PELS does not support.
  */
 export const toDevicePickerRows = (
   homeyDevices: readonly HomeyDeviceListEntry[],
   pelsDevices: readonly SettingsUiDeviceListItem[],
+  addable: ReadonlySet<string>,
   wholeHomeMeterId: string | null,
 ): DevicePickerRow[] => {
   const listed = new Set(pelsDevices.map((device) => device.id));
-  return homeyDevices.map((device) => {
-    let status: DevicePickerRow['status'] = device.id === wholeHomeMeterId ? 'power_source' : 'unsupported';
-    if (listed.has(device.id)) status = 'listed';
-    return {
-      id: device.id,
-      name: device.name,
-      zoneName: device.zoneName,
-      deviceType: device.class ? resolveDeviceClassLabel(device.class) : null,
-      status,
-    };
-  });
+  const statusOf = (id: string): DevicePickerRow['status'] => {
+    if (listed.has(id)) return 'listed';
+    if (id === wholeHomeMeterId) return 'power_source';
+    return addable.has(id) ? 'addable' : 'unsupported';
+  };
+  return homeyDevices.map((device) => ({
+    id: device.id,
+    name: device.name,
+    zoneName: device.zoneName,
+    deviceType: device.class ? resolveDeviceClassLabel(device.class) : null,
+    status: statusOf(device.id),
+  }));
 };
 
 /** The whole-home meter PELS reads power from: the chosen one only while Power source is Homey Energy. */
@@ -62,6 +66,10 @@ const select = (row: DevicePickerRow): void => {
     return;
   }
   navigation.openPanel('devices');
+  if (row.status === 'addable') {
+    openGuidedDeviceSetup(row.id);
+    return;
+  }
   navigation.openDevice(row.id, 'top');
 };
 
@@ -95,7 +103,12 @@ export const refreshDeviceSupportPicker = async (): Promise<void> => {
     // `/homey_devices` answers an empty list when Homey cannot be read; a Homey running PELS has devices.
     read = homeyDevices.length === 0
       ? { state: 'unavailable' }
-      : { state: 'ready', rows: toDevicePickerRows(homeyDevices, pelsDevices, activeWholeHomeMeterId()) };
+      : {
+        state: 'ready',
+        rows: toDevicePickerRows(
+          homeyDevices, pelsDevices, readAddableDeviceIds(pelsDevices), activeWholeHomeMeterId(),
+        ),
+      };
   } catch (error) {
     if (request !== refreshSequence) return;
     read = { state: 'unavailable' };

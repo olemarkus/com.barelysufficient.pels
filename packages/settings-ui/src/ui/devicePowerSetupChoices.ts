@@ -35,8 +35,25 @@ export function sourceChangeWarning(
   return 'PELS starts learning running power again when you save this change.';
 }
 
+export const describeHomeyEnergy = (watts: number): string => (
+  `From Homey Energy: ${watts.toLocaleString()} W when on.`
+);
+
+/** What measures the device, or could, while no metering socket is chosen. */
+function ownSourceHelp(entry: DevicePowerSetupView, guided: boolean): string {
+  const own = entry.ownPowerW;
+  if (own !== undefined) return `Uses this device's own reading, now ${own.toLocaleString()} W.`;
+  if (!entry.sources.some(({ state }) => state === 'selectable' || state === 'managed')) {
+    // A device page already says this on its own source line.
+    if (guided && entry.homeyEnergyW !== undefined) return describeHomeyEnergy(entry.homeyEnergyW);
+    return 'No metering socket is available. Add one in Homey, then refresh devices.';
+  }
+  return entry.homeyEnergyW === undefined ? 'Choose a metering socket to measure this device.'
+    : 'Choose a metering socket to measure this device instead of Homey Energy.';
+}
+
 export function sourceHelp(
-  entry: DevicePowerSetupView | undefined, selected: string,
+  entry: DevicePowerSetupView | undefined, selected: string, guided: boolean,
 ): string {
   if (!entry) return '';
   const socket = entry.sources.find(({ id }) => id === selected);
@@ -53,12 +70,7 @@ export function sourceHelp(
     return socket.measuredPowerW === undefined ? assignment
       : `${assignment} Latest reading: ${socket.measuredPowerW.toLocaleString()} W.`;
   }
-  if (own !== undefined) return `Uses this device's own reading, now ${own.toLocaleString()} W.`;
-  if (!entry.sources.some(({ state }) => state === 'selectable' || state === 'managed')) {
-    return 'No metering socket is available. Add one in Homey, then refresh devices.';
-  }
-  return entry.homeyEnergyW === undefined ? 'Choose a metering socket to measure this device.'
-    : 'Choose a metering socket to measure this device instead of Homey Energy.';
+  return ownSourceHelp(entry, guided);
 }
 
 export function switchOptions(
@@ -88,5 +100,5 @@ export const hasSwitchChoice = (entry: DevicePowerSetupEntry): boolean => (
 export function canReviewWiring(entry: DevicePowerSetupView, draft: SetupDraft): boolean {
   if (hasSwitchChoice(entry) && !hasUsableSwitch(entry, draft.switchId)) return false;
   if (draft.source) return entry.sources.some(({ id, state }) => id === draft.source && state === 'selectable');
-  return draft.lastResort || entry.ownPowerW !== undefined;
+  return draft.lastResort || entry.ownPowerW !== undefined || entry.homeyEnergyW !== undefined;
 }

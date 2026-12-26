@@ -1,34 +1,50 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { MdFilledTextField, MdTextButton } from './materialWebJSX.tsx';
 
 type SetupCandidate = { id: string; name: string; suggested: boolean };
 
+const SetupRows = ({ devices, onOpen }: { devices: readonly SetupCandidate[]; onOpen: (id: string) => void }) => <>
+  {devices.map(({ id, name }) => (
+    <div class="device-setup-candidates__row" key={id}>
+      <span>{name}</span>
+      <MdTextButton type="button" aria-label={`Set up ${name}`} onClick={() => onOpen(id)}>Set up</MdTextButton>
+    </div>
+  ))}
+</>;
+
+/** The devices PELS asks the owner to set up. */
 export const DeviceSetupCandidates = ({ devices, onOpen }: {
+  devices: readonly SetupCandidate[];
+  onOpen: (id: string) => void;
+}) => (
+  <section class="pels-surface-card device-setup-candidates" aria-labelledby="device-setup-candidates-title">
+    <h3 class="plan-card__title" id="device-setup-candidates-title">Needs setup</h3>
+    <SetupRows devices={devices.filter(({ suggested }) => suggested)} onOpen={onOpen} />
+  </section>
+);
+
+/** Finds a device to set up by name, in "Missing a device?". */
+export const DeviceSetupSearch = ({ devices, onOpen }: {
   devices: readonly SetupCandidate[];
   onOpen: (id: string) => void;
 }) => {
   const [query, setQuery] = useState('');
+  const openedId = useRef<string | null>(null);
+  // A device set up from this search is on the list above: the search is done.
+  useEffect(() => {
+    if (openedId.current === null || devices.some(({ id }) => id === openedId.current)) return;
+    openedId.current = null;
+    setQuery('');
+  }, [devices]);
   const search = query.trim().toLocaleLowerCase();
-  const canSearch = devices.some(({ suggested }) => !suggested);
-  const shown = search ? devices.filter(({ name }) => name.toLocaleLowerCase().includes(search))
-    : devices.filter(({ suggested }) => suggested);
+  const matches = search ? devices.filter(({ name }) => name.toLocaleLowerCase().includes(search)) : [];
   return (
-    <section class="pels-surface-card device-setup-candidates" aria-labelledby="device-setup-candidates-title">
-      <h3 class="plan-card__title" id="device-setup-candidates-title">Needs setup</h3>
-      {canSearch && !search && shown.length === 0 && (
-        <p class="pels-card-supporting">Search for a device to set up.</p>
-      )}
-      {canSearch && (
-        <MdFilledTextField label="Find another device" value={query}
-          onInput={(event: Event) => setQuery((event.currentTarget as HTMLInputElement).value)} />
-      )}
-      {shown.map(({ id, name }) => (
-        <div class="device-setup-candidates__row" key={id}>
-          <span>{name}</span>
-          <MdTextButton type="button" aria-label={`Set up ${name}`} onClick={() => onOpen(id)}>Set up</MdTextButton>
-        </div>
-      ))}
-      {search && !shown.length && <p class="pels-card-supporting">No devices match that name.</p>}
-    </section>
+    <div class="device-setup-search">
+      <MdFilledTextField label="Find another device" value={query}
+        supporting-text="Devices in Homey that you can set up"
+        onInput={(event: Event) => setQuery((event.currentTarget as HTMLInputElement).value)} />
+      <SetupRows devices={matches} onOpen={(id) => { openedId.current = id; onOpen(id); }} />
+      {search && !matches.length && <p class="pels-card-supporting">No other device matches that name.</p>}
+    </div>
   );
 };

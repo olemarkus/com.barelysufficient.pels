@@ -1,7 +1,7 @@
 import type { MdDialog } from '@material/web/dialog/dialog.js';
 import type { DevicePowerSetupView } from './devicePowerSetupSockets.ts';
 import { formatDisplayDeviceName } from '../../../shared-domain/src/displayDeviceName.ts';
-import { sourceChangeWarning } from './devicePowerSetupChoices.ts';
+import { describeHomeyEnergy, sourceChangeWarning } from './devicePowerSetupChoices.ts';
 import type { SetupDraft } from './devicePowerSetupWrites.ts';
 
 export type GuidedControls = {
@@ -34,11 +34,20 @@ function describeGuidedSetup(entry: DevicePowerSetupView, draft: SetupDraft): st
     return `${cut} Resuming requires room for ${watts} W.`;
   }
   if (draft.source && !socket) return 'The selected metering socket is unavailable.';
+  return [describeMeasurement(entry, socket), control].filter(Boolean).join(' ');
+}
+
+function describeMeasurement(
+  entry: DevicePowerSetupView, socket: DevicePowerSetupView['sources'][number] | undefined,
+): string {
+  if (!socket && entry.ownPowerW === undefined && entry.homeyEnergyW !== undefined) {
+    return describeHomeyEnergy(entry.homeyEnergyW);
+  }
   const measurement = socket ? `PELS measures power using ${formatDisplayDeviceName(socket.name)}.`
     : 'PELS uses the device’s own power reading.';
   const watts = socket ? socket.measuredPowerW : entry.ownPowerW;
   const reading = watts === undefined ? 'No power reading yet.' : `Latest reading: ${watts.toLocaleString()} W.`;
-  return [measurement, reading, control].filter(Boolean).join(' ');
+  return `${measurement} ${reading}`;
 }
 
 export function describeSetupReadbackError(submitted: SetupDraft, accepted?: SetupDraft): string {

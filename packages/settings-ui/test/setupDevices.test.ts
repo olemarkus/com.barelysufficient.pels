@@ -1,6 +1,6 @@
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
-import { DeviceSetupCandidates } from '../src/ui/views/DeviceSetupCandidates.tsx';
+import { DeviceSetupSearch } from '../src/ui/views/DeviceSetupCandidates.tsx';
 import type { SettingsUiDeviceListItem } from '../src/ui/deviceUtils.ts';
 import type { CapacityScalarSettings } from '../../contracts/src/capacitySettings.ts';
 
@@ -20,9 +20,9 @@ const load = async () => {
   const { state } = await import('../src/ui/state.ts');
   state.devicesLoaded = true;
   state.initialLoadComplete = true;
-  const { createGuidedSetupActions, readGuidedDeviceChoices, readSetupDeviceChoices } =
+  const { createGuidedSetupActions, readAddableDeviceIds, readGuidedDeviceChoices, readSetupDeviceChoices } =
     await import('../src/ui/setupDevices.ts');
-  return { state, createGuidedSetupActions, readGuidedDeviceChoices, readSetupDeviceChoices };
+  return { state, createGuidedSetupActions, readAddableDeviceIds, readGuidedDeviceChoices, readSetupDeviceChoices };
 };
 
 const running: CapacityScalarSettings = {
@@ -288,22 +288,52 @@ it('shows each appliance that needs setup and keeps ready devices and other home
     .toEqual(['light', 'hidden', 'listed', 'other-home', 'relay']);
 });
 
-it('explains how to find a device when none are suggested', () => {
+it('finds a device to set up by name, and clears the search once it is on the list', () => {
   const root = document.createElement('div');
-  act(() => render(h(DeviceSetupCandidates, {
-    devices: [{ id: 'light', name: 'Hall light', suggested: false }],
-    onOpen: vi.fn(),
-  }), root));
+  const onOpen = vi.fn();
+  const light = { id: 'light', name: 'Hall light', suggested: false };
+  const relay = { id: 'relay', name: 'Water heater relay', suggested: false };
+  const paint = (devices: typeof light[]) => act(() => render(h(DeviceSetupSearch, { devices, onOpen }), root));
+  paint([light, relay]);
 
-  expect(root.textContent).toContain('Needs setup');
-  expect(root.textContent).toContain('Search for a device to set up.');
   const search = root.querySelector<HTMLElement & { value: string; label?: string }>('md-filled-text-field')!;
+  const type = (value: string) => act(() => { search.value = value; search.dispatchEvent(new Event('input')); });
   expect(search.label ?? search.getAttribute('label')).toBe('Find another device');
-  act(() => {
-    search.value = 'garage';
-    search.dispatchEvent(new Event('input'));
-  });
-  expect(root.textContent).toContain('No devices match that name.');
-  expect(root.textContent).not.toContain('Search for a device to set up.');
+  expect(root.querySelector('md-text-button')).toBeNull();
+  type('garage');
+  expect(root.textContent).toContain('No other device matches that name.');
+
+  type('water');
+  act(() => root.querySelector<HTMLElement>('md-text-button')!.click());
+  expect(onOpen).toHaveBeenCalledWith('relay');
+  // A refresh while setup is open keeps the search; leaving the choices ends it.
+  paint([light, relay]);
+  expect(root.textContent).toContain('Water heater relay');
+  paint([light]);
+  expect(root.textContent).not.toContain('No other device matches that name.');
+  type('hall');
+  expect(root.textContent).toContain('Hall light');
   act(() => render(null, root));
+});
+
+it('says which Homey devices can be added, and offers Homey Energy to one without a figure', async () => {
+  const { readAddableDeviceIds, createGuidedSetupActions } = await load();
+  const { acceptDevicePowerSetup } = await import('../src/ui/devicePowerSetup.ts');
+  const entry = { name: 'Relay', homeId: 'main', configured: false, sourceId: null, sourceReady: true,
+    usedBy: null, acceptsMeteringSocket: true, defaultBinarySwitchAvailable: true, lastResortAvailable: true };
+  acceptDevicePowerSetup({ meteringSockets: [], temperatureSensorsByHome: {}, devices: [
+    { ...entry, id: 'relay' },
+    { ...entry, id: 'figure', lastResortAvailable: false, homeyEnergyW: 2000 },
+    { ...entry, id: 'listed' },
+    { ...entry, id: 'meter', usedBy: 'listed' },
+    { ...entry, id: 'household-meter', homeId: null },
+  ] });
+  expect([...readAddableDeviceIds([device('listed', 'Listed')])]).toEqual(['relay', 'figure']);
+
+  const actions = createGuidedSetupActions(vi.fn(), vi.fn(), vi.fn());
+  expect(actions.offersHomeyEnergy('relay')).toBe(true);
+  expect(actions.offersHomeyEnergy('figure')).toBe(false);
+  expect(actions.powerGuidance('relay')).toBe(
+    'No power reading. Set “Energy used when on” in Homey, or limit it as a last resort with a Maximum power.',
+  );
 });

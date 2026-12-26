@@ -8241,6 +8241,13 @@ md-switch {
   --md-switch-handle-color: var(--pels-md-on-surface-variant);
 }
 
+/* A dialog's surface is the switch's own track colour, so the outline draws the
+ * off state there: the sys token covers hover, focus and press as well. */
+md-dialog md-switch {
+  --md-sys-color-outline: var(--pels-md-on-surface-variant);
+  --md-switch-track-outline-color: var(--pels-md-on-surface-variant);
+}
+
 /* Switch row: label + supporting hint on the leading side, switch trailing
  * right — the one canonical PELS switch grammar (matches the Daily-budget
  * enable/cheaper-hours rows). The switch is authored first in the DOM for a
@@ -9392,9 +9399,10 @@ md-switch {
 
 /* "Missing a device?" closes the device list, in setup as on the normal page. */
 .pels-surface-card.missing-device-card {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--spacing-4);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--spacing-3) var(--spacing-4);
   margin-top: var(--spacing-3);
   min-width: 0;
 }
@@ -9415,21 +9423,20 @@ md-switch {
   height: 1.5rem;
 }
 
-.missing-device-card__body {
-  display: grid;
-  gap: var(--spacing-2);
-  justify-items: start;
-  min-width: 0;
+.missing-device-card > h3,
+.missing-device-card > p {
+  margin: 0;
 }
 
-.missing-device-card__body > h3,
-.missing-device-card__body > p {
-  margin: 0;
+.missing-device-card > p,
+.missing-device-card > #device-setup-search {
+  grid-column: 1 / -1;
 }
 
 /* Restore the M3 lead/trail space Homey's host padding reset removes. */
 #device-support-link {
-  margin-top: var(--spacing-1);
+  grid-column: 1 / -1;
+  justify-self: start;
   padding-inline: var(--spacing-6);
 }
 
@@ -9503,10 +9510,18 @@ md-switch {
   display: none;
 }
 
-.device-setup-candidates {
+.device-setup-candidates,
+.device-setup-search {
   display: grid;
   gap: var(--spacing-3);
+}
+
+.device-setup-candidates {
   padding: var(--spacing-4);
+}
+
+.device-setup-search > p {
+  margin: 0;
 }
 
 .device-setup-candidates__row {
