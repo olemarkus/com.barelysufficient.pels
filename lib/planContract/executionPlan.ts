@@ -65,7 +65,7 @@ export type PlannedSteppedCommand = {
 };
 
 /**
- * Take Homey's control of a device's watt target (`target_power_mode = homey`).
+ * Claim a device's watt target for Homey (`target_power_mode = homey`).
  * Decided whenever PELS may command the device this cycle and its owner reads
  * the target as not Homey's (`PlanInputDevice.targetPowerClaimNeeded`),
  * whatever this cycle's step decision. It carries no watt target: that is the

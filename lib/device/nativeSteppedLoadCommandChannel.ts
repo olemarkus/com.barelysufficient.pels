@@ -104,10 +104,10 @@ export class CapabilityNativeSteppedLoadCommandAdapter implements NativeSteppedL
   }
 
   /**
-   * Take Homey's control of the watt target: `target_power_mode = homey`, and
-   * nothing else. The watt target is a separate decision, written as a step
-   * where PELS limits the device's power. The mode is then left at `homey`:
-   * PELS never hands it back to reset the device. Returns false, sending
+   * Claim the watt target for Homey: `target_power_mode = homey`, and nothing
+   * else. The watt target is a separate decision, written as a step
+   * where PELS limits the device's power. The mode is then left at `homey`,
+   * also when PELS stops managing the device. Returns false, sending
    * nothing, for a device PELS does not step through its watt target.
    */
   async claimTargetPower(

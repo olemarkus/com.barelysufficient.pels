@@ -21,7 +21,7 @@ export class SteppedLoadTransportError extends Error {
   }
 }
 
-/** Take Homey's control of a device's watt target: `target_power_mode = homey`, and no watt target. */
+/** Claim a device's watt target for Homey: `target_power_mode = homey`, and no watt target. */
 export type TargetPowerControlClaimWrite = { deviceId: string };
 
 /**
