@@ -1841,6 +1841,10 @@ describe('what a higher Smart task holds back from the tasks below', () => {
       plannedKWh: Number(action.plannedKWh.toFixed(6)),
     }));
     expect(heldPeriods(home.heldBack(heater!, START_MS))).toEqual(expected);
+    // The saved status follows completion for both goals, as a single goal's revision does.
+    const saved = heater!.diagnostic.allocation!;
+    expect([saved.userProjection, ...saved.preparationProjections ?? []].map((view) => view?.planStatus))
+      .toEqual(['satisfied', 'satisfied']);
 
     // The top-up runs when its period comes.
     const at = Math.max(topUps[0]!.startMs, START_MS + 1000);
@@ -1852,6 +1856,32 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     const { held, unbookedPowerKw } = lowerPlanningInputs(() => home.tick(START_MS + 30_000));
     expect(unbookedPowerKw).toBe(0);
     expect(heldPeriods(held)).toEqual(expected);
+  });
+
+  it('keeps a near-target preparation top-up on a shared heater at its booked step', () => {
+    const home = createGroupedHome(20.5);
+    // The user goal is met at 20 °C; the 21 °C preparation is the one accepted near its target.
+    const [prepare] = home.preparationGoals.get(home.id)!;
+    const user = home.settings.objectivesByDeviceId[home.id]!;
+    if (user.kind !== 'temperature' || prepare!.kind !== 'temperature') throw new Error('Expected two heating goals');
+    home.settings.objectivesByDeviceId[home.id] = { ...user, targetTemperatureC: 20 };
+    home.preparationGoals.set(home.id, [{ ...prepare!, targetTemperatureC: 21 }]);
+    const [heater] = home.tick(START_MS);
+    const group = heater!.grouped!;
+    const goal = (id: string) => group.goals.find(({ objective }) => objective.goalIdentity?.id === id)!;
+    expect(goal('user').diagnostic.evaluation.completion.kind).toBe('target_reached');
+    expect(goal('prepare').diagnostic.evaluation.completion.kind).toBe('accepted_near_target');
+    const topUps = group.allocation!.actions.filter(({ plannedKWh }) => plannedKWh > 0);
+    expect(topUps.length).toBeGreaterThan(0);
+    expect(topUps.every(({ sponsor }) => sponsor === undefined)).toBe(true);
+
+    const at = Math.max(topUps[0]!.startMs, START_MS + 1000);
+    const served = home.evaluate(at, SERVING_LANE)[0]!.grouped!;
+    const device = steppedInputDevice({ id: home.id, selectedStepId: 'low', steppedLoadProfile: heaterSteps });
+    // Lower tasks plan around 2.5 kW in this period, so the heater may not climb past that step.
+    expect(resolveGroupedAdmission(served, device, at, new Set())).toMatchObject({
+      kind: 'planned', budgetExempt: false, maximumStepId: 'low', maximumStepPowerW: 2500,
+    });
   });
 
   it('holds back a near-target preparation top-up at its booked power, with its mode load outside it', () => {
