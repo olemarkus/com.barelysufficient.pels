@@ -6,6 +6,7 @@ import type {
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import type { WitnessOptimality } from './jointWitnessOptimization';
 import type { StoredObjectiveEntry } from './goalIdentity';
+import type { DeviceControlPosture } from '../../../packages/planner-types/src/planInputDevice';
 import type { DeferredObjectivePlannedBucket, DeferredObjectiveStep } from './types';
 
 /** Only the lifecycle can commit the allocator's exact, ordered device actions. */
@@ -26,6 +27,14 @@ export type DeviceAction = {
   /** Joint actions persist the solver's actual bound, including ordinary spans. */
   target?: { kind: 'temperature'; targetC: number };
 };
+
+/**
+ * A sponsored action, or one PELS steers without authority of its own, keeps to its
+ * booked step in every period. Any other action's step follows the current-period answer.
+ */
+export const keepsToBookedStep = (
+  action: Pick<DeviceAction, 'sponsor'>, control: Pick<DeviceControlPosture, 'commandAuthority'>,
+): boolean => action.sponsor !== undefined || !control.commandAuthority;
 
 export type DeviceAllocation = {
   context: TaskAllocationRevisionContext;

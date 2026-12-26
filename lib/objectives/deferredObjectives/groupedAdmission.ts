@@ -3,6 +3,7 @@ import type { PlanInputDevice } from '../../../packages/planner-types/src/planIn
 import { resolveReleasedDecision, type DeferredAdmissionDecision } from './admission';
 import type { CurrentDeviceAction, GoalReport, TaskEvaluationReport } from './taskEvaluationReport';
 import { matchesGoalRevision } from './goalIdentity';
+import { keepsToBookedStep } from './deviceCommitment';
 import { resolveTaskRemainingWork } from './taskCompletion';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';
 
@@ -46,18 +47,21 @@ function reachedActionBound(action: CurrentDeviceAction, device: PlanInputDevice
   return step !== undefined && step.planningPowerW <= action.plannedAdmissionPowerKw * 1000 + 1e-6;
 }
 
-function needsStepCeiling(
-  action: CurrentDeviceAction, device: PlanInputDevice, goals: readonly GoalReport[],
-): boolean {
-  if (device.controlModel !== 'stepped_load' || action.plannedKWh === 0) return false;
-  if (action.sponsor !== undefined || !device.control.commandAuthority) {
-    return true;
+/**
+ * An action that keeps to its booked step (`keepsToBookedStep`) is limited to it.
+ * Otherwise the device's current-period answer (`currentPeriodNeed.ts`) sets the
+ * limit: its booked step in a dear period, none in a cheaper one.
+ */
+function resolveStepCeiling(
+  action: CurrentDeviceAction, device: PlanInputDevice, group: TaskEvaluationReport,
+): Pick<Extract<DeferredAdmissionDecision, { kind: 'planned' }>, 'maximumStepId' | 'maximumStepPowerW'> {
+  if (device.controlModel !== 'stepped_load' || action.plannedKWh === 0) return {};
+  if (keepsToBookedStep(action, device.control)) {
+    return { maximumStepId: action.stepId, maximumStepPowerW: action.plannedAdmissionPowerKw * 1000 };
   }
-  // With no preparation left to heat for, only the user's heating task needs energy.
-  // Its ordinary booking reserves the planned step but the heater can use spare power.
-  return goals.some(({ objective, diagnostic }) => (
-    objective.preparation !== undefined && resolveTaskRemainingWork(diagnostic.evaluation.completion) !== 'none'
-  ));
+  const { planning } = group.diagnostic.evaluation;
+  const { maximumStepId, maximumStepPowerW } = planning.kind === 'allocated' ? planning.plan : {};
+  return maximumStepId === undefined ? {} : { maximumStepId, maximumStepPowerW };
 }
 
 function resolveGroupWithoutAction(
@@ -119,9 +123,7 @@ export function resolveGroupedAdmission(
     kind: 'planned', budgetExempt: permissions.budgetExempt,
     engageBoost: permissions.limitLowerPriority, reservesStartupPower: permissions.pauseLowerPriority,
     ...resolveThermalAction(target.targetC, active, device, nowMs),
-    ...(needsStepCeiling(action, device, group.goals) ? {
-      maximumStepId: action.stepId, maximumStepPowerW: action.plannedAdmissionPowerKw * 1000,
-    } : {}),
+    ...resolveStepCeiling(action, device, group),
     ...(device.controlModel === 'binary_power' ? { releaseIntent: 'binary_restore' } : {}),
   };
 }

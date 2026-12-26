@@ -1,6 +1,8 @@
+import { getSteppedLoadHighestStep } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import { DEADLINE_RESERVE_MS } from './deadline';
-import { actionHours, type CommittedGoalProjection, type DeviceAllocation, type RecordedAllocation }
-  from './deviceCommitment';
+import {
+  actionHours, keepsToBookedStep, type CommittedGoalProjection, type DeviceAllocation, type RecordedAllocation,
+} from './deviceCommitment';
 import {
   buildDiagnosticBase, buildKnownEnergyFields, buildWaitingForPlanDiagnostic, withUnavailableTrajectory,
 } from './diagnosticFields';
@@ -32,6 +34,7 @@ import { readCurrentAction, resolveReadyGoal, serveDeviceActions } from './devic
 // actions, and project the one set of actions onto each goal's view.
 
 type Projection = NonNullable<GoalReport['projection']>;
+const HOUR_MS = 60 * 60 * 1000;
 
 export type ReadyGoal = GroupedPlanningGoal & {
   historyRunId?: string;
@@ -74,13 +77,36 @@ function frozenProgress(goal: ReadyGoal, device: DeviceProjection): Projection {
   };
 }
 
+/**
+ * What the goal's booked actions hold from now with the device at its top step. A
+ * stepped device climbs past a booked step where the goal needs it
+ * (`currentPeriodNeed.ts`), so a shortfall at the booked steps is not yet a miss.
+ * An action that keeps to its booked step holds only what it books.
+ */
+function climbedKWh(projection: Projection, device: DeviceProjection): number {
+  const input = device.task.device;
+  const profile = input?.steppedLoadProfile;
+  const topKw = (profile ? getSteppedLoadHighestStep(profile)?.planningPowerW ?? 0 : 0) / 1000;
+  let kWh = 0;
+  for (const index of projection.actionIndices) {
+    const action = device.allocation.actions[index]!;
+    if (action.plannedKWh <= 0) continue;
+    const spanMs = action.endMs - action.startMs;
+    const share = Math.max(0, action.endMs - Math.max(action.startMs, device.nowMs)) / spanMs;
+    const climbs = input !== undefined && !keepsToBookedStep(action, input.control);
+    kWh += (climbs ? Math.max(action.plannedKWh, topKw * spanMs / HOUR_MS) : action.plannedKWh) * share;
+  }
+  return kWh;
+}
+
 function status(
-  projection: Projection, goal: ReadyGoal, optimality: DeviceAllocation['optimality'],
+  projection: Projection, goal: ReadyGoal, device: DeviceProjection,
 ): DeferredObjectiveHorizonPlan['status'] {
-  if (goal.profileEnergy.energyNeededKWh === 0) return 'satisfied';
+  const { energyNeededKWh, energyExpectedKWh } = goal.profileEnergy;
+  if (energyNeededKWh === 0) return 'satisfied';
   if (projection.shortfallKWh > 0.001) {
-    return optimality !== 'exact' || projection.creditedKWh >= goal.profileEnergy.energyExpectedKWh
-      ? 'at_risk' : 'cannot_meet';
+    return device.allocation.optimality !== 'exact' || projection.creditedKWh >= energyExpectedKWh
+      || climbedKWh(projection, device) >= energyNeededKWh ? 'at_risk' : 'cannot_meet';
   }
   return projection.usesDeadlineReserve ? 'at_risk' : 'on_track';
 }
@@ -90,7 +116,7 @@ function projectPlan(
 ): DeferredObjectiveHorizonPlan {
   const { allocation, nowMs, fresh } = device;
   const actions = physical ? allocation.actions : projection.actionIndices.map((i) => allocation.actions[i]!);
-  const planStatus = status(projection, goal, allocation.optimality);
+  const planStatus = status(projection, goal, device);
   // The joint solver commits explicit actions. A joint miss does not
   // authorize the ordinary allocator's unbooked free-capacity claim.
   const plan = projectCommittedSchedule(nowMs, goal.task, {

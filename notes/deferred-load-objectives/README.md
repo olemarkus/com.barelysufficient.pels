@@ -572,12 +572,21 @@ once the executor climbs, and `estimate` means the gap is entirely the `k·SE` v
 Both are ordinary states for a stepped thermal task, so gating on the raw floor shortfall would
 switch price optimisation off for most of them.
 
-Giving up a booked hour is a separate, later step: `withCurrentPeriodNeed` (`currentPeriodNeed.ts`)
+Giving up a booked hour is a separate, later step: `CurrentPeriodNeedChecks` (`currentPeriodNeed.ts`)
 asks once per quarter hour whether the remaining need fits the later, cheaper booked periods at the
 power the device has reached. It applies to every device and task kind (started room heating counts only bookings
 with energy at least 15 % cheaper); a stepped charger then drops
-to its lowest step instead of stopping. The rule and its reasons are in
-[`execution-adaptation.md`](./execution-adaptation.md) work item 2.
+to its lowest step instead of stopping.
+
+The same answer sets how much a kept period may draw. A higher device, on an expensive hour,
+consumes up to the booked capacity; on a cheaper hour, it consumes as much as its need. A period
+is expensive when later, meaningfully cheaper booked periods exist that do not hold the rest; the
+device then runs up to the step booked there. It runs above the booked step only when the task's
+bookings together (dear periods at their booking, cheaper periods at full reached power) cannot
+cover the need, and then only as far as the need asks. A period with no cheaper booked period after it, flat prices
+included, has no step limit. One goal or several, user task or mode preparation, the rule is the
+same; a device whose goals are planned together keeps to its booked step where a single goal would
+give the period up, because its saved actions cannot make up a released period. The rule and its reasons are in [`execution-adaptation.md`](./execution-adaptation.md) work item 2.
 
 Two consequences worth knowing before reading either as a bug. A budget-bound or infeasible task
 never releases an hour for being empty, because it books every hour. Any task can

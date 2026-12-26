@@ -157,6 +157,13 @@ export function resolveReleasedDecision(
   };
 }
 
+const resolvePlanMaximumStep = (
+  { maximumStepId, maximumStepPowerW }: DeferredObjectiveHorizonPlan,
+): { maximumStepId?: string; maximumStepPowerW?: number } => ({
+  ...(maximumStepId === undefined ? {} : { maximumStepId }),
+  ...(maximumStepPowerW === undefined ? {} : { maximumStepPowerW }),
+});
+
 const resolveAllocatedDecision = (
   evaluation: TaskEvaluation,
   horizonPlan: DeferredObjectiveHorizonPlan,
@@ -164,7 +171,7 @@ const resolveAllocatedDecision = (
 ): DeferredAdmissionDecision => {
   const releasesViaBinary = usesBinaryReleaseControl(device);
   const floor = resolveTaskTargetFloor(evaluation);
-  const maximumStep = horizonPlan.maximumStepId === undefined ? {} : { maximumStepId: horizonPlan.maximumStepId };
+  const maximumStep = resolvePlanMaximumStep(horizonPlan);
   if (horizonPlan.departureHold === 'interim' && !isTaskMet(evaluation.completion)) {
     return {
       kind: 'idle', budgetExempt: false, holdCause: 'departure_interim',

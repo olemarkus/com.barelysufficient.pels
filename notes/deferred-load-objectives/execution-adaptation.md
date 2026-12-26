@@ -63,12 +63,13 @@ was the correct response *to those inputs*. The waste only appears in hindsight:
 is fast enough that it reached target well before the deadline, so it did not actually need
 the expensive hours.
 
-The objective expresses "run this device" to the planner as a **floor only**
+The objective expressed "run this device" to the planner as a **floor only**
 (`expectedStepId`, derived in `horizonPlanner.resolveCurrentBucketPlan` →
-`stepSelection.selectMinimumStepForEnergy`, which returns `null` at ≤ ε energy). There is no
-price-aware **ceiling**: whenever capacity headroom exists, the device runs at its full
-element power regardless of the hour's price tier. Combined with the cold-start
-`cannot_meet`, that put the bulk of the energy in at peak price.
+`stepSelection.selectMinimumStepForEnergy`, which returns `null` at ≤ ε energy). With no
+price-aware **ceiling**, the device ran at its full element power whenever capacity headroom
+existed, regardless of the hour's price tier. Combined with the cold-start `cannot_meet`, that
+put the bulk of the energy in at peak price. Work item 2 now answers both halves: a dear period
+the rest fits after is given up, and a dear period the task keeps runs up to its booked step.
 
 ## Governing invariant — no revision hysteresis
 
@@ -157,16 +158,32 @@ reality instead of start-anchored.) `activePlanSchedule`:
 clears it when a full-hour floor wins / keeps it for a fresh trimmed hour. The existing
 identical-staircase / replan overlay cases still hold.
 
-## Work item 2 — Does the task need this period? — DONE
+## Work item 2 — Does the task need this period, and how much of it? — DONE
 
 At the start of every quarter hour a claimed period is tested with one question
-(`withCurrentPeriodNeed`, `currentPeriodNeed.ts`):
+(`CurrentPeriodNeedChecks`, `currentPeriodNeed.ts`):
 
 > Does the energy still needed fit in the later, meaningfully cheaper booked periods, at the power
 > this device has been seen to reach?
 
-Yes: the task gives the period up. No: it runs. The rule is the same for every device and task kind,
-and for a fresh plan and a saved one. It replaced four separate mechanisms: per-hour target
+The answer has three outcomes (`decideCurrentPeriod`):
+
+1. Yes: the task gives the period up.
+2. No, but later meaningfully cheaper booked periods exist: the period is dear and the task keeps it.
+   A stepped device runs up to the step booked here (`maximumStepId` and `maximumStepPowerW`). One
+   exception (`raiseLimitToCoverNeed`): the device runs above the booked step only when the task's
+   bookings together cannot cover the need. They count as the booked step here, the later dear
+   booked periods at what the plan books there (`plannedUsefulEnergyKWh`), and the later cheaper
+   booked periods at full reached power; the reserve hour never counts. Then the limit rises to the
+   lowest step at which they cover it, and is lifted when none does. A task that cannot finish
+   therefore runs as it needs. A later dear booking never makes the period yield; only the cheaper
+   periods can cover the rest.
+3. No cheaper booked period follows (flat prices included): the period is the cheapest the task has
+   left, and the device takes as much as it needs.
+
+The rule is the same for every device and task kind, one goal or several, user task or mode
+preparation, and for a fresh plan and a saved one. A period booked at 0 kWh has no step to keep to,
+and an on/off device has no steps, so outcome 2 sets no limit for either. It replaced four separate mechanisms: per-hour target
 milestones, a saved "cheaper hour ahead" mark, a cold-start check for temperature tasks, and a
 charger-only step ceiling with conditions of its own. Those compared progress with bookings made
 at an earlier, often lower, device power, so a charger whose learned maximum had risen kept charging
@@ -186,8 +203,16 @@ hard in dear periods although the rest fitted the cheap ones.
   to it. A task that the budget then holds back in the cheap periods asks again every quarter hour,
   with fewer cheaper periods left each time, and still has the reserve hour.
 
+**Several goals on one device.** Each goal that claims the period, with work left in its window,
+is asked with its own need, deadline and booked actions. The device runs as high as its neediest
+goal: as it needs when any goal says outcome 3, otherwise up to the highest step a goal keeps to.
+Its saved actions cannot make up a released period, so a goal that later periods cover keeps the
+device to the booked step instead. The device's own plan carries the limit to
+`groupedAdmission.ts`. A sponsored action, or one PELS steers without authority of its own, keeps
+to its booked step as before.
+
 **When it is asked.** `CurrentPeriodNeedChecks` holds one answer per device for the quarter hour,
-keyed on the task's signature. Every native price period starts on a quarter, so each period gets a
+keyed on the task's signature (for several goals, on all of them). Every native price period starts on a quarter, so each period gets a
 fresh answer. In between the answer stands: a tank that cools, or a battery level that is rounded,
 cannot flip the device back and forth. The live lanes share the instance; a preview has its own.
 
@@ -203,8 +228,8 @@ Planned long-trip charging, a plan's latest start without prices, and a task run
 power are timed for other reasons and are left alone.
 
 **A task that cannot finish** uses every booked period: if the whole horizon cannot hold the need, its
-cheaper part cannot either, so the answer is always no. The cold tank in the section above is the
-reverse case. Its plan says it cannot finish at the booked low step, but the need fits the cheap
+cheaper part cannot either, so the answer is never yes, and the exception lifts the limit. The cold
+tank in the section above is the reverse case. Its plan says it cannot finish at the booked low step, but the need fits the cheap
 hours at the element's real power, so the dear hours are given up.
 
 ### No commitment rewrite
@@ -220,8 +245,12 @@ fills as one unit, from its start, and shrinks from its end.
 
 ### Tests
 
+- `test/unit/currentPeriodNeedChecks.test.ts`: the three outcomes and the exception.
 - `test/integration/smartTaskCurrentPeriodNeed.test.ts`: stepped and on/off water heaters over a
   whole task, including a shower after a skipped period and cheap hours that turn out too small.
+- `test/e2e/smartTaskPeriodStepLimitSdkE2E.test.ts`: a stepped heater kept to its booked step in
+  two dear hours, raised only as far as its need asks when all its bookings fall short, and a task
+  and preparation sharing the heater on flat prices.
 - `test/e2e/evChargerCheaperAheadCeilingSdkE2E.test.ts`: a stepped charger whose reached maximum
   rises during the task.
 - `test/e2e/deferredObjectiveColdStartSdkE2E.test.ts` and `deferredObjectiveColdStartDumpE2E.test.ts`:
