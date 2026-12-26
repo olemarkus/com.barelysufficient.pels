@@ -1003,7 +1003,7 @@ const ScheduleQuestionCards = ({ payload }: { payload: DeadlinePlanPayload }) =>
           selectedHourMs={selected !== null && hour ? (hour.startsAtMs + hour.endsAtMs) / 2 : null}
           onSelect={setSelected}
         />
-        <p class={stateline.tone === 'danger' ? 'deadline-stateline deadline-stateline--danger' : 'deadline-stateline'}>
+        <p class={stateline.tone === 'ok' ? 'deadline-stateline' : `deadline-stateline deadline-stateline--${stateline.tone}`}>
           <strong class="deadline-stateline__emphasis">{stateline.emphasis}</strong>
           {` · ${stateline.rest}`}
         </p>

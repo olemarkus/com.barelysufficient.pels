@@ -254,13 +254,13 @@ describe('a car stopped at its own limit short of its target', () => {
     const reached = resolveSmartTaskCarChargeLimit({ limitValue: 70, reached: true }, 80);
     expect(resolveSmartTaskDeviceIdleCause(reached, undefined)).toEqual({
       why: 'Car stopped at its limit of 70%.',
-      recourseHint: 'Raise the car’s charge limit to reach the target.',
+      recourseHint: 'Raise the car’s charge limit to continue the task.',
       listLine: 'Car stopped at its limit of 70%',
       reason: 'Your car stopped at its own charge limit of 70%, below this smart task’s 80% target.'
         + ' Raise the car’s charge limit to continue the task.',
     });
     expect(resolveSmartTaskWidgetDetailCopy({ statusId: 'device_idle', carChargeLimit: reached })).toEqual({
-      whyLabel: 'Car stopped at its limit of 70%.', recourseHint: 'Raise the car’s charge limit to reach the target.',
+      whyLabel: 'Car stopped at its limit of 70%.', recourseHint: 'Raise the car’s charge limit to continue the task.',
     });
     expect(resolveSmartTaskDeviceIdleCause(null, 'objective_device_limit'))
       .toBe(resolveSmartTaskLiveCause('objective_device_limit'));

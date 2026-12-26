@@ -27,6 +27,7 @@ import {
   getPlanHistoryOutcomeLabel,
   type DeferredPlanHistoryPostmortem,
 } from '../../../shared-domain/src/deferredPlanHistory.ts';
+import { resolveDeviceIdleHistoryNextStep } from '../../../shared-domain/src/deferredPlanHistoryPostmortem.ts';
 import {
   formatPlanHistoryAbandonedDetails,
   formatPlanHistoryCostNarrative,
@@ -267,7 +268,8 @@ export const buildHistoryDetailHero = (
       chip: { text: chipLabel, tone: 'muted' },
       heading,
       lead,
-      secondary: null,
+      // The lead names the stop; what to change in the car follows it.
+      secondary: resolveDeviceIdleHistoryNextStep(entry),
       whyLine: null,
       recourse: resolveMissedHistoryRecourse(entry),
       chartCollapsedByDefault: true,

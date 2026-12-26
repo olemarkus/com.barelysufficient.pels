@@ -28,6 +28,7 @@ import {
   formatSmartTaskTrajectoryCardTitle,
   formatSmartTaskTrajectoryShortAmountLabel,
   formatSmartTaskCurrentValuePhrase,
+  formatSmartTaskIdleTrajectoryStateline,
   formatSmartTaskTrajectoryStatelineReady,
   formatSmartTaskTrajectoryStatelineShort,
   formatEnergyEstimateKWh,
@@ -283,6 +284,16 @@ describe('live-page two-chart split copy', () => {
     expect(formatSmartTaskCurrentValuePhrase('2.0 kWh', 'kWh')).toBe('2.0 kWh delivered');
     expect(formatSmartTaskCurrentValuePhrase('51.1 °C', '°C')).toBe('51.1 °C now');
     expect(formatSmartTaskCurrentValuePhrase('45%', '%')).toBe('45% now');
+  });
+
+  it.each([
+    ['kWh', '2.0 kWh', '6.0 kWh', 'Delivered 2.0 kWh', 'ok'],
+    ['%', '70%', '80%', 'Now 70%', 'neutral'],
+    ['°C', '48.0 °C', '55.0 °C', 'Now 48.0 °C', 'neutral'],
+  ] as const)('states a Device idle %s task as delivered energy or as its level now', (unit, current, target, emphasis, tone) => {
+    expect(formatSmartTaskIdleTrajectoryStateline(current, target, unit)).toEqual({
+      emphasis, rest: `target ${target}`, tone, verdict: null,
+    });
   });
 
   it('stateline short variant states the projected value and the gap', () => {

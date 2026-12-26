@@ -155,7 +155,7 @@ const buildTrajectoryForecast = (
     return {
       plannedPoints: [],
       stateline: formatSmartTaskIdleTrajectoryStateline(
-        formatProgressValueForUnit(currentValue, unit), formatProgressValueForUnit(targetValue, unit),
+        formatProgressValueForUnit(currentValue, unit), formatProgressValueForUnit(targetValue, unit), unit,
       ),
       shortfall: null,
       deadlineDanger: false,
@@ -248,7 +248,8 @@ export const buildTrajectory = (
   const yMax = Math.ceil(Math.max(targetValue, ...observedValues) + pad);
   const forecast = buildTrajectoryForecast(input, planStatus, xMaxMs);
   return {
-    cardTitle: deviceIdle
+    // An idle energy task's chart shows what it delivered; a level keeps its own title.
+    cardTitle: deviceIdle && unit === 'kWh'
       ? SMART_TASK_ENERGY_DELIVERED_TITLE : formatSmartTaskTrajectoryCardTitle({ targetValue, targetUnit: unit }),
     ariaLabel: `Smart task progress trajectory for ${formatDisplayDeviceName(ctx.device.name)}`,
     measuredPoints,

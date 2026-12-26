@@ -27,6 +27,7 @@ const buildCard = (overrides: Partial<DeadlinesListHeroCard> = {}): DeadlinesLis
   deadlineAtMs: T0,
   firstActionAtMs: T0 - 4 * HOUR_MS, // 02:30
   statusId: 'on_track',
+  liveCauseLine: null,
   ...overrides,
 });
 
@@ -55,6 +56,19 @@ describe('resolveDeadlinesListHero', () => {
       cards: [buildCard({ statusId: 'device_idle' }), buildCard({ statusId: 'device_idle', deviceName: 'Boiler' })],
       formatTime,
     })?.headline).toBe('2 smart tasks with idle devices');
+  });
+
+  it('names the first idle task\'s stop in the subline', () => {
+    expect(resolveDeadlinesListHero({
+      cards: [
+        buildCard({ statusId: 'device_idle', deviceName: 'Zaptec Go', liveCauseLine: 'Car stopped at its limit of 70%' }),
+        buildCard({ statusId: 'device_idle', deviceName: 'Boiler', kind: 'energy', liveCauseLine: 'Device stopped taking power' }),
+      ],
+      formatTime,
+    })).toMatchObject({
+      subline: 'Zaptec Go: Car stopped at its limit of 70%.',
+      sublineTarget: { deviceId: 'dev_tesla' },
+    });
   });
 
   it('renders "N deadlines on track." when nothing is at risk', () => {

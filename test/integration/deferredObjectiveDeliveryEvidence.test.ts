@@ -644,7 +644,7 @@ describe('task delivery evidence at the device boundary', () => {
     expect(archived).toMatchObject({ outcome: 'device_idle', metAtMs: null, targetValue: 80, finalProgressValue: 65 });
     expect(archived && formatDeviceIdleHistoryReason({ ...archived, objectiveKind: 'ev_soc' })).toBe(
       'The car stopped at its own charge limit, below this smart task’s target.'
-        + ' Raise the car’s charge limit to reach the target.',
+        + ' Raise the car’s charge limit to reach the target next time.',
     );
   });
 

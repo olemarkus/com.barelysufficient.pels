@@ -557,7 +557,7 @@ describe('buildSmartTasksWidgetPayload', () => {
   test.each([
     ['objective_not_accepting_energy', 'Device stopped taking power.', null],
     ['objective_device_limit', 'Your car stopped at its own charge limit.',
-      'Raise the car’s charge limit to reach the target.'],
+      'Raise the car’s charge limit to continue the task.'],
     ['objective_device_schedule', 'Your car is delaying charging on its own schedule.',
       'Turn off the car’s own charging schedule or smart charging.'],
   ] as const)('reports a confirmed %s as at risk with its own why-line', (code, why, recourse) => {
@@ -583,7 +583,7 @@ describe('buildSmartTasksWidgetPayload', () => {
     expect(payload.rows[0]).toMatchObject({
       statusLabel: 'Device idle',
       whyLabel: 'Car stopped at its limit of 70%.',
-      recourseHint: 'Raise the car’s charge limit to reach the target.',
+      recourseHint: 'Raise the car’s charge limit to continue the task.',
     });
   });
 

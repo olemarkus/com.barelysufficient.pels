@@ -415,8 +415,15 @@
   var WHY_AT_RISK_HIGHER_PRIORITY_LOAD = "Other devices use the power your limit allows before the deadline.";
   var WHY_CANNOT_MEET_BUDGET_PARTIAL = "Today\u2019s daily budget is holding part of this back, but there is not enough time either.";
   var WHY_AT_RISK_BUDGET_PARTIAL = "Today\u2019s daily budget may be holding part of this back, and time is short too.";
+  var RECOURSE_RAISE_CAR_LIMIT = "Raise the car\u2019s charge limit to continue the task.";
   var DEVICE_IDLE_HISTORY_REASON = "The device stopped taking power while PELS allowed it to run.";
   var DEVICE_IDLE_LIVE_REASON = DEVICE_IDLE_HISTORY_REASON + " For example, a water heater stops heating when it reaches its set temperature. It can draw again when power is available.";
+  var LIVE_CAUSE_CAR_LIMIT_UNKNOWN = {
+    why: "Your car stopped at its own charge limit.",
+    recourseHint: RECOURSE_RAISE_CAR_LIMIT,
+    listLine: "Car stopped at its own limit",
+    reason: `Your car stopped at its own charge limit, below this smart task\u2019s target. ${RECOURSE_RAISE_CAR_LIMIT}`
+  };
 
   // packages/shared-domain/src/smartTaskCopy/createEditCopy.ts
   var CREATE_SMART_TASK_WIDGET_COPY = {

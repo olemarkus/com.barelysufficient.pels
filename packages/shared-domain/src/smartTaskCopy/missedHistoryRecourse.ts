@@ -3,7 +3,7 @@ import type { ResolvedDeferredObjectivePlanHistoryEntry } from '../../../contrac
 import type { RecordedTaskDeliveryCause } from '../../../contracts/src/taskDelivery';
 import type { DeadlineCannotMeetRecourse } from './pendingHero';
 import { resolveDeviceIdleHistoryStop } from '../deferredPlanHistoryPostmortem';
-import { RECOURSE_CAR_SCHEDULE, RECOURSE_RAISE_CAR_LIMIT } from './shortfallCauses';
+import { RECOURSE_CAR_SCHEDULE, RECOURSE_RAISE_CAR_LIMIT_NEXT_TIME } from './shortfallCauses';
 
 // ─── History-detail missed-hero recourse (v2.7.2 PR 3) ───────────────────────
 
@@ -52,8 +52,8 @@ const MISSED_HISTORY_RECOURSE_SHORTFALL: Omit<DeadlineCannotMeetRecourse, 'devic
 // widget's compact "what to do in the car" line instead. A device that stopped
 // taking power keeps "Review device": its control and the Flow wiring that
 // reports its state are in the device settings. A Device idle run the car held
-// back gets no button either: its history sentence names the car-side action
-// (`formatDeviceIdleHistoryReason`); any other idle device gets "Review device".
+// back gets no button either: its history names the car-side action
+// (`resolveDeviceIdleHistoryNextStep`); any other idle device gets "Review device".
 type MissedRecourseEntry = Pick<ResolvedDeferredObjectivePlanHistoryEntry, 'outcome' | 'deliveryExplanation'>;
 const missedFinalCause = (entry: MissedRecourseEntry): RecordedTaskDeliveryCause | null => {
   if (entry.outcome !== 'missed') return null;
@@ -62,7 +62,7 @@ const missedFinalCause = (entry: MissedRecourseEntry): RecordedTaskDeliveryCause
     ? explanation.primary.cause : null;
 };
 const CAR_SIDE_MISS_HINT: Partial<Record<RecordedTaskDeliveryCause, string>> = {
-  device_limit: RECOURSE_RAISE_CAR_LIMIT,
+  device_limit: RECOURSE_RAISE_CAR_LIMIT_NEXT_TIME,
   device_schedule: RECOURSE_CAR_SCHEDULE,
 };
 
