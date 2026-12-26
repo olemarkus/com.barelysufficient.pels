@@ -165,6 +165,18 @@ describe('metered delivery completion snapshot', () => {
     expect(parsePersistedMeteredDeliveryState(migrated)).toBeDefined();
     expect(migrated).toEqual(state({ deliveredKWh: 4 }));
   });
+
+  // A car stopped at its limit short of the target no longer meets the task, so
+  // a run saved as met there resumes unmet with its delivery kept.
+  it('drops a completion saved as met at the car\'s own limit without losing delivery', () => {
+    const atLimit = {
+      ...completion, objectiveKind: 'ev_soc' as const, targetValue: 80,
+      metReason: 'observed_limit' as const, finalProgressValue: 70,
+    };
+    const migrated = migrateMeteredDeliveryState(state({ deliveredKWh: 4, completion: atLimit }));
+    expect(parsePersistedMeteredDeliveryState(migrated)).toBeDefined();
+    expect(migrated).toEqual(state({ deliveredKWh: 4 }));
+  });
 });
 
 describe('metered delivery interval migration', () => {
