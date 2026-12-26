@@ -6663,6 +6663,10 @@ body:has(#budget-redesign-adjust-view .budget-redesign-actions) .toast {
   color: var(--color-role-danger);
 }
 
+.deadline-stateline--neutral .deadline-stateline__emphasis {
+  color: inherit;
+}
+
 /* Trust caption under the live horizon chart: "Picked the N cheapest of M
  * hours · avg P kr/kWh vs Q kr/kWh window average". Sits between the chart and
  * the card edge with a small gap so it reads as a footnote to the bars above. */

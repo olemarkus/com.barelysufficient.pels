@@ -197,7 +197,8 @@ export type SmartTaskTrajectoryVerdict = {
 export type SmartTaskTrajectoryStateline = {
   emphasis: string;
   rest: string;
-  tone: 'ok' | 'danger';
+  // `neutral` states a level with no verdict, so its emphasis is not toned.
+  tone: 'ok' | 'danger' | 'neutral';
   // Structured verdict for the hero status row. Populated for BOTH ready-branch
   // statuses that carry a status word (on track / at risk, `statusWord !==
   // null`); null on the danger/short branch and on `invalid` plans, which carry
@@ -209,13 +210,17 @@ export type SmartTaskTrajectoryStateline = {
 
 export const SMART_TASK_ENERGY_DELIVERED_TITLE = 'Energy delivered';
 
+// Stateline of a Device idle task, which has no forecast: an energy task states
+// what it has delivered; a level (a battery level, a temperature) states where
+// it is now, untoned, since it is short of the target.
 export const formatSmartTaskIdleTrajectoryStateline = (
   currentValueLabel: string,
   targetValueLabel: string,
+  unit: DeferredObjectiveUnit,
 ): SmartTaskTrajectoryStateline => ({
-  emphasis: `Delivered ${currentValueLabel}`,
+  emphasis: unit === 'kWh' ? `Delivered ${currentValueLabel}` : `Now ${currentValueLabel}`,
   rest: `target ${targetValueLabel}`,
-  tone: 'ok',
+  tone: unit === 'kWh' ? 'ok' : 'neutral',
   verdict: null,
 });
 

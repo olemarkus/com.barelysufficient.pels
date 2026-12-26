@@ -58,6 +58,11 @@ export const resolveSmartTaskCarChargeLimit = (
 
 const formatCarLimitPercent = (value: number): string => formatSmartTaskGoalValue(value, '%');
 
+/** The car-side action while a task whose car stopped at its own limit runs. */
+export const RECOURSE_RAISE_CAR_LIMIT = 'Raise the car’s charge limit to continue the task.';
+/** The car-side action for an ended run whose car stopped at its own limit. */
+export const RECOURSE_RAISE_CAR_LIMIT_NEXT_TIME = 'Raise the car’s charge limit to reach the target next time.';
+
 /**
  * The detail page's line for a task capped below its target by its car's limit:
  * while it charges toward the limit, and once the car has stopped there.
@@ -66,8 +71,8 @@ export const formatSmartTaskCarLimitReason = (cap: SmartTaskCarChargeLimit): str
   const limit = formatCarLimitPercent(cap.limitValue);
   const target = formatCarLimitPercent(cap.targetValue);
   return cap.reached
-    ? `Your car stopped at its own charge limit of ${limit}, below this smart task’s ${target} target.`
-      + ' Raise the car’s charge limit to continue the task.'
+    ? `Your car stopped at its own charge limit of ${limit}, below this smart task’s ${target} target. `
+      + RECOURSE_RAISE_CAR_LIMIT
     : `Your car stops at its own charge limit of ${limit}, below this smart task’s ${target} target.`
       + ` PELS charges it to ${limit}.`;
 };
@@ -95,8 +100,6 @@ export const formatSmartTaskCarLimitGoalNote = (
   return `Your car is set to stop at ${limit}. PELS charges it to ${limit}. `
     + 'Raise the car’s charge limit to reach this target.';
 };
-
-export const RECOURSE_RAISE_CAR_LIMIT = 'Raise the car’s charge limit to reach the target.';
 
 /**
  * A live cause outside the plan that explains why a task is at risk or cannot
@@ -139,8 +142,7 @@ const LIVE_CAUSE_CAR_LIMIT_UNKNOWN: SmartTaskLiveCause = {
   why: 'Your car stopped at its own charge limit.',
   recourseHint: RECOURSE_RAISE_CAR_LIMIT,
   listLine: 'Car stopped at its own limit',
-  reason: 'Your car stopped at its own charge limit, below this smart task’s target. '
-    + 'Raise the car’s charge limit to let it continue.',
+  reason: `Your car stopped at its own charge limit, below this smart task’s target. ${RECOURSE_RAISE_CAR_LIMIT}`,
 };
 export const RECOURSE_CAR_SCHEDULE = 'Turn off the car’s own charging schedule or smart charging.';
 const LIVE_CAUSE_CAR_SCHEDULE: SmartTaskLiveCause = {

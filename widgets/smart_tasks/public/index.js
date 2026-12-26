@@ -5,8 +5,15 @@
   var RESPOND_TO_PRICES_SETTINGS_PATH = "Settings \u2192 Price-aware devices";
 
   // packages/shared-domain/src/smartTaskCopy/shortfallCauses.ts
+  var RECOURSE_RAISE_CAR_LIMIT = "Raise the car\u2019s charge limit to continue the task.";
   var DEVICE_IDLE_HISTORY_REASON = "The device stopped taking power while PELS allowed it to run.";
   var DEVICE_IDLE_LIVE_REASON = DEVICE_IDLE_HISTORY_REASON + " For example, a water heater stops heating when it reaches its set temperature. It can draw again when power is available.";
+  var LIVE_CAUSE_CAR_LIMIT_UNKNOWN = {
+    why: "Your car stopped at its own charge limit.",
+    recourseHint: RECOURSE_RAISE_CAR_LIMIT,
+    listLine: "Car stopped at its own limit",
+    reason: `Your car stopped at its own charge limit, below this smart task\u2019s target. ${RECOURSE_RAISE_CAR_LIMIT}`
+  };
 
   // packages/shared-domain/src/smartTaskCopy/widgetCopy.ts
   var RECOURSE_PRICES_OFF = `Turn on Respond to prices in ${RESPOND_TO_PRICES_SETTINGS_PATH}.`;

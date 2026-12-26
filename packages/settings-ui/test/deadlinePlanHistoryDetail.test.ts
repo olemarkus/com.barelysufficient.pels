@@ -397,7 +397,12 @@ describe('DeadlinePlanHistoryDetail', () => {
       });
       const hero = root.querySelector<HTMLElement>('.plan-history-detail__hero');
       expect(hero?.textContent).toContain('Device idle');
-      expect(hero?.textContent).toMatch(/The car stopped charging at 70 ?%, below this smart task’s 80 ?% target\. Raise the car’s charge limit to reach the target\./);
+      // The headline names the stop; the car-side action sits on its own line.
+      expect(root.querySelector('.plan-history-detail__outcome-headline')?.textContent)
+        .toMatch(/^The car stopped charging at 70 ?%, below this smart task’s 80 ?% target\.$/);
+      expect(root.querySelector('.plan-history-detail__secondary')?.textContent)
+        .toBe('Raise the car’s charge limit to reach the target next time.');
+      expect(hero?.textContent).not.toContain('Why:');
       expect(hero?.textContent).not.toContain('delivered');
       expect(hero?.textContent).not.toContain('Review device');
     });

@@ -1724,7 +1724,10 @@ describe('deadline plan page payload', () => {
     expect(payload.timeline.hours.some((hour) => hour.planned)).toBe(false);
     expect(payload.trajectory.plannedPoints).toEqual([]);
     expect(payload.trajectory.deadlineDanger).toBe(false);
-    expect(payload.trajectory.stateline).toMatchObject({ verdict: null });
+    expect(payload.trajectory.cardTitle).toBe('Energy delivered');
+    expect(payload.trajectory.stateline).toEqual({
+      emphasis: 'Delivered 2.0 kWh', rest: 'target 6.0 kWh', tone: 'ok', verdict: null,
+    });
   });
 
   it('reports a confirmed stop as at risk with the device-side reason, matching the list and widget', () => {
@@ -1749,6 +1752,11 @@ describe('deadline plan page payload', () => {
     expect(payload.hero.deliveredSoFarLine).toBeNull();
     expect(payload.hero.chips.map((chip) => chip.text)).not.toContain('At risk');
     expect(payload.hero.recourse).toBeNull();
+    // Its chart states the battery level, untoned, not energy delivered.
+    expect(payload.trajectory.cardTitle).toBe('Will it reach 80% in time?');
+    expect(payload.trajectory.stateline).toEqual({
+      emphasis: 'Now 70%', rest: 'target 80%', tone: 'neutral', verdict: null,
+    });
   });
 
   it('omits the bootstrap note once the revision has been refined to learned data', () => {

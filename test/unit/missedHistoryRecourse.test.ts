@@ -38,7 +38,7 @@ describe('resolveMissedHistoryRecourse', () => {
   // No PELS setting changes the car: the cause sentence names the car, the
   // widget carries the car-side action, and no button points at PELS settings.
   it.each([
-    ['device_limit', 'Raise the car’s charge limit to reach the target.'],
+    ['device_limit', 'Raise the car’s charge limit to reach the target next time.'],
     ['device_schedule', 'Turn off the car’s own charging schedule or smart charging.'],
   ] as const)('offers no PELS recourse for a run the car held back (%s)', (cause, hint) => {
     const entry = {

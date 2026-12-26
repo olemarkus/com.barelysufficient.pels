@@ -76,6 +76,9 @@ export type DeadlinesListHeroCard = {
   readonly deadlineAtMs: number;
   readonly firstActionAtMs: number | null;
   readonly statusId: SmartTaskListStatusId;
+  // The card's own cause line below the target ("Car stopped at its limit of
+  // 70%"), as the list card shows it.
+  readonly liveCauseLine: string | null;
 };
 
 // Subline navigation target — when the subline names a specific card, the
@@ -329,7 +332,10 @@ const buildNonWarningHero = (
     return {
       eyebrow: 'Smart tasks',
       headline: `${count} ${deadlinesNoun(count)} with ${count === 1 ? 'an idle device' : 'idle devices'}`,
-      subline: `${deviceName} due ${formatTime(firstDeviceIdle.deadlineAtMs)}.`,
+      // The first idle task's stop says what it needs; without one, when it is due.
+      subline: firstDeviceIdle.liveCauseLine !== null
+        ? `${deviceName}: ${firstDeviceIdle.liveCauseLine}.`
+        : `${deviceName} due ${formatTime(firstDeviceIdle.deadlineAtMs)}.`,
       tone: 'good',
       sublineTarget: { deviceId: firstDeviceIdle.deviceId },
     };

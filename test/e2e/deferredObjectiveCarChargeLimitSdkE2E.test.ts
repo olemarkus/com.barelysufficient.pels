@@ -179,8 +179,7 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     ]);
     expect(history.entriesByDeviceId[CHARGER_ID][0].metReason).toBeUndefined();
     expect(formatPlanHistoryPostmortem(history.entriesByDeviceId[CHARGER_ID][0]).sentence).toBe(
-      'The car stopped charging at 70 %, below this smart task’s 80 % target.'
-        + ' Raise the car’s charge limit to reach the target.',
+      'The car stopped charging at 70 %, below this smart task’s 80 % target.',
     );
     expect(JSON.stringify(history.entriesByDeviceId[CHARGER_ID][0].deliveryExplanation)).not.toContain('capacity_limited');
   });

@@ -1,5 +1,5 @@
 import {
-  DEVICE_IDLE_HISTORY_REASON, RECOURSE_RAISE_CAR_LIMIT,
+  DEVICE_IDLE_HISTORY_REASON, RECOURSE_RAISE_CAR_LIMIT_NEXT_TIME,
 } from './smartTaskCopy/shortfallCauses';
 import type {
   ResolvedDeferredObjectivePlanHistoryEntry,
@@ -266,22 +266,31 @@ export const resolveDeviceIdleHistoryStop = (
   return entry.objectiveKind === 'ev_soc' ? 'car_level' : 'device';
 };
 
-/** The Device idle run's history sentence; each car sentence names what lets it continue. */
-export const formatDeviceIdleHistoryReason = (entry: DeviceIdleEntry): string => {
+/** What stopped a Device idle run: the car and where it stopped, else the device. */
+export const formatDeviceIdleHistoryStop = (entry: DeviceIdleEntry): string => {
   const stop = resolveDeviceIdleHistoryStop(entry);
-  if (stop === 'car_limit') {
-    return `The car stopped at its own charge limit, below this smart task’s target. ${RECOURSE_RAISE_CAR_LIMIT}`;
-  }
+  if (stop === 'car_limit') return 'The car stopped at its own charge limit, below this smart task’s target.';
   const finalLabel = formatFinalProgressValue(entry.objectiveKind, entry.finalProgressValue);
   const targetLabel = formatTargetValue(entry.objectiveKind, entry.targetValue);
   if (stop === 'car_level' && finalLabel !== null && targetLabel !== null) {
-    return `The car stopped charging at ${finalLabel}, below this smart task’s ${targetLabel} target. `
-      + RECOURSE_RAISE_CAR_LIMIT;
+    return `The car stopped charging at ${finalLabel}, below this smart task’s ${targetLabel} target.`;
   }
-  if (stop === 'car_level') {
-    return `The car stopped charging below this smart task’s target. ${RECOURSE_RAISE_CAR_LIMIT}`;
-  }
+  if (stop === 'car_level') return 'The car stopped charging below this smart task’s target.';
   return DEVICE_IDLE_HISTORY_REASON;
+};
+
+/** What lets the next run of a Device idle task reach its target: the car-side action, else none. */
+export const resolveDeviceIdleHistoryNextStep = (
+  entry: Pick<DeviceIdleEntry, 'deliveryExplanation' | 'objectiveKind'>,
+): string | null => (
+  resolveDeviceIdleHistoryStop(entry) === 'device' ? null : RECOURSE_RAISE_CAR_LIMIT_NEXT_TIME
+);
+
+/** The Device idle run's one-line explanation: the stop, then the car-side action. */
+export const formatDeviceIdleHistoryReason = (entry: DeviceIdleEntry): string => {
+  const nextStep = resolveDeviceIdleHistoryNextStep(entry);
+  const stop = formatDeviceIdleHistoryStop(entry);
+  return nextStep === null ? stop : `${stop} ${nextStep}`;
 };
 
 // An energy task's value is an amount it was given, not a level it rose to.
@@ -477,7 +486,7 @@ const resolveAbandonedPostmortem = (
  *  - `met-at-car-limit`    — an archived EV run met at its car's own charge
  *                            limit (`metReason: 'observed_limit'`), as recorded.
  *  - `device-idle`         — the device stopped on its own short of the target
- *                            (`formatDeviceIdleHistoryReason`).
+ *                            (`formatDeviceIdleHistoryStop`).
  *  - `missed-by-shortfall` — final progress < target with no daily-budget
  *                            cause recorded.
  *  - `missed-by-budget-exhaustion` — recorded delivery evidence names the daily
@@ -503,7 +512,7 @@ export const formatPlanHistoryPostmortem = (
 ): DeferredPlanHistoryPostmortem => {
   if (entry.outcome === 'met') return resolveMetPostmortem(entry, timeZone);
   if (entry.outcome === 'device_idle') {
-    return { variant: 'device-idle', sentence: formatDeviceIdleHistoryReason(entry) };
+    return { variant: 'device-idle', sentence: formatDeviceIdleHistoryStop(entry) };
   }
   if (entry.outcome === 'missed') return resolveMissedPostmortem(entry, timeZone);
   if (entry.outcome === 'recorded_before_upgrade') {
