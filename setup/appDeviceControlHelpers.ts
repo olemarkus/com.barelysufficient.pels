@@ -37,7 +37,9 @@ export const createDeviceControlHelpers = (
   (deviceId, profile) => requirePlanService(ctx).getLatestPlannedStepId(deviceId, profile), structuredLog);
   const projection = new DeviceControlProjection(ctx.steppedCommandStore, ctx.deviceConfiguration,
     (deviceId) => ctx.observer.getObservedRecord(deviceId),
-    (deviceId) => ctx.isTemperatureControlDisabled(deviceId),
+    (deviceId) => ctx.deviceControlSettings.isTemperatureControlDisabled(
+      deviceId, ctx.deviceReads.descriptor(deviceId),
+    ),
     (deviceId) => ctx.observedTemperatureModeUpdates.allowsAutomaticAdjustments(deviceId));
   return {
     getSteppedLoadProfile: control.getSteppedLoadProfile.bind(control),

@@ -177,7 +177,6 @@ export type AppContext = {
    */
   readonly observer: ObservedDeviceReads;
   isCapacityControlEnabled: (deviceId: string) => boolean;
-  isTemperatureControlDisabled: (deviceId: string) => boolean;
   getShedBehavior: (deviceId: string) => ShedBehavior;
   /** Every setpoint a limit may write to this device, either direction (`resolveTemperaturePolicyShedLimitsC`). */
   getShedLimitTemperaturesC: (deviceId: string) => readonly number[];
