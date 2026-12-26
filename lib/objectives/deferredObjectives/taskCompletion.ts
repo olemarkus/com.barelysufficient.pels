@@ -99,7 +99,7 @@ export function assessTaskProgress(
     currentValue: progress.currentValue,
     requestedTarget: resolveObjectiveTargetValue(objective),
     remainingUnits: progress.remainingUnits,
-    carLimitPercent: objective.kind === 'ev_soc' ? progress.carLimitPercent : undefined,
+    carLimitPercent: progress.carLimitPercent,
     direction: progress.progressDirection,
     thermalEvidence: objective.kind === 'temperature' ? thermalEvidence : { kind: 'none' },
   });

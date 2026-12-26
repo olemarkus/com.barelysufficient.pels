@@ -12,9 +12,11 @@ export type TaskEvaluation = {
   /** This interval can use available power without making a task promise. */
   usesAvailablePower?: true;
   /**
-   * `learning`: a temperature task whose device has no learned energy per degree
-   * yet. Nothing can be allocated, so the task heats toward its target on free
-   * capacity, which is also what produces the readings the rate is learned from.
+   * `learning`: a task whose device has no energy rate per unit yet (an energy
+   * task's rate is exact, and a battery task falls back to a configured or
+   * bootstrap rate). Nothing can be allocated, so the task runs toward its
+   * target on free capacity, which is also what produces the readings the rate
+   * is learned from.
    * Once the rate is known the task is allocated as usual.
    *
    * `awaiting_plan`: queued allocation work. A new task leaves normal control
