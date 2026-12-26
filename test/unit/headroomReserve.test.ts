@@ -7,6 +7,7 @@ import {
 } from '../../lib/plan/admission/headroomReserve';
 import type { HeadroomReserveClock } from '../../lib/plan/admission/headroomReserveClock';
 import { HEADROOM_RESERVE_MAX_MS } from '../../lib/plan/planConstants';
+import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../packages/shared-domain/src/powerFreshness';
 import { buildBasePlanDevice } from '../../lib/plan/planDevicesBase';
 import { NO_SHEDDING_OUTCOME } from '../../lib/plan/planState';
 import type { SheddingPlan } from '../../lib/plan/shedding/types';
@@ -251,13 +252,13 @@ describe('resolveHeadroomReserves', () => {
   });
 
   it('counts at most the meter-silence timeout for one gap', () => {
-    // Past ten minutes without a reading the meter counts as stopped and the fail-closed pass
+    // Past the meter-silence timeout the meter counts as stopped and the fail-closed pass
     // takes over, so the reserve held nobody back for the rest of the gap.
     const { clocks } = run(
       [waiting({ id: 'heater', priority: 1, reservesStartupPower: true, expectedPowerKw: 1.19 })],
       { clocks: { heater: holding(0, NOW - 20 * 60_000) } },
     );
-    expect(clocks.heater).toEqual(tickedAt(10 * 60_000));
+    expect(clocks.heater).toEqual(tickedAt(POWER_SAMPLE_STALE_SHED_TIMEOUT_MS));
   });
 
   it('starts a clock held in an earlier hour over', () => {

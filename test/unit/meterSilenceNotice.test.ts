@@ -57,7 +57,7 @@ describe('MeterSilenceNotice', () => {
     await notice.check();
     await notice.check();
     expect(excerpts()).toEqual([
-      'PELS has had no new power reading for 10 min and has limited your managed devices to stay within '
+      'PELS has had no new power reading for 12 min and has limited your managed devices to stay within '
         + 'your limits. They resume when a new reading arrives. Check that the selected whole-home meter is '
         + 'available in Homey Energy and its reading is changing.',
     ]);
@@ -83,7 +83,7 @@ describe('MeterSilenceNotice', () => {
       state.lastSampleAtMs = state.nowMs;
     }
     expect(excerpts()).toEqual([
-      expect.stringMatching(/^PELS has had no new power reading for 10 min and has limited your managed devices/),
+      expect.stringMatching(/^PELS has had no new power reading for 12 min and has limited your managed devices/),
       'PELS has new power readings again and is resuming your managed devices.',
     ]);
   });
@@ -140,7 +140,7 @@ describe('MeterSilenceNotice', () => {
 
   it('says why PELS stopped trusting a reading that froze under moving load', async () => {
     const frozenSinceMs = T0 - 5 * MINUTE;
-    const nowMs = T0 + 2 * POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
+    const nowMs = T0 + 20 * MINUTE;
     const tracker = (): PowerTrackerState => ({
       lastTimestamp: nowMs - 1000,
       lastPowerW: 1362,
@@ -169,7 +169,7 @@ describe('MeterSilenceNotice', () => {
       runPass('hold');
       await notice.check();
       expect(excerpts()).toEqual([
-        'PELS has had no new power reading for 10 min. No limit is on, so PELS leaves your managed devices as '
+        'PELS has had no new power reading for 12 min. No limit is on, so PELS leaves your managed devices as '
           + 'they are, apart from solar-surplus loads, until a new reading arrives. Check that the selected whole-home meter is available in '
           + 'Homey Energy and its reading is changing.',
       ]);
@@ -195,7 +195,7 @@ describe('MeterSilenceNotice', () => {
       runPass('shed');
       await notice.check();
       expect(excerpts()).toHaveLength(2);
-      expect(excerpts()[1]).toMatch(/^PELS has had no new power reading for 10 min and has limited your managed devices/);
+      expect(excerpts()[1]).toMatch(/^PELS has had no new power reading for 12 min and has limited your managed devices/);
     });
   });
   describe('its listener', () => {

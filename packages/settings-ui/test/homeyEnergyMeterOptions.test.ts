@@ -124,7 +124,7 @@ describe('resolvePowerReadingsBannerContent', () => {
   });
 
   it('names the consequence once the plan itself was built without a measurement', () => {
-    // Past the 10-minute shed timeout the plan is the fail-closed pass and the
+    // Past the 12-minute shed timeout the plan is the fail-closed pass and the
     // hero draws nothing for it, so this line is the only place the page says
     // why every managed device below reads `Limited` (owner ruling 2026-09-02).
     expect(resolvePowerReadingsBannerContent({

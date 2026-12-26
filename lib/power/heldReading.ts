@@ -22,7 +22,7 @@ import type { HeldReading, ManagedLoadDraw, PowerTrackerState } from './trackerT
  * - FROZEN once that has lasted ten minutes. The silence policy then counts
  *   the meter as silent since the reading took its value
  *   (`resolveMeterEvidenceAtMs`), so the fail-closed pass runs at once when
- *   that was more than ten minutes ago.
+ *   that was more than twelve minutes ago.
  *
  * A draw that comes back within the threshold before the reading is frozen
  * clears the suspicion: a spike, or a load that cycled, is not a dead meter.
