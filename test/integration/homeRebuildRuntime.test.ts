@@ -35,14 +35,16 @@ const buildRuntime = (overrides: { homeId?: 'main' | 'h_annex'; rebuild?: () => 
     overrides.homeId ?? 'main',
     timers,
     (suffix) => (overrides.homeId === 'h_annex' ? `home:h_annex:${suffix}` : suffix),
-    () => partialDouble<CapacityGuard>({ isInShortfall: () => false, recordReading: async () => undefined }),
+    () => partialDouble<CapacityGuard>({
+      isInShortfall: () => false, planFoundNothingLeftToShed: () => false, recordReading: async () => undefined,
+    }),
     rebuildPlanFromCache,
     () => partialDouble<Logger>({ child: child as unknown as Logger['child'] }),
   );
   return { ...runtime, timers };
 };
 
-const CALM_POSTURE = { planConvergenceActive: false, unactionable: false, shortfallUnrecoverable: false, phaseNothingToLimit: false };
+const CALM_POSTURE = { planConvergenceActive: false, unactionable: false, phaseNothingToLimit: false };
 
 /** A whole-home reading against a 10 kW limit; tight once it passes 9 kW. */
 const reading = (currentPowerW: number, shortfallThresholdKw = 20) => ({

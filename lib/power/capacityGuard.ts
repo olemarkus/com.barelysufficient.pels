@@ -126,6 +126,16 @@ export default class CapacityGuard {
   }
 
   /**
+   * The last over-threshold build verdict found no candidate left to shed and
+   * no shed relief in flight. Owned by the build through
+   * {@link recordPlanVerdict}; cleared when its incident recovers or period
+   * control is disabled. False before any verdict.
+   */
+  planFoundNothingLeftToShed(): boolean {
+    return this.planLeftNothingToShed;
+  }
+
+  /**
    * The plan's verdict on a reading over the shortfall threshold: the capacity
    * state its build decided from, whose `remainingActionableControlledLoad` says
    * whether its shed candidates could still relieve anything, and

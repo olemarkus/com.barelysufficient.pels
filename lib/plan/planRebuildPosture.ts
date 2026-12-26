@@ -5,13 +5,14 @@ import type { PlanRebuildPosture } from './rebuildScheduler/rebuildSignal';
 
 /**
  * What the last plan says about whether rebuilding can change anything — the
- * three bits `PlanRebuildThrottle.onSample` gates on, resolved here, once, from
+ * posture `PlanRebuildThrottle.onSample` gates on, resolved here, once, from
  * the plan's own summary and state. The wiring forwards the object; it does not
  * classify the summary itself (`setup/AGENTS.md` § "No domain logic").
  *
- * `shortfallUnrecoverable` is the plan's half of the unrecoverable-shortfall
- * gate: no controlled load left to act on. With no plan yet (`null`) nothing has
- * been proved, so nothing is unactionable or unrecoverable — a first rebuild is
+ * The unrecoverable-shortfall gate does not read this summary: it reads the
+ * build's shed-candidate verdict from the capacity guard
+ * (`CapacityGuard.planFoundNothingLeftToShed`). With no plan yet (`null`)
+ * nothing has been proved, so nothing is unactionable — a first rebuild is
  * never held. That is decided here, once.
  *
  * The summary is the plan AS BUILT: between builds it does not see a device a
@@ -40,7 +41,6 @@ export function resolvePlanRebuildPosture(
   return {
     planConvergenceActive: isPlanActivelyConverging(planState, { unactionable }),
     unactionable,
-    shortfallUnrecoverable: summary !== null && !summary.remainingActionableControlledLoad,
     phaseNothingToLimit,
     ...(owesRelayVerdict ? { relayShedVerdictPending: true } : {}),
   };

@@ -26,9 +26,11 @@ export const actedRebuildOutcome = (): RebuildOutcome => ({
 /**
  * One whole-home reading as the power pipeline hands it to the throttle, with
  * the plan posture beside it. Everything the throttle derives — headroom, the
- * hard-cap breach, whether an incident is latched — it derives itself from
- * these and from its guard, exactly as in production; a spec cannot state a
- * breach or a shortfall its own reading would not produce.
+ * hard-cap breach, whether an incident is latched and whether the build found
+ * anything left to shed — it derives itself from these and from its guard,
+ * exactly as in production; a spec cannot state a breach or a shortfall its own
+ * reading would not produce, and puts the guard's verdict there through
+ * `recordPlanVerdict`.
  */
 export type ThrottleSampleForTest = {
   currentPowerW: number;
@@ -44,7 +46,6 @@ export type ThrottleSampleForTest = {
   phaseNothingToLimit?: boolean;
   planConvergenceActive?: boolean;
   unactionable?: boolean;
-  shortfallUnrecoverable?: boolean;
   relayShedVerdictPending?: boolean;
 };
 
@@ -66,7 +67,6 @@ export const sampleThrottle = (
     {
       planConvergenceActive: sample.planConvergenceActive ?? false,
       unactionable: sample.unactionable ?? false,
-      shortfallUnrecoverable: sample.shortfallUnrecoverable ?? false,
       phaseNothingToLimit: sample.phaseNothingToLimit ?? false,
       relayShedVerdictPending: sample.relayShedVerdictPending,
     },
@@ -99,6 +99,20 @@ export const createGuardInShortfall = async (
 ): Promise<CapacityGuard> => {
   const guard = createTestCapacityGuard(options);
   await guard.recordPlanVerdict(99, 1, planVerdictSummaryFixture({ actionableLoadRemains: false }));
+  return guard;
+};
+
+/**
+ * A capacity guard whose incident is still latched, but whose latest
+ * over-threshold build verdict found load to shed again (a battery's relief, a
+ * last-resort relay): the incident opened on "nothing left", and a later build
+ * found something.
+ */
+export const createGuardInShortfallWithLoadToShed = async (
+  options: Parameters<typeof createTestCapacityGuard>[0] = { homeId: 'main' },
+): Promise<CapacityGuard> => {
+  const guard = await createGuardInShortfall(options);
+  await guard.recordPlanVerdict(99, 1, planVerdictSummaryFixture({ actionableLoadRemains: true }));
   return guard;
 };
 

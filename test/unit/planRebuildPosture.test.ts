@@ -28,9 +28,8 @@ const activeIncident = (): OvershootIncident => {
   return incident;
 };
 
-// The one producer of what the throttle gates on. The shortfall half is pinned
-// on the single field it reads: the summary's blocker counters and in-flight
-// flag say why load is not actionable, not whether any is.
+// The one producer of the plan posture the throttle gates on. Whether a
+// shortfall has anything left to shed is the guard's, from the build's verdict.
 const summaryWith = (overrides: Partial<ReturnType<typeof buildEmptyCapacityStateSummary>>) => ({
   ...buildEmptyCapacityStateSummary(),
   summarySource: 'plan_snapshot' as const,
@@ -47,26 +46,12 @@ describe('resolvePlanRebuildPosture', () => {
     expect(resolvePlanRebuildPosture(null, pending, false, 101).relayShedVerdictPending).toBe(true);
   });
 
-  it('reads shortfall unrecoverability off remainingActionableControlledLoad alone', () => {
-    for (const extra of [
-      { blockedByCooldownDevices: 1 },
-      { blockedByPenaltyDevices: 1 },
-      { actuationInFlight: true },
-      {},
-    ]) {
-      const posture = resolvePlanRebuildPosture(
-        summaryWith({ remainingActionableControlledLoad: false, ...extra }),
-        idleState(),
-        false,
-      );
-      expect(posture.shortfallUnrecoverable).toBe(true);
-    }
-  });
-
-  it('is not unrecoverable when there is no plan yet, or load remains', () => {
-    expect(resolvePlanRebuildPosture(null, idleState(), false).shortfallUnrecoverable).toBe(false);
+  it('is not unactionable when there is no plan yet, or load remains', () => {
+    expect(resolvePlanRebuildPosture(null, idleState(), false).unactionable).toBe(false);
     expect(resolvePlanRebuildPosture(summaryWith({ remainingActionableControlledLoad: true }), idleState(), false)
-      .shortfallUnrecoverable).toBe(false);
+      .unactionable).toBe(false);
+    expect(resolvePlanRebuildPosture(summaryWith({ remainingReducibleControlledLoad: true }), idleState(), false)
+      .unactionable).toBe(false);
   });
 
   it('never counts an unactionable overshoot as converging', () => {
