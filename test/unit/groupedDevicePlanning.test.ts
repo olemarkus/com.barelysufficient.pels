@@ -138,7 +138,9 @@ describe('fresh grouped planning', () => {
     });
     const stored = bindDeviceAuthority('device', latest, allocation)!;
     expect(readDeviceAuthority(stored, plan)).toEqual(stored);
-    for (const change of [{ sponsor: 0 }, { target: { kind: 'temperature', targetC: 24 } }]) {
+    for (const change of [
+      { sponsor: 0 }, { sponsor: 2 }, { target: { kind: 'temperature', targetC: 24 } }, { target: undefined },
+    ]) {
       const actions = [{ ...stored.actions[0], ...change }, stored.actions[1]];
       expect(readDeviceAuthority({ ...stored, actions }, plan)).toBeUndefined();
     }
@@ -218,6 +220,8 @@ describe('room heating with several goals', () => {
     });
     const stored = bindDeviceAuthority('device', latest, allocation)!;
     expect(readDeviceAuthority(stored, saved)).toEqual(stored);
+    const withGrants = stored.actions.map((action) => ({ ...action, permissions: NO_TASK_PERMISSIONS }));
+    expect(readDeviceAuthority({ ...stored, actions: withGrants }, saved)).toEqual(stored);
     for (const change of [{ stepId: 'heat' }, { sponsor: 0 }, { plannedAdmissionPowerKw: 2 }]) {
       const actions = stored.actions.map((action, index) => index === 1 ? { ...action, ...change } : action);
       expect(readDeviceAuthority({ ...stored, actions }, saved)).toBeUndefined();

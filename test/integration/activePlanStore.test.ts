@@ -70,7 +70,7 @@ const water: StoredObjectiveEntry = {
 
 type StoredAction = DeviceAction & Record<string, unknown>;
 
-/** A row as a release saved it: the plan, its revision's hours, and the authority's exact actions. */
+/** A stored row: the plan, its revision's hours, and the authority's exact actions. */
 const insertAuthorityRow = (
   db: ReturnType<typeof open>['db'], goals: readonly string[], actions: readonly StoredAction[],
   { context = allocationContextFixture(goals.join('|')), optimality }: Partial<DeviceAllocation> = {},
@@ -239,7 +239,7 @@ describe('activePlanStore', () => {
     }
   });
 
-  describe('a single goal saved by the current release, for each kind', () => {
+  describe('a single goal saved with its planner key, for each kind', () => {
     const hold = (startMs: number, endMs: number): StoredAction => ({
       sourceBucketId: `quarter-${startMs}`, startMs, endMs, plannedKWh: 0, plannedAdmissionPowerKw: 0,
     });
@@ -284,7 +284,7 @@ describe('activePlanStore', () => {
     });
   });
 
-  describe('a shared device saved by the current release', () => {
+  describe('a shared device saved with each action\'s grants', () => {
     const noGrants = { budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false };
     const exempt = { ...noGrants, budgetExempt: true };
     const rung = { id: 'heat', usefulPowerKw: 8, admissionPowerKw: 8 };
@@ -321,8 +321,8 @@ describe('activePlanStore', () => {
       if (result.kind !== 'allocated') throw new Error(JSON.stringify(result));
       return result.allocation;
     };
-    // The release wrote each action's grants last: the sponsor's, or none.
-    const released = (actions: readonly DeviceAction[], sponsored = exempt): StoredAction[] => actions.map(
+    // Each action's grants written last: the sponsor's, or none.
+    const savedWithGrants = (actions: readonly DeviceAction[], sponsored = exempt): StoredAction[] => actions.map(
       (action) => ({ ...action, permissions: action.sponsor === undefined ? noGrants : sponsored }),
     );
 
@@ -330,7 +330,7 @@ describe('activePlanStore', () => {
       const allocation = planned();
       expect(allocation.actions.map(({ sponsor }) => sponsor)).toEqual([1, undefined]);
       const { db, store } = open();
-      insertAuthorityRow(db, allocation.goals, released(allocation.actions), allocation);
+      insertAuthorityRow(db, allocation.goals, savedWithGrants(allocation.actions), allocation);
       const before = totalChanges(db);
       const loaded = store.read()!;
       const restored = loaded.plansByDeviceId.heater!;
@@ -345,7 +345,7 @@ describe('activePlanStore', () => {
     it('withholds the authority when a saved grant set is not its sponsor\'s', () => {
       const allocation = planned();
       const { db, store } = open();
-      insertAuthorityRow(db, allocation.goals, released(allocation.actions, noGrants), allocation);
+      insertAuthorityRow(db, allocation.goals, savedWithGrants(allocation.actions, noGrants), allocation);
       expect(store.read()!.plansByDeviceId.heater!.authority).toBeUndefined();
     });
   });
