@@ -377,7 +377,7 @@ export const resolveSmartTaskAssessment = (
   const carChargeLimit = resolveReportedCarChargeLimit(plan);
   const status = plan.pending || !plan.latest ? null
     : resolveReportedStatus(plan.latest.planStatus, code, plan.liveCompletion, carChargeLimit);
-  const pause = resolvePause(plan, status, held, carChargeLimit?.reached === true);
+  const pause = resolvePause(plan, status, held, status === 'device_idle' && carChargeLimit?.reached === true);
   const cause = isSmartTaskLiveCause(code) ? code : null;
   return { pause, status, carChargeLimit, cause, simulation };
 };

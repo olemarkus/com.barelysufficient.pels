@@ -18,6 +18,7 @@ import {
   cleanupApps, createApp, seedStoredEvCarLinkForTests,
 } from '../utils/appTestUtils';
 import { createActivePlanStore } from '../../lib/objectives/deferredObjectives/activePlanStore';
+import { formatPlanHistoryPostmortem } from '../../packages/shared-domain/src/deferredPlanHistoryPostmortem';
 import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
@@ -176,6 +177,10 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
       expect.objectContaining({ outcome: 'device_idle', metAtMs: null, targetValue: 80, finalProgressValue: 70 }),
     ]);
     expect(history.entriesByDeviceId[CHARGER_ID][0].metReason).toBeUndefined();
+    expect(formatPlanHistoryPostmortem(history.entriesByDeviceId[CHARGER_ID][0]).sentence).toBe(
+      'The car stopped charging at 70 %, below this smart task’s 80 % target.'
+        + ' Raise the car’s charge limit to reach the target.',
+    );
     expect(JSON.stringify(history.entriesByDeviceId[CHARGER_ID][0].deliveryExplanation)).not.toContain('capacity_limited');
   });
 

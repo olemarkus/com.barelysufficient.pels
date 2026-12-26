@@ -30,7 +30,9 @@ import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredO
 import type { DeferredObjectiveRoster } from '../../packages/contracts/src/deferredObjectiveSettings';
 import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { DeferredObjectivePlanRevisionEvent } from '../../lib/objectives/deferredObjectives/planRevisionBus';
-import type { TaskDeliveryControl } from '../../packages/contracts/src/taskDelivery';
+import type { TaskDeliveryControl, TaskDeviceConstraint } from '../../packages/contracts/src/taskDelivery';
+import { formatDeviceIdleHistoryReason } from '../../packages/shared-domain/src/deferredPlanHistoryPostmortem';
+import { NO_TASK_PERMISSIONS } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { effectivePlanStatusOf } from '../../lib/objectives/deferredObjectives/effectivePlanStatusEvents';
 import { resolveSmartTaskWidgetDetailCopy } from '../../packages/shared-domain/src/smartTaskCopy/widgetCopy';
 import { objectiveRosterFor } from '../utils/objectiveRoster';
@@ -131,6 +133,18 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
   // (a capacity shed, a settle). Absent, the device runs at PELS' requested
   // setting, resolved through the real control resolver below.
   let planDecision: TaskDeliveryControl | null = null;
+  // The car link's own stop, when a case drives one PELS cannot see in the
+  // car's reported limit. Absent, the device owner reports a car idle at its
+  // reported limit, as the qualified-limit path does.
+  let constraintOverride: TaskDeviceConstraint | null = null;
+  const getDeviceConstraint = (deviceId: string): TaskDeviceConstraint => {
+    if (constraintOverride !== null && deviceId === HIGH_ID) return constraintOverride;
+    const device = devices.find((entry) => entry.id === deviceId);
+    const level = device?.stateOfCharge?.level;
+    return device?.currentDrawKw === 0 && level?.kind === 'known'
+      && level.carChargeLimitPercent !== undefined && level.percent >= level.carChargeLimitPercent
+      ? { kind: 'limit_reached' } : { kind: 'none' };
+  };
   const revisionEvents: DeferredObjectivePlanRevisionEvent[] = [];
   const powerTracker = {
     objectiveProfiles: {
@@ -186,6 +200,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
         hasObservedTask: () => false,
         getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: energy.deliveryEvidence.isReservationSuppressed,
         getEnergyIdleState: (id, deadline, identity) => energy.deliveryEvidence.getDeliveryEvidence(id, deadline, undefined, identity).energyIdle,
+        getDeviceConstraint,
       },
       getDeferredObjectiveSettings: () => settings,
       getDevices: () => devices, getDailyBudgetSnapshot: () => null,
@@ -213,13 +228,7 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
       },
       // Device-owner semantic port; the car correlation and qualified-limit
       // production path is covered by evCarLinkProducer.test.ts.
-      getDeviceConstraint: (deviceId) => {
-        const device = devices.find((entry) => entry.id === deviceId);
-        const level = device?.stateOfCharge?.level;
-        return device?.currentDrawKw === 0 && level?.kind === 'known'
-          && level.carChargeLimitPercent !== undefined && level.percent >= level.carChargeLimitPercent
-          ? { kind: 'limit_reached' } : { kind: 'none' };
-      },
+      getDeviceConstraint,
       observeDeferredObjectivePlanHistory: (...args) => history.observe(...args),
       observeDeferredObjectiveActivePlans: (diagnostics, nowMs) => {
         reported = diagnostics;
@@ -248,10 +257,12 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
     hasObservedTask: () => false,
     getDeliveredEnergyKWh: energy.getDeliveredKWh, isReservationSuppressed: energy.deliveryEvidence.isReservationSuppressed,
     getEnergyIdleState: (id, deadline, identity) => energy.deliveryEvidence.getDeliveryEvidence(id, deadline, undefined, identity).energyIdle,
+    getDeviceConstraint,
   }, SERVING_LANE);
   return {
     tick, build, restart,
     setPlanDecision: (control: TaskDeliveryControl | null) => { planDecision = control; },
+    setDeviceConstraint: (constraint: TaskDeviceConstraint | null) => { constraintOverride = constraint; },
     revisionEvents: () => [...revisionEvents],
     activePlan: (deviceId = HIGH_ID) => {
       const plan = active.getActivePlansSnapshot()?.plansByDeviceId[deviceId];
@@ -575,14 +586,15 @@ describe('task delivery evidence at the device boundary', () => {
     expect(archived && resolveDeferredPlanHistoryMissAttribution(archived)?.cause).toBe('device_not_accepting');
   });
 
-  it('meets the 80% task at the car’s 70% limit, and reopens it when the car’s limit is raised', () => {
+  it('stops the 80% task at the car’s 70% limit without meeting it, and reopens it when the limit is raised', () => {
     const scenario = createScenario(evSettings());
     scenario.tick(START_MS, [charger(60, 70, 2, START_MS)]);
     const stoppedAt = START_MS + 30 * MIN_MS;
     const stopped = task(scenario.tick(stoppedAt, [charger(70, 70, 0, stoppedAt)]), HIGH_ID);
     expect(stopped.targetValue).toBe(80);
     expect(stopped.reachableTargetValue).toBe(70);
-    expect(stopped.trajectory).toEqual({ kind: 'resolved', status: 'satisfied' });
+    expect(stopped.evaluation.completion).toEqual({ kind: 'device_stopped', stop: { kind: 'reported_limit' } });
+    expect(scenario.activePlan().liveCompletion).toEqual({ kind: 'device_idle' });
     expect(stopped.reasonCode).not.toBe('objective_device_limit');
     expect(JSON.stringify(scenario.evidence().explanation)).not.toContain('device_limit');
     const resumedAt = stoppedAt + 20 * MIN_MS;
@@ -595,6 +607,35 @@ describe('task delivery evidence at the device boundary', () => {
     const archived = scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID);
     expect(archived).toMatchObject({ outcome: 'met', targetValue: 80, finalProgressValue: 80 });
     expect(archived?.metReason ?? null).toBeNull();
+  });
+
+  // A limit the car does not report: the car link sees the car stop below the
+  // target. The task reads Device idle without rescue grants, keeps its work so
+  // the charger stays offered, and ends device idle naming the car's limit.
+  it('keeps a car stopped at a limit it does not report trying, and ends the run device idle', () => {
+    const scenario = createScenario(evSettings());
+    scenario.tick(START_MS, [charger(60, 100, 2, START_MS)]);
+    scenario.setDeviceConstraint({ kind: 'limit_reached' });
+    const stoppedAt = START_MS + 30 * MIN_MS;
+    const stopped = task(scenario.tick(stoppedAt, [charger(65, 100, 0, stoppedAt)]), HIGH_ID);
+    expect(stopped.evaluation.completion).toEqual({ kind: 'device_stopped', stop: { kind: 'limit_reached' } });
+    expect(stopped.evaluation.permissions).toEqual(NO_TASK_PERMISSIONS);
+    expect(stopped.evaluation.planning.kind).toBe('allocated');
+    expect(stopped.reasonCode).toBe('objective_device_limit');
+    expect(scenario.activePlan().liveCompletion).toEqual({ kind: 'device_idle' });
+    expect(scenario.activePlan().diagnosticReasonCode).toBe('objective_device_limit');
+    expect(effectivePlanStatusOf(scenario.activePlan())).toBe('device_idle');
+    expect(applyDeferredObjectiveAdmission([stopped.evaluation], []).get(HIGH_ID)?.kind)
+      .not.toBe('hold_charge_target');
+    for (let atMs = stoppedAt + 5 * MIN_MS; atMs <= DEADLINE_MS; atMs += 5 * MIN_MS) {
+      scenario.tick(atMs, [charger(65, 100, 0, atMs)]);
+    }
+    const archived = scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID);
+    expect(archived).toMatchObject({ outcome: 'device_idle', metAtMs: null, targetValue: 80, finalProgressValue: 65 });
+    expect(archived && formatDeviceIdleHistoryReason({ ...archived, objectiveKind: 'ev_soc' })).toBe(
+      'The car stopped at its own charge limit, below this smart task’s target.'
+        + ' Raise the car’s charge limit to reach the target.',
+    );
   });
 
   it('archives a run stopped at the car’s lower limit as device idle, keeping the requested target', () => {
