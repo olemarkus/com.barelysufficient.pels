@@ -37,6 +37,8 @@ charger's `chargerSessionDrawPhases`: the most phases seen since plug-in, never
 lowered before a plug-out), so a one-phase car climbs with the surplus. Phase
 room stays in the installation geometry; the allocator converts surplus kW to
 it with `surplusDrawShare` (`lib/plan/surplusStepPricing.ts`).
+A boosted charger, or one that takes no command right now, starts no solar
+phase operation; one already under way keeps its reservation.
 A forced-single setting uses one-phase geometry only with admitted independent
 one-phase evidence. Before drawing evidence exists, the installation supplies
 conservative planning geometry.
