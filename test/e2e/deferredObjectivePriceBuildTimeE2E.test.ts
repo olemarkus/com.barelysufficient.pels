@@ -137,7 +137,7 @@ const diagnosticFor = (plan: DeferredObjectiveHorizonPlan, energyNeededKWh: numb
     progress: { kind: 'known', value: 50, direction: 'increasing' },
     completion: resolveTaskCompletion({
       currentValue: 50, requestedTarget: 65, remainingUnits: 15, direction: 'increasing',
-      device: { reachableTarget: 65, constraint: { kind: 'none' }, thermal: { kind: 'none' } },
+      device: { reachableTarget: 65, atOwnLimit: false, thermal: { kind: 'none' } },
     }),
     planning: { kind: 'allocated', plan },
     permissions: { budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false },

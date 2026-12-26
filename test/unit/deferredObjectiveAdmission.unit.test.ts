@@ -462,7 +462,7 @@ describe('applyDeferredObjectiveAdmission', () => {
     const assessment = assessTaskProgress(objective, {
       reasonCode: null, remainingUnits: 3, currentValue: 62, progressDirection: 'increasing',
     }, {
-      reachableTarget: 65, constraint: { kind: 'none' },
+      reachableTarget: 65, atOwnLimit: false,
       thermal: { kind: 'accepted', evidence: acceptedThermalCompletion.evidence },
     });
     if (assessment.reasonCode !== null) throw new Error('Expected known temperature progress');

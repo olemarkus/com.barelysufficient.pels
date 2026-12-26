@@ -119,7 +119,7 @@ export const captureTaskProgress = (
     && readers.hasObservedTask(deviceId, objective) ? readers.getStallClassification(deviceId) : undefined;
   return assessTaskProgress(objective, progress, {
     reachableTarget: resolveReachableTargetValue(objective, device),
-    constraint: readers.getDeviceConstraint(deviceId),
+    atOwnLimit: readers.getDeviceConstraint(deviceId).kind === 'limit_reached',
     thermal: evidence === undefined ? { kind: 'none' } : { kind: 'accepted', evidence },
   });
 };
