@@ -2038,7 +2038,7 @@ Smart-task heroes render at most one recourse button. The label is action-orient
 | `Lower daily budget` | Missed run because the day's energy budget was exhausted before the deadline. | Budget tab. |
 | `Review device` | Missed run whose last recorded blocker was anything but the daily budget or the car (the device stopped taking power, capacity pressure, priority, too little time). | Overview tab + opens the device-settings overlay for the entry's device. |
 | (none) | Missed run the car held back: its own charge limit (`device_limit`) or schedule (`device_schedule`). No PELS setting changes the car; the widget shows the car-side action (`resolveMissedHistoryCarHint`) instead. | — |
-| `Review device` / (none) | Device idle run: `Review device` for any device but a car; a car's run gets none, its sentence names the car-side action (`resolveDeviceIdleHistoryStop`). | Overview tab + the device-settings overlay. |
+| `Review device` / (none) | Device idle run: none for a run the car held back (its own limit or schedule, or a car stopped below the target with no device stop recorded), whose sentence names the car-side action; `Review device` for any other (`resolveDeviceIdleHistoryStop`). | Overview tab + the device-settings overlay. |
 
 The prior "Move deadline later" copy promised an action neither destination offered (deadlines are configured via Flow cards, not the device-settings overlay) and was replaced 2026-05-17. The overlay is honest about scope: shed behaviour, target power, boost, modes, priority, and deltas — i.e. settings the user can audit when a run misses.
 

@@ -249,8 +249,9 @@ type DeviceIdleEntry = Pick<
 
 /**
  * Whose stop a Device idle run records: the car's own limit or schedule the
- * car link recorded, a car that stopped at a level below the target, else the
- * device. The history sentence and the history recourse both read it here.
+ * car link recorded, a device the record names as not accepting, a car that
+ * stopped at a level below the target, else the device. The history sentence
+ * and the history recourse both read it here.
  */
 export type DeviceIdleHistoryStop = 'car_limit' | 'car_schedule' | 'car_level' | 'device';
 
@@ -262,6 +263,9 @@ export const resolveDeviceIdleHistoryStop = (
     ? explanation.primary.cause : null;
   if (cause === 'device_limit') return 'car_limit';
   if (cause === 'device_schedule') return 'car_schedule';
+  if (cause === 'device_not_accepting') return 'device';
+  // A car stopped at the limit it reports, then unplugged, records no stop of
+  // its own; its battery level is what the row has.
   return entry.objectiveKind === 'ev_soc' ? 'car_level' : 'device';
 };
 

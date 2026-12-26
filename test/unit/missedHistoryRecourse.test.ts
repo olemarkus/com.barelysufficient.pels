@@ -5,7 +5,7 @@ import {
 import type { TaskDeliveryExplanation } from '../../packages/contracts/src/taskDelivery';
 
 const recorded = (
-  cause: 'budget_limited' | 'device_not_accepting' | 'device_limit' | 'device_schedule',
+  cause: 'budget_limited' | 'device_not_accepting' | 'device_limit' | 'device_schedule' | 'progress_unavailable',
 ): Extract<TaskDeliveryExplanation, { kind: 'recorded' }> => ({
   kind: 'recorded', primary: { kind: 'blocked', cause }, contributors: [], intervals: [],
 });
@@ -62,7 +62,8 @@ describe('resolveMissedHistoryRecourse', () => {
   it.each([
     ['device_limit', 'energy', null],
     ['device_schedule', 'energy', null],
-    ['device_not_accepting', 'ev_soc', null],
+    ['device_not_accepting', 'ev_soc', 'Review device'],
+    ['progress_unavailable', 'ev_soc', null],
     ['device_not_accepting', 'energy', 'Review device'],
   ] as const)('gives a device idle run stopped by %s on a %s task the recourse %s', (cause, objectiveKind, label) => {
     const entry = { outcome: 'device_idle' as const, deviceId: 'dev', objectiveKind, deliveryExplanation: recorded(cause) };
