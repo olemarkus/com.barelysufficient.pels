@@ -1,6 +1,8 @@
 import type { Mock } from 'vitest';
+import { X509Certificate } from 'node:crypto';
 import https from 'https';
-import { httpsGetJson, PINNED_CA_BUNDLE } from '../../lib/utils/httpClient';
+import { FALLBACK_ROOT_CERTS } from '../../lib/utils/fallbackRootCerts';
+import { httpsGetJson } from '../../lib/utils/httpClient';
 import { captureLogger } from '../utils/loggerCapture';
 
 // Mock the https outward seam (same shape as prices.test.ts).
@@ -12,7 +14,7 @@ vi.mock('https', () => ({
 
 const mockGet = https.get as unknown as Mock;
 
-const PINNED_URL = 'https://www.hvakosterstrommen.no/api/v1/prices/2026/06-30_NO3.json';
+const PRICE_URL = 'https://www.hvakosterstrommen.no/api/v1/prices/2026/06-30_NO3.json';
 const OTHER_URL = 'https://example.com/data.json';
 
 type Recorded = { url: string; options: { rejectUnauthorized?: boolean; ca?: string } };
@@ -70,98 +72,97 @@ describe('httpsGetJson TLS strategy escalation', () => {
     mockGet.mockReset();
   });
 
-  it('tries the default trust store first for a pinned host and uses it when it works', async () => {
+  it('tries the default trust store first for the price host and uses it when it works', async () => {
     const calls = installOutcomes([{ ok: true, body: [{ NOK_per_kWh: 0.35 }] }]);
 
-    const result = await httpsGetJson(PINNED_URL);
+    const result = await httpsGetJson(PRICE_URL);
 
     expect(calls).toHaveLength(1);
     expect(calls[0].options.rejectUnauthorized).toBe(true);
-    expect(calls[0].options.ca).toBeUndefined(); // default store, not the pinned bundle
+    expect(calls[0].options.ca).toBeUndefined(); // default store, not the fallback roots
     expect(result).toEqual([{ NOK_per_kWh: 0.35 }]);
   });
 
-  it('falls back to the pinned CA bundle when the default store fails TLS', async () => {
+  it('verifies against the fallback roots when the default store fails TLS', async () => {
     const capture = captureLogger('info', []);
     const calls = installOutcomes([
       { ok: false, code: SSL_CODE },
       { ok: true, body: [{ ok: 1 }] },
     ]);
 
-    const result = await httpsGetJson(PINNED_URL);
+    const result = await httpsGetJson(PRICE_URL);
 
     expect(calls).toHaveLength(2);
     expect(calls[0].options.ca).toBeUndefined();
-    expect(calls[1].options.ca).toBe(PINNED_CA_BUNDLE);
+    expect(calls[1].options.ca).toBe(FALLBACK_ROOT_CERTS);
     expect(calls[1].options.rejectUnauthorized).toBe(true);
     expect(result).toEqual([{ ok: 1 }]);
     // One TLS fallback occurred → exactly one diagnostic emitted. Assert the
     // structural fact, not the log wording (the call-option asserts above
-    // already prove the default → pinned escalation).
+    // already prove the default → fallback-roots escalation).
     expect(capture.findEvents('https_tls_verification_fallback')).toEqual([
-      expect.objectContaining({ strategy: 'default-ca', nextStrategy: 'pinned-ca' }),
+      expect.objectContaining({ strategy: 'default-ca', nextStrategy: 'fallback-roots' }),
     ]);
     capture.restore();
   });
 
-  it('falls back to insecure only after both default and pinned fail TLS', async () => {
+  it('refuses a chain that neither the default store nor the fallback roots verify', async () => {
     const calls = installOutcomes([
       { ok: false, code: SSL_CODE },
       { ok: false, code: SSL_CODE },
-      { ok: true, body: { done: true } },
+      { ok: true, body: { unverified: true } },
     ]);
 
-    const result = await httpsGetJson(PINNED_URL);
-
-    expect(calls).toHaveLength(3);
-    expect(calls[0].options.ca).toBeUndefined();
-    expect(calls[1].options.ca).toBe(PINNED_CA_BUNDLE);
-    expect(calls[2].options.rejectUnauthorized).toBe(false); // insecure, last resort
-    expect(result).toEqual({ done: true });
+    await expect(httpsGetJson(PRICE_URL)).rejects.toMatchObject({ code: SSL_CODE });
+    expect(calls).toHaveLength(2); // default + fallback roots; no unverified request follows
+    expect(calls.every((c) => c.options.rejectUnauthorized === true)).toBe(true);
   });
 
-  it('skips the pinned bundle for a non-pinned host (default → insecure)', async () => {
+  it('refuses a failed chain from any other host without trying the fallback roots', async () => {
     const calls = installOutcomes([
       { ok: false, code: SSL_CODE },
       { ok: true, body: [] },
     ]);
 
-    await httpsGetJson(OTHER_URL);
-
-    expect(calls).toHaveLength(2);
+    await expect(httpsGetJson(OTHER_URL)).rejects.toMatchObject({ code: SSL_CODE });
+    expect(calls).toHaveLength(1);
     expect(calls[0].options.ca).toBeUndefined();
-    expect(calls.some((c) => c.options.ca === PINNED_CA_BUNDLE)).toBe(false);
-    expect(calls[1].options.rejectUnauthorized).toBe(false);
+    expect(calls[0].options.rejectUnauthorized).toBe(true);
   });
 
   it('does not escalate on a non-TLS error — rejects immediately', async () => {
     const calls = installOutcomes([{ ok: false, code: 'ECONNRESET', message: 'socket hang up' }]);
 
-    await expect(httpsGetJson(PINNED_URL)).rejects.toThrow('socket hang up');
+    await expect(httpsGetJson(PRICE_URL)).rejects.toThrow('socket hang up');
     expect(calls).toHaveLength(1); // no fallback attempted
-  });
-
-  it('stops at the pinned bundle when allowInsecureFallback is false', async () => {
-    const calls = installOutcomes([
-      { ok: false, code: SSL_CODE },
-      { ok: false, code: SSL_CODE },
-    ]);
-
-    await expect(httpsGetJson(PINNED_URL, { allowInsecureFallback: false })).rejects.toThrow();
-    expect(calls).toHaveLength(2); // default + pinned only, never insecure
-    expect(calls.some((c) => c.options.rejectUnauthorized === false)).toBe(false);
   });
 
   it('rejects a 404 with a NotFoundError carrying statusCode 404', async () => {
     installOutcomes([{ ok: true, status: 404 }]);
 
-    await expect(httpsGetJson(PINNED_URL)).rejects.toMatchObject({ statusCode: 404 });
+    await expect(httpsGetJson(PRICE_URL)).rejects.toMatchObject({ statusCode: 404 });
   });
 
   it('rejects a non-200, non-404 response without escalating', async () => {
     const calls = installOutcomes([{ ok: true, status: 500 }]);
 
-    await expect(httpsGetJson(PINNED_URL)).rejects.toThrow('HTTP 500');
+    await expect(httpsGetJson(PRICE_URL)).rejects.toThrow('HTTP 500');
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('fallback root certificates', () => {
+  const roots = FALLBACK_ROOT_CERTS.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
+
+  it('are self-signed certificate authorities, each listed once', () => {
+    const certificates = roots.map((pem) => new X509Certificate(pem));
+
+    expect(certificates).toHaveLength(8);
+    expect(new Set(certificates.map((certificate) => certificate.fingerprint256)).size).toBe(8);
+    for (const certificate of certificates) {
+      expect(certificate.ca).toBe(true);
+      expect(certificate.subject).toBe(certificate.issuer);
+      expect(certificate.verify(certificate.publicKey)).toBe(true);
+    }
   });
 });
