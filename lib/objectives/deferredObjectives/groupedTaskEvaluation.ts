@@ -190,31 +190,28 @@ function actionPermissions(
   return owner ? taskPermissionsForObjective(owner) : NO_TASK_PERMISSIONS;
 }
 
-const sameGrants = (a: TaskEvaluation['permissions'], b: TaskEvaluation['permissions']): boolean => (
-  a.budgetExempt === b.budgetExempt && a.limitLowerPriority === b.limitLowerPriority
-  && a.pauseLowerPriority === b.pauseLowerPriority
-);
+/** A sponsor satisfied or accepted near its target holds none of its standing grants live. */
+function holdsStandingGrants({ task: { rescuePermissions: live, objective } }: ReadyGoalEvidence): boolean {
+  const standing = taskPermissionsForObjective(objective);
+  return live.budgetExempt === standing.budgetExempt && live.limitLowerPriority === standing.limitLowerPriority
+    && live.pauseLowerPriority === standing.pauseLowerPriority;
+}
 
 /** Never pool grants. The active revision already matched the complete canonical roster. */
-function canServe(
-  action: DeviceAction, goals: readonly ReadyGoalEvidence[], objectives: readonly StoredObjectiveEntry[],
-): boolean {
+function canServe(action: DeviceAction, goals: readonly ReadyGoalEvidence[]): boolean {
   if (!action.target) return false;
   const { sponsor } = action;
   if (sponsor === undefined) return goals.some((goal) => supportsAction(goal, action));
   const owner = goals[sponsor];
-  // A sponsor satisfied or accepted near its target no longer holds the grants its action uses.
-  return owner !== undefined && supportsAction(owner, action)
-    && sameGrants(owner.task.rescuePermissions, actionPermissions(action, objectives));
+  return owner !== undefined && supportsAction(owner, action) && holdsStandingGrants(owner);
 }
 
 function servedGroupActions(
   device: ObjectiveDeviceInput, allocation: DeviceAllocation, goals: readonly ReadyGoalEvidence[], nowMs: number,
 ) {
   const remaining = allocation.actions.filter((action) => action.endMs > nowMs);
-  const objectives = goals.map(({ task }) => task.objective);
   const actions = remaining.flatMap((action): DeviceAction[] => {
-    if (canServe(action, goals, objectives)) return [action];
+    if (canServe(action, goals)) return [action];
     // The room is at the target this energy was for: keep it warm until the replan.
     const met = goals.some((goal) => isTaskSatisfied(goal.progress.completion)
       && isRoomHeatingGoal(device, goal.task.objective) && coversAction(goal, action));

@@ -20,13 +20,13 @@ function isActionSpan(
     && (physicalSpanStartMs === undefined || (isFiniteNumber(physicalSpanStartMs) && physicalSpanStartMs <= startMs));
 }
 
-/** What an action's validity needs from one goal key: its window, level and standing grants. */
+/** What an action's validity needs from one goal key: its window, the level a target can name, and its grants. */
 type ActionGoal = {
   id: string | undefined;
   startsAtMs: number;
   deadlineAtMs: number;
-  kind: unknown;
-  level: unknown;
+  /** The temperature a saved target can name. A goal of another kind has none and still bounds its actions. */
+  targetC: number | undefined;
   permissions: TaskEvaluation['permissions'];
 };
 
@@ -42,13 +42,6 @@ const readTuple = (raw: unknown): readonly unknown[] => {
 
 const readMode = (mode: unknown) => mode === 'always' || mode === 'at_risk' ? mode : undefined;
 
-/** Where each kind's signature holds its target (`buildObjectiveSignature`); the deadline is slot 3 for all. */
-const LEVEL_SLOT = { temperature: 1, ev_soc: 2, energy: 6 } as const;
-
-const readLevel = (kind: unknown, fields: readonly unknown[]): unknown => (
-  kind === 'temperature' || kind === 'ev_soc' || kind === 'energy' ? fields[LEVEL_SLOT[kind]] : undefined
-);
-
 /**
  * Decode only the bounds an action needs from a `planningGoalKey`. Compatibility still
  * requires the complete canonical key, including the exact revision and origin. A goal
@@ -57,7 +50,8 @@ const readLevel = (kind: unknown, fields: readonly unknown[]): unknown => (
 function readActionGoal(key: string | undefined): ActionGoal | undefined {
   const [id, , start, signature] = readTuple(key);
   const fields = readTuple(signature);
-  const [kind, , , deadlineAtMs] = fields;
+  // Every kind's signature holds its deadline in slot 3; a temperature goal holds its target in slot 1.
+  const [kind, targetC, , deadlineAtMs] = fields;
   const startsAtMs = start === null ? 0 : start;
   if (!isFiniteNumber(deadlineAtMs) || !isFiniteNumber(startsAtMs)) return undefined;
   const tail = fields.at(-1);
@@ -69,7 +63,7 @@ function readActionGoal(key: string | undefined): ActionGoal | undefined {
   }) : NO_TASK_PERMISSIONS;
   return {
     id: typeof id === 'string' ? id : undefined, startsAtMs, deadlineAtMs,
-    kind, level: readLevel(kind, fields), permissions,
+    targetC: kind === 'temperature' && isFiniteNumber(targetC) ? targetC : undefined, permissions,
   };
 }
 
@@ -78,9 +72,10 @@ function matchesPermissions(raw: Record<string, unknown>, expected: TaskEvaluati
     && raw.pauseLowerPriority === expected.pauseLowerPriority;
 }
 
+/** A saved target names a temperature, so only a goal with that temperature holds it. */
 const hasLevel = (goal: ActionGoal, target: unknown): boolean => (
   isUnknownRecord(target) && target.kind === 'temperature' && isFiniteNumber(target.targetC)
-  && goal.kind === target.kind && goal.level === target.targetC
+  && goal.targetC === target.targetC
 );
 
 /**
