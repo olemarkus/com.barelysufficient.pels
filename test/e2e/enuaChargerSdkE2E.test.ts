@@ -272,8 +272,11 @@ describe.each(GRIDS)('Enua $grid at the SDK boundary', ({ grid, wattsPerAmp }) =
     });
   });
 
+  // Rounding changes the charger's reports only where a whole amp is not a
+  // whole number of watts, so the rounded case runs on the IT grid alone.
   it.each([12, 20, 28].flatMap((amps) => [
-    { amps, rounded: false }, { amps, rounded: true },
+    { amps, rounded: false },
+    ...(Number.isInteger(wattsPerAmp) ? [] : [{ amps, rounded: true }]),
   ]))('matches full/realtime native watt reads at $amps A with a saved three-phase preset (rounded=$rounded)', async ({ amps, rounded }) => {
     const charger = await buildCharger(grid, amps, true);
     if (rounded) await charger.setCapabilityValue('target_power', Math.round(amps * wattsPerAmp));
