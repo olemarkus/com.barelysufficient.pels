@@ -5589,7 +5589,8 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
 
   // -------------------------------------------------------------------------
   // Group 3: stepped-load turn_on (keep) actuation semantics
-  // Tests marked it.fails() document desired behavior not yet implemented.
+  // A kept stepped device that is off gets binary ON and a step command at a
+  // non-zero step in the same cycle.
   // -------------------------------------------------------------------------
 
   describe('turn_on (keep) actuation semantics (Group 3)', () => {
@@ -5623,8 +5624,8 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     // Test 3.2: desiredStepId has been pre-normalized to 'low' (lowest non-zero) before
     // the executor runs. With the correct desiredStepId in place, the executor must issue
     // binary ON and then the normalized step command in the same cycle.
-    // Note: this passes because desiredStepId is explicitly set to 'low' here.
-    // The companion planDevices test (it.fails) covers the normalization gap.
+    // The planner side of that normalization is covered by the planDevices
+    // test 'restore (keep) normalizes off-step desiredStepId to lowest non-zero step'.
     it('issues step command when desiredStepId is pre-normalized to lowest non-zero and step is at off-step', async () => {
       const snapshot = buildSnapshot({
         binaryControl: { on: false },
@@ -5726,8 +5727,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     // Test 3.4 / Regression 5.2 (executor layer): when both desiredStepId and selectedStepId
     // are the off-step, the executor must still issue a step command to the lowest non-zero
     // step — it must not leave the device at zero-step after turning binary on.
-    // Current: only binary on is sent because desiredStepId='off'=selectedStepId, so
-    // applySteppedLoadCommand sees no change and skips.
     it('issues step command to lowest non-zero step when both desiredStepId and selectedStepId are zero-usage', async () => {
       const snapshot = [
         {
@@ -5836,8 +5835,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     });
 
     // Regression 5.1: turn_off shed must send onoff=false immediately, even before the
-    // step has reached the off-step. Current: applySteppedLoadShedOff only fires once
-    // selectedStepId is already the off-step — binary off is deferred too long.
+    // step has reached the off-step.
     it('sends onoff=false immediately, without waiting to reach off-step (Regression 5.1)', async () => {
       const snapshot = [
         {

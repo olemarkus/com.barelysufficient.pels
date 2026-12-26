@@ -4,6 +4,7 @@ import {
 } from '../mocks/homey';
 import { drainPending } from '../utils/asyncDrain';
 import { cleanupApps, createApp } from '../utils/appTestUtils';
+import api from '../../api';
 import {
   CAPACITY_DRY_RUN, CAPACITY_ENABLED, CAPACITY_LIMIT_KW, CAPACITY_MARGIN_KW, CAPACITY_PERIOD_MINUTES,
   CONTROLLABLE_DEVICES, MANAGED_DEVICES, OPERATING_MODE_SETTING, OVERSHOOT_BEHAVIORS,
@@ -84,7 +85,8 @@ const runHour = async (simulating: boolean): Promise<HourRun> => {
     await poll();
     timeline.push(plannedShed());
   }
-  const meta = getLatestPlanSnapshotForTests()?.meta;
+  // The period's energy as the settings UI's plan payload reports it.
+  const meta = (await api.ui_plan({ homey: mockHomeyInstance as never })).plan?.meta;
   return { timeline, usedKWh: meta?.usedKWh ?? 0, withControlOn: meta?.withControlOn };
 };
 

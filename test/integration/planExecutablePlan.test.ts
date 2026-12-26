@@ -331,6 +331,29 @@ describe('planExecutablePlan', () => {
     expect(executablePlan.devices[0]).not.toHaveProperty('steppedLoad');
   });
 
+  it('projects a shed that lands on a setpoint as a target write and leaves the switch alone', () => {
+    const thermostat = buildPlanDevice({
+      id: 'thermostat-shed',
+      name: 'Thermostat',
+      deviceType: 'temperature',
+      currentTarget: 21,
+      currentTemperature: 21,
+      plannedTarget: 16,
+      plannedState: 'shed',
+      plannedShedTargetKind: 'target_value',
+    });
+
+    const [command] = buildExecutablePlan(planWithDevices([thermostat])).devices;
+
+    expect(command).toMatchObject({
+      id: 'thermostat-shed',
+      commandAuthority: true,
+      target: { deviceId: 'thermostat-shed', desired: 16, purpose: 'shed_temperature', restoreFromTarget: 21 },
+    });
+    // The setpoint is the shed's end state, so the switch gets no command.
+    expect(command).not.toHaveProperty('binary');
+  });
+
   it.each([
     [{ code: PLAN_REASON_CODES.startupStabilization }],
     [{ code: PLAN_REASON_CODES.waitingForOtherDevices }],

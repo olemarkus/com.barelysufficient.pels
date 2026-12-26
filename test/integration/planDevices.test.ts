@@ -962,8 +962,7 @@ describe('buildInitialPlanDevices', () => {
 // ---------------------------------------------------------------------------
 // Group 1 & 2 & 3: turn_off / turn_on actuation semantics
 // These tests lock in the intended shed action selection and step intent rules
-// for stepped-load devices. Tests marked it.fails() document desired behavior
-// that is not yet implemented.
+// for stepped-load devices.
 // ---------------------------------------------------------------------------
 
 const buildTurnOffDeps = (overrides: Partial<PlanDevicesDeps> = {}): PlanDevicesDeps => ({
@@ -997,7 +996,6 @@ describe('stepped-load turn_off shed action selection (Group 1)', () => {
   });
 
   // Test 1.2: turn_off must be rejected when the device has no binary control.
-  // Current: shedAction resolves to 'turn_off' regardless of hasBinaryControl.
   it('turn_off must not be selected as shed action for a stepped device without binary control', () => {
     const device = steppedInput({
       id: 'dev-1',
@@ -1020,7 +1018,7 @@ describe('stepped-load turn_off shed action selection (Group 1)', () => {
 
 describe('stepped-load turn_off: desiredStepId targets lowest step (Group 2)', () => {
   // Test 2.1: turn_off shed must set desiredStepId to the lowest (off) step, not the
-  // current step. Current: desiredStepId stays at the current selectedStepId for turn_off.
+  // current step.
   it('turn_off shed sets desiredStepId to the lowest step, not the current medium step', () => {
     const device = steppedInput({
       id: 'dev-1',
@@ -1094,8 +1092,6 @@ describe('stepped-load turn_off: desiredStepId targets lowest step (Group 2)', (
 describe('stepped-load turn_on: desiredStepId normalization (Group 3 / planDevices side)', () => {
   // Test 3.4 / Regression 5.2 (planDevices layer): a keep device whose selectedStepId
   // is the off-step must have its desiredStepId normalized to the lowest non-zero step.
-  // Current: desiredStepId echoes selectedStepId ('off') because
-  // resolveSteppedLoadInitialDesiredStepId just reflects the current step.
   it('restore (keep) normalizes off-step desiredStepId to lowest non-zero step', () => {
     const device = steppedInput({
       id: 'dev-1',

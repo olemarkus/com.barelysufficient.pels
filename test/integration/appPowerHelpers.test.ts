@@ -23,8 +23,16 @@ import type {
 import { withHeadroomCurrentOn } from '../../lib/plan/planHeadroomSupport';
 import { updateObjectiveProfilesFromSnapshot } from '../../lib/objectives/profiles';
 import { resolveObjectiveObservedQuantity } from '../../lib/objectives/objectiveObservedQuantity';
-import { deviceSurfacesFixtures } from '../utils/deviceSnapshotFixture';
+import { deviceSurfacesFixture, deviceSurfacesFixtures } from '../utils/deviceSnapshotFixture';
 import { captureLogger, type LoggerCapture } from '../utils/loggerCapture';
+import { buildInitialPlanDevicesForSpec, steppedInputDevice } from '../utils/planTestUtils';
+import { buildPlanContextFixture } from '../utils/planContextPowerFixture';
+import { createPlanEngineState } from '../utils/planEngineStateFixture';
+import { createPendingBinaryCommandStore } from '../../lib/observer/pendingBinaryCommands';
+import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
+import { withBinaryDiscriminant, type MeteredPlanInputDevice } from '../../lib/plan/planTypes';
+import { isMeteredPlanDevice } from '../../lib/plan/planMeteredDevice';
+import { sumControlledUsageKwFor } from '../../lib/power/usageAttribution';
 
 describe('recordDailyBudgetCap', () => {
   it('returns existing state for invalid snapshots', () => {
@@ -508,6 +516,60 @@ describe('recordPowerSampleForApp', () => {
 
     expect(tracker.lastControlledPowerW).toBeUndefined();
     expect(tracker.lastUncontrolledPowerW).toBeUndefined();
+  });
+
+  it('splits a stepped device parked at its off step the same way as the planner', async () => {
+    let tracker: PowerTrackerState = {};
+    const nowMs = Date.UTC(2025, 0, 1, 0, 0, 0);
+    const tank = withBinaryDiscriminant({
+      ...steppedInputDevice({
+        id: 'dev-step',
+        name: 'Tank',
+        selectedStepId: 'off',
+        currentState: 'off',
+        expectedPowerKw: 1.25,
+        // Parked at its off step, and its own meter reads nothing.
+        currentDrawKw: 0,
+      }),
+      binaryControl: { on: false },
+      currentOn: false,
+    }) as MeteredPlanInputDevice;
+
+    const planState = createPlanEngineState();
+    const [planDevice] = buildInitialPlanDevicesForSpec({
+      context: buildPlanContextFixture({ nowTs: nowMs, devices: [tank] }),
+      state: planState,
+      deps: {
+        getInferredSurplusKw: () => 0,
+        getShedBehavior: () => ({ action: 'set_step' }),
+        getPriceOptimizationSettings: () => ({}),
+        pendingBinaryCommandStore: createPendingBinaryCommandStore(planState.pendingBinaryCommands, fixedConfirmationWindows),
+      },
+    });
+    if (!isMeteredPlanDevice(planDevice)) throw new Error('fixture: the stepped device has a power reading');
+    const plannerControlledKw = sumControlledUsageKwFor([planDevice], (device) => device.control.commandAuthority);
+
+    await recordPowerSampleForApp({
+      generationSegments: [],
+      currentPowerW: 1250,
+      nowMs,
+      timeZone: 'UTC',
+      capacitySettings: { limitKw: 10, marginKw: 0.2, periodMinutes: 60 },
+      getDeviceSurfaces: () => [deviceSurfacesFixture(tank)],
+      readTaskBudgetExemptions: () => new Map(),
+      getPowerTracker: () => tracker,
+      updateObjectiveProfiles: (state) => state,
+      schedulePlanRebuild: vi.fn().mockResolvedValue(undefined),
+      saveState: (nextState) => {
+        tracker = nextState;
+      },
+    });
+
+    // The tank draws nothing, so the planner's managed sum and the tracker's
+    // split both book it at 0 and the whole 1.25 kW reading as background.
+    expect(plannerControlledKw).toBe(0);
+    expect(tracker.lastControlledPowerW).toBe(0);
+    expect(tracker.lastUncontrolledPowerW).toBe(1250);
   });
 
   it('updates objective profiles from compact device samples during power ingestion', async () => {
