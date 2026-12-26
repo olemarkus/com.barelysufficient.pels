@@ -1090,5 +1090,8 @@
   },
   "3.63.1": {
     "en": "PELS can now set the charging current of OCPP 1.6 chargers added through OCPP Bridge, in whole amps from 6 A: save a Homey API key under Setup, Charging current. PELS starts and stops them with the charger's charging switch and sets no current above the charger's own Highest charging current. A session the car holds paused now counts as on.\n\nPELS now waits 12 minutes without a new power reading, up from 10, before it limits your devices. The home battery's planning counts the top-up a single Smart task booked when it was accepted near its target."
+  },
+  "3.64.0": {
+    "en": "PELS Insights now lets you choose its readings when you add the device, and change them later with Repair. New readings include the price now, the export price, solar surplus, the peak demand target, this month's peak and daily peaks, peak hours and Simulation mode. You can also pick your whole-home meter while adding it. Devices added earlier keep their readings; open Repair to add the new ones.\n\nFlow cards and the Manual action needed reading now say peak demand target, and \"Set capacity limit\" is named \"Set peak demand target\". The Flow cards for external prices and stepped loads have clearer titles. Your existing Flows keep working."
   }
 }
