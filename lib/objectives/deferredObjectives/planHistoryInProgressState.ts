@@ -32,7 +32,7 @@ import {
 import { resolveRemainingEnergyKWh } from '../../../packages/shared-domain/src/energyQuantities';
 import { randomUUID } from 'node:crypto';
 import {
-  isTaskSatisfied, recordTaskCompletion, resolveTaskOutcome, TASK_PROGRESS_TOLERANCE,
+  isTaskMet, recordTaskCompletion, resolveTaskOutcome, TASK_PROGRESS_TOLERANCE,
   type GoalEndReason, type RecordedTaskCompletion,
 } from './taskCompletion';
 import type { RunScope } from './goalRun';
@@ -190,7 +190,7 @@ const pickRevisionForFinal = (
 
 function hasPlannableObservation({ evaluation }: TaskHistoryObservation): boolean {
   const { planning, completion } = evaluation;
-  return planning.kind === 'allocated' ? planning.plan.status !== 'invalid' : isTaskSatisfied(completion);
+  return planning.kind === 'allocated' ? planning.plan.status !== 'invalid' : isTaskMet(completion);
 }
 
 const usesDeadlineReserve = (diag: TaskHistoryObservation): boolean => (

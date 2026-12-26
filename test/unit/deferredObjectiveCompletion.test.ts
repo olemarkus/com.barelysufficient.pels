@@ -2,14 +2,18 @@ import { resolveLiveCompletion } from '../../lib/objectives/deferredObjectives/a
 import { reportedPlanStatus } from '../../lib/objectives/deferredObjectives/activePlanRevisionBuild';
 import { planDeferredObjectiveHorizon } from '../../lib/objectives/deferredObjectives/horizonPlanner';
 import { buildAllocatedTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
-import { buildUnallocatedTaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
+import {
+  buildUnallocatedTaskEvaluation, liveTaskPermissions,
+} from '../../lib/objectives/deferredObjectives/taskEvaluationProducer';
 import { describe, expect, it } from 'vitest';
 import {
-  assessTaskProgress, isTaskSatisfied, recordTaskCompletion, resolveTaskCompletion, resolveTaskOutcome,
-  resolveTaskRemainingWork,
+  assessTaskProgress, isTaskMet, recordTaskCompletion, resolveTaskCompletion, resolveTaskOutcome,
+  resolveTaskRemainingWork, type LiveTaskCompletion, type TaskRemainingWork,
 } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { remainingToTarget } from '../helpers/taskDiagnosticFixture';
-import { inactiveTaskEvaluation, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
+import {
+  inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation,
+} from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { reportTaskCompletionDiagnostic } from '../../lib/objectives/deferredObjectives/completionDiagnostic';
 import type { StallEvidence } from '../../packages/contracts/src/idleClassification';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
@@ -129,16 +133,36 @@ describe('task completion evidence', () => {
 });
 
 describe('operational task completion', () => {
-  it.each([
-    [{ kind: 'target_reached' }, 'none', true],
-    [{ kind: 'car_limit_reached' }, 'none', true],
-    [{ kind: 'accepted_near_target', evidence: nearTarget }, 'top_up', true],
-    [{ kind: 'unmet' }, 'ordinary', false],
-    [{ kind: 'device_idle' }, 'ordinary', false],
-    [{ kind: 'inactive' }, 'ordinary', false],
-  ] as const)('answers the remaining work of a %j task once', (completion, work, satisfied) => {
+  // The two answers are separate rules; a later change to one shows up here as a row change.
+  const answers: Record<LiveTaskCompletion['kind'], {
+    completion: LiveTaskCompletion; met: boolean; work: TaskRemainingWork;
+  }> = {
+    target_reached: { completion: { kind: 'target_reached' }, met: true, work: 'none' },
+    car_limit_reached: { completion: { kind: 'car_limit_reached' }, met: true, work: 'none' },
+    accepted_near_target: {
+      completion: { kind: 'accepted_near_target', evidence: nearTarget }, met: true, work: 'top_up',
+    },
+    unmet: { completion: { kind: 'unmet' }, met: false, work: 'ordinary' },
+    device_idle: { completion: { kind: 'device_idle' }, met: false, work: 'ordinary' },
+    inactive: { completion: { kind: 'inactive' }, met: false, work: 'ordinary' },
+  };
+
+  it.each(Object.entries(answers))('answers whether a %s task is met and what work it has left', (
+    _kind, { completion, met, work },
+  ) => {
+    expect(isTaskMet(completion)).toBe(met);
     expect(resolveTaskRemainingWork(completion)).toBe(work);
-    expect(isTaskSatisfied(completion)).toBe(satisfied);
+  });
+
+  it.each(Object.entries(answers))('gives a %s task its standing rescue grants only while it is not met', (
+    _kind, { completion, met },
+  ) => {
+    const objective = {
+      enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: 3_600_000,
+      rescue: { exemptFromBudget: 'always', limitLowerPriorityDevices: 'always', pauseLowerPriorityDevices: 'always' },
+    } as const;
+    expect(liveTaskPermissions(objective, completion)).toEqual(met ? NO_TASK_PERMISSIONS
+      : { budgetExempt: true, limitLowerPriority: true, pauseLowerPriority: true });
   });
 
   it('uses only the requested target and known progress for reaching the obligation', () => {

@@ -3,7 +3,7 @@ import type { PreparedModeTarget } from '../../../packages/planner-types/src/tem
 import type { DeferredAdmissionDecision } from './admission';
 import { resolvedTrajectoryStatus, type DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { TaskEvaluation } from './taskEvaluation';
-import { isTaskSatisfied } from './taskCompletion';
+import { isTaskMet } from './taskCompletion';
 
 const QUARTER_MS = 15 * 60 * 1000;
 
@@ -26,7 +26,7 @@ function claimEnd(evaluation: TaskEvaluation, nowMs: number): number | undefined
     && !(planning.kind === 'awaiting_prices' && planning.device === 'running')) {
     return undefined;
   }
-  if (isTaskSatisfied(evaluation.completion)) return undefined;
+  if (isTaskMet(evaluation.completion)) return undefined;
   // A learning or latest-start attempt lasts no longer than this control interval.
   return Math.min(evaluation.deadlineAtMs, availablePowerEndMs);
 }

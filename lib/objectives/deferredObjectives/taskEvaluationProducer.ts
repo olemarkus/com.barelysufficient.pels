@@ -4,7 +4,9 @@ import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectiveHorizonPlan } from './types';
-import { assessTaskProgress, isTaskSatisfied, type AssessedTaskProgress } from './taskCompletion';
+import {
+  assessTaskProgress, isTaskMet, type AssessedTaskProgress, type LiveTaskCompletion,
+} from './taskCompletion';
 import { inactiveTaskEvaluation, NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 
 import { resolveObjectiveProgress } from './diagnosticProgress';
@@ -21,6 +23,14 @@ export const taskPermissionsForObjective = (
   pauseLowerPriority: objective.rescue?.pauseLowerPriorityDevices === 'always',
 });
 
+/** The rescue grants a task holds live: its standing grants until it counts as met, then none. */
+export const liveTaskPermissions = (
+  objective: Pick<DeferredObjectiveSettingsEntry, 'rescue'>,
+  completion: LiveTaskCompletion,
+): TaskEvaluation['permissions'] => (
+  isTaskMet(completion) ? NO_TASK_PERMISSIONS : taskPermissionsForObjective(objective)
+);
+
 /** Preserve trusted owner progress when policy cannot allocate a task. */
 export const buildUnallocatedTaskEvaluation = (
   deviceId: string,
@@ -30,7 +40,7 @@ export const buildUnallocatedTaskEvaluation = (
   const requestedTarget = resolveObjectiveTargetValue(objective);
   const inactive: TaskEvaluation = {
     ...inactiveTaskEvaluation(deviceId, objective.deadlineAtMs, requestedTarget),
-    permissions: isTaskSatisfied(progress.completion) ? NO_TASK_PERMISSIONS : taskPermissionsForObjective(objective),
+    permissions: liveTaskPermissions(objective, progress.completion),
     targetControl: objective.kind === 'temperature'
       ? { kind: 'temperature', value: objective.targetTemperatureC }
       : { kind: 'none' },

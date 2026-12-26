@@ -5,7 +5,7 @@ import type {
 import type {
   GoalTemperatureIntent, ModePreparationTemperaturePosture,
 } from '../../../packages/planner-types/src/temperatureSetpoints';
-import { isTaskSatisfied } from './taskCompletion';
+import { isTaskMet } from './taskCompletion';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
 
@@ -89,7 +89,7 @@ const resolveDecision = (
   evaluation: TaskEvaluation,
   device: PlanInputDevice | undefined,
 ): DeferredAdmissionDecision => {
-  if (device?.controlAdapter?.chargingInstallation && isTaskSatisfied(evaluation.completion)) {
+  if (device?.controlAdapter?.chargingInstallation && isTaskMet(evaluation.completion)) {
     const releaseIntent = resolveReleaseIntent(true, device);
     return { kind: 'idle', budgetExempt: false, holdCause: 'task_done', ...(releaseIntent ? { releaseIntent } : {}) };
   }
@@ -147,7 +147,7 @@ export function resolveReleasedDecision(
   // (`resolveDeferredHold`, `deferredHold`).
   const releaseIntent = resolveReleaseIntent(usesBinaryReleaseControl(device), device);
   const waitingCause = horizonPlan.departureHold === 'waiting' ? 'departure_wait' : 'cheaper_hours';
-  const holdCause: DeferredHoldCause = isTaskSatisfied(evaluation.completion) ? 'task_done' : waitingCause;
+  const holdCause: DeferredHoldCause = isTaskMet(evaluation.completion) ? 'task_done' : waitingCause;
   return {
     kind: 'idle', budgetExempt: false, holdCause, ...resolveTaskTargetFloor(evaluation),
     ...(releaseIntent ? { releaseIntent } : {}),
@@ -162,14 +162,14 @@ const resolveAllocatedDecision = (
   const releasesViaBinary = usesBinaryReleaseControl(device);
   const floor = resolveTaskTargetFloor(evaluation);
   const maximumStep = horizonPlan.maximumStepId === undefined ? {} : { maximumStepId: horizonPlan.maximumStepId };
-  if (horizonPlan.departureHold === 'interim' && !isTaskSatisfied(evaluation.completion)) {
+  if (horizonPlan.departureHold === 'interim' && !isTaskMet(evaluation.completion)) {
     return {
       kind: 'idle', budgetExempt: false, holdCause: 'departure_interim',
       ...floor,
       ...(releasesViaBinary ? { releaseIntent: 'binary_release' as const } : {}),
     };
   }
-  if (horizonPlan.runsOnAvailablePower === true && !isTaskSatisfied(evaluation.completion)) {
+  if (horizonPlan.runsOnAvailablePower === true && !isTaskMet(evaluation.completion)) {
     return {
       kind: 'planned', budgetExempt: false, engageBoost: false, reservesStartupPower: false,
       usesAvailablePower: true, ...floor, ...maximumStep,

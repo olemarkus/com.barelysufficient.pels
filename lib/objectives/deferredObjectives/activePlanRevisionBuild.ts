@@ -34,7 +34,7 @@ import type {
   DeferredObjectiveRescuePermissions,
   DeferredObjectiveSettingsKind,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
-import { isTaskSatisfied } from './taskCompletion';
+import { isTaskMet } from './taskCompletion';
 
 // Settled Flow status follows operational completion. A forecast below allocation
 // precision may need no booking while the requested obligation remains unmet.
@@ -42,7 +42,7 @@ export const reportedPlanStatus = (
   diag: ActivePlanObservation,
   horizonPlan: DeferredObjectiveHorizonPlan,
 ): DeferredObjectiveActivePlanRevisionV1['planStatus'] => {
-  if (isTaskSatisfied(diag.evaluation.completion)) return 'satisfied';
+  if (isTaskMet(diag.evaluation.completion)) return 'satisfied';
   return horizonPlan.status === 'satisfied' ? 'on_track' : horizonPlan.status;
 };
 
