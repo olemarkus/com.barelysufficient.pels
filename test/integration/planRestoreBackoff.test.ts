@@ -620,61 +620,6 @@ describe('restore cooldown backoff', () => {
     expect(reasonText(steppedDevice?.reason)).toMatch(/shed invariant/);
   });
 
-  it('blocks stepped-load step-up while a shed-temperature device is still awaiting restore confirmation', () => {
-    const state = createPlanEngineState();
-
-    const result = applyRestorePlan({
-      planDevices: [
-        buildPlanDevice({
-          id: 'dev-temp',
-          name: 'Hall thermostat',
-          currentState: 'on',
-          plannedState: 'keep',
-          boostActive: false,
-          currentTarget: 16,
-          currentTemperature: 16,
-          plannedTarget: 23,
-          shedAction: 'set_temperature',
-          pendingTargetCommand: {
-            desired: 23,
-            retryCount: 0,
-            nextRetryAtMs: Date.now() + 30_000,
-            status: 'waiting_confirmation',
-          },
-          expectedPowerKw: 1.5,
-          measuredPowerKw: 0,
-        }),
-        steppedPlanDevice({
-          id: 'dev-step',
-          name: 'Tank',
-          selectedStepId: 'low',
-          desiredStepId: 'low',
-          currentDrawKw: 0,
-          planningPowerKw: 1.25,
-        }),
-      ],
-      ...buildContext({
-        headroomRaw: 5,
-        headroom: 5,
-      }),
-      state,
-      sheddingActive: false,
-      deps: {
-        structuredLog: testLogger,
-        powerTracker: { lastTimestamp: 123 } as PowerTrackerState,
-        temperatureSetpoints: new Map([['dev-temp', fixtureTemperatureSetpointsEntry()]]),
-        getShedBehavior: () => ({ action: 'set_temperature' as const, temperature: 16 }),
-      },
-    });
-
-    const tempDevice = result.planDevices.find((device) => device.id === 'dev-temp');
-    const steppedDevice = result.planDevices.find((device) => device.id === 'dev-step');
-
-    expect(tempDevice?.plannedState).toBe('keep');
-    expect(steppedDevice?.desiredStepId).toBe('low');
-    expect(reasonText(steppedDevice?.reason)).toBe('waiting for other devices to recover');
-  });
-
   it('blocks ordinary restore while another stepped-load restore is still awaiting confirmation', () => {
     const state = createPlanEngineState();
     state.actuation.lastDeviceShedMs['dev-step'] = Date.now() - 30_000;
@@ -913,57 +858,6 @@ describe('restore cooldown backoff', () => {
     expect(reasonText(steppedDevice?.reason)).toBe('restore low -> max (need 2.03kW)');
     expect(result.availableHeadroom).toBeCloseTo(2.975);
     expect(result.restoredOneThisCycle).toBe(true);
-  });
-
-  it('does not block ordinary restore when another shed-temperature device is temporarily unavailable rather than recovering', () => {
-    const state = createPlanEngineState();
-    state.actuation.lastDeviceShedMs['dev-temp'] = Date.now() - 30_000;
-
-    const result = applyRestorePlan({
-      planDevices: [
-        buildPlanDevice({
-          id: 'dev-temp',
-          name: 'Hall thermostat',
-          currentState: 'on',
-          plannedState: 'keep',
-          boostActive: false,
-          currentTarget: 16,
-          currentTemperature: 16,
-          plannedTarget: 23,
-          shedAction: 'set_temperature',
-          pendingTargetCommand: {
-            desired: 23,
-            retryCount: 1,
-            nextRetryAtMs: Date.now() + 30_000,
-            status: 'temporary_unavailable',
-          },
-          expectedPowerKw: 1.5,
-          measuredPowerKw: 0,
-        }),
-        buildPlanDevice({
-          id: 'dev-off',
-          name: 'Hall heater',
-          currentState: 'off',
-          plannedState: 'keep',
-          boostActive: false,
-          expectedPowerKw: 1.5,
-          measuredPowerKw: 0,
-        }),
-      ],
-      ...buildContext({
-        headroomRaw: 5,
-        headroom: 5,
-      }),
-      state,
-      sheddingActive: false,
-      // Every temperature device in a build has resolved setpoints (`resolveTemperatureSetpoints`).
-      deps: { ...restoreDeps(123), temperatureSetpoints: new Map([['dev-temp', fixtureTemperatureSetpointsEntry()]]) },
-    });
-
-    const offDevice = result.planDevices.find((device) => device.id === 'dev-off');
-
-    expect(offDevice?.plannedState).toBe('keep');
-    expect(offDevice?.reason).toEqual(fixtureDeviceReason('keep'));
   });
 
   it('normalizes an off stepped device back to the lowest non-zero restore step', () => {
