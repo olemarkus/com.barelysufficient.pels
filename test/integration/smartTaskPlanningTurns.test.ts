@@ -1874,6 +1874,8 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     const topUps = group.allocation!.actions.filter(({ plannedKWh }) => plannedKWh > 0);
     expect(topUps.length).toBeGreaterThan(0);
     expect(topUps.every(({ sponsor }) => sponsor === undefined)).toBe(true);
+    // The preparation's saved status is what its row in the mode preview reads.
+    expect(heater!.diagnostic.allocation!.preparationProjections).toMatchObject([{ planStatus: 'satisfied' }]);
 
     const at = Math.max(topUps[0]!.startMs, START_MS + 1000);
     const served = home.evaluate(at, SERVING_LANE)[0]!.grouped!;
