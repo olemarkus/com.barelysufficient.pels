@@ -69,6 +69,9 @@ export type PersistedMeteredDeliveryState = RunScope & {
   // before the save. After a restart it stays the run's start reading.
   startProgressValue: number | null;
   completion?: SavedTaskCompletion;
+  // The last reading had the device stopped short of the target at its own
+  // limit (`RecordedTaskCompletion.deviceStopped`). Absent: it had not.
+  deviceStopped?: true;
   deliveredKWh: number;
   totalCost: number;
   costDisplay: DeferredObjectivePlanHistoryCostDisplay | null;
@@ -239,7 +242,9 @@ const isMeteredDeliveryStateBase = (
 export const parsePersistedMeteredDeliveryState = (raw: unknown): PersistedMeteredDeliveryState | undefined => {
   if (!isMeteredDeliveryStateBase(raw)) return undefined;
   if (raw.run !== undefined && !isGoalRun(raw.run)) return undefined;
-  const { preparation: rawPreparation, capture, ...core } = raw;
+  // Any other value of the stop flag reads as no stop rather than discarding the row.
+  const { preparation: rawPreparation, capture, deviceStopped, ...rest } = raw;
+  const core = deviceStopped === true ? { ...rest, deviceStopped } : rest;
   const state = isCapturedRun(capture) ? { ...core, capture: withoutRetiredEnergyNeed(capture) } : core;
   if (state.preparationProgress !== undefined
     && (rawPreparation === undefined || !isPreparationProgress(state.preparationProgress))) return undefined;

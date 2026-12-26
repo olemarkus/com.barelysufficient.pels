@@ -57,12 +57,11 @@ describe('resolveMissedHistoryRecourse', () => {
     expect(resolveMissedHistoryCarHint(entry)).toBeNull();
   });
 
-  // A car's idle run names the car-side action in its sentence; any other idle
-  // device keeps device review.
+  // A car's idle run, at its own limit, names the car-side action in its
+  // sentence; any other idle device keeps device review.
   it.each([
     ['device_limit', 'energy', null],
-    ['device_schedule', 'energy', null],
-    ['device_not_accepting', 'ev_soc', 'Review device'],
+    ['device_not_accepting', 'ev_soc', null],
     ['progress_unavailable', 'ev_soc', null],
     ['device_not_accepting', 'energy', 'Review device'],
   ] as const)('gives a device idle run stopped by %s on a %s task the recourse %s', (cause, objectiveKind, label) => {

@@ -1767,8 +1767,8 @@ limit resumes unmet. The words come from `smartTaskCopy/shortfallCauses.ts` /
 
 The live list, detail, widget and Flow status use **Device idle** for a task whose device stopped
 short of the target on its own while PELS allowed it to run: a metered energy task with confirmed
-permitted idle, a car at its reported charge limit, or a car the EV car link reports stopped at
-its own limit, on its own schedule, or not accepting charge. The task keeps trying and can reopen
+permitted idle, a car at its reported charge limit, or a car the EV car link reports idle at a
+limit it does not report. The task keeps trying and can reopen
 before the deadline; while the device refuses it holds no extra permissions. The Flow condition's
 dropdown keeps its label `Tentatively met` for the same `device_idle` value.
 
@@ -1780,9 +1780,8 @@ dropdown keeps its label `Tentatively met` for the same `device_idle` value.
 | List card line, any other device | `Device stopped taking power` |
 | Widget why-line, any other device | `The device can draw again when power is available.` |
 | Car at its reported limit | the car-limit rows in the section above |
-| Car link stop at an unreported limit or on its own schedule | the matching row in the live-cause table below (hero reason line, list card line, widget why-line and recourse) |
+| Car link stop at an unreported limit | the car-limit row in the live-cause table below (hero reason line, list card line, widget why-line and recourse) |
 | Past-task sentence, car link limit | `The car stopped at its own charge limit, below this smart task’s target. Raise the car’s charge limit to reach the target.` |
-| Past-task sentence, car link schedule | `The car delayed charging on its own schedule or smart charging. Turn off the car’s own charging schedule or smart charging.` |
 | Past-task sentence, any other device | `The device stopped taking power while PELS allowed it to run.` |
 | List and widget time prefix | `Due` |
 
@@ -1809,8 +1808,8 @@ the device or in the car.
 | Device took no power through 15 minutes of permitted delivery (`objective_not_accepting_energy`) | `Device stopped taking power.` | `Device stopped taking power` | `The device stopped taking power while PELS allowed it to run. Check the device. For example, a water heater stops heating when it reaches its set temperature.` | none |
 
 Precedence: the off action first, then the car stopped at an unknown limit, then the confirmed
-device-side stops. The car link's stops never meet the task: such a task reads `Device idle`
-with the same copy (see "Device idle tasks"). A car's known charge limit is not a live cause: the
+device-side stops. A car at a limit it does not report reads `Device idle` with the car-limit
+copy (see "Device idle tasks"); the car's other stops keep the task `At risk`. A car's known charge limit is not a live cause: the
 task plans to it (see the section above). List card lines carry no final period, like the other short
 lines beside the target; with no current reading the same line is the detail card's headline. The car rows come only from the EV car link,
 whatever the task's kind; the not-accepting row is device-neutral and never says *charge*. PELS's
@@ -2038,7 +2037,7 @@ Smart-task heroes render at most one recourse button. The label is action-orient
 | `Lower daily budget` | Missed run because the day's energy budget was exhausted before the deadline. | Budget tab. |
 | `Review device` | Missed run whose last recorded blocker was anything but the daily budget or the car (the device stopped taking power, capacity pressure, priority, too little time). | Overview tab + opens the device-settings overlay for the entry's device. |
 | (none) | Missed run the car held back: its own charge limit (`device_limit`) or schedule (`device_schedule`). No PELS setting changes the car; the widget shows the car-side action (`resolveMissedHistoryCarHint`) instead. | — |
-| `Review device` / (none) | Device idle run: none for a run the car held back (its own limit or schedule, or a car stopped below the target with no device stop recorded), whose sentence names the car-side action; `Review device` for any other (`resolveDeviceIdleHistoryStop`). | Overview tab + the device-settings overlay. |
+| `Review device` / (none) | Device idle run: none for a battery-level run, which ends device idle only with the car at its own limit, whose sentence names the car-side action; `Review device` for any other (`resolveDeviceIdleHistoryStop`). | Overview tab + the device-settings overlay. |
 
 The prior "Move deadline later" copy promised an action neither destination offered (deadlines are configured via Flow cards, not the device-settings overlay) and was replaced 2026-05-17. The overlay is honest about scope: shed behaviour, target power, boost, modes, priority, and deltas — i.e. settings the user can audit when a run misses.
 

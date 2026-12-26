@@ -1,12 +1,13 @@
 // SDK-boundary e2e for an EV smart task capped at its car's own charge limit.
 //
 // WHAT THIS PROBES: an 80% task whose car's own charge limit is 70% plans to
-// 70% and is met there, keeping the requested 80% as its recorded target.
+// 70%, and a car stopped there reads Device idle instead of met, keeping the
+// requested 80% as its recorded target.
 //
 // HOW IT IS SIMULATED: through real Homey signals only. The car's limit is the
 // one its Homey app reports (the Polestar app's charge-limit capability, 70 %);
 // two earlier stops at 75 % in the persisted probe state must not override it,
-// since a limit inferred from stops never reaches a smart task. The car is
+// since a limit inferred from stops never sizes a smart task. The car is
 // ticked for the charger, links on a coincident plug-in, and lends its battery
 // level with the reported limit. Nothing inside PELS is mocked: the cap has to travel from the
 // probe through the transport, the observer and the plan device to the smart
@@ -72,8 +73,8 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     vi.useRealTimers();
   });
 
-  // Links the car on plug-in and charges it to its reported 70 % limit, where
-  // the 80 % task is met.
+  // Links the car on plug-in and charges it to its reported 70 % limit, short of
+  // the 80 % task, where it stops.
   const chargeToLimit = async () => {
     const car = new MockDevice(
       CAR_ID, 'Polestar 3', ['ev_charging_state', 'measure_battery', 'target_polestarChargeLimit'], 'car',

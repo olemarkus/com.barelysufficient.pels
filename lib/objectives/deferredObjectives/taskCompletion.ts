@@ -12,14 +12,16 @@ import type { ObjectiveProgressDirection, ObjectiveProgressDirectionRead } from 
 import { stallEvidenceCoversTarget } from '../stallEvidence';
 
 /**
- * The device's own report that it stopped taking energy short of the requested
- * target. The task is not met by it; it reads device idle and holds no rescue
- * grants while the stop lasts.
+ * The device sits at its own limit short of the requested target. The task is
+ * not met by it; it reads device idle and holds no rescue grants while the
+ * device stays there.
  * - `reported_limit`: the reading reached a limit the device reports below the
  *   target, which caps the reachable target the task is planned to.
- * - a device-side constraint (`TaskDeviceConstraint`): its limit reached, or a stop of its own.
+ * - `limit_reached`: the device's owner reports it idle at a limit it does not
+ *   report (`TaskDeviceConstraint`). A device that stops for another reason of
+ *   its own is not at a limit; delivery evidence reports that stop.
  */
-export type TaskDeviceStop = { kind: 'reported_limit' } | Exclude<TaskDeviceConstraint, { kind: 'none' }>;
+export type TaskDeviceStop = { kind: 'reported_limit' } | Extract<TaskDeviceConstraint, { kind: 'limit_reached' }>;
 
 export type TaskCompletion =
   | { kind: 'unmet' }
@@ -87,7 +89,7 @@ export const resolveTaskRemainingWork = (completion: LiveTaskCompletion): TaskRe
 export type TaskDeviceEvidence = {
   /** The target the device can reach (`resolveReachableTargetValue`): the requested one, or a reported cap below it. */
   reachableTarget: number;
-  /** The device's own report of a stop (`TaskDeviceConstraint`). */
+  /** The device's own report of a stop (`TaskDeviceConstraint`); completion reads only `limit_reached`. */
   constraint: TaskDeviceConstraint;
   /** The observer's accepted near-target band, for a temperature task. */
   thermal: { kind: 'none' } | { kind: 'accepted'; evidence: StallEvidence };
@@ -130,7 +132,7 @@ export const resolveTaskCompletion = (input: TaskCompletionInput): TaskCompletio
     && stallEvidenceCoversTarget(device.thermal.evidence, requestedTarget, direction)) {
     return { kind: 'accepted_near_target', evidence: device.thermal.evidence };
   }
-  if (device.constraint.kind !== 'none') return { kind: 'device_stopped', stop: device.constraint };
+  if (device.constraint.kind === 'limit_reached') return { kind: 'device_stopped', stop: device.constraint };
   return { kind: 'unmet' };
 };
 
@@ -167,9 +169,9 @@ export type RecordedTaskCompletion = {
   finalProgressValue: number | null;
   finalProgressDirection: ObjectiveProgressDirectionRead;
   /**
-   * The last reading had the device stopped short of the target by its own
-   * report (`device_stopped`); an unreadable reading keeps it. In memory only:
-   * a restart learns it again from the next reading.
+   * The last reading had the device stopped short of the target at its own
+   * limit (`device_stopped`); an unreadable reading keeps it. Saved with the
+   * run's metered state, so a restart keeps it until the next reading.
    */
   deviceStopped: boolean;
 };

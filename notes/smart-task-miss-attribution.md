@@ -86,8 +86,8 @@ cannot see these. Everything else is recorded as evidence only:
   that hold, so it is never a risk to the task.
 
 For an eligible energy task, the live completion verdict presents confirmed
-device idle as **Device idle**, as it does for a car stopped at its reported
-limit or one the car link reports stopped on its own. The surfaces read the
+device idle as **Device idle**, as it does for a car at its reported limit or
+at a limit the car link saw it stop at (`limit_reached`). The surfaces read the
 active plan through `resolveEffectivePlanStatus` and explain them through
 `resolveSmartTaskLiveCause` and `resolveSmartTaskDeviceIdleCause`
 (`notes/ui-terminology.md`, "Device idle tasks"). A known (configured) car charge
