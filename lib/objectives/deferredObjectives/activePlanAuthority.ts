@@ -79,18 +79,18 @@ const hasLevel = (goal: ActionGoal, target: unknown): boolean => (
 );
 
 /**
- * A target is a covering goal's own level. An absent target is the device's only goal.
- * A sponsor is a covering goal holding the action's level; an absent sponsor uses no grant.
- * Stored grants, where a row still has them, equal the sponsor's.
+ * A target is a covering goal's own level. An absent target is the level of the one goal whose
+ * window holds the action. A sponsor is a covering goal holding the action's level; an absent
+ * sponsor uses no grant. Stored grants, where a row still has them, equal the sponsor's.
  */
 function matchesGoals(
   action: Record<string, unknown> & { startMs: number; endMs: number }, goals: readonly ActionGoal[],
 ): boolean {
   const { startMs, endMs, sponsor, target, permissions } = action;
-  const covers = (goal: ActionGoal | undefined) => goal !== undefined
-    && startMs >= goal.startsAtMs && endMs <= goal.deadlineAtMs
-    && (target === undefined || hasLevel(goal, target));
-  if (target === undefined ? goals.length !== 1 || !covers(goals[0]) : !goals.some(covers)) return false;
+  const holds = (goal: ActionGoal | undefined): goal is ActionGoal => goal !== undefined
+    && startMs >= goal.startsAtMs && endMs <= goal.deadlineAtMs;
+  const covers = (goal: ActionGoal | undefined) => holds(goal) && (target === undefined || hasLevel(goal, target));
+  if (target === undefined ? goals.filter(holds).length !== 1 : !goals.some(covers)) return false;
   if (sponsor !== undefined && (typeof sponsor !== 'number' || !Number.isSafeInteger(sponsor)
     || !covers(goals[sponsor]))) return false;
   const grants = sponsor === undefined ? NO_TASK_PERMISSIONS : goals[sponsor]!.permissions;
@@ -160,7 +160,7 @@ function isGoalStatus(value: unknown): value is CommittedGoalProjection['planSta
 function readGoalProjection(
   value: unknown, goals: readonly string[], actions: readonly DeviceAction[],
 ): CommittedGoalProjection | undefined {
-  if (!isUnknownRecord(value) || goals.length < 2) return undefined;
+  if (!isUnknownRecord(value)) return undefined;
   const { goalIndex, actionIndices, planStatus } = value;
   if (typeof goalIndex !== 'number' || !Number.isSafeInteger(goalIndex) || !isGoalStatus(planStatus)) return undefined;
   const goal = readActionGoal(goals[goalIndex]);

@@ -17,10 +17,11 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { isUnknownRecord } from '../../../packages/shared-domain/src/recordGuards';
 import { getLogger } from '../../logging/logger';
-import { createJsonRowTable } from '../../store/jsonRowTable';
+import { createJsonRowAccess, createJsonRowTable } from '../../store/jsonRowTable';
 import type { UserdataDatabase } from '../../store/userdataDatabase';
 import { normalizeError } from '../../utils/errorUtils';
 import { readDeviceAuthority } from './activePlanAuthority';
+import { upgradeLegacyContext, type SavedDeviceGoals } from './storedTaskAllocationContext';
 import { publicDevicePlan, type DevicePlanAuthority, type RecordedDevicePlans,
   type RecordedDevicePlan } from './deviceCommitment';
 import type { DeferredObjectivePlanRevisionEvent } from './planRevisionBus';
@@ -58,20 +59,51 @@ const envelopeOf = (
   plansByDeviceId,
 });
 
+/**
+ * Rows saved before every allocation context named each device's goals take the keys from the
+ * saved rows (`upgradeLegacyContext`), in each revision and in the authority alike.
+ */
+function upgradeLegacyRow(value: Record<string, unknown>, saved: SavedDeviceGoals): Record<string, unknown> {
+  const revision = (raw: unknown) => (isUnknownRecord(raw) && 'allocationContext' in raw
+    ? { ...raw, allocationContext: upgradeLegacyContext(raw.allocationContext, saved) } : raw);
+  const { plan, authority } = value;
+  return {
+    ...value,
+    plan: isUnknownRecord(plan) ? {
+      ...plan, original: revision(plan.original), latest: revision(plan.latest),
+      ...(Array.isArray(plan.history) ? { history: plan.history.map(revision) } : {}),
+    } : plan,
+    authority: isUnknownRecord(authority)
+      ? { ...authority, context: upgradeLegacyContext(authority.context, saved) } : authority,
+  };
+}
+
 /** One row's plan, through the recorder's normaliser; `undefined` when it holds none for its key. */
-const acceptRow = (value: unknown, deviceId: string): StoredActivePlan | undefined => {
+const acceptRow = (value: unknown, deviceId: string, saved: SavedDeviceGoals): StoredActivePlan | undefined => {
   if (!isUnknownRecord(value) || value.version !== DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION) return undefined;
+  const row = upgradeLegacyRow(value, saved);
   const plan = normalizeDeferredObjectiveActivePlans({
     version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION,
-    plansByDeviceId: { [deviceId]: value.plan },
+    plansByDeviceId: { [deviceId]: row.plan },
   }).plansByDeviceId[deviceId];
   if (!plan || plan.deviceId !== deviceId) return undefined;
-  const authority = readDeviceAuthority(value.authority, plan);
+  const authority = readDeviceAuthority(row.authority, plan);
   return { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION, plan, ...(authority ? { authority } : {}) };
 };
 
+/** The goal keys a row's authority names, which rows saved before every context named them read. */
+const readSavedGoals = (value: unknown): readonly string[] | undefined => {
+  const goals = isUnknownRecord(value) && isUnknownRecord(value.authority) ? value.authority.goals : undefined;
+  return Array.isArray(goals) && goals.every((goal) => typeof goal === 'string') ? goals : undefined;
+};
+
+const TABLE = 'deferred_objective_active_plans';
+const COLUMNS = ['device_id', 'plan_json'] as const;
+
 export const createActivePlanStore = (db: UserdataDatabase): ActivePlanStore => {
-  const table = createJsonRowTable(db, 'deferred_objective_active_plans', ['device_id', 'plan_json'], acceptRow);
+  const savedGoals = createJsonRowAccess(db, TABLE, COLUMNS, readSavedGoals);
+  let saved: SavedDeviceGoals = new Map();
+  const table = createJsonRowTable(db, TABLE, COLUMNS, (value, deviceId) => acceptRow(value, deviceId, saved));
   const write = (plans: RecordedDevicePlans): void => {
     table.write(new Map(Object.entries(plans.plansByDeviceId).map(([deviceId, plan]): [string, StoredActivePlan] => (
       [deviceId, { version: DEFERRED_OBJECTIVE_ACTIVE_PLANS_VERSION, plan: publicDevicePlan(plan),
@@ -80,6 +112,9 @@ export const createActivePlanStore = (db: UserdataDatabase): ActivePlanStore => 
   };
   return {
     read: () => db.transaction(() => {
+      saved = new Map([...savedGoals.readAllRetained()].flatMap(([deviceId, row]) => (
+        row.kind === 'present' ? [[deviceId, row.value] as const] : []
+      )));
       const rows = table.read();
       return rows.size === 0 ? null : envelopeOf(Object.fromEntries(
         [...rows].map(([deviceId, row]) => [

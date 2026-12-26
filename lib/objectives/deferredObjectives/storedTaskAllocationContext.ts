@@ -29,10 +29,37 @@ function isOperating(value: unknown): value is NonNullable<TaskAllocationRevisio
   return Array.isArray(value) && value.length === 2 && isFiniteNumber(value[0]) && isNullableString(value[1]);
 }
 
-function isRosterEntry(value: unknown): value is TaskAllocationRosterEntry {
+type RosterEntryBase = Record<string, unknown> & Omit<TaskAllocationRosterEntry, 'goalKeys'>;
+
+function isRosterEntryBase(value: unknown): value is RosterEntryBase {
   return isUnknownRecord(value) && isString(value.deviceId) && isFiniteNumber(value.priority)
-    && isString(value.objectiveSignature) && (value.groupedGoalKeys === null || isList(value.groupedGoalKeys, isString))
-    && isNullableNumber(value.usableEvBatteryKWh);
+    && isString(value.objectiveSignature) && isNullableNumber(value.usableEvBatteryKWh);
+}
+
+function isRosterEntry(value: unknown): value is TaskAllocationRosterEntry {
+  return isRosterEntryBase(value) && isList(value.goalKeys, isString) && value.goalKeys.length > 0;
+}
+
+/** Rows saved before every roster entry named its goals hold `groupedGoalKeys`, null for a device with one goal. */
+type LegacyRosterEntry = RosterEntryBase & { groupedGoalKeys: string[] | null };
+
+function isLegacyRosterEntry(value: unknown): value is LegacyRosterEntry {
+  return isRosterEntryBase(value) && (value.groupedGoalKeys === null || isList(value.groupedGoalKeys, isString));
+}
+
+/** Each device's goal keys, as its own saved row's authority names them. */
+export type SavedDeviceGoals = ReadonlyMap<string, readonly string[]>;
+
+/**
+ * A legacy single goal's key is the one its device's own saved row names now. A row still waiting
+ * to plan a changed goal names the old key, and the context then differs from the live one.
+ */
+function upgradeRosterEntry(
+  { groupedGoalKeys, ...entry }: LegacyRosterEntry, saved: SavedDeviceGoals,
+): TaskAllocationRosterEntry | undefined {
+  const goalKeys = groupedGoalKeys ?? saved.get(entry.deviceId);
+  if (groupedGoalKeys === null && goalKeys?.length !== 1) return undefined;
+  return goalKeys?.length ? { ...entry, goalKeys } : undefined;
 }
 
 function isRevisionClaim(value: unknown): value is TaskAllocationRevisionClaim {
@@ -50,6 +77,18 @@ function isTypedContext(value: unknown): value is TaskAllocationContext {
   if (!(value.operating === null || isOperating(value.operating)) || !isList(value.roster, isRosterEntry)) return false;
   return (value.kind === 'revision' && isList(value.higherClaims, isRevisionClaim))
     || (value.kind === 'topology' && isList(value.higherClaims, isTopologyClaim));
+}
+
+/**
+ * A context saved in the legacy roster shape takes its goal keys from the saved rows. When one
+ * cannot be found, the context keeps only its capacity policy, as a review marker. Any other
+ * value is returned as it is.
+ */
+export function upgradeLegacyContext(raw: unknown, saved: SavedDeviceGoals): unknown {
+  if (!isUnknownRecord(raw) || !isList(raw.roster, isLegacyRosterEntry) || raw.roster.length === 0) return raw;
+  const roster = raw.roster.map((entry) => upgradeRosterEntry(entry, saved));
+  if (roster.every((entry) => entry !== undefined)) return { ...raw, roster };
+  return isTypedContext({ ...raw, roster: [] }) ? { kind: 'reviewed', capacity: raw.capacity } : raw;
 }
 
 /** Validate typed context only as plans reenter from storage; anything else carries no context. */

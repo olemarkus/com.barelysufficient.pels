@@ -52,5 +52,5 @@ export const fixtureListStatus = (
 
 export const allocationContextFixture = (objectiveSignature: string): TaskAllocationRevisionContext => ({
   kind: 'revision', operating: null, capacity: null, higherClaims: [],
-  roster: [{ deviceId: 'device', priority: 1, objectiveSignature, groupedGoalKeys: null, usableEvBatteryKWh: null }],
+  roster: [{ deviceId: 'device', priority: 1, objectiveSignature, goalKeys: [objectiveSignature], usableEvBatteryKWh: null }],
 });

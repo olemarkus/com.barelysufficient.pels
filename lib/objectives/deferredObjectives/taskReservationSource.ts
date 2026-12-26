@@ -7,7 +7,7 @@ import type { TaskReservationSource, TaskReservationsRead } from '../../ports/ta
 import type { ObjectiveDeviceSource } from '../types';
 import type { DeferredObjectivePriorityReservation } from './types';
 import {
-  readCommittedTaskReservations, reservationsFromSegments, type ContextualDeferredObjective,
+  plansJointly, readCommittedTaskReservations, reservationsFromSegments, type ContextualDeferredObjective,
 } from './priorityAllocation';
 import { orderTasksForEvaluation, type TaskEvaluationSource } from './taskEvaluationCoordinator';
 import type { TaskAllocationSnapshot } from './taskEvaluationInputs';
@@ -51,7 +51,8 @@ function readTaskReservations(
   readers: ReservationReaders,
   userGoal: StoredObjectiveEntry,
 ): TaskReservationsRead {
-  const { deviceId, commitment, groupedGoals, objective } = task;
+  const { deviceId, commitment, objective } = task;
+  const joint = plansJointly(task);
   const { activePlans, nowMs } = snapshot;
   const plan = activePlans.plansByDeviceId[deviceId];
   if (plan === undefined) return { kind: 'waiting' };
@@ -62,16 +63,16 @@ function readTaskReservations(
   if (plan.diagnosticReasonCode === 'objective_invalid_session') {
     return { kind: 'ready', taskDeadlineMsByDeviceId: new Map(), energy: [], admission: [] };
   }
-  if ((!groupedGoals && objective.preparation !== undefined) || commitment.kind !== 'accepted'
+  if ((!joint && objective.preparation !== undefined) || commitment.kind !== 'accepted'
     || plan.diagnosticReasonCode === 'objective_waiting_for_plan') return { kind: 'waiting' };
   const { deadlineAtMs } = userGoal;
   const taskDeadlineMsByDeviceId = new Map([[deviceId, deadlineAtMs]]);
   // A task with no work left books nothing more but still governs its device
   // until the deadline: every hour it did not book holds the device off.
-  if (!groupedGoals && !hasWorkLeft(task, plan, readers)) {
+  if (!joint && !hasWorkLeft(task, plan, readers)) {
     return { kind: 'ready', taskDeadlineMsByDeviceId, energy: [], admission: [] };
   }
-  const reservations = groupedGoals
+  const reservations = joint
     ? exactActionReservations(task, snapshot, readers)
     : readCommittedTaskReservations(task, commitment, nowMs, false);
   if (!reservations) return { kind: 'waiting' };

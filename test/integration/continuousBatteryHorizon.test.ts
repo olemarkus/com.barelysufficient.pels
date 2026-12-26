@@ -112,7 +112,7 @@ const task = (
 ): RecordedDevicePlan => {
   const objective = taskObjective(deadlineMs);
   const [quoted] = withTaskAllocationContexts([{
-    deviceId, objective, priority: 1,
+    deviceId, objective, goals: [objective], priority: 1,
     reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
   }], { version: 2, plansByDeviceId: {} }, 0, undefined, taskPowerLimits);
   const allocation: DeviceAllocation = {

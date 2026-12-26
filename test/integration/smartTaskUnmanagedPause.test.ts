@@ -1,4 +1,5 @@
 import { orderDeferredObjectives } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import { userGoalRoster } from '../../lib/objectives/deferredObjectives/deviceGoals';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import { noReservationSuppression } from '../helpers/deferredObjectiveWiringFixtures';
 import { observedDeviceReadsDouble } from '../helpers/observedDeviceReadsDouble';
@@ -174,7 +175,7 @@ describe('smart task on an un-managed device', () => {
       objectivesByDeviceId: { [missing.id]: heaterEntry, [survivor.id]: heaterEntry },
     });
     const orderAt = (nowMs: number) => orderDeferredObjectives(
-      settings,
+      userGoalRoster(settings),
       new Map([[survivor.id, survivor]]),
       () => false,
       tracker.read(nowMs),
@@ -201,9 +202,9 @@ describe('smart task on an un-managed device', () => {
     // it is purged from the roster outright instead of holding its share
     // through the missing-device grace window.
     const ordered = orderDeferredObjectives(
-      objectiveRosterFor({
+      userGoalRoster(objectiveRosterFor({
         objectivesByDeviceId: { 'heater-1': heaterEntry, 'heater-running': heaterEntry },
-      }),
+      })),
       new Map([[running.id, running]]),
       (deviceId) => deviceId === 'heater-1',
       tracker.read(NOW_MS + 30_000),

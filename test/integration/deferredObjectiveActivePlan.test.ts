@@ -206,11 +206,14 @@ const buildPersistDeps = (initial?: DeferredObjectiveActivePlansV2): {
   };
 };
 
+const heatingGoal: StoredObjectiveEntry = {
+  enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: 6 * HOUR_MS,
+};
 const heatingContext = (plans: RecordedDevicePlans, limits: PowerLimitSettings = capacityOnlyPowerLimits(10)) => (
   withTaskAllocationContexts([{
     deviceId: 'dev', priority: 1, reservationEligible: true,
     higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
-    objective: { enabled: true, kind: 'temperature', enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: 6 * HOUR_MS },
+    objective: heatingGoal, goals: [heatingGoal],
   }], plans, 0, undefined, limits)[0]!
 );
 

@@ -31,8 +31,7 @@ export const resolveContinuousHeating = (
   readers: Pick<TaskEvaluationReaders, 'hasClaimedPeriod'>,
 ): ContinuousHeating => {
   if (!isRoomHeatingGoal(task.device, objective)) return 'off';
-  const started = (task.groupedGoals ?? [objective])
-    .some((goal) => readers.hasClaimedPeriod(task.deviceId, goal));
+  const started = task.goals.some((goal) => readers.hasClaimedPeriod(task.deviceId, goal));
   return started ? 'started' : 'not_started';
 };
 

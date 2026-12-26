@@ -439,7 +439,7 @@ const settledFixture = (
   const { deviceId } = plan;
   const objective = settings.objectivesByDeviceId[deviceId]!;
   const [task] = withTaskAllocationContexts([{
-    deviceId, objective, priority: 1, reservationEligible: true,
+    deviceId, objective, goals: [objective], priority: 1, reservationEligible: true,
     device: objective.kind === 'temperature' ? buildTemperatureDevice() : buildDevice({ id: deviceId }),
     higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
   }], plans, 0, undefined, powerLimits);
@@ -1443,7 +1443,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     });
     const limits = capacityOnlyPowerLimits(10);
     const [task] = withTaskAllocationContexts([{
-      deviceId: 'ev-1', objective, device, priority: 1, reservationEligible: true,
+      deviceId: 'ev-1', objective, goals: [objective], device, priority: 1, reservationEligible: true,
       higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
     }], activePlans, 0, undefined, limits);
     expect(task!.commitment.kind).toBe('waiting');
