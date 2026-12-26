@@ -17,9 +17,7 @@ import type { PriceHorizonEntry } from './policyHorizon';
 import type { DeferredObjectivePriorityReservation } from './types';
 import type { FrozenReadInputs } from './frozenHorizonPlan';
 import {
-  withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw,
-  buildPreparationOrdinaryLoad, buildPriorityReservations, resolvePreparationOrdinaryPower,
-  resolveTaskPriorityHold, withReservationTopology,
+  withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw, buildTaskBookings, withReservationTopology,
   orderDeferredObjectives, plansJointly, withChargingContinuity,
   type ContextualDeferredObjective, type CoordinatedDeferredObjective,
   type OrderedDeferredObjective,
@@ -39,7 +37,8 @@ import {
   buildDiagnosticWithPolicyHorizon, buildSatisfiedDiagnostic, buildSavedSatisfiedDiagnostic,
 } from './allocationDiagnostic';
 import { singletonAllocation, type RecordedDevicePlans } from './deviceCommitment';
-import { evaluateGroupedTask, groupedDeviceClaims } from './groupedTaskEvaluation';
+import { evaluateGroupedTask } from './groupedTaskEvaluation';
+import { resolveDeviceClaims } from './deviceClaims';
 import { collectDeviceGoals } from './deviceGoals';
 import type {
   TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationSnapshot,
@@ -122,33 +121,6 @@ const resolvePriorityReservationEnd = (ordered: readonly OrderedDeferredObjectiv
   let endMs = nowMs + MAX_MODE_PREPARATION_LEAD_MS;
   for (const { objective } of ordered) endMs = Math.max(endMs, objective.deadlineAtMs);
   return endMs;
-};
-
-const accountHigherPriorityTask = (
-  task: CoordinatedDeferredObjective,
-  report: TaskEvaluationReport,
-  snapshot: TaskEvaluationSnapshot,
-  readers: TaskEvaluationReaders,
-  reservationEndMs: number,
-  serveLiveRelease: boolean,
-): { reservations: DeferredObjectivePriorityReservation[]; loadAccountedFor: boolean } => {
-  const { objective } = task;
-  const { nowMs } = snapshot;
-  if (plansJointly(task)) return groupedDeviceClaims(report, task, readers, nowMs, reservationEndMs);
-  const { evaluation, learnedHeatingDeliveryKw } = report.diagnostic;
-  const { holdsBookings, governs, suppressed } = resolveTaskPriorityHold(task, evaluation, readers, nowMs);
-  const keepBookings = holdsBookings && evaluation.planning.kind !== 'awaiting_plan'
-    && (isFreshTaskEvaluation(evaluation) || task.commitment.kind === 'accepted');
-  const bookings = keepBookings
-    ? buildPriorityReservations(evaluation, task, nowMs, learnedHeatingDeliveryKw ?? null) : [];
-  const ordinaryPreparationKw = resolvePreparationOrdinaryPower(task, governs, bookings);
-  const ordinary = ordinaryPreparationKw === null ? [] : buildPreparationOrdinaryLoad(
-    evaluation, bookings, ordinaryPreparationKw, nowMs, reservationEndMs, serveLiveRelease,
-  );
-  return {
-    reservations: [...bookings, ...ordinary],
-    loadAccountedFor: ordinaryPreparationKw !== null || (!objective.preparation && (suppressed || governs)),
-  };
 };
 
 export const orderTasksForEvaluation = (
@@ -248,7 +220,12 @@ export function buildDeferredObjectiveTaskResults(
         : {}),
     };
     const recovered = withDeadlineRecovery(coordinated, nowMs);
-    return { diagnostic: recovered, goals: [{ objective: task.objective, diagnostic: recovered }] };
+    const held = recovered.evaluation.planning.kind === 'awaiting_plan'
+      ? undefined : buildTaskBookings(recovered.evaluation, task);
+    return {
+      diagnostic: recovered, goals: [{ objective: task.objective, diagnostic: recovered }],
+      ...(held ? { bookings: held } : {}),
+    };
   };
 
   const coordinate = (orderedTask: ContextualDeferredObjective) => ({
@@ -259,7 +236,7 @@ export function buildDeferredObjectiveTaskResults(
     continuousHeating: resolveContinuousHeating(orderedTask, orderedTask.objective, readers),
   });
   const reserveForLowerTasks = (task: CoordinatedDeferredObjective, report: TaskEvaluationReport) => {
-    const claims = accountHigherPriorityTask(task, report, snapshot, readers, reservationEndMs, serveLiveRelease);
+    const claims = resolveDeviceClaims(report, task, readers, nowMs, reservationEndMs, serveLiveRelease);
     reservations.push(...claims.reservations);
     if (claims.loadAccountedFor) knownLoadHigherDeviceIds.add(task.deviceId);
     if (claims.reservations.length > 0 && isFreshTaskEvaluation(report.diagnostic.evaluation)) {
@@ -424,3 +401,4 @@ const buildDeferredObjectiveDiagnostic = (
     snapshot, planningTask, progress, horizonInputs, frozenFallback, replan,
   );
 };
+

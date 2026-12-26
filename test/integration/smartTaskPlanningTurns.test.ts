@@ -1,10 +1,10 @@
 import { resolveGroupedAdmission } from '../../lib/objectives/deferredObjectives/groupedAdmission';
-import { groupedDeviceClaims } from '../../lib/objectives/deferredObjectives/groupedTaskEvaluation';
+import { resolveDeviceClaims } from '../../lib/objectives/deferredObjectives/deviceClaims';
 import { SERVING_LANE } from '../helpers/taskEvaluationFixture';
 import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import * as horizon from '../../lib/objectives/deferredObjectives/horizonPlanner';
-import { reservationTask } from '../helpers/reservationTask';
+import { narrowedTaskBookings, reservationTask } from '../helpers/reservationTask';
 import { readObservedPlan } from '../../lib/objectives/deferredObjectives/committedUserRevision';
 import { readSmartModePreparationPreview } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
 import { assembleActivePlansUiView, userPlanReports } from '../../lib/objectives/deferredObjectives/activePlansUiView';
@@ -29,7 +29,6 @@ import type { TaskEvaluationReport } from '../../lib/objectives/deferredObjectiv
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
 import { TaskAllocationRoster } from '../../lib/objectives/deferredObjectives/taskAllocationRoster';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
-import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import * as priority from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import * as commitments from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHorizon';
@@ -136,13 +135,13 @@ const createHarness = (count: number, load: () => DeferredObjectiveActivePlansV2
   };
   return {
     devices, settings, recorder, evaluate, tick, powerTracker, preparationGoals, budgetOverlays, readers, roster,
-    /** What the grouped device's goals hold back for the tasks below it, from its report. */
+    /** What a device's goals hold back for the tasks below it, from its report. */
     heldBack: (report: TaskEvaluationReport, nowMs: number) => {
       const snapshot = snapshotAt(nowMs);
       const deviceById = new Map(snapshot.devices.map((device) => [device.id, device]));
       const task = orderTasksForEvaluation(snapshot, readers, deviceById)
         .find(({ deviceId }) => deviceId === report.diagnostic.deviceId)!;
-      return groupedDeviceClaims(report, task, readers, nowMs, nowMs + 2 * 24 * HOUR_MS).reservations;
+      return resolveDeviceClaims(report, task, readers, nowMs, nowMs + 2 * 24 * HOUR_MS, false).reservations;
     },
     priceReadCount: () => priceReads,
     setPowerLimits: (limits: ScheduledPowerLimits) => { powerLimits = limits; },
@@ -216,7 +215,7 @@ describe('bounded smart-task planning turns', () => {
     const order = vi.spyOn(priority, 'orderDeferredObjectives');
     const ranks = vi.spyOn(home.readers, 'getPrioritiesForDevices');
     const validate = vi.spyOn(commitments, 'resolveDeviceCommitment');
-    const project = vi.spyOn(priority, 'buildPriorityReservations');
+    const project = vi.spyOn(priority, 'narrowTaskBookings');
     const allocate = vi.spyOn(horizon, 'planDeferredObjectiveHorizon');
     for (const delay of [60_000, 61_000]) {
       const reports = home.evaluate(START_MS + delay, SERVING_LANE);
@@ -249,6 +248,25 @@ describe('bounded smart-task planning turns', () => {
     home.setPriceEnabled(false);
     expect(read().diagnostic.evaluation.planning.kind).toBe('inactive');
     expect(allocate).not.toHaveBeenCalled();
+  });
+
+  it('narrows a shared heater\'s held bookings to their draw from now, as a single goal\'s are', () => {
+    const home = createGroupedHarness();
+    const { now } = home;
+    home.tick(now);
+    // Each booking as [kWh, kW, from, to], in minutes after the plan.
+    const held = (minutes: number) => {
+      const at = now + minutes * 60_000;
+      const [report] = home.evaluate(at, SERVING_LANE);
+      return home.heldBack(report!, at).filter(({ admissionOnly }) => !admissionOnly).map((claim) => [
+        claim.plannedKWh, claim.admissionPowerKw,
+        ...claim.energySegments.flatMap(({ startMs, endMs }) => [(startMs - now) / 60_000, (endMs - now) / 60_000]),
+      ]);
+    };
+    expect(held(0)).toEqual([[6, 8, 0, 45], [1, 8, 45, 52.5]]);
+    // Each shared booking used to hold from its own start: [0, 45] at +15 min, and [45, 52.5] at +48 min.
+    expect(held(15)).toEqual([[6, 8, 15, 45], [1, 8, 45, 52.5]]);
+    expect(held(48)).toEqual([[1, 8, 48, 52.5]]);
   });
 
   it('gives coexisting goals one turn, one physical reservation and two scoped reports', () => {
@@ -1219,7 +1237,7 @@ describe('bounded smart-task planning turns', () => {
     const restartAt = settleAt + 10 * 60_000;
     const reports = restarted.tick(restartAt);
     expect(freshIds(reports)).toEqual([]);
-    const reservations = buildPriorityReservations(
+    const reservations = narrowedTaskBookings(
       reports[0]!.diagnostic.evaluation,
       reservationTask(id, objective, idleHeater, saved.plansByDeviceId[id]),
       restartAt, null,
@@ -1299,7 +1317,7 @@ describe('bounded smart-task planning turns', () => {
     const readAt = settleAt + 10 * 60_000;
     const reports = home.tick(readAt);
     expect(freshIds(reports)).toEqual([]);
-    const reservations = buildPriorityReservations(
+    const reservations = narrowedTaskBookings(
       reports[0]!.diagnostic.evaluation,
       reservationTask(id, objective, home.devices[0], home.recorder.getPlanningSnapshot().plansByDeviceId[id]),
       readAt, null,
@@ -2071,6 +2089,56 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     // It governs its device until its deadline, so its device is not charged at its maximum step either.
     expect(unbookedPowerKw).toBe(0);
     expect(bookedEnergy(reports.find(({ diagnostic }) => diagnostic.deviceId === LOWER_ID))).toBeCloseTo(2, 6);
+  });
+
+  // What the lower task plans around from a shared heater that holds a single goal's claims.
+  const lowerView = (home: ReturnType<typeof createGroupedHome>, evaluate: () => TaskEvaluationReport[]) => {
+    const { reports, held, unbookedPowerKw } = lowerPlanningInputs(evaluate);
+    const lower = reports.find(({ diagnostic }) => diagnostic.deviceId === LOWER_ID);
+    return {
+      held: held.map((claim) => [claim.admissionOnly === true, claim.admissionPowerKw, ...claim.energySegments
+        .flatMap(({ startMs, endMs }) => [(startMs - START_MS) / 60_000, (endMs - START_MS) / 60_000])]),
+      unbookedPowerKw,
+      lowerKWh: Number(bookedEnergy(lower).toFixed(3)),
+      lowerFromMinutes: bookedPeriods(lower).map(({ startMs }) => (startMs - START_MS) / 60_000)[0],
+    };
+  };
+
+  it.each([
+    ['met', 21.5, false],
+    ['preparation suppressed', 18, true],
+  ])('holds no mode load for a shared heater before its user goal\'s window: %s', (_case, temperature, suppressed) => {
+    const home = createGroupedHome(temperature);
+    const user = home.settings.objectivesByDeviceId[home.id]!;
+    // The user goal's window opens two hours in, so only the preparation stands now.
+    const later: StoredObjectiveEntry = {
+      ...user, goalIdentity: { version: 1, id: 'user', revision: 1, startsAtMs: START_MS + 2 * HOUR_MS },
+    };
+    home.settings.objectivesByDeviceId[home.id] = later;
+    if (suppressed) home.readers.isReservationSuppressed = (_id, _deadline, preparation) => preparation !== undefined;
+    home.tick(START_MS);
+    const view = lowerView(home, () => home.tick(START_MS + 30_000));
+    // Before, the heater also held its 4 kW maximum step as ordinary mode load in every unbooked minute
+    // to the end of the reservations ([0.5, 482] met; [24, 120] and [132, 482] suppressed), so the
+    // lower task booked nothing. A governing user goal now accounts for the device instead.
+    expect(view.unbookedPowerKw).toBe(0);
+    expect(view.held.filter(([ordinary]) => ordinary)).toEqual([]);
+    expect(view.held).toEqual(suppressed ? [
+      [false, 2.5, 0.5, 2], [false, 2.5, 2, 24], [false, 2.5, 120, 122], [false, 2.5, 122, 132],
+    ] : []);
+    expect(view).toMatchObject({ lowerKWh: 2, lowerFromMinutes: suppressed ? 24 : 0.5 });
+  });
+
+  it('accounts for a waiting shared heater whose user goal is suppressed, as for a single goal', () => {
+    const home = createGroupedHome(18);
+    const user = home.settings.objectivesByDeviceId[home.id]!;
+    // An energy user goal beside a temperature preparation leaves the device waiting.
+    home.settings.objectivesByDeviceId[home.id] = { ...user, kind: 'energy', targetEnergyKWh: 4 } as typeof user;
+    home.readers.isReservationSuppressed = (_id, _deadline, preparation) => preparation === undefined;
+    home.tick(START_MS);
+    const view = lowerView(home, () => home.tick(START_MS + 30_000));
+    // Before, its 4 kW maximum step stayed unbooked load, so the lower task booked nothing.
+    expect(view).toEqual({ held: [], unbookedPowerKw: 0, lowerKWh: 2, lowerFromMinutes: 0.5 });
   });
 
   it.each([false, true])('does not govern a device before it has a plan (grouped: %s)', (grouped) => {

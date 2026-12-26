@@ -1,5 +1,5 @@
 import { acceptedThermalCompletion, readDiagnosticPlan, remainingToTarget } from '../helpers/taskDiagnosticFixture';
-import { reservationTask } from '../helpers/reservationTask';
+import { narrowedTaskBookings, reservationTask } from '../helpers/reservationTask';
 import { allocationContextFixture } from '../helpers/activePlanFixtures';
 import {
   actionSegments, planningGoalKey, singletonAllocation, type RecordedDevicePlans,
@@ -30,7 +30,6 @@ import type {
   TaskAllocationContext,
 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
 import {
-  buildPriorityReservations,
   resolveTaskPriorityHold,
   withReservationTopology,
   withTaskAllocationContexts,
@@ -823,7 +822,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
 
     const noPlans = createEmptyActivePlans();
     for (const activePlans of [noPlans, restored]) {
-      const reservations = buildPriorityReservations(
+      const reservations = narrowedTaskBookings(
         {
           ...diagnostic.evaluation,
           planning: { kind: 'allocated', plan: activePlans === noPlans ? readDiagnosticPlan(diagnostic)! : frozen },
@@ -916,13 +915,13 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       targetTemperatureC: 65,
       deadlineAtMs: 6 * HOUR_MS,
     };
-    const freshReservations = buildPriorityReservations(
+    const freshReservations = narrowedTaskBookings(
       diagnostic.evaluation,
       reservationTask('dev', objective, undefined),
       0, null,
     );
     expect(freshReservations.map((reservation) => reservation.admissionPowerKw)).toEqual([1, 2]);
-    const reservations = buildPriorityReservations(
+    const reservations = narrowedTaskBookings(
       inactiveTaskEvaluation('dev', 6 * HOUR_MS, 65),
       reservationTask('dev', objective, undefined, normalized.plansByDeviceId['dev']),
       0, null,
@@ -948,7 +947,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
       planning: { kind: 'allocated' as const, plan: makeHorizon([makeBucket(2 * HOUR_MS, 1)]) },
       permissions: { budgetExempt: true, limitLowerPriority: false, pauseLowerPriority: false },
     };
-    const reserveFor = (reservedEvaluation: typeof evaluation | TaskEvaluation) => buildPriorityReservations(
+    const reserveFor = (reservedEvaluation: typeof evaluation | TaskEvaluation) => narrowedTaskBookings(
       reservedEvaluation,
       reservationTask('dev', objective, undefined),
       0, null,
@@ -1023,7 +1022,7 @@ describe('DeferredObjectiveActivePlanRecorder', () => {
     };
     const normalized = restoreHeatingAllocation(saved!);
     expect(normalized.plansByDeviceId.dev).toBeDefined();
-    const restartReservations = buildPriorityReservations(
+    const restartReservations = narrowedTaskBookings(
       inactiveTaskEvaluation('dev', 6 * HOUR_MS, 65),
       reservationTask('dev', objective, undefined, normalized.plansByDeviceId['dev']),
       0, null,

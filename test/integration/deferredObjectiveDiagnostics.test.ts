@@ -1,6 +1,6 @@
 import { allocatedTaskPlan, type TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
 import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
-import { reservationTask } from '../helpers/reservationTask';
+import { narrowedTaskBookings, reservationTask } from '../helpers/reservationTask';
 import { collectBudgetOverlays } from '../../lib/objectives/deferredObjectives/taskBudgetOverlay';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import { TaskPlanningTurns } from '../../lib/objectives/deferredObjectives/taskPlanningTurns';
@@ -60,7 +60,7 @@ import type { DeferredObjectivePlanHistoryV7 } from '../../packages/contracts/sr
 import { buildObjectiveSignature } from '../../lib/objectives/deferredObjectives/activePlanSignature';
 import { actionHours, bindDeviceAuthority, planningGoalKey } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import { readDeviceAuthority } from '../../lib/objectives/deferredObjectives/activePlanAuthority';
-import { buildPriorityReservations, withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import { withTaskAllocationContexts } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
 import { buildHoursFromHorizonPlan } from '../../lib/objectives/deferredObjectives/activePlanSchedule';
 import { capacityOnlyPowerLimits, powerLimits } from '../helpers/powerLimitSettings';
@@ -1447,7 +1447,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
     }], activePlans, 0, undefined, limits);
     expect(task!.commitment.kind).toBe('waiting');
-    const [reservation] = buildPriorityReservations(diagnostic!.evaluation, task!, NOW_MS, null);
+    const [reservation] = narrowedTaskBookings(diagnostic!.evaluation, task!, NOW_MS, null);
     expect(reservation).toBeUndefined();
   });
 
@@ -1514,7 +1514,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
       activePlans,
       powerLimits: capacityOnlyPowerLimits(10),
     });
-    const reserve = (reservationDevice: typeof device | undefined) => buildPriorityReservations(
+    const reserve = (reservationDevice: typeof device | undefined) => narrowedTaskBookings(
       diagnostic!.evaluation,
       reservationTask('ev-1', objective, reservationDevice, activePlans.plansByDeviceId['ev-1']),
       nowMs, null,
@@ -1927,7 +1927,7 @@ describe('buildDeferredObjectiveDiagnostics', () => {
     // Frozen read mid-hour ⇒ current bucket reflects the settled 0.75 kWh, not the stale 1.
     expect(readDiagnosticPlan(diagnostic)?.plannedBuckets.every((b) => b.id.startsWith('frozen-'))).toBe(true);
     expect(readDiagnosticPlan(diagnostic)?.currentBucket?.plannedUsefulEnergyKWh).toBe(0.75);
-    const [reservation] = buildPriorityReservations(
+    const [reservation] = narrowedTaskBookings(
       diagnostic!.evaluation,
       reservationTask('ev-1', settings.objectivesByDeviceId['ev-1']!, buildDevice(), activePlans.plansByDeviceId['ev-1']),
       NOW_MS, null,
