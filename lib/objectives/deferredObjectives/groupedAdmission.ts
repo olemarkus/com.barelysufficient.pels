@@ -5,7 +5,6 @@ import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from
 import { matchesGoalRevision } from './goalIdentity';
 import { resolveTaskRemainingWork } from './taskCompletion';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';
-import { taskPermissionsForObjective } from './taskEvaluationProducer';
 
 const INACTIVE = { kind: 'inactive', budgetExempt: false } as const;
 const WAITING = { kind: 'waiting', budgetExempt: false } as const;
@@ -35,12 +34,9 @@ function verifiesWitness(action: CurrentDeviceAction, goals: readonly GroupedGoa
   const { witness, permissions } = action;
   if (!witness) return action.sponsor === undefined && !permissions.budgetExempt
     && !permissions.limitLowerPriority && !permissions.pauseLowerPriority;
+  // The action's grants are already this witness's standing grants, resolved from its sponsor.
   const goal = goals.find(({ objective }) => matchesGoalRevision(objective, witness));
-  if (!goal || !hasLiveWork(goal)) return false;
-  const live = taskPermissionsForObjective(goal.objective);
-  return (!permissions.budgetExempt || live.budgetExempt)
-    && (!permissions.limitLowerPriority || live.limitLowerPriority)
-    && (!permissions.pauseLowerPriority || live.pauseLowerPriority);
+  return goal !== undefined && hasLiveWork(goal);
 }
 
 function reachedActionBound(action: CurrentDeviceAction, device: PlanInputDevice): boolean {

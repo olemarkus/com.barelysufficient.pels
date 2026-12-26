@@ -270,6 +270,16 @@ describe('activePlanStore', () => {
       expect(resolveDeviceCommitment(restored, [key], context, [rung]).kind).toBe('accepted');
     });
 
+    it('loads an energy action without a sponsor, which uses no grant', () => {
+      const { db, store } = open();
+      const key = planningGoalKey(water);
+      const { authority, context } = insertAuthorityRow(db, [key], [run(HOUR_MS, HOUR_MS * 1.25, { sponsor: undefined })]);
+      const restored = store.read()!.plansByDeviceId.heater!;
+      expect(restored.authority).toEqual(authority);
+      expect(restored.authority?.actions[0]).not.toHaveProperty('sponsor');
+      expect(resolveDeviceCommitment(restored, [key], context, [rung]).kind).toBe('accepted');
+    });
+
     it.each([
       ['a sponsor outside the goals', [run(HOUR_MS, HOUR_MS * 1.25, { sponsor: 1 })]],
       ['a sponsor on a 0 kWh action', [{ ...hold(HOUR_MS, HOUR_MS * 1.25), sponsor: 0 }]],
