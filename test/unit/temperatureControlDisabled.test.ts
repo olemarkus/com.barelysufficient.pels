@@ -10,7 +10,7 @@ import { DeviceConfigurationStore } from '../../lib/device/deviceConfiguration';
 import { projectObservedState } from '../../lib/device/observedStateProjection';
 import { resolveDefaultSmartTaskKind } from '../../packages/shared-domain/src/smartTaskDeviceKind';
 import { decorateSnapshotWithDeviceControl, DeviceControlProjection } from '../../lib/planInput/deviceControlProjection';
-import { createTemperatureControlFencedActuator } from '../../setup/appInit/buildDeviceActuator';
+import { createTemperatureControlFencedActuator } from '../../lib/actuator/temperatureControlFence';
 
 /**
  * Settings double for the reader's structural port. No cast: a wrong shape is a
@@ -249,8 +249,9 @@ describe('disabled temperature control', () => {
         canTurnOnDevice: () => true,
         resolveTemperatureTarget: (_deviceId, desired) => desired,
       },
-      () => disabled,
-      () => false,
+      { temperatureControlPolicyState: 'resolved', isTemperatureControlDisabled: () => disabled },
+      { descriptor: () => undefined },
+      { allowsTarget: () => true, hasTemperatureHold: () => false },
     );
 
     await expect(actuator.apply({

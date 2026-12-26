@@ -444,7 +444,6 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     ),
     getFlowDeviceDescriptors: vi.fn(async () => []),
     isCapacityControlEnabled: vi.fn(() => false),
-    isTemperatureControlDisabled: vi.fn(() => false),
     getShedBehavior: vi.fn((): ReturnType<AppContext['getShedBehavior']> => ({ action: 'turn_off' })),
     getShedLimitTemperaturesC: vi.fn((): readonly number[] => []),
     getLatestPlanSnapshotForUi: vi.fn((): SettingsUiPlanSnapshot | null => null),

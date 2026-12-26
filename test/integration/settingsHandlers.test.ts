@@ -3,7 +3,7 @@ import { APPLIANCE_SETTINGS } from '../../packages/shared-domain/src/settings/ap
 import type { Mock } from 'vitest';
 import { createSettingsHandler, type SettingsHandlerDeps } from '../../lib/utils/settingsHandlers';
 import { settingsHandlerDepsDouble } from '../helpers/settingsHandlerDepsDouble';
-import { createTemperatureControlFencedActuator } from '../../setup/appInit/buildDeviceActuator';
+import { createTemperatureControlFencedActuator } from '../../lib/actuator/temperatureControlFence';
 import {
   BUDGET_EXEMPT_DEVICES,
   CAPACITY_DRY_RUN,
@@ -316,8 +316,9 @@ describe('createSettingsHandler', () => {
         canTurnOnDevice: () => true,
         resolveTemperatureTarget: (_deviceId, desired) => desired,
       },
-      () => temperatureControlDisabled,
-      () => false,
+      { temperatureControlPolicyState: 'resolved', isTemperatureControlDisabled: () => temperatureControlDisabled },
+      { descriptor: () => undefined },
+      { allowsTarget: () => true, hasTemperatureHold: () => false },
     );
     const temperatureToggle = handler(TEMPERATURE_CONTROL_DISABLED_DEVICES);
 

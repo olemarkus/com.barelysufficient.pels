@@ -1,11 +1,12 @@
-import { assertDeviceWriteCurrent, withDeviceWriteFence } from '../../lib/utils/deviceWriteFence';
+import { assertDeviceWriteCurrent } from '../../lib/utils/deviceWriteFence';
 import type { BinaryControlCapabilityId } from '../../packages/contracts/src/types';
 import type { AppContext, InitializedAppContext } from '../../lib/app/appContext';
 import { DeyeCloudClient } from '../../lib/actuator/deyeCloudClient';
 import type { DeyeDischargeLimitPort } from '../../lib/ports/deyeDischargeLimit';
 import { createApplianceCommandSink, createDeviceActuator, type Actuator } from '../../lib/actuator/deviceActuator';
 import type { ApplianceCommandSink } from '../../lib/ports/appliance';
-import type { ActuatorTransport, DeviceCommand } from '../../lib/actuator/deviceCommand';
+import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
+import { createTemperatureControlFencedActuator } from '../../lib/actuator/temperatureControlFence';
 import { resolveFlowBackedBinaryTriggerCardId } from '../../flowCards/flowBackedDeviceCards';
 
 // Single definition of the flow-backed binary trigger so production wiring and
@@ -26,55 +27,11 @@ export const makeFlowBackedBinaryTrigger = (
   await triggerCard.trigger({}, { deviceId });
 };
 
-/**
- * Disabling temperature commands governs only the `target_temperature` capability.
- * Binary and stepped axes keep their independent control authority.
- */
-const isTemperatureTargetCommand = (command: DeviceCommand): boolean => (
-  command.kind === 'target' && command.target === 'temperature'
-);
-
-/**
- * Live point-of-use authorization fence for "Disable temperature control".
- * A setpoint write is refused before transport if policy disallows it.
- * A thermal goal's other axes also stand down when a temperature hold starts.
- * Independent binary and stepped capacity control still use their own authority.
- */
-export const createTemperatureControlFencedActuator = (
-  base: Actuator,
-  shouldFence: (command: DeviceCommand) => boolean,
-  hasTemperatureHold: (deviceId: string) => boolean,
-): Actuator => ({
-  hasChargerCurrentHandoff: base.hasChargerCurrentHandoff?.bind(base),
-  getNativeRelayBinding: base.getNativeRelayBinding,
-  canTurnOnDevice: base.canTurnOnDevice.bind(base),
-  resolveTemperatureTarget: base.resolveTemperatureTarget.bind(base),
-  apply: (command) => {
-    const holdForGoal = () => command.requiresTemperatureGoalControl === true && hasTemperatureHold(command.deviceId);
-    if ((isTemperatureTargetCommand(command) && shouldFence(command)) || holdForGoal()) {
-      return Promise.resolve({ requested: false, reason: 'command_unavailable' });
-    }
-    return command.requiresTemperatureGoalControl
-      ? withDeviceWriteFence(holdForGoal, () => base.apply(command)) : base.apply(command);
-  },
-});
-
-const shouldFenceTemperatureCommand = (ctx: AppContext, command: DeviceCommand): boolean => (
-  ctx.isTemperatureControlDisabled(command.deviceId)
-  // A queued setpoint can outlive its source snapshot. While the cold-boot
-  // policy remains unavailable, the command's own temperature target still
-  // identifies it as temperature control even if the device has disappeared
-  // from the current snapshot.
-  || ctx.deviceControlSettings.temperatureControlPolicyState === 'unavailable'
-  || (command.kind === 'target' && !ctx.observedTemperatureModeUpdates.allowsTarget(
-    command.deviceId, command.value, command.purpose,
-  ))
-);
-
 // Compose the device actuator from app wiring: the device-manager writes plus a
 // flow-backed binary control trigger (Homey Flow card) for devices whose binary
 // capability is flow-backed. Transport stays the sole SDK owner; this wraps it as
-// the injected write surface behind the actuator seam. Reachable from app wiring
+// the injected write surface behind the actuator seam, behind the temperature
+// write fence its rule lives with (`lib/actuator/temperatureControlFence.ts`). Reachable from app wiring
 // without a planner-owned write path, so both lifecycle fallback and ordinary
 // plan execution route their writes through one actuator.
 //
@@ -108,8 +65,9 @@ export const buildDeviceActuator = (ctx: AppContext): Actuator | null => {
   };
   return createTemperatureControlFencedActuator(
     createDeviceActuator(actuatorTransport),
-    (command) => shouldFenceTemperatureCommand(ctx, command),
-    (deviceId) => ctx.observedTemperatureModeUpdates.hasTemperatureHold(deviceId),
+    ctx.deviceControlSettings,
+    ctx.deviceReads,
+    ctx.observedTemperatureModeUpdates,
   );
 };
 
