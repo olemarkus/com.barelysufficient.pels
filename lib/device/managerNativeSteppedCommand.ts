@@ -74,7 +74,7 @@ export class NativeSteppedLoadCommandAdapters {
     return this.adapters.get(deviceId)?.controlsTargetPower() === true;
   }
 
-  /** Take Homey's control of the watt target; `false` when nothing was sent. */
+  /** Claim the watt target for Homey; `false` when nothing was sent. */
   async claimTargetPower(
     deviceId: string,
     setCapability: (capabilityId: string, value: unknown) => Promise<unknown>,

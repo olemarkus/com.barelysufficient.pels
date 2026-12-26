@@ -35,9 +35,7 @@ capabilities instead of round-tripping through user-authored Flow cards.
   another Zaptec is read without `target_power` and `target_power_mode`, as
   built-in current control refuses that installation. The Zaptec session owns
   that decision on full refresh, retaining it on device updates. A charger
-  already in `homey` mode keeps its existing watt control rather than being
-  left at PELS's last target. PELS does not hand that shared installation back to
-  `device`: it writes no mode other than `homey` (below).
+  already in `homey` mode keeps its watt control.
 - **Hoiax water heaters / generic `target_power` steppers**: native stepped
   control writes the step capability *directly*
   (`max_power_3000` / `max_power_2000` / `max_power`, plus `onoff` for the off
@@ -55,17 +53,17 @@ the last multiple within `max`.
 target Homey sets, and any other value means it controls its own power and
 ignores that target. A saved target in another mode is dormant and cannot
 confirm a PELS step; under `homey` the target the device holds is the step it
-runs. PELS's own Manual and Automatic are a different question and never map
-onto the mode.
+runs. `homey` does not mean PELS: it says nothing about which app, Flow
+or person sets the target. PELS's own Manual and Automatic are a different
+question and never map onto the mode.
 
 For a device PELS steps through `target_power`, the plan claims the watt target
 for Homey in every cycle PELS may command the device (Power-limit control, or a
 smart task's authority) while the mode reads anything but `homey`, an unknown or
 never-set value included (`lib/device/targetPowerControlClaims.ts`). The claim
 is one write, `target_power_mode = homey`, dispatched before the device's other
-commands, and the mode is then left there. PELS writes no other mode: it never
-hands the target back to reset a device, on a restart, a ladder change or a
-switch between Manual and Automatic. A step is the watt target alone. When an
+commands, and the mode is then left there, also when PELS stops managing the device.
+PELS writes no other mode to these devices. A step is the watt target alone. When an
 Automatic watt ladder changes, the target the device holds was set under the
 old one, where the same watts could come to another current, so it is no step
 reading until the device reports a target again; PELS then writes its step in

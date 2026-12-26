@@ -18,7 +18,8 @@ current control.
 - **Installation**: the chargers that share one available current.
 - **Member**: a charger on an installation.
 - **Main**: the one member through which PELS sets the installation's current. It is the only
-  member whose watt mode PELS takes over and the only one PELS writes a current or watt target to.
+  member whose watt target PELS claims for Homey and the only one PELS writes a current or watt
+  target to.
 - **Secondary**: every other member. Its current follows the main's setting; PELS switches it but
   never sets its current.
 
@@ -164,7 +165,7 @@ Wording follows `notes/ui-terminology.md`.
 - `charging_installation_resolved` (info): an installation formed or changed. It carries the
   installation id, control (one load or per charger), main, members and unmanaged members.
 - `charging_installation_main_changed` (info): the main moved. Nothing is written to the previous
-  main; PELS never writes `device` mode.
+  main.
 - `charging_installation_switch` (info): an installation-level pause or restore, with each
   member's outcome.
 - `charging_installation_planned` (debug, `plan` topic): each rebuild's level, total and per-member
@@ -172,11 +173,9 @@ Wording follows `notes/ui-terminology.md`.
 
 ## Accepted behaviour
 
-- Taking over the main's watt mode applies its held watt target. A target of 0 W stops the main's
-  car once; PELS restarts it when there is headroom.
+- Claiming the main's watt target for Homey applies the target it already holds. A target of 0 W
+  stops the main's car once; PELS restarts it when there is headroom.
 - PELS keeps its ordinary write cadence for the installation current.
-- A member that leaves the installation, or a main that changes, can be left in `homey` mode with
-  PELS's last watt target, as an already-claimed charger is today.
 
 ## Done when
 
