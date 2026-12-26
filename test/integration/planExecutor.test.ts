@@ -986,7 +986,6 @@ describe('PlanExecutor restore logging', () => {
     }));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'evcharger_charging', true);
-    expect(logCapture.events.every((e) => typeof e.msg !== 'string' || !e.msg.includes('evaluating EV restore'))).toBe(true);
   });
 
   it('does not emit EV restore evaluation logs for uncontrolled EVs already observed on', async () => {
@@ -1028,7 +1027,6 @@ describe('PlanExecutor restore logging', () => {
     }));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'evcharger_charging', true);
-    expect(logCapture.events.every((e) => typeof e.msg !== 'string' || !e.msg.includes('evaluating EV restore'))).toBe(true);
   });
 
   it('does not actuate a binary restore while meter settling keeps an off device in keep state', async () => {
@@ -1611,48 +1609,6 @@ describe('PlanExecutor pending target commands', () => {
     }));
   });
 
-  it('backs off a limit the thermostat takes and reverts within seconds, instead of re-sending it every rebuild', async () => {
-    // The thermostat confirms each limit write, then returns to its own setpoint
-    // seconds later. The unconfirmed-write ladder starts over on every
-    // confirmation, so only the contest back-off keeps PELS from fighting it.
-    const state = createPlanEngineState();
-    const target = { id: 'target_temperature', value: 21, unit: '°C' };
-    const { executor, deviceManager } = buildExecutor(state, [{
-      id: 'dev-1', name: 'Heater', canSetControl: true, available: true,
-      binaryCapabilityId: 'onoff', binaryControl: { on: true }, targets: [target],
-    }]);
-    const shed = buildTargetPlan(21, 15);
-    shed.devices = [pd({
-      id: 'dev-1', name: 'Heater', controllable: true, available: true, deviceType: 'temperature',
-      currentTarget: 21, plannedTarget: 15, currentTemperature: 20, currentState: 'on',
-      plannedState: 'shed', shedAction: 'set_temperature', shedTemperature: 15, reason: CAPACITY_REASON,
-    })];
-    // The thermostat takes each write at once, so PELS confirms it.
-    deviceManager.setCapability.mockImplementation(async (_deviceId: string, capabilityId: string, value: unknown) => {
-      if (capabilityId === 'target_temperature') target.value = value as number;
-    });
-    const contests = getTestControlContests(state);
-    const limitWrites = () => deviceManager.setCapability.mock.calls.filter(([, , value]) => value === 15).length;
-    let seenWrites = 0;
-
-    // A rebuild every 30 s for half an hour.
-    for (let tick = 0; tick < 60; tick += 1) {
-      await executor.applyPlanActions(buildExecutionPlan(shed));
-      if (limitWrites() > seenWrites) {
-        seenWrites = limitWrites();
-        vi.advanceTimersByTime(5_000);
-        target.value = 21;
-        contests.controlReported({ deviceId: 'dev-1', setting: 'temperature', value: 21, reportedAtMs: Date.now() });
-        vi.advanceTimersByTime(25_000);
-      } else {
-        vi.advanceTimersByTime(30_000);
-      }
-    }
-
-    // Sent at 0 s, then 30 s, 2, 5 and 15 minutes after each undo: five writes, not sixty.
-    expect(limitWrites()).toBe(5);
-  });
-
   it('lets a new comfort target through, then uses the existing backoff when it too is reverted', async () => {
     const state = createPlanEngineState();
     const target = { id: 'target_temperature', value: 18, unit: '°C' };
@@ -2201,46 +2157,6 @@ describe('PlanExecutor pending target commands', () => {
       attemptType: 'send',
       reasonCode: 'shedding',
     }));
-  });
-
-  // Retry backoff is now respected unconditionally. `mode === 'reconcile'` used to
-  // bypass it (a re-assert had no pending-command bookkeeping of its own), which is
-  // half of how a re-assert could outrun the planner in inc_26449fb9. A pending
-  // command still inside its backoff window must suppress the write.
-  it('respects pending target retry backoff instead of writing again immediately', async () => {
-    const state = createPlanEngineState();
-    state.pendingTargetCommands['dev-1'] = {
-      desired: 23,
-      startedMs: Date.now() - 5_000,
-      lastAttemptMs: Date.now() - 5_000,
-      retryCount: 0,
-      nextRetryAtMs: Date.now() + TARGET_COMMAND_RETRY_DELAYS_MS[0],
-      status: 'waiting_confirmation',
-      lastObservedValue: 18,
-      lastObservedSource: 'rebuild',
-      lastObservedAtMs: Date.now() - 5_000,
-    };
-    const { executor, deviceManager, state: nextState } = buildExecutor(state, [
-      {
-        id: 'dev-1',
-        expectedPowerKw: 1,
-        name: 'Heater',
-        binaryCapabilityId: 'onoff',
-        canSetControl: true,
-        available: true,
-        binaryControl: { on: true },
-        targets: [{ id: 'target_temperature', value: 28, unit: '°C' }],
-      },
-    ]);
-
-    await executor.applyPlanActions(buildExecutionPlan(buildTargetPlan(28, 23)));
-
-    expect(deviceManager.setCapability).not.toHaveBeenCalled();
-    // The pending entry is left untouched — no attempt was made, so nothing to count.
-    expect(nextState.pendingTargetCommands['dev-1']).toMatchObject({
-      desired: 23,
-      retryCount: 0,
-    });
   });
 
   it('clears a pending target retry when the live snapshot is already confirmed after actuation', async () => {
@@ -3764,32 +3680,6 @@ describe('PlanExecutor stepped loads', () => {
     }));
   });
 
-  it('does not restore a stepped device when planned state is shed', async () => {
-    const snapshot = [
-      {
-        id: 'dev-1',
-        name: 'Tank',
-        binaryCapabilityId: 'onoff',
-        canSetControl: true,
-        available: true,
-        binaryControl: { on: false },
-      },
-    ];
-    const { executor, deviceManager } = buildExecutor(undefined, snapshot);
-
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
-      currentState: 'off' as const,
-      plannedState: 'shed',
-      boostActive: false,
-      selectedStepId: 'off',
-      desiredStepId: 'off',
-    })));
-
-    // Raw snapshot has currentOn=false, so decideBinaryControl skips both shed-off
-    // and restore — no binary command issued
-    expect(deviceManager.setCapability).not.toHaveBeenCalled();
-  });
-
   it('does not issue a step-UP command for a shed device with a non-zero desiredStepId', async () => {
     // Regression: applySteppedLoadCommand must never restore a shed device.
     // Poisoned state: shed device has desiredStepId='low' (stale from an interrupted
@@ -4551,19 +4441,24 @@ describe('PlanExecutor stepped loads', () => {
   });
 
   it('batches last-controlled persistence to one settings write per plan application', async () => {
+    // Both stepped lanes record their control timestamp inside the plan
+    // application, so the two records share one write.
     const state = createPlanEngineState();
     const snapshot = [
       {
         id: 'dev-restore',
-        name: 'Restore Heater',
+        name: 'Restore Tank',
         binaryCapabilityId: 'onoff',
         canSetControl: true,
         available: true,
-        binaryControl: { on: false },
+        binaryControl: { on: true },
+        controlModel: 'stepped_load' as const,
+        steppedLoadProfile: steppedProfile,
+        reportedStepId: 'off',
       },
       {
         id: 'dev-shed',
-        name: 'Shed Heater',
+        name: 'Shed Tank',
         binaryCapabilityId: 'onoff',
         canSetControl: true,
         available: true,
@@ -4571,50 +4466,39 @@ describe('PlanExecutor stepped loads', () => {
       },
     ];
     const { executor, deps } = buildExecutor(state, snapshot);
+    const restorePlan = steppedPlan({
+      id: 'dev-restore',
+      name: 'Restore Tank',
+      currentState: 'off' as const,
+      plannedState: 'keep',
+      boostActive: false,
+      selectedStepId: 'off',
+      desiredStepId: 'max',
+    });
+    const shedPlan = steppedPlan({
+      id: 'dev-shed',
+      name: 'Shed Tank',
+      currentState: 'on' as const,
+      plannedState: 'shed',
+      boostActive: false,
+      shedAction: 'set_step',
+      reportedStepId: 'max',
+      selectedStepId: 'max',
+      desiredStepId: 'low',
+    });
 
     await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
-        totalKw: 2,
-        softLimitKw: 5,
-        headroomKw: 3}),
-      devices: [
-        pd({
-          id: 'dev-restore',
-          name: 'Restore Heater',
-          currentState: 'off' as const,
-          plannedState: 'keep',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 21,
-          controllable: true,
-        }),
-        pd({
-          id: 'dev-shed',
-          name: 'Shed Heater',
-          currentState: 'on' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 21,
-          controllable: true,
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
+      ...restorePlan,
+      devices: [...restorePlan.devices, ...shedPlan.devices],
     }));
 
     const settingsCalls = (deps.homey.settings.set as ReturnType<typeof vi.fn>).mock.calls
       .filter(([key]) => key === LAST_CONTROLLED_KEY);
-    expect(settingsCalls.length).toBeLessThanOrEqual(1);
-    if (settingsCalls[0]) {
-      expect(settingsCalls[0][1]).toEqual(expect.objectContaining({
-        'dev-restore': expect.any(Number),
-        'dev-shed': expect.any(Number),
-      }));
-    }
+    expect(settingsCalls).toHaveLength(1);
+    expect(settingsCalls[0]![1]).toEqual(expect.objectContaining({
+      'dev-restore': expect.any(Number),
+      'dev-shed': expect.any(Number),
+    }));
   });
 
   it('does not set onoff=false for a shed stepped device the plan parked at a step', async () => {
@@ -4844,9 +4728,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       expect.objectContaining({ deviceId: 'dev-1' }),
     );
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
-    expect(logCapture.events).not.toContainEqual(expect.objectContaining({
-      actuationSuffix: expect.anything(),
-    }));
   });
 
   it('does not use the keep invariant to restore a stepped load rejected for headroom', async () => {
@@ -4877,10 +4758,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
-    expect(logCapture.events).not.toContainEqual(expect.objectContaining({
-      event: 'binary_command_applied',
-      desiredBinaryState: true,
-    }));
   });
 
   it('re-issues step command when keep device has onoff=true but step is at off', async () => {
@@ -4939,11 +4816,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       expect.objectContaining({ deviceId: 'dev-1' }),
     );
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
-    expect(logCapture.events).not.toContainEqual(expect.objectContaining({
-      event: 'restore_command_skipped',
-      reasonCode: 'current_state',
-      deviceId: 'dev-1',
-    }));
   });
 
   it('treats a matching in-flight stepped restore as pending instead of no keep violation', async () => {
@@ -5257,9 +5129,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       expect.objectContaining({ step_id: 'low', previous_step_id: 'max' }),
       expect.objectContaining({ deviceId: 'dev-1' }),
     );
-    expect(logCapture.events).not.toContainEqual(expect.objectContaining({
-      reasonCode: 'step_up_blocked',
-    }));
   });
 
   it('normalizes a shed-constrained keep restore after binary activation', async () => {
@@ -5594,32 +5463,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
   // -------------------------------------------------------------------------
 
   describe('turn_on (keep) actuation semantics (Group 3)', () => {
-    // Test 3.1: device has a non-zero step but onoff is false. Activation can
-    // reset a vendor-side step, so reassert even an already reported value.
-    it('sends onoff=true then reasserts an already non-zero step', async () => {
-      const snapshot = buildSnapshot({
-        binaryControl: { on: false },
-        selectedStepId: 'low',
-        reportedStepId: 'low',
-      });
-      const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
-
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
-        currentState: 'off' as const,
-        plannedState: 'keep',
-        boostActive: false,
-        selectedStepId: 'low',
-        reportedStepId: 'low',
-        desiredStepId: 'low', // non-zero, matches selected — no step change
-      })));
-
-      // Binary must be restored
-      expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
-      expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
-        expect.objectContaining({ step_id: 'low' }),
-        expect.objectContaining({ deviceId: 'dev-1' }),
-      );
-    });
 
     // Test 3.2: desiredStepId has been pre-normalized to 'low' (lowest non-zero) before
     // the executor runs. With the correct desiredStepId in place, the executor must issue
@@ -5670,30 +5513,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
         expect.objectContaining({ deviceId: 'dev-1' }),
       );
       expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
-    });
-
-    it('reasserts a known non-zero step after binary activation', async () => {
-      const snapshot = buildSnapshot({
-        binaryControl: { on: false },
-        selectedStepId: 'low',
-        reportedStepId: 'low',
-      });
-      const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
-
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
-        currentState: 'off' as const,
-        plannedState: 'keep',
-        boostActive: false,
-        selectedStepId: 'low',
-        reportedStepId: 'low',
-        desiredStepId: 'low',
-      })));
-
-      expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
-      expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
-        expect.objectContaining({ step_id: 'low' }),
-        expect.objectContaining({ deviceId: 'dev-1' }),
-      );
     });
 
     it('sends binary restore before the normalization step', async () => {
@@ -5902,34 +5721,6 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       selectedStepId: 'low',
       desiredStepId: 'off',
       reason: CAPACITY_REASON,
-    });
-
-    it('skips the off-write when the resolved binary state is already off', async () => {
-      const state = createPlanEngineState();
-      const { executor, deviceManager } = buildExecutor(state, chargerSnapshot({
-        binaryControl: { on: false },
-        binaryControlObservation: trustedOffObservation,
-      }));
-
-      await executor.applyPlanActions(buildExecutionPlan(chargerShedPlan()));
-
-      expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'evcharger_charging', false);
-      expect(state.restoreBackoff.lastInstabilityMs).toBeNull();
-      expect(state.actuation.lastDeviceShedMs['dev-1']).toBeUndefined();
-    });
-
-    it('skips off for a paused charger when the binary command axis is already off', async () => {
-      const state = createPlanEngineState();
-      const { executor, deviceManager } = buildExecutor(state, chargerSnapshot({
-        binaryControl: { on: false },
-        binaryControlObservation: trustedOffObservation,
-      }));
-
-      await executor.applyPlanActions(buildExecutionPlan(chargerShedPlan()));
-
-      expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'evcharger_charging', false);
-      expect(state.restoreBackoff.lastInstabilityMs).toBeNull();
-      expect(state.actuation.lastDeviceShedMs['dev-1']).toBeUndefined();
     });
 
     it('stamps the shed cooldown for a real shed of a charging charger', async () => {

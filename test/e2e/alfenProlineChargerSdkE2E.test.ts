@@ -359,7 +359,12 @@ describe.each([1, 3] as const)('Alfen Pro-line (Alfen.ProlineSingle) on %i phase
     await vi.advanceTimersByTimeAsync(95_000);
     simulation.setBackground(limitW);
     try {
-      await vi.waitFor(() => expect(simulation.offWrites()).toBe(1), { interval: 100, timeout: 120_000 });
+      // The meter poll that leads to the pause is a fake timer, so step the fake
+      // clock until PELS sends the pause. The charger holds that write open.
+      for (let step = 0; step < 1_200 && simulation.offWrites() !== 1; step += 1) {
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      expect(simulation.offWrites()).toBe(1);
       await vi.advanceTimersByTimeAsync(100);
       expect(simulation.setpointA()).toBe(PAUSE_CURRENT_A);
       expect((await readCharger()).binaryControlObservation?.observedValue).toBe(true);
