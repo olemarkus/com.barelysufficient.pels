@@ -48,7 +48,7 @@ const device: ReservationDevice = {
 const limits = { limitKw: 5, marginKw: 0, periodMinutes: 60 as const, capacityEnabled: true, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' as const } };
 const booking = { startsAtMs: START, endsAtMs: END, plannedKWh: 0.56, plannedAdmissionPowerKw: 3 };
 // The allocator's ledger for the revision's bookings, as the recorder binds it.
-const booked = (record: DeferredObjectiveActivePlanV1): RecordedDevicePlan => {
+const booked = (record: DeferredObjectiveActivePlanV1, entry: DeferredObjectiveSettingsEntry = objective): RecordedDevicePlan => {
   const latest = record.latest!;
   const context = latest.allocationContext;
   if (context?.kind !== 'revision') return record;
@@ -57,25 +57,30 @@ const booked = (record: DeferredObjectiveActivePlanV1): RecordedDevicePlan => {
     plannedAdmissionPowerKw: hour.plannedKWh > 0 ? hour.plannedAdmissionPowerKw ?? 0 : 0,
     ...(hour.plannedKWh > 0 ? { stepId: 'on', sponsor: 0 } : {}),
   }));
-  const authority = bindDeviceAuthority(record.deviceId, latest, { context, goals: [planningGoalKey(objective)], actions });
+  const authority = bindDeviceAuthority(record.deviceId, latest, { context, goals: [planningGoalKey(entry)], actions });
   return { ...record, authority };
 };
-const plan = (latest: Partial<DeferredObjectiveActivePlanRevisionV1> = {}): DeferredObjectiveActivePlanV1 => booked(
+const plan = (
+  latest: Partial<DeferredObjectiveActivePlanRevisionV1> = {}, entry: DeferredObjectiveSettingsEntry = objective,
+  planDevice: ReservationDevice = device,
+): DeferredObjectiveActivePlanV1 => booked(
   partialDouble<DeferredObjectiveActivePlanV1>({
-    deviceId: device.id, objectiveKind: objective.kind, deadlineAtMs: END, pending: false,
-    objectiveSignature: buildObjectiveSignatureForEntry(objective, 'increasing'),
+    deviceId: device.id, objectiveKind: entry.kind, deadlineAtMs: END, pending: false,
+    objectiveSignature: buildObjectiveSignatureForEntry(entry, 'increasing'),
     commitment: { committedAtMs: NOW, hours: [booking] }, liveCompletion: { kind: 'unmet', status: 'on_track' },
     latest: partialDouble<DeferredObjectiveActivePlanRevisionV1>({
       revision: 1, revisedAtMs: NOW,
       allocationContext: withTaskAllocationContexts([{
-        deviceId: device.id, objective, device, priority: 1, reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
+        deviceId: device.id, objective: entry, device: planDevice, priority: 1, reservationEligible: true,
+        higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
       }], { version: 2, plansByDeviceId: {} }, 0, undefined, limits)[0]!.allocationContext,
       hours: [booking],
       ...latest,
     }),
   }),
+  entry,
 );
-const roster = (entry = objective): DeferredObjectiveRoster => ({ objectivesByDeviceId: { heater: entry } });
+const roster = (entry: DeferredObjectiveSettingsEntry = objective): DeferredObjectiveRoster => ({ objectivesByDeviceId: { heater: entry } });
 const active = (task = plan()): DeferredObjectiveActivePlansV2 => ({ version: 2, plansByDeviceId: { heater: task } });
 const reservationReaders = (tasks: DeferredObjectiveActivePlansV2, devices: ObjectiveDeviceInput[] = [device]) => ({
   ...taskSourceDefaults,
@@ -311,10 +316,48 @@ describe('objective-owned battery task reservations', () => {
     expect(source().read(NOW, new Set())).toEqual(empty);
   });
 
-  it('books nothing for a satisfied task but keeps its device under the task until the deadline', () => {
+  it('books nothing for a task that reached its target but keeps its device under the task until the deadline', () => {
     // The task holds its device in the hours it did not book, so its draw there is zero, not its history.
-    expect(source(active({ ...plan(), liveCompletion: { kind: 'satisfied' } })).read(NOW, ids))
-      .toEqual({ kind: 'ready', taskDeadlineMsByDeviceId: new Map([['heater', END]]), energy: [], admission: [] });
+    const reached = (stored: DeferredObjectiveActivePlanV1['liveCompletion']) => new ObjectiveTaskReservationSource({
+      ...reservationReaders(active({ ...plan(), liveCompletion: stored })), getDeliveredEnergyKWh: () => 0.56,
+    }, () => [device], (input) => input).read(NOW, ids);
+    const governed = { kind: 'ready', taskDeadlineMsByDeviceId: new Map([['heater', END]]), energy: [], admission: [] };
+    expect(reached({ kind: 'satisfied' })).toEqual(governed);
+    // The live reading answers before the task's next evaluation saves it.
+    expect(reached({ kind: 'unmet', status: 'on_track' })).toEqual(governed);
+  });
+
+  describe('a heating task accepted near its target', () => {
+    const heating: DeferredObjectiveSettingsEntry = {
+      enabled: true, kind: 'temperature', targetTemperatureC: 65, enforcement: 'soft', deadlineAtMs: END,
+    };
+    const thermostat: ReservationDevice = { ...device, deviceType: 'temperature', currentTemperature: 63 };
+    // The observer's hold at the task's own setpoint, two degrees short of it.
+    const parked = () => ({
+      classification: 'near_target_idle' as const, classifiedAgainstTargetValue: 65, temperatureGapC: 2,
+    });
+    const read = (task: DeferredObjectiveActivePlanV1, planDevice = thermostat) => new ObjectiveTaskReservationSource({
+      ...reservationReaders(active(task), [planDevice]),
+      readTrustedObjectiveSettings: () => roster(heating),
+      hasObservedTask: () => true, getStallClassification: parked,
+    }, () => [planDevice], (input) => input).read(NOW, ids);
+
+    it('feeds its booked top-up energy and admission like an unmet task', () => {
+      // The saved summary folds the accepted hold into satisfied; the top-up is still booked.
+      const result = read({ ...plan({}, heating, thermostat), liveCompletion: { kind: 'satisfied' } });
+      if (result.kind !== 'ready') throw new Error('Expected reservations');
+      expect(result.taskDeadlineMsByDeviceId).toEqual(new Map([['heater', END]]));
+      expect(result.energy).toEqual([{ deviceId: 'heater', startMs: START, endMs: END, plannedKWh: 0.56 }]);
+      expect(result.admission).toEqual([{
+        startMs: START, endMs: expect.closeTo(START + 0.56 / 3 * HOUR_MS, 4), admissionPowerKw: 3,
+      }]);
+    });
+
+    it('keeps the saved answer while its temperature cannot be read', () => {
+      const { currentTemperature: _unread, ...unread } = thermostat;
+      expect(read({ ...plan({}, heating, thermostat), liveCompletion: { kind: 'satisfied' } }, unread))
+        .toEqual({ kind: 'ready', taskDeadlineMsByDeviceId: new Map([['heater', END]]), energy: [], admission: [] });
+    });
   });
 
   it('retains task ownership with zero bookings so standing draw is not counted twice', () => {
