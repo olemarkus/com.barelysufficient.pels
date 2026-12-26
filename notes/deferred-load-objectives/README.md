@@ -409,7 +409,8 @@ the allocator actually applies stacks three caps via `Math.min`:
   Higher-priority admission power combines timed step-power bookings of
   governing higher-priority tasks with the maximum known steps of higher-ranked devices
   outside task control. A task with no work left (target or car limit reached) contributes no
-  booking and still governs its device, so it is not reserved at its maximum step either. A
+  booking. A user task still governs its device, so it is not reserved at its maximum step
+  either; a finished preparation leaves its heater to its mode, which is reserved at that maximum. A
   task accepted near its target contributes only its booked top-ups, at their booked power.
   A task governs from its first plan to its deadline (`resolveTaskPriorityHold`, for single
   and grouped goals alike). A task that no longer governs its device (inactive, or past its

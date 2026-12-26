@@ -3,6 +3,7 @@ import { actionHours, type CommittedGoalProjection, type DeviceAllocation, type 
   from './deviceCommitment';
 import { buildKnownEnergyFields } from './diagnosticFields';
 import { projectCommittedSchedule } from './frozenHorizonPlan';
+import { reportedPlanStatus } from './activePlanRevisionBuild';
 import { finalizeHorizonPlan } from './currentHourClaim';
 import type { GroupedPlanningGoal } from './groupedDevicePlanning';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
@@ -115,7 +116,10 @@ function recordedAllocation(allocation: DeviceAllocation, goals: readonly Groupe
     if (!projection) continue;
     const horizon = allocatedTaskPlan(diagnostic.evaluation);
     if (horizon.status === 'invalid') continue;
-    const view = { goalIndex, actionIndices: projection.actionIndices, planStatus: horizon.status };
+    // The saved status follows completion, as a single goal's revision does.
+    const planStatus = reportedPlanStatus(diagnostic, horizon);
+    if (planStatus === 'invalid') continue;
+    const view = { goalIndex, actionIndices: projection.actionIndices, planStatus };
     if (objective.preparation) {
       // eslint-disable-next-line functional/immutable-data -- Collect projections in physical roster order.
       preparationProjections.push(view);

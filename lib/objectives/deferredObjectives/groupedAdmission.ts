@@ -3,7 +3,7 @@ import type { PlanInputDevice } from '../../../packages/planner-types/src/planIn
 import { resolveReleasedDecision, type DeferredAdmissionDecision } from './admission';
 import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from './taskEvaluationReport';
 import { matchesGoalRevision } from './goalIdentity';
-import { isTaskSatisfied, resolveTaskRemainingWork } from './taskCompletion';
+import { resolveTaskRemainingWork } from './taskCompletion';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
 
@@ -57,10 +57,10 @@ function needsStepCeiling(
   if (action.sponsor !== undefined || !device.control.commandAuthority) {
     return true;
   }
-  // With every preparation met, only the user's heating task needs energy.
+  // With no preparation left to heat for, only the user's heating task needs energy.
   // Its ordinary booking reserves the planned step but the heater can use spare power.
   return goals.some(({ objective, diagnostic }) => (
-    objective.preparation !== undefined && !isTaskSatisfied(diagnostic.evaluation.completion)
+    objective.preparation !== undefined && resolveTaskRemainingWork(diagnostic.evaluation.completion) !== 'none'
   ));
 }
 
