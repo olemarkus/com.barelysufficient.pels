@@ -12,6 +12,7 @@ import {
   isShedPostureBinaryRestoreCandidate,
 } from '../../lib/plan/restore/devices';
 import { holdOffDevices, markOffDevicesStayOff } from '../../lib/plan/restore/marking';
+import { buildOffSteppedRestoreHoldUpdate } from '../../lib/plan/restore/planDeviceUpdates';
 import { applyOffStateReason } from '../../lib/plan/planOffStateReason';
 import { PLAN_REASON_CODES } from '../../packages/shared-domain/src/planReasonSemantics';
 import { createPlanEngineState } from '../utils/planEngineStateFixture';
@@ -277,6 +278,17 @@ describe('plan restore device helpers', () => {
     const atMaxStep = stepOnly('max', 'on');
     expect(isSteppedRestoreCandidate(atMaxStep)).toBe(false);
     expect(isOffSteppedRestoreCandidate(atMaxStep)).toBe(false);
+  });
+
+  it('holds an off on/off stepper without an off step at its lowest rung', () => {
+    // The desired step only: no shed rung is recorded, so the end state stays a binary off.
+    const device = makeDevice({
+      id: 'no-off', currentState: 'off', binaryControl: { on: false }, selectedStepId: 'max',
+      steppedLoadProfile: { steps: [{ id: 'low', planningPowerW: 1000 }, { id: 'max', planningPowerW: 2000 }] },
+    });
+    const update = buildOffSteppedRestoreHoldUpdate(device, { code: PLAN_REASON_CODES.keep, detail: null });
+    expect(update).toMatchObject({ plannedState: 'shed', desiredStepId: 'low', shedAction: 'turn_off' });
+    expect(update).not.toHaveProperty('plannedShedStepId');
   });
 
   it('uses generic producer commandability to mark off devices as staying off', () => {

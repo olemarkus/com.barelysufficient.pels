@@ -1,6 +1,7 @@
 import {
   getSteppedLoadNextRestoreStep,
   getSteppedLoadShedTargetStep,
+  getSteppedLoadTurnOffStep,
   isSteppedLoadDevice,
   resolveSteppedKeepDesiredStepId,
   resolveSteppedLoadTransition,
@@ -279,6 +280,13 @@ describe('planSteppedLoad', () => {
     expect(getSteppedLoadShedTargetStep(
       steppedInputDevice({ selectedStepId: 'low' }), 'set_step',
     )?.id).toBe('low');
+  });
+
+  it('lands a turn_off shed on the off step, or the lowest rung of a ladder without one', () => {
+    expect(getSteppedLoadTurnOffStep(steppedProfile)?.id).toBe('off');
+    expect(getSteppedLoadTurnOffStep({ steps: [
+      { id: 'max', planningPowerW: 2000 }, { id: 'low', planningPowerW: 1000 },
+    ] })?.id).toBe('low');
   });
 
   it('resolves keep desired step idempotently', () => {
