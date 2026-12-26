@@ -405,6 +405,20 @@ describe('bounded smart-task planning turns', () => {
       })),
     });
 
+    // Part-way through its first action the device still books that action's
+    // energy, and its admission starts from the read, as a single goal's does.
+    const [first] = committed;
+    const midMs = (Math.max(first!.startMs, atMs) + first!.endMs) / 2;
+    const started = reader.read(midMs, new Set([id, prefixId]));
+    expect(started).toMatchObject({
+      kind: 'ready',
+      energy: committed.map(({ startMs, endMs, plannedKWh }) => ({ deviceId: id, startMs, endMs, plannedKWh })),
+    });
+    // Before, the admission of a shared device's started action still began at the action's own start.
+    expect(started.kind === 'ready' && started.admission[0]).toEqual({
+      startMs: midMs, endMs: first!.endMs, admissionPowerKw: first!.plannedAdmissionPowerKw,
+    });
+
     if (userFirst) {
       home.devices[0] = { ...home.devices[0]!, currentTemperature: user.targetTemperatureC };
       const later = reader.read(atMs + 1_000, new Set([id, prefixId]));
@@ -2139,6 +2153,19 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     const view = lowerView(home, () => home.tick(START_MS + 30_000));
     // Before, its 4 kW maximum step stayed unbooked load, so the lower task booked nothing.
     expect(view).toEqual({ held: [], unbookedPowerKw: 0, lowerKWh: 2, lowerFromMinutes: 0.5 });
+  });
+
+  // A suppressed user goal's device contributes nothing beyond the bookings a
+  // goal still holds, so the preparation beside it adds no mode load.
+  it.each([
+    ['preparation with work', 18, [[false, 2.5, 0.5, 2], [false, 2.5, 2, 36]], 36],
+    ['preparation met', 21.5, [], 0.5],
+  ])('holds only bookings for a shared heater whose user goal is suppressed: %s', (_case, temperature, held, from) => {
+    const home = createGroupedHome(temperature);
+    home.readers.isReservationSuppressed = (_id, _deadline, preparation) => preparation === undefined;
+    home.tick(START_MS);
+    const view = lowerView(home, () => home.tick(START_MS + 30_000));
+    expect(view).toEqual({ held, unbookedPowerKw: 0, lowerKWh: 2, lowerFromMinutes: from });
   });
 
   it.each([false, true])('does not govern a device before it has a plan (grouped: %s)', (grouped) => {

@@ -13,10 +13,11 @@ type ClaimTask = Pick<CoordinatedDeferredObjective,
  * What a device's evaluation holds against the tasks below it, whichever
  * evaluation produced it. Each goal answers whether it holds bookings and
  * governs. The device holds its bookings while one goal does, narrowed to
- * their draw. A preparation that governs with bookings, while no user goal
- * governs, keeps the device's ordinary mode load around them. A user goal
- * that governs, or whose reservations are withdrawn, accounts for the
- * device's load.
+ * their draw. A user goal holds the device outside those bookings while it
+ * governs, and its device contributes nothing more once its reservations are
+ * withdrawn; either accounts for the device's load. With no such user goal, a
+ * preparation that governs with bookings keeps the device's ordinary mode
+ * load around them.
  */
 export function resolveDeviceClaims(
   report: TaskEvaluationReport, task: ClaimTask,
@@ -32,9 +33,10 @@ export function resolveDeviceClaims(
     ? narrowTaskBookings(
       report.bookings, diagnostic.evaluation, task, nowMs, diagnostic.learnedHeatingDeliveryKw ?? null,
     ) : [];
-  const governing = goals.filter((_goal, index) => holds[index]!.governs);
-  // A user goal that governs holds the device itself, so only a preparation governing alone keeps the mode load.
-  const preparing = governing.length > 0 && governing.every(({ objective }) => objective.preparation);
+  const userHolds = goals.some(({ objective }, index) => (
+    !objective.preparation && (holds[index]!.governs || holds[index]!.suppressed)
+  ));
+  const preparing = !userHolds && holds.some(({ governs }) => governs);
   const ordinaryPowerKw = preparing && bookings.length > 0 && device?.control.commandAuthority
     ? resolveHighestObjectiveAdmissionPowerKw(device) : null;
   const ordinary = ordinaryPowerKw === null ? [] : buildPreparationOrdinaryLoad(
@@ -42,8 +44,6 @@ export function resolveDeviceClaims(
   );
   return {
     reservations: [...bookings, ...ordinary],
-    loadAccountedFor: ordinaryPowerKw !== null || goals.some(({ objective }, index) => (
-      !objective.preparation && (holds[index]!.suppressed || holds[index]!.governs)
-    )),
+    loadAccountedFor: ordinaryPowerKw !== null || userHolds,
   };
 }
