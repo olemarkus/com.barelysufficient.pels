@@ -467,10 +467,10 @@ describe('Per-home capacity bundles (SDK-boundary e2e)', () => {
     // The sub-meter goes SILENT (item dropped from the live report; never a
     // fabricated zero). Without a heartbeat the last "under cap" decision would
     // freeze forever. The freshness heartbeat re-runs the planner while the
-    // meter is quiet, so past the 10-minute stale-shed timeout the bundle
+    // meter is quiet, so past the 12-minute stale-shed timeout the bundle
     // escalates to `stale_fail_closed` and sheds.
     meterState.subOffline = true;
-    await advancePollsUntil(() => wasCalledWith(putSpy, ONOFF_CAP('device-sub'), false), 75);
+    await advancePollsUntil(() => wasCalledWith(putSpy, ONOFF_CAP('device-sub'), false), 85);
     expect(wasCalledWith(putSpy, ONOFF_CAP('device-sub'), false)).toBe(true);
   }, 30_000);
 
@@ -630,10 +630,10 @@ describe('Per-home capacity bundles (SDK-boundary e2e)', () => {
 
     const rebooted = createApp();
     await rebooted.onInit();
-    // More than the ten-minute stale-shed threshold, while the NEW meter is
+    // More than the twelve-minute stale-shed threshold, while the NEW meter is
     // still absent. Rehydrating the OLD timestamp would trigger a fail-closed
     // sub-home shed; a durable meter-identity reset stays never-sampled.
-    for (let poll = 0; poll < 75; poll += 1) {
+    for (let poll = 0; poll < 85; poll += 1) {
       await vi.advanceTimersByTimeAsync(10_000);
       await drainPending();
     }
@@ -905,7 +905,7 @@ describe('Per-home capacity bundles (SDK-boundary e2e)', () => {
     expect(callsFor(putSpy, 'device-sub-heat')).toEqual([]);
 
     // The area meter goes silent, then the user switches to Away. Stay far
-    // below the 10-minute stale-shed window: within it there are NO sub-home
+    // below the 12-minute stale-shed window: within it there are NO sub-home
     // rebuild triggers left except the mode fan-out itself, so the lowering
     // landing here proves the fan-out (and a revert makes this time out).
     meterState.subOffline = true;

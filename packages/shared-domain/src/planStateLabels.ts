@@ -118,7 +118,7 @@ export const PLAN_STATE_HOUR_ENDING_STATUS = 'Waiting to resume — '
   + `${PLAN_STATE_HOUR_ENDING.charAt(0).toLowerCase()}${PLAN_STATE_HOUR_ENDING.slice(1)}`;
 
 // Status line for `meterSilent` holds: the whole-home meter stopped reporting
-// for over 10 minutes and the fail-closed pass limited every managed device. It
+// for over 12 minutes and the fail-closed pass limited every managed device. It
 // states what the device needs — a new reading, which is also the only thing
 // that lets it resume (the plan-build gate blocks rebuilds until one arrives) —
 // and names no ceiling: with no measurement none is known to bind, and with

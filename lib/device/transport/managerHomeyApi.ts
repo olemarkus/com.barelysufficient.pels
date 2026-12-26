@@ -47,7 +47,7 @@ export const HOMEY_LOCATION_API_PATH = 'manager/geolocation/option/location';
  *   arrives. Control does not wait for it; only the log does.
  *
  * The distribution above is writes; it governs reads too. A read that aborts is
- * a no-op by design — the last good sample carries forward and the 10-minute
+ * a no-op by design — the last good sample carries forward and the 12-minute
  * shed-timeout escalation is the backstop — so the write-derived bound is the
  * conservative one to share.
  */

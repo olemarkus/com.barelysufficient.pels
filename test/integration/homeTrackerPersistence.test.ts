@@ -4,6 +4,7 @@ import {
 } from '../../lib/power/homeTrackerPersistence';
 import { MeterSilenceMonitor } from '../../lib/power/meterSilence';
 import { resolvePowerCycleReading } from '../../lib/power/powerCycleReading';
+import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../lib/power/sampleFreshness';
 import { createTrackerStore, type TrackerStore } from '../../lib/power/trackerStore';
 import { bookPowerSample } from '../../lib/power/tracker';
 import { BACKDATED_RUN_MAX_MS, BACKDATED_RUN_MAX_SAMPLES } from '../../lib/power/backdatedRun';
@@ -82,7 +83,7 @@ describe('HomeTrackerPersistence recent meter evidence', () => {
     expect(tracker.hasRecentMeterEvidence()).toBe(false);
     tracker.adopt({ lastTimestamp: now, lastPowerW: 1000 });
     expect(tracker.hasRecentMeterEvidence()).toBe(true);
-    vi.setSystemTime(now + 10 * 60_000);
+    vi.setSystemTime(now + POWER_SAMPLE_STALE_SHED_TIMEOUT_MS);
     expect(tracker.hasRecentMeterEvidence()).toBe(false);
   });
 });
@@ -122,7 +123,7 @@ describe('HomeTrackerPersistence across a system clock correction', () => {
     expect(has('power_sample_clock_step_followed')).toBe(true);
   });
 
-  it('still owes the pass after ten real minutes without a sample, whichever way the clock moved', () => {
+  it('still owes the pass after twelve real minutes without a sample, whichever way the clock moved', () => {
     for (const correctedTo of [CORRECTED, BOOT - 26 * 24 * 60 * MINUTE]) {
       vi.setSystemTime(BOOT);
       const { tracker } = build(UNBOUND);
@@ -130,7 +131,7 @@ describe('HomeTrackerPersistence across a system clock correction', () => {
       tracker.save({ lastTimestamp: BOOT, lastPowerW: 1000 });
       vi.advanceTimersByTime(4 * MINUTE);
       vi.setSystemTime(correctedTo);
-      vi.advanceTimersByTime(6 * MINUTE - 1);
+      vi.advanceTimersByTime(POWER_SAMPLE_STALE_SHED_TIMEOUT_MS - 4 * MINUTE - 1);
       expect(monitor.shedPassOwedFor()).toBeNull();
       vi.advanceTimersByTime(1);
       expect(monitor.shedPassOwedFor()).toEqual({ silentSinceMs: correctedTo - 4 * MINUTE, cause: 'no_samples' });

@@ -229,7 +229,7 @@ describe('grid import control through Homey', () => {
   it('uses the existing meter-outage fail-closed pass for grid-only control', async () => {
     const home = await boot();
     home.stopMeter();
-    for (let i = 0; i < 66; i += 1) await poll();
+    for (let i = 0; i < 80; i += 1) await poll();
     expect(home.shedCalls()).toHaveLength(2);
     expect(home.app.getLatestPlanSnapshotForUi()?.meta?.powerIsMeasured).toBe(false);
     const events = mockHomeyInstance.flow._triggerCardTriggers.pels_device_limited;

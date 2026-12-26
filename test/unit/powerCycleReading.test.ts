@@ -26,7 +26,7 @@ describe('resolvePowerCycleReading — what the planner is allowed to know', () 
   });
 
   it('carries a minutes-old reading forward as measured', () => {
-    // Between the 60 s staleness threshold and the 10-minute shed timeout a
+    // Between the 60 s staleness threshold and the 12-minute shed timeout a
     // gap is a no-op (owner ruling 2026-08-31): the last good value carries
     // forward AS MEASURED — no hold, no synthesized 0.
     const reading = resolve(POWER_SAMPLE_STALE_THRESHOLD_MS + 60_000, 4);

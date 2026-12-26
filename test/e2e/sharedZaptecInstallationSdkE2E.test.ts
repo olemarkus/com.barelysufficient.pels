@@ -577,7 +577,7 @@ describe('shared Zaptec load through the Homey SDK', () => {
 
     await advanceUntil(
       () => MEMBERS.every((id) => sim.pauses().some((write) => write.id === id)),
-      'the one silent-meter pass should pause both chargers',
+      'the one silent-meter pass should pause both chargers', 30,
     );
     const attempted = sim.attempts.slice(beforeSilence);
     const stepIndex = attempted.findIndex((write) => write.id === PRIMARY
@@ -606,7 +606,7 @@ describe('shared Zaptec load through the Homey SDK', () => {
     ));
     sim.loseMeter();
     if (rejectFirst) {
-      await advanceUntil(() => secondaryAttempts().length > 0, 'the first pause should be attempted');
+      await advanceUntil(() => secondaryAttempts().length > 0, 'the first pause should be attempted', 30);
       expect(logs.findEvents('meter_silence_shed_pass_completed')).toHaveLength(0);
       secondary.configureCapabilityBehavior('evcharger_charging', {
         onApiWrite: { updateActual: false, updateApi: false, emitCapabilityEvent: false, emitDeviceUpdate: false },
@@ -614,7 +614,7 @@ describe('shared Zaptec load through the Homey SDK', () => {
     }
     const rejectedAttempts = secondaryAttempts().length;
     await advanceUntil(() => MEMBERS.every((id) => sim.pauses().some((write) => write.id === id)),
-      'both chargers should have accepted the pause');
+      'both chargers should have accepted the pause', 30);
     expect(await secondary.getCapabilityValue('evcharger_charging')).toBe(true);
     expect(sim.drawW(PRIMARY) + sim.drawW(SECONDARY)).toBe(0);
     await advance(360);

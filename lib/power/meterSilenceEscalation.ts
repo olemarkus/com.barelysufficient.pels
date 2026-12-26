@@ -83,7 +83,7 @@ export type MeterSilenceEscalationDeps = {
  * The one clock a home keeps for its own meter going silent.
  *
  * It is not a heartbeat and it does not re-plan on ordinary staleness. It fires
- * **once**, at `POWER_SAMPLE_STALE_SHED_TIMEOUT_MS` (10 minutes) with no reading,
+ * **once**, at `POWER_SAMPLE_STALE_SHED_TIMEOUT_MS` (12 minutes) with no reading,
  * so the planner runs and sheds rather than holding an "under cap" decision taken
  * before the meter died. Everything short of that window is a no-op: the last
  * good reading carries forward, exactly as root `AGENTS.md` requires of a

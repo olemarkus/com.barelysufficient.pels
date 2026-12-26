@@ -64,7 +64,7 @@ export const hasRecentMeterEvidence = (tracker: PowerTrackerState, nowMs: number
 };
 
 /**
- * The 10-minute meter-silence policy, one instance per home, for BOTH power
+ * The 12-minute meter-silence policy, one instance per home, for BOTH power
  * sources (owner ruling 2026-08-31, superseding the 2026-08-16 "no freshness
  * escalation" clause on the measurement gate — the "no fabricated reading"
  * half of that ruling stands).
@@ -99,7 +99,7 @@ export const hasRecentMeterEvidence = (tracker: PowerTrackerState, nowMs: number
  * and a dead one are the same outage. The events below name which it was.
  *
  * The outage clock is the evidence stamp, and nothing else (owner ruling
- * 2026-09-02): ten minutes without a reading is a ten-minute outage whether or
+ * 2026-09-02): twelve minutes without a reading is a twelve-minute outage whether or
  * not this process was running for all of it. (The stamp a restart hands back
  * is the last PERSISTED one, up to a write-throttle window behind the last
  * sample after an unclean stop — an error that only ever reads the outage as

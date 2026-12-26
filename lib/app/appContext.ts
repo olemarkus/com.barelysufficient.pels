@@ -339,7 +339,7 @@ export type AppContext = {
   // construction, which is why it is not built earlier.
   snapshotWarmupGate?: SnapshotWarmupGate;
   /**
-   * Main's 10-minute meter-silence policy (`lib/power/meterSilence.ts`): the
+   * Main's 12-minute meter-silence policy (`lib/power/meterSilence.ts`): the
    * wiring composes its block into the plan-build gate and the escalation
    * clock drives its one shed pass. Sub-homes carry their own on the bundle.
    */

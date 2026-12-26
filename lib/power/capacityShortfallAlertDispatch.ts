@@ -423,7 +423,7 @@ const createSustainedLane = (env: AlertLaneEnv): CapacityShortfallAlertDispatch 
     // because the meter went quiet.)
     // A meter that stops reporting would therefore leave the predicate frozen
     // at "breaching" and let wall time alone walk the whole ladder, well before
-    // the 10-minute stale-sample escalation notices. A republished candidate is
+    // the 12-minute stale-sample escalation notices. A republished candidate is
     // the only evidence the breach is still real, so a gap ends the run.
     if (env.nowMs() - lastCandidateAtMs > POWER_SAMPLE_STALE_THRESHOLD_MS) {
       stop('evidence_stale');
