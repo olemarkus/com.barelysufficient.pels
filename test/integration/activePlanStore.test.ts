@@ -1,4 +1,7 @@
-import { resolveDeviceCommitment } from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import {
+  actionHours, planningGoalKey, resolveDeviceCommitment, type DeviceAction,
+} from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { allocationContextFixture } from '../helpers/activePlanFixtures';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import {
@@ -52,6 +55,34 @@ const bookedPlans = (): DeferredObjectiveActivePlansV2 => {
     commitment: { committedAtMs: HOUR_MS, hours: revision.hours },
   };
   return plans;
+};
+
+const water: StoredObjectiveEntry = {
+  kind: 'temperature', enabled: true, enforcement: 'soft', targetTemperatureC: 65, deadlineAtMs: 6 * HOUR_MS,
+  goalIdentity: { version: 1, id: 'water', revision: 2, startsAtMs: HOUR_MS },
+};
+
+type StoredAction = DeviceAction & Record<string, unknown>;
+
+/** A row as a release saved it: the plan, its revision's hours, and the authority's exact actions. */
+const insertAuthorityRow = (
+  db: ReturnType<typeof open>['db'], goals: readonly string[], actions: readonly StoredAction[],
+) => {
+  const recorded = bookedPlans().plansByDeviceId.heater!;
+  const context = allocationContextFixture(goals.join('|'));
+  const hours = actionHours({ context, goals, actions });
+  const latest = { ...recorded.latest!, allocationContext: context, hours };
+  const archived = { ...latest, revision: 1 };
+  const plan = {
+    ...recorded, latest, original: archived, history: [archived], commitment: { committedAtMs: HOUR_MS, hours },
+  };
+  const authority = {
+    version: 1, deviceId: 'heater', revision: latest.revision, revisedAtMs: latest.revisedAtMs,
+    context, goals, actions,
+  };
+  db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
+    .run('heater', JSON.stringify({ version: 2, plan, authority }));
+  return { authority, context };
 };
 
 const legacyHourlyPlans = () => {
@@ -162,7 +193,7 @@ describe('activePlanStore', () => {
   it('loads a row saved with reservation segments beside its authority, keeping the authority', () => {
     const { db, store } = open();
     const recorded = bookedPlans().plansByDeviceId.heater!;
-    const goal = 'temperature obligation';
+    const goal = planningGoalKey(water);
     const context = allocationContextFixture(goal);
     const midMs = HOUR_MS * 1.25;
     const endMs = HOUR_MS * 1.5;
@@ -200,6 +231,51 @@ describe('activePlanStore', () => {
       expect(revision).toMatchObject({ hours });
       expect(revision).not.toHaveProperty('reservationSegments');
     }
+  });
+
+  describe('a single goal saved by the current release, for each kind', () => {
+    const hold = (startMs: number, endMs: number): StoredAction => ({
+      sourceBucketId: `quarter-${startMs}`, startMs, endMs, plannedKWh: 0, plannedAdmissionPowerKw: 0,
+    });
+    const run = (startMs: number, endMs: number, extra: Partial<DeviceAction> = {}): StoredAction => ({
+      sourceBucketId: `quarter-${startMs}`, startMs, endMs, plannedKWh: 0.5, plannedAdmissionPowerKw: 2,
+      stepId: 'high', sponsor: 0, ...extra,
+    });
+    const rung = { id: 'high', admissionPowerKw: 2, usefulPowerKw: 2 };
+    const goals: Array<[string, StoredObjectiveEntry, StoredAction[]]> = [
+      ['temperature', { ...water, rescue: { exemptFromBudget: 'always', limitLowerPriorityDevices: 'at_risk' } }, [
+        hold(HOUR_MS, HOUR_MS * 1.25), run(HOUR_MS * 1.25, HOUR_MS * 1.5),
+      ]],
+      ['EV', {
+        kind: 'ev_soc', enabled: true, enforcement: 'hard', targetPercent: 80, departureMode: 'latest',
+        deadlineAtMs: 6 * HOUR_MS, goalIdentity: { version: 1, id: 'car', revision: 1, startsAtMs: HOUR_MS / 2 },
+      }, [run(HOUR_MS, HOUR_MS * 1.25, { keepCharging: true }), run(HOUR_MS * 1.25, HOUR_MS * 1.5)]],
+      ['energy without identity', {
+        kind: 'energy', enabled: true, enforcement: 'soft', targetEnergyKWh: 5, deadlineAtMs: 6 * HOUR_MS,
+      }, [run(HOUR_MS, HOUR_MS * 1.25), hold(HOUR_MS * 1.25, HOUR_MS * 1.5)]],
+    ];
+
+    it.each(goals)('loads a %s goal with an accepted commitment', (_kind, goal, actions) => {
+      const { db, store } = open();
+      const key = planningGoalKey(goal);
+      const { authority, context } = insertAuthorityRow(db, [key], actions);
+      const restored = store.read()!.plansByDeviceId.heater!;
+      expect(restored.authority).toEqual(authority);
+      expect(resolveDeviceCommitment(restored, [key], context, [rung]).kind).toBe('accepted');
+    });
+
+    it.each([
+      ['a sponsor outside the goals', [run(HOUR_MS, HOUR_MS * 1.25, { sponsor: 1 })]],
+      ['a sponsor on a 0 kWh action', [{ ...hold(HOUR_MS, HOUR_MS * 1.25), sponsor: 0 }]],
+      ['an action before the goal opens', [run(HOUR_MS / 2, HOUR_MS)]],
+      ['a target the goal does not have', [run(HOUR_MS, HOUR_MS * 1.25, {
+        target: { kind: 'temperature', targetC: 60 },
+      })]],
+    ])('withholds the authority of a row with %s', (_damage, actions) => {
+      const { db, store } = open();
+      insertAuthorityRow(db, [planningGoalKey(water)], actions);
+      expect(store.read()!.plansByDeviceId.heater!.authority).toBeUndefined();
+    });
   });
 
   it('quarantines a row without interval ends, a bare unversioned plan, and a future version', () => {
