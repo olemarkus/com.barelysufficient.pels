@@ -3,6 +3,11 @@
 `lib/device/wallbox/` owns the community Wallbox app (`nl.xseth.wallbox`,
 `wallbox` driver, Wallbox cloud). Behaviour as of versions 1.2.0 and 2.0.1.
 
+**Homey class.** The app filed its chargers under Homey's `socket` class
+before 0.3.0 and under `evcharger` from then on. Homey keeps the class a device
+was added with, so a charger added before 0.3.0 is still a `socket` on a
+current app. The adapter's identity is a charger for either class.
+
 **Start and stop.** A write to the app's `evcharger_charging` pauses or
 resumes the session. The app publishes the switch as on only while `status` is
 `Charging`, so a resumed session waiting for a full car,
