@@ -13,7 +13,7 @@ import type { HomeyDeviceLike } from '../../lib/utils/types';
 import type { DeviceDiagnosticsRecorder } from '../../lib/ports/deviceDiagnosticsRecorder';
 import { partialDouble } from '../helpers/partialDouble';
 import type Homey from 'homey';
-import type { PlanExecutorDeps } from '../../lib/executor/planExecutor';
+import type { PlanExecutor, PlanExecutorDeps } from '../../lib/executor/planExecutor';
 import { captureLogger, type LoggerCapture } from '../utils/loggerCapture';
 import type { DebugLoggingTopic } from '../../packages/shared-domain/src/utils/debugLogging';
 import { TARGET_COMMAND_RETRY_DELAYS_MS } from '../../lib/executor/commandRetrySchedule';
@@ -166,79 +166,79 @@ const pd = (
   return withFixtureTargetCommand(device, recordRestoreOnTargetApply);
 };
 
-const buildPlan = (): DevicePlan => ({
-  meta: buildPlanMeta({
-    totalKw: 1,
-    softLimitKw: 5,
-    headroomKw: 4}),
-  devices: [
-    pd({ expectedPowerKw: 1, expectedPowerSource: 'default' as const, currentDrawKw: 0,
-      recordRestoreOnTargetApply: false,
-      priceTargetShift: { kind: 'none' as const },
-      binaryCommandPending: false,
-      id: 'dev-1',
-      name: 'Heater',
-      commandableNow: true,
-      hasStandingDemand: true,
-      surplusTracking: false,
-      deviceType: 'temperature' as const,
-      isEvCharger: false,
-      isBatteryOrSolar: false,
-      storageHold: { kind: 'none' as const },
-      currentState: 'off' as const,
-      plannedState: 'keep' as const,
-      boostActive: false,
-      currentTarget: 21,
-      currentTemperature: 21,
-      plannedTarget: 21,
-      control: fixtureControlPosture({ controllable: true }),
-      available: true,
-      currentOn: false,
-      reason: KEEP_REASON,
-    }),
-  ],
-  chargingPhaseDecisions: [],
-  inverterDecisions: [],
-  storageReleases: [],
+// Wraps plan devices in a DevicePlan with no charging, inverter or storage decisions.
+const planOf = (meta: DevicePlan['meta'], ...devices: DevicePlan['devices']): DevicePlan => ({
+  meta, devices, chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [],
 });
 
-const buildTargetPlan = (currentTarget = 18, plannedTarget = 23): DevicePlan => ({
-  meta: buildPlanMeta({
+// Applies a DevicePlan through the planner's execution projection, as a rebuild does.
+const applyPlan = (
+  executor: Pick<PlanExecutor, 'applyPlanActions'>, plan: DevicePlan,
+): ReturnType<PlanExecutor['applyPlanActions']> => executor.applyPlanActions(buildExecutionPlan(plan));
+
+const buildPlan = (): DevicePlan => planOf(
+  buildPlanMeta({
     totalKw: 1,
     softLimitKw: 5,
     headroomKw: 4}),
-  devices: [
-    pd({ expectedPowerKw: 1, expectedPowerSource: 'default' as const, currentDrawKw: 0,
-      // What production's `finalizePlanDevices` stamps for this harness's flat
-      // 16° floor: observed at the floor and the plan raises it.
-      recordRestoreOnTargetApply: currentTarget === 16 && plannedTarget > currentTarget,
-      priceTargetShift: { kind: 'none' as const },
-      binaryCommandPending: false,
-      id: 'dev-1',
-      name: 'Heater',
-      commandableNow: true,
-      hasStandingDemand: true,
-      surplusTracking: false,
-      deviceType: 'temperature' as const,
-      isEvCharger: false,
-      isBatteryOrSolar: false,
-      storageHold: { kind: 'none' as const },
-      currentState: 'on' as const,
-      plannedState: 'keep' as const,
-      boostActive: false,
-      currentTarget,
-      currentTemperature: currentTarget,
-      plannedTarget,
-      control: fixtureControlPosture({ controllable: true }),
-      available: true,
-      currentOn: true,
-      reason: KEEP_REASON,
-    }),
-  ],
-  chargingPhaseDecisions: [],
-  inverterDecisions: [],
-  storageReleases: [],
-});
+  pd({ expectedPowerKw: 1, expectedPowerSource: 'default' as const, currentDrawKw: 0,
+    recordRestoreOnTargetApply: false,
+    priceTargetShift: { kind: 'none' as const },
+    binaryCommandPending: false,
+    id: 'dev-1',
+    name: 'Heater',
+    commandableNow: true,
+    hasStandingDemand: true,
+    surplusTracking: false,
+    deviceType: 'temperature' as const,
+    isEvCharger: false,
+    isBatteryOrSolar: false,
+    storageHold: { kind: 'none' as const },
+    currentState: 'off' as const,
+    plannedState: 'keep' as const,
+    boostActive: false,
+    currentTarget: 21,
+    currentTemperature: 21,
+    plannedTarget: 21,
+    control: fixtureControlPosture({ controllable: true }),
+    available: true,
+    currentOn: false,
+    reason: KEEP_REASON,
+  }),
+);
+
+const buildTargetPlan = (currentTarget = 18, plannedTarget = 23): DevicePlan => planOf(
+  buildPlanMeta({
+    totalKw: 1,
+    softLimitKw: 5,
+    headroomKw: 4}),
+  pd({ expectedPowerKw: 1, expectedPowerSource: 'default' as const, currentDrawKw: 0,
+    // What production's `finalizePlanDevices` stamps for this harness's flat
+    // 16° floor: observed at the floor and the plan raises it.
+    recordRestoreOnTargetApply: currentTarget === 16 && plannedTarget > currentTarget,
+    priceTargetShift: { kind: 'none' as const },
+    binaryCommandPending: false,
+    id: 'dev-1',
+    name: 'Heater',
+    commandableNow: true,
+    hasStandingDemand: true,
+    surplusTracking: false,
+    deviceType: 'temperature' as const,
+    isEvCharger: false,
+    isBatteryOrSolar: false,
+    storageHold: { kind: 'none' as const },
+    currentState: 'on' as const,
+    plannedState: 'keep' as const,
+    boostActive: false,
+    currentTarget,
+    currentTemperature: currentTarget,
+    plannedTarget,
+    control: fixtureControlPosture({ controllable: true }),
+    available: true,
+    currentOn: true,
+    reason: KEEP_REASON,
+  }),
+);
 
 const buildExecutor = (
   state = createPlanEngineState(),
@@ -545,13 +545,13 @@ describe('PlanExecutor temporary authority', () => {
       storageLane: { kind: 'battery_control', owner: partialDouble<BatteryControlOwner>({ releaseClaim }) },
     });
     const target = buildTargetPlan();
-    await executor.applyPlanActions(buildExecutionPlan({
+    await applyPlan(executor, {
       ...target, authorityValidUntilMs: Date.now(),
       storageReleases: [{ deviceId: 'battery', reason: 'limit_off' }],
-    }));
+    });
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
     expect(releaseClaim).toHaveBeenCalledExactlyOnceWith('battery', 'limit_off');
-    await executor.applyPlanActions(buildExecutionPlan(target));
+    await applyPlan(executor, target);
     expect(deviceManager.setCapability).toHaveBeenCalledExactlyOnceWith('dev-1', 'target_temperature', 23);
   });
   it('refuses a borrowed setpoint when the live capability would round it differently', async () => {
@@ -560,12 +560,12 @@ describe('PlanExecutor temporary authority', () => {
     ]);
     const plan = buildTargetPlan(18, 22.5);
     const heater = { ...plan.devices[0]!, temperatureGoalControl: 'borrowed' as const };
-    await executor.applyPlanActions(buildExecutionPlan({
+    await applyPlan(executor, {
       ...plan, devices: [heater], authorityValidUntilMs: Date.now() + 1_000,
-    }));
+    });
 
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
     expect(deviceManager.setCapability).toHaveBeenCalledExactlyOnceWith('dev-1', 'target_temperature', 23);
   });
 
@@ -604,7 +604,7 @@ describe('PlanExecutor temporary authority', () => {
       maximumStepId: 'high', maximumStepPowerW: 2_000, temperatureGoalControl: 'borrowed',
     });
     const { executor } = buildExecutor(undefined, [observed], { actuator });
-    await executor.applyPlanActions(buildExecutionPlan({ ...plan, devices: [heater], authorityValidUntilMs: endsAtMs }));
+    await applyPlan(executor, { ...plan, devices: [heater], authorityValidUntilMs: endsAtMs });
 
     expect(requestSteppedLoadStep).toHaveBeenCalledOnce();
     expect(capabilityWrite).toHaveBeenCalledTimes(outcome === 'current' ? 1 : 0);
@@ -634,12 +634,12 @@ describe('PlanExecutor declined actuator requests', () => {
       persistLastControlledMs,
     });
 
-    const result = await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    const result = await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 6,
         softLimitKw: 5,
         headroomKw: -1}),
-      devices: [pd({
+      pd({
         currentDrawKw: 1,
         id: 'dev-1',
         name: 'Heater',
@@ -652,11 +652,8 @@ describe('PlanExecutor declined actuator requests', () => {
         controllable: true,
         binaryCapabilityId: 'onoff',
         reason: CAPACITY_REASON,
-      })],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      }),
+    ));
 
     expect(apply).toHaveBeenCalledWith({
       kind: 'binary',
@@ -698,7 +695,7 @@ describe('PlanExecutor declined actuator requests', () => {
       persistLastControlledMs,
     });
 
-    const result = await executor.applyPlanActions(buildExecutionPlan(buildTargetPlan()));
+    const result = await applyPlan(executor, buildTargetPlan());
 
     expect(apply).toHaveBeenCalledWith({
       kind: 'target',
@@ -742,47 +739,42 @@ describe('PlanExecutor restore logging', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await expect(executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await expect(applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 2,
         softLimitKw: 1,
         headroomKw: -1}),
-      devices: [
-        pd({
-          id: 'bad-step',
-          name: 'Bad stepped load',
-          currentState: 'on' as const,
-          plannedState: 'keep',
-          boostActive: false,
-          controllable: true,
-          reason: KEEP_REASON,
-          steppedLoadProfile: {} as never,
-          // The malformed ladder is this test's SUBJECT: the executor must keep
-          // going when stepped projection fails. The producer resolves the
-          // residual before any ladder reaches a plan and can never be handed
-          // this shape, so resolve it here for the same device WITHOUT the
-          // broken profile.
-          residualKw: fixtureResidualKw({ currentDrawKw: 0, expectedPowerKw: 1 }),
-        }),
-        pd({
-          currentDrawKw: 1,
-          id: 'dev-1',
-          name: 'Heater',
-          currentState: 'on' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 21,
-          controllable: true,
-          binaryCapabilityId: 'onoff',
-          reason: CAPACITY_REASON,
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }))).resolves.toEqual({
+      pd({
+        id: 'bad-step',
+        name: 'Bad stepped load',
+        currentState: 'on' as const,
+        plannedState: 'keep',
+        boostActive: false,
+        controllable: true,
+        reason: KEEP_REASON,
+        steppedLoadProfile: {} as never,
+        // The malformed ladder is this test's SUBJECT: the executor must keep
+        // going when stepped projection fails. The producer resolves the
+        // residual before any ladder reaches a plan and can never be handed
+        // this shape, so resolve it here for the same device WITHOUT the
+        // broken profile.
+        residualKw: fixtureResidualKw({ currentDrawKw: 0, expectedPowerKw: 1 }),
+      }),
+      pd({
+        currentDrawKw: 1,
+        id: 'dev-1',
+        name: 'Heater',
+        currentState: 'on' as const,
+        plannedState: 'shed',
+        boostActive: false,
+        currentTarget: 21,
+        currentTemperature: 21,
+        plannedTarget: 21,
+        controllable: true,
+        binaryCapabilityId: 'onoff',
+        reason: CAPACITY_REASON,
+      }),
+    ))).resolves.toEqual({
       deviceWriteCount: 1,
       commandRequestCount: 0,
       // The thrown projection counts as an apply failure — the silence
@@ -812,29 +804,24 @@ describe('PlanExecutor restore logging', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 1,
         softLimitKw: 5,
         headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'dev-1',
-          name: 'Heater',
-          currentState: 'off' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 21,
-          controllable: true,
-          reason,
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      pd({
+        id: 'dev-1',
+        name: 'Heater',
+        currentState: 'off' as const,
+        plannedState: 'shed',
+        boostActive: false,
+        currentTarget: 21,
+        currentTemperature: 21,
+        plannedTarget: 21,
+        controllable: true,
+        reason,
+      }),
+    ));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
   });
@@ -852,29 +839,24 @@ describe('PlanExecutor restore logging', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 1,
         softLimitKw: 5,
         headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'dev-1',
-          name: 'Heater',
-          currentState: 'off' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 21,
-          controllable: true,
-          reason: { code: PLAN_REASON_CODES.swapPending, targetName: null },
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      pd({
+        id: 'dev-1',
+        name: 'Heater',
+        currentState: 'off' as const,
+        plannedState: 'shed',
+        boostActive: false,
+        currentTarget: 21,
+        currentTemperature: 21,
+        plannedTarget: 21,
+        controllable: true,
+        reason: { code: PLAN_REASON_CODES.swapPending, targetName: null },
+      }),
+    ));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
   });
@@ -894,30 +876,25 @@ describe('PlanExecutor restore logging', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 1,
         softLimitKw: 5,
         headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'dev-1',
-          name: 'Heater',
-          currentState: 'on' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 16,
-          controllable: true,
-          shedAction: 'set_temperature',
-          reason: { code: PLAN_REASON_CODES.swapPending, targetName: null },
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      pd({
+        id: 'dev-1',
+        name: 'Heater',
+        currentState: 'on' as const,
+        plannedState: 'shed',
+        boostActive: false,
+        currentTarget: 21,
+        currentTemperature: 21,
+        plannedTarget: 16,
+        controllable: true,
+        shedAction: 'set_temperature',
+        reason: { code: PLAN_REASON_CODES.swapPending, targetName: null },
+      }),
+    ));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
   });
@@ -925,29 +902,24 @@ describe('PlanExecutor restore logging', () => {
   it('does not restore a pending swap target even if it has keep intent', async () => {
     const { executor, deviceManager } = buildExecutor();
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 1,
         softLimitKw: 5,
         headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'dev-1',
-          name: 'Heater',
-          currentState: 'off' as const,
-          plannedState: 'keep',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 21,
-          controllable: true,
-          reason: { code: PLAN_REASON_CODES.swapPending, targetName: null },
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      pd({
+        id: 'dev-1',
+        name: 'Heater',
+        currentState: 'off' as const,
+        plannedState: 'keep',
+        boostActive: false,
+        currentTarget: 21,
+        currentTemperature: 21,
+        plannedTarget: 21,
+        controllable: true,
+        reason: { code: PLAN_REASON_CODES.swapPending, targetName: null },
+      }),
+    ));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
   });
@@ -964,29 +936,24 @@ describe('PlanExecutor restore logging', () => {
       evChargingState: 'plugged_in_charging',
     }]);
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 1,
         softLimitKw: 5,
         headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'dev-1',
-          name: 'EV Charger',
-          currentState: 'off' as const,
-          plannedState: 'keep',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 21,
-          controllable: true,
-          reason: KEEP_REASON,
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      pd({
+        id: 'dev-1',
+        name: 'EV Charger',
+        currentState: 'off' as const,
+        plannedState: 'keep',
+        boostActive: false,
+        currentTarget: 21,
+        currentTemperature: 21,
+        plannedTarget: 21,
+        controllable: true,
+        reason: KEEP_REASON,
+      }),
+    ));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'evcharger_charging', true);
   });
@@ -1005,29 +972,24 @@ describe('PlanExecutor restore logging', () => {
       evChargingState: 'plugged_in_charging',
     }]);
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 1,
         softLimitKw: 5,
         headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'dev-1',
-          name: 'EV Charger',
-          currentState: 'off' as const,
-          plannedState: 'keep',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 21,
-          controllable: false,
-          reason: KEEP_REASON,
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      pd({
+        id: 'dev-1',
+        name: 'EV Charger',
+        currentState: 'off' as const,
+        plannedState: 'keep',
+        boostActive: false,
+        currentTarget: 21,
+        currentTemperature: 21,
+        plannedTarget: 21,
+        controllable: false,
+        reason: KEEP_REASON,
+      }),
+    ));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'evcharger_charging', true);
   });
@@ -1035,29 +997,24 @@ describe('PlanExecutor restore logging', () => {
   it('does not actuate a binary restore while meter settling keeps an off device in keep state', async () => {
     const { executor, deviceManager } = buildExecutor();
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 1,
         softLimitKw: 5,
         headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'dev-1',
-          name: 'Heater',
-          currentState: 'off' as const,
-          plannedState: 'keep',
-          boostActive: false,
-          currentTarget: 21,
-          currentTemperature: 21,
-          plannedTarget: 21,
-          controllable: true,
-          reason: fixtureDeviceReason('meter settling (30s remaining)'),
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      pd({
+        id: 'dev-1',
+        name: 'Heater',
+        currentState: 'off' as const,
+        plannedState: 'keep',
+        boostActive: false,
+        currentTarget: 21,
+        currentTemperature: 21,
+        plannedTarget: 21,
+        controllable: true,
+        reason: fixtureDeviceReason('meter settling (30s remaining)'),
+      }),
+    ));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
   });
@@ -1077,12 +1034,12 @@ describe('PlanExecutor restore logging', () => {
       }],
     );
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 6,
         softLimitKw: 5,
         headroomKw: -1}),
-      devices: [pd({
+      pd({
         currentDrawKw: 1,
         id: 'dev-1',
         name: 'Heater',
@@ -1095,11 +1052,8 @@ describe('PlanExecutor restore logging', () => {
         controllable: true,
         binaryCapabilityId: 'onoff',
         reason: CAPACITY_REASON,
-      })],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      }),
+    ));
 
     expect(flowBackedTurnOffTrigger.trigger).toHaveBeenCalledWith(
       {},
@@ -1162,7 +1116,7 @@ describe('PlanExecutor restore logging', () => {
       );
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(buildPlan()));
+    await applyPlan(executor, buildPlan());
 
     expect(flowBackedTurnOnTrigger.trigger).toHaveBeenCalledWith(
       {},
@@ -1224,12 +1178,12 @@ describe('PlanExecutor restore logging', () => {
       }],
     );
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 6,
         softLimitKw: 5,
         headroomKw: -1}),
-      devices: [pd({
+      pd({
         currentDrawKw: 1,
         id: 'dev-1',
         name: 'Heater',
@@ -1242,11 +1196,8 @@ describe('PlanExecutor restore logging', () => {
         controllable: true,
         binaryCapabilityId: 'onoff',
         reason: CAPACITY_REASON,
-      })],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      }),
+    ));
 
     expect(state.actuation.lastDeviceShedMs['dev-1']).toBeUndefined();
     const pending = state.pendingBinaryCommands['dev-1'];
@@ -1293,7 +1244,7 @@ describe('PlanExecutor restore logging', () => {
     const previousDeviceRestoreMs = state.actuation.lastDeviceRestoreMs['dev-1'];
     const { executor, deviceManager, state: nextState } = buildExecutor(state);
 
-    await executor.applyPlanActions(buildExecutionPlan(buildPlan()));
+    await applyPlan(executor, buildPlan());
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
     const restorePending = nextState.pendingBinaryCommands['dev-1'];
@@ -1339,12 +1290,12 @@ describe('PlanExecutor restore logging', () => {
       deviceDiagnostics: partialDouble<DeviceDiagnosticsRecorder>(deviceDiagnostics),
     });
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 6,
         softLimitKw: 5,
         headroomKw: -1}),
-      devices: [pd({
+      pd({
         currentDrawKw: 1,
         id: 'dev-1',
         name: 'Heater',
@@ -1357,11 +1308,8 @@ describe('PlanExecutor restore logging', () => {
         controllable: true,
         binaryCapabilityId: 'onoff',
         reason: CAPACITY_REASON,
-      })],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      }),
+    ));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', false);
     const shedPending = nextState.pendingBinaryCommands['dev-1'];
@@ -1409,7 +1357,7 @@ describe('PlanExecutor restore logging', () => {
       },
     ]);
 
-    await executor.applyPlanActions(buildExecutionPlan(buildTargetPlan(16, 23)));
+    await applyPlan(executor, buildTargetPlan(16, 23));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'target_temperature', 23);
     expect(logCapture.events).toContainEqual(expect.objectContaining({
@@ -1459,8 +1407,8 @@ describe('executor command decisions reach the plan debug topic', () => {
     ]);
     deviceManager.setCapability.mockRejectedValue(new Error('Device offline'));
     const plan = buildTargetPlan();
-    await executor.applyPlanActions(buildExecutionPlan(plan));
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
+    await applyPlan(executor, plan);
     const event = capture.findEvent('target_command_skipped');
     capture.restore();
     return event;
@@ -1516,7 +1464,7 @@ describe('PlanExecutor pending target commands', () => {
       reason: { code: PLAN_REASON_CODES.dailyBudget },
     })];
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
     expect(deviceManager.setCapability).toHaveBeenCalledExactlyOnceWith('dev-1', 'target_temperature', 15);
     sync();
     expect(emitDeviceLimitEvent).not.toHaveBeenCalled();
@@ -1549,7 +1497,7 @@ describe('PlanExecutor pending target commands', () => {
       plannedState: 'shed', shedAction: 'set_temperature', shedTemperature: 15, reason: CAPACITY_REASON,
     })];
     const confirmLimit = async () => {
-      await executor.applyPlanActions(buildExecutionPlan(shed));
+      await applyPlan(executor, shed);
       target.value = 15;
       syncPendingTargetCommands(
         getTestExecutionState(state), [{ id: 'dev-1', name: 'Heater', targets: [target] }], 'realtime_capability',
@@ -1591,7 +1539,7 @@ describe('PlanExecutor pending target commands', () => {
     const contests = getTestControlContests(state);
     const actuation = getTestExecutionState(state).actuation;
 
-    await executor.applyPlanActions(buildExecutionPlan(shed));
+    await applyPlan(executor, shed);
     const limitedAtMs = actuation.lastDeviceShedMs['dev-1'];
     expect(limitedAtMs).toBe(Date.now());
     expect(state.restoreBackoff.lastInstabilityMs).toBe(limitedAtMs);
@@ -1601,7 +1549,7 @@ describe('PlanExecutor pending target commands', () => {
       target.value = 21;
       contests.controlReported({ deviceId: 'dev-1', setting: 'temperature', value: 21, reportedAtMs: Date.now() });
       vi.advanceTimersByTime(30 * 60_000);
-      await executor.applyPlanActions(buildExecutionPlan(shed));
+      await applyPlan(executor, shed);
     }
 
     expect(deviceManager.setCapability.mock.calls.filter(([, , value]) => value === 15)).toHaveLength(4);
@@ -1662,17 +1610,14 @@ describe('PlanExecutor pending target commands', () => {
     deviceManager.setCapability.mockImplementation(async (_deviceId: string, capabilityId: string, value: unknown) => {
       if (capabilityId === 'onoff') binaryControl.on = value as boolean;
     });
-    const plan = () => buildExecutionPlan({
-      meta: buildPlanMeta({ totalKw: 6, softLimitKw: 5, headroomKw: -1 }),
-      devices: [pd({
+    const plan = () => buildExecutionPlan(planOf(
+      buildPlanMeta({ totalKw: 6, softLimitKw: 5, headroomKw: -1 }),
+      pd({
         currentDrawKw: 1, id: 'dev-1', name: 'Heater', binaryCapabilityId: 'onoff', binaryControl: { on: true },
         currentState: 'on' as const, plannedState: 'shed', controllable: true, shedAction: 'turn_off',
         plannedShedTargetKind: 'binary_off', reason: CAPACITY_REASON,
-      })],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    });
+      }),
+    ));
     const contests = getTestControlContests(state);
     const offWrites = () => deviceManager.setCapability.mock.calls.filter(([, cap, value]) => (
       cap === 'onoff' && value === false
@@ -1707,16 +1652,13 @@ describe('PlanExecutor pending target commands', () => {
     deviceManager.setCapability.mockImplementation(async (_deviceId: string, capabilityId: string, value: unknown) => {
       if (capabilityId === 'onoff') binaryControl.on = value as boolean;
     });
-    const plan = () => buildExecutionPlan({
-      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4 }),
-      devices: [pd({
+    const plan = () => buildExecutionPlan(planOf(
+      buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4 }),
+      pd({
         currentDrawKw: 0, id: 'dev-1', name: 'Heater', binaryCapabilityId: 'onoff', binaryControl: { on: false },
         currentState: 'off' as const, plannedState: 'keep', controllable: true, reason: KEEP_REASON,
-      })],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    });
+      }),
+    ));
     const contests = getTestControlContests(state);
     const onWrites = () => deviceManager.setCapability.mock.calls.filter(([, cap, value]) => (
       cap === 'onoff' && value === true
@@ -1756,8 +1698,8 @@ describe('PlanExecutor pending target commands', () => {
     ]);
     const plan = buildTargetPlan();
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
+    await applyPlan(executor, plan);
 
     expect(deviceManager.setCapability).toHaveBeenCalledTimes(1);
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'target_temperature', 23);
@@ -1766,11 +1708,11 @@ describe('PlanExecutor pending target commands', () => {
       retryCount: 0,
     });
     vi.advanceTimersByTime(90_000 - 1);
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
     expect(deviceManager.setCapability).toHaveBeenCalledTimes(1);
 
     vi.advanceTimersByTime(1);
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(deviceManager.setCapability).toHaveBeenCalledTimes(2);
     expect(nextState.pendingTargetCommands['dev-1']).toMatchObject({
@@ -1862,8 +1804,8 @@ describe('PlanExecutor pending target commands', () => {
     deviceManager.setCapability.mockRejectedValue(failure);
     const plan = buildTargetPlan();
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
+    await applyPlan(executor, plan);
 
     expect(deviceManager.setCapability).toHaveBeenCalledTimes(1);
     expect(nextState.pendingTargetCommands['dev-1']).toMatchObject({
@@ -1947,7 +1889,7 @@ describe('PlanExecutor pending target commands', () => {
     state.actuation.lastDeviceShedMs['dev-1'] = Date.now() - 10_000;
     const { executor, deviceManager } = buildExecutor(state, []);
 
-    await executor.applyPlanActions(buildExecutionPlan(buildPlan()));
+    await applyPlan(executor, buildPlan());
 
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
     expect(logCapture.events).toContainEqual(expect.objectContaining({
@@ -1980,32 +1922,27 @@ describe('PlanExecutor pending target commands', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4 }),
-      devices: [
-        pd({
-          currentDrawKw: 1,
-          id: 'dev-1',
-          name: 'Heater',
-          deviceType: 'temperature',
-          binaryCapabilityId: 'onoff',
-          binaryControl: { on: true },
-          currentState: 'on' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          currentTarget: 22,
-          currentTemperature: 21,
-          plannedTarget: 22,
-          controllable: true,
-          // What the start-policy hold materializes: the binary axis, not the floor.
-          shedAction: 'turn_off',
-          reason: { code: PLAN_REASON_CODES.awaitingPelsStart },
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+    await applyPlan(executor, planOf(
+      buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4 }),
+      pd({
+        currentDrawKw: 1,
+        id: 'dev-1',
+        name: 'Heater',
+        deviceType: 'temperature',
+        binaryCapabilityId: 'onoff',
+        binaryControl: { on: true },
+        currentState: 'on' as const,
+        plannedState: 'shed',
+        boostActive: false,
+        currentTarget: 22,
+        currentTemperature: 21,
+        plannedTarget: 22,
+        controllable: true,
+        // What the start-policy hold materializes: the binary axis, not the floor.
+        shedAction: 'turn_off',
+        reason: { code: PLAN_REASON_CODES.awaitingPelsStart },
+      }),
+    ));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', false);
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'target_temperature', 16);
@@ -2030,9 +1967,9 @@ describe('PlanExecutor pending target commands', () => {
       },
     ]);
 
-    await expect(executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4 }),
-      devices: [pd({
+    await expect(applyPlan(executor, planOf(
+      buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4 }),
+      pd({
         currentDrawKw: 1,
         id: 'dev-1',
         name: 'Heater',
@@ -2043,11 +1980,8 @@ describe('PlanExecutor pending target commands', () => {
         controllable: true,
         shedAction: 'turn_off',
         reason: CAPACITY_REASON,
-      })],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }))).resolves.toEqual(expect.objectContaining({ deviceWriteCount: 1 }));
+      }),
+    ))).resolves.toEqual(expect.objectContaining({ deviceWriteCount: 1 }));
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', false);
   });
 
@@ -2066,7 +2000,7 @@ describe('PlanExecutor pending target commands', () => {
       },
     ]);
 
-    await executor.applyPlanActions(buildExecutionPlan(buildTargetPlan()));
+    await applyPlan(executor, buildTargetPlan());
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'target_temperature', 23);
     expect(logCapture.events).toContainEqual(expect.objectContaining({
@@ -2096,14 +2030,14 @@ describe('PlanExecutor pending target commands', () => {
       },
     ]);
 
-    await executor.applyPlanActions(buildExecutionPlan(buildTargetPlan(40, 46)));
+    await applyPlan(executor, buildTargetPlan(40, 46));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'target_temperature', 45);
     expect(nextState.pendingTargetCommands['dev-1']).toMatchObject({
       desired: 45,
       retryCount: 0,
     });
-    await executor.applyPlanActions(buildExecutionPlan(buildTargetPlan(40, 46)));
+    await applyPlan(executor, buildTargetPlan(40, 46));
     expect(deviceManager.setCapability).toHaveBeenCalledTimes(1);
   });
 
@@ -2123,31 +2057,26 @@ describe('PlanExecutor pending target commands', () => {
       },
     ], { emitDeviceLimitEvent });
 
-    await executor.applyPlanActions(buildExecutionPlan({
-      meta: buildPlanMeta({
+    await applyPlan(executor, planOf(
+      buildPlanMeta({
         totalKw: 1,
         softLimitKw: 5,
         headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'dev-1',
-          name: 'Heater',
-          deviceType: 'temperature',
-          currentState: 'on' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          currentTarget: 22,
-          currentTemperature: 22,
-          plannedTarget: 15,
-          controllable: true,
-          shedAction: 'set_temperature',
-          reason: { code: PLAN_REASON_CODES.dailyBudget },
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    }));
+      pd({
+        id: 'dev-1',
+        name: 'Heater',
+        deviceType: 'temperature',
+        currentState: 'on' as const,
+        plannedState: 'shed',
+        boostActive: false,
+        currentTarget: 22,
+        currentTemperature: 22,
+        plannedTarget: 15,
+        controllable: true,
+        shedAction: 'set_temperature',
+        reason: { code: PLAN_REASON_CODES.dailyBudget },
+      }),
+    ));
 
     expect(emitDeviceLimitEvent).not.toHaveBeenCalled();
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'target_temperature', 15);
@@ -2198,7 +2127,7 @@ describe('PlanExecutor pending target commands', () => {
     );
 
     vi.advanceTimersByTime(TARGET_COMMAND_RETRY_DELAYS_MS[0] + 1);
-    await executor.applyPlanActions(buildExecutionPlan(buildTargetPlan(25, 23)));
+    await applyPlan(executor, buildTargetPlan(25, 23));
 
     expect(deviceManager.setCapability).toHaveBeenCalledTimes(1);
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'target_temperature', 23);
@@ -2244,7 +2173,7 @@ describe('PlanExecutor pending target commands', () => {
     ]);
 
     vi.advanceTimersByTime(TARGET_COMMAND_RETRY_DELAYS_MS[0] + 1);
-    await executor.applyPlanActions(buildExecutionPlan(buildTargetPlan(18, 23)));
+    await applyPlan(executor, buildTargetPlan(18, 23));
 
     expect(nextState.pendingTargetCommands['dev-1']).toMatchObject({
       desired: 23,
@@ -2265,7 +2194,7 @@ describe('PlanExecutor stepped loads', () => {
       available: true, binaryControl: { on: false }, binaryCapabilityId: 'onoff',
       steppedLoadProfile: device.steppedLoadProfile, reportedStepId: 'low', measuredPowerKw: 0 }]);
     const before = JSON.stringify(state);
-    const plan: DevicePlan = { meta: buildPlanMeta({}), devices: [device], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] };
+    const plan: DevicePlan = planOf(buildPlanMeta({}), device);
     expect(executor.getDeviceExecutionStates(buildExecutionPlan(plan)).get(device.id)).toMatchObject({
       physicalState: 'off', observedStepId: 'low', desiredBinary: 'off', desiredStepId: null,
       binaryProgress: 'settled', stepProgress: 'undriven', currentDrawKw: 0 });
@@ -2283,7 +2212,7 @@ describe('PlanExecutor stepped loads', () => {
     if (!isSteppedLoadDeviceFixture(device)) throw new Error('expected stepped fixture');
     // The runtime snapshot drops an unmanaged device, so it is no longer tracked.
     const { executor } = buildExecutor(createPlanEngineState(), []);
-    const plan: DevicePlan = { meta: buildPlanMeta({}), devices: [device], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] };
+    const plan: DevicePlan = planOf(buildPlanMeta({}), device);
     expect(executor.getDeviceExecutionStates(buildExecutionPlan(plan)).has(device.id)).toBe(false);
   });
 
@@ -2301,7 +2230,7 @@ describe('PlanExecutor stepped loads', () => {
     const { executor } = buildExecutor(state, [{ id: device.id, name: device.name,
       available: true, binaryControl: { on: false }, binaryCapabilityId: 'onoff',
       steppedLoadProfile: device.steppedLoadProfile, reportedStepId: 'low', measuredPowerKw: 0 }]);
-    const plan: DevicePlan = { meta: buildPlanMeta({}), devices: [device], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] };
+    const plan: DevicePlan = planOf(buildPlanMeta({}), device);
 
     expect(executor.getDeviceExecutionStates(buildExecutionPlan(plan)).get(device.id)?.binaryProgress).not.toBe('pending');
     expect(state.pendingBinaryCommands[device.id]).toBe(expired);
@@ -2364,39 +2293,34 @@ describe('PlanExecutor stepped loads', () => {
       desiredStepId: 'max',
       ...overrides,
     };
-    return {
-      meta: buildPlanMeta({
+    return planOf(
+      buildPlanMeta({
         totalKw: 1,
         softLimitKw: 5,
         headroomKw: 4}),
-      devices: [
-        withFixtureTargetCommand(withTemperatureDiscriminant(withSteppedDiscriminant(withFixtureResidualKw({ expectedPowerKw: 1, expectedPowerSource: 'default' as const, currentDrawKw: 0,
-          priceTargetShift: { kind: 'none' as const },
-          binaryCommandPending: false,
-          ...merged,
-          control: fixtureControlPosture(merged),
-          currentState: (merged as { currentState?: string }).currentState ?? 'on',
-          currentOn: resolveFixtureCurrentOn(merged),
-          // Mirrors production's ONE stamp site (`finalizePlanDevices`): the
-          // plan's shed END STATE, which the executor projection reads instead
-          // of the shed policy. This builder does not go through `pd()`.
-          // `merged` spreads a `Record<string, unknown>` override bag, so its
-          // declared property types are already widened — the double cast is the
-          // same fixture-boundary move the other builders in this file make.
-          plannedShedTargetKind: resolvePlannedShedTargetKind(
-            merged as unknown as {
-              plannedState: 'shed' | 'keep' | 'inactive';
-              shedAction?: ShedAction;
-              steppedLoadProfile?: SteppedLoadProfile;
-              plannedShedStepId?: string;
-            },
-          ),
-        }))) as DevicePlanDevice),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    };
+      withFixtureTargetCommand(withTemperatureDiscriminant(withSteppedDiscriminant(withFixtureResidualKw({ expectedPowerKw: 1, expectedPowerSource: 'default' as const, currentDrawKw: 0,
+        priceTargetShift: { kind: 'none' as const },
+        binaryCommandPending: false,
+        ...merged,
+        control: fixtureControlPosture(merged),
+        currentState: (merged as { currentState?: string }).currentState ?? 'on',
+        currentOn: resolveFixtureCurrentOn(merged),
+        // Mirrors production's ONE stamp site (`finalizePlanDevices`): the
+        // plan's shed END STATE, which the executor projection reads instead
+        // of the shed policy. This builder does not go through `pd()`.
+        // `merged` spreads a `Record<string, unknown>` override bag, so its
+        // declared property types are already widened — the double cast is the
+        // same fixture-boundary move the other builders in this file make.
+        plannedShedTargetKind: resolvePlannedShedTargetKind(
+          merged as unknown as {
+            plannedState: 'shed' | 'keep' | 'inactive';
+            shedAction?: ShedAction;
+            steppedLoadProfile?: SteppedLoadProfile;
+            plannedShedStepId?: string;
+          },
+        ),
+      }))) as DevicePlanDevice),
+    );
   };
 
   it.each([false, true])('requires a reported step and suppresses Simulation events (%s)', async (simulation) => {
@@ -2414,7 +2338,7 @@ describe('PlanExecutor stepped loads', () => {
       currentState: 'on', plannedState: 'shed', selectedStepId: 'max', reportedStepId: 'max',
       desiredStepId: 'low', plannedShedStepId: 'low', shedAction: 'turn_off', reason: CAPACITY_REASON,
     });
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledTimes(1);
     const issuedAtMs = store.getDesired('dev-1')?.lastIssuedAtMs;
     if (issuedAtMs === undefined) throw new Error('Expected a pending step command');
@@ -2572,9 +2496,9 @@ describe('PlanExecutor stepped loads', () => {
       }),
     );
 
-    await expect(executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await expect(applyPlan(executor, steppedPlan({
       reportedStepId: undefined,
-    })))).resolves.toEqual(expect.objectContaining({
+    }))).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 1,
     }));
@@ -2621,11 +2545,11 @@ describe('PlanExecutor stepped loads', () => {
       },
     );
 
-    await expect(executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await expect(applyPlan(executor, steppedPlan({
       reportedStepId: undefined,
       selectedStepId: 'low',
       desiredStepId: 'max',
-    })))).resolves.toEqual(expect.objectContaining({
+    }))).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 0,
     }));
@@ -2650,11 +2574,11 @@ describe('PlanExecutor stepped loads', () => {
       },
     );
 
-    await expect(executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await expect(applyPlan(executor, steppedPlan({
       reportedStepId: undefined,
       selectedStepId: 'low',
       desiredStepId: 'max',
-    })))).resolves.toEqual(expect.objectContaining({
+    }))).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 0,
     }));
@@ -2674,11 +2598,11 @@ describe('PlanExecutor stepped loads', () => {
     deviceManager.requestSteppedLoadStep.mockResolvedValue({ requested: false, reason: 'command_unavailable' });
 
     const plan = steppedPlan({ reportedStepId: undefined });
-    await expect(executor.applyPlanActions(buildExecutionPlan(plan))).resolves.toEqual(expect.objectContaining({
+    await expect(applyPlan(executor, plan)).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 0,
     }));
-    await expect(executor.applyPlanActions(buildExecutionPlan(plan))).resolves.toEqual(expect.objectContaining({
+    await expect(applyPlan(executor, plan)).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 0,
     }));
@@ -2711,9 +2635,9 @@ describe('PlanExecutor stepped loads', () => {
       },
     );
 
-    await expect(executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await expect(applyPlan(executor, steppedPlan({
       reportedStepId: undefined,
-    })))).resolves.toEqual(expect.objectContaining({
+    }))).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 1,
     }));
@@ -2756,7 +2680,7 @@ describe('PlanExecutor stepped loads', () => {
       desiredStepId: 'low',
     });
     expect(executor.hasStablePlanActuation(buildExecutionPlan(plan))).toBe(false);
-    await expect(executor.applyPlanActions(buildExecutionPlan(plan))).resolves.toEqual(expect.objectContaining({
+    await expect(applyPlan(executor, plan)).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 0,
     }));
@@ -2781,7 +2705,7 @@ describe('PlanExecutor stepped loads', () => {
       }),
     );
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({ selectedStepId: 'max', desiredStepId: 'max' })));
+    await applyPlan(executor, steppedPlan({ selectedStepId: 'max', desiredStepId: 'max' }));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
   });
@@ -2797,7 +2721,7 @@ describe('PlanExecutor stepped loads', () => {
       }),
     );
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({ selectedStepId: 'max', desiredStepId: 'max' })));
+    await applyPlan(executor, steppedPlan({ selectedStepId: 'max', desiredStepId: 'max' }));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
   });
@@ -2808,7 +2732,7 @@ describe('PlanExecutor stepped loads', () => {
     // The producer (EV target-power profile builder) stamps `planningCurrentA`
     // onto each step; the executor reads it off the desired step instead of
     // re-deriving it from the target-power preset config.
-    await expect(executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await expect(applyPlan(executor, steppedPlan({
       steppedLoadProfile: {
         steps: [
           { id: 'off', planningPowerW: 0, planningCurrentA: 0 },
@@ -2816,7 +2740,7 @@ describe('PlanExecutor stepped loads', () => {
           { id: 'max', planningPowerW: 3000, planningCurrentA: 3000 / 230 },
         ],
       },
-    })))).resolves.toEqual(expect.objectContaining({
+    }))).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 1,
       commandRequestCount: 1,
     }));
@@ -2836,7 +2760,7 @@ describe('PlanExecutor stepped loads', () => {
 
     // Capability-built / non-preset profiles carry no per-step current, which is
     // the same zero the old watts-per-amp path produced for a missing preset.
-    await expect(executor.applyPlanActions(buildExecutionPlan(steppedPlan()))).resolves.toEqual(expect.objectContaining({
+    await expect(applyPlan(executor, steppedPlan())).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 1,
       commandRequestCount: 1,
     }));
@@ -2877,11 +2801,11 @@ describe('PlanExecutor stepped loads', () => {
       return true;
     });
 
-    await expect(executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await expect(applyPlan(executor, steppedPlan({
       currentTarget: 18,
       currentTemperature: 18,
       plannedTarget: 23,
-    })))).resolves.toEqual(expect.objectContaining({
+    }))).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 1,
       commandRequestCount: 1,
     }));
@@ -2919,12 +2843,12 @@ describe('PlanExecutor stepped loads', () => {
       },
     } as HomeyDeviceLike);
 
-    await expect(executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await expect(applyPlan(executor, steppedPlan({
       controlAdapter: {
         activationAvailable: true,
         activationEnabled: true,
       },
-    })))).resolves.toEqual(expect.objectContaining({
+    }))).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 1,
     }));
@@ -2968,7 +2892,7 @@ describe('PlanExecutor stepped loads', () => {
     );
 
     expect(executor.hasStablePlanActuation(buildExecutionPlan(plan))).toBe(false);
-    await expect(executor.applyPlanActions(buildExecutionPlan(plan))).resolves.toEqual(expect.objectContaining({
+    await expect(applyPlan(executor, plan)).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 0,
     }));
@@ -2997,7 +2921,7 @@ describe('PlanExecutor stepped loads', () => {
       {},
     );
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'max' }),
@@ -3041,9 +2965,9 @@ describe('PlanExecutor stepped loads', () => {
       },
     );
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
     expect(command).toEqual(expect.objectContaining({ stepId: 'low', status: 'pending' }));
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledTimes(1);
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
@@ -3082,7 +3006,7 @@ describe('PlanExecutor stepped loads', () => {
     );
 
     expect(executor.hasStablePlanActuation(buildExecutionPlan(plan))).toBe(true);
-    await expect(executor.applyPlanActions(buildExecutionPlan(plan))).resolves.toEqual(expect.objectContaining({
+    await expect(applyPlan(executor, plan)).resolves.toEqual(expect.objectContaining({
       commandRequestCount: 1,
     }));
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
@@ -3103,7 +3027,7 @@ describe('PlanExecutor stepped loads', () => {
     const { executor, desiredSteppedTrigger, deviceManager } = buildExecutor(undefined, steppedSnapshot());
 
     expect(executor.hasStablePlanActuation(buildExecutionPlan(plan))).toBe(false);
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
   });
@@ -3122,7 +3046,7 @@ describe('PlanExecutor stepped loads', () => {
     );
 
     expect(executor.hasStablePlanActuation(buildExecutionPlan(plan))).toBe(false);
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
   });
@@ -3153,7 +3077,7 @@ describe('PlanExecutor stepped loads', () => {
     );
 
     expect(executor.hasStablePlanActuation(buildExecutionPlan(plan))).toBe(true);
-    await expect(executor.applyPlanActions(buildExecutionPlan(plan))).resolves.toEqual(expect.objectContaining({
+    await expect(applyPlan(executor, plan)).resolves.toEqual(expect.objectContaining({
       commandRequestCount: 0,
     }));
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
@@ -3187,7 +3111,7 @@ describe('PlanExecutor stepped loads', () => {
     );
 
     expect(executor.hasStablePlanActuation(buildExecutionPlan(stepOnlyPlan))).toBe(true);
-    await expect(executor.applyPlanActions(buildExecutionPlan(stepOnlyPlan))).resolves.toEqual(expect.objectContaining({
+    await expect(applyPlan(executor, stepOnlyPlan)).resolves.toEqual(expect.objectContaining({
       commandRequestCount: 0,
     }));
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
@@ -3235,7 +3159,7 @@ describe('PlanExecutor stepped loads', () => {
       return { requested: true, acknowledged: true as const, transport: 'flow' as const };
     });
 
-    const applying = executor.applyPlanActions(buildExecutionPlan(plan));
+    const applying = applyPlan(executor, plan);
     await firstWriteStarted;
     try {
       await vi.waitFor(() => {
@@ -3432,9 +3356,9 @@ describe('PlanExecutor stepped loads', () => {
         evChargingState?: string;
         binaryCapabilityId?: string;
       } = {},
-  ): DevicePlan => ({
-    meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
-    devices: [pd({
+  ): DevicePlan => planOf(
+    buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
+    pd({
       id: 'ev-1',
       name: 'EV Charger',
       // `currentOn` is derived from `binaryControl` per-case (paused default = off,
@@ -3450,11 +3374,8 @@ describe('PlanExecutor stepped loads', () => {
       binaryControl: { on: false },
       deferredReleaseIntent: { kind: 'binary_restore' },
       ...overrides,
-    })],
-    chargingPhaseDecisions: [],
-    inverterDecisions: [],
-    storageReleases: [],
-  });
+    }),
+  );
 
   it('marks stable EV deadline resume actuatable while the charger remains paused', () => {
     const { executor } = buildExecutor();
@@ -3516,7 +3437,7 @@ describe('PlanExecutor stepped loads', () => {
     desiredSteppedTrigger.trigger.mockImplementation(() => new Promise<void>(() => {}));
 
     const outcome = await Promise.race([
-      executor.applyPlanActions(buildExecutionPlan(steppedPlan())).then(() => 'resolved'),
+      applyPlan(executor, steppedPlan()).then(() => 'resolved'),
       new Promise<'pending'>((resolve) => {
         setTimeout(() => resolve('pending'), 0);
       }),
@@ -3549,10 +3470,10 @@ describe('PlanExecutor stepped loads', () => {
       { getSteppedLoadCommandSession: () => issuedStepSession({ stepId: 'max', status: 'pending', retryCount: 0 }) },
     );
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       lastDesiredStepId: 'max',
       stepCommandStatus: 'pending',
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(deps.markSteppedLoadDesiredStepIssued).not.toHaveBeenCalled();
@@ -3575,12 +3496,12 @@ describe('PlanExecutor stepped loads', () => {
         }) },
       );
 
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+      await applyPlan(executor, steppedPlan({
         lastDesiredStepId: 'max',
         stepCommandStatus: 'stale',
         lastStepCommandIssuedAt: now - 10_000,
         nextStepCommandRetryAtMs: now + 20_000,
-      })));
+      }));
 
       expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
       expect(deps.markSteppedLoadDesiredStepIssued).not.toHaveBeenCalled();
@@ -3597,12 +3518,12 @@ describe('PlanExecutor stepped loads', () => {
       const now = Date.now();
       const { executor, desiredSteppedTrigger, deps } = buildExecutor();
 
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+      await applyPlan(executor, steppedPlan({
         lastDesiredStepId: 'max',
         stepCommandStatus: 'stale',
         lastStepCommandIssuedAt: now - 40_000,
         nextStepCommandRetryAtMs: now - 1,
-      })));
+      }));
 
       expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith({
         step_id: 'max',
@@ -3631,13 +3552,13 @@ describe('PlanExecutor stepped loads', () => {
       const now = Date.now();
       const { executor, desiredSteppedTrigger, deps } = buildExecutor();
 
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+      await applyPlan(executor, steppedPlan({
         selectedStepId: 'low',
         lastDesiredStepId: 'max',
         stepCommandStatus: 'stale',
         lastStepCommandIssuedAt: now - 40_000,
         nextStepCommandRetryAtMs: now - 1,
-      })));
+      }));
 
       expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith({
         step_id: 'max',
@@ -3666,14 +3587,14 @@ describe('PlanExecutor stepped loads', () => {
     });
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'keep',
       boostActive: false,
       selectedStepId: 'low',
       reportedStepId: 'low',
       desiredStepId: 'low', // no step change needed
-    })));
+    }));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
     expect(logCapture.events).toContainEqual(expect.objectContaining({
@@ -3699,13 +3620,13 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, desiredSteppedTrigger, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'shed',
       boostActive: false,
       selectedStepId: 'off',
       desiredStepId: 'low', // intentionally illegal: shed + upward step target
-    })));
+    }));
 
     // Step trigger must not fire — that would be a restore, not a shed
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
@@ -3729,7 +3650,7 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, desiredSteppedTrigger, deviceManager, deps } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'shed',
       boostActive: false,
@@ -3737,7 +3658,7 @@ describe('PlanExecutor stepped loads', () => {
       desiredStepId: 'off',
       shedAction: 'turn_off',
       reason,
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(deps.markSteppedLoadDesiredStepIssued).not.toHaveBeenCalled();
@@ -3760,7 +3681,7 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, desiredSteppedTrigger, deviceManager, deps } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'shed',
       boostActive: false,
@@ -3768,7 +3689,7 @@ describe('PlanExecutor stepped loads', () => {
       desiredStepId: 'off',
       shedAction: 'turn_off',
       reason,
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(deps.markSteppedLoadDesiredStepIssued).not.toHaveBeenCalled();
@@ -3791,7 +3712,7 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, desiredSteppedTrigger, deviceManager, deps } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on' as const,
       plannedState: 'shed',
       boostActive: false,
@@ -3799,7 +3720,7 @@ describe('PlanExecutor stepped loads', () => {
       desiredStepId: 'off',
       shedAction: 'turn_off',
       reason,
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'max' }),
@@ -3829,7 +3750,7 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, desiredSteppedTrigger, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'shed',
       boostActive: false,
@@ -3837,7 +3758,7 @@ describe('PlanExecutor stepped loads', () => {
       desiredStepId: 'off',
       shedAction: 'turn_off',
       reason,
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'max' }),
@@ -3861,13 +3782,13 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'shed',
       boostActive: false,
       selectedStepId: 'off',
       desiredStepId: 'low', // restore-related field; must not trigger invariant restore
-    })));
+    }));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
     // A restore dispatch logs its turn-on; `binary_command_applied` would need a
@@ -3893,13 +3814,13 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on' as const,
       plannedState: 'keep',
       boostActive: false,
       selectedStepId: 'low',
       desiredStepId: 'low',
-    })));
+    }));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
   });
@@ -3917,12 +3838,12 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, desiredSteppedTrigger, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       selectedStepId: 'off',
       desiredStepId: 'low',
       reason: fixtureDeviceReason('meter settling (30s remaining)'),
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
@@ -3939,13 +3860,13 @@ describe('PlanExecutor stepped loads', () => {
       },
     ];
     const noTargets = buildExecutor(undefined, noTargetsSnapshot);
-    await noTargets.executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(noTargets.executor, steppedPlan({
       currentState: 'on' as const,
       plannedState: 'shed',
       boostActive: false,
       selectedStepId: 'off',
       desiredStepId: 'off',
-    })));
+    }));
 
     expect(logCapture.events).toContainEqual(expect.objectContaining({
       event: 'binary_command_failed',
@@ -3969,14 +3890,14 @@ describe('PlanExecutor stepped loads', () => {
     const missingCapability = buildExecutor(undefined, missingCapabilitySnapshot);
     // Named for its own snapshot, so the assertion below cannot be met by the
     // first half's event still in the capture.
-    await missingCapability.executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(missingCapability.executor, steppedPlan({
       name: 'Heater',
       currentState: 'on' as const,
       plannedState: 'shed',
       boostActive: false,
       selectedStepId: 'off',
       desiredStepId: 'off',
-    })));
+    }));
 
     expect(logCapture.events).toContainEqual(expect.objectContaining({
       event: 'binary_command_failed',
@@ -4001,13 +3922,13 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'keep',
       boostActive: false,
       selectedStepId: 'off',
       desiredStepId: 'low', // step change will be issued
-    })));
+    }));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
     // The desired step is reasserted immediately after activation.
@@ -4033,13 +3954,13 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'keep',
       boostActive: false,
       selectedStepId: 'max',
       desiredStepId: 'max',
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'max' }),
@@ -4062,13 +3983,13 @@ describe('PlanExecutor stepped loads', () => {
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
     deviceManager.requestSteppedLoadStep.mockResolvedValueOnce({ requested: false, reason: 'command_unavailable' });
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'keep',
       boostActive: false,
       selectedStepId: 'max',
       desiredStepId: 'max',
-    })));
+    }));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
     expect(logCapture.events).toContainEqual(expect.objectContaining({
@@ -4093,7 +4014,7 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'keep',
       boostActive: false,
@@ -4101,7 +4022,7 @@ describe('PlanExecutor stepped loads', () => {
       desiredStepId: 'max',
       lastDesiredStepId: 'low',
       stepCommandStatus: 'pending',
-    })));
+    }));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
@@ -4124,7 +4045,7 @@ describe('PlanExecutor stepped loads', () => {
     const now = Date.now();
     const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'keep',
       boostActive: false,
@@ -4133,7 +4054,7 @@ describe('PlanExecutor stepped loads', () => {
       lastDesiredStepId: 'low',
       stepCommandStatus: 'stale',
       nextStepCommandRetryAtMs: now + 30_000,
-    })));
+    }));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
@@ -4159,13 +4080,13 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deviceManager, state } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'shed',
       boostActive: false,
       selectedStepId: 'off',
       desiredStepId: 'off',
-    })));
+    }));
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', false);
     expect(state.pendingBinaryCommands['dev-1']).toMatchObject({ desired: false });
@@ -4185,7 +4106,7 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, desiredSteppedTrigger, deviceManager, state, deps } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on' as const,
       plannedState: 'shed',
       boostActive: false,
@@ -4195,7 +4116,7 @@ describe('PlanExecutor stepped loads', () => {
       // The planner took this shed all the way to the floor, so the decided end
       // state IS the binary axis and the two-phase descent is what it asks for.
       plannedShedStepId: 'off',
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'max' }),
@@ -4248,7 +4169,7 @@ describe('PlanExecutor stepped loads', () => {
       binaryControl: { on: true }, currentState: 'on', plannedState: 'shed', shedAction: 'turn_off',
       reason: CAPACITY_REASON,
     }));
-    const applying = executor.applyPlanActions(buildExecutionPlan(plan));
+    const applying = applyPlan(executor, plan);
     try {
       await vi.waitFor(() => {
         expect(deviceManager.requestSteppedLoadStep).toHaveBeenCalledWith(expect.objectContaining({
@@ -4295,7 +4216,7 @@ describe('PlanExecutor stepped loads', () => {
       }),
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on' as const,
       plannedState: 'shed',
       boostActive: false,
@@ -4305,7 +4226,7 @@ describe('PlanExecutor stepped loads', () => {
       desiredStepId: 'low',
       plannedShedStepId: 'low',
       reason: CAPACITY_REASON,
-    })));
+    }));
 
     expect(emitDeviceLimitEvent).not.toHaveBeenCalled();
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
@@ -4338,11 +4259,11 @@ describe('PlanExecutor stepped loads', () => {
       },
     );
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on', plannedState: 'shed', shedAction: 'turn_off',
       steppedLoadProfile: profile, reportedStepId: 'max', selectedStepId: 'max',
       desiredStepId: 'medium', plannedShedStepId: 'medium',
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
   });
@@ -4353,11 +4274,11 @@ describe('PlanExecutor stepped loads', () => {
       undefined, steppedSnapshot({ steppedLoadProfile: profile, reportedStepId }),
     );
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on', plannedState: 'shed', shedAction: 'set_step', waitingForTaskPlan: true,
       steppedLoadProfile: profile, reportedStepId: 'max', selectedStepId: 'max',
       desiredStepId: 'medium', plannedShedStepId: 'medium',
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledTimes(reportedStepId === 'max' ? 1 : 0);
   });
@@ -4376,7 +4297,7 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, desiredSteppedTrigger, deviceManager } = buildExecutor(state, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on' as const,
       plannedState: 'shed',
       boostActive: false,
@@ -4385,7 +4306,7 @@ describe('PlanExecutor stepped loads', () => {
       selectedStepId: 'max',
       desiredStepId: 'low',
       ...(nonCapacityHold ? { nonCapacityHoldShed: true as const } : {}),
-    })));
+    }));
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'max' }),
@@ -4424,13 +4345,13 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deps } = buildExecutor(state, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'keep',
       boostActive: false,
       selectedStepId: 'off',
       desiredStepId: 'max',
-    })));
+    }));
 
     expect(state.actuation.lastDeviceRestoreMs['dev-1']).toEqual(expect.any(Number));
     expect(state.actuation.lastDeviceControlledMs['dev-1']).toEqual(expect.any(Number));
@@ -4490,10 +4411,10 @@ describe('PlanExecutor stepped loads', () => {
       desiredStepId: 'low',
     });
 
-    await executor.applyPlanActions(buildExecutionPlan({
+    await applyPlan(executor, {
       ...restorePlan,
       devices: [...restorePlan.devices, ...shedPlan.devices],
-    }));
+    });
 
     const settingsCalls = (deps.homey.settings.set as ReturnType<typeof vi.fn>).mock.calls
       .filter(([key]) => key === LAST_CONTROLLED_KEY);
@@ -4517,7 +4438,7 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on' as const,
       plannedState: 'shed',
       boostActive: false,
@@ -4527,7 +4448,7 @@ describe('PlanExecutor stepped loads', () => {
       // `turn_off` behaviour is only the floor, so the binary axis is not this
       // device's end state and must stay untouched.
       plannedShedStepId: 'low',
-    })));
+    }));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
   });
@@ -4545,13 +4466,13 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on' as const,
       plannedState: 'keep',
       boostActive: false,
       selectedStepId: 'off',
       desiredStepId: 'low',
-    })));
+    }));
 
     // setCapability should not be called with false — only step trigger fires
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', false);
@@ -4572,13 +4493,13 @@ describe('PlanExecutor stepped loads', () => {
     ];
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'shed',
       boostActive: false,
       selectedStepId: 'off',
       desiredStepId: 'off',
-    })));
+    }));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
   });
@@ -4600,9 +4521,9 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       & {
         binaryCapabilityId?: string;
       } = {},
-  ): DevicePlan => ({
-    meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
-    devices: [pd({
+  ): DevicePlan => planOf(
+    buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
+    pd({
       id: 'dev-1',
       name: 'Tank',
       currentState: 'on' as const,
@@ -4616,11 +4537,8 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       selectedStepId: 'low',
       desiredStepId: 'low',
       ...overrides,
-    })],
-    chargingPhaseDecisions: [],
-    inverterDecisions: [],
-    storageReleases: [],
-  });
+    }),
+  );
 
   const buildSnapshot = (
     // `selectedStepId` is a plan-device field, not an observed-snapshot field
@@ -4656,7 +4574,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       selectedStepId: 'low',
       reportedStepId: 'low',
     }));
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
   });
@@ -4675,7 +4593,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       undefined,
       buildSnapshot({ binaryControl: { on: false } }),
     );
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'low' }),
@@ -4688,7 +4606,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     const plan = steppedPlan({ currentState: 'off' as const, selectedStepId: 'off', reportedStepId: undefined, desiredStepId: 'low' });
 
     const { executor, desiredSteppedTrigger } = buildExecutor(undefined, buildSnapshot({ binaryControl: { on: false } }));
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low' }),
@@ -4721,7 +4639,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       buildSnapshot({ binaryControl: { on: true }, binaryControlObservation: onoffObservation(true) }),
     );
 
-    await expect(executor.applyPlanActions(buildExecutionPlan(plan))).resolves.toEqual(expect.objectContaining({
+    await expect(applyPlan(executor, plan)).resolves.toEqual(expect.objectContaining({
       deviceWriteCount: 0,
       commandRequestCount: 1,
     }));
@@ -4757,7 +4675,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       },
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
@@ -4783,7 +4701,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       desiredStepId: 'low',
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     // Step command should be issued to move from off -> low
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
@@ -4812,7 +4730,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       desiredStepId: 'max',
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'max', previous_step_id: 'low' }),
@@ -4840,7 +4758,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       stepCommandStatus: 'pending',
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(logCapture.events).toContainEqual(expect.objectContaining({
@@ -4886,7 +4804,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       nextStepCommandRetryAtMs: now + 30_000,
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(logCapture.events).toContainEqual(expect.objectContaining({
@@ -4918,7 +4836,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       desiredStepId: 'low',
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).not.toHaveBeenCalled();
     expect(deviceManager.setCapability).not.toHaveBeenCalled();
@@ -4946,7 +4864,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       desiredStepId: 'low',
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
     // Step command follows binary activation in the same cycle.
@@ -4974,7 +4892,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       desiredStepId: 'low',
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'low' }),
@@ -4998,7 +4916,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       desiredStepId: 'low',
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'low' }),
@@ -5024,7 +4942,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       desiredStepId: 'low',
     });
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'low' }),
@@ -5037,14 +4955,14 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     const snapshot = buildSnapshot({ binaryControl: { on: true } });
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'on' as const,
       plannedState: 'keep',
       boostActive: false,
       selectedStepId: 'low',
       desiredStepId: 'max',
       reason: { code: PLAN_REASON_CODES.meterSettling, remainingSec: 30 },
-    })));
+    }));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
     expect(logCapture.events).not.toContainEqual(expect.objectContaining({
@@ -5064,7 +4982,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     });
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+    await applyPlan(executor, steppedPlan({
       currentState: 'off' as const,
       plannedState: 'keep',
       boostActive: false,
@@ -5074,7 +4992,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       currentTemperature: 18,
       plannedTarget: 23,
       reason: { code: PLAN_REASON_CODES.meterSettling, remainingSec: 30 },
-    })));
+    }));
 
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'target_temperature', 23);
@@ -5093,7 +5011,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     });
 
     const { executor, desiredSteppedTrigger } = buildExecutor(undefined, buildSnapshot({ binaryControl: { on: true } }));
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low' }),
@@ -5126,7 +5044,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     });
 
     const { executor, desiredSteppedTrigger } = buildExecutor(undefined, buildSnapshot({ binaryControl: { on: true } }));
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'max' }),
@@ -5138,39 +5056,34 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     const snapshot = buildSnapshot({ binaryControl: { on: false } });
     const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
 
-    const plan: DevicePlan = {
-      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'shed-1',
-          name: 'Heater',
-          currentState: 'off' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          controllable: true,
-          binaryCapabilityId: 'onoff',
-          reason: CAPACITY_REASON,
-        }),
-        pd({
-          id: 'dev-1',
-          name: 'Tank',
-          currentState: 'off' as const,
-          plannedState: 'keep',
-          boostActive: false,
-          controllable: true,
-          binaryCapabilityId: 'onoff',
-          reason: KEEP_REASON,
-          steppedLoadProfile: steppedProfile,
-          selectedStepId: 'max',
-          desiredStepId: 'max',
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    };
+    const plan: DevicePlan = planOf(
+      buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
+      pd({
+        id: 'shed-1',
+        name: 'Heater',
+        currentState: 'off' as const,
+        plannedState: 'shed',
+        boostActive: false,
+        controllable: true,
+        binaryCapabilityId: 'onoff',
+        reason: CAPACITY_REASON,
+      }),
+      pd({
+        id: 'dev-1',
+        name: 'Tank',
+        currentState: 'off' as const,
+        plannedState: 'keep',
+        boostActive: false,
+        controllable: true,
+        binaryCapabilityId: 'onoff',
+        reason: KEEP_REASON,
+        steppedLoadProfile: steppedProfile,
+        selectedStepId: 'max',
+        desiredStepId: 'max',
+      }),
+    );
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low', previous_step_id: 'max' }),
@@ -5186,37 +5099,32 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     const snapshot = buildSnapshot({ binaryControl: { on: false } });
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-    const plan: DevicePlan = {
-      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'shed-1',
-          name: 'Heater',
-          currentState: 'off' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          controllable: true,
-          reason: CAPACITY_REASON,
-        }),
-        pd({
-          id: 'dev-1',
-          name: 'Tank',
-          currentState: 'off' as const,
-          plannedState: 'keep',
-          boostActive: false,
-          controllable: true,
-          reason: KEEP_REASON,
-          steppedLoadProfile: steppedProfile,
-          selectedStepId: 'off',
-          desiredStepId: 'low', // at lowestNonZeroStep — allowed
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    };
+    const plan: DevicePlan = planOf(
+      buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
+      pd({
+        id: 'shed-1',
+        name: 'Heater',
+        currentState: 'off' as const,
+        plannedState: 'shed',
+        boostActive: false,
+        controllable: true,
+        reason: CAPACITY_REASON,
+      }),
+      pd({
+        id: 'dev-1',
+        name: 'Tank',
+        currentState: 'off' as const,
+        plannedState: 'keep',
+        boostActive: false,
+        controllable: true,
+        reason: KEEP_REASON,
+        steppedLoadProfile: steppedProfile,
+        selectedStepId: 'off',
+        desiredStepId: 'low', // at lowestNonZeroStep — allowed
+      }),
+    );
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
   });
@@ -5226,7 +5134,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
     const plan = steppedPlan({ currentState: 'off' as const, selectedStepId: 'off', desiredStepId: 'max' });
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
   });
@@ -5236,27 +5144,22 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     const state = createPlanEngineState();
     const { executor } = buildExecutor(state, snapshot);
 
-    const plan: DevicePlan = {
-      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'shed-1', name: 'Heater', currentState: 'off' as const, plannedState: 'shed',
-          controllable: true, reason: CAPACITY_REASON,
-        }),
-        pd({
-          id: 'dev-1', name: 'Tank', currentState: 'off' as const, plannedState: 'keep',
-          controllable: true, reason: KEEP_REASON,
-          steppedLoadProfile: steppedProfile,
-          selectedStepId: 'off',
-          desiredStepId: 'max',
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    };
+    const plan: DevicePlan = planOf(
+      buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
+      pd({
+        id: 'shed-1', name: 'Heater', currentState: 'off' as const, plannedState: 'shed',
+        controllable: true, reason: CAPACITY_REASON,
+      }),
+      pd({
+        id: 'dev-1', name: 'Tank', currentState: 'off' as const, plannedState: 'keep',
+        controllable: true, reason: KEEP_REASON,
+        steppedLoadProfile: steppedProfile,
+        selectedStepId: 'off',
+        desiredStepId: 'max',
+      }),
+    );
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
     expect(logCapture.events).not.toContainEqual(expect.objectContaining({
       event: 'restore_keep_invariant_shed_blocked',
     }));
@@ -5308,8 +5211,8 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       desiredStepId,
     }));
 
-    await executor.applyPlanActions(
-      buildExecutionPlan({ meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}), devices: [shedDevice, steppedDevice('medium')], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] }),
+    await applyPlan(
+      executor, planOf(buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}), shedDevice, steppedDevice('medium')),
     );
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low' }),
@@ -5322,8 +5225,8 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
 
     desiredSteppedTrigger.trigger.mockClear();
     deviceManager.setCapability.mockClear();
-    await executor.applyPlanActions(
-      buildExecutionPlan({ meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}), devices: [shedDevice, steppedDevice('max')], chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [] }),
+    await applyPlan(
+      executor, planOf(buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}), shedDevice, steppedDevice('max')),
     );
     expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
       expect.objectContaining({ step_id: 'low' }),
@@ -5337,51 +5240,41 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     const state = createPlanEngineState();
     const { executor, deviceManager } = buildExecutor(state, snapshot);
 
-    const blockedPlan: DevicePlan = {
-      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'shed-1', name: 'Heater', currentState: 'off' as const, plannedState: 'shed',
-          controllable: true, reason: CAPACITY_REASON,
-        }),
-        pd({
-          id: 'dev-1', name: 'Tank', currentState: 'off' as const, plannedState: 'keep',
-          controllable: true, reason: KEEP_REASON,
-          steppedLoadProfile: steppedProfile,
-          selectedStepId: 'max',
-          desiredStepId: 'max',
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    };
-    const admittedPlan: DevicePlan = {
-      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
-      devices: [
-        pd({
-          id: 'dev-1', name: 'Tank', currentState: 'off' as const, plannedState: 'keep',
-          controllable: true, reason: KEEP_REASON,
-          steppedLoadProfile: steppedProfile,
-          selectedStepId: 'off',
-          desiredStepId: 'max',
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    };
+    const blockedPlan: DevicePlan = planOf(
+      buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
+      pd({
+        id: 'shed-1', name: 'Heater', currentState: 'off' as const, plannedState: 'shed',
+        controllable: true, reason: CAPACITY_REASON,
+      }),
+      pd({
+        id: 'dev-1', name: 'Tank', currentState: 'off' as const, plannedState: 'keep',
+        controllable: true, reason: KEEP_REASON,
+        steppedLoadProfile: steppedProfile,
+        selectedStepId: 'max',
+        desiredStepId: 'max',
+      }),
+    );
+    const admittedPlan: DevicePlan = planOf(
+      buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
+      pd({
+        id: 'dev-1', name: 'Tank', currentState: 'off' as const, plannedState: 'keep',
+        controllable: true, reason: KEEP_REASON,
+        steppedLoadProfile: steppedProfile,
+        selectedStepId: 'off',
+        desiredStepId: 'max',
+      }),
+    );
 
-    await executor.applyPlanActions(buildExecutionPlan(blockedPlan));
+    await applyPlan(executor, blockedPlan);
     expect(logCapture.events).not.toContainEqual(expect.objectContaining({
       event: 'restore_keep_invariant_shed_blocked',
     }));
 
     deviceManager.setCapability.mockClear();
-    await executor.applyPlanActions(buildExecutionPlan(admittedPlan));
+    await applyPlan(executor, admittedPlan);
     expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', false);
 
-    await executor.applyPlanActions(buildExecutionPlan(blockedPlan));
+    await applyPlan(executor, blockedPlan);
     expect(logCapture.events).not.toContainEqual(expect.objectContaining({
       event: 'restore_keep_invariant_shed_blocked',
     }));
@@ -5400,48 +5293,43 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
     const state = createPlanEngineState();
     const { executor, deviceManager } = buildExecutor(state, snapshot);
 
-    const plan: DevicePlan = {
-      meta: buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
-      devices: [
-        pd({
-          // Underspecified stepped shed: set_step but no resolvable step.
-          // buildExecutableSteppedLoadIntent returns null for this device.
-          id: 'shed-1',
-          name: 'Heater',
-          currentState: 'off' as const,
-          plannedState: 'shed',
-          boostActive: false,
-          controllable: true,
-          reason: CAPACITY_REASON,
-          steppedLoadProfile: steppedProfile,
-          shedAction: 'set_step',
-          selectedStepId: undefined,
-          desiredStepId: undefined,
-        }),
-        pd({
-          // Keep device that drifted off: planner thought it was on at max, snapshot says off.
-          // Step is materialized at 'max' in the snapshot, so the binary restore can proceed.
-          // Projection produces desired.on=true, desired.stepId='max', so the keep-invariant
-          // gate would fire if it consulted the planner shed set rather than the executable
-          // shed set.
-          id: 'dev-1',
-          name: 'Tank',
-          currentState: 'on' as const,
-          plannedState: 'keep',
-          boostActive: false,
-          controllable: true,
-          reason: KEEP_REASON,
-          steppedLoadProfile: steppedProfile,
-          selectedStepId: 'max',
-          desiredStepId: 'max',
-        }),
-      ],
-      chargingPhaseDecisions: [],
-      inverterDecisions: [],
-      storageReleases: [],
-    };
+    const plan: DevicePlan = planOf(
+      buildPlanMeta({ totalKw: 1, softLimitKw: 5, headroomKw: 4}),
+      pd({
+        // Underspecified stepped shed: set_step but no resolvable step.
+        // buildExecutableSteppedLoadIntent returns null for this device.
+        id: 'shed-1',
+        name: 'Heater',
+        currentState: 'off' as const,
+        plannedState: 'shed',
+        boostActive: false,
+        controllable: true,
+        reason: CAPACITY_REASON,
+        steppedLoadProfile: steppedProfile,
+        shedAction: 'set_step',
+        selectedStepId: undefined,
+        desiredStepId: undefined,
+      }),
+      pd({
+        // Keep device that drifted off: planner thought it was on at max, snapshot says off.
+        // Step is materialized at 'max' in the snapshot, so the binary restore can proceed.
+        // Projection produces desired.on=true, desired.stepId='max', so the keep-invariant
+        // gate would fire if it consulted the planner shed set rather than the executable
+        // shed set.
+        id: 'dev-1',
+        name: 'Tank',
+        currentState: 'on' as const,
+        plannedState: 'keep',
+        boostActive: false,
+        controllable: true,
+        reason: KEEP_REASON,
+        steppedLoadProfile: steppedProfile,
+        selectedStepId: 'max',
+        desiredStepId: 'max',
+      }),
+    );
 
-    await executor.applyPlanActions(buildExecutionPlan(plan));
+    await applyPlan(executor, plan);
 
     // Restore must NOT be gated by the phantom shed-1.
     expect(logCapture.events).not.toContainEqual(expect.objectContaining({
@@ -5479,13 +5367,13 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       });
       const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
 
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+      await applyPlan(executor, steppedPlan({
         currentState: 'off' as const,
         plannedState: 'keep',
         boostActive: false,
         selectedStepId: 'off',
         desiredStepId: 'low', // pre-normalized to lowest non-zero
-      })));
+      }));
 
       expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
       // Step command from off → low
@@ -5502,13 +5390,13 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       const snapshot = buildSnapshot({ binaryControl: { on: false } });
       const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
 
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+      await applyPlan(executor, steppedPlan({
         currentState: 'off' as const,
         plannedState: 'keep',
         boostActive: false,
         selectedStepId: undefined as unknown as string, // unknown
         desiredStepId: 'max', // non-zero intended step
-      })));
+      }));
 
       // Step command must normalize to the lowest non-zero step.
       expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
@@ -5531,13 +5419,13 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       ];
       const { executor, deviceManager, desiredSteppedTrigger } = buildExecutor(undefined, snapshot);
 
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+      await applyPlan(executor, steppedPlan({
         currentState: 'off' as const,
         plannedState: 'keep',
         boostActive: false,
         selectedStepId: undefined as unknown as string,
         desiredStepId: 'max',
-      })));
+      }));
 
       expect(desiredSteppedTrigger.trigger).toHaveBeenCalledWith(
         expect.objectContaining({ step_id: 'low' }),
@@ -5564,13 +5452,13 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
 
       // Both desiredStepId and selectedStepId are off-step — un-normalized state
       // that planDevices currently produces for a restored device shed to off-step.
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+      await applyPlan(executor, steppedPlan({
         currentState: 'off' as const,
         plannedState: 'keep',
         boostActive: false,
         selectedStepId: 'off',
         desiredStepId: 'off', // un-normalized: should still trigger step command to 'low'
-      })));
+      }));
 
       expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', true);
       // A step command to the lowest non-zero step must also be issued
@@ -5599,31 +5487,26 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       ];
       const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
-      await executor.applyPlanActions(buildExecutionPlan({
-        meta: buildPlanMeta({
+      await applyPlan(executor, planOf(
+        buildPlanMeta({
           totalKw: 1,
           softLimitKw: 5,
           headroomKw: 4}),
-        devices: [
-          pd({
-            currentDrawKw: 1,
-            id: 'dev-1',
-            name: 'Tank',
-            currentState: 'off' as const,
-            plannedState: 'shed',
-            boostActive: false,
-            currentTarget: 21,
-            currentTemperature: 21,
-            plannedTarget: 21,
-            controllable: true,
-            binaryCapabilityId: 'onoff',
-            reason: CAPACITY_REASON,
-          }),
-        ],
-        chargingPhaseDecisions: [],
-        inverterDecisions: [],
-        storageReleases: [],
-      }));
+        pd({
+          currentDrawKw: 1,
+          id: 'dev-1',
+          name: 'Tank',
+          currentState: 'off' as const,
+          plannedState: 'shed',
+          boostActive: false,
+          currentTarget: 21,
+          currentTemperature: 21,
+          plannedTarget: 21,
+          controllable: true,
+          binaryCapabilityId: 'onoff',
+          reason: CAPACITY_REASON,
+        }),
+      ));
 
       expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', false);
     });
@@ -5643,14 +5526,14 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       const { executor, deviceManager } = buildExecutor(undefined, snapshot);
 
       // Device is shed with turn_off at a non-off step; binary is already off.
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+      await applyPlan(executor, steppedPlan({
         currentState: 'off' as const,  // off because binary is false
         plannedState: 'shed',
         boostActive: false,
         shedAction: 'turn_off',
         selectedStepId: 'low', // not at off-step yet
         desiredStepId: 'off',  // intended lowest
-      })));
+      }));
 
       // Binary must NOT be re-enabled (no onoff=true)
       expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'onoff', true);
@@ -5674,14 +5557,14 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       // Device is planned to shed with turn_off. It is currently at a non-off step.
       // The contract says onoff=false must be sent as part of the turn_off action,
       // not only after the step has already stepped down to the off-step.
-      await executor.applyPlanActions(buildExecutionPlan(steppedPlan({
+      await applyPlan(executor, steppedPlan({
         currentState: 'on' as const,
         plannedState: 'shed',
         boostActive: false,
         shedAction: 'turn_off',
         selectedStepId: 'low', // NOT at off-step
         desiredStepId: 'off',  // intended lowest step (per contract)
-      })));
+      }));
 
       expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'onoff', false);
     });
@@ -5733,7 +5616,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
         binaryControlObservation: { ...trustedOffObservation, observedValue: true },
       }));
 
-      await executor.applyPlanActions(buildExecutionPlan(chargerShedPlan()));
+      await applyPlan(executor, chargerShedPlan());
 
       expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'evcharger_charging', false);
       const pending = state.pendingBinaryCommands['dev-1'];
@@ -5765,7 +5648,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
       const plan = chargerShedPlan();
       plan.devices[0] = { ...plan.devices[0], nonCapacityHoldShed: true };
 
-      await executor.applyPlanActions(buildExecutionPlan(plan));
+      await applyPlan(executor, plan);
 
       expect(deviceManager.setCapability).toHaveBeenCalledWith('dev-1', 'evcharger_charging', false);
       const pending = state.pendingBinaryCommands['dev-1'];
@@ -5793,7 +5676,7 @@ describe('PlanExecutor stepped load reconciliation loop', () => {
         binaryControl: { on: false },
       }));
 
-      await executor.applyPlanActions(buildExecutionPlan(chargerShedPlan()));
+      await applyPlan(executor, chargerShedPlan());
 
       expect(deviceManager.setCapability).not.toHaveBeenCalledWith('dev-1', 'evcharger_charging', false);
       expect(state.restoreBackoff.lastInstabilityMs).toBeNull();
@@ -5822,11 +5705,10 @@ test('applies an admitted vehicle handoff on a stable charger step', async () =>
     controllable: true, binaryControl: { on: true }, binaryCapabilityId: 'evcharger_charging',
     steppedLoadProfile: profile, selectedStepId: step.id, desiredStepId: step.id, reportedStepId: step.id,
   });
-  const plan = buildExecutionPlan({
-    meta: buildPlanMeta({ totalKw: 3, softLimitKw: 5, headroomKw: 2 }),
-    devices: [{ ...device, admittedChargerCurrentHandoff: handoff }],
-    chargingPhaseDecisions: [], inverterDecisions: [], storageReleases: [],
-  });
+  const plan = buildExecutionPlan(planOf(
+    buildPlanMeta({ totalKw: 3, softLimitKw: 5, headroomKw: 2 }),
+    { ...device, admittedChargerCurrentHandoff: handoff },
+  ));
   expect(executor.hasStablePlanActuation(plan)).toBe(true);
   await expect(executor.applyPlanActions(plan)).resolves.toMatchObject({ commandRequestCount: 1 });
   expect(apply).toHaveBeenCalledExactlyOnceWith(handoff);
