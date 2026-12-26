@@ -4,6 +4,7 @@ import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
 import type { GroupedDevicePlan } from './groupedDevicePlanning';
 import type { JointGoalResult } from './jointDeviceAllocation';
 import type { TaskEvaluation } from './taskEvaluation';
+import type { DeferredObjectivePriorityReservation } from './types';
 
 // What a task evaluation reports. The coordinator, the grouped evaluation and
 // its projection share these shapes, so they live apart from all three.
@@ -39,6 +40,11 @@ export type TaskEvaluationReport = {
   goals: readonly GoalReport[];
   /** The actions a jointly planned device holds this cycle: a fresh allocation, or the accepted one it serves. */
   allocation?: DeviceAllocation;
+  /**
+   * The device's bookings at their booked coverage, before narrowing, each
+   * exempt from the budget as its evaluation resolves it. Absent while it holds none.
+   */
+  bookings?: readonly DeferredObjectivePriorityReservation[];
   /** The action serving now, where the evaluation resolved one. */
   currentAction?: CurrentDeviceAction;
   joint?: JointPlanReport;

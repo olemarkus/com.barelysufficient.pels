@@ -1,6 +1,6 @@
 import { reservationTask } from '../helpers/reservationTask';
 import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
-import { buildPriorityReservations } from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import { narrowedTaskBookings } from '../helpers/reservationTask';
 import { resolveTaskCompletion } from '../../lib/objectives/deferredObjectives/taskCompletion';
 import { remainingToTarget } from '../helpers/taskDiagnosticFixture';
 import type { TaskEvaluation } from '../../lib/objectives/deferredObjectives/taskEvaluation';
@@ -39,7 +39,7 @@ it('keeps admission, reservations and requested completion independent of report
     if (operational.progress.kind !== 'known') throw new Error('Fixture requires known task progress');
     return {
       admission: [...applyDeferredObjectiveAdmission([operational], [])],
-      reservations: buildPriorityReservations(
+      reservations: narrowedTaskBookings(
         operational,
         reservationTask(operational.deviceId, objective, undefined),
         0, null,
@@ -84,7 +84,7 @@ it('caps a higher task booking at the current device maximum step', () => {
       { id: 'max', planningPowerW: 3000 },
     ] },
   });
-  const reservations = buildPriorityReservations(
+  const reservations = narrowedTaskBookings(
     evaluation,
     reservationTask(evaluation.deviceId, {
       enabled: true, kind: 'temperature', enforcement: 'soft',

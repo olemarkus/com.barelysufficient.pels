@@ -7,13 +7,13 @@ import type { TaskReservationSource, TaskReservationsRead } from '../../ports/ta
 import type { ObjectiveDeviceSource } from '../types';
 import type { DeferredObjectivePriorityReservation } from './types';
 import {
-  plansJointly, readCommittedTaskReservations, reservationsFromSegments, type ContextualDeferredObjective,
+  plansJointly, readCommittedTaskReservations, type ContextualDeferredObjective,
 } from './priorityAllocation';
 import { orderTasksForEvaluation, type TaskEvaluationSource } from './taskEvaluationCoordinator';
 import type { TaskAllocationSnapshot } from './taskEvaluationInputs';
 import { captureTaskAllocationInputs, type TaskAllocationSource } from './taskEvaluationSnapshot';
-import { actionSegments } from './deviceCommitment';
 import type { StoredObjectiveEntry } from './goalIdentity';
+import type { DeviceAction, DeviceAllocation } from './deviceCommitment';
 import { readServedGroupAllocation } from './groupedTaskEvaluation';
 import { captureTaskProgress, type TaskProgressReaders } from './taskEvaluationProducer';
 import { resolveTaskRemainingWork } from './taskCompletion';
@@ -51,8 +51,7 @@ function readTaskReservations(
   readers: ReservationReaders,
   userGoal: StoredObjectiveEntry,
 ): TaskReservationsRead {
-  const { deviceId, commitment, objective } = task;
-  const joint = plansJointly(task);
+  const { deviceId, commitment } = task;
   const { activePlans, nowMs } = snapshot;
   const plan = activePlans.plansByDeviceId[deviceId];
   if (plan === undefined) return { kind: 'waiting' };
@@ -63,20 +62,16 @@ function readTaskReservations(
   if (plan.diagnosticReasonCode === 'objective_invalid_session') {
     return { kind: 'ready', taskDeadlineMsByDeviceId: new Map(), energy: [], admission: [] };
   }
-  if ((!joint && objective.preparation !== undefined) || commitment.kind !== 'accepted'
+  // A device whose goals hold no user goal, such as a preparation standing in for one, waits for it.
+  if (!task.goals.some((goal) => goal.preparation === undefined) || commitment.kind !== 'accepted'
     || plan.diagnosticReasonCode === 'objective_waiting_for_plan') return { kind: 'waiting' };
   const { deadlineAtMs } = userGoal;
   const taskDeadlineMsByDeviceId = new Map([[deviceId, deadlineAtMs]]);
-  // A task with no work left books nothing more but still governs its device
-  // until the deadline: every hour it did not book holds the device off.
-  if (!joint && !hasWorkLeft(task, plan, readers)) {
-    return { kind: 'ready', taskDeadlineMsByDeviceId, energy: [], admission: [] };
-  }
-  const reservations = joint
-    ? exactActionReservations(task, snapshot, readers)
-    : readCommittedTaskReservations(task, commitment, nowMs, false);
-  if (!reservations) return { kind: 'waiting' };
-  const { bookings, admission } = reservations;
+  const actions = readServedActions(task, commitment.authority, plan, snapshot, readers);
+  if (!actions) return { kind: 'waiting' };
+  const { bookings, admission } = readCommittedTaskReservations(task, {
+    ...commitment, authority: { ...commitment.authority, actions },
+  }, nowMs, false);
   return {
     kind: 'ready', taskDeadlineMsByDeviceId,
     // Economic energy uses the original coverage. Admission uses the projected draw windows.
@@ -87,18 +82,27 @@ function readTaskReservations(
   };
 }
 
-function exactActionReservations(
+/**
+ * The actions the device still serves. A task with no work left books nothing more but still
+ * governs its device until the deadline: every hour it did not book holds the device off.
+ * Shared-device actions are served by their goals' levels; a single goal's actions carry no level yet.
+ */
+function readServedActions(
+  task: ContextualDeferredObjective, authority: DeviceAllocation, plan: DeferredObjectiveActivePlanV1,
+  snapshot: Pick<TaskAllocationSnapshot, 'profiles' | 'nowMs'>, readers: ReservationReaders,
+): readonly DeviceAction[] | undefined {
+  if (plansJointly(task)) return servedJointActions(task, snapshot, readers);
+  return hasWorkLeft(task, plan, readers) ? authority.actions : [];
+}
+
+function servedJointActions(
   task: ContextualDeferredObjective,
   snapshot: Pick<TaskAllocationSnapshot, 'profiles' | 'nowMs'>,
   readers: ReservationReaders,
 ) {
   if (!readers.getPriceOptimizationEnabled()) return undefined;
-  const allocation = readServedGroupAllocation(task, snapshot, readers);
-  if (!allocation) return undefined;
-  // Joint actions already carry physical draw windows. Each action spends
-  // household room once even when several goals credit its energy.
-  const reservations = reservationsFromSegments(task.deviceId, actionSegments(allocation), false);
-  return { bookings: reservations, admission: reservations };
+  // Each action spends household room once even when several goals credit its energy.
+  return readServedGroupAllocation(task, snapshot, readers)?.actions;
 }
 
 /**

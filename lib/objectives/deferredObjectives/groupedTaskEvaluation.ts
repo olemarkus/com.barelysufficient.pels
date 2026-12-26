@@ -4,11 +4,10 @@ import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
 import { goalRunFor } from './goalRun';
 import { actionSegments, type DeviceAction, type DeviceAllocation } from './deviceCommitment';
 import {
-  buildPreparationOrdinaryLoad, reservationsFromSegments, resolveTaskPriorityHold, type ContextualDeferredObjective,
-  type CoordinatedDeferredObjective,
+  reservationsFromSegments, type ContextualDeferredObjective, type CoordinatedDeferredObjective,
 } from './priorityAllocation';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
-import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
+import { onBookingLadder, resolveObjectiveSteps } from './objectiveSteps';
 import type { TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import type {
   CurrentDeviceAction, GoalReport, JointPlanReport, TaskEvaluationReport,
@@ -176,45 +175,13 @@ function readCurrentAction(
   return { ...action, target: action.target, permissions, ...(witness ? { witness } : {}) };
 }
 
-// The ordinary preparation load keeps its own condition, the user goal's
-// window, apart from whether the user goal governs the device.
-function groupedOrdinaryPowerKw(
-  user: StoredObjectiveEntry | undefined, device: ObjectiveDeviceInput | undefined, nowMs: number,
-): number | null {
-  const userWindowOpen = user?.goalIdentity && user.goalIdentity.startsAtMs <= nowMs && user.deadlineAtMs > nowMs;
-  return !userWindowOpen && device?.control.commandAuthority ? resolveHighestObjectiveAdmissionPowerKw(device) : null;
-}
-
-export function groupedDeviceClaims(
-  report: TaskEvaluationReport, task: Pick<CoordinatedDeferredObjective, 'deviceId' | 'device' | 'reservationEligible'>,
-  readers: TaskEvaluationReaders,
-  nowMs: number, reservationEndMs: number,
-) {
-  const { allocation, goals, diagnostic: { evaluation } } = report;
-  if (!allocation || !task.reservationEligible) return { reservations: [], loadAccountedFor: false };
-  const { deviceId, device } = task;
-  // Each goal answers for itself. Its served actions already carry only the
-  // energy some goal with work backs, so the device holds them while one goal does.
-  const holds = goals.map(({ objective, diagnostic: { evaluation: goal } }) => (
-    resolveTaskPriorityHold({ ...task, objective }, goal, readers, nowMs)
+/** Each action at its own coverage, its energy exempt as its sponsor's standing grant allows. */
+function actionBookings(
+  deviceId: string, allocation: DeviceAllocation, goals: readonly StoredObjectiveEntry[],
+): DeferredObjectivePriorityReservation[] {
+  return allocation.actions.flatMap((action) => reservationsFromSegments(
+    deviceId, actionSegments({ ...allocation, actions: [action] }), actionPermissions(action, goals).budgetExempt,
   ));
-  const objectives = goals.map(({ objective }) => objective);
-  const bookings = holds.some(({ holdsBookings }) => holdsBookings) ? allocation.actions.flatMap((action) => (
-    reservationsFromSegments(
-      deviceId, actionSegments({ ...allocation, actions: [action] }),
-      actionPermissions(action, objectives).budgetExempt,
-    )
-  )) : [];
-  const userIndex = goals.findIndex(({ objective }) => !objective.preparation);
-  const userHold = holds[userIndex];
-  const ordinaryPower = groupedOrdinaryPowerKw(goals[userIndex]?.objective, device, nowMs);
-  const ordinary = ordinaryPower === null ? [] : buildPreparationOrdinaryLoad(
-    evaluation, bookings, ordinaryPower, nowMs, reservationEndMs, false,
-  );
-  return {
-    reservations: [...bookings, ...ordinary],
-    loadAccountedFor: userHold?.governs === true || userHold?.suppressed === true || ordinaryPower !== null,
-  };
 }
 
 function waitingForPlan(
@@ -276,8 +243,9 @@ export function evaluateGroupedTask(
   const allocation = { context, goals: plan.goals, actions, optimality: plan.optimality };
   const currentAction = lane === 'fresh' || lane === 'serve'
     ? readCurrentAction(actions, goals, nowMs) : undefined;
-  return projectDeviceGoals({
+  const report = projectDeviceGoals({
     goals, task, nowMs, allocation, currentAction, fresh, pricedUntil, scheduled: lane === 'fresh',
     replan,
   });
+  return { ...report, bookings: actionBookings(task.deviceId, allocation, task.goals) };
 }

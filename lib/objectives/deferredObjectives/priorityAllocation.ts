@@ -446,31 +446,44 @@ export function resolveTaskPriorityHold(
   return { holdsBookings, governs, suppressed };
 }
 
-/** The bookings of a task whose `TaskPriorityHold` holds them: fresh, or its accepted revision. */
-export function buildPriorityReservations(
-  evaluation: TaskEvaluation, task: ReservationTask, nowMs: number, heatingPowerKw: number | null,
+/**
+ * A single goal's bookings at their booked coverage, before narrowing: its
+ * fresh allocation, or its accepted revision. Its energy is exempt as its
+ * evaluation holds that grant.
+ */
+export function buildTaskBookings(
+  evaluation: TaskEvaluation, task: ReservationTask,
 ): DeferredObjectivePriorityReservation[] {
   const { planning, permissions } = evaluation;
-  if (planning.kind !== 'allocated' || planning.plan.frozenRead) {
-    return reserveCommittedTask(task, nowMs, permissions.budgetExempt);
+  if (planning.kind === 'allocated' && !planning.plan.frozenRead) {
+    // A fresh allocation is authoritative even when empty.
+    return reservationsFromSegments(
+      task.deviceId, buildLiveReservationSegments(planning.plan), permissions.budgetExempt,
+    );
   }
-  // A fresh allocation is authoritative even when empty.
-  return narrowPriorityReservations(reservationsFromSegments(
-    task.deviceId, buildLiveReservationSegments(planning.plan), permissions.budgetExempt,
-  ), task.device, nowMs, heatingPowerKw);
+  const { commitment } = task;
+  return commitment.kind === 'accepted'
+    ? reservationsFromSegments(task.deviceId, actionSegments(commitment.authority), permissions.budgetExempt)
+    : [];
+}
+
+/**
+ * Bookings narrowed to their draw: a fresh allocation at the rate its
+ * evaluation learnt, an accepted one at the rate its revision booked.
+ */
+export function narrowTaskBookings(
+  bookings: readonly DeferredObjectivePriorityReservation[], evaluation: TaskEvaluation, task: ReservationTask,
+  nowMs: number, learnedHeatingDeliveryKw: number | null,
+): DeferredObjectivePriorityReservation[] {
+  const { planning } = evaluation;
+  const { commitment, device, objective } = task;
+  const savedPowerKw = commitment.kind === 'accepted'
+    ? bookedHeatingPowerKw(device, objective.kind, commitment.latest) : null;
+  const fresh = planning.kind === 'allocated' && !planning.plan.frozenRead;
+  return narrowPriorityReservations([...bookings], device, nowMs, fresh ? learnedHeatingDeliveryKw : savedPowerKw);
 }
 
 type PriorityReservationSegment = DeferredObjectivePriorityReservation['energySegments'][number];
-
-/** With no timed claim, the ordinary priority walk already accounts for this device. */
-export const resolvePreparationOrdinaryPower = (
-  { objective, device }: OrderedDeferredObjective,
-  governs: boolean,
-  bookings: readonly DeferredObjectivePriorityReservation[],
-): number | null => (
-  objective.preparation && governs && bookings.length > 0 && device?.control.commandAuthority
-    ? resolveHighestObjectiveAdmissionPowerKw(device) : null
-);
 
 /** Coverage where a preparation heater keeps its ordinary mode load. */
 /* eslint-disable functional/immutable-data -- The complement is a newly created local array. */
