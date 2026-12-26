@@ -138,12 +138,20 @@ describe('fresh grouped planning', () => {
     });
     const stored = bindDeviceAuthority('device', latest, allocation)!;
     expect(readDeviceAuthority(stored, plan)).toEqual(stored);
-    for (const change of [
-      { sponsor: 0 }, { sponsor: 2 }, { target: { kind: 'temperature', targetC: 24 } }, { target: undefined },
-    ]) {
+    for (const [damage, change] of [
+      // Goal 0 is the 24 °C preparation, so it does not hold this action's 22 °C target.
+      ['a sponsor at another level', { sponsor: 0 }],
+      ['a sponsor past the goals', { sponsor: 2 }],
+      ['a target its sponsor does not hold', { target: { kind: 'temperature', targetC: 24 } }],
+      ['no target beside a second goal', { target: undefined }],
+    ] as const) {
       const actions = [{ ...stored.actions[0], ...change }, stored.actions[1]];
-      expect(readDeviceAuthority({ ...stored, actions }, plan)).toBeUndefined();
+      expect(readDeviceAuthority({ ...stored, actions }, plan), damage).toBeUndefined();
     }
+    // Goals out of id order, with the sponsor following its goal, name no roster the planner writes.
+    const reversed = [{ ...stored.actions[0], sponsor: 0 }, stored.actions[1]];
+    expect(readDeviceAuthority({ ...stored, goals: stored.goals.slice().reverse(), actions: reversed }, plan))
+      .toBeUndefined();
     // A row saved with each action's grants loads without them, and only while they are the sponsor's.
     const saved = [
       { ...stored.actions[0], permissions: exempt }, { ...stored.actions[1], permissions: NO_TASK_PERMISSIONS },

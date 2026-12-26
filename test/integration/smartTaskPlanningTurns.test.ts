@@ -515,6 +515,66 @@ describe('bounded smart-task planning turns', () => {
     expect(restored?.grouped).toMatchObject({ kind: 'frozen', currentAction: { target: { targetC: 22 } } });
   });
 
+  /** The first harness's saved plans, through the store, with each saved action rewritten by `rewrite`. */
+  const restartThroughStore = (
+    first: ReturnType<typeof createGroupedHarness>, rewrite: (action: Record<string, unknown>) => Record<string, unknown>,
+  ) => {
+    const db = openUserdataDatabase(IN_MEMORY_DATABASE);
+    createActivePlanStore(db).write(first.recorder.getPlanningSnapshot());
+    const sql = 'SELECT plan_json FROM deferred_objective_active_plans WHERE device_id = ?';
+    const row = JSON.parse((db.prepare(sql).get(first.id) as { plan_json: string }).plan_json);
+    row.authority.actions = row.authority.actions.map(rewrite);
+    db.prepare('UPDATE deferred_objective_active_plans SET plan_json = ? WHERE device_id = ?')
+      .run(JSON.stringify(row), first.id);
+    const loaded = createActivePlanStore(db).read()!;
+    db.close();
+    return { loaded, home: createGroupedHarness(() => loaded) };
+  };
+
+  it('serves a row saved with each action\'s grants exactly as the same plan without a restart', () => {
+    const first = createGroupedHarness();
+    const { now, id } = first;
+    first.tick(now);
+    const grants = (budgetExempt: boolean) => ({ budgetExempt, limitLowerPriority: false, pauseLowerPriority: false });
+    const { loaded, home } = restartThroughStore(first, (action) => ({
+      ...action, permissions: grants(action.sponsor !== undefined),
+    }));
+    expect(loaded.plansByDeviceId[id]?.authority?.actions.some((action) => 'permissions' in action)).toBe(false);
+    for (const at of [now + 1, now + 0.75 * HOUR_MS]) {
+      const [restored] = home.evaluate(at, SERVING_LANE);
+      const [held] = first.evaluate(at, SERVING_LANE);
+      expect(restored!.grouped).toMatchObject({ kind: 'frozen' });
+      expect(restored!.grouped?.currentAction).toEqual(held!.grouped?.currentAction);
+      expect(home.heldBack(restored!, at)).toEqual(first.heldBack(held!, at));
+    }
+    const [sponsored] = home.evaluate(now + 1, SERVING_LANE);
+    expect(sponsored!.grouped?.currentAction).toMatchObject({ witness: { id: 'user' }, permissions: grants(true) });
+    expect(home.heldBack(sponsored!, now + 1).filter((claim) => !claim.admissionOnly)).toMatchObject([
+      { plannedKWh: 6, exemptFromBudget: true }, { plannedKWh: 1, exemptFromBudget: false },
+    ]);
+  });
+
+  it('serves an action whose sponsor holds no grants without any', () => {
+    const first = createGroupedHarness();
+    const { now, id } = first;
+    first.tick(now);
+    // The goals are in id order, so the preparation is goal 0; it holds the ordinary 24 °C booking's level.
+    const { loaded, home } = restartThroughStore(first, (action) => (
+      action.sponsor === undefined && action.plannedKWh as number > 0 ? { ...action, sponsor: 0 } : action
+    ));
+    const saved = loaded.plansByDeviceId[id]?.authority?.actions;
+    expect(saved).toMatchObject([
+      { sponsor: 1, target: { targetC: 22 } }, { sponsor: 0, target: { targetC: 24 } }, { plannedKWh: 0 },
+    ]);
+    expect(saved?.[2]).not.toHaveProperty('sponsor');
+    const [report] = home.evaluate(now + 0.75 * HOUR_MS, SERVING_LANE);
+    expect(report!.grouped?.currentAction).toMatchObject({
+      target: { targetC: 24 }, witness: { id: 'prepare' },
+      permissions: { budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false },
+    });
+    expect(report!.grouped?.replan).toBeUndefined();
+  });
+
   it('replays the exact grant boundary on restart and waits on a revised sponsor without allocating', () => {
     const first = createGroupedHarness();
     const { now, id } = first;
