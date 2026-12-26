@@ -725,6 +725,59 @@ describe('bounded smart-task planning turns', () => {
     expect(home.heldBack(report!, now)).toEqual([]);
   });
 
+  it('previews and waits on a shared heater in the allocation context a lone heater gets', () => {
+    const home = createGroupedHarness();
+    const { id, now } = home;
+    const contextKind = (report: TaskEvaluationReport) => report.diagnostic.allocationContext?.kind;
+    const preview = () => home.evaluate(now + 60_000, { kind: 'preview', candidateDeviceId: id })[0]!;
+    // Before one evaluation served both kinds of device, these read 'revision', and
+    // nothing on the waiting reports.
+    expect(contextKind(preview())).toBe('topology');
+    home.tick(now);
+    expect(contextKind(preview())).toBe('topology');
+    home.setPriceEnabled(false);
+    expect(contextKind(home.evaluate(now + 2 * 60_000, SERVING_LANE)[0]!)).toBe('revision');
+    expect(contextKind(preview())).toBe('topology');
+  });
+
+  it('meets a shared stepped heater\'s preparation by running its dear bookings at their booked step', () => {
+    const home = createGroupedHarness();
+    const { id, now, user, prepare } = home;
+    const deadlineAtMs = now + 5 * HOUR_MS;
+    // Leaving the lower heater its 3 kW books this one at its 1.25 kW step, which its
+    // admission keeps while the preparation has work. From 50 °C at 0.5 kWh per degree
+    // the 60 °C preparation needs 5 kWh: the two cheap hours carry 2.5 kWh, so it also
+    // books the first two hours. Prices 5, 6, 1, 1 and 9; the last hour is the reserve.
+    home.budgetOverlays.length = 0;
+    home.setPowerLimits(capacityOnlyPowerLimits(4.5));
+    home.devices[1] = { ...home.devices[1]!, steppedLoadProfile: steppedProfile };
+    home.settings.objectivesByDeviceId[id] = { ...user, rescue: undefined, targetTemperatureC: 55, deadlineAtMs };
+    home.preparationGoals.set(id, [{
+      ...prepare, targetTemperatureC: 60, deadlineAtMs, preparation: { ...prepare.preparation, atMs: deadlineAtMs },
+    }]);
+    home.setPriceRead(() => [5, 6, 1, 1, 9].map((price, index) => ({
+      startMs: now + index * HOUR_MS, endMs: now + (index + 1) * HOUR_MS, price, moneyPrice: price,
+    })));
+    const heater = steppedInputDevice({ id, selectedStepId: 'max' });
+    const stepMs = 5 * 60_000;
+    let temperature = 50;
+    const admittedKw: number[] = [];
+    for (let at = now; at < deadlineAtMs; at += stepMs) {
+      home.devices[0] = {
+        ...home.devices[0]!, currentTemperature: temperature, steppedLoadProfile: steppedProfile, expectedPowerKw: 3,
+      };
+      const report = home.tick(at).find(({ diagnostic }) => diagnostic.deviceId === id)!;
+      const decision = resolveGroupedAdmission(report, heater, at, new Set());
+      const powerKw = decision.kind === 'planned' ? (decision.maximumStepPowerW ?? 3000) / 1000 : 0;
+      admittedKw.push(powerKw);
+      temperature = Math.min(60, temperature + powerKw * (stepMs / HOUR_MS) / 0.5);
+    }
+    // With the two dear hours given up for the cheap ones, which the current-period check
+    // finds room for at the heater's 3 kW step, the heater reached only 57.5 °C.
+    expect(admittedKw.slice(0, 24).every((powerKw) => powerKw === 1.25)).toBe(true);
+    expect(temperature).toBe(60);
+  });
+
   it('restores both goal views from one shared commitment when preparation owns the later deadline', () => {
     const home = createGroupedHarness();
     const { user, prepare, id, now, deadlineAtMs } = home;
