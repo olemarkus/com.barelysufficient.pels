@@ -5,7 +5,7 @@ import type {
 import type {
   GoalTemperatureIntent, ModePreparationTemperaturePosture,
 } from '../../../packages/planner-types/src/temperatureSetpoints';
-import { isTaskMet } from './taskCompletion';
+import { isTaskMet, resolveTaskRemainingWork } from './taskCompletion';
 import type { TaskEvaluation } from './taskEvaluation';
 import type { DeferredObjectiveHorizonPlan } from './types';
 
@@ -89,7 +89,10 @@ const resolveDecision = (
   evaluation: TaskEvaluation,
   device: PlanInputDevice | undefined,
 ): DeferredAdmissionDecision => {
-  if (device?.controlAdapter?.chargingInstallation && isTaskMet(evaluation.completion)) {
+  // A charging-installation member with no work left (its target, or a limit
+  // its car reports below it) is held off and gives up its share of the
+  // installation's current.
+  if (device?.controlAdapter?.chargingInstallation && resolveTaskRemainingWork(evaluation.completion) === 'none') {
     const releaseIntent = resolveReleaseIntent(true, device);
     return { kind: 'idle', budgetExempt: false, holdCause: 'task_done', ...(releaseIntent ? { releaseIntent } : {}) };
   }
