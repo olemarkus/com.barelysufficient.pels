@@ -88,7 +88,6 @@ const HOUR_MS = 60 * 60 * 1000;
 const EV_DEADLINE_TEST_NOW_MS = Date.UTC(2026, 4, 13, 10, 0, 0);
 
 let currentTimeMs = 1_730_000_000_000;
-const originalDateNow = Date.now;
 
 const setTestClock = (nowMs: number): void => {
   currentTimeMs = nowMs;
@@ -232,9 +231,9 @@ describe('EV charger integration', { retry: 2 }, () => {
   );
 
   it('sheds and later restores an Easee-like charger through evcharger_charging only', async () => {
-    // MockDevice capability timestamps use the wall clock. Keep the planner
-    // clock on the same basis so confirmation-time cooldowns are meaningful.
-    setTestClock(originalDateNow());
+    // A fixed instant mid-hour: in the last seconds of an hour the capacity
+    // pace cannot be steered to the limit this test asks for.
+    setTestClock(Date.UTC(2026, 4, 13, 10, 20, 0));
     const charger = new EaseeMockCharger({ loadW: 7200 });
     await charger.seedState('plugged_in_charging');
     const app = await createEvApp(charger);
