@@ -1,7 +1,13 @@
 import {
-  actionHours, planningGoalKey, resolveDeviceCommitment, type DeviceAction,
+  actionHours, planningGoalKey, resolveDeviceCommitment, sameDeviceAllocation, type DeviceAction,
+  type DeviceAllocation,
 } from '../../lib/objectives/deferredObjectives/deviceCommitment';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
+import {
+  planGroupedDeviceGoals, type GroupedPlanningGoal,
+} from '../../lib/objectives/deferredObjectives/groupedDevicePlanning';
+import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
+import { partialDouble } from '../helpers/partialDouble';
 import { allocationContextFixture } from '../helpers/activePlanFixtures';
 import { DeferredObjectiveActivePlanRecorder } from '../../lib/objectives/deferredObjectives/activePlanRecorder';
 import {
@@ -67,9 +73,9 @@ type StoredAction = DeviceAction & Record<string, unknown>;
 /** A row as a release saved it: the plan, its revision's hours, and the authority's exact actions. */
 const insertAuthorityRow = (
   db: ReturnType<typeof open>['db'], goals: readonly string[], actions: readonly StoredAction[],
+  { context = allocationContextFixture(goals.join('|')), optimality }: Partial<DeviceAllocation> = {},
 ) => {
   const recorded = bookedPlans().plansByDeviceId.heater!;
-  const context = allocationContextFixture(goals.join('|'));
   const hours = actionHours({ context, goals, actions });
   const latest = { ...recorded.latest!, allocationContext: context, hours };
   const archived = { ...latest, revision: 1 };
@@ -78,7 +84,7 @@ const insertAuthorityRow = (
   };
   const authority = {
     version: 1, deviceId: 'heater', revision: latest.revision, revisedAtMs: latest.revisedAtMs,
-    context, goals, actions,
+    context, goals, actions, ...(optimality ? { optimality } : {}),
   };
   db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
     .run('heater', JSON.stringify({ version: 2, plan, authority }));
@@ -274,6 +280,72 @@ describe('activePlanStore', () => {
     ])('withholds the authority of a row with %s', (_damage, actions) => {
       const { db, store } = open();
       insertAuthorityRow(db, [planningGoalKey(water)], actions);
+      expect(store.read()!.plansByDeviceId.heater!.authority).toBeUndefined();
+    });
+  });
+
+  describe('a shared device saved by the current release', () => {
+    const noGrants = { budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false };
+    const exempt = { ...noGrants, budgetExempt: true };
+    const rung = { id: 'heat', usefulPowerKw: 8, admissionPowerKw: 8 };
+    const goal = (id: string, targetTemperatureC: number, need: number): GroupedPlanningGoal => {
+      const user = id === 'user';
+      return {
+        task: partialDouble<GroupedPlanningGoal['task']>({
+          deviceId: 'heater', priority: 1, chargingContinuity: { kind: 'off' }, continuousHeating: 'off',
+          higherRankedLoadAccountedFor: true, lowerRankedPowerKw: 0, rescuePermissions: user ? exempt : noGrants,
+          objective: {
+            kind: 'temperature', enabled: true, enforcement: 'soft', targetTemperatureC, deadlineAtMs: 2 * HOUR_MS,
+            goalIdentity: { version: 1, id, revision: 3, startsAtMs: HOUR_MS },
+            ...(user ? { rescue: { exemptFromBudget: 'always' as const } } : {}),
+          },
+        }),
+        profileEnergy: partialDouble<GroupedPlanningGoal['profileEnergy']>({
+          reasonCode: null, energyNeededKWh: need, energyExpectedKWh: need,
+        }),
+        direction: 'increasing',
+      };
+    };
+    const planned = () => {
+      const result = planGroupedDeviceGoals({
+        context: allocationContextFixture('shared'), goals: [goal('user', 22, 6), goal('prepare', 24, 8)],
+        steps: [rung],
+        horizonInputs: {
+          nowMs: HOUR_MS, priceOptimizationEnabled: true,
+          priceHorizon: [{ startMs: HOUR_MS, endMs: 2 * HOUR_MS, price: 2, moneyPrice: 2 }],
+          budgetOverlays: [{ startMs: HOUR_MS, backgroundKWh: 0, grossBackgroundKWh: 0, controlledShareKWh: 2 }],
+          powerLimits: capacityOnlyPowerLimits(10), hasSolarProduction: false,
+          higherPriorityReservations: [], higherPriorityUnbookedPowerKw: 0,
+        },
+      });
+      if (result.kind !== 'allocated') throw new Error(JSON.stringify(result));
+      return result.allocation;
+    };
+    // The release wrote each action's grants last: the sponsor's, or none.
+    const released = (actions: readonly DeviceAction[], sponsored = exempt): StoredAction[] => actions.map(
+      (action) => ({ ...action, permissions: action.sponsor === undefined ? noGrants : sponsored }),
+    );
+
+    it('loads every action without its saved grants, as the planner writes it, with no write back', () => {
+      const allocation = planned();
+      expect(allocation.actions.map(({ sponsor }) => sponsor)).toEqual([1, undefined]);
+      const { db, store } = open();
+      insertAuthorityRow(db, allocation.goals, released(allocation.actions), allocation);
+      const before = totalChanges(db);
+      const loaded = store.read()!;
+      const restored = loaded.plansByDeviceId.heater!;
+      expect(restored.authority?.actions).toEqual(allocation.actions);
+      expect(restored.authority?.actions.some((action) => 'permissions' in action)).toBe(false);
+      expect(resolveDeviceCommitment(restored, allocation.goals, allocation.context, [rung]).kind).toBe('accepted');
+      expect(sameDeviceAllocation(restored.authority, allocation)).toBe(true);
+      store.write(loaded);
+      expect(totalChanges(db)).toBe(before);
+    });
+
+    it('withholds the authority when a saved grant set is not its sponsor\'s', () => {
+      const allocation = planned();
+      const { db, store } = open();
+      insertAuthorityRow(db, allocation.goals, released(allocation.actions, noGrants), allocation);
       expect(store.read()!.plansByDeviceId.heater!.authority).toBeUndefined();
     });
   });

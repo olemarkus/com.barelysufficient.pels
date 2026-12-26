@@ -5,7 +5,6 @@ import type {
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { buildObjectiveSignatureForEntry } from './activePlanSignature';
 import type { WitnessOptimality } from './jointWitnessOptimization';
-import type { TaskEvaluation } from './taskEvaluation';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeferredObjectivePlannedBucket, DeferredObjectiveStep } from './types';
 
@@ -19,11 +18,13 @@ export type DeviceAction = {
   plannedAdmissionPowerKw: number;
   stepId?: string;
   keepCharging?: true;
-  /** Index into the revision's goals. No privileged action can have two sponsors. */
+  /**
+   * Index into the revision's goals. The action uses that goal's standing grants;
+   * without a sponsor it uses none. No privileged action can have two sponsors.
+   */
   sponsor?: number;
-  /** Joint actions persist the solver's actual bound and grants, including ordinary spans. */
+  /** Joint actions persist the solver's actual bound, including ordinary spans. */
   target?: { kind: 'temperature'; targetC: number };
-  permissions?: TaskEvaluation['permissions'];
 };
 
 export type DeviceAllocation = {
