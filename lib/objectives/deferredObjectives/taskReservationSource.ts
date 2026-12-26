@@ -14,7 +14,7 @@ import type { TaskAllocationSnapshot } from './taskEvaluationInputs';
 import { captureTaskAllocationInputs, type TaskAllocationSource } from './taskEvaluationSnapshot';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import type { DeviceAction, DeviceAllocation } from './deviceCommitment';
-import { readServedGroupAllocation } from './groupedTaskEvaluation';
+import { readServedGroupAllocation } from './deviceActions';
 import { captureTaskProgress, type TaskProgressReaders } from './taskEvaluationProducer';
 import { resolveTaskRemainingWork } from './taskCompletion';
 
