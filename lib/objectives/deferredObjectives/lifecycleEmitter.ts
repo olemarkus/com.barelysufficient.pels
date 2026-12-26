@@ -45,7 +45,7 @@ function recordGoalCompletion(
     return run ? { ...report, run } : report;
   };
   return reports.flatMap((report) => (
-    report.grouped?.goals.map((goal) => record(goal.diagnostic)) ?? [record(report.diagnostic)]
+    report.goals.map((goal) => record(goal.diagnostic))
   ));
 }
 
@@ -212,7 +212,8 @@ export class DeferredObjectiveLifecycleEmitter {
     const userDiagnostics = diagnostics.filter((diagnostic) => !diagnostic.preparation
       && !isDeferredObjectiveExpired(diagnostic, nowMs));
     this.deps.observeDeferredObjectiveActivePlans(reports.map((report) => (
-      report.grouped ? report.diagnostic : byDeviceId.get(report.diagnostic.deviceId) ?? report.diagnostic
+      // A jointly planned device records its device-level projection, which is none of its goal views.
+      report.joint ? report.diagnostic : byDeviceId.get(report.diagnostic.deviceId) ?? report.diagnostic
     )), nowMs, userDiagnostics);
 
     this.lifecycleDeviceIds = emitDeferredObjectiveLifecycleTransitions(

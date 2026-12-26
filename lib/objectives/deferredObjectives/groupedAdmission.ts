@@ -1,7 +1,7 @@
 import type { ModePreparationTemperaturePosture } from '../../../packages/planner-types/src/temperatureSetpoints';
 import type { PlanInputDevice } from '../../../packages/planner-types/src/planInputDevice';
 import { resolveReleasedDecision, type DeferredAdmissionDecision } from './admission';
-import type { CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport } from './taskEvaluationReport';
+import type { CurrentDeviceAction, GoalReport, TaskEvaluationReport } from './taskEvaluationReport';
 import { matchesGoalRevision } from './goalIdentity';
 import { resolveTaskRemainingWork } from './taskCompletion';
 import { resolveModePreparationAdmission } from './modePreparationAdmission';
@@ -9,28 +9,28 @@ import { resolveModePreparationAdmission } from './modePreparationAdmission';
 const INACTIVE = { kind: 'inactive', budgetExempt: false } as const;
 const WAITING = { kind: 'waiting', budgetExempt: false } as const;
 
-const withinGoal = ({ objective }: GroupedGoalReport, nowMs: number): boolean => (
+const withinGoal = ({ objective }: GoalReport, nowMs: number): boolean => (
   objective.enabled && (objective.goalIdentity?.startsAtMs ?? 0) <= nowMs && nowMs < objective.deadlineAtMs
 );
 
-const isLive = ({ diagnostic: { evaluation } }: GroupedGoalReport): boolean => (
+const isLive = ({ diagnostic: { evaluation } }: GoalReport): boolean => (
   evaluation.progress.kind === 'known'
   && evaluation.completion.kind !== 'inactive' && evaluation.usesAvailablePower !== true
 );
 
 // A goal accepted near its target still has its top-up to run.
-const hasLiveWork = (goal: GroupedGoalReport): boolean => (
+const hasLiveWork = (goal: GoalReport): boolean => (
   isLive(goal) && resolveTaskRemainingWork(goal.diagnostic.evaluation.completion) !== 'none'
 );
 
-function hasWorkForAction(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {
+function hasWorkForAction(action: CurrentDeviceAction, goals: readonly GoalReport[]): boolean {
   const { target, plannedKWh } = action;
   // A 0 kWh action keeps the target, also once it is met.
   return goals.some((goal) => (plannedKWh > 0 ? hasLiveWork(goal) : isLive(goal))
     && goal.objective.kind === 'temperature' && goal.objective.targetTemperatureC === target.targetC);
 }
 
-function verifiesWitness(action: CurrentDeviceAction, goals: readonly GroupedGoalReport[]): boolean {
+function verifiesWitness(action: CurrentDeviceAction, goals: readonly GoalReport[]): boolean {
   const { witness, permissions } = action;
   if (!witness) return action.sponsor === undefined && !permissions.budgetExempt
     && !permissions.limitLowerPriority && !permissions.pauseLowerPriority;
@@ -47,7 +47,7 @@ function reachedActionBound(action: CurrentDeviceAction, device: PlanInputDevice
 }
 
 function needsStepCeiling(
-  action: CurrentDeviceAction, device: PlanInputDevice, goals: readonly GroupedGoalReport[],
+  action: CurrentDeviceAction, device: PlanInputDevice, goals: readonly GoalReport[],
 ): boolean {
   if (device.controlModel !== 'stepped_load' || action.plannedKWh === 0) return false;
   if (action.sponsor !== undefined || !device.control.commandAuthority) {
@@ -61,12 +61,12 @@ function needsStepCeiling(
 }
 
 function resolveGroupWithoutAction(
-  group: GroupedDeviceReport, device: PlanInputDevice, active: readonly GroupedGoalReport[],
+  group: TaskEvaluationReport, device: PlanInputDevice, active: readonly GoalReport[],
 ): DeferredAdmissionDecision {
   const user = active.find(({ objective }) => objective.preparation === undefined);
   if (!user) return INACTIVE;
   const { evaluation } = user.diagnostic;
-  if (group.kind === 'waiting' || evaluation.planning.kind !== 'allocated') return WAITING;
+  if (group.joint?.kind === 'waiting' || evaluation.planning.kind !== 'allocated') return WAITING;
 
   // Joint actions have no departure or available-power fallback.
   // Absence of a proven action restricts live admission only.
@@ -74,7 +74,7 @@ function resolveGroupWithoutAction(
 }
 
 function resolvePreparationPosture(
-  active: readonly GroupedGoalReport[], device: PlanInputDevice, targetC: number, nowMs: number,
+  active: readonly GoalReport[], device: PlanInputDevice, targetC: number, nowMs: number,
 ): Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }> | undefined {
   let first: Extract<ModePreparationTemperaturePosture, { kind: 'claimed' }> | undefined;
   for (const goal of active) {
@@ -88,7 +88,7 @@ function resolvePreparationPosture(
 }
 
 function resolveThermalAction(
-  targetC: number, active: readonly GroupedGoalReport[], device: PlanInputDevice, nowMs: number,
+  targetC: number, active: readonly GoalReport[], device: PlanInputDevice, nowMs: number,
 ): Pick<Extract<DeferredAdmissionDecision, { kind: 'planned' }>,
 'deadlineFloorTargetC' | 'goalTemperatureSource' | 'modePreparationTemperature'> {
   return {
@@ -101,7 +101,7 @@ function resolveThermalAction(
 
 /** Use the current proof once. A missing proof leaves all of its grants with the goal. */
 export function resolveGroupedAdmission(
-  group: GroupedDeviceReport, device: PlanInputDevice, nowMs: number, suppressed: ReadonlySet<string>,
+  group: TaskEvaluationReport, device: PlanInputDevice, nowMs: number, suppressed: ReadonlySet<string>,
 ): DeferredAdmissionDecision {
   if (device.lastResort) return INACTIVE;
   const active = group.goals.filter((goal) => withinGoal(goal, nowMs)

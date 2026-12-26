@@ -10,11 +10,11 @@ import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { CoordinatedDeferredObjective } from './priorityAllocation';
 import type { AssessedTaskProgress } from './taskCompletion';
 import { allocatedTaskPlan, NO_TASK_PERMISSIONS } from './taskEvaluation';
-import type { CurrentDeviceAction, GroupedGoalReport, TaskEvaluationReport } from './taskEvaluationReport';
+import type { CurrentDeviceAction, GoalReport, TaskEvaluationReport } from './taskEvaluationReport';
 import { buildAllocatedTaskEvaluation } from './taskEvaluationProducer';
 import type { DeferredObjectiveHorizonPlan } from './types';
 
-type Projection = NonNullable<GroupedGoalReport['projection']>;
+type Projection = NonNullable<GoalReport['projection']>;
 
 export type ReadyGoal = GroupedPlanningGoal & {
   historyRunId?: string;
@@ -91,7 +91,7 @@ function projectPlan(
   });
 }
 
-function projectGoal(goal: ReadyGoal, device: DeviceProjection, physical = false): GroupedGoalReport {
+function projectGoal(goal: ReadyGoal, device: DeviceProjection, physical = false): GoalReport {
   const { task: { objective, deviceId }, progress, profileEnergy, base } = goal;
   const projection = frozenProgress(goal, device);
   const horizonPlan = projectPlan(goal, device, projection, physical);
@@ -109,7 +109,7 @@ function projectGoal(goal: ReadyGoal, device: DeviceProjection, physical = false
   return { objective, diagnostic, projection };
 }
 
-function recordedAllocation(allocation: DeviceAllocation, goals: readonly GroupedGoalReport[]): RecordedAllocation {
+function recordedAllocation(allocation: DeviceAllocation, goals: readonly GoalReport[]): RecordedAllocation {
   const preparationProjections: CommittedGoalProjection[] = [];
   let userProjection: RecordedAllocation['userProjection'];
   for (const [goalIndex, { objective, projection, diagnostic }] of goals.entries()) {
@@ -147,10 +147,8 @@ export function projectDeviceGoals(device: DeviceProjection): TaskEvaluationRepo
         ...diagnostic, scheduledReplan: true, replaceCommitment: true,
         allocation: recordedAllocation(device.allocation, goals),
       } : diagnostic,
-    grouped: {
-      kind: device.fresh ? 'fresh' : 'frozen', goals, allocation: device.allocation,
-      ...(device.currentAction ? { currentAction: device.currentAction } : {}),
-      ...(device.replan ? { replan: true } : {}),
-    },
+    goals, allocation: device.allocation, joint: { kind: device.fresh ? 'fresh' : 'frozen' },
+    ...(device.currentAction ? { currentAction: device.currentAction } : {}),
+    ...(device.replan ? { replan: true } : {}),
   };
 }

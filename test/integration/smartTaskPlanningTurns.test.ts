@@ -256,7 +256,7 @@ describe('bounded smart-task planning turns', () => {
     const { now, id } = home;
     const reports = home.tick(now);
     expect(freshIds(reports)).toEqual([id]);
-    const grouped = reports[0]!.grouped!;
+    const grouped = reports[0]!;
     expect(grouped.currentAction).toMatchObject({
       startMs: now, endMs: now + 0.75 * HOUR_MS, target: { targetC: 22 },
       witness: { id: 'user' }, permissions: { budgetExempt: true },
@@ -278,9 +278,9 @@ describe('bounded smart-task planning turns', () => {
     const lateUser = { ...user, goalIdentity: { ...user.goalIdentity, startsAtMs: now + HOUR_MS / 2 } };
     home.settings.objectivesByDeviceId[id] = lateUser;
     home.devices[0] = { ...home.devices[0]!, currentTemperature: 21 };
-    const settled = home.tick(now)[0]!.grouped!;
-    const saved = home.evaluate(now, SERVING_LANE)[0]!.grouped!;
-    expect([settled.kind, saved.kind]).toEqual(['fresh', 'frozen']);
+    const settled = home.tick(now)[0]!;
+    const saved = home.evaluate(now, SERVING_LANE)[0]!;
+    expect([settled.joint?.kind, saved.joint?.kind]).toEqual(['fresh', 'frozen']);
     expect(settled.allocation?.actions[0]).toMatchObject({ startMs: now, plannedKWh: 0.5 });
     const userGoal = ({ goals }: typeof settled) => goals.find(({ objective }) => !objective.preparation)!;
     expect(userGoal(settled).projection).toMatchObject({ shortfallKWh: 0, usesDeadlineReserve: true });
@@ -306,7 +306,7 @@ describe('bounded smart-task planning turns', () => {
 
     const heater = steppedInputDevice({ id, selectedStepId: 'low' });
     const admission = (at: number, device = heater) => {
-      const group = home.evaluate(at, SERVING_LANE)[0]!.grouped!;
+      const group = home.evaluate(at, SERVING_LANE)[0]!;
       return resolveGroupedAdmission(group, device, at, new Set());
     };
     const ordinary = admission(now + 1000);
@@ -438,9 +438,9 @@ describe('bounded smart-task planning turns', () => {
     const solve = vi.spyOn(goalWindowOptimization, 'optimizeGoalWindows');
     const [report] = home.tick(now);
     expect(solve).toHaveBeenCalledTimes(1);
-    expect(report?.grouped?.allocation?.optimality).toBe('exact');
-    expect(report?.grouped?.allocation?.actions.some(({ sponsor }) => sponsor !== undefined)).toBe(true);
-    expect(report?.grouped?.goals).toHaveLength(5);
+    expect(report?.allocation?.optimality).toBe('exact');
+    expect(report?.allocation?.actions.some(({ sponsor }) => sponsor !== undefined)).toBe(true);
+    expect(report?.goals).toHaveLength(5);
   });
 
   it('lets the user goal learn while an unprofiled heater has compatible preparation', () => {
@@ -463,7 +463,7 @@ describe('bounded smart-task planning turns', () => {
 
     home.powerTracker.objectiveProfiles = learned;
     const [resumed] = home.tick(now + 30_000);
-    expect(resumed?.grouped?.goals.map(({ objective }) => objective.goalIdentity?.id)).toEqual([
+    expect(resumed?.goals.map(({ objective }) => objective.goalIdentity?.id)).toEqual([
       'prepare', 'user',
     ]);
   });
@@ -509,13 +509,13 @@ describe('bounded smart-task planning turns', () => {
     const learned = restarted.powerTracker.objectiveProfiles;
     restarted.powerTracker.objectiveProfiles = {};
     const [waiting] = restarted.tick(now + 30_000);
-    expect(waiting?.grouped).toMatchObject({ kind: 'waiting' });
+    expect(waiting?.joint).toMatchObject({ kind: 'waiting' });
     expect(restarted.recorder.getPlanningSnapshot().plansByDeviceId[id]?.authority)
       .toEqual(saved.plansByDeviceId[id]?.authority);
 
     restarted.powerTracker.objectiveProfiles = learned;
     const [restored] = restarted.evaluate(now + 31_000, SERVING_LANE);
-    expect(restored?.grouped).toMatchObject({ kind: 'frozen', currentAction: { target: { targetC: 22 } } });
+    expect(restored).toMatchObject({ joint: { kind: 'frozen' }, currentAction: { target: { targetC: 22 } } });
   });
 
   /** The first harness's saved plans, through the store, with each saved action rewritten by `rewrite`. */
@@ -546,12 +546,12 @@ describe('bounded smart-task planning turns', () => {
     for (const at of [now + 1, now + 0.75 * HOUR_MS]) {
       const [restored] = home.evaluate(at, SERVING_LANE);
       const [held] = first.evaluate(at, SERVING_LANE);
-      expect(restored!.grouped).toMatchObject({ kind: 'frozen' });
-      expect(restored!.grouped?.currentAction).toEqual(held!.grouped?.currentAction);
+      expect(restored!.joint).toMatchObject({ kind: 'frozen' });
+      expect(restored!.currentAction).toEqual(held!.currentAction);
       expect(home.heldBack(restored!, at)).toEqual(first.heldBack(held!, at));
     }
     const [sponsored] = home.evaluate(now + 1, SERVING_LANE);
-    expect(sponsored!.grouped?.currentAction).toMatchObject({ witness: { id: 'user' }, permissions: grants(true) });
+    expect(sponsored!.currentAction).toMatchObject({ witness: { id: 'user' }, permissions: grants(true) });
     expect(home.heldBack(sponsored!, now + 1).filter((claim) => !claim.admissionOnly)).toMatchObject([
       { plannedKWh: 6, exemptFromBudget: true }, { plannedKWh: 1, exemptFromBudget: false },
     ]);
@@ -571,11 +571,11 @@ describe('bounded smart-task planning turns', () => {
     ]);
     expect(saved?.[2]).not.toHaveProperty('sponsor');
     const [report] = home.evaluate(now + 0.75 * HOUR_MS, SERVING_LANE);
-    expect(report!.grouped?.currentAction).toMatchObject({
+    expect(report!.currentAction).toMatchObject({
       target: { targetC: 24 }, witness: { id: 'prepare' },
       permissions: { budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false },
     });
-    expect(report!.grouped?.replan).toBeUndefined();
+    expect(report!.replan).toBeUndefined();
   });
 
   it('replays the exact grant boundary on restart and waits on a revised sponsor without allocating', () => {
@@ -583,9 +583,9 @@ describe('bounded smart-task planning turns', () => {
     const { now, id } = first;
     first.tick(now);
     const home = createGroupedHarness(() => first.recorder.getPlanningSnapshot());
-    const serve = (at: number) => home.evaluate(at, SERVING_LANE)[0]!.grouped!;
+    const serve = (at: number) => home.evaluate(at, SERVING_LANE)[0]!;
     expect(serve(now + 1)).toMatchObject({
-      kind: 'frozen', currentAction: { target: { targetC: 22 }, witness: { id: 'user' } },
+      joint: { kind: 'frozen' }, currentAction: { target: { targetC: 22 }, witness: { id: 'user' } },
     });
     const ordinary = serve(now + 0.75 * HOUR_MS);
     expect(ordinary.currentAction).toMatchObject({ target: { targetC: 24 }, permissions: { budgetExempt: false } });
@@ -599,7 +599,7 @@ describe('bounded smart-task planning turns', () => {
     const revised = { ...home.user, goalIdentity: { ...home.user.goalIdentity, revision: 2 } };
     home.settings.objectivesByDeviceId[id] = revised;
     const stale = serve(now + 1);
-    expect(stale.kind).toBe('waiting');
+    expect(stale.joint?.kind).toBe('waiting');
     expect(stale.currentAction).toBeUndefined();
     expect(stale.goals.every(({ diagnostic: { evaluation } }) => !evaluation.permissions.budgetExempt)).toBe(true);
     expect(home.groupPriceReads()).toBe(0);
@@ -612,21 +612,21 @@ describe('bounded smart-task planning turns', () => {
     home.devices[0] = { ...home.devices[0]!, currentTemperature: 22 };
     const [report] = home.evaluate(now + 30_000, SERVING_LANE);
     // The met user goal keeps its target at 0 kWh, without its grant, until the replan.
-    expect(report!.grouped?.currentAction).toMatchObject({
+    expect(report!.currentAction).toMatchObject({
       plannedKWh: 0, target: { targetC: 22 }, permissions: { budgetExempt: false },
     });
-    expect(report!.grouped?.currentAction).not.toHaveProperty('witness');
-    expect(report!.grouped).toMatchObject({ replan: true });
-    expect(report!.grouped?.allocation?.actions).toMatchObject([
+    expect(report!.currentAction).not.toHaveProperty('witness');
+    expect(report).toMatchObject({ replan: true });
+    expect(report!.allocation?.actions).toMatchObject([
       { plannedKWh: 0, target: { targetC: 22 } },
       { plannedKWh: 1, target: { targetC: 24 } },
       { plannedKWh: 0, target: { targetC: 24 } },
     ]);
-    expect(report!.grouped?.allocation?.actions.every(({ sponsor }) => sponsor === undefined)).toBe(true);
+    expect(report!.allocation?.actions.every(({ sponsor }) => sponsor === undefined)).toBe(true);
     expect(home.heldBack(report!, now + 30_000).filter((claim) => !claim.admissionOnly)).toMatchObject([
       { plannedKWh: 1, exemptFromBudget: false },
     ]);
-    expect(report!.grouped?.goals[1]?.diagnostic.evaluation.completion.kind).toBe('target_reached');
+    expect(report!.goals[1]?.diagnostic.evaluation.completion.kind).toBe('target_reached');
     expect(home.groupPriceReads()).toBe(1);
   });
 
@@ -640,7 +640,7 @@ describe('bounded smart-task planning turns', () => {
       classification: 'near_target_idle', classifiedAgainstTargetValue: 22, temperatureGapC: 0.5,
     } : undefined);
     const [report] = home.evaluate(now + 30_000, SERVING_LANE);
-    const group = report!.grouped!;
+    const group = report!;
     expect(group.goals[1]?.diagnostic.evaluation.completion.kind).toBe('accepted_near_target');
     expect(group.currentAction).toMatchObject({
       plannedKWh: 0, target: { targetC: 22 }, permissions: { budgetExempt: false },
@@ -671,14 +671,14 @@ describe('bounded smart-task planning turns', () => {
       const plan = readDiagnosticPlan(report.diagnostic);
       expect(plan).toMatchObject({ currentHourClaim: 'claimed', claimReason: 'booked_without_energy', status: 'satisfied' });
       expect(plan?.plannedBuckets.at(-1)?.endMs).toBe(deadlineAtMs);
-      const decision = report.grouped
-        ? resolveGroupedAdmission(report.grouped, buildPlanInputDevice({ id }), at, new Set())
+      const decision = report.joint
+        ? resolveGroupedAdmission(report, buildPlanInputDevice({ id }), at, new Set())
         : applyDeferredObjectiveAdmission([report.diagnostic.evaluation], []).get(id);
       expect(decision).toMatchObject({
         kind: 'planned', deadlineFloorTargetC: 24,
         budgetExempt: false, engageBoost: false, reservesStartupPower: false,
       });
-      if (report.grouped) expect(home.heldBack(report, at)).toEqual([]);
+      if (report.joint) expect(home.heldBack(report, at)).toEqual([]);
     }
   });
 
@@ -687,8 +687,8 @@ describe('bounded smart-task planning turns', () => {
     const { id, user, now } = home;
     home.settings.objectivesByDeviceId[id] = { ...user, kind: 'energy', targetEnergyKWh: 4 };
     const [report] = home.tick(now);
-    expect(report!.grouped).toMatchObject({ kind: 'waiting', reason: 'mixed_goal_kinds' });
-    expect(report!.grouped?.currentAction).toBeUndefined();
+    expect(report!.joint).toMatchObject({ kind: 'waiting', reason: 'mixed_goal_kinds' });
+    expect(report!.currentAction).toBeUndefined();
     expect(report!.diagnostic.allocation).toBeUndefined();
     expect(home.heldBack(report!, now)).toEqual([]);
   });
@@ -734,7 +734,7 @@ describe('bounded smart-task planning turns', () => {
 
     home.devices[0] = { ...home.devices[0]!, currentTemperature: 22 };
     const [later] = home.evaluate(now + 30_000);
-    const latestUser = later!.grouped!.goals.find(({ objective }) => !objective.preparation)!;
+    const latestUser = later!.goals.find(({ objective }) => !objective.preparation)!;
     const history = readObservedPlan(snapshot.plansByDeviceId[id], latestUser.diagnostic);
     expect(history?.latest).toEqual(visible.latest);
     expect(history?.deadlineAtMs).toBe(deadlineAtMs);
@@ -1963,7 +1963,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
   it('plans a near-target goal sharing its heater its top-up without a grant, and holds back only that', () => {
     const home = createGroupedHome(20.5);
     const [heater] = home.tick(START_MS);
-    const group = heater!.grouped!;
+    const group = heater!;
     const goal = (id: string) => group.goals.find(({ objective }) => objective.goalIdentity?.id === id)!;
     expect(goal('user').diagnostic.evaluation.completion.kind).toBe('accepted_near_target');
     expect(goal('prepare').diagnostic.evaluation.completion.kind).toBe('target_reached');
@@ -1987,7 +1987,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
 
     // The top-up runs when its period comes.
     const at = Math.max(topUps[0]!.startMs, START_MS + 1000);
-    const served = home.evaluate(at, SERVING_LANE)[0]!.grouped!;
+    const served = home.evaluate(at, SERVING_LANE)[0]!;
     expect(served.currentAction).toMatchObject({ plannedKWh: topUps[0]!.plannedKWh });
     const admitted = resolveGroupedAdmission(served, buildPlanInputDevice({ id: home.id }), at, new Set());
     expect(admitted).toMatchObject({ kind: 'planned', budgetExempt: false, deadlineFloorTargetC: 21 });
@@ -2006,7 +2006,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     home.settings.objectivesByDeviceId[home.id] = { ...user, targetTemperatureC: 20 };
     home.preparationGoals.set(home.id, [{ ...prepare!, targetTemperatureC: 21 }]);
     const [heater] = home.tick(START_MS);
-    const group = heater!.grouped!;
+    const group = heater!;
     const goal = (id: string) => group.goals.find(({ objective }) => objective.goalIdentity?.id === id)!;
     expect(goal('user').diagnostic.evaluation.completion.kind).toBe('target_reached');
     expect(goal('prepare').diagnostic.evaluation.completion.kind).toBe('accepted_near_target');
@@ -2017,7 +2017,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     expect(heater!.diagnostic.allocation!.preparationProjections).toMatchObject([{ planStatus: 'satisfied' }]);
 
     const at = Math.max(topUps[0]!.startMs, START_MS + 1000);
-    const served = home.evaluate(at, SERVING_LANE)[0]!.grouped!;
+    const served = home.evaluate(at, SERVING_LANE)[0]!;
     const device = steppedInputDevice({ id: home.id, selectedStepId: 'low', steppedLoadProfile: heaterSteps });
     // Lower tasks plan around 2.5 kW in this period, so the heater may not climb past that step.
     expect(resolveGroupedAdmission(served, device, at, new Set())).toMatchObject({
@@ -2033,7 +2033,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
       preparation: { scheduleId: 'schedule', occurrenceKey: '2026-01-15|02:00', atMs: DEADLINE_MS, mode: 'home' },
     }]);
     const [heater] = home.tick(START_MS);
-    expect(heater!.grouped).toBeUndefined();
+    expect(heater!.joint).toBeUndefined();
     expect(heater!.diagnostic.evaluation.completion.kind).toBe('accepted_near_target');
     expect(bookedEnergy(heater)).toBeCloseTo(0.5, 6);
     const topUps = bookedPeriods(heater);
@@ -2062,9 +2062,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
   it.each([false, true])('holds nothing back for a task with no work left, which still governs (grouped: %s)', (grouped) => {
     const home = grouped ? createGroupedHome(21.5) : createHome(21.5);
     const [heater] = home.tick(START_MS);
-    const completions = heater!.grouped
-      ? heater!.grouped.goals.map(({ diagnostic }) => diagnostic.evaluation.completion.kind)
-      : [heater!.diagnostic.evaluation.completion.kind];
+    const completions = heater!.goals.map(({ diagnostic }) => diagnostic.evaluation.completion.kind);
     expect(new Set(completions)).toEqual(new Set(['target_reached']));
     expect(heater!.diagnostic.evaluation.planning.kind).toBe('allocated');
 
@@ -2080,7 +2078,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     const { reports, held, unbookedPowerKw } = lowerPlanningInputs(() => home.evaluate(START_MS, SERVING_LANE));
     const [heater] = reports;
     expect(heater!.diagnostic.evaluation.planning.kind).not.toBe('allocated');
-    expect(heater!.grouped?.allocation).toBeUndefined();
+    expect(heater!.allocation).toBeUndefined();
     expect(held).toEqual([]);
     expect(unbookedPowerKw).toBe(4);
   });
