@@ -1,5 +1,5 @@
 import {
-  DEVICE_IDLE_HISTORY_REASON, RECOURSE_CAR_SCHEDULE, RECOURSE_RAISE_CAR_LIMIT,
+  DEVICE_IDLE_HISTORY_REASON, RECOURSE_RAISE_CAR_LIMIT,
 } from './smartTaskCopy/shortfallCauses';
 import type {
   ResolvedDeferredObjectivePlanHistoryEntry,
@@ -248,24 +248,21 @@ type DeviceIdleEntry = Pick<
 >;
 
 /**
- * Whose stop a Device idle run records: the car's own limit or schedule the
- * car link recorded, a device the record names as not accepting, a car that
- * stopped at a level below the target, else the device. The history sentence
- * and the history recourse both read it here.
+ * Whose stop a Device idle run records: the car at a limit the car link saw it
+ * stop at, a car that stopped at a level below the target, else the device.
+ * The history sentence and the history recourse both read it here.
  */
-export type DeviceIdleHistoryStop = 'car_limit' | 'car_schedule' | 'car_level' | 'device';
+export type DeviceIdleHistoryStop = 'car_limit' | 'car_level' | 'device';
 
 export const resolveDeviceIdleHistoryStop = (
   entry: Pick<DeviceIdleEntry, 'deliveryExplanation' | 'objectiveKind'>,
 ): DeviceIdleHistoryStop => {
   const explanation = entry.deliveryExplanation;
-  const cause = explanation.kind === 'recorded' && explanation.primary.kind === 'blocked'
-    ? explanation.primary.cause : null;
-  if (cause === 'device_limit') return 'car_limit';
-  if (cause === 'device_schedule') return 'car_schedule';
-  if (cause === 'device_not_accepting') return 'device';
-  // A car stopped at the limit it reports, then unplugged, records no stop of
-  // its own; its battery level is what the row has.
+  if (explanation.kind === 'recorded' && explanation.primary.kind === 'blocked'
+    && explanation.primary.cause === 'device_limit') return 'car_limit';
+  // A battery-level run ends device idle only with the car at its own limit; a
+  // car stopped at the limit it reports, then unplugged, records no stop of its
+  // own, so its battery level is what the row has.
   return entry.objectiveKind === 'ev_soc' ? 'car_level' : 'device';
 };
 
@@ -274,9 +271,6 @@ export const formatDeviceIdleHistoryReason = (entry: DeviceIdleEntry): string =>
   const stop = resolveDeviceIdleHistoryStop(entry);
   if (stop === 'car_limit') {
     return `The car stopped at its own charge limit, below this smart task’s target. ${RECOURSE_RAISE_CAR_LIMIT}`;
-  }
-  if (stop === 'car_schedule') {
-    return `The car delayed charging on its own schedule or smart charging. ${RECOURSE_CAR_SCHEDULE}`;
   }
   const finalLabel = formatFinalProgressValue(entry.objectiveKind, entry.finalProgressValue);
   const targetLabel = formatTargetValue(entry.objectiveKind, entry.targetValue);

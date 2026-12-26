@@ -600,9 +600,9 @@ Check these events in the structured PELS log:
 
 ## Out of scope for this slice
 
-- Completing a smart task on `ev_car_self_stopped` itself. A car stopped on its own,
-  at a configured or an inferred limit, never meets a task: it reads Device idle. Only a
-  configured car limit sizes a task.
+- Completing a smart task on `ev_car_self_stopped` itself. A car at its own limit,
+  configured or inferred, never meets a task: it reads Device idle. A self-stop below a
+  limit explains non-delivery. Only a configured car limit sizes a task.
 - Directly changing smart-task accounting from the self-stop producer. It lives in
   `lib/device` and publishes device evidence through its port. The task owner combines
   that with generic claimed delivery, applied control and draw observations; confirmed

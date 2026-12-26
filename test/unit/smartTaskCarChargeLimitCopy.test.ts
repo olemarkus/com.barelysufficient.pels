@@ -238,16 +238,15 @@ describe('a known car limit below the target reads the same on every surface', (
   });
 });
 
-// The car's own stop never meets the task, at a limit it reports or one the car
-// link sees: every surface reads Device idle and names how the task continues.
-describe('a car stopped short of its target on its own', () => {
-  it('reads device idle for the car link\'s own limit or schedule, whatever the plan said', () => {
-    for (const diagnosticReasonCode of ['objective_device_limit', 'objective_device_schedule'] as const) {
-      for (const planStatus of ['on_track', 'at_risk', 'cannot_meet'] as const) {
-        expect(resolveEffectivePlanStatus(planStatus, {
-          liveCompletion: { kind: 'device_idle' }, targetValue: 80, diagnosticReasonCode,
-        })).toBe('device_idle');
-      }
+// A car at its own limit never meets the task, a limit it reports or one the
+// car link saw it stop at: every surface reads Device idle and names how the
+// task continues.
+describe('a car stopped at its own limit short of its target', () => {
+  it('reads device idle at the car link\'s own limit, whatever the plan said', () => {
+    for (const planStatus of ['on_track', 'at_risk', 'cannot_meet'] as const) {
+      expect(resolveEffectivePlanStatus(planStatus, {
+        liveCompletion: { kind: 'device_idle' }, targetValue: 80, diagnosticReasonCode: 'objective_device_limit',
+      })).toBe('device_idle');
     }
   });
 
@@ -265,8 +264,6 @@ describe('a car stopped short of its target on its own', () => {
     });
     expect(resolveSmartTaskDeviceIdleCause(null, 'objective_device_limit'))
       .toBe(resolveSmartTaskLiveCause('objective_device_limit'));
-    expect(resolveSmartTaskDeviceIdleCause(null, 'objective_device_schedule'))
-      .toBe(resolveSmartTaskLiveCause('objective_device_schedule'));
     expect(resolveSmartTaskWidgetDetailCopy({ statusId: 'device_idle', diagnosticReasonCode: 'objective_not_accepting_energy' }))
       .toEqual({ whyLabel: 'The device can draw again when power is available.', recourseHint: null });
   });

@@ -108,9 +108,15 @@ const claimedEnergySettings = (): DeferredObjectiveRoster => objectiveRosterFor(
     [HIGH_ID]: { enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 4, deadlineAtMs: DEADLINE_MS },
   },
 });
-const evSettings = (): DeferredObjectiveRoster => objectiveRosterFor({
+const ALWAYS_RESCUE = {
+  exemptFromBudget: 'always', limitLowerPriorityDevices: 'always', pauseLowerPriorityDevices: 'always',
+} as const;
+const evSettings = (rescue?: typeof ALWAYS_RESCUE): DeferredObjectiveRoster => objectiveRosterFor({
   objectivesByDeviceId: {
-    [HIGH_ID]: { enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DEADLINE_MS },
+    [HIGH_ID]: {
+      enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 80, deadlineAtMs: DEADLINE_MS,
+      ...(rescue ? { rescue } : {}),
+    },
   },
 });
 
@@ -628,7 +634,9 @@ describe('task delivery evidence at the device boundary', () => {
     expect(applyDeferredObjectiveAdmission([stopped.evaluation], []).get(HIGH_ID)?.kind)
       .not.toBe('hold_charge_target');
     for (let atMs = stoppedAt + 5 * MIN_MS; atMs <= DEADLINE_MS; atMs += 5 * MIN_MS) {
-      scenario.tick(atMs, [charger(65, 100, 0, atMs)]);
+      const reported = scenario.tick(atMs, [charger(65, 100, 0, atMs)]);
+      // Delivery evidence confirms no other cause over it: the car keeps its own line.
+      if (atMs === stoppedAt + 20 * MIN_MS) expect(task(reported, HIGH_ID).reasonCode).toBe('objective_device_limit');
     }
     const archived = scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID);
     expect(archived).toMatchObject({ outcome: 'device_idle', metAtMs: null, targetValue: 80, finalProgressValue: 65 });
@@ -637,6 +645,51 @@ describe('task delivery evidence at the device boundary', () => {
         + ' Raise the car’s charge limit to reach the target.',
     );
   });
+
+  // The car leaves after the stop: a restart has no reading to learn the stop
+  // from again, so the saved stop carries the run to its device idle end.
+  it('keeps a car’s stop at its own limit across a restart with no reading after it', () => {
+    const scenario = createScenario(evSettings());
+    scenario.tick(START_MS, [charger(65, 100, 2, START_MS)]);
+    scenario.tick(START_MS + 10 * MIN_MS, [charger(65, 100, 0, START_MS + 10 * MIN_MS)]);
+    scenario.setDeviceConstraint({ kind: 'limit_reached' });
+    scenario.tick(START_MS + 15 * MIN_MS, [charger(65, 100, 0, START_MS + 15 * MIN_MS)]);
+    expect(scenario.persisted().meteredDeliveryStates.find((row) => row.deviceId === HIGH_ID)?.deviceStopped).toBe(true);
+
+    scenario.restart();
+    scenario.setDeviceConstraint(null);
+    const unplugged = (atMs: number): Device => ({ ...relay(HIGH_ID, 0, atMs), isEvCharger: true });
+    for (let atMs = START_MS + 20 * MIN_MS; atMs <= DEADLINE_MS; atMs += 5 * MIN_MS) {
+      scenario.tick(atMs, [unplugged(atMs)]);
+    }
+    const archived = scenario.archive().entries.find((entry) => entry.deviceId === HIGH_ID);
+    expect(archived).toMatchObject({ outcome: 'device_idle', metAtMs: null, finalProgressValue: 65 });
+  });
+
+  // A car stop below any limit (not accepting charge, its own schedule) leaves
+  // the task unmet with its grants; delivery evidence names the stop in a
+  // booked hour.
+  it.each(['device_not_accepting', 'device_schedule'] as const)(
+    'keeps a car stopped on its own (%s) unmet, with its grants, and never device idle',
+    (cause) => {
+      const REASON_BY_CAUSE = {
+        device_not_accepting: 'objective_not_accepting_energy', device_schedule: 'objective_device_schedule',
+      } as const;
+      const scenario = createScenario(evSettings(ALWAYS_RESCUE));
+      scenario.tick(START_MS, [charger(60, 100, 2, START_MS)]);
+      scenario.setDeviceConstraint({ kind: 'self_stopped', cause });
+      for (let atMs = START_MS + 5 * MIN_MS; atMs < DEADLINE_MS; atMs += 5 * MIN_MS) {
+        const reported = task(scenario.tick(atMs, [charger(60, 100, 0, atMs)]), HIGH_ID);
+        expect(reported.evaluation.completion).toEqual({ kind: 'unmet' });
+        expect(reported.evaluation.permissions).not.toEqual(NO_TASK_PERMISSIONS);
+        expect(effectivePlanStatusOf(scenario.activePlan())).not.toBe('device_idle');
+        const { planning } = reported.evaluation;
+        if (planning.kind === 'allocated' && planning.plan.currentHourClaim === 'claimed' && atMs >= START_MS + HOUR_MS) {
+          expect(scenario.activePlan().diagnosticReasonCode).toBe(REASON_BY_CAUSE[cause]);
+        }
+      }
+    },
+  );
 
   it('archives a run stopped at the car’s lower limit as device idle, keeping the requested target', () => {
     const scenario = createScenario(evSettings());

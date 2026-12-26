@@ -177,6 +177,14 @@ describe('metered delivery completion snapshot', () => {
     expect(parsePersistedMeteredDeliveryState(migrated)).toBeDefined();
     expect(migrated).toEqual(state({ deliveredKWh: 4 }));
   });
+
+  it('keeps a saved stop at the device\'s own limit, and reads anything else as no stop', () => {
+    expect(parsePersistedMeteredDeliveryState(state({ deviceStopped: true }))?.deviceStopped).toBe(true);
+    for (const deviceStopped of [false, 'yes', 1]) {
+      const parsed = parsePersistedMeteredDeliveryState({ ...state({ deliveredKWh: 4 }), deviceStopped });
+      expect(parsed).toEqual(state({ deliveredKWh: 4 }));
+    }
+  });
 });
 
 describe('metered delivery interval migration', () => {

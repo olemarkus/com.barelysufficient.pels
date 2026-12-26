@@ -179,10 +179,11 @@ const DEVICE_IDLE_CAUSE: SmartTaskLiveCause = {
 };
 
 /**
- * What a Device idle task's surfaces say about the device's own stop: the car
- * at the limit it reports, the car link's own limit or schedule, else the
- * device-neutral line. The detail hero, the list card and the widget read it
- * here, so they name the same stop.
+ * What a Device idle task's surfaces say about the device's stop: the car at
+ * the limit it reports, the car at a limit the car link saw it stop at, else
+ * the device-neutral line for an energy task whose device stopped taking power.
+ * The detail hero, the list card and the widget read it here, so they name the
+ * same stop.
  */
 export const resolveSmartTaskDeviceIdleCause = (
   carChargeLimit: SmartTaskCarChargeLimit | null | undefined,
@@ -198,7 +199,6 @@ export const resolveSmartTaskDeviceIdleCause = (
     };
   }
   if (diagnosticReasonCode === 'objective_device_limit') return LIVE_CAUSE_CAR_LIMIT_UNKNOWN;
-  if (diagnosticReasonCode === 'objective_device_schedule') return LIVE_CAUSE_CAR_SCHEDULE;
   return DEVICE_IDLE_CAUSE;
 };
 

@@ -75,6 +75,7 @@ export const toPersistedMeteredDeliveryState = (record: InProgressRecord): Persi
       finalProgressDirection: record.finalProgressDirection,
     },
   }),
+  ...(record.deviceStopped ? { deviceStopped: true } : {}),
   deliveredKWh: record.deliveredKWh,
   totalCost: record.totalCost,
   costDisplay: record.costDisplay,
@@ -124,7 +125,7 @@ export const restoreRecordedRun = (
   } = state.capture ?? {};
   return {
     ...progress,
-    deviceStopped: false,
+    deviceStopped: state.deviceStopped === true,
     deviceId: state.deviceId,
     ...(state.run && { run: state.run }),
     deviceName: null,
@@ -244,6 +245,9 @@ export const mergeSavedRun = (
     ...record,
     ...mergeSavedCapture(record, state.capture),
     ...restoreTaskCompletion(record, state.completion, evaluation?.completion),
+    // A live record with no reading yet has not seen the device since the
+    // restart, so the saved stop stands.
+    deviceStopped: record.finalProgressValue === null ? state.deviceStopped === true : record.deviceStopped,
     startedAtMs: Math.min(record.startedAtMs, state.startedAtMs),
     // The run began where it stood before the restart, not at the first
     // reading after it. A run saved before any trusted reading keeps the

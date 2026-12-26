@@ -153,10 +153,6 @@ describe('operational task completion', () => {
     limit_reached: {
       completion: { kind: 'device_stopped', stop: { kind: 'limit_reached' } }, met: false, idle: true, work: 'ordinary',
     },
-    self_stopped: {
-      completion: { kind: 'device_stopped', stop: { kind: 'self_stopped', cause: 'device_schedule' } },
-      met: false, idle: true, work: 'ordinary',
-    },
     accepted_near_target: {
       completion: { kind: 'accepted_near_target', evidence: nearTarget }, met: true, idle: false, work: 'top_up',
     },
@@ -202,16 +198,22 @@ describe('operational task completion', () => {
       direction: 'increasing', device: noDeviceStop(70) })).toEqual({ kind: 'target_reached' });
   });
 
-  it('reads the device\'s own refusal short of the target as stopped, whatever the goal', () => {
-    for (const constraint of [
-      { kind: 'limit_reached' }, { kind: 'self_stopped', cause: 'device_not_accepting' },
-    ] as const) {
-      expect(resolveTaskCompletion({ currentValue: 60, requestedTarget: 80, remainingUnits: 20,
-        direction: 'increasing', device: { ...noDeviceStop(80), constraint } }))
-        .toEqual({ kind: 'device_stopped', stop: constraint });
-      expect(resolveTaskCompletion({ currentValue: 80, requestedTarget: 80, remainingUnits: 0,
-        direction: 'increasing', device: { ...noDeviceStop(80), constraint } })).toEqual({ kind: 'target_reached' });
-    }
+  it('reads a device idle at its own limit short of the target as stopped, whatever the goal', () => {
+    const constraint = { kind: 'limit_reached' } as const;
+    expect(resolveTaskCompletion({ currentValue: 60, requestedTarget: 80, remainingUnits: 20,
+      direction: 'increasing', device: { ...noDeviceStop(80), constraint } }))
+      .toEqual({ kind: 'device_stopped', stop: constraint });
+    expect(resolveTaskCompletion({ currentValue: 80, requestedTarget: 80, remainingUnits: 0,
+      direction: 'increasing', device: { ...noDeviceStop(80), constraint } })).toEqual({ kind: 'target_reached' });
+  });
+
+  // A stop of the device's own below any limit leaves the task unmet: delivery
+  // evidence, which knows the claimed hour, the draw and PELS's own control,
+  // reports it.
+  it.each(['device_not_accepting', 'device_schedule'] as const)('leaves a task unmet when the device stops (%s)', (cause) => {
+    expect(resolveTaskCompletion({ currentValue: 60, requestedTarget: 80, remainingUnits: 20,
+      direction: 'increasing', device: { ...noDeviceStop(80), constraint: { kind: 'self_stopped', cause } } }))
+      .toEqual({ kind: 'unmet' });
   });
 
   it('holds a car stopped at its limit at that limit, not at the requested target', () => {

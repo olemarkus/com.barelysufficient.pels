@@ -1116,9 +1116,11 @@ the limit), reads Device idle and grants no rescue permissions. The charger stay
 limit. If the stop still holds at the deadline the run ends `device_idle`; a final reading
 within the end-of-run tolerance of the target still ends met. The limit comes from the car's
 Homey app, through the car link or a car that is its own charger. A limit inferred from the
-car's own stops never sizes the task; the car link's stop (`limit_reached`, `self_stopped`)
-reaches completion as the same refusal through the device constraint read in
-`captureTaskProgress`, leaving the ordinary work in place, so the charger stays offered.
+car's own stops never sizes the task; a car the car link reports idle at such a limit
+(`limit_reached`) reaches completion as the same stop through the device constraint read in
+`captureTaskProgress`, leaving the ordinary work in place, so the charger stays offered. The
+car link's other stops (`self_stopped`: not accepting charge, or its own schedule) do not
+reach completion; delivery evidence reports them (`deliveryEvidence.ts`).
 
 The planner re-sizes the task from the current limit every cycle and keeps committed hours,
 so raising the limit in the car reopens the task and books the extra energy. Runs archived as

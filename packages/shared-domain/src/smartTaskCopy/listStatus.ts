@@ -290,8 +290,8 @@ const resolveReportedStatus = (
  * immediately without rewriting the frozen schedule. Legacy/unavailable completion
  * preserves the settled verdict; live causes still downgrade health:
  *  - a reason code in `LIVE_RISK_REASON_CODES` turns `on_track` into `at_risk`;
- *  - a device that stopped below the target on its own (a car at a limit it
- *    reports or not, on its own schedule, or not accepting charge) reads
+ *  - a device idle at its own limit below the target (a car at the charge
+ *    limit it reports, or at one the car link saw it stop at) reads
  *    `device_idle` through the live completion: its stop never meets the task;
  *  - a car that reached its KNOWN charge limit below the target
  *    (`resolveReportedCarChargeLimit`) reads `device_idle` also while the
