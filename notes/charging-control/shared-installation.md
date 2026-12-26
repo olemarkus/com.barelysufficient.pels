@@ -87,7 +87,8 @@ its whole assigned current.
 
 Each member keeps its own switch for two things:
 
-- **A car at its smart-task target.** PELS stops that member, and the others take the whole
+- **A car with no smart-task work left:** at its target, or stopped at a charge limit it
+  reports below the target. PELS stops that member, and the others take the whole
   installation current.
 - **The owner's own choice.** Turning one charger off in PELS, or "Leave off until turned on
   again", stays per charger.

@@ -23,7 +23,9 @@ import { EnergyTaskDeliveryTracker } from '../../lib/objectives/deferredObjectiv
 import type { TaskDeliveryCheckpoint } from '../../lib/objectives/deferredObjectives/taskDeliveryTracker';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { buildFixtureDiagnostics, SERVING_LANE } from '../helpers/taskEvaluationFixture';
-import { applyDeferredObjectiveAdmission } from '../../lib/objectives/deferredObjectives/admission';
+import {
+  applyDeferredAdmissionToInput, applyDeferredObjectiveAdmission,
+} from '../../lib/objectives/deferredObjectives/admission';
 import { priceHorizonFromStore } from '../helpers/priceHorizonFromStore';
 import type { CombinedPricesV2 } from '../../lib/price/priceTypes';
 import type { DeferredObjectiveDiagnostic } from '../../lib/objectives/deferredObjectives/diagnosticTypes';
@@ -253,11 +255,11 @@ const createScenario = (settings: DeferredObjectiveRoster) => {
     energy.flushIfDirty();
     return reported;
   };
-  const build = (nowMs: number) => buildFixtureDiagnostics({
+  const build = (nowMs: number, priceOptimizationEnabled = true) => buildFixtureDiagnostics({
     hasSolarProduction: false,
     nowMs, timeZone: 'UTC', devices, settings, powerTracker,
     dailyBudgetSnapshot: null, buildPriceHorizon: priceHorizon,
-    priceOptimizationEnabled: true, powerLimits: capacityOnlyPowerLimits(2),
+    priceOptimizationEnabled, powerLimits: capacityOnlyPowerLimits(2),
     activePlans: active.getPlanningSnapshot(), getPrioritiesForDevices: priorities,
     resolveDeviceExclusion: noDeviceExclusion, getStallClassification: noStallEvidence,
     hasObservedTask: () => false,
@@ -690,6 +692,44 @@ describe('task delivery evidence at the device boundary', () => {
       }
     },
   );
+
+  // An installation member whose car stopped at the limit it reports has no
+  // work left, so it is held, and gives up its share, as one at its target.
+  it.each([true, false])('holds an installation member at its car’s reported limit as at its target (prices %s)', (price) => {
+    const member = (percent: number, limit: number, atMs: number): Device => ({
+      ...charger(percent, limit, 0, atMs),
+      controlAdapter: {
+        activationEnabled: false,
+        chargingInstallation: { id: 'installation', role: 'secondary', mainId: LOW_ID, memberIds: [LOW_ID, HIGH_ID] },
+      },
+    });
+    const admit = (percent: number, limit: number) => {
+      const scenario = createScenario(evSettings());
+      scenario.tick(START_MS, [charger(60, limit, 2, START_MS)]);
+      const atMs = START_MS + 30 * MIN_MS;
+      const devices = [member(percent, limit, atMs)];
+      scenario.tick(atMs, devices);
+      const decisions = applyDeferredObjectiveAdmission(
+        scenario.build(atMs, price).map((diagnostic) => diagnostic.evaluation), devices,
+      );
+      const applied = applyDeferredAdmissionToInput(devices, decisions);
+      return {
+        decision: decisions.get(HIGH_ID),
+        decoration: applied.decisionsByDeviceId.get(HIGH_ID),
+        hold: applied.admittedDevices[0]?.chargeTargetHold,
+        deferredHold: applied.admittedDevices[0]?.deferredHold,
+      };
+    };
+    const atLimit = admit(70, 70);
+    expect(atLimit.decision).toEqual(price
+      ? { kind: 'hold_charge_target', hold: { kind: 'target_reached', targetPercent: 70 }, budgetExempt: false }
+      : { kind: 'idle', budgetExempt: false, holdCause: 'task_done', releaseIntent: 'binary_release' });
+    const atTarget = admit(80, 100);
+    expect(atLimit.decoration).toEqual(atTarget.decoration);
+    expect(atLimit.deferredHold).toBe(atTarget.deferredHold);
+    expect(atLimit.hold?.kind).toBe(atTarget.hold?.kind);
+    expect(atLimit.decision?.kind).toBe(atTarget.decision?.kind);
+  });
 
   it('archives a run stopped at the car’s lower limit as device idle, keeping the requested target', () => {
     const scenario = createScenario(evSettings());
