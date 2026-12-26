@@ -334,7 +334,7 @@ describe('Heatpump capacity control (SDK-boundary e2e)', () => {
     expect(putSpy).not.toHaveBeenCalledWith(cap('plug-a', 'onoff'), pelsCapabilityWrite(false));
 
     meterReports = false;
-    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    await vi.advanceTimersByTimeAsync(13 * 60_000);
     await drainUntilCalledWith(putSpy, cap('plug-a', 'onoff'), pelsCapabilityWrite(false));
 
     expect(putSpy).not.toHaveBeenCalledWith(cap('heatpump-a', 'target_temperature'), pelsCapabilityWrite(20));

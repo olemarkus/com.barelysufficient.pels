@@ -29,7 +29,7 @@ export const PLAN_REASON_CODES = {
   // A phase is above its share of the main fuse and this device touches it
   // (`lib/plan/phase/phaseShedPass.ts`). Names the phase; carries no kW.
   phaseLimit: 'phase_limit',
-  // The whole-home meter has stopped reporting past the 10-minute shed timeout,
+  // The whole-home meter has stopped reporting past the 12-minute shed timeout,
   // and the silent-meter fail-closed pass limited the device
   // (`lib/plan/planBuilderSilentMeter.ts`). Its cause in every mode — Capacity
   // limit on or off, grid import limit on or off — because no ceiling is known

@@ -153,8 +153,8 @@ describe('native inverter curtailment through the Homey SDK', () => {
     expect(h.puts).toHaveBeenCalledWith(CAP_PATH, pelsCapabilityWrite(2050));
     h.puts.mockClear();
     h.silenceMeter();
-    // Past the 10-minute silence, the power owner's fail-closed pass releases it.
-    for (let i = 0; i < 70; i += 1) await vi.advanceTimersByTimeAsync(10_000);
+    // Past the 12-minute silence, the power owner's fail-closed pass releases it.
+    for (let i = 0; i < 80; i += 1) await vi.advanceTimersByTimeAsync(10_000);
     await drainPending();
     expect(h.puts).toHaveBeenCalledWith(CAP_PATH, pelsCapabilityWrite(6000));
     expect(h.puts.mock.calls.filter(([path]) => path === CAP_PATH)).toEqual([[CAP_PATH, pelsCapabilityWrite(6000)]]);
@@ -281,10 +281,11 @@ describe('native inverter curtailment through the Homey SDK', () => {
       await h.solar.setCapabilityValue('activepower_controlmode', '6');
       await h.minutes(1);
       h.silenceMeter();
-      await h.minutes(11);
+      await h.minutes(13);
       expect(h.cards()).toEqual([START_CARD, STOP_CARD]);
       await h.solar.setCapabilityValue('activepower_controlmode', '0');
-      await h.minutes(3);
+      // The device poll reads the report within 5 minutes.
+      await h.minutes(6);
       expect(h.claim()).toBeFalsy();
       expect(h.cards()).toEqual([START_CARD, STOP_CARD]);
     });

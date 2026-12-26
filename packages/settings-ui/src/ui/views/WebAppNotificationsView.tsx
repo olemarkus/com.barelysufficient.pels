@@ -19,7 +19,7 @@ const ALERT_SWITCHES: ReadonlyArray<{ alert: WebPushAlertType; label: string; hi
   {
     alert: 'meter_silence',
     label: 'Power reading alerts',
-    hint: 'PELS notifies this device when it has had no new power reading for 10 minutes, and again when '
+    hint: 'PELS notifies this device when it has had no new power reading for 12 minutes, and again when '
       + 'readings return.',
   },
 ];

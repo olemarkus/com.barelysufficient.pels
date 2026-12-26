@@ -695,7 +695,7 @@ supply the missing reading. A device's timed settling attempt retains
 The meter-outage hold reads `Waiting for a new power reading` on the card, in
 device detail and in the activity log alike (`PLAN_STATE_METER_SILENT_STATUS`,
 reason code `meterSilent`). The whole-home meter stopped reporting past the
-10-minute shed timeout and the fail-closed pass limited every managed device.
+12-minute shed timeout and the fail-closed pass limited every managed device.
 The line is the same whichever limit is on (Peak demand target, Grid import limit,
 main fuse protection or a daily budget): without a measurement no ceiling is
 known to bind, so it names none. Like the spent-hour line it carries no kW, because freeing power would not
@@ -1311,7 +1311,7 @@ The **Available power** (headroom) dashboard widget shares vocabulary with the r
 
 - **Limited count** reads **"N limited"** (e.g. `2 limited`), the Overview state word. It counts every device PELS is limiting, so it must not say "held back": the **Held-back devices** widget above lists a narrower set, and "2 held back" beside an empty widget read as a contradiction. Helper: `headroomLimitedLabel`.
 - **Not-current line** reads **"No recent power reading"** (`HEADROOM_WIDGET_COPY.notCurrentNote`): shown as the meta line when the widget's own aging of the status's `lastPowerUpdate` says the reading is not current — a dead meter leaves the last published status behind. It REPLACES the available-power/limited claims, and the bar/state-label tones go neutral with it: every current-state claim is withdrawn together, only the dimmed last-known numbers remain. Never "stale", never "data outdated" — say what happens.
-- **No-measurement empty state** reads **"No new power readings"** (`HEADROOM_WIDGET_COPY.noReadingsSubtitle`), in the value slot beside "No data yet" / "Reopen the dashboard": shown when the status behind the tile was the silent-meter fail-closed pass (`powerKnown: false`, meter silent, or stuck on one value, past the 10-minute shed timeout). The blob carries no headroom then and nothing derived from it is drawn, not even dimmed (owner ruling 2026-09-02); the bare lead matches the Overview's no-readings banner without its time qualifier.
+- **No-measurement empty state** reads **"No new power readings"** (`HEADROOM_WIDGET_COPY.noReadingsSubtitle`), in the value slot beside "No data yet" / "Reopen the dashboard": shown when the status behind the tile was the silent-meter fail-closed pass (`powerKnown: false`, meter silent, or stuck on one value, past the 12-minute shed timeout). The blob carries no headroom then and nothing derived from it is drawn, not even dimmed (owner ruling 2026-09-02); the bare lead matches the Overview's no-readings banner without its time qualifier.
 - **Price chip** uses the canonical **"Price low"** / **"Price high"** pair from `priceLevelChips.ts` — never the bare "Cheap" / "Expensive". The widget only ever renders the chip for `cheap` / `expensive` (`SHOW_PRICE_CHIP_FOR` in the renderer); for both `normal` and `unknown` the chip is hidden. The placeholder dash is only the `headroomPriceChipLabel` return value for `unknown` (so logging has a stable token) — the widget never paints it. The screen-reader phrase is the grammatical **"Price: low"** / **"Price: high"** (`headroomPriceAriaLabel`), never the broken "Price Cheap" / "Price Normal" form.
 
 ### Smart-task widgets and Device insight
@@ -2945,7 +2945,7 @@ from tracker fields or persisted-blob fallbacks.
   stays the one surface, but an owner who is not looking at PELS is told on
   Homey's timeline when the fail-closed pass limits their devices, and again
   when readings return (`lib/power/meterSilenceNotice.ts`). It says what
-  happened and how long ago (`PELS has had no new power reading for 10 min and
+  happened and how long ago (`PELS has had no new power reading for 12 min and
   has limited your managed devices to stay within your limits. They resume when
   a new reading arrives.`), or for a reading frozen under moving load `Your power
   reading has not changed for 25 min while your devices' own readings did, so
@@ -2954,7 +2954,7 @@ from tracker fields or persisted-blob fallbacks.
   is resuming your managed devices.`
 - **Web app notification (power readings):** the **Power reading alerts**
   switch on the web app's Settings → Notifications page (hint `PELS notifies
-  this device when it has had no new power reading for 10 minutes, and again
+  this device when it has had no new power reading for 12 minutes, and again
   when readings return.`) sends the
   timeline notice's two announcements as phone notifications, cut to fit:
   title `No new power readings` / `Power readings back`, bodies in

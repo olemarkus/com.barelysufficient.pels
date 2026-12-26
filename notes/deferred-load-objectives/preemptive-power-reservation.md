@@ -75,7 +75,7 @@ budget-exempt one included, since it admits against the same reduced headroom), 
 cycle's plan is what keeps lower-priority devices off until the next reading: shortfall, overshoot
 and cooldown cycles, when nothing is restored and the reserve holds nobody back, do not use it up,
 and a Flow source reporting every few minutes uses it up in its 15 minutes, not after an hour of
-such gaps. One gap counts at most the 10-minute meter-silence timeout, after which the fail-closed
+such gaps. One gap counts at most the 12-minute meter-silence timeout, after which the fail-closed
 pass takes over. Held time starts over each hour, and a lapsed reserve stays lapsed for the rest of
 the hour and arms afresh in the next, since smart tasks book by the hour. Without the bound, a priority-2 device waiting behind an immovable priority-1 load would hold
 priority-3+ devices out of admission forever for a start that is never coming.

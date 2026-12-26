@@ -160,7 +160,7 @@ seconds**, and beyond that it carries the last good one forward and keeps
 acting on the decision it already made. A missing reading is never counted as
 zero.
 
-After **10 minutes with no new reading**, a home with a power limit on (peak
+After **12 minutes with no new reading**, a home with a power limit on (peak
 demand target, grid import limit, main fuse or daily budget) fails closed rather
 than keep trusting a decision it made before the meter went quiet. PELS limits
 every managed device to its floor (lowest step, limited setpoint, or off) and

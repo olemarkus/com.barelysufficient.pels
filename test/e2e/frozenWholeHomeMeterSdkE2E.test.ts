@@ -2,7 +2,7 @@
 //
 // Production shape (2026-09-14): a grid operator's HAN port stopped sending for
 // three days. The owner's reader app kept serving its last value, so PELS kept
-// admitting "1.1 kW" every poll, the 10-minute silence pass never fired, and
+// admitting "1.1 kW" every poll, the meter-silence pass never fired, and
 // the hard cap went unenforced. Holding one value proves nothing by itself (a
 // quiet home, a meter that reports past a threshold); holding it for ten
 // minutes while a device's own meter shows kilowatts moving is a dead meter.
@@ -207,7 +207,7 @@ describe('a whole-home meter frozen on one value (SDK-boundary e2e)', () => {
     expect(shown.statusMs).toBeGreaterThan(frozenFromMs - 30_000);
 
     // Ten minutes, and the reading is dead: it has been frozen for well over
-    // ten minutes, so the fail-closed pass runs at once.
+    // twelve minutes, so the fail-closed pass runs at once.
     await poll(40, frozen);
     expect(turnedOff(putSpy)).toBe(true);
 
@@ -238,7 +238,7 @@ describe('a whole-home meter frozen on one value (SDK-boundary e2e)', () => {
     const { charger, putSpy, app } = await startApp();
     await poll(6, live);
     // The reader stops answering, and the silence gets its fail-closed pass.
-    await poll(66, () => null);
+    await poll(80, () => null);
     expect(turnedOff(putSpy)).toBe(true);
     // It comes back serving the value it last had: a reading again, so
     // planning resumes and the heater comes back on.

@@ -63,7 +63,7 @@ no-readings banner's fact, rendered above the hero — one surface, one truth.
 
 **An unmeasured cycle draws no hero at all** (owner ruling 2026-09-02). The
 plan meta is a union on `powerIsMeasured`; the metered unmeasured build, the
-silent-meter fail-closed pass past the 10-minute shed timeout, carries the
+silent-meter fail-closed pass past the 12-minute shed timeout, carries the
 bare signal and no headroom or managed/background split. Nothing derived from
 a reading the meter stopped confirming is honest to draw, so the hero returns
 nothing (no chip, no subline, no bar, no decision sentence) and the no-readings
