@@ -1,7 +1,12 @@
 import {
-  actionHours, planningGoalKey, resolveDeviceCommitment, sameDeviceAllocation, type DeviceAction,
-  type DeviceAllocation,
+  actionHours, bindDeviceAuthority, planningGoalKey, resolveDeviceCommitment, sameDeviceAllocation,
+  type DeviceAction, type DeviceAllocation,
 } from '../../lib/objectives/deferredObjectives/deviceCommitment';
+import { buildObjectiveSignatureForEntry } from '../../lib/objectives/deferredObjectives/activePlanSignature';
+import {
+  withTaskAllocationContexts, type OrderedDeferredObjective,
+} from '../../lib/objectives/deferredObjectives/priorityAllocation';
+import { taskCapacityContext } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
 import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import {
   planGroupedDeviceGoals, type GroupedPlanningGoal,
@@ -357,6 +362,145 @@ describe('activePlanStore', () => {
       const { db, store } = open();
       insertAuthorityRow(db, allocation.goals, savedWithGrants(allocation.actions, noGrants), allocation);
       expect(store.read()!.plansByDeviceId.heater!.authority).toBeUndefined();
+    });
+  });
+
+  describe('rows saved before every allocation context named each device\'s goals', () => {
+    const limits = capacityOnlyPowerLimits(10);
+    const rung = { id: 'high', admissionPowerKw: 3, usefulPowerKw: 3 };
+    const tank: StoredObjectiveEntry = {
+      ...water, targetTemperatureC: 70, goalIdentity: { version: 1, id: 'tank', revision: 1, startsAtMs: HOUR_MS },
+    };
+    const action = (deviceId: string): StoredAction => ({
+      sourceBucketId: `${deviceId}-quarter`, startMs: HOUR_MS, endMs: HOUR_MS * 1.25, plannedKWh: 0.5,
+      plannedAdmissionPowerKw: 3, stepId: 'high', sponsor: 0,
+    });
+    const tankSignature = buildObjectiveSignatureForEntry(tank, 'unknown');
+    // The roster entries as the previous release wrote them: a device with one goal held `groupedGoalKeys: null`.
+    const legacyEntry = (
+      deviceId: string, priority: number, goal: StoredObjectiveEntry, groupedGoalKeys: string[] | null = null,
+    ) => ({
+      deviceId, priority, objectiveSignature: buildObjectiveSignatureForEntry(goal, 'unknown'), groupedGoalKeys,
+      usableEvBatteryKWh: null,
+    });
+    const legacyTankContext = {
+      kind: 'revision', operating: null, capacity: taskCapacityContext(limits), higherClaims: [],
+      roster: [legacyEntry('tank', 1, tank)],
+    };
+    const legacyHeaterContext = {
+      ...legacyTankContext, higherClaims: [['tank', tankSignature, 3, HOUR_MS]],
+      roster: [legacyEntry('tank', 1, tank), legacyEntry('heater', 2, water)],
+    };
+    const insertLegacyRow = (
+      db: ReturnType<typeof open>['db'], deviceId: string, goal: StoredObjectiveEntry, context: unknown,
+    ) => {
+      const recorded = bookedPlans().plansByDeviceId.heater!;
+      const actions = [action(deviceId)];
+      const hours = actionHours({ context: allocationContextFixture(deviceId), goals: [], actions });
+      const latest = { ...recorded.latest!, allocationContext: context, hours };
+      const archived = { ...latest, revision: 1 };
+      const plan = {
+        ...recorded, deviceId, objectiveSignature: deviceId === 'tank' ? tankSignature : recorded.objectiveSignature,
+        latest, original: archived, history: [archived], commitment: { committedAtMs: HOUR_MS, hours },
+      };
+      const authority = {
+        version: 1, deviceId, revision: latest.revision, revisedAtMs: latest.revisedAtMs,
+        context, goals: [planningGoalKey(goal)], actions,
+      };
+      db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
+        .run(deviceId, JSON.stringify({ version: 2, plan, authority }));
+      return authority;
+    };
+    const ordered = (): OrderedDeferredObjective[] => [
+      {
+        deviceId: 'tank', objective: tank, goals: [tank], priority: 1, reservationEligible: true,
+        higherRankedDeviceIds: [], lowerRankedDeviceIds: ['heater'],
+      },
+      {
+        deviceId: 'heater', objective: water, goals: [water], priority: 2, reservationEligible: true,
+        higherRankedDeviceIds: ['tank'], lowerRankedDeviceIds: [],
+      },
+    ];
+
+    it('loads single goals with their keys from each device\'s row and serves them as before', () => {
+      const { db, store } = open();
+      const tankAuthority = insertLegacyRow(db, 'tank', tank, legacyTankContext);
+      const heaterAuthority = insertLegacyRow(db, 'heater', water, legacyHeaterContext);
+      const loaded = store.read()!;
+      const live = withTaskAllocationContexts(ordered(), loaded, 0, undefined, limits);
+      for (const [index, saved] of [tankAuthority, heaterAuthority].entries()) {
+        const { allocationContext: context } = live[index]!;
+        const restored = loaded.plansByDeviceId[saved.deviceId]!;
+        expect(restored.authority).toEqual({ ...saved, context });
+        expect(restored.latest?.allocationContext).toEqual(context);
+        expect(resolveDeviceCommitment(restored, saved.goals, context, [rung])).toMatchObject({
+          kind: 'accepted', authority: { actions: saved.actions },
+        });
+        expect(live[index]!.commitment.kind).toBe('accepted');
+      }
+      // An unchanged row is not rewritten; the next change writes it in the new shape.
+      const heater = loaded.plansByDeviceId.heater!;
+      store.write({ ...loaded, plansByDeviceId: { ...loaded.plansByDeviceId, heater: { ...heater, deviceName: 'Hall' } } });
+      const row = db.prepare('SELECT plan_json FROM deferred_objective_active_plans WHERE device_id = ?')
+        .get('heater') as { plan_json: string };
+      expect(JSON.parse(row.plan_json).authority.context.roster).toEqual([
+        expect.objectContaining({ deviceId: 'tank', goalKeys: [planningGoalKey(tank)] }),
+        expect.objectContaining({ deviceId: 'heater', goalKeys: [planningGoalKey(water)] }),
+      ]);
+      expect(row.plan_json).not.toContain('groupedGoalKeys');
+    });
+
+    it('keeps only the capacity policy of a context naming a device without a saved row, so it replans', () => {
+      const { db, store } = open();
+      insertLegacyRow(db, 'heater', water, legacyHeaterContext);
+      const restored = store.read()!.plansByDeviceId.heater!;
+      expect(restored.authority).toBeUndefined();
+      expect(restored.latest?.allocationContext).toEqual({ kind: 'reviewed', capacity: taskCapacityContext(limits) });
+      expect(restored.commitment?.hours).toHaveLength(1);
+    });
+
+    it('loads a shared device with the goal keys it saved', () => {
+      const shared = [planningGoalKey(tank), planningGoalKey(water)];
+      const target = { kind: 'temperature' as const, targetC: 70 };
+      const context = { ...legacyTankContext, roster: [legacyEntry('tank', 1, tank, shared)] };
+      const { db, store } = open();
+      const recorded = bookedPlans().plansByDeviceId.heater!;
+      const actions = [{ ...action('tank'), target }];
+      const hours = actionHours({ context: allocationContextFixture('tank'), goals: shared, actions });
+      const latest = { ...recorded.latest!, allocationContext: context, hours };
+      const plan = { ...recorded, deviceId: 'tank', objectiveSignature: tankSignature, latest, original: latest,
+        history: [], commitment: { committedAtMs: HOUR_MS, hours } };
+      const authority = {
+        version: 1, deviceId: 'tank', revision: latest.revision, revisedAtMs: latest.revisedAtMs,
+        context, goals: shared, actions, optimality: 'exact', preparationProjections: [],
+      };
+      db.prepare('INSERT INTO deferred_objective_active_plans (device_id, plan_json) VALUES (?, ?)')
+        .run('tank', JSON.stringify({ version: 2, plan, authority }));
+      const loaded = store.read()!;
+      const [live] = withTaskAllocationContexts([{
+        deviceId: 'tank', objective: tank, goals: [tank, water], priority: 1, reservationEligible: true,
+        higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
+      }], loaded, 0, undefined, limits);
+      expect(loaded.plansByDeviceId.tank!.authority).toEqual({ ...authority, context: live!.allocationContext });
+      expect(live!.commitment).toMatchObject({ kind: 'accepted', authority: { goals: shared, actions } });
+    });
+
+    it('writes a new single-goal row with its goal key', () => {
+      const { db, store } = open();
+      const [task] = withTaskAllocationContexts(ordered().slice(0, 1), { version: 2, plansByDeviceId: {} },
+        0, undefined, limits);
+      const plans = bookedPlans();
+      const recorded = plans.plansByDeviceId.heater!;
+      const allocation = { context: task!.allocationContext, goals: [planningGoalKey(tank)], actions: [action('tank')] };
+      const latest = { ...recorded.latest!, allocationContext: allocation.context, hours: actionHours(allocation) };
+      store.write({ version: 2, plansByDeviceId: { tank: {
+        ...recorded, deviceId: 'tank', latest, authority: bindDeviceAuthority('tank', latest, allocation),
+      } } });
+      const row = db.prepare('SELECT plan_json FROM deferred_objective_active_plans WHERE device_id = ?')
+        .get('tank') as { plan_json: string };
+      expect(JSON.parse(row.plan_json).authority.context.roster).toEqual([
+        expect.objectContaining({ deviceId: 'tank', goalKeys: [planningGoalKey(tank)] }),
+      ]);
     });
   });
 

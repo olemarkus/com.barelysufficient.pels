@@ -1,6 +1,6 @@
 import type { TaskAllocationRevisionContext } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import { sameTaskAllocationContext } from './taskCapacityContext';
-import type { ContextualDeferredObjective } from './priorityAllocation';
+import { plansJointly, type ContextualDeferredObjective } from './priorityAllocation';
 import type { TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import type { TaskEvaluationReport } from './taskEvaluationReport';
 import { resolveDeadlineBoundFrozenReadInputs } from './frozenDiagnostic';
@@ -43,7 +43,7 @@ export function resolveTaskPlanningFallback(
 
 const hasPlanningCommitment = (
   task: ContextualDeferredObjective, snapshot: TaskEvaluationSnapshot,
-): boolean => task.groupedGoals ? task.commitment.kind === 'accepted'
+): boolean => plansJointly(task) ? task.commitment.kind === 'accepted'
   : resolveDeadlineBoundFrozenReadInputs(task, snapshot.nowMs) !== null;
 
 function hasSettledPlanningContext(

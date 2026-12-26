@@ -20,7 +20,7 @@ import {
   withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw,
   buildPreparationOrdinaryLoad, buildPriorityReservations, resolvePreparationOrdinaryPower,
   resolveTaskPriorityHold, withReservationTopology,
-  orderDeferredObjectives, withChargingContinuity,
+  orderDeferredObjectives, plansJointly, withChargingContinuity,
   type ContextualDeferredObjective, type CoordinatedDeferredObjective,
   type OrderedDeferredObjective,
 } from './priorityAllocation';
@@ -39,7 +39,8 @@ import {
   buildDiagnosticWithPolicyHorizon, buildSatisfiedDiagnostic, buildSavedSatisfiedDiagnostic,
 } from './allocationDiagnostic';
 import { singletonAllocation, type RecordedDevicePlans } from './deviceCommitment';
-import { collectDeviceGoals, evaluateGroupedTask, groupedDeviceClaims } from './groupedTaskEvaluation';
+import { evaluateGroupedTask, groupedDeviceClaims } from './groupedTaskEvaluation';
+import { collectDeviceGoals } from './deviceGoals';
 import type {
   TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationSnapshot,
 } from './taskEvaluationInputs';
@@ -133,7 +134,7 @@ const accountHigherPriorityTask = (
 ): { reservations: DeferredObjectivePriorityReservation[]; loadAccountedFor: boolean } => {
   const { objective } = task;
   const { nowMs } = snapshot;
-  if (task.groupedGoals) return groupedDeviceClaims(report, task, readers, nowMs, reservationEndMs);
+  if (plansJointly(task)) return groupedDeviceClaims(report, task, readers, nowMs, reservationEndMs);
   const { evaluation, learnedHeatingDeliveryKw } = report.diagnostic;
   const { holdsBookings, governs, suppressed } = resolveTaskPriorityHold(task, evaluation, readers, nowMs);
   const keepBookings = holdsBookings && evaluation.planning.kind !== 'awaiting_plan'
@@ -156,9 +157,8 @@ export const orderTasksForEvaluation = (
   deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
 ): ContextualDeferredObjective[] => {
   const isDeviceExcluded = buildObjectiveDeviceExclusionPredicate(readers.resolveDeviceExclusion);
-  const { roster, groups } = collectDeviceGoals(snapshot, deviceById);
   const ordered = orderDeferredObjectives(
-    roster,
+    collectDeviceGoals(snapshot, deviceById),
     deviceById,
     isDeviceExcluded,
     snapshot.allocationRoster,
@@ -166,8 +166,7 @@ export const orderTasksForEvaluation = (
     readers.getPrioritiesForDevices,
   );
   return withTaskAllocationContexts(
-    ordered.map((entry) => groups.has(entry.deviceId) ? { ...entry, groupedGoals: groups.get(entry.deviceId) } : entry),
-    snapshot.activePlans, snapshot.operatingGeneration, snapshot.nativePriceRevision, snapshot.powerLimits,
+    ordered, snapshot.activePlans, snapshot.operatingGeneration, snapshot.nativePriceRevision, snapshot.powerLimits,
   );
 };
 
@@ -211,7 +210,7 @@ export function buildDeferredObjectiveTaskResults(
   ): TaskEvaluationReport => {
     const { deviceId } = task;
     const hasTurn = selected.has(deviceId);
-    if (task.groupedGoals) return evaluateGroup(task, isCandidate);
+    if (plansJointly(task)) return evaluateGroup(task, isCandidate);
     const energyIdle = resolveEnergyIdlePlanning(task, snapshot, readers.getEnergyIdleState, hasTurn);
     // Lower-priority edits cannot churn an already-committed higher task.
     const allocationContext = bounded

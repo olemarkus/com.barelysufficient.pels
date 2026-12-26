@@ -26,6 +26,7 @@ import {
   orderDeferredObjectives, readCommittedTaskReservations, withTaskAllocationContexts,
 } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import { createFixturePriorityQuery } from '../helpers/modePriorityFixtures';
+import { userGoalRoster } from '../../lib/objectives/deferredObjectives/deviceGoals';
 import type { ScheduledPowerLimits } from '../../lib/power/heldCapacityLimit';
 import { taskPlanningPowerLimits } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
 import { noDeliveredEnergy, noDeviceExclusion, noStallEvidence } from '../helpers/deferredObjectiveWiringFixtures';
@@ -71,7 +72,7 @@ const plan = (
     latest: partialDouble<DeferredObjectiveActivePlanRevisionV1>({
       revision: 1, revisedAtMs: NOW,
       allocationContext: withTaskAllocationContexts([{
-        deviceId: device.id, objective: entry, device: planDevice, priority: 1, reservationEligible: true,
+        deviceId: device.id, objective: entry, goals: [entry], device: planDevice, priority: 1, reservationEligible: true,
         higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
       }], { version: 2, plansByDeviceId: {} }, 0, undefined, limits)[0]!.allocationContext,
       hours: [booking],
@@ -109,7 +110,7 @@ const withPlanningContexts = (
   tasks: DeferredObjectiveActivePlansV2, settings: DeferredObjectiveRoster, devices: ObjectiveDeviceInput[],
 ): DeferredObjectiveActivePlansV2 => {
   const readers = reservationReaders(tasks, devices);
-  const ordered = orderDeferredObjectives(settings, new Map(devices.map((entry) => [entry.id, entry])),
+  const ordered = orderDeferredObjectives(userGoalRoster(settings), new Map(devices.map((entry) => [entry.id, entry])),
     () => false, reservationRoster().read(NOW), tasks, readers.getPrioritiesForDevices);
   return { ...tasks, plansByDeviceId: Object.fromEntries(ordered.map((entry, index) => {
     const record = tasks.plansByDeviceId[entry.deviceId];
@@ -146,7 +147,7 @@ describe('objective-owned battery task reservations', () => {
 
   it('reserves each committed action with energy under its source bucket, for energy and admission', () => {
     const tasks = active(plan({ hours: [{ startsAtMs: NOW, endsAtMs: START, plannedKWh: 0 }, booking] }));
-    const ordered = orderDeferredObjectives(roster(), new Map([[device.id, device]]),
+    const ordered = orderDeferredObjectives(userGoalRoster(roster()), new Map([[device.id, device]]),
       () => false, reservationRoster().read(NOW), tasks, createFixturePriorityQuery([{ id: device.id, priority: 1 }]));
     const [task] = withTaskAllocationContexts(ordered, tasks, 0, undefined, limits);
     if (task?.commitment.kind !== 'accepted') throw new Error('Expected an accepted commitment');
@@ -203,7 +204,7 @@ describe('objective-owned battery task reservations', () => {
       ...limits,
       tariffSchedule: { fingerprint: 'initial-static', at: () => 5, transitions: () => [] },
     };
-    const ordered = orderDeferredObjectives(roster(), new Map([[device.id, device]]),
+    const ordered = orderDeferredObjectives(userGoalRoster(roster()), new Map([[device.id, device]]),
       () => false, new TaskAllocationRoster(() => new Date(NOW)).read(NOW),
       active(), createFixturePriorityQuery([{ id: device.id, priority: 1 }]));
     const signed = withTaskAllocationContexts(ordered, active(), 0, undefined, selected)[0];
@@ -222,7 +223,7 @@ describe('objective-owned battery task reservations', () => {
   });
 
   it('ignores configured tariffs in price-only Main when reading compatible reservations', () => {
-    const ordered = orderDeferredObjectives(roster(), new Map([[device.id, device]]),
+    const ordered = orderDeferredObjectives(userGoalRoster(roster()), new Map([[device.id, device]]),
       () => false, new TaskAllocationRoster(() => new Date(NOW)).read(NOW),
       active(), createFixturePriorityQuery([{ id: device.id, priority: 1 }]));
     const signed = withTaskAllocationContexts(ordered, active(), 2, 'price-only-revision', taskPlanningPowerLimits(limits, true))[0];

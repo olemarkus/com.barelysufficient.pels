@@ -1,22 +1,15 @@
-import type { DeferredObjectiveRoster } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { isRoomHeatingGoal, resolveContinuousHeating } from './continuousHeating';
-import { resolveObjectiveProfileSubject } from '../profileLadder';
 import type { ObjectiveDeviceInput } from '../types';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
-import { readModePreparationHeatingRate } from './modePreparationLead';
 import { goalRunFor } from './goalRun';
-import {
-  actionSegments, planningGoalKey, type DeviceAction, type DeviceAllocation,
-} from './deviceCommitment';
+import { actionSegments, type DeviceAction, type DeviceAllocation } from './deviceCommitment';
 import {
   buildPreparationOrdinaryLoad, reservationsFromSegments, resolveTaskPriorityHold, type ContextualDeferredObjective,
   type CoordinatedDeferredObjective,
 } from './priorityAllocation';
 import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
-import type {
-  StampedPreparationGoal, TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationSnapshot,
-} from './taskEvaluationInputs';
+import type { TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import type {
   CurrentDeviceAction, GroupedDeviceReport, GroupedGoalReport, TaskEvaluationReport,
 } from './taskEvaluationReport';
@@ -36,75 +29,6 @@ import { planGroupedDeviceGoals } from './groupedDevicePlanning';
 import { projectDeviceGoals, type ReadyGoal } from './groupedGoalProjection';
 
 type Lane = 'fresh' | 'serve' | 'preview' | 'preview_frozen';
-const byIdentity = (a: StoredObjectiveEntry, b: StoredObjectiveEntry): number => {
-  const left = a.goalIdentity?.id ?? '';
-  const right = b.goalIdentity?.id ?? '';
-  return left < right ? -1 : Number(left > right);
-};
-
-function needsHeatingRate(
-  goals: readonly StoredObjectiveEntry[], device: ObjectiveDeviceInput | undefined, snapshot: TaskAllocationSnapshot,
-): boolean {
-  if (device?.thermalDirection !== 'heating'
-    || !goals.every(({ goalIdentity, kind }) => goalIdentity && kind === 'temperature')) return false;
-  // Preserve a matching commitment while heater profiles are temporarily unavailable.
-  const plan = snapshot.activePlans.plansByDeviceId[device.id];
-  const keys = plan?.latest && !plan.pending ? plan.authority?.goals : undefined;
-  if (keys?.length === goals.length && keys.every((key, index) => key === planningGoalKey(goals[index]!))) return false;
-  return readModePreparationHeatingRate(snapshot.profiles, resolveObjectiveProfileSubject(device)) === null;
-}
-
-function selectLearningGoal(
-  user: StoredObjectiveEntry | undefined, preparations: readonly StampedPreparationGoal[], nowMs: number,
-): StoredObjectiveEntry | undefined {
-  const userStart = user?.goalIdentity?.startsAtMs;
-  if (userStart !== undefined && userStart <= nowMs) return user;
-  return preparations.filter(({ goalIdentity }) => goalIdentity.startsAtMs <= nowMs)
-    .sort((a, b) => a.deadlineAtMs - b.deadlineAtMs
-      || a.goalIdentity.startsAtMs - b.goalIdentity.startsAtMs || byIdentity(a, b))[0];
-}
-
-function selectDeviceGoal(
-  preparations: readonly StampedPreparationGoal[], user: StoredObjectiveEntry | undefined,
-  device: ObjectiveDeviceInput | undefined, snapshot: TaskAllocationSnapshot,
-): { objective: StoredObjectiveEntry; grouped?: StoredObjectiveEntry[] } | undefined {
-  const { nowMs } = snapshot;
-  const active = preparations.filter((goal) => goal.enabled && goal.deadlineAtMs > nowMs);
-  if (!active.length) return undefined;
-  const openUser = user?.enabled && user.deadlineAtMs > nowMs ? user : undefined;
-  if (!openUser && active.length === 1) {
-    const only = active[0]!;
-    return only.goalIdentity.startsAtMs <= nowMs ? { objective: only } : undefined;
-  }
-  const goals = openUser ? Array<StoredObjectiveEntry>(openUser).concat(active) : active;
-  const grouped = goals.slice().sort(byIdentity);
-  if (needsHeatingRate(grouped, device, snapshot)) {
-    const learner = selectLearningGoal(openUser, active, nowMs);
-    return learner ? { objective: learner } : undefined;
-  }
-  // The latest goal only supplies the storage and queue boundary.
-  const latest = grouped.slice().sort((a, b) => b.deadlineAtMs - a.deadlineAtMs)[0]!;
-  return { objective: latest, grouped };
-}
-
-/** One rank and one turn for each device. */
-export function collectDeviceGoals(
-  snapshot: TaskAllocationSnapshot, deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
-): {
-  roster: DeferredObjectiveRoster; groups: ReadonlyMap<string, readonly StoredObjectiveEntry[]>;
-} {
-  const { settings, preparationGoals } = snapshot;
-  const groups = new Map<string, StoredObjectiveEntry[]>();
-  if (!preparationGoals?.size) return { roster: settings, groups };
-  const entries = new Map<string, StoredObjectiveEntry>(Object.entries(settings.objectivesByDeviceId));
-  for (const [deviceId, preparations] of preparationGoals) {
-    const selected = selectDeviceGoal(preparations, entries.get(deviceId), deviceById.get(deviceId), snapshot);
-    if (!selected) continue;
-    entries.set(deviceId, selected.objective);
-    if (selected.grouped) groups.set(deviceId, selected.grouped);
-  }
-  return { roster: { objectivesByDeviceId: Object.fromEntries(entries) }, groups };
-}
 
 type ReadyGoalEvidence = Pick<ReadyGoal, 'progress' | 'profileEnergy'> & {
   task: Pick<ReadyGoal['task'], 'rescuePermissions'> & {
@@ -230,9 +154,9 @@ export function readServedGroupAllocation(
   snapshot: Pick<TaskAllocationSnapshot, 'profiles' | 'nowMs'>,
   readers: TaskProgressReaders,
 ): DeviceAllocation | undefined {
-  const { device, groupedGoals, commitment } = task;
-  if (!device?.control.managed || !groupedGoals || commitment.kind !== 'accepted') return undefined;
-  const goals = groupedGoals.map((objective) => resolveReadyGoal(
+  const { device, commitment } = task;
+  if (!device?.control.managed || commitment.kind !== 'accepted') return undefined;
+  const goals = task.goals.map((objective) => resolveReadyGoal(
     objective, device, captureTaskProgress({ ...task, objective }, readers), snapshot.profiles,
   ));
   if (!goals.every((goal) => goal !== undefined)) return undefined;
@@ -338,7 +262,7 @@ export function evaluateGroupedTask(
 ): TaskEvaluationReport {
   const { nowMs } = snapshot;
   const { device, objective, allocationContext: context } = task;
-  const assessed = task.groupedGoals!.map((entry) => assessGoal(task, entry, snapshot, readers));
+  const assessed = task.goals.map((entry) => assessGoal(task, entry, snapshot, readers));
   const waiting = (reason: GroupedDeviceReport['reason']) => waitingForPlan(task, assessed, reason);
   if (assessed.some(({ report }) => report.objective.kind !== objective.kind)) return waiting('mixed_goal_kinds');
   if (assessed.some(({ report }) => !report.objective.goalIdentity)) return waiting('unidentified_goal');

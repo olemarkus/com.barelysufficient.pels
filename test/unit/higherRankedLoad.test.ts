@@ -9,6 +9,8 @@ import { partialDouble } from '../helpers/partialDouble';
 import { resolveHighestObjectiveAdmissionPowerKw } from '../../lib/objectives/deferredObjectives/objectiveSteps';
 import type { OrderedDeferredObjective } from '../../lib/objectives/deferredObjectives/priorityAllocation';
 import type { ObjectiveDeviceInput } from '../../lib/objectives/types';
+import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
+import { userGoalRoster } from '../../lib/objectives/deferredObjectives/deviceGoals';
 import { ModePriorityCatalog } from '../../packages/shared-domain/src/settings/modePriorities';
 
 const device = (id: string, powerKw: number, commandAuthority = true): ObjectiveDeviceInput => ({
@@ -23,6 +25,10 @@ const unknownSteps = (id: string, commandAuthority = true): ObjectiveDeviceInput
   ...device(id, 3, commandAuthority), steppedLoadProfile: undefined, steppedLadderMissing: true,
 });
 
+const energyGoal: StoredObjectiveEntry = {
+  enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 2, deadlineAtMs: 32_400_000,
+};
+
 const task = (
   deviceId: string,
   higherRankedDeviceIds: readonly string[],
@@ -34,9 +40,8 @@ const task = (
   reservationEligible: true,
   higherRankedDeviceIds,
   lowerRankedDeviceIds: [],
-  objective: {
-    enabled: true, kind: 'energy', enforcement: 'soft', targetEnergyKWh: 2, deadlineAtMs: 32_400_000,
-  },
+  objective: energyGoal,
+  goals: [energyGoal],
 });
 
 // The former per-task computation is intentionally kept independent of the
@@ -82,7 +87,7 @@ describe('incremental higher-ranked load', () => {
     } });
     const objectivesByDeviceId = Object.fromEntries(roster.map((id) => [id, task(id, [], deviceById).objective]));
     const ordered = orderDeferredObjectives(
-      { objectivesByDeviceId }, deviceById, () => false, { shouldReserveMissingDevice: () => false },
+      userGoalRoster({ objectivesByDeviceId }), deviceById, () => false, { shouldReserveMissingDevice: () => false },
       { version: 2, plansByDeviceId: {} }, (ids) => catalog.getOrder('Home', ids, () => false),
     );
     expect(ordered.map(({ deviceId, reservationEligible }) => [deviceId, reservationEligible]))
@@ -210,7 +215,7 @@ describe('orderDeferredObjectives lower-ranked roster', () => {
       targetEnergyKWh: 2, deadlineAtMs: 32_400_000,
     };
     const ordered = orderDeferredObjectives(
-      { objectivesByDeviceId: { second: objective } },
+      userGoalRoster({ objectivesByDeviceId: { second: objective } }),
       deviceById,
       () => false,
       { shouldReserveMissingDevice: () => false },

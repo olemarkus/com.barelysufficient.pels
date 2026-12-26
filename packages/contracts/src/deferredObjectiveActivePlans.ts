@@ -144,7 +144,8 @@ export type TaskAllocationRosterEntry = Readonly<{
   deviceId: string;
   priority: number;
   objectiveSignature: string;
-  groupedGoalKeys: readonly string[] | null;
+  /** The planning key of each of the device's goals, in identity order: one or more. */
+  goalKeys: readonly string[];
   usableEvBatteryKWh: number | null;
 }>;
 

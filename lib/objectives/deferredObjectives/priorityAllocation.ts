@@ -24,9 +24,6 @@ import { buildLiveReservationSegments } from './activePlanSchedule';
 import type { TaskEvaluation } from './taskEvaluation';
 import { onBookingLadder, resolveHighestObjectiveAdmissionPowerKw, resolveObjectiveSteps } from './objectiveSteps';
 import { bookedHeatingPowerKw } from './objectiveStepPower';
-import type {
-  DeferredObjectiveRoster,
-} from '../../../packages/contracts/src/deferredObjectiveSettings';
 import type { ContinuousHeating, DeferredObjectivePriorityReservation, DeferredObjectiveStep } from './types';
 import type { DepartureTailInput } from './departureTailInput';
 import { readMatchingBooking } from './resolveCommittedHours';
@@ -35,15 +32,17 @@ import { resolveTaskRemainingWork } from './taskCompletion';
 import type { TaskEvaluationReaders } from './taskEvaluationInputs';
 import { taskCapacityContext } from './taskCapacityContext';
 import type { StoredObjectiveEntry } from './goalIdentity';
+import { planGoal, type DeviceGoalRoster } from './deviceGoals';
 
 const HOUR_MS = 60 * 60 * 1000;
 const POWER_EPSILON_KW = 0.001;
 
 export type OrderedDeferredObjective = {
   deviceId: string;
+  /** The goal that bounds the device plan (`planGoal`): its storage, signature and planning turn. */
   objective: StoredObjectiveEntry;
-  /** Sorted by identity. The representative carries the last deadline in the group. */
-  groupedGoals?: readonly StoredObjectiveEntry[];
+  /** The device's goals in identity order, one or more. */
+  goals: readonly StoredObjectiveEntry[];
   device?: ObjectiveDeviceInput;
   priority: number;
   reservationEligible: boolean;
@@ -164,8 +163,11 @@ const compareDeviceIdAsc = (left: string, right: string): number => {
   return 0;
 };
 
+/** Until one planner serves every device, a device with several goals is planned jointly. */
+export const plansJointly = (task: Pick<OrderedDeferredObjective, 'goals'>): boolean => task.goals.length > 1;
+
 export const orderDeferredObjectives = (
-  settings: DeferredObjectiveRoster,
+  roster: DeviceGoalRoster,
   deviceById: ReadonlyMap<string, ObjectiveDeviceInput>,
   /** See `TaskAllocationRoster.observe`: durably out of the main lane. */
   isDeviceExcluded: (deviceId: string) => boolean,
@@ -175,7 +177,8 @@ export const orderDeferredObjectives = (
   // receive only resolved ranks, including temporarily missing devices.
   getPrioritiesForDevices: (deviceIds: readonly string[]) => ModePriorityOrder,
 ): OrderedDeferredObjective[] => {
-  const entries = Object.entries(settings.objectivesByDeviceId).flatMap(([deviceId, objective]) => {
+  const entries = Object.entries(roster).flatMap(([deviceId, goals]) => {
+    const objective = planGoal(goals);
     if (!objective.enabled || isDeviceExcluded(deviceId)) return [];
     const device = deviceById.get(deviceId);
     const reservationEligible = device !== undefined || allocationRoster.shouldReserveMissingDevice(
@@ -184,7 +187,7 @@ export const orderDeferredObjectives = (
         objectiveKind: objective.kind, thermalDirection: 'unknown',
       }), activePlans) !== undefined,
     );
-    return [{ deviceId, objective, device, reservationEligible }];
+    return [{ deviceId, objective, goals, device, reservationEligible }];
   });
   if (!entries.length) return [];
   const activeDeviceIds = [
@@ -236,7 +239,7 @@ const allocationRosterEntry = (entry: OrderedDeferredObjective): TaskAllocationR
   deviceId: entry.deviceId,
   priority: entry.priority,
   objectiveSignature: objectiveSignature(entry),
-  groupedGoalKeys: entry.groupedGoals?.map(planningGoalKey) ?? null,
+  goalKeys: entry.goals.map(planningGoalKey),
   usableEvBatteryKWh: entry.objective.kind === 'ev_soc' ? entry.device?.usableEvBatteryKWh ?? null : null,
 });
 
@@ -254,8 +257,7 @@ function resolveTaskCommitment(
   // Only a configured ladder contradicts a saved rung. A transient heater draw is not a new ladder.
   const steps = plan.authority && device && (device.steppedLoadProfile || device.permittedChargingEnvelopes)
     ? resolveObjectiveSteps(onBookingLadder(device)) : [];
-  const keys = task.groupedGoals?.map(planningGoalKey) ?? [planningGoalKey(objective)];
-  return resolveDeviceCommitment(plan, keys, context, steps);
+  return resolveDeviceCommitment(plan, task.goals.map(planningGoalKey), context, steps);
 }
 
 /** An ordered task with the stable context of its complete allocation prefix. */

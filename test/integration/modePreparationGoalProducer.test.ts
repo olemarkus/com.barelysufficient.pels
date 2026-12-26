@@ -4,7 +4,7 @@ import type { TargetCapabilitySnapshot } from '../../packages/contracts/src/type
 import type {
   DeviceObjectiveProfile, ObjectiveDeviceSource, ObjectiveProgressDirection,
 } from '../../lib/objectives/types';
-import { collectDeviceGoals } from '../../lib/objectives/deferredObjectives/groupedTaskEvaluation';
+import { collectDeviceGoals } from '../../lib/objectives/deferredObjectives/deviceGoals';
 import type { TaskEvaluationSnapshot } from '../../lib/objectives/deferredObjectives/taskEvaluationInputs';
 import {
   ModePreparationGoalProducer, type PreparationGoalProducerDeps,
@@ -226,7 +226,7 @@ describe('accepted preparation occurrence goals', () => {
       const rosterAt = (timeMs: number) => collectDeviceGoals(partialDouble<TaskEvaluationSnapshot>({
         nowMs: timeMs, settings: { objectivesByDeviceId: {} },
         preparationGoals: restarted.readSmartGoalsByDevice(timeMs),
-      }), new Map()).roster.objectivesByDeviceId;
+      }), new Map());
       expect(read(restarted, at(7, 45))).toEqual(accepted);
       h.setNow(start - 1);
       expect(restarted.tick(start - 1)).toBe(false);
@@ -235,7 +235,7 @@ describe('accepted preparation occurrence goals', () => {
       expect(restarted.tick(start)).toBe(true);
       expect(restarted.tick(start)).toBe(false);
       expect(read(restarted, start)).toMatchObject([{ state: 'ready' }]);
-      expect(rosterAt(start)).toEqual({ smart: accepted[0]?.entry });
+      expect(rosterAt(start)).toEqual({ smart: [accepted[0]?.entry] });
       h.setNow(deadline);
       expect(rosterAt(deadline)).toEqual({});
     });

@@ -5,6 +5,7 @@ import {
   matchesTaskCapacityContext, sameTaskAllocationContext, taskCapacityContext, taskPlanningPowerLimits,
 } from '../../lib/objectives/deferredObjectives/taskCapacityContext';
 import type { DeferredObjectiveActivePlansV2 } from '../../packages/contracts/src/deferredObjectiveActivePlans';
+import type { StoredObjectiveEntry } from '../../lib/objectives/deferredObjectives/goalIdentity';
 import { capacityOnlyPowerLimits } from '../helpers/powerLimitSettings';
 import { partialDouble } from '../helpers/partialDouble';
 
@@ -16,9 +17,12 @@ const tariff = {
   monthlyCapacityChoice: { startsAtMs: 1_800_000_000_000, endsAtMs: 1_810_000_000_000, limitKw: 7 },
   tariffSchedule: { at: () => 3, transitions: () => [], fingerprint: 'tariff"\\calendar' },
 };
+const goal: StoredObjectiveEntry = {
+  enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 70, deadlineAtMs: 1_800_000_000_000,
+};
 const task: OrderedDeferredObjective = {
   deviceId: 'ev"\\line', priority: 1, reservationEligible: true, higherRankedDeviceIds: [], lowerRankedDeviceIds: [],
-  objective: { enabled: true, kind: 'ev_soc', enforcement: 'soft', targetPercent: 70, deadlineAtMs: 1_800_000_000_000 },
+  objective: goal, goals: [goal],
 };
 
 it('preserves empty allocation contexts', () => {
