@@ -45,7 +45,7 @@ is never limited to protect the peak demand target. To limit a device for power,
 
 PELS shows **Manual action needed** when the home is on pace to exceed the
 **peak demand target** for the current hour or quarter-hour and PELS has nothing left it
-can turn down. To get a Homey notification, use **Peak demand target breach imminent:
+can turn down. To get a Homey notification, use **Hard cap breach imminent:
 manual action needed** as a Flow trigger and add a notification action. Include
 the **Home** tag to see which part of the home needs attention. The PELS web app
 can also send it to your phone or computer, with no Flow: see
@@ -65,7 +65,7 @@ What to do, in order:
   the day with a [daily budget](/daily-budget).
 
 Once you have worked through those causes, if brief spikes still make it fire more
-often than you want, swap the Flow to *Peak demand target breach imminent for at least...* and
+often than you want, swap the Flow to *Hard cap breach imminent for at least...* and
 choose how long the situation has to last first. PELS limits managed devices
 immediately either way — this only decides when your Flow starts.
 

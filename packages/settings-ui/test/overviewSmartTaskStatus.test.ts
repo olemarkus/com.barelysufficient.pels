@@ -99,7 +99,7 @@ describe('Overview current smart-task status', () => {
     );
     expect(row.tone).toBe('muted');
     expect(row.headline).toBe('Waiting for tomorrow’s prices from your Flow');
-    expect(row.body).toContain('Set tomorrow’s external prices');
+    expect(row.body).toContain('Set external prices (tomorrow)');
   });
 
   it('does not mistake a prices read still loading for missing prices', () => {

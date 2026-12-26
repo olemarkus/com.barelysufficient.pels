@@ -272,7 +272,7 @@ function resolveActiveNativeSteppedProfile(params: {
  * whenever PELS does not write the charger's own watt target. An Easee's
  * `target_charger_current` is only read while PELS controls it natively: with
  * built-in control off, the owner's Flow writes that capability and reports it
- * through `Report stepped load by step` or `by power`, and reading it here as well would put a second
+ * through `Report stepped load`, and reading it here as well would put a second
  * reporter on the same step.
  */
 function resolveInstallationCurrentCapabilityId(

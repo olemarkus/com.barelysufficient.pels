@@ -1,9 +1,9 @@
 {
   "title": {
-    "en": "Peak demand target breach imminent for at least...: manual action needed"
+    "en": "Hard cap breach imminent for at least...: manual action needed"
   },
   "titleFormatted": {
-    "en": "Peak demand target breach imminent for at least [[seconds]] seconds: no managed devices left to limit"
+    "en": "Hard cap breach imminent for at least [[seconds]] seconds: no managed devices left to limit"
   },
   "args": [
     {
@@ -18,7 +18,7 @@
     }
   ],
   "hint": {
-    "en": "Fires when PELS expects a peak demand target breach for the chosen time and has no more devices to limit. If power comes from a Flow, report it every 30 seconds. A gap longer than a minute restarts the wait. The [[home]] tag names the affected area."
+    "en": "Fires when PELS expects a hard cap breach for the chosen time and has no more devices to limit. If power comes from a Flow, report it every 30 seconds. A gap longer than a minute restarts the wait. The [[home]] tag names the affected area."
   },
   "tokens": [
     {

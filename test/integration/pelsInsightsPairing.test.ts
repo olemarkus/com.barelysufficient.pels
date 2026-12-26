@@ -61,6 +61,13 @@ async function start(groups?: InsightsGroup[]) {
 }
 
 describe('Insights pairing and Repair', () => {
+  it('pairs from the Homey device list with the driver readings and no stored selection', async () => {
+    const pair = await session();
+    expect(await pair('list_devices')).toEqual([
+      { name: 'PELS Insights', data: { id: expect.stringMatching(/^pels-insights-/) } },
+    ]);
+  });
+
   it('lets an unconfigured home pair twice with independent selections in display order', async () => {
     const send = await session();
     const model = await send('read');

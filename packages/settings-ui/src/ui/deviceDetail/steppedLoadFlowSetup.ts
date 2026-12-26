@@ -12,11 +12,9 @@ const UNMANAGED_FLOW_SETUP = 'Turn on “Managed by PELS” to select this devic
 
 const pendingMessages: Record<PendingSteppedLoad['reason'], string> = {
   unverified: 'PELS has not verified this device’s Flow cards yet.',
-  missing_both: 'PELS could not find “Stepped device target changed” or “Report stepped load by step” '
-    + '(or by power) for this device.',
+  missing_both: 'PELS could not find “Stepped device target changed” or “Report stepped load” for this device.',
   missing_trigger: 'PELS could not find “Stepped device target changed” for this device.',
-  missing_report: 'PELS could not find “Report stepped load by step” or “Report stepped load by power” '
-    + 'for this device.',
+  missing_report: 'PELS could not find “Report stepped load” for this device.',
 };
 
 function pendingSetupMessage(deviceId: string, pending: PendingSteppedLoad): string {

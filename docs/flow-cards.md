@@ -23,8 +23,8 @@ While **Power source** is **Power meter**, PELS reads the meter itself and ignor
 
 | Card | What it does |
 | --- | --- |
-| **Peak demand target breach imminent: manual action needed** | Fires when PELS projects that the current period will end above the peak demand target at the current rate and no more devices can be limited. Exposes a `Home` tag naming which part of the home it came from: `Main home`, or the name of the [meter area](/meter-areas). Put it in the notification so you know where to go. |
-| **Peak demand target breach imminent for at least...: manual action needed** | The same situation, but only once it has lasted the time you choose (from 10 seconds up to 10 minutes, in 10-second steps). If the situation clears inside that time, nothing fires. Exposes the same `Home` tag. Use it when a brief spike is not worth a notification. |
+| **Hard cap breach imminent: manual action needed** | Fires when PELS projects that the current period will end above the peak demand target at the current rate and no more devices can be limited. Exposes a `Home` tag naming which part of the home it came from: `Main home`, or the name of the [meter area](/meter-areas). Put it in the notification so you know where to go. |
+| **Hard cap breach imminent for at least...: manual action needed** | The same situation, but only once it has lasted the time you choose (from 10 seconds up to 10 minutes, in 10-second steps). If the situation clears inside that time, nothing fires. Exposes the same `Home` tag. Use it when a brief spike is not worth a notification. |
 | **Operating mode changed to** | Fires when the current PELS operating mode changes to the selected mode. |
 | **Mode preparation started** | Fires when PELS first plans to use a mode's temperature early for a heater in Main, ahead of a scheduled switch to that mode. It can fire again if PELS restarts during preparation. Exposes an `Operating mode` tag with the mode's name. |
 | **Mode preparation finished** | Fires when the scheduled switch to the prepared mode succeeds after preparation started. Exposes the same `Operating mode` tag. |
@@ -50,8 +50,8 @@ available power number. When the meter is unavailable or no home limit applies, 
 zero and the **Available power is known** tag is false.
 
 Use either card for urgent projected peak-demand alerts. Pick
-**Peak demand target breach imminent: manual action needed** when you want to know the moment PELS runs out of load it can
-turn down, and **Peak demand target breach imminent for at least...** when you would rather wait out a short spike first.
+**Hard cap breach imminent: manual action needed** when you want to know the moment PELS runs out of load it can
+turn down, and **Hard cap breach imminent for at least...** when you would rather wait out a short spike first.
 PELS limits managed devices immediately. This card decides when your Flow starts.
 
 The sustained card counts only time it can actually see: it needs fresh power readings throughout the window.
@@ -86,7 +86,7 @@ The device-aware available-power condition includes built-in hysteresis after re
 | Card | What it does |
 | --- | --- |
 | **Report power usage** | Feeds live meter data into PELS. Required unless the power source is Power meter. |
-| **Set peak demand target** | Changes the configured peak demand target dynamically. It does not turn on **Peak demand target**. |
+| **Set capacity limit** | Changes the configured peak demand target dynamically. It does not turn on **Peak demand target**. |
 | **Set operating mode** | Switches between stored modes such as Home or Night. |
 | **Prepare operating mode** | Heats eligible devices early and switches mode at the ready-by time. |
 | **Set daily budget** | Sets the daily budget from a Flow. Use `0` to disable daily budget. |
@@ -100,10 +100,10 @@ The device-aware available-power condition includes built-in hysteresis after re
 | **Set price adjustment for device** | Saves a device's **Cheap-hour boost** or **Expensive-hour reduction** (0 to 20 °C), the same settings as its **Price response** section. Use `0` to stop that adjustment. The device needs **Price-based control** turned on, and the adjustment applies only while **Respond to prices** is on under **Price-aware devices**. Not applied while the device is set to **Keep the new temperature** or **Save as current mode target**. |
 | **Set what happens when a device's temperature changes outside PELS** | Sets the device's **When the temperature changes outside PELS** choice: **Return to mode target**, **Keep the new temperature**, **Save as current mode target**, or **Keep until the next change**. **Keep the new temperature** stops all PELS temperature writes, including power limiting by temperature. **Save as current mode target** stops price and solar adjustments. Power limiting still applies. **Keep until the next change** holds an outside temperature change until an applicable price-level or mode change. The hold pauses Smart task control, and power limiting still applies. During an active Smart task, choose **Return to mode target** or **Keep until the next change**. |
 | **Set expected power for device** | A legacy card: existing Flows can still set the expected draw in watts, and the device page shows it under **Power** as **A Flow sets its expected power to**, with the figure. For new setups, give the device a power reading instead: a power meter, a metering socket, or **Energy used when on** in its Homey settings. Stepped loads use the planning power configured for each step. |
-| **Set today's external prices** | Stores today's hourly prices from a Flow tag payload. |
-| **Set tomorrow's external prices** | Stores tomorrow's hourly prices from a Flow tag payload. |
-| **Report stepped load by step** | Reports the selected stepped-load level directly, usually after a vendor-specific action card. |
-| **Report stepped load by power** | Reports a power value and lets PELS match it to the configured stepped-load planning power. Accepts values such as `1750` or `1750 W`. |
+| **Set external prices (today)** | Stores today's hourly prices from a Flow tag payload. |
+| **Set external prices (tomorrow)** | Stores tomorrow's hourly prices from a Flow tag payload. |
+| **Report stepped load** as **step** | Reports the selected stepped-load level directly, usually after a vendor-specific action card. |
+| **Report stepped load** matching **power** | Reports a power value and lets PELS match it to the configured stepped-load planning power. Accepts values such as `1750` or `1750 W`. |
 | **Report battery level for charger** | Supplies battery percentage from a Flow when the charger’s **Car** selection is empty. Used by charge boost and charging Smart tasks. |
 | **Report car charge limit for charger** | Supplies the connected car’s charge limit for the current session when the charger’s **Car** selection is empty. A charging Smart task plans to that limit when it is below the requested target. Send it after plugging in, when it changes, and after PELS restarts. |
 | **Set EV charging phase** | Tells PELS the charger or car is now in **EV 1-phase** or **EV 3-phase** mode so power calculations match reality. Use it after the phase has already switched — this card does not switch the charger hardware. |
@@ -219,8 +219,8 @@ See [Book Cheap Hours With Flows](/how-to-book-cheap-hours-with-flows).
 
 Check **Settings > Electricity prices** first. If your tariff is available from a built-in source, select it there. To supply prices from another provider by Flow:
 
-1. Send the full-day JSON for today to **Set today's external prices**.
-2. Send tomorrow's full-day JSON to **Set tomorrow's external prices**.
+1. Send the full-day JSON for today to **Set external prices (today)**.
+2. Send tomorrow's full-day JSON to **Set external prices (tomorrow)**.
 3. Let PELS use whichever price window is currently available.
 
 ## Units To Keep Straight
