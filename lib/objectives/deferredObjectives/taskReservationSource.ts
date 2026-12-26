@@ -2,6 +2,7 @@ import type { TaskAllocationRoster } from './taskAllocationRoster';
 import type {
   DeferredObjectiveRoster,
 } from '../../../packages/contracts/src/deferredObjectiveSettings';
+import type { DeferredObjectiveActivePlanV1 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { TaskReservationSource, TaskReservationsRead } from '../../ports/taskReservations';
 import type { ObjectiveDeviceSource } from '../types';
 import type { DeferredObjectivePriorityReservation } from './types';
@@ -14,7 +15,8 @@ import { captureTaskAllocationInputs, type TaskAllocationSource } from './taskEv
 import { actionSegments } from './deviceCommitment';
 import type { StoredObjectiveEntry } from './goalIdentity';
 import { readServedGroupAllocation } from './groupedTaskEvaluation';
-import type { TaskProgressReaders } from './taskEvaluationProducer';
+import { captureTaskProgress, type TaskProgressReaders } from './taskEvaluationProducer';
+import { resolveTaskRemainingWork } from './taskCompletion';
 
 type ReservationReaders = TaskAllocationSource & TaskProgressReaders & Pick<TaskEvaluationSource,
   'getOperatingMode' | 'getPrioritiesForDevices' | 'resolveDeviceExclusion' | 'getPriceOptimizationEnabled'> & {
@@ -27,6 +29,20 @@ const remainingEnergySegments = (reservation: DeferredObjectivePriorityReservati
     endMs > nowMs && plannedKWh > 0
   ))
 );
+
+/**
+ * Whether a single goal still has work its bookings serve, from its live
+ * progress: a goal accepted near its target keeps its top-up bookings. An
+ * unreadable progress read keeps the answer the task's last evaluation saved,
+ * so a reading gap does not reopen a finished task's bookings.
+ */
+function hasWorkLeft(
+  task: ContextualDeferredObjective, plan: DeferredObjectiveActivePlanV1, readers: TaskProgressReaders,
+): boolean {
+  const progress = captureTaskProgress(task, readers);
+  if (progress === undefined || progress.reasonCode !== null) return plan.liveCompletion.kind !== 'satisfied';
+  return resolveTaskRemainingWork(progress.completion) !== 'none';
+}
 
 /** Resolve one configured obligation completely before including it in the household read. */
 function readTaskReservations(
@@ -50,9 +66,9 @@ function readTaskReservations(
     || plan.diagnosticReasonCode === 'objective_waiting_for_plan') return { kind: 'waiting' };
   const { deadlineAtMs } = userGoal;
   const taskDeadlineMsByDeviceId = new Map([[deviceId, deadlineAtMs]]);
-  // A satisfied task books nothing more but still governs its device until the
-  // deadline: every hour it did not book holds the device off.
-  if (!groupedGoals && plan.liveCompletion.kind === 'satisfied') {
+  // A task with no work left books nothing more but still governs its device
+  // until the deadline: every hour it did not book holds the device off.
+  if (!groupedGoals && !hasWorkLeft(task, plan, readers)) {
     return { kind: 'ready', taskDeadlineMsByDeviceId, energy: [], admission: [] };
   }
   const reservations = groupedGoals
