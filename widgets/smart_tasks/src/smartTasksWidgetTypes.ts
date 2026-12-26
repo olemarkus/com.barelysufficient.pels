@@ -78,9 +78,8 @@ export type SmartTasksWidgetEndedRow = {
   progressLabel: string | null;
   // "reached at HH:MM" — non-null only for a Succeeded run. The success receipt.
   reachedAtLabel: string | null;
-  // Blameless "why" sentence for a Missed or Device idle run (e.g. "Daily budget
-  // filled before the deadline."), or the car's limit for an archived run met
-  // there; null otherwise.
+  // Blameless "why" sentence for a Missed run (e.g. "Daily budget filled before
+  // the deadline."), or the car's limit for a run met there; null otherwise.
   whyLabel: string | null;
   // Recourse hint for a Missed run — the budget-bound vs device-bound copy the
   // active cannot-finish path uses; null otherwise. Never names the hard cap.
