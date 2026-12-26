@@ -14,6 +14,7 @@ import { peblarAdapter, peblarOfficialAdapter } from './peblar';
 import { zappiAdapter } from './myenergi';
 import { wallboxAdapter } from './wallbox';
 import { warpAdapter } from './warp';
+import { ocppBridgeAdapter } from './ocppBridge';
 import { victronEvChargerAdapter } from './victron';
 import { zaptecAdapter } from './zaptec';
 import { futurehomeAdapter } from './futurehome';
@@ -78,7 +79,8 @@ const adapters: readonly DeviceAdapter[] = [
   montaAdapter,
   garoAdapter,
   chargeAmpsAdapter,
-  smappeeAdapter, ocppServerAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter, philipsAirHeaterAdapter,
+  smappeeAdapter, ocppServerAdapter, ocppBridgeAdapter, osoAdapter, adaxAdapter, smaAdapter, knxAdapter,
+  philipsAirHeaterAdapter,
   sensiboAdapter, heatitTfThermostatAdapter, heatitFloorThermostatAdapter, namronThermostatAdapter,
   nibeMyUplinkAdapter,
   thermiaHeatPumpAdapter,
