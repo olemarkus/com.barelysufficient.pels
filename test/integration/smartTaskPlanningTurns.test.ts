@@ -555,10 +555,11 @@ describe('bounded smart-task planning turns', () => {
     expect(report!.grouped?.currentAction).not.toHaveProperty('witness');
     expect(report!.grouped).toMatchObject({ replan: true });
     expect(report!.grouped?.allocation?.actions).toMatchObject([
-      { plannedKWh: 0, target: { targetC: 22 }, permissions: { budgetExempt: false } },
-      { plannedKWh: 1, target: { targetC: 24 }, permissions: { budgetExempt: false } },
-      { plannedKWh: 0, target: { targetC: 24 }, permissions: { budgetExempt: false } },
+      { plannedKWh: 0, target: { targetC: 22 } },
+      { plannedKWh: 1, target: { targetC: 24 } },
+      { plannedKWh: 0, target: { targetC: 24 } },
     ]);
+    expect(report!.grouped?.allocation?.actions.every(({ sponsor }) => sponsor === undefined)).toBe(true);
     expect(home.heldBack(report!, now + 30_000).filter((claim) => !claim.admissionOnly)).toMatchObject([
       { plannedKWh: 1, exemptFromBudget: false },
     ]);
@@ -1855,9 +1856,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     expect(readDiagnosticPlan(goal('user').diagnostic)?.status).toBe('on_track');
     const topUps = group.allocation!.actions.filter(({ plannedKWh }) => plannedKWh > 0);
     expect(topUps.reduce((sum, { plannedKWh }) => sum + plannedKWh, 0)).toBeCloseTo(0.25, 6);
-    expect(topUps.map(({ permissions }) => permissions)).toEqual(topUps.map(() => ({
-      budgetExempt: false, limitLowerPriority: false, pauseLowerPriority: false,
-    })));
+    expect(topUps.map(({ sponsor }) => sponsor)).toEqual(topUps.map(() => undefined));
     const expected = topUps.map((action) => ({
       deviceId: home.id, admissionOnly: false, startsAtMs: action.startMs, admissionPowerKw: 2.5,
       plannedKWh: Number(action.plannedKWh.toFixed(6)),

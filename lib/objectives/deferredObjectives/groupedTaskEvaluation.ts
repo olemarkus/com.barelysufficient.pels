@@ -220,7 +220,7 @@ function servedGroupActions(
       && isRoomHeatingGoal(device, goal.task.objective) && coversAction(goal, action));
     if (!met) return [];
     const { stepId: _step, sponsor: _sponsor, ...span } = action;
-    return [{ ...span, plannedKWh: 0, plannedAdmissionPowerKw: 0, permissions: NO_TASK_PERMISSIONS }];
+    return [{ ...span, plannedKWh: 0, plannedAdmissionPowerKw: 0 }];
   });
   return { actions, replan: remaining.some((action) => !actions.includes(action)) };
 }

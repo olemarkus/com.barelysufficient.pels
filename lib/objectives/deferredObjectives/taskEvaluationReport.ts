@@ -3,11 +3,14 @@ import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { GoalIdentity, StoredObjectiveEntry } from './goalIdentity';
 import type { GroupedDevicePlan } from './groupedDevicePlanning';
 import type { JointGoalResult } from './jointDeviceAllocation';
+import type { TaskEvaluation } from './taskEvaluation';
 
 // What a task evaluation reports. The coordinator, the grouped evaluation and
 // its projection share these shapes, so they live apart from all three.
 
-export type CurrentDeviceAction = DeviceAction & Required<Pick<DeviceAction, 'target' | 'permissions'>> & {
+/** The action serving now, with the grants it uses resolved from its sponsor. */
+export type CurrentDeviceAction = DeviceAction & Required<Pick<DeviceAction, 'target'>> & {
+  permissions: TaskEvaluation['permissions'];
   witness?: GoalIdentity;
 };
 
