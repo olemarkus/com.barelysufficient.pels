@@ -86,8 +86,9 @@ export function withInstallationCurrentReport(
   return currentA === undefined ? [update] : [update, { capabilityId: INSTALLATION_CURRENT, value: currentA }];
 }
 
-/** The app's Flow card that sets the charging current. */
-export type ChargerCurrentCard = Pick<ChargingCurrentBinding, 'appUri' | 'actionId' | 'currentArguments'>;
+/** The app's Flow card that sets the charging current, and its other cards that write the same current. */
+export type ChargerCurrentCard = Pick<ChargingCurrentBinding,
+  'appUri' | 'actionId' | 'currentArguments' | 'additionalFlowWrites'>;
 
 /** The current binding of a charger whose current only its app's Flow card sets. */
 export function cardOnlyCurrentBinding(deviceId: string, card: ChargerCurrentCard): ChargingCurrentBinding {

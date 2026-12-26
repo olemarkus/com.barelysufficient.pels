@@ -2,12 +2,13 @@ import { CONTROL_COMMAND_CONFIRMATION_MS } from '../../lib/ports/controlCommandC
 import type { HomeyDeviceLike } from '../../lib/utils/types';
 import type { TransportDeviceSnapshot } from '../../lib/device/transportDeviceSnapshot';
 import type { HubHomeLocation } from '../../lib/device/hubHomeLocation';
-import { DeviceAdapterSessions, getDeviceAdapter } from '../../lib/device/deviceAdapterRegistry';
+import { DeviceAdapterSessions, getCapabilityAdapter, getDeviceAdapter } from '../../lib/device/deviceAdapterRegistry';
 import { hasSharedChargingInstallation, resolveChargingCurrentAction } from '../../lib/device/chargingCurrentAdapter';
 import { partialDouble } from '../helpers/partialDouble';
 import { FuturehomeChargerSession } from '../../lib/device/futurehome/session';
 import { HOMEY_DEVICE_FIELDS } from '../helpers/homeyDevicePayload';
 import { standardDeviceAdapter } from '../../lib/device/standardDeviceAdapter';
+import { currentSettingCapabilities } from '../../lib/device/chargingCurrentFlowRoutes';
 
 const cap = <T>(value: T) => ({ value, lastUpdated: new Date().toISOString() });
 const setup = { method: 'flow', confirmation: 'vehicle' } as const;
@@ -355,6 +356,109 @@ test.each([
     .toEqual({ device: { id: 'warp' }, current: 10 });
   // A charger that shows no limit has no current reading, so no built-in current control.
   expect(adapter.currentBindings(charger(waiting))).toEqual([]);
+});
+
+test('an OCPP Bridge charger reads its switch from the charging state and limit, and its current from the limit', () => {
+  const capabilities = [
+    'onoff', 'measure_power', 'meter_power', 'measure_current', 'measure_voltage', 'charging_status', 'alarm_generic',
+    'evcharger_charging', 'evcharger_charging_state', 'measure_current.phase1', 'measure_current.phase2',
+    'measure_current.phase3', 'measure_current.offered', 'charging_limit', 'charging_activity',
+  ];
+  type Status = { evcharger_charging: boolean; evcharger_charging_state: string; charging_limit: number };
+  const charger = (status: Partial<Status>, settings: Record<string, unknown> = {}): HomeyDeviceLike => ({
+    ...HOMEY_DEVICE_FIELDS, id: 'bridge', name: 'Bridge', class: 'evcharger',
+    driverId: 'homey:app:com.wisse.ocppbridge:charger', capabilities, settings,
+    capabilitiesObj: Object.fromEntries(Object.entries(status)
+      .map(([id, value]) => [id, { ...cap(value), setable: id === 'evcharger_charging' }])),
+  });
+  expect(getCapabilityAdapter(capabilities)).toBe(getDeviceAdapter(charger({})));
+  const overlay = (device: HomeyDeviceLike) => getDeviceAdapter(device)
+    .overlay(device, device.capabilities ?? [], standardDeviceAdapter.observation(device));
+  const switchOf = (state: string, limit?: number) => overlay(charger({
+    evcharger_charging: false, evcharger_charging_state: state,
+    ...(limit === undefined ? {} : { charging_limit: limit }),
+  })).capabilityObj.evcharger_charging?.value;
+
+  // The app's switch reads true only while drawing: a session the car holds open runs.
+  expect(switchOf('plugged_in_charging', 16)).toBe(true);
+  expect(switchOf('plugged_in_paused', 16)).toBe(true);
+  expect(switchOf('plugged_in_paused')).toBe(true);
+  // A pause at a 0 A limit is held by the charger, so PELS's start resumes it.
+  expect(switchOf('plugged_in_paused', 0)).toBe(false);
+  expect(switchOf('plugged_in', 16)).toBe(false);
+  expect(switchOf('plugged_out', 16)).toBe(false);
+
+  // A limit newer than an unchanged paused state dates the switch.
+  const paused = charger({ evcharger_charging: false, evcharger_charging_state: 'plugged_in_paused' });
+  const stateAt = '2026-01-10T10:00:00.000Z';
+  const limitAt = '2026-01-10T10:05:00.000Z';
+  paused.capabilitiesObj!.evcharger_charging_state = { value: 'plugged_in_paused', lastUpdated: stateAt };
+  paused.capabilitiesObj!.charging_limit = { value: 0, lastUpdated: limitAt };
+  expect(overlay(paused).capabilityObj.evcharger_charging).toMatchObject({ value: false, lastUpdated: limitAt });
+
+  const waiting = { evcharger_charging: false, evcharger_charging_state: 'plugged_in' };
+  const adapted = overlay(charger({ ...waiting, charging_limit: 16 }));
+  expect(adapted).toMatchObject({ kind: 'adapted', binaryTarget: { kind: 'canonical' },
+    controlAdapter: { activationOrder: 'current_before_start' } });
+  expect(adapted.capabilityObj.available_installation_current).toMatchObject({ value: 16, setable: false });
+  for (const limit of [0, 5, 33, 10.5]) {
+    expect(overlay(charger({ ...waiting, charging_limit: limit })).capabilityObj.available_installation_current)
+      .toBeUndefined();
+  }
+
+  const adapter = getDeviceAdapter(charger(waiting));
+  const control = adapted.kind === 'adapted' ? adapted.controlAdapter : undefined;
+  const live = partialDouble<TransportDeviceSnapshot>({ controlAdapter: control });
+  expect(adapter.normalize(live, 'evcharger_charging', true, charger(waiting))).toEqual([]);
+  expect(adapter.normalize(live, 'evcharger_charging_state', 'plugged_in_paused',
+    charger({ ...waiting, charging_limit: 0 }))).toEqual([
+    { capabilityId: 'evcharger_charging_state', value: 'plugged_in_paused' },
+    { capabilityId: 'evcharger_charging', value: false },
+  ]);
+  const pausedState = { ...waiting, evcharger_charging_state: 'plugged_in_paused' };
+  expect(adapter.normalize(live, 'charging_limit', 10, charger(pausedState))).toEqual([
+    { capabilityId: 'charging_limit', value: 10 },
+    { capabilityId: 'available_installation_current', value: 10 },
+    { capabilityId: 'evcharger_charging', value: true },
+  ]);
+  // Outside a paused session the limit says nothing about the switch.
+  expect(adapter.normalize(live, 'charging_limit', 10, charger(waiting))).toEqual([
+    { capabilityId: 'charging_limit', value: 10 },
+    { capabilityId: 'available_installation_current', value: 10 },
+  ]);
+  expect(adapter.readRules(charger(waiting))).toEqual({ charging_limit: 'number' });
+
+  const binding = adapter.currentBindings(charger(waiting))[0]!;
+  expect(binding).toMatchObject({ current: { kind: 'action_only' }, scope: { kind: 'charger' } });
+  expect(resolveChargingCurrentAction(binding,
+    new Set(['homey:app:com.wisse.ocppbridge:set_charging_current_limit']), 10)?.args)
+    .toEqual({ device: { id: 'bridge' }, amps: 10 });
+  // The app's other limit cards are Flows that set the same current; its start and stop cards are not.
+  expect(currentSettingCapabilities(binding)).toEqual(expect.arrayContaining([
+    'set_charging_current_limit', 'pause_charging', 'resume_charging', 'protect_fuses', 'charge_from_solar',
+  ]));
+  expect(currentSettingCapabilities(binding)).not.toContain('stop_charging');
+  // A freshly paired charger declares the limit with its empty read withheld.
+  const fresh = { ...charger(waiting), capabilities: capabilities.filter((id) => id !== 'charging_limit'),
+    withheldCapabilityIds: ['charging_limit'] };
+  expect(adapter.currentBindings(fresh)).toHaveLength(1);
+  // Its first live limit restores the entry, and the declaration only at the next whole-device read.
+  const firstLimit = { ...fresh, withheldCapabilityIds: [], capabilitiesObj: {
+    ...fresh.capabilitiesObj, charging_limit: cap(16) } };
+  expect(adapter.currentBindings(firstLimit)).toHaveLength(1);
+  const withoutLimit = { ...charger(waiting), capabilities: capabilities.filter((id) => id !== 'charging_limit') };
+  expect(adapter.currentBindings(withoutLimit)).toEqual([]);
+
+  expect(adapter.phaseReport(charger(waiting, { carPhases: '1' })))
+    .toEqual({ kind: 'reported', preset: 'ev_charger_1_phase' });
+  expect(adapter.phaseReport(charger(waiting, { carPhases: '3' }))).toEqual({ kind: 'not_reported' });
+  // The app lowers a request above maxCurrent without an error: the preset stops there.
+  const preset = { enabled: true, preset: 'ev_charger_3_phase' } as const;
+  expect(adapter.configureTargetPower(charger(waiting, { maxCurrent: 16 }), preset)).toMatchObject({ max: 11_040 });
+  expect(adapter.configureTargetPower(charger(waiting, { maxCurrent: 16 }), { ...preset, max: 6_900 }))
+    .toMatchObject({ max: 6_900 });
+  expect(adapter.configureTargetPower(charger(waiting, { maxCurrent: 4 }), preset)).toEqual(preset);
+  expect(adapter.configureTargetPower(charger(waiting), preset)).toEqual(preset);
 });
 
 test('a Smappee EV Wall reads its switch from the charging mode and writes it as normal or paused', () => {
