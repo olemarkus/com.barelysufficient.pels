@@ -43,8 +43,8 @@ export type SmartTaskCandidateDevice = SmartTaskCandidateGoal & {
   currentValue: number | null;
   // The connected car's charge limit as its Homey app reports it; absent when
   // it reports none. A battery-level goal above it is planned to the limit and
-  // done there, so the goal field says so. Never a limit inferred from the
-  // car's own stops.
+  // the car stops there short of the goal, so the goal field says so. Never a
+  // limit inferred from the car's own stops.
   carChargeLimitPercent?: number;
   // Whether a creation surface can offer one-tap quick targets for this device
   // (`resolveSmartTaskQuickTargets`). A device without them opens straight into
