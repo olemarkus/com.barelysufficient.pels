@@ -8,6 +8,7 @@ import { createApp, cleanupApps, getStoredPowerTrackerForTests } from '../utils/
 import {
   getUtcDayOfWeek,
   aggregateAndPruneHistory,
+  bookPowerSample,
   HOURLY_RETENTION_DAYS,
   recordPowerSample,
   type PowerTrackerState,
@@ -205,32 +206,71 @@ describe('power tracker integration', () => {
     const rebuildPlanFromCache = vi.fn();
     const start = Date.UTC(2025, 0, 1, 0, 10);
 
-    await recordPowerSample({
-      managedDraw: { totalW: 0, loadKey: 0 },
-      generationSegments: [],
-      timeZone: 'UTC',
-      state,
-      currentPowerW: 3_600,
-      nowMs: start,
-      rebuildPlanFromCache,
-      saveState,
-    });
-    await recordPowerSample({
-      managedDraw: { totalW: 0, loadKey: 0 },
-      generationSegments: [],
-      timeZone: 'UTC',
-      state,
-      currentPowerW: 3_600,
-      nowMs: start + 20 * 60 * 1000,
-      rebuildPlanFromCache,
-      saveState,
-    });
+    for (const minutes of [0, 10, 20]) {
+      await recordPowerSample({
+        managedDraw: { totalW: 0, loadKey: 0 },
+        generationSegments: [],
+        timeZone: 'UTC',
+        state,
+        currentPowerW: 3_600,
+        nowMs: start + minutes * 60 * 1000,
+        rebuildPlanFromCache,
+        saveState,
+      });
+    }
 
-    expect(state.capacityMonthlyPeak).toEqual({ monthKey: '2025-01', peakKw: 3.6 });
+    expect(state.capacityMonthlyPeak).toEqual({ monthKey: '2025-01', peakKw: expect.closeTo(3.6, 6) });
     expect(state.capacityQuarter).toEqual({
       startMs: Date.UTC(2025, 0, 1, 0, 30),
       energyKWh: 0,
       trackedMs: 0,
+    });
+  });
+
+  describe('the month peak across a gap in the readings', () => {
+    const MINUTE_MS = 60 * 1000;
+    const START_MS = Date.UTC(2025, 0, 1, 12, 0);
+    const SPIKE_MS = START_MS + 37 * MINUTE_MS;
+    const book = (state: PowerTrackerState, currentPowerW: number, nowMs: number) => (
+      bookPowerSample({
+        managedDraw: { totalW: 0, loadKey: 0 }, generationSegments: [], timeZone: 'UTC', state, currentPowerW, nowMs,
+      })
+    );
+    /** A steady 2 kW home read every minute, whose readings stop on an 11 kW spike for `gapMinutes`. */
+    const afterGap = (gapMinutes: number): PowerTrackerState => {
+      let state: PowerTrackerState = {};
+      for (let atMs = START_MS; atMs < SPIKE_MS; atMs += MINUTE_MS) state = book(state, 2_000, atMs);
+      return book(book(state, 11_000, SPIKE_MS), 2_000, SPIKE_MS + gapMinutes * MINUTE_MS);
+    };
+
+    it.each([12, 20, 40, 300])('is not raised by a spike the readings stopped on for %s minutes', (gapMinutes) => {
+      let state = afterGap(gapMinutes);
+      for (let minute = 1; minute <= 15; minute += 1) {
+        state = book(state, 2_000, SPIKE_MS + (gapMinutes + minute) * MINUTE_MS);
+      }
+      expect(state.capacityMonthlyPeak?.peakKw).toBeCloseTo(2, 6);
+    });
+
+    it('holds the last reading across a shorter wait', () => {
+      // 7 minutes at 2 kW, then 8 held at 11 kW.
+      expect(afterGap(11).capacityMonthlyPeak?.peakKw).toBeCloseTo((7 * 2 + 8 * 11) / 15, 6);
+    });
+
+    it('keeps the held energy and coverage of the active quarter for control', () => {
+      // The gap ends 5 minutes into the 13:00 quarter.
+      const { capacityQuarter } = afterGap(28);
+      expect(capacityQuarter).toMatchObject({
+        startMs: START_MS + 60 * MINUTE_MS, trackedMs: 5 * MINUTE_MS, spansSilentGap: true,
+      });
+      expect(capacityQuarter?.energyKWh).toBeCloseTo(11 * (5 / 60), 6);
+    });
+
+    it('counts full quarters again after the gap', () => {
+      let state = afterGap(28);
+      for (let minute = 1; minute <= 25; minute += 1) {
+        state = book(state, 5_000, SPIKE_MS + (28 + minute) * MINUTE_MS);
+      }
+      expect(state.capacityMonthlyPeak?.peakKw).toBeCloseTo(5, 6);
     });
   });
 

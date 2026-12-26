@@ -17,6 +17,8 @@ export type CapacityQuarter = {
   startMs: number;
   energyKWh: number;
   trackedMs: number;
+  /** Part of the energy is a reading held while the meter was silent, so the quarter cannot set the month's peak. */
+  spansSilentGap?: true;
 };
 
 export type CapacityMonthlyPeak = {

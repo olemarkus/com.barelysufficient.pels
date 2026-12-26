@@ -1,5 +1,6 @@
-import { accrueCapacityQuarter, type CapacityQuarterTracking } from './capacityQuarterTracking';
+import { accrueCapacityQuarter, withSilentGap, type CapacityQuarterTracking } from './capacityQuarterTracking';
 import { IMPORT_GAP_MIN_MS, resolveGapImport, resolveNextImportCounter } from './importCounter';
+import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from './sampleFreshness';
 import type { SampleBucketChanges } from './trackerBucketChanges';
 import { accrueEnergy } from './trackerEnergy';
 import { truncateToUtcHour } from '../utils/hourBuckets';
@@ -27,7 +28,9 @@ export type SampleImportAccrual = {
  *
  * Recovery changes what the gap books, never whether it is reliable: the
  * counter gives the gap's total, not how it split across an hour boundary, so
- * a gap that crosses one stays flagged with its estimate booked.
+ * a gap that crosses one stays flagged with its estimate booked. For the same
+ * reason no quarter a silent meter's gap touches can set the month's peak,
+ * recovered or not.
  */
 export function accrueSampleImport(params: PowerSampleBooking, changes: SampleBucketChanges): SampleImportAccrual {
   const { state, nowMs, timeZone } = params;
@@ -53,9 +56,12 @@ export function accrueSampleImport(params: PowerSampleBooking, changes: SampleBu
   const recoveredQuarter = accrueCapacityQuarter(
     state.capacityQuarter, state.capacityMonthlyPeak, previousTs, heldFromMs, recoveredW, timeZone,
   );
-  const { quarter, monthlyPeak } = accrueCapacityQuarter(
+  const booked = accrueCapacityQuarter(
     recoveredQuarter.quarter, recoveredQuarter.monthlyPeak, heldFromMs, nowMs, previousPower, timeZone,
   );
+  const { quarter, monthlyPeak } = nowMs - previousTs < POWER_SAMPLE_STALE_SHED_TIMEOUT_MS
+    ? booked
+    : withSilentGap(state.capacityMonthlyPeak, booked.quarter);
   return {
     heldFromMs,
     recoveredW,

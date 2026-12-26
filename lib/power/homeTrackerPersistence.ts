@@ -78,6 +78,7 @@ const mergeLateCapacityQuarter = (
     startMs: current.startMs,
     energyKWh: stored.energyKWh + current.energyKWh,
     trackedMs: stored.trackedMs + current.trackedMs,
+    ...(stored.spansSilentGap || current.spansSilentGap ? { spansSilentGap: true } : {}),
   };
 };
 
