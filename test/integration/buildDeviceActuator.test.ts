@@ -37,7 +37,6 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
         requestSteppedLoadStep,
       },
       homey: { flow: { getTriggerCard: vi.fn() } },
-      isTemperatureControlDisabled: vi.fn(() => false),
     } as unknown as AppContext;
 
     const actuator = buildDeviceActuator(ctx);
@@ -70,37 +69,8 @@ requestProductionControl: async () => { throw new Error('Unexpected inverter con
     const ctx = {
       deviceManager: undefined,
       homey: { flow: {} },
-      isTemperatureControlDisabled: vi.fn(() => false),
     } as unknown as AppContext;
     expect(buildDeviceActuator(ctx)).toBeNull();
-  });
-
-  it('fences a snapshotless terminal temperature target while the policy is unavailable', async () => {
-    const applyDeviceTargets = vi.fn(async () => undefined);
-    const ctx = {
-      deviceManager: {
-requestProductionControl: async () => { throw new Error('Unexpected inverter control'); },
-        setCapability: vi.fn(async () => undefined),
-        applyDeviceTargets,
-        requestBinaryControl: vi.fn(async () => undefined),
-        requestTemperatureTarget: vi.fn(async () => undefined),
-        canTurnOnDevice: () => true,
-        resolveTemperatureTarget: vi.fn((_deviceId: string, desired: number) => desired),
-        requestSteppedLoadStep: vi.fn(async () => ({ requested: false, reason: 'command_unavailable' })),
-      },
-      homey: { flow: { getTriggerCard: vi.fn() } },
-      deviceControlSettings: { temperatureControlPolicyState: 'unavailable' },
-      isTemperatureControlDisabled: vi.fn(() => false),
-    } as unknown as AppContext;
-    const actuator = buildDeviceActuator(ctx);
-
-    await expect(actuator!.apply({
-      kind: 'target',
-      deviceId: 'missing-thermostat',
-      target: 'temperature', purpose: 'plan',
-      value: 5,
-    })).resolves.toEqual({ requested: false, reason: 'command_unavailable' });
-    expect(applyDeviceTargets).not.toHaveBeenCalled();
   });
 });
 

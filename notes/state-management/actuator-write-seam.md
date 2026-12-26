@@ -222,6 +222,25 @@ The actuator is the single write seam. It forwards channel-blind intent to
 transport; transport performs the SDK translation. Executor consumes only the
 semantic outcome (`requested`, normalized target, and actuation-accounting timing).
 
+### The temperature write fence
+
+`lib/actuator/temperatureControlFence.ts` holds the point-of-use authorization
+for "Disable temperature control", the wrapper and its refusal rule together. A
+temperature `target` command is refused (`command_unavailable`) before transport
+when the device has temperature control disabled, while the policy is still
+unread at cold boot (a queued setpoint can outlive its source snapshot, so the
+command's own target is enough), or when the observed temperature mode does not
+allow the target for its purpose. A command that requires temperature-goal
+control also stands down when a temperature hold starts, during its write
+included. Binary and stepped axes keep their own authority.
+
+The rule's inputs are three narrow ports defined beside it
+(`TemperatureControlPolicy`, `TemperatureControlDevices`,
+`TemperatureModeAuthority`). The device control settings, the device reads and
+the observed temperature mode updates satisfy them as they are;
+`setup/appInit/buildDeviceActuator.ts` hands those owners in when it adapts the
+transport. Each home's write fence (`createFencedActuator`) wraps the result.
+
 ### The boundary test
 
 - Field names a **Homey capability ID, flow card, or native/synthetic

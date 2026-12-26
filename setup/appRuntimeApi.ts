@@ -217,11 +217,6 @@ abstract class AppRuntimeApi extends Base {
       this.setDeviceModeTarget,
     );
   }
-  public isTemperatureControlDisabled = (deviceId: string): boolean => (
-    this.context.deviceControlSettings.isTemperatureControlDisabled(
-      deviceId, this.context.deviceReads.descriptor(deviceId),
-    )
-  );
   protected logPeriodicStatus(options: { includeDeviceHealth?: boolean } = {}): void {
     if (!this.context.capacityGuard) throw new Error('CapacityGuard must be initialized');
     if (!this.context.planEngine) throw new Error('PlanEngine must be initialized');
