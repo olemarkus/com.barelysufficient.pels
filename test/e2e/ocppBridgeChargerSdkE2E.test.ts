@@ -25,6 +25,8 @@ type Charger = {
   limitA: number | undefined;
   minCurrent?: number;
   maxCurrent?: number;
+  /** The charger takes no current limit: the card fails. */
+  refusesLimit?: boolean;
 };
 
 /**
@@ -85,6 +87,9 @@ function simulateBridge(charger: MockDevice, initial: Charger) {
       }
       // Recorded as requested, before the app keeps it within the device settings.
       commands.push({ kind: 'card', amps: args.amps });
+      if (initial.refusesLimit) {
+        return { ...response({ error: 'The charger did not accept the charging limit' }), ok: false, status: 500 };
+      }
       limitA = Math.min(maxA, Math.max(minA, args.amps));
       charger.setActualCapabilityValue('charging_limit', limitA);
       return response({ error: null });
@@ -238,6 +243,34 @@ describe('OCPP Bridge charger (com.wisse.ocppbridge) at the SDK boundary', () =>
     expect(simulation.state()).toBe('plugged_in_charging');
     expect(simulation.switchWrites()).toEqual([false, true]);
     expect(simulation.cardAmps()).toEqual([]);
+  });
+
+  it('starts and stops a charger with a saved API key and no current model through the switch alone', async () => {
+    const initial: Charger = { car: 'drawing', session: true, limitA: 16 };
+    const simulation = simulateBridge(await buildBridge(initial), initial);
+    configureRuntime(1000 + 17 * WATTS_PER_AMP, 'turn_off');
+    mockHomeyInstance.settings.set('_homey_flow_api_key', 'test-key');
+    simulation.setBackground(1000 + 18 * WATTS_PER_AMP);
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(95_000);
+    expect(simulation.state()).toBe('plugged_in');
+    simulation.setBackground(1000);
+    await vi.advanceTimersByTimeAsync(900_000);
+    expect(simulation.state()).toBe('plugged_in_charging');
+    expect(simulation.switchWrites()).toEqual([false, true]);
+    expect(simulation.cardAmps()).toEqual([]);
+  });
+
+  it('does not start a charger that refuses the limit at a current it could not set', async () => {
+    const initial: Charger = { car: 'drawing', session: false, limitA: undefined, refusesLimit: true };
+    const simulation = simulateBridge(await buildBridge(initial), initial);
+    configureRuntime(1000 + 12 * WATTS_PER_AMP, 'set_step');
+    enableBuiltInCurrent();
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(900_000);
+    expect(simulation.cardAmps().length).toBeGreaterThan(0);
+    expect(simulation.switchWrites()).toEqual([]);
+    expect(simulation.state()).toBe('plugged_in');
   });
 
   it('sets the first limit on a freshly paired charger before it starts the session', async () => {
