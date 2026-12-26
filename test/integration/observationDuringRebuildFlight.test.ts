@@ -20,7 +20,7 @@ import type { RebuildOutcome } from '../../lib/plan/rebuildScheduler/policy';
 import type { PlanRebuildThrottle } from '../../lib/plan/rebuildScheduler/throttle';
 import {
   actedRebuildOutcome,
-  createGuardInShortfall,
+  createGuardInShortfallWithLoadToShed,
   createTestPlanRebuildThrottle,
   sampleThrottle,
   unchangedRebuildOutcome,
@@ -42,7 +42,7 @@ const runRebuild = async (params: {
   });
   const { throttle } = await createTestPlanRebuildThrottle({
     rebuildPlanFromCache,
-    capacityGuard: await createGuardInShortfall(),
+    capacityGuard: await createGuardInShortfallWithLoadToShed(),
     lastRebuild: { msAgo: 0, reading: { currentPowerW: 9_500, powerLimitKw: 20 } },
   });
   // Queued behind the 2 s min interval, so there is a moment before dispatch.
