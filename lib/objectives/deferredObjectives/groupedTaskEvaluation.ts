@@ -23,7 +23,7 @@ import type {
 import { buildPolicyHorizonInputs } from './taskPricePlanning';
 import { resolvePriceHorizonAvailableUpToMs } from './policyHorizon';
 import type { DeferredObjectivePriorityReservation } from './types';
-import { NO_TASK_PERMISSIONS } from './taskEvaluation';
+import { NO_TASK_PERMISSIONS, type TaskEvaluation } from './taskEvaluation';
 import { isTaskSatisfied, resolveTaskRemainingWork, type AssessedTaskProgress } from './taskCompletion';
 import { captureTaskProgress, taskPermissionsForObjective, type TaskProgressReaders } from './taskEvaluationProducer';
 import {
@@ -182,26 +182,39 @@ const supportsAction = (goal: ReadyGoalEvidence, action: DeviceAction): boolean 
   && (action.plannedKWh === 0 || resolveTaskRemainingWork(goal.progress.completion) !== 'none')
 );
 
+/** An action uses its sponsor's standing grants. An action without a sponsor uses none. */
+function actionPermissions(
+  { sponsor }: DeviceAction, goals: readonly StoredObjectiveEntry[],
+): TaskEvaluation['permissions'] {
+  const owner = sponsor === undefined ? undefined : goals[sponsor];
+  return owner ? taskPermissionsForObjective(owner) : NO_TASK_PERMISSIONS;
+}
+
+const sameGrants = (a: TaskEvaluation['permissions'], b: TaskEvaluation['permissions']): boolean => (
+  a.budgetExempt === b.budgetExempt && a.limitLowerPriority === b.limitLowerPriority
+  && a.pauseLowerPriority === b.pauseLowerPriority
+);
+
 /** Never pool grants. The active revision already matched the complete canonical roster. */
-function canServe(action: DeviceAction, goals: readonly ReadyGoalEvidence[]): boolean {
-  const { sponsor, permissions } = action;
-  if (!action.target || !permissions) return false;
-  if (sponsor === undefined) return goals.some((goal) => supportsAction(goal, action))
-    && !permissions.budgetExempt && !permissions.limitLowerPriority && !permissions.pauseLowerPriority;
+function canServe(
+  action: DeviceAction, goals: readonly ReadyGoalEvidence[], objectives: readonly StoredObjectiveEntry[],
+): boolean {
+  if (!action.target) return false;
+  const { sponsor } = action;
+  if (sponsor === undefined) return goals.some((goal) => supportsAction(goal, action));
   const owner = goals[sponsor];
-  if (!owner || !supportsAction(owner, action)) return false;
-  const grants = owner.task.rescuePermissions;
-  return grants.budgetExempt === permissions.budgetExempt
-    && grants.limitLowerPriority === permissions.limitLowerPriority
-    && grants.pauseLowerPriority === permissions.pauseLowerPriority;
+  // A sponsor satisfied or accepted near its target no longer holds the grants its action uses.
+  return owner !== undefined && supportsAction(owner, action)
+    && sameGrants(owner.task.rescuePermissions, actionPermissions(action, objectives));
 }
 
 function servedGroupActions(
   device: ObjectiveDeviceInput, allocation: DeviceAllocation, goals: readonly ReadyGoalEvidence[], nowMs: number,
 ) {
   const remaining = allocation.actions.filter((action) => action.endMs > nowMs);
+  const objectives = goals.map(({ task }) => task.objective);
   const actions = remaining.flatMap((action): DeviceAction[] => {
-    if (canServe(action, goals)) return [action];
+    if (canServe(action, goals, objectives)) return [action];
     // The room is at the target this energy was for: keep it warm until the replan.
     const met = goals.some((goal) => isTaskSatisfied(goal.progress.completion)
       && isRoomHeatingGoal(device, goal.task.objective) && coversAction(goal, action));
@@ -234,9 +247,10 @@ function readCurrentAction(
   actions: readonly DeviceAction[], goals: readonly ReadyGoal[], nowMs: number,
 ): CurrentDeviceAction | undefined {
   const action = actions.find(({ startMs, endMs }) => startMs <= nowMs && nowMs < endMs);
-  if (!action?.target || !action.permissions) return undefined;
+  if (!action?.target) return undefined;
   const witness = action.sponsor === undefined ? undefined : goals[action.sponsor]?.task.objective.goalIdentity;
-  return { ...action, target: action.target, permissions: action.permissions, ...(witness ? { witness } : {}) };
+  const permissions = actionPermissions(action, goals.map(({ task }) => task.objective));
+  return { ...action, target: action.target, permissions, ...(witness ? { witness } : {}) };
 }
 
 // The ordinary preparation load keeps its own condition, the user goal's
@@ -261,9 +275,11 @@ export function groupedDeviceClaims(
   const holds = grouped.goals.map(({ objective, diagnostic: { evaluation: goal } }) => (
     resolveTaskPriorityHold({ ...task, objective }, goal, readers, nowMs)
   ));
+  const objectives = grouped.goals.map(({ objective }) => objective);
   const bookings = holds.some(({ holdsBookings }) => holdsBookings) ? grouped.allocation.actions.flatMap((action) => (
     reservationsFromSegments(
-      deviceId, actionSegments({ ...grouped.allocation!, actions: [action] }), action.permissions!.budgetExempt,
+      deviceId, actionSegments({ ...grouped.allocation!, actions: [action] }),
+      actionPermissions(action, objectives).budgetExempt,
     )
   )) : [];
   const userIndex = grouped.goals.findIndex(({ objective }) => !objective.preparation);
