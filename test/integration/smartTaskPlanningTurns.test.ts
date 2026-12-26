@@ -2143,7 +2143,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     expect(view).toMatchObject({ lowerKWh: 2, lowerFromMinutes: suppressed ? 24 : 0.5 });
   });
 
-  it('accounts for a waiting shared heater whose user goal is suppressed, as for a single goal', () => {
+  it('keeps a shared heater that waits for its plan at its maximum step, also when its user goal is suppressed', () => {
     const home = createGroupedHome(18);
     const user = home.settings.objectivesByDeviceId[home.id]!;
     // An energy user goal beside a temperature preparation leaves the device waiting.
@@ -2151,8 +2151,8 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     home.readers.isReservationSuppressed = (_id, _deadline, preparation) => preparation === undefined;
     home.tick(START_MS);
     const view = lowerView(home, () => home.tick(START_MS + 30_000));
-    // Before, its 4 kW maximum step stayed unbooked load, so the lower task booked nothing.
-    expect(view).toEqual({ held: [], unbookedPowerKw: 0, lowerKWh: 2, lowerFromMinutes: 0.5 });
+    // The preparation cannot plan, so the heater's 4 kW stays unbooked load and the lower task books nothing.
+    expect(view).toEqual({ held: [], unbookedPowerKw: 4, lowerKWh: 0, lowerFromMinutes: undefined });
   });
 
   // A suppressed user goal's device contributes nothing beyond the bookings a
