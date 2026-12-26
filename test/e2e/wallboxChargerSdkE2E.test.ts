@@ -240,11 +240,11 @@ function setTargetRange(device: MockDevice, maximumW: number): void {
   });
 }
 
-async function buildPausedWallboxTargetPower(currentA: number): Promise<MockDevice> {
+async function buildPausedWallboxTargetPower(currentA: number, homeyClass = 'evcharger'): Promise<MockDevice> {
   const device = new MockDevice(ID, 'Wallbox Pulsar', [
     'locked', 'evcharger_charging_state', 'evcharger_charging', 'meter_power.charged', 'measure_current',
     'measure_power', 'target_power', 'target_power_mode', 'status', 'onoff',
-  ], 'evcharger');
+  ], homeyClass);
   device.setDriverIdentity({ ownerUri: 'homey:app:nl.xseth.wallbox', driverId: 'homey:app:nl.xseth.wallbox:wallbox' });
   setTargetRange(device, 22_000);
   device.setCapabilityMetadata('target_power_mode', { setable: true, values: [{ id: 'homey' }, { id: 'device' }] });
@@ -355,6 +355,20 @@ describe('Wallbox (nl.xseth.wallbox) at the SDK boundary', () => {
     expect(simulation.startCurrents[0]).toBeGreaterThanOrEqual(6);
     expect(simulation.startCurrents[0]! * 230 * 3).toBeLessThanOrEqual(10_000 - 1400);
   });
+  it('2.x: starts a paused charger that Homey lists as a socket', async () => {
+    // The app filed its chargers as sockets before 0.3.0, and a charger added then keeps that class.
+    const charger = await buildPausedWallboxTargetPower(16, 'socket');
+    const simulation = simulateWallboxTargetPower(charger, 16, 3);
+    configureRuntime(10_000);
+    await createApp().onInit();
+    await vi.advanceTimersByTimeAsync(900_000);
+    expect(simulation.switchWrites().filter((value) => value)).toEqual([true]);
+    expect(simulation.paused()).toBe(false);
+    expect(simulation.startCurrents).toHaveLength(1);
+    expect(simulation.startCurrents[0]).toBeGreaterThanOrEqual(6);
+    expect(simulation.startCurrents[0]! * 230 * 3).toBeLessThanOrEqual(10_000 - 1400);
+  });
+
   it('2.x without a phase preset: plans each amp as three-phase watts', async () => {
     const charger = await buildPausedWallboxTargetPower(16);
     const simulation = simulateWallboxTargetPower(charger, 16, 3);

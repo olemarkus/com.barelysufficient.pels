@@ -176,6 +176,8 @@ function normalizeTargetPowerObservation(
 export const wallboxAdapter: DeviceAdapter = {
   ...standardDeviceAdapter,
   matches: isWallbox,
+  // A charger added while the app filed its chargers as sockets keeps Homey's `socket` class.
+  identity: (device) => ({ ...device, class: 'evcharger', virtualClass: 'evcharger' }),
   matchesCapabilities: (capabilities) => capabilities.includes(STATUS_CAPABILITY)
     && capabilities.includes('locked') && capabilities.includes('evcharger_charging'),
   overlay: wallboxOverlay,
