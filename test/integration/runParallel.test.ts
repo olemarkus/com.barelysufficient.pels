@@ -57,11 +57,13 @@ describe('bounded command runner', () => {
     const childScript = `
       const fs = require('node:fs');
       const eventPath = process.argv[1];
-      fs.appendFileSync(eventPath, 'child:start\\n');
+      // The test cancels as soon as it reads the start line, so the handler
+      // must be in place before that line is written.
       process.on('SIGTERM', () => {
         fs.appendFileSync(eventPath, 'child:terminated\\n');
         process.exit(0);
       });
+      fs.appendFileSync(eventPath, 'child:start\\n');
       setInterval(() => {}, 1_000);
     `;
     const runnerScript = `
