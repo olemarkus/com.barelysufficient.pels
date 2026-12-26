@@ -24,7 +24,8 @@ import {
   syncPendingBinaryCommands,
 } from '../../lib/observer/pendingBinaryCommands';
 import { createDeviceActuator, type Actuator } from '../../lib/actuator/deviceActuator';
-import { createTemperatureControlFencedActuator, makeFlowBackedBinaryTrigger } from '../../setup/appInit/buildDeviceActuator';
+import { makeFlowBackedBinaryTrigger } from '../../setup/appInit/buildDeviceActuator';
+import { createTemperatureControlFencedActuator } from '../../lib/actuator/temperatureControlFence';
 import { NativeSteppedLoadCommandAdapters } from '../../lib/device/managerNativeSteppedCommand';
 import type { ActuatorTransport } from '../../lib/actuator/deviceCommand';
 import { assertDeviceWriteCurrent } from '../../lib/utils/deviceWriteFence';
@@ -588,7 +589,9 @@ describe('PlanExecutor temporary authority', () => {
       createDeviceActuator(partialDouble<ActuatorTransport>({
         canTurnOnDevice: () => true, requestSteppedLoadStep, resolveTemperatureTarget: (_id, desired) => desired,
       })),
-      () => false, () => held,
+      { temperatureControlPolicyState: 'resolved', isTemperatureControlDisabled: () => false },
+      { descriptor: () => undefined },
+      { allowsTarget: () => true, hasTemperatureHold: () => held },
     );
     const observed = {
       id: 'dev-1', name: 'Heater', available: true, deviceType: 'temperature' as const,
