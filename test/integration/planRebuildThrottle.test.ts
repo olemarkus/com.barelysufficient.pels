@@ -17,6 +17,7 @@ import type { RebuildOutcome } from '../../lib/plan/rebuildScheduler/policy';
 import {
   actedRebuildOutcome,
   createGuardInShortfall,
+  createGuardInShortfallWithLoadToShed,
   createTestPlanRebuildScheduler,
   createTestPlanRebuildThrottle,
   sampleThrottle,
@@ -60,7 +61,7 @@ describe('PlanRebuildThrottle — rebuild gates', () => {
 
   it('rechecks a steady breach on the next reading after a native shed fails, then resumes normal throttling', async () => {
     const rebuildPlanFromCache = vi.fn().mockResolvedValue(unchangedRebuildOutcome());
-    const sample = { currentPowerW: 10_600, unactionable: true, shortfallUnrecoverable: true };
+    const sample = { currentPowerW: 10_600, unactionable: true };
     const { throttle } = await createTestPlanRebuildThrottle({
       rebuildPlanFromCache, lastRebuild: { msAgo: 10_000, reading: sample },
     });
@@ -548,7 +549,7 @@ describe('PlanRebuildThrottle — rebuild gates', () => {
     const rebuildPlanFromCache = vi.fn().mockResolvedValue(actedRebuildOutcome());
     const { throttle } = await createTestPlanRebuildThrottle({
       rebuildPlanFromCache,
-      capacityGuard: await createGuardInShortfall(),
+      capacityGuard: await createGuardInShortfallWithLoadToShed(),
       lastRebuild: { msAgo: 2000, reading: { currentPowerW: 9500 } },
     });
     const shortfallSample = { currentPowerW: 9500, powerLimitKw: 9 };
@@ -567,7 +568,7 @@ describe('PlanRebuildThrottle — rebuild gates', () => {
       .mockResolvedValue(unchangedRebuildOutcome());
     const { throttle } = await createTestPlanRebuildThrottle({
       rebuildPlanFromCache,
-      capacityGuard: await createGuardInShortfall(),
+      capacityGuard: await createGuardInShortfallWithLoadToShed(),
       lastRebuild: { msAgo: 2000, reading: { currentPowerW: 9500 } },
     });
     await sampleThrottle(throttle, { currentPowerW: 9500, powerLimitKw: 9 });
@@ -582,7 +583,7 @@ describe('PlanRebuildThrottle — rebuild gates', () => {
     const rebuildPlanFromCache = vi.fn().mockResolvedValue(unchangedRebuildOutcome());
     const { throttle } = await createTestPlanRebuildThrottle({
       rebuildPlanFromCache,
-      capacityGuard: await createGuardInShortfall(),
+      capacityGuard: await createGuardInShortfallWithLoadToShed(),
       lastRebuild: { msAgo: 2000, reading: { currentPowerW: 9300, powerLimitKw: 9.5 } },
     });
     // A no-op in shortfall arms the backoff.
@@ -665,7 +666,7 @@ describe('PlanRebuildThrottle — rebuild gates', () => {
     const rebuildPlanFromCache = vi.fn().mockResolvedValue(unchangedRebuildOutcome());
     const { throttle } = await createTestPlanRebuildThrottle({
       rebuildPlanFromCache,
-      capacityGuard: await createGuardInShortfall(),
+      capacityGuard: await createGuardInShortfallWithLoadToShed(),
       lastRebuild: { msAgo: 2000, reading: { currentPowerW: 9500 } },
     });
 
@@ -764,12 +765,12 @@ describe('PlanRebuildThrottle — rebuild gates', () => {
     });
     throttle.onObservation();
 
-    await sampleThrottle(throttle, { currentPowerW: 500, limitKw: 1, unactionable: true, shortfallUnrecoverable: true });
+    await sampleThrottle(throttle, { currentPowerW: 500, limitKw: 1, unactionable: true });
     expect(rebuildPlanFromCache).not.toHaveBeenCalled();
 
     // The breach decides: it waits out the 15 s execution floor, not the 30 s max interval.
     await vi.advanceTimersByTimeAsync(10_000);
-    const breach = sampleThrottle(throttle, { currentPowerW: 10_000, limitKw: 1, unactionable: true, shortfallUnrecoverable: true });
+    const breach = sampleThrottle(throttle, { currentPowerW: 10_000, limitKw: 1, unactionable: true });
     await vi.advanceTimersByTimeAsync(5_000);
     await breach;
     expect(rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('hard_cap_breach');
@@ -1120,7 +1121,7 @@ describe('PlanRebuildThrottle — intervals, breaches and the shortfall gate', (
     });
 
     await sampleThrottle(throttle, {
-      currentPowerW: 5300, totalKw: 5.267, powerLimitKw: 3.9, shortfallThresholdKw: SHORTFALL_THRESHOLD_KW, shortfallUnrecoverable: true,
+      currentPowerW: 5300, totalKw: 5.267, powerLimitKw: 3.9, shortfallThresholdKw: SHORTFALL_THRESHOLD_KW,
     });
 
     expect(rebuildPlanFromCache).not.toHaveBeenCalled();
@@ -1155,7 +1156,6 @@ describe('PlanRebuildThrottle — intervals, breaches and the shortfall gate', (
         powerLimitKw: 3.9,
         shortfallThresholdKw: SHORTFALL_THRESHOLD_KW,
         planConvergenceActive: isPlanActivelyConverging(planState, { unactionable: planUnactionable }),
-        shortfallUnrecoverable: true,
         unactionable: planUnactionable,
       });
     }
@@ -1173,7 +1173,7 @@ describe('PlanRebuildThrottle — intervals, breaches and the shortfall gate', (
       lastRebuild: { msAgo: 2500, reading: { currentPowerW: 5267 } },
     });
     const recovering = {
-      currentPowerW: 4600, powerLimitKw: 3.9, shortfallThresholdKw: SHORTFALL_THRESHOLD_KW, shortfallUnrecoverable: true,
+      currentPowerW: 4600, powerLimitKw: 3.9, shortfallThresholdKw: SHORTFALL_THRESHOLD_KW,
     };
 
     // Within the max interval, the unrecoverable-shortfall skip suppresses the full
@@ -1202,7 +1202,7 @@ describe('PlanRebuildThrottle — intervals, breaches and the shortfall gate', (
       lastRebuild: { msAgo: 2500, reading: { currentPowerW: 5267 } },
     });
     const returnedLoad = {
-      currentPowerW: 6100, powerLimitKw: 3.9, shortfallThresholdKw: SHORTFALL_THRESHOLD_KW, shortfallUnrecoverable: true,
+      currentPowerW: 6100, powerLimitKw: 3.9, shortfallThresholdKw: SHORTFALL_THRESHOLD_KW,
     };
     throttle.onObservation();
 
@@ -1308,8 +1308,8 @@ describe('PlanRebuildThrottle.onObservation', () => {
   });
 });
 
-// The unrecoverable-shortfall gate: a plan that proved nothing more can be shed
-// holds a house in shortfall to the max-interval cadence. A held sample
+// The unrecoverable-shortfall gate: a build verdict that found nothing more to
+// shed (read from the guard) holds a house in shortfall to the max-interval cadence. A held sample
 // rebuilds nothing and instead hands the guard the reading it would otherwise
 // only get from the rebuild — a reading, never a verdict that nothing is left.
 describe('PlanRebuildThrottle — the unrecoverable-shortfall gate', () => {
@@ -1322,7 +1322,7 @@ describe('PlanRebuildThrottle — the unrecoverable-shortfall gate', () => {
     vi.useRealTimers();
   });
 
-  const heldSample = { currentPowerW: 5000, powerLimitKw: 9, shortfallUnrecoverable: true };
+  const heldSample = { currentPowerW: 5000, powerLimitKw: 9 };
 
   it('holds the rebuild while the shortfall is unrecoverable and unchanged, and hands the guard the reading', async () => {
     const rebuildPlanFromCache = vi.fn().mockResolvedValue(unchangedRebuildOutcome());
@@ -1392,9 +1392,40 @@ describe('PlanRebuildThrottle — the unrecoverable-shortfall gate', () => {
     await sampleThrottle(converging.throttle, { ...heldSample, planConvergenceActive: true });
     expect(converging.rebuildPlanFromCache).toHaveBeenCalledTimes(1);
 
-    const recoverable = await throttleAfterRebuild(await createGuardInShortfall());
-    await sampleThrottle(recoverable.throttle, { ...heldSample, shortfallUnrecoverable: false });
+    // Still latched, but the build's latest over-threshold verdict found load to shed.
+    const recoverable = await throttleAfterRebuild(await createGuardInShortfallWithLoadToShed());
+    await sampleThrottle(recoverable.throttle, heldSample);
     expect(recoverable.rebuildPlanFromCache).toHaveBeenCalledTimes(1);
+  });
+
+  // The gate follows the build's own verdict, the one the incident and alert
+  // follow, not a recount of the published plan: battery relief or a
+  // last-resort relay the candidate walk found ends the hold on the next
+  // reading, and a later "nothing left" verdict restores it.
+  it('follows the build verdict while the incident stays latched and the readings do not change', async () => {
+    const rebuildPlanFromCache = vi.fn().mockResolvedValue(unchangedRebuildOutcome());
+    const capacityGuard = await createGuardInShortfall();
+    const { throttle, recordReading } = await createTestPlanRebuildThrottle({
+      rebuildPlanFromCache,
+      capacityGuard,
+      lastRebuild: { msAgo: 2000, reading: { currentPowerW: 5000 } },
+    });
+
+    await sampleThrottle(throttle, heldSample);
+    expect(rebuildPlanFromCache).not.toHaveBeenCalled();
+    expect(recordReading).toHaveBeenCalledOnce();
+
+    await capacityGuard.recordPlanVerdict(99, 1, planVerdictSummaryFixture({ actionableLoadRemains: true }));
+    expect(capacityGuard.isInShortfall()).toBe(true);
+    await sampleThrottle(throttle, heldSample);
+    expect(rebuildPlanFromCache).toHaveBeenCalledExactlyOnceWith('shortfall');
+    expect(recordReading).toHaveBeenCalledOnce();
+
+    await capacityGuard.recordPlanVerdict(99, 1, planVerdictSummaryFixture({ actionableLoadRemains: false }));
+    await vi.advanceTimersByTimeAsync(2000);
+    await sampleThrottle(throttle, heldSample);
+    expect(rebuildPlanFromCache).toHaveBeenCalledOnce();
+    expect(recordReading).toHaveBeenCalledTimes(2);
   });
 });
 

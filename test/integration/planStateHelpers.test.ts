@@ -103,7 +103,6 @@ describe('isPlanActivelyConverging', () => {
     expect(resolvePlanRebuildPosture(summary, state, false)).toMatchObject({
       planConvergenceActive: false,
       unactionable: true,
-      shortfallUnrecoverable: true,
     });
     expect(Object.keys(state.pendingBinaryCommands)).toEqual(['heater']);
   });

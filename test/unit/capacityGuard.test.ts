@@ -36,6 +36,7 @@ describe('CapacityGuard', () => {
     it('starts without shortfall', () => {
       const guard = createTestCapacityGuard({ homeId: 'main' });
       expect(guard.isInShortfall()).toBe(false);
+      expect(guard.planFoundNothingLeftToShed()).toBe(false);
     });
 
     it('enters shortfall when hard cap exceeded and no candidates', async () => {
@@ -186,6 +187,7 @@ describe('CapacityGuard', () => {
       expect(candidates).toHaveLength(2);
       expect(conditionCleared).toHaveBeenCalledTimes(2);
       expect(guard.isInShortfall()).toBe(true);
+      expect(guard.planFoundNothingLeftToShed()).toBe(false);
     });
 
     it('waits for shed relief already on its way before calling the house out of options', async () => {
@@ -199,11 +201,13 @@ describe('CapacityGuard', () => {
         shedReliefInFlight: true,
       }));
       expect(guard.isInShortfall()).toBe(false);
+      expect(guard.planFoundNothingLeftToShed()).toBe(false);
 
       // It landed and the house is still over: now PELS is out of options.
       await guard.recordPlanVerdict(5.5, TEST_SHORTFALL_THRESHOLD_KW, planVerdictSummaryFixture({ actionableLoadRemains: false }));
       expect(onShortfall).toHaveBeenCalledOnce();
       expect(guard.isInShortfall()).toBe(true);
+      expect(guard.planFoundNothingLeftToShed()).toBe(true);
     });
 
     it('forgets the verdict once its incident recovers', async () => {
@@ -216,6 +220,7 @@ describe('CapacityGuard', () => {
 
       // The next breach is judged on its own verdict, not the recovered one's.
       expect(guard.isShortfallAlertConditionActive(9, TEST_SHORTFALL_THRESHOLD_KW)).toBe(false);
+      expect(guard.planFoundNothingLeftToShed()).toBe(false);
     });
 
     it('publishes the alert candidate even when the immediate state write rejects', async () => {

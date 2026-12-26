@@ -55,12 +55,15 @@ type QueuedRebuild = {
 };
 
 /**
- * What the throttle may ask of the guard: whether an incident is latched, and
- * to take a reading. Not a plan verdict — the throttle holds no device list, and
- * the one time it passed the guard a verdict of its own it opened incidents
- * with kilowatts still reducible.
+ * What the throttle may ask of the guard: whether an incident is latched,
+ * whether the build's last over-threshold verdict found nothing left to shed,
+ * and to take a reading. It reads that verdict and never passes one: the
+ * throttle holds no device list, and the one time it passed the guard a verdict
+ * of its own it opened incidents with kilowatts still reducible.
  */
-export type ThrottleCapacityGuardView = Pick<CapacityGuard, 'isInShortfall' | 'recordReading'>;
+export type ThrottleCapacityGuardView = Pick<
+  CapacityGuard, 'isInShortfall' | 'planFoundNothingLeftToShed' | 'recordReading'
+>;
 
 export type PlanRebuildThrottleDeps = {
   /** Late-bound: the scheduler's `executeIntent` calls back into this throttle. */
@@ -302,14 +305,15 @@ export class PlanRebuildThrottle {
     const now = this.deps.getNowMs();
     const maxIntervalExceeded = cadence.maxIntervalMs > 0
       && (this.lastRebuild === null || now - this.lastRebuild.atMs >= cadence.maxIntervalMs);
-    // Nothing actionable in shortfall: a rebuild cannot change any action, so
-    // hold to the max-interval cadence — but never longer, so a device that
-    // returned load without a power signal is still re-discovered — and hand the
-    // guard the reading it would otherwise only get from the rebuild, so the
-    // latched incident's recovery clock and alert condition keep moving. A
-    // reading, not a verdict: the guard judges it against the last plan's.
+    // Nothing left to shed in shortfall, by the build's own verdict (the one the
+    // incident follows): a rebuild cannot change any action, so hold to the
+    // max-interval cadence — but never longer, so a device that returned load
+    // without a power signal is still re-discovered — and hand the guard the
+    // reading it would otherwise only get from the rebuild, so the latched
+    // incident's recovery clock and alert condition keep moving. A reading, not
+    // a verdict: the guard judges it against the last plan's.
     if (
-      posture.shortfallUnrecoverable && !posture.relayShedVerdictPending
+      guard.planFoundNothingLeftToShed() && !posture.relayShedVerdictPending
       && !this.suppressionInvalidated
       && signal.isInShortfall
       && !signal.planConvergenceActive

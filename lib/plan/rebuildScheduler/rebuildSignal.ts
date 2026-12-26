@@ -88,18 +88,21 @@ export type AdmittedPowerReading = {
 };
 
 /**
- * What the last plan says about whether rebuilding can change anything. All
- * three come from the planner's own summary of its last plan and answer that
- * one question. `shortfallUnrecoverable` is the plan's half of the shortfall
- * throttle — "no controlled load left to act on"; the throttle ANDs it with its
- * own invalidation latch, which no longer round-trips out through the wiring.
+ * What the last plan says about whether rebuilding can change anything, from
+ * the planner's own summary of its last plan and its state. Whether a shortfall
+ * has anything left to shed is not here: the throttle reads that from the
+ * guard, which holds the build's verdict (`CapacityGuard.planFoundNothingLeftToShed`).
  */
 export type PlanRebuildPosture = {
   /** The last plan banked a command whose native dispatch subsequently failed. */
   relayShedVerdictPending?: boolean;
   planConvergenceActive: boolean;
+  /**
+   * A recount over the published plan: nothing actionable and nothing
+   * reducible. It also gates rebuilds outside a shortfall, where the build
+   * walks no shed candidates and so holds no verdict to read instead.
+   */
   unactionable: boolean;
-  shortfallUnrecoverable: boolean;
   /** The last plan found a breached phase with nothing left to limit on it (`DevicePlan.meta.unrelievedPhase`). */
   phaseNothingToLimit: boolean;
 };
