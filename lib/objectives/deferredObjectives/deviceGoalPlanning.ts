@@ -13,6 +13,7 @@ import { reportHigherPriorityContention } from './contentionReporting';
 import { planGoalsTogether, recordedAllocation } from './groupedGoalProjection';
 import { actionBookings } from './deviceActions';
 import { buildDeferredObjectiveDiagnostic } from './singleGoalDiagnostic';
+import { resolveEnergyIdlePlanning, type EnergyIdlePlanning } from './energyIdlePlanning';
 
 type Reservations = readonly DeferredObjectivePriorityReservation[];
 
@@ -27,6 +28,8 @@ export type DeviceSettlement = {
  * this one shape, so the passes over its plan are the same for every device.
  */
 export type DeviceGoalPlanner = {
+  /** How the device's own report of having stopped drawing shapes its plan on this turn. */
+  energyIdle: (selected: boolean) => EnergyIdlePlanning;
   /** The device's plan in this allocation mode, against the claims of the tasks above it. */
   plan: (task: CoordinatedDeferredObjective, claims: Reservations, mode: TaskAllocationMode) => TaskEvaluationReport;
   /**
@@ -80,6 +83,7 @@ function singleGoalPlanner(
 ): DeviceGoalPlanner {
   const progress = captureTaskProgress(device, readers);
   return {
+    energyIdle: (selected) => resolveEnergyIdlePlanning(device, snapshot, readers.getEnergyIdleState, selected),
     plan: (task, claims, mode) => {
       const diagnostic = buildDeferredObjectiveDiagnostic(snapshot, readers, task, claims, mode, progress);
       return { diagnostic, goals: [{ objective: task.objective, diagnostic }] };
@@ -115,6 +119,9 @@ function jointGoalPlanner(
   live: boolean,
 ): DeviceGoalPlanner {
   return {
+    // The joint allocator books from its saved actions alone and has no
+    // posture for a device that stopped drawing on its own.
+    energyIdle: () => 'ineligible',
     plan: (task, claims, mode) => planGoalsTogether(task, snapshot, readers, claims, {
       solves: taskReplanRequested(mode, task.commitment.kind === 'accepted', snapshot.nowMs), live,
     }),

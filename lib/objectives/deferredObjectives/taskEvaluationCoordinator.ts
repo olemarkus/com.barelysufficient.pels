@@ -4,9 +4,7 @@ import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
 import { taskPermissionsForObjective } from './taskEvaluationProducer';
 import { NO_TASK_PERMISSIONS } from './taskEvaluation';
-import {
-  preserveOtherTaskBookings, resolveEnergyIdlePlanning, resolveTaskAllocationReport,
-} from './energyIdlePlanning';
+import { preserveOtherTaskBookings, resolveTaskAllocationReport } from './energyIdlePlanning';
 import type { PowerTrackerState } from '../../power/tracker';
 import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
@@ -144,7 +142,6 @@ export function buildDeferredObjectiveTaskResults(
   ): TaskEvaluationReport => {
     const { deviceId } = task;
     const hasTurn = selected.has(deviceId);
-    const energyIdle = resolveEnergyIdlePlanning(task, snapshot, readers.getEnergyIdleState, hasTurn);
     // Lower-priority edits cannot churn an already-committed higher task.
     const allocationContext = bounded
       ? task.allocationContext : withReservationTopology(task.allocationContext, reservations);
@@ -154,7 +151,7 @@ export function buildDeferredObjectiveTaskResults(
       : previewAllocationMode(isCandidate, higherTaskBootstrapped, latestContext === undefined, reservations);
     const planner = planDeviceGoals(task, snapshot, readers, bounded);
     const planned = resolveTaskAllocationReport(
-      task, planner, allocation, energyIdle, hasTurn, reservations,
+      task, planner, allocation, planner.energyIdle(hasTurn), hasTurn, reservations,
       () => preserveOtherTaskBookings(
         snapshot, ordered.slice(taskIndex + 1), readers.isReservationSuppressed, readers.getEnergyIdleState,
       ),
