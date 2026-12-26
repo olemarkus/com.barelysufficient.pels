@@ -2,23 +2,18 @@ import type { EvSmartTaskSettings } from '../../../packages/shared-domain/src/se
 import type { TaskAllocationRoster } from './taskAllocationRoster';
 import type { ScheduledPowerLimits } from '../../power/heldCapacityLimit';
 import { MAX_MODE_PREPARATION_LEAD_MS } from '../../ports/modePreparation';
+import { taskPermissionsForObjective } from './taskEvaluationProducer';
+import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import {
-  captureTaskProgress, liveTaskPermissions, taskPermissionsForObjective, withDeadlineRecovery,
-} from './taskEvaluationProducer';
-import { allocatedTaskPlan, NO_TASK_PERMISSIONS } from './taskEvaluation';
-import { resolveTaskRemainingWork, type AssessedTaskProgress } from './taskCompletion';
-import {
-  preserveOtherTaskBookings, resolveEnergyIdlePlanning, resolveTaskAllocationDiagnostic,
+  preserveOtherTaskBookings, resolveEnergyIdlePlanning, resolveTaskAllocationReport,
 } from './energyIdlePlanning';
 import type { PowerTrackerState } from '../../power/tracker';
 import type { ObjectiveDeviceInput } from '../../objectives/types';
 import type { ThermalDirection } from '../../../packages/contracts/src/types';
-import type { PriceHorizonEntry } from './policyHorizon';
 import type { DeferredObjectivePriorityReservation } from './types';
-import type { FrozenReadInputs } from './frozenHorizonPlan';
 import {
-  withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw, buildTaskBookings, withReservationTopology,
-  orderDeferredObjectives, plansJointly, withChargingContinuity,
+  withTaskAllocationContexts, HigherRankedLoad, resolveLowerRankedPowerKw, withReservationTopology,
+  orderDeferredObjectives,
   type ContextualDeferredObjective, type CoordinatedDeferredObjective,
   type OrderedDeferredObjective,
 } from './priorityAllocation';
@@ -28,51 +23,24 @@ import {
   type ResolveObjectiveDeviceExclusion,
 } from './deviceExclusion';
 import type { DeferredObjectiveDiagnostic, TaskPriceBasis } from './diagnosticTypes';
-import {
-  applySatisfiedTaskControl, buildBatteryLevelWaitDiagnostic, resolveBatteryLevelWaitReason,
-  buildDiagnosticBase, buildWaitingForPlanDiagnostic,
-  withUnavailableTrajectory,
-} from './diagnosticFields';
-import {
-  buildDiagnosticWithPolicyHorizon, buildSatisfiedDiagnostic, buildSavedSatisfiedDiagnostic,
-} from './allocationDiagnostic';
-import { singletonAllocation, type RecordedDevicePlans } from './deviceCommitment';
-import { evaluateGroupedTask } from './groupedTaskEvaluation';
+import { buildDiagnosticBase, withUnavailableTrajectory } from './diagnosticFields';
+import type { RecordedDevicePlans } from './deviceCommitment';
+import { planDeviceGoals } from './deviceGoalPlanning';
 import { resolveDeviceClaims } from './deviceClaims';
 import { collectDeviceGoals } from './deviceGoals';
 import type {
   TaskAllocationSnapshot, TaskEvaluationReaders, TaskEvaluationSnapshot,
 } from './taskEvaluationInputs';
-import type { TaskEvaluationReport } from './taskEvaluationReport';
+import { mapDeviceDiagnostic, type TaskEvaluationReport } from './taskEvaluationReport';
 import { resolveContinuousHeating } from './continuousHeating';
 import { CurrentPeriodNeedChecks } from './currentPeriodNeed';
 import {
-  buildHorizonUnavailableDiagnostic, withAwaitingPricesPlanning,
-} from './freshDiagnostic';
-import {
-  isFreshTaskEvaluation, taskReplanRequested,
-  resolveTaskPlanningFallback,
-  type TaskAllocationMode, type TaskPlanningTurns,
+  isFreshTaskEvaluation, type TaskAllocationMode, type TaskPlanningTurns,
 } from './taskPlanningTurns';
-import { buildTaskPolicyHorizonInputs, hasNewTaskPrices, resolveTaskPricePlanning } from './taskPricePlanning';
-import { isEvDevice } from '../../../packages/shared-domain/src/commandableNow';
+import { hasNewTaskPrices } from './taskPricePlanning';
 
 export type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 /* eslint-disable functional/immutable-data -- Local accumulator avoids per-iteration copies. */
-const shouldReplaceCommitment = (
-  diagnostic: DeferredObjectiveDiagnostic, fresh: boolean, contextChanged: boolean, higherPriorityLoad: boolean,
-): boolean => (
-  fresh && (contextChanged || higherPriorityLoad
-    || diagnostic.restoresIdleBookings === true || diagnostic.releasesIdleBookings === true)
-);
-
-// Any higher-priority load, booked or held at a device's maximum step, can move
-// under a frozen commitment, so a fresh allocation then replaces it.
-const holdsHigherPriorityLoad = (
-  task: CoordinatedDeferredObjective,
-  reservations: readonly DeferredObjectivePriorityReservation[],
-): boolean => reservations.length > 0 || task.higherPriorityUnbookedPowerKw > 0;
-
 /** The home owns these observations and cached period answers independently of its readers. */
 export type TaskEvaluationState = Readonly<{
   allocationRoster: TaskAllocationRoster;
@@ -170,62 +138,34 @@ export function buildDeferredObjectiveTaskResults(
   let higherTaskBootstrapped = false;
   const knownLoadHigherDeviceIds = new Set<string>();
   const higherLoad = new HigherRankedLoad(deviceById);
-  const evaluateGroup = (task: CoordinatedDeferredObjective, isCandidate: boolean): TaskEvaluationReport => {
-    const turn = liveAllocationMode(selected.has(task.deviceId));
-    const preview = isCandidate || higherTaskBootstrapped
-      || taskReplanRequested('ordinary', task.commitment.kind === 'accepted', nowMs);
-    const quote = preview ? 'preview' : 'preview_frozen';
-    return evaluateGroupedTask(task, snapshot, readers, reservations, bounded ? turn : quote);
-  };
+  // Every device goes through this one evaluation; only `planDeviceGoals` tells one goal from several.
   const evaluate = (
     task: CoordinatedDeferredObjective, taskIndex: number, isCandidate: boolean,
   ): TaskEvaluationReport => {
     const { deviceId } = task;
     const hasTurn = selected.has(deviceId);
-    if (plansJointly(task)) return evaluateGroup(task, isCandidate);
     const energyIdle = resolveEnergyIdlePlanning(task, snapshot, readers.getEnergyIdleState, hasTurn);
     // Lower-priority edits cannot churn an already-committed higher task.
     const allocationContext = bounded
       ? task.allocationContext : withReservationTopology(task.allocationContext, reservations);
     const latestContext = activePlans.plansByDeviceId[deviceId]?.latest?.allocationContext;
-    const allocationContextChanged = task.commitment.kind === 'waiting';
     const allocation = bounded
       ? liveAllocationMode(hasTurn)
       : previewAllocationMode(isCandidate, higherTaskBootstrapped, latestContext === undefined, reservations);
-    const progress = captureTaskProgress(task, readers);
-    const planned = resolveTaskAllocationDiagnostic(
-      task,
-      (allocationTask, claims, mode) => (
-        buildDeferredObjectiveDiagnostic(snapshot, readers, allocationTask, claims, mode, progress)
-      ),
-      allocation, energyIdle, hasTurn, reservations,
+    const planner = planDeviceGoals(task, snapshot, readers, bounded);
+    const planned = resolveTaskAllocationReport(
+      task, planner, allocation, energyIdle, hasTurn, reservations,
       () => preserveOtherTaskBookings(
         snapshot, ordered.slice(taskIndex + 1), readers.isReservationSuppressed, readers.getEnergyIdleState,
       ),
     );
-    const diagnostic = needChecks.apply(planned, task, snapshot, readers, reservations);
-    const { evaluation } = diagnostic;
-    const freshAllocation = isFreshTaskEvaluation(evaluation);
-    const coordinated: DeferredObjectiveDiagnostic = {
-      ...diagnostic,
-      allocationContext: bounded && !freshAllocation ? latestContext : allocationContext,
-      ...(hasTurn && freshAllocation
-        ? { scheduledReplan: true as const, allocation: singletonAllocation(
-          task.objective, task.allocationContext, allocatedTaskPlan(evaluation).plannedBuckets,
-        ) } : {}),
-      ...(shouldReplaceCommitment(
-        diagnostic, freshAllocation, allocationContextChanged, holdsHigherPriorityLoad(task, reservations),
-      )
-        ? { replaceCommitment: true as const }
-        : {}),
-    };
-    const recovered = withDeadlineRecovery(coordinated, nowMs);
-    const held = recovered.evaluation.planning.kind === 'awaiting_plan'
-      ? undefined : buildTaskBookings(recovered.evaluation, task);
-    return {
-      diagnostic: recovered, goals: [{ objective: task.objective, diagnostic: recovered }],
-      ...(held ? { bookings: held } : {}),
-    };
+    const recovered = planner.adjustCurrentPeriod(planned, needChecks, reservations);
+    const fresh = isFreshTaskEvaluation(recovered.diagnostic.evaluation);
+    const { recording, bookings } = planner.settle(recovered, reservations, hasTurn);
+    const report = mapDeviceDiagnostic(recovered, (diagnostic) => ({
+      ...diagnostic, allocationContext: bounded && !fresh ? latestContext : allocationContext, ...recording,
+    }));
+    return bookings ? { ...report, bookings } : report;
   };
 
   const coordinate = (orderedTask: ContextualDeferredObjective) => ({
@@ -292,113 +232,3 @@ const previewAllocationMode = (
 ): TaskAllocationMode => (
   candidate || higherTaskBootstrapped || (lacksContext && reservations.length > 0)
 ) ? 'fresh' : 'ordinary';
-
-// A task whose device is in this cycle's roster.
-type PresentDeferredObjective = CoordinatedDeferredObjective & { device: ObjectiveDeviceInput };
-
-const hasDevice = (task: CoordinatedDeferredObjective): task is PresentDeferredObjective => task.device !== undefined;
-
-const buildTaskDiagnosticBase = (
-  snapshot: TaskEvaluationSnapshot,
-  task: CoordinatedDeferredObjective,
-): DeferredObjectiveDiagnostic => buildDiagnosticBase(
-  task.deviceId, task.device, task.objective, snapshot,
-);
-
-function resolveSatisfiedDiagnostic(
-  snapshot: TaskEvaluationSnapshot, task: CoordinatedDeferredObjective,
-  progress: Extract<AssessedTaskProgress, { reasonCode: null }>,
-  prices: PriceHorizonEntry[], allocation: TaskAllocationMode, saved: FrozenReadInputs | null,
-): DeferredObjectiveDiagnostic {
-  const { priceOptimizationEnabled, nowMs } = snapshot;
-  if (saved && task.continuousHeating === 'started' && priceOptimizationEnabled
-    && !taskReplanRequested(allocation, true, nowMs)) {
-    return buildSavedSatisfiedDiagnostic(snapshot, task, progress, saved);
-  }
-  const satisfied = buildSatisfiedDiagnostic(snapshot, task, progress, prices);
-  return applySatisfiedTaskControl(satisfied, task.objective, priceOptimizationEnabled, nowMs);
-}
-
-// One objective, given the reservations of the tasks ahead of it. Every caller
-// goes through `buildDeferredObjectiveTaskResults`, which supplies that ledger.
-const buildDeferredObjectiveDiagnostic = (
-  snapshot: TaskEvaluationSnapshot,
-  readers: TaskEvaluationReaders,
-  task: CoordinatedDeferredObjective,
-  higherPriorityReservations: readonly DeferredObjectivePriorityReservation[],
-  allocation: TaskAllocationMode,
-  progress: AssessedTaskProgress | undefined,
-): DeferredObjectiveDiagnostic => {
-  const { nowMs, profiles, activePlans } = snapshot;
-  const { deviceId, objective } = task;
-  // Built on the path that returns it; the policy-horizon path builds its own.
-  if (!hasDevice(task)) {
-    return withUnavailableTrajectory(buildTaskDiagnosticBase(snapshot, task), 'objective_missing_device');
-  }
-
-  if (progress === undefined) {
-    return withUnavailableTrajectory(buildTaskDiagnosticBase(snapshot, task), 'objective_invalid_deadline');
-  }
-  const batteryLevelWait = resolveBatteryLevelWaitReason(objective, progress, snapshot.priceOptimizationEnabled, nowMs);
-  if (batteryLevelWait) {
-    return buildBatteryLevelWaitDiagnostic(
-      buildTaskDiagnosticBase(snapshot, task), objective, progress, batteryLevelWait,
-    );
-  }
-  const frozenFallback = resolveTaskPlanningFallback(task, snapshot, progress, allocation);
-  if (frozenFallback === 'waiting_for_plan') {
-    return buildWaitingForPlanDiagnostic(buildTaskDiagnosticBase(snapshot, task), objective, progress, 'replanning');
-  }
-  const horizonInputs = buildTaskPolicyHorizonInputs(
-    snapshot, readers, task, higherPriorityReservations, allocation, frozenFallback,
-  );
-  const work = resolveTaskRemainingWork(progress.completion);
-  if (progress.reasonCode === null && work === 'none') {
-    return resolveSatisfiedDiagnostic(
-      snapshot, task, progress, horizonInputs.priceHorizon, allocation, frozenFallback,
-    );
-  }
-
-  const { horizonReason, replan } = resolveTaskPricePlanning(
-    horizonInputs, allocation, frozenFallback, activePlans.plansByDeviceId[deviceId]?.latest,
-  );
-  // Price optimization turned OFF is a deliberate config state, not a transient data
-  // gap: the deferred objective is price-dependent, so it goes inactive (the device
-  // returns to normal control) — exactly as before C. We must NOT keep serving the
-  // stale price-optimized commitment frozen here. Only a transient
-  // `objective_missing_price_horizon` (SDK read gap) is served frozen below.
-  if (horizonReason === 'objective_price_feature_disabled') {
-    return buildHorizonUnavailableDiagnostic(
-      buildTaskDiagnosticBase(snapshot, task), progress, horizonReason, task, profiles,
-    );
-  }
-  if (task.commitment.kind === 'waiting' && horizonReason !== null) {
-    return buildWaitingForPlanDiagnostic(buildTaskDiagnosticBase(snapshot, task), objective, progress, 'replanning');
-  }
-  if (!frozenFallback && horizonReason !== null) {
-    // Bootstrap (or empty/all-elapsed commitment) with no usable horizon
-    // (`objective_missing_price_horizon`): nothing to serve frozen, can't allocate → unknown.
-    // Before the next day's prices are published this is the normal state of a task
-    // due the next day, so the task still governs its device (`withAwaitingPricesPlanning`).
-    return withAwaitingPricesPlanning(buildHorizonUnavailableDiagnostic(
-      buildTaskDiagnosticBase(snapshot, task), progress, horizonReason, task, profiles,
-    ), horizonInputs.priceHorizon, nowMs);
-  }
-
-  const continuity = isEvDevice(task.device) && readers.prefersContinuousCharging(deviceId);
-  const scheduledTask = withChargingContinuity(task, continuity, readers.getPlanPriceCostDisplay);
-  // A top-up is planned its remaining energy with the grants the task holds live.
-  const planningTask = {
-    ...scheduledTask, rescuePermissions: liveTaskPermissions(scheduledTask.objective, progress.completion),
-  };
-  // Serve frozen unless we are re-planning; `replan` already required the horizon
-  // to be available, so the fresh path can build a usable policy horizon.
-  // `frozenFallback` also covers a live step-ladder gap: when the fresh path cannot
-  // allocate (no executable steps), a committed task is served frozen even on a
-  // replan-due cycle — the replan is deferred, not the commitment dropped. Null
-  // exactly when there is no commitment to serve.
-  return buildDiagnosticWithPolicyHorizon(
-    snapshot, planningTask, progress, horizonInputs, frozenFallback, replan,
-  );
-};
-

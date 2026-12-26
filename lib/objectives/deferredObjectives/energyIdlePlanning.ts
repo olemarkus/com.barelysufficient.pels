@@ -3,8 +3,6 @@ import type {
   DeferredObjectiveActivePlanRevisionV1,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
 import type { EnergyTaskIdleState } from '../../../packages/contracts/src/taskDelivery';
-import { resolveHigherPriorityContentionEvaluation } from './contentionOverlay';
-import { reportHigherPriorityContention } from './contentionReporting';
 import type { DeferredObjectiveDiagnostic } from './diagnosticTypes';
 import type { DeferredObjectivePriorityReservation } from './types';
 import {
@@ -17,6 +15,9 @@ import { taskPermissionsForObjective } from './taskEvaluationProducer';
 import type { EnergyTaskIdleReader, TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import type { TaskReservationReader } from './taskDeliveryState';
 import type { TaskAllocationMode } from './taskPlanningTurns';
+import type { StoredObjectiveEntry } from './goalIdentity';
+import { mapDeviceDiagnostic, mapGoalDiagnostics, type TaskEvaluationReport } from './taskEvaluationReport';
+import type { DeviceGoalPlanner } from './deviceGoalPlanning';
 
 const supportsEnergyIdle = (task: ContextualDeferredObjective): boolean => {
   const { objective, device } = task;
@@ -83,55 +84,54 @@ const withoutIdleBookings = (
   };
 };
 
-const resolveEnergyIdleDiagnostic = (
-  evaluate: (allocation: TaskAllocationMode) => DeferredObjectiveDiagnostic,
+const resolveEnergyIdleReport = (
+  evaluate: (allocation: TaskAllocationMode) => TaskEvaluationReport,
+  planGoal: StoredObjectiveEntry,
   allocation: TaskAllocationMode,
   energyIdle: EnergyIdlePlanning,
   selected: boolean,
-): DeferredObjectiveDiagnostic => {
-  const diagnostic = evaluate(allocation);
-  if (energyIdle === 'available_power') return withoutIdleBookings(diagnostic, selected);
-  if (energyIdle !== 'reopening') return diagnostic;
-  if (hasFreshPositiveEnergy(diagnostic)) return { ...diagnostic, restoresIdleBookings: true };
+): TaskEvaluationReport => {
+  const report = evaluate(allocation);
+  const idle = (source: TaskEvaluationReport, write: boolean) => mapGoalDiagnostics(
+    source, planGoal, (diagnostic) => withoutIdleBookings(diagnostic, write),
+  );
+  if (energyIdle === 'available_power') return idle(report, selected);
+  if (energyIdle !== 'reopening') return report;
+  if (hasFreshPositiveEnergy(report.diagnostic)) {
+    return mapDeviceDiagnostic(report, (diagnostic) => ({ ...diagnostic, restoresIdleBookings: true }));
+  }
   // Serving the prior idle posture keeps this unsuccessful allocation in the
   // planning queue. There is no new booking to commit.
-  return withoutIdleBookings(evaluate('serve_idle'), false);
+  return idle(evaluate('serve_idle'), false);
 };
 
-type EvaluateTaskAllocation = (
+/** The device's plan with its energy-idle posture and any shortfall attributed to higher-priority load. */
+export const resolveTaskAllocationReport = (
   task: CoordinatedDeferredObjective,
-  reservations: readonly DeferredObjectivePriorityReservation[],
-  allocation: TaskAllocationMode,
-) => DeferredObjectiveDiagnostic;
-
-export const resolveTaskAllocationDiagnostic = (
-  task: CoordinatedDeferredObjective,
-  evaluate: EvaluateTaskAllocation,
+  planner: DeviceGoalPlanner,
   allocation: TaskAllocationMode,
   energyIdle: EnergyIdlePlanning,
   selected: boolean,
   reservations: readonly DeferredObjectivePriorityReservation[],
   readOtherBookings: () => DeferredObjectivePriorityReservation[],
-): DeferredObjectiveDiagnostic => {
+): TaskEvaluationReport => {
   const protectedBookings = energyIdle === 'reopening' ? readOtherBookings() : undefined;
   const allocationReservations = protectedBookings ? [...reservations, ...protectedBookings] : reservations;
-  const diagnostic = resolveEnergyIdleDiagnostic(
-    (mode) => evaluate(task, allocationReservations, mode),
+  const report = resolveEnergyIdleReport(
+    (mode) => planner.plan(task, allocationReservations, mode), task.objective,
     energyIdle === 'available_power' ? 'serve_idle' : allocation,
     energyIdle, selected,
   );
-  const contention = diagnostic.evaluation.usesAvailablePower ? diagnostic.evaluation
-    : resolveHigherPriorityContentionEvaluation(
-      diagnostic.evaluation, reservations, task.higherPriorityUnbookedPowerKw,
-      () => evaluate({ ...task, higherPriorityUnbookedPowerKw: 0 }, protectedBookings ?? [], 'fresh').evaluation,
-    );
-  const resolved = reportHigherPriorityContention(diagnostic, contention);
+  const resolved = report.diagnostic.evaluation.usesAvailablePower ? report : planner.attributeContention(
+    report, reservations, task.higherPriorityUnbookedPowerKw,
+    () => planner.plan({ ...task, higherPriorityUnbookedPowerKw: 0 }, protectedBookings ?? [], 'fresh'),
+  );
   if (energyIdle === 'ineligible') return resolved;
-  return {
-    ...resolved,
+  return mapDeviceDiagnostic(resolved, (diagnostic) => ({
+    ...diagnostic,
     energyIdleEligible: true,
     ...(energyIdle === 'rebooked' ? { energyIdleBookingRestored: true } : {}),
-  };
+  }));
 };
 
 /** A reopening task seeks only room left by already settled promises. */
