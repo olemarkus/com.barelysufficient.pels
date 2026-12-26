@@ -18,6 +18,7 @@ import { resolveTaskHeatingPowerKw } from './objectiveStepPower';
 import type { TaskEvaluationSnapshot } from './taskEvaluationInputs';
 import { resolveReachableTargetValue } from './diagnosticProgress';
 import { resolveEvChargeEnergy } from './evChargeTowardTarget';
+import { resolveGoalDepartureMode } from './goalDepartureMode';
 import type { DeferredObjectiveKind, DeferredObjectiveProgressResolution } from './types';
 import type { DeferredObjectiveSettingsEntry } from '../../../packages/contracts/src/deferredObjectiveSettings';
 import { resolveObjectiveTargetValue } from '../../../packages/shared-domain/src/deferredObjectiveValues';
@@ -96,7 +97,8 @@ export const resolveProgressEnergy = (
 function departureModeField(
   objective: DeferredObjectiveSettingsEntry,
 ): Pick<DeferredObjectiveDiagnostic, 'departureMode'> {
-  return objective.kind === 'ev_soc' && objective.departureMode ? { departureMode: objective.departureMode } : {};
+  const departureMode = resolveGoalDepartureMode(objective);
+  return departureMode ? { departureMode } : {};
 }
 
 export const buildDiagnosticBase = (
@@ -197,8 +199,9 @@ export const resolveBatteryLevelWaitReason = (
   priceOptimizationEnabled: boolean,
   nowMs: number,
 ): 'objective_waiting_for_car' | 'objective_progress_stale' | null => {
-  if (!priceOptimizationEnabled || objective.kind !== 'ev_soc' || objective.deadlineAtMs <= nowMs) return null;
-  // The progress producer handles unplugged and non-creditable sessions as
+  if (!priceOptimizationEnabled || objective.deadlineAtMs <= nowMs) return null;
+  // Only a battery-level read answers with these two codes. The progress
+  // producer handles unplugged and non-creditable sessions as
   // objective_invalid_session before it looks up a battery level.
   const { reasonCode } = progress;
   return reasonCode === 'objective_waiting_for_car' || reasonCode === 'objective_progress_stale'

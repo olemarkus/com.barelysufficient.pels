@@ -10,6 +10,7 @@ import {
 } from '../../../packages/shared-domain/src/deferredPlanBookedHours';
 import { finalizeHorizonPlan, type HorizonSchedule } from './currentHourClaim';
 import { selectMinimumStepForEnergy } from './stepSelection';
+import { resolveGoalDepartureMode } from './goalDepartureMode';
 import type { ScheduledDeferredObjective } from './priorityAllocation';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
 import type {
@@ -152,7 +153,7 @@ function frozenDepartureFields(
   objective: ScheduledDeferredObjective['objective'], frozenRead: FrozenReadInputs,
 ): Pick<DeferredObjectiveHorizonPlan, 'departureHold' | 'departureTail'> {
   return {
-    ...(objective.kind === 'ev_soc' && objective.departureMode === 'latest'
+    ...(resolveGoalDepartureMode(objective) === 'latest'
       ? { departureHold: 'waiting' as const } : {}),
     ...(frozenRead.departureTail ? { departureTail: frozenRead.departureTail } : {}),
   };

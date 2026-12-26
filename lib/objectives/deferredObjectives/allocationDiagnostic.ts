@@ -27,6 +27,7 @@ import { buildFreshDiagnostic } from './freshDiagnostic';
 import { DEADLINE_RESERVE_MS } from './deadline';
 import { buildSatisfiedPlan } from './horizonPlanner';
 import { resolvePlanningSpeedKw } from './planningSpeed';
+import { resolveGoalDepartureMode } from './goalDepartureMode';
 
 const withHeatingDeliveryRevision = (
   diagnostic: DeferredObjectiveDiagnostic,
@@ -65,7 +66,7 @@ export function buildSatisfiedDiagnostic(
     nowMs: snapshot.nowMs,
     objective: { id: `${deviceId}:${kind}`, kind, enforcement, deadlineAtMs, deadlineMarginMs: DEADLINE_RESERVE_MS },
   }, 0, task.continuousHeating, Math.min(snapshot.nowMs, objective.goalIdentity?.startsAtMs ?? snapshot.nowMs));
-  const plan = kind === 'ev_soc' && objective.departureMode === 'preheat' ? {
+  const plan = resolveGoalDepartureMode(objective) === 'preheat' ? {
     ...satisfied,
     departureTail: resolveDepartureTailForTask(
       deviceId, objective, progress.progressDirection, snapshot.activePlans, snapshot.powerLimits,
@@ -131,8 +132,8 @@ export const buildDiagnosticWithPolicyHorizon = (
     // A committed task whose rate samples aged out keeps its settled bookings'
     // authority: a learning run would heat through an interval the task released.
     if (frozenFallback || task.commitment.kind === 'waiting') return unknown;
-    // Nothing to allocate yet, but a temperature task still heats toward its
-    // target so its device produces the readings its rate is learned from.
+    // Nothing to allocate yet, but the task still runs toward its target so
+    // its device produces the readings its rate is learned from.
     const evaluation = buildLearningTaskEvaluation(deviceId, objective, progress);
     return { ...unknown, evaluation };
   }
