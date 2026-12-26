@@ -6,7 +6,6 @@
   "class": "sensor",
   "capabilities": [
     "mode_indicator",
-    "pels_simulation_mode",
     "pels_shortfall",
     "pels_headroom",
     "pels_hourly_limit_kw",
@@ -18,20 +17,7 @@
     "pels_uncontrolled_power",
     "pels_price_level",
     "pels_devices_on",
-    "pels_devices_off",
-    "pels_price_now",
-    "pels_export_price_now",
-    "pels_solar_surplus",
-    "pels_peak_demand_target",
-    "pels_month_peak",
-    "pels_following_month_peak",
-    "pels_peak_hours",
-    "pels_monthly_average",
-    "pels_tier_lower",
-    "pels_tier_upper",
-    "pels_daily_peak_1",
-    "pels_daily_peak_2",
-    "pels_daily_peak_3"
+    "pels_devices_off"
   ],
   "icon": "/drivers/pels_insights/assets/icon.svg",
   "images": {
@@ -41,12 +27,15 @@
   },
   "pair": [
     {
-      "id": "readings"
-    }
-  ],
-  "repair": [
+      "id": "list_devices",
+      "template": "list_devices",
+      "navigation": {
+        "next": "add_devices"
+      }
+    },
     {
-      "id": "readings"
+      "id": "add_devices",
+      "template": "add_devices"
     }
   ]
 }
