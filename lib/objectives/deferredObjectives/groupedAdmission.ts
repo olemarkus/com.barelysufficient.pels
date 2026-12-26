@@ -56,12 +56,13 @@ function resolveStepCeiling(
   action: CurrentDeviceAction, device: PlanInputDevice, group: TaskEvaluationReport,
 ): Pick<Extract<DeferredAdmissionDecision, { kind: 'planned' }>, 'maximumStepId' | 'maximumStepPowerW'> {
   if (device.controlModel !== 'stepped_load' || action.plannedKWh === 0) return {};
-  if (keepsToBookedStep(action, device.control)) {
-    return { maximumStepId: action.stepId, maximumStepPowerW: action.plannedAdmissionPowerKw * 1000 };
-  }
+  const booked = { maximumStepId: action.stepId, maximumStepPowerW: action.plannedAdmissionPowerKw * 1000 };
+  if (keepsToBookedStep(action, device.control)) return booked;
   const { planning } = group.diagnostic.evaluation;
   const { maximumStepId, maximumStepPowerW } = planning.kind === 'allocated' ? planning.plan : {};
-  return maximumStepId === undefined ? {} : { maximumStepId, maximumStepPowerW };
+  if (maximumStepId === undefined) return {};
+  // The answer reads each goal's share of the period. The action's own step is never undercut.
+  return (maximumStepPowerW ?? 0) < booked.maximumStepPowerW ? booked : { maximumStepId, maximumStepPowerW };
 }
 
 function resolveGroupWithoutAction(
