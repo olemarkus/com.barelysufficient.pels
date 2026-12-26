@@ -155,6 +155,8 @@ export type RestorePlanResult = {
   /** What this pass decided on each appliance request it saw (`ApplianceRestoreTurns`); empty with none. */
   applianceVerdicts: readonly ApplianceAdmissionVerdict[];
   restoredOneThisCycle: boolean;
+  /** The pass's restore batch, which the setpoint raises after it join. */
+  batchState: RestoreBatchState;
   /**
    * This cycle's EFFECTIVE timing — the one the pass decided from, with the
    * startup fields zeroed unless capacity is the binding source — carried whole

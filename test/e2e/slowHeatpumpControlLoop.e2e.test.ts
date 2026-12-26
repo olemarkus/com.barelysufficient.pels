@@ -20,6 +20,7 @@ type Pump = { device: MockDevice; powerW: number; effect: PumpEffect };
 type TargetWrite = { id: string; target: number; atMs: number };
 type HeatpumpPlantSettings = { limitKw: number; marginKw: number; backgroundW: number };
 const ORDINARY_RESTORE_PLANT: HeatpumpPlantSettings = { limitKw: 10, marginKw: 2, backgroundW: 7500 };
+const AMPLE_ROOM_PLANT: HeatpumpPlantSettings = { limitKw: 14, marginKw: 2, backgroundW: 11_500 };
 const REPORT_LIKE_PLANT: HeatpumpPlantSettings = { limitKw: 10, marginKw: 0.2, backgroundW: 7700 };
 
 async function buildPump(id: string): Promise<Pump> {
@@ -166,6 +167,26 @@ describe('slow binary-capable heat-pump control loop through Homey', () => {
     plant.setBackground(6000);
     for (let poll = 0; poll < 12; poll += 1) await plant.poll();
     expect(plant.writes.slice(writesBeforePulse)).toEqual([]);
+    expect(plant.put.mock.calls.filter(([path]) => path.endsWith('/onoff'))).toEqual([]);
+  });
+
+  it('raises both pumps together into ample room and never limits them again when the draw arrives late', async () => {
+    const plant = await bootPlant(AMPLE_ROOM_PLANT);
+    const reductions = () => plant.writes.filter(({ target }) => target === LIMITED_TARGET);
+    const restores = () => plant.writes.filter(({ target }) => target === REQUESTED_TARGET);
+    await pollUntil(plant, () => reductions().length === 2, 18);
+    await pollUntil(plant, () => plant.pumps.every(({ powerW }) => powerW === 0), 24);
+    plant.setBackground(1000);
+    await pollUntil(plant, () => restores().length > 0, 72);
+    await plant.poll();
+    expect(restores().map(({ id }) => id)).toEqual(['pump-a', 'pump-b']);
+    // The setpoints are confirmed at once and the compressors follow three minutes later.
+    expect(plant.pumps.map(({ powerW }) => powerW)).toEqual([0, 0]);
+    await pollUntil(plant, () => plant.pumps.every(({ powerW }) => powerW === 1000), 24);
+    const writesOnceDrawing = plant.writes.length;
+    for (let poll = 0; poll < 60; poll += 1) await plant.poll();
+    expect(plant.writes).toHaveLength(writesOnceDrawing);
+    expect(reductions()).toHaveLength(2);
     expect(plant.put.mock.calls.filter(([path]) => path.endsWith('/onoff'))).toEqual([]);
   });
 

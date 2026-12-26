@@ -2,6 +2,8 @@ import type { SteppedLoadStep } from '../../../packages/contracts/src/types';
 import { getSteppedLoadStep, sortSteppedLoadSteps } from '../../../packages/shared-domain/src/deviceControlProfiles';
 import type { MeteredKind, SteppedPlanDevice } from '../planTypes';
 import { resolveSurplusCeilingStepId, type PlanEngineState } from '../planState';
+import { isTemperaturePlanDevice } from '../planTemperatureDevice';
+import { temperatureSetpointsFor, unlimitedSetpointAddsDemand } from '../planTemperatureSetpoints';
 import { clampStepToMaximum, getSteppedLoadNextRestoreStep, resolveStepChangeKw } from '../planSteppedLoad';
 import { resolveSteppedRestoreAttemptState } from '../planSteppedRestorePending';
 import {
@@ -51,7 +53,7 @@ export function resolveSteppedRestoreTarget(
   const fallback = admitStepUnderSurplusCeiling(dev, state, adjacent);
   if (!fallback) return null;
   const batch = cycle.batchState;
-  if (isOff || !canConsiderJump(batch, loop)) return buildTarget(cycle, dev, fallback, adjacent);
+  if (isOff || !canConsiderJump(cycle, dev, loop)) return buildTarget(cycle, dev, fallback, adjacent);
 
   const steps = sortSteppedLoadSteps(dev.steppedLoadProfile.steps);
   const adjacentIndex = steps.findIndex((step) => step.id === fallback.id);
@@ -68,10 +70,20 @@ export function resolveSteppedRestoreTarget(
 }
 
 // An unconstrained device, the first grid-limited increase, or a device with a batch slot may jump.
-function canConsiderJump(batch: RestoreCycle['batchState'], loop: RestoreLoopState): boolean {
+function canConsiderJump(cycle: RestoreCycle, dev: SteppedPlanDevice, loop: RestoreLoopState): boolean {
   if (loop.availableHeadroom === null) return true;
+  if (raisesSetpointToo(cycle, dev)) return false;
+  const batch = cycle.batchState;
   if (batch.mode === 'single_jump') return !loop.restoredOneThisCycle;
   return batch.mode === 'batched' && batch.admittedCount < batch.maxDevices;
+}
+
+/** The device gets its setpoint back in the same resume, so its electrical rise takes one rung. */
+function raisesSetpointToo(cycle: RestoreCycle, dev: SteppedPlanDevice): boolean {
+  if (!isTemperaturePlanDevice(dev)) return false;
+  const setpoints = cycle.deps.temperatureSetpoints;
+  return temperatureSetpointsFor(setpoints, dev.id).shed.action === 'set_temperature'
+    && unlimitedSetpointAddsDemand(setpoints, dev);
 }
 
 // The first admission of the cycle is bounded by the room itself (reserve

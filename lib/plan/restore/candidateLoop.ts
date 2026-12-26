@@ -3,8 +3,6 @@ import { planKeptChargingPhase } from './chargingPhaseRestore';
 import { isMeteredPlanDevice } from '../planMeteredDevice';
 import { isSteppedLoadDevice } from '../planSteppedLoad';
 import { sortByPriorityAsc } from '../planSort';
-import { isTemperaturePlanDevice } from '../planTemperatureDevice';
-import { temperatureSetpointsFor, unlimitedSetpointAddsDemand } from '../planTemperatureSetpoints';
 import {
   getSteppedRestoreCandidates,
   isActiveSteppedRestoreCandidate,
@@ -50,7 +48,6 @@ export function applyRestoreCandidates(
 ): { restoredOneThisCycle: boolean } {
   let restoredOne = restoredOneThisCycle;
   for (const candidate of restoreCandidates) {
-    if (candidate.kind !== 'storage') closeBatchAtSetpointResume(cycle, candidate.device);
     cycle.state.chargingPhaseCycle.offerRestoreBudget(candidate.device.id, ledger.axes());
     // Ledger translation: the inner gates keep their single availableKw scalar;
     // the axis choice (exempt → capacity, else min with the measured-exempt
@@ -110,7 +107,6 @@ export function applyActiveSteppedRestoreCandidates(
     .filter((dev) => !isBehindWaitingHandBack(cycle, dev))
     .filter((dev) => candidateFilter?.(dev) ?? true);
   for (const dev of activeSteppedDevices) {
-    closeBatchAtSetpointResume(cycle, dev);
     cycle.state.chargingPhaseCycle.offerRestoreBudget(dev.id, ledger.axes());
     const availableForCandidate = ledger.availableFor(dev);
     const result = planSteppedRestoreThroughSourceHold(cycle, lane, dev, {
@@ -163,19 +159,4 @@ function applyRestoreCandidate(
     return planSteppedRestoreThroughSourceHold(cycle, lane, dev, loop);
   }
   return loop;
-}
-
-/** A setpoint demand raise closes batching and grid-limited jumps at its place in the priority walk. */
-function closeBatchAtSetpointResume(cycle: RestoreCycle, dev: DevicePlanDevice): void {
-  if (!isTemperaturePlanDevice(dev)) return;
-  const setpoints = cycle.deps.temperatureSetpoints;
-  if (
-    temperatureSetpointsFor(setpoints, dev.id).shed.action !== 'set_temperature'
-    || !unlimitedSetpointAddsDemand(setpoints, dev)
-  ) return;
-  // Keep the candidate in its electrical admission lane: an OFF start and a
-  // stepped increase must still be priced. Close batching and grid-limited jumps across
-  // this slower demand change for the remainder of the cycle.
-  // eslint-disable-next-line functional/immutable-data -- The restore cycle owns its batch admission state.
-  Object.assign(cycle.batchState, { mode: 'disabled' });
 }

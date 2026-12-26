@@ -1542,6 +1542,7 @@ export const applyShedTemperatureHoldForSpec = (params: {
     lastResortPriorityHold: null,
     applianceVerdicts: [],
     restoredOneThisCycle: params.restoredOneThisCycle,
+    batchState: buildUnbatchedRestoreState(),
     timing: params.timing,
   },
   sheddingPlanFixture({

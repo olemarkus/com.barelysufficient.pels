@@ -13,6 +13,7 @@
  * Integration tier: only the SDK seam is simulated (the shared homey mock and
  * hand-built device reads).
  */
+import { buildUnbatchedRestoreState } from '../../lib/plan/restore/batch';
 import { describe, expect, it, vi } from 'vitest';
 import type Homey from 'homey';
 import { createTestDeviceTransport, seedTransportDevices } from '../helpers/deviceTransportHarness';
@@ -146,6 +147,7 @@ const emptyRestoreResult: RestorePlanResult = {
   planDevices: [],
   restoredThisCycle: new Set<string>(),
   rankedSetpointDecisions: new Set<string>(),
+  batchState: buildUnbatchedRestoreState(),
   storageHandedBack: new Set<string>(),
   headroomReserves: [],
   lastResortPriorityHold: null,

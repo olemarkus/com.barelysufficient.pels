@@ -14,6 +14,7 @@ import {
   type ReserveInsufficient,
 } from './admission';
 import { resolveRestorePowerSource } from './restore/accounting';
+import { canAttemptBatchContinuation, canJoinOpenBatch, recordBatchAdmission } from './restore/batch';
 import { shouldWaitForOtherRecovery } from './restore/coordination';
 import { getRestoreNeed } from './restore/support';
 import { buildRestoreHeadroomReason, type PlanReasonDecision } from './planReasonStrings';
@@ -135,8 +136,8 @@ export function resolveRestoreGateHold(
 ): HoldDecision | null {
   const { availableHeadroom, restoredOneThisCycle } = loop;
   const restoreDebugKey = `target:${dev.id}`;
-  // One setpoint raise per cycle: a second waits for the next one.
-  if (!restoredOneThisCycle) return null;
+  // After this cycle's first restore, a raise needs room in the open batch.
+  if (!restoredOneThisCycle || canJoinOpenBatch(pass.restoreResult.batchState, restoreNeed.needed)) return null;
   const gateReason: DeviceReason = { code: PLAN_REASON_CODES.restoreThrottled };
 
   const reason: PlanReasonDecision = { code: 'existing', reason: gateReason };
@@ -161,15 +162,16 @@ export function resolveRestoreGateHold(
 function resolveOtherRecoveryHold(
   pass: HoldPass,
   dev: DevicePlanDevice,
-  availableHeadroom: number | null,
+  loop: HoldLoopState,
   observedAtShedFloor: boolean,
   baseShedReason: PlanReasonDecision | undefined,
 ): HoldDecision | null {
-  if (!shouldWaitForOtherRecovery(pass.planDeviceMap, dev.id, false)) return null;
+  const batchContinuation = loop.restoredOneThisCycle && canAttemptBatchContinuation(pass.restoreResult.batchState);
+  if (!shouldWaitForOtherRecovery(pass.planDeviceMap, dev.id, batchContinuation)) return null;
   if (!observedAtShedFloor && baseShedReason !== undefined) return { type: 'hold', reason: baseShedReason };
   const reason: DeviceReason = { code: PLAN_REASON_CODES.waitingForOtherDevices };
   emitRestoreRejectedDebug(pass, dev, `target:${dev.id}`, reason.code, {
-    availableKw: availableHeadroom, decision: 'rejected',
+    availableKw: loop.availableHeadroom, decision: 'rejected',
   });
   return { type: 'hold', reason: { code: 'existing', reason } };
 }
@@ -193,7 +195,7 @@ export function resolveRestoreDecision(
   const { availableHeadroom } = loop;
   const phase = resolveRestoreDecisionPhase(state.currentRebuildTrigger);
   const restoreDebugKey = `target:${dev.id}`;
-  const recoveryHold = resolveOtherRecoveryHold(pass, dev, availableHeadroom, observedAtShedFloor, baseShedReason);
+  const recoveryHold = resolveOtherRecoveryHold(pass, dev, loop, observedAtShedFloor, baseShedReason);
   if (recoveryHold) return recoveryHold;
   const setbackHold = resolveActivationBackoffHold(pass, dev, availableHeadroom);
   if (setbackHold) return setbackHold;
@@ -232,6 +234,7 @@ export function resolveRestoreDecision(
   const gateHold = resolveRestoreGateHold(pass, dev, loop, restoreNeed, reserved);
   if (gateHold) return gateHold;
   restoredThisCycle.add(dev.id);
+  recordBatchAdmission(pass.restoreResult.batchState, restoreNeed.needed);
   const powerSource = resolveRestorePowerSource(dev);
   emitRestoreDebugEventOnChange(state, restoreDebugKey, {
     event: 'restore_admitted',

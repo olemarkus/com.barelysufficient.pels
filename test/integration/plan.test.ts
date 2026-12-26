@@ -3493,7 +3493,7 @@ describe('Dry run mode', () => {
   });
 
 
-  it('should throttle restoration of set_temperature devices to one per cycle', async () => {
+  it('restores set_temperature devices together when the room allows a batch', async () => {
     // Only the clocks are faked: the spec lets minutes pass without running any timer.
     vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     try {
@@ -3502,8 +3502,6 @@ describe('Dry run mode', () => {
       // the shortfall guard's required sustained recovery readings.
       vi.setSystemTime(new Date('2023-01-01T12:54:00Z'));
 
-      // These binary-capable pumps resume demand through a slow setpoint;
-      // abundant headroom must not batch their target raises together.
       const dev1 = new MockDevice('dev-1', 'Heater 1', ['target_temperature', 'measure_power', 'onoff']);
       await dev1.setCapabilityValue('target_temperature', 20);
       await dev1.setCapabilityValue('measure_power', 1000); // 1 kW
@@ -3549,13 +3547,13 @@ describe('Dry run mode', () => {
       await app.refreshTargetDevicesSnapshot();
 
       // 2. Restore Capacity
-      // Raise capacity pace above the unchanged 2 kW draw. There is room for
-      // both heaters, but only one setpoint restore may be admitted per cycle.
-      steerCapacityPace(app, 5.0);
+      // Raise capacity pace far above the unchanged 2 kW draw: half the room
+      // covers both heaters, so one cycle restores them both.
+      steerCapacityPace(app, 9.0);
 
       // Let five minutes pass without running the timers: firing them would let
       // the rebuilds they request restore one device per cycle across the gap,
-      // so the spec's own rebuild would find nothing left to throttle.
+      // so the spec's own rebuild would find nothing left to restore together.
       vi.advanceTimersByTime(5 * 60_000);
 
       // Explicitly clear cooldowns to avoid test flakiness with Date mocking
@@ -3574,17 +3572,7 @@ describe('Dry run mode', () => {
 
       const plan2 = getLatestPlanSnapshotForTests();
 
-      // Check how many devices are still planned as 'shed'
-      // Ideally, only one should be restored, so one should still be 'shed'.
-      // If the bug exists, both will be restored (0 shed).
-      const shedDevicesAfterRestore = plan2.devices.filter((d: { plannedState: string }) => d.plannedState === 'shed');
-
-      // We expect throttling: only 1 device restored per cycle.
-      // So 1 device should still be shed.
-      expect(shedDevicesAfterRestore.length).toBeGreaterThanOrEqual(1);
-
-      // Also verify that at least one IS restored (not both shed)
-      expect(shedDevicesAfterRestore.length).toBeLessThan(2);
+      expect(plan2.devices.map((d: { plannedState: string }) => d.plannedState)).toEqual(['keep', 'keep']);
     } finally {
       vi.useRealTimers();
     }

@@ -39,12 +39,14 @@ export function isShortfallReason(reason: ClassifiedPlanReason): boolean {
 export type HoldPass = {
   readonly state: PlanEngineState;
   /**
-   * Restore timing and reservations shared with the ranked walk. The
+   * Restore timing, reservations and batch shared with the ranked walk. The
    * shed-window ladder `resolveOffDeviceReason`, the restore gate and the
    * meter-settling check all read the same timing. This lane skips devices
    * the ranked walk already admitted.
    */
-  readonly restoreResult: Pick<RestorePlanResult, 'timing' | 'headroomReserves' | 'restoredThisCycle'>;
+  readonly restoreResult: Pick<
+    RestorePlanResult, 'timing' | 'headroomReserves' | 'restoredThisCycle' | 'batchState'
+  >;
   readonly lastResortPriorityHold: RestorePlanResult['lastResortPriorityHold'];
   /**
    * This cycle's shedding decision: the fresh shed reasons, the guard's

@@ -219,39 +219,26 @@ describe('Airtreatment device integration', () => {
 
     await app.refreshTargetDevicesSnapshot();
     await runCycle();
-    const restoreCallsAfterFirstWindow = setCapSpy.mock.calls.filter(
-      (call: unknown[]) => (
-        typeof call[0] === 'string' && call[0].includes('/capability/target_temperature')
-        && (call[1] as { value?: unknown } | undefined)?.value === 19
-      ),
-    );
-    expect(restoreCallsAfterFirstWindow).toHaveLength(1);
+    const restoredPaths = () => setCapSpy.mock.calls
+      .filter(([path, body]) => path.includes('/capability/target_temperature')
+        && (body as { value?: unknown } | undefined)?.value === 19)
+      .map(([path]) => path);
+    // There is ample room, so both units get their target back in one cycle, once each.
+    const oneRestoreEach = ['flexit-1', 'flexit-2']
+      .map((id) => `manager/devices/device/${id}/capability/target_temperature`);
+    expect(restoredPaths()).toEqual(oneRestoreEach);
 
     await app.refreshTargetDevicesSnapshot();
     await runCycle();
-    const restoreCallsAfterCooldownWindow = setCapSpy.mock.calls.filter(
-      (call: unknown[]) => (
-        typeof call[0] === 'string' && call[0].includes('/capability/target_temperature')
-        && (call[1] as { value?: unknown } | undefined)?.value === 19
-      ),
-    );
-    expect(restoreCallsAfterCooldownWindow).toHaveLength(1);
+    expect(restoredPaths()).toEqual(oneRestoreEach);
 
     getTestExecutionFacts(app.planEngine.state).actuation.lastRestoreMs = Date.now() - 180000;
     app.planEngine.state.restoreBackoff.lastInstabilityMs = Date.now() - 180000;
 
     await app.refreshTargetDevicesSnapshot();
     await runCycle();
-
-    const restoreCalls = setCapSpy.mock.calls.filter(
-      (call: unknown[]) => (
-        typeof call[0] === 'string' && call[0].includes('/capability/target_temperature')
-        && (call[1] as { value?: unknown } | undefined)?.value === 19
-      ),
-    );
-
     // After one unsuccessful restore attempt, avoid repeated restore writes until retry delay elapses.
-    expect(restoreCalls).toHaveLength(1);
+    expect(restoredPaths()).toEqual(oneRestoreEach);
   });
 
 });

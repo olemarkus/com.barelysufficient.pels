@@ -74,7 +74,7 @@ Batching is intentionally narrow:
 
 - the first restore still follows the normal admission rule
 - at most three devices can be admitted from the shed posture in one cycle, counting binary and
-  stepped transitions together. Once a non-empty plan has established membership history, a
+  stepped transitions and setpoint raises together. Once a non-empty plan has established membership history, a
   device missing from the previous plan starts in that posture; a device the previous plan kept
   with command authority does not become a restore candidate from its observed off state (that is
   drift). Any other observed-off device (left `inactive` when held off by "Only PELS starts this
@@ -87,8 +87,11 @@ Batching is intentionally narrow:
 - the budget-exempt restore lane (admissions while shedding stays latched on a budget-driven
   overshoot) is always one-at-a-time: its batch state is explicitly disabled, independent of the
   overshoot flag, so the hysteresis band cannot re-enable continuation there
-- target-based restores and active stepped-load step-ups remain conservative unless separately
-  proven safe
+- a setpoint raise takes a slot and its need like any other restore, although a heat pump confirms
+  the setpoint at once and draws minutes later. The cap of half the starting room covers the late
+  draw, and any setpoint raise holds the full restore cooldown, so no later cycle spends that room
+  first. A device that gets its setpoint back while its power level rises climbs one level
+- active stepped-load step-ups remain conservative unless separately proven safe
 - a previously-shed stepped load restoring from `off` to its lowest active step follows normal
   cross-device priority ordering and consumes one slot in the shared three-device cap; the
   conservative stepped gate still applies to later step-ups while other devices remain shed,

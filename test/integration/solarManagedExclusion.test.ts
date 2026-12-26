@@ -11,6 +11,7 @@
 // (`buildDeviceDiagnosticsObservations`), and the REAL whole-home sample ingest
 // (`recordPowerSampleForApp`) with a synthetic solar fixture (class:'solarpanel',
 // managed:true, controllable:false). Nothing internal is mocked.
+import { buildUnbatchedRestoreState } from '../../lib/plan/restore/batch';
 import { buildPlanCycleObject, type PlanCycle, type PlanCycleSpec } from '../utils/planContextPowerFixture';
 import { createTestCapacityGuard } from '../helpers/createTestCapacityGuard';
 import { describe, expect, it, vi } from 'vitest';
@@ -101,6 +102,7 @@ const emptyRestoreResult: RestorePlanResult = {
   planDevices: [],
   restoredThisCycle: new Set<string>(),
   rankedSetpointDecisions: new Set<string>(),
+  batchState: buildUnbatchedRestoreState(),
   storageHandedBack: new Set<string>(),
   headroomReserves: [],
   lastResortPriorityHold: null,
