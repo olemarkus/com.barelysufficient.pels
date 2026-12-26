@@ -21,8 +21,8 @@ import { mockHomeyInstance, resetMockHomey, setMockDrivers, MockDevice, MockDriv
 import {
   createApp,
   cleanupApps,
-  getLatestTargetSnapshotForTests,
 } from '../utils/appTestUtils';
+import api from '../../api';
 import {
   CAPACITY_DRY_RUN,
   CAPACITY_LIMIT_KW,
@@ -167,9 +167,9 @@ describe('Home battery as managed observe-only (SDK-boundary e2e)', () => {
     // Observed read-only.
     expect(latestBattery()).toMatchObject({ batterySoc: 62, batteryPowerW: 1200, batteryDeviceCount: 1 });
 
-    // Rides the managed snapshot as managed observe-only.
-    const managedSnapshot = getLatestTargetSnapshotForTests();
-    const battery = managedSnapshot.find((d) => d.id === BATTERY_ID);
+    // The settings UI receives it as a managed, observe-only device.
+    const { devices: settingsUiDevices } = await api.ui_devices({ homey: mockHomeyInstance as never });
+    const battery = settingsUiDevices.find((d) => d.id === BATTERY_ID);
     expect(battery).toBeDefined();
     expect(battery?.managed).toBe(true);
     expect(battery?.controllable).toBe(false);
@@ -180,7 +180,7 @@ describe('Home battery as managed observe-only (SDK-boundary e2e)', () => {
     const pickerIds = ((app as unknown as { getUiPickerDevices: () => Array<{ id: string }> })
       .getUiPickerDevices() ?? []).map((d) => d.id);
     expect(pickerIds).not.toContain(BATTERY_ID);
-    const settingsUiIds = [...managedSnapshot.map((d) => d.id), ...pickerIds];
+    const settingsUiIds = [...settingsUiDevices.map((d) => d.id), ...pickerIds];
     expect(settingsUiIds.filter((id) => id === BATTERY_ID)).toHaveLength(1);
 
     // Never actuated.

@@ -165,4 +165,45 @@ describe('reportShortfallToGuard', () => {
       shedReliefInFlight: true,
     }));
   });
+
+  it('counts a shed whose command the store has in flight in the plan-input summary', async () => {
+    const state = createPlanEngineState();
+    // In flight per the executor's command store: the plan input carries no
+    // binary command state of its own.
+    state.pendingBinaryCommands.shed = { dispatchState: 'accepted', desired: false, startedMs: Date.now() - 5_000,
+      confirmationWindowMs: CONTROL_COMMAND_CONFIRMATION_MS };
+    const capacityGuard = guardDouble();
+
+    await reportShortfallToGuard(
+      buildPlanContextFixture({ shortfallThresholdKw: 5,
+        devices: [
+          buildPlanInputDevice({ id: 'shed', currentDrawKw: 0, binaryControl: { on: true }, controllable: true }),
+          buildPlanInputDevice({ id: 'running', currentDrawKw: 1, binaryControl: { on: true }, controllable: true }),
+        ],
+      }),
+      buildMeasuredPower({ drawKw: 6, headroomKw: -1, capacityBreached: true }),
+      state,
+      heldSelection('shed'),
+      {
+        structuredLog: testLogger,
+        capacityGuard,
+        powerTracker: { lastTimestamp: 100 } as PowerTrackerState,
+        pendingBinaryCommandStore: createPendingBinaryCommandStore(state.pendingBinaryCommands, fixedConfirmationWindows),
+        getShedBehavior: () => ({ action: 'turn_off' }),
+      },
+      NO_STORAGE_RELIEF,
+    );
+
+    expect(capacityGuard.recordPlanVerdict).toHaveBeenCalledWith(6, 5, expect.objectContaining({
+      remainingActionableControlledLoad: true,
+      controlledDevices: 2,
+      plannedShedDevices: 1,
+      pendingPlannedShedDevices: 1,
+      activePlannedShedDevices: 1,
+      activeControlledDevices: 2,
+      zeroDrawControlledDevices: 1,
+      pendingControlledDevices: 1,
+      summarySource: 'plan_input',
+    }));
+  });
 });

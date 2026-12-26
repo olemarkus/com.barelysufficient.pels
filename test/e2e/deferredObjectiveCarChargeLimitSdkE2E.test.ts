@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../../api';
 import { MockDevice, MockDriver, mockHomeyInstance, resetMockHomey, setMockDrivers } from '../mocks/homey';
 import {
-  cleanupApps, createApp, getLatestTargetSnapshotForTests, seedStoredEvCarLinkForTests,
+  cleanupApps, createApp, seedStoredEvCarLinkForTests,
 } from '../utils/appTestUtils';
 import { createActivePlanStore } from '../../lib/objectives/deferredObjectives/activePlanStore';
 import {
@@ -27,7 +27,6 @@ import {
   MANAGED_DEVICES,
   OPERATING_MODE_SETTING,
 } from '../../lib/utils/settingsKeys';
-import { drainUntil } from '../utils/asyncDrain';
 import type { DeviceStateOfChargeSnapshot } from '../../packages/contracts/src/types';
 
 const CAR_ID = 'polestar';
@@ -50,11 +49,11 @@ const pumpMinutes = async (minutes: number): Promise<void> => {
   }
 };
 
-const chargerLevel = (): DeviceStateOfChargeSnapshot['level'] | undefined => (
-  (getLatestTargetSnapshotForTests().find((device) => device.id === CHARGER_ID) as {
-    stateOfCharge?: DeviceStateOfChargeSnapshot;
-  } | undefined)?.stateOfCharge?.level
-);
+/** The charger's battery level as the settings UI receives it. */
+const chargerLevel = async (): Promise<DeviceStateOfChargeSnapshot['level'] | undefined> => {
+  const { devices } = await api.ui_devices({ homey: mockHomeyInstance as never });
+  return devices.find((device) => device.id === CHARGER_ID)?.stateOfCharge?.level;
+};
 
 describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)', () => {
   beforeEach(() => {
@@ -138,11 +137,12 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     // The car's level reaches the charger with the car's ceiling on it.
     await car.setCapabilityValue('measure_battery', 65);
     await pumpMinutes(6);
-    await drainUntil(() => {
-      const level = chargerLevel();
-      return level?.kind === 'known' && level.percent === 65;
-    });
-    expect(chargerLevel()).toMatchObject({ kind: 'known', percent: 65, carChargeLimitPercent: 70 });
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const level = await chargerLevel();
+      if (level?.kind === 'known' && level.percent === 65) break;
+      await flushDetached();
+    }
+    expect(await chargerLevel()).toMatchObject({ kind: 'known', percent: 65, carChargeLimitPercent: 70 });
     expect(app.planService.getTaskDeliveryControl(CHARGER_ID)).toEqual({ kind: 'permitted' });
     // The persisted active plan the smart-task card and widget read carries the
     // cap, so they can say why the plan stops short of the 80 % shown.
@@ -191,7 +191,7 @@ describe('EV smart task capped at the car\'s own charge limit (SDK-boundary e2e)
     const putSpy = vi.spyOn(mockHomeyInstance.api, 'put');
     await car.setCapabilityValue('target_polestarChargeLimit', 90);
     await pumpMinutes(6);
-    expect(chargerLevel()).toMatchObject({ carChargeLimitPercent: 90 });
+    expect(await chargerLevel()).toMatchObject({ carChargeLimitPercent: 90 });
     expect(
       createActivePlanStore(app.getUserdataDatabase()).read()?.plansByDeviceId[CHARGER_ID]?.liveCompletion,
     ).not.toEqual({ kind: 'satisfied' });
