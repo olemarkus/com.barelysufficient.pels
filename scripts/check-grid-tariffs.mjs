@@ -49,8 +49,8 @@ const todayKey = () => new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE })
 
 const nveServes = async (modules, company, date) => {
   const url = modules.buildGridTariffUrl({
-    date, tariffGroup: TARIFF_GROUP, countyCode: company.countyCodes[0], organizationNumber: company.organizationNumber,
-  });
+    tariffGroup: TARIFF_GROUP, countyCode: company.countyCodes[0], organizationNumber: company.organizationNumber,
+  }, date);
   const response = await fetch(url, { headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`NVE ${response.status} for ${company.organizationNumber} on ${date}`);
   const data = await response.json();
