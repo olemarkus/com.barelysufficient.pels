@@ -114,7 +114,7 @@ export type HomeScope = {
   capacity: HomeCapacity;
   getCapacityDryRun: PlanBuilderDeps['getCapacityDryRun'];
   /**
-   * This home's 10-minute meter-silence monitor (`lib/power/meterSilence.ts`):
+   * This home's 12-minute meter-silence monitor (`lib/power/meterSilence.ts`):
    * `createPlanService` composes its block into the plan-build gate, and the
    * freshness escalation drives its one shed pass. Main hands the ctx-owned
    * instance; a bundle builds its own over the per-home tracker first.

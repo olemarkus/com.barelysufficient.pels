@@ -190,7 +190,7 @@ describe('home battery relief (SDK-boundary e2e)', () => {
     const before = writesTo(home.put, BATTERY).length;
 
     home.setMeterReporting(false);
-    await home.advance(66);
+    await home.advance(80);
 
     const after = writesTo(home.put, BATTERY).slice(before);
     expect(after).toEqual([['target_power', 0]]);

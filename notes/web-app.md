@@ -222,7 +222,7 @@ PELS app on each Homey, with no server in between.
   The notice is Main's alone, so a meter area's silent meter sends nothing.
 - **What (power readings).** Title `No new power readings` when readings
   stop, `Power readings back` when they return. Bodies cut the timeline
-  notice to its meaning: `No new power reading for 10 min. PELS has limited your
+  notice to its meaning: `No new power reading for 12 min. PELS has limited your
   managed devices until one arrives.`; for a frozen reading `Your power
   reading has not changed for 25 min while your devices' readings did. PELS has
   limited your managed devices until it changes.`; in a hold the second

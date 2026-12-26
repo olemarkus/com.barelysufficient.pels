@@ -104,7 +104,7 @@ describe('power sample freshness policy', () => {
   });
 
   // Owner ruling 2026-08-31: a short gap is a no-op, not a hold — the last
-  // good value carries forward AS MEASURED until the 10-minute silence mark.
+  // good value carries forward AS MEASURED until the 12-minute silence mark.
   it('carries a minutes-old reading forward as measured; a build with no sample at all fails loud', () => {
     const carried = powerFor({
       powerTracker: { lastTimestamp: Date.now() - (2 * 60 * 1000), lastPowerW: 4.4 * 1000 },
@@ -289,7 +289,7 @@ describe('planner behavior on the silent-meter fail-closed pass', () => {
 
     const recoveredPlan = await builder.buildDevicePlanSnapshot([buildDevice()]);
     // A real difference again. The exact figure moves with the dynamic soft
-    // limit, which the 10 minutes spent reaching fail-closed necessarily advanced.
+    // limit, which the 12 minutes spent reaching fail-closed necessarily advanced.
     expect(expectMeasuredMeta(recoveredPlan.meta).headroomKw).toBeGreaterThan(0);
   });
 

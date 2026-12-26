@@ -29,6 +29,7 @@ import { PLAN_REASON_CODES, type DeviceReason } from '../../packages/shared-doma
 import { steerCapacityPace } from '../helpers/capacityPaceFixture';
 import type { HomeCapacity } from '../../lib/power/homeCapacity';
 import type { MainPowerTracker } from '../../lib/power/homeTrackerPersistence';
+import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../packages/shared-domain/src/powerFreshness';
 
 type EaseeChargingState =
   | 'plugged_in_charging'
@@ -529,7 +530,7 @@ describe('EV charger integration', { retry: 2 }, () => {
 
     steerCapacityPace(app, 10.0);
     app.mainTracker.getState().lastPowerW = 400;
-    app.mainTracker.getState().lastTimestamp = currentTimeMs - 10 * 60 * 1000;
+    app.mainTracker.getState().lastTimestamp = currentTimeMs - POWER_SAMPLE_STALE_SHED_TIMEOUT_MS;
     // The stamp is past the silence timeout with no pass completed, so the
     // rebuild below is the escalation's one fail-closed pass — the outage
     // clock is the stamp alone, whether or not this process saw a sample.

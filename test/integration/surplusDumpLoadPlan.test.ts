@@ -56,6 +56,7 @@ import { planBuilderWiring } from '../helpers/planBuilderWiring';
 import { withCapacityPace } from '../helpers/capacityPaceFixture';
 import { configuredHardCap } from '../helpers/configuredHardCap';
 import { fixedConfirmationWindows } from '../helpers/confirmationWindows';
+import { POWER_SAMPLE_STALE_SHED_TIMEOUT_MS } from '../../packages/shared-domain/src/powerFreshness';
 
 const PUMP = 'pool-pump';
 const PUMP_DRAW_KW = 1;
@@ -546,7 +547,7 @@ describe('surplus dump-load standing hold (PlanBuilder integration)', () => {
   });
 
   it('holds the pump when whole-home power is stale (fail-closed: no blind surplus)', async () => {
-    const h = makeHarness({ totalKw: -2, powerSampleAgeMs: 10 * 60_000 });
+    const h = makeHarness({ totalKw: -2, powerSampleAgeMs: POWER_SAMPLE_STALE_SHED_TIMEOUT_MS });
     const plan = await h.builder.buildDevicePlanSnapshot([buildPump({ on: false })]);
     expect(deviceOf(plan, PUMP)?.plannedState).toBe('shed');
     expect(deviceOf(plan, PUMP)?.reason).toEqual({ code: PLAN_REASON_CODES.awaitingSolarSurplus });

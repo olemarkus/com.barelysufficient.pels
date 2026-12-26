@@ -383,7 +383,7 @@ obvious:
   drives rebuilds, so the wind-down is recomputed every poll. Under
   `power_source = flow` it is recomputed when the owner's Flow reports power, and
   not between reports: a home whose Flow falls silent near the boundary holds the
-  last decision until the next report or the 10-minute silence escalation. A 10 s
+  last decision until the next report or the 12-minute silence escalation. A 10 s
   Flow-source heartbeat was meant to cover that window, but its rebuild request
   never came due in production and it was removed. Covering it again is a new
   rebuild source, and it has to go through the throttle's gates.

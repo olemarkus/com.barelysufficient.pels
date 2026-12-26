@@ -23,7 +23,7 @@ const build = (initialLastSampleAtMs?: number) => {
   return { monitor, state, log };
 };
 
-describe('MeterSilenceMonitor — the 10-minute silence policy', () => {
+describe('MeterSilenceMonitor — the 12-minute silence policy', () => {
   describe('a pass that held the devices (no limit on, owner ruling 2026-11-28)', () => {
     it('blocks like a shed while no limit is on', () => {
       const { monitor, state } = build(T0);
@@ -109,7 +109,7 @@ describe('MeterSilenceMonitor — the 10-minute silence policy', () => {
   });
 
   it('a stamp restored across a restart already past the timeout is owed its pass at once', () => {
-    // Ten minutes without a reading is a ten-minute outage whether or not
+    // Twelve minutes without a reading is a twelve-minute outage whether or not
     // this process was up for all of it: the restored stamp ages exactly as
     // a live one, and older evidence of a dead meter never buys LESS
     // protection than fresher evidence.

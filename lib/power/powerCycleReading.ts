@@ -10,7 +10,7 @@ import type { PhaseReading } from './phaseReading';
  * `lib/power` owns the meter, so `lib/power` decides what a doubtful reading
  * means (root `AGENTS.md` → "Clean and trusted interfaces between layers"; the
  * 2026-08-16 ruling that `lib/plan` holds no concept of staleness). Between the
- * 60 s staleness threshold and the 10-minute shed timeout the last good value
+ * 60 s staleness threshold and the 12-minute shed timeout the last good value
  * carries forward AS MEASURED — a transient gap is a no-op, not a hold (owner
  * ruling 2026-08-31). Past the timeout the reading is a `SilentMeterReading`,
  * and the answer is a SIGNAL, never a number: the silent-meter pass used to be
