@@ -30,8 +30,13 @@ kind: the remaining need fits in later, meaningfully cheaper booked intervals at
 the power the device has reached (`currentPeriodNeed.ts`). The answer is asked
 once per quarter hour and stands until the next. Room heating that has started
 uses the pause margin of `continuousHeating.ts` here, and only bookings with energy count. A stepped charger then drops to
-its lowest step instead of stopping; other devices take their released state. Do
-not add a device- or kind-specific release condition beside it.
+its lowest step instead of stopping; other devices take their released state. The
+same answer limits a kept interval: where later cheaper booked intervals exist but
+do not hold the rest, a stepped device runs up to its booked step, and above it
+only when the task's bookings together (dear periods at their booking, cheaper
+periods at full reached power) cannot cover the need; where none follows, it takes what it needs. A device with
+several goals takes its neediest goal's answer. Do not add a device- or
+kind-specific release or step condition beside it.
 
 A `released` interval stands the task's device down even when Power-limit control is on. With standing command authority, `admission.ts` holds that device off; a temperature-only device with no off command keeps its configured setback. With borrowed authority, it keeps its configured release posture. Both are deferred holds, not capacity pressure, and must not clamp unrelated stepped devices. `claimed` intervals continue through normal planning. Do not infer the release rule from task status text or stored start policy; use the resolved active claim and authority.
 

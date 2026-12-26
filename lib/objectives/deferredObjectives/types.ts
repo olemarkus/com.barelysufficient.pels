@@ -365,6 +365,8 @@ export type DeferredObjectiveHorizonPlan = {
   coveredByCheaperPeriods?: true;
   departureHold?: 'interim' | 'waiting';
   maximumStepId?: string;
+  /** The power of `maximumStepId`, set where a dear period keeps the device to its booked step. */
+  maximumStepPowerW?: number;
   /** Room heating has started, so a period booked at 0 kWh keeps the target (`continuousHeating.ts`). */
   heatingStarted?: true;
 };

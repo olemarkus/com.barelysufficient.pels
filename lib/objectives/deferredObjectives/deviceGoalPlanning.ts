@@ -42,7 +42,8 @@ export type DeviceGoalPlanner = {
   ) => TaskEvaluationReport;
   /**
    * The live answer for the current period: given up when cheaper booked
-   * periods cover what is left, or taken on available power in the final hour.
+   * periods cover what is left, kept to the booked step when it is dear, or
+   * taken on available power in the final hour.
    */
   adjustCurrentPeriod: (
     report: TaskEvaluationReport, checks: CurrentPeriodNeedChecks, reservations: Reservations,
@@ -128,10 +129,12 @@ function jointGoalPlanner(
     // The saved read of a joint plan cannot restore a cause the solver did not
     // book, so its fresh shortfall keeps the solver's own status.
     attributeContention: (report) => report,
-    // Its admission serves only the saved actions, each at its booked step. A
-    // released period would leave energy that those later actions cannot make
-    // up, and final-hour recovery would not change what the device does.
-    adjustCurrentPeriod: (report) => report,
+    // Its admission serves only the saved actions. A released period would leave
+    // energy that those later actions cannot make up, and final-hour recovery would
+    // not change what the device does, so the answer only limits the current step.
+    adjustCurrentPeriod: (report, checks, reservations) => (
+      live ? checks.applyToGoals(report, device, snapshot, readers, reservations) : report
+    ),
     settle: ({ allocation, goals, diagnostic }, _reservations, scheduled) => ({
       // The solver plans from the saved bookings, so its fresh plan replaces them.
       recording: scheduled && allocation && isFreshTaskEvaluation(diagnostic.evaluation) ? {

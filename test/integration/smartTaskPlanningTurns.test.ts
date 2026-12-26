@@ -4,6 +4,7 @@ import { SERVING_LANE } from '../helpers/taskEvaluationFixture';
 import { readDiagnosticPlan } from '../helpers/taskDiagnosticFixture';
 import { createEmptyActivePlans } from '../../lib/objectives/deferredObjectives/activePlanSettings';
 import * as horizon from '../../lib/objectives/deferredObjectives/horizonPlanner';
+import * as groupedPlanning from '../../lib/objectives/deferredObjectives/groupedDevicePlanning';
 import { narrowedTaskBookings, reservationTask } from '../helpers/reservationTask';
 import { readObservedPlan } from '../../lib/objectives/deferredObjectives/committedUserRevision';
 import { readSmartModePreparationPreview } from '../../lib/objectives/deferredObjectives/modePreparationDevices';
@@ -193,12 +194,11 @@ function createGroupedHarness(load?: () => DeferredObjectiveActivePlansV2) {
   };
   home.settings.objectivesByDeviceId[id] = user;
   home.preparationGoals.set(id, [prepare]);
-  let groupPriceReads = 0;
-  home.setPriceRead((_start, end) => {
-    if (end === deadlineAtMs) groupPriceReads += 1;
-    return prices();
-  });
-  return { ...home, now, deadlineAtMs, user, prepare, groupPriceReads: () => groupPriceReads };
+  // The current-period check reads prices on saved reads too, so count the joint solves themselves.
+  const solves = vi.spyOn(groupedPlanning, 'planGroupedDeviceGoals');
+  const solvesBefore = solves.mock.calls.length;
+  home.setPriceRead(() => prices());
+  return { ...home, now, deadlineAtMs, user, prepare, groupSolves: () => solves.mock.calls.length - solvesBefore };
 }
 
 const freshIds = (reports: readonly TaskEvaluationReport[]): string[] => reports.flatMap(({ diagnostic: { evaluation } }) => (
@@ -282,7 +282,7 @@ describe('bounded smart-task planning turns', () => {
     expect(grouped.goals.map(({ projection }) => projection?.shortfallKWh)).toEqual([0, 0]);
     expect(grouped.goals[1]?.diagnostic.run?.goalId).toBe('user');
     expect(grouped.goals.every(({ diagnostic }) => !diagnostic.allocation)).toBe(true);
-    expect(home.groupPriceReads()).toBe(1);
+    expect(home.groupSolves()).toBe(1);
     expect(freshIds(home.tick(now + 30_000))).toEqual(['load-2']);
     expect(home.heldBack(reports[0]!, now).filter((claim) => !claim.admissionOnly)).toMatchObject([
       { plannedKWh: 6, exemptFromBudget: true }, { plannedKWh: 1, exemptFromBudget: false },
@@ -337,10 +337,11 @@ describe('bounded smart-task planning turns', () => {
     const borrowed = steppedInputDevice({ id, selectedStepId: 'low', commandAuthority: false });
     expect(admission(now + 1000, borrowed)).toMatchObject({ maximumStepId: 'low', maximumStepPowerW: 1250 });
 
+    // With the preparation still short, the period is still the cheapest the goals book, so nothing limits it.
     home.devices[0] = { ...home.devices[0]!, currentTemperature: 40 };
-    expect(admission(now + 2000)).toMatchObject({
-      budgetExempt: false, maximumStepId: 'low', maximumStepPowerW: 1250,
-    });
+    const preparing = admission(now + 2000);
+    expect(preparing).toMatchObject({ budgetExempt: false });
+    expect(preparing).not.toHaveProperty('maximumStepId');
     home.devices[0] = { ...home.devices[0]!, currentTemperature: 50 };
     expect(admission(now + 0.9 * HOUR_MS)).toMatchObject({
       budgetExempt: true, maximumStepId: 'low', maximumStepPowerW: 1250,
@@ -634,7 +635,7 @@ describe('bounded smart-task planning turns', () => {
     expect(stale.joint?.kind).toBe('waiting');
     expect(stale.currentAction).toBeUndefined();
     expect(stale.goals.every(({ diagnostic: { evaluation } }) => !evaluation.permissions.budgetExempt)).toBe(true);
-    expect(home.groupPriceReads()).toBe(0);
+    expect(home.groupSolves()).toBe(0);
   });
 
   it('withdraws a satisfied sponsor and retains the independently ordinary continuation', () => {
@@ -659,7 +660,7 @@ describe('bounded smart-task planning turns', () => {
       { plannedKWh: 1, exemptFromBudget: false },
     ]);
     expect(report!.goals[1]?.diagnostic.evaluation.completion.kind).toBe('target_reached');
-    expect(home.groupPriceReads()).toBe(1);
+    expect(home.groupSolves()).toBe(1);
   });
 
   it('withdraws the grant of a sponsor accepted near its target and keeps its room warm until the replan', () => {
@@ -681,7 +682,7 @@ describe('bounded smart-task planning turns', () => {
     expect(group).toMatchObject({ replan: true });
     expect(group.allocation?.actions.every(({ sponsor }) => sponsor === undefined)).toBe(true);
     expect(home.heldBack(report!, now + 30_000).every(({ exemptFromBudget }) => !exemptFromBudget)).toBe(true);
-    expect(home.groupPriceReads()).toBe(1);
+    expect(home.groupSolves()).toBe(1);
   });
 
   it.each(['preparation', 'user', 'both'])('keeps a warm room at 0 kWh without permissions or reservation: %s', (goals) => {
@@ -774,20 +775,23 @@ describe('bounded smart-task planning turns', () => {
     expect(contextKind(preview())).toBe('topology');
   });
 
-  it('meets a shared stepped heater\'s preparation by running its dear bookings at their booked step', () => {
+  // Leaving the lower heater its 3 kW books this one at its 1.25 kW step. Prices 5, 6, 1, 1 and 9;
+  // the last hour is the reserve, and the two cheap hours hold 6 kWh at the 3 kW top step. From
+  // 50 °C at 0.5 kWh per degree a 60 °C preparation needs 5 kWh, which they hold, so the dear
+  // hours keep to their booked step. A 63 °C one needs 6.5 kWh, which they do not, but the
+  // booked 1.25 kW in the dear hour covers the rest, so it keeps to that step too.
+  it.each([60, 63])('meets a shared stepped heater\'s %i °C preparation by running its dear bookings at their booked step', (
+    targetC,
+  ) => {
     const home = createGroupedHarness();
     const { id, now, user, prepare } = home;
     const deadlineAtMs = now + 5 * HOUR_MS;
-    // Leaving the lower heater its 3 kW books this one at its 1.25 kW step, which its
-    // admission keeps while the preparation has work. From 50 °C at 0.5 kWh per degree
-    // the 60 °C preparation needs 5 kWh: the two cheap hours carry 2.5 kWh, so it also
-    // books the first two hours. Prices 5, 6, 1, 1 and 9; the last hour is the reserve.
     home.budgetOverlays.length = 0;
     home.setPowerLimits(capacityOnlyPowerLimits(4.5));
     home.devices[1] = { ...home.devices[1]!, steppedLoadProfile: steppedProfile };
     home.settings.objectivesByDeviceId[id] = { ...user, rescue: undefined, targetTemperatureC: 55, deadlineAtMs };
     home.preparationGoals.set(id, [{
-      ...prepare, targetTemperatureC: 60, deadlineAtMs, preparation: { ...prepare.preparation, atMs: deadlineAtMs },
+      ...prepare, targetTemperatureC: targetC, deadlineAtMs, preparation: { ...prepare.preparation, atMs: deadlineAtMs },
     }]);
     home.setPriceRead(() => [5, 6, 1, 1, 9].map((price, index) => ({
       startMs: now + index * HOUR_MS, endMs: now + (index + 1) * HOUR_MS, price, moneyPrice: price,
@@ -804,12 +808,13 @@ describe('bounded smart-task planning turns', () => {
       const decision = resolveGroupedAdmission(report, heater, at, new Set());
       const powerKw = decision.kind === 'planned' ? (decision.maximumStepPowerW ?? 3000) / 1000 : 0;
       admittedKw.push(powerKw);
-      temperature = Math.min(60, temperature + powerKw * (stepMs / HOUR_MS) / 0.5);
+      temperature = Math.min(targetC, temperature + powerKw * (stepMs / HOUR_MS) / 0.5);
     }
-    // Its admission caps each action at its booked step, so the heater keeps its booked
-    // 1.25 kW step through the two dear hours and reaches 60 °C by the deadline.
+    // The heater keeps its booked 1.25 kW step through the two dear hours, climbs in the
+    // cheap ones and reaches the preparation's target by the deadline.
     expect(admittedKw.slice(0, 24).every((powerKw) => powerKw === 1.25)).toBe(true);
-    expect(temperature).toBe(60);
+    expect(admittedKw.slice(24, 36)).toContain(3);
+    expect(temperature).toBe(targetC);
   });
 
   it('restores both goal views from one shared commitment when preparation owns the later deadline', () => {
@@ -2116,7 +2121,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     expect(heldPeriods(held)).toEqual(expected);
   });
 
-  it('keeps a near-target preparation top-up on a shared heater at its booked step', () => {
+  it('runs a near-target preparation top-up on a shared heater as it needs in its cheapest period', () => {
     const home = createGroupedHome(20.5);
     // The user goal is met at 20 °C; the 21 °C preparation is the one accepted near its target.
     const [prepare] = home.preparationGoals.get(home.id)!;
@@ -2138,10 +2143,10 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     const at = Math.max(topUps[0]!.startMs, START_MS + 1000);
     const served = home.evaluate(at, SERVING_LANE)[0]!;
     const device = steppedInputDevice({ id: home.id, selectedStepId: 'low', steppedLoadProfile: heaterSteps });
-    // Lower tasks plan around 2.5 kW in this period, so the heater may not climb past that step.
-    expect(resolveGroupedAdmission(served, device, at, new Set())).toMatchObject({
-      kind: 'planned', budgetExempt: false, maximumStepId: 'low', maximumStepPowerW: 2500,
-    });
+    // No cheaper period is booked after this one, so the top-up takes what it needs.
+    const admitted = resolveGroupedAdmission(served, device, at, new Set());
+    expect(admitted).toMatchObject({ kind: 'planned', budgetExempt: false });
+    expect(admitted).not.toHaveProperty('maximumStepId');
   });
 
   it('holds back a near-target preparation top-up at its booked power, with its mode load outside it', () => {

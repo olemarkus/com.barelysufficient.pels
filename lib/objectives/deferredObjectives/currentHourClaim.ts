@@ -1,6 +1,7 @@
 import type {
   DeferredObjectiveActivePlanFloorShortfallCause,
 } from '../../../packages/contracts/src/deferredObjectiveActivePlans';
+import type { SteppedLoadStep } from '../../../packages/contracts/src/types';
 import { resolveSmartTaskBudgetRole } from '../../../packages/shared-domain/src/smartTaskCopy/shortfallCauses';
 import { revisionShortfall } from './floorShortfallCause';
 import type { DeferredObjectiveCurrentBucketPlan, DeferredObjectiveHorizonPlan } from './types';
@@ -98,6 +99,7 @@ export function finalizeHorizonPlan(schedule: HorizonSchedule): DeferredObjectiv
 type ClaimAdjustment =
   | { kind: 'idle_energy' }
   | { kind: 'cheaper_periods'; lowestStepId: string | null }
+  | { kind: 'booked_step'; step: SteppedLoadStep }
   | { kind: 'deadline_recovery' };
 
 /** Live policy owners establish eligibility. Adjust only this decision,
@@ -117,6 +119,9 @@ export function adjustCurrentClaim(
         ...(adjustment.lowestStepId === null
           ? { currentHourClaim: 'released' as const } : { maximumStepId: adjustment.lowestStepId }),
       };
+    case 'booked_step':
+      // A dear period the task keeps: the claim stands, up to this step.
+      return { ...plan, maximumStepId: adjustment.step.id, maximumStepPowerW: adjustment.step.planningPowerW };
     case 'deadline_recovery':
       return { ...plan, claimReason: adjustment.kind, currentHourClaim: 'claimed', runsOnAvailablePower: true };
     default:
