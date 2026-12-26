@@ -74,12 +74,13 @@ describe('fresh grouped planning', () => {
       planningGoalKey(preparation.task.objective), planningGoalKey(user.task.objective),
     ]);
     expect(result.allocation.actions).toMatchObject([
-      { startMs: NOW, endMs: NOW + 0.75 * HOUR, plannedKWh: 6, sponsor: 1, permissions: exempt,
+      { startMs: NOW, endMs: NOW + 0.75 * HOUR, plannedKWh: 6, sponsor: 1,
         target: { kind: 'temperature', targetC: 22 } },
-      { startMs: NOW + 0.75 * HOUR, endMs: NOW + HOUR, plannedKWh: 2, permissions: NO_TASK_PERMISSIONS,
+      { startMs: NOW + 0.75 * HOUR, endMs: NOW + HOUR, plannedKWh: 2,
         target: { kind: 'temperature', targetC: 24 } },
     ]);
     expect(result.allocation.actions[1]).not.toHaveProperty('sponsor');
+    expect(result.allocation.actions.some((action) => 'permissions' in action)).toBe(false);
   });
 
   it('preserves actual cooling setpoints and rejects incompatible directions', () => {
@@ -102,7 +103,7 @@ describe('fresh grouped planning', () => {
       ...input, commitment: [{ startsAtMs: NOW, endsAtMs: NOW + HOUR, plannedKWh: 8 }],
     });
     expect(result.allocation.actions).toMatchObject([
-      { startMs: NOW + HOUR / 2, plannedKWh: 2, permissions: exempt, target: { kind: 'temperature', targetC: 18 } },
+      { startMs: NOW + HOUR / 2, plannedKWh: 2, sponsor: 1, target: { kind: 'temperature', targetC: 18 } },
     ]);
   });
 
@@ -121,11 +122,12 @@ describe('fresh grouped planning', () => {
       ...input, steps: [{ id: 'low', admissionPowerKw: 2, usefulPowerKw: 2 }, ...input.steps],
     });
     expect(result.allocation.actions).toMatchObject([
-      { plannedKWh: 2, stepId: 'low', permissions: NO_TASK_PERMISSIONS },
+      { plannedKWh: 2, stepId: 'low' },
     ]);
+    expect(result.allocation.actions[0]).not.toHaveProperty('sponsor');
   });
 
-  it('round-trips the exact bound and rejects a different sponsor, grant set or target', () => {
+  it('round-trips the exact bound and rejects a different sponsor, saved grant set or target', () => {
     const { allocation } = allocate(portfolio([goal('user', 6, 22), goal('prepare', 8, 24)]));
     const latest = partialDouble<DeferredObjectiveActivePlanRevisionV1>({
       revision: 2, revisedAtMs: NOW, allocationContext: allocation.context,
@@ -136,11 +138,17 @@ describe('fresh grouped planning', () => {
     });
     const stored = bindDeviceAuthority('device', latest, allocation)!;
     expect(readDeviceAuthority(stored, plan)).toEqual(stored);
-    for (const change of [
-      { sponsor: 0 }, { permissions: { ...exempt, limitLowerPriority: true } },
-      { target: { kind: 'temperature', targetC: 24 } }, { permissions: undefined }, { sponsor: undefined },
-    ]) {
+    for (const change of [{ sponsor: 0 }, { target: { kind: 'temperature', targetC: 24 } }]) {
       const actions = [{ ...stored.actions[0], ...change }, stored.actions[1]];
+      expect(readDeviceAuthority({ ...stored, actions }, plan)).toBeUndefined();
+    }
+    // A row saved with each action's grants loads without them, and only while they are the sponsor's.
+    const saved = [
+      { ...stored.actions[0], permissions: exempt }, { ...stored.actions[1], permissions: NO_TASK_PERMISSIONS },
+    ];
+    expect(readDeviceAuthority({ ...stored, actions: saved }, plan)).toEqual(stored);
+    for (const change of [{ permissions: { ...exempt, limitLowerPriority: true } }, { sponsor: undefined }]) {
+      const actions = [{ ...saved[0], ...change }, saved[1]];
       expect(readDeviceAuthority({ ...stored, actions }, plan)).toBeUndefined();
     }
   });
@@ -175,7 +183,7 @@ describe('room heating with several goals', () => {
     // The higher target already applies to the first hour, so there is nothing to drop to.
     expect(spans(result)).toEqual([[0, 1, 2, 23], [1, 2, 0, 23], [2, 3, 0, 23], [3, 4, 0, 23]]);
     expect(result.allocation.actions.slice(1).every((action) => action.stepId === undefined
-      && action.sponsor === undefined && action.permissions === NO_TASK_PERMISSIONS)).toBe(true);
+      && action.sponsor === undefined && !('permissions' in action))).toBe(true);
     expect(actionSegments(result.allocation)).toHaveLength(1);
   });
 

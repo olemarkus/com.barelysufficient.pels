@@ -86,6 +86,7 @@ const hasLevel = (goal: ActionGoal, target: unknown): boolean => (
 /**
  * A target is a covering goal's own level. An absent target is the device's only goal.
  * A sponsor is a covering goal holding the action's level; an absent sponsor uses no grant.
+ * Stored grants, where a row still has them, equal the sponsor's.
  */
 function matchesGoals(
   action: Record<string, unknown> & { startMs: number; endMs: number }, goals: readonly ActionGoal[],
@@ -98,18 +99,24 @@ function matchesGoals(
   if (sponsor !== undefined && (typeof sponsor !== 'number' || !Number.isSafeInteger(sponsor)
     || !covers(goals[sponsor]))) return false;
   const grants = sponsor === undefined ? NO_TASK_PERMISSIONS : goals[sponsor]!.permissions;
-  return target === undefined ? permissions === undefined
-    : isUnknownRecord(permissions) && matchesPermissions(permissions, grants);
+  return permissions === undefined || (isUnknownRecord(permissions) && matchesPermissions(permissions, grants));
 }
 
-function isAction(value: unknown, goals: readonly ActionGoal[]): value is DeviceAction {
+/**
+ * A stored shared-device action may also carry `permissions`, its sponsor's grants.
+ * Readers derive them from the sponsor, so a stored set is checked against that and dropped.
+ */
+type StoredDeviceAction = DeviceAction & { permissions?: unknown };
+
+function isAction(value: unknown, goals: readonly ActionGoal[]): value is StoredDeviceAction {
   if (!isUnknownRecord(value) || !isActionSpan(value)
     || !isFiniteNumber(value.plannedKWh) || value.plannedKWh < 0
     || !isFiniteNumber(value.plannedAdmissionPowerKw)) return false;
-  const holds = value.plannedKWh > 0
+  // Energy draws on a step at positive power. A 0 kWh action claims no step, power or grant.
+  const draw = value.plannedKWh > 0
     ? value.plannedAdmissionPowerKw > 0 && isKey(value.stepId)
     : value.plannedAdmissionPowerKw === 0 && value.stepId === undefined && value.sponsor === undefined;
-  return holds && matchesGoals(value, goals);
+  return draw && matchesGoals(value, goals);
 }
 
 type Revision = NonNullable<DeferredObjectiveActivePlanV1['latest']>;
@@ -142,7 +149,7 @@ function isGoalList(value: unknown): value is string[] {
 const ordered = (goal: ActionGoal, previous: ActionGoal | undefined): boolean => previous === undefined
   || (goal.id !== undefined && previous.id !== undefined && goal.id > previous.id);
 
-function hasValidActions(actions: unknown, keys: string[]): actions is DeviceAction[] {
+function hasValidActions(actions: unknown, keys: string[]): actions is StoredDeviceAction[] {
   if (!Array.isArray(actions)) return false;
   const goals = keys.map(readActionGoal);
   return goals.every((goal) => goal !== undefined)
@@ -205,8 +212,10 @@ export function readDeviceAuthority(
   if (context?.kind !== 'revision' || !sameTaskAllocationContext(context, savedContext)) {
     return undefined;
   }
-  const { goals, actions } = raw;
-  if (!hasValidActions(actions, goals) || !matchesSchedule(actions, latest, plan.deadlineAtMs)) return undefined;
+  const { goals } = raw;
+  if (!hasValidActions(raw.actions, goals)) return undefined;
+  const actions = raw.actions.map(({ permissions: _derived, ...action }): DeviceAction => action);
+  if (!matchesSchedule(actions, latest, plan.deadlineAtMs)) return undefined;
   const userProjection = readUserProjection(raw.userProjection, goals, actions);
   const preparationProjections = readPreparationProjections(raw.preparationProjections, goals, actions);
   const optimality = readOptimality(raw.optimality);

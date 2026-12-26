@@ -15,7 +15,6 @@ import {
 import type { ScheduledDeferredObjective } from './priorityAllocation';
 import type { DeferredObjectiveEnergyResolution } from './profileEnergyResolution';
 import { horizonRankReserves, resolveHorizonPlanWithRescue } from './rescueReplan';
-import { NO_TASK_PERMISSIONS } from './taskEvaluation';
 import type { DeferredObjectiveCommittedInterval, DeferredObjectiveStep } from './types';
 
 type IdentifiedGoal = Extract<StoredObjectiveEntry, { kind: 'temperature' }> & { goalIdentity: GoalIdentity };
@@ -79,8 +78,7 @@ function physicalAction(
     sourceBucketId, physicalSpanStartMs, startMs, endMs, plannedKWh: booking.usefulKWh,
     plannedAdmissionPowerKw: step.admissionPowerKw, stepId: step.id,
     target: { kind: 'temperature', targetC: cooling ? -target.targetC : target.targetC },
-    ...(authority.kind === 'ordinary' ? { permissions: NO_TASK_PERMISSIONS }
-      : { sponsor: indices.get(authority.goal.goalId)!, permissions: authority.permissions }),
+    ...(authority.kind === 'ordinary' ? {} : { sponsor: indices.get(authority.goal.goalId)! }),
   };
 }
 
@@ -88,8 +86,7 @@ function physicalAction(
 function withHolds(plan: AllocatedGroup, holds: readonly JointDeviceHold[]): AllocatedGroup {
   if (holds.length === 0) return plan;
   const actions = holds.map(({ targetC, ...span }): DeviceAction => ({
-    ...span, plannedKWh: 0, plannedAdmissionPowerKw: 0,
-    target: { kind: 'temperature', targetC }, permissions: NO_TASK_PERMISSIONS,
+    ...span, plannedKWh: 0, plannedAdmissionPowerKw: 0, target: { kind: 'temperature', targetC },
   })).concat(plan.allocation.actions).sort((a, b) => a.startMs - b.startMs);
   return { ...plan, allocation: { ...plan.allocation, actions } };
 }
