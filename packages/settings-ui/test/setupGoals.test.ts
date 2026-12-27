@@ -21,9 +21,18 @@ const load = async (membershipByDeviceId: Readonly<Record<string, string>> = {})
   const facts = await import('../src/ui/setupPathFacts.ts');
   const { state } = await import('../src/ui/state.ts');
   state.devicesLoaded = true;
+  state.loadedModeHomeId = 'main';
+  state.deviceSettingMapsLoaded = true;
+  state.priceOptimizationSettingsLoaded = true;
+  facts.publishSetupHardCapRead(true, {
+    capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
+    limitKw: 10, marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
+  });
+  facts.publishSetupMainFuse({ kind: 'off' });
   state.smartTaskReport = smartTaskReportFixture();
   respondToPrices(facts, true);
-  return { goals, facts, state };
+  const { assessSetupDevice } = await import('../src/ui/setupJobs.ts');
+  return { goals, facts, state, assessSetupDevice };
 };
 
 type Loaded = Awaited<ReturnType<typeof load>>;
@@ -63,6 +72,25 @@ const ready = (read: ReturnType<Loaded['goals']['resolveSetupGoalChoices']>) => 
 };
 
 describe('Choose what PELS does', () => {
+  it('distinguishes a jobless charger from an unread setup and a fuse or grid limit alone', async () => {
+    const { state, facts, assessSetupDevice } = await load();
+    manage(state, [charger]);
+    expect(assessSetupDevice(charger).job.kind).toBe('none');
+    state.priceOptimizationSettingsLoaded = false;
+    expect(assessSetupDevice(charger).job.kind).toBe('unchecked');
+    state.priceOptimizationSettingsLoaded = true;
+    facts.publishSetupMainFuse({ kind: 'on', supply: 'one_phase', amps: 25 });
+    expect(assessSetupDevice(charger).job.kind).toBe('configured');
+    facts.publishSetupMainFuse({ kind: 'off' });
+    facts.publishSetupHardCapRead(true, {
+      capacityEnabled: false, gridImportLimitKw: 12, gridImportCeiling: { kind: 'off' },
+      limitKw: 10, marginKw: 0.2, dryRun: true, periodMinutes: 60, followMonthPeak: false,
+    });
+    expect(assessSetupDevice(charger).job.kind).toBe('configured');
+    state.controllableMap.charger = false;
+    expect(assessSetupDevice(charger).job.kind).toBe('none');
+  });
+
   it('offers Price-based control for a heating device and a smart task for an EV charger', async () => {
     const { goals, state } = await load();
     manage(state, [heatPump, charger]);
@@ -187,7 +215,7 @@ describe('Choose what PELS does', () => {
         ? [carSetup] : { configured: true, state: 'ready' }),
     }));
     try {
-      const { goals, state } = await load();
+      const { goals, state, assessSetupDevice } = await load();
       manage(state, [charger]);
       state.surplusPoolReachable = true;
       state.deviceTargetPowerConfigs = { charger: { enabled: true, preset: 'ev_charger_3_phase' } };
@@ -204,12 +232,25 @@ describe('Choose what PELS does', () => {
         focus: 'charging-control',
       });
 
+      const { resolveSetupGuidance } = await import('../src/ui/setupGuidance.ts');
+      const car = assessSetupDevice(charger);
+      expect(resolveSetupGuidance([car], true)).toMatchObject({
+        kind: 'blocked', deviceId: 'charger', action: { focus: 'charging-control' },
+      });
+      manage(state, [charger, heatPump]);
+      expect(resolveSetupGuidance([car, assessSetupDevice(heatPump)], true).kind).toBe('configured');
+
       carSetup = { ...carSetup, setup: { ...carSetup.setup, confirmation: 'vehicle' } };
       await charging.loadChargingSetup();
       expect(ready(goals.resolveSetupGoalChoices())[0]?.solar).toMatchObject({
         configured: true, hint: null, actionLabel: 'Charge on solar surplus', focus: 'solar',
       });
       expect(state.priceOptimizationSettings.charger?.surplusWilling).toBe(true);
+      expect(assessSetupDevice(charger).job).toEqual({ kind: 'configured', description: 'Charge on solar surplus' });
+      state.surplusPoolReachable = false;
+      expect(assessSetupDevice(charger).job.kind).toBe('none');
+      state.hasManagedSolarDevice = true;
+      expect(assessSetupDevice(charger).job).toMatchObject({ description: 'Waiting for the first solar surplus' });
     } finally {
       vi.doUnmock('../src/ui/homey.ts');
     }
@@ -265,6 +306,8 @@ describe('Choose what PELS does', () => {
       await plans.loadSetupBatteryPlans();
       expect(batteryGoal(goals)).toMatchObject({ state: 'ready', enabled: true, capacityKWh: 5.12, othersPlanned: false });
       expect(plans.isSetupBatteryPlanOn('battery')).toBe(true);
+      const { assessSetupDevice } = await import('../src/ui/setupJobs.ts');
+      expect(assessSetupDevice(battery).job.kind).toBe('configured');
       expect(plans.countSetupBatteryPlansOn()).toBe(1);
     });
 

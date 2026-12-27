@@ -1,3 +1,5 @@
+import { resolveSetupGuidance } from '../setupGuidance.ts';
+import type { SetupDevice } from '../setupJobs.ts';
 import type { DeviceDetailFocus } from '../cardActivation.ts';
 import { nextSetupStep, type SetupPath } from '../setupPathModel.ts';
 import type { SolarSetupAction } from '../setupDevices.ts';
@@ -407,28 +409,18 @@ export const SetupJourneyHeader = (props: SetupJourneyHeaderProps) => (
   </section>
 );
 
-export type SetupReviewDevice = {
-  id: string; name: string; control: string | null; status: string | null; configuration: readonly string[];
-  setupAction?: { label: string; focus: DeviceDetailFocus; hint: string };
+export type SetupReviewDevice = SetupDevice & {
+  status: string | null; configuration: readonly string[];
 };
-/** A managed device's control line when no saved control has anything to act on. */
-export const REVIEW_DEVICE_NO_JOB = 'Nothing for PELS to do yet';
 
-/**
- * The review's line for a home where no managed device has a job: starting to
- * manage then changes nothing, and the per-device lines alone leave that for
- * the owner to add up. It points at `Choose what PELS does` while that page has
- * something to offer, and otherwise names what gives PELS a job.
- */
 export const resolveReviewNoJobNote = (
   devices: readonly SetupReviewDevice[],
   hasGoalActions: boolean,
 ): string | null => {
-  if (devices.length === 0 || devices.some((device) => device.control !== REVIEW_DEVICE_NO_JOB)) return null;
-  if (devices.some((device) => device.setupAction)) {
-    return 'No device has a job PELS can act on yet. Finish charging setup to let PELS charge the car on solar surplus.';
-  }
-  return hasGoalActions
+  const guidance = resolveSetupGuidance(devices, hasGoalActions);
+  if (guidance.kind === 'configured' || guidance.kind === 'unchecked') return null;
+  if (guidance.kind === 'blocked') return 'No device has a job PELS can act on yet. Complete device setup first.';
+  return guidance.kind === 'goals'
     ? 'No device has a job yet, so PELS has nothing to control. Choose what PELS does to give one a job.'
     : 'No device has a job yet, so PELS has nothing to control. Turn on a power limit, '
       + 'or manage a device that can follow prices, take a Smart task or use solar.';
@@ -493,13 +485,15 @@ const ReviewPanel = (props: SetupReviewProps & { path: SetupPath }) => {
         <div class="setup-journey__review-device" data-device-id={device.id} key={device.id}>
           <strong>{device.name}</strong>
           {device.configuration.map((line) => <p class="pels-card-supporting" key={line}>{line}</p>)}
-          {device.control !== null && <p class="pels-card-supporting">{device.control}</p>}
-          {device.setupAction && <p class="pels-card-supporting">{device.setupAction.hint}</p>}
+          {device.job.kind !== 'unchecked' && <p class="pels-card-supporting">
+            {device.job.kind === 'configured' ? device.job.description : 'Nothing for PELS to do yet'}
+          </p>}
+          {device.job.kind === 'blocked' && <p class="pels-card-supporting">{device.job.hint}</p>}
           {device.status && <p class="pels-card-supporting">{device.status}</p>}
-          {device.setupAction && props.onOpenDevice && (
+          {device.job.kind === 'blocked' && props.onOpenDevice && (
             <MdTextButton type="button" disabled={props.busy}
-              onClick={() => props.onOpenDevice?.(device.id, device.setupAction!.focus)}>
-              {device.setupAction.label}
+              onClick={() => device.job.kind === 'blocked' && props.onOpenDevice?.(device.id, device.job.focus)}>
+              {device.job.label}
             </MdTextButton>
           )}
         </div>
