@@ -1,8 +1,7 @@
 import type {
   TargetPowerReachabilityState,
 } from '../../packages/contracts/src/types';
-
-const PROBE_RETRY_DELAYS_MS = [15 * 60 * 1000, 30 * 60 * 1000, 60 * 60 * 1000] as const;
+import { resolveTargetPowerProbeRetryAtMs } from '../ports/targetPowerReachabilityOwner';
 
 export type TargetPowerProbeCommand = {
   requestedPowerW: number;
@@ -19,16 +18,6 @@ export type TargetPowerReachabilityTransition =
   | { kind: 'confirmed'; reachability: TargetPowerReachabilityState }
   | { kind: 'reported_below_request'; reachability: TargetPowerReachabilityState; observation: ExactObservation }
   | { kind: 'no_post_command_report'; reachability: TargetPowerReachabilityState };
-
-export const resolveTargetPowerProbeRetryAtMs = (
-  nowMs: number,
-  failureCount: number,
-): number => {
-  const index = Math.min(Math.max(1, Math.trunc(failureCount)) - 1, PROBE_RETRY_DELAYS_MS.length - 1);
-  // The ladder is a fixed const tuple and the index is clamped into it at both ends, so
-  // the first rung is an unreachable rather than a substituted value.
-  return nowMs + (PROBE_RETRY_DELAYS_MS[index] ?? PROBE_RETRY_DELAYS_MS[0]);
-};
 
 /** The level as it stands, with one more failed probe and the back-off that failure arms. */
 export const armTargetPowerProbeBackOff = (

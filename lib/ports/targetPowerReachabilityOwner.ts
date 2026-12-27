@@ -5,6 +5,20 @@ import type { MarkSteppedLoadDesiredStepIssuedParams } from './steppedCommand';
 /** When a charger's current connection started, and how PELS saw it start; absent when it is not plugged in. */
 export type ChargerConnectionRead = (chargerId: string) => CarLinkConnection | undefined;
 
+/** The back-off after each failed probe of a charger's level or of a car's saved limit. */
+const PROBE_RETRY_DELAYS_MS = [15 * 60 * 1000, 30 * 60 * 1000, 60 * 60 * 1000] as const;
+
+/** When the probe after `failureCount` failed tries is due: 15, 30, then every 60 minutes. */
+export const resolveTargetPowerProbeRetryAtMs = (
+  nowMs: number,
+  failureCount: number,
+): number => {
+  const index = Math.min(Math.max(1, Math.trunc(failureCount)) - 1, PROBE_RETRY_DELAYS_MS.length - 1);
+  // The ladder is a fixed const tuple and the index is clamped into it at both ends, so
+  // the first rung is an unreachable rather than a substituted value.
+  return nowMs + (PROBE_RETRY_DELAYS_MS[index] ?? PROBE_RETRY_DELAYS_MS[0]);
+};
+
 /** The device owner's accepted configuration for an EV reachability probe. */
 export type TargetPowerProbeConfiguration =
   | { kind: 'unconfigured' }

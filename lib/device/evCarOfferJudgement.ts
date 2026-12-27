@@ -64,6 +64,18 @@ export type CarOfferStep = { judgement: CarOfferJudgement; verdict: CarOfferVerd
 
 export const startCarOfferJudgement = (): CarOfferJudgement => ({ maxDrawA: 0, stage: { kind: 'judging' } });
 
+/**
+ * What the connection holds its car's offer to: the level a lowering waits on,
+ * nothing for a car found to take a share of any offer, or else whatever is
+ * saved for it.
+ */
+export type CarOfferHold = { kind: 'lowering'; levelA: number } | { kind: 'takes_share' } | { kind: 'saved' };
+
+export const resolveCarOfferHold = ({ stage }: CarOfferJudgement): CarOfferHold => {
+    if (stage.kind === 'lowering') return { kind: 'lowering', levelA: stage.levelA };
+    return stage.kind === 'follows' ? { kind: 'takes_share' } : { kind: 'saved' };
+};
+
 const TAKEN: CarOfferVerdict = { kind: 'taken' };
 const notAnswered = (reason: NotAnsweredReason): CarOfferVerdict => ({ kind: 'not_answered', reason });
 

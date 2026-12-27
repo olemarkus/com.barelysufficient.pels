@@ -275,9 +275,6 @@ export class DeviceTransport {
         this.chargingPhases = this.createChargingPhaseTransport(actionOwners);
         // Roles and saved current choices are resolved by their owning services.
         this.sources = createDeviceParseSources(options, this, this.chargingCurrentControl, this.chargingPhases);
-        this.runtimeConfiguration = new RuntimeDeviceConfiguration(
-            options.settings, this, this.snapshotStore, this.chargingCurrentControl,
-        );
         this.observationProducers = createObservationProducers(
             (p) => this.logger.structuredLog.info(p),
             options,
@@ -297,8 +294,10 @@ export class DeviceTransport {
                 if (!clearAssociatedCarStateOfCharge(this.snapshotStore, chargerId)) return;
                 this.dispatchObservedStateForDevice(chargerId, 'measure_battery');
             },
-            (chargerId) => this.sources.settings.getEvCarAssociationCarIds(chargerId), this.chargingCurrentControl,
+            this, this.chargingCurrentControl,
         );
+        this.runtimeConfiguration = new RuntimeDeviceConfiguration(options.settings, this, this.snapshotStore,
+            this.chargingCurrentControl, this.observationProducers.evCarOfferLimits);
         this.carWake = actionOwners.createCarWake(this.observationProducers.evNoDraw);
         this.carAssociationControl = createEvCarAssociationControl(
             this.observationProducers.evCarLink, this.sources.settings, this.snapshotStore,
@@ -462,6 +461,9 @@ export class DeviceTransport {
     isCarNotTakingPower(id: string): boolean { return this.observationProducers.evNoDraw.isUnanswered(id); }
     /** How the charger's car answers the current it is offered (`evOfferResponseWatch.ts`). */
     get evOfferResponse() { return this.observationProducers.evOfferResponse; }
+    /** The limit the car on each charger keeps to its offer, and its next try above it (`evCarOfferLimits.ts`). */
+    get evCarOfferLimits() { return this.observationProducers.evCarOfferLimits; }
+
 
     getAssociatedCar(id: string): AssociatedCarSnapshot | undefined {
         return resolveAssociatedCar(this.sources.settings.getEvCarAssociationCarIds(id),

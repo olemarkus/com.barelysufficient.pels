@@ -31,6 +31,7 @@ export const createTargetPowerReachabilityAppWiring = (
       ctx.deviceConfiguration,
       (deviceId) => ctx.resolveManagedState(deviceId),
       (deviceId) => ctx.isCapacityControlEnabled(deviceId),
+      ctx.deviceManager?.evCarOfferLimits.dueRetries() ?? [],
     ),
     rebuildOwningHomePlanForDevice,
     hasPendingTargetPowerProbe: (): boolean => (

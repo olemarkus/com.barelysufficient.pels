@@ -278,7 +278,7 @@ describe('target-power reachability persistence', () => {
     let managed = true;
     const configs = { charger: { ...baseConfigs.charger, reachability } };
     const configuration = { ids: () => presentIds };
-    const next = () => findNextTargetPowerProbe(configs, configuration, () => managed, () => true);
+    const next = () => findNextTargetPowerProbe(configs, configuration, () => managed, () => true, []);
 
     expect(next()).toBeUndefined();
     presentIds = ['charger'];

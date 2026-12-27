@@ -326,6 +326,9 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
       isWaitingForCarAssociation: () => false,
       isCarNotTakingPower: () => false,
       evOfferResponse: partialDouble<NonNullable<AppContext['deviceManager']>['evOfferResponse']>({ followsOffer: () => false }),
+      evCarOfferLimits: partialDouble<NonNullable<AppContext['deviceManager']>['evCarOfferLimits']>({
+        prune: () => undefined, dueRetries: () => [],
+      }),
       chargerHandoffs: partialDouble<NonNullable<AppContext['deviceManager']>['chargerHandoffs']>({
         read: () => undefined,
       }),
@@ -600,6 +603,9 @@ export function createInitializedAppContextMock(options: AppContextMockOptions =
       isWaitingForCarAssociation: () => false,
       isCarNotTakingPower: () => false,
       evOfferResponse: partialDouble<NonNullable<AppContext['deviceManager']>['evOfferResponse']>({ followsOffer: () => false }),
+      evCarOfferLimits: partialDouble<NonNullable<AppContext['deviceManager']>['evCarOfferLimits']>({
+        prune: () => undefined, dueRetries: () => [],
+      }),
       chargerHandoffs: { read: () => undefined },
       readChargerConnectedAtMs: () => undefined,
       readStateOfChargeSessionHigh: () => undefined,

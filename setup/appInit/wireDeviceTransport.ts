@@ -11,6 +11,7 @@ import type { ControlContestRecording } from '../../lib/ports/controlContest';
  */
 import { createRetainedPowerStore } from '../../lib/device/retainedPowerStore';
 import { createVirtualThermostatStore } from '../../lib/device/virtualThermostatStore';
+import { EvCarOfferLimitStore } from '../../lib/device/evCarOfferLimitStore';
 import type Homey from 'homey';
 import { DeviceTransport } from '../../lib/device/deviceTransport';
 import type { ObservedStateEmitter } from '../../lib/observer/observedStateEvents';
@@ -107,6 +108,7 @@ export function buildDeviceTransport(
     evCarLinkSnapshotAccess: createEvCarLinkAccessForApp(ctx),
     retainedPowerStore: createRetainedPowerStore(ctx.getUserdataDatabase()),
     virtualThermostatStore: createVirtualThermostatStore(ctx.getUserdataDatabase()),
+    evCarOfferLimitStore: new EvCarOfferLimitStore(ctx.homey.settings),
     deviceJournal: createDeviceEventStore(ctx.getUserdataDatabase()),
     acceptedFlowWrites: ctx.getChargingFlowWritesStore(),
     settings: ctx.deviceControlSettings,
