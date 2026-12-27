@@ -104,11 +104,36 @@ describe('EvCarOfferLimits', () => {
   it('opens the level above the limit as a trial only while its retry is due', () => {
     const charger = runCharger(capped(10));
     charger.run(5 * MINUTE_MS);
-    expect(charger.limits.readCarOfferRetryA('charger', charger.nowMs())).toBeUndefined();
+    expect(charger.limits.readCarOfferTrial('charger', charger.nowMs())).toEqual({ aboveA: 10 });
     charger.jumpTo(200_000 + 15 * MINUTE_MS);
-    expect(charger.limits.readCarOfferRetryA('charger', charger.nowMs())).toBe(12);
+    expect(charger.limits.readCarOfferTrial('charger', charger.nowMs())).toEqual({ aboveA: 10, levelA: 12 });
     charger.run(5 * MINUTE_MS);
-    expect(charger.limits.readCarOfferRetryA('charger', charger.nowMs())).toBeUndefined();
+    expect(charger.limits.readCarOfferTrial('charger', charger.nowMs())).toEqual({ aboveA: 10 });
+  });
+
+  it('keeps the levels above a limit lifted in this connection as trials, and only there', () => {
+    const charger = runCharger(capped(10));
+    charger.run(5 * MINUTE_MS);
+    charger.changeCar(capped(TOP_A));
+    charger.jumpTo(200_000 + 15 * MINUTE_MS);
+    charger.run(5 * MINUTE_MS);
+    expect(charger.offers).toEqual([32, 10, 12, 32]);
+    expect(charger.saved()).toEqual({ cars: {}, chargers: {} });
+    expect(charger.limits.readCarOfferCapA('charger', charger.nowMs())).toBeUndefined();
+    expect(charger.limits.readCarOfferTrial('charger', charger.nowMs())).toEqual({ aboveA: 10 });
+    expect(charger.limits.followsOffer('charger')).toBe(false);
+    // The next connection starts with nothing saved, and its step-ups are ordinary.
+    charger.unplug();
+    charger.run(5 * MINUTE_MS);
+    expect(charger.limits.readCarOfferTrial('charger', charger.nowMs())).toBeUndefined();
+  });
+
+  it('answers that a car follows its offer once its draw followed a lowering', () => {
+    const charger = runCharger((offeredA) => offeredA * 0.8);
+    charger.run(10 * MINUTE_MS);
+    expect(charger.offers).toEqual([32, 28, 32]);
+    expect(charger.limits.followsOffer('charger')).toBe(true);
+    expect(charger.limits.readCarOfferTrial('charger', charger.nowMs())).toBeUndefined();
   });
 
   it('holds a car drawing under the lowest level at 6 A, and leaves its saved limit alone', () => {
@@ -116,11 +141,16 @@ describe('EvCarOfferLimits', () => {
     charger.run(5 * MINUTE_MS);
     const saved = charger.saved();
     charger.changeCar(() => 4.6);
-    charger.run(30 * MINUTE_MS);
-    // The retry due at 1,100 s finds it held at 6 A just the same.
+    charger.run(20 * MINUTE_MS);
+    // The retry due at 1,100 s finds it held at 6 A just the same; the level above is tried on the back-off.
     expect(charger.offers).toEqual([32, 10, 12, 6]);
     expect(charger.limits.readCarOfferCapA('charger', charger.nowMs())).toBe(6);
-    expect(charger.limits.dueRetries()).toEqual([]);
+    expect(charger.limits.readCarOfferTrial('charger', charger.nowMs())).toEqual({ aboveA: 6 });
+    expect(charger.limits.dueRetries()).toEqual([{ deviceId: 'charger', dueAtMs: 2_070_000 }]);
+    charger.jumpTo(2_070_000);
+    expect(charger.limits.readCarOfferTrial('charger', charger.nowMs())).toEqual({ aboveA: 6, levelA: 8 });
+    charger.run(5 * MINUTE_MS);
+    expect(charger.offers).toEqual([32, 10, 12, 6, 8, 6]);
     expect(charger.saved()).toEqual(saved);
   });
 

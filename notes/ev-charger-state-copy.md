@@ -278,8 +278,11 @@ is held at the lowest level of its range, with nothing saved, when it takes no
 level in full. A car
 whose draw follows that lowering takes a share of any offer and goes back to the
 top of its range; one whose draw stays has found its limit, which is saved in
-`ev_car_offer_limits` and holds the car's current range from above. The plan
-follows that range; the card copy is the same either way. A charger that
+`ev_car_offer_limits` and holds the car's current range from above. While the
+latest reading shows the car under 85 % of its offer, the plan does not step it
+up (`lib/planInput/chargerSessionProfile.ts`); the one way up is a trial of the
+level above its hold or its limit, on spare power only. The plan follows that
+range; the card copy is the same either way. A charger that
 reports no phase currents or no charging state judges no car, and the charger
 level alone counts.
 

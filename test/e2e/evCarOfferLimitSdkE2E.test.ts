@@ -260,27 +260,62 @@ describe('A car\'s own limit, learnt from its answer to the offer (SDK-boundary 
   });
 
   it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])(
-    'd: counts the retry of a noisy car capped at 10 A, lifted or not, and lowers it again to the level it keeps (noise from %i)',
+    'd: counts the retry of a noisy car capped at 10 A, lifted or not, and never steps it up while it draws under its offer (noise from %i)',
     async (from) => {
       const session = await startSession({ car: capped(10) });
       await session.advanceUntil(() => chargerLimit() !== undefined, 15 * MINUTE_MS);
       session.easee.changeCar((offeredA, nowMs) => Math.min(offeredA, 10) + noise(nowMs + from * READING_MS));
-      await session.advanceUntil(() => chargerLimit()?.retryCount === 1, 45 * MINUTE_MS);
+      await session.advance(3_000_000 - session.nowS() * 1000);
       const currents = session.easee.currents();
       expect(currents.slice(0, 3)).toEqual([32, 10, 12]);
-      // Lifted, the car is offered what fits; kept, it is lowered again.
-      expect([10, 32]).toContain(currents[3]);
       const relearnt = chargerLimit();
+      if (currents.length === 3) {
+        // Lifted at 12 A on a high reading, the car draws under 12 A at the next ones: no step up, and nothing saved.
+        expect(relearnt).toBeUndefined();
+        return;
+      }
+      // Kept, it is lowered again; lifted and taking 12 A in full, it is offered what fits and lowered to its level.
+      expect([[10], [32, 10], [32, 12]]).toContainEqual(currents.slice(3));
       expect([10, 12]).toContain(relearnt?.limitA);
       expect(currents.at(-1)).toBe(relearnt?.limitA);
-      expect(relearnt && relearnt.nextRetryAtMs - Date.now()).toBe(30 * MINUTE_MS);
+      expect(relearnt?.retryCount).toBe(1);
     },
   );
 
+  it('d: offers a noisy car capped at 10 A more, once its retry lifted its limit, only as a trial on spare power', async () => {
+    const session = await startSession({ car: capped(10) });
+    await session.advanceUntil(() => chargerLimit() !== undefined, 15 * MINUTE_MS);
+    session.easee.changeCar((offeredA, nowMs) => Math.min(offeredA, 10) + noise(nowMs));
+    await session.advanceUntil(() => session.easee.currents().length === 3 && chargerLimit() === undefined, 30 * MINUTE_MS);
+    let trialAtRaise: true | undefined;
+    for (let elapsed = 0; elapsed < 10 * MINUTE_MS; elapsed += READING_MS) {
+      await session.advance(READING_MS);
+      if (session.easee.currents().length > 3) {
+        trialAtRaise = planCharger(session.app)?.stepUpSparePowerOnly;
+        break;
+      }
+    }
+    expect(session.easee.currents()).toEqual([32, 10, 12, 32]);
+    expect(trialAtRaise).toBe(true);
+  });
+
   it('e: lowers a car that takes 80 % of any offer once, sees it follow, and offers it the top again', async () => {
-    const session = await startSession({ car: (offeredA) => offeredA * 0.8 });
+    const session = await startSession({ car: (offeredA) => offeredA * 0.8, startA: 32 });
     await session.advance(30 * MINUTE_MS);
-    expect(session.easee.currents()).toEqual([32, 28, 32]);
+    // Its first reading is at 32 A.
+    expect(session.easee.currents()).toEqual([28, 32]);
+    expect(chargerLimit()).toBeUndefined();
+  });
+
+  it('e: tries 8 A on spare power for a car that takes 80 % of the 6 A it starts on, sees it follow, and offers it the top', async () => {
+    const session = await startSession({ car: (offeredA) => offeredA * 0.8 });
+    await session.advanceUntil(() => session.easee.currents().length > 0, 15 * MINUTE_MS);
+    expect(session.easee.currents()).toEqual([8]);
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBe(true);
+    await session.advance(30 * MINUTE_MS);
+    // Held at the read that judges it, tried at once, and taken for the connection at the read after.
+    expect(session.easee.writes).toEqual([{ atS: 300, currentA: 8 }, { atS: 600, currentA: 32 }]);
+    expect(planCharger(session.app)?.stepUpSparePowerOnly).toBeUndefined();
     expect(chargerLimit()).toBeUndefined();
   });
 

@@ -250,10 +250,8 @@ describe('toPlanDevice — R7b per-home options', () => {
     ['plugged_in_charging', [9.6, 9.7, 9.5], ['off', '6a', '10a', '16a']],
     // A single-phase car at its full 10 A draws a third of the step's watts, and still uses the step.
     ['plugged_in_charging', [9.8, 0, 0], ['off', '6a', '10a', '16a']],
-    // The car draws 4.6 A on each phase at 10 A: once judged on the charger's reads it is held at
-    // the lowest level through the charger's current range (`lib/device/evCarOfferLimits.ts`), which
-    // the ladder here is planned within.
-    ['plugged_in_charging', [4.5, 4.7, 4.6], ['off', '6a', '10a', '16a']],
+    // The car draws 4.6 A on each phase at 10 A: a higher step would offer current it does not take.
+    ['plugged_in_charging', [4.5, 4.7, 4.6], ['off', '6a', '10a']],
     // Not charging: the trim judges only a car that is drawing.
     ['plugged_in_paused', [0, 0, 0], ['off', '6a', '10a', '16a']],
   ] as const)('plans a charger in %s with phase currents %j on %j', (evChargingState, currents, stepIds) => {
@@ -303,15 +301,38 @@ describe('toPlanDevice — R7b per-home options', () => {
     const full = ['off', '6a', '10a', '16a'];
     expect(planned()).toEqual({ live: stepIds, booking: stepIds.length === full.length ? undefined : full });
 
-    // The level above a car's saved limit, while it is tried, is a trial for spare power only.
+    const limits = ctx.deviceManager!.evCarOfferLimits;
+    const planOf = () => toPlanDevice(ctx, withDeviceConfiguration(charger)) as {
+      steppedLoadProfile?: SteppedLoadProfile; stepUpSparePowerOnly?: true;
+    };
+    if (stepIds.at(-1) === '10a') {
+      // A car that followed a change of its offer takes a share of any offer: the whole ladder, ordinary.
+      limits.followsOffer = () => true;
+      expect(idsOf(planOf().steppedLoadProfile)).toEqual(full);
+      expect(planOf().stepUpSparePowerOnly).toBeUndefined();
+      limits.followsOffer = () => false;
+      // A trial due above the running step is the one way up, on spare power only.
+      limits.readCarOfferTrial = () => ({ aboveA: 10, levelA: 16 });
+      expect(idsOf(planOf().steppedLoadProfile)).toEqual(full);
+      expect(planOf().stepUpSparePowerOnly).toBe(true);
+      // A trial the charger already runs stays one, and opens nothing above it.
+      limits.readCarOfferTrial = () => ({ aboveA: 6, levelA: 10 });
+      expect(idsOf(planOf().steppedLoadProfile)).toEqual(stepIds);
+      expect(planOf().stepUpSparePowerOnly).toBe(true);
+      // A trial level under the running step opens nothing.
+      limits.readCarOfferTrial = () => ({ aboveA: 4, levelA: 6 });
+      expect(idsOf(planOf().steppedLoadProfile)).toEqual(stepIds);
+      expect(planOf().stepUpSparePowerOnly).toBeUndefined();
+      limits.readCarOfferTrial = () => undefined;
+    }
+
+    // A car that takes its step climbs on the whole ladder; above where trials begin, on spare power only.
     if (currents?.[0] === 9.6) {
-      const limits = ctx.deviceManager!.evCarOfferLimits;
-      limits.readCarOfferRetryA = () => 16;
-      expect(toPlanDevice(ctx, withDeviceConfiguration(charger)).stepUpSparePowerOnly).toBe(true);
-      // A retry level the ladder does not end at marks nothing.
-      limits.readCarOfferRetryA = () => 10;
-      expect(toPlanDevice(ctx, withDeviceConfiguration(charger)).stepUpSparePowerOnly).toBeUndefined();
-      limits.readCarOfferRetryA = () => undefined;
+      limits.readCarOfferTrial = () => ({ aboveA: 10 });
+      expect(planOf().stepUpSparePowerOnly).toBe(true);
+      limits.readCarOfferTrial = () => ({ aboveA: 16 });
+      expect(planOf().stepUpSparePowerOnly).toBeUndefined();
+      limits.readCarOfferTrial = () => undefined;
     }
 
     // Once the offer has gone unanswered, no state or phase current gets a higher step.

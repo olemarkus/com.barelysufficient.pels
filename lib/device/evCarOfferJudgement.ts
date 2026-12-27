@@ -10,6 +10,7 @@
  * phase, the highest phase, so a limit means the same on a 1-phase and a
  * 3-phase charger.
  */
+import { resolveTargetPowerProbeRetryAtMs } from '../ports/targetPowerReachabilityOwner';
 import { EV_OFFER_SETTLE_MS, FULL_DRAW_SHARE, followsChange, type EvOfferDraw } from './evOfferReading';
 
 /** One reading of the charger: its offer and its car's draw, or why there is none. */
@@ -26,8 +27,8 @@ export type CarOfferVerdict =
     | { kind: 'taken' }
     /**
      * The car's draw takes no level in full, not even the lowest: it is held at
-     * the lowest level `levelA` until a reading credits one. Not a limit PELS
-     * can name: nothing is saved for it.
+     * the lowest level `levelA` until a reading credits one, or it answers a
+     * trial of the level above. Not a limit PELS can name: nothing is saved for it.
      */
     | { kind: 'held_at_lowest'; levelA: number }
     /** The car takes `levelA` in full and no more; offered it, its answer `confirmed` the limit. */
@@ -46,8 +47,23 @@ type Stage =
     | { kind: 'lowering'; levelA: number; from: EvOfferDraw }
     | { kind: 'follows' }
     | { kind: 'confirmed'; levelA: number }
-    /** Held at the lowest level `levelA` since the draw at `from` credited no level. */
-    | { kind: 'holding'; levelA: number; from: EvOfferDraw };
+    | HoldingStage;
+
+/**
+ * Held at the lowest level `levelA`. `lowered` is the reading PELS lowered the
+ * car from, absent when the hold began at the lowest level; `atLowest` the
+ * last settled reading at it. The level above is tried from `nextTrialAtMs`,
+ * at once for a hold that began at the lowest level and on the probe back-off
+ * after each try or lowering the car did not answer (`failedTries`).
+ */
+type HoldingStage = {
+    kind: 'holding';
+    levelA: number;
+    lowered?: EvOfferDraw;
+    atLowest?: EvOfferDraw;
+    failedTries: number;
+    nextTrialAtMs: number;
+};
 
 type NotAnsweredReason = Extract<CarOfferVerdict, { kind: 'not_answered' }>['reason'];
 
@@ -79,13 +95,16 @@ export const startCarOfferJudgement = (): CarOfferJudgement => ({ maxDrawA: 0, s
  */
 export type CarOfferHold =
     | { kind: 'lowering'; levelA: number }
-    | { kind: 'held_at_lowest'; levelA: number }
+    /** From `nextTrialAtMs` the level above is tried, on spare power only. */
+    | { kind: 'held_at_lowest'; levelA: number; nextTrialAtMs: number }
     | { kind: 'takes_share' }
     | { kind: 'saved' };
 
 export const resolveCarOfferHold = ({ stage }: CarOfferJudgement): CarOfferHold => {
     if (stage.kind === 'lowering') return { kind: 'lowering', levelA: stage.levelA };
-    if (stage.kind === 'holding') return { kind: 'held_at_lowest', levelA: stage.levelA };
+    if (stage.kind === 'holding') {
+        return { kind: 'held_at_lowest', levelA: stage.levelA, nextTrialAtMs: stage.nextTrialAtMs };
+    }
     return stage.kind === 'follows' ? { kind: 'takes_share' } : { kind: 'saved' };
 };
 
@@ -108,19 +127,33 @@ type ChargingReading = Extract<CarOfferReading, { kind: 'charging' }>;
 /**
  * A car held at the lowest level stays held until a reading credits a level.
  * At the settled lowest offer, a draw that followed the lowering takes a share
- * of any offer; a draw of 85 % of the offer takes it. Either way PELS offers
- * what fits again, and judges it as any other offer.
+ * of any offer; a draw of 85 % of the offer takes it. A trial of the level
+ * above, once settled, ends the hold when the car takes 85 % of it, finds a
+ * car that takes a share when its draw followed the raise, and otherwise backs
+ * off. Either way out, PELS offers what fits again and judges it as any other
+ * offer.
  */
 const judgeHeldCar = (
-    stage: Extract<Stage, { kind: 'holding' }>, offer: OfferWatch, reading: ChargingReading,
-    ladderA: readonly number[],
+    stage: HoldingStage, offer: OfferWatch, reading: ChargingReading, ladderA: readonly number[],
 ): { stage: Stage; verdict: CarOfferVerdict; change?: CarOfferChange } => {
-    const held = { stage, verdict: { kind: 'held_at_lowest', levelA: stage.levelA } as const };
-    const settled = reading.offeredA === stage.levelA && reading.atMs - offer.sinceMs >= EV_OFFER_SETTLE_MS;
-    if (settled && followsChange(stage.from, reading)) {
-        return { stage: { kind: 'follows' }, verdict: TAKEN, change: 'follows_offer' };
+    const held = (holding: HoldingStage) => ({
+        stage: holding, verdict: { kind: 'held_at_lowest', levelA: holding.levelA } as const,
+    });
+    const follows = { stage: { kind: 'follows' } as const, verdict: TAKEN, change: 'follows_offer' as const };
+    const settled = reading.atMs - offer.sinceMs >= EV_OFFER_SETTLE_MS;
+    if (reading.offeredA > stage.levelA) {
+        if (!settled || reading.atMs < stage.nextTrialAtMs) return held(stage);
+        if (reading.drawA >= reading.offeredA * FULL_DRAW_SHARE) return { stage: { kind: 'judging' }, verdict: TAKEN };
+        if (stage.atLowest && followsChange(stage.atLowest, reading)) return follows;
+        const failedTries = stage.failedTries + 1;
+        const nextTrialAtMs = resolveTargetPowerProbeRetryAtMs(reading.atMs, failedTries);
+        return held({ ...stage, failedTries, nextTrialAtMs });
     }
-    if (resolveCreditedLevelA(ladderA, reading.drawA) === undefined) return held;
+    const atSettledLowest = settled && reading.offeredA === stage.levelA;
+    if (atSettledLowest && stage.lowered && followsChange(stage.lowered, reading)) return follows;
+    const holding = atSettledLowest
+        ? { ...stage, atLowest: { offeredA: reading.offeredA, drawA: reading.drawA } } : stage;
+    if (resolveCreditedLevelA(ladderA, reading.drawA) === undefined) return held(holding);
     const taken = reading.drawA >= reading.offeredA * FULL_DRAW_SHARE;
     return { stage: { kind: 'judging' }, verdict: taken ? TAKEN : notAnswered('climbing') };
 };
@@ -164,11 +197,15 @@ const judgeOffer = (
     });
     const lowestA = resolveLowestLevelA(ladderA);
     if (levelA === undefined && lowestA !== undefined) {
-        return {
-            offer: { ...offer, checkpoint },
-            stage: { kind: 'holding', levelA: lowestA, from: { offeredA: offer.offeredA, drawA: reading.drawA } },
-            verdict: { kind: 'held_at_lowest', levelA: lowestA },
-        };
+        const draw = { offeredA: offer.offeredA, drawA: reading.drawA };
+        const atLowest = offer.offeredA <= lowestA;
+        const stage: HoldingStage = atLowest
+            ? { kind: 'holding', levelA: lowestA, atLowest: draw, failedTries: 0, nextTrialAtMs: reading.atMs }
+            : {
+                kind: 'holding', levelA: lowestA, lowered: draw, failedTries: 1,
+                nextTrialAtMs: resolveTargetPowerProbeRetryAtMs(reading.atMs, 1),
+            };
+        return { offer: { ...offer, checkpoint }, stage, verdict: { kind: 'held_at_lowest', levelA: lowestA } };
     }
     if (levelA === undefined) return unanswered('settling');
     if (earlierLevelA === undefined || levelA > earlierLevelA) return unanswered('climbing');

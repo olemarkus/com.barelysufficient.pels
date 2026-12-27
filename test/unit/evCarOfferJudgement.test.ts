@@ -1,5 +1,6 @@
 import {
-  judgeCarOffer, startCarOfferJudgement, type CarOfferChange, type CarOfferJudgement, type CarOfferVerdict,
+  judgeCarOffer, resolveCarOfferHold, startCarOfferJudgement, type CarOfferChange, type CarOfferJudgement,
+  type CarOfferVerdict,
 } from '../../lib/device/evCarOfferJudgement';
 
 const LADDER_A = [6, 8, 10, 12, 14, 16, 20, 24, 28, 32];
@@ -29,9 +30,9 @@ type Moment = { atS: number; offeredA: number; drawA: number; verdict: CarOfferV
 
 /**
  * Runs one connection a reading every 10 s. PELS offers a limited car its
- * level, the top again to a car that followed the lowering or took an offer
- * above its saved limit. The car's draw answers the offer of the reading
- * before.
+ * level, a held car its lowest level or the level above while that is tried,
+ * the top again to a car that followed the lowering or took an offer above its
+ * saved limit. The car's draw answers the offer of the reading before.
  */
 const runConnection = (session: Session) => {
   let judgement: CarOfferJudgement = startCarOfferJudgement();
@@ -51,7 +52,12 @@ const runConnection = (session: Session) => {
     moments.push({ atS: atMs / 1000, offeredA, drawA, verdict: step.verdict, ...(step.change ? { change: step.change } : {}) });
     if (step.change === 'limit_confirmed' && step.verdict.kind === 'limited') savedLimitA = step.verdict.levelA;
     if (step.change === 'limit_lifted') savedLimitA = undefined;
-    if (step.verdict.kind === 'limited' || step.verdict.kind === 'held_at_lowest') pelsOfferA = step.verdict.levelA;
+    if (step.verdict.kind === 'limited') pelsOfferA = step.verdict.levelA;
+    const hold = resolveCarOfferHold(step.judgement);
+    if (hold.kind === 'held_at_lowest') {
+      pelsOfferA = atMs + READING_MS >= hold.nextTrialAtMs
+        ? Math.min(...LADDER_A.filter((levelA) => levelA > hold.levelA)) : hold.levelA;
+    }
     if (held && step.verdict.kind !== 'held_at_lowest') pelsOfferA = TOP_A;
     held = step.verdict.kind === 'held_at_lowest';
     if (step.change === 'follows_offer' || step.change === 'limit_lifted') pelsOfferA = TOP_A;
@@ -173,12 +179,36 @@ describe('judgeCarOffer', () => {
     expect(run.changes()).toEqual([]);
   });
 
-  it('10: holds a car drawing 4.6 A at 12 A at 6 A for as long as it draws under the lowest level', () => {
-    const run = runConnection({ car: () => 4.6, offerA: 12, previousOfferA: 12, forMs: 30 * 60_000 });
+  const offerTimes = (run: ReturnType<typeof runConnection>) => run.moments
+    .filter((moment, i, all) => moment.offeredA !== all[i - 1]?.offeredA).map(({ atS, offeredA }) => `${atS}s:${offeredA}`);
+
+  it('10: holds a car drawing 4.6 A at 12 A at 6 A, and tries 8 A after 15, 30 and 60 minutes', () => {
+    const run = runConnection({ car: () => 4.6, offerA: 12, previousOfferA: 12, forMs: 2 * 3_600_000 });
     expect(run.at(60)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
-    expect(run.at(1800)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
-    expect(run.offers()).toEqual([12, 6]);
+    // The lowering already showed the car takes no share: the first try waits for the back-off.
+    expect(offerTimes(run)).toEqual(['0s:12', '70s:6', '960s:8', '1030s:6', '2820s:8', '2890s:6', '6480s:8', '6550s:6']);
+    expect(run.at(7200)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
     expect(run.changes()).toEqual([]);
+    expect(run.savedLimitA()).toBeUndefined();
+  });
+
+  it('10: tries 8 A at once for a car held at the 6 A it started on, then on the back-off', () => {
+    const run = runConnection({
+      car: (offeredA) => Math.min(offeredA, 4.6), offerA: 6, previousOfferA: 6, forMs: 2 * 3_600_000,
+    });
+    expect(offerTimes(run)).toEqual([
+      '0s:6', '70s:8', '140s:6', '1030s:8', '1100s:6', '2890s:8', '2960s:6', '6550s:8', '6620s:6',
+    ]);
+    expect(run.changes()).toEqual([]);
+    expect(run.savedLimitA()).toBeUndefined();
+  });
+
+  it('10: takes for the connection a car held at 6 A whose draw followed the try of 8 A', () => {
+    const run = runConnection({ car: share(0.8), offerA: 6, previousOfferA: 6, forMs: 30 * 60_000 });
+    expect(offerTimes(run)).toEqual(['0s:6', '70s:8', '140s:32']);
+    expect(run.changes()).toEqual(['130s:follows_offer']);
+    expect(run.at(1800)).toEqual({ kind: 'taken' });
+    expect(run.savedLimitA()).toBeUndefined();
   });
 
   it('10: takes a held car once it draws its lowest level, and offers it what fits again', () => {
@@ -204,7 +234,7 @@ describe('judgeCarOffer', () => {
   it('10: holds a car drawing 0 A while its charger charges at 32 A at 6 A, and saves nothing', () => {
     const run = runConnection({ car: () => 0, forMs: 30 * 60_000 });
     expect(run.at(1800)).toEqual({ kind: 'held_at_lowest', levelA: 6 });
-    expect(run.offers()).toEqual([32, 6]);
+    expect(run.offers()).toEqual([32, 6, 8, 6]);
     expect(run.changes()).toEqual([]);
   });
 
