@@ -459,8 +459,6 @@ export class DeviceTransport {
 
     /** Whether the charger's car has taken no power since charging was started (`evNoDrawWatch.ts`). */
     isCarNotTakingPower(id: string): boolean { return this.observationProducers.evNoDraw.isUnanswered(id); }
-    /** How the charger's car answers the current it is offered (`evOfferResponseWatch.ts`). */
-    get evOfferResponse() { return this.observationProducers.evOfferResponse; }
     /** The limit the car on each charger keeps to its offer, and its next try above it (`evCarOfferLimits.ts`). */
     get evCarOfferLimits() { return this.observationProducers.evCarOfferLimits; }
 

@@ -32,34 +32,14 @@ export type IssuedTargetPowerStepPowers = Pick<MarkSteppedLoadDesiredStepIssuedP
  * What became of a charger report offered as a new maximum. `not_saved` names
  * why a report above the proven maximum could not be kept: no saved
  * configuration to keep it on, a value off the saved ladder, or a failed write.
- * `waiting_for_car` holds the report until the car has answered the raise;
- * `refused_by_car` carries the level as it stands, for the executor to arm the
- * probe back-off on.
  */
 export type TargetPowerObservedMaximum =
   | { kind: 'unconfigured' }
   | { kind: 'not_above_maximum' }
-  | { kind: 'waiting_for_car' }
-  | { kind: 'refused_by_car'; level: TargetPowerReachabilityState }
   | { kind: 'raised'; maxReachedPowerW: number }
   | { kind: 'not_saved'; cause: TargetPowerEvidenceNotSavedCause };
 
 export type TargetPowerEvidenceNotSavedCause = 'no_saved_config' | 'off_saved_ladder' | 'write_failed';
-
-/**
- * Whether the car on a charger takes the charger's present offer
- * (`EvOfferResponseWatch.answerOffer`). `no_verdict` is a charger that reports
- * no phase currents or no charging state, judged on its report alone.
- * `settling` holds the verdict until the car has had its time to answer;
- * `unanswered` is a charger with no car charging, or a car drawing clearly less
- * on the first offer of its connection, with no change of offer to judge it by.
- */
-export type CarOfferAnswer =
-  | { kind: 'no_verdict' }
-  | { kind: 'taken' }
-  | { kind: 'refused' }
-  | { kind: 'unanswered' }
-  | { kind: 'settling'; settlesAtMs: number };
 
 /**
  * The owner's reachability facts for a diagnostics report: whether the owner
@@ -82,10 +62,8 @@ export type TargetPowerReachabilityDescription = {
 /** Configuration and evidence policy stay with the device owner; execution owns probe timing. */
 export type TargetPowerReachabilityOwner = {
   readProbeConfiguration(deviceId: string): TargetPowerProbeConfiguration;
-  /** A report counts as a new maximum only once the car took it. */
-  observeMaximum(deviceId: string, planningPowerW: number, nowMs: number): TargetPowerObservedMaximum;
-  /** The offer watch's answer for the car on this charger. */
-  readCarOfferAnswer(deviceId: string, nowMs: number): CarOfferAnswer;
+  /** A charger report above the proven maximum is a new maximum. */
+  observeMaximum(deviceId: string, planningPowerW: number): TargetPowerObservedMaximum;
   /** A new plug-in makes the retry of the level above due at once; the saved level stays. */
   observeConnection(deviceId: string): void;
   /** Saves probe evidence; anything but `saved` left the saved evidence as it was. */

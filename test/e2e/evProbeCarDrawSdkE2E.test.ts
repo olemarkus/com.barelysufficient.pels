@@ -1,7 +1,8 @@
 /**
  * SDK-boundary e2e: a charger level starts at the top of its range and comes
  * down only when the charger refuses a level. A car that takes less than its
- * offer leaves the level where it is.
+ * offer leaves the level where it is; the limit it keeps is its own
+ * (`ev_car_offer_limits`).
  *
  * An amp-controlled Easee on the EV 1-phase control mode (6 to 32 A) starts a
  * session at 6 A with nothing learned. The charger reports every current PELS
@@ -19,6 +20,7 @@ import {
   CONTROLLABLE_DEVICES,
   DEVICE_TARGET_POWER_CONFIGS,
   DEVICE_TARGET_POWER_REACHABILITY,
+  EV_CAR_OFFER_LIMITS,
   MANAGED_DEVICES,
   NATIVE_EV_WIRING_DEVICES,
   OPERATING_MODE_SETTING,
@@ -149,6 +151,8 @@ const advanceUntil = async (predicate: () => boolean, maxSteps: number): Promise
   if (!predicate()) throw new Error(`advanceUntil: not satisfied after ${maxSteps} steps`);
 };
 
+const readCarLimits = (): unknown => mockHomeyInstance.settings.get(EV_CAR_OFFER_LIMITS) ?? undefined;
+
 const amps = (powerW: number | undefined): number | undefined => (powerW === undefined ? undefined : powerW / 230);
 
 describe('EV probe judged on the car draw (SDK-boundary e2e)', () => {
@@ -190,15 +194,17 @@ describe('EV probe judged on the car draw (SDK-boundary e2e)', () => {
     expect(readReachability()).toBeUndefined();
   });
 
-  it('never lowers the level for a car that always draws 80 % of its offer and follows each raise', async () => {
+  it('returns to the top for a car that always draws 80 % of its offer and follows the lowering', async () => {
     const { easee } = await runSession((offeredA) => offeredA * 0.8, true, 60 * 60_000);
-    expect(easee.currents()).toEqual([8, 10, 12, 14, 16, 20, 24, 28, 32]);
+    expect(easee.currents()).toEqual([32, 28, 32]);
     expect(readReachability()).toBeUndefined();
+    expect(readCarLimits()).toBeUndefined();
   });
 
-  it('keeps the top for a car capped at 10 A, and saves nothing', async () => {
-    const { easee } = await runSession((offeredA) => Math.min(offeredA, 10), true, 60 * 60_000);
-    expect(easee.currents()).toEqual([32]);
+  it('holds a car capped at 10 A to the limit it keeps, for the car, and leaves the charger level alone', async () => {
+    const { easee } = await runSession((offeredA) => Math.min(offeredA, 10), true, 15 * 60_000);
+    expect(easee.currents()).toEqual([32, 10]);
+    expect(readCarLimits()).toMatchObject({ chargers: { [CHARGER_ID]: { limitA: 10, retryCount: 0 } } });
     expect(readReachability()).toBeUndefined();
   });
 
@@ -219,20 +225,22 @@ describe('EV probe judged on the car draw (SDK-boundary e2e)', () => {
     expect(amps(readReachability()?.maxReachedPowerW)).toBe(16);
   });
 
-  it('leaves a charger that sets itself to 32 A at plug-in at the top for a capped car, and saves nothing', async () => {
+  it('brings a charger that sets itself to 32 A at plug-in down to a capped car\'s limit', async () => {
     const { app, charger, easee } = await runSession(
-      (offeredA) => Math.min(offeredA, 10), true, 5 * 60_000, undefined, 32,
+      (offeredA) => Math.min(offeredA, 10), true, 0, undefined, 32,
     );
+    await advanceUntil(() => readCarLimits() !== undefined, 120);
+    expect(easee.currents()).toEqual([10]);
     await unplug(charger, easee);
     await app.refreshTargetDevicesSnapshot();
     await vi.advanceTimersByTimeAsync(60_000);
-    // The charger starts the session at 32 A itself; it is already at the top of the range.
+    // The charger starts the session at 32 A itself; the level above the car's limit is tried at once.
     await plugIn(charger, easee, 32);
     await app.refreshTargetDevicesSnapshot();
-    await vi.advanceTimersByTimeAsync(30 * 60_000);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
     await drainPending();
-    expect(easee.currents()).toEqual([]);
-    expect(await charger.getCapabilityValue('target_charger_current')).toBe(32);
+    expect(easee.currents()).toEqual([10, 12, 10]);
+    expect(readCarLimits()).toMatchObject({ chargers: { [CHARGER_ID]: { limitA: 10, retryCount: 0 } } });
     expect(readReachability()).toBeUndefined();
   });
 

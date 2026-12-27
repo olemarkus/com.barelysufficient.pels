@@ -192,11 +192,10 @@ describe('Zaptec native target power', () => {
     configuration.set(parsed);
     const persist = vi.fn();
     const reachability = new DeviceTargetPowerReachabilityOwner(
-      () => config, (id) => configuration.get(id), persist, () => {},
-      () => ({ kind: 'no_verdict' }), () => undefined,
+      () => config, (id) => configuration.get(id), persist, () => {}, () => undefined,
     );
     expect(reachability.readProbeConfiguration(device.id)).toEqual({ kind: 'unconfigured' });
-    reachability.observeMaximum(device.id, 6440, 0);
+    reachability.observeMaximum(device.id, 6440);
     expect(reachability.resolveIssuedStepPowers({
       deviceId: device.id, desiredStepId: '6440w',
     })).toEqual({});

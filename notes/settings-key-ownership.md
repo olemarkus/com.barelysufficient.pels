@@ -637,11 +637,10 @@ last change, and the back-off is armed (`TargetPowerCommandLifecycle`). The
 executor holds that verdict in memory with the request and the evidence it
 replaced; a report at or above the request in the same connection, before the
 evidence changes or the next step-up is judged, puts that evidence back, and
-removes the entry when nothing was learnt. A retry above the level counts only
-once the offer watch says the car took it
-(`DeviceTargetPowerReachabilityOwner.observeMaximum`); a car that refuses it
-leaves the level and arms the same back-off, and a level the car took ends the
-back-off as a reached probe does. Fingerprints carry a `top/` prefix: an entry
+removes the entry when nothing was learnt. A report above the level raises it
+and keeps the back-off (`DeviceTargetPowerReachabilityOwner.observeMaximum`);
+whether the car takes a level is the car's own limit, in `ev_car_offer_limits`.
+Fingerprints carry a `top/` prefix: an entry
 without it was saved under the old rule, where the level was the highest one
 reached, and is kept, re-stamped, only when it records a refusal
 (`probeFailureCount` above 0); otherwise it reads as no entry.
@@ -656,6 +655,22 @@ as empty, or finds any malformed entry. Only an unlisted key reads as an empty
 map. The store retries a write that cannot happen every minute, resolving the
 evidence against the held config again, until it succeeds or the config no
 longer accepts the evidence.
+
+`ev_car_offer_limits` is runtime-only: `{ cars, chargers }`, each a map from
+car id or charger id to `{ limitA, retryCount, nextRetryAtMs }`, the current
+per phase a car keeps to whatever it is offered, the tries above it the limit
+kept, and when the level above is tried next.
+`lib/device/evCarOfferLimitStore.ts` is its only reader and writer;
+`EvCarOfferLimits` (`lib/device/evCarOfferLimits.ts`) learns the entries from
+device reads of the charger's phase currents and caps the car's range through
+`EvChargingCurrentLimitPolicy`, never below the active minimum. The settings UI
+never writes it. A limit is saved for the car the charging-current policy
+resolves on the charger, its confirmation or its match, and otherwise for the
+charger, for any car PELS has not identified. A guest car confirmed as the
+standing car saves to the standing car's entry. A malformed entry is withheld
+and dropped at the next write; a listed key that reads as malformed or throws is
+never overwritten. Entries of cars and chargers Homey no longer lists are
+pruned.
 
 ## Charging phases
 

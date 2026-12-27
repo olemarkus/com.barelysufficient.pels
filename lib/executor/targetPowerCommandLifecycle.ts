@@ -8,7 +8,7 @@ import type {
 } from '../ports/targetPowerReachabilityOwner';
 import type { MarkSteppedLoadDesiredStepIssuedParams } from '../ports/steppedCommand';
 import type { SteppedCommandStore } from './steppedCommandStore';
-import { armTargetPowerProbeBackOff, resolveTargetPowerReachabilityTransition } from './targetPowerReachability';
+import { resolveTargetPowerReachabilityTransition } from './targetPowerReachability';
 import type { SteppedLoadDesiredRuntimeState } from './steppedCommandState';
 
 type TargetPowerExactObservation = { planningPowerW: number; observedAtMs: number };
@@ -169,29 +169,7 @@ export class TargetPowerCommandLifecycle {
       && this.reconcileProbe(device, configuration, desired, evidence, nowMs)) return;
     if (!evidence) return;
     this.refuteChargerVerdict(device, evidence);
-    const outcome = this.owner.observeMaximum(device.id, evidence.planningPowerW, nowMs);
-    if (outcome.kind === 'refused_by_car') this.backOffRefusedRaise(device, outcome.level, evidence, nowMs);
-    else this.logObservedMaximum(device, evidence, outcome);
-  }
-
-  /**
-   * The car on the charger did not take the rung the charger reports: the level
-   * stays and the probe back-off is armed, once per back-off.
-   */
-  private backOffRefusedRaise(
-    device: ReachabilityDevice,
-    level: TargetPowerReachabilityState,
-    observation: TargetPowerExactObservation,
-    nowMs: number,
-  ): void {
-    if ((level.nextProbeAtMs ?? 0) > nowMs) return;
-    const reachability = armTargetPowerProbeBackOff(level, nowMs);
-    const saved = this.owner.update(device.id, reachability);
-    this.structuredLog.warn({
-      event: 'target_power_probe_not_taken_by_car', deviceId: device.id, deviceName: device.name,
-      observedPowerW: observation.planningPowerW, observedAtMs: observation.observedAtMs, ...reachability,
-      ...(saved !== 'saved' ? { notSavedCause: saved } : {}),
-    });
+    this.logObservedMaximum(device, evidence, this.owner.observeMaximum(device.id, evidence.planningPowerW));
   }
 
   /**
@@ -222,18 +200,6 @@ export class TargetPowerCommandLifecycle {
     });
   }
 
-  /**
-   * The charger took the command. Whether the car took the rung is judged on
-   * its report once the car has answered, so the probe ends here unjudged.
-   */
-  private leaveRungToCar(device: ReachabilityDevice, desired: IssuedTargetPowerDesired, nowMs: number): boolean {
-    const carAnswer = this.owner.readCarOfferAnswer(device.id, nowMs);
-    if (carAnswer.kind === 'taken' || carAnswer.kind === 'no_verdict') return false;
-    this.store.confirmDesired(device.id, desired);
-    if (carAnswer.kind === 'settling') this.scheduleSettlement(carAnswer.settlesAtMs);
-    return true;
-  }
-
   private reconcileProbe(
     device: ReachabilityDevice,
     configuration: Exclude<TargetPowerProbeConfiguration, { kind: 'unconfigured' }>,
@@ -259,7 +225,6 @@ export class TargetPowerCommandLifecycle {
     );
     if (transition.kind === 'waiting' || transition.kind === 'step_confirmed'
       || transition.kind === 'step_unanswered') return false;
-    if (transition.kind === 'confirmed' && this.leaveRungToCar(device, desired, nowMs)) return false;
     const saved = this.owner.update(device.id, transition.reachability);
     if (saved !== 'saved' && saved !== 'unconfigured') {
       this.structuredLog.warn({ event: 'target_power_reachability_not_saved', cause: saved, source: 'probe',

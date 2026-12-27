@@ -325,7 +325,6 @@ export function createAppContextMock(options: AppContextMockOptions = {}): Mutab
     deviceManager: partialDouble<NonNullable<AppContext['deviceManager']>>({
       isWaitingForCarAssociation: () => false,
       isCarNotTakingPower: () => false,
-      evOfferResponse: partialDouble<NonNullable<AppContext['deviceManager']>['evOfferResponse']>({ followsOffer: () => false }),
       evCarOfferLimits: partialDouble<NonNullable<AppContext['deviceManager']>['evCarOfferLimits']>({
         prune: () => undefined, dueRetries: () => [],
       }),
@@ -602,7 +601,6 @@ export function createInitializedAppContextMock(options: AppContextMockOptions =
       getPeriodicStatusMetrics: vi.fn(() => null),
       isWaitingForCarAssociation: () => false,
       isCarNotTakingPower: () => false,
-      evOfferResponse: partialDouble<NonNullable<AppContext['deviceManager']>['evOfferResponse']>({ followsOffer: () => false }),
       evCarOfferLimits: partialDouble<NonNullable<AppContext['deviceManager']>['evCarOfferLimits']>({
         prune: () => undefined, dueRetries: () => [],
       }),

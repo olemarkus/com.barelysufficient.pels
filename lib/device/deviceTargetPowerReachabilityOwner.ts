@@ -4,7 +4,6 @@ import type { DeviceConfiguration } from './deviceConfiguration';
 import type { DueTargetPowerProbe } from './targetPowerProbeScheduler';
 import type { MarkSteppedLoadDesiredStepIssuedParams } from '../ports/steppedCommand';
 import type {
-  CarOfferAnswer,
   ChargerConnectionRead,
   IssuedTargetPowerStepPowers,
   TargetPowerEvidenceNotSavedCause,
@@ -57,32 +56,11 @@ export function findNextTargetPowerProbe(
   return earliest;
 }
 
-/** The level as it stands, for the executor to arm the back-off a refused raise owes. */
-const describeRefusedRaise = (
-  config: TargetPowerConfigWithReachability,
-  current: TargetPowerReachabilityState | undefined,
-): TargetPowerObservedMaximum => {
-  const level = buildTargetPowerReachabilityState(
-    config, resolveEvTargetPowerConfirmedMaxPowerW(config), current?.probeFailureCount, current?.nextProbeAtMs,
-  );
-  return level ? { kind: 'refused_by_car', level } : { kind: 'not_above_maximum' };
-};
-
-/** A level the car took ends the back-off, as a probe that reached it does; a report alone keeps it. */
-const buildRaisedLevel = (
-  config: TargetPowerConfigWithReachability,
-  planningPowerW: number,
-  takenByCar: boolean,
-  current: TargetPowerReachabilityState | undefined,
-): TargetPowerReachabilityState | undefined => (takenByCar
-  ? buildTargetPowerReachabilityState(config, planningPowerW)
-  : buildTargetPowerReachabilityState(config, planningPowerW, current?.probeFailureCount, current?.nextProbeAtMs));
-
 /**
  * Resolves saved EV evidence beside the device's authoritative confirmed ladder.
  * `onApplied` hears of each probe result the held config took. A level counts
- * as reached only once the charger reports it and its car took it
- * (`answerCarOffer`, the offer watch's verdict).
+ * as reached once the charger reports it; whether its car takes it belongs to
+ * the car's own limit (`evCarOfferLimits.ts`).
  */
 export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabilityOwner {
   /** Per charger, the connection it was in when its probe back-off was last armed. */
@@ -94,7 +72,6 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
     /** Holds and saves a charger's evidence; `undefined` removes it, leaving nothing learnt. */
     private readonly persist: (deviceId: string, reachability: TargetPowerReachabilityState | undefined) => boolean,
     private readonly onApplied: (deviceId: string) => void,
-    private readonly answerCarOffer: (deviceId: string, nowMs: number) => CarOfferAnswer,
     private readonly readConnection: ChargerConnectionRead,
   ) {}
 
@@ -147,7 +124,7 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
       : { kind: 'unproven', profileFingerprint };
   }
 
-  observeMaximum(deviceId: string, planningPowerW: number, nowMs: number): TargetPowerObservedMaximum {
+  observeMaximum(deviceId: string, planningPowerW: number): TargetPowerObservedMaximum {
     const config = this.activeConfig(deviceId);
     if (!isEvTargetPowerConfig(config)) return { kind: 'unconfigured' };
     // The level includes the top of the range a charger with nothing learnt holds.
@@ -155,10 +132,10 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
       return { kind: 'not_above_maximum' };
     }
     const current = resolveValidTargetPowerReachability(config);
-    const answer = this.answerCarOffer(deviceId, nowMs);
-    if (answer.kind === 'settling' || answer.kind === 'unanswered') return { kind: 'waiting_for_car' };
-    if (answer.kind === 'refused') return describeRefusedRaise(config, current);
-    const next = buildRaisedLevel(config, planningPowerW, answer.kind === 'taken', current);
+    // A report alone keeps the back-off; a probe that reached the level ends it.
+    const next = buildTargetPowerReachabilityState(
+      config, planningPowerW, current?.probeFailureCount, current?.nextProbeAtMs,
+    );
     // A report off the active ladder is not a new maximum.
     if (!next) return { kind: 'not_above_maximum' };
     const outcome = this.persistEvidence(deviceId, next);
@@ -189,10 +166,6 @@ export class DeviceTargetPowerReachabilityOwner implements TargetPowerReachabili
     if (!this.persist(deviceId, undefined)) return 'write_failed';
     this.onApplied(deviceId);
     return 'saved';
-  }
-
-  readCarOfferAnswer(deviceId: string, nowMs: number): CarOfferAnswer {
-    return this.answerCarOffer(deviceId, nowMs);
   }
 
   /**
