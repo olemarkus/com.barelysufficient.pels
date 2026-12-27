@@ -497,6 +497,51 @@ describe('built-in Easee charger current (SDK-boundary e2e)', () => {
     expect(mockHomeyInstance.settings.get(EV_CAR_OFFER_LIMITS) ?? undefined).toBeUndefined();
   });
 
+  it.each([
+    // The retry of 11 A lifts the limit; every level above it is still a try on spare power.
+    ['has spare power', 500, ['0s:11:true', '300s:14:true', '1390s:15:true']],
+    ['has no spare power', 1_200, ['90s:11:true']],
+  ] as const)('offers a car whose retry lifted its saved limit the levels above it only on spare power: a home that %s', async (_name, backgroundW, expected) => {
+    connectLiveFeed();
+    const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
+    const charger = await buildEaseeCharger(
+      { ...wiring, maxChargerCurrent: '16', circuitFuse: '16' },
+      ['measure_current.l1', 'measure_current.l2', 'measure_current.l3'],
+    );
+    await charger.setCapabilityValue('target_charger_current', 10);
+    await charger.setCapabilityValue('measure_power', 10 * 230);
+    await charger.setCapabilityValue('measure_current.l1', 10);
+    await charger.setCapabilityValue('measure_current.l2', 0);
+    await charger.setCapabilityValue('measure_current.l3', 0);
+    setMockDrivers({ driverA: new MockDriver('driverA', [charger]) });
+    configureRuntime(true);
+    mockHomeyInstance.settings.set(CAPACITY_LIMIT_KW, 3.8);
+    mockHomeyInstance.settings.set(DEVICE_POWER_CONTROL_MODES, { [CHARGER_ID]: 'automatic' });
+    mockHomeyInstance.settings.unset(DEVICE_TARGET_POWER_CONFIGS);
+    // A limit of 10 A saved for the charger, its retry due: the car now takes whatever it is offered.
+    mockHomeyInstance.settings.set(EV_CAR_OFFER_LIMITS, {
+      cars: {}, chargers: { [CHARGER_ID]: { limitA: 10, retryCount: 1, nextRetryAtMs: Date.now() - 1 } },
+    });
+    const easee = simulateEasee(charger, { drawA: (offeredA) => offeredA });
+    easee.setBackgroundW(backgroundW);
+    const app = createApp();
+    await app.onInit();
+    await settleLiveFeed();
+    const seen: string[] = [];
+    for (let elapsedS = 0; elapsedS < 30 * 60; elapsedS += 10) {
+      const writes = easee.writesTo(CHARGER_CURRENT_PATH);
+      if (writes.length > seen.length) {
+        const planned = (app.planService.getLatestPlanSnapshot()?.devices as Array<{ id: string; stepUpSparePowerOnly?: true }>)
+          .find(({ id }) => id === CHARGER_ID);
+        seen.push(`${elapsedS}s:${String(writes.at(-1))}:${String(planned?.stepUpSparePowerOnly)}`);
+      }
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    await drainPending();
+    expect(seen).toEqual(expected);
+    expect(mockHomeyInstance.settings.get(EV_CAR_OFFER_LIMITS)).toEqual({ cars: {}, chargers: {} });
+  });
+
   it('keeps a car that took its offer and then tapered at the 6 A capacity lowered it to, once there is room again', async () => {
     connectLiveFeed();
     const wiring = { phaseMode: 'Locked to single phase', detectedPowerGridType: 'TN_3_PHASE' };
