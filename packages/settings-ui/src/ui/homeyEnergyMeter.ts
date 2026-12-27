@@ -8,7 +8,12 @@ import {
 import { applySettingsPatch, callApi } from './homey.ts';
 import { logSettingsError } from './logging.ts';
 import { ERROR_DURATION_MS, showToast, showToastError } from './toast.ts';
-import { HOMEY_ENERGY_METER_DEVICE_ID } from '../../../shared-domain/src/settings/settingsKeys.ts';
+import { getHomeScope, subscribeToHomeScope } from './homeScope.ts';
+import { currentSetupJourney } from './setupJourneyState.ts';
+import { state } from './state.ts';
+import {
+  HOMEY_ENERGY_METER_DEVICE_ID, MAIN_HOME_ID, POWER_SOURCE,
+} from '../../../shared-domain/src/settings/settingsKeys.ts';
 import { HOMEY_ENERGY_METERS_PATH } from '../../../contracts/src/settingsUi/paths.ts';
 import { type HomeyEnergyMeterEntry } from '../../../contracts/src/settingsUi/power.ts';
 import {
@@ -33,7 +38,6 @@ import {
   WHOLE_HOME_METER_SAVE_FAILED,
   WHOLE_HOME_METER_SAVED,
 } from './homeAreaConfigRulesCopy.ts';
-import { POWER_SOURCE } from '../../../shared-domain/src/settings/settingsKeys.ts';
 
 export const WHOLE_HOME_METER_CHANGED = 'pels:whole-home-meter-changed';
 
@@ -190,7 +194,7 @@ const forceRenderMeterOptions = (): void => {
   renderMeterOptions();
 };
 
-// Refetched on every sync, so a meter paired in Homey shows up without a
+// Refetched on each visible sync, so a meter paired in Homey shows up without a
 // reload. The endpoint rejects when it has no answer (unreadable or warming-up
 // report), so an empty list is the home's real meter list; a failed fetch
 // keeps the last good one.
@@ -218,13 +222,21 @@ export const syncHomeyEnergyMeterSelection = (selectedId: string | null): void =
   if (settingsHomeyEnergyMeterField?.hidden === false) renderMeterOptions();
 };
 
+// Capacity settings also load on Overview and Simulation. Only the visible
+// Main picker needs the inventory read, including the power step of setup.
+const refreshVisibleMeterPicker = (): void => {
+  if (state.activePanel !== 'limits' || currentSetupJourney() === 'hardCap') return;
+  if (getHomeScope().selectedHomeId !== MAIN_HOME_ID || settingsHomeyEnergyMeterField?.hidden !== false) return;
+  void refreshPickerDevices();
+};
+
 /** Visibility-only variant for callers that don't re-read the setting (uses the stored selection). */
 export const syncHomeyEnergyMeterVisibility = (powerSource: string): void => {
   const visible = powerSource === 'homey_energy';
   if (settingsHomeyEnergyMeterField) settingsHomeyEnergyMeterField.hidden = !visible;
   if (!visible) return;
   renderMeterOptions();
-  void refreshPickerDevices();
+  refreshVisibleMeterPicker();
 };
 
 const composeMainMeterSaveRefusal = (
@@ -314,6 +326,13 @@ const handleMeterSelectionChange = async (): Promise<void> => {
 };
 
 export const initHomeyEnergyMeterHandlers = (): void => {
+  // Returning from a meter area reveals the picker without reloading capacity.
+  let previousHome = getHomeScope().selectedHomeId;
+  subscribeToHomeScope(() => {
+    const { selectedHomeId } = getHomeScope();
+    if (previousHome !== selectedHomeId) refreshVisibleMeterPicker();
+    previousHome = selectedHomeId;
+  });
   settingsHomeyEnergyMeterRetry?.addEventListener('click', () => {
     void refreshPickerDevices();
   });

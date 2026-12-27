@@ -35,8 +35,10 @@ const hintText = (): string | null => document.querySelector('#settings-homey-en
 const optionValues = (): string[] => [...document.querySelectorAll('#settings-homey-energy-meter md-select-option')]
   .map((option) => option.getAttribute('value') ?? '');
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules();
+  const { state } = await import('../src/ui/state.ts');
+  state.activePanel = 'limits';
   document.body.innerHTML = [
     '<div id="settings-homey-energy-meter-field">',
     '  <div id="settings-homey-energy-meter"></div>',
