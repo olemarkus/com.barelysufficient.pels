@@ -19,7 +19,7 @@ export const EV_OFFER_SETTLE_MS = 60 * 1000;
 const FOLLOWING_SHARE = 1 / 3;
 
 /** A car drawing under this share of its offer takes less than it is offered. */
-const FULL_DRAW_SHARE = 0.85;
+export const FULL_DRAW_SHARE = 0.85;
 
 /** A charger's offered current and the current its car draws on the highest phase. */
 export type EvOfferDraw = { offeredA: number; drawA: number };
@@ -31,7 +31,7 @@ export type OfferResponseCharger = { id: string } & Partial<EvObservedProbe>
 export const isDrawBelowOffer = (offer: EvOfferDraw): boolean => offer.drawA < offer.offeredA * FULL_DRAW_SHARE;
 
 /** Whether the draw moved with the change from `previous` to `now`. */
-const followsChange = (previous: EvOfferDraw, now: EvOfferDraw): boolean => {
+export const followsChange = (previous: EvOfferDraw, now: EvOfferDraw): boolean => {
     const offerChangeA = now.offeredA - previous.offeredA;
     return offerChangeA !== 0 && (now.drawA - previous.drawA) / offerChangeA >= FOLLOWING_SHARE;
 };
