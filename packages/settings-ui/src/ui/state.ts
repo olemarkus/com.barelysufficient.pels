@@ -150,6 +150,7 @@ export type UiState = {
   /** Whether `evChargingSessionSmoothingSettings` holds a read; it starts empty, which reads as "every charger off". */
   evChargingSessionSmoothingLoaded: boolean;
   evChargeTargetSettings: EvChargeTargetSettings;
+  evChargeTargetSettingsLoaded: boolean;
   evCarAssociations: EvCarAssociations;
   evCarAssociationsLoaded: boolean;
   evCarCurrentLimits: EvCarCurrentLimits;
@@ -268,6 +269,7 @@ export const state: UiState = {
   evChargingSessionSmoothingSettings: {},
   evChargingSessionSmoothingLoaded: false,
   evChargeTargetSettings: {},
+  evChargeTargetSettingsLoaded: false,
   evCarAssociations: {},
   evCarAssociationsLoaded: false,
   evCarCurrentLimits: {},

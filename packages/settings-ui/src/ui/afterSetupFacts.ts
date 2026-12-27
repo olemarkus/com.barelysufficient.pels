@@ -19,7 +19,7 @@ import { swedenPriceStatusText } from './priceSetupStatus.ts';
 import {
   isBelgianHomeOnHourlyPeriod, isSetupDeviceLimitable, readSetupMarket, readSetupPath, readSetupRespondsToPrices,
 } from './setupPathFacts.ts';
-import { resolveHomeExhibitsSolar, resolveSurplusControlAvailable, state } from './state.ts';
+import { hasOpenSmartTask, resolveHomeExhibitsSolar, resolveSurplusControlAvailable } from './state.ts';
 
 type PriceSetupState =
   | { state: 'loading' }
@@ -174,7 +174,7 @@ export const readAfterSetupFacts = (): AfterSetupFactsRead => {
       ...meteredOffers(price),
       market: readSetupMarket(),
       smartTaskConfigured: tasksKnown
-        ? Object.keys(state.deferredObjectiveSettings.objectivesByDeviceId).length > 0 : null,
+        ? managed.devices.some(device => hasOpenSmartTask(device.id)) : null,
       dailyDiagnosticsReportOff: dailyDiagnosticsReportEnabled === false,
     },
   };

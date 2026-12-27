@@ -1,3 +1,4 @@
+import { onOverviewSetupChange, readOverviewSetupAction } from './overviewSetup.ts';
 import {
   chargingRecommendationStatus, currentChargingAdvice, loadChargingRecommendations, withoutUnroutedReportBack,
 } from './chargingRecommendationRead.ts';
@@ -43,7 +44,9 @@ import {
 } from './flowConflictRefresh.ts';
 import { SETUP_RECOMMENDATION_DISMISSALS } from '../../../shared-domain/src/settings/recommendationDismissals.ts';
 import { showToastError } from './toast.ts';
-import { resolveRecommendationTask, type RecommendationNavigation } from './recommendationActions.ts';
+import {
+  openRecommendationTarget, resolveRecommendationTask, type RecommendationNavigation,
+} from './recommendationActions.ts';
 export type { RecommendationNavigation } from './recommendationActions.ts';
 import { readHomeMembership, refreshHomeScopeAndNotify, subscribeToHomeScope } from './homeScope.ts';
 import {
@@ -275,19 +278,7 @@ const runRecommendationAction = (recommendation: SetupRecommendation): void => {
     return;
   }
   if (navigationRead.state !== 'resolved') return;
-  if (target.kind === 'setup-goals') {
-    navigationRead.navigation.openPanel('devices', 'goals');
-    return;
-  }
-  if (target.kind === 'panel') {
-    navigationRead.navigation.openPanel(target.panelId);
-    return;
-  }
-  navigationRead.navigation.openPanel('devices');
-  if (target.kind === 'device') navigationRead.navigation.openDevice(target.deviceId, target.focus ?? 'top');
-  if (target.kind === 'device-start-policy') navigationRead.navigation.openDevice(target.deviceId, 'start-policy');
-  if (target.kind === 'device-shed-limit') navigationRead.navigation.openDevice(target.deviceId, 'shed-limit');
-  if (target.kind === 'device-control-model') navigationRead.navigation.openDevice(target.deviceId, 'control-model');
+  openRecommendationTarget(target, navigationRead.navigation);
 };
 
 const writeDismissal = async (recommendation: DismissibleRecommendation, dismissed: boolean): Promise<void> => {
@@ -327,15 +318,18 @@ export const refreshRecommendationSurfaces = (): void => {
   const dismissals = hasLoadedDismissals(dismissalRead) ? dismissalRead.dismissals : {};
   const groups = groupSetupRecommendations(resolveCurrentRecommendations(afterSetupRead, dismissals), dismissals);
   const attention = coreLoaded ? groups.active.filter((recommendation) => !recommendation.waitsOnPage) : [];
+  const setupRead = readSetupPath();
   if (banner) {
+    const action = coreLoaded && setupRead.state === 'complete' && navigationRead.state === 'resolved'
+      ? readOverviewSetupAction(groups, navigationRead.navigation) : null;
     renderSetupRecommendationsBanner(banner, {
-      active: attention,
+      action,
+      active: attention.filter(card => card !== action?.recommendation),
       onOpen: () => {
         if (navigationRead.state === 'resolved') navigationRead.navigation.openPanel('recommendations');
       },
     });
   }
-  const setupRead = readSetupPath();
   const chip = document.getElementById('settings-nav-chip-recommendations');
   if (chip) {
     // Open setup outranks the suggestion count: it is what the row is for until
@@ -551,6 +545,7 @@ export const initRecommendationSurfaces = (
   });
   document.addEventListener('ev-car-associations-updated', loadEvSocReportersIfNeeded);
   onSetupPathChange(refreshRecommendationSurfaces);
+  onOverviewSetupChange(refreshRecommendationSurfaces);
   document.addEventListener(CAPACITY_TARIFF_STATUS_CHANGED, refreshRecommendationSurfaces);
   // The device list is one of the path's facts, and it lands without any of the
   // path's publishers being involved. Gated inside: a tick that leaves the path

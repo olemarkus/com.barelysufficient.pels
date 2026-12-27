@@ -23,6 +23,7 @@ const load = async (membershipByDeviceId: Readonly<Record<string, string>> = {})
   state.devicesLoaded = true;
   state.loadedModeHomeId = 'main';
   state.deviceSettingMapsLoaded = true;
+  state.evChargeTargetSettingsLoaded = true;
   state.priceOptimizationSettingsLoaded = true;
   facts.publishSetupHardCapRead(true, {
     capacityEnabled: false, gridImportLimitKw: null, gridImportCeiling: { kind: 'off' },
@@ -88,6 +89,33 @@ describe('Choose what PELS does', () => {
     });
     expect(assessSetupDevice(charger).job.kind).toBe('configured');
     state.controllableMap.charger = false;
+    expect(assessSetupDevice(charger).job.kind).toBe('none');
+  });
+
+  it('counts an everyday charge target only when PELS can hold charging', async () => {
+    const { state, assessSetupDevice } = await load();
+    manage(state, [charger]);
+    state.evChargeTargetSettingsLoaded = false;
+    expect(assessSetupDevice(charger).job.kind).toBe('unchecked');
+    const { publishChargeTargets } = await import('../src/ui/evChargeTargetFacts.ts');
+    publishChargeTargets({ charger: { targetPercent: 100, chargeBeforeLevelKnown: true } });
+    expect(assessSetupDevice(charger).job.kind).toBe('none');
+    publishChargeTargets({ charger: { targetPercent: 100, chargeBeforeLevelKnown: false } });
+    expect(assessSetupDevice(charger).job.kind).toBe('configured');
+    publishChargeTargets({ charger: { targetPercent: 80, chargeBeforeLevelKnown: true } });
+    expect(assessSetupDevice(charger).job).toEqual({ kind: 'configured', description: 'Battery level target 80%' });
+    state.controllableMap.charger = false;
+    expect(assessSetupDevice(charger).job.kind).toBe('none');
+  });
+
+  it('does not count the charge target alone as price-only control', async () => {
+    const { state, assessSetupDevice } = await load();
+    const { acceptOperatingMode } = await import('../src/ui/operatingMode.ts');
+    acceptOperatingMode({ mode: 'price_only', generation: 1 });
+    manage(state, [charger]);
+    state.evChargeTargetSettings.charger = { targetPercent: 80, chargeBeforeLevelKnown: true };
+    expect(assessSetupDevice(charger).job.kind).toBe('none');
+    state.evChargeTargetSettingsLoaded = false;
     expect(assessSetupDevice(charger).job.kind).toBe('none');
   });
 

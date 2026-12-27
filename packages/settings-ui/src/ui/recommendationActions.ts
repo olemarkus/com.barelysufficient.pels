@@ -67,3 +67,19 @@ export const resolveRecommendationTask = (
   }
   return null;
 };
+
+export const openRecommendationTarget = (target: RecommendationTarget, navigation: RecommendationNavigation): void => {
+  if (target.kind === 'setup-goals') {
+    navigation.openPanel('devices', 'goals');
+    return;
+  }
+  if (target.kind === 'panel') {
+    navigation.openPanel(target.panelId);
+    return;
+  }
+  navigation.openPanel('devices');
+  if (target.kind === 'device') navigation.openDevice(target.deviceId, target.focus ?? 'top');
+  if (target.kind === 'device-start-policy') navigation.openDevice(target.deviceId, 'start-policy');
+  if (target.kind === 'device-shed-limit') navigation.openDevice(target.deviceId, 'shed-limit');
+  if (target.kind === 'device-control-model') navigation.openDevice(target.deviceId, 'control-model');
+};

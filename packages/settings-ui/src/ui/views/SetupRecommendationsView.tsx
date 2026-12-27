@@ -1,3 +1,4 @@
+import type { OverviewSetupAction } from '../overviewSetup.ts';
 import { render } from 'preact';
 import type { SetupRecommendation } from '../recommendationsModel.ts';
 import { AppBar } from './AppBar.tsx';
@@ -226,17 +227,30 @@ const resolveBannerCopy = (active: readonly SetupRecommendation[]): { title: str
   };
 };
 
-export const SetupRecommendationsBanner = (
-  props: { active: readonly SetupRecommendation[]; onOpen: () => void },
-) => {
-  if (props.active.length === 0) return null;
-  const copy = resolveBannerCopy(props.active);
-  return (
-    <div class="banner setup-recommendations-banner">
-      <strong class="banner__text">{copy.title}</strong>
-      <MdTextButton type="button" class="banner__action" onClick={props.onOpen}>{copy.action}</MdTextButton>
-    </div>
-  );
+type SetupRecommendationsBannerProps = {
+  active: readonly SetupRecommendation[];
+  action: OverviewSetupAction | null;
+  onOpen: () => void;
+};
+
+export const SetupRecommendationsBanner = (props: SetupRecommendationsBannerProps) => {
+  const { active, action } = props;
+  if (!action && !active.length) return null;
+  const copy = resolveBannerCopy(active);
+  return <>
+    {action && (
+      <div class="banner setup-recommendations-banner">
+        <span class="banner__text">{action.title}</span>
+        <MdTextButton type="button" class="banner__action" onClick={action.open}>{action.label}</MdTextButton>
+      </div>
+    )}
+    {active.some(card => !action || card.category !== 'optional') && (
+      <div class="banner setup-recommendations-banner">
+        <strong class="banner__text">{copy.title}</strong>
+        <MdTextButton type="button" class="banner__action" onClick={props.onOpen}>{copy.action}</MdTextButton>
+      </div>
+    )}
+  </>;
 };
 
 export const renderSetupRecommendationsView = (
@@ -248,7 +262,7 @@ export const renderSetupRecommendationsView = (
 
 export const renderSetupRecommendationsBanner = (
   surface: HTMLElement,
-  props: Parameters<typeof SetupRecommendationsBanner>[0],
+  props: SetupRecommendationsBannerProps,
 ): void => {
   render(<SetupRecommendationsBanner {...props} />, surface);
 };

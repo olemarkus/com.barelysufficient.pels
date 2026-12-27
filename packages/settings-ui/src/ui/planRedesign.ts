@@ -35,7 +35,7 @@ import { parsePlanSnapshot } from './planSnapshotParse.ts';
 import { registerPlanSurfaceRenderer } from './planSurfaceRefresh.ts';
 import { currentSmartTaskRoster, state } from './state.ts';
 import { onSetupPathChange, readSetupMarket, readSetupPath, readSetupReview } from './setupPathFacts.ts';
-import { resolveSetupGoalChoices, type SetupGoalChoice } from './setupGoals.ts';
+import { readOverviewJobs, readOverviewSetupGuidance } from './overviewSetup.ts';
 import type { DutchSetupNextStep } from './planHeroSummary.ts';
 import {
   resolveOverviewSmartTaskRow,
@@ -52,7 +52,6 @@ import { applyPlanRescueGate } from './starvationRescue.ts';
 import { resolveEvCardStateLines } from './evCardStateLine.ts';
 import type { SetupPathRead } from './setupPathFacts.ts';
 import type { SolarNowInput } from './solarNow.ts';
-import { countMainHomeJobs } from './mainHomeDevices.ts';
 import { resolveOverviewSmartTaskStatuses, type OverviewSmartTaskStatus } from './overviewSmartTaskStatus.ts';
 import { followDeadlineHref } from './deadlineUrls.ts';
 import { resolveOverviewMissedTask, type OverviewMissedTask } from './overviewMissedTask.ts';
@@ -263,11 +262,6 @@ const resolveOverviewTaskRows = (now: number) => {
   return { smartTaskStatuses, missedTask, smartTaskRow };
 };
 
-const hasConfiguredSetupGoal = ({ price, smartTask, solar, battery }: SetupGoalChoice): boolean => (
-  price?.enabled === true || smartTask?.state === 'open' || solar?.configured === true
-  || (battery?.state === 'ready' && battery.enabled)
-);
-
 const isDutchMainPlanWithoutLimit = (): boolean => {
   const market = readSetupMarket();
   return overviewScope.kind === 'main' && currentPlan?.meta !== undefined
@@ -280,10 +274,10 @@ const readDutchSetupNextStep = (setup: SetupPathRead): DutchSetupNextStep | unde
   if (setup.state === 'open') return 'setup';
   if (setup.state !== 'complete') return 'none';
 
-  const choices = resolveSetupGoalChoices();
-  if (choices.state !== 'ready') return 'none';
-  if (choices.devices.some(hasConfiguredSetupGoal)) return 'none';
-  if (choices.hasActions) return 'goals';
+  const guidance = readOverviewSetupGuidance();
+  // While simulating the recommendations banner offers the actual button.
+  if (guidance.kind === 'goals' && !state.dryRun) return 'goals';
+  if (guidance.kind !== 'no-actions') return 'none';
   const hasPhases = cachedPhaseLoad.state === 'phases' || cachedPhaseLoad.phasesRecognised === true;
   return hasPhases && readSetupReview()?.offersMainFuse ? 'fuse' : 'none';
 };
@@ -351,7 +345,7 @@ const doRender = () => {
       dryRun: overviewScope.kind === 'main' ? state.dryRun : overviewScope.simulating,
       peakHoursTarget: readOverviewPeakHoursTarget(now),
       // Main-only, like the smart-task row: price and task settings are the Main home's.
-      jobs: overviewScope.kind === 'main' ? countMainHomeJobs(now) : { state: 'uncounted' },
+      jobs: overviewScope.kind === 'main' ? readOverviewJobs(now, setup) : { state: 'uncounted' },
     },
     nowMs: now,
   });

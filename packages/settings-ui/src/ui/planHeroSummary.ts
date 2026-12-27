@@ -256,6 +256,7 @@ export const computeEnergyBarScaleKWh = (
  * the sentence then names no jobs rather than claim none.
  */
 export type MainHomeJobs =
+  | { state: 'setup'; name: string; description: string }
   | { state: 'counted'; priceFollowingCount: number; smartTaskDeviceCount: number }
   | { state: 'uncounted' };
 
@@ -763,7 +764,7 @@ const resolveDutchNoLimitSentence = (input: DecisionSentenceInput): DecisionSent
       positive: true,
     };
   }
-  if (input.jobs.state === 'uncounted') return { text: 'No limit to hold.', positive: false };
+  if (input.jobs.state !== 'counted') return resolveNoLimitSentence(input.jobs);
   const { priceFollowingCount: prices, smartTaskDeviceCount: tasks } = input.jobs;
   const jobs = [
     prices > 0 ? `Price-based control is on for ${formatDevices(prices)}.` : null,
@@ -782,6 +783,7 @@ const resolveDutchNoLimitSentence = (input: DecisionSentenceInput): DecisionSent
 const resolveNoLimitSentence = (counts: MainHomeJobs): { text: string; positive: boolean } => {
   // Uncounted names no jobs rather than claim none.
   if (counts.state === 'uncounted') return { text: 'No limit to hold.', positive: false };
+  if (counts.state === 'setup') return { text: `Saved for ${counts.name} · ${counts.description}`, positive: false };
   const prices = counts.priceFollowingCount;
   const tasks = counts.smartTaskDeviceCount;
   const jobs = [
