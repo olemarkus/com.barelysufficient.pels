@@ -1,3 +1,4 @@
+import { resolveSetupGuidance } from '../src/ui/setupGuidance.ts';
 import type { SetupJob } from '../src/ui/setupJobs.ts';
 import { h, render } from 'preact';
 import { act } from 'preact/test-utils';
@@ -299,15 +300,37 @@ describe('setup review', () => {
   const device = (id: string, job: SetupJob = { kind: 'none' }) => ({ id, name: id, job, status: null, configuration: [] });
   const idle = [device('charger'), device('heater')];
 
-  it('says when no managed device has a job, and where to give one', () => {
-    expect(resolveReviewNoJobNote(idle, true)).toContain('Choose what PELS does to give one a job.');
-    expect(resolveReviewNoJobNote(idle, false)).toContain('Turn on a power limit');
+  it('offers a useful next step only when no device has a job', () => {
+    expect(resolveReviewNoJobNote(resolveSetupGuidance(idle, true))).toContain('Choose what PELS does');
+    expect(resolveReviewNoJobNote(resolveSetupGuidance(idle, false))).toContain('Turn on a power limit');
+    expect(resolveReviewNoJobNote(resolveSetupGuidance([], true))).toBeNull();
+    expect(resolveReviewNoJobNote(resolveSetupGuidance([device('heater', { kind: 'unchecked' })], true))).toBeNull();
   });
 
-  it('says nothing once a device has a job, with no managed device, or for a meter-area read', () => {
-    expect(resolveReviewNoJobNote([idle[0]!, device('heater', { kind: 'configured', description: 'Price-based control on' })], true)).toBeNull();
-    expect(resolveReviewNoJobNote([], true)).toBeNull();
-    expect(resolveReviewNoJobNote([device('heater', { kind: 'unchecked' })], true)).toBeNull();
+  it('promotes goals without losing either Simulation choice, then promotes starting for a mixed home', () => {
+    const root = mount();
+    const onChooseGoals = vi.fn();
+    const onStart = vi.fn();
+    const props = {
+      path: { steps: [], doneCount: 0, offersEvCharger: false, offersMainFuse: false, lede: '', simulating: true },
+      activeMode: null, meterSummary: null, busy: false, error: null, solarNote: null,
+      onStart, onContinue: vi.fn(), onChooseGoals, hasGoalActions: true,
+    };
+    act(() => render(h(SetupReview, { ...props, devices: idle }), root));
+    const primary = () => root.querySelector<HTMLElement>('md-filled-button');
+    expect(primary()?.textContent?.trim()).toBe('Choose what PELS does');
+    act(() => primary()?.click());
+    expect(onChooseGoals).toHaveBeenCalledOnce();
+    expect(onStart).not.toHaveBeenCalled();
+    expect(root.textContent).toContain('Keep simulating');
+    const start = [...root.querySelectorAll<HTMLElement>('md-text-button')].find(el => el.textContent === 'Start managing');
+    act(() => start?.click());
+    expect(onStart).toHaveBeenCalledOnce();
+
+    const configured = device('heater', { kind: 'configured', description: 'Price-based control on' });
+    act(() => render(h(SetupReview, { ...props, devices: [...idle, configured] }), root));
+    expect(primary()?.textContent).toBe('Start managing');
+    expect(root.querySelector('[data-setup-review="no-job"]')).toBeNull();
   });
 
   it('offers the remaining charging setup at the exact device control', () => {
@@ -326,10 +349,9 @@ describe('setup review', () => {
     expect(root.textContent).toContain('Turn on “Control charging through this car” in Setup.');
     expect(root.querySelector('[data-setup-review="no-job"]')?.textContent)
       .toContain('No device has a job PELS can act on yet.');
-    const action = [...root.querySelectorAll<HTMLElement>('md-text-button')]
-      .find((element) => element.textContent === 'Finish charging setup');
-    expect(action).toBeDefined();
-    act(() => action!.click());
+    const action = root.querySelector<HTMLElement>('md-filled-button');
+    expect(action?.textContent).toBe('Finish charging setup');
+    act(() => action?.click());
     expect(onOpenDevice).toHaveBeenCalledWith('car', 'charging-control');
   });
 });
