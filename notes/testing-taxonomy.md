@@ -192,7 +192,8 @@ faulty behaviour. When one fails, the code is wrong. Fix the code, or stop and r
 - **Changing the suite needs the owner.** The `approved-behaviour-guard` check fails a PR that
   adds, changes, moves or removes a file in `test/approved/`, its config, its workflows or the
   guard script. The owner accepts the PR by adding the `approved-behaviour-change` label; nobody
-  else adds it. The check runs from the default branch, so a PR cannot change its own guard.
+  else adds it. The guard script runs from the default branch, so a PR that edits it is still
+  judged by the script on `main`.
   Dependabot's action pin updates pass without the label.
 - **When a ruling changes approved behaviour**, change the spec in the same PR as the code and
   list each expectation before and after in the PR body.
