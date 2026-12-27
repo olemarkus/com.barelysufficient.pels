@@ -242,7 +242,7 @@ export type BasePlanDeviceInputs = {
 function resolveOptionalPlanFields(
   dev: PlanInputDevice,
 ): Pick<DevicePlanDevice,
-  'maximumStepId' | 'maximumStepPowerW' | 'temperatureGoalControl' | 'chargerCurrentHandoff'
+  'maximumStepId' | 'maximumStepPowerW' | 'temperatureGoalControl' | 'chargerCurrentHandoff' | 'stepUpSparePowerOnly'
 > {
   const { maximumStepId, maximumStepPowerW, goalTemperatureIntent, chargerCurrentHandoff } = dev;
   return {
@@ -250,6 +250,7 @@ function resolveOptionalPlanFields(
     ...(maximumStepPowerW === undefined ? {} : { maximumStepPowerW }),
     ...(goalTemperatureIntent ? { temperatureGoalControl: goalTemperatureIntent.authority } : {}),
     ...(chargerCurrentHandoff ? { chargerCurrentHandoff } : {}),
+    ...(dev.stepUpSparePowerOnly ? { stepUpSparePowerOnly: true as const } : {}),
   };
 }
 

@@ -211,9 +211,9 @@ describe('running stepped loads jump on the full room, and later devices on the 
     expect(cycle.deviceMap.get(dev.id)?.desiredStepId).toBe(boostActive ? '6' : '3');
   });
 
-  it('climbs a charger on solar surplus to the top step of its narrowed ladder its solar allocation bought', () => {
+  it('climbs a charger on solar surplus to the trial step its solar allocation bought', () => {
     const dev = runningDevice({
-      surplusTracking: true,
+      surplusTracking: true, stepUpSparePowerOnly: true,
       steppedLoadProfile: { steps: PROFILE.steps.filter((step) => step.planningPowerW <= 2000) },
     });
     const cycle = cycleFor(dev, 12);

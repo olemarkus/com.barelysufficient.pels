@@ -25,6 +25,8 @@ export type PlanInputProjectionSource = {
   isWaitingForCarAssociation: (deviceId: string) => boolean;
   /** Whether a charger's car has left its running offer unanswered (`DeviceTransport.isCarNotTakingPower`). */
   isCarNotTakingPower: (deviceId: string) => boolean;
+  /** The level above a charger's car's saved limit while it is tried (`EvCarOfferLimits.readCarOfferRetryA`). */
+  readCarOfferRetryA: (deviceId: string) => number | undefined;
   readChargerCurrentHandoff: (deviceId: string) => ChargerCurrentHandoffEvidence | undefined;
   /** When an EV charger's current connection started; absent when it is not plugged in. */
   readChargerConnectedAtMs: (deviceId: string) => number | undefined;
@@ -91,7 +93,7 @@ export type ResolvedPlanInputFacts = Pick<PlanInputDeviceBase,
   | 'boostSupported' | 'boostRequested'
   | 'canSetControlResolved' | 'startPolicy' | 'control' | 'startPolicyInForce' | 'chargeTargetHold'
   | 'surplusOnly' | 'surplusTracking' | 'externalOffHoldActive' | 'steppedLadderMissing'
-  | 'highestReachedPowerKw' | 'bookingLoadProfile'
+  | 'highestReachedPowerKw' | 'bookingLoadProfile' | 'stepUpSparePowerOnly'
   | 'chargerCurrentHandoff'
   | 'carCurrentRangeUnavailable' | 'targetPowerClaimNeeded' | 'phaseFootprint' | 'chargingDrawPhases'
   | 'stepPowerCalibration' | 'hasStandingDemand' | 'residualKw' | 'budgetExempt' | 'lastResort'>

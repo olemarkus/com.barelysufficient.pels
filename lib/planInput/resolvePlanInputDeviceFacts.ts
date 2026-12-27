@@ -97,7 +97,7 @@ const resolveSteppedPlanInputFields = (
   device: ToPlanDeviceInput,
 ): SteppedClusterFields & Pick<
   ResolvedPlanInputFacts,
-  'carCurrentRangeUnavailable' | 'highestReachedPowerKw' | 'bookingLoadProfile'
+  'carCurrentRangeUnavailable' | 'highestReachedPowerKw' | 'bookingLoadProfile' | 'stepUpSparePowerOnly'
 > => {
   const isSteppedDevice = isSteppedLoadSnapshot(device);
   const limitedSteppedLoadProfile = isSteppedDevice
@@ -120,11 +120,12 @@ const resolveSteppedPlanInputFields = (
     };
   }
   if (!isSteppedDevice || !limitedSteppedLoadProfile) return {};
-  const profile = resolveSessionProfile(source, device, limitedSteppedLoadProfile);
+  const { profile, ...trial } = resolveSessionProfile(source, device, limitedSteppedLoadProfile);
   return {
     ...resolveSteppedClusterFields(profile, device),
     ...resolveHighestReachedPower(device.steppedLoadProfile, profile),
     ...(profile !== limitedSteppedLoadProfile ? { bookingLoadProfile: limitedSteppedLoadProfile } : {}),
+    ...trial,
   };
 };
 

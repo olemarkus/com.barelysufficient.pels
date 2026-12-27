@@ -250,8 +250,9 @@ describe('toPlanDevice — R7b per-home options', () => {
     ['plugged_in_charging', [9.6, 9.7, 9.5], ['off', '6a', '10a', '16a']],
     // A single-phase car at its full 10 A draws a third of the step's watts, and still uses the step.
     ['plugged_in_charging', [9.8, 0, 0], ['off', '6a', '10a', '16a']],
-    // The car draws 4.6 A on each phase at 10 A: the limit it keeps narrows the charger's
-    // current range once judged (`lib/device/evCarOfferLimits.ts`), not the session ladder.
+    // The car draws 4.6 A on each phase at 10 A: once judged on the charger's reads it is held at
+    // the lowest level through the charger's current range (`lib/device/evCarOfferLimits.ts`), which
+    // the ladder here is planned within.
     ['plugged_in_charging', [4.5, 4.7, 4.6], ['off', '6a', '10a', '16a']],
     // Not charging: the trim judges only a car that is drawing.
     ['plugged_in_paused', [0, 0, 0], ['off', '6a', '10a', '16a']],
@@ -301,6 +302,17 @@ describe('toPlanDevice — R7b per-home options', () => {
     // What the car takes now says nothing about the hours a task books ahead.
     const full = ['off', '6a', '10a', '16a'];
     expect(planned()).toEqual({ live: stepIds, booking: stepIds.length === full.length ? undefined : full });
+
+    // The level above a car's saved limit, while it is tried, is a trial for spare power only.
+    if (currents?.[0] === 9.6) {
+      const limits = ctx.deviceManager!.evCarOfferLimits;
+      limits.readCarOfferRetryA = () => 16;
+      expect(toPlanDevice(ctx, withDeviceConfiguration(charger)).stepUpSparePowerOnly).toBe(true);
+      // A retry level the ladder does not end at marks nothing.
+      limits.readCarOfferRetryA = () => 10;
+      expect(toPlanDevice(ctx, withDeviceConfiguration(charger)).stepUpSparePowerOnly).toBeUndefined();
+      limits.readCarOfferRetryA = () => undefined;
+    }
 
     // Once the offer has gone unanswered, no state or phase current gets a higher step.
     ctx.deviceManager!.isCarNotTakingPower = (id) => id === 'charger';

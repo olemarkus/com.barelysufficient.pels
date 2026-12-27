@@ -505,10 +505,11 @@ function claimForTrackingDevice(
  * has already said the device may run, and the ladder floor is the cheapest way
  * to do that, so "may run but no rung" is not a state worth representing.
  *
- * The rung is bought on the planned ladder. For a charger whose car takes less
- * than it is offered, that ladder ends at the limit the car keeps
- * (`lib/device/evCarOfferLimits.ts`), and solar surplus funds its rungs at the
- * charger's rank like any other.
+ * The rung is bought on the planned ladder. For a charger whose car keeps a
+ * limit, that ladder ends at the level above it while that level is tried
+ * (`stepUpSparePowerOnly`, `chargerSessionProfile.ts`), and solar surplus may
+ * fund that step at the charger's rank like any other (owner ruling
+ * 2026-12-25). Only the capacity side keeps the trial to spare power.
  *
  * Asymmetric, and deliberately the same band the eligibility gate itself uses:
  * buying a NEW or HIGHER rung must clear `pool − reserve`, while a rung already

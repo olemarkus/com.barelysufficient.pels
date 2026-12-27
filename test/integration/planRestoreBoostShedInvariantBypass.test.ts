@@ -59,7 +59,7 @@ describe('boost bypasses the shed invariant over lower-priority devices only', (
     vi.useRealTimers();
   });
 
-  const runScenario = (heaterPriority = 1, thermostatPriority = 5) => {
+  const runScenario = (heaterPriority = 1, thermostatPriority = 5, stepUpSparePowerOnly?: true) => {
     const state = createPlanEngineState();
     return applyRestorePlanForSpec({
       planDevices: [
@@ -70,6 +70,7 @@ describe('boost bypasses the shed invariant over lower-priority devices only', (
           currentState: 'on',
           plannedState: 'keep',
           boostActive: true,
+          stepUpSparePowerOnly,
           selectedStepId: 'medium',
           desiredStepId: 'medium',
           // Drawing its rung: a boosted climb is priced from what is flowing.
@@ -115,6 +116,15 @@ describe('boost bypasses the shed invariant over lower-priority devices only', (
     expect(heater?.reason?.code).not.toBe(PLAN_REASON_CODES.shedInvariant);
     expect(heater?.desiredStepId).toBe('max');
     expect(heater?.reason?.code).toBe(PLAN_REASON_CODES.restoreNeed);
+  });
+
+  it('keeps the active boost while a limited peer blocks a trial increase', () => {
+    const heater = runScenario(1, 5, true).planDevices.find((device) => device.id === 'water-heater');
+    expect(heater).toMatchObject({
+      boostActive: true,
+      desiredStepId: 'medium',
+      reason: { code: PLAN_REASON_CODES.shedInvariant, shedDeviceCount: 1 },
+    });
   });
 
   it('applies the invariant to a device whose boost was released', () => {
