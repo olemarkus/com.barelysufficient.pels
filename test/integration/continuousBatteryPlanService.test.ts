@@ -13,6 +13,7 @@ import {
   parseContinuousBatteryPlanConfigs,
 } from '../../packages/shared-domain/src/settings/continuousBatteryPlan';
 import { perBatterySource, type PerBatterySourceInput } from '../helpers/batteryPlanSource';
+import { recentBatterySolves } from '../../lib/utils/batteryPlanTrace';
 import { captureLogger } from '../utils/loggerCapture';
 
 const NOW = Date.parse('2026-10-27T00:00:00Z');
@@ -53,6 +54,18 @@ const settingsStore = (initial: Record<string, unknown> = {}) => {
 };
 
 describe('continuous battery plan owner', () => {
+  it('times both household passes once when consecutive reads share the plan', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => { vi.useRealTimers(); });
+    vi.advanceTimersByTime(30_001);
+    const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
+    const owner = new ContinuousBatteryPlanService(store.settings, perBatterySource(source));
+    const read = owner.read('battery');
+    expect(read.status).toBe('planned');
+    expect(owner.read('battery')).toBe(read);
+    expect(recentBatterySolves(Date.now())?.map(span => span.name).sort()).toEqual(['active_value', 'household']);
+  });
+
   it('uses the same clock instant for the price-mode check and metered fleet horizon', () => {
     const store = settingsStore({ [CONTINUOUS_BATTERY_PLAN_SETTINGS_KEY]: { battery: config } });
     const sources = perBatterySource(source);

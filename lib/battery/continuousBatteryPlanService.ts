@@ -1,3 +1,4 @@
+import { timeBatterySolve } from '../utils/batteryPlanTrace';
 import type { BatteryEnergyPlan, BatteryPriceExportPolicy } from '../../packages/contracts/src/batteryPlan';
 import type {
   ContinuousBatteryPlanConfig,
@@ -443,10 +444,10 @@ export class ContinuousBatteryPlanService {
       const { deviceId, config, exportUnsupported } = battery;
       const input = higherForecast ? withHigherForecast(battery.input) : battery.input;
       let following = followingHorizon(input, otherStorageKWh, otherChargeKW, supplyKW(ready.slice(index + 1)));
-      let household = planBatteryEnergy(following.horizon);
+      let household = timeBatterySolve('household', () => planBatteryEnergy(following.horizon));
       if (household.status !== 'planned' && index > 0) {
         following = followingHorizon(input, otherStorageKWh, otherChargeKW, deferrableKW);
-        household = planBatteryEnergy(following.horizon);
+        household = timeBatterySolve('household', () => planBatteryEnergy(following.horizon));
       }
       if (household.status !== 'planned') {
         reads.set(deviceId, {
@@ -459,7 +460,7 @@ export class ContinuousBatteryPlanService {
       const reason = read.plan.periods[0]?.reason;
       const selling = 'exportDecision' in read && read.exportDecision.kind === 'selling';
       const plan = !selling && (reason === 'hold_energy' || reason === 'supply_house') && takeValueWork(following)
-        ? priceActiveBatteryPeriod(following.horizon, read.plan) : read.plan;
+        ? timeBatterySolve('active_value', () => priceActiveBatteryPeriod(following.horizon, read.plan)) : read.plan;
       reads.set(deviceId, plan === read.plan ? read : { ...read, plan });
       read.plan.periods.forEach((period, periodIndex) => {
         const energyKWh = period.batteryPowerKW * period.durationMs / 3_600_000;

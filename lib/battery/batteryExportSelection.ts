@@ -1,3 +1,4 @@
+import { timeBatterySolve } from '../utils/batteryPlanTrace';
 import type { BatteryEnergyPlan, BatteryPriceExportPolicy } from '../../packages/contracts/src/batteryPlan';
 import type { ContinuousBatteryExportDecision } from '../../packages/contracts/src/continuousBatteryPlan';
 import type { ContinuousBatteryHorizonRead } from '../ports/continuousBatteryPlan';
@@ -56,7 +57,7 @@ export function selectBatteryExportPlan(
   if (!terms.take(estimateBatteryEnergyTransitions(input.horizon))) {
     return { plan: household, decision: { kind: 'waiting', reason: 'evaluation_budget_exceeded' } };
   }
-  const comparison = compareBatteryExportEconomics(input.horizon, policy, household);
+  const comparison = timeBatterySolve('export', () => compareBatteryExportEconomics(input.horizon, policy, household));
   if (comparison.kind !== 'compared' || comparison.selection !== 'export_candidate') {
     return { plan: household, decision: { kind: 'kept_household' } };
   }

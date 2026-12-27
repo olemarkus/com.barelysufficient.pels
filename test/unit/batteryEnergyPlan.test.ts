@@ -45,6 +45,18 @@ const planned = (horizon: BatteryEnergyHorizon): Extract<BatteryEnergyPlan, { st
 };
 
 describe('continuous battery energy planning', () => {
+  it('keeps exact off-grid levels and takes the first equal-cost route through two cheap hours', () => {
+    const result = planned({
+      battery: battery({ storedEnergyKWh: 1.013, minimumEnergyKWh: 1.007 }),
+      periods: [
+        period(0, { householdDemandKWh: 0 }),
+        period(1, { householdDemandKWh: 0 }),
+        period(2, { importPrice: 3, householdDemandKWh: 1.013 }),
+      ],
+    });
+    expect(result.periods.map(step => step.energyAfterKWh)).toEqual([1.02, 2.02, 1.007]);
+  });
+
   it('buys less overnight when solar arrives before the expensive household demand', () => {
     const periods = [
       period(0, { importPrice: 0.1, householdDemandKWh: 0 }),

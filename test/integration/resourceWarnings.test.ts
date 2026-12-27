@@ -7,6 +7,7 @@ import { captureLogger } from '../utils/loggerCapture';
 import { httpResponse } from '../helpers/httpResponse';
 import { stubHttpRequest } from '../helpers/httpRequestStub';
 import { defineRoutes, type ApiContext } from '../../setup/api/defineRoutes';
+import { timeBatterySolve } from '../../lib/utils/batteryPlanTrace';
 import { listRecentRuntimeSpans, startRuntimeSpan } from '../../lib/utils/runtimeTrace';
 
 const resolveSmapsSummaryMock = vi.fn();
@@ -197,6 +198,32 @@ describe('Homey resource warning perf logging', () => {
     } finally {
       stop?.();
       capture.restore();
+    }
+  });
+
+  it('includes recent battery solves on first and throttled CPU warnings only while in the CPU window', () => {
+    vi.useFakeTimers();
+    const capture = captureLogger('info', []);
+    const stop = startListeners();
+    try {
+      timeBatterySolve('household', () => vi.advanceTimersByTime(80));
+      timeBatterySolve('active_value', () => vi.advanceTimersByTime(120));
+      const batterySolves = [
+        { name: 'active_value', durationMs: 120, endedAgoMs: 0 },
+        { name: 'household', durationMs: 80, endedAgoMs: 120 },
+      ];
+      mockHomeyInstance.emit('cpuwarn', { count: 1, limit: 12 });
+      expect(capture.findEvent('homey_resource_warning_first')).toMatchObject({ batterySolves });
+      mockHomeyInstance.emit('cpuwarn', { count: 2, limit: 12 });
+      mockHomeyInstance.emit('cpuwarn', { count: 3, limit: 12 });
+      expect(capture.findEvents('homey_cpuwarn')[1]).toMatchObject({ perfContextSuppressed: true, batterySolves });
+      vi.advanceTimersByTime(30_001);
+      mockHomeyInstance.emit('cpuwarn', { count: 1, limit: 12 });
+      expect(capture.findEvents('homey_resource_warning_first').at(-1)).not.toHaveProperty('batterySolves');
+    } finally {
+      stop?.();
+      capture.restore();
+      vi.useRealTimers();
     }
   });
 

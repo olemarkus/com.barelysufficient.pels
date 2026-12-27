@@ -128,6 +128,17 @@ export function batteryAcTransitionKWh(
   return acEnergyKWh;
 }
 
+/** Throughput and the final command must use the same power. The energy
+ * grid only approximates a fixed grid charge. */
+export function transitionPowerKW(
+  battery: BatteryEnergyModel, period: BatteryEnergyPeriod, acEnergyKWh: number, gridImportKWh: number,
+): number {
+  if (battery.gridCharge.kind === 'fixed' && acEnergyKWh > ENERGY_EPSILON_KWH && gridImportKWh > ENERGY_EPSILON_KWH) {
+    return battery.gridCharge.powerKW;
+  }
+  return acEnergyKWh / (period.durationMs / HOUR_MS);
+}
+
 export function batteryEnergyFlow(
   battery: BatteryEnergyModel,
   period: BatteryEnergyPeriod,
@@ -137,19 +148,13 @@ export function batteryEnergyFlow(
 ): BatteryEnergyPlanPeriod | false {
   const acEnergyKWh = batteryAcTransitionKWh(battery, period, beforeKWh, afterKWh, exportPolicy);
   if (acEnergyKWh === false) return false;
-  const hours = period.durationMs / HOUR_MS;
   const gridEnergyKWh = periodNetDemandKWh(period) + acEnergyKWh;
   const gridImportKWh = Math.max(0, gridEnergyKWh);
   const gridExportKWh = Math.max(0, -gridEnergyKWh);
-  // A fixed grid charge is commanded at its one power; the state grid only approximates it.
-  const fixedGridCharge = battery.gridCharge.kind === 'fixed' && acEnergyKWh > ENERGY_EPSILON_KWH
-    && gridImportKWh > ENERGY_EPSILON_KWH;
   return {
     startsAtMs: period.startsAtMs,
     durationMs: period.durationMs,
-    batteryPowerKW: fixedGridCharge && battery.gridCharge.kind === 'fixed'
-      ? battery.gridCharge.powerKW
-      : acEnergyKWh / hours,
+    batteryPowerKW: transitionPowerKW(battery, period, acEnergyKWh, gridImportKWh),
     energyBeforeKWh: beforeKWh,
     energyAfterKWh: afterKWh,
     gridImportKWh,
