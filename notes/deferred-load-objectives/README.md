@@ -271,13 +271,13 @@ fallback actuation stays on the independent lifecycle clock:
   keeps governing its device until the deadline: its booked intervals stay as top-ups and every
   unbooked interval holds the device off (`holdCause: 'task_done'`, owner ruling 2026-10-17). Room
   heating that has started has booked every interval to its deadline by then.
-- Mode preparation outside its claims and an unfinished battery-level task in
-  an unbooked interval can leave the device under `ordinary` control. For the
-  charger this requires a metered home, effective Power-limit control, a known
-  level and a lower everyday stop. The standing hold handles session hysteresis.
-  Departure holds and live releases to cheaper periods retain task control.
-  The task still sizes the full need from the current level to the reachable
-  target. Its bookings alone supply [forecast demand](../managed-load-forecast.md).
+- Mode preparation outside its claims and an unfinished task with a more demanding goal can
+  leave the device under `ordinary` control in an unbooked interval. The task needs a metered home
+  and effective Power-limit control. The thermostat owner compares the task against the configured
+  mode target in the device's demand direction. A charger needs a known level and a lower everyday
+  stop. The standing hold handles session hysteresis. Departure holds and live releases to cheaper
+  periods retain task control. The task still sizes the full need from current progress to its
+  reachable target. Its bookings alone supply [forecast demand](../managed-load-forecast.md).
 - Capacity-based control on/off is treated purely as device visibility for the planner: cap-on
   devices are always managed; a device the owner has not opted into power limiting is
   normally invisible to PELS (an externally toggled one runs undisturbed). When such a
@@ -296,20 +296,10 @@ fallback actuation stays on the independent lifecycle clock:
   cheaper hours" whatever the task's status, since the avoid set is the `idle` decisions
   themselves (`resolveDeferredAvoidDeviceIds`). Rules of record:
   `lib/objectives/deferredObjectives/AGENTS.md`.
-- During planned hours of an active deferred temperature objective, the planner commands
-  `max(modeTarget + priceOptDelta, deadlineTargetC)` to the device so the device's own
-  thermostat can actually reach the deadline. The price-opt cheap/expensive delta combines only
-  with the mode side; the deadline target is never further modulated. The task's setpoint floor
-  remains on claimed and released decisions until its deadline, including after satisfaction;
-  a released interval still uses its configured limiting posture. The floor applies regardless
-  of the capacity-based control toggle (cap-on and cap-off devices both pick it up).
-  The temperature floor travels on the governing admission decision and is applied with that
-  decision's other decorations in `lib/objectives/deferredObjectives/admission.ts`.
-  `resolvePlannedTarget` in
-  `lib/plan/planDevices.ts` consumes it after applying the price-opt delta and before the
-  capability clip. Capacity-based shedding (`set_temperature` shed action) still wins because
-  `buildBasePlanDevice` overwrites `plannedTarget` with the shed temperature when the device is
-  in the shed-set.
+- Planned and idle temperature decisions carry the task floor through satisfaction.
+  The thermostat owner applies it in the device's demand direction. A release to an idle
+  decision still uses the configured limiting posture. Ordinary decisions carry no task
+  floor, so normal mode targets, price adjustments and capacity limits apply.
 
 Priority-ordered contention across multiple
 deferred objectives and EV pause/resume admission are shipped — see `notes/ev-ready-by/README.md`.

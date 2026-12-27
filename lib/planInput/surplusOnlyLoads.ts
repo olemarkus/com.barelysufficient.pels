@@ -1,7 +1,7 @@
 import { getCurrentDrawKw, getHighestKnownPowerKw } from '../observer/observedPower';
 import { resolveHighestPermittedStep } from '../plan/planSteppedLoad';
 import type { ChargerTargetEvCharge } from '../objectives/deferredObjectives/chargerTargetEvCharge';
-import { resolveChargerStopPercent } from './chargeTargetHold';
+import { resolveChargerStopPercent } from '../../packages/shared-domain/src/everydayTarget';
 import { isSteppedLoadSnapshot } from '../../packages/shared-domain/src/steppedLoadObservedState';
 import type { PriceOptimizationConfig } from '../../packages/contracts/src/priceOptimizationSettings';
 import type { SurplusOnlyLoad, SurplusOnlyLoadSource } from '../ports/managedLoadForecast';

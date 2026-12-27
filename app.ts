@@ -178,6 +178,7 @@ class PelsApp extends PelsAppBase implements AppContext, PelsHost {
     this.homeModeCatalog, this.deviceControlSettings, this.context.externalOffHold, deviceId,
   );
   /** Narrow settings bridge; the UI never receives the catalog owner itself. */
+  public createModeTargetReadForUi = this.homeModeCatalog.createModeTargetReadForUi;
   public getModePrioritiesForUi = (deviceIds: readonly string[]) => (
     this.homeModeCatalog.getPrioritiesForDevices(deviceIds)
   );

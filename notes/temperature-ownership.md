@@ -35,10 +35,9 @@ of four policies:
   (`observed_temperature_mode_update_skipped_while_task_holds_target`); the
   executor converges the device back as ordinary drift. That is every decision
   admission hands the thermostat owner the task's temperature with: a claimed
-  preparation target, and a task's floor on a planned or idle decision. So it
-  covers the interval the task heats in, its waiting and released intervals and
-  a met task up to its deadline, since the task's setpoint is the device's floor
-  in every hour (`admission.ts`). A user goal and a mode preparation make that
+  preparation target, and a task's floor on a planned or idle decision. A planned or idle decision
+  retains that floor through satisfaction. In an unbooked interval under
+  `ordinary` control the current mode governs and outside edits can be saved. A user goal and a mode preparation make that
   claim the same way, with no branch on origin
   (`lib/objectives/deferredObjectives/temperatureClaim.ts`), read back through
   `DeferredObjectiveDecorationController.readTaskTemperatureC`. The claim records
@@ -227,8 +226,9 @@ end time, and every build reads afresh whether the override is in force.
   commands from `TemperatureSetpoints` (`packages/planner-types/src/temperatureSetpoints.ts`),
   resolved once per build before it by `lib/thermostat/temperatureSetpoints.ts`
   through the builder's `resolveSetpoints` seam (`resolveTemperatureSetpoints` in that module), right after the
-  smart-task decoration stamps any deadline floor. That module is the only place
-  a setpoint is computed or two setpoints are ordered (`lib/thermostat/setpointDemand.ts`):
+  smart-task decoration stamps any deadline floor. The same resolver compares a task with the active mode before admission.
+  It shares the demand direction with the editor through `packages/shared-domain/src/everydayTarget.ts`.
+  In `lib/thermostat/setpointDemand.ts`,
   the mode target, the price shift (`lib/thermostat/priceShift.ts`), the
   deadline floor and the surplus lift are all applied in the device's direction
   there, and every question that needs the order — does the limit release

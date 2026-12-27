@@ -36,7 +36,7 @@ import * as policyHorizon from '../../lib/objectives/deferredObjectives/policyHo
 import * as pricePlanning from '../../lib/objectives/deferredObjectives/taskPricePlanning';
 import * as goalWindowOptimization from '../../lib/objectives/deferredObjectives/goalWindowOptimization';
 import { applyDeferredAdmissionToInput } from '../../lib/objectives/deferredObjectives/admission';
-import { applyDeferredObjectiveAdmission } from '../helpers/taskAdmission';
+import { applyDeferredObjectiveAdmission, everydayWithoutMode } from '../helpers/taskAdmission';
 import type { PowerTrackerState } from '../../lib/power/tracker';
 import type { DeferredObjectivePriorityReservation } from '../../lib/objectives/deferredObjectives/types';
 import { OBJECTIVE_PROFILE_SAMPLE_HORIZON_MS } from '../../lib/objectives/bands';
@@ -326,7 +326,7 @@ describe('bounded smart-task planning turns', () => {
     const heater = steppedInputDevice({ id, selectedStepId: 'low' });
     const admission = (at: number, device = heater) => {
       const group = home.evaluate(at, SERVING_LANE)[0]!;
-      return resolveGroupedAdmission(group, device, at, new Set());
+      return resolveGroupedAdmission(group, device, at, new Set(), everydayWithoutMode);
     };
     const ordinary = admission(now + 1000);
     expect(ordinary).toMatchObject({
@@ -706,7 +706,7 @@ describe('bounded smart-task planning turns', () => {
       expect(plan).toMatchObject({ currentHourClaim: 'claimed', claimReason: 'booked_without_energy', status: 'satisfied' });
       expect(plan?.plannedBuckets.at(-1)?.endMs).toBe(deadlineAtMs);
       const decision = report.joint
-        ? resolveGroupedAdmission(report, buildPlanInputDevice({ id }), at, new Set())
+        ? resolveGroupedAdmission(report, buildPlanInputDevice({ id }), at, new Set(), everydayWithoutMode)
         : applyDeferredObjectiveAdmission([report.diagnostic.evaluation], []).get(id);
       expect(decision).toMatchObject({
         kind: 'planned', deadlineFloorTargetC: 24,
@@ -714,6 +714,27 @@ describe('bounded smart-task planning turns', () => {
       });
       if (report.joint) expect(home.heldBack(report, at)).toEqual([]);
     }
+  });
+
+  it('leaves the mode in charge before a joint booking, unless the action was withdrawn', () => {
+    const home = createGroupedHarness();
+    const { id, now, prepare, user } = home;
+    const deadlineAtMs = now + 3 * HOUR_MS;
+    home.budgetOverlays.length = 0;
+    home.settings.objectivesByDeviceId[id] = { ...user, deadlineAtMs };
+    home.preparationGoals.set(id, [{
+      ...prepare, deadlineAtMs, preparation: { ...prepare.preparation, atMs: deadlineAtMs },
+    }]);
+    home.setPriceRead(() => [10, 1, 1].map((price, i) => ({
+      startMs: now + i * HOUR_MS, endMs: now + (i + 1) * HOUR_MS, price, moneyPrice: price,
+    })));
+    const report = home.tick(now)[0]!;
+    expect(report.currentAction).toBeUndefined();
+    expect(report.allocation?.actions.length).toBeGreaterThan(0);
+    const heater = buildPlanInputDevice({ id });
+    expect(resolveGroupedAdmission(report, heater, now, new Set(), () => true))
+      .toEqual({ kind: 'ordinary', budgetExempt: false });
+    expect(resolveGroupedAdmission({ ...report, replan: true }, heater, now, new Set(), () => true).kind).toBe('idle');
   });
 
   it('waits without a grant or reservation when preparation and user goals use different progress bases', () => {
@@ -806,7 +827,7 @@ describe('bounded smart-task planning turns', () => {
         ...home.devices[0]!, currentTemperature: temperature, steppedLoadProfile: steppedProfile, expectedPowerKw: 3,
       };
       const report = home.tick(at).find(({ diagnostic }) => diagnostic.deviceId === id)!;
-      const decision = resolveGroupedAdmission(report, heater, at, new Set());
+      const decision = resolveGroupedAdmission(report, heater, at, new Set(), everydayWithoutMode);
       const powerKw = decision.kind === 'planned' ? (decision.maximumStepPowerW ?? 3000) / 1000 : 0;
       admittedKw.push(powerKw);
       temperature = Math.min(targetC, temperature + powerKw * (stepMs / HOUR_MS) / 0.5);
@@ -2114,7 +2135,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     const at = Math.max(topUps[0]!.startMs, START_MS + 1000);
     const served = home.evaluate(at, SERVING_LANE)[0]!;
     expect(served.currentAction).toMatchObject({ plannedKWh: topUps[0]!.plannedKWh });
-    const admitted = resolveGroupedAdmission(served, buildPlanInputDevice({ id: home.id }), at, new Set());
+    const admitted = resolveGroupedAdmission(served, buildPlanInputDevice({ id: home.id }), at, new Set(), everydayWithoutMode);
     expect(admitted).toMatchObject({ kind: 'planned', budgetExempt: false, deadlineFloorTargetC: 21 });
 
     const { held, unbookedPowerKw } = lowerPlanningInputs(() => home.tick(START_MS + 30_000));
@@ -2145,7 +2166,7 @@ describe('what a higher Smart task holds back from the tasks below', () => {
     const served = home.evaluate(at, SERVING_LANE)[0]!;
     const device = steppedInputDevice({ id: home.id, selectedStepId: 'low', steppedLoadProfile: heaterSteps });
     // No cheaper period is booked after this one, so the top-up takes what it needs.
-    const admitted = resolveGroupedAdmission(served, device, at, new Set());
+    const admitted = resolveGroupedAdmission(served, device, at, new Set(), everydayWithoutMode);
     expect(admitted).toMatchObject({ kind: 'planned', budgetExempt: false });
     expect(admitted).not.toHaveProperty('maximumStepId');
   });

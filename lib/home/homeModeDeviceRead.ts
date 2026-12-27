@@ -128,6 +128,20 @@ export class HomeModeDeviceResolver {
     };
   };
 
+  /** Share one catalog per home for this response. UI reads never update runtime fallbacks. */
+  createUiTargetRead = (lastGood: ReadonlyMap<string, number | null>) => {
+    const membership = this.getMembership();
+    const homes = new Map<HomeId, DeviceModeCatalogOutcome>();
+    return (deviceId: string): number | null => {
+      const homeId = resolveHomeIdForModeCatalogSeed(membership, deviceId);
+      if (homeId === null) return lastGood.get(deviceId) ?? null;
+      const read = homes.get(homeId) ?? this.resolveCatalog(deviceId);
+      homes.set(homeId, read);
+      if (read.state === 'unavailable') return lastGood.get(deviceId) ?? null;
+      return read.activeMode === null ? null : read.catalog.targets[read.activeMode]?.[deviceId] ?? null;
+    };
+  };
+
   readConfiguration = (deviceId: string): DeviceModeConfigurationRead => {
     const read = this.resolveCatalog(deviceId);
     if (read.state === 'unavailable') return read;

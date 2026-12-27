@@ -57,7 +57,7 @@ import type {
 import { isValidLogRequest, parseCallFailure } from './settingsUiLogRequest';
 import { hasObservedStateOfCharge } from '../packages/shared-domain/src/stateOfChargeObservedState';
 import { hasSolarProductionCandidate } from '../lib/device/solarPresence';
-import { readChargerPhasePresetsFromHomey } from '../lib/device/settingsUiDeviceReads';
+import { readChargerPhasePresetsFromHomey, readUiModeTemperature } from '../lib/device/settingsUiDeviceReads';
 import { zoneNameField } from '../lib/device/homeyDeviceInventory';
 import {
   projectPowerTrackerForUi,
@@ -232,10 +232,8 @@ const resolveStateOfCharge = (
  * that their order did not matter — and adding a fifth field looked like adding a
  * fifth pass.
  *
- * Only priorities need the list as a list, because ranking is relative; they are
- * resolved up front and applied with everything else. The observer projection is
- * consulted ONCE per device — the state-of-charge read takes the record rather
- * than the id, where two id-keyed reads used to pay for the same lookup twice.
+ * Priorities rank the whole list. Mode targets share a catalog read per home.
+ * State of charge uses the same observed record as the live fields.
  *
  * This is API-layer assembly, so it lives with the endpoint it serves rather than
  * in `lib/`: the settings-UI payload is a CONSUMER of the domain, not part of it.
@@ -248,6 +246,7 @@ const buildSettingsUiDeviceList = (
   devices: readonly (DecoratedDeviceSnapshot & StateOfChargeObservedProbe)[],
 ): SettingsUiDeviceSnapshot[] => {
   if (devices.length === 0) return [];
+  const readModeTargetC = host.createModeTargetReadForUi();
   const priorities = host.getModePrioritiesForUi(devices.map((device) => device.id));
   const zoneTree = host.deviceManager?.getZoneTree() ?? null;
   return devices.map((device) => {
@@ -282,6 +281,7 @@ const buildSettingsUiDeviceList = (
       stateOfChargeSessionHighPercent: host.deviceManager?.readStateOfChargeSessionHigh(device.id),
       ...zoneNameField(zoneTree, device.zoneId),
       ...readUiBatteryState(host, device),
+      ...readUiModeTemperature(device, readModeTargetC, host.observer),
       phaseFootprintRead: readSettingsUiPhaseFootprint(host, device, observed?.chargerPhaseCurrentsA),
       priority: priorities.getPriority(device.id),
     };

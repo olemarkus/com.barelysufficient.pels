@@ -72,6 +72,8 @@ export type HomeModeCatalog = {
    * any read resolved. See `readGoverningModeDeviceTargetC`.
    */
   readGoverningModeDeviceTargetC: (deviceId: string) => number | null;
+  /** A device-list read resolves each home's catalog once, including a failed read. */
+  createModeTargetReadForUi: () => (deviceId: string) => number | null;
   /** Saves a device's target in one of those modes. See `editDeviceModeTarget`. */
   setDeviceModeTarget: (deviceId: string, selection: ModeTargetSelection, targetC: number) => DeviceModeTargetEdit;
   setOperatingMode: (mode: string) => { previous: string; resolved: string };
@@ -397,9 +399,7 @@ export class HomeModeCatalogOwner implements HomeModeCatalog {
     return getAllModes(snapshot.operatingMode, snapshot.priorities, snapshot.targets);
   };
 
-  resolveOperatingModeForDevice = (deviceId: string): DeviceOperatingModeOutcome => (
-    this.deviceModeResolver.resolve(deviceId)
-  );
+  resolveOperatingModeForDevice = (deviceId: string) => this.deviceModeResolver.resolve(deviceId);
 
   readDeviceModeConfiguration = (deviceId: string): DeviceModeConfigurationRead =>
     this.deviceModeResolver.readConfiguration(deviceId);
@@ -425,6 +425,8 @@ export class HomeModeCatalogOwner implements HomeModeCatalog {
     this.lastGoverningTargetCByDevice.set(deviceId, read.targetC);
     return read.targetC;
   };
+
+  createModeTargetReadForUi = () => this.deviceModeResolver.createUiTargetRead(this.lastGoverningTargetCByDevice);
 
   setDeviceModeTarget = (
     deviceId: string,

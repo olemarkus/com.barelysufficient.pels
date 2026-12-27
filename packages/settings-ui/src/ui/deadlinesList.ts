@@ -1,3 +1,4 @@
+import { resolveSmartTaskEverydayTarget } from './smartTaskEverydayTarget.ts';
 import { SmartTaskReadRetry } from './smartTaskReadRetry.ts';
 import { temperatureHoldExplanation } from '../../../shared-domain/src/smartTaskCopy/pendingReasons.ts';
 import { resolveDepartureFallbackLine, resolveDepartureWindow } from './smartTaskDeparture.ts';
@@ -472,17 +473,20 @@ const paintSmartTaskCreate = (snapshot: SmartTaskCreateSnapshot | null): void =>
     return;
   }
   const { step } = snapshot;
+  const hasDevice = step.kind === 'compose' || step.kind === 'preview';
   renderSmartTaskCreate(root, {
     snapshot,
+    everydayTarget: step.kind === 'compose'
+      ? resolveSmartTaskEverydayTarget(step.device, state.latestDevices) : { kind: 'none' },
     afterTaskLine: step.kind === 'preview' ? resolveSmartTaskCreateAfterTaskLine(step.device.deviceId) : null,
-    solarNote: (step.kind === 'compose' || step.kind === 'preview')
+    solarNote: hasDevice
       && state.priceOptimizationSettings[step.device.deviceId]?.surplusWilling === true
       ? 'While active, the Smart task runs this device in the periods it plans, also on grid electricity. '
         + 'Between them the device still runs on your solar surplus.'
       : null,
-    simulationNote: (step.kind === 'compose' || step.kind === 'preview') && state.dryRun
+    simulationNote: hasDevice && state.dryRun
       ? SMART_TASK_SIMULATION_NOTE : null,
-    overrideNote: step.kind === 'compose' || step.kind === 'preview'
+    overrideNote: hasDevice
       ? resolveSmartTaskCreateOverrideNote(step.device.deviceId) : null,
     runTimeNote: step.kind === 'compose' && step.device.kind === 'energy'
       ? formatEnergyGoalRunTime(step.device.deviceId, step.draft.goal) : null,

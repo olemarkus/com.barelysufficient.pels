@@ -8,9 +8,9 @@
  * target as ordinary drift. The fence admits exactly the setpoint the thermostat
  * owner writes for the claim, also when the task's target is off the device's
  * step and Power-limit control is off, where the owner rounds toward less demand.
- * The same holds in an interval the task released: the task, not the mode target,
- * decides what the device is held at, so an outside change there is not saved
- * either, whether the release is a setback temperature or turning the device off.
+ * In an unbooked interval the standing mode can still run, and the thermostat
+ * can save a new mode target. With Power-limit control off the task retains
+ * its release posture and keeps outside changes out of the mode.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import api from '../../api';
@@ -169,31 +169,26 @@ describe('a temperature Smart task under Save as current mode target (SDK-bounda
     expect(settings.get('mode_device_targets')).toEqual({ Home: { [THERMOSTAT_ID]: MODE_TARGET_C } });
   });
 
-  // The dear first hour is released: the rest of the work fits the cheaper hours before 04:00.
-  it.each([
-    { label: 'a setback temperature', capabilities: ['measure_power', 'measure_temperature', 'target_temperature'] },
-    { label: 'turning it off', capabilities: CAPABILITIES },
-  ])('keeps an outside change out of the mode target in a released interval whose release is $label', async ({
-    capabilities,
-  }) => {
+  // Heating by 3°C takes 0.75 kWh, which fits entirely in the cheap hour at 01:00.
+  const waitingTask = async (capabilities: string[], controllable: boolean) => {
     const setback = capabilities.includes('onoff') ? undefined : 15;
-    const nowMs = DAY_MS + 20 * 60_000;
+    const nowMs = DAY_MS + 45 * 60_000;
     vi.setSystemTime(nowMs);
-    seedSettings(true);
+    seedSettings(controllable);
     const { settings } = mockHomeyInstance;
     settings.set('mode_device_targets', { Home: { [THERMOSTAT_ID]: 20 } });
     settings.set(DEBUG_LOGGING_TOPICS, ['deferred_objectives']);
     if (setback !== undefined) {
       settings.set(OVERSHOOT_BEHAVIORS, { [THERMOSTAT_ID]: { action: 'set_temperature', temperature: setback } });
     }
-    seedHourlyFlowPricesForTests(DAY_MS, Array.from({ length: 24 }, (_, hour) => (hour === 0 ? 100 : 70)));
+    seedHourlyFlowPricesForTests(DAY_MS, Array.from({ length: 24 }, (_, hour) => (hour === 1 ? 10 : 100)));
     seedStoredPowerTrackerForTests({
       objectiveProfiles: {
         [THERMOSTAT_ID]: {
           updatedAtMs: nowMs,
           lastSample: { observedAtMs: nowMs, value: 19 },
           kwhPerUnit: {
-            sampleCount: 8, mean: 0.344, m2: 0, min: 0.344, max: 0.344, confidence: 'high', lastUpdatedMs: nowMs,
+            sampleCount: 8, mean: 0.25, m2: 0, min: 0.25, max: 0.25, confidence: 'high', lastUpdatedMs: nowMs,
           },
           acceptedSamples: 8,
           rejectedSamples: 0,
@@ -220,15 +215,52 @@ describe('a temperature Smart task under Save as current mode target (SDK-bounda
     app.log = log;
     await app.onInit();
     expect(await api.ui_smart_task_create({
-      homey: mockHomeyInstance as never, body: {
+      homey: app.homey, body: {
         deviceId: THERMOSTAT_ID, kind: 'temperature', target: 22,
         readyByLocalTime: '04:00', deadlineAtMs: DAY_MS + 4 * HOUR_MS,
       },
     })).toEqual({ ok: true });
     for (let minute = 0; minute < 3; minute += 1) await tick();
-    expect(records).toContainEqual(expect.objectContaining({
-      event: 'deferred_objective_horizon_planned', deviceId: THERMOSTAT_ID, currentHourClaim: 'released',
-    }));
+    expect(records.filter(({ event }) => event === 'deferred_objective_horizon_planned').at(-1)).toMatchObject({
+      deviceId: THERMOSTAT_ID, currentHourClaim: 'released',
+    });
+    return { thermostat, settings, writes, records, setback };
+  };
+
+  const thermostats = [
+    { label: 'a setback temperature', capabilities: ['measure_power', 'measure_temperature', 'target_temperature'] },
+    { label: 'switch-off', capabilities: CAPABILITIES },
+  ];
+
+  it.each(thermostats)('uses the mode before the booking and the task during it ($label)', async ({
+    capabilities,
+  }) => {
+    const { thermostat, settings, writes } = await waitingTask(capabilities, true);
+    const switchPath = `manager/devices/device/${THERMOSTAT_ID}/capability/onoff`;
+    expect(writes).not.toHaveBeenCalledWith(switchPath, pelsCapabilityWrite(false));
+    await expect(thermostat.getCapabilityValue('target_temperature')).resolves.toBe(20);
+
+    reportOutsideSetpoint(thermostat, OUTSIDE_TARGET_C);
+    await drainPending();
+    expect(settings.get('mode_device_targets')).toEqual({ Home: { [THERMOSTAT_ID]: OUTSIDE_TARGET_C } });
+
+    settings.set('mode_device_targets', { Home: { [THERMOSTAT_ID]: 20.5 } });
+    await vi.advanceTimersByTimeAsync(DAY_MS + HOUR_MS - 60_000 - Date.now());
+    await drainPending();
+    expect(writes).toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(20.5));
+    expect(writes).not.toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(22));
+
+    await tick();
+    await tick();
+    expect(writes).toHaveBeenCalledWith(TARGET_PATH, pelsCapabilityWrite(22));
+    expect(writes).not.toHaveBeenCalledWith(switchPath, pelsCapabilityWrite(false));
+    expect(settings.get('mode_device_targets')).toEqual({ Home: { [THERMOSTAT_ID]: 20.5 } });
+  });
+
+  it.each(thermostats)('with Power-limit control off, ignores outside changes during release ($label)', async ({
+    capabilities,
+  }) => {
+    const { thermostat, settings, writes, records, setback } = await waitingTask(capabilities, false);
     const releaseWrite = setback === undefined
       ? [`manager/devices/device/${THERMOSTAT_ID}/capability/onoff`, pelsCapabilityWrite(false)]
       : [TARGET_PATH, pelsCapabilityWrite(setback)];

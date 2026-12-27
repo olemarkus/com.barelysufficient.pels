@@ -20,6 +20,7 @@ import { addPerfDuration } from '../../utils/perfCounters';
 import { recordOpRssDelta, safeRss } from '../../utils/opRssTracker';
 import {
   applyDeferredAdmissionToInput,
+  createEverydayControl,
   resolveTaskAdmission,
   type DeferredAdmissionDecision,
 } from './admission';
@@ -146,8 +147,8 @@ export class DeferredObjectiveDecorationController {
     const { devices } = input;
     const served = this.serve(input);
     const { reports, inputs } = served;
-    const taskDecisions = this.resolveAdmission(served, devices);
-    const admitted = withoutTemperatureHolds(taskDecisions, input.temperatureHolds);
+    const taskDecisions = this.resolveAdmission(served, input);
+    const admitted = withoutTemperatureHolds(taskDecisions, input.temperature.holds);
     const evTaskBooking: EvTaskBooking = devices
       .some(device => isEvDevice(device) && hasAdmittedBooking(admitted.get(device.id))) ? 'booked' : 'not_booked';
     const battery = resolveBatteryStrategy(devices, evTaskBooking);
@@ -172,9 +173,10 @@ export class DeferredObjectiveDecorationController {
     };
   }
 
-  private resolveAdmission({ reports, inputs }: ServedTasks, devices: PlanInputDevice[]) {
+  private resolveAdmission({ reports, inputs }: ServedTasks, { devices, temperature }: DeferredDecorationInput) {
     const decisions = new Map<string, DeferredAdmissionDecision>();
     if (!inputs) return decisions;
+    const everyday = createEverydayControl(inputs.operatingMode, temperature);
     const byId = new Map(devices.map((device) => [device.id, device]));
     for (const report of reports) {
       const { diagnostic } = report;
@@ -184,14 +186,14 @@ export class DeferredObjectiveDecorationController {
       if (report.joint) {
         if (device) {
           const suppressed = this.readSuppressedGoalIds(report);
-          decisions.set(deviceId, resolveGroupedAdmission(report, device, inputs.nowMs, suppressed));
+          decisions.set(deviceId, resolveGroupedAdmission(report, device, inputs.nowMs, suppressed, everyday));
         }
         continue;
       }
       if (preparation && !this.source.isCurrentPreparation(preparation)) continue;
       const decision = preparation
         ? resolveModePreparationAdmission(diagnostic, device, inputs.nowMs)
-        : resolveTaskAdmission(evaluation, device, inputs.operatingMode);
+        : resolveTaskAdmission(evaluation, device, everyday);
       if (decision) decisions.set(deviceId, decision);
     }
     return decisions;

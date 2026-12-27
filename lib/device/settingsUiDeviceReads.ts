@@ -1,5 +1,9 @@
 import type { SettingsUiRecommendationCarsRead } from '../../packages/contracts/src/settingsUi/carLink';
-import type { ChargerPhasePresetsRead } from '../../packages/contracts/src/settingsUi/devices';
+import type { DecoratedDeviceSnapshot, ThermalDirection } from '../../packages/contracts/src/types';
+import { isTemperatureControlDevice } from '../../packages/shared-domain/src/temperatureDeviceKind';
+import type {
+  ChargerPhasePresetsRead, SettingsUiDeviceSnapshot,
+} from '../../packages/contracts/src/settingsUi/devices';
 import type { HomeyDeviceLike } from '../utils/types';
 import type { DeviceSurfaces } from './deviceSurfaces';
 import type { TransportDeviceSnapshot } from './transportDeviceSnapshot';
@@ -8,6 +12,18 @@ import type { EvCarLinkProducer } from './evCarLinkProducer';
 import { resolveCarAssociationCandidates } from './evCarLinkObservation';
 import { projectDeviceSurfaces } from './deviceSurfaces';
 import { isUnknownRecord } from '../../packages/shared-domain/src/recordGuards';
+
+/** The mode owner resolves the catalog for this device even on a whole-home read. */
+export function readUiModeTemperature(
+  device: DecoratedDeviceSnapshot,
+  readModeTargetC: (deviceId: string) => number | null,
+  observer: { getThermalDirection(deviceId: string): ThermalDirection },
+): Pick<SettingsUiDeviceSnapshot, 'activeModeTemperature'> {
+  if (!isTemperatureControlDevice(device)) return {};
+  const targetC = readModeTargetC(device.id);
+  const direction = observer.getThermalDirection(device.id);
+  return { activeModeTemperature: { direction, ...(targetC === null ? {} : { targetC }) } };
+}
 
 export const resolveChargerPhasePresetsRead = (
     inventoryAnswered: boolean,

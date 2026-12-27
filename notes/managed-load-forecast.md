@@ -80,12 +80,11 @@ storage nor generation, from the best available source:
    weather forecast and the home's energy signature.
 3. Otherwise, persistence: the device's accepted current draw, flat.
 
-An EV can charge to its lower everyday level while its percentage task waits
-in an unbooked interval. The battery forecast still uses only the task bookings
-until the deadline. It can miss that early draw and reserve room for the same
-energy later. Live household power and actual consumption include the draw.
-The next task calculation uses the observed battery level, so the forecast
-never adds a separate block of everyday charging.
+A thermostat can follow its current mode or an EV can charge to its everyday
+level while a task waits in an unbooked interval. The battery forecast still
+uses only the task bookings until the deadline. It can miss that early draw
+and reserve room for the same energy later. Live household power and actual
+consumption include the draw. The next task calculation uses observed progress.
 
 The ladder runs per device and per local hour, so a device with a learned
 evening and too little history at night keeps its measured draw only at night.

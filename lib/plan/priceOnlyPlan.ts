@@ -75,7 +75,7 @@ export function buildPriceOnlyPlan(
   const temperature = deps.prepareTemperatureSetpoints(priceDevices);
   const installations = prepare({
     devices: priceDevices, nowTs, dailyBudgetSnapshot: null, storageDischargeObservations: new Map(),
-    temperatureHolds: temperature.holds,
+    temperature,
   });
   const decoration = installations.forCapacity();
   const plan = decidePricePlan(

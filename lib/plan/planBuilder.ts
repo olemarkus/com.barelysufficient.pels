@@ -163,10 +163,10 @@ export class PlanBuilder {
   }
 
   private readDecorationInput(
-    devices: PlanInputDevice[], nowTs: number, temperatureHolds: DeferredDecorationInput['temperatureHolds'],
+    devices: PlanInputDevice[], nowTs: number, temperature: DeferredDecorationInput['temperature'],
   ): DeferredDecorationInput {
     return {
-      devices, nowTs, temperatureHolds, dailyBudgetSnapshot: this.deps.getDailyBudgetSnapshot(),
+      devices, nowTs, temperature, dailyBudgetSnapshot: this.deps.getDailyBudgetSnapshot(),
       storageDischargeObservations: this.deps.getStorageDischargeObservations(),
     };
   }
@@ -341,7 +341,7 @@ export class PlanBuilder {
     // The injected decoration resolves the battery strategy and task admission
     // before capacity planning. It reads committed tasks without allocating them.
     const temperature = this.deps.prepareTemperatureSetpoints(devices);
-    const input = this.readDecorationInput(devices, nowTs, temperature.holds);
+    const input = this.readDecorationInput(devices, nowTs, temperature);
     const installations = this.prepareDevicePlanningInputs(input, reading.isMeasured);
     const decoration = installations.forCapacity();
 
